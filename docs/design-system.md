@@ -1496,7 +1496,7 @@ the action button.
 
 | ScrollBar | |
 | --- | --- |
-| Interface | `orientation` (Slint's `Orientation`, vertical by default), `value` (the content's offset, as Flickable's `content-y` / `content-x`: written by both the bar and the content), `content-length`, `visible-length`, `enabled`; `scrolled()` when the user moves the content with the bar, never for a change made by the screen |
+| Interface | `orientation` (Slint's `Orientation`, vertical by default), `value` (the content's offset, as Flickable's `content-y` / `content-x`: written by both the bar and the content), `content-length`, `visible-length`, `enabled`, `wheel-scale` (how far the content moves per pixel the wheel reports: 1, or less for a content measured in coarser units, as the table's rows); `scrolled()` when the user moves the content with the bar, never for a change made by the screen |
 | Placement | laid over one edge of the scrolled area; its thickness is `thickness` (default `scrollbar`), its length is given where it is placed |
 | Thumb | as long as the track × visible / content, never shorter than `thumb-min` (24, pending design); `thumb-thickness` at rest, `thumb-thickness-hover` while the bar is under the pointer or pressed; `thumb-color`, `thumb-hover-color` |
 | Visibility `ScrollBarVisibility` | `scroll` (default): while the content moves and while the pointer is over the bar, then it fades `hide-delay` later (default `scrollbar-linger`, 1 s, pending design); `auto`: always while the content overflows; `always`: always, the track and arrows even when the content fits (no thumb then) |
