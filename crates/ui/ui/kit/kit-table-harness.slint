@@ -5,6 +5,7 @@
 
 import {
     DomeWindow,
+    Motion,
     Size,
     Table,
     TableColumn,
@@ -19,6 +20,11 @@ export component KitTableHarness inherits DomeWindow {
     preferred-height: Size.window-min-h;
 
     in property <[TableRow]> rows;
+    // Windows' «Animation effects» off: the test turns it on and off here, since `Motion` is not exported to Rust.
+    in property <bool> reduced;
+    changed reduced => {
+        Motion.reduced = self.reduced;
+    }
     in property <int> sort-column: 1;
     in property <TableSortDirection> sort-direction: TableSortDirection.descending;
 
@@ -33,6 +39,10 @@ export component KitTableHarness inherits DomeWindow {
     out property <int> first-row: table.first-row;
     out property <int> cursor-row: table.cursor-row;
     out property <int> page-rows: table.page-rows;
+    out property <length> row-offset: table.row-offset;
+    out property <length> glide: table.glide;
+    // Ten times the table's own glide, so a test still sees the rows where they started a few frames later.
+    out property <duration> glide-duration: Motion.fast * 10;
     out property <bool> focused: table.has-focus;
 
     // What the callbacks said last; -1 before they say anything.
@@ -62,6 +72,7 @@ export component KitTableHarness inherits DomeWindow {
         width: root.name-width + root.size-width + Size.table-end-gap + Size.scrollbar;
         height: root.header-height + root.page * root.row-height;
         label: "Test rows";
+        glide-duration: root.glide-duration;
         columns: [
             {
                 title: "Name",

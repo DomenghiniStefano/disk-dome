@@ -2,10 +2,13 @@
 //! Kit's fake rows: `row` tall rows under a `header-row` header; click, Ctrl+click and Shift+click select through
 //! `dome_ui::table`; the arrows, PgUp / PgDn, Home / End, Space, Ctrl+A, Esc and Enter act on the cursor (Ctrl moves
 //! it alone); the selected rows are `accent-soft` while the table has the focus and `selected-inactive` without it;
-//! the wheel moves whole rows and keeps what is left of a step; a right click selects the row and asks for the menu;
+//! the wheel moves by the pixels it reports and the rows glide there from where they were (at once with reduced
+//! motion); a right click selects the row and asks for the menu;
 //! a header click asks for its column's sort; 14 million rows reach the last one exactly.
 
 #![cfg(feature = "kit")]
+
+use std::time::Duration;
 
 use diskdome_ui::design_system;
 use diskdome_ui::generated::{KitTableHarness, TableSortDirection};
@@ -36,6 +39,9 @@ const ACCENT_SOFT: [u8; 4] = [0x37, 0xc2, 0xbb, 0x38];
 const SELECTED_INACTIVE: [u8; 3] = [0x2b, 0x2c, 0x2e];
 /// The window's wheel step for one notch of a mouse wheel (Slint's winit backend: 60 px per line).
 const NOTCH: f32 = 60.0;
+/// The harness glides in `Motion.fast` × 10 (900 ms), so a debug build sees where the rows start; past it, with a
+/// margin for a busy CI machine.
+const GLIDE_DONE: Duration = Duration::from_millis(1200);
 
 /// The middle of the row drawn `slot` rows under the header.
 fn row_y(slot: i32) -> f32 {
@@ -205,6 +211,10 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
         "… under the cursor's row (row 9 is the first in view)"
     );
 
+    // The keys glided there; once the glide is over the rows are where the pointer expects them.
+    headless.wait(GLIDE_DONE);
+    assert_eq!(harness.get_glide(), 0.0, "a glide ends");
+
     // A right click selects an unselected row and asks for its menu.
     headless.right_click(NAME_X, row_y(3));
     settle(&mut headless);
@@ -212,17 +222,49 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
     assert_eq!(rows.selected(), 1, "a right click selects the row it is on");
     assert_eq!(harness.get_cursor_row(), 12);
 
-    // The wheel moves whole rows: 60 px is 2 rows of 22 and 16 px kept, so a second notch makes 120 px, 5 rows.
+    // The wheel moves by its pixels: 60 px is 2 rows of 22 and 16 px into the next one. The rows start from where
+    // they were (row 12, selected, still on the fourth line) and glide there.
     headless.wheel(NAME_X, row_y(5), -NOTCH);
     settle(&mut headless);
-    assert_eq!(harness.get_first_row(), 9 + 2, "a notch moves whole rows");
-    headless.wheel(NAME_X, row_y(5), -NOTCH);
-    settle(&mut headless);
-    assert_eq!(
-        harness.get_first_row(),
-        9 + 5,
-        "what was left of a notch counts"
+    assert_eq!(harness.get_first_row(), 9 + 2);
+    assert_eq!(harness.get_row_offset(), 16.0, "the wheel moves by pixels");
+    let glide = harness.get_glide();
+    assert!(
+        glide > 0.0 && glide <= NOTCH,
+        "the rows glide from where they were: {glide}"
     );
+    let selected_fill = over(ACCENT_SOFT, ground);
+    assert!(
+        near(
+            headless.pixel(FILL_X as usize, row_y(3) as usize),
+            selected_fill
+        ),
+        "as the glide starts, row 12 is still drawn on the fourth line"
+    );
+    headless.wait(GLIDE_DONE);
+    assert_eq!(harness.get_glide(), 0.0, "… and stop there");
+    assert!(
+        !near(
+            headless.pixel(FILL_X as usize, row_y(3) as usize),
+            selected_fill
+        ),
+        "after the glide row 12 has moved up"
+    );
+    headless.wheel(NAME_X, row_y(5), -NOTCH);
+    settle(&mut headless);
+    assert_eq!(harness.get_first_row(), 9 + 5, "120 px is 5 rows and 10 px");
+    assert_eq!(harness.get_row_offset(), 10.0);
+    headless.wait(GLIDE_DONE);
+
+    // With Windows' «Animation effects» off the rows move at once.
+    harness.set_reduced(true);
+    settle(&mut headless);
+    headless.wheel(NAME_X, row_y(5), NOTCH);
+    settle(&mut headless);
+    assert_eq!(harness.get_first_row(), 9 + 2, "60 px back up");
+    assert_eq!(harness.get_row_offset(), 16.0);
+    assert_eq!(harness.get_glide(), 0.0, "no glide with reduced motion");
+    harness.set_reduced(false);
     assert_eq!(harness.get_cursor_row(), 12, "the wheel leaves the cursor");
 
     // A header click asks for its column's sort (§ 4.3): Name ascending first; Size, sorted largest first, reverses.

@@ -34,7 +34,7 @@ The Slint half, in `ui/`:
   The choice controls (§ 5.8): `Checkbox` (three states), `RadioGroup` (items from `[RadioItem]`) and `Switch`, drawn
   on one shared row (`choice-row.slint`, private).
   The virtual table (§ 5.10): `Table`, its columns from `[TableColumn]` and its rows from `[TableRow]`, read only
-  for the rows in view, scrolling by whole rows; its selection is kept in Rust by `src/table.rs` (`TableSelection`, as
+  for the rows in view, gliding to a place a page away or less; its selection is kept in Rust by `src/table.rs` (`TableSelection`, as
   row ranges), which the app applies to each `TableGesture` the table reports.
   The notices (§ 5.19, § 5.20): `InfoBar` (a message in the bars) and `Toast` (laid by the screen over the area
   between its bars; `show(ToastNotice)`, its time by `ToastClock`), sharing `NoticeIcon` (private) and
