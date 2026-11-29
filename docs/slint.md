@@ -116,6 +116,8 @@ UI tests run off screen (`crates/ui/src/headless.rs`: Slint's software renderer 
   from an `init` or an early `changed` answers its type's default (an empty list, 0). What it hands over is lost
   unless the element hands it over again once the global says it is wired (`BreadcrumbFit.wired`,
   `ToolBarFit.wired`, set last by their `install` macros).
+- A layout puts a child shorter than its row at the top, not in the middle: a small icon beside a label is wrapped in
+  a `VerticalLayout { alignment: center; }` (the table's sort arrow).
 - `Flickable` takes `content-height` and `content-y`, not the deprecated `viewport-*`.
 - `visible: false` keeps the element's place in a layout: to take no room, bind its min / preferred / max height
   to 0 (as `KitSection`) or use `if`.

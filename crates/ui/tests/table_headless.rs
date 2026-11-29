@@ -1,0 +1,254 @@
+//! The Table off screen (`docs/design-system.md` § 5.10, § 6.1, § 6.2), on its test window `KitTableHarness` over the
+//! Kit's fake rows: `row` tall rows under a `header-row` header; click, Ctrl+click and Shift+click select through
+//! `dome_ui::table`; the arrows, PgUp / PgDn, Home / End, Space, Ctrl+A, Esc and Enter act on the cursor (Ctrl moves
+//! it alone); the selected rows are `accent-soft` while the table has the focus and `selected-inactive` without it;
+//! the wheel moves whole rows and keeps what is left of a step; a right click selects the row and asks for the menu;
+//! a header click asks for its column's sort; 14 million rows reach the last one exactly.
+
+#![cfg(feature = "kit")]
+
+use diskdome_ui::design_system;
+use diskdome_ui::generated::{KitTableHarness, TableSortDirection};
+use diskdome_ui::headless::Headless;
+use diskdome_ui::kit_table::{FakeRows, KIT_ROWS};
+use slint::platform::Key;
+use slint::{ComponentHandle, ModelRc};
+
+const WIDTH: u32 = 960;
+const HEIGHT: u32 = 600;
+/// Where the harness puts the table: x = y = `space-32`.
+const INSET: f32 = 32.0;
+/// § 3.5, normal density: rows 22, the header 24.
+const ROW: f32 = 22.0;
+const HEADER: f32 = 24.0;
+/// § 5.10: Name 300 in the File list, Size 100.
+const NAME: f32 = 300.0;
+const SIZE: f32 = 100.0;
+/// The harness makes the table this many rows tall.
+const PAGE: i32 = 10;
+const ROWS: u32 = 1000;
+/// Inside the 12 px room after the last column, where no text is drawn.
+const FILL_X: f32 = INSET + NAME + SIZE + 6.0;
+/// A point on a row's name.
+const NAME_X: f32 = INSET + 40.0;
+/// The dark theme's colours (§ 3.2): `accent-soft` (translucent) and `selected-inactive`.
+const ACCENT_SOFT: [u8; 4] = [0x37, 0xc2, 0xbb, 0x38];
+const SELECTED_INACTIVE: [u8; 3] = [0x2b, 0x2c, 0x2e];
+/// The window's wheel step for one notch of a mouse wheel (Slint's winit backend: 60 px per line).
+const NOTCH: f32 = 60.0;
+
+/// The middle of the row drawn `slot` rows under the header.
+fn row_y(slot: i32) -> f32 {
+    INSET + HEADER + slot as f32 * ROW + ROW / 2.0
+}
+
+/// A translucent colour laid over the ground, as the renderer blends it.
+fn over(colour: [u8; 4], ground: [u8; 4]) -> [u8; 3] {
+    let alpha = f32::from(colour[3]) / 255.0;
+    let mix = |c: u8, g: u8| (f32::from(g) + (f32::from(c) - f32::from(g)) * alpha).round() as u8;
+    [
+        mix(colour[0], ground[0]),
+        mix(colour[1], ground[1]),
+        mix(colour[2], ground[2]),
+    ]
+}
+
+/// Whether a pixel is a colour, give or take the renderer's rounding.
+fn near(pixel: [u8; 4], colour: [u8; 3]) -> bool {
+    pixel.iter().zip(colour).all(|(&a, b)| a.abs_diff(b) <= 2)
+}
+
+/// Two turns of the loop: a change handler is seen in the next one.
+fn settle(headless: &mut Headless) {
+    headless.frame();
+    headless.frame();
+}
+
+/// One test: the headless platform is installed once per thread.
+#[test]
+fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitTableHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    let rows = FakeRows::new(ROWS);
+    harness.set_rows(ModelRc::from(rows.clone()));
+    let selecting = rows.clone();
+    harness.on_select(move |row, gesture| selecting.select(row, gesture));
+    harness.show().expect("the harness shows off screen");
+    settle(&mut headless);
+
+    // Where the harness put the table, from the tokens.
+    assert_eq!(
+        harness.get_inset(),
+        INSET,
+        "the harness's inset is `space-32`"
+    );
+    assert_eq!(harness.get_row_height(), ROW, "rows are `row` tall");
+    assert_eq!(
+        harness.get_header_height(),
+        HEADER,
+        "the header is `header-row` tall"
+    );
+    assert_eq!(harness.get_name_width(), NAME, "Name is 300 wide");
+    assert_eq!(harness.get_size_width(), SIZE, "Size is 100 wide");
+    assert_eq!(
+        harness.get_page_rows(),
+        PAGE,
+        "a page is the rows wholly in view"
+    );
+    let ground = headless.pixel(FILL_X as usize, row_y(5) as usize);
+
+    // The pointer (§ 6.1): a click selects one row and moves the cursor there, with the focus.
+    headless.click(NAME_X, row_y(2));
+    settle(&mut headless);
+    assert_eq!(rows.selected(), 1, "a click selects one row");
+    assert_eq!(harness.get_cursor_row(), 2, "the cursor follows the click");
+    assert!(harness.get_focused(), "a click gives the table the focus");
+    assert!(
+        near(
+            headless.pixel(FILL_X as usize, row_y(2) as usize),
+            over(ACCENT_SOFT, ground)
+        ),
+        "a selected row is `accent-soft` while the table has the focus"
+    );
+    headless.click_with(Key::Control, NAME_X, row_y(4));
+    settle(&mut headless);
+    assert_eq!(rows.selected(), 2, "Ctrl+click adds a row");
+    headless.click_with(Key::Shift, NAME_X, row_y(6));
+    settle(&mut headless);
+    assert_eq!(
+        rows.selected(),
+        3,
+        "Shift+click selects from the anchor (the Ctrl+clicked row 4) to row 6, instead"
+    );
+
+    // Without the focus the selection stays, in `selected-inactive`.
+    harness.invoke_blur();
+    settle(&mut headless);
+    assert!(!harness.get_focused());
+    assert!(
+        near(
+            headless.pixel(FILL_X as usize, row_y(5) as usize),
+            SELECTED_INACTIVE
+        ),
+        "a selected row is `selected-inactive` while the focus is elsewhere"
+    );
+    headless.click(NAME_X, row_y(6));
+    settle(&mut headless);
+
+    // The keys (§ 6.2): plain arrows select, Shift extends, Ctrl moves the cursor alone.
+    headless.press_key(Key::DownArrow);
+    settle(&mut headless);
+    assert_eq!(harness.get_cursor_row(), 7);
+    assert_eq!(rows.selected(), 1, "an arrow selects the cursor's row only");
+    headless.press_key_with(Key::Shift, Key::DownArrow);
+    headless.press_key_with(Key::Shift, Key::DownArrow);
+    settle(&mut headless);
+    assert_eq!(harness.get_cursor_row(), 9);
+    assert_eq!(rows.selected(), 3, "Shift+arrows extend from the anchor");
+    headless.press_key_with(Key::Control, Key::DownArrow);
+    settle(&mut headless);
+    assert_eq!(harness.get_cursor_row(), 10, "Ctrl+arrow moves the cursor");
+    assert_eq!(rows.selected(), 3, "… without selecting");
+    assert_eq!(harness.get_first_row(), 1, "the cursor is kept in view");
+    headless.press_key_with(Key::Control, Key::Space);
+    settle(&mut headless);
+    assert_eq!(rows.selected(), 4, "Ctrl+Space adds the cursor's row");
+
+    headless.press_key(Key::End);
+    settle(&mut headless);
+    assert_eq!(harness.get_cursor_row(), 999);
+    assert_eq!(harness.get_first_row(), 990, "End shows the last page");
+    headless.press_key(Key::Home);
+    settle(&mut headless);
+    assert_eq!(harness.get_cursor_row(), 0);
+    assert_eq!(harness.get_first_row(), 0);
+    headless.press_key(Key::PageDown);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_cursor_row(),
+        9,
+        "PgDn first goes to the last row in view"
+    );
+    assert_eq!(harness.get_first_row(), 0);
+    headless.press_key(Key::PageDown);
+    settle(&mut headless);
+    assert_eq!(harness.get_cursor_row(), 18, "… then a page further");
+    assert_eq!(harness.get_first_row(), 9);
+    headless.press_key(Key::PageUp);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_cursor_row(),
+        9,
+        "PgUp first goes to the first row in view"
+    );
+
+    headless.press_text_with(Key::Control, "a");
+    settle(&mut headless);
+    assert_eq!(rows.selected(), u64::from(ROWS), "Ctrl+A selects every row");
+    headless.press_key(Key::Escape);
+    settle(&mut headless);
+    assert_eq!(rows.selected(), 0, "Esc clears the selection");
+    headless.press_key(Key::Return);
+    settle(&mut headless);
+    assert_eq!(harness.get_opened_row(), 9, "Enter opens the cursor's row");
+    headless.press_key(Key::Menu);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_menu_row(),
+        9,
+        "the Menu key asks for the cursor's menu"
+    );
+    assert_eq!(
+        harness.get_menu_y(),
+        HEADER + ROW,
+        "… under the cursor's row (row 9 is the first in view)"
+    );
+
+    // A right click selects an unselected row and asks for its menu.
+    headless.right_click(NAME_X, row_y(3));
+    settle(&mut headless);
+    assert_eq!(harness.get_menu_row(), 12);
+    assert_eq!(rows.selected(), 1, "a right click selects the row it is on");
+    assert_eq!(harness.get_cursor_row(), 12);
+
+    // The wheel moves whole rows: 60 px is 2 rows of 22 and 16 px kept, so a second notch makes 120 px, 5 rows.
+    headless.wheel(NAME_X, row_y(5), -NOTCH);
+    settle(&mut headless);
+    assert_eq!(harness.get_first_row(), 9 + 2, "a notch moves whole rows");
+    headless.wheel(NAME_X, row_y(5), -NOTCH);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_first_row(),
+        9 + 5,
+        "what was left of a notch counts"
+    );
+    assert_eq!(harness.get_cursor_row(), 12, "the wheel leaves the cursor");
+
+    // A header click asks for its column's sort (§ 4.3): Name ascending first; Size, sorted largest first, reverses.
+    headless.click(NAME_X, INSET + HEADER / 2.0);
+    settle(&mut headless);
+    assert_eq!(harness.get_sorted_column(), 0);
+    assert_eq!(
+        harness.get_sorted_direction(),
+        TableSortDirection::Ascending
+    );
+    headless.click(INSET + NAME + SIZE / 2.0, INSET + HEADER / 2.0);
+    settle(&mut headless);
+    assert_eq!(harness.get_sorted_column(), 1);
+    assert_eq!(
+        harness.get_sorted_direction(),
+        TableSortDirection::Ascending,
+        "a click on the sorted column reverses it"
+    );
+
+    // Millions of rows: End shows the very last ones.
+    let many = FakeRows::new(KIT_ROWS);
+    harness.set_rows(ModelRc::from(many));
+    settle(&mut headless);
+    headless.press_key(Key::End);
+    settle(&mut headless);
+    let last = i32::try_from(KIT_ROWS).expect("the Kit's rows fit an i32") - 1;
+    assert_eq!(harness.get_cursor_row(), last);
+    assert_eq!(harness.get_first_row(), last + 1 - PAGE);
+}

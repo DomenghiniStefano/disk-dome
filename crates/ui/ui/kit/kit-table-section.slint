@@ -1,0 +1,111 @@
+// The Kit's section of the Table (§ 5.10, § 9): 14 million fake rows from a lazy Rust model (`src/kit_table.rs`),
+// working: click, Ctrl+click, Shift+click and the keys of § 6.2 select through `dome_ui::table`, the headers sort
+// (the fake rows only flip), the wheel and the scroll bar move by whole rows down to the last one, and the line
+// under the table says what it last asked for. The Attributes column cannot be sorted. Texts are the Kit's own, not
+// translated (rule `untranslated` exempts `kit/`).
+
+import {
+    Size,
+    Table,
+    TableColumn,
+    TableRow,
+    TableColumnAlign,
+    TableSortDirection,
+    TableGesture,
+    Label,
+    InkTone,
+    TypeStep,
+} from "@dome-ui";
+import { KitSection, KitRow } from "kit-parts.slint";
+
+// What `src/kit_table.rs` gives the section and hears from it.
+export global KitTableData {
+    in property <[TableRow]> rows;
+    in property <int> sort-column: 1;
+    in property <TableSortDirection> sort-direction: TableSortDirection.descending;
+    // What the table last asked for, in words.
+    in property <string> said;
+    out property <[TableColumn]> columns: [
+        {
+            title: "Name",
+            width: Size.column-name,
+            align: TableColumnAlign.start,
+            first-sort: TableSortDirection.ascending,
+        },
+        {
+            title: "Size",
+            width: Size.column-size,
+            align: TableColumnAlign.end,
+            first-sort: TableSortDirection.descending,
+        },
+        {
+            title: "Files",
+            width: Size.column-count,
+            align: TableColumnAlign.end,
+            first-sort: TableSortDirection.descending,
+        },
+        {
+            title: "Modified",
+            width: Size.column-date,
+            align: TableColumnAlign.end,
+            first-sort: TableSortDirection.descending,
+        },
+        {
+            title: "Attributes",
+            width: Size.column-attributes,
+            align: TableColumnAlign.start,
+            first-sort: TableSortDirection.none,
+        },
+    ];
+
+    callback select(row: int, gesture: TableGesture);
+    callback sort(column: int, direction: TableSortDirection);
+    callback activated(row: int);
+    callback context-menu(row: int);
+}
+
+export component KitTableSection inherits VerticalLayout {
+    // How many rows the sample shows, and its width: the columns and the scroll bar.
+    property <int> shown-rows: 12;
+    property <length> sample-width: Size.column-name + Size.column-size + Size.column-count + Size.column-date + Size.column-attributes + Size.table-end-gap + Size.scrollbar;
+
+    KitSection {
+        title: "Table · 14 million rows, sort, select, keys";
+
+        KitRow {
+            name: "live";
+
+            VerticalLayout {
+                spacing: Size.space-8;
+
+                Table {
+                    width: root.sample-width;
+                    height: Size.header-row + root.shown-rows * Size.row;
+                    label: "Fake files";
+                    columns: KitTableData.columns;
+                    rows: KitTableData.rows;
+                    sort-column: KitTableData.sort-column;
+                    sort-direction: KitTableData.sort-direction;
+                    select(row, gesture) => {
+                        KitTableData.select(row, gesture);
+                    }
+                    sort-requested(column, direction) => {
+                        KitTableData.sort(column, direction);
+                    }
+                    activated(row) => {
+                        KitTableData.activated(row);
+                    }
+                    context-menu-requested(row, x, y) => {
+                        KitTableData.context-menu(row);
+                    }
+                }
+
+                Label {
+                    text: KitTableData.said;
+                    step: TypeStep.caption;
+                    tone: InkTone.muted;
+                }
+            }
+        }
+    }
+}

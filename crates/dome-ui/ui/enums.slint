@@ -182,3 +182,15 @@ export enum StatusBarItemKind { text, button }
 // The dot before a status bar item's text (§ 5.25): none, or 6 px round in a state's colour («Live» `success`, live
 // updates off `faint`).
 export enum StatusBarDot { none, success, warning, danger, faint }
+
+// Which side a table column's text and header sit on (§ 5.10): `start` for text, `end` for numbers and dates, so
+// numbers line up on their last digit.
+export enum TableColumnAlign { start, end }
+
+// How a table is sorted on a column (§ 4.3): `none` on every column but the sorted one.
+export enum TableSortDirection { none, ascending, descending }
+
+// What a click or a key asks of a table's selection (§ 6.1), applied in Rust by `dome_ui::table`: `only` this row
+// (a plain click), `toggle` it (Ctrl+click, Ctrl+Space), `extend` from the anchor (Shift), `extend-add` the range to
+// the selection (Ctrl+Shift+click), `all` rows (Ctrl+A), `clear` (Esc).
+export enum TableGesture { only, toggle, extend, extend-add, all, clear }

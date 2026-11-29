@@ -13,6 +13,8 @@ export { KitWindow } from "kit/kit.slint";
 export { KitReview, KitIssueStatus } from "kit/kit-review.slint";
 // The search over the sections, answered by Rust.
 export { KitSearch } from "kit/kit-parts.slint";
+// The Kit table's fake rows (`src/kit_table.rs`).
+export { KitTableData } from "kit/kit-table-section.slint";
 
 // The run-time switches, so the Kit's headless test can read what the keyboard changed; the colour tokens and the data
 // colours, for the contrast test (`tests/design_contrast.rs`).
@@ -64,6 +66,8 @@ export { KitDialogHarness } from "kit/kit-dialog-harness.slint";
 export { KitAlertsHarness } from "kit/kit-alerts-harness.slint";
 // The ProgressBar and UsageBar's test window (`tests/progress_headless.rs`).
 export { KitProgressHarness } from "kit/kit-progress-harness.slint";
+// The Table's test window (`tests/table_headless.rs`).
+export { KitTableHarness } from "kit/kit-table-harness.slint";
 // The test window of EmptyState, Card and OptionCard (`tests/cards_headless.rs`).
 export { KitCardsHarness } from "kit/kit-cards-harness.slint";
 // The test window of the Splitter, ToolBar, PanelHeader and StatusBar (`tests/bars_headless.rs`).

@@ -50,6 +50,9 @@ export component ScrollBar {
     in property <ScrollBarTrackClick> track-click: ScrollBarTrackClick.page;
     // How far an arrow moves the content. A page is the visible length.
     in property <length> step: Size.scroll-step;
+    // How far the content moves for each pixel the wheel reports: 1 for a content measured in pixels, less for one
+    // measured in coarser units (a table measured in rows gives one unit over its row height).
+    in property <float> wheel-scale: 1;
     // How long the bar stays after the content stops moving (`scroll` visibility).
     in property <duration> hide-delay: Motion.scrollbar-linger;
     // A held arrow or track repeats after `repeat-delay`, then every `repeat-interval`.
@@ -306,7 +309,7 @@ export component ScrollBar {
             if (!root.needed || root.wheel-delta(event) == 0) {
                 return reject;
             }
-            root.scroll-to(root.value + root.wheel-delta(event));
+            root.scroll-to(root.value + root.wheel-delta(event) * root.wheel-scale);
             accept
         }
     }

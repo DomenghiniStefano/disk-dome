@@ -1254,6 +1254,17 @@ space after the last column.
 
 - **Empty table** (no match): an `EmptyState` in the table area.
 
+| Table | |
+| --- | --- |
+| Interface | `columns` (`[TableColumn]`: `title`, `width`, `align` `TableColumnAlign` `start` / `end`, `first-sort` `TableSortDirection`), `rows` (`[TableRow]`: `cells` `[TableCell]` with `text` and `tone`, one per column, and `selected`), `first-row` and `cursor-row` (written by both the table and the screen), `sort-column`, `sort-direction`, `enabled`, `label`, `row-height` (default `row`), `header-height` (default `header-row`); out `page-rows`, `has-focus`; `reveal(row)`; `select(row, gesture)`, `activated(row)`, `sort-requested(column, direction)`, `context-menu-requested(row, x, y)` |
+| Rows | only the rows in view are read (`rows[first-row + n]`), so a Rust `Model` builds one screenful of 14 million; a model with more cells than columns shows the first ones |
+| Scrolling | by whole rows: `first-row` is the top row; the wheel moves its distance in rows, keeping what is left of a step for the next one (a touchpad's small steps add up); the scroll bar is measured in rows, one unit each, so the last of 14 million rows is reached exactly |
+| Selection `TableGesture` | kept by the screen in Rust (`dome_ui::table::TableSelection`, as row ranges); the table reports `only` (click, arrows), `toggle` (Ctrl+click, Ctrl+Space), `extend` (Shift+click, Shift+arrows, Shift+Space), `extend-add` (Ctrl+Shift+click), `all` (Ctrl+A), `clear` (Esc), and draws each row's `selected` |
+| Keyboard | one Tab stop; ↑ ↓ Home End move the cursor; PgDn goes to the last row in view, then a page further (PgUp the same way up), as Windows; Ctrl with any of them moves the cursor alone; Space selects the cursor's row; Enter `activated`; the Menu key and Shift+F10 the cursor row's menu under it |
+| Pointer | a press selects (left) or selects an unselected row (right, whose release asks for the menu); a double click `activated`; a header click `sort-requested` with the column's `first-sort`, or the reverse on the sorted column; a column whose `first-sort` is `none` does not sort |
+| Accessibility | role `table` named by `label`; each row a `list-item` with its index, the row count and `selected`, named by its first cell |
+| Not done yet | resizing, reordering and hiding columns, sideways scrolling with Name pinned, the header's Tab stop and Ctrl+Shift+1…9; the tree (indent, chevrons, → ←, Num *), the special cells and entries, `pending`, the empty state |
+
 ### 5.11 Treemap
 
 The view of § 4.4: an `Image` of the pixel buffer plus overlays (hover outline, selection outlines, labels).
@@ -1496,7 +1507,7 @@ the action button.
 
 | ScrollBar | |
 | --- | --- |
-| Interface | `orientation` (Slint's `Orientation`, vertical by default), `value` (the content's offset, as Flickable's `content-y` / `content-x`: written by both the bar and the content), `content-length`, `visible-length`, `enabled`; `scrolled()` when the user moves the content with the bar, never for a change made by the screen |
+| Interface | `orientation` (Slint's `Orientation`, vertical by default), `value` (the content's offset, as Flickable's `content-y` / `content-x`: written by both the bar and the content), `content-length`, `visible-length`, `enabled`, `wheel-scale` (how far the content moves per pixel the wheel reports: 1, or less for a content measured in coarser units, as the table's rows); `scrolled()` when the user moves the content with the bar, never for a change made by the screen |
 | Placement | laid over one edge of the scrolled area; its thickness is `thickness` (default `scrollbar`), its length is given where it is placed |
 | Thumb | as long as the track × visible / content, never shorter than `thumb-min` (24, pending design); `thumb-thickness` at rest, `thumb-thickness-hover` while the bar is under the pointer or pressed; `thumb-color`, `thumb-hover-color` |
 | Visibility `ScrollBarVisibility` | `scroll` (default): while the content moves and while the pointer is over the bar, then it fades `hide-delay` later (default `scrollbar-linger`, 1 s, pending design); `auto`: always while the content overflows; `always`: always, the track and arrows even when the content fits (no thumb then) |
