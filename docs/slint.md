@@ -127,6 +127,9 @@ UI tests run off screen (`crates/ui/src/headless.rs`: Slint's software renderer 
   pick another name (`inset`).
 - Strings have no `contains`, prefix test or regex, and functions have no loops and no recursion: see «Screens and
   Rust».
+- A wrapped `Label` is as tall as its font's own lines, not `Type.line`: where Segoe UI is missing (the macOS CI) the
+  fallback font's line is shorter, so a row that must keep a height (a toast's first line, as tall as its buttons)
+  sets that height as its minimum. A test that passes on Windows can fail there.
 - `Text` has no line height to set: a text stepping by lines uses the font's own line, measured by an undrawn `Text`
   in the same font (`Label`'s `line`). A literal `text:` that is never drawn still trips the `untranslated` rule:
   give it a named property.
