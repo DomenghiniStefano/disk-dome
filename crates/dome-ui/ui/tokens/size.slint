@@ -46,6 +46,16 @@ export global Size {
     out property <length> icon: compact ? 14px : 16px;
     out property <length> indent: compact ? 14px : 16px;
     out property <length> cell-pad-x: compact ? 4px : 6px;
+    // The room a table leaves after its last column (§ 5.10).
+    out property <length> table-end-gap: 12px;
+    // Pending design: the gap between a sorted header's label and its arrow (§ 4.3 gives the arrow only).
+    out property <length> table-sort-gap: 4px;
+    // A table column's default width by what it holds, cell padding included (§ 5.10, normal density).
+    out property <length> column-name: 300px;
+    out property <length> column-size: 100px;
+    out property <length> column-count: 80px;
+    out property <length> column-date: 128px;
+    out property <length> column-attributes: 76px;
     out property <length> panel-pad: compact ? 6px : 8px;
     out property <length> tool-gap: compact ? 2px : 4px;
     out property <length> bar-h: compact ? 4px : 6px;

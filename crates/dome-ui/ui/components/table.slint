@@ -1,0 +1,479 @@
+// Table (§ 5.10): the virtual table. Only the rows in view exist: the table reads `rows[first-row + n]` for the few
+// rows that fit, so a Rust model over millions of rows builds one screenful. It scrolls by whole rows: the wheel
+// and the scroll bar move `first-row`, the bar measured in rows (one unit each), so 14 million rows reach the last
+// one exactly (decision of 2026-11-24, test 3c). The selection lives in Rust (`dome_ui::table`): the table reports
+// each gesture and draws the `selected` its model gives back.
+
+import { Size } from "../tokens/size.slint";
+import { Theme } from "../tokens/theme.slint";
+import { TypeStep } from "../tokens/type.slint";
+import { Icons } from "../icons/icons.slint";
+import { InputMode } from "../input-mode.slint";
+import {
+    InkTone,
+    IconSize,
+    TableColumnAlign,
+    TableSortDirection,
+    TableGesture,
+} from "../enums.slint";
+import { Pressable } from "../primitives/pressable.slint";
+import { Label } from "label.slint";
+import { Icon } from "icon.slint";
+import { ScrollBar } from "scroll-bar.slint";
+
+// One column: its header, width and side. A column whose `first-sort` is `none` cannot be sorted.
+export struct TableColumn {
+    title: string,
+    width: length,
+    align: TableColumnAlign,
+    // The direction a first click sorts it: descending for numbers and dates, ascending for text (§ 4.3).
+    first-sort: TableSortDirection,
+}
+
+// One cell as the model gives it: already formatted, with its tone (`faint` for a value shown but not counted).
+export struct TableCell {
+    text: string,
+    tone: InkTone,
+}
+
+// One row: a cell per column, in the columns' order, and whether the selection holds it.
+export struct TableRow {
+    cells: [TableCell],
+    selected: bool,
+}
+
+// How the rows and the header look and sort, in one place.
+global TableLook {
+    // § 5.10, row states: selected rows are `accent-soft` while the table has the focus, `selected-inactive`
+    // otherwise; hover is the `hover` fill.
+    public pure function fill(selected: bool, focused: bool, hovered: bool) -> brush {
+        return selected ? (focused ? Theme.accent-soft : Theme.selected-inactive) : hovered ? Theme.hover : transparent;
+    }
+
+    public pure function text-align(align: TableColumnAlign) -> TextHorizontalAlignment {
+        return align == TableColumnAlign.end ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+    }
+
+    // § 4.3: a click on another column sorts it its own first way; a second click on the sorted one reverses.
+    public pure function next-sort(column: TableColumn, sorted: TableSortDirection) -> TableSortDirection {
+        return sorted == TableSortDirection.none ? column.first-sort
+            : sorted == TableSortDirection.descending ? TableSortDirection.ascending
+            : TableSortDirection.descending;
+    }
+}
+
+// One header cell: the title, `caption`, `ink-muted` unless sorted; the sorted one `ink` with its 12 px arrow before
+// the title in an `end` column and after it in a `start` one, so the title stays in line with the values (§ 4.3).
+component TableHeaderCell {
+    in property <TableColumn> column;
+    // `none` unless the table is sorted on this column.
+    in property <TableSortDirection> direction;
+
+    callback activated();
+
+    property <bool> sortable: root.column.first-sort != TableSortDirection.none;
+    property <bool> sorted: root.direction != TableSortDirection.none;
+    property <bool> end: root.column.align == TableColumnAlign.end;
+
+    accessible-role: none;
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: press.hovered ? Theme.hover : transparent;
+    }
+
+    HorizontalLayout {
+        padding-left: Size.cell-pad-x;
+        padding-right: Size.cell-pad-x;
+        spacing: root.sorted ? Size.table-sort-gap : 0;
+        alignment: root.end ? LayoutAlignment.end : LayoutAlignment.start;
+
+        if root.sorted && root.end: VerticalLayout {
+            // A layout puts its children at the top: the arrow is centred on the title's line.
+            alignment: center;
+
+            Icon {
+                source: root.direction == TableSortDirection.descending ? Icons.arrow-down : Icons.arrow-up;
+                size: IconSize.small;
+                tone: InkTone.accent;
+            }
+        }
+
+        Label {
+            text: root.column.title;
+            step: TypeStep.caption;
+            tone: root.sorted ? InkTone.normal : InkTone.muted;
+            align: TableLook.text-align(root.column.align);
+        }
+
+        if root.sorted && !root.end: VerticalLayout {
+            // A layout puts its children at the top: the arrow is centred on the title's line.
+            alignment: center;
+
+            Icon {
+                source: root.direction == TableSortDirection.descending ? Icons.arrow-down : Icons.arrow-up;
+                size: IconSize.small;
+                tone: InkTone.accent;
+            }
+        }
+    }
+
+    press := Pressable {
+        enabled: root.sortable;
+        // The table is one Tab stop; its header is reached from the rows (§ 5.10).
+        focusable: false;
+        activated => {
+            root.activated();
+        }
+    }
+}
+
+// One row in view: its cells at the columns' widths, its state fill and the cursor frame.
+component TableRowView {
+    in property <TableRow> item;
+    in property <[TableColumn]> columns;
+    in property <int> index;
+    in property <int> count;
+    in property <bool> focused;
+    in property <bool> cursor;
+
+    // A button pressed or released over the row, with the pointer's place in the row.
+    callback pointer(event: PointerEvent, x: length, y: length);
+    callback double-clicked();
+
+    accessible-role: list-item;
+    accessible-item-selected: root.item.selected;
+    accessible-item-index: root.index;
+    accessible-item-count: root.count;
+    accessible-label: root.item.cells.length > 0 ? root.item.cells[0].text : "";
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: TableLook.fill(root.item.selected, root.focused, touch.has-hover);
+    }
+
+    HorizontalLayout {
+        // A cell without a column (a model with more cells than the table shows) takes no room.
+        for cell[column] in root.item.cells: Rectangle {
+            width: root.columns[column].width;
+            visible: column < root.columns.length;
+
+            Label {
+                x: Size.cell-pad-x;
+                width: max(0px, parent.width - 2 * Size.cell-pad-x);
+                height: parent.height;
+                text: cell.text;
+                tone: cell.tone;
+                align: TableLook.text-align(root.columns[column].align);
+            }
+        }
+
+        // The rest of the row, and the room after the last column.
+        Rectangle {
+            min-width: Size.table-end-gap;
+        }
+    }
+
+    // § 5.10: the keyboard cursor is a 1 px `focus` frame inside the row, over the fill.
+    if root.cursor: Rectangle {
+        width: 100%;
+        height: 100%;
+        border-width: Size.border-cursor;
+        border-color: Theme.focus;
+    }
+
+    touch := TouchArea {
+        width: 100%;
+        height: 100%;
+        pointer-event(event) => {
+            root.pointer(event, self.mouse-x, self.mouse-y);
+        }
+        double-clicked => {
+            root.double-clicked();
+        }
+    }
+}
+
+export component Table {
+    in property <[TableColumn]> columns;
+    // Every row of the table; only those in view are read. A Rust `Model` builds each row when asked.
+    in property <[TableRow]> rows;
+    // The first row in view. Both sides write it: the table as it scrolls, the app to show a row (`reveal`).
+    in-out property <int> first-row: 0;
+    // The keyboard cursor (§ 6.1), -1 for none. Both sides write it: the table as keys and clicks move it, the app
+    // when its rows change under it.
+    in-out property <int> cursor-row: -1;
+    // The sorted column and its direction, as the app last sorted; -1 and `none` for unsorted.
+    in property <int> sort-column: -1;
+    in property <TableSortDirection> sort-direction: TableSortDirection.none;
+    in property <bool> enabled: true;
+    // What screen readers call the table («Tree»).
+    in property <string> label;
+    in property <length> row-height: Size.row;
+    in property <length> header-height: Size.header-row;
+
+    // How many whole rows fit: a page for PgUp / PgDn.
+    out property <int> page-rows: max(1, floor(root.body-height / root.row-height));
+    out property <bool> has-focus: scope.has-focus;
+
+    // A click or a key asks the selection to change on `row` (§ 6.1); the app applies it (`dome_ui::table`).
+    callback select(row: int, gesture: TableGesture);
+    // Enter or a double-click on `row`.
+    callback activated(row: int);
+    // A header was clicked: sort `column` this way (§ 4.3).
+    callback sort-requested(column: int, direction: TableSortDirection);
+    // A right click on `row`, or the Menu key or Shift+F10 on the cursor's row, at (x, y) in the table.
+    callback context-menu-requested(row: int, x: length, y: length);
+
+    property <int> count: root.rows.length;
+    property <length> body-height: max(0px, root.height - root.header-height);
+    property <int> last-first: max(0, root.count - root.page-rows);
+    // The rows drawn: every row that shows, even in part, down to the last one.
+    property <int> shown: max(0, min(ceil(root.body-height / root.row-height), root.count - root.first-row));
+    // The wheel's movement not yet worth a row, kept for the next turn so a touchpad's small steps add up.
+    property <length> wheel-rest;
+    // The scroll bar's offset, in rows (one `Size.unit` each), kept in step with `first-row`.
+    property <length> bar-value;
+
+    // Scrolls so `row` is in view, moving as little as needed.
+    public function reveal(row: int) {
+        if (row < root.first-row) {
+            root.scroll-to(row);
+        } else if (row >= root.first-row + root.page-rows) {
+            root.scroll-to(row - root.page-rows + 1);
+        }
+    }
+
+    // The whole rows in a wheel movement, toward zero: a step under a row waits for the next one.
+    function whole-rows(movement: length) -> int {
+        return movement > 0 ? floor(movement / root.row-height) : ceil(movement / root.row-height);
+    }
+
+    // The wheel moved `rows` rows toward the start (back for a negative number).
+    function wheel-turn(rows: int) {
+        root.wheel-rest -= rows * root.row-height;
+        root.scroll-to(root.first-row - rows);
+    }
+
+    function scroll-to(row: int) {
+        root.first-row = max(0, min(root.last-first, row));
+    }
+
+    // A navigation key moved the cursor to `target`: plain keys select it, Shift extends to it, Ctrl only moves the
+    // cursor (Windows' rule, § 6.1).
+    function go(target: int, event: KeyEvent) {
+        InputMode.keyboard = true;
+        if (root.count == 0) {
+            return;
+        }
+        root.cursor-row = max(0, min(root.count - 1, target));
+        root.reveal(root.cursor-row);
+        if (event.modifiers.control && !event.modifiers.shift) {
+            return;
+        }
+        root.select(root.cursor-row, root.gesture(event.modifiers, false));
+    }
+
+    // Shift extends from the anchor (adding to the selection with Ctrl too); Ctrl alone toggles when `toggles`.
+    function gesture(modifiers: KeyboardModifiers, toggles: bool) -> TableGesture {
+        return modifiers.shift ? (modifiers.control ? TableGesture.extend-add : TableGesture.extend)
+            : (modifiers.control && toggles) ? TableGesture.toggle : TableGesture.only;
+    }
+
+    // The last row wholly in view.
+    property <int> page-end: root.first-row + root.page-rows - 1;
+
+    // The row the keys start from: the cursor, or the first row in view before there is one.
+    property <int> from: root.cursor-row >= 0 ? root.cursor-row : root.first-row;
+
+    // § 6.2, the rows' keys.
+    function key(event: KeyEvent) -> EventResult {
+        if (event.text == Key.DownArrow) {
+            root.go(root.cursor-row >= 0 ? root.cursor-row + 1 : root.first-row, event);
+            return accept;
+        }
+        if (event.text == Key.UpArrow) {
+            root.go(root.cursor-row >= 0 ? root.cursor-row - 1 : root.first-row, event);
+            return accept;
+        }
+        // PgDn goes to the last row in view, then a page further (Windows); PgUp the same way up.
+        if (event.text == Key.PageDown) {
+            root.go(root.from < root.page-end ? root.page-end : root.from + root.page-rows - 1, event);
+            return accept;
+        }
+        if (event.text == Key.PageUp) {
+            root.go(root.from > root.first-row ? root.first-row : root.from - root.page-rows + 1, event);
+            return accept;
+        }
+        if (event.text == Key.Home) {
+            root.go(0, event);
+            return accept;
+        }
+        if (event.text == Key.End) {
+            root.go(root.count - 1, event);
+            return accept;
+        }
+        if (event.text == Key.Space && root.count > 0) {
+            InputMode.keyboard = true;
+            root.cursor-row = root.from;
+            root.select(root.cursor-row, root.gesture(event.modifiers, true));
+            return accept;
+        }
+        if (event.modifiers.control && (event.text == "a" || event.text == "A")) {
+            root.select(root.cursor-row, TableGesture.all);
+            return accept;
+        }
+        if (event.text == Key.Escape) {
+            root.select(root.cursor-row, TableGesture.clear);
+            return accept;
+        }
+        if (event.text == Key.Return && root.cursor-row >= 0) {
+            root.activated(root.cursor-row);
+            return accept;
+        }
+        if ((event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift)) && root.cursor-row >= 0) {
+            InputMode.keyboard = true;
+            root.reveal(root.cursor-row);
+            root.context-menu-requested(root.cursor-row, Size.cell-pad-x, root.header-height + (root.cursor-row - root.first-row + 1) * root.row-height);
+            return accept;
+        }
+        return reject;
+    }
+
+    // A press on a row: the left button selects as § 6.1 says; the right one selects the row unless it is already
+    // selected, and its release opens the menu for the selection.
+    function press-row(row: int, event: PointerEvent, x: length, y: length) {
+        if (event.kind == PointerEventKind.down) {
+            InputMode.keyboard = false;
+            scope.focus();
+        }
+        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+            root.cursor-row = row;
+            root.select(row, root.gesture(event.modifiers, true));
+        }
+        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+            root.cursor-row = row;
+            if (!root.rows[row].selected) {
+                root.select(row, TableGesture.only);
+            }
+        }
+        if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
+            root.context-menu-requested(row, x, y);
+        }
+    }
+
+    // The rows or the size changed: keep `first-row` within the rows.
+    changed count => {
+        root.scroll-to(root.first-row);
+    }
+    changed page-rows => {
+        root.scroll-to(root.first-row);
+    }
+    changed first-row => {
+        root.bar-value = -root.first-row * Size.unit;
+    }
+    init => {
+        root.bar-value = -root.first-row * Size.unit;
+    }
+
+    accessible-role: table;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    forward-focus: scope;
+
+    scope := FocusScope {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        focus-gained(reason) => {
+            if (reason == FocusReason.tab-navigation) {
+                InputMode.keyboard = true;
+            }
+        }
+        key-pressed(event) => {
+            return root.key(event);
+        }
+
+        // The header stays on top while the rows scroll under it (§ 5.10: sticky, `bg`, a 1 px `line` under it).
+        Rectangle {
+            y: 0;
+            width: 100%;
+            height: root.header-height;
+            background: Theme.bg;
+
+            HorizontalLayout {
+                for column[index] in root.columns: TableHeaderCell {
+                    width: column.width;
+                    column: column;
+                    direction: index == root.sort-column ? root.sort-direction : TableSortDirection.none;
+                    activated => {
+                        scope.focus();
+                        root.sort-requested(index, TableLook.next-sort(column, self.direction));
+                    }
+                }
+
+                Rectangle {
+                    min-width: Size.table-end-gap;
+                }
+            }
+
+            Rectangle {
+                y: parent.height - self.height;
+                width: 100%;
+                height: Size.border-hairline;
+                background: Theme.line;
+            }
+        }
+
+        // The rows in view; the wheel over them moves whole rows.
+        TouchArea {
+            y: root.header-height;
+            width: 100%;
+            height: root.body-height;
+            scroll-event(event) => {
+                if (event.delta-y == 0) {
+                    return reject;
+                }
+                root.wheel-rest += event.delta-y;
+                root.wheel-turn(root.whole-rows(root.wheel-rest));
+                return accept;
+            }
+
+            for slot in root.shown: TableRowView {
+                x: 0;
+                y: slot * root.row-height;
+                width: parent.width;
+                height: root.row-height;
+                item: root.rows[root.first-row + slot];
+                columns: root.columns;
+                index: root.first-row + slot;
+                count: root.count;
+                focused: scope.has-focus;
+                cursor: scope.has-focus && InputMode.keyboard && root.first-row + slot == root.cursor-row;
+                pointer(event, x, y) => {
+                    root.press-row(root.first-row + slot, event, x, root.header-height + slot * root.row-height + y);
+                }
+                double-clicked => {
+                    root.activated(root.first-row + slot);
+                }
+            }
+        }
+
+        ScrollBar {
+            x: root.width - self.width;
+            y: root.header-height;
+            height: root.body-height;
+            visible: root.count > root.page-rows;
+            value <=> root.bar-value;
+            content-length: root.count * Size.unit;
+            visible-length: root.page-rows * Size.unit;
+            step: Size.unit;
+            wheel-scale: Size.unit / root.row-height;
+            scrolled => {
+                root.scroll-to(round(-root.bar-value / Size.unit));
+            }
+        }
+    }
+}
