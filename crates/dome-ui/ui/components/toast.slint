@@ -175,7 +175,9 @@ component ToastCard inherits TouchArea {
                 // The text, and over it the tooltip with the whole text when it is cut.
                 Rectangle {
                     horizontal-stretch: 1;
-                    min-height: message.preferred-height + 2 * root.text-pad;
+                    // Never under the first line's box: a wrapped text measures by its font's own line, shorter
+                    // than `Type.line` where Segoe UI is missing (macOS), and the row keeps the buttons' height.
+                    min-height: max(root.line-box, message.preferred-height + 2 * root.text-pad);
                     preferred-height: self.min-height;
 
                     message := Label {
