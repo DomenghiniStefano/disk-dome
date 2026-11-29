@@ -1,10 +1,12 @@
 // Table (§ 5.10): the virtual table. Only the rows in view exist: the table reads `rows[first-row + n]` for the few
-// rows that fit, so a Rust model over millions of rows builds one screenful. It scrolls by whole rows: the wheel
-// and the scroll bar move `first-row`, the bar measured in rows (one unit each), so 14 million rows reach the last
-// one exactly (decision of 2026-11-24, test 3c). The selection lives in Rust (`dome_ui::table`): the table reports
-// each gesture and draws the `selected` its model gives back.
+// rows that fit, so a Rust model over millions of rows builds one screenful. Its place is a whole row, `first-row`,
+// and the pixels of it scrolled out of view, `row-offset`, so 14 million rows reach the last one exactly (decision of
+// 2026-11-24, test 3c); the scroll bar is measured in rows, one unit each. A move up to a page away (the wheel, the
+// keys) glides there in `Motion.fast`, so the eye sees what moved (owner, 2026-11-29). The selection lives in Rust
+// (`dome_ui::table`): the table reports each gesture and draws the `selected` its model gives back.
 
 import { Size } from "../tokens/size.slint";
+import { Motion } from "../tokens/motion.slint";
 import { Theme } from "../tokens/theme.slint";
 import { TypeStep } from "../tokens/type.slint";
 import { Icons } from "../icons/icons.slint";
@@ -200,7 +202,7 @@ export component Table {
     in property <[TableColumn]> columns;
     // Every row of the table; only those in view are read. A Rust `Model` builds each row when asked.
     in property <[TableRow]> rows;
-    // The first row in view. Both sides write it: the table as it scrolls, the app to show a row (`reveal`).
+    // The row at the top of the view. Both sides write it: the table as it scrolls, the app to show a row (`reveal`).
     in-out property <int> first-row: 0;
     // The keyboard cursor (§ 6.1), -1 for none. Both sides write it: the table as keys and clicks move it, the app
     // when its rows change under it.
@@ -213,10 +215,16 @@ export component Table {
     in property <string> label;
     in property <length> row-height: Size.row;
     in property <length> header-height: Size.header-row;
+    // How long the rows take to glide to a place up to a page away (the wheel, the keys); 0 moves them at once.
+    in property <duration> glide-duration: Motion.fast;
 
     // How many whole rows fit: a page for PgUp / PgDn.
     out property <int> page-rows: max(1, floor(root.body-height / root.row-height));
     out property <bool> has-focus: scope.has-focus;
+    // How much of `first-row` is scrolled out of view at the top, under a row: with `first-row`, the exact place.
+    out property <length> row-offset;
+    // How far the rows still are from that place while they glide there, for anything laid over a row.
+    out property <length> glide: root.gliding ? root.glide-from * pow(1 - root.glide-progress, 3) : 0px;
 
     // A click or a key asks the selection to change on `row` (§ 6.1); the app applies it (`dome_ui::table`).
     callback select(row: int, gesture: TableGesture);
@@ -229,36 +237,80 @@ export component Table {
 
     property <int> count: root.rows.length;
     property <length> body-height: max(0px, root.height - root.header-height);
-    property <int> last-first: max(0, root.count - root.page-rows);
-    // The rows drawn: every row that shows, even in part, down to the last one.
-    property <int> shown: max(0, min(ceil(root.body-height / root.row-height), root.count - root.first-row));
-    // The wheel's movement not yet worth a row, kept for the next turn so a touchpad's small steps add up.
-    property <length> wheel-rest;
-    // The scroll bar's offset, in rows (one `Size.unit` each), kept in step with `first-row`.
+    // The part of a row left under the last whole row in view.
+    property <length> rest: root.body-height - root.page-rows * root.row-height;
+    // The furthest place: the last row's bottom on the view's bottom edge, or the top when every row fits.
+    property <bool> fits: root.count <= root.page-rows;
+    property <int> end-row: root.fits ? 0 : root.rest > 0 ? root.count - root.page-rows - 1 : root.count - root.page-rows;
+    property <length> end-offset: root.fits || root.rest == 0 ? 0px : root.row-height - root.rest;
+    // The first and the last row wholly in view.
+    property <int> first-whole: root.row-offset > 0 ? root.first-row + 1 : root.first-row;
+    property <int> last-whole: root.first-row + floor((root.row-offset + root.body-height) / root.row-height) - 1;
+
+    // The glide (§ 5.10): it starts from the distance the rows moved and eases out to 0 in `glide-duration`.
+    // `animation-tick()` keeps it moving frame by frame, only while `gliding`.
+    property <bool> gliding;
+    property <length> glide-from;
+    property <duration> glide-start;
+    property <float> glide-progress: root.glide-duration > 0 ? clamp((animation-tick() - root.glide-start) / root.glide-duration, 0, 1) : 1;
+
+    // The rows drawn: every row that shows, even in part, also those still gliding in from above or below.
+    property <int> above: root.glide > 0 ? ceil(root.glide / root.row-height) : 0;
+    property <int> start-row: max(0, root.first-row - root.above);
+    property <int> stop-row: min(root.count, root.first-row + ceil((root.row-offset + root.body-height - min(0px, root.glide)) / root.row-height));
+    property <int> shown: max(0, root.stop-row - root.start-row);
+
+    // The scroll bar's offset, in rows (one `Size.unit` each), kept in step with the place.
     property <length> bar-value;
 
-    // Scrolls so `row` is in view, moving as little as needed.
+    // Scrolls so `row` is wholly in view, moving as little as needed.
     public function reveal(row: int) {
-        if (row < root.first-row) {
-            root.scroll-to(row);
-        } else if (row >= root.first-row + root.page-rows) {
-            root.scroll-to(row - root.page-rows + 1);
+        if (row < root.first-whole) {
+            root.place(row, 0px, true);
+        } else if (row > root.last-whole) {
+            // The row's bottom on the view's bottom edge.
+            root.place(row + 1 - root.page-rows, -root.rest, true);
         }
     }
 
-    // The whole rows in a wheel movement, toward zero: a step under a row waits for the next one.
-    function whole-rows(movement: length) -> int {
-        return movement > 0 ? floor(movement / root.row-height) : ceil(movement / root.row-height);
+    // Goes to `offset` past the top of `row` (any length, either sign), kept within the rows; `animate` glides there
+    // when it is a page away or less.
+    function place(row: int, offset: length, animate: bool) {
+        root.place-within(row + floor(offset / root.row-height), offset - floor(offset / root.row-height) * root.row-height, animate);
     }
 
-    // The wheel moved `rows` rows toward the start (back for a negative number).
-    function wheel-turn(rows: int) {
-        root.wheel-rest -= rows * root.row-height;
-        root.scroll-to(root.first-row - rows);
+    function place-within(row: int, offset: length, animate: bool) {
+        if (row < 0) {
+            root.move(0, 0px, animate);
+        } else if (row > root.end-row || (row == root.end-row && offset > root.end-offset)) {
+            root.move(root.end-row, root.end-offset, animate);
+        } else {
+            root.move(row, offset, animate);
+        }
     }
 
-    function scroll-to(row: int) {
-        root.first-row = max(0, min(root.last-first, row));
+    function move(row: int, offset: length, animate: bool) {
+        if (animate && root.glide-duration > 0 && abs(row - root.first-row) <= root.page-rows) {
+            // From where the rows are drawn now, so a new step during a glide carries on from there.
+            root.glide-from = root.glide + (row - root.first-row) * root.row-height + offset - root.row-offset;
+            root.glide-start = animation-tick();
+            root.gliding = true;
+            glide-end.running = false;
+            glide-end.running = true;
+        } else {
+            root.gliding = false;
+        }
+        root.first-row = row;
+        root.row-offset = offset;
+    }
+
+    // Where a drawn row's top is, under the header.
+    function slot-y(slot: int) -> length {
+        return (root.start-row + slot - root.first-row) * root.row-height - root.row-offset + root.glide;
+    }
+
+    function sync-bar() {
+        root.bar-value = -(root.first-row + root.row-offset / root.row-height) * Size.unit;
     }
 
     // A navigation key moved the cursor to `target`: plain keys select it, Shift extends to it, Ctrl only moves the
@@ -282,29 +334,26 @@ export component Table {
             : (modifiers.control && toggles) ? TableGesture.toggle : TableGesture.only;
     }
 
-    // The last row wholly in view.
-    property <int> page-end: root.first-row + root.page-rows - 1;
-
-    // The row the keys start from: the cursor, or the first row in view before there is one.
-    property <int> from: root.cursor-row >= 0 ? root.cursor-row : root.first-row;
+    // The row the keys start from: the cursor, or the first row wholly in view before there is one.
+    property <int> from: root.cursor-row >= 0 ? root.cursor-row : root.first-whole;
 
     // § 6.2, the rows' keys.
     function key(event: KeyEvent) -> EventResult {
         if (event.text == Key.DownArrow) {
-            root.go(root.cursor-row >= 0 ? root.cursor-row + 1 : root.first-row, event);
+            root.go(root.cursor-row >= 0 ? root.cursor-row + 1 : root.first-whole, event);
             return accept;
         }
         if (event.text == Key.UpArrow) {
-            root.go(root.cursor-row >= 0 ? root.cursor-row - 1 : root.first-row, event);
+            root.go(root.cursor-row >= 0 ? root.cursor-row - 1 : root.first-whole, event);
             return accept;
         }
         // PgDn goes to the last row in view, then a page further (Windows); PgUp the same way up.
         if (event.text == Key.PageDown) {
-            root.go(root.from < root.page-end ? root.page-end : root.from + root.page-rows - 1, event);
+            root.go(root.from < root.last-whole ? root.last-whole : root.from + root.page-rows - 1, event);
             return accept;
         }
         if (event.text == Key.PageUp) {
-            root.go(root.from > root.first-row ? root.first-row : root.from - root.page-rows + 1, event);
+            root.go(root.from > root.first-whole ? root.first-whole : root.from - root.page-rows + 1, event);
             return accept;
         }
         if (event.text == Key.Home) {
@@ -336,7 +385,8 @@ export component Table {
         if ((event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift)) && root.cursor-row >= 0) {
             InputMode.keyboard = true;
             root.reveal(root.cursor-row);
-            root.context-menu-requested(root.cursor-row, Size.cell-pad-x, root.header-height + (root.cursor-row - root.first-row + 1) * root.row-height);
+            // Under the row where it ends up, not where it is drawn while gliding there.
+            root.context-menu-requested(root.cursor-row, Size.cell-pad-x, root.header-height + (root.cursor-row - root.first-row + 1) * root.row-height - root.row-offset);
             return accept;
         }
         return reject;
@@ -364,24 +414,36 @@ export component Table {
         }
     }
 
-    // The rows or the size changed: keep `first-row` within the rows.
+    // The rows or the size changed: keep the place within the rows.
     changed count => {
-        root.scroll-to(root.first-row);
+        root.place-within(root.first-row, root.row-offset, false);
     }
-    changed page-rows => {
-        root.scroll-to(root.first-row);
+    changed body-height => {
+        root.place-within(root.first-row, root.row-offset, false);
     }
     changed first-row => {
-        root.bar-value = -root.first-row * Size.unit;
+        root.sync-bar();
+    }
+    changed row-offset => {
+        root.sync-bar();
     }
     init => {
-        root.bar-value = -root.first-row * Size.unit;
+        root.sync-bar();
     }
 
     accessible-role: table;
     accessible-label: root.label;
     accessible-enabled: root.enabled;
     forward-focus: scope;
+
+    glide-end := Timer {
+        interval: root.glide-duration;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.gliding = false;
+        }
+    }
 
     scope := FocusScope {
         width: 100%;
@@ -427,36 +489,40 @@ export component Table {
             }
         }
 
-        // The rows in view; the wheel over them moves whole rows.
-        TouchArea {
+        // The rows in view, cut at the header while they scroll or glide under it. The wheel moves them by the
+        // pixels it reports, so a touchpad follows the finger.
+        Rectangle {
             y: root.header-height;
             width: 100%;
             height: root.body-height;
-            scroll-event(event) => {
-                if (event.delta-y == 0) {
-                    return reject;
-                }
-                root.wheel-rest += event.delta-y;
-                root.wheel-turn(root.whole-rows(root.wheel-rest));
-                return accept;
-            }
+            clip: true;
 
-            for slot in root.shown: TableRowView {
-                x: 0;
-                y: slot * root.row-height;
-                width: parent.width;
-                height: root.row-height;
-                item: root.rows[root.first-row + slot];
-                columns: root.columns;
-                index: root.first-row + slot;
-                count: root.count;
-                focused: scope.has-focus;
-                cursor: scope.has-focus && InputMode.keyboard && root.first-row + slot == root.cursor-row;
-                pointer(event, x, y) => {
-                    root.press-row(root.first-row + slot, event, x, root.header-height + slot * root.row-height + y);
+            TouchArea {
+                scroll-event(event) => {
+                    if (event.delta-y == 0) {
+                        return reject;
+                    }
+                    root.place(root.first-row, root.row-offset - event.delta-y, true);
+                    return accept;
                 }
-                double-clicked => {
-                    root.activated(root.first-row + slot);
+
+                for slot in root.shown: TableRowView {
+                    x: 0;
+                    y: root.slot-y(slot);
+                    width: parent.width;
+                    height: root.row-height;
+                    item: root.rows[root.start-row + slot];
+                    columns: root.columns;
+                    index: root.start-row + slot;
+                    count: root.count;
+                    focused: scope.has-focus;
+                    cursor: scope.has-focus && InputMode.keyboard && root.start-row + slot == root.cursor-row;
+                    pointer(event, x, y) => {
+                        root.press-row(root.start-row + slot, event, x, root.header-height + root.slot-y(slot) + y);
+                    }
+                    double-clicked => {
+                        root.activated(root.start-row + slot);
+                    }
                 }
             }
         }
@@ -465,14 +531,15 @@ export component Table {
             x: root.width - self.width;
             y: root.header-height;
             height: root.body-height;
-            visible: root.count > root.page-rows;
+            visible: !root.fits;
             value <=> root.bar-value;
             content-length: root.count * Size.unit;
-            visible-length: root.page-rows * Size.unit;
+            visible-length: root.body-height / root.row-height * Size.unit;
             step: Size.unit;
             wheel-scale: Size.unit / root.row-height;
+            // The bar follows the hand: no glide.
             scrolled => {
-                root.scroll-to(round(-root.bar-value / Size.unit));
+                root.place(floor(-root.bar-value / Size.unit), (-root.bar-value / Size.unit - floor(-root.bar-value / Size.unit)) * root.row-height, false);
             }
         }
     }
