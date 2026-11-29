@@ -69,6 +69,7 @@ import { KitTabsSection } from "kit-tabs-section.slint";
 import { KitDialogSection } from "kit-dialog-section.slint";
 import { KitAlertsSection } from "kit-alerts-section.slint";
 import { KitProgressSection } from "kit-progress-section.slint";
+import { KitTableSection } from "kit-table-section.slint";
 import { KitCardsSection } from "kit-cards-section.slint";
 import { KitBarsSection } from "kit-bars-section.slint";
 
@@ -1497,6 +1498,9 @@ export component KitWindow inherits DomeWindow {
 
                     // ProgressBar and UsageBar (§ 5.21).
                     KitProgressSection { }
+
+                    // Table (§ 5.10).
+                    KitTableSection { }
                 }
             }
 
