@@ -1,0 +1,97 @@
+// The test window of the Table (`tests/table_headless.rs`, § 5.10): one table at x = y = `inset`, a Name and a Size
+// column, exactly `page` rows tall, over the rows the test gives (the Kit's fake rows, `src/kit_table.rs`). The
+// table's state and the last thing each callback said are `out` properties the test reads. Kit only; texts are the
+// Kit's own, not translated.
+
+import {
+    DomeWindow,
+    Size,
+    Table,
+    TableColumn,
+    TableRow,
+    TableColumnAlign,
+    TableSortDirection,
+    TableGesture,
+} from "@dome-ui";
+
+export component KitTableHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    in property <[TableRow]> rows;
+    in property <int> sort-column: 1;
+    in property <TableSortDirection> sort-direction: TableSortDirection.descending;
+
+    out property <length> inset: Size.space-32;
+    // Rows wholly in view: the table is this many rows tall under its header.
+    out property <int> page: 10;
+    out property <length> row-height: Size.row;
+    out property <length> header-height: Size.header-row;
+    out property <length> name-width: Size.column-name;
+    out property <length> size-width: Size.column-size;
+
+    out property <int> first-row: table.first-row;
+    out property <int> cursor-row: table.cursor-row;
+    out property <int> page-rows: table.page-rows;
+    out property <bool> focused: table.has-focus;
+
+    // What the callbacks said last; -1 before they say anything.
+    out property <int> sorted-column: -1;
+    out property <TableSortDirection> sorted-direction;
+    out property <int> opened-row: -1;
+    out property <int> menu-row: -1;
+    out property <length> menu-y;
+
+    callback select(row: int, gesture: TableGesture);
+
+    // Moves the focus away from the table, to see its selection go inactive.
+    public function blur() {
+        elsewhere.focus();
+    }
+
+    elsewhere := FocusScope {
+        x: 0;
+        y: 0;
+        width: Size.unit;
+        height: Size.unit;
+    }
+
+    table := Table {
+        x: root.inset;
+        y: root.inset;
+        width: root.name-width + root.size-width + Size.table-end-gap + Size.scrollbar;
+        height: root.header-height + root.page * root.row-height;
+        label: "Test rows";
+        columns: [
+            {
+                title: "Name",
+                width: root.name-width,
+                align: TableColumnAlign.start,
+                first-sort: TableSortDirection.ascending,
+            },
+            {
+                title: "Size",
+                width: root.size-width,
+                align: TableColumnAlign.end,
+                first-sort: TableSortDirection.descending,
+            },
+        ];
+        rows: root.rows;
+        sort-column: root.sort-column;
+        sort-direction: root.sort-direction;
+        select(row, gesture) => {
+            root.select(row, gesture);
+        }
+        sort-requested(column, direction) => {
+            root.sorted-column = column;
+            root.sorted-direction = direction;
+        }
+        activated(row) => {
+            root.opened-row = row;
+        }
+        context-menu-requested(row, x, y) => {
+            root.menu-row = row;
+            root.menu-y = y;
+        }
+    }
+}
