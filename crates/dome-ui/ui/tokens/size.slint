@@ -56,6 +56,16 @@ export global Size {
     out property <length> column-count: 80px;
     out property <length> column-date: 128px;
     out property <length> column-attributes: 76px;
+    // The header's resize grip on a column's right edge (§ 5.10: a 6 px handle), and what Shift+← / Shift+→ move a
+    // column by (8 px). The minimum widths by kind are `dome_ui::table_columns` (72, 48, 88; Name 200 / 160).
+    out property <length> table-grip: 6px;
+    out property <length> table-key-step: 8px;
+    // The Columns… button at the header's right end (§ 5.10: a 22 px ghost button).
+    out property <length> table-columns-button: 22px;
+    // The 2 px accent line where a dragged column lands (§ 5.10).
+    out property <length> table-drop-line: 2px;
+    // Pending design: how far the pointer must move before a press on a header becomes a drag (the spec gives none).
+    out property <length> table-drag-start: 4px;
     out property <length> panel-pad: compact ? 6px : 8px;
     out property <length> tool-gap: compact ? 2px : 4px;
     out property <length> bar-h: compact ? 4px : 6px;

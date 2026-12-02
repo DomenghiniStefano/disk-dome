@@ -4,6 +4,9 @@
 // 2026-11-24, test 3c); the scroll bar is measured in rows, one unit each. A move up to a page away (the wheel, the
 // keys) glides there in `Motion.fast`, so the eye sees what moved (owner, 2026-11-29). The selection lives in Rust
 // (`dome_ui::table`): the table reports each gesture and draws the `selected` its model gives back.
+// The columns (order, widths, visibility) live in Rust too (`dome_ui::table_columns`): the header reports a resize, a
+// drag or a menu choice, and the app gives back the `columns` to draw. Name is pinned on the left; the others scroll
+// sideways under it when the table is narrower than them.
 
 import { Size } from "../tokens/size.slint";
 import { Motion } from "../tokens/motion.slint";
@@ -14,14 +17,18 @@ import { InputMode } from "../input-mode.slint";
 import {
     InkTone,
     IconSize,
+    ButtonVariant,
+    ButtonSize,
     TableColumnAlign,
     TableSortDirection,
     TableGesture,
 } from "../enums.slint";
-import { Pressable } from "../primitives/pressable.slint";
 import { Label } from "label.slint";
 import { Icon } from "icon.slint";
+import { Button } from "button.slint";
 import { ScrollBar } from "scroll-bar.slint";
+import { Menu } from "menu.slint";
+import { MenuEntry } from "menu-list.slint";
 
 // One column: its header, width and side. A column whose `first-sort` is `none` cannot be sorted.
 export struct TableColumn {
@@ -44,6 +51,16 @@ export struct TableRow {
     selected: bool,
 }
 
+// The table's own words: the Columns… menu's two actions, the button's name, and what a sorted header says.
+export global TableTexts {
+    out property <string> columns-button: @tr("Columns…");
+    out property <string> fit-columns: @tr("Fit the column widths");
+    out property <string> restore-columns: @tr("Restore the default columns");
+    out property <string> always-shown: @tr("always shown");
+    out property <string> sorted-descending: @tr("sorted largest first");
+    out property <string> sorted-ascending: @tr("sorted smallest first");
+}
+
 // How the rows and the header look and sort, in one place.
 global TableLook {
     // § 5.10, row states: selected rows are `accent-soft` while the table has the focus, `selected-inactive`
@@ -52,8 +69,8 @@ global TableLook {
         return selected ? (focused ? Theme.accent-soft : Theme.selected-inactive) : hovered ? Theme.hover : transparent;
     }
 
-    public pure function text-align(align: TableColumnAlign) -> TextHorizontalAlignment {
-        return align == TableColumnAlign.end ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+    public pure function text-align(side: TableColumnAlign) -> TextHorizontalAlignment {
+        return side == TableColumnAlign.end ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
     }
 
     // § 4.3: a click on another column sorts it its own first way; a second click on the sorted one reverses.
@@ -64,77 +81,188 @@ global TableLook {
     }
 }
 
-// One header cell: the title, `caption`, `ink-muted` unless sorted; the sorted one `ink` with its 12 px arrow before
-// the title in an `end` column and after it in a `start` one, so the title stays in line with the values (§ 4.3).
-component TableHeaderCell {
-    in property <TableColumn> column;
-    // `none` unless the table is sorted on this column.
-    in property <TableSortDirection> direction;
-
-    callback activated();
-
-    property <bool> sortable: root.column.first-sort != TableSortDirection.none;
-    property <bool> sorted: root.direction != TableSortDirection.none;
-    property <bool> end: root.column.align == TableColumnAlign.end;
-
-    accessible-role: none;
+// One cell's text: the model's text in its tone, at the cell padding, on the column's side.
+component TableCellView {
+    in property <TableCell> cell;
+    in property <TableColumnAlign> side;
 
     Rectangle {
         width: 100%;
         height: 100%;
-        background: press.hovered ? Theme.hover : transparent;
-    }
-
-    HorizontalLayout {
-        padding-left: Size.cell-pad-x;
-        padding-right: Size.cell-pad-x;
-        spacing: root.sorted ? Size.table-sort-gap : 0;
-        alignment: root.end ? LayoutAlignment.end : LayoutAlignment.start;
-
-        if root.sorted && root.end: VerticalLayout {
-            // A layout puts its children at the top: the arrow is centred on the title's line.
-            alignment: center;
-
-            Icon {
-                source: root.direction == TableSortDirection.descending ? Icons.arrow-down : Icons.arrow-up;
-                size: IconSize.small;
-                tone: InkTone.accent;
-            }
-        }
 
         Label {
-            text: root.column.title;
-            step: TypeStep.caption;
-            tone: root.sorted ? InkTone.normal : InkTone.muted;
-            align: TableLook.text-align(root.column.align);
-        }
-
-        if root.sorted && !root.end: VerticalLayout {
-            // A layout puts its children at the top: the arrow is centred on the title's line.
-            alignment: center;
-
-            Icon {
-                source: root.direction == TableSortDirection.descending ? Icons.arrow-down : Icons.arrow-up;
-                size: IconSize.small;
-                tone: InkTone.accent;
-            }
-        }
-    }
-
-    press := Pressable {
-        enabled: root.sortable;
-        // The table is one Tab stop; its header is reached from the rows (§ 5.10).
-        focusable: false;
-        activated => {
-            root.activated();
+            x: Size.cell-pad-x;
+            width: max(0px, parent.width - 2 * Size.cell-pad-x);
+            height: parent.height;
+            text: root.cell.text;
+            tone: root.cell.tone;
+            align: TableLook.text-align(root.side);
         }
     }
 }
 
-// One row in view: its cells at the columns' widths, its state fill and the cursor frame.
+// One header cell: the title, `caption`, `ink-muted` unless sorted; the sorted one `ink` with its 12 px arrow before
+// the title in an `end` column and after it in a `start` one, so the title stays in line with the values (§ 4.3). The
+// cell reports its pointer (a press, a drag, a right click) and its grip on the right edge (§ 5.10: a 6 px handle).
+// The table decides what each report does; coordinates are the window's.
+component TableHeaderCell {
+    in property <TableColumn> column;
+    // `none` unless the table is sorted on this column.
+    in property <TableSortDirection> direction;
+    in property <int> index;
+    // The keyboard's frame (§ 6.2) on this cell.
+    in property <bool> focused;
+    // The slot a dragged column came from, and the accent line where the drag would land (§ 5.10).
+    in property <bool> dimmed;
+    in property <bool> drop-before;
+    in property <bool> drop-after;
+
+    callback pressed(at: int, x: length, cell-x: length);
+    callback moved(x: length);
+    callback released(at: int);
+    callback activated(at: int);
+    callback menu(x: length, y: length);
+    callback grip-pressed(at: int, x: length);
+    callback grip-moved(x: length);
+    callback grip-released();
+    callback grip-fitted(at: int);
+
+    property <bool> sorted: root.direction != TableSortDirection.none;
+    property <bool> end: root.column.align == TableColumnAlign.end;
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: body.has-hover ? Theme.hover : transparent;
+
+        HorizontalLayout {
+            padding-left: Size.cell-pad-x;
+            padding-right: Size.cell-pad-x;
+            spacing: root.sorted ? Size.table-sort-gap : 0;
+            alignment: root.end ? LayoutAlignment.end : LayoutAlignment.start;
+
+            if root.sorted && root.end: VerticalLayout {
+                // A layout puts its children at the top: the arrow is centred on the title's line.
+                alignment: center;
+
+                Icon {
+                    source: root.direction == TableSortDirection.descending ? Icons.arrow-down : Icons.arrow-up;
+                    size: IconSize.small;
+                    tone: InkTone.accent;
+                }
+            }
+
+            Label {
+                text: root.column.title;
+                step: TypeStep.caption;
+                tone: root.dimmed ? InkTone.faint : root.sorted ? InkTone.normal : InkTone.muted;
+                align: TableLook.text-align(root.column.align);
+            }
+
+            if root.sorted && !root.end: VerticalLayout {
+                // A layout puts its children at the top: the arrow is centred on the title's line.
+                alignment: center;
+
+                Icon {
+                    source: root.direction == TableSortDirection.descending ? Icons.arrow-down : Icons.arrow-up;
+                    size: IconSize.small;
+                    tone: InkTone.accent;
+                }
+            }
+        }
+
+        if root.drop-before: Rectangle {
+            x: 0;
+            y: 0;
+            width: Size.table-drop-line;
+            height: 100%;
+            background: Theme.accent;
+        }
+        if root.drop-after: Rectangle {
+            x: root.width - Size.table-drop-line;
+            y: 0;
+            width: Size.table-drop-line;
+            height: 100%;
+            background: Theme.accent;
+        }
+
+        // The 1 px line at the right edge: `line` while the header is hovered, `line-strong` while the grip is.
+        if body.has-hover || grip.has-hover: Rectangle {
+            x: root.width - Size.border-hairline;
+            y: 0;
+            width: Size.border-hairline;
+            height: 100%;
+            background: grip.has-hover ? Theme.line-strong : Theme.line;
+        }
+
+        if root.focused: Rectangle {
+            width: 100%;
+            height: 100%;
+            border-width: Size.border-cursor;
+            border-color: Theme.focus;
+        }
+
+        body := TouchArea {
+            x: 0;
+            y: 0;
+            width: root.width - Size.table-grip;
+            height: 100%;
+            accessible-role: button;
+            accessible-label: root.column.title;
+            accessible-description: root.sorted ? (root.direction == TableSortDirection.descending ? TableTexts.sorted-descending : TableTexts.sorted-ascending) : "";
+            accessible-action-default => {
+                root.activated(root.index);
+            }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    root.pressed(root.index, self.absolute-position.x + self.mouse-x, self.absolute-position.x);
+                }
+                if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
+                    root.released(root.index);
+                }
+                if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
+                    root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    root.moved(self.absolute-position.x + self.mouse-x);
+                }
+            }
+        }
+
+        grip := TouchArea {
+            x: root.width - Size.table-grip;
+            y: 0;
+            width: Size.table-grip;
+            height: 100%;
+            mouse-cursor: MouseCursor.ew-resize;
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    root.grip-pressed(root.index, self.absolute-position.x + self.mouse-x);
+                }
+                if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
+                    root.grip-released();
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    root.grip-moved(self.absolute-position.x + self.mouse-x);
+                }
+            }
+            double-clicked => {
+                root.grip-fitted(root.index);
+            }
+        }
+    }
+}
+
+// One row in view: its cells at the columns' widths, its state fill and the cursor frame. The Name (the first cell)
+// stays on the left; the others are drawn `scroll-x` to the left of their place.
 component TableRowView {
     in property <TableRow> item;
     in property <[TableColumn]> columns;
+    in property <length> scroll-x;
     in property <int> index;
     in property <int> count;
     in property <bool> focused;
@@ -143,6 +271,13 @@ component TableRowView {
     // A button pressed or released over the row, with the pointer's place in the row.
     callback pointer(event: PointerEvent, x: length, y: length);
     callback double-clicked();
+
+    property <length> pinned-width: root.columns.length > 0 ? root.columns[0].width : 0px;
+
+    // A cell's width in the row: the Name is drawn apart, a cell without a column takes no room.
+    function scrolled-width(at: int) -> length {
+        return at == 0 || at >= root.columns.length ? 0px : root.columns[at].width;
+    }
 
     accessible-role: list-item;
     accessible-item-selected: root.item.selected;
@@ -156,25 +291,55 @@ component TableRowView {
         background: TableLook.fill(root.item.selected, root.focused, touch.has-hover);
     }
 
-    HorizontalLayout {
-        // A cell without a column (a model with more cells than the table shows) takes no room.
-        for cell[column] in root.item.cells: Rectangle {
-            width: root.columns[column].width;
-            visible: column < root.columns.length;
+    // The Name, pinned.
+    if root.columns.length > 0 && root.item.cells.length > 0: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.pinned-width;
+        height: 100%;
 
-            Label {
-                x: Size.cell-pad-x;
-                width: max(0px, parent.width - 2 * Size.cell-pad-x);
-                height: parent.height;
-                text: cell.text;
-                tone: cell.tone;
-                align: TableLook.text-align(root.columns[column].align);
-            }
+        TableCellView {
+            width: 100%;
+            height: 100%;
+            cell: root.item.cells[0];
+            side: root.columns[0].align;
         }
+    }
 
-        // The rest of the row, and the room after the last column.
+    // The other cells, scrolled sideways under the Name and cut at its edge.
+    Rectangle {
+        x: root.pinned-width;
+        y: 0;
+        width: max(0px, root.width - root.pinned-width);
+        height: 100%;
+        clip: true;
+
         Rectangle {
-            min-width: Size.table-end-gap;
+            x: -root.scroll-x;
+            y: 0;
+            width: 100%;
+            height: 100%;
+
+            HorizontalLayout {
+                // A cell without a column (a model with more cells than the table shows) takes no room.
+                for cell[at] in root.item.cells: Rectangle {
+                    preferred-width: root.scrolled-width(at);
+                    min-width: root.scrolled-width(at);
+                    max-width: root.scrolled-width(at);
+
+                    if at > 0 && at < root.columns.length: TableCellView {
+                        width: 100%;
+                        height: 100%;
+                        cell: cell;
+                        side: root.columns[at].align;
+                    }
+                }
+
+                // The rest of the row, and the room after the last column.
+                Rectangle {
+                    min-width: Size.table-end-gap;
+                }
+            }
         }
     }
 
@@ -217,14 +382,27 @@ export component Table {
     in property <length> header-height: Size.header-row;
     // How long the rows take to glide to a place up to a page away (the wheel, the keys); 0 moves them at once.
     in property <duration> glide-duration: Motion.fast;
+    // The Columns… menu (§ 5.10): a section title, one checkable item per column (the id is the column's, Name is
+    // disabled), then the items `fit` and `restore`. The app builds it from its columns and keeps it up to date.
+    in property <[MenuEntry]> columns-menu;
+    // The width the shown columns take together, from the app's widths: the sideways scroll's content.
+    in property <length> columns-width;
+    // Where a dragged column would land, a visible position (1 = right after Name); the app answers
+    // `column-dragged` with it. -1 for none.
+    in property <int> drop-slot: -1;
 
     // How many whole rows fit: a page for PgUp / PgDn.
     out property <int> page-rows: max(1, floor(root.body-height / root.row-height));
     out property <bool> has-focus: scope.has-focus;
+    // Whether the Columns… menu is open (the header's button, a right click or Shift+F10 open it).
+    out property <bool> columns-menu-open: columns-popup.is-open;
     // How much of `first-row` is scrolled out of view at the top, under a row: with `first-row`, the exact place.
     out property <length> row-offset;
     // How far the rows still are from that place while they glide there, for anything laid over a row.
     out property <length> glide: root.gliding ? root.glide-from * pow(1 - root.glide-progress, 3) : 0px;
+    // The room the columns have: the width less the scroll bar when it shows, and the room after the last column. The
+    // app lays the stretch column in it (`room-changed`).
+    out property <length> room: max(0px, root.width - (root.fits ? 0px : Size.scrollbar) - Size.table-end-gap);
 
     // A click or a key asks the selection to change on `row` (§ 6.1); the app applies it (`dome_ui::table`).
     callback select(row: int, gesture: TableGesture);
@@ -234,6 +412,20 @@ export component Table {
     callback sort-requested(column: int, direction: TableSortDirection);
     // A right click on `row`, or the Menu key or Shift+F10 on the cursor's row, at (x, y) in the table.
     callback context-menu-requested(row: int, x: length, y: length);
+    // The app's column widths changed: a grip was dragged or a key pressed; the app clamps it and gives `columns` back.
+    callback column-resized(column: int, width: length);
+    // A grip was double-clicked: fit `column` to its content.
+    callback column-fit-requested(column: int);
+    // A header is dragged: the centre of the dragged column in the content's coordinates, from the Name's left edge.
+    callback column-dragged(x: length);
+    // A column was dropped or moved with the keys: from its visible place to `to`, its place after the move.
+    callback column-moved(from: int, to: int);
+    // The Columns… menu ticked a column: show it or hide it.
+    callback column-toggled(id: string);
+    callback columns-fit-requested();
+    callback columns-restore-requested();
+    // The room the columns have changed (see `room`).
+    callback room-changed(room: length);
 
     property <int> count: root.rows.length;
     property <length> body-height: max(0px, root.height - root.header-height);
@@ -262,6 +454,24 @@ export component Table {
 
     // The scroll bar's offset, in rows (one `Size.unit` each), kept in step with the place.
     property <length> bar-value;
+
+    // The Name's width (the part that stays on the left), and how far the other columns are scrolled (§ 5.10).
+    property <length> pinned-width: root.columns.length > 0 ? root.columns[0].width : 0px;
+    property <length> scroll-max: max(0px, root.columns-width - root.room);
+    out property <length> scroll-x;
+    in-out property <length> bar-x;
+
+    // The header's keyboard and pointer state: the cell the keys are on (-1: the rows have them), the press and the
+    // drag, and the grip being dragged.
+    out property <int> header-cursor: -1;
+    out property <int> press-index: -1;
+    property <length> press-x;
+    property <length> press-cell-x;
+    out property <int> drag-from: -1;
+    property <length> drag-x;
+    property <int> resize-column: -1;
+    property <length> resize-press;
+    property <length> resize-start;
 
     // Scrolls so `row` is wholly in view, moving as little as needed.
     public function reveal(row: int) {
@@ -339,6 +549,18 @@ export component Table {
 
     // § 6.2, the rows' keys.
     function key(event: KeyEvent) -> EventResult {
+        // A drag is cancelled by Esc; nothing else reaches the table while one runs.
+        if (root.drag-from >= 0) {
+            if (event.text == Key.Escape) {
+                root.drag-from = -1;
+                // The press is over too: the pointer's moves and its release do nothing more.
+                root.press-index = -1;
+            }
+            return accept;
+        }
+        if (root.header-cursor >= 0) {
+            return root.header-key(event);
+        }
         if (event.text == Key.DownArrow) {
             root.go(root.cursor-row >= 0 ? root.cursor-row + 1 : root.first-whole, event);
             return accept;
@@ -382,6 +604,12 @@ export component Table {
             root.activated(root.cursor-row);
             return accept;
         }
+        // Tab from the rows reaches the header (§ 5.10): one stop, the header's first cell.
+        if (event.text == Key.Tab && !event.modifiers.shift && root.columns.length > 0) {
+            InputMode.keyboard = true;
+            root.header-cursor = 0;
+            return accept;
+        }
         if ((event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift)) && root.cursor-row >= 0) {
             InputMode.keyboard = true;
             root.reveal(root.cursor-row);
@@ -392,11 +620,149 @@ export component Table {
         return reject;
     }
 
-    // A press on a row: the left button selects as § 6.1 says; the right one selects the row unless it is already
+    // § 5.10, the header's keys: ← → move between columns, Enter or Space sorts, Ctrl+← → moves the column, Shift+← →
+    // narrows or widens it by 8 px, Shift+F10 or the Menu key opens «Columns…»; Tab leaves the table.
+    function header-key(event: KeyEvent) -> EventResult {
+        InputMode.keyboard = true;
+        if (event.text == Key.LeftArrow) {
+            if (event.modifiers.control) {
+                root.move-column(root.header-cursor, root.header-cursor - 1);
+            } else if (event.modifiers.shift) {
+                root.resize-by(root.header-cursor, -Size.table-key-step);
+            } else {
+                root.header-cursor = max(0, root.header-cursor - 1);
+            }
+            return accept;
+        }
+        if (event.text == Key.RightArrow) {
+            if (event.modifiers.control) {
+                root.move-column(root.header-cursor, root.header-cursor + 1);
+            } else if (event.modifiers.shift) {
+                root.resize-by(root.header-cursor, Size.table-key-step);
+            } else {
+                root.header-cursor = min(root.columns.length - 1, root.header-cursor + 1);
+            }
+            return accept;
+        }
+        if (event.text == Key.Return || event.text == Key.Space) {
+            root.sort-header(root.header-cursor);
+            return accept;
+        }
+        if (event.text == Key.Escape) {
+            root.header-cursor = -1;
+            return accept;
+        }
+        if (event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift)) {
+            root.open-columns-menu(root.width - Size.table-columns-button, root.header-height);
+            return accept;
+        }
+        if (event.text == Key.Tab) {
+            root.header-cursor = -1;
+            return reject;
+        }
+        return reject;
+    }
+
+    // A move the keys asked for: from its place to `to`, and the frame follows the column.
+    function move-column(from: int, to: int) {
+        if (from < 1 || from >= root.columns.length || to < 1 || to >= root.columns.length) {
+            return;
+        }
+        root.column-moved(from, to);
+        root.header-cursor = to;
+    }
+
+    function resize-by(column: int, delta: length) {
+        if (column >= 0 && column < root.columns.length) {
+            root.column-resized(column, root.columns[column].width + delta);
+        }
+    }
+
+    function direction-of(column: int) -> TableSortDirection {
+        return column == root.sort-column ? root.sort-direction : TableSortDirection.none;
+    }
+
+    // A header was clicked or activated: sort it its own first way, or reverse it (§ 4.3). A column whose `first-sort`
+    // is `none` does not sort.
+    function sort-header(column: int) {
+        if (column >= 0 && column < root.columns.length && root.columns[column].first-sort != TableSortDirection.none) {
+            root.sort-requested(column, TableLook.next-sort(root.columns[column], root.direction-of(column)));
+        }
+    }
+
+    function open-columns-menu(x: length, y: length) {
+        columns-popup.open-at(x, y);
+    }
+
+    // A press on a header cell: the Name is never dragged; the sort waits for the release, where it is not a drag.
+    function on-header-press(at: int, x: length, cell-x: length) {
+        InputMode.keyboard = false;
+        root.header-cursor = -1;
+        scope.focus();
+        root.press-index = at;
+        root.press-x = x;
+        root.press-cell-x = cell-x - root.absolute-position.x;
+    }
+
+    // A press that moves past the drag's start is a drag: the column follows the pointer and the drop line shows where
+    // it would land (`column-dragged` answers with `drop-slot`).
+    function on-header-move(x: length) {
+        if (root.press-index < 1 || root.press-index >= root.columns.length) {
+            return;
+        }
+        if (root.drag-from < 0) {
+            if (max(x - root.press-x, root.press-x - x) < Size.table-drag-start) {
+                return;
+            }
+            root.drag-from = root.press-index;
+        }
+        root.drag-x = root.press-cell-x + (x - root.press-x);
+        root.column-dragged(root.drag-x + root.columns[root.drag-from].width / 2 + root.scroll-x);
+    }
+
+    // The release ends a drag, which moves the column when it lands elsewhere, or is a click on the header.
+    function on-header-release(at: int) {
+        if (root.drag-from >= 0) {
+            // `drop-slot` is where the column goes in front of; once the column is out of its place, that is one less.
+            let landing = root.drop-slot > root.drag-from ? root.drop-slot - 1 : root.drop-slot;
+            if (root.drop-slot >= 0 && landing != root.drag-from) {
+                root.column-moved(root.drag-from, landing);
+            }
+            root.drag-from = -1;
+            root.press-index = -1;
+            return;
+        }
+        if (root.press-index == at) {
+            root.sort-header(at);
+        }
+        root.press-index = -1;
+    }
+
+    function on-grip-press(at: int, x: length) {
+        InputMode.keyboard = false;
+        scope.focus();
+        root.resize-column = at;
+        root.resize-press = x;
+        root.resize-start = root.columns[at].width;
+    }
+
+    // The grip follows the pointer: the column is as wide as it was plus what the pointer moved; the app clamps it.
+    function on-grip-move(x: length) {
+        if (root.resize-column >= 0) {
+            root.column-resized(root.resize-column, root.resize-start + (x - root.resize-press));
+        }
+    }
+
+    function on-header-menu(x: length, y: length) {
+        root.open-columns-menu(x - root.absolute-position.x, y - root.absolute-position.y);
+    }
+
+    // The press on a row: the left button selects as § 6.1 says; the right one selects the row unless it is already
     // selected, and its release opens the menu for the selection.
     function press-row(row: int, event: PointerEvent, x: length, y: length) {
         if (event.kind == PointerEventKind.down) {
             InputMode.keyboard = false;
+            root.header-cursor = -1;
             scope.focus();
         }
         if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
@@ -427,8 +793,19 @@ export component Table {
     changed row-offset => {
         root.sync-bar();
     }
+    changed room => {
+        root.room-changed(root.room);
+    }
+    changed scroll-x => {
+        root.bar-x = -root.scroll-x;
+    }
+    changed scroll-max => {
+        root.scroll-x = min(root.scroll-x, root.scroll-max);
+        root.bar-x = -root.scroll-x;
+    }
     init => {
         root.sync-bar();
+        root.bar-x = -root.scroll-x;
     }
 
     accessible-role: table;
@@ -458,26 +835,118 @@ export component Table {
             return root.key(event);
         }
 
-        // The header stays on top while the rows scroll under it (§ 5.10: sticky, `bg`, a 1 px `line` under it).
+        // The header stays on top while the rows scroll under it (§ 5.10: sticky, `bg`, a 1 px `line` under it). The
+        // Name is pinned on the left; the other columns scroll under it.
         Rectangle {
             y: 0;
             width: 100%;
             height: root.header-height;
             background: Theme.bg;
+            clip: true;
 
-            HorizontalLayout {
-                for column[index] in root.columns: TableHeaderCell {
-                    width: column.width;
-                    column: column;
-                    direction: index == root.sort-column ? root.sort-direction : TableSortDirection.none;
-                    activated => {
-                        scope.focus();
-                        root.sort-requested(index, TableLook.next-sort(column, self.direction));
-                    }
+            if root.columns.length > 0: TableHeaderCell {
+                x: 0;
+                y: 0;
+                width: root.pinned-width;
+                height: 100%;
+                column: root.columns[0];
+                direction: root.direction-of(0);
+                index: 0;
+                focused: root.header-cursor == 0 && scope.has-focus && InputMode.keyboard;
+                dimmed: root.drag-from == 0;
+                drop-before: root.drag-from >= 0 && root.drop-slot == 0;
+                pressed(at, x, cell-x) => {
+                    root.on-header-press(at, x, cell-x);
                 }
+                moved(x) => {
+                    root.on-header-move(x);
+                }
+                released(at) => {
+                    root.on-header-release(at);
+                }
+                activated(at) => {
+                    root.sort-header(at);
+                }
+                menu(x, y) => {
+                    root.on-header-menu(x, y);
+                }
+                grip-pressed(at, x) => {
+                    root.on-grip-press(at, x);
+                }
+                grip-moved(x) => {
+                    root.on-grip-move(x);
+                }
+                grip-released => {
+                    root.resize-column = -1;
+                }
+                grip-fitted(at) => {
+                    root.column-fit-requested(at);
+                }
+            }
+
+            Rectangle {
+                x: root.pinned-width;
+                y: 0;
+                width: max(0px, parent.width - self.x);
+                height: 100%;
+                clip: true;
 
                 Rectangle {
-                    min-width: Size.table-end-gap;
+                    x: -root.scroll-x;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+
+                    HorizontalLayout {
+                        for column[at] in root.columns: Rectangle {
+                            // The width is set on this wrapper: a layout keeps a Rectangle at its width, not a cell.
+                            min-width: at == 0 ? 0px : column.width;
+                            max-width: at == 0 ? 0px : column.width;
+
+                            TableHeaderCell {
+                                width: 100%;
+                                height: 100%;
+                                column: column;
+                                direction: root.direction-of(at);
+                                index: at;
+                                focused: root.header-cursor == at && scope.has-focus && InputMode.keyboard;
+                                dimmed: root.drag-from == at;
+                                drop-before: root.drag-from >= 0 && root.drop-slot == at;
+                                drop-after: root.drag-from >= 0 && at == root.columns.length - 1 && root.drop-slot == root.columns.length;
+                                pressed(from, x, cell-x) => {
+                                    root.on-header-press(from, x, cell-x);
+                                }
+                                moved(x) => {
+                                    root.on-header-move(x);
+                                }
+                                released(from) => {
+                                    root.on-header-release(from);
+                                }
+                                activated(from) => {
+                                    root.sort-header(from);
+                                }
+                                menu(x, y) => {
+                                    root.on-header-menu(x, y);
+                                }
+                                grip-pressed(from, x) => {
+                                    root.on-grip-press(from, x);
+                                }
+                                grip-moved(x) => {
+                                    root.on-grip-move(x);
+                                }
+                                grip-released => {
+                                    root.resize-column = -1;
+                                }
+                                grip-fitted(from) => {
+                                    root.column-fit-requested(from);
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            min-width: Size.table-end-gap;
+                        }
+                    }
                 }
             }
 
@@ -513,6 +982,7 @@ export component Table {
                     height: root.row-height;
                     item: root.rows[root.start-row + slot];
                     columns: root.columns;
+                    scroll-x: root.scroll-x;
                     index: root.start-row + slot;
                     count: root.count;
                     focused: scope.has-focus;
@@ -540,6 +1010,78 @@ export component Table {
             // The bar follows the hand: no glide.
             scrolled => {
                 root.place(floor(-root.bar-value / Size.unit), (-root.bar-value / Size.unit - floor(-root.bar-value / Size.unit)) * root.row-height, false);
+            }
+        }
+
+        // The sideways scroll bar, along the bottom, when the columns are wider than the table (§ 5.10: the table
+        // scrolls, header and rows together, Name pinned).
+        ScrollBar {
+            orientation: Orientation.horizontal;
+            x: 0;
+            y: root.height - self.height;
+            width: root.room;
+            height: Size.scrollbar;
+            visible: root.scroll-max > 0;
+            value <=> root.bar-x;
+            content-length: root.columns-width;
+            visible-length: root.room;
+            step: Size.table-key-step;
+            scrolled => {
+                root.scroll-x = max(0px, min(root.scroll-max, -root.bar-x));
+            }
+        }
+
+        // The Columns… button at the header's right end (§ 5.10: a 22 px ghost button with `columns-3`).
+        columns-button := Button {
+            x: root.width - self.width;
+            y: 0;
+            width: Size.table-columns-button;
+            height: Size.table-columns-button;
+            icon: Icons.columns-3;
+            variant: ButtonVariant.ghost;
+            size: ButtonSize.small;
+            accessible-label: TableTexts.columns-button;
+            tooltip: TableTexts.columns-button;
+            clicked => {
+                root.open-columns-menu(root.width - self.width, root.header-height);
+            }
+        }
+
+        // The column being dragged, over the header: the same cell, raised, with a shadow (§ 5.10).
+        if root.drag-from >= 0: Rectangle {
+            x: root.drag-x;
+            y: 0;
+            width: root.columns[root.drag-from].width;
+            height: root.header-height;
+            background: Theme.control;
+            drop-shadow-color: Theme.shadow;
+            drop-shadow-offset-y: Size.shadow-1-y;
+            drop-shadow-blur: Size.shadow-1-blur;
+
+            TableHeaderCell {
+                width: 100%;
+                height: 100%;
+                column: root.columns[root.drag-from];
+                direction: root.direction-of(root.drag-from);
+                index: root.drag-from;
+            }
+        }
+
+        // The Columns… menu: it stays open while columns are ticked (§ 5.10), and Esc or a click outside closes it.
+        columns-popup := Menu {
+            entries: root.columns-menu;
+            keep-open-on-check: true;
+            activated(entry, index) => {
+                if (entry.id == "fit") {
+                    root.columns-fit-requested();
+                } else if (entry.id == "restore") {
+                    root.columns-restore-requested();
+                } else {
+                    root.column-toggled(entry.id);
+                }
+            }
+            closed => {
+                scope.focus();
             }
         }
     }
