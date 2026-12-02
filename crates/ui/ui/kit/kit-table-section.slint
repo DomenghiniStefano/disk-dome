@@ -1,67 +1,50 @@
 // The Kit's section of the Table (§ 5.10, § 9): 14 million fake rows from a lazy Rust model (`src/kit_table.rs`),
 // working: click, Ctrl+click, Shift+click and the keys of § 6.2 select through `dome_ui::table`, the headers sort
 // (the fake rows only flip), the wheel and the keys glide the rows (watch them slide), the scroll bar reaches the last
-// row exactly, and the line under the table says what it last asked for. The Attributes column cannot be sorted. Texts
-// are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
+// row exactly, and the line under the table says what it last asked for. The columns come from Rust
+// (`src/table_columns.rs`): drag a grip to resize, drag a header to move it, right click a header for «Columns…», and
+// narrow the section to scroll the columns sideways. Texts are the Kit's own, not translated (rule `untranslated`
+// exempts `kit/`).
 
 import {
     Size,
     Table,
     TableColumn,
     TableRow,
-    TableColumnAlign,
     TableSortDirection,
     TableGesture,
+    MenuEntry,
     Label,
     InkTone,
     TypeStep,
 } from "@dome-ui";
 import { KitSection, KitRow } from "kit-parts.slint";
 
-// What `src/kit_table.rs` gives the section and hears from it.
+// What `src/kit_table.rs` and `src/table_columns.rs` give the section and hear from it.
 export global KitTableData {
     in property <[TableRow]> rows;
     in property <int> sort-column: 1;
     in property <TableSortDirection> sort-direction: TableSortDirection.descending;
     // What the table last asked for, in words.
     in property <string> said;
-    out property <[TableColumn]> columns: [
-        {
-            title: "Name",
-            width: Size.column-name,
-            align: TableColumnAlign.start,
-            first-sort: TableSortDirection.ascending,
-        },
-        {
-            title: "Size",
-            width: Size.column-size,
-            align: TableColumnAlign.end,
-            first-sort: TableSortDirection.descending,
-        },
-        {
-            title: "Files",
-            width: Size.column-count,
-            align: TableColumnAlign.end,
-            first-sort: TableSortDirection.descending,
-        },
-        {
-            title: "Modified",
-            width: Size.column-date,
-            align: TableColumnAlign.end,
-            first-sort: TableSortDirection.descending,
-        },
-        {
-            title: "Attributes",
-            width: Size.column-attributes,
-            align: TableColumnAlign.start,
-            first-sort: TableSortDirection.none,
-        },
-    ];
+    // The columns, the width they take together, the Columns… menu and the drop slot of a drag.
+    in property <[TableColumn]> columns;
+    in property <length> columns-width;
+    in property <[MenuEntry]> columns-menu;
+    in property <int> drop-slot: -1;
 
     callback select(row: int, gesture: TableGesture);
     callback sort(column: int, direction: TableSortDirection);
     callback activated(row: int);
     callback context-menu(row: int);
+    callback column-resized(column: int, width: length);
+    callback column-fit-requested(column: int);
+    callback column-dragged(x: length);
+    callback column-moved(from: int, to: int);
+    callback column-toggled(id: string);
+    callback columns-fit-requested();
+    callback columns-restore-requested();
+    callback room-changed(room: length);
 }
 
 export component KitTableSection inherits VerticalLayout {
@@ -83,6 +66,9 @@ export component KitTableSection inherits VerticalLayout {
                     height: Size.header-row + root.shown-rows * Size.row;
                     label: "Fake files";
                     columns: KitTableData.columns;
+                    columns-width: KitTableData.columns-width;
+                    columns-menu: KitTableData.columns-menu;
+                    drop-slot: KitTableData.drop-slot;
                     rows: KitTableData.rows;
                     sort-column: KitTableData.sort-column;
                     sort-direction: KitTableData.sort-direction;
@@ -97,6 +83,30 @@ export component KitTableSection inherits VerticalLayout {
                     }
                     context-menu-requested(row, x, y) => {
                         KitTableData.context-menu(row);
+                    }
+                    column-resized(column, width) => {
+                        KitTableData.column-resized(column, width);
+                    }
+                    column-fit-requested(column) => {
+                        KitTableData.column-fit-requested(column);
+                    }
+                    column-dragged(x) => {
+                        KitTableData.column-dragged(x);
+                    }
+                    column-moved(from, to) => {
+                        KitTableData.column-moved(from, to);
+                    }
+                    column-toggled(id) => {
+                        KitTableData.column-toggled(id);
+                    }
+                    columns-fit-requested() => {
+                        KitTableData.columns-fit-requested();
+                    }
+                    columns-restore-requested() => {
+                        KitTableData.columns-restore-requested();
+                    }
+                    room-changed(room) => {
+                        KitTableData.room-changed(room);
                     }
                 }
 

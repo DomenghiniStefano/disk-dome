@@ -9,6 +9,7 @@ pub mod roving;
 pub mod segmented;
 pub mod select;
 pub mod table;
+pub mod table_columns;
 pub mod tool_bar;
 
 /// Writes `pub fn install_menu_nav(window)` in the calling module: it wires a window's `MenuNav` global (`§ 5.16`) to

@@ -170,3 +170,27 @@ msgstr "Altro"
 msgctxt "PanelHeader"
 msgid "More"
 msgstr "Altro"
+
+msgctxt "TableTexts"
+msgid "Columns…"
+msgstr "Colonne…"
+
+msgctxt "TableTexts"
+msgid "Fit the column widths"
+msgstr "Adatta la larghezza delle colonne"
+
+msgctxt "TableTexts"
+msgid "Restore the default columns"
+msgstr "Ripristina le colonne predefinite"
+
+msgctxt "TableTexts"
+msgid "always shown"
+msgstr "sempre visibile"
+
+msgctxt "TableTexts"
+msgid "sorted largest first"
+msgstr "ordinata dal più grande"
+
+msgctxt "TableTexts"
+msgid "sorted smallest first"
+msgstr "ordinata dal più piccolo"

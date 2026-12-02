@@ -1,5 +1,6 @@
-// The test window of the Table (`tests/table_headless.rs`, § 5.10): one table at x = y = `inset`, a Name and a Size
-// column, exactly `page` rows tall, over the rows the test gives (the Kit's fake rows, `src/kit_table.rs`). The
+// The test window of the Table (`tests/table_headless.rs`, `tests/table_columns_headless.rs`, § 5.10): one table at
+// x = y = `inset`, a Name and a Size column, exactly `page` rows tall, over the rows the test gives (the Kit's fake
+// rows, `src/kit_table.rs`). The columns, their menu and the drop slot come from Rust (`src/table_columns.rs`). The
 // table's state and the last thing each callback said are `out` properties the test reads. Kit only; texts are the
 // Kit's own, not translated.
 
@@ -10,9 +11,9 @@ import {
     Table,
     TableColumn,
     TableRow,
-    TableColumnAlign,
     TableSortDirection,
     TableGesture,
+    MenuEntry,
 } from "@dome-ui";
 
 export component KitTableHarness inherits DomeWindow {
@@ -27,14 +28,20 @@ export component KitTableHarness inherits DomeWindow {
     }
     in property <int> sort-column: 1;
     in property <TableSortDirection> sort-direction: TableSortDirection.descending;
+    // The columns Rust gives (`src/table_columns.rs`), their width together, the Columns… menu and the drop slot.
+    in property <[TableColumn]> columns;
+    in property <length> columns-width;
+    in property <[MenuEntry]> columns-menu;
+    in property <int> drop-slot: -1;
 
     out property <length> inset: Size.space-32;
     // Rows wholly in view: the table is this many rows tall under its header.
     out property <int> page: 10;
     out property <length> row-height: Size.row;
     out property <length> header-height: Size.header-row;
-    out property <length> name-width: Size.column-name;
-    out property <length> size-width: Size.column-size;
+    // The widths the table draws, as Rust gave them (Name 300 and Size 100 by default).
+    out property <length> name-width: root.columns.length > 0 ? root.columns[0].width : 0px;
+    out property <length> size-width: root.columns.length > 1 ? root.columns[1].width : 0px;
 
     out property <int> first-row: table.first-row;
     out property <int> cursor-row: table.cursor-row;
@@ -44,6 +51,12 @@ export component KitTableHarness inherits DomeWindow {
     // Ten times the table's own glide, so a test still sees the rows where they started a few frames later.
     out property <duration> glide-duration: Motion.fast * 10;
     out property <bool> focused: table.has-focus;
+    out property <int> header-cursor: table.header-cursor;
+    out property <int> dragged-from: table.drag-from;
+    out property <int> pressed-index: table.press-index;
+    out property <int> dropped-slot: root.drop-slot;
+    out property <bool> columns-menu-open: table.columns-menu-open;
+    out property <length> scroll-x: table.scroll-x;
 
     // What the callbacks said last; -1 before they say anything.
     out property <int> sorted-column: -1;
@@ -53,6 +66,14 @@ export component KitTableHarness inherits DomeWindow {
     out property <length> menu-y;
 
     callback select(row: int, gesture: TableGesture);
+    callback column-resized(column: int, width: length);
+    callback column-fit-requested(column: int);
+    callback column-dragged(x: length);
+    callback column-moved(from: int, to: int);
+    callback column-toggled(id: string);
+    callback columns-fit-requested();
+    callback columns-restore-requested();
+    callback room-changed(room: length);
 
     // Moves the focus away from the table, to see its selection go inactive.
     public function blur() {
@@ -73,20 +94,10 @@ export component KitTableHarness inherits DomeWindow {
         height: root.header-height + root.page * root.row-height;
         label: "Test rows";
         glide-duration: root.glide-duration;
-        columns: [
-            {
-                title: "Name",
-                width: root.name-width,
-                align: TableColumnAlign.start,
-                first-sort: TableSortDirection.ascending,
-            },
-            {
-                title: "Size",
-                width: root.size-width,
-                align: TableColumnAlign.end,
-                first-sort: TableSortDirection.descending,
-            },
-        ];
+        columns: root.columns;
+        columns-width: root.columns-width;
+        columns-menu: root.columns-menu;
+        drop-slot: root.drop-slot;
         rows: root.rows;
         sort-column: root.sort-column;
         sort-direction: root.sort-direction;
@@ -103,6 +114,30 @@ export component KitTableHarness inherits DomeWindow {
         context-menu-requested(row, x, y) => {
             root.menu-row = row;
             root.menu-y = y;
+        }
+        column-resized(column, width) => {
+            root.column-resized(column, width);
+        }
+        column-fit-requested(column) => {
+            root.column-fit-requested(column);
+        }
+        column-dragged(x) => {
+            root.column-dragged(x);
+        }
+        column-moved(from, to) => {
+            root.column-moved(from, to);
+        }
+        column-toggled(id) => {
+            root.column-toggled(id);
+        }
+        columns-fit-requested() => {
+            root.columns-fit-requested();
+        }
+        columns-restore-requested() => {
+            root.columns-restore-requested();
+        }
+        room-changed(room) => {
+            root.room-changed(room);
         }
     }
 }
