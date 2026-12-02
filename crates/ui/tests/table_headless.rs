@@ -14,6 +14,7 @@ use diskdome_ui::design_system;
 use diskdome_ui::generated::{KitTableHarness, TableSortDirection};
 use diskdome_ui::headless::Headless;
 use diskdome_ui::kit_table::{FakeRows, KIT_ROWS};
+use diskdome_ui::table_columns::{harness_columns, wire_harness};
 use slint::platform::Key;
 use slint::{ComponentHandle, ModelRc};
 
@@ -80,6 +81,7 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
     harness.set_rows(ModelRc::from(rows.clone()));
     let selecting = rows.clone();
     harness.on_select(move |row, gesture| selecting.select(row, gesture));
+    wire_harness(&harness, &harness_columns());
     harness.show().expect("the harness shows off screen");
     settle(&mut headless);
 

@@ -22,3 +22,5 @@ pub mod kit_table;
 pub mod proof;
 #[cfg(feature = "spikes")]
 pub mod spike;
+#[cfg(feature = "kit")]
+pub mod table_columns;

@@ -133,6 +133,8 @@ pub fn install(kit: &KitWindow) {
     data.on_activated(move |row| say(&weak, format!("opened row {row}")));
     let weak = kit.as_weak();
     data.on_context_menu(move |row| say(&weak, format!("menu on row {row}")));
+
+    crate::table_columns::wire_section(kit, &crate::table_columns::section_columns());
 }
 
 fn say(kit: &slint::Weak<KitWindow>, text: String) {
