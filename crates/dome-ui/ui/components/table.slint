@@ -19,13 +19,22 @@ import {
     IconSize,
     ButtonVariant,
     ButtonSize,
+    BadgeVariant,
     TableColumnAlign,
     TableSortDirection,
     TableGesture,
+    TableEntryKind,
+    TableRowState,
+    TableBadge,
+    TableCellKind,
+    TableTreeAction,
 } from "../enums.slint";
 import { Label } from "label.slint";
 import { Icon } from "icon.slint";
 import { Button } from "button.slint";
+import { Badge } from "badge.slint";
+import { Tooltip } from "tooltip.slint";
+import { EmptyState } from "empty-state.slint";
 import { ScrollBar } from "scroll-bar.slint";
 import { Menu } from "menu.slint";
 import { MenuEntry } from "menu-list.slint";
@@ -43,15 +52,36 @@ export struct TableColumn {
 export struct TableCell {
     text: string,
     tone: InkTone,
+    // What hovering the Name says (§ 5.10): the screen's words, empty for none.
+    tooltip: string,
+    // How the cell is drawn; a `size` takes its unit in `unit`, a `percent` its share of the parent in `share`.
+    kind: TableCellKind,
+    unit: string,
+    // A percent cell's share of its parent, 0 to 1: the bar's fill (§ 4.2).
+    share: float,
 }
 
-// One row: a cell per column, in the columns' order, and whether the selection holds it.
+// One row: a cell per column, in the columns' order, whether the selection holds it, and its place in the tree
+// (§ 5.10). The tree is a flat list: a child comes right after its parent, and `depth` says how deep it is.
 export struct TableRow {
     cells: [TableCell],
     selected: bool,
+    // 0 at the top; the row of the parent, -1 for none; whether a chevron opens its children, and whether they show.
+    depth: int,
+    parent: int,
+    expandable: bool,
+    expanded: bool,
+    kind: TableEntryKind,
+    state: TableRowState,
+    // A pending row's progress, 0 to 1: the ring's arc (§ 5.10).
+    progress: float,
+    // The text after the name («→ C:\Users»), `ink-faint`; it gives way first.
+    after: string,
+    badges: [TableBadge],
 }
 
-// The table's own words: the Columns… menu's two actions, the button's name, and what a sorted header says.
+// The table's own words: the Columns… menu's two actions, the button's name, what a sorted header says, the name of
+// each badge and the empty table's title.
 export global TableTexts {
     out property <string> columns-button: @tr("Columns…");
     out property <string> fit-columns: @tr("Fit the column widths");
@@ -59,6 +89,11 @@ export global TableTexts {
     out property <string> always-shown: @tr("always shown");
     out property <string> sorted-descending: @tr("sorted largest first");
     out property <string> sorted-ascending: @tr("sorted smallest first");
+    out property <string> system: @tr("system");
+    out property <string> rebuildable: @tr("rebuildable");
+    out property <string> hard-link: @tr("hard link");
+    out property <string> unreadable: @tr("unreadable");
+    out property <string> no-matches: @tr("No matches");
 }
 
 // How the rows and the header look and sort, in one place.
@@ -81,7 +116,8 @@ global TableLook {
     }
 }
 
-// One cell's text: the model's text in its tone, at the cell padding, on the column's side.
+// One cell, in its kind (§ 4.1, § 4.2): the text at the cell padding on the column's side; a size's number right-aligned
+// with its unit in a slot of its own; a percent's bar with its number on the right.
 component TableCellView {
     in property <TableCell> cell;
     in property <TableColumnAlign> side;
@@ -90,13 +126,224 @@ component TableCellView {
         width: 100%;
         height: 100%;
 
-        Label {
-            x: Size.cell-pad-x;
-            width: max(0px, parent.width - 2 * Size.cell-pad-x);
-            height: parent.height;
-            text: root.cell.text;
-            tone: root.cell.tone;
-            align: TableLook.text-align(root.side);
+        if root.cell.kind == TableCellKind.text || root.cell.kind == TableCellKind.attributes: Rectangle {
+            width: 100%;
+            height: 100%;
+
+            Label {
+                x: Size.cell-pad-x;
+                width: max(0px, parent.width - 2 * Size.cell-pad-x);
+                height: parent.height;
+                text: root.cell.text;
+                tone: root.cell.tone;
+                step: root.cell.kind == TableCellKind.attributes ? TypeStep.caption : TypeStep.body;
+                align: TableLook.text-align(root.side);
+            }
+        }
+
+        if root.cell.kind == TableCellKind.size: HorizontalLayout {
+            padding-left: Size.cell-pad-x;
+            padding-right: Size.cell-pad-x;
+
+            Label {
+                text: root.cell.text;
+                tone: root.cell.tone;
+                align: TextHorizontalAlignment.right;
+                horizontal-stretch: 1;
+                min-width: 0px;
+            }
+
+            Rectangle {
+                min-width: Size.table-unit-slot;
+                max-width: Size.table-unit-slot;
+                preferred-width: Size.table-unit-slot;
+
+                Label {
+                    width: 100%;
+                    height: 100%;
+                    text: root.cell.unit;
+                    tone: InkTone.muted;
+                    align: TextHorizontalAlignment.left;
+                }
+            }
+        }
+
+        if root.cell.kind == TableCellKind.percent: HorizontalLayout {
+            padding-left: Size.cell-pad-x;
+            padding-right: Size.cell-pad-x;
+            spacing: Size.table-bar-gap;
+            alignment: root.side == TableColumnAlign.end ? LayoutAlignment.end : LayoutAlignment.start;
+
+            VerticalLayout {
+                alignment: center;
+
+                Rectangle {
+                    width: Size.bar-w;
+                    height: Size.bar-h;
+                    background: Theme.bar-track;
+
+                    Rectangle {
+                        x: 0;
+                        y: 0;
+                        width: parent.width * max(0, min(1, root.cell.share));
+                        height: 100%;
+                        background: Theme.bar-fill;
+                    }
+                }
+            }
+
+            Label {
+                text: root.cell.text;
+                tone: root.cell.tone;
+                align: TextHorizontalAlignment.right;
+            }
+        }
+    }
+}
+
+// A pending row's progress ring (§ 5.10): a 2 px `line-strong` track with an `accent` arc from the top, clockwise, over
+// `progress` of the turn. The arc is a `Path` with the end point the progress gives.
+component TableProgressRing {
+    in property <float> progress;
+
+    property <float> side-px: Size.table-ring-px;
+    property <float> stroke-px: Size.table-ring-stroke-px;
+    property <float> centre: root.side-px / 2;
+    property <float> radius: root.centre - root.stroke-px / 2;
+    property <float> sweep: max(0, min(0.999, root.progress));
+    property <angle> turned: root.sweep * 360deg;
+    property <float> end-x: root.centre + root.radius * sin(root.turned);
+    property <float> end-y: root.centre - root.radius * cos(root.turned);
+    property <string> large: root.sweep > 0.5 ? "1" : "0";
+
+    Rectangle {
+        width: Size.table-ring;
+        height: Size.table-ring;
+
+        Path {
+            width: 100%;
+            height: 100%;
+            commands: "M " + root.centre + " " + (root.centre - root.radius) + " A " + root.radius + " " + root.radius
+                + " 0 1 1 " + root.centre + " " + (root.centre + root.radius) + " A " + root.radius + " " + root.radius
+                + " 0 1 1 " + root.centre + " " + (root.centre - root.radius);
+            stroke: Theme.line-strong;
+            stroke-width: Size.table-ring-stroke;
+            fill: transparent;
+        }
+
+        Path {
+            width: 100%;
+            height: 100%;
+            commands: "M " + root.centre + " " + (root.centre - root.radius) + " A " + root.radius + " " + root.radius
+                + " 0 " + root.large + " 1 " + root.end-x + " " + root.end-y;
+            stroke: Theme.accent;
+            stroke-width: Size.table-ring-stroke;
+            fill: transparent;
+        }
+    }
+}
+
+// One badge after a name (§ 5.10): `shield-alert` «system» in `warning`, `recycle` «rebuildable», «hard link» and
+// «unreadable» in `warning`. Those two have no icon yet: their icon is a question on the card (`link-2`, `folder-lock`).
+component TableBadgeView {
+    in property <TableBadge> kind;
+
+    VerticalLayout {
+        alignment: center;
+
+        if root.kind == TableBadge.system: Badge {
+            text: TableTexts.system;
+            icon: Icons.shield-alert;
+            variant: BadgeVariant.warning;
+        }
+        if root.kind == TableBadge.rebuildable: Badge {
+            text: TableTexts.rebuildable;
+            icon: Icons.recycle;
+            variant: BadgeVariant.neutral;
+        }
+        if root.kind == TableBadge.hard-link: Badge {
+            text: TableTexts.hard-link;
+            variant: BadgeVariant.neutral;
+        }
+        if root.kind == TableBadge.unreadable: Badge {
+            text: TableTexts.unreadable;
+            variant: BadgeVariant.warning;
+        }
+    }
+}
+
+// The Name (§ 5.10, `NameCell`): the indent of its depth, the chevron of a folder with children (in a slot every row
+// has, so the icons line up), the icon or the progress ring of a pending row, the name, its badges and the text after
+// it. Its tooltip shows while the pointer is over the Name.
+component TableNameView {
+    in property <TableRow> item;
+    in property <TableCell> cell;
+    in property <bool> hovered;
+
+    property <length> chevron-left: Size.indent * root.item.depth;
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+
+        HorizontalLayout {
+            padding-left: Size.cell-pad-x;
+            padding-right: Size.cell-pad-x;
+            spacing: Size.table-name-gap;
+            alignment: LayoutAlignment.start;
+
+            Rectangle {
+                min-width: root.chevron-left + Size.icon;
+                max-width: root.chevron-left + Size.icon;
+                preferred-width: root.chevron-left + Size.icon;
+
+                if root.item.expandable: Icon {
+                    x: root.chevron-left;
+                    y: (parent.height - self.height) / 2;
+                    source: root.item.expanded ? Icons.chevron-down : Icons.chevron-right;
+                    size: IconSize.normal;
+                    tone: InkTone.muted;
+                }
+            }
+
+            if root.item.state != TableRowState.pending: VerticalLayout {
+                alignment: center;
+
+                Icon {
+                    source: root.item.kind == TableEntryKind.folder ? Icons.folder : Icons.file;
+                    size: IconSize.normal;
+                    tone: InkTone.muted;
+                }
+            }
+            if root.item.state == TableRowState.pending: VerticalLayout {
+                alignment: center;
+
+                TableProgressRing {
+                    progress: root.item.progress;
+                }
+            }
+
+            Label {
+                text: root.cell.text;
+                tone: root.item.state == TableRowState.ancestor ? InkTone.faint : root.cell.tone;
+                align: TextHorizontalAlignment.left;
+                horizontal-stretch: 1;
+                min-width: 0px;
+            }
+
+            for badge in root.item.badges: TableBadgeView {
+                kind: badge;
+            }
+            if root.item.after != "": Label {
+                text: root.item.after;
+                tone: InkTone.faint;
+                min-width: 0px;
+            }
+        }
+
+        Tooltip {
+            text: root.cell.tooltip;
+            hovered: root.hovered;
         }
     }
 }
@@ -291,18 +538,20 @@ component TableRowView {
         background: TableLook.fill(root.item.selected, root.focused, touch.has-hover);
     }
 
-    // The Name, pinned.
+    // The Name, pinned. A pending row fades as a whole (§ 5.10): one opacity on the group, not on its icon.
     if root.columns.length > 0 && root.item.cells.length > 0: Rectangle {
         x: 0;
         y: 0;
         width: root.pinned-width;
         height: 100%;
+        opacity: root.item.state == TableRowState.pending ? Size.pending : 1;
 
-        TableCellView {
+        TableNameView {
             width: 100%;
             height: 100%;
+            item: root.item;
             cell: root.item.cells[0];
-            side: root.columns[0].align;
+            hovered: touch.has-hover && touch.mouse-x < root.pinned-width;
         }
     }
 
@@ -313,6 +562,7 @@ component TableRowView {
         width: max(0px, root.width - root.pinned-width);
         height: 100%;
         clip: true;
+        opacity: root.item.state == TableRowState.pending ? Size.pending : 1;
 
         Rectangle {
             x: -root.scroll-x;
@@ -390,6 +640,8 @@ export component Table {
     // Where a dragged column would land, a visible position (1 = right after Name); the app answers
     // `column-dragged` with it. -1 for none.
     in property <int> drop-slot: -1;
+    // What the EmptyState says when the table has no row (§ 5.10: an EmptyState in the table area).
+    in property <string> empty-title: TableTexts.no-matches;
 
     // How many whole rows fit: a page for PgUp / PgDn.
     out property <int> page-rows: max(1, floor(root.body-height / root.row-height));
@@ -403,6 +655,11 @@ export component Table {
     // The room the columns have: the width less the scroll bar when it shows, and the room after the last column. The
     // app lays the stretch column in it (`room-changed`).
     out property <length> room: max(0px, root.width - (root.fits ? 0px : Size.scrollbar) - Size.table-end-gap);
+    // The Name's tooltip of the cursor's row (the tests read it: what the Name's tooltip shows, § 5.10).
+    out property <string> cursor-tooltip: root.has-cursor-row && root.rows[root.cursor-row].cells.length > 0
+        ? root.rows[root.cursor-row].cells[0].tooltip : "";
+    // Whether the EmptyState shows (the tests read it).
+    out property <bool> empty-shown: empty-state.visible;
 
     // A click or a key asks the selection to change on `row` (§ 6.1); the app applies it (`dome_ui::table`).
     callback select(row: int, gesture: TableGesture);
@@ -426,8 +683,12 @@ export component Table {
     callback columns-restore-requested();
     // The room the columns have changed (see `room`).
     callback room-changed(room: length);
+    // The tree is asked to open or close `row` (its chevron, → ←, Num *): the screen rebuilds its rows. Nothing changes
+    // in the table until the rows come back.
+    callback tree-requested(row: int, action: TableTreeAction);
 
     property <int> count: root.rows.length;
+    property <bool> has-cursor-row: root.cursor-row >= 0 && root.cursor-row < root.count;
     property <length> body-height: max(0px, root.height - root.header-height);
     // The part of a row left under the last whole row in view.
     property <length> rest: root.body-height - root.page-rows * root.row-height;
@@ -535,7 +796,52 @@ export component Table {
         if (event.modifiers.control && !event.modifiers.shift) {
             return;
         }
-        root.select(root.cursor-row, root.gesture(event.modifiers, false));
+        root.select-if-selectable(root.cursor-row, root.gesture(event.modifiers, false));
+    }
+
+    // A row being worked on by the file system is not selectable (§ 5.10): the gesture is not asked of the app.
+    function select-if-selectable(row: int, gesture: TableGesture) {
+        if (row >= 0 && row < root.count && root.rows[row].state != TableRowState.pending) {
+            root.select(row, gesture);
+        }
+    }
+
+    // The chevron of a folder with children sits in the 16 px slot after the indent (the Name's padding first); a press
+    // there opens or closes the folder instead of selecting the row (§ 5.10).
+    function on-chevron(row: int, x: length) -> bool {
+        let entry = root.rows[row];
+        let left = Size.cell-pad-x + Size.indent * entry.depth;
+        return entry.expandable && x >= left && x < left + Size.icon;
+    }
+
+    // § 5.10, the tree's keys on the cursor's row: → opens a closed folder, or goes to its first child when it is open;
+    // ← closes an open folder, or goes to the parent; both are rejected where they do nothing.
+    function tree-right(event: KeyEvent) -> EventResult {
+        let entry = root.rows[root.cursor-row];
+        if (!entry.expandable) {
+            return reject;
+        }
+        if (!entry.expanded) {
+            root.tree-requested(root.cursor-row, TableTreeAction.expand);
+            return accept;
+        }
+        if (root.cursor-row + 1 < root.count && root.rows[root.cursor-row + 1].parent == root.cursor-row) {
+            root.go(root.cursor-row + 1, event);
+        }
+        return accept;
+    }
+
+    function tree-left(event: KeyEvent) -> EventResult {
+        let entry = root.rows[root.cursor-row];
+        if (entry.expandable && entry.expanded) {
+            root.tree-requested(root.cursor-row, TableTreeAction.collapse);
+            return accept;
+        }
+        if (entry.parent >= 0) {
+            root.go(entry.parent, event);
+            return accept;
+        }
+        return reject;
     }
 
     // Shift extends from the anchor (adding to the selection with Ctrl too); Ctrl alone toggles when `toggles`.
@@ -589,7 +895,7 @@ export component Table {
         if (event.text == Key.Space && root.count > 0) {
             InputMode.keyboard = true;
             root.cursor-row = root.from;
-            root.select(root.cursor-row, root.gesture(event.modifiers, true));
+            root.select-if-selectable(root.cursor-row, root.gesture(event.modifiers, true));
             return accept;
         }
         if (event.modifiers.control && (event.text == "a" || event.text == "A")) {
@@ -603,6 +909,19 @@ export component Table {
         if (event.text == Key.Return && root.cursor-row >= 0) {
             root.activated(root.cursor-row);
             return accept;
+        }
+        // The tree (§ 5.10): → and ← on the cursor's row, Num * (the `*` text) opens everything under it.
+        if (root.has-cursor-row && root.rows[root.cursor-row].expandable && event.text == "*") {
+            root.tree-requested(root.cursor-row, TableTreeAction.expand-all);
+            return accept;
+        }
+        if (root.has-cursor-row && !event.modifiers.control && !event.modifiers.shift) {
+            if (event.text == Key.RightArrow) {
+                return root.tree-right(event);
+            }
+            if (event.text == Key.LeftArrow) {
+                return root.tree-left(event);
+            }
         }
         // Tab from the rows reaches the header (§ 5.10): one stop, the header's first cell.
         if (event.text == Key.Tab && !event.modifiers.shift && root.columns.length > 0) {
@@ -765,14 +1084,19 @@ export component Table {
             root.header-cursor = -1;
             scope.focus();
         }
+        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left && root.on-chevron(row, x)) {
+            // The chevron opens or closes the folder; the row keeps its selection (§ 5.10).
+            root.tree-requested(row, root.rows[row].expanded ? TableTreeAction.collapse : TableTreeAction.expand);
+            return;
+        }
         if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
             root.cursor-row = row;
-            root.select(row, root.gesture(event.modifiers, true));
+            root.select-if-selectable(row, root.gesture(event.modifiers, true));
         }
         if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
             root.cursor-row = row;
             if (!root.rows[row].selected) {
-                root.select(row, TableGesture.only);
+                root.select-if-selectable(row, TableGesture.only);
             }
         }
         if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
@@ -995,6 +1319,16 @@ export component Table {
                     }
                 }
             }
+        }
+
+        // § 5.10: an empty table says why in an EmptyState, in the rows' area under the header.
+        empty-state := EmptyState {
+            x: 0;
+            y: root.header-height;
+            width: root.width;
+            height: root.body-height;
+            visible: root.count == 0;
+            title: root.empty-title;
         }
 
         ScrollBar {

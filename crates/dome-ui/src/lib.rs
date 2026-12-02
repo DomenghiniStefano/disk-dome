@@ -3,6 +3,7 @@
 //! components ask Rust for, as pure functions, and the macro that wires them to an app's generated globals.
 
 pub mod breadcrumb;
+pub mod elide;
 pub mod menu;
 pub mod radio;
 pub mod roving;

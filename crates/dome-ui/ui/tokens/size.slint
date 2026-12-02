@@ -66,6 +66,17 @@ export global Size {
     out property <length> table-drop-line: 2px;
     // Pending design: how far the pointer must move before a press on a header becomes a drag (the spec gives none).
     out property <length> table-drag-start: 4px;
+    // The progress ring of a pending row, in place of its icon: 16 px, a 2 px stroke (§ 5.10).
+    out property <float> table-ring-px: 16;
+    out property <float> table-ring-stroke-px: 2;
+    out property <length> table-ring: table-ring-px * 1px;
+    out property <length> table-ring-stroke: table-ring-stroke-px * 1px;
+    // The unit slot of a size, left-aligned after the number (§ 4.1: 24 px).
+    out property <length> table-unit-slot: 24px;
+    // Pending design: the gap between a name's chevron, its icon, its name and its badges (§ 5.10 gives none).
+    out property <length> table-name-gap: 4px;
+    // Pending design: the gap between a percent bar and its number (§ 4.2 gives the bar and the number only).
+    out property <length> table-bar-gap: 4px;
     out property <length> panel-pad: compact ? 6px : 8px;
     out property <length> tool-gap: compact ? 2px : 4px;
     out property <length> bar-h: compact ? 4px : 6px;

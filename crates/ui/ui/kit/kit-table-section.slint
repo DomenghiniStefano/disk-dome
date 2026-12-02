@@ -13,6 +13,7 @@ import {
     TableRow,
     TableSortDirection,
     TableGesture,
+    TableTreeAction,
     MenuEntry,
     Label,
     InkTone,
@@ -23,6 +24,9 @@ import { KitSection, KitRow } from "kit-parts.slint";
 // What `src/kit_table.rs` and `src/table_columns.rs` give the section and hear from it.
 export global KitTableData {
     in property <[TableRow]> rows;
+    // The Kit's tree (`src/kit_tree.rs`): the flat rows, and the table asking to open, close or open all under a row.
+    in property <[TableRow]> tree-rows;
+    callback tree-requested(row: int, action: TableTreeAction);
     in property <int> sort-column: 1;
     in property <TableSortDirection> sort-direction: TableSortDirection.descending;
     // What the table last asked for, in words.
@@ -115,6 +119,37 @@ export component KitTableSection inherits VerticalLayout {
                     step: TypeStep.caption;
                     tone: InkTone.muted;
                 }
+            }
+        }
+
+        // The tree (§ 5.10): the chevrons, → ← and Num * (the table asks, the sample answers); a pending row with its
+        // ring, an ancestor in `ink-faint`, the badges. Its selection is not wired in the Kit: the rows are a sample.
+        KitRow {
+            name: "tree";
+
+            Table {
+                width: root.sample-width;
+                height: Size.header-row + 7 * Size.row;
+                label: "Sample tree";
+                columns: KitTableData.columns;
+                columns-width: KitTableData.columns-width;
+                rows: KitTableData.tree-rows;
+                tree-requested(row, action) => {
+                    KitTableData.tree-requested(row, action);
+                }
+            }
+        }
+
+        // The empty state (§ 5.10): a table with no row shows its EmptyState.
+        KitRow {
+            name: "empty";
+
+            Table {
+                width: root.sample-width;
+                height: Size.header-row + 2 * Size.row;
+                label: "Empty table";
+                columns: KitTableData.columns;
+                columns-width: KitTableData.columns-width;
             }
         }
     }

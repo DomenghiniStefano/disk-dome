@@ -6,10 +6,13 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use dome_ui::table::{TableGesture as Gesture, TableSelection};
+
+use crate::kit_tree::KitTree;
 use slint::{ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel};
 
 use crate::generated::{
-    InkTone, KitTableData, KitWindow, TableCell, TableGesture, TableRow, TableSortDirection,
+    InkTone, KitTableData, KitWindow, TableCell, TableCellKind, TableEntryKind, TableGesture,
+    TableRow, TableRowState, TableSortDirection,
 };
 
 /// How many rows the Kit's table holds: as many entries as the largest drive of the targets (§ Performance).
@@ -134,7 +137,24 @@ pub fn install(kit: &KitWindow) {
     let weak = kit.as_weak();
     data.on_context_menu(move |row| say(&weak, format!("menu on row {row}")));
 
+    install_tree(kit);
     crate::table_columns::wire_section(kit, &crate::table_columns::section_columns());
+}
+
+/// The Kit's tree: its rows, and the folders it opens and closes when the table asks.
+fn install_tree(kit: &KitWindow) {
+    let tree = Rc::new(RefCell::new(KitTree::sample()));
+    let model = Rc::new(VecModel::from(tree.borrow().rows()));
+    let data = kit.global::<KitTableData>();
+    data.set_tree_rows(ModelRc::from(model.clone()));
+    let weak = kit.as_weak();
+    data.on_tree_requested(move |row, action| {
+        if let Ok(row) = usize::try_from(row) {
+            tree.borrow_mut().apply(row, action);
+            model.set_vec(tree.borrow().rows());
+        }
+        say(&weak, format!("tree: {action:?} on row {row}"));
+    });
 }
 
 fn say(kit: &slint::Weak<KitWindow>, text: String) {
@@ -153,7 +173,7 @@ fn fake_row(item: u32, selected: bool) -> TableRow {
     };
     let cells = [
         cell(format!("file-{item:08}.dat"), InkTone::Normal),
-        cell(size_text(bytes), size_tone),
+        size_cell(bytes, size_tone),
         cell((item % 997).to_string(), InkTone::Normal),
         cell(
             format!(
@@ -165,11 +185,24 @@ fn fake_row(item: u32, selected: bool) -> TableRow {
             ),
             InkTone::Normal,
         ),
-        cell(attributes(item).into(), InkTone::Muted),
+        TableCell {
+            kind: TableCellKind::Attributes,
+            ..cell(attributes(item).to_owned(), InkTone::Muted)
+        },
     ];
     TableRow {
         cells: ModelRc::new(VecModel::from(cells.to_vec())),
         selected,
+        // The Kit's rows are flat: no tree, no state, no badge.
+        depth: 0,
+        parent: -1,
+        expandable: false,
+        expanded: false,
+        kind: TableEntryKind::File,
+        state: TableRowState::Normal,
+        progress: 0.0,
+        after: SharedString::default(),
+        badges: ModelRc::new(VecModel::from(Vec::new())),
     }
 }
 
@@ -177,6 +210,21 @@ fn cell(text: String, tone: InkTone) -> TableCell {
     TableCell {
         text: SharedString::from(text),
         tone,
+        tooltip: SharedString::default(),
+        kind: TableCellKind::Text,
+        unit: SharedString::default(),
+        share: 0.0,
+    }
+}
+
+/// A size's cell (§ 4.1): the number, and its unit in a slot of its own.
+fn size_cell(bytes: f64, tone: InkTone) -> TableCell {
+    let text = size_text(bytes);
+    let (number, unit) = text.rsplit_once(' ').unwrap_or((text.as_str(), ""));
+    TableCell {
+        kind: TableCellKind::Size,
+        unit: SharedString::from(unit),
+        ..cell(number.to_owned(), tone)
     }
 }
 

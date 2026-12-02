@@ -194,3 +194,23 @@ msgstr "ordinata dal più grande"
 msgctxt "TableTexts"
 msgid "sorted smallest first"
 msgstr "ordinata dal più piccolo"
+
+msgctxt "TableTexts"
+msgid "No matches"
+msgstr "Nessuna corrispondenza"
+
+msgctxt "TableTexts"
+msgid "hard link"
+msgstr "collegamento fisso"
+
+msgctxt "TableTexts"
+msgid "rebuildable"
+msgstr "ricostruibile"
+
+msgctxt "TableTexts"
+msgid "system"
+msgstr "sistema"
+
+msgctxt "TableTexts"
+msgid "unreadable"
+msgstr "non leggibile"
