@@ -18,6 +18,8 @@ pub mod headless;
 pub mod kit;
 #[cfg(feature = "kit")]
 pub mod kit_table;
+#[cfg(feature = "kit")]
+pub mod kit_tree;
 #[cfg(feature = "spikes")]
 pub mod proof;
 #[cfg(feature = "spikes")]
