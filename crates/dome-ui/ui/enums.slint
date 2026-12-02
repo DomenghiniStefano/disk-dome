@@ -194,3 +194,16 @@ export enum TableSortDirection { none, ascending, descending }
 // (a plain click), `toggle` it (Ctrl+click, Ctrl+Space), `extend` from the anchor (Shift), `extend-add` the range to
 // the selection (Ctrl+Shift+click), `all` rows (Ctrl+A), `clear` (Esc).
 export enum TableGesture { only, toggle, extend, extend-add, all, clear }
+
+// What a row is (§ 5.10): a folder, or anything else (a file); its icon follows.
+export enum TableEntryKind { folder, file }
+// A row's state (§ 5.10): `pending` while the file system works on it (faded, a progress ring for its icon, not
+// selectable), `ancestor` kept only to show the path to a search match (its name in `ink-faint`).
+export enum TableRowState { normal, pending, ancestor }
+// The badges a name carries after it (§ 5.10): `system` (protected), `rebuildable`, `hard-link`, `unreadable`.
+export enum TableBadge { system, rebuildable, hard-link, unreadable }
+// How a cell is drawn (§ 4.1, § 4.2): text, a size (its number, then its unit in a slot of its own), a percent with
+// its bar, or attribute letters (`caption`).
+export enum TableCellKind { text, size, percent, attributes }
+// What the tree is asked (§ 5.10): open a folder, close it, or open everything under it (Num *).
+export enum TableTreeAction { expand, collapse, expand-all }
