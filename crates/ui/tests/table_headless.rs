@@ -235,13 +235,16 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
         glide > 0.0 && glide <= NOTCH,
         "the rows glide from where they were: {glide}"
     );
+    // Row 12 is drawn `glide - NOTCH` below its place on the fourth line: the glide runs on the clock, so the sample
+    // follows the row rather than a fixed pixel (a slow machine has already moved it up).
     let selected_fill = over(ACCENT_SOFT, ground);
+    let row_centre = row_y(3) + glide - NOTCH;
     assert!(
         near(
-            headless.pixel(FILL_X as usize, row_y(3) as usize),
+            headless.pixel(FILL_X as usize, row_centre as usize),
             selected_fill
         ),
-        "as the glide starts, row 12 is still drawn on the fourth line"
+        "as the glide runs, row 12 is still drawn where the glide puts it"
     );
     headless.wait(GLIDE_DONE);
     assert_eq!(harness.get_glide(), 0.0, "… and stop there");
