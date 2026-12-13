@@ -143,6 +143,8 @@ export component KitScrollDemo inherits Rectangle {
         width: parent.width;
         height: parent.height;
         interactive: root.enabled;
+        // The bar scrolls it, and the wheel; a mouse drag does not (`docs/slint.md`).
+        mouse-drag-pan-enabled: false;
         content-height: root.vertical ? column.preferred-height : self.height;
         content-width: root.vertical ? self.width : row.preferred-width;
 

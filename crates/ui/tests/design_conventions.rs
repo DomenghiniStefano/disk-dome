@@ -164,6 +164,22 @@ const RULES: &[Rule] = &[
         },
     },
     Rule {
+        name: "flickable-drag",
+        check: |s| {
+            // A Flickable that pans on a mouse drag takes the drag from a scroll bar, a grip or a header inside it.
+            Regex::new(r"\bFlickable\s*\{")
+                .expect("test data is valid")
+                .find_iter(&s.bare)
+                .filter(|m| {
+                    !Regex::new(r"(?:^|[^\w-])mouse-drag-pan-enabled\s*:\s*false\b")
+                        .expect("test data is valid")
+                        .is_match(block_after(&s.bare, m.end()))
+                })
+                .map(|m| m.as_str().to_owned())
+                .collect()
+        },
+    },
+    Rule {
         name: "untranslated",
         check: |s| {
             if s.path.starts_with("kit/") || s.path.starts_with("dome-ui-harness/") {

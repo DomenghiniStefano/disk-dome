@@ -10,6 +10,9 @@ export global Motion {
     // The indeterminate progress segment crosses the whole track in this time, at an even pace (§ 5.21: `slow` × 6);
     // 0 with reduced motion, and the segment stays still.
     out property <duration> progress-sweep: slow * 6;
+    // Pending design: one turn of a pending row's progress ring, which turns while the file system works (§ 5.10); 0
+    // with reduced motion, and the ring stays still.
+    out property <duration> spin: reduced ? 0ms : 1000ms;
     // The search applies after the typing rests this long; Enter applies at once (§ 5.4).
     out property <duration> search-rest: 150ms;
     // Pending design: how long the scroll bar stays after the scrolling stops (§ 5.24 says only «while scrolling»).

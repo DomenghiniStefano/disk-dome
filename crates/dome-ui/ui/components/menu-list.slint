@@ -413,6 +413,8 @@ export component MenuList {
 
         flick := Flickable {
             content-height: rows.preferred-height;
+            // A mouse drag over the items picks one; it never scrolls the list (`docs/slint.md`).
+            mouse-drag-pan-enabled: false;
 
             rows := VerticalLayout {
                 width: flick.width;
