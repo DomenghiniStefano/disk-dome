@@ -324,8 +324,7 @@ fn extensions_highlight_and_clear(window: &mut Window) {
 
 fn a_double_click_or_enter_asks_for_a_filter(window: &mut Window) {
     window.headless.wait(AFTER_CLICKS);
-    window.headless.click(NAME_X, row_y(3));
-    window.headless.click(NAME_X, row_y(3));
+    window.headless.double_click(NAME_X, row_y(3));
     window.settle();
     let png = Highlight::Extension(Extension::of("d.png"), FileCategory::Image);
     assert_eq!(*window.filters.borrow(), [png], "a double click on .png");

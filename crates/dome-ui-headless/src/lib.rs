@@ -179,6 +179,47 @@ impl Headless {
             .dispatch_event(WindowEvent::PointerReleased { position, button });
     }
 
+    /// Moves the pointer from `from` to `to` in `steps` even moves, a frame after each, as a real pointer sends them: a
+    /// sweep over a map or a menu, or the middle of a drag while the button is held.
+    pub fn sweep(&mut self, from: (f32, f32), to: (f32, f32), steps: u32) {
+        let steps = steps.max(1);
+        for step in 1..=steps {
+            let along = step as f32 / steps as f32;
+            self.hover(
+                from.0 + (to.0 - from.0) * along,
+                from.1 + (to.1 - from.1) * along,
+            );
+            self.frame();
+        }
+    }
+
+    /// A drag with the left button as a user makes it: the press and a frame, `steps` moves to `to` with a frame after
+    /// each (`sweep`), the release there and a frame.
+    pub fn drag(&mut self, from: (f32, f32), to: (f32, f32), steps: u32) {
+        self.press(from.0, from.1);
+        self.frame();
+        self.sweep(from, to, steps);
+        self.release(to.0, to.1);
+        self.frame();
+    }
+
+    /// `notches` wheel events at a point, a frame after each, as a quick turn of the wheel sends them; a negative
+    /// `delta_y` scrolls down.
+    pub fn wheel_burst(&mut self, x: f32, y: f32, delta_y: f32, notches: u32) {
+        for _ in 0..notches {
+            self.wheel(x, y, delta_y);
+            self.frame();
+        }
+    }
+
+    /// Two clicks at a point with a frame after each, well inside the double-click interval.
+    pub fn double_click(&mut self, x: f32, y: f32) {
+        for _ in 0..2 {
+            self.click(x, y);
+            self.frame();
+        }
+    }
+
     /// A mouse wheel or touchpad event at a point; a negative `delta_y` scrolls down.
     pub fn wheel(&self, x: f32, y: f32, delta_y: f32) {
         let position = LogicalPosition::new(x, y);
@@ -189,6 +230,14 @@ impl Headless {
             delta_x: 0.0,
             delta_y,
         });
+    }
+
+    /// Gives the window a new size, as one step of a user dragging its corner, and the buffer with it.
+    pub fn resize(&mut self, width: u32, height: u32) {
+        self.window.set_size(PhysicalSize::new(width, height));
+        self.width = width as usize;
+        self.height = height as usize;
+        self.pixels = vec![PremultipliedRgbaColor::default(); self.width * self.height];
     }
 
     pub fn size(&self) -> (usize, usize) {

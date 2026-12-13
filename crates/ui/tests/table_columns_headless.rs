@@ -62,7 +62,7 @@ const SCROLL_BAR_Y: f32 = INSET + TABLE_HEIGHT + 5.0;
 /// How much of Size's header, from its left edge, stays bare: «↓ Size» (a 12 px arrow, its 4 px gap, the caption
 /// title, the cell padding) takes under 50 px at its right end.
 const BARE_HEADER: usize = 40;
-/// A grip drag as the real pointer sends it: a move every 2 px, ten of them.
+/// Every drag as the real pointer sends it: ten moves with a frame after each; the grip drag moves 2 px at a time.
 const DRAG_STEPS: u32 = 10;
 const DRAG_STEP: f32 = 2.0;
 /// The percent test's columns: a Name, and a percent at its default 120 (§ 5.10); § 4.2: the bar is 56 px.
@@ -130,13 +130,10 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
         ]
     );
 
-    // Resize by the grip: Size's right edge is at 32 + 300 + 100; a drag 49 px left would take it to 51, and it stops
+    // Resize by the grip: Size's right edge is at 32 + 300 + 100; a drag 70 px left would take it to 30, and it stops
     // at its minimum of 72 (§ 5.10).
     let grip = INSET + NAME + 100.0 - GRIP_INSET;
-    headless.press(grip, HEADER_Y);
-    headless.hover(grip - 49.0, HEADER_Y);
-    headless.hover(grip - 70.0, HEADER_Y);
-    headless.release(grip - 70.0, HEADER_Y);
+    headless.drag((grip, HEADER_Y), (grip - 70.0, HEADER_Y), DRAG_STEPS);
     settle(&mut headless);
     assert_eq!(
         width_of(&harness, "Size"),
@@ -151,9 +148,7 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
 
     // Widen it again by 10 px from its new edge.
     let grip = INSET + width_of(&harness, "Name") + NUMBER_MIN - GRIP_INSET;
-    headless.press(grip, HEADER_Y);
-    headless.hover(grip + 10.0, HEADER_Y);
-    headless.release(grip + 10.0, HEADER_Y);
+    headless.drag((grip, HEADER_Y), (grip + 10.0, HEADER_Y), DRAG_STEPS);
     settle(&mut headless);
     assert_eq!(
         width_of(&harness, "Size"),
@@ -247,7 +242,7 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
     headless.press(size_at, HEADER_Y);
     settle(&mut headless);
     assert_eq!(harness.get_pressed_index(), 1, "the press lands on Size");
-    headless.hover(size_at + 200.0, HEADER_Y);
+    headless.sweep((size_at, HEADER_Y), (size_at + 200.0, HEADER_Y), DRAG_STEPS);
     settle(&mut headless);
     assert_eq!(
         harness.get_dragged_from(),
@@ -267,19 +262,29 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
         "a header dragged past the others lands after them"
     );
 
-    headless.press(INSET + 20.0, HEADER_Y);
-    headless.hover(INSET + 300.0, HEADER_Y);
-    headless.release(INSET + 300.0, HEADER_Y);
+    headless.drag(
+        (INSET + 20.0, HEADER_Y),
+        (INSET + 300.0, HEADER_Y),
+        DRAG_STEPS,
+    );
     settle(&mut headless);
     assert_eq!(titles(&harness)[0], "Name", "Name stays first");
 
     // Files (now right after Name) is dragged and Esc is pressed before the release: the column stays where it was.
     let files_at = INSET + width_of(&harness, "Name") + 8.0;
     headless.press(files_at, HEADER_Y);
-    headless.hover(files_at - 150.0, HEADER_Y);
+    headless.sweep(
+        (files_at, HEADER_Y),
+        (files_at - 150.0, HEADER_Y),
+        DRAG_STEPS,
+    );
     headless.press_key(Key::Escape);
     // After Esc the pointer goes past Size: a drag that went on would land Files after it.
-    headless.hover(files_at + 250.0, HEADER_Y);
+    headless.sweep(
+        (files_at - 150.0, HEADER_Y),
+        (files_at + 250.0, HEADER_Y),
+        DRAG_STEPS,
+    );
     headless.release(files_at + 250.0, HEADER_Y);
     settle(&mut headless);
     assert_eq!(
@@ -311,9 +316,11 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
     headless.click(INSET + 40.0, FIRST_ROW_Y);
     settle(&mut headless);
     assert_eq!(harness.get_scroll_x(), 0.0, "the table starts at the left");
-    headless.press(INSET + 60.0, SCROLL_BAR_Y);
-    headless.hover(INSET + 160.0, SCROLL_BAR_Y);
-    headless.release(INSET + 160.0, SCROLL_BAR_Y);
+    headless.drag(
+        (INSET + 60.0, SCROLL_BAR_Y),
+        (INSET + 160.0, SCROLL_BAR_Y),
+        DRAG_STEPS,
+    );
     settle(&mut headless);
     assert!(
         harness.get_scroll_x() > 0.0,
@@ -412,9 +419,7 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
         (4, PERCENT_MIN),
     ] {
         let edge = INSET + widths[..=column].iter().sum::<f32>() - GRIP_INSET;
-        headless.press(edge, HEADER_Y);
-        headless.hover(edge - 150.0, HEADER_Y);
-        headless.release(edge - 150.0, HEADER_Y);
+        headless.drag((edge, HEADER_Y), (edge - 150.0, HEADER_Y), DRAG_STEPS);
         settle(&mut headless);
         assert_eq!(
             asked.get(),
@@ -478,12 +483,8 @@ fn the_scrolling_header_draws_no_name_of_its_own() {
 fn a_grip_drag_follows_the_pointer_move_after_move() {
     let (mut headless, harness) = open();
     let grip = INSET + NAME + 100.0 - GRIP_INSET;
-    headless.press(grip, HEADER_Y);
-    for step in 1..=DRAG_STEPS {
-        headless.hover(grip + step as f32 * DRAG_STEP, HEADER_Y);
-        headless.frame();
-    }
-    headless.release(grip + DRAG_STEPS as f32 * DRAG_STEP, HEADER_Y);
+    let to = grip + DRAG_STEPS as f32 * DRAG_STEP;
+    headless.drag((grip, HEADER_Y), (to, HEADER_Y), DRAG_STEPS);
     settle(&mut headless);
     assert_eq!(
         width_of(&harness, "Size"),

@@ -394,8 +394,7 @@ fn treemap_draws_the_buffer_and_overlays_and_reports_pointer_and_keys() {
     headless.wait(AFTER_CLICKS);
     let before = harness.get_clicks();
     let (dx, dy) = point(300, 200);
-    headless.click(dx, dy);
-    headless.click(dx, dy);
+    headless.double_click(dx, dy);
     settle(&mut headless);
     assert_eq!(harness.get_double_clicks(), 1);
     assert_eq!((harness.get_double_x(), harness.get_double_y()), (300, 200));

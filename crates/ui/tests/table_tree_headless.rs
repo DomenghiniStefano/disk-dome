@@ -389,8 +389,7 @@ fn a_double_click_on_a_chevron_opens_no_item() {
     let tree = Rc::new(RefCell::new(Tree::sample()));
     let mut window = Window::open(tree.borrow().rows(), Some(tree.clone()));
 
-    window.headless.click(CHEVRON_X, row_y(0));
-    window.headless.click(CHEVRON_X, row_y(0));
+    window.headless.double_click(CHEVRON_X, row_y(0));
     window.settle();
     assert_eq!(
         *window.requested.borrow(),
@@ -403,8 +402,7 @@ fn a_double_click_on_a_chevron_opens_no_item() {
         "a double click on the chevron opens no item"
     );
 
-    window.headless.click(NAME_X, row_y(0));
-    window.headless.click(NAME_X, row_y(0));
+    window.headless.double_click(NAME_X, row_y(0));
     window.settle();
     assert_eq!(
         window.harness.get_opened_row(),

@@ -89,6 +89,9 @@ export component KitTableSection inherits VerticalLayout {
     // How many rows the sample shows, and its width: the columns and the Columns… button.
     property <int> shown-rows: 12;
     property <length> sample-width: KitTableData.sample-room + Size.table-columns-button;
+    // Read by the gesture test (`tests/kit_gestures_headless.rs`): where the live table is and its first row.
+    out property <Point> live-at: live.absolute-position;
+    out property <int> live-first-row: live.first-row;
 
     KitSection {
         title: "Table · 14 million rows, sort, select, keys";
@@ -99,7 +102,7 @@ export component KitTableSection inherits VerticalLayout {
             VerticalLayout {
                 spacing: Size.space-8;
 
-                KitColumnsTable {
+                live := KitColumnsTable {
                     width: root.sample-width;
                     height: Size.header-row + root.shown-rows * Size.row;
                     label: "Fake files";
