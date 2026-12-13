@@ -37,8 +37,9 @@ The Slint half, in `ui/`:
   The virtual table (§ 5.10): `Table`, its columns from `[TableColumn]` and its rows from `[TableRow]`, read only
   for the rows in view, gliding to a place a page away or less; its selection is kept in Rust by `src/table.rs` (`TableSelection`, as
   row ranges), which the app applies to each `TableGesture` the table reports. Its columns (order, widths, visibility)
-  are kept in Rust by `src/table_columns.rs` (`TableColumns`, the minimums by kind, the stretch column, the drop slot);
-  the table reports a resize, a drag or a menu tick and draws the `columns` the app gives back.
+  are kept in Rust by `src/table_columns.rs` (`TableColumns`, the minimums a column declares, the stretch column, the
+  drop slot); what a column holds is its `TableColumnKind`, which decides its cells, side, first sort and narrowest
+  width, and `column-picker` turns the Columns… button on; the table reports a resize, a drag or a menu tick and draws the `columns` the app gives back.
   The notices (§ 5.19, § 5.20): `InfoBar` (a message in the bars) and `Toast` (laid by the screen over the area
   between its bars; `show(ToastNotice)`, its time by `ToastClock`), sharing `NoticeIcon` (private) and
   `primitives/notice-look.slint`.
