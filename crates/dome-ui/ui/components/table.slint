@@ -21,12 +21,12 @@ import {
     ButtonSize,
     BadgeVariant,
     TableColumnAlign,
+    TableColumnKind,
     TableSortDirection,
     TableGesture,
     TableEntryKind,
     TableRowState,
     TableBadge,
-    TableCellKind,
     TableTreeAction,
 } from "../enums.slint";
 import { Label } from "label.slint";
@@ -39,13 +39,15 @@ import { ScrollBar } from "scroll-bar.slint";
 import { Menu } from "menu.slint";
 import { MenuEntry } from "menu-list.slint";
 
-// One column: its header, width and side. A column whose `first-sort` is `none` cannot be sorted.
+// One column as the screen declares it: its header, its width and what it holds. The kind decides the rest: how its
+// cells are drawn, their side, the way a first click sorts it, what a screen reader says and its narrowest width
+// (`TableLook`), so a cell carries only data.
 export struct TableColumn {
     title: string,
     width: length,
-    align: TableColumnAlign,
-    // The direction a first click sorts it: descending for numbers and dates, ascending for text (§ 4.3).
-    first-sort: TableSortDirection,
+    kind: TableColumnKind,
+    // The narrowest this column goes when its kind's is not right for it (a count, an elastic Name); 0 for the kind's.
+    min-width: length,
 }
 
 // One cell as the model gives it: already formatted, with its tone (`faint` for a value shown but not counted).
@@ -54,8 +56,7 @@ export struct TableCell {
     tone: InkTone,
     // What hovering the Name says (§ 5.10): the screen's words, empty for none.
     tooltip: string,
-    // How the cell is drawn; a `size` takes its unit in `unit`, a `percent` its share of the parent in `share`.
-    kind: TableCellKind,
+    // A `size` column takes its unit in `unit`, a `percent` one its share of the parent in `share`.
     unit: string,
     // A percent cell's share of its parent, 0 to 1: the bar's fill (§ 4.2).
     share: float,
@@ -110,9 +111,30 @@ global TableLook {
         return side == TableColumnAlign.end ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
     }
 
+    // What a column's kind decides (§ 5.10): its side (text and flags on the left, figures on the right, so they line
+    // up on their last digit), the way a first click sorts it (§ 4.3: text ascending, figures and dates descending,
+    // flags not at all) and its narrowest width.
+    public pure function align(kind: TableColumnKind) -> TableColumnAlign {
+        return kind == TableColumnKind.text || kind == TableColumnKind.flags ? TableColumnAlign.start : TableColumnAlign.end;
+    }
+
+    public pure function first-sort(kind: TableColumnKind) -> TableSortDirection {
+        return kind == TableColumnKind.text ? TableSortDirection.ascending
+            : kind == TableColumnKind.flags ? TableSortDirection.none
+            : TableSortDirection.descending;
+    }
+
+    // The column's own `min-width` when it has one, else its kind's.
+    public pure function min-width(column: TableColumn) -> length {
+        return column.min-width > 0 ? column.min-width
+            : column.kind == TableColumnKind.date ? Size.column-min-date
+            : column.kind == TableColumnKind.percent ? Size.column-min-percent
+            : Size.column-min;
+    }
+
     // § 4.3: a click on another column sorts it its own first way; a second click on the sorted one reverses.
     public pure function next-sort(column: TableColumn, sorted: TableSortDirection) -> TableSortDirection {
-        return sorted == TableSortDirection.none ? column.first-sort
+        return sorted == TableSortDirection.none ? TableLook.first-sort(column.kind)
             : sorted == TableSortDirection.descending ? TableSortDirection.ascending
             : TableSortDirection.descending;
     }
@@ -121,23 +143,25 @@ global TableLook {
     // others (numbers, dates) read largest or smallest first.
     public pure function sort-text(column: TableColumn, sorted: TableSortDirection) -> string {
         return sorted == TableSortDirection.none ? ""
-            : column.first-sort == TableSortDirection.ascending
+            : TableLook.first-sort(column.kind) == TableSortDirection.ascending
             ? (sorted == TableSortDirection.ascending ? TableTexts.sorted-a-to-z : TableTexts.sorted-z-to-a)
             : (sorted == TableSortDirection.descending ? TableTexts.sorted-descending : TableTexts.sorted-ascending);
     }
 }
 
-// One cell, in its kind (§ 4.1, § 4.2): the text at the cell padding on the column's side; a size's number right-aligned
-// with its unit in a slot of its own; a percent's bar with its number on the right.
+// One cell, drawn as its column's kind says (§ 4.1, § 4.2): the text at the cell padding on the column's side (flags in
+// `caption`); a size's number right-aligned with its unit in a slot of its own; a percent's bar with its number.
 component TableCellView {
     in property <TableCell> cell;
-    in property <TableColumnAlign> side;
+    in property <TableColumnKind> kind;
+
+    property <TableColumnAlign> side: TableLook.align(root.kind);
 
     Rectangle {
         width: 100%;
         height: 100%;
 
-        if root.cell.kind == TableCellKind.text || root.cell.kind == TableCellKind.attributes: Rectangle {
+        if root.kind != TableColumnKind.size && root.kind != TableColumnKind.percent: Rectangle {
             width: 100%;
             height: 100%;
 
@@ -147,12 +171,12 @@ component TableCellView {
                 height: parent.height;
                 text: root.cell.text;
                 tone: root.cell.tone;
-                step: root.cell.kind == TableCellKind.attributes ? TypeStep.caption : TypeStep.body;
+                step: root.kind == TableColumnKind.flags ? TypeStep.caption : TypeStep.body;
                 align: TableLook.text-align(root.side);
             }
         }
 
-        if root.cell.kind == TableCellKind.size: HorizontalLayout {
+        if root.kind == TableColumnKind.size: HorizontalLayout {
             padding-left: Size.cell-pad-x;
             padding-right: Size.cell-pad-x;
 
@@ -179,7 +203,7 @@ component TableCellView {
             }
         }
 
-        if root.cell.kind == TableCellKind.percent: HorizontalLayout {
+        if root.kind == TableColumnKind.percent: HorizontalLayout {
             padding-left: Size.cell-pad-x;
             padding-right: Size.cell-pad-x;
             spacing: Size.table-bar-gap;
@@ -386,7 +410,8 @@ component TableHeaderCell {
     callback grip-fitted(at: int);
 
     property <bool> sorted: root.direction != TableSortDirection.none;
-    property <bool> end: root.column.align == TableColumnAlign.end;
+    property <TableColumnAlign> side: TableLook.align(root.column.kind);
+    property <bool> end: root.side == TableColumnAlign.end;
 
     Rectangle {
         width: 100%;
@@ -414,7 +439,7 @@ component TableHeaderCell {
                 text: root.column.title;
                 step: TypeStep.caption;
                 tone: root.dimmed ? InkTone.faint : root.sorted ? InkTone.normal : InkTone.muted;
-                align: TableLook.text-align(root.column.align);
+                align: TableLook.text-align(root.side);
             }
 
             if root.sorted && !root.end: VerticalLayout {
@@ -592,7 +617,7 @@ component TableRowView {
                         width: 100%;
                         height: 100%;
                         cell: cell;
-                        side: root.columns[at].align;
+                        kind: root.columns[at].kind;
                     }
                 }
 
@@ -643,6 +668,9 @@ export component Table {
     in property <length> header-height: Size.header-row;
     // How long the rows take to glide to a place up to a page away (the wheel, the keys); 0 moves them at once.
     in property <duration> glide-duration: Motion.fast;
+    // Whether the table has the Columns… feature: the button at the header's right end (22 px), the menu a right
+    // click on a header or Shift+F10 opens, and the `columns-menu` it lists. Off, the header has no band of its own.
+    in property <bool> column-picker: false;
     // The Columns… menu (§ 5.10): a section title, one checkable item per column (the id is the column's, Name is
     // disabled), then the items `fit` and `restore`. The app builds it from its columns and keeps it up to date.
     in property <[MenuEntry]> columns-menu;
@@ -663,9 +691,9 @@ export component Table {
     out property <length> row-offset;
     // How far the rows still are from that place while they glide there, for anything laid over a row.
     out property <length> glide: root.gliding ? root.glide-from * pow(1 - root.glide-progress, 3) : 0px;
-    // The room the columns have: the width less the 22 px at the header's right end for the Columns… button, which
-    // also covers the vertical scroll bar. The app lays the stretch column in it (`room-changed`).
-    out property <length> room: max(0px, root.width - Size.table-columns-button);
+    // The room the columns have: the width less the band at the right end (see `side-band`). The app lays the
+    // stretch column in it (`room-changed`).
+    out property <length> room: max(0px, root.width - root.side-band);
     // The height the rows have: under the header and, when the columns overflow, above the sideways bar's own band
     // (the tests read it).
     out property <length> rows-height: root.body-height;
@@ -688,7 +716,8 @@ export component Table {
     callback sort-requested(column: int, direction: TableSortDirection);
     // A right click on `row`, or the Menu key or Shift+F10 on the cursor's row, at (x, y) in the table.
     callback context-menu-requested(row: int, x: length, y: length);
-    // The app's column widths changed: a grip was dragged or a key pressed; the app clamps it and gives `columns` back.
+    // The app's column widths changed: a grip was dragged or a key pressed; `width` is already at least the column's
+    // minimum, and the app gives `columns` back.
     callback column-resized(column: int, width: length);
     // A grip was double-clicked: fit `column` to its content.
     callback column-fit-requested(column: int);
@@ -707,6 +736,11 @@ export component Table {
     callback tree-requested(row: int, action: TableTreeAction);
 
     property <int> count: root.rows.length;
+    // The band at the right end that the columns never run under: with the Columns… button its 22 px (which also
+    // covers the vertical scroll bar), without it only the scroll bar's, and only when the rows overflow. Whether they
+    // overflow ignores the sideways bar's band: reading `fits` here would loop through `room`.
+    property <length> side-band: root.column-picker ? Size.table-columns-button
+        : root.count * root.row-height > root.height - root.header-height ? Size.scrollbar : 0px;
     property <bool> has-cursor-row: root.cursor-row >= 0 && root.cursor-row < root.count;
     property <length> body-height: max(0px, root.height - root.header-height - (root.scrolls-sideways ? Size.scrollbar : 0px));
     // The part of a row left under the last whole row in view.
@@ -1012,24 +1046,31 @@ export component Table {
 
     function resize-by(column: int, delta: length) {
         if (column >= 0 && column < root.columns.length) {
-            root.column-resized(column, root.columns[column].width + delta);
+            root.resize-to(column, root.columns[column].width + delta);
         }
+    }
+
+    // Asks the app for `width`, never under the column's minimum (its kind's, or its own `min-width`).
+    function resize-to(column: int, width: length) {
+        root.column-resized(column, max(width, TableLook.min-width(root.columns[column])));
     }
 
     function direction-of(column: int) -> TableSortDirection {
         return column == root.sort-column ? root.sort-direction : TableSortDirection.none;
     }
 
-    // A header was clicked or activated: sort it its own first way, or reverse it (§ 4.3). A column whose `first-sort`
-    // is `none` does not sort.
+    // A header was clicked or activated: sort it its own first way, or reverse it (§ 4.3). A column whose kind does not
+    // sort (`flags`) does not.
     function sort-header(column: int) {
-        if (column >= 0 && column < root.columns.length && root.columns[column].first-sort != TableSortDirection.none) {
+        if (column >= 0 && column < root.columns.length && TableLook.first-sort(root.columns[column].kind) != TableSortDirection.none) {
             root.sort-requested(column, TableLook.next-sort(root.columns[column], root.direction-of(column)));
         }
     }
 
     function open-columns-menu(x: length, y: length) {
-        columns-popup.open-at(x, y);
+        if (root.column-picker) {
+            columns-popup.open-at(x, y);
+        }
     }
 
     // A press on a header cell: the Name is never dragged; the sort waits for the release, where it is not a drag.
@@ -1087,7 +1128,7 @@ export component Table {
     // The grip follows the pointer: the column is as wide as it was plus what the pointer moved; the app clamps it.
     function on-grip-move(x: length) {
         if (root.resize-column >= 0) {
-            root.column-resized(root.resize-column, root.resize-start + (x - root.resize-press));
+            root.resize-to(root.resize-column, root.resize-start + (x - root.resize-press));
         }
     }
 
@@ -1230,8 +1271,8 @@ export component Table {
             Rectangle {
                 x: root.pinned-width;
                 y: 0;
-                // The right end is the Columns… button's: columns never run under it.
-                width: max(0px, parent.width - self.x - Size.table-columns-button);
+                // The right end is the side band's (the Columns… button, the scroll bar): columns never run under it.
+                width: max(0px, parent.width - self.x - root.side-band);
                 height: 100%;
                 clip: true;
 
@@ -1386,7 +1427,7 @@ export component Table {
         }
 
         // The Columns… button at the header's right end (§ 5.10: a 22 px ghost button with `columns-3`).
-        columns-button := Button {
+        if root.column-picker: Button {
             x: root.width - self.width;
             y: 0;
             width: Size.table-columns-button;

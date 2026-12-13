@@ -11,14 +11,16 @@ use crate::kit_tree::KitTree;
 use slint::{ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel};
 
 use crate::generated::{
-    InkTone, KitTableData, KitWindow, TableCell, TableCellKind, TableEntryKind, TableGesture,
-    TableRow, TableRowState, TableSortDirection,
+    InkTone, KitTableData, KitWindow, TableCell, TableEntryKind, TableGesture, TableRow,
+    TableRowState, TableSortDirection,
 };
 
 /// How many rows the Kit's table holds: as many entries as the largest drive of the targets (§ Performance).
 pub const KIT_ROWS: u32 = 14_000_000;
 /// Every this many rows a size is shown but not counted (`ink-faint`, § 4.1), so the Kit shows the tone.
 const NOT_COUNTED_EVERY: u32 = 50;
+/// The shares the fake rows cycle through, in steps of 1 / this of the parent.
+const SHARE_STEPS: u32 = 40;
 /// The first row's size, 1.82 TB; the others shrink from it.
 const LARGEST: f64 = 2.0e12;
 const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
@@ -185,10 +187,8 @@ fn fake_row(item: u32, selected: bool) -> TableRow {
             ),
             InkTone::Normal,
         ),
-        TableCell {
-            kind: TableCellKind::Attributes,
-            ..cell(attributes(item).to_owned(), InkTone::Muted)
-        },
+        cell(attributes(item).to_owned(), InkTone::Muted),
+        share_cell(item),
     ];
     TableRow {
         cells: ModelRc::new(VecModel::from(cells.to_vec())),
@@ -211,7 +211,6 @@ fn cell(text: String, tone: InkTone) -> TableCell {
         text: SharedString::from(text),
         tone,
         tooltip: SharedString::default(),
-        kind: TableCellKind::Text,
         unit: SharedString::default(),
         share: 0.0,
     }
@@ -222,9 +221,18 @@ fn size_cell(bytes: f64, tone: InkTone) -> TableCell {
     let text = size_text(bytes);
     let (number, unit) = text.rsplit_once(' ').unwrap_or((text.as_str(), ""));
     TableCell {
-        kind: TableCellKind::Size,
         unit: SharedString::from(unit),
         ..cell(number.to_owned(), tone)
+    }
+}
+
+/// A percent's cell (§ 4.2): the share of the parent as a number and as the bar's fill.
+fn share_cell(item: u32) -> TableCell {
+    let share = f64::from(item % SHARE_STEPS) / f64::from(SHARE_STEPS);
+    TableCell {
+        // One decimal, as § 4.1 says.
+        share: share as f32,
+        ..cell(format!("{:.1}%", share * 100.0), InkTone::Normal)
     }
 }
 

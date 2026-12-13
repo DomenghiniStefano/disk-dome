@@ -11,8 +11,7 @@ use std::rc::Rc;
 
 use diskdome_ui::design_system;
 use diskdome_ui::generated::{
-    InkTone, KitTableHarness, TableCell, TableCellKind, TableEntryKind, TableRow, TableRowState,
-    TableTreeAction,
+    InkTone, KitTableHarness, TableCell, TableEntryKind, TableRow, TableRowState, TableTreeAction,
 };
 use diskdome_ui::table_columns::{harness_columns, wire_harness};
 use dome_ui_headless::Headless;
@@ -169,7 +168,6 @@ fn name_cells(text: &str, tooltip: &str) -> ModelRc<TableCell> {
         text: SharedString::from(text),
         tone: InkTone::Normal,
         tooltip: SharedString::from(tooltip),
-        kind: TableCellKind::Text,
         unit: SharedString::default(),
         share: 0.0,
     };
