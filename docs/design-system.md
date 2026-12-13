@@ -1532,7 +1532,7 @@ the action button.
 
 ### 5.25 ToolBar, StatusBar, PanelHeader
 
-Structure components that only lay out others with the right height, ground and padding; `ToolBarSeparator` is
+Structure components that only lay out others with the right height, ground and padding; `BarSeparator` (`toolbar`, the default) is
 1 × 16 px `line` with `group-gap` / 2 on each side. Status bar items: `caption` `ink-muted`, separated by 1 × 12
 `line`; the live dot is 6 px round. From the left: the drive's counts and when it was scanned (or the scan's
 progress), the selection; then, at the right, the running operations (§ 5.29), «Live», the scan mode, the unit.
@@ -1542,7 +1542,7 @@ Nothing in it wraps: at narrow widths the left texts shorten first, then the ope
 | --- | --- |
 | Interface | `items` (`[ToolBarItem]`), `more-entries` (`[MenuEntry]`), `items-side`, `more-label` (the «⋯» button's accessible name and tooltip, default «More»); out `shown-count`, `overflowing`; `activated(id)` for a button item, `toggled(id, checked)` for a toggle item, `more-activated(entry)` for one of `more-entries`. The children are the screen's own controls |
 | Bar | `ToolBar`: `toolbar` tall, `normal` controls, items at the start; `PanelHeader`: `tabbar` tall, `small` controls (`control-sm`), items at the end. Both on `bg`, `panel-pad` at the ends; the children `tool-gap` apart, centred on the bar's height, `group-gap` from the items |
-| `ToolBarItem` | `id`, `kind` (`ToolBarItemKind`: `button`, `toggle`, `separator`), `text` (always the accessible name and the label in the menu), `icon`, `icon-only`, `variant` (`ToolBarButtonVariant`: `ghost`, the default, or `secondary` for the bar's main action), `tooltip`, `tooltip-shortcut`, `checked`, `disabled` (its `tooltip` says why). The items are `tool-gap` apart, a separator is `ToolBarSeparator` |
+| `ToolBarItem` | `id`, `kind` (`ToolBarItemKind`: `button`, `toggle`, `separator`), `text` (always the accessible name and the label in the menu), `icon`, `icon-only`, `variant` (`ToolBarButtonVariant`: `ghost`, the default, or `secondary` for the bar's main action), `tooltip`, `tooltip-shortcut`, `checked`, `disabled` (its `tooltip` says why). The items are `tool-gap` apart, a separator is a `BarSeparator` |
 | Toggles | the bar writes `checked` in the toggle's row of `items` (a click in the bar or its item in the menu) and says `toggled`; the screen may set it too, so `items` must be a model that takes writes (a Slint array, a `VecModel`) |
 | Overflow | short of room the children give way to their minimum first, then the last items fold into a ghost «⋯» `MenuButton` at the items' end (as WinUI's CommandBar): a button becomes an item, a toggle a check box item, a separator a separator, with its icon, its shortcut and, disabled, its reason. A separator never ends the row. A folded item is hidden and no Tab stop |
 | `more-entries` | always in the «⋯» menu after the folded items, behind a separator (the app menu of § 2.1); with any, the «⋯» always shows. Their ids must differ from the items' |
@@ -1553,11 +1553,11 @@ Nothing in it wraps: at narrow widths the left texts shorten first, then the ope
 
 | StatusBar | |
 | --- | --- |
-| Bar | `statusbar` tall on `bg`, `panel-pad` at the ends; it lays out the screen's `StatusBarItem`s and `StatusBarSeparator`s in one row centred on its height; an empty `Rectangle` with `horizontal-stretch: 1` parts the left group from the right one |
+| Bar | `statusbar` tall on `bg`, `panel-pad` at the ends; it lays out the screen's `StatusBarItem`s and `BarSeparator`s (`statusbar`) in one row centred on its height; an empty `Rectangle` with `horizontal-stretch: 1` parts the left group from the right one |
 | `StatusBarItem` | `text`, `tooltip`, `dot` (`StatusBarDot`: `none`, `success`, `warning`, `danger`, `faint`: 6 px round, `label-gap` before the text), `kind`, `give-way`, `enabled`; out `cut`, `tooltip-shown`; `clicked()` for a button item. `statusbar-pad-x` (4, pending design) at its sides |
 | Kind `StatusBarItemKind` | `text` (default) or `button` (the live state, which opens its popup, § 2.2): the ghost button's hover and press fills, a Tab stop, Enter and Space |
 | Give way `StatusBarGiveWay` | `never` (default: the live state, the scan mode, the unit stay whole), `first` (the left texts shorten first), `later` (the operations' label, once every `first` one is at its minimum); a shortened text goes down to `statusbar-item-min-w` (48, pending design), cut with «…» and said whole in its tooltip, which opens above the bar |
-| `StatusBarSeparator` | 1 × `statusbar-separator-h` `line`, `statusbar-gap` (4, pending design) on each side |
+| `BarSeparator` | `variant` (`BarSeparatorVariant`): `toolbar` (default) as above, or `statusbar`: 1 × `statusbar-separator-h` `line`, `statusbar-gap` (4, pending design) on each side |
 | Accessibility | the bar is the `content-info` landmark; an item is a text, or a button with its tooltip as description |
 
 ### 5.26 Kbd

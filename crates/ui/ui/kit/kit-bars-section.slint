@@ -29,11 +29,11 @@ import {
     ToolBarItem,
     ToolBarItemKind,
     ToolBarButtonVariant,
-    ToolBarSeparator,
+    BarSeparator,
+    BarSeparatorVariant,
     PanelHeader,
     StatusBar,
     StatusBarItem,
-    StatusBarSeparator,
     StatusBarDot,
     StatusBarGiveWay,
     StatusBarItemKind,
@@ -188,7 +188,7 @@ component KitMapHeader inherits PanelHeader {
         }
     }
 
-    ToolBarSeparator { }
+    BarSeparator { }
 
     Label {
         text: "docker_data.vhdx · 48,5 GB";
@@ -224,7 +224,9 @@ component KitStatusBar inherits StatusBar {
         give-way: StatusBarGiveWay.first;
     }
 
-    StatusBarSeparator { }
+    BarSeparator {
+        variant: BarSeparatorVariant.statusbar;
+    }
 
     StatusBarItem {
         text: "1 selected · 48,5 GB";
@@ -240,7 +242,9 @@ component KitStatusBar inherits StatusBar {
         give-way: StatusBarGiveWay.later;
     }
 
-    StatusBarSeparator { }
+    BarSeparator {
+        variant: BarSeparatorVariant.statusbar;
+    }
 
     StatusBarItem {
         text: "Live";
@@ -252,13 +256,17 @@ component KitStatusBar inherits StatusBar {
         }
     }
 
-    StatusBarSeparator { }
+    BarSeparator {
+        variant: BarSeparatorVariant.statusbar;
+    }
 
     StatusBarItem {
         text: "Fast scan";
     }
 
-    StatusBarSeparator { }
+    BarSeparator {
+        variant: BarSeparatorVariant.statusbar;
+    }
 
     StatusBarItem {
         text: "GB";
@@ -308,7 +316,7 @@ export component KitBarsSection inherits VerticalLayout {
                         icon: Icons.refresh-cw;
                     }
 
-                    ToolBarSeparator { }
+                    BarSeparator { }
 
                     Button {
                         text: "Filters";

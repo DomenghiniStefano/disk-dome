@@ -26,7 +26,7 @@ import { Button } from "button.slint";
 import { ToggleButton } from "toggle-button.slint";
 import { MenuButton } from "menu-button.slint";
 import { MenuEntry } from "menu-list.slint";
-import { ToolBarSeparator } from "tool-bar-separator.slint";
+import { BarSeparator } from "bar-separator.slint";
 
 // One item of a toolbar. Only `kind` and, for a button or a toggle, `text` are needed.
 export struct ToolBarItem {
@@ -175,7 +175,7 @@ export component ToolBarRow {
             max-width: self.shown ? self.natural : 0;
             horizontal-stretch: 0;
 
-            if separator && shown: ToolBarSeparator {
+            if separator && shown: BarSeparator {
                 x: 0;
                 height: parent.height;
             }
