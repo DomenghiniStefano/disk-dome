@@ -21,6 +21,7 @@ pub fn open() -> Result<KitWindow, slint::PlatformError> {
     crate::design_system::install(&kit);
     count_review(&kit);
     crate::kit_table::install(&kit);
+    crate::kit_treemap::install(&kit);
     let search = kit.global::<KitSearch>();
     search.on_matches(|title, query, match_case, regex| {
         section_matches(&title, &query, match_case, regex)

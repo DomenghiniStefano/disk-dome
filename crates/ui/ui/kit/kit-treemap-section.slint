@@ -1,0 +1,147 @@
+// The Kit's section of the Treemap (§ 5.11, § 9): a fake tree laid out and drawn by `diskdome-treemap` in Vignette
+// (`src/kit_treemap.rs`), working: the pointer outlines the rectangle under it, a click selects it (Ctrl+click adds or
+// removes), a double click or Enter zooms to its folder, Backspace or Alt+↑ goes up, a right click or the Menu key asks
+// for a menu (the line under the map says what it was asked for), and the names are placed by `NamePlacer`. The map is
+// drawn again only when its size, the zoom or the theme changes. Texts are the Kit's own, not translated (rule
+// `untranslated` exempts `kit/`).
+
+import {
+    Checkbox,
+    CheckboxState,
+    Data,
+    DataShade,
+    FileCategory,
+    InkTone,
+    Label,
+    Size,
+    Theme,
+    Treemap,
+    TreemapLabel,
+    TreemapRect,
+    TypeStep,
+} from "@dome-ui";
+import { KitSection } from "kit-parts.slint";
+
+// What `src/kit_treemap.rs` gives the section and hears from it.
+export global KitTreemapData {
+    in property <image> buffer;
+    in property <TreemapRect> hover-rect;
+    in property <[TreemapRect]> selected-rects;
+    in property <[TreemapLabel]> labels;
+    // What the map shows now (for screen readers), what is under the pointer, and what it last asked for.
+    in property <string> description;
+    in property <string> hovered;
+    in property <string> said;
+    // The colours the buffer is drawn with, read by Rust at every drawing: the theme's, and the categories'.
+    out property <color> bg: Theme.bg;
+    out property <color> ink: Theme.ink;
+    out property <color> surface: Theme.surface;
+    out property <color> line: Theme.line;
+    out property <[color]> palette: [
+        Data.colour(FileCategory.video, DataShade.base),
+        Data.colour(FileCategory.image, DataShade.base),
+        Data.colour(FileCategory.audio, DataShade.base),
+        Data.colour(FileCategory.document, DataShade.base),
+        Data.colour(FileCategory.game, DataShade.base),
+        Data.colour(FileCategory.app, DataShade.base),
+        Data.colour(FileCategory.data, DataShade.base),
+        Data.colour(FileCategory.code, DataShade.base),
+        Data.colour(FileCategory.build, DataShade.base),
+        Data.colour(FileCategory.archive, DataShade.base),
+        Data.colour(FileCategory.system, DataShade.base),
+        Data.colour(FileCategory.other, DataShade.base),
+    ];
+
+    // Set last by `install`: the map built and measured its size before Rust wired `resized`, so it says it again.
+    in property <bool> wired;
+
+    callback resized(width: int, height: int);
+    // The theme changed: the buffer is drawn again with its colours.
+    callback restyled();
+    callback pointer-moved(x: int, y: int);
+    callback pointer-left();
+    callback clicked(x: int, y: int, control: bool);
+    callback double-clicked(x: int, y: int);
+    callback context-menu(x: int, y: int);
+    callback zoomed-in();
+    callback zoomed-out();
+}
+
+export component KitTreemapSection inherits VerticalLayout {
+    // The ground of the map's buffer: when it changes the theme did.
+    property <color> ground: Theme.bg;
+    property <bool> wired: KitTreemapData.wired;
+
+    changed ground => {
+        KitTreemapData.restyled();
+    }
+    changed wired => {
+        KitTreemapData.resized(map.pixel-width, map.pixel-height);
+    }
+
+    KitSection {
+        title: "Treemap · a fake drive drawn by diskdome-treemap";
+
+        map := Treemap {
+            height: Size.dialog-sm;
+            buffer: KitTreemapData.buffer;
+            hover-rect: KitTreemapData.hover-rect;
+            selected-rects: KitTreemapData.selected-rects;
+            labels: KitTreemapData.labels;
+            dimmed: dim.state == CheckboxState.checked;
+            enabled: enable.state == CheckboxState.checked;
+            label: "Map";
+            description: KitTreemapData.description;
+
+            resized(width, height) => {
+                KitTreemapData.resized(width, height);
+            }
+            pointer-moved(x, y) => {
+                KitTreemapData.pointer-moved(x, y);
+            }
+            pointer-left => {
+                KitTreemapData.pointer-left();
+            }
+            clicked(x, y, modifiers) => {
+                KitTreemapData.clicked(x, y, modifiers.control);
+            }
+            double-clicked(x, y) => {
+                KitTreemapData.double-clicked(x, y);
+            }
+            context-menu(x, y) => {
+                KitTreemapData.context-menu(x, y);
+            }
+            zoomed-in => {
+                KitTreemapData.zoomed-in();
+            }
+            zoomed-out => {
+                KitTreemapData.zoomed-out();
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Size.space-16;
+
+            dim := Checkbox {
+                text: "Dimmed (a highlight or a search is active)";
+            }
+
+            enable := Checkbox {
+                text: "Enabled";
+                state: CheckboxState.checked;
+            }
+
+            Label {
+                text: KitTreemapData.hovered;
+                tone: InkTone.muted;
+                step: TypeStep.caption;
+            }
+
+            Label {
+                text: KitTreemapData.said;
+                tone: InkTone.muted;
+                step: TypeStep.caption;
+            }
+        }
+    }
+}

@@ -73,7 +73,8 @@ export component Treemap {
     // The keyboard focus is on the map (F6 and Tab reach it).
     out property <bool> has-focus: scope.has-focus;
 
-    // The size changed: draw the buffer again at it. May repeat with the same size.
+    // The size changed: draw the buffer again at it. May repeat with the same size. A size known at creation is said
+    // in `init`, which runs before Rust wires a handler: a screen reads `pixel-width` and `pixel-height` once it has.
     callback resized(width: int, height: int);
     // The pointer moved over the map, or left it. Pixels of the buffer.
     callback pointer-moved(x: int, y: int);
