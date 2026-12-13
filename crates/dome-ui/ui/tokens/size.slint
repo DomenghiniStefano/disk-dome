@@ -196,6 +196,9 @@ export global Size {
     out property <length> side-panel: 300px;
     out property <length> side-panel-min: 220px;
     out property <length> side-panel-max: 480px;
+    // Pending design: the width of the side panel's % and Files columns (§ 5.12 names the columns, not their widths):
+    // «<0.1%» and «13.8 M» with the cell padding, so the extension keeps most of the 300.
+    out property <length> side-panel-figure-w: 56px;
     out property <length> treemap-min: 120px;
     out property <length> table-min: 120px;
     out property <length> splitter-hit: 6px;

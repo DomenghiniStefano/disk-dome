@@ -2,7 +2,7 @@
 //! tree shows (a pending row, an ancestor kept for a search, the badges). Fake data, built in Rust like `kit_table`: the
 //! flat rows the table reads, and what the tree does when the table asks to open or close a folder.
 
-use slint::{ModelRc, SharedString, VecModel};
+use slint::{Color, ModelRc, SharedString, VecModel};
 
 use crate::generated::{
     InkTone, TableBadge, TableCell, TableEntryKind, TableRow, TableRowState, TableTreeAction,
@@ -108,6 +108,7 @@ impl KitTree {
                     } else {
                         TableEntryKind::File
                     },
+                    swatch: Color::default(),
                     state: item.state,
                     progress: item.progress,
                     after: SharedString::default(),

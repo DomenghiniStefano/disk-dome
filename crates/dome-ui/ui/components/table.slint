@@ -73,6 +73,8 @@ export struct TableRow {
     expandable: bool,
     expanded: bool,
     kind: TableEntryKind,
+    // The colour of a `swatch` row's square (§ 5.12); ignored by the other kinds.
+    swatch: color,
     state: TableRowState,
     // A pending row's progress, 0 to 1: the ring's arc (§ 5.10).
     progress: float,
@@ -308,8 +310,8 @@ component TableBadgeView {
 }
 
 // The Name (§ 5.10, `NameCell`): the indent of its depth, the chevron of a folder with children (in a slot every row
-// has, so the icons line up), the icon or the progress ring of a pending row, the name, its badges and the text after
-// it. Its tooltip shows while the pointer is over the Name.
+// has, so the icons line up), the icon (a colour swatch for a `swatch` row) or the progress ring of a pending row, the
+// name, its badges and the text after it. Its tooltip shows while the pointer is over the Name.
 component TableNameView {
     in property <TableRow> item;
     in property <TableCell> cell;
@@ -341,13 +343,23 @@ component TableNameView {
                 }
             }
 
-            if root.item.state != TableRowState.pending: VerticalLayout {
+            if root.item.state != TableRowState.pending && root.item.kind != TableEntryKind.swatch: VerticalLayout {
                 alignment: center;
 
                 Icon {
                     source: root.item.kind == TableEntryKind.folder ? Icons.folder : Icons.file;
                     size: IconSize.normal;
                     tone: InkTone.muted;
+                }
+            }
+            if root.item.state != TableRowState.pending && root.item.kind == TableEntryKind.swatch: VerticalLayout {
+                alignment: center;
+
+                Rectangle {
+                    width: Size.swatch;
+                    height: Size.swatch;
+                    background: root.item.swatch;
+                    border-radius: Size.radius-swatch;
                 }
             }
             if root.item.state == TableRowState.pending: VerticalLayout {

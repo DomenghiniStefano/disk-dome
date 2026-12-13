@@ -21,14 +21,11 @@ export { KitTreemapData } from "kit/kit-treemap-section.slint";
 // The run-time switches, so the Kit's headless test can read what the keyboard changed; the colour tokens and the data
 // colours, for the contrast test (`tests/design_contrast.rs`).
 export { Theme, Size, Type } from "@dome-ui";
-export {
-    Data,
-    FileCategory,
-    DataShade,
-    AgeBucket,
-} from "@dome-ui";
+export { AgeBucket } from "@dome-ui";
 export { InputMode } from "@dome-ui";
 // The Table's test window (`tests/table_headless.rs`), kept with the app: its tests drive it with the Kit table's
 // fake rows and columns (`src/kit_table.rs`, `src/table_columns.rs`). Every other component's test window is in
 // `crates/dome-ui-harness`.
 export { KitTableHarness } from "kit/kit-table-harness.slint";
+// The side panel's test window (`tests/file_types_headless.rs`).
+export { KitFileTypesHarness } from "kit/kit-file-types-harness.slint";

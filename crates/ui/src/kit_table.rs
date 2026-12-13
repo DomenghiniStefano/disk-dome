@@ -8,7 +8,10 @@ use std::rc::Rc;
 use dome_ui::table::{TableGesture as Gesture, TableSelection};
 
 use crate::kit_tree::KitTree;
-use slint::{ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel};
+use crate::table_cells::{cell, size_cell};
+use slint::{
+    Color, ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel,
+};
 
 use crate::generated::{
     InkTone, KitTableData, KitWindow, TableCell, TableEntryKind, TableGesture, TableRow,
@@ -23,8 +26,6 @@ const NOT_COUNTED_EVERY: u32 = 50;
 const SHARE_STEPS: u32 = 40;
 /// The first row's size, 1.82 TB; the others shrink from it.
 const LARGEST: f64 = 2.0e12;
-const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
-const STEP: f64 = 1024.0;
 
 /// The fake rows and their selection.
 pub struct FakeRows {
@@ -199,30 +200,11 @@ fn fake_row(item: u32, selected: bool) -> TableRow {
         expandable: false,
         expanded: false,
         kind: TableEntryKind::File,
+        swatch: Color::default(),
         state: TableRowState::Normal,
         progress: 0.0,
         after: SharedString::default(),
         badges: ModelRc::new(VecModel::from(Vec::new())),
-    }
-}
-
-fn cell(text: String, tone: InkTone) -> TableCell {
-    TableCell {
-        text: SharedString::from(text),
-        tone,
-        tooltip: SharedString::default(),
-        unit: SharedString::default(),
-        share: 0.0,
-    }
-}
-
-/// A size's cell (§ 4.1): the number, and its unit in a slot of its own.
-fn size_cell(bytes: f64, tone: InkTone) -> TableCell {
-    let text = size_text(bytes);
-    let (number, unit) = text.rsplit_once(' ').unwrap_or((text.as_str(), ""));
-    TableCell {
-        unit: SharedString::from(unit),
-        ..cell(number.to_owned(), tone)
     }
 }
 
@@ -236,24 +218,6 @@ fn share_cell(item: u32) -> TableCell {
     }
 }
 
-/// Three significant figures, binary steps labelled as File Explorer does (§ 4.1).
-pub fn size_text(bytes: f64) -> String {
-    let mut value = bytes;
-    let mut unit = 0;
-    while value >= 1000.0 && unit + 1 < UNITS.len() {
-        value /= STEP;
-        unit += 1;
-    }
-    let decimals = if unit == 0 || value >= 100.0 {
-        0
-    } else if value >= 10.0 {
-        1
-    } else {
-        2
-    };
-    format!("{value:.decimals$} {}", UNITS[unit])
-}
-
 /// A few attribute letters, so the column is not empty.
 fn attributes(item: u32) -> &'static str {
     match item % 7 {
@@ -261,17 +225,5 @@ fn attributes(item: u32) -> &'static str {
         1 => "HS",
         2 => "R",
         _ => "",
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::size_text;
-
-    #[test]
-    fn sizes_keep_three_figures() {
-        assert_eq!(size_text(512.0), "512 B");
-        assert_eq!(size_text(1260.0), "1.23 KB");
-        assert_eq!(size_text(2.0e12), "1.82 TB");
     }
 }

@@ -1,0 +1,21 @@
+// The test window of the side panel (`tests/file_types_headless.rs`, § 5.12): the panel at x = y = `inset`, `panel-width`
+// by `panel-height`, over the list Rust gives it (`src/file_types.rs`). Kit only; there are no texts of its own.
+
+import { DomeWindow, Size } from "@dome-ui";
+import { FileTypesPanel } from "../file-types-panel.slint";
+
+export component KitFileTypesHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    out property <length> inset: Size.space-32;
+    out property <length> panel-width: Size.side-panel;
+    out property <length> panel-height: Size.dialog-sm;
+
+    FileTypesPanel {
+        x: root.inset;
+        y: root.inset;
+        width: root.panel-width;
+        height: root.panel-height;
+    }
+}
