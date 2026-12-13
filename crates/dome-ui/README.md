@@ -40,6 +40,8 @@ The Slint half, in `ui/`:
   are kept in Rust by `src/table_columns.rs` (`TableColumns`, the minimums a column declares, the stretch column, the
   drop slot); what a column holds is its `TableColumnKind`, which decides its cells, side, first sort and narrowest
   width, and `column-picker` turns the Columns… button on; the table reports a resize, a drag or a menu tick and draws the `columns` the app gives back.
+  `column-resize`, `column-reorder` and `column-sort` (on by default) turn off the grips, the header drag and the sort
+  for a list whose columns stay as the screen set them.
   The notices (§ 5.19, § 5.20): `InfoBar` (a message in the bars) and `Toast` (laid by the screen over the area
   between its bars; `show(ToastNotice)`, its time by `ToastClock`), sharing `NoticeIcon` (private) and
   `primitives/notice-look.slint`.

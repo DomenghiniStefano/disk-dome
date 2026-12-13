@@ -435,6 +435,9 @@ component TableHeaderCell {
     in property <bool> dimmed;
     in property <bool> drop-before;
     in property <bool> drop-after;
+    // Whether the grip resizes the column, and whether a click sorts it (the table's `column-resize`, `column-sort`).
+    in property <bool> resizable: true;
+    in property <bool> sortable: true;
 
     callback pressed(at: int, x: length, cell-x: length);
     callback moved(x: length);
@@ -453,7 +456,8 @@ component TableHeaderCell {
     Rectangle {
         width: 100%;
         height: 100%;
-        background: body.has-hover ? Theme.hover : transparent;
+        // The hover says a click sorts: a header that does not sort shows none.
+        background: root.sortable && body.has-hover ? Theme.hover : transparent;
 
         HorizontalLayout {
             padding-left: Size.cell-pad-x;
@@ -506,8 +510,9 @@ component TableHeaderCell {
             background: Theme.accent;
         }
 
-        // The 1 px line at the right edge: `line` while the header is hovered, `line-strong` while the grip is.
-        if body.has-hover || grip.has-hover: Rectangle {
+        // The 1 px line at the right edge: `line` while the header is hovered, `line-strong` while the grip is; none
+        // where the columns do not resize.
+        if (root.resizable && body.has-hover) || grip.has-hover: Rectangle {
             x: root.width - Size.border-hairline;
             y: 0;
             width: Size.border-hairline;
@@ -522,10 +527,9 @@ component TableHeaderCell {
             border-color: Theme.focus;
         }
 
-        body := TouchArea {
-            x: 0;
-            y: 0;
-            width: root.width - Size.table-grip;
+        // A header that sorts is a button to a screen reader; one that does not is only its title's text.
+        if root.sortable: Rectangle {
+            width: 100%;
             height: 100%;
             accessible-role: button;
             accessible-label: root.column.title;
@@ -533,6 +537,13 @@ component TableHeaderCell {
             accessible-action-default => {
                 root.activated(root.index);
             }
+        }
+
+        body := TouchArea {
+            x: 0;
+            y: 0;
+            width: root.width - (root.resizable ? Size.table-grip : 0);
+            height: 100%;
             pointer-event(event) => {
                 if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                     root.pressed(root.index, self.absolute-position.x + self.mouse-x, self.absolute-position.x);
@@ -556,6 +567,8 @@ component TableHeaderCell {
             y: 0;
             width: Size.table-grip;
             height: 100%;
+            // Off, it takes no pointer and shows no resize cursor: the press goes to the header under it.
+            enabled: root.resizable;
             mouse-cursor: MouseCursor.ew-resize;
             pointer-event(event) => {
                 if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
@@ -710,6 +723,12 @@ export component Table {
     // Whether the table has the Columns… feature: the button at the header's right end (22 px), the menu a right
     // click on a header or Shift+F10 opens, and the `columns-menu` it lists. Off, the header has no band of its own.
     in property <bool> column-picker: false;
+    // Whether the user may resize a column (its grip, Shift+← →), move one (a header drag, Ctrl+← →) and sort by one
+    // (a header click, Enter or Space on it). On by default; a list whose columns stay as the screen set them (the side
+    // panel, § 5.12) turns them off.
+    in property <bool> column-resize: true;
+    in property <bool> column-reorder: true;
+    in property <bool> column-sort: true;
     // The Columns… menu (§ 5.10): a section title, one checkable item per column (the id is the column's, Name is
     // disabled), then the items `fit` and `restore`. The app builds it from its columns and keeps it up to date.
     in property <[MenuEntry]> columns-menu;
@@ -1078,7 +1097,7 @@ export component Table {
 
     // A move the keys asked for: from its place to `to`, and the frame follows the column.
     function move-column(from: int, to: int) {
-        if (from < 1 || from >= root.columns.length || to < 1 || to >= root.columns.length) {
+        if (!root.column-reorder || from < 1 || from >= root.columns.length || to < 1 || to >= root.columns.length) {
             return;
         }
         root.column-moved(from, to);
@@ -1086,7 +1105,7 @@ export component Table {
     }
 
     function resize-by(column: int, delta: length) {
-        if (column >= 0 && column < root.columns.length) {
+        if (root.column-resize && column >= 0 && column < root.columns.length) {
             root.resize-to(column, root.columns[column].width + delta);
         }
     }
@@ -1101,9 +1120,9 @@ export component Table {
     }
 
     // A header was clicked or activated: sort it its own first way, or reverse it (§ 4.3). A column whose kind does not
-    // sort (`flags`) does not.
+    // sort (`flags`) does not, nor any in a table without `column-sort`.
     function sort-header(column: int) {
-        if (column >= 0 && column < root.columns.length && TableLook.first-sort(root.columns[column].kind) != TableSortDirection.none) {
+        if (root.column-sort && column >= 0 && column < root.columns.length && TableLook.first-sort(root.columns[column].kind) != TableSortDirection.none) {
             root.sort-requested(column, TableLook.next-sort(root.columns[column], root.direction-of(column)));
         }
     }
@@ -1132,6 +1151,11 @@ export component Table {
         }
         if (root.drag-from < 0) {
             if (max(x - root.press-x, root.press-x - x) < Size.table-drag-start) {
+                return;
+            }
+            if (!root.column-reorder) {
+                // The columns stay; a press that moved this far is no click either.
+                root.press-index = -1;
                 return;
             }
             root.drag-from = root.press-index;
@@ -1280,6 +1304,8 @@ export component Table {
                 focused: root.header-cursor == 0 && scope.has-focus && InputMode.keyboard;
                 dimmed: root.drag-from == 0;
                 drop-before: root.drag-from >= 0 && root.drop-slot == 0;
+                resizable: root.column-resize;
+                sortable: root.column-sort;
                 pressed(at, x, cell-x) => {
                     root.on-header-press(at, x, cell-x);
                 }
@@ -1342,6 +1368,8 @@ export component Table {
                                 dimmed: root.drag-from == at;
                                 drop-before: root.drag-from >= 0 && root.drop-slot == at;
                                 drop-after: root.drag-from >= 0 && at == root.columns.length - 1 && root.drop-slot == root.columns.length;
+                                resizable: root.column-resize;
+                                sortable: root.column-sort;
                                 pressed(from, x, cell-x) => {
                                     root.on-header-press(from, x, cell-x);
                                 }

@@ -156,6 +156,10 @@ export component FileTypesPanel inherits VerticalLayout {
         columns: FileTypesApi.columns;
         columns-width: FileTypesApi.columns-width;
         rows: FileTypesApi.rows;
+        // The panel's columns stay as § 5.12 sets them, in the order of size (card 94).
+        column-resize: false;
+        column-reorder: false;
+        column-sort: false;
         room-changed(room) => {
             root.hand-over-room(room);
         }

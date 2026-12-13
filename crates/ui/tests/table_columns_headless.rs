@@ -492,6 +492,131 @@ fn a_grip_drag_follows_the_pointer_move_after_move() {
     );
 }
 
+/// Presses at `x` on the header, moves `by` in ten steps with a frame between them, and lets go.
+fn header_drag(headless: &mut Headless, x: f32, by: f32) {
+    headless.press(x, HEADER_Y);
+    for step in 1..=DRAG_STEPS {
+        headless.hover(x + by * step as f32 / DRAG_STEPS as f32, HEADER_Y);
+        headless.frame();
+    }
+    headless.release(x + by, HEADER_Y);
+    settle(headless);
+}
+
+/// The Tab stop of the header from the rows, on Size: the keys of § 5.10 act on it.
+fn header_keys_on_size(headless: &mut Headless) {
+    headless.click(INSET + 40.0, FIRST_ROW_Y);
+    headless.press_key(Key::Tab);
+    headless.press_key(Key::RightArrow);
+    settle(headless);
+}
+
+/// Card 94, point 1: a table can turn off column resize, column reorder and header sort, each on its own; on by
+/// default. Off, the grip and Shift+→ resize nothing, a header drag and Ctrl+→ move nothing (and show no dragged
+/// column), a header click and Enter sort nothing and the header shows no hover; on again, each works.
+#[test]
+fn each_header_feature_turns_off_and_on() {
+    let (mut headless, harness) = open();
+    let grip = INSET + NAME + 100.0 - GRIP_INSET;
+    let size_middle = INSET + NAME + 50.0;
+    let shape_before = shape(&harness);
+
+    harness.set_column_resize(false);
+    settle(&mut headless);
+    header_drag(&mut headless, grip, DRAG_STEPS as f32 * DRAG_STEP);
+    header_keys_on_size(&mut headless);
+    headless.press_key_with(Key::Shift, Key::RightArrow);
+    headless.press_key(Key::Escape);
+    settle(&mut headless);
+    assert_eq!(
+        shape(&harness),
+        shape_before,
+        "resize off: no grip, no Shift+→"
+    );
+    harness.set_column_resize(true);
+    settle(&mut headless);
+    header_drag(&mut headless, grip, DRAG_STEPS as f32 * DRAG_STEP);
+    assert_eq!(
+        width_of(&harness, "Size"),
+        100.0 + DRAG_STEPS as f32 * DRAG_STEP,
+        "resize on: the grip resizes"
+    );
+
+    // Size dragged past Files: off, no dragged column shows and nothing moves, and the drag is no click either.
+    harness.set_column_reorder(false);
+    settle(&mut headless);
+    headless.press(size_middle, HEADER_Y);
+    for step in 1..=DRAG_STEPS {
+        headless.hover(
+            size_middle + step as f32 * 2.0 * COUNT / DRAG_STEPS as f32,
+            HEADER_Y,
+        );
+        headless.frame();
+    }
+    assert_eq!(
+        harness.get_dragged_from(),
+        -1,
+        "reorder off: no dragged column"
+    );
+    headless.release(size_middle + 2.0 * COUNT, HEADER_Y);
+    header_keys_on_size(&mut headless);
+    headless.press_key_with(Key::Control, Key::RightArrow);
+    headless.press_key(Key::Escape);
+    settle(&mut headless);
+    assert_eq!(
+        titles(&harness),
+        ["Name", "Size", "Files"],
+        "reorder off: no drag, no Ctrl+→"
+    );
+    assert_eq!(harness.get_sorted_column(), -1, "a drag is not a click");
+    harness.set_column_reorder(true);
+    settle(&mut headless);
+    header_drag(&mut headless, size_middle, 2.0 * COUNT);
+    assert_eq!(
+        titles(&harness),
+        ["Name", "Files", "Size"],
+        "reorder on: the drag moves Size"
+    );
+
+    // Files is now second, after Name: its header from 332 to 412, bare on its left, where the hover fill shows.
+    let files_middle = INSET + NAME + COUNT / 2.0;
+    let fill_spot = ((INSET + NAME) as usize + 4, (INSET + 2.0) as usize);
+    harness.set_column_sort(false);
+    settle(&mut headless);
+    headless.hover(INSET / 2.0, INSET / 2.0);
+    settle(&mut headless);
+    let bare = headless.pixel(fill_spot.0, fill_spot.1);
+    headless.hover(files_middle, HEADER_Y);
+    settle(&mut headless);
+    assert_eq!(
+        headless.pixel(fill_spot.0, fill_spot.1),
+        bare,
+        "sort off: no hover fill"
+    );
+    headless.click(files_middle, HEADER_Y);
+    header_keys_on_size(&mut headless);
+    headless.press_key(Key::Return);
+    headless.press_key(Key::Escape);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_sorted_column(),
+        -1,
+        "sort off: no click, no Enter"
+    );
+    harness.set_column_sort(true);
+    settle(&mut headless);
+    headless.hover(files_middle, HEADER_Y);
+    settle(&mut headless);
+    assert_ne!(
+        headless.pixel(fill_spot.0, fill_spot.1),
+        bare,
+        "sort on: the hover fill"
+    );
+    headless.click(files_middle, HEADER_Y);
+    settle(&mut headless);
+    assert_eq!(harness.get_sorted_column(), 1, "sort on: the click sorts");
+}
+
 /// § 4.1: a size reads «1.40 GB», a space between the number and its unit, also where the unit sits in its 24 px slot:
 /// the number's ink ends more than the 4 px gap (`table-unit-gap`) before the unit's starts, in every row in view.
 #[test]

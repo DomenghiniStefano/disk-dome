@@ -36,6 +36,10 @@ export component KitTableHarness inherits DomeWindow {
     in property <int> drop-slot: -1;
     // The Columns… button, on as DiskDome's tables have it; a test turns it off to see the table without its band.
     in property <bool> column-picker: true;
+    // The header's features, on as the table has them; a test turns each off.
+    in property <bool> column-resize: true;
+    in property <bool> column-reorder: true;
+    in property <bool> column-sort: true;
     // From the default widths, not the drawn ones (the stretch Name takes the room, so the drawn widths follow this):
     // the three columns fit, Name 300. A test sets a narrower one to make them overflow.
     in property <length> table-width: Size.column-name + Size.column-size + Size.column-count + Size.table-columns-button;
@@ -130,6 +134,9 @@ export component KitTableHarness inherits DomeWindow {
         height: root.header-height + root.page * root.row-height + (root.sideways ? Size.scrollbar : 0px);
             label: "Test rows";
             column-picker: root.column-picker;
+            column-resize: root.column-resize;
+            column-reorder: root.column-reorder;
+            column-sort: root.column-sort;
             glide-duration: root.glide-duration;
             columns: root.columns;
             columns-width: root.columns-width;
