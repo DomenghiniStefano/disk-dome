@@ -59,8 +59,10 @@ export component Treemap {
     in property <TreemapRect> hover-rect;
     in property <[TreemapRect]> selected-rects;
     in property <[TreemapLabel]> labels;
-    // A highlight or a search is active (§ 4.4): the whole map is blended toward `bg`.
+    // A highlight or a search is active (§ 4.4): the map is blended toward `bg`, but for `highlight-rects`.
     in property <bool> dimmed;
+    // While `dimmed`, these rectangles keep the buffer's colours: what the highlight or the search found (§ 4.4).
+    in property <[TreemapRect]> highlight-rects;
     in property <bool> enabled: true;
     // What screen readers call the map («Map»), and what it shows now (the hovered or selected item, the zoom root).
     in property <string> label;
@@ -145,6 +147,21 @@ export component Treemap {
             height: 100%;
             background: Theme.bg;
             opacity: 1 - Size.dimmed;
+        }
+
+        // The highlight keeps its colour: the buffer's own pixels again, above the dim layer (no second buffer).
+        for highlighted in root.highlight-rects: Image {
+            visible: root.dimmed;
+            x: highlighted.x * device.value;
+            y: highlighted.y * device.value;
+            width: highlighted.width * device.value;
+            height: highlighted.height * device.value;
+            source: root.buffer;
+            source-clip-x: highlighted.x;
+            source-clip-y: highlighted.y;
+            source-clip-width: highlighted.width;
+            source-clip-height: highlighted.height;
+            accessible-role: none;
         }
 
         for label in root.labels: Rectangle {

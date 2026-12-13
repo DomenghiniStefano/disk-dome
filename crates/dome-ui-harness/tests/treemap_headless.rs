@@ -249,9 +249,58 @@ fn treemap_draws_the_buffer_and_overlays_and_reports_pointer_and_keys() {
         ],
         "dimmed",
     );
+    // The highlight keeps the buffer's own colours, here across the red / blue edge, so a wrong clip shows.
+    let dim = |c: [u8; 4]| {
+        [
+            dimmed(BG[0], c[0]),
+            dimmed(BG[1], c[1]),
+            dimmed(BG[2], c[2]),
+            0xff,
+        ]
+    };
+    harness.set_highlight_rects(rects(&[rect(HALF - 10, 200, 20, 20)]));
+    settle(&mut headless);
+    assert_pixel(&headless, HALF - 5, 210, RED, "highlighted, red side");
+    assert_pixel(&headless, HALF + 5, 210, BLUE, "highlighted, blue side");
+    assert_pixel(
+        &headless,
+        HALF - 11,
+        210,
+        dim(RED),
+        "dimmed beside the highlight",
+    );
+    assert_pixel(
+        &headless,
+        HALF + 10,
+        210,
+        dim(BLUE),
+        "dimmed past the highlight",
+    );
+    assert_pixel(
+        &headless,
+        HALF - 5,
+        220,
+        dim(RED),
+        "dimmed under the highlight",
+    );
     harness.set_dimmed(false);
     settle(&mut headless);
     assert_pixel(&headless, 10, 200, RED, "not dimmed");
+    assert_pixel(
+        &headless,
+        HALF - 11,
+        210,
+        RED,
+        "not dimmed beside the highlight",
+    );
+    assert_pixel(
+        &headless,
+        HALF + 5,
+        210,
+        BLUE,
+        "not dimmed in the highlight",
+    );
+    harness.set_highlight_rects(rects(&[]));
 
     // Names: drawn inside their rectangle, clipped to it, ink on the colour; the `name-size` tier has a second line.
     let label = |text: &str, detail: &str, tier, rect| TreemapLabel {

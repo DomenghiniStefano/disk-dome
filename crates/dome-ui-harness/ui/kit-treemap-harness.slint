@@ -18,6 +18,7 @@ export component KitTreemapHarness inherits DomeWindow {
     in property <[TreemapRect]> selected-rects;
     in property <[TreemapLabel]> labels;
     in property <bool> dimmed;
+    in property <[TreemapRect]> highlight-rects;
     in property <bool> enabled: true;
 
     // What the map reported: the last values and how many times.
@@ -54,6 +55,7 @@ export component KitTreemapHarness inherits DomeWindow {
         selected-rects: root.selected-rects;
         labels: root.labels;
         dimmed: root.dimmed;
+        highlight-rects: root.highlight-rects;
         enabled: root.enabled;
         label: "Map";
         description: "C:\\Users";
