@@ -100,7 +100,8 @@ item to a line, and never write a new component into a shared file.
 - **A visual change is looked at in the off-screen shots** before it is called done:
   `DISKDOME_KIT_SHOTS=<folder> cargo test -p diskdome-ui --features kit --test kit_headless`. The shots are a local
   look only: never committed, never compared by a test. To find a new section, compare the shot with develop's:
-  the first row that differs is where it starts.
+  the first row that differs is where it starts. `--test kit_gestures_headless` saves a shot after each gesture it
+  makes on the Kit.
 - **The Kit shot covers the whole Kit**: a new section raises `HEIGHT` in `tests/kit_headless.rs` until the last
   section is in the shot (the last drawn row stays above `HEIGHT`); a cut shot hides the new work silently.
 
@@ -126,7 +127,19 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   bar stays 3 × `scrollbar-linger`).
 - A `Timer` or a `changed` handler is seen one frame later: let two frames run (`settle`) after an action.
 - **Test an animation or a visibility by pixels** over frames (`Headless::pixel`), against the window's ground
-  read away from everything; `press` / `release` / `hover` / `click_with` drive a drag, a held press or Shift+click.
+  read away from everything; `press` / `release` / `hover` / `click_with` drive a held press or Shift+click.
+- **An interaction test sends the events a real user sends, never one step**: a drag is a press, many moves and a
+  release (`Headless::drag`, or `sweep` between `press` and `release` to check the state mid-drag), a turn of the
+  wheel is a burst (`wheel_burst`), a double click is two clicks (`double_click`), a window resized is many sizes
+  (`resize`), typing is key after key, each with a frame between the events. A jump from the press to the release
+  skips the frames where the bugs live: a grip that followed only the first move, a glide that asked the model for
+  every row at each frame. `tests/kit_gestures_headless.rs` drives the whole Kit that way and checks the state after
+  each gesture; `tests/table_frame_time_headless.rs` limits the time of a glide frame.
+- **A component's interaction is also tested inside a scrolling parent**, as it sits in the Kit under the page's
+  `Flickable`, not only in its own test window: a parent that scrolls can take a drag from its child (the table's
+  grip and scroll bar in the Kit), which a test window with nothing around the component never shows.
+- **Anything that animates is tested as two frames that differ**, read some milliseconds apart, **and as two frames
+  that do not under reduced motion** (`Motion.reduced`): one frame proves the end state, not the movement.
 - The headless platform is installed once per thread: one `#[test]` per file.
 
 ## Slint 1.19 traps
