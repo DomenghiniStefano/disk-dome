@@ -1,6 +1,6 @@
 // FileTypesPanel (§ 5.12): the side panel's list of file types, by extension or by category, built from Dome UI's
 // components only: a `PanelHeader` (the overline, the mode switch, the «× Highlight» button), a `Table` of swatch rows
-// without its Columns… button, and a footer. The rows, the totals and what a click does come from Rust
+// without its Columns… button, and a footer. The columns, the rows, the totals and what a click does come from Rust
 // (`src/file_types.rs`) through `FileTypesApi`, so the Kit shows the panel with fake data.
 
 import {
@@ -28,9 +28,20 @@ import {
 // How the list groups its rows (§ 5.12).
 export enum FileTypesMode { extensions, categories }
 
+// The panel's columns. Their order is Rust's (`COLUMNS` in `src/file_types.rs`), which builds the header and every row's
+// cells from it; what each one is (title, widths, kind) is `FileTypesTexts.column`.
+export enum FileTypesColumn { name, size, share, files }
+
 // What Rust gives the panel and hears from it.
 export global FileTypesApi {
     in property <[TableRow]> rows;
+    // The columns laid out by Rust in the table's room, the first taking what the others leave, and their width together.
+    in property <[TableColumn]> columns;
+    in property <length> columns-width;
+    // The room the table gives the columns, kept here by the panel so Rust can read it when it installs a new list.
+    in property <length> room;
+    // Set last by Rust's `install`: the table measured its room before Rust was wired, so the panel says it again.
+    in property <bool> wired;
     // Both sides write it: the segmented control on a choice, which it then reports with `mode-selected`.
     in-out property <FileTypesMode> mode: FileTypesMode.extensions;
     // An extension or a category is highlighted in the map: the clear button shows.
@@ -49,11 +60,36 @@ export global FileTypesApi {
     callback activated(row: int);
     // The table asks a category to open or close.
     callback tree-requested(row: int, action: TableTreeAction);
+    // The room changed (`room` already holds it): Rust lays the columns out again.
+    callback room-changed(room: length);
 }
 
-// The words Rust cannot translate: the names of the categories (§ 3.2) and of the empty extension.
+// What Rust cannot know: the names of the categories (§ 3.2) and of the empty extension, and what each column is (its
+// title in the current mode, its widths as tokens, its kind).
 export global FileTypesTexts {
     out property <string> no-extension: @tr("(no extension)");
+
+    // The first column takes the room left (Rust), never under `column-min`; Size at `column-min` and its kind's
+    // narrowest; % and Files are text, at `side-panel-figure-w` (§ 5.12).
+    public pure function column(column: FileTypesColumn) -> TableColumn {
+        if column == FileTypesColumn.name {
+            return {
+                title: FileTypesApi.mode == FileTypesMode.extensions ? @tr("Extension") : @tr("Category"),
+                width: Size.column-min,
+                kind: TableColumnKind.text,
+                min-width: Size.column-min,
+            };
+        }
+        if column == FileTypesColumn.size {
+            return { title: @tr("Size"), width: Size.column-min, kind: TableColumnKind.size };
+        }
+        return {
+            title: column == FileTypesColumn.share ? @tr("%") : @tr("Files"),
+            width: Size.side-panel-figure-w,
+            kind: TableColumnKind.number,
+            min-width: Size.side-panel-figure-w,
+        };
+    }
 
     public pure function category(kind: FileCategory) -> string {
         return kind == FileCategory.video ? @tr("Video")
@@ -76,9 +112,16 @@ export component FileTypesPanel inherits VerticalLayout {
     // Icon only: «× Highlight» with its text leaves the segmented control 110 px of the 300, which cuts «Extensions» and
     // «Categories» (and the Italian «Evidenziazione» is longer still). The text is its name and its tooltip.
     property <[ToolBarItem]> clear: [{ id: "clear", text: @tr("Clear the highlight"), icon: Icons.x, icon-only: true }];
-    // The figure columns have their own widths; the first (the extension or the category) takes the room left.
-    property <length> figures-width: Size.column-min + 2 * Size.side-panel-figure-w;
-    property <length> name-width: max(Size.column-min, table.room - root.figures-width);
+    property <bool> wired: FileTypesApi.wired;
+
+    changed wired => {
+        root.hand-over-room(table.room);
+    }
+
+    function hand-over-room(room: length) {
+        FileTypesApi.room = room;
+        FileTypesApi.room-changed(room);
+    }
 
     PanelHeader {
         items: FileTypesApi.highlighted ? root.clear : [];
@@ -110,29 +153,12 @@ export component FileTypesPanel inherits VerticalLayout {
         vertical-stretch: 1;
         label: @tr("File types");
         empty-title: @tr("Scan a drive to see its file types");
-        columns: [
-            {
-                title: FileTypesApi.mode == FileTypesMode.extensions ? @tr("Extension") : @tr("Category"),
-                width: root.name-width,
-                kind: TableColumnKind.text,
-                min-width: Size.column-min
-            },
-            { title: @tr("Size"), width: Size.column-min, kind: TableColumnKind.size },
-            {
-                title: @tr("%"),
-                width: Size.side-panel-figure-w,
-                kind: TableColumnKind.number,
-                min-width: Size.side-panel-figure-w
-            },
-            {
-                title: @tr("Files"),
-                width: Size.side-panel-figure-w,
-                kind: TableColumnKind.number,
-                min-width: Size.side-panel-figure-w
-            },
-        ];
-        columns-width: root.name-width + root.figures-width;
+        columns: FileTypesApi.columns;
+        columns-width: FileTypesApi.columns-width;
         rows: FileTypesApi.rows;
+        room-changed(room) => {
+            root.hand-over-room(room);
+        }
         select(row, gesture) => {
             // One highlight at a time: every gesture but Esc and Ctrl+A is a plain choice.
             if (gesture == TableGesture.clear) {

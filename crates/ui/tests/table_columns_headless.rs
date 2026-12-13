@@ -19,7 +19,7 @@ use diskdome_ui::kit_table::FakeRows;
 use diskdome_ui::table_columns::{harness_columns, wire_harness};
 use dome_ui_headless::Headless;
 use slint::platform::Key;
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -507,6 +507,7 @@ fn percent_row(text: &str, share: f32) -> TableRow {
         expandable: false,
         expanded: false,
         kind: TableEntryKind::File,
+        swatch: Color::default(),
         state: TableRowState::Normal,
         progress: 0.0,
         after: SharedString::default(),

@@ -1,23 +1,37 @@
 //! The side panel's list of file types (`docs/design-system.md` § 5.12): the totals of `diskdome_core::stats` as the
 //! rows of the Table, by extension or by category with the categories opening onto their extensions, the highlight a
-//! click puts on one of them, and the wiring of `FileTypesApi`. The rows are built only when the table asks for them;
-//! the list is built once from the `Stats` it is given (a new scan builds a new one).
+//! click puts on one of them, the columns (their order here, laid out by `dome_ui::table_columns` in the table's room),
+//! and the wiring of `FileTypesApi`. The list is built once from the `Stats` it is given (a new scan builds a new one):
+//! every row's texts and colours then, the rows when the mode or an open category changes, and a highlight only marks
+//! the rows whose selection changes.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use diskdome_core::FileCategory;
 use diskdome_core::stats::{Extension, ExtensionRow, Stats, Totals};
+use dome_ui::table_columns::{Column, TableColumns};
 use slint::{
     Color, ComponentHandle, Global, Model, ModelNotify, ModelRc, ModelTracker, SharedString,
     VecModel, Weak,
 };
 
 use crate::generated::{
-    Data, DataShade, FileCategory as UiCategory, FileTypesApi, FileTypesMode, FileTypesTexts,
-    InkTone, TableEntryKind, TableRow, TableRowState, TableTreeAction,
+    Data, DataShade, FileCategory as UiCategory, FileTypesApi, FileTypesColumn, FileTypesMode,
+    FileTypesTexts, InkTone, TableCell, TableColumn, TableEntryKind, TableRow, TableRowState,
+    TableTreeAction,
 };
 use crate::table_cells::{cell, count_text, percent_text, size_cell, size_text};
+
+/// The panel's columns in order: the header and every row's cells are built from this one list (§ 5.12).
+const COLUMNS: [FileTypesColumn; 4] = [
+    FileTypesColumn::Name,
+    FileTypesColumn::Size,
+    FileTypesColumn::Share,
+    FileTypesColumn::Files,
+];
+/// The column that takes the room the others leave.
+const STRETCH: FileTypesColumn = FileTypesColumn::Name;
 
 const CATEGORIES: usize = FileCategory::ALL.len();
 /// What a row of an extension inside a category is indented by: one level.
@@ -26,21 +40,23 @@ const CHILD_DEPTH: i32 = 1;
 /// others take the base.
 const SHADES: [DataShade; 3] = [DataShade::Base, DataShade::Lighter, DataShade::Darker];
 
-/// Slint's enum for each category, in the order of `FileCategory::ALL` (both follow the spec's table).
-pub const UI_CATEGORIES: [UiCategory; CATEGORIES] = [
-    UiCategory::Video,
-    UiCategory::Image,
-    UiCategory::Audio,
-    UiCategory::Document,
-    UiCategory::Game,
-    UiCategory::App,
-    UiCategory::Data,
-    UiCategory::Code,
-    UiCategory::Build,
-    UiCategory::Archive,
-    UiCategory::System,
-    UiCategory::Other,
-];
+/// Slint's enum for a category.
+pub fn ui_category(category: FileCategory) -> UiCategory {
+    match category {
+        FileCategory::Video => UiCategory::Video,
+        FileCategory::Image => UiCategory::Image,
+        FileCategory::Audio => UiCategory::Audio,
+        FileCategory::Document => UiCategory::Document,
+        FileCategory::Game => UiCategory::Game,
+        FileCategory::App => UiCategory::App,
+        FileCategory::Data => UiCategory::Data,
+        FileCategory::Code => UiCategory::Code,
+        FileCategory::Build => UiCategory::Build,
+        FileCategory::Archive => UiCategory::Archive,
+        FileCategory::System => UiCategory::System,
+        FileCategory::Other => UiCategory::Other,
+    }
+}
 
 /// What the panel puts in the map and in the table of files: one extension (in its category: `sys` is a program or
 /// the system's), or a whole category.
@@ -60,17 +76,37 @@ impl Highlight {
     }
 }
 
-/// What only the interface knows: the data colours and the translated words.
+/// The id `dome_ui::table_columns` knows a column by.
+fn column_id(column: FileTypesColumn) -> &'static str {
+    match column {
+        FileTypesColumn::Name => "name",
+        FileTypesColumn::Size => "size",
+        FileTypesColumn::Share => "share",
+        FileTypesColumn::Files => "files",
+    }
+}
+
+/// What only the interface knows: the data colours, the translated words and what each column is.
 pub trait Look {
     fn colour(&self, category: FileCategory, shade: DataShade) -> Color;
     fn category_name(&self, category: FileCategory) -> String;
     fn no_extension(&self) -> String;
+    fn column(&self, column: FileTypesColumn) -> TableColumn;
 }
 
-/// One extension and the shade of its swatch.
+/// One extension, the shade of its swatch, and what its row shows, built once.
 struct Item {
     row: ExtensionRow,
-    shade: DataShade,
+    swatch: Color,
+    cells: ModelRc<TableCell>,
+}
+
+/// A category that holds files, and what its row shows, built once.
+struct Group {
+    category: FileCategory,
+    totals: Totals,
+    swatch: Color,
+    cells: ModelRc<TableCell>,
 }
 
 /// A row of the list: an extension (by its place in `FileTypes::extensions`) or a category (by its place in
@@ -86,6 +122,8 @@ struct State {
     expanded: [bool; CATEGORIES],
     highlight: Option<Highlight>,
     lines: Vec<Line>,
+    /// The table's rows for `lines`, built when the lines change; a highlight changes only their `selected`.
+    rows: Vec<TableRow>,
 }
 
 /// The list, as the model of the Table.
@@ -93,7 +131,7 @@ pub struct FileTypes {
     /// Every extension, largest first.
     extensions: Vec<Item>,
     /// The categories that hold files, largest first.
-    categories: Vec<(FileCategory, Totals)>,
+    categories: Vec<Group>,
     /// Per category (by `as usize`), its extensions' places in `extensions`, largest first.
     members: [Vec<usize>; CATEGORIES],
     total_size: u64,
@@ -103,7 +141,11 @@ pub struct FileTypes {
 }
 
 impl FileTypes {
+    /// The list of `stats`, every row's texts and colours asked of `look` once, here.
+    // shortcut: the names are translated once, when the list is built; a language switch at run time (none exists yet)
+    // would need a new list.
     pub fn new(stats: &Stats, look: Box<dyn Look>) -> Rc<Self> {
+        let total_size = stats.categories.iter().map(|totals| totals.size).sum();
         // By size, the column the list shows (and the map's measure); equal sizes keep `stats`' order.
         let mut rows = stats.extensions.clone();
         rows.sort_by_key(|row| std::cmp::Reverse(row.totals.size));
@@ -115,26 +157,42 @@ impl FileTypes {
                 let of_category = &mut members[row.category as usize];
                 let shade = SHADES.get(of_category.len()).copied().unwrap_or(SHADES[0]);
                 of_category.push(at);
-                Item { row, shade }
+                let name = if row.extension.is_empty() {
+                    look.no_extension()
+                } else {
+                    format!(".{}", row.extension.as_str())
+                };
+                Item {
+                    swatch: look.colour(row.category, shade),
+                    cells: cells(&name, row.totals, total_size),
+                    row,
+                }
             })
             .collect();
-        let mut categories: Vec<(FileCategory, Totals)> = FileCategory::ALL
+        let mut categories: Vec<Group> = FileCategory::ALL
             .iter()
             .map(|&category| (category, stats.category(category)))
             .filter(|(_, totals)| totals.files > 0)
+            .map(|(category, totals)| Group {
+                category,
+                totals,
+                swatch: look.colour(category, DataShade::Base),
+                cells: cells(&look.category_name(category), totals, total_size),
+            })
             .collect();
-        categories.sort_by_key(|(_, totals)| std::cmp::Reverse(totals.size));
+        categories.sort_by_key(|group| std::cmp::Reverse(group.totals.size));
         let types = Rc::new(Self {
             extensions,
             categories,
             members,
-            total_size: stats.categories.iter().map(|totals| totals.size).sum(),
+            total_size,
             look,
             state: RefCell::new(State {
                 mode: FileTypesMode::Extensions,
                 expanded: [false; CATEGORIES],
                 highlight: None,
                 lines: Vec::new(),
+                rows: Vec::new(),
             }),
             notify: ModelNotify::default(),
         });
@@ -168,7 +226,7 @@ impl FileTypes {
                 TableTreeAction::Expand | TableTreeAction::ExpandAll => true,
                 TableTreeAction::Collapse => false,
             };
-            self.state.borrow_mut().expanded[self.categories[at].0 as usize] = open;
+            self.state.borrow_mut().expanded[self.categories[at].category as usize] = open;
             self.rebuild();
         }
     }
@@ -182,18 +240,34 @@ impl FileTypes {
     /// Puts the highlight on the row at `row` and returns it.
     pub fn select(&self, row: usize) -> Option<Highlight> {
         let target = self.target(row)?;
-        self.state.borrow_mut().highlight = Some(target);
-        self.notify.reset();
+        self.highlight_rows(Some(target));
         Some(target)
     }
 
     /// Takes the highlight away; whether there was one.
     pub fn clear(&self) -> bool {
-        let had = self.state.borrow_mut().highlight.take().is_some();
-        if had {
-            self.notify.reset();
-        }
+        let had = self.highlight().is_some();
+        self.highlight_rows(None);
         had
+    }
+
+    /// Keeps `highlight` and marks its row selected: only the rows whose `selected` changes are told to the table.
+    fn highlight_rows(&self, highlight: Option<Highlight>) {
+        let mut state = self.state.borrow_mut();
+        state.highlight = highlight;
+        let mut changed = Vec::new();
+        for at in 0..state.rows.len() {
+            let selected = highlight == Some(self.target_of(state.lines[at]));
+            if state.rows[at].selected != selected {
+                state.rows[at].selected = selected;
+                changed.push(at);
+            }
+        }
+        // The table reads the rows again as it hears of them: the state is no longer borrowed.
+        drop(state);
+        for at in changed {
+            self.notify.row_changed(at);
+        }
     }
 
     /// The rows in view for the mode and the categories that are open, and the table told to read them again.
@@ -203,11 +277,11 @@ impl FileTypes {
             FileTypesMode::Extensions => (0..self.extensions.len()).map(Line::Extension).collect(),
             FileTypesMode::Categories => {
                 let mut lines = Vec::new();
-                for (at, (category, _)) in self.categories.iter().enumerate() {
+                for (at, group) in self.categories.iter().enumerate() {
                     lines.push(Line::Category(at));
-                    if state.expanded[*category as usize] {
+                    if state.expanded[group.category as usize] {
                         lines.extend(
-                            self.members[*category as usize]
+                            self.members[group.category as usize]
                                 .iter()
                                 .map(|&i| Line::Extension(i)),
                         );
@@ -216,72 +290,68 @@ impl FileTypes {
                 lines
             }
         };
+        let mut parent = -1;
+        let rows = state
+            .lines
+            .iter()
+            .enumerate()
+            .map(|(at, &line)| {
+                if let Line::Category(_) = line {
+                    parent = i32::try_from(at).unwrap_or(-1);
+                }
+                self.row(&state, line, parent)
+            })
+            .collect();
+        state.rows = rows;
         drop(state);
         self.notify.reset();
     }
 
-    /// The four cells of a row: its name, then its size, share and file count.
-    fn cells(&self, name: String, totals: Totals) -> ModelRc<crate::generated::TableCell> {
-        let cells = vec![
-            cell(name, InkTone::Normal),
-            size_cell(totals.size as f64, InkTone::Normal),
-            cell(percent_text(totals.size, self.total_size), InkTone::Normal),
-            cell(count_text(totals.files), InkTone::Normal),
-        ];
-        ModelRc::new(VecModel::from(cells))
+    /// The columns as the table draws them in `room`, the stretch one taking what the others leave, and their width
+    /// together.
+    pub fn columns(&self, room: f32) -> (Vec<TableColumn>, f32) {
+        let facts = COLUMNS.map(|column| self.look.column(column));
+        let layout = TableColumns::new(
+            COLUMNS
+                .iter()
+                .zip(&facts)
+                .map(|(&column, fact)| {
+                    Column::new(column_id(column), fact.width, true).with_min(fact.min_width)
+                })
+                .collect(),
+            vec![column_id(STRETCH)],
+        );
+        let columns = layout
+            .displayed(room)
+            .into_iter()
+            .zip(facts)
+            .map(|((_, width), fact)| TableColumn { width, ..fact })
+            .collect();
+        (columns, layout.total_width(room))
     }
 
-    fn row(&self, at: usize) -> Option<TableRow> {
-        let state = self.state.borrow();
-        let line = *state.lines.get(at)?;
-        let target = self.target_of(line);
-        let (name, totals, swatch, depth, parent, expandable, expanded) = match line {
+    /// The table's row for `line`, from what `new` built: an extension hangs from `parent` in the Categories mode.
+    fn row(&self, state: &State, line: Line, parent: i32) -> TableRow {
+        let nested = state.mode == FileTypesMode::Categories;
+        let (cells, swatch, depth, parent, expandable, expanded) = match line {
             Line::Extension(i) => {
                 let item = &self.extensions[i];
-                let name = if item.row.extension.is_empty() {
-                    self.look.no_extension()
+                let (depth, parent) = if nested {
+                    (CHILD_DEPTH, parent)
                 } else {
-                    format!(".{}", item.row.extension.as_str())
+                    (0, -1)
                 };
-                let nested = state.mode == FileTypesMode::Categories;
-                let parent = if nested {
-                    state.lines[..at]
-                        .iter()
-                        .rposition(|line| matches!(line, Line::Category(_)))
-                        .and_then(|row| i32::try_from(row).ok())
-                        .unwrap_or(-1)
-                } else {
-                    -1
-                };
-                let colour = self.look.colour(item.row.category, item.shade);
-                (
-                    name,
-                    item.row.totals,
-                    colour,
-                    if nested { CHILD_DEPTH } else { 0 },
-                    parent,
-                    false,
-                    false,
-                )
+                (item.cells.clone(), item.swatch, depth, parent, false, false)
             }
             Line::Category(i) => {
-                let (category, totals) = self.categories[i];
-                let colour = self.look.colour(category, DataShade::Base);
-                let open = state.expanded[category as usize];
-                (
-                    self.look.category_name(category),
-                    totals,
-                    colour,
-                    0,
-                    -1,
-                    true,
-                    open,
-                )
+                let group = &self.categories[i];
+                let open = state.expanded[group.category as usize];
+                (group.cells.clone(), group.swatch, 0, -1, true, open)
             }
         };
-        Some(TableRow {
-            cells: self.cells(name, totals),
-            selected: state.highlight == Some(target),
+        TableRow {
+            cells,
+            selected: state.highlight == Some(self.target_of(line)),
             depth,
             parent,
             expandable,
@@ -291,8 +361,8 @@ impl FileTypes {
             state: TableRowState::Normal,
             progress: 0.0,
             after: SharedString::default(),
-            badges: ModelRc::new(VecModel::from(Vec::new())),
-        })
+            badges: ModelRc::default(),
+        }
     }
 
     fn target_of(&self, line: Line) -> Highlight {
@@ -301,20 +371,34 @@ impl FileTypes {
                 let row = &self.extensions[at].row;
                 Highlight::Extension(row.extension, row.category)
             }
-            Line::Category(at) => Highlight::Category(self.categories[at].0),
+            Line::Category(at) => Highlight::Category(self.categories[at].category),
         }
     }
+}
+
+/// A row's cells, one per column of `COLUMNS`; the share is of `total_size`.
+fn cells(name: &str, totals: Totals, total_size: u64) -> ModelRc<TableCell> {
+    let cells: Vec<TableCell> = COLUMNS
+        .iter()
+        .map(|column| match column {
+            FileTypesColumn::Name => cell(name.to_owned(), InkTone::Normal),
+            FileTypesColumn::Size => size_cell(totals.size as f64, InkTone::Normal),
+            FileTypesColumn::Share => cell(percent_text(totals.size, total_size), InkTone::Normal),
+            FileTypesColumn::Files => cell(count_text(totals.files), InkTone::Normal),
+        })
+        .collect();
+    ModelRc::new(VecModel::from(cells))
 }
 
 impl Model for FileTypes {
     type Data = TableRow;
 
     fn row_count(&self) -> usize {
-        self.state.borrow().lines.len()
+        self.state.borrow().rows.len()
     }
 
     fn row_data(&self, row: usize) -> Option<TableRow> {
-        self.row(row)
+        self.state.borrow().rows.get(row).cloned()
     }
 
     fn model_tracker(&self) -> &dyn ModelTracker {
@@ -335,7 +419,7 @@ where
         self.0.upgrade().map_or_else(Color::default, |window| {
             window
                 .global::<Data>()
-                .invoke_colour(UI_CATEGORIES[category as usize], shade)
+                .invoke_colour(ui_category(category), shade)
         })
     }
 
@@ -343,7 +427,7 @@ where
         self.0.upgrade().map_or_else(String::new, |window| {
             window
                 .global::<FileTypesTexts>()
-                .invoke_category(UI_CATEGORIES[category as usize])
+                .invoke_category(ui_category(category))
                 .to_string()
         })
     }
@@ -356,6 +440,26 @@ where
                 .to_string()
         })
     }
+
+    fn column(&self, column: FileTypesColumn) -> TableColumn {
+        self.0
+            .upgrade()
+            .map_or_else(TableColumn::default, |window| {
+                window.global::<FileTypesTexts>().invoke_column(column)
+            })
+    }
+}
+
+/// Gives the panel of `window` the columns laid out in `room`.
+fn show_columns<C>(window: &C, types: &FileTypes, room: f32)
+where
+    C: ComponentHandle,
+    for<'a> FileTypesApi<'a>: Global<'a, C>,
+{
+    let (columns, width) = types.columns(room);
+    let api = window.global::<FileTypesApi>();
+    api.set_columns(ModelRc::new(VecModel::from(columns)));
+    api.set_columns_width(width);
 }
 
 /// Wires the panel of `window` to a list built from `stats`: the rows, the footer's figures, a click that highlights
@@ -389,8 +493,21 @@ where
         on_highlight(highlight);
     });
 
-    let t = types.clone();
-    api.on_mode_selected(move |mode| t.set_mode(mode));
+    let (t, weak) = (types.clone(), window.as_weak());
+    api.on_mode_selected(move |mode| {
+        t.set_mode(mode);
+        // The first column's title follows the mode.
+        if let Some(window) = weak.upgrade() {
+            let room = window.global::<FileTypesApi>().get_room();
+            show_columns(&window, &t, room);
+        }
+    });
+    let (t, weak) = (types.clone(), window.as_weak());
+    api.on_room_changed(move |room| {
+        if let Some(window) = weak.upgrade() {
+            show_columns(&window, &t, room);
+        }
+    });
     let (t, s) = (types.clone(), show.clone());
     api.on_select(move |row| {
         if let Some(highlight) = usize::try_from(row).ok().and_then(|row| t.select(row)) {
@@ -415,6 +532,9 @@ where
             t.tree_requested(row, action);
         }
     });
+    // The room the panel kept from an earlier list; the first one comes once `wired` is set, so this goes last.
+    show_columns(window, &types, api.get_room());
+    api.set_wired(true);
     types
 }
 
@@ -437,6 +557,46 @@ mod tests {
 
         fn no_extension(&self) -> String {
             "none".to_owned()
+        }
+
+        /// Every column 60 wide and titled by its id; the stretch one keeps at least 40.
+        fn column(&self, column: FileTypesColumn) -> TableColumn {
+            TableColumn {
+                title: SharedString::from(column_id(column)),
+                width: 60.0,
+                min_width: if column == STRETCH { 40.0 } else { 0.0 },
+                ..TableColumn::default()
+            }
+        }
+    }
+
+    /// `Stub`, counting how often a row's colour or words are asked for.
+    struct Counting(Rc<std::cell::Cell<usize>>);
+
+    impl Counting {
+        fn count(&self) {
+            self.0.set(self.0.get() + 1);
+        }
+    }
+
+    impl Look for Counting {
+        fn colour(&self, category: FileCategory, shade: DataShade) -> Color {
+            self.count();
+            Stub.colour(category, shade)
+        }
+
+        fn category_name(&self, category: FileCategory) -> String {
+            self.count();
+            Stub.category_name(category)
+        }
+
+        fn no_extension(&self) -> String {
+            self.count();
+            Stub.no_extension()
+        }
+
+        fn column(&self, column: FileTypesColumn) -> TableColumn {
+            Stub.column(column)
         }
     }
 
@@ -482,7 +642,7 @@ mod tests {
         (0..types.row_count())
             .map(|at| {
                 types
-                    .row(at)
+                    .row_data(at)
                     .expect("a row")
                     .cells
                     .row_data(0)
@@ -500,7 +660,7 @@ mod tests {
             texts(&types),
             [".mp4", ".txt", ".mkv", ".avi", ".wmv", "none"]
         );
-        let mp4 = types.row(0).expect("a row");
+        let mp4 = types.row_data(0).expect("a row");
         let cells: Vec<_> = mp4
             .cells
             .iter()
@@ -522,7 +682,7 @@ mod tests {
     fn the_three_largest_of_a_category_take_its_three_shades() {
         let types = types();
         let red_green = |at: usize| {
-            let swatch = types.row(at).expect("a row").swatch;
+            let swatch = types.row_data(at).expect("a row").swatch;
             (swatch.red(), swatch.green())
         };
         let video = FileCategory::Video as u8;
@@ -538,7 +698,7 @@ mod tests {
         let types = types();
         types.set_mode(FileTypesMode::Categories);
         assert_eq!(texts(&types), ["video", "document", "other"]);
-        let video = types.row(0).expect("a row");
+        let video = types.row_data(0).expect("a row");
         assert!(video.expandable && !video.expanded);
         assert_eq!(
             video.cells.row_data(1).expect("a size").text,
@@ -551,13 +711,13 @@ mod tests {
             texts(&types),
             ["video", ".mp4", ".mkv", ".avi", ".wmv", "document", "other"]
         );
-        let mkv = types.row(2).expect("a row");
+        let mkv = types.row_data(2).expect("a row");
         assert_eq!(
             (mkv.depth, mkv.parent),
             (1, 0),
             "an extension hangs from its category"
         );
-        assert!(types.row(0).expect("a row").expanded);
+        assert!(types.row_data(0).expect("a row").expanded);
 
         types.tree_requested(0, TableTreeAction::Collapse);
         assert_eq!(texts(&types), ["video", "document", "other"]);
@@ -576,19 +736,19 @@ mod tests {
             ))
         );
         let selected: Vec<bool> = (0..6)
-            .map(|at| types.row(at).expect("a row").selected)
+            .map(|at| types.row_data(at).expect("a row").selected)
             .collect();
         assert_eq!(selected, [false, false, true, false, false, false]);
         assert!(types.clear());
         assert!(!types.clear(), "nothing left to clear");
-        assert!(types.row(2).is_some_and(|row| !row.selected));
+        assert!(types.row_data(2).is_some_and(|row| !row.selected));
 
         types.set_mode(FileTypesMode::Categories);
         assert_eq!(
             types.select(0),
             Some(Highlight::Category(FileCategory::Video))
         );
-        assert!(types.row(0).is_some_and(|row| row.selected));
+        assert!(types.row_data(0).is_some_and(|row| row.selected));
         assert_eq!(
             types.select(99),
             None,
@@ -598,6 +758,68 @@ mod tests {
             types.highlight(),
             Some(Highlight::Category(FileCategory::Video))
         );
+    }
+
+    #[test]
+    fn rows_are_built_once_and_a_highlight_changes_only_their_selection() {
+        let asked = Rc::new(std::cell::Cell::new(0));
+        let types = FileTypes::new(&stats(), Box::new(Counting(asked.clone())));
+        let built = asked.get();
+        let cells = types.row_data(0).expect("a row").cells;
+        for at in 0..types.row_count() {
+            types.row_data(at);
+        }
+        types.select(2);
+        types.set_mode(FileTypesMode::Categories);
+        types.tree_requested(0, TableTreeAction::Expand);
+        types.set_mode(FileTypesMode::Extensions);
+        assert_eq!(
+            asked.get(),
+            built,
+            "reading, highlighting or regrouping the rows asks the interface nothing again"
+        );
+        assert!(
+            types.row_data(0).expect("a row").cells == cells,
+            "a row keeps its cells' model"
+        );
+    }
+
+    #[test]
+    fn the_name_takes_the_room_the_other_columns_leave_down_to_its_minimum() {
+        let types = types();
+        let laid = |room: f32| {
+            let (columns, total) = types.columns(room);
+            let columns: Vec<(String, f32)> = columns
+                .iter()
+                .map(|column| (column.title.to_string(), column.width))
+                .collect();
+            (columns, total)
+        };
+        let column = |title: &str, width: f32| (title.to_owned(), width);
+        assert_eq!(
+            laid(300.0),
+            (
+                vec![
+                    column("name", 120.0),
+                    column("size", 60.0),
+                    column("share", 60.0),
+                    column("files", 60.0)
+                ],
+                300.0
+            )
+        );
+        assert_eq!(laid(100.0).0[0], column("name", 40.0), "its minimum");
+        assert_eq!(laid(100.0).1, 220.0, "wider than the room: it scrolls");
+    }
+
+    #[test]
+    fn every_category_maps_to_slint_s_of_the_same_name() {
+        for category in FileCategory::ALL {
+            assert_eq!(
+                format!("{:?}", ui_category(category)).to_lowercase(),
+                category.name()
+            );
+        }
     }
 
     #[test]

@@ -32,10 +32,16 @@ const TABBAR: f32 = 28.0;
 const HEADER: f32 = 24.0;
 const ROW: f32 = 22.0;
 const PAD: f32 = 8.0;
+/// § 5.12's column widths: Size at `column-min` (72, § 5.10), % and Files at `side-panel-figure-w` (56); the first
+/// takes what they leave of the panel's width (no scroll bar: the rows fit).
+const COLUMN_MIN: f32 = 72.0;
+const FIGURE_W: f32 = 56.0;
 /// A point well inside the name of a row, and the middle of a top-level row's chevron (the Name's padding 6, half of
 /// the 16 px slot).
 const NAME_X: f32 = INSET + 60.0;
 const CHEVRON_X: f32 = INSET + 6.0 + 8.0;
+/// In the first column but past a short name like «.mkv»: only the row's fill is drawn there.
+const EMPTY_NAME_X: f32 = INSET + 100.0;
 /// Inside the first segment of «Extensions | Categories»: after the overline (about 70 wide) and before the middle of
 /// the rest of the header, whatever font draws the overline.
 const FIRST_SEGMENT_X: f32 = 150.0;
@@ -136,6 +142,15 @@ impl Window {
             .to_string()
     }
 
+    /// Each column's title and width, as the table gets them.
+    fn columns(&self) -> Vec<(String, f32)> {
+        self.api()
+            .get_columns()
+            .iter()
+            .map(|column| (column.title.to_string(), column.width))
+            .collect()
+    }
+
     fn names(&self) -> Vec<String> {
         (0..self.rows().len())
             .map(|row| self.text(row, 0))
@@ -172,11 +187,33 @@ fn mkv() -> Highlight {
     Highlight::Extension(Extension::of("c.mkv"), FileCategory::Video)
 }
 
+/// One test, as the headless platform is installed once per thread (`docs/slint.md` › Off-screen tests): each part
+/// goes on from where the one before left the panel.
 #[test]
-fn the_extensions_are_listed_with_their_totals_a_click_or_a_key_highlights_and_clearing_takes_it_away()
- {
+fn the_side_panel_lists_highlights_filters_groups_and_empties() {
     let mut window = Window::open(&tree());
+    extensions_highlight_and_clear(&mut window);
+    a_double_click_or_enter_asks_for_a_filter(&mut window);
+    categories_group_the_rows_and_open_onto_their_extensions(&mut window);
+    a_scan_with_no_files_lists_nothing_and_has_no_footer(&window);
+}
 
+/// The extensions are listed with their totals; a click or a key highlights, and clearing takes it away.
+fn extensions_highlight_and_clear(window: &mut Window) {
+    assert_eq!(
+        window.columns(),
+        [
+            (
+                "Extension".to_owned(),
+                PANEL_WIDTH - COLUMN_MIN - 2.0 * FIGURE_W
+            ),
+            ("Size".to_owned(), COLUMN_MIN),
+            ("%".to_owned(), FIGURE_W),
+            ("Files".to_owned(), FIGURE_W),
+        ],
+        "the header and the cells follow one list; the first column takes the room left"
+    );
+    assert_eq!(window.api().get_columns_width(), PANEL_WIDTH);
     assert_eq!(
         window.names(),
         [".mp4", ".txt", ".mkv", ".png", "(no extension)"]
@@ -237,7 +274,13 @@ fn the_extensions_are_listed_with_their_totals_a_click_or_a_key_highlights_and_c
     let selected: Vec<bool> = window.rows().iter().map(|row| row.selected).collect();
     assert_eq!(selected, [false, true, false, false, false]);
 
-    // The arrows move the highlight with the cursor.
+    // The arrows move the highlight with the cursor, and the table draws it: the list tells it which rows changed.
+    let fill = |window: &Window| {
+        window
+            .headless
+            .pixel(EMPTY_NAME_X as usize, row_y(2) as usize)
+    };
+    let unselected = fill(window);
     window.headless.press_key(Key::DownArrow);
     window.settle();
     assert_eq!(
@@ -245,6 +288,7 @@ fn the_extensions_are_listed_with_their_totals_a_click_or_a_key_highlights_and_c
         Some(mkv()),
         "↓ highlights the next row"
     );
+    assert_ne!(fill(window), unselected, "the new row is drawn selected");
 
     // Esc clears it.
     window.headless.press_key(Key::Escape);
@@ -278,9 +322,7 @@ fn the_extensions_are_listed_with_their_totals_a_click_or_a_key_highlights_and_c
     );
 }
 
-#[test]
-fn a_double_click_or_enter_asks_for_a_filter() {
-    let mut window = Window::open(&tree());
+fn a_double_click_or_enter_asks_for_a_filter(window: &mut Window) {
     window.headless.wait(AFTER_CLICKS);
     window.headless.click(NAME_X, row_y(3));
     window.headless.click(NAME_X, row_y(3));
@@ -298,9 +340,11 @@ fn a_double_click_or_enter_asks_for_a_filter() {
     );
 }
 
-#[test]
-fn categories_group_the_rows_and_open_onto_their_extensions() {
-    let mut window = Window::open(&tree());
+fn categories_group_the_rows_and_open_onto_their_extensions(window: &mut Window) {
+    // Esc first: the filter's clicks left a highlight, and its clear button would take the click meant for the control.
+    window.headless.press_key(Key::Escape);
+    window.settle();
+    assert!(!window.api().get_highlighted());
 
     // The second segment of the control, at the right end of the header.
     window
@@ -308,19 +352,28 @@ fn categories_group_the_rows_and_open_onto_their_extensions() {
         .click(INSET + PANEL_WIDTH - PAD - 20.0, INSET + TABBAR / 2.0);
     window.settle();
     assert_eq!(window.api().get_mode(), FileTypesMode::Categories);
+    assert_eq!(
+        window.columns()[0],
+        (
+            "Category".to_owned(),
+            PANEL_WIDTH - COLUMN_MIN - 2.0 * FIGURE_W
+        )
+    );
     assert_eq!(window.names(), ["Video", "Documents", "Images", "Other"]);
     assert_eq!(window.text(0, 1), "8.58", "9 000 000 bytes");
     assert_eq!(window.text(0, 3), "3", "three video files");
 
     // The chevron opens a category without highlighting it.
+    let highlights = window.highlights.borrow().len();
     window.headless.click(CHEVRON_X, row_y(0));
     window.settle();
     assert_eq!(
         window.names(),
         ["Video", ".mp4", ".mkv", "Documents", "Images", "Other"]
     );
-    assert!(
-        window.highlights.borrow().is_empty(),
+    assert_eq!(
+        window.highlights.borrow().len(),
+        highlights,
         "the chevron highlights nothing"
     );
     let rows = window.rows();
@@ -361,8 +414,8 @@ fn categories_group_the_rows_and_open_onto_their_extensions() {
     );
 }
 
-#[test]
-fn a_scan_with_no_files_lists_nothing_and_has_no_footer() {
+/// A new scan installs a new list on the same panel, as the app will.
+fn a_scan_with_no_files_lists_nothing_and_has_no_footer(window: &Window) {
     let mut empty = Tree {
         cluster_size: 4096,
         ..Tree::default()
@@ -375,7 +428,12 @@ fn a_scan_with_no_files_lists_nothing_and_has_no_footer() {
         ..Entry::default()
     });
     empty.finish(root);
-    let window = Window::open(&empty);
+    install(&window.harness, &stats(&empty), |_| {}, |_| {});
     assert!(window.rows().is_empty());
+    assert_eq!(
+        window.api().get_columns_width(),
+        PANEL_WIDTH,
+        "the new list lays its columns out in the room the panel kept"
+    );
     assert_eq!(window.harness.global::<FileTypesApi>().get_footer(), "");
 }

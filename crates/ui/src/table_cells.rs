@@ -11,6 +11,10 @@ const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
 const SIZE_STEP: f64 = 1024.0;
 const COUNT_STEP: f64 = 1000.0;
 const COUNT_UNITS: [&str; 4] = ["", "K", "M", "B"];
+/// A size or a count shows three significant figures (§ 4.1)...
+const FIGURES: usize = 3;
+/// ...so from here, where it rounds to 1000, it is shown in the next unit.
+const NEXT_UNIT_FROM: f64 = 999.5;
 /// From here a count is shortened to three figures (§ 4.1: «13,8 M»).
 const SHORT_COUNT: u64 = 100_000;
 /// A count groups its digits by this many.
@@ -40,23 +44,22 @@ pub fn size_cell(bytes: f64, tone: InkTone) -> TableCell {
     }
 }
 
-/// The digits of `value` with the decimals three significant figures leave.
+/// The digits of `value` (under `NEXT_UNIT_FROM`) with the decimals three significant figures leave, judged on the
+/// value as rounded: 9.996 is «10.0», not «10.00».
 fn three_figures(value: f64) -> String {
-    let decimals = if value >= 100.0 {
-        0
-    } else if value >= 10.0 {
-        1
-    } else {
-        2
-    };
-    format!("{value:.decimals$}")
+    (0..FIGURES)
+        .rev()
+        .map(|decimals| format!("{value:.decimals$}"))
+        // The figures and the decimal point.
+        .find(|text| text.len() <= FIGURES + 1)
+        .unwrap_or_else(|| format!("{value:.0}"))
 }
 
 /// Three significant figures, binary steps labelled as File Explorer does (§ 4.1).
 pub fn size_text(bytes: f64) -> String {
     let mut value = bytes;
     let mut unit = 0;
-    while value >= 1000.0 && unit + 1 < UNITS.len() {
+    while value >= NEXT_UNIT_FROM && unit + 1 < UNITS.len() {
         value /= SIZE_STEP;
         unit += 1;
     }
@@ -83,8 +86,8 @@ pub fn count_text(count: u64) -> String {
     }
     let mut value = count as f64;
     let mut unit = 0;
-    // 999 999 is «1.00 M», not «1000 K»: step once the figure would round to 1000.
-    while value >= COUNT_STEP - 0.5 && unit + 1 < COUNT_UNITS.len() {
+    // 999 999 is «1.00 M», not «1000 K».
+    while value >= NEXT_UNIT_FROM && unit + 1 < COUNT_UNITS.len() {
         value /= COUNT_STEP;
         unit += 1;
     }
@@ -120,6 +123,31 @@ mod tests {
         assert_eq!(size_text(512.0), "512 B");
         assert_eq!(size_text(1260.0), "1.23 KB");
         assert_eq!(size_text(2.0e12), "1.82 TB");
+    }
+
+    /// § 4.1: a value is rounded to three figures before its decimals and its unit are chosen, so no boundary shows
+    /// four («10.00 KB», «1000 KB»). Units step by 1024, so 1000 of one unit is 0.98 of the next.
+    #[test]
+    fn sizes_keep_three_figures_at_every_boundary() {
+        assert_eq!(size_text(999.0), "999 B");
+        assert_eq!(size_text(999.6), "0.98 KB", "rounds to 1000 B");
+        assert_eq!(size_text(1023.0), "1.00 KB", "0.999 KB");
+        assert_eq!(size_text(10_230.0), "9.99 KB");
+        assert_eq!(size_text(10_236.0), "10.0 KB", "9.996 KB");
+        assert_eq!(size_text(102_349.0), "100 KB", "99.95 KB");
+        assert_eq!(size_text(1_023_000.0), "999 KB");
+        assert_eq!(size_text(1_023_900.0), "0.98 MB", "999.9 KB");
+        assert_eq!(size_text(1_048_064.0), "1.00 MB", "1023.5 KB");
+    }
+
+    #[test]
+    fn counts_keep_three_figures_at_every_boundary() {
+        assert_eq!(count_text(100_000), "100 K");
+        assert_eq!(count_text(999_499), "999 K");
+        assert_eq!(count_text(9_994_000), "9.99 M");
+        assert_eq!(count_text(9_996_000), "10.0 M");
+        assert_eq!(count_text(99_960_000), "100 M");
+        assert_eq!(count_text(999_600_000), "1.00 B");
     }
 
     #[test]
