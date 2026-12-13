@@ -596,7 +596,8 @@ In the `%` column: a 56 px bar (`bar-h` tall: 6 / 4) with the number on its righ
 ### 4.3 Sorting
 
 Default: size, largest first. A click on a header sorts by that column (numbers and dates descending first,
-text ascending first), a second click reverses; Ctrl+Shift+1…9 does the same for the n-th visible column. The
+text ascending first, read «sorted A to Z» / «sorted Z to A» by a screen reader, numbers and dates «sorted largest
+first» / «sorted smallest first»), a second click reverses; Ctrl+Shift+1…9 does the same for the n-th visible column. The
 sorted header is `ink` with a 12 px arrow (`accent-text`): before the label in right-aligned (number) columns,
 after it in left-aligned ones, so the label stays aligned with the values; the others `ink-muted`.
 
@@ -1203,27 +1204,31 @@ of the tab, largest first, narrowed by search and filters; its menu adds «Show 
 - **Sort**: click (§ 4.3).
 - **Resize**: drag the 6 px handle on a header's right edge; a 1 px `line` shows when the header is hovered,
   `line-strong` when the handle is, and the cursor becomes ↔. Double-click the handle: fit the content. Each column
-  has a minimum (numbers 72, counts 48, dates 88, Name 200 in the Tree, 160 in the File list); the widest text column
-  (Name in the Tree, Folder in the File list, Name if Folder is hidden) takes the space left.
+  has a minimum (numbers 72, counts 48, dates 88, Type and Owner 72, Folder 160, Name 200 in the Tree, 160 in the
+  File list); the widest text column (Name in the Tree, Folder in the File list, Name if Folder is hidden) takes the
+  space left, and in a narrow window it shrinks to its minimum before the table scrolls sideways.
 - **Reorder**: drag a header; it follows the pointer on `control` with `shadow`, its slot dims to `ink-faint`, and
   a 2 px `accent` line shows where it lands. Esc cancels. Name stays first (it carries the tree's indent).
 - **Columns…**: right-click on the header, or the 22 px ghost button `columns-3` at its right end (above the
-  scrollbar). A menu titled «Tree columns» / «File list columns»: one checkable item per column (Name checked and
+  scrollbar); the button keeps its 22 px at the header's right end, so the columns never run under it. A menu titled «Tree columns» / «File list columns»: one checkable item per column (Name checked and
   disabled, «always shown»), then «Fit the column widths» and «Restore the default columns». It stays open while
   columns are ticked; Esc or a click outside closes it. A shown column is added at the right end.
-- **Narrow window**: the table scrolls sideways, header and rows together; Name stays pinned on the left.
+- **Narrow window**: the stretch column gives way first; when every column is at its minimum the table scrolls
+  sideways, header and rows together, and Name stays pinned on the left. The sideways scroll bar has a band of its
+  own under the rows, shown only while the columns overflow: the rows end above it.
 - **Saved** per table (Tree, File list), for every tab: visible columns, order, widths, sort.
 - **Keyboard**: Ctrl+Shift+1…9 sorts (§ 4.3); Tab from the rows reaches the header (one stop) with a 1 px `focus`
   frame on a header cell: ← → move between columns, Enter or Space sorts, Ctrl+← → moves the column, Shift+← →
   narrows or widens it by 8 px, Shift+F10 or the Menu key opens «Columns…». Narrator reads «Size, column header,
-  sorted largest first».
+  sorted largest first» for numbers and dates («smallest first» reversed), «Name, column header, sorted A to Z» for
+  text («sorted Z to A» reversed).
 
 #### Cells
 
 `NameCell` (indent `indent` × depth, `chevron-right` / `chevron-down` 16 px for folders, icon, name `body`, then
 what follows the name), `SizeCell` (§ 4.1), `PercentCell` (§ 4.2), `CountCell`, `DateCell`, `AttrCell`,
-`PathCell` (middle-elided, `ink-muted`). Numbers right-aligned, text left. Side padding `cell-pad-x`; a 12 px
-space after the last column.
+`PathCell` (middle-elided, `ink-muted`). Numbers right-aligned, text left. Side padding `cell-pad-x`; after the
+last column, the 22 px of the Columns… button's band (the vertical scroll bar lies over it).
 
 #### Row states
 
