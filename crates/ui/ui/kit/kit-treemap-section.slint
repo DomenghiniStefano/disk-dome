@@ -1,7 +1,8 @@
 // The Kit's section of the Treemap (§ 5.11, § 9): a fake tree laid out and drawn by `diskdome-treemap` in Vignette
 // (`src/kit_treemap.rs`), working: the pointer outlines the rectangle under it, a click selects it (Ctrl+click adds or
 // removes), a double click or Enter zooms to its folder, Backspace or Alt+↑ goes up, a right click or the Menu key asks
-// for a menu (the line under the map says what it was asked for), and the names are placed by `NamePlacer`. The map is
+// for a menu (the line under the map says what it was asked for), the names are placed by `NamePlacer`, and the first
+// check box dims the map but for its .mp4 files. The map is
 // drawn again only when its size, the zoom or the theme changes. Texts are the Kit's own, not translated (rule
 // `untranslated` exempts `kit/`).
 
@@ -28,6 +29,8 @@ export global KitTreemapData {
     in property <TreemapRect> hover-rect;
     in property <[TreemapRect]> selected-rects;
     in property <[TreemapLabel]> labels;
+    // The files with the highlighted extension, shown undimmed while the map is dimmed.
+    in property <[TreemapRect]> highlight-rects;
     // What the map shows now (for screen readers), what is under the pointer, and what it last asked for.
     in property <string> description;
     in property <string> hovered;
@@ -89,6 +92,7 @@ export component KitTreemapSection inherits VerticalLayout {
             selected-rects: KitTreemapData.selected-rects;
             labels: KitTreemapData.labels;
             dimmed: dim.state == CheckboxState.checked;
+            highlight-rects: KitTreemapData.highlight-rects;
             enabled: enable.state == CheckboxState.checked;
             label: "Map";
             description: KitTreemapData.description;
@@ -123,7 +127,7 @@ export component KitTreemapSection inherits VerticalLayout {
             spacing: Size.space-16;
 
             dim := Checkbox {
-                text: "Dimmed (a highlight or a search is active)";
+                text: "Highlight .mp4 (dims the rest)";
             }
 
             enable := Checkbox {

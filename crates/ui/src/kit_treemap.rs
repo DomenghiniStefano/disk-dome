@@ -52,6 +52,8 @@ const CATEGORY_NAMES: [FileCategory; CATEGORIES] = [
     FileCategory::System,
     FileCategory::Other,
 ];
+/// The extension the section's «Highlight» check box stands for (its text says the same).
+const HIGHLIGHTED: &str = ".mp4";
 const SUBFOLDERS: usize = 6;
 const FILES_PER_FOLDER: usize = 14;
 /// A file is `1..=SIZE_SPREAD` shifted left by up to `MAX_SHIFT` bits: sizes from bytes to gigabytes, a few huge.
@@ -317,6 +319,16 @@ impl KitMap {
             .collect()
     }
 
+    /// The files with the highlighted extension (§ 4.4: choosing an extension in the side panel dims the rest).
+    fn highlight_rects(&self) -> Vec<TreemapRect> {
+        self.layout
+            .rects()
+            .iter()
+            .filter(|r| r.kind == RectKind::File && self.drive.name(r.entry).ends_with(HIGHLIGHTED))
+            .map(|r| rect(r.rect))
+            .collect()
+    }
+
     /// § 6.1: a click selects the item under it, Ctrl+click adds or removes it, a click on nothing clears.
     fn click(&mut self, x: i32, y: i32, control: bool) {
         match (self.hit(x, y), control) {
@@ -409,6 +421,7 @@ impl Wired {
                 let buffer = map.draw(&colours);
                 data.set_buffer(slint::Image::from_rgba8(buffer));
                 data.set_labels(ModelRc::new(VecModel::from(map.labels())));
+                data.set_highlight_rects(ModelRc::new(VecModel::from(map.highlight_rects())));
                 show_hover(&map, &data);
                 show_selection(&map, &data);
             }
@@ -681,6 +694,19 @@ mod tests {
         assert!(map.zoom_out());
         assert_eq!(map.root(), SimpleTree::ROOT);
         assert!(!map.zoom_out(), "the drive has no level above");
+    }
+
+    #[test]
+    fn the_highlight_is_the_drawn_files_with_its_extension() {
+        let map = drawn();
+        let expected = map
+            .layout
+            .rects()
+            .iter()
+            .filter(|r| r.kind == RectKind::File && map.drive.name(r.entry).ends_with(".mp4"))
+            .count();
+        assert!(expected > 0, "the fake drive has drawn .mp4 files");
+        assert_eq!(map.highlight_rects().len(), expected);
     }
 
     #[test]
