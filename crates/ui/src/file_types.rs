@@ -1,6 +1,7 @@
 //! The side panel's list of file types (`docs/design-system.md` § 5.12): the totals of `diskdome_core::stats` as the
 //! rows of the Table, by extension or by category with the categories opening onto their extensions, the highlight a
-//! click puts on one of them, and the wiring of `FileTypesApi`. The rows are built only when the table asks for them;
+//! click puts on one of them, the columns (their order here, laid out by `dome_ui::table_columns` in the table's room),
+//! and the wiring of `FileTypesApi`. The rows are built only when the table asks for them;
 //! the list is built once from the `Stats` it is given (a new scan builds a new one).
 
 use std::cell::RefCell;
@@ -8,16 +9,28 @@ use std::rc::Rc;
 
 use diskdome_core::FileCategory;
 use diskdome_core::stats::{Extension, ExtensionRow, Stats, Totals};
+use dome_ui::table_columns::{Column, TableColumns};
 use slint::{
     Color, ComponentHandle, Global, Model, ModelNotify, ModelRc, ModelTracker, SharedString,
     VecModel, Weak,
 };
 
 use crate::generated::{
-    Data, DataShade, FileCategory as UiCategory, FileTypesApi, FileTypesMode, FileTypesTexts,
-    InkTone, TableEntryKind, TableRow, TableRowState, TableTreeAction,
+    Data, DataShade, FileCategory as UiCategory, FileTypesApi, FileTypesColumn, FileTypesMode,
+    FileTypesTexts, InkTone, TableCell, TableColumn, TableEntryKind, TableRow, TableRowState,
+    TableTreeAction,
 };
 use crate::table_cells::{cell, count_text, percent_text, size_cell, size_text};
+
+/// The panel's columns in order: the header and every row's cells are built from this one list (§ 5.12).
+const COLUMNS: [FileTypesColumn; 4] = [
+    FileTypesColumn::Name,
+    FileTypesColumn::Size,
+    FileTypesColumn::Share,
+    FileTypesColumn::Files,
+];
+/// The column that takes the room the others leave.
+const STRETCH: FileTypesColumn = FileTypesColumn::Name;
 
 const CATEGORIES: usize = FileCategory::ALL.len();
 /// What a row of an extension inside a category is indented by: one level.
@@ -62,11 +75,22 @@ impl Highlight {
     }
 }
 
-/// What only the interface knows: the data colours and the translated words.
+/// The id `dome_ui::table_columns` knows a column by.
+fn column_id(column: FileTypesColumn) -> &'static str {
+    match column {
+        FileTypesColumn::Name => "name",
+        FileTypesColumn::Size => "size",
+        FileTypesColumn::Share => "share",
+        FileTypesColumn::Files => "files",
+    }
+}
+
+/// What only the interface knows: the data colours, the translated words and what each column is.
 pub trait Look {
     fn colour(&self, category: FileCategory, shade: DataShade) -> Color;
     fn category_name(&self, category: FileCategory) -> String;
     fn no_extension(&self) -> String;
+    fn column(&self, column: FileTypesColumn) -> TableColumn;
 }
 
 /// One extension and the shade of its swatch.
@@ -222,14 +246,42 @@ impl FileTypes {
         self.notify.reset();
     }
 
-    /// The four cells of a row: its name, then its size, share and file count.
-    fn cells(&self, name: String, totals: Totals) -> ModelRc<crate::generated::TableCell> {
-        let cells = vec![
-            cell(name, InkTone::Normal),
-            size_cell(totals.size as f64, InkTone::Normal),
-            cell(percent_text(totals.size, self.total_size), InkTone::Normal),
-            cell(count_text(totals.files), InkTone::Normal),
-        ];
+    /// The columns as the table draws them in `room`, the stretch one taking what the others leave, and their width
+    /// together.
+    pub fn columns(&self, room: f32) -> (Vec<TableColumn>, f32) {
+        let facts = COLUMNS.map(|column| self.look.column(column));
+        let layout = TableColumns::new(
+            COLUMNS
+                .iter()
+                .zip(&facts)
+                .map(|(&column, fact)| {
+                    Column::new(column_id(column), fact.width, true).with_min(fact.min_width)
+                })
+                .collect(),
+            vec![column_id(STRETCH)],
+        );
+        let columns = layout
+            .displayed(room)
+            .into_iter()
+            .zip(facts)
+            .map(|((_, width), fact)| TableColumn { width, ..fact })
+            .collect();
+        (columns, layout.total_width(room))
+    }
+
+    /// A row's cells, one per column of `COLUMNS`.
+    fn cells(&self, name: &str, totals: Totals) -> ModelRc<TableCell> {
+        let cells: Vec<TableCell> = COLUMNS
+            .iter()
+            .map(|column| match column {
+                FileTypesColumn::Name => cell(name.to_owned(), InkTone::Normal),
+                FileTypesColumn::Size => size_cell(totals.size as f64, InkTone::Normal),
+                FileTypesColumn::Share => {
+                    cell(percent_text(totals.size, self.total_size), InkTone::Normal)
+                }
+                FileTypesColumn::Files => cell(count_text(totals.files), InkTone::Normal),
+            })
+            .collect();
         ModelRc::new(VecModel::from(cells))
     }
 
@@ -282,7 +334,7 @@ impl FileTypes {
             }
         };
         Some(TableRow {
-            cells: self.cells(name, totals),
+            cells: self.cells(&name, totals),
             selected: state.highlight == Some(target),
             depth,
             parent,
@@ -358,6 +410,26 @@ where
                 .to_string()
         })
     }
+
+    fn column(&self, column: FileTypesColumn) -> TableColumn {
+        self.0
+            .upgrade()
+            .map_or_else(TableColumn::default, |window| {
+                window.global::<FileTypesTexts>().invoke_column(column)
+            })
+    }
+}
+
+/// Gives the panel of `window` the columns laid out in `room`.
+fn show_columns<C>(window: &C, types: &FileTypes, room: f32)
+where
+    C: ComponentHandle,
+    for<'a> FileTypesApi<'a>: Global<'a, C>,
+{
+    let (columns, width) = types.columns(room);
+    let api = window.global::<FileTypesApi>();
+    api.set_columns(ModelRc::new(VecModel::from(columns)));
+    api.set_columns_width(width);
 }
 
 /// Wires the panel of `window` to a list built from `stats`: the rows, the footer's figures, a click that highlights
@@ -391,8 +463,21 @@ where
         on_highlight(highlight);
     });
 
-    let t = types.clone();
-    api.on_mode_selected(move |mode| t.set_mode(mode));
+    let (t, weak) = (types.clone(), window.as_weak());
+    api.on_mode_selected(move |mode| {
+        t.set_mode(mode);
+        // The first column's title follows the mode.
+        if let Some(window) = weak.upgrade() {
+            let room = window.global::<FileTypesApi>().get_room();
+            show_columns(&window, &t, room);
+        }
+    });
+    let (t, weak) = (types.clone(), window.as_weak());
+    api.on_room_changed(move |room| {
+        if let Some(window) = weak.upgrade() {
+            show_columns(&window, &t, room);
+        }
+    });
     let (t, s) = (types.clone(), show.clone());
     api.on_select(move |row| {
         if let Some(highlight) = usize::try_from(row).ok().and_then(|row| t.select(row)) {
@@ -417,6 +502,9 @@ where
             t.tree_requested(row, action);
         }
     });
+    // The room the panel kept from an earlier list; the first one comes once `wired` is set, so this goes last.
+    show_columns(window, &types, api.get_room());
+    api.set_wired(true);
     types
 }
 
@@ -439,6 +527,16 @@ mod tests {
 
         fn no_extension(&self) -> String {
             "none".to_owned()
+        }
+
+        /// Every column 60 wide and titled by its id; the stretch one keeps at least 40.
+        fn column(&self, column: FileTypesColumn) -> TableColumn {
+            TableColumn {
+                title: SharedString::from(column_id(column)),
+                width: 60.0,
+                min_width: if column == STRETCH { 40.0 } else { 0.0 },
+                ..TableColumn::default()
+            }
         }
     }
 
@@ -600,6 +698,34 @@ mod tests {
             types.highlight(),
             Some(Highlight::Category(FileCategory::Video))
         );
+    }
+
+    #[test]
+    fn the_name_takes_the_room_the_other_columns_leave_down_to_its_minimum() {
+        let types = types();
+        let laid = |room: f32| {
+            let (columns, total) = types.columns(room);
+            let columns: Vec<(String, f32)> = columns
+                .iter()
+                .map(|column| (column.title.to_string(), column.width))
+                .collect();
+            (columns, total)
+        };
+        let column = |title: &str, width: f32| (title.to_owned(), width);
+        assert_eq!(
+            laid(300.0),
+            (
+                vec![
+                    column("name", 120.0),
+                    column("size", 60.0),
+                    column("share", 60.0),
+                    column("files", 60.0)
+                ],
+                300.0
+            )
+        );
+        assert_eq!(laid(100.0).0[0], column("name", 40.0), "its minimum");
+        assert_eq!(laid(100.0).1, 220.0, "wider than the room: it scrolls");
     }
 
     #[test]

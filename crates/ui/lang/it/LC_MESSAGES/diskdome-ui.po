@@ -26,24 +26,12 @@ msgstr[0] "{n} estensione · {}"
 msgstr[1] "{n} estensioni · {}"
 
 msgctxt "FileTypesPanel"
-msgid "%"
-msgstr "%"
-
-msgctxt "FileTypesPanel"
 msgid "Categories"
 msgstr "Categorie"
 
 msgctxt "FileTypesPanel"
-msgid "Category"
-msgstr "Categoria"
-
-msgctxt "FileTypesPanel"
 msgid "Clear the highlight"
 msgstr "Rimuovi l'evidenziazione"
-
-msgctxt "FileTypesPanel"
-msgid "Extension"
-msgstr "Estensione"
 
 msgctxt "FileTypesPanel"
 msgid "Extensions"
@@ -54,10 +42,6 @@ msgid "File types"
 msgstr "Tipi di file"
 
 msgctxt "FileTypesPanel"
-msgid "Files"
-msgstr "File"
-
-msgctxt "FileTypesPanel"
 msgid "Group by"
 msgstr "Raggruppa per"
 
@@ -65,9 +49,9 @@ msgctxt "FileTypesPanel"
 msgid "Scan a drive to see its file types"
 msgstr "Scansiona un disco per vedere i tipi di file"
 
-msgctxt "FileTypesPanel"
-msgid "Size"
-msgstr "Dimens."
+msgctxt "FileTypesTexts"
+msgid "%"
+msgstr "%"
 
 msgctxt "FileTypesTexts"
 msgid "(no extension)"
@@ -86,12 +70,24 @@ msgid "Build output"
 msgstr "Compilati"
 
 msgctxt "FileTypesTexts"
+msgid "Category"
+msgstr "Categoria"
+
+msgctxt "FileTypesTexts"
 msgid "Data"
 msgstr "Dati"
 
 msgctxt "FileTypesTexts"
 msgid "Documents"
 msgstr "Documenti"
+
+msgctxt "FileTypesTexts"
+msgid "Extension"
+msgstr "Estensione"
+
+msgctxt "FileTypesTexts"
+msgid "Files"
+msgstr "File"
 
 msgctxt "FileTypesTexts"
 msgid "Game data"
@@ -108,6 +104,10 @@ msgstr "Altro"
 msgctxt "FileTypesTexts"
 msgid "Programs"
 msgstr "Programmi"
+
+msgctxt "FileTypesTexts"
+msgid "Size"
+msgstr "Dimens."
 
 msgctxt "FileTypesTexts"
 msgid "Source code"

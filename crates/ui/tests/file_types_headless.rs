@@ -32,6 +32,10 @@ const TABBAR: f32 = 28.0;
 const HEADER: f32 = 24.0;
 const ROW: f32 = 22.0;
 const PAD: f32 = 8.0;
+/// § 5.12's column widths: Size at `column-min` (72, § 5.10), % and Files at `side-panel-figure-w` (56); the first
+/// takes what they leave of the panel's width (no scroll bar: the rows fit).
+const COLUMN_MIN: f32 = 72.0;
+const FIGURE_W: f32 = 56.0;
 /// A point well inside the name of a row, and the middle of a top-level row's chevron (the Name's padding 6, half of
 /// the 16 px slot).
 const NAME_X: f32 = INSET + 60.0;
@@ -136,6 +140,15 @@ impl Window {
             .to_string()
     }
 
+    /// Each column's title and width, as the table gets them.
+    fn columns(&self) -> Vec<(String, f32)> {
+        self.api()
+            .get_columns()
+            .iter()
+            .map(|column| (column.title.to_string(), column.width))
+            .collect()
+    }
+
     fn names(&self) -> Vec<String> {
         (0..self.rows().len())
             .map(|row| self.text(row, 0))
@@ -185,6 +198,20 @@ fn the_side_panel_lists_highlights_filters_groups_and_empties() {
 
 /// The extensions are listed with their totals; a click or a key highlights, and clearing takes it away.
 fn extensions_highlight_and_clear(window: &mut Window) {
+    assert_eq!(
+        window.columns(),
+        [
+            (
+                "Extension".to_owned(),
+                PANEL_WIDTH - COLUMN_MIN - 2.0 * FIGURE_W
+            ),
+            ("Size".to_owned(), COLUMN_MIN),
+            ("%".to_owned(), FIGURE_W),
+            ("Files".to_owned(), FIGURE_W),
+        ],
+        "the header and the cells follow one list; the first column takes the room left"
+    );
+    assert_eq!(window.api().get_columns_width(), PANEL_WIDTH);
     assert_eq!(
         window.names(),
         [".mp4", ".txt", ".mkv", ".png", "(no extension)"]
@@ -316,6 +343,13 @@ fn categories_group_the_rows_and_open_onto_their_extensions(window: &mut Window)
         .click(INSET + PANEL_WIDTH - PAD - 20.0, INSET + TABBAR / 2.0);
     window.settle();
     assert_eq!(window.api().get_mode(), FileTypesMode::Categories);
+    assert_eq!(
+        window.columns()[0],
+        (
+            "Category".to_owned(),
+            PANEL_WIDTH - COLUMN_MIN - 2.0 * FIGURE_W
+        )
+    );
     assert_eq!(window.names(), ["Video", "Documents", "Images", "Other"]);
     assert_eq!(window.text(0, 1), "8.58", "9 000 000 bytes");
     assert_eq!(window.text(0, 3), "3", "three video files");
@@ -387,5 +421,10 @@ fn a_scan_with_no_files_lists_nothing_and_has_no_footer(window: &Window) {
     empty.finish(root);
     install(&window.harness, &stats(&empty), |_| {}, |_| {});
     assert!(window.rows().is_empty());
+    assert_eq!(
+        window.api().get_columns_width(),
+        PANEL_WIDTH,
+        "the new list lays its columns out in the room the panel kept"
+    );
     assert_eq!(window.harness.global::<FileTypesApi>().get_footer(), "");
 }
