@@ -1,13 +1,15 @@
 //! The Table's tree, its pending rows, its Name tooltip and its empty state off screen (`docs/design-system.md`
 //! § 5.10), on the test window `KitTableHarness` over a small tree the test builds: → opens a closed folder and then
 //! goes to its first child, ← closes an open one and otherwise goes to the parent, Num * opens everything under the
-//! cursor's row; a chevron press opens its folder and selects nothing; a row being worked on is not selectable; the
+//! cursor's row; a chevron press opens its folder and selects nothing; a row being worked on is not selectable and its
+//! ring turns, still with reduced motion; the
 //! Name's tooltip is the one the screen gave; an empty table shows its EmptyState.
 
 #![cfg(feature = "kit")]
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use diskdome_ui::design_system;
 use diskdome_ui::generated::{
@@ -26,6 +28,12 @@ const INSET: f32 = 32.0;
 const ROW: f32 = 22.0;
 const HEADER: f32 = 24.0;
 const CELL_PAD: f32 = 6.0;
+/// § 5.10: the progress ring is 16 px, like the icon (and the chevron's slot) it replaces, 4 px after the chevron's
+/// slot (`table-name-gap`).
+const RING: f32 = 16.0;
+const NAME_GAP: f32 = 4.0;
+/// A quarter of the ring's 1 s turn (`Motion.spin`).
+const QUARTER_TURN: Duration = Duration::from_millis(250);
 
 /// A point on the row's name, well inside the Name.
 const NAME_X: f32 = INSET + 60.0;
@@ -469,6 +477,37 @@ fn a_pending_ring_keeps_the_gap_before_the_name() {
         normal.abs_diff(pending) <= 1,
         "the pending row's name ends at {pending}, the normal one's at {normal}"
     );
+}
+
+/// § 5.10, § 3.10: a pending row's ring turns while it waits, one turn every `Motion.spin`, and stays still with
+/// reduced motion: its pixels differ between two frames a quarter turn apart, then do not.
+#[test]
+fn a_pending_ring_turns_unless_motion_is_reduced() {
+    let rows = vec![flat_row("build.bin", TableRowState::Pending, 0.4, "")];
+    let mut window = Window::open(rows, None);
+    // The ring sits after the Name's padding, the chevron's 16 px slot and the 4 px gap: 16 px square.
+    let left = (INSET + CELL_PAD + RING + NAME_GAP) as usize;
+    let top = (row_y(0) - RING / 2.0) as usize;
+    let ring = |window: &mut Window| {
+        window.headless.request_redraw();
+        window.headless.frame();
+        (top..top + RING as usize)
+            .flat_map(|y| (left..left + RING as usize).map(move |x| (x, y)))
+            .map(|(x, y)| window.headless.pixel(x, y))
+            .collect::<Vec<_>>()
+    };
+    let changed = |a: &[[u8; 4]], b: &[[u8; 4]]| a.iter().zip(b).filter(|(p, q)| p != q).count();
+    let before = ring(&mut window);
+    window.headless.wait(QUARTER_TURN);
+    let moved = changed(&ring(&mut window), &before);
+    assert!(moved > 0, "the ring turns: {moved} pixels changed");
+
+    window.harness.set_reduced(true);
+    settle(&mut window.headless);
+    let still = ring(&mut window);
+    window.headless.wait(QUARTER_TURN);
+    let moved = changed(&ring(&mut window), &still);
+    assert_eq!(moved, 0, "with reduced motion the ring stays");
 }
 
 #[test]

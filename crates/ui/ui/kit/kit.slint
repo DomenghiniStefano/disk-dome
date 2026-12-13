@@ -142,6 +142,8 @@ export component KitWindow inherits DomeWindow {
                 width: parent.width;
                 height: parent.height;
                 content-height: sections.preferred-height;
+                // A mouse drag stays with the scroll bar, grip or header under it (`docs/slint.md`).
+                mouse-drag-pan-enabled: false;
 
                 sections := VerticalLayout {
                     padding: Size.space-16;

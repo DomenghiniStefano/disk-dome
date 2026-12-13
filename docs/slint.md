@@ -159,6 +159,16 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
 - A layout puts a child shorter than its row at the top, not in the middle: a small icon beside a label is wrapped in
   a `VerticalLayout { alignment: center; }` (the table's sort arrow).
 - `Flickable` takes `content-height` and `content-y`, not the deprecated `viewport-*`.
+- A `Flickable` pans on a mouse drag unless told not to: while it can scroll it holds every left press back 100 ms
+  and takes the drag from the element under the pointer once it moves 8 px within 500 ms of the press
+  (`FORWARD_DELAY`, `DISTANCE_THRESHOLD`, `DURATION_THRESHOLD` and `handle_mouse_filter` in
+  `i-slint-core-1.19.1/items/flickable.rs`; the element gets an `Exit` and loses its grab). Inside a scrolling
+  page, a scroll bar's thumb, a column's grip or a header drag then moves the page instead. No child can keep the
+  grab, so every `Flickable` sets `mouse-drag-pan-enabled: false`, as Slint's own desktop `ScrollView` does (rule
+  `flickable-drag`): the wheel and a touch still scroll it, a mouse drag never does (Windows).
+- The wheel goes to the element under the pointer first, then to the scrolling page around it if the element rejects
+  it: an element that scrolls (the Table, the ScrollBar) rejects a wheel that cannot move it any further, so the page
+  scrolls on past its end.
 - A `for` over a model property rebuilds every instance when it gets a new model (`ModelRc` compares by pointer),
   and what they held goes with them: a pointer grab mid-drag, a cell's state. Where Rust gives a new model at each
   change (the table's `columns` after a resize, each row's `cells`), repeat over the count (`for at in

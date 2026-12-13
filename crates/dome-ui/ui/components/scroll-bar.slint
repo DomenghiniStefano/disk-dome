@@ -305,12 +305,13 @@ export component ScrollBar {
                 root.drag-to(root.pointer);
             }
         }
+        // A wheel that cannot move the content any further goes on to the page around it.
         scroll-event(event) => {
-            if (!root.needed || root.wheel-delta(event) == 0) {
-                return reject;
+            let before = root.value;
+            if (root.needed && root.wheel-delta(event) != 0) {
+                root.scroll-to(root.value + root.wheel-delta(event) * root.wheel-scale);
             }
-            root.scroll-to(root.value + root.wheel-delta(event) * root.wheel-scale);
-            accept
+            return root.value == before ? reject : accept;
         }
     }
 }
