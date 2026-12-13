@@ -4,6 +4,34 @@
 
 pub use crate::roving::{edge, step};
 
+/// Writes `pub fn install_radio_nav(window)` in the calling module: it wires a window's `RadioNav` global (§ 5.8) to
+/// [`crate::roving`], the walk the segmented control and the tabs share:
+///
+/// ```ignore
+/// use crate::generated::{RadioNav, RadioItem};
+/// dome_ui::radio_nav!(RadioNav, RadioItem);
+/// ```
+#[macro_export]
+macro_rules! radio_nav {
+    ($nav:ident, $item:ident) => {
+        $crate::roving_nav!(install_radio_nav, $nav, $item);
+    };
+}
+
+/// Writes `pub fn install_option_card_nav(window)` in the calling module: it wires a window's `OptionCardNav` global
+/// (§ 5.9) to [`crate::roving`], the walk the radio group shares, so option cards move as radio buttons do:
+///
+/// ```ignore
+/// use crate::generated::{OptionCardNav, OptionCardItem};
+/// dome_ui::option_card_nav!(OptionCardNav, OptionCardItem);
+/// ```
+#[macro_export]
+macro_rules! option_card_nav {
+    ($nav:ident, $item:ident) => {
+        $crate::roving_nav!(install_option_card_nav, $nav, $item);
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use super::{edge, step};
