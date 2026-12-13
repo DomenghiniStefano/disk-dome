@@ -8,15 +8,17 @@
 
 #![cfg(feature = "kit")]
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use diskdome_ui::design_system;
-use diskdome_ui::generated::{KitTableHarness, TableSortDirection};
+use diskdome_ui::generated::{KitTableHarness, TableRow, TableSortDirection};
 use diskdome_ui::kit_table::{FakeRows, KIT_ROWS};
 use diskdome_ui::table_columns::{harness_columns, wire_harness};
 use dome_ui_headless::Headless;
 use slint::platform::Key;
-use slint::{ComponentHandle, ModelRc};
+use slint::{ComponentHandle, Model, ModelRc, ModelTracker};
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -49,6 +51,8 @@ const NOTCH: f32 = 60.0;
 /// The harness glides in `Motion.fast` × 10 (900 ms), so a debug build sees where the rows start; past it, with a
 /// margin for a busy CI machine.
 const GLIDE_DONE: Duration = Duration::from_millis(1200);
+/// A few frames of that glide, well before it ends.
+const GLIDE_WATCH: Duration = Duration::from_millis(100);
 
 /// The middle of the row drawn `slot` rows under the header.
 fn row_y(slot: i32) -> f32 {
@@ -344,4 +348,52 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
     let last = i32::try_from(KIT_ROWS).expect("the Kit's rows fit an i32") - 1;
     assert_eq!(harness.get_cursor_row(), last);
     assert_eq!(harness.get_first_row(), last + 1 - PAGE);
+}
+
+/// The fake rows, counting how many times the table asks for a row.
+struct CountingRows {
+    rows: Rc<FakeRows>,
+    asked: Rc<Cell<usize>>,
+}
+
+impl Model for CountingRows {
+    type Data = TableRow;
+
+    fn row_count(&self) -> usize {
+        self.rows.row_count()
+    }
+
+    fn row_data(&self, row: usize) -> Option<TableRow> {
+        self.asked.set(self.asked.get() + 1);
+        self.rows.row_data(row)
+    }
+
+    fn model_tracker(&self) -> &dyn ModelTracker {
+        self.rows.model_tracker()
+    }
+}
+
+/// § 5.10: 14 million rows scroll as smoothly as 10. A wheel step asks the model for the rows it brings into view;
+/// the frames of the glide after it only move them, and ask for none (they took 4× a still frame when they did).
+#[test]
+fn a_glide_asks_the_model_for_no_row_between_steps() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitTableHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    let asked = Rc::new(Cell::new(0));
+    harness.set_rows(ModelRc::new(CountingRows {
+        rows: FakeRows::new(KIT_ROWS),
+        asked: asked.clone(),
+    }));
+    wire_harness(&harness, &harness_columns());
+    harness.show().expect("the harness shows off screen");
+    settle(&mut headless);
+
+    headless.wheel(NAME_X, row_y(5), -NOTCH);
+    settle(&mut headless);
+    assert!(harness.get_glide() > 0.0, "the rows are gliding");
+    asked.set(0);
+    headless.wait(GLIDE_WATCH);
+    assert!(harness.get_glide() > 0.0, "the rows are still gliding");
+    assert_eq!(asked.get(), 0, "the glide's frames ask for no row");
 }

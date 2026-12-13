@@ -11,12 +11,15 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use diskdome_ui::design_system;
-use diskdome_ui::generated::{KitTableHarness, TableColumn, TableColumnKind, TableSortDirection};
+use diskdome_ui::generated::{
+    InkTone, KitTableHarness, TableCell, TableColumn, TableColumnKind, TableEntryKind, TableRow,
+    TableRowState, TableSortDirection,
+};
 use diskdome_ui::kit_table::FakeRows;
 use diskdome_ui::table_columns::{harness_columns, wire_harness};
 use dome_ui_headless::Headless;
 use slint::platform::Key;
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -42,11 +45,12 @@ const COUNT: f32 = 80.0;
 /// § 5.10: the Name's minimum in the File list, and a table width that leaves the columns less than they need.
 const NAME_MIN: f32 = 160.0;
 const NARROW: f32 = 300.0;
-/// § 5.10: counts never narrower than 48 (the column declares it), dates 88; a percent's is the token's (a bar, its
-/// gap and «100%»), flags take a text's 72, which is a number's.
+/// § 5.10: counts never narrower than 48 (the column declares it), dates 88; a percent 116 (its 56 px bar, the 4 px
+/// gap, the 44 px slot of «100,0 %» and the 6 px cell padding on each side), flags take a text's 72, which is a
+/// number's.
 const COUNT_MIN: f32 = 48.0;
 const DATE_MIN: f32 = 88.0;
-const PERCENT_MIN: f32 = 104.0;
+const PERCENT_MIN: f32 = 116.0;
 /// A table wide enough for the five columns of the last part, none scrolled.
 const KINDS_TABLE: f32 = 800.0;
 /// § 5.10: the Columns… button is 22 px; the vertical scroll bar 10.
@@ -55,6 +59,16 @@ const SCROLL_BAR: f32 = 10.0;
 /// Where the test window's horizontal scroll bar is drawn: in its own 10 px band under the ten rows.
 const TABLE_HEIGHT: f32 = HEADER + 10.0 * ROW;
 const SCROLL_BAR_Y: f32 = INSET + TABLE_HEIGHT + 5.0;
+/// How much of Size's header, from its left edge, stays bare: «↓ Size» (a 12 px arrow, its 4 px gap, the caption
+/// title, the cell padding) takes under 50 px at its right end.
+const BARE_HEADER: usize = 40;
+/// A grip drag as the real pointer sends it: a move every 2 px, ten of them.
+const DRAG_STEPS: u32 = 10;
+const DRAG_STEP: f32 = 2.0;
+/// The percent test's columns: a Name, and a percent at its default 120 (§ 5.10); § 4.2: the bar is 56 px.
+const PERCENT_NAME: f32 = 200.0;
+const PERCENT_WIDTH: f32 = 120.0;
+const BAR_W: f32 = 56.0;
 
 fn settle(headless: &mut Headless) {
     headless.frame();
@@ -81,9 +95,9 @@ fn width_of(harness: &KitTableHarness, title: &str) -> f32 {
         .map_or(-1.0, |(_, width)| width)
 }
 
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
+/// The test window over the fake rows, its columns wired to the Rust state, shown off screen. The headless platform
+/// is installed once per thread: once per test.
+fn open() -> (Headless, KitTableHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitTableHarness::new().expect("the harness compiles");
     design_system::install(&harness);
@@ -94,6 +108,12 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
     wire_harness(&harness, &harness_columns());
     harness.show().expect("the harness shows off screen");
     settle(&mut headless);
+    (headless, harness)
+}
+
+#[test]
+fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
+    let (mut headless, harness) = open();
 
     // The columns as Rust gave them: Name 300, Size 100, Files 80 (§ 5.10 defaults).
     assert_eq!(
@@ -416,4 +436,161 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
         2,
         "a flags column asks for no sort"
     );
+}
+
+/// The header rows between its top and its bottom line, where titles and arrows are drawn.
+fn header_rows() -> std::ops::Range<usize> {
+    (INSET + 2.0) as usize..(INSET + HEADER - 2.0) as usize
+}
+
+/// Card 91: the Name is pinned, so the scrolling part of the header draws no Name of its own. Size is a figure column:
+/// its arrow and title sit at its right end (§ 4.3), so the left part of its header is bare, sorted on Size or on Name.
+#[test]
+fn the_scrolling_header_draws_no_name_of_its_own() {
+    let (mut headless, harness) = open();
+    let size_left = (INSET + NAME) as usize;
+    // Past the 1 px edge line, and well left of where «↓ Size» starts in a 100 px column.
+    let bare = size_left + 2..size_left + BARE_HEADER;
+    for (column, direction) in [
+        (1, TableSortDirection::Descending),
+        (0, TableSortDirection::Ascending),
+    ] {
+        harness.set_sort_column(column);
+        harness.set_sort_direction(direction);
+        settle(&mut headless);
+        let ground = headless.pixel(size_left + 2, (INSET + 1.0) as usize);
+        assert_eq!(
+            headless.ink_columns(bare.clone(), header_rows(), ground),
+            None,
+            "nothing is drawn at the start of Size's header, sorted on column {column}"
+        );
+    }
+}
+
+/// § 5.10: the grip follows the pointer for the whole drag. The real pointer sends a move every pixel or two, with a
+/// frame between them; the column answers each one.
+#[test]
+fn a_grip_drag_follows_the_pointer_move_after_move() {
+    let (mut headless, harness) = open();
+    let grip = INSET + NAME + 100.0 - GRIP_INSET;
+    headless.press(grip, HEADER_Y);
+    for step in 1..=DRAG_STEPS {
+        headless.hover(grip + step as f32 * DRAG_STEP, HEADER_Y);
+        headless.frame();
+    }
+    headless.release(grip + DRAG_STEPS as f32 * DRAG_STEP, HEADER_Y);
+    settle(&mut headless);
+    assert_eq!(
+        width_of(&harness, "Size"),
+        100.0 + DRAG_STEPS as f32 * DRAG_STEP,
+        "every move widens Size, not only the first"
+    );
+}
+
+/// A row whose Name is followed by one percent cell (§ 4.2).
+fn percent_row(text: &str, share: f32) -> TableRow {
+    let cell = |text: &str, share| TableCell {
+        text: SharedString::from(text),
+        tone: InkTone::Normal,
+        tooltip: SharedString::default(),
+        unit: SharedString::default(),
+        share,
+    };
+    TableRow {
+        cells: ModelRc::new(VecModel::from(vec![
+            cell("file.dat", 0.0),
+            cell(text, share),
+        ])),
+        selected: false,
+        depth: 0,
+        parent: -1,
+        expandable: false,
+        expanded: false,
+        kind: TableEntryKind::File,
+        state: TableRowState::Normal,
+        progress: 0.0,
+        after: SharedString::default(),
+        badges: ModelRc::new(VecModel::from(Vec::new())),
+    }
+}
+
+/// How far, over the four channels, a pixel must be from the ground to be the bar: the track is a near shade of it.
+const BAR_DISTANCE: u32 = 8;
+
+/// § 4.2: the bar keeps its place and its 56 px in every row, whatever the width of its number; the numbers end on
+/// the cell padding (§ 5.10, figures on the end).
+#[test]
+fn a_percent_bar_keeps_its_place_whatever_its_number() {
+    let (mut headless, harness) = open();
+    // The new room is answered by Rust with its own columns: let it come before the test gives its own.
+    harness.set_table_width(KINDS_TABLE);
+    settle(&mut headless);
+    let percents = [
+        ("2.5%", 0.025),
+        ("22.5%", 0.225),
+        ("97.5%", 0.975),
+        ("100%", 1.0),
+    ];
+    harness.set_rows(ModelRc::new(VecModel::from(
+        percents
+            .iter()
+            .map(|&(text, share)| percent_row(text, share))
+            .collect::<Vec<_>>(),
+    )));
+    let column = |title: &str, width: f32, kind| TableColumn {
+        title: title.into(),
+        width,
+        kind,
+        min_width: 0.0,
+    };
+    harness.set_columns(ModelRc::new(VecModel::from(vec![
+        column("Name", PERCENT_NAME, TableColumnKind::Text),
+        column("Share", PERCENT_WIDTH, TableColumnKind::Percent),
+    ])));
+    harness.set_columns_width(PERCENT_NAME + PERCENT_WIDTH);
+    settle(&mut headless);
+
+    let left = (INSET + PERCENT_NAME) as usize;
+    let right = left + PERCENT_WIDTH as usize;
+    let differs = |a: [u8; 4], b: [u8; 4]| {
+        a.iter()
+            .zip(b)
+            .map(|(x, y)| u32::from(x.abs_diff(y)))
+            .sum::<u32>()
+            > BAR_DISTANCE
+    };
+    let mut bars = Vec::new();
+    let mut ends = Vec::new();
+    for slot in 0..percents.len() {
+        let middle = (INSET + HEADER + slot as f32 * ROW + ROW / 2.0) as usize;
+        let ground = headless.pixel(left + 1, middle);
+        let start = (left..right)
+            .find(|&x| differs(headless.pixel(x, middle), ground))
+            .expect("a bar in the cell");
+        let width = (start..right)
+            .take_while(|&x| differs(headless.pixel(x, middle), ground))
+            .count();
+        bars.push((start, width));
+        let top = middle - (ROW / 2.0) as usize + 1;
+        ends.push(
+            headless
+                .ink_columns(start + width..right, top..top + ROW as usize - 2, ground)
+                .map_or(0, |(_, last)| last),
+        );
+    }
+    let expected = (bars[0].0, BAR_W as usize);
+    for (slot, bar) in bars.iter().enumerate() {
+        assert_eq!(
+            *bar, expected,
+            "the bar of {} starts where the others do and is 56 px",
+            percents[slot].0
+        );
+    }
+    for (slot, end) in ends.iter().enumerate() {
+        assert!(
+            end.abs_diff(ends[0]) <= 1,
+            "the number {} ends where the others do",
+            percents[slot].0
+        );
+    }
 }

@@ -58,10 +58,10 @@ export global Size {
     out property <length> column-attributes: 76px;
     out property <length> column-percent: 120px;
     // The narrowest a column of each kind goes unless its `TableColumn.min-width` says otherwise (§ 5.10: numbers and
-    // text 72, dates 88, a percent 104: its bar, the gap and «100,0 %» plus the cell padding).
+    // text 72, dates 88, a percent 116: its bar 56, the gap 4, the number's slot 44 and the cell padding 6 + 6).
     out property <length> column-min: 72px;
     out property <length> column-min-date: 88px;
-    out property <length> column-min-percent: 104px;
+    out property <length> column-min-percent: 116px;
     // The header's resize grip on a column's right edge (§ 5.10: a 6 px handle), and what Shift+← / Shift+→ move a
     // column by (8 px).
     out property <length> table-grip: 6px;
@@ -83,6 +83,9 @@ export global Size {
     out property <length> table-name-gap: 4px;
     // Pending design: the gap between a percent bar and its number (§ 4.2 gives the bar and the number only).
     out property <length> table-bar-gap: 4px;
+    // The slot of a percent's number, right-aligned after its bar, as wide as «100,0 %» in `body` (§ 4.2, decision of
+    // 2026-12-13).
+    out property <length> table-percent-slot: 44px;
     out property <length> panel-pad: compact ? 6px : 8px;
     out property <length> tool-gap: compact ? 2px : 4px;
     out property <length> bar-h: compact ? 4px : 6px;
