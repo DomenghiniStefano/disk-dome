@@ -17,6 +17,7 @@ use slint::{
 use crate::generated::{
     FileCategory, KitTreemapData, KitWindow, TreemapLabel, TreemapLabelTier, TreemapRect,
 };
+use crate::kit_table::size_text;
 
 /// The map's style: the default (§ 4.4).
 const STYLE: MapStyle = MapStyle::Vignette;
@@ -59,10 +60,6 @@ const MAX_SHIFT: u64 = 24;
 /// Each top folder favours a few categories, so the map has colour areas as a real drive has.
 const FAVOURED: u64 = 4;
 const SEED: u64 = 0x5eed;
-/// Sizes in three figures, as File Explorer labels binary steps (§ 4.1).
-const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
-const STEP: f64 = 1024.0;
-const UNIT_SWITCH: f64 = 1000.0;
 const EMPTY_RECT: TreemapRect = TreemapRect {
     x: 0,
     y: 0,
@@ -147,24 +144,6 @@ impl FakeDrive {
 
 fn chars(name: &str) -> u16 {
     u16::try_from(name.chars().count()).unwrap_or(u16::MAX)
-}
-
-/// Three significant figures with the unit after them.
-fn size_text(bytes: u64) -> String {
-    let mut value = bytes as f64;
-    let mut unit = 0;
-    while value >= UNIT_SWITCH && unit + 1 < UNITS.len() {
-        value /= STEP;
-        unit += 1;
-    }
-    let decimals = if unit == 0 || value >= 100.0 {
-        0
-    } else if value >= 10.0 {
-        1
-    } else {
-        2
-    };
-    format!("{value:.decimals$} {}", UNITS[unit])
 }
 
 /// The colours the buffer is drawn with, `0xRRGGBB`.
@@ -260,10 +239,12 @@ impl KitMap {
         let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
         for (bytes, pixel) in buffer
             .make_mut_bytes()
-            .chunks_exact_mut(4)
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
             .zip(&self.pixels)
         {
-            bytes.copy_from_slice(&pixel.to_le_bytes());
+            *bytes = pixel.to_le_bytes();
         }
         self.hover = None;
         buffer
@@ -295,7 +276,7 @@ impl KitMap {
         let (tier, detail) = match label.tier {
             Tier::NameSize => (
                 TreemapLabelTier::NameSize,
-                size_text(self.drive.tree.size(label.entry)),
+                size_text(self.drive.tree.size(label.entry) as f64),
             ),
             Tier::Name => (TreemapLabelTier::Name, String::new()),
             Tier::Small => (TreemapLabelTier::Small, String::new()),
@@ -388,7 +369,7 @@ impl KitMap {
         format!(
             "{} · {} · {:.1} %",
             self.drive.name(entry),
-            size_text(size),
+            size_text(size as f64),
             size as f64 * 100.0 / whole as f64
         )
     }
@@ -711,12 +692,5 @@ mod tests {
         assert_eq!(rects.len(), 1);
         assert_eq!(rects[0].x, file.rect.x0);
         assert_eq!(rects[0].width, file.rect.width());
-    }
-
-    #[test]
-    fn sizes_have_three_figures() {
-        assert_eq!(size_text(0), "0 B");
-        assert_eq!(size_text(1536), "1.50 KB");
-        assert_eq!(size_text(150 * 1024 * 1024), "150 MB");
     }
 }

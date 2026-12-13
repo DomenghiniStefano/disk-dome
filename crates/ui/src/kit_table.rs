@@ -237,7 +237,7 @@ fn share_cell(item: u32) -> TableCell {
 }
 
 /// Three significant figures, binary steps labelled as File Explorer does (§ 4.1).
-fn size_text(bytes: f64) -> String {
+pub fn size_text(bytes: f64) -> String {
     let mut value = bytes;
     let mut unit = 0;
     while value >= 1000.0 && unit + 1 < UNITS.len() {
