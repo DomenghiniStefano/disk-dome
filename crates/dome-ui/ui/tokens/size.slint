@@ -304,3 +304,10 @@ export global Size {
     out property <float> z-notice: 5;
     out property <float> z-dialog: 10;
 }
+
+// One physical pixel (§ 4.4, § 5.11: the map is drawn and hit-tested in them, one buffer pixel each). A global cannot
+// hold it, because the scale factor is not known there, so it is a property of this component; the only `phx` of
+// the library.
+export component PhysicalPixel {
+    out property <length> value: 1phx;
+}

@@ -1,0 +1,96 @@
+// The Treemap's test window (`tests/treemap_headless.rs`, § 5.11): one map at a known place, fed by the test with a
+// small generated buffer and rectangles, and every event it reports kept in `out` properties. Tests only.
+
+import { DomeWindow, Size, Treemap, TreemapLabel, TreemapRect } from "@dome-ui";
+
+export component KitTreemapHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // Where the map is and how large: the test checks these against its own numbers before using them.
+    out property <length> margin: Size.space-48;
+    out property <length> map-width: Size.dialog-sm;
+    out property <length> map-height: Size.dialog-sm * 3 / 4;
+
+    // What the test gives the map, as the app would.
+    in property <image> buffer;
+    in property <TreemapRect> hover-rect;
+    in property <[TreemapRect]> selected-rects;
+    in property <[TreemapLabel]> labels;
+    in property <bool> dimmed;
+    in property <bool> enabled: true;
+
+    // What the map reported: the last values and how many times.
+    out property <int> pixel-width: map.pixel-width;
+    out property <int> pixel-height: map.pixel-height;
+    out property <int> resized-width;
+    out property <int> resized-height;
+    out property <int> moved-x;
+    out property <int> moved-y;
+    out property <int> lefts;
+    out property <int> clicks;
+    out property <int> click-x;
+    out property <int> click-y;
+    out property <bool> click-control;
+    out property <bool> click-shift;
+    out property <int> double-clicks;
+    out property <int> double-x;
+    out property <int> double-y;
+    out property <int> menus;
+    out property <int> menu-x;
+    out property <int> menu-y;
+    out property <int> zoomed-in;
+    out property <int> zoomed-out;
+    // Whether the map has the keyboard focus (the test reads it through the window's focus item).
+    out property <bool> focused: map.has-focus;
+
+    map := Treemap {
+        x: root.margin;
+        y: root.margin;
+        width: root.map-width;
+        height: root.map-height;
+        buffer: root.buffer;
+        hover-rect: root.hover-rect;
+        selected-rects: root.selected-rects;
+        labels: root.labels;
+        dimmed: root.dimmed;
+        enabled: root.enabled;
+        label: "Map";
+        description: "C:\\Users";
+
+        resized(width, height) => {
+            root.resized-width = width;
+            root.resized-height = height;
+        }
+        pointer-moved(x, y) => {
+            root.moved-x = x;
+            root.moved-y = y;
+        }
+        pointer-left => {
+            root.lefts += 1;
+        }
+        clicked(x, y, modifiers) => {
+            root.clicks += 1;
+            root.click-x = x;
+            root.click-y = y;
+            root.click-control = modifiers.control;
+            root.click-shift = modifiers.shift;
+        }
+        double-clicked(x, y) => {
+            root.double-clicks += 1;
+            root.double-x = x;
+            root.double-y = y;
+        }
+        context-menu(x, y) => {
+            root.menus += 1;
+            root.menu-x = x;
+            root.menu-y = y;
+        }
+        zoomed-in => {
+            root.zoomed-in += 1;
+        }
+        zoomed-out => {
+            root.zoomed-out += 1;
+        }
+    }
+}
