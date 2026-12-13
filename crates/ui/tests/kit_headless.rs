@@ -9,8 +9,8 @@
 use std::path::PathBuf;
 
 use diskdome_ui::generated::{InputMode, KitReview, KitSearch, Size, Theme, ThemeMode};
-use diskdome_ui::headless::Headless;
 use diskdome_ui::kit;
+use dome_ui_headless::Headless;
 use slint::ComponentHandle;
 use slint::platform::Key;
 

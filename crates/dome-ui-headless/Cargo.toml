@@ -1,0 +1,14 @@
+[package]
+name = "dome-ui-headless"
+description = "A Slint platform with no window: the software renderer draws into a buffer, for off-screen tests and measurements."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+slint.workspace = true
+
+[lints]
+workspace = true

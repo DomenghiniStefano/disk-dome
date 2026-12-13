@@ -48,5 +48,7 @@ required-features = ["spikes"]
 workspace = true
 
 [dev-dependencies]
+# The off-screen platform of the tests and the measurements.
+dome-ui-headless.workspace = true
 # The design rules test reads the .slint sources (MIT OR Apache-2.0).
 regex = "1"

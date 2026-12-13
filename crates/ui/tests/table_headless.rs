@@ -12,9 +12,9 @@ use std::time::Duration;
 
 use diskdome_ui::design_system;
 use diskdome_ui::generated::{KitTableHarness, TableSortDirection};
-use diskdome_ui::headless::Headless;
 use diskdome_ui::kit_table::{FakeRows, KIT_ROWS};
 use diskdome_ui::table_columns::{harness_columns, wire_harness};
+use dome_ui_headless::Headless;
 use slint::platform::Key;
 use slint::{ComponentHandle, ModelRc};
 
