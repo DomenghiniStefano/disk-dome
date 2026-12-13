@@ -332,6 +332,8 @@ export component Dialog {
                             flick := Flickable {
                                 width: parent.width;
                                 height: parent.height;
+                                // A mouse drag would take the drag from what the body holds (`docs/slint.md`).
+                                mouse-drag-pan-enabled: false;
                                 content-height: body-content.preferred-height;
 
                                 body-content := VerticalLayout {

@@ -1372,7 +1372,7 @@ export component Table {
         }
 
         // The rows in view, cut at the header while they scroll or glide under it. The wheel moves them by the
-        // pixels it reports, so a touchpad follows the finger.
+        // pixels it reports, so a touchpad follows the finger; at the rows' end it goes on to the page around.
         Rectangle {
             y: root.header-height;
             width: 100%;
@@ -1381,11 +1381,12 @@ export component Table {
 
             TouchArea {
                 scroll-event(event) => {
-                    if (event.delta-y == 0) {
-                        return reject;
+                    let row = root.first-row;
+                    let offset = root.row-offset;
+                    if (event.delta-y != 0) {
+                        root.place(root.first-row, root.row-offset - event.delta-y, true);
                     }
-                    root.place(root.first-row, root.row-offset - event.delta-y, true);
-                    return accept;
+                    return row == root.first-row && offset == root.row-offset ? reject : accept;
                 }
 
                 for slot in root.shown: TableRowView {
