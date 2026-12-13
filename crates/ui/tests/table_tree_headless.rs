@@ -31,6 +31,8 @@ const CELL_PAD: f32 = 6.0;
 const NAME_X: f32 = INSET + 60.0;
 /// The middle of the chevron of a top-level row: its 16 px slot after the Name's padding.
 const CHEVRON_X: f32 = INSET + CELL_PAD + 8.0;
+/// A point in the Name (300 wide) right of any short name: the row's own ground.
+const NAME_GROUND: f32 = 200.0;
 
 /// The middle of the row drawn `slot` rows under the header.
 fn row_y(slot: i32) -> f32 {
@@ -372,6 +374,37 @@ fn a_chevron_press_opens_its_folder_and_selects_nothing() {
     );
 }
 
+/// § 5.10: a press on the chevron opens or closes its folder and nothing else, so a double click there opens the
+/// folder and closes it again, and opens no item. A double click on the name opens it.
+#[test]
+fn a_double_click_on_a_chevron_opens_no_item() {
+    let tree = Rc::new(RefCell::new(Tree::sample()));
+    let mut window = Window::open(tree.borrow().rows(), Some(tree.clone()));
+
+    window.headless.click(CHEVRON_X, row_y(0));
+    window.headless.click(CHEVRON_X, row_y(0));
+    window.settle();
+    assert_eq!(
+        *window.requested.borrow(),
+        [(0, TableTreeAction::Expand), (0, TableTreeAction::Collapse)],
+        "each press on the chevron opens or closes Projects"
+    );
+    assert_eq!(
+        window.harness.get_opened_row(),
+        -1,
+        "a double click on the chevron opens no item"
+    );
+
+    window.headless.click(NAME_X, row_y(0));
+    window.headless.click(NAME_X, row_y(0));
+    window.settle();
+    assert_eq!(
+        window.harness.get_opened_row(),
+        0,
+        "a double click on the name opens it"
+    );
+}
+
 #[test]
 fn a_pending_row_is_not_selectable() {
     let rows = vec![
@@ -406,6 +439,37 @@ fn a_pending_row_is_not_selectable() {
         *window.selected.borrow(),
         [2],
         "the other rows select as before"
+    );
+}
+
+/// § 5.10: the ring of a pending row takes the icon's place, with the same gap before the name: the same name ends at
+/// the same x in a normal row and in a pending one.
+#[test]
+fn a_pending_ring_keeps_the_gap_before_the_name() {
+    let rows = vec![
+        flat_row("build.bin", TableRowState::Normal, 0.0, ""),
+        flat_row("build.bin", TableRowState::Pending, 0.4, ""),
+    ];
+    let window = Window::open(rows, None);
+    let name_end = |slot: i32| {
+        let middle = row_y(slot);
+        let top = (middle - ROW / 2.0) as usize + 1;
+        let ground = window
+            .headless
+            .pixel((INSET + NAME_GROUND) as usize, middle as usize);
+        window
+            .headless
+            .ink_columns(
+                INSET as usize..(INSET + NAME_GROUND) as usize,
+                top..top + ROW as usize - 2,
+                ground,
+            )
+            .map_or(0, |(_, last)| last)
+    };
+    let (normal, pending) = (name_end(0), name_end(1));
+    assert!(
+        normal.abs_diff(pending) <= 1,
+        "the pending row's name ends at {pending}, the normal one's at {normal}"
     );
 }
 

@@ -146,6 +146,13 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
 - A layout puts a child shorter than its row at the top, not in the middle: a small icon beside a label is wrapped in
   a `VerticalLayout { alignment: center; }` (the table's sort arrow).
 - `Flickable` takes `content-height` and `content-y`, not the deprecated `viewport-*`.
+- A `for` over a model property rebuilds every instance when it gets a new model (`ModelRc` compares by pointer),
+  and what they held goes with them: a pointer grab mid-drag, a cell's state. Where Rust gives a new model at each
+  change (the table's `columns` after a resize, each row's `cells`), repeat over the count (`for at in
+  columns.length`) and read `columns[at]`: a count keeps its instances.
+- A binding that reads a property changing every frame (an `animation-tick()` glide) is evaluated again every frame,
+  and so is everything that reads it, even when its value stays the same: keep a per-frame value out of what picks
+  model rows (the table's `start-row`), or every row is asked of the model again at each frame.
 - `visible: false` keeps the element's place in a layout: to take no room, bind its min / preferred / max height
   to 0 (as `KitSection`) or use `if`.
 - Properties of an element inside an `if` cannot be read from outside it: copy what is needed to the parent in a

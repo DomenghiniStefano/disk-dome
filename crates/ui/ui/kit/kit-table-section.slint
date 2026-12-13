@@ -54,6 +54,37 @@ export global KitTableData {
     callback room-changed(room: length);
 }
 
+// A Kit table on the shared columns (`src/table_columns.rs`): every report on its columns (a resize, a drag, the
+// Columns… menu) goes to `KitTableData`, so every table of the section resizes, moves and shows them alike. The room
+// comes from the `live` table alone.
+component KitColumnsTable inherits Table {
+    columns: KitTableData.columns;
+    columns-width: KitTableData.columns-width;
+    columns-menu: KitTableData.columns-menu;
+    drop-slot: KitTableData.drop-slot;
+    column-resized(column, width) => {
+        KitTableData.column-resized(column, width);
+    }
+    column-fit-requested(column) => {
+        KitTableData.column-fit-requested(column);
+    }
+    column-dragged(x) => {
+        KitTableData.column-dragged(x);
+    }
+    column-moved(from, to) => {
+        KitTableData.column-moved(from, to);
+    }
+    column-toggled(id) => {
+        KitTableData.column-toggled(id);
+    }
+    columns-fit-requested() => {
+        KitTableData.columns-fit-requested();
+    }
+    columns-restore-requested() => {
+        KitTableData.columns-restore-requested();
+    }
+}
+
 export component KitTableSection inherits VerticalLayout {
     // How many rows the sample shows, and its width: the columns and the Columns… button.
     property <int> shown-rows: 12;
@@ -68,15 +99,11 @@ export component KitTableSection inherits VerticalLayout {
             VerticalLayout {
                 spacing: Size.space-8;
 
-                Table {
+                KitColumnsTable {
                     width: root.sample-width;
                     height: Size.header-row + root.shown-rows * Size.row;
                     label: "Fake files";
                     column-picker: true;
-                    columns: KitTableData.columns;
-                    columns-width: KitTableData.columns-width;
-                    columns-menu: KitTableData.columns-menu;
-                    drop-slot: KitTableData.drop-slot;
                     rows: KitTableData.rows;
                     sort-column: KitTableData.sort-column;
                     sort-direction: KitTableData.sort-direction;
@@ -91,27 +118,6 @@ export component KitTableSection inherits VerticalLayout {
                     }
                     context-menu-requested(row, x, y) => {
                         KitTableData.context-menu(row);
-                    }
-                    column-resized(column, width) => {
-                        KitTableData.column-resized(column, width);
-                    }
-                    column-fit-requested(column) => {
-                        KitTableData.column-fit-requested(column);
-                    }
-                    column-dragged(x) => {
-                        KitTableData.column-dragged(x);
-                    }
-                    column-moved(from, to) => {
-                        KitTableData.column-moved(from, to);
-                    }
-                    column-toggled(id) => {
-                        KitTableData.column-toggled(id);
-                    }
-                    columns-fit-requested() => {
-                        KitTableData.columns-fit-requested();
-                    }
-                    columns-restore-requested() => {
-                        KitTableData.columns-restore-requested();
                     }
                     room-changed(room) => {
                         KitTableData.room-changed(room);
@@ -131,13 +137,11 @@ export component KitTableSection inherits VerticalLayout {
         KitRow {
             name: "tree";
 
-            Table {
+            KitColumnsTable {
                 width: root.sample-width;
                 height: Size.header-row + 7 * Size.row;
                 label: "Sample tree";
                 column-picker: true;
-                columns: KitTableData.columns;
-                columns-width: KitTableData.columns-width;
                 rows: KitTableData.tree-rows;
                 tree-requested(row, action) => {
                     KitTableData.tree-requested(row, action);
@@ -150,12 +154,10 @@ export component KitTableSection inherits VerticalLayout {
         KitRow {
             name: "plain";
 
-            Table {
+            KitColumnsTable {
                 width: KitTableData.sample-room;
                 height: Size.header-row + 7 * Size.row;
                 label: "Table without the Columns… button";
-                columns: KitTableData.columns;
-                columns-width: KitTableData.columns-width;
                 rows: KitTableData.tree-rows;
             }
         }
@@ -164,13 +166,11 @@ export component KitTableSection inherits VerticalLayout {
         KitRow {
             name: "empty";
 
-            Table {
+            KitColumnsTable {
                 width: root.sample-width;
                 height: Size.header-row + 2 * Size.row;
                 label: "Empty table";
                 column-picker: true;
-                columns: KitTableData.columns;
-                columns-width: KitTableData.columns-width;
             }
         }
     }

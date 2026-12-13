@@ -229,10 +229,15 @@ component TableCellView {
                 }
             }
 
+            // A slot as wide in every row, so the bar keeps its place whatever the number's width; it gives way only
+            // in a column narrower than the bar and the slot.
             Label {
                 text: root.cell.text;
                 tone: root.cell.tone;
                 align: TextHorizontalAlignment.right;
+                min-width: 0px;
+                preferred-width: Size.table-percent-slot;
+                max-width: Size.table-percent-slot;
             }
         }
     }
@@ -252,6 +257,10 @@ component TableProgressRing {
     property <float> end-x: root.centre + root.radius * sin(root.turned);
     property <float> end-y: root.centre - root.radius * cos(root.turned);
     property <string> large: root.sweep > 0.5 ? "1" : "0";
+
+    // The ring's own size, so the Name's layout gives it the icon's slot and the gap after it.
+    width: Size.table-ring;
+    height: Size.table-ring;
 
     Rectangle {
         width: Size.table-ring;
@@ -565,13 +574,14 @@ component TableRowView {
 
     // A button pressed or released over the row, with the pointer's place in the row.
     callback pointer(event: PointerEvent, x: length, y: length);
-    callback double-clicked();
+    // A double click, with the pointer's place in the row (on the chevron it is not an activation).
+    callback double-clicked(x: length);
 
     property <length> pinned-width: root.columns.length > 0 ? root.columns[0].width : 0px;
 
-    // A cell's width in the row: the Name is drawn apart, a cell without a column takes no room.
+    // A cell's width in the row: the Name is drawn apart.
     function scrolled-width(at: int) -> length {
-        return at == 0 || at >= root.columns.length ? 0px : root.columns[at].width;
+        return at == 0 ? 0px : root.columns[at].width;
     }
 
     accessible-role: list-item;
@@ -619,16 +629,17 @@ component TableRowView {
             height: 100%;
 
             HorizontalLayout {
-                // A cell without a column (a model with more cells than the table shows) takes no room.
-                for cell[at] in root.item.cells: Rectangle {
+                // One cell per column, repeated over a count and not over `cells`: a scroll gives every row in view a
+                // new row, and a new `cells` model would rebuild all its cells at each step.
+                for at in root.columns.length: Rectangle {
                     preferred-width: root.scrolled-width(at);
                     min-width: root.scrolled-width(at);
                     max-width: root.scrolled-width(at);
 
-                    if at > 0 && at < root.columns.length: TableCellView {
+                    if at > 0: TableCellView {
                         width: 100%;
                         height: 100%;
-                        cell: cell;
+                        cell: root.item.cells[at];
                         kind: root.columns[at].kind;
                     }
                 }
@@ -656,7 +667,7 @@ component TableRowView {
             root.pointer(event, self.mouse-x, self.mouse-y);
         }
         double-clicked => {
-            root.double-clicked();
+            root.double-clicked(self.mouse-x);
         }
     }
 }
@@ -772,8 +783,10 @@ export component Table {
     property <duration> glide-start;
     property <float> glide-progress: root.glide-duration > 0 ? clamp((animation-tick() - root.glide-start) / root.glide-duration, 0, 1) : 1;
 
-    // The rows drawn: every row that shows, even in part, also those still gliding in from above or below.
-    property <int> above: root.glide > 0 ? ceil(root.glide / root.row-height) : 0;
+    // The rows drawn: every row that shows, even in part, also those still gliding in from above or below. The rows
+    // above are counted from where the glide started, not from `glide`: read from `glide`, `start-row` is evaluated
+    // again at every frame, and with it every row's `item`, each one asked of the model again.
+    property <int> above: root.gliding && root.glide-from > 0 ? ceil(root.glide-from / root.row-height) : 0;
     property <int> start-row: max(0, root.first-row - root.above);
     property <int> stop-row: min(root.count, root.first-row + ceil((root.row-offset + root.body-height - min(0px, root.glide)) / root.row-height));
     property <int> shown: max(0, root.stop-row - root.start-row);
@@ -1295,15 +1308,18 @@ export component Table {
                     height: 100%;
 
                     HorizontalLayout {
-                        for column[at] in root.columns: Rectangle {
+                        // Repeated over a count, not over `columns`: the app gives a new model at every resize, and a
+                        // new model would rebuild every cell, the grip being dragged with them, ending the drag.
+                        for at in root.columns.length: Rectangle {
                             // The width is set on this wrapper: a layout keeps a Rectangle at its width, not a cell.
-                            min-width: at == 0 ? 0px : column.width;
-                            max-width: at == 0 ? 0px : column.width;
+                            min-width: at == 0 ? 0px : root.columns[at].width;
+                            max-width: at == 0 ? 0px : root.columns[at].width;
 
-                            TableHeaderCell {
+                            // The Name is pinned and drawn apart: here it would draw its title past its empty slot.
+                            if at > 0: TableHeaderCell {
                                 width: 100%;
                                 height: 100%;
-                                column: column;
+                                column: root.columns[at];
                                 direction: root.direction-of(at);
                                 index: at;
                                 focused: root.header-cursor == at && scope.has-focus && InputMode.keyboard;
@@ -1387,8 +1403,11 @@ export component Table {
                     pointer(event, x, y) => {
                         root.press-row(root.start-row + slot, event, x, root.header-height + root.slot-y(slot) + y);
                     }
-                    double-clicked => {
-                        root.activated(root.start-row + slot);
+                    double-clicked(x) => {
+                        // Each press on the chevron already opened or closed the folder (§ 5.10).
+                        if (!root.on-chevron(root.start-row + slot, x)) {
+                            root.activated(root.start-row + slot);
+                        }
                     }
                 }
             }

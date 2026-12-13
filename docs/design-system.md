@@ -591,7 +591,8 @@ Checked on the screens by a test (§ 10, overlap check) in every state where two
 
 ### 4.2 Percent bar
 
-In the `%` column: a 56 px bar (`bar-h` tall: 6 / 4) with the number on its right. Track `bar-track`, fill
+In the `%` column: a 56 px bar (`bar-h` tall: 6 / 4) with the number on its right, right-aligned in a slot as wide
+as «100.0%» in every row (`table-percent-slot`), so the bars line up whatever their number. Track `bar-track`, fill
 `bar-fill` (neutral: the accent is not for data). The bar shows the share of the **parent** folder.
 
 ### 4.3 Sorting
@@ -1237,7 +1238,7 @@ data. The kind decides the rest:
 | `text` | the text, `body` | start | ascending | «sorted A to Z» / «sorted Z to A» | 72 |
 | `number` | the figure, `body` (a count, any number) | end | descending | «sorted largest first» / «sorted smallest first» | 72 |
 | `size` | the number, its unit in a 24 px slot of its own (§ 4.1) | end | descending | as `number` | 72 |
-| `percent` | the bar and its number (§ 4.2) | end | descending | as `number` | 104 |
+| `percent` | the bar and its number (§ 4.2) | end | descending | as `number` | 116 |
 | `date` | the date, `body` | end | descending | as `number` | 88 |
 | `flags` | letters in `caption` (§ 4.1, attributes) | start | does not sort | — | 72 |
 
@@ -1287,7 +1288,7 @@ last column, the 22 px of the Columns… button's band (the vertical scroll bar 
 | Scrolling | the place is a whole row, `first-row`, and the pixels of it scrolled out of view, `row-offset`; the wheel moves by the pixels it reports, so a touchpad follows the finger; the scroll bar is measured in rows, one unit each, so the last of 14 million rows is reached exactly. A move up to a page away (the wheel, PgUp / PgDn, the arrows) glides: the rows start where they were and slide there in `glide-duration`, easing out, a new step carrying on from where they are; Home / End, longer jumps and dragging the scroll bar move at once, and so does everything with reduced motion |
 | Selection `TableGesture` | kept by the screen in Rust (`dome_ui::table::TableSelection`, as row ranges); the table reports `only` (click, arrows), `toggle` (Ctrl+click, Ctrl+Space), `extend` (Shift+click, Shift+arrows, Shift+Space), `extend-add` (Ctrl+Shift+click), `all` (Ctrl+A), `clear` (Esc), and draws each row's `selected` |
 | Keyboard | one Tab stop; ↑ ↓ Home End move the cursor; PgDn goes to the last row in view, then a page further (PgUp the same way up), as Windows; Ctrl with any of them moves the cursor alone; Space selects the cursor's row; Enter `activated`; the Menu key and Shift+F10 the cursor row's menu under it |
-| Pointer | a press selects (left) or selects an unselected row (right, whose release asks for the menu); a double click `activated`; a header click `sort-requested` with the way its kind sorts first, or the reverse on the sorted column; a `flags` column does not sort |
+| Pointer | a press selects (left) or selects an unselected row (right, whose release asks for the menu); a double click `activated`, except on a chevron, whose every press opens or closes its folder; a header click `sort-requested` with the way its kind sorts first, or the reverse on the sorted column; a `flags` column does not sort |
 | Accessibility | role `table` named by `label`; each row a `list-item` with its index, the row count and `selected`, named by its first cell; each header cell a `button` named by its title, described by its sort state (Slint 1.19 has no column-header role) |
 | Not done yet | the icons of the special entries (`folder-symlink`, `file-symlink`, `cloud`, `folder-lock`, `link-2`: the badges and «→ target» show their text only); the tooltips of the cells other than the Name; fit to the content (the grip's double click and «Fit the column widths» only report it); the header's keys scrolling the column they reach into view; the real data for the tree and the tables (the app); saving the columns per table (the app); Ctrl+Shift+1…9 (the app); the status bar's line on unreadable folders (the screen) |
 
