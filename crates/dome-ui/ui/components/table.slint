@@ -181,6 +181,8 @@ component TableCellView {
         if root.kind == TableColumnKind.size: HorizontalLayout {
             padding-left: Size.cell-pad-x;
             padding-right: Size.cell-pad-x;
+            // «140 KB», not «140KB» (§ 4.1).
+            spacing: Size.table-unit-gap;
 
             Label {
                 text: root.cell.text;
@@ -285,10 +287,10 @@ component TableProgressRing {
             fill: transparent;
         }
 
-        Path {
-            width: 100%;
         // The ring's own box inside the stroke, so the arc is drawn where its points say; without it the arc's own
         // bounds would be stretched over the ring.
+        Path {
+            width: 100%;
             height: 100%;
             viewbox-x: root.stroke-px / 2;
             viewbox-y: root.stroke-px / 2;

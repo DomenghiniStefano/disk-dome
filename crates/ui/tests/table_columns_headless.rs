@@ -69,6 +69,11 @@ const DRAG_STEP: f32 = 2.0;
 const PERCENT_NAME: f32 = 200.0;
 const PERCENT_WIDTH: f32 = 120.0;
 const BAR_W: f32 = 56.0;
+/// § 4.1, § 5.10: a size's unit sits in a 24 px slot inside the 6 px cell padding, 4 px after its number (pending
+/// design: a space in `body`).
+const CELL_PAD: f32 = 6.0;
+const UNIT_SLOT: f32 = 24.0;
+const UNIT_GAP: f32 = 4.0;
 
 fn settle(headless: &mut Headless) {
     headless.frame();
@@ -485,6 +490,31 @@ fn a_grip_drag_follows_the_pointer_move_after_move() {
         100.0 + DRAG_STEPS as f32 * DRAG_STEP,
         "every move widens Size, not only the first"
     );
+}
+
+/// § 4.1: a size reads «1.40 GB», a space between the number and its unit, also where the unit sits in its 24 px slot:
+/// the number's ink ends more than the 4 px gap (`table-unit-gap`) before the unit's starts, in every row in view.
+#[test]
+fn a_size_keeps_a_space_before_its_unit() {
+    let (headless, _harness) = open();
+    // Size's right edge less its 6 px padding is where the slot ends; the slot starts 24 px before.
+    let slot = (INSET + NAME + 100.0 - CELL_PAD - UNIT_SLOT) as usize;
+    let left = (INSET + NAME) as usize;
+    let right = (INSET + NAME + 100.0) as usize;
+    for row in 0..10 {
+        let top = (INSET + HEADER + row as f32 * ROW) as usize + 1;
+        let lines = top..top + ROW as usize - 2;
+        let ground = headless.pixel(left + 1, top + 1);
+        let number = headless.ink_columns(left..slot, lines.clone(), ground);
+        let unit = headless.ink_columns(slot..right, lines, ground);
+        let (Some((_, number_end)), Some((unit_start, _))) = (number, unit) else {
+            panic!("row {row} has a number and a unit");
+        };
+        assert!(
+            unit_start - number_end > UNIT_GAP as usize,
+            "row {row}: the number ends at {number_end}, its unit starts at {unit_start}"
+        );
+    }
 }
 
 /// A row whose Name is followed by one percent cell (§ 4.2).

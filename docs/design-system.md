@@ -565,8 +565,8 @@ Checked on the screens by a test (§ 10, overlap check) in every state where two
 - **Units** (owner, 2026-11-24): a setting with three choices: **like File Explorer** (binary values labelled `KB MB
   GB TB`, the default: the same numbers the user sees in Windows, 931 GB for a «1 TB» drive), binary with honest
   labels (`KiB MiB GiB TiB`), decimal (`KB MB GB TB`, ×1000).
-- **Size cell**: the number right-aligned and the unit in its own 24 px slot, left-aligned, `ink-muted`; so
-  numbers align on their last digit whatever the unit.
+- **Size cell**: the number right-aligned and the unit in its own 24 px slot, left-aligned, `ink-muted`, a space
+  (`table-unit-gap`, pending design: 4 px) after the number; so numbers align on their last digit whatever the unit.
 - **Counts**: grouped by the interface language (`13.817.523` / `13,817,523`); in the narrow side panel and the
   status bar, counts ≥ 100 000 are shortened to three figures (`13,8 M`, `4,1 M`) with the full value in the
   tooltip.
