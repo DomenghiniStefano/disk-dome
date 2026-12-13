@@ -66,8 +66,9 @@ the whole control with one `opacity`.
 
 The rules are checked by `crates/ui/tests/design_conventions.rs` (§ 10); the token values are compared with the
 tables of `docs/design-system.md` by `crates/ui/tests/design_tokens.rs`; the icon set by `design_icons.rs`; the Kit's
-keyboard and pointer behaviour off screen by `kit_headless.rs` (`DISKDOME_KIT_SHOTS=<folder>` saves screenshots); the
-menu on its test window `kit/kit-menu-harness.slint` by `menu_headless.rs`.
+keyboard and pointer behaviour off screen by `kit_headless.rs` (`DISKDOME_KIT_SHOTS=<folder>` saves screenshots); each
+component on its own test window (`crates/dome-ui-harness/ui/`) by its test in `crates/dome-ui-harness/tests/` (the
+menu: `kit-menu-harness.slint`, `menu_headless.rs`).
 
 Slint traps met by the menu: an element of size 0 outside a layout is centred in its parent (a `Menu` covers its
 parent instead); inside a `PopupWindow`, `absolute-position` is the popup's own; a `PopupWindow` takes the keyboard focus when it shows (so the tooltip is

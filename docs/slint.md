@@ -2,7 +2,7 @@
 
 How DiskDome's interface and Dome UI (its design system, `crates/dome-ui`) are written in Slint 1.19: the layers,
 the components, how screens talk to Rust, the Kit, the off-screen tests and the traps of Slint 1.19. Read it before
-touching a `.slint` file, a Kit harness or a headless test. The project skill `/slint` (`.claude/skills/slint/`)
+touching a `.slint` file, a test window or a headless test. The project skill `/slint` (`.claude/skills/slint/`)
 points here; the checklist at the end is the one to go through before calling Slint work done.
 
 The look itself (tokens, components, screens) is `docs/design-system.md`; this file is how it is built.
@@ -47,9 +47,9 @@ item to a line, and never write a new component into a shared file.
 | The component | `dome-ui/ui/components/<name>.slint` | `dome-ui/ui/index.slint` (`export { … } from "components/<name>.slint";`) |
 | Its enums | `dome-ui/ui/enums/<name>.slint` | `dome-ui/ui/enums.slint` (`index.slint` exports it whole, nothing to add there) |
 | Its Rust half | `dome-ui/src/<name>.rs`, with the macro that wires it (`<name>_nav!`), before its tests | `dome-ui/src/lib.rs` (`pub mod <name>;`) |
-| Its wiring in the app, when it has a Nav or Fit global | – | `ui/ui/app.slint` (the names in `export { … } from "@dome-ui"`), and in `ui/src/design_system.rs` one line in each of its four lists: `use`, macro call, `where` bound, `install_…` call |
+| Its wiring in the app and the test windows, when it has a Nav or Fit global | – | `ui/ui/app.slint` and `dome-ui-harness/ui/harness.slint` (the names in `export { … } from "@dome-ui"`), and in `ui/src/design_system.rs` and `dome-ui-harness/src/design_system.rs` one line in each of their four lists: `use`, macro call, `where` bound, `install_…` call |
 | Its Kit sections | `ui/ui/kit/kit-<name>-section.slint`, with its own data in a `Kit<Name>Data` global (the shared `KitData` holds only the states and the tones) | `ui/ui/kit/kit.slint` (one `import`, one `Kit<Name>Section { }` where it is drawn) |
-| Its test window | `ui/ui/kit/kit-<name>-harness.slint`, `ui/tests/<name>_headless.rs` | `ui/ui/dev-app.slint` (one `export`) |
+| Its test window | `dome-ui-harness/ui/kit-<name>-harness.slint`, `dome-ui-harness/tests/<name>_headless.rs` | `dome-ui-harness/ui/harness.slint` (one `export`) |
 | Its strings | – | none by hand: `./scripts/translations.ps1` adds them to the Italian `.po`, which it keeps sorted by component |
 | An exception to a source rule | – | the sorted list of the rule in `ui/tests/design_conventions.rs` (`EXEMPT`, `FONT_OWNERS`) |
 
@@ -106,11 +106,18 @@ item to a line, and never write a new component into a shared file.
 
 ## Off-screen tests
 
-UI tests run off screen (`crates/ui/src/headless.rs`: Slint's software renderer into a buffer), never in a window.
+UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer into a buffer), never in a window.
 
-- **One test window per component**: `kit/kit-<component>-harness.slint`, exported from `dev-app.slint`, with the
-  component placed at points the test can compute and the values it reads as `out` properties. Positions and sizes
-  come from tokens; the test asserts them against its own constants before using them.
+- **One test window per component**: `kit-<component>-harness.slint` in `crates/dome-ui-harness/ui/`, exported from
+  its `harness.slint`, with the component placed at points the test can compute and the values it reads as `out`
+  properties. Positions and sizes come from tokens; the test asserts them against its own constants before using
+  them.
+- **The test windows have their own crate**, `crates/dome-ui-harness`: its build compiles only them, not the app or
+  the Kit, so a component's test round (`cargo test -p dome-ui-harness --test <component>_headless`) does not
+  rebuild the app's interface. Its tests run with the app's translation (`build.rs` copies the app's `.po` into the build folder). The
+  Table's test window stays in `crates/ui/ui/kit/`, exported from `dev-app.slint`: its tests drive it with the Kit's
+  fake rows and columns (`src/kit_table.rs`, `src/table_columns.rs`), which are written against the app's generated
+  types.
 - Expected values come from the spec (`docs/design-system.md` gives the sizes), and a test that passes at once is
   proved by a mutation: both rules are in `CLAUDE.md` › Implementation rules.
 - **Wait by the clock** (`Headless::wait`), never by counting turns: the macOS CI draws a frame in tens of

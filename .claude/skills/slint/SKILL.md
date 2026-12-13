@@ -1,6 +1,6 @@
 ---
 name: slint
-description: DiskDome's Slint development guide. Use before writing or changing any .slint file, a Dome UI component (crates/dome-ui), a Kit section or harness (crates/ui/ui/kit), or an off-screen UI test (crates/ui/tests/*_headless.rs), and before calling such work done.
+description: DiskDome's Slint development guide. Use before writing or changing any .slint file, a Dome UI component (crates/dome-ui), a Kit section (crates/ui/ui/kit), a component test window or off-screen UI test (crates/dome-ui-harness, crates/ui/tests/*_headless.rs), and before calling such work done.
 ---
 
 # Slint work in DiskDome
