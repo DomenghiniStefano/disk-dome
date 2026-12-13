@@ -8,8 +8,10 @@ pub const NUMBER_MIN: f32 = 72.0;
 pub const COUNT_MIN: f32 = 48.0;
 /// The minimum width of a date column (§ 5.10: dates 88).
 pub const DATE_MIN: f32 = 88.0;
-/// The minimum width of a text column the spec does not name: the number minimum, until the owner says (see the card).
-pub const TEXT_MIN: f32 = NUMBER_MIN;
+/// The minimum width of a text column (§ 5.10: Type and Owner 72).
+pub const TEXT_MIN: f32 = 72.0;
+/// The minimum width of the Folder column (§ 5.10: 160).
+pub const FOLDER_MIN: f32 = 160.0;
 /// What Shift+← and Shift+→ add or take from a column (§ 5.10, keyboard).
 pub const KEY_STEP: f32 = 8.0;
 
@@ -22,6 +24,8 @@ pub enum ColumnKind {
     Count,
     Date,
     Text,
+    /// The folder of a file in the File list.
+    Folder,
 }
 
 impl ColumnKind {
@@ -33,6 +37,7 @@ impl ColumnKind {
             Self::Count => COUNT_MIN,
             Self::Date => DATE_MIN,
             Self::Text => TEXT_MIN,
+            Self::Folder => FOLDER_MIN,
         }
     }
 }
@@ -44,7 +49,7 @@ pub struct Column {
     pub kind: ColumnKind,
     pub default_width: f32,
     pub default_shown: bool,
-    /// The width the user set (never below the minimum); the stretch column shows at least this.
+    /// The width the user set (never below the minimum); the stretch column ignores it and takes the room left.
     pub width: f32,
     pub shown: bool,
 }
@@ -107,7 +112,7 @@ impl TableColumns {
     }
 
     /// The width each shown column is drawn at, in order, when the table has `room` for them. The stretch column
-    /// takes what the others leave and never goes under its minimum or the width the user set.
+    /// takes what the others leave and shrinks to its minimum before the table scrolls sideways.
     pub fn displayed(&self, room: f32) -> Vec<(&'static str, f32)> {
         let stretch = self.stretch_id();
         let others: f32 = self
@@ -118,7 +123,7 @@ impl TableColumns {
         self.visible()
             .map(|column| {
                 let width = if Some(column.id) == stretch {
-                    (room - others).max(column.width).max(self.min_of(column))
+                    (room - others).max(self.min_of(column))
                 } else {
                     column.width
                 };
@@ -238,9 +243,12 @@ impl TableColumns {
 
 #[cfg(test)]
 mod tests {
-    use super::{COUNT_MIN, Column, ColumnKind, DATE_MIN, KEY_STEP, NUMBER_MIN, TableColumns};
+    use super::{
+        COUNT_MIN, Column, ColumnKind, DATE_MIN, FOLDER_MIN, KEY_STEP, NUMBER_MIN, TableColumns,
+    };
 
     const NAME_TREE_MIN: f32 = 200.0;
+    const FILE_LIST_NAME_MIN: f32 = 160.0;
 
     /// The Tree's columns: Name (the rest), Size, Allocated, Files, Modified; Folders hidden.
     fn tree() -> TableColumns {
@@ -341,22 +349,44 @@ mod tests {
         let columns = tree();
         let widths = columns.displayed(900.0);
         assert_eq!(widths[0], ("name", 900.0 - (100.0 + 112.0 + 80.0 + 128.0)));
-        let narrow = columns.displayed(300.0);
+        let tight = columns.displayed(700.0);
         assert_eq!(
-            narrow[0].1, 300.0,
-            "too little room: Name keeps the width the user set"
+            tight[0].1, 280.0,
+            "less room than the user's width: Name shrinks before the table scrolls"
         );
+        let narrow = columns.displayed(300.0);
+        assert_eq!(narrow[0].1, NAME_TREE_MIN, "and stops at its minimum");
         assert_eq!(
             narrow[1].1, 100.0,
             "the others keep their widths and the table scrolls"
         );
-        let mut columns = tree();
-        columns.set_width("name", 150.0);
         assert_eq!(
-            columns.displayed(300.0)[0].1,
-            NAME_TREE_MIN,
-            "and never under its minimum"
+            columns.total_width(300.0),
+            NAME_TREE_MIN + 420.0,
+            "the table scrolls only by what the minimum leaves out"
         );
+    }
+
+    #[test]
+    fn text_columns_have_their_own_minimums() {
+        let mut columns = TableColumns::new(
+            vec![
+                Column::new("name", ColumnKind::Name, 300.0, true),
+                Column::new("folder", ColumnKind::Folder, 200.0, true),
+                Column::new("type", ColumnKind::Text, 100.0, true),
+                Column::new("owner", ColumnKind::Text, 100.0, true),
+            ],
+            FILE_LIST_NAME_MIN,
+            vec!["folder", "name"],
+        );
+        columns.set_width("folder", 10.0);
+        columns.set_width("type", 10.0);
+        columns.set_width("owner", 10.0);
+        assert_eq!(columns.all()[1].width, FOLDER_MIN, "Folder stops at 160");
+        assert_eq!(columns.all()[2].width, 72.0, "Type stops at 72");
+        assert_eq!(columns.all()[3].width, 72.0, "Owner stops at 72");
+        let narrow = columns.displayed(100.0);
+        assert_eq!(narrow[1].1, FOLDER_MIN, "the elastic Folder stops at 160");
     }
 
     #[test]
