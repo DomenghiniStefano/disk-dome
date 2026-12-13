@@ -8,7 +8,9 @@ use std::rc::Rc;
 use dome_ui::table::{TableGesture as Gesture, TableSelection};
 
 use crate::kit_tree::KitTree;
-use slint::{ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel};
+use slint::{
+    Color, ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel,
+};
 
 use crate::generated::{
     InkTone, KitTableData, KitWindow, TableCell, TableEntryKind, TableGesture, TableRow,
@@ -199,6 +201,7 @@ fn fake_row(item: u32, selected: bool) -> TableRow {
         expandable: false,
         expanded: false,
         kind: TableEntryKind::File,
+        swatch: Color::default(),
         state: TableRowState::Normal,
         progress: 0.0,
         after: SharedString::default(),

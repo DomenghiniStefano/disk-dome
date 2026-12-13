@@ -18,8 +18,9 @@ export enum TableSortDirection { none, ascending, descending }
 // the selection (Ctrl+Shift+click), `all` rows (Ctrl+A), `clear` (Esc).
 export enum TableGesture { only, toggle, extend, extend-add, all, clear }
 
-// What a row is (§ 5.10): a folder, or anything else (a file); its icon follows.
-export enum TableEntryKind { folder, file }
+// What a row is (§ 5.10): a folder, or anything else (a file); its icon follows. A `swatch` row has a coloured square
+// (`TableRow.swatch`) in place of an icon: a list of things that are not files, as the side panel's file types (§ 5.12).
+export enum TableEntryKind { folder, file, swatch }
 
 // A row's state (§ 5.10): `pending` while the file system works on it (faded, a progress ring for its icon, not
 // selectable), `ancestor` kept only to show the path to a search match (its name in `ink-faint`).

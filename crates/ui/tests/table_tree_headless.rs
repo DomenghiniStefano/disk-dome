@@ -16,7 +16,7 @@ use diskdome_ui::generated::{
 use diskdome_ui::table_columns::{harness_columns, wire_harness};
 use dome_ui_headless::Headless;
 use slint::platform::Key;
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -121,6 +121,7 @@ impl Tree {
                     expandable: entry.folder && self.has_children(index),
                     expanded: entry.open,
                     kind: kind_of(entry.folder),
+                    swatch: Color::default(),
                     state: TableRowState::Normal,
                     progress: 0.0,
                     after: SharedString::default(),
@@ -184,6 +185,7 @@ fn flat_row(text: &str, state: TableRowState, progress: f32, tooltip: &str) -> T
         expandable: false,
         expanded: false,
         kind: TableEntryKind::File,
+        swatch: Color::default(),
         state,
         progress,
         after: SharedString::default(),
@@ -444,5 +446,48 @@ fn an_empty_table_shows_its_empty_state() {
     assert!(
         !window.harness.get_empty_shown(),
         "a row, the EmptyState is gone"
+    );
+}
+
+/// The swatch's colour in the test (a category shade), and the square's side and place in the Name (§ 5.12, § 5.10):
+/// after the Name's padding, the chevron's 16 px slot and the 4 px gap, centred on the row.
+const SWATCH: [u8; 3] = [0xe6, 0x8e, 0xbb];
+const SWATCH_SIDE: f32 = 10.0;
+const SWATCH_LEFT: f32 = INSET + CELL_PAD + 16.0 + 4.0;
+
+/// Whether the pixel at (`x`, `y`) is the swatch's colour.
+fn is_swatch(window: &Window, x: f32, y: f32) -> bool {
+    let pixel = window.headless.pixel(x as usize, y as usize);
+    pixel.iter().zip(SWATCH).all(|(&a, b)| a.abs_diff(b) <= 2)
+}
+
+#[test]
+fn a_swatch_row_draws_a_colour_square_in_place_of_an_icon() {
+    let swatch_row = TableRow {
+        kind: TableEntryKind::Swatch,
+        swatch: Color::from_rgb_u8(SWATCH[0], SWATCH[1], SWATCH[2]),
+        ..flat_row(".mp4", TableRowState::Normal, 0.0, "")
+    };
+    let window = Window::open(
+        vec![
+            swatch_row,
+            flat_row("movie.mp4", TableRowState::Normal, 0.0, ""),
+        ],
+        None,
+    );
+    let (middle, top) = (row_y(0), row_y(0) - SWATCH_SIDE / 2.0);
+    let (x0, x1) = (SWATCH_LEFT, SWATCH_LEFT + SWATCH_SIDE);
+    assert!(
+        is_swatch(&window, x0 + SWATCH_SIDE / 2.0, middle),
+        "the square has the row's colour"
+    );
+    // Its 10 px side: the first and the last pixel in, the next ones out.
+    assert!(is_swatch(&window, x0 + 1.0, middle) && is_swatch(&window, x1 - 1.0, middle));
+    assert!(!is_swatch(&window, x0 - 2.0, middle) && !is_swatch(&window, x1 + 1.0, middle));
+    assert!(is_swatch(&window, x0 + 5.0, top + 1.0) && is_swatch(&window, x0 + 5.0, top + 9.0));
+    assert!(!is_swatch(&window, x0 + 5.0, top - 1.0) && !is_swatch(&window, x0 + 5.0, top + 11.0));
+    assert!(
+        !is_swatch(&window, x0 + 5.0, row_y(1)),
+        "a file row beside it keeps its icon"
     );
 }
