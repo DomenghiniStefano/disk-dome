@@ -16,121 +16,57 @@ export { Icons } from "icons/icons.slint";
 // Keyboard navigation state and popup placement, for components built on top of these ones.
 export { InputMode } from "input-mode.slint";
 export { Viewport, Placement, PopupAnchor } from "primitives/placement.slint";
-export {
-    InkTone,
-    Elide,
-    LabelWrap,
-    IconSize,
-    ButtonVariant,
-    ButtonSize,
-    ButtonWidth,
-    SegmentedSize,
-    SegmentedWidth,
-    TabActivation,
-    TabOverflow,
-    SearchFieldToggles,
-    FieldLabelPosition,
-    FieldMessageKind,
-    ScrollBarArrows,
-    ScrollBarTrackClick,
-    ScrollBarVisibility,
-    ToggleSize,
-    ToggleVariant,
-    SelectSize,
-    SelectWidth,
-    SelectTextAlign,
-    KitState,
-    MenuEntryKind,
-    MenuItemVariant,
-    MenuStart,
-    PopupSide,
-    PopupAlign,
-    CheckboxState,
-    SwitchLabelSide,
-    BadgeVariant,
-    ChipVariant,
-    BreadcrumbCollapse,
-    DialogSize,
-    DialogFocus,
-    NoticeKind,
-    ToastEnd,
-    ProgressBarMode,
-    ProgressBarState,
-    UsageBarSize,
-    OptionCardIndicator,
-    ToolBarItemKind,
-    ToolBarButtonVariant,
-    ToolBarItemsSide,
-    BarSeparatorVariant,
-    StatusBarGiveWay,
-    StatusBarItemKind,
-    StatusBarDot,
-    TableColumnAlign,
-    TableSortDirection,
-    TableGesture,
-    TableEntryKind,
-    TableRowState,
-    TableBadge,
-    TableCellKind,
-    TableTreeAction,
-} from "enums.slint";
 
-// Components (§ 5)
-export { Label } from "components/label.slint";
-export { SelectableLabel } from "components/selectable-label.slint";
-export { Icon } from "components/icon.slint";
-export { Button } from "components/button.slint";
-export {
-    SegmentedControl,
-    SegmentedItem,
-    SegmentedNav,
-} from "components/segmented-control.slint";
-export { Tabs, TabItem, TabNav, TabPanel } from "components/tabs.slint";
-export { ToggleButton } from "components/toggle-button.slint";
-export { SearchField } from "components/search-field.slint";
-export { TextField } from "components/text-field.slint";
-export { FieldLabel } from "components/field-label.slint";
-export { FieldMessage } from "components/field-message.slint";
-export { ScrollBar } from "components/scroll-bar.slint";
-export { DomeWindow } from "components/dome-window.slint";
-export { MenuFrame } from "components/menu-frame.slint";
-export { MenuList, MenuEntry, MenuNav } from "components/menu-list.slint";
-export { Menu } from "components/menu.slint";
-export { ContextMenu } from "components/context-menu.slint";
-export { MenuButton } from "components/menu-button.slint";
-export { Select, SelectNav } from "components/select.slint";
-export { TooltipBubble } from "components/tooltip-bubble.slint";
-export { Tooltip } from "components/tooltip.slint";
-export { Checkbox } from "components/checkbox.slint";
-export { RadioGroup, RadioItem, RadioNav } from "components/radio-group.slint";
-export { Switch } from "components/switch.slint";
+// Every enum, one file per component (`enums/`), listed by `enums.slint`.
+export * from "enums.slint";
+
+// Components (§ 5), one line per file in alphabetical order: a new component adds its line at its place.
 export { Badge } from "components/badge.slint";
-export { Kbd, KbdGroup } from "components/kbd.slint";
-export { Chip } from "components/chip.slint";
+export { BarSeparator } from "components/bar-separator.slint";
 export {
     Breadcrumb,
     BreadcrumbItem,
     BreadcrumbFit,
 } from "components/breadcrumb.slint";
+export { Button } from "components/button.slint";
+export { Card } from "components/card.slint";
+export { Checkbox } from "components/checkbox.slint";
+export { Chip } from "components/chip.slint";
+export { ContextMenu } from "components/context-menu.slint";
 export { Dialog, DialogAction } from "components/dialog.slint";
+export { DomeWindow } from "components/dome-window.slint";
+export { EmptyState } from "components/empty-state.slint";
+export { FieldLabel } from "components/field-label.slint";
+export { FieldMessage } from "components/field-message.slint";
+export { Icon } from "components/icon.slint";
 export { InfoBar } from "components/info-bar.slint";
-export { Toast, ToastNotice } from "components/toast.slint";
-export { ProgressBar } from "components/progress-bar.slint";
-export { UsageBar } from "components/usage-bar.slint";
+export { Kbd, KbdGroup } from "components/kbd.slint";
+export { Label } from "components/label.slint";
+export { Menu } from "components/menu.slint";
+export { MenuButton } from "components/menu-button.slint";
+export { MenuFrame } from "components/menu-frame.slint";
+export { MenuList, MenuEntry, MenuNav } from "components/menu-list.slint";
 export {
     OptionCardGroup,
     OptionCardItem,
     OptionCardNav,
 } from "components/option-card-group.slint";
-export { EmptyState } from "components/empty-state.slint";
-export { Card } from "components/card.slint";
-export { Splitter } from "components/splitter.slint";
-export { ToolBar } from "components/tool-bar.slint";
-export { ToolBarItem, ToolBarFit } from "components/tool-bar-row.slint";
-export { BarSeparator } from "components/bar-separator.slint";
 export { PanelHeader } from "components/panel-header.slint";
+export { ProgressBar } from "components/progress-bar.slint";
+export { RadioGroup, RadioItem, RadioNav } from "components/radio-group.slint";
+export { ScrollBar } from "components/scroll-bar.slint";
+export { SearchField } from "components/search-field.slint";
+export {
+    SegmentedControl,
+    SegmentedItem,
+    SegmentedNav,
+} from "components/segmented-control.slint";
+export { Select, SelectNav } from "components/select.slint";
+export { SelectableLabel } from "components/selectable-label.slint";
+export { Splitter } from "components/splitter.slint";
 export { StatusBar } from "components/status-bar.slint";
 export { StatusBarItem } from "components/status-bar-item.slint";
+export { Switch } from "components/switch.slint";
 export {
     Table,
     TableColumn,
@@ -138,3 +74,12 @@ export {
     TableRow,
     TableTexts,
 } from "components/table.slint";
+export { Tabs, TabItem, TabNav, TabPanel } from "components/tabs.slint";
+export { TextField } from "components/text-field.slint";
+export { Toast, ToastNotice } from "components/toast.slint";
+export { ToggleButton } from "components/toggle-button.slint";
+export { ToolBar } from "components/tool-bar.slint";
+export { ToolBarItem, ToolBarFit } from "components/tool-bar-row.slint";
+export { Tooltip } from "components/tooltip.slint";
+export { TooltipBubble } from "components/tooltip-bubble.slint";
+export { UsageBar } from "components/usage-bar.slint";

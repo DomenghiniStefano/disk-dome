@@ -1,0 +1,179 @@
+// The Kit's Icon section (§ 3.12, § 5.1, § 9): every icon of `Icons`, the sizes, the tones and a file's icon in its
+// category's colour. `tests/design_icons.rs` checks that every icon is listed here. Texts are the Kit's own, not
+// translated (rule `untranslated` exempts `kit/`).
+
+import { Size, Icons, Icon, IconSize, InkTone, FileCategory } from "@dome-ui";
+import { KitSection, KitRow } from "kit-parts.slint";
+import { KitData } from "kit-data.slint";
+
+struct KitIcon { name: string, source: image }
+struct KitFileIcon { name: string, source: image, category: FileCategory }
+
+global KitIconData {
+    // A file's icon in its category's colour (§ 3.12), one per category.
+    out property <[KitFileIcon]> file-icons: [
+        { name: "video", source: Icons.file-video, category: FileCategory.video },
+        { name: "image", source: Icons.file-image, category: FileCategory.image },
+        { name: "audio", source: Icons.file-audio, category: FileCategory.audio },
+        { name: "document", source: Icons.file-text, category: FileCategory.document },
+        { name: "game", source: Icons.gamepad-2, category: FileCategory.game },
+        { name: "app", source: Icons.app-window, category: FileCategory.app },
+        { name: "data", source: Icons.database, category: FileCategory.data },
+        { name: "code", source: Icons.file-code, category: FileCategory.code },
+        { name: "build", source: Icons.package, category: FileCategory.build },
+        { name: "archive", source: Icons.file-archive, category: FileCategory.archive },
+        { name: "system", source: Icons.cpu, category: FileCategory.system },
+        { name: "other", source: Icons.file-question, category: FileCategory.other },
+    ];
+    // Every icon of `Icons` (checked by `tests/design_icons.rs`).
+    out property <[KitIcon]> icons: [
+        { name: "app-window", source: Icons.app-window },
+        { name: "arrow-down", source: Icons.arrow-down },
+        { name: "arrow-up", source: Icons.arrow-up },
+        { name: "bookmark", source: Icons.bookmark },
+        { name: "braces", source: Icons.braces },
+        { name: "bug", source: Icons.bug },
+        { name: "case-sensitive", source: Icons.case-sensitive },
+        { name: "check", source: Icons.check },
+        { name: "chevron-down", source: Icons.chevron-down },
+        { name: "chevron-right", source: Icons.chevron-right },
+        { name: "circle-alert", source: Icons.circle-alert },
+        { name: "circle-help", source: Icons.circle-help },
+        { name: "clipboard-list", source: Icons.clipboard-list },
+        { name: "command", source: Icons.command },
+        { name: "columns-3", source: Icons.columns-3 },
+        { name: "copy", source: Icons.copy },
+        { name: "corner-left-up", source: Icons.corner-left-up },
+        { name: "cpu", source: Icons.cpu },
+        { name: "database", source: Icons.database },
+        { name: "ellipsis", source: Icons.ellipsis },
+        { name: "external-link", source: Icons.external-link },
+        { name: "file", source: Icons.file },
+        { name: "file-archive", source: Icons.file-archive },
+        { name: "file-audio", source: Icons.file-audio },
+        { name: "file-code", source: Icons.file-code },
+        { name: "file-image", source: Icons.file-image },
+        { name: "file-question", source: Icons.file-question },
+        { name: "file-text", source: Icons.file-text },
+        { name: "file-video", source: Icons.file-video },
+        { name: "filter", source: Icons.filter },
+        { name: "folder", source: Icons.folder },
+        { name: "folder-input", source: Icons.folder-input },
+        { name: "folder-open", source: Icons.folder-open },
+        { name: "folder-search", source: Icons.folder-search },
+        { name: "gamepad-2", source: Icons.gamepad-2 },
+        { name: "hard-drive", source: Icons.hard-drive },
+        { name: "history", source: Icons.history },
+        { name: "house", source: Icons.house },
+        { name: "image", source: Icons.image },
+        { name: "info", source: Icons.info },
+        { name: "keyboard", source: Icons.keyboard },
+        { name: "layers", source: Icons.layers },
+        { name: "layout-dashboard", source: Icons.layout-dashboard },
+        { name: "link", source: Icons.link },
+        { name: "monitor", source: Icons.monitor },
+        { name: "moon", source: Icons.moon },
+        { name: "package", source: Icons.package },
+        { name: "panel-right", source: Icons.panel-right },
+        { name: "pencil", source: Icons.pencil },
+        { name: "play", source: Icons.play },
+        { name: "recycle", source: Icons.recycle },
+        { name: "refresh-cw", source: Icons.refresh-cw },
+        { name: "regex", source: Icons.regex },
+        { name: "search", source: Icons.search },
+        { name: "settings", source: Icons.settings },
+        { name: "share", source: Icons.share },
+        { name: "sheet", source: Icons.sheet },
+        { name: "shield-alert", source: Icons.shield-alert },
+        { name: "square", source: Icons.square },
+        { name: "sun", source: Icons.sun },
+        { name: "terminal", source: Icons.terminal },
+        { name: "trash-2", source: Icons.trash-2 },
+        { name: "triangle-alert", source: Icons.triangle-alert },
+        { name: "x", source: Icons.x },
+    ];
+}
+
+// Every icon, in rows of `columns` (Slint 1.19 layouts do not wrap).
+component KitIconGrid {
+    property <int> columns: 21;
+    property <length> pitch: Size.control-sm;
+
+    width: self.columns * self.pitch;
+    height: Math.ceil(KitIconData.icons.length / self.columns) * self.pitch;
+
+    for item[index] in KitIconData.icons: Icon {
+        x: Math.mod(index, root.columns) * root.pitch;
+        y: Math.floor(index / root.columns) * root.pitch;
+        source: item.source;
+        label: item.name;
+    }
+}
+
+export component KitIconSection inherits VerticalLayout {
+    KitSection {
+        title: "Icon";
+
+        KitRow {
+            name: "all";
+
+            KitIconGrid { }
+        }
+
+        KitRow {
+            name: "sizes";
+
+            Icon {
+                source: Icons.folder;
+                size: IconSize.small;
+            }
+
+            Icon {
+                source: Icons.folder;
+                size: IconSize.normal;
+            }
+
+            Icon {
+                source: Icons.folder;
+                size: IconSize.hero;
+            }
+        }
+
+        KitRow {
+            name: "tones";
+            for item in KitData.tones: Icon {
+                source: Icons.hard-drive;
+                tone: item.tone;
+            }
+        }
+
+        KitRow {
+            name: "data: categories";
+            for item in KitIconData.file-icons: Icon {
+                source: item.source;
+                tone: InkTone.data;
+                category: item.category;
+                label: item.name;
+            }
+        }
+
+        KitRow {
+            name: "side: 24, 32, 48";
+
+            Icon {
+                source: Icons.folder;
+                side: Size.space-24;
+            }
+
+            Icon {
+                source: Icons.folder;
+                side: Size.space-32;
+            }
+
+            Icon {
+                source: Icons.folder;
+                side: Size.space-48;
+            }
+        }
+    }
+}

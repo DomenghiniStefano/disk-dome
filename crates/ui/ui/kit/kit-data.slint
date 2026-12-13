@@ -1,0 +1,26 @@
+// The Kit's data shared by several sections (§ 9): the states and the ink tones they show. A section's own data
+// lives in its own file (`KitTabsData` in `kit-tabs-section.slint`). Texts are the Kit's own, not translated.
+
+import { InkTone, KitState } from "@dome-ui";
+
+export struct KitStateItem { name: string, state: KitState, enabled: bool }
+export struct KitTone { name: string, tone: InkTone }
+
+export global KitData {
+    out property <[KitStateItem]> states: [
+        { name: "rest", state: KitState.live, enabled: true },
+        { name: "hover", state: KitState.hover, enabled: true },
+        { name: "pressed", state: KitState.pressed, enabled: true },
+        { name: "focus", state: KitState.focus, enabled: true },
+        { name: "disabled", state: KitState.live, enabled: false },
+    ];
+    out property <[KitTone]> tones: [
+        { name: "normal", tone: InkTone.normal },
+        { name: "muted", tone: InkTone.muted },
+        { name: "faint", tone: InkTone.faint },
+        { name: "accent", tone: InkTone.accent },
+        { name: "danger", tone: InkTone.danger },
+        { name: "warning", tone: InkTone.warning },
+        { name: "success", tone: InkTone.success },
+    ];
+}

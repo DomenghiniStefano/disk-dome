@@ -1,0 +1,172 @@
+// The Kit's SegmentedControl sections (§ 5.6, § 9): sizes in every state, content (icons, a disabled segment, nothing
+// chosen), width and overflow, and the chosen segment's review issue. Texts are the Kit's own, not translated (rule
+// `untranslated` exempts `kit/`).
+
+import {
+    Size,
+    Icons,
+    SegmentedControl,
+    SegmentedItem,
+    SegmentedSize,
+    SegmentedWidth,
+} from "@dome-ui";
+import { KitSection, KitRow, KitPane } from "kit-parts.slint";
+import { KitData } from "kit-data.slint";
+import { KitIssue, KitReview } from "kit-review.slint";
+
+global KitSegmentedData {
+    out property <[SegmentedItem]> two-options: [{ text: "Extensions" }, { text: "Categories" }];
+    out property <[SegmentedItem]> three-options: [{ text: "Dark" }, { text: "Light" }, { text: "System" }];
+    // Italian labels, longer than the English ones (§ 3.3): in a narrow box they are cut.
+    out property <[SegmentedItem]> long-options: [{ text: "Estensioni per dimensione" }, { text: "Categorie per tipo" }];
+    out property <[SegmentedItem]> theme-icons: [
+        { text: "Dark", icon: Icons.moon },
+        { text: "Light", icon: Icons.sun },
+        { text: "System", icon: Icons.monitor },
+    ];
+    out property <[SegmentedItem]> theme-icons-only: [
+        { text: "Dark", icon: Icons.moon, icon-only: true },
+        { text: "Light", icon: Icons.sun, icon-only: true },
+        { text: "System", icon: Icons.monitor, icon-only: true },
+    ];
+    // A segment that cannot be chosen yet says why.
+    out property <[SegmentedItem]> with-disabled: [
+        { text: "Table" },
+        { text: "Both" },
+        { text: "Map", disabled: true, tooltip: "The map needs a finished scan" },
+    ];
+}
+
+export component KitSegmentedSection inherits VerticalLayout {
+    KitSection {
+        title: "SegmentedControl · sizes × states";
+        for state in KitData.states: KitRow {
+            name: state.name;
+
+            SegmentedControl {
+                items: KitSegmentedData.two-options;
+                size: SegmentedSize.small;
+                kit-state: state.state;
+                enabled: state.enabled;
+                accessible-label: "Side panel list";
+            }
+
+            SegmentedControl {
+                items: KitSegmentedData.three-options;
+                kit-state: state.state;
+                enabled: state.enabled;
+                accessible-label: "Theme";
+            }
+        }
+        KitIssue {
+            issue: KitReview.issues[1];
+
+            KitPane {
+                title: "Proposal";
+
+                SegmentedControl {
+                    items: KitSegmentedData.three-options;
+                    accessible-label: "Theme";
+                }
+            }
+        }
+    }
+
+    KitSection {
+        title: "SegmentedControl · content";
+
+        KitRow {
+            name: "icon and text";
+
+            SegmentedControl {
+                items: KitSegmentedData.theme-icons;
+                accessible-label: "Theme";
+            }
+
+            SegmentedControl {
+                items: KitSegmentedData.theme-icons;
+                size: SegmentedSize.small;
+                accessible-label: "Theme";
+            }
+        }
+
+        KitRow {
+            name: "icon only";
+
+            SegmentedControl {
+                items: KitSegmentedData.theme-icons-only;
+                accessible-label: "Theme";
+            }
+
+            SegmentedControl {
+                items: KitSegmentedData.theme-icons-only;
+                size: SegmentedSize.small;
+                accessible-label: "Theme";
+            }
+        }
+
+        KitRow {
+            name: "disabled segment";
+
+            SegmentedControl {
+                items: KitSegmentedData.with-disabled;
+                accessible-label: "View";
+            }
+        }
+
+        KitRow {
+            name: "nothing chosen";
+
+            SegmentedControl {
+                items: KitSegmentedData.three-options;
+                current-index: -1;
+                accessible-label: "Theme";
+            }
+        }
+    }
+
+    KitSection {
+        title: "SegmentedControl · width and overflow";
+
+        KitRow {
+            name: "narrow box";
+
+            HorizontalLayout {
+                alignment: start;
+                width: Size.segment-min-w * 3;
+
+                SegmentedControl {
+                    items: KitSegmentedData.long-options;
+                    accessible-label: "Side panel list";
+                }
+            }
+        }
+
+        KitRow {
+            name: "hug, fill";
+
+            VerticalLayout {
+                width: Size.side-panel;
+                spacing: Size.group-gap;
+
+                SegmentedControl {
+                    items: KitSegmentedData.two-options;
+                    accessible-label: "Side panel list";
+                }
+
+                SegmentedControl {
+                    items: KitSegmentedData.two-options;
+                    width-mode: SegmentedWidth.fill;
+                    accessible-label: "Side panel list";
+                }
+
+                SegmentedControl {
+                    items: KitSegmentedData.theme-icons;
+                    width-mode: SegmentedWidth.fill;
+                    size: SegmentedSize.small;
+                    accessible-label: "Theme";
+                }
+            }
+        }
+    }
+}

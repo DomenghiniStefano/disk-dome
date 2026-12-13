@@ -25,7 +25,8 @@ The look itself (tokens, components, screens) is `docs/design-system.md`; this f
   screens and `app.slint` import only `@dome-ui` (the library's `index.slint`; its project file makes every other
   file private). Dome UI holds nothing specific to DiskDome: it is the design system of every Dome app.
 - **Components**: one per file in `crates/dome-ui/ui/components/`, exported from `index.slint`, with its variants
-  and sizes as enums in `enums.slint` (exported from `index.slint` too). The look for each variant comes from one
+  and sizes as enums in their own file `enums/<component>.slint`, listed by `enums.slint` (which `index.slint`
+  exports whole). The look for each variant comes from one
   pure-function global in the file (as `ButtonLook`), not from ternaries scattered over the elements. A type only
   the file uses (`ScrollBarPress`) stays unexported in it.
 - **Names** follow `docs/design-system.md` § 8.4: a component's enums, row struct and Rust global carry its name
@@ -33,6 +34,24 @@ The look itself (tokens, components, screens) is `docs/design-system.md`; this f
   never `changed`); one idea has one name everywhere (`wrap-around`, `width-mode`, `tooltip`).
 - Formatting is Slint's own formatter, `./scripts/slint-format.ps1` (the CI runs it with `-Check`); nobody formats
   by hand.
+
+### Where a new component registers
+
+A component adds new files and, to the files that list every component, **one line per list**. Each list holds one
+item per line in alphabetical order (except the Kit window, which is in drawing order), so two components added on two
+branches do not touch the same line; a conflict that remains is resolved by keeping both lines. Never add a second
+item to a line, and never write a new component into a shared file.
+
+| What | New file | One line in |
+| --- | --- | --- |
+| The component | `dome-ui/ui/components/<name>.slint` | `dome-ui/ui/index.slint` (`export { … } from "components/<name>.slint";`) |
+| Its enums | `dome-ui/ui/enums/<name>.slint` | `dome-ui/ui/enums.slint` (`index.slint` exports it whole, nothing to add there) |
+| Its Rust half | `dome-ui/src/<name>.rs`, with the macro that wires it (`<name>_nav!`), before its tests | `dome-ui/src/lib.rs` (`pub mod <name>;`) |
+| Its wiring in the app, when it has a Nav or Fit global | – | `ui/ui/app.slint` (the names in `export { … } from "@dome-ui"`), and in `ui/src/design_system.rs` one line in each of its four lists: `use`, macro call, `where` bound, `install_…` call |
+| Its Kit sections | `ui/ui/kit/kit-<name>-section.slint`, with its own data in a `Kit<Name>Data` global (the shared `KitData` holds only the states and the tones) | `ui/ui/kit/kit.slint` (one `import`, one `Kit<Name>Section { }` where it is drawn) |
+| Its test window | `ui/ui/kit/kit-<name>-harness.slint`, `ui/tests/<name>_headless.rs` | `ui/ui/dev-app.slint` (one `export`) |
+| Its strings | – | none by hand: `./scripts/translations.ps1` adds them to the Italian `.po`, which it keeps sorted by component |
+| An exception to a source rule | – | the sorted list of the rule in `ui/tests/design_conventions.rs` (`EXEMPT`, `FONT_OWNERS`) |
 
 ## Components
 
@@ -72,8 +91,9 @@ The look itself (tokens, components, screens) is `docs/design-system.md`; this f
 
 `cargo run -p diskdome-ui --features kit -- --kit` (`docs/design-system.md` § 9).
 
-- **The Kit is the proof**: every component, variant and state appears in `kit/kit.slint` (test
-  `kit-coverage`); states are shown with `kit-state`, which screens never set.
+- **The Kit is the proof**: every component, variant and state appears in the Kit, in its own
+  `kit/kit-<component>-section.slint` that `kit/kit.slint` places (test `kit-coverage`); states are shown with
+  `kit-state`, which screens never set.
 - **The Kit works, not only shows**: every interactive component in the Kit is wired so that using it does what it
   would in a screen (a check box in a menu flips, a choice is shown, a scroll bar scrolls real content), and the
   owner checks it by hand there. A sample says which option it shows (`KitScrollDemo`'s `name`).

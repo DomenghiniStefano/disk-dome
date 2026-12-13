@@ -1,0 +1,14 @@
+// The variants and sizes of the `select` component (`docs/design-system.md` § 5). Variants are enums, never strings (§ 3.1).
+
+// `small` sits in a toolbar beside small controls, `normal` in a toolbar or a form, `large` beside a large button
+// (§ 5.5); the heights are the button's of the same name.
+export enum SelectSize { small, normal, large }
+
+// How wide a select is (§ 5.5): as its `longest` item (the default, as Windows' combo box: the width never jumps
+// when the choice changes), as the `chosen` item it shows (hugs it, as a Radix trigger left to its content), or
+// `fill` the width its layout gives it. Short of room it gives way down to the button's minimum and cuts the text.
+export enum SelectWidth { longest, chosen, fill }
+
+// Where a select's shown text sits in the room between its icon (or its padding) and its chevron (§ 5.5): at the
+// `start` (the default, as a Radix trigger) or in the `center`.
+export enum SelectTextAlign { start, center }

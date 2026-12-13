@@ -1,0 +1,173 @@
+// The Kit's Button sections (§ 5.2, § 9): every variant in every state, content and sizes, width and overflow, and
+// the danger button's review issue. Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
+
+import {
+    Size,
+    Icons,
+    Button,
+    ButtonSize,
+    ButtonVariant,
+    ButtonWidth,
+} from "@dome-ui";
+import { KitSection, KitRow, KitPane } from "kit-parts.slint";
+import { KitData } from "kit-data.slint";
+import { KitIssue, KitReview } from "kit-review.slint";
+
+struct KitVariant { name: string, variant: ButtonVariant }
+struct KitButtonSize { name: string, size: ButtonSize }
+
+global KitButtonData {
+    out property <[KitVariant]> variants: [
+        { name: "primary", variant: ButtonVariant.primary },
+        { name: "secondary", variant: ButtonVariant.secondary },
+        { name: "ghost", variant: ButtonVariant.ghost },
+        { name: "danger", variant: ButtonVariant.danger },
+        { name: "danger-ghost", variant: ButtonVariant.danger-ghost },
+    ];
+    out property <[KitButtonSize]> button-sizes: [
+        { name: "small", size: ButtonSize.small },
+        { name: "normal", size: ButtonSize.normal },
+        { name: "large", size: ButtonSize.large },
+        { name: "hero", size: ButtonSize.hero },
+    ];
+    // An Italian label, ~25 % longer than English (§ 3.3): buttons must grow with it.
+    out property <string> long-label: "Sposta nel Cestino";
+}
+
+export component KitButtonSection inherits VerticalLayout {
+    KitSection {
+        title: "Button · variants × states";
+        for row in KitButtonData.variants: KitRow {
+            name: row.name;
+            for state in KitData.states: Button {
+                text: state.name;
+                variant: row.variant;
+                kit-state: state.state;
+                enabled: state.enabled;
+            }
+        }
+    }
+
+    KitSection {
+        title: "Button · content and sizes";
+        for row in KitButtonData.variants: KitRow {
+            name: row.name;
+
+            Button {
+                text: "Scan";
+                icon: Icons.play;
+                variant: row.variant;
+            }
+
+            Button {
+                icon: Icons.refresh-cw;
+                variant: row.variant;
+                accessible-label: "Rescan";
+            }
+
+            Button {
+                text: KitButtonData.long-label;
+                variant: row.variant;
+            }
+
+            for size in KitButtonData.button-sizes: Button {
+                text: size.name;
+                variant: row.variant;
+                size: size.size;
+            }
+        }
+        KitRow {
+            name: "hero";
+
+            Button {
+                text: "Scan C:";
+                icon: Icons.hard-drive;
+                variant: ButtonVariant.primary;
+                size: ButtonSize.hero;
+            }
+        }
+
+        KitIssue {
+            issue: KitReview.issues[0];
+
+            KitPane {
+                title: "Proposal";
+
+                HorizontalLayout {
+                    spacing: Size.space-8;
+                    for state in KitData.states: Button {
+                        text: state.name;
+                        variant: ButtonVariant.danger;
+                        kit-state: state.state;
+                        enabled: state.enabled;
+                    }
+                }
+            }
+        }
+    }
+
+    KitSection {
+        title: "Button · width and overflow";
+
+        KitRow {
+            name: "minimum, long label";
+
+            Button {
+                text: "OK";
+            }
+
+            Button {
+                text: KitButtonData.long-label;
+            }
+        }
+
+        KitRow {
+            name: "narrow box";
+
+            HorizontalLayout {
+                alignment: start;
+                width: Size.button-min-w * 2;
+
+                Button {
+                    text: "Move everything to the Recycle Bin";
+                }
+            }
+        }
+
+        KitRow {
+            name: "full width";
+
+            VerticalLayout {
+                width: Size.side-panel;
+
+                Button {
+                    text: "Continue";
+                    variant: ButtonVariant.primary;
+                    width-mode: ButtonWidth.fill;
+                }
+            }
+        }
+
+        KitRow {
+            name: "trailing icon";
+
+            Button {
+                text: "Columns";
+                icon-end: Icons.chevron-down;
+            }
+
+            Button {
+                text: "Sort";
+                icon: Icons.arrow-down;
+                icon-end: Icons.chevron-down;
+                variant: ButtonVariant.ghost;
+            }
+
+            Button {
+                text: "Export";
+                icon-end: Icons.chevron-down;
+                size: ButtonSize.small;
+            }
+        }
+    }
+}

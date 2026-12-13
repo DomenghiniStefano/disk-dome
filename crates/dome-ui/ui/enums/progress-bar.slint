@@ -1,0 +1,9 @@
+// The variants and sizes of the `progress-bar` component (`docs/design-system.md` § 5). Variants are enums, never strings (§ 3.1).
+
+// Whether a progress bar knows how far along it is (§ 5.21): `determinate`, it fills `value` of `maximum`, or
+// `indeterminate` (Radix's `value={null}`: the total is not known yet, the MFT size before it is read), a segment
+// slides across it.
+export enum ProgressBarMode { determinate, indeterminate }
+
+// Where a progress bar stands, as Radix's `data-state`: `indeterminate`, `loading` (short of its maximum) or `complete`.
+export enum ProgressBarState { indeterminate, loading, complete }

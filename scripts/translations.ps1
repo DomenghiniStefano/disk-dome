@@ -21,5 +21,14 @@ try {
 
 # Source references (`#: file:line`) would change the file at every edit of a .slint: keep only the strings.
 $lines = Get-Content -Path $po -Encoding UTF8 | Where-Object { -not $_.StartsWith('#: ') }
-[IO.File]::WriteAllText($po, (($lines -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
+
+# Entries sorted by context (the component) then text, header first: the new strings of two components land in
+# different places of the file, so merging their branches does not meet on one line. Ordinal, so every PC agrees.
+$entries = ((($lines -join "`n").Trim("`n")) -split "\n{2,}")
+$header = $entries[0]
+$rest = [string[]]($entries | Select-Object -Skip 1)
+$keys = [string[]]($rest | ForEach-Object { (($_ -split "`n") | Where-Object { -not $_.StartsWith('#') }) -join "`n" })
+[Array]::Sort($keys, $rest, [StringComparer]::Ordinal)
+$sorted = (@($header) + $rest) -join "`n`n"
+[IO.File]::WriteAllText($po, ($sorted + "`n"), [Text.UTF8Encoding]::new($false))
 Write-Host "Updated $po. Translate the entries with an empty msgstr." -ForegroundColor Green

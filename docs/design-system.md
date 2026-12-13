@@ -2707,19 +2707,19 @@ name is provisional.
 ```
 crates/dome-ui/                  the design system (package `dome-ui`)
   README.md                      the map (this document's short version)
-  src/                           the Rust half: pure functions (menu.rs, roving.rs, select.rs, breadcrumb.rs…) and the macros that wire them (menu_nav!, segmented_nav!, radio_nav!, tab_nav!…)
+  src/                           the Rust half: pure functions (menu.rs, roving.rs, select.rs, breadcrumb.rs…), each module with the macro that wires them (menu_nav!, segmented_nav!, radio_nav!, tab_nav!…)
   ui/
     slint-project.json           the library: main file index.slint
     index.slint                  the only file apps import, as `@dome-ui`
     tokens/
       theme.slint  data.slint  size.slint  type.slint  motion.slint
-    enums.slint                  ButtonVariant, ButtonSize, InkTone, MenuEntryKind…
+    enums.slint, enums/          ButtonVariant, ButtonSize, InkTone, MenuEntryKind…: one file per component, listed by enums.slint
     icons/                       Lucide SVGs + icons.slint (global Icons)
     primitives/                  behaviour shared by components, never used by apps
     components/                  one file per component (§ 5)
 crates/ui/ui/                    the app
   app.slint                      MainWindow: composes the screens
-  kit/kit.slint                  KitWindow (§ 9), with the components' test windows
+  kit/kit.slint                  KitWindow (§ 9): an index of kit/kit-<component>-section.slint; the components' test windows sit beside it
   screens/
     main/  empty/  dialogs/  settings/
 ```
@@ -2857,7 +2857,7 @@ spots written beside it:
 | `boundary` | an import of a Dome UI file other than the library itself (`@dome-ui/…`, or a path into `dome-ui`); the compiler refuses it too | in `screens/` and `app.slint` |
 | `raw-element` | `Text`, `TextInput`, `TouchArea`, `FocusScope`, `Image`, `PopupWindow`, `Flickable` | in `screens/` and `app.slint` |
 | `untranslated` | `text: "…"` with a non-empty literal not in `@tr()` | outside `kit/` |
-| `kit-coverage` | an exported component of Dome UI's `components/` missing from `kit.slint` | — |
+| `kit-coverage` | an exported component of Dome UI's `components/` missing from `kit.slint` and the `kit-<component>-section.slint` files it places | — |
 | `icon-label` | an icon-only `IconButton` or `Button`, or a `ToggleButton`, without `accessible-label` (Narrator would read nothing) | everywhere |
 | `binary-units` | a literal «GiB», «MiB», «TiB» in a string: sizes go through the unit formatter (§ 4.1) | outside `design-system/tokens/` and the units setting |
 

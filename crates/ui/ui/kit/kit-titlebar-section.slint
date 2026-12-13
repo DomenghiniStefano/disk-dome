@@ -1,0 +1,34 @@
+// The Kit's title bar review (§ 2.1, § 9): the proposal for the title bar's ground and the close button's hover.
+// Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
+
+import { Theme, Size } from "@dome-ui";
+import { KitSection, KitPane } from "kit-parts.slint";
+import { KitIssue, KitReview } from "kit-review.slint";
+
+export component KitTitleBarSection inherits VerticalLayout {
+    KitSection {
+        title: "Review · title bar";
+
+        KitIssue {
+            issue: KitReview.issues[2];
+
+            KitPane {
+                title: "Proposal";
+
+                HorizontalLayout {
+                    Rectangle {
+                        width: Size.caption-button-w * 3;
+                        height: Size.titlebar;
+                        background: Theme.frame;
+                    }
+
+                    Rectangle {
+                        width: Size.caption-button-w;
+                        height: Size.titlebar;
+                        background: Theme.caption-close;
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,13 @@
+// The variants and sizes of the `label` component (`docs/design-system.md` § 5). Variants are enums, never strings (§ 3.1).
+
+// The colour role of a text or an icon (§ 5.1). `data` takes a category's own colour (a file's icon, § 3.12);
+// `on-data` is the ink that reads on that colour. Both need the category.
+export enum InkTone { normal, muted, faint, accent, danger, warning, success, on-accent, on-danger, data, on-data }
+
+// How a single-line text that does not fit is shortened (§ 3.3). Slint elides only at the end: a `middle` text
+// arrives already shortened from Rust, and is then cut at the end only if it still does not fit.
+export enum Elide { none, end, middle }
+
+// How a long text goes to a new line (§ 3.3): never (names and paths in tables and bars), between words (dialogs,
+// info bars, toasts, empty states), or anywhere, mid-word too (a long path in a dialog).
+export enum LabelWrap { none, word, anywhere }

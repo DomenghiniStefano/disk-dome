@@ -15,6 +15,14 @@ use regex::Regex;
 /// Throwaway spikes, not checked: the step-3 proof table (card 3c) and the title bar test (card 4.T1).
 const EXEMPT: &[&str] = &["proof.slint", "spike/titlebar.slint"];
 
+/// The files that set font properties, as the rule `font-literal` allows: `Label` draws every text, `SelectableLabel`
+/// every selectable one, `TextEntry` every editable one. One path per line, in alphabetical order.
+const FONT_OWNERS: &[&str] = &[
+    "dome-ui/components/label.slint",
+    "dome-ui/components/selectable-label.slint",
+    "dome-ui/primitives/text-entry.slint",
+];
+
 struct Rule {
     name: &'static str,
     check: fn(&Source) -> Vec<String>,
@@ -113,12 +121,7 @@ const RULES: &[Rule] = &[
     Rule {
         name: "font-literal",
         check: |s| {
-            // `Label` draws every text, `SelectableLabel` every selectable one, `TextEntry` every editable one.
-            if s.in_tokens()
-                || s.path == "dome-ui/components/label.slint"
-                || s.path == "dome-ui/components/selectable-label.slint"
-                || s.path == "dome-ui/primitives/text-entry.slint"
-            {
+            if s.in_tokens() || FONT_OWNERS.contains(&s.path.as_str()) {
                 return vec![];
             }
             hits(

@@ -1,5 +1,6 @@
 //! The icon set (`docs/design-system.md` § 3.12): every SVG in `crates/dome-ui/ui/icons/` has its property in
-//! `global Icons` and is shown in the Kit, and the pinned Lucide version is the one `THIRD_PARTY.md` lists.
+//! `global Icons` and is shown in the Kit (`kit/kit-icon-section.slint`), and the pinned Lucide version is the one
+//! `THIRD_PARTY.md` lists.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -58,7 +59,7 @@ fn every_svg_has_its_property_and_every_property_its_svg() {
 
 #[test]
 fn the_kit_shows_every_icon() {
-    let kit = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/kit/kit.slint"));
+    let kit = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/kit/kit-icon-section.slint"));
     let missing: Vec<String> = icon_properties()
         .into_iter()
         .filter(|name| !kit.contains(&format!("Icons.{name} ")))

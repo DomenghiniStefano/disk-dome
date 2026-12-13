@@ -1,213 +1,53 @@
-// The components' variants and sizes (`docs/design-system.md` § 5). Variants are enums, never strings (§ 3.1).
-// `TypeStep` lives with the type tokens (`tokens/type.slint`).
+// The components' variants and sizes (`docs/design-system.md` § 5), one file per component in `enums/`. This file only
+// lists them, one line per file in alphabetical order: a new component's enums are a new file and one line here;
+// `index.slint` exports everything. `TypeStep` lives with the type tokens (`tokens/type.slint`).
 
-// The colour role of a text or an icon (§ 5.1). `data` takes a category's own colour (a file's icon, § 3.12);
-// `on-data` is the ink that reads on that colour. Both need the category.
-export enum InkTone { normal, muted, faint, accent, danger, warning, success, on-accent, on-danger, data, on-data }
-
-// How a single-line text that does not fit is shortened (§ 3.3). Slint elides only at the end: a `middle` text
-// arrives already shortened from Rust, and is then cut at the end only if it still does not fit.
-export enum Elide { none, end, middle }
-
-// How a long text goes to a new line (§ 3.3): never (names and paths in tables and bars), between words (dialogs,
-// info bars, toasts, empty states), or anywhere, mid-word too (a long path in a dialog).
-export enum LabelWrap { none, word, anywhere }
-
-// `small` 12, `normal` 16 / 14 (density), `hero` 18: only inside the hero button (§ 3.12, § 5.2).
-export enum IconSize { small, normal, hero }
-
-export enum ButtonVariant { primary, secondary, ghost, danger, danger-ghost }
-
-// How wide a button is (§ 5.2): `hug` its content (and, short of room, down to its minimum with the label cut by
-// «…»), or `fill` the width its layout gives it (a dialog's or a panel's full-width button).
-export enum ButtonWidth { hug, fill }
-
-// `hero`: only the call to action of an empty state, one per screen (§ 5.2).
-export enum ButtonSize { small, normal, large, hero }
-
-export enum SegmentedSize { small, normal }
-
-// How wide a segmented control is (§ 5.6): `hug` its segments (and, short of room, down to their minimum with the
-// labels cut by «…»), or `fill` the width its layout gives it, split equally between the segments.
-export enum SegmentedWidth { hug, fill }
-
-// When a tab is chosen from the keyboard (§ 5.7): `automatic`, as soon as the arrow keys reach it (Radix's default),
-// or `manual`, the arrows only move the focus and Enter or Space choose (a tab whose panel is slow to show).
-export enum TabActivation { automatic, manual }
-
-// What the tabs do when they do not fit (§ 5.7): `shrink` down to `tab-min-w`, cutting their labels with «…» (the
-// tooltip says the full text), or keep their labels whole and end the bar with a «⋯» `menu` of every tab, sliding so
-// the focused tab stays in view.
-export enum TabOverflow { shrink, menu }
-
-// Which toggles a search field holds on its right (§ 5.4): none (the command palette, the shortcuts dialog), match
-// case only, or match case and regular expression (the files' search).
-export enum SearchFieldToggles { none, match-case, match-case-and-regex }
-
-// Where a text field shows its label (§ 5.4): above the box (as shadcn's form), or not at all, where the place
-// already says what the field is for (a toolbar, a table cell); screen readers read it either way.
-export enum FieldLabelPosition { top, hidden }
-
-// What a field's message under its box says (§ 5.4): `help` (`caption`, `ink-muted`) or an `error` (`caption`,
-// `danger`, with `circle-alert`).
-export enum FieldMessageKind { help, error }
-
-// `small` sits inside a field (the search's `Aa` / `.*`), `normal` in a toolbar, `large` beside a large button
-// (§ 5.3).
-export enum ToggleSize { small, normal, large }
-
-// A toggle's look at rest (§ 5.3): `ghost`, transparent (toolbars, fields), or `outline`, with a hairline edge (a toggle
-// standing alone on a panel, as shadcn's outline Toggle).
-export enum ToggleVariant { ghost, outline }
-
-// `small` sits in a toolbar beside small controls, `normal` in a toolbar or a form, `large` beside a large button
-// (§ 5.5); the heights are the button's of the same name.
-export enum SelectSize { small, normal, large }
-
-// How wide a select is (§ 5.5): as its `longest` item (the default, as Windows' combo box: the width never jumps
-// when the choice changes), as the `chosen` item it shows (hugs it, as a Radix trigger left to its content), or
-// `fill` the width its layout gives it. Short of room it gives way down to the button's minimum and cuts the text.
-export enum SelectWidth { longest, chosen, fill }
-
-// Where a select's shown text sits in the room between its icon (or its padding) and its chevron (§ 5.5): at the
-// `start` (the default, as a Radix trigger) or in the `center`.
-export enum SelectTextAlign { start, center }
-
-// What a scroll bar draws at its ends (§ 5.24): no arrows (the default), arrows that appear while the bar is widened
-// under the pointer (as Windows 11), or arrows always.
-export enum ScrollBarArrows { none, on-hover, always }
-
-// What a press on a scroll bar's track does (§ 5.24): `page` through the content towards the pointer, repeating while
-// held (as Windows), or `jump` the thumb under the pointer, ready to drag (as Radix and macOS). Shift+click jumps.
-export enum ScrollBarTrackClick { page, jump }
-
-// When a scroll bar shows (§ 5.24): `scroll` while the content moves and while the pointer is over the bar (Radix's
-// `type="scroll"`), `auto` whenever the content overflows, `always` even when it does not (track and arrows).
-export enum ScrollBarVisibility { scroll, auto, always }
-
-// The Kit window shows every state side by side (§ 9): a component shows the forced state instead of the
-// pointer's and the keyboard's. Screens never set it; `live` is the real behaviour.
-export enum KitState { live, hover, pressed, focus }
-
-// What a menu entry is (§ 5.16): a plain item, an item with a check box or a radio dot (a group runs between
-// separators or section titles), a separator line, or a section's overline title.
-export enum MenuEntryKind { item, checkbox, radio, separator, section }
-
-// `danger`: an item that cannot be undone, as «Delete permanently» (§ 6.3).
-export enum MenuItemVariant { normal, danger }
-
-// Which item a menu highlights when it opens: none (opened by the pointer), the first (↓, Enter, Space) or the last
-// (↑), as Windows does.
-export enum MenuStart { none, first, last }
-
-// Where a popup opens around its anchor (§ 3.11). The side flips when the content does not fit there.
-export enum PopupSide { bottom, top, right, left }
-
-// How a popup lines up with its anchor along the side it opens on: on the anchor's start edge, centred, or on its
-// end edge (the right edge for a button at the right of the window).
-export enum PopupAlign { start, center, end }
-
-// A check box's state (§ 5.8). `indeterminate` says that only some of what the box stands for is ticked (a group's
-// box over its rows); a click on it ticks the box, as Radix.
-export enum CheckboxState { unchecked, checked, indeterminate }
-
-// Which side of a switch its label sits on (§ 5.8): on the right, as a check box's, or on the left, the switch at the
-// end of the row (a settings row).
-export enum SwitchLabelSide { right, left }
-
-// A badge's colour (§ 5.14): `neutral` (`control` fill, `ink-muted`), `accent`, or a state's `-soft` fill with the
-// state's text.
-export enum BadgeVariant { neutral, accent, warning, danger, success }
-
-// What a chip does (§ 5.15): a `filter` chip says an active filter, opens it on a click and removes it with its `x`,
-// Delete or Backspace; a `toggle` chip turns a choice on and off (`accent-soft` / `accent-text` when on).
-export enum ChipVariant { filter, toggle }
-
-// Which segments a breadcrumb folds into «…» when it does not fit (§ 5.13): the `middle` ones, keeping the first
-// and as many of the last as fit, or the ones from its `start`, keeping only the last ones (the map header, § 3.11).
-export enum BreadcrumbCollapse { middle, start }
-
-// A dialog's width (§ 5.18): `small` 400, `medium` 520, `large` 680.
-export enum DialogSize { small, medium, large }
-
-// Where the focus goes when a dialog opens (§ 5.18): to its `default-action`, as Windows (a delete confirmation's
-// «Cancel»), or to the `first` control in it, as Radix.
-export enum DialogFocus { default-action, first }
-
-// What a notice says (§ 5.19, § 5.20): its icon and colour, and how urgently screen readers announce it (assertive for
-// `danger` only, § 7). The same four kinds for the info bar and the toast.
-export enum NoticeKind { info, warning, danger, success }
-
-// Why a toast went away (§ 5.20): its time ran out, it was closed (its `x`, Esc, or the screen's `close()`), one of its
-// actions was chosen, or a newer notice took its place.
-export enum ToastEnd { timeout, dismissed, action, replaced }
-
-// Whether a progress bar knows how far along it is (§ 5.21): `determinate`, it fills `value` of `maximum`, or
-// `indeterminate` (Radix's `value={null}`: the total is not known yet, the MFT size before it is read), a segment
-// slides across it.
-export enum ProgressBarMode { determinate, indeterminate }
-
-// Where a progress bar stands, as Radix's `data-state`: `indeterminate`, `loading` (short of its maximum) or `complete`.
-export enum ProgressBarState { indeterminate, loading, complete }
-
-// A usage bar's thickness (§ 5.21): `small` in the drive picker, `normal` on the drive cards; the same in both
-// densities.
-export enum UsageBarSize { small, normal }
-
-// What an option card draws beside its title (§ 5.9): the radio button's circle (§ 5.8: the radio is used inside the
-// option card), or nothing, the edge and the fill alone saying the choice (as a Radix radio card without indicator).
-export enum OptionCardIndicator { radio, none }
-
-// What a toolbar item is (§ 5.25): a `button` that reports `activated`, a `toggle` that stays on, or a `separator`
-// between groups. Folded into the «⋯» menu they become an item, a check box item and a separator.
-export enum ToolBarItemKind { button, toggle, separator }
-
-// A toolbar button's look (§ 5.25): `ghost` (the default, as every tool) or `secondary` (the bar's main action, as
-// «Scan again», § 2.1).
-export enum ToolBarButtonVariant { ghost, secondary }
-
-// Which end of a toolbar or panel header its items sit at (§ 5.25): the `start` (the main toolbar, its children after
-// them) or the `end` (a panel header's actions, its children before them). Either way the last item folds first.
-export enum ToolBarItemsSide { start, end }
-
-// Which bar a `BarSeparator` sits in (§ 5.25): a `toolbar` (or a panel header) or the `statusbar`; each takes its
-// bar's height and room.
-export enum BarSeparatorVariant { toolbar, statusbar }
-
-// When a status bar item shortens on a narrow window (§ 5.25, § 3.11): `never` (the live state, the scan mode, the
-// unit), `first` (the texts on the left) or `later`, once every `first` one is as short as it gets (the running
-// operations' label).
-export enum StatusBarGiveWay { never, first, later }
-
-// What a status bar item is (§ 5.25): a `text`, or a `button` that opens something of its own (the live state's
-// popup, § 2.2).
-export enum StatusBarItemKind { text, button }
-
-// The dot before a status bar item's text (§ 5.25): none, or 6 px round in a state's colour («Live» `success`, live
-// updates off `faint`).
-export enum StatusBarDot { none, success, warning, danger, faint }
-
-// Which side a table column's text and header sit on (§ 5.10): `start` for text, `end` for numbers and dates, so
-// numbers line up on their last digit.
-export enum TableColumnAlign { start, end }
-
-// How a table is sorted on a column (§ 4.3): `none` on every column but the sorted one.
-export enum TableSortDirection { none, ascending, descending }
-
-// What a click or a key asks of a table's selection (§ 6.1), applied in Rust by `dome_ui::table`: `only` this row
-// (a plain click), `toggle` it (Ctrl+click, Ctrl+Space), `extend` from the anchor (Shift), `extend-add` the range to
-// the selection (Ctrl+Shift+click), `all` rows (Ctrl+A), `clear` (Esc).
-export enum TableGesture { only, toggle, extend, extend-add, all, clear }
-
-// What a row is (§ 5.10): a folder, or anything else (a file); its icon follows.
-export enum TableEntryKind { folder, file }
-// A row's state (§ 5.10): `pending` while the file system works on it (faded, a progress ring for its icon, not
-// selectable), `ancestor` kept only to show the path to a search match (its name in `ink-faint`).
-export enum TableRowState { normal, pending, ancestor }
-// The badges a name carries after it (§ 5.10): `system` (protected), `rebuildable`, `hard-link`, `unreadable`.
-export enum TableBadge { system, rebuildable, hard-link, unreadable }
-// How a cell is drawn (§ 4.1, § 4.2): text, a size (its number, then its unit in a slot of its own), a percent with
-// its bar, or attribute letters (`caption`).
-export enum TableCellKind { text, size, percent, attributes }
-// What the tree is asked (§ 5.10): open a folder, close it, or open everything under it (Num *).
-export enum TableTreeAction { expand, collapse, expand-all }
+export { BadgeVariant } from "enums/badge.slint";
+export { BarSeparatorVariant } from "enums/bar-separator.slint";
+export { BreadcrumbCollapse } from "enums/breadcrumb.slint";
+export { ButtonVariant, ButtonWidth, ButtonSize } from "enums/button.slint";
+export { CheckboxState } from "enums/checkbox.slint";
+export { ChipVariant } from "enums/chip.slint";
+export { DialogSize, DialogFocus } from "enums/dialog.slint";
+export { IconSize } from "enums/icon.slint";
+export { KitState } from "enums/kit-state.slint";
+export { InkTone, Elide, LabelWrap } from "enums/label.slint";
+export { MenuEntryKind, MenuItemVariant, MenuStart } from "enums/menu.slint";
+export { NoticeKind } from "enums/notice.slint";
+export { OptionCardIndicator } from "enums/option-card-group.slint";
+export { PopupSide, PopupAlign } from "enums/popup.slint";
+export { ProgressBarMode, ProgressBarState } from "enums/progress-bar.slint";
+export {
+    ScrollBarArrows,
+    ScrollBarTrackClick,
+    ScrollBarVisibility,
+} from "enums/scroll-bar.slint";
+export { SearchFieldToggles } from "enums/search-field.slint";
+export { SegmentedSize, SegmentedWidth } from "enums/segmented-control.slint";
+export { SelectSize, SelectWidth, SelectTextAlign } from "enums/select.slint";
+export {
+    StatusBarGiveWay,
+    StatusBarItemKind,
+    StatusBarDot,
+} from "enums/status-bar.slint";
+export { SwitchLabelSide } from "enums/switch.slint";
+export {
+    TableColumnAlign,
+    TableSortDirection,
+    TableGesture,
+    TableEntryKind,
+    TableRowState,
+    TableBadge,
+    TableCellKind,
+    TableTreeAction,
+} from "enums/table.slint";
+export { TabActivation, TabOverflow } from "enums/tabs.slint";
+export { FieldLabelPosition, FieldMessageKind } from "enums/text-field.slint";
+export { ToastEnd } from "enums/toast.slint";
+export { ToggleSize, ToggleVariant } from "enums/toggle-button.slint";
+export {
+    ToolBarItemKind,
+    ToolBarButtonVariant,
+    ToolBarItemsSide,
+} from "enums/tool-bar.slint";
+export { UsageBarSize } from "enums/usage-bar.slint";
