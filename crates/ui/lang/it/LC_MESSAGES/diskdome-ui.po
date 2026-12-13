@@ -196,6 +196,14 @@ msgid "sorted smallest first"
 msgstr "ordinata dal più piccolo"
 
 msgctxt "TableTexts"
+msgid "sorted A to Z"
+msgstr "ordinata dalla A alla Z"
+
+msgctxt "TableTexts"
+msgid "sorted Z to A"
+msgstr "ordinata dalla Z alla A"
+
+msgctxt "TableTexts"
 msgid "No matches"
 msgstr "Nessuna corrispondenza"
 

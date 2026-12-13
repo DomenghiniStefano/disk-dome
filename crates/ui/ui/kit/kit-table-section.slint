@@ -36,6 +36,9 @@ export global KitTableData {
     in property <length> columns-width;
     in property <[MenuEntry]> columns-menu;
     in property <int> drop-slot: -1;
+    // The room the sample's columns start with: the tables are as wide as their columns and the Columns… button. The
+    // first room never comes through `room-changed`, so Rust reads this once.
+    out property <length> sample-room: Size.column-name + Size.column-size + Size.column-count + Size.column-date + Size.column-attributes;
 
     callback select(row: int, gesture: TableGesture);
     callback sort(column: int, direction: TableSortDirection);
@@ -52,9 +55,9 @@ export global KitTableData {
 }
 
 export component KitTableSection inherits VerticalLayout {
-    // How many rows the sample shows, and its width: the columns and the scroll bar.
+    // How many rows the sample shows, and its width: the columns and the Columns… button.
     property <int> shown-rows: 12;
-    property <length> sample-width: Size.column-name + Size.column-size + Size.column-count + Size.column-date + Size.column-attributes + Size.table-end-gap + Size.scrollbar;
+    property <length> sample-width: KitTableData.sample-room + Size.table-columns-button;
 
     KitSection {
         title: "Table · 14 million rows, sort, select, keys";

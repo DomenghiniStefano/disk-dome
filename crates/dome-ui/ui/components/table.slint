@@ -89,6 +89,8 @@ export global TableTexts {
     out property <string> always-shown: @tr("always shown");
     out property <string> sorted-descending: @tr("sorted largest first");
     out property <string> sorted-ascending: @tr("sorted smallest first");
+    out property <string> sorted-a-to-z: @tr("sorted A to Z");
+    out property <string> sorted-z-to-a: @tr("sorted Z to A");
     out property <string> system: @tr("system");
     out property <string> rebuildable: @tr("rebuildable");
     out property <string> hard-link: @tr("hard link");
@@ -113,6 +115,15 @@ global TableLook {
         return sorted == TableSortDirection.none ? column.first-sort
             : sorted == TableSortDirection.descending ? TableSortDirection.ascending
             : TableSortDirection.descending;
+    }
+
+    // What a sorted header tells a screen reader (§ 4.3). A column that first sorts ascending is text: A to Z; the
+    // others (numbers, dates) read largest or smallest first.
+    public pure function sort-text(column: TableColumn, sorted: TableSortDirection) -> string {
+        return sorted == TableSortDirection.none ? ""
+            : column.first-sort == TableSortDirection.ascending
+            ? (sorted == TableSortDirection.ascending ? TableTexts.sorted-a-to-z : TableTexts.sorted-z-to-a)
+            : (sorted == TableSortDirection.descending ? TableTexts.sorted-descending : TableTexts.sorted-ascending);
     }
 }
 
@@ -456,7 +467,7 @@ component TableHeaderCell {
             height: 100%;
             accessible-role: button;
             accessible-label: root.column.title;
-            accessible-description: root.sorted ? (root.direction == TableSortDirection.descending ? TableTexts.sorted-descending : TableTexts.sorted-ascending) : "";
+            accessible-description: TableLook.sort-text(root.column, root.direction);
             accessible-action-default => {
                 root.activated(root.index);
             }
@@ -652,12 +663,20 @@ export component Table {
     out property <length> row-offset;
     // How far the rows still are from that place while they glide there, for anything laid over a row.
     out property <length> glide: root.gliding ? root.glide-from * pow(1 - root.glide-progress, 3) : 0px;
-    // The room the columns have: the width less the scroll bar when it shows, and the room after the last column. The
-    // app lays the stretch column in it (`room-changed`).
-    out property <length> room: max(0px, root.width - (root.fits ? 0px : Size.scrollbar) - Size.table-end-gap);
+    // The room the columns have: the width less the 22 px at the header's right end for the Columns… button, which
+    // also covers the vertical scroll bar. The app lays the stretch column in it (`room-changed`).
+    out property <length> room: max(0px, root.width - Size.table-columns-button);
+    // The height the rows have: under the header and, when the columns overflow, above the sideways bar's own band
+    // (the tests read it).
+    out property <length> rows-height: root.body-height;
+    // Whether the columns are wider than the room: the sideways bar shows in its band.
+    out property <bool> scrolls-sideways: root.scroll-max > 0;
     // The Name's tooltip of the cursor's row (the tests read it: what the Name's tooltip shows, § 5.10).
     out property <string> cursor-tooltip: root.has-cursor-row && root.rows[root.cursor-row].cells.length > 0
         ? root.rows[root.cursor-row].cells[0].tooltip : "";
+    // What the sorted column's header says to a screen reader, empty when nothing is sorted (the tests read it).
+    out property <string> sort-description: root.sort-column >= 0 && root.sort-column < root.columns.length
+        ? TableLook.sort-text(root.columns[root.sort-column], root.sort-direction) : "";
     // Whether the EmptyState shows (the tests read it).
     out property <bool> empty-shown: empty-state.visible;
 
@@ -689,7 +708,7 @@ export component Table {
 
     property <int> count: root.rows.length;
     property <bool> has-cursor-row: root.cursor-row >= 0 && root.cursor-row < root.count;
-    property <length> body-height: max(0px, root.height - root.header-height);
+    property <length> body-height: max(0px, root.height - root.header-height - (root.scrolls-sideways ? Size.scrollbar : 0px));
     // The part of a row left under the last whole row in view.
     property <length> rest: root.body-height - root.page-rows * root.row-height;
     // The furthest place: the last row's bottom on the view's bottom edge, or the top when every row fits.
@@ -1211,7 +1230,8 @@ export component Table {
             Rectangle {
                 x: root.pinned-width;
                 y: 0;
-                width: max(0px, parent.width - self.x);
+                // The right end is the Columns… button's: columns never run under it.
+                width: max(0px, parent.width - self.x - Size.table-columns-button);
                 height: 100%;
                 clip: true;
 
@@ -1355,7 +1375,7 @@ export component Table {
             y: root.height - self.height;
             width: root.room;
             height: Size.scrollbar;
-            visible: root.scroll-max > 0;
+            visible: root.scrolls-sideways;
             value <=> root.bar-x;
             content-length: root.columns-width;
             visible-length: root.room;
