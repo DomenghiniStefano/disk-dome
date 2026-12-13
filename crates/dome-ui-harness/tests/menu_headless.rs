@@ -27,6 +27,8 @@ const MARGIN: f32 = 8.0;
 const GAP: f32 = 4.0;
 /// Longer than `Motion.base`, 140 ms, with a margin.
 const FADE: std::time::Duration = std::time::Duration::from_millis(250);
+/// A part of the menu's fade (`Motion.base`, 140 ms, in `PopupSurface`): the menu shows, not yet at its final colour.
+const INTO_FADE: std::time::Duration = std::time::Duration::from_millis(30);
 
 fn save_shot(headless: &Headless, name: &str) {
     let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
@@ -74,6 +76,8 @@ fn menu_works_by_pointer_and_keyboard() {
     let inside = (ROW_X, row(2.0));
     let before = rgb(&headless, inside.0, inside.1);
     headless.click(ROW_X, button / 2.0);
+    // A part of the fade passes first: an optimised build draws the next frame at once, still at the fade's start.
+    std::thread::sleep(INTO_FADE);
     headless.frame();
     let first = rgb(&headless, inside.0, inside.1);
     std::thread::sleep(FADE);
