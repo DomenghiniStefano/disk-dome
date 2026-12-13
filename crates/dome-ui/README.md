@@ -43,6 +43,10 @@ The Slint half, in `ui/`:
   The notices (§ 5.19, § 5.20): `InfoBar` (a message in the bars) and `Toast` (laid by the screen over the area
   between its bars; `show(ToastNotice)`, its time by `ToastClock`), sharing `NoticeIcon` (private) and
   `primitives/notice-look.slint`.
+  The map's view (§ 5.11): `Treemap`, an image of the buffer the app draws, with the hover and selection outlines and
+  the names over it (`TreemapRect`, `TreemapLabel`); it reports its size and every pointer position in physical pixels
+  of the buffer (`PhysicalPixel`, the library's one `phx`, in `tokens/size.slint`) and holds no layout: the app finds the
+  rectangle under a point.
 - `SegmentedNav`, `RadioNav` and `TabNav` — the walk over a group with one Tab stop (a segmented control's segments,
   a radio group's items, the tabs), skipping disabled items, answered by `src/roving.rs` and wired by
   `segmented_nav!`, `radio_nav!` and `tab_nav!` (which also builds the tabs' «⋯» menu).
