@@ -14,8 +14,8 @@ use diskdome_ui::generated::{
     InkTone, KitTableHarness, TableCell, TableCellKind, TableEntryKind, TableRow, TableRowState,
     TableTreeAction,
 };
-use diskdome_ui::headless::Headless;
 use diskdome_ui::table_columns::{harness_columns, wire_harness};
+use dome_ui_headless::Headless;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 

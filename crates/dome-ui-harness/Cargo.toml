@@ -1,0 +1,23 @@
+[package]
+name = "dome-ui-harness"
+description = "The test windows of Dome UI's components and their off-screen tests, built without the app or the Kit."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+# The design system: its Slint half is imported as `@dome-ui` (`build.rs`), its Rust half wires the globals.
+dome-ui.workspace = true
+slint.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+dome-ui-headless.workspace = true
+
+[lints]
+workspace = true

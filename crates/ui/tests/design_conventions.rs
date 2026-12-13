@@ -5,7 +5,8 @@
 //! their first line (`// as: <path>`), so the rules' «where» is tested too.
 //!
 //! Paths: the app's files relative to `crates/ui/ui`; the design system's (Dome UI) as `dome-ui/` plus their path in
-//! `crates/dome-ui/ui`.
+//! `crates/dome-ui/ui`; the components' test windows as `dome-ui-harness/` plus their path in
+//! `crates/dome-ui-harness/ui`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -29,7 +30,8 @@ struct Rule {
 }
 
 struct Source {
-    /// `crates/ui/ui/<path>` or, for the design system, `dome-ui/<path in crates/dome-ui/ui>`, with `/`.
+    /// `crates/ui/ui/<path>`, or `dome-ui/<path in crates/dome-ui/ui>` for the design system, or
+    /// `dome-ui-harness/<path in crates/dome-ui-harness/ui>` for the test windows, with `/`.
     path: String,
     /// The text with comments blanked out.
     code: String,
@@ -164,7 +166,7 @@ const RULES: &[Rule] = &[
     Rule {
         name: "untranslated",
         check: |s| {
-            if s.path.starts_with("kit/") {
+            if s.path.starts_with("kit/") || s.path.starts_with("dome-ui-harness/") {
                 return vec![];
             }
             hits(r#"\btext\s*:\s*"(?:[^"\\]|\\.)+""#, &s.code)
@@ -230,12 +232,13 @@ fn block_after(text: &str, start: usize) -> &str {
     &text[start..]
 }
 
-/// The two roots of the sources and the prefix their paths get.
-fn roots() -> [(PathBuf, &'static str); 2] {
+/// The roots of the sources and the prefix their paths get.
+fn roots() -> [(PathBuf, &'static str); 3] {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     [
         (manifest.join("ui"), ""),
         (manifest.join("../dome-ui/ui"), "dome-ui/"),
+        (manifest.join("../dome-ui-harness/ui"), "dome-ui-harness/"),
     ]
 }
 

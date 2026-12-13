@@ -74,6 +74,7 @@ cargo run -p diskdome-ui            # the desktop app (binary `diskdome`)
 cargo run -p diskdome-cli           # the command line (benchmarks, JSON export)
 cargo run -p diskdome-ui --features kit -- --kit   # the Kit window: every component, variant and state
 cargo run -p diskdome-ui --features spikes -- --spike-titlebar   # the throwaway proofs (also --proof-rows N)
+cargo test -p dome-ui-harness --test button_headless   # one component's off-screen test, without building the app
 ./scripts/check.ps1                 # format, clippy, tests, licences: what the CI runs
 ./scripts/slint-format.ps1          # format the .slint files (-Check: what the CI runs)
 ./scripts/translations.ps1          # add new @tr strings to the Italian .po (cargo install slint-tr-extractor)
@@ -93,6 +94,8 @@ Full description: `docs/architecture.md`.
 | `crates/treemap` | `diskdome-treemap` | squarified layout, rendered by the CPU into a pixel buffer |
 | `crates/ui` | `diskdome-ui` | the Slint app (binary `diskdome`): screens, the Kit |
 | `crates/dome-ui` | `dome-ui` | the design system, Dome UI: a Slint library (`ui/`, imported as `@dome-ui`) and its Rust half; nothing specific to DiskDome |
+| `crates/dome-ui-harness` | `dome-ui-harness` | the components' test windows (`ui/`) and their off-screen tests (`tests/`), built without the app or the Kit |
+| `crates/dome-ui-headless` | `dome-ui-headless` | the off-screen Slint platform of every UI test and measurement: the software renderer into a buffer |
 | `crates/cli` | `diskdome-cli` | benchmarks and export |
 | `crates/platform` | `diskdome-platform` | OS services outside the scanners (process memory, a volume's free space, Windows' own tools, the own title bar; later the shell actions) |
 
@@ -149,7 +152,9 @@ Clean code, small components, one source of truth. They apply to Rust and Slint 
 - **Comments say why**, not what the next line does. Every file opens with one line on its role and the spec
   section it implements (`§ 5.2`).
 - **Tests come with the change**: a behaviour gets a test, a bug fix starts with a failing one. UI tests run
-  off screen (`crates/ui/src/headless.rs`), never in a window.
+  off screen (`crates/dome-ui-headless`), never in a window: a component's in `crates/dome-ui-harness` (its test
+  window in `ui/`, its test in `tests/`), the app's, the Kit's and the Table's (fed by the Kit's fake rows) in
+  `crates/ui/tests`.
 - **A test that passes at once is proved**: break the behaviour on purpose (a mutation), see the test fail, then
   restore from a copy taken before the mutation, never with `git checkout` (it brings back the last commit and
   drops the uncommitted work).
@@ -168,7 +173,7 @@ Clean code, small components, one source of truth. They apply to Rust and Slint 
 
 The Slint rules (layers, components, properties, globals, models and threads, the Kit, the off-screen tests, the
 Slint 1.19 traps) and the checklist before «done» are in **`docs/slint.md`: read it before touching a `.slint`
-file, a Kit harness or a headless test.** The project skill `/slint` (`.claude/skills/slint/`) loads it.
+file, a test window or a headless test.** The project skill `/slint` (`.claude/skills/slint/`) loads it.
 
 ## Interface and design
 

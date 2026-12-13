@@ -5,10 +5,10 @@
 
 use std::sync::Arc;
 
-use diskdome_ui::headless::Headless;
 use diskdome_ui::proof::data::FakeTree;
 use diskdome_ui::proof::model::ProofRows;
 use diskdome_ui::proof::{ProofWindow, View};
+use dome_ui_headless::Headless;
 use slint::platform::Key;
 
 const ROWS: u32 = 5_000;

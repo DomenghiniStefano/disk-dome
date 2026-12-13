@@ -1,0 +1,77 @@
+// The build entry of the components' test windows (`build.rs`): one export per window, in alphabetical order of its
+// file, and the globals `src/design_system.rs` wires. Nothing here reaches the app.
+
+// Answered by Rust on every window (`src/design_system.rs`). One name per line, in alphabetical order, as in the
+// app's `app.slint`.
+export {
+    BreadcrumbFit,
+    BreadcrumbItem,
+    MenuNav,
+    OptionCardItem,
+    OptionCardNav,
+    RadioItem,
+    RadioNav,
+    SegmentedItem,
+    SegmentedNav,
+    SelectNav,
+    TabItem,
+    TabNav,
+    ToolBarFit,
+    ToolBarItem,
+} from "@dome-ui";
+
+// The run-time switches and tokens the tests set or read (the theme, the density and sizes, the keyboard mode).
+export { Theme, Size, InputMode } from "@dome-ui";
+// The popups' placement, for the menu's test (`tests/menu_headless.rs`).
+export {
+    Viewport,
+    Placement,
+    PopupAnchor,
+} from "@dome-ui";
+
+// The components' test windows, one block per window in alphabetical order of its file: a new component adds
+// its block at its place.
+// The test window of InfoBar and Toast (`tests/alerts_headless.rs`).
+export { KitAlertsHarness } from "kit-alerts-harness.slint";
+// The test window of the Splitter, ToolBar, PanelHeader and StatusBar (`tests/bars_headless.rs`).
+export { KitBarsHarness } from "kit-bars-harness.slint";
+// The Button's test window (`tests/button_headless.rs`).
+export { KitButtonHarness } from "kit-button-harness.slint";
+// The test window of EmptyState, Card and OptionCard (`tests/cards_headless.rs`).
+export { KitCardsHarness } from "kit-cards-harness.slint";
+// The Checkbox, RadioGroup and Switch's test window (`tests/choice_headless.rs`).
+export { KitChoiceHarness } from "kit-choice-harness.slint";
+// The Dialog's test window (`tests/dialog_headless.rs`).
+export { KitDialogHarness } from "kit-dialog-harness.slint";
+// The Icon's test window (`tests/icon_headless.rs`).
+export { KitIconHarness } from "kit-icon-harness.slint";
+// The Label's test window (`tests/label_headless.rs`).
+export { KitLabelHarness } from "kit-label-harness.slint";
+// The Menu's test window (`tests/menu_headless.rs`).
+export {
+    KitMenuHarness,
+    KitMenuProbe,
+} from "kit-menu-harness.slint";
+// The ProgressBar and UsageBar's test window (`tests/progress_headless.rs`).
+export { KitProgressHarness } from "kit-progress-harness.slint";
+// The ScrollBar's test window (`tests/scroll_headless.rs`).
+export { KitScrollHarness } from "kit-scroll-harness.slint";
+// The SearchField's test window (`tests/search_headless.rs`).
+export { KitSearchHarness } from "kit-search-harness.slint";
+// The SegmentedControl's test window (`tests/segmented_headless.rs`).
+export { KitSegmentedHarness } from "kit-segmented-harness.slint";
+// The Select's test window (`tests/select_headless.rs`).
+export {
+    KitSelectHarness,
+    KitSelectProbe,
+} from "kit-select-harness.slint";
+// The Tabs' test window (`tests/tabs_headless.rs`).
+export { KitTabsHarness } from "kit-tabs-harness.slint";
+// The test window of Badge, Kbd, Chip and Breadcrumb (`tests/text_bits_headless.rs`).
+export { KitTextBitsHarness } from "kit-text-bits-harness.slint";
+// The TextField's test window (`tests/textfield_headless.rs`).
+export { KitTextFieldHarness } from "kit-textfield-harness.slint";
+// The ToggleButton's test window (`tests/toggle_headless.rs`).
+export { KitToggleHarness } from "kit-toggle-harness.slint";
+// The Tooltip's test window (`tests/tooltip_headless.rs`).
+export { KitTooltipHarness } from "kit-tooltip-harness.slint";

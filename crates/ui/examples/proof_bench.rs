@@ -13,10 +13,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use diskdome_ui::headless::Headless;
 use diskdome_ui::proof::data::{FakeTree, SortColumn};
 use diskdome_ui::proof::model::{ProofRows, RowStats};
 use diskdome_ui::proof::{ProofWindow, View};
+use dome_ui_headless::Headless;
 use slint::platform::Key;
 
 struct Options {

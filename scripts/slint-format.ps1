@@ -9,9 +9,10 @@ param([switch]$Check)
 
 $ErrorActionPreference = 'Stop'
 
-# The app's interface and the design system (Dome UI); paths in messages are relative to the crates folder.
+# The app's interface, the design system (Dome UI) and its components' test windows; paths in messages are relative
+# to the crates folder.
 $ui = (Resolve-Path (Join-Path $PSScriptRoot '..\crates')).Path
-$files = Get-ChildItem -Path (Join-Path $ui 'ui\ui'), (Join-Path $ui 'dome-ui\ui') -Recurse -Filter *.slint | ForEach-Object { $_.FullName }
+$files = Get-ChildItem -Path (Join-Path $ui 'ui\ui'), (Join-Path $ui 'dome-ui\ui'), (Join-Path $ui 'dome-ui-harness\ui') -Recurse -Filter *.slint | ForEach-Object { $_.FullName }
 
 if (-not $Check) {
     & slint-lsp format -i @files

@@ -11,9 +11,9 @@
 #![cfg(feature = "kit")]
 
 use diskdome_ui::generated::{
-    AgeBucket, Data, DataShade, FileCategory, KitLabelHarness, Theme, ThemeMode,
+    AgeBucket, Data, DataShade, FileCategory, MainWindow, Theme, ThemeMode,
 };
-use diskdome_ui::headless::Headless;
+use dome_ui_headless::Headless;
 use slint::{Color, ComponentHandle};
 
 /// § 7: text on its ground.
@@ -120,7 +120,7 @@ fn one_decimal(ratio: f64) -> f64 {
 #[test]
 fn colour_tokens_meet_the_contrast_rules() {
     let _headless = Headless::install(64, 64).expect("headless platform");
-    let window = KitLabelHarness::new().expect("the harness compiles");
+    let window = MainWindow::new().expect("the window builds");
     let theme = window.global::<Theme>();
     let data = window.global::<Data>();
     let mut report = Report::default();

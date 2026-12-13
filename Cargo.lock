@@ -979,6 +979,7 @@ dependencies = [
  "diskdome-platform",
  "diskdome-treemap",
  "dome-ui",
+ "dome-ui-headless",
  "raw-window-handle",
  "rayon",
  "regex",
@@ -1034,6 +1035,23 @@ dependencies = [
 [[package]]
 name = "dome-ui"
 version = "0.1.0"
+
+[[package]]
+name = "dome-ui-harness"
+version = "0.1.0"
+dependencies = [
+ "dome-ui",
+ "dome-ui-headless",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
+name = "dome-ui-headless"
+version = "0.1.0"
+dependencies = [
+ "slint",
+]
 
 [[package]]
 name = "downcast-rs"
