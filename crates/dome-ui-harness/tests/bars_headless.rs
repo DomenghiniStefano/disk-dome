@@ -64,6 +64,8 @@ const EPSILON: f32 = 0.5;
 const AFTER_DELAY: Duration = Duration::from_millis(700);
 /// Longer than `Motion.base` (140 ms), the menu's fade.
 const FADE: Duration = Duration::from_millis(250);
+/// A splitter drag as the real pointer sends it: ten moves along each leg, a frame after each.
+const DRAG_STEPS: u32 = 10;
 
 /// Two turns of the loop: a timer or a change handler is seen in the next one.
 fn settle(headless: &mut Headless) {
@@ -75,16 +77,19 @@ fn near(actual: f32, expected: f32) -> bool {
     (actual - expected).abs() <= EPSILON
 }
 
-/// Drags the splitter's line from `from` to each of `to` in turn, then lets go at the last one.
+/// Drags the splitter's line from `from` to each of `to` in turn, as a user moves along each leg, then lets go at the
+/// last one.
 fn drag(headless: &mut Headless, from: f32, to: &[f32]) {
-    headless.press(from + LINE / 2.0, SPLIT_MID);
+    let on_line = |x: f32| (x + LINE / 2.0, SPLIT_MID);
+    headless.press(on_line(from).0, SPLIT_MID);
     settle(headless);
+    let mut at = from;
     for &x in to {
-        headless.hover(x + LINE / 2.0, SPLIT_MID);
+        headless.sweep(on_line(at), on_line(x), DRAG_STEPS);
         settle(headless);
+        at = x;
     }
-    let last = to.last().copied().unwrap_or(from);
-    headless.release(last + LINE / 2.0, SPLIT_MID);
+    headless.release(on_line(at).0, SPLIT_MID);
     settle(headless);
 }
 
@@ -108,7 +113,11 @@ fn splitter_and_bars() {
     // A drag moves it with the pointer.
     headless.press(START + LINE / 2.0, SPLIT_MID);
     settle(&mut headless);
-    headless.hover(START + 50.0 + LINE / 2.0, SPLIT_MID);
+    headless.sweep(
+        (START + LINE / 2.0, SPLIT_MID),
+        (START + 50.0 + LINE / 2.0, SPLIT_MID),
+        DRAG_STEPS,
+    );
     settle(&mut headless);
     assert!(
         harness.get_split_dragging(),
@@ -181,8 +190,7 @@ fn splitter_and_bars() {
     // A double click restores the default too.
     headless.press_key(Key::Home);
     settle(&mut headless);
-    headless.click(LOW + LINE / 2.0, SPLIT_MID);
-    headless.click(LOW + LINE / 2.0, SPLIT_MID);
+    headless.double_click(LOW + LINE / 2.0, SPLIT_MID);
     settle(&mut headless);
     assert_eq!(
         harness.get_split_actual(),

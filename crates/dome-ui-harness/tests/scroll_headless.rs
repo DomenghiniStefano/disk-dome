@@ -44,6 +44,8 @@ const AFTER_FADE: Duration = Duration::from_millis(400);
 const REST_HIDE_DELAY: Duration = Duration::from_millis(3000);
 /// Past the default bar's delay and the fade.
 const AFTER_LINGER: Duration = Duration::from_millis(3600);
+/// A thumb drag as the real pointer sends it: a move every 6 px.
+const DRAG_STEPS: u32 = 6;
 
 /// Two turns of the loop: a timer or a change handler is seen in the next one.
 fn settle(headless: &mut Headless) {
@@ -148,12 +150,9 @@ fn scroll_bar_arrows_track_drag_wheel_and_visibility() {
     );
 
     // The thumb drags: grabbed at its centre and moved 36 px down, its centre follows the pointer there.
-    headless.press(x, y);
-    settle(&mut headless);
+    let grabbed = (x, y);
     let (x, y) = on_arrows_bar(100.0 + 36.0);
-    headless.hover(x, y);
-    settle(&mut headless);
-    headless.release(x, y);
+    headless.drag(grabbed, (x, y), DRAG_STEPS);
     settle(&mut headless);
     assert_eq!(
         harness.get_arrows_value(),
