@@ -40,6 +40,8 @@ const FIGURE_W: f32 = 56.0;
 /// the 16 px slot).
 const NAME_X: f32 = INSET + 60.0;
 const CHEVRON_X: f32 = INSET + 6.0 + 8.0;
+/// In the first column but past a short name like «.mkv»: only the row's fill is drawn there.
+const EMPTY_NAME_X: f32 = INSET + 100.0;
 /// Inside the first segment of «Extensions | Categories»: after the overline (about 70 wide) and before the middle of
 /// the rest of the header, whatever font draws the overline.
 const FIRST_SEGMENT_X: f32 = 150.0;
@@ -272,7 +274,13 @@ fn extensions_highlight_and_clear(window: &mut Window) {
     let selected: Vec<bool> = window.rows().iter().map(|row| row.selected).collect();
     assert_eq!(selected, [false, true, false, false, false]);
 
-    // The arrows move the highlight with the cursor.
+    // The arrows move the highlight with the cursor, and the table draws it: the list tells it which rows changed.
+    let fill = |window: &Window| {
+        window
+            .headless
+            .pixel(EMPTY_NAME_X as usize, row_y(2) as usize)
+    };
+    let unselected = fill(window);
     window.headless.press_key(Key::DownArrow);
     window.settle();
     assert_eq!(
@@ -280,6 +288,7 @@ fn extensions_highlight_and_clear(window: &mut Window) {
         Some(mkv()),
         "↓ highlights the next row"
     );
+    assert_ne!(fill(window), unselected, "the new row is drawn selected");
 
     // Esc clears it.
     window.headless.press_key(Key::Escape);
