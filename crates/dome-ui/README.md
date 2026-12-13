@@ -11,6 +11,7 @@ Using it from an app:
 - Rust: depend on `dome-ui`, then `dome_ui::menu_nav!(MenuNav, MenuEntry, MenuEntryKind);` in one module (with the
   app's generated types in scope) writes `install(window)`; every window calls it once.
 - Translations: the components' `@tr` strings are compiled with the app and go in the app's `.po`.
+- A new component adds files and one line per shared list: `docs/slint.md` › «Where a new component registers».
 
 The Slint half, in `ui/`:
 
@@ -19,7 +20,7 @@ The Slint half, in `ui/`:
   `Theme` (colours per theme), `Data` (file categories, age), `Size` (spacing, sizes, density, radii, borders,
   opacity, layers), `Type` (font and type steps), `Motion` (durations, easing).
 - Run-time switches set by Rust: `Theme.mode`, `Size.compact`, `Data.palette`, `Data.style`, `Motion.reduced`.
-- `enums.slint` — the components' variants and sizes (`ButtonVariant`, `InkTone`…); `TypeStep` is in `tokens/type.slint`.
+- `enums.slint` and `enums/` — the components' variants and sizes (`ButtonVariant`, `InkTone`…), one file per component in `enums/`, listed one line each by `enums.slint`, which `index.slint` exports whole; `TypeStep` is in `tokens/type.slint`.
 - `tones.slint` — `InkTone` → colour, shared by `Label` and `Icon`.
 - `input-mode.slint` — `InputMode.keyboard`: the focus ring shows only while the user moves with the keyboard (§ 3.7).
 - `icons/` — the Lucide SVGs (version pinned in `icons.slint` and `THIRD_PARTY.md`) and `global Icons`, one
@@ -49,14 +50,14 @@ The Slint half, in `ui/`:
 - `primitives/` — the behaviour components share, never used by screens: `FocusTarget` (one keyboard stop),
   `Pressable` (pointer + keyboard, the states of § 5), `FocusRing`, `TextEntry` (the one editable text, which like
   `Label` sets font properties), `placement.slint` (`Viewport` and `Placement`: where a popup goes, § 3.11).
-- The Kit window (§ 9) lives in the app, `crates/ui/ui/kit/`: `cargo run -p diskdome-ui --features kit -- --kit`. `kit.slint` holds the window
-  and the component sections (every component shows each state through `kit-state: KitState`, Kit only; screens
+- The Kit window (§ 9) lives in the app, `crates/ui/ui/kit/`: `cargo run -p diskdome-ui --features kit -- --kit`. `kit.slint` is the window
+  and an index of the component sections (every component shows each state through `kit-state: KitState`, Kit only; screens
   leave it `live`); `kit-tokens.slint` draws every token (a new token gets its line in `KitTokenData`, shown in
   units of `Size.unit` and `Motion.unit`); `kit-review.slint` is the review board (`KitReview.issues`, «Now» and
   «Proposal» drawn with the real components, counted by `src/kit.rs` for the top bar); `kit-text.slint` is «Text and
   digits» (test 7: the steps at 12–13 px, a tree total in bold, a live tabular-digits check);
-  a component's sections may live in their own file, `kit-<component>-section.slint` (`kit-choice-section.slint`), instantiated
-  by `kit.slint`; `kit-parts.slint` the Kit's own layout pieces and `KitSearch`, the top bar's search over section titles (Rust
+  a component's sections live in their own file, `kit-<component>-section.slint` (`kit-choice-section.slint`), with its own data, instantiated
+  by `kit.slint`; `kit-data.slint` the states and tones several sections share; `kit-parts.slint` the Kit's own layout pieces and `KitSearch`, the top bar's search over section titles (Rust
   answers the match, plain text or regular expression).
 
 How a component is built: variants and sizes are enums; every look is a token or a pure function over tokens
