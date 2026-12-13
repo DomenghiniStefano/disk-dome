@@ -15,7 +15,8 @@ import {
     MenuEntry,
     StatusBar,
     StatusBarItem,
-    StatusBarSeparator,
+    BarSeparator,
+    BarSeparatorVariant,
     StatusBarGiveWay,
     StatusBarItemKind,
     StatusBarDot,
@@ -135,7 +136,9 @@ export component KitBarsHarness inherits DomeWindow {
             give-way: StatusBarGiveWay.first;
         }
 
-        StatusBarSeparator { }
+        BarSeparator {
+            variant: BarSeparatorVariant.statusbar;
+        }
 
         Rectangle {
             horizontal-stretch: 1;
@@ -146,7 +149,9 @@ export component KitBarsHarness inherits DomeWindow {
             give-way: StatusBarGiveWay.later;
         }
 
-        StatusBarSeparator { }
+        BarSeparator {
+            variant: BarSeparatorVariant.statusbar;
+        }
 
         live := StatusBarItem {
             text: "Live";
@@ -157,7 +162,9 @@ export component KitBarsHarness inherits DomeWindow {
             }
         }
 
-        StatusBarSeparator { }
+        BarSeparator {
+            variant: BarSeparatorVariant.statusbar;
+        }
 
         never-item := StatusBarItem {
             text: "GB";

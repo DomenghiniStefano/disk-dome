@@ -170,6 +170,10 @@ export enum ToolBarButtonVariant { ghost, secondary }
 // them) or the `end` (a panel header's actions, its children before them). Either way the last item folds first.
 export enum ToolBarItemsSide { start, end }
 
+// Which bar a `BarSeparator` sits in (§ 5.25): a `toolbar` (or a panel header) or the `statusbar`; each takes its
+// bar's height and room.
+export enum BarSeparatorVariant { toolbar, statusbar }
+
 // When a status bar item shortens on a narrow window (§ 5.25, § 3.11): `never` (the live state, the scan mode, the
 // unit), `first` (the texts on the left) or `later`, once every `first` one is as short as it gets (the running
 // operations' label).
