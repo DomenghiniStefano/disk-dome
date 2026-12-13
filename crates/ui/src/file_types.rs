@@ -26,21 +26,23 @@ const CHILD_DEPTH: i32 = 1;
 /// others take the base.
 const SHADES: [DataShade; 3] = [DataShade::Base, DataShade::Lighter, DataShade::Darker];
 
-/// Slint's enum for each category, in the order of `FileCategory::ALL` (both follow the spec's table).
-pub const UI_CATEGORIES: [UiCategory; CATEGORIES] = [
-    UiCategory::Video,
-    UiCategory::Image,
-    UiCategory::Audio,
-    UiCategory::Document,
-    UiCategory::Game,
-    UiCategory::App,
-    UiCategory::Data,
-    UiCategory::Code,
-    UiCategory::Build,
-    UiCategory::Archive,
-    UiCategory::System,
-    UiCategory::Other,
-];
+/// Slint's enum for a category.
+pub fn ui_category(category: FileCategory) -> UiCategory {
+    match category {
+        FileCategory::Video => UiCategory::Video,
+        FileCategory::Image => UiCategory::Image,
+        FileCategory::Audio => UiCategory::Audio,
+        FileCategory::Document => UiCategory::Document,
+        FileCategory::Game => UiCategory::Game,
+        FileCategory::App => UiCategory::App,
+        FileCategory::Data => UiCategory::Data,
+        FileCategory::Code => UiCategory::Code,
+        FileCategory::Build => UiCategory::Build,
+        FileCategory::Archive => UiCategory::Archive,
+        FileCategory::System => UiCategory::System,
+        FileCategory::Other => UiCategory::Other,
+    }
+}
 
 /// What the panel puts in the map and in the table of files: one extension (in its category: `sys` is a program or
 /// the system's), or a whole category.
@@ -335,7 +337,7 @@ where
         self.0.upgrade().map_or_else(Color::default, |window| {
             window
                 .global::<Data>()
-                .invoke_colour(UI_CATEGORIES[category as usize], shade)
+                .invoke_colour(ui_category(category), shade)
         })
     }
 
@@ -343,7 +345,7 @@ where
         self.0.upgrade().map_or_else(String::new, |window| {
             window
                 .global::<FileTypesTexts>()
-                .invoke_category(UI_CATEGORIES[category as usize])
+                .invoke_category(ui_category(category))
                 .to_string()
         })
     }
@@ -598,6 +600,16 @@ mod tests {
             types.highlight(),
             Some(Highlight::Category(FileCategory::Video))
         );
+    }
+
+    #[test]
+    fn every_category_maps_to_slint_s_of_the_same_name() {
+        for category in FileCategory::ALL {
+            assert_eq!(
+                format!("{:?}", ui_category(category)).to_lowercase(),
+                category.name()
+            );
+        }
     }
 
     #[test]

@@ -16,7 +16,7 @@ use slint::{
     Weak,
 };
 
-use crate::file_types::{Highlight, UI_CATEGORIES};
+use crate::file_types::{Highlight, ui_category};
 use crate::generated::{
     FileCategory as UiCategory, KitTreemapData, KitWindow, TreemapLabel, TreemapLabelTier,
     TreemapRect,
@@ -311,10 +311,9 @@ impl KitMap {
             text: SharedString::from(self.drive.name(label.entry)),
             detail: SharedString::from(detail),
             tier,
-            category: UI_CATEGORIES
+            category: FileCategory::ALL
                 .get(usize::from(category))
-                .copied()
-                .unwrap_or(UiCategory::Other),
+                .map_or(UiCategory::Other, |&category| ui_category(category)),
             rect: rect(label.rect),
         }
     }
