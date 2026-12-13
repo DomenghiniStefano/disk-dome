@@ -1,0 +1,286 @@
+// The Kit's menu sections (§ 5.16, § 9): `MenuList` with every kind of entry, `Menu`, `MenuButton` and `ContextMenu`,
+// all working on one set of entries. Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
+
+import {
+    Theme,
+    Size,
+    Icons,
+    InkTone,
+    Label,
+    ButtonVariant,
+    MenuFrame,
+    MenuList,
+    MenuEntry,
+    MenuNav,
+    Menu,
+    ContextMenu,
+    MenuButton,
+    MenuEntryKind,
+    MenuItemVariant,
+    PopupAlign,
+} from "@dome-ui";
+import { KitSection, KitRow } from "kit-parts.slint";
+
+global KitMenuData {
+    // Every kind of entry, variant and state of § 5.16, with repeated and trailing separators that must not show.
+    in-out property <[MenuEntry]> menu: [
+        { id: "open", label: "Open", icon: Icons.folder-open, shortcut: "Enter" },
+        {
+            id: "explorer",
+            label: "Show in File Explorer",
+            icon: Icons.external-link,
+            shortcut: "Ctrl+E"
+        },
+        { kind: MenuEntryKind.separator },
+        { kind: MenuEntryKind.section, label: "Sort by" },
+        { id: "size", kind: MenuEntryKind.radio, label: "Size", checked: true },
+        { id: "name", kind: MenuEntryKind.radio, label: "Name" },
+        { kind: MenuEntryKind.separator },
+        { kind: MenuEntryKind.separator },
+        { id: "free", kind: MenuEntryKind.checkbox, label: "Free space", checked: true },
+        { id: "names", kind: MenuEntryKind.checkbox, label: "Names" },
+        { id: "columns", label: "Columns", icon: Icons.layout-dashboard, submenu: true },
+        {
+            id: "rename",
+            label: "Rename",
+            icon: Icons.pencil,
+            shortcut: "F2",
+            disabled: true,
+            reason: "Select one item to rename it"
+        },
+        { kind: MenuEntryKind.separator },
+        { id: "recycle", label: "Move to the Recycle Bin", icon: Icons.trash-2, shortcut: "Del" },
+        {
+            id: "delete",
+            label: "Delete permanently",
+            icon: Icons.trash-2,
+            shortcut: "Shift+Del",
+            variant: MenuItemVariant.danger
+        },
+        { kind: MenuEntryKind.separator },
+    ];
+    in-out property <[MenuEntry]> menu-columns: [
+        {
+            id: "col-name",
+            kind: MenuEntryKind.checkbox,
+            label: "Name",
+            checked: true,
+            disabled: true,
+            reason: "The name is always shown"
+        },
+        { id: "col-size", kind: MenuEntryKind.checkbox, label: "Size", checked: true },
+        { id: "col-allocated", kind: MenuEntryKind.checkbox, label: "Allocated", checked: true },
+        { id: "col-modified", kind: MenuEntryKind.checkbox, label: "Modified" },
+        { kind: MenuEntryKind.separator },
+        { id: "col-more", label: "More columns", submenu: true },
+    ];
+    in-out property <[MenuEntry]> menu-more: [
+        { id: "col-created", kind: MenuEntryKind.checkbox, label: "Created" },
+        { id: "col-attributes", kind: MenuEntryKind.checkbox, label: "Attributes" },
+    ];
+    // Overflow: a label longer than `menu-max`, a hint, and a list taller than its box.
+    out property <[MenuEntry]> menu-long: [
+        {
+            id: "long",
+            label: "A label much longer than the widest menu, cut at the end with an ellipsis",
+            icon: Icons.file
+        },
+        {
+            id: "hint",
+            label: "Downloads",
+            hint: "C:\\Users\\Anna\\Downloads · 12.4 GB",
+            icon: Icons.folder
+        },
+        { id: "a", label: "Alpha" },
+        { id: "b", label: "Bravo" },
+        { id: "c", label: "Charlie" },
+        { id: "d", label: "Delta" },
+        { id: "e", label: "Echo" },
+        { id: "f", label: "Foxtrot" },
+        { id: "g", label: "Golf" },
+        { id: "h", label: "Hotel" },
+    ];
+    out property <[MenuEntry]> no-entries: [];
+
+    // The last item chosen in any Kit menu, shown next to them.
+    in-out property <string> chosen: "nothing yet";
+
+    // Every Kit menu works: a choice flips its check box or radio item, wherever that entry lives.
+    public function choose(entry: MenuEntry) {
+        root.menu = MenuNav.toggled(root.menu, entry.id);
+        root.menu-columns = MenuNav.toggled(root.menu-columns, entry.id);
+        root.menu-more = MenuNav.toggled(root.menu-more, entry.id);
+        root.chosen = entry.label;
+    }
+
+    public pure function submenu(entry: MenuEntry) -> [MenuEntry] {
+        return entry.id == "columns" ? menu-columns : entry.id == "col-more" ? menu-more : no-entries;
+    }
+}
+
+export component KitMenuSection inherits VerticalLayout {
+    KitSection {
+        title: "MenuList · entries and states";
+
+        KitRow {
+            name: "highlight, every kind";
+
+            MenuFrame {
+                animate-in: false;
+                height: self.preferred-height;
+
+                MenuList {
+                    entries: KitMenuData.menu;
+                    highlighted-index: 1;
+                    activated(entry, index) => {
+                        KitMenuData.choose(entry);
+                    }
+                }
+            }
+
+            MenuFrame {
+                animate-in: false;
+                height: self.preferred-height;
+
+                MenuList {
+                    entries: KitMenuData.menu-columns;
+                    highlighted-index: 1;
+                    activated(entry, index) => {
+                        KitMenuData.choose(entry);
+                    }
+                }
+            }
+        }
+
+        KitRow {
+            name: "overflow, scroll, empty";
+
+            MenuFrame {
+                animate-in: false;
+                height: Size.menu-item * 6;
+
+                MenuList {
+                    entries: KitMenuData.menu-long;
+                    highlighted-index: 0;
+                    activated(entry, index) => {
+                        KitMenuData.choose(entry);
+                    }
+                }
+            }
+
+            MenuFrame {
+                animate-in: false;
+                height: self.preferred-height;
+
+                MenuList {
+                    entries: KitMenuData.no-entries;
+                    empty-text: "Nothing to show";
+                }
+            }
+        }
+    }
+
+    KitSection {
+        title: "Menu · MenuButton · ContextMenu";
+
+        KitRow {
+            name: "buttons";
+
+            MenuButton {
+                icon: Icons.ellipsis;
+                accessible-label: "More";
+                entries: KitMenuData.menu;
+                activated(entry) => {
+                    KitMenuData.choose(entry);
+                }
+                submenu(entry) => {
+                    return KitMenuData.submenu(entry);
+                }
+            }
+
+            MenuButton {
+                text: "Columns";
+                variant: ButtonVariant.secondary;
+                entries: KitMenuData.menu-columns;
+                activated(entry) => {
+                    KitMenuData.choose(entry);
+                }
+                keep-open-on-check: true;
+                submenu(entry) => {
+                    return KitMenuData.submenu(entry);
+                }
+            }
+
+            MenuButton {
+                text: "End-aligned";
+                variant: ButtonVariant.secondary;
+                align: PopupAlign.end;
+                entries: KitMenuData.menu-long;
+                activated(entry) => {
+                    KitMenuData.choose(entry);
+                }
+            }
+
+            MenuButton {
+                text: "Empty";
+                variant: ButtonVariant.secondary;
+                entries: KitMenuData.no-entries;
+                activated(entry) => {
+                    KitMenuData.choose(entry);
+                }
+                empty-text: "Nothing to show";
+            }
+
+            MenuButton {
+                text: "Disabled";
+                variant: ButtonVariant.secondary;
+                enabled: false;
+                entries: KitMenuData.menu;
+                activated(entry) => {
+                    KitMenuData.choose(entry);
+                }
+            }
+        }
+
+        KitRow {
+            name: "last chosen";
+
+            Label {
+                text: KitMenuData.chosen;
+                tone: InkTone.muted;
+            }
+        }
+
+        KitRow {
+            name: "right-click";
+
+            ContextMenu {
+                width: Size.side-panel;
+                height: Size.control-lg * 3;
+                requested(x, y) => {
+                    area-menu.open-at(x, y);
+                }
+
+                Rectangle {
+                    background: Theme.surface;
+                    border-radius: Size.radius-panel;
+
+                    Label {
+                        text: "Right-click, Menu key or Shift+F10";
+                        tone: InkTone.muted;
+                    }
+                }
+
+                area-menu := Menu {
+                    entries: KitMenuData.menu;
+                    activated(entry) => {
+                        KitMenuData.choose(entry);
+                    }
+                    submenu(entry) => {
+                        return KitMenuData.submenu(entry);
+                    }
+                }
+            }
+        }
+    }
+}

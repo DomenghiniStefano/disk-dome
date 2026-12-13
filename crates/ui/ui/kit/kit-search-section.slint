@@ -1,0 +1,104 @@
+// The Kit's SearchField section (§ 5.4, § 9): empty, with text, another icon or none, case and regex, an error, focus,
+// disabled and the toggles. Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
+
+import { Icons, KitState, SearchField, SearchFieldToggles } from "@dome-ui";
+import { KitSection, KitRow } from "kit-parts.slint";
+
+export component KitSearchSection inherits VerticalLayout {
+    KitSection {
+        title: "SearchField · states";
+
+        KitRow {
+            name: "empty";
+
+            SearchField {
+                placeholder: "Search names";
+            }
+        }
+
+        KitRow {
+            name: "text";
+
+            SearchField {
+                placeholder: "Search names";
+                text: "node_modules";
+            }
+        }
+
+        KitRow {
+            name: "icon: another, none";
+
+            SearchField {
+                placeholder: "Filter names";
+                icon: Icons.filter;
+            }
+
+            SearchField {
+                placeholder: "Search names";
+                text: "node_modules";
+                icon: @image-url("");
+            }
+        }
+
+        KitRow {
+            name: "case and regex";
+
+            SearchField {
+                placeholder: "Search names";
+                text: "^Cache.*\\.tmp$";
+                match-case: true;
+                regex: true;
+            }
+        }
+
+        KitRow {
+            name: "error";
+
+            SearchField {
+                placeholder: "Search names";
+                text: "([a-z";
+                regex: true;
+                error: "Not a valid regular expression: a bracket is not closed";
+            }
+        }
+
+        KitRow {
+            name: "focus";
+
+            SearchField {
+                placeholder: "Search names";
+                kit-state: KitState.focus;
+            }
+        }
+
+        KitRow {
+            name: "disabled";
+
+            SearchField {
+                placeholder: "Search names";
+                enabled: false;
+            }
+
+            SearchField {
+                placeholder: "Search names";
+                text: "node_modules";
+                enabled: false;
+            }
+        }
+
+        KitRow {
+            name: "toggles";
+
+            SearchField {
+                placeholder: "Type a command";
+                toggles: SearchFieldToggles.none;
+            }
+
+            SearchField {
+                placeholder: "Search an action or a key";
+                toggles: SearchFieldToggles.match-case;
+                text: "Ctrl";
+            }
+        }
+    }
+}

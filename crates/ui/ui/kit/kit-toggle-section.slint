@@ -1,0 +1,91 @@
+// The Kit's ToggleButton sections (§ 5.3, § 9): sizes in every state, content and width. Texts are the Kit's own,
+// not translated (rule `untranslated` exempts `kit/`).
+
+import { Size, Icons, ToggleButton, ToggleSize, ToggleVariant } from "@dome-ui";
+import { KitSection, KitRow } from "kit-parts.slint";
+import { KitData } from "kit-data.slint";
+
+global KitToggleData {
+    out property <[ToggleSize]> toggle-sizes: [ToggleSize.small, ToggleSize.normal, ToggleSize.large];
+    out property <[ToggleVariant]> toggle-variants: [ToggleVariant.ghost, ToggleVariant.outline];
+}
+
+export component KitToggleSection inherits VerticalLayout {
+    KitSection {
+        title: "ToggleButton · sizes × states";
+        for state in KitData.states: KitRow {
+            name: state.name;
+            for size in KitToggleData.toggle-sizes: ToggleButton {
+                icon: Icons.panel-right;
+                size: size;
+                kit-state: state.state;
+                enabled: state.enabled;
+                accessible-label: "Side panel";
+            }
+            for size in KitToggleData.toggle-sizes: ToggleButton {
+                icon: Icons.panel-right;
+                size: size;
+                checked: true;
+                kit-state: state.state;
+                enabled: state.enabled;
+                accessible-label: "Side panel";
+            }
+            for variant in KitToggleData.toggle-variants: ToggleButton {
+                text: "Panel";
+                icon: Icons.panel-right;
+                variant: variant;
+                kit-state: state.state;
+                enabled: state.enabled;
+            }
+            for variant in KitToggleData.toggle-variants: ToggleButton {
+                text: "Panel";
+                icon: Icons.panel-right;
+                variant: variant;
+                checked: true;
+                kit-state: state.state;
+                enabled: state.enabled;
+            }
+        }
+    }
+
+    KitSection {
+        title: "ToggleButton · content and width";
+        for variant[index] in KitToggleData.toggle-variants: KitRow {
+            name: index == 0 ? "ghost" : "outline";
+
+            ToggleButton {
+                text: "Filters";
+                variant: variant;
+            }
+
+            ToggleButton {
+                text: "Filters";
+                icon: Icons.filter;
+                variant: variant;
+                checked: true;
+            }
+
+            ToggleButton {
+                icon: Icons.case-sensitive;
+                variant: variant;
+                accessible-label: "Match case";
+            }
+
+            ToggleButton {
+                text: "Large";
+                size: ToggleSize.large;
+                variant: variant;
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                width: Size.button-min-w;
+
+                ToggleButton {
+                    text: "Mostra i file nascosti";
+                    variant: variant;
+                }
+            }
+        }
+    }
+}
