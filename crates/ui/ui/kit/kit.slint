@@ -54,6 +54,16 @@ export component KitWindow inherits DomeWindow {
     // Read by the headless test (test 7).
     out property <bool> regular-tabular: text.regular-tabular;
     out property <bool> strong-tabular: text.strong-tabular;
+    // Read by the gesture test (`tests/kit_gestures_headless.rs`): where the samples it drives are, and how far the
+    // Kit and its live table are scrolled.
+    out property <Point> search-at: search.absolute-position;
+    out property <Point> table-at: table-section.live-at;
+    out property <int> table-first-row: table-section.live-first-row;
+    out property <Point> map-at: treemap-section.map-at;
+    out property <length> map-width: treemap-section.map-width;
+    out property <Point> panel-at: treemap-section.panel-at;
+    out property <Point> menu-at: menu-section.more-at;
+    out property <length> page-y: flick.content-y;
 
     VerticalLayout {
         // The run-time switches of § 3.1.
@@ -113,7 +123,7 @@ export component KitWindow inherits DomeWindow {
                     alignment: center;
                     horizontal-stretch: 1;
 
-                    SearchField {
+                    search := SearchField {
                         placeholder: "Search sections";
                         text <=> KitSearch.query;
                         match-case <=> KitSearch.match-case;
@@ -161,7 +171,7 @@ export component KitWindow inherits DomeWindow {
 
                     KitTextFieldSection { }
 
-                    KitMenuSection { }
+                    menu-section := KitMenuSection { }
 
                     KitSelectSection { }
 
@@ -181,9 +191,9 @@ export component KitWindow inherits DomeWindow {
 
                     KitProgressSection { }
 
-                    KitTableSection { }
+                    table-section := KitTableSection { }
 
-                    KitTreemapSection { }
+                    treemap-section := KitTreemapSection { }
                 }
             }
 

@@ -232,6 +232,14 @@ impl Headless {
         });
     }
 
+    /// Gives the window a new size, as one step of a user dragging its corner, and the buffer with it.
+    pub fn resize(&mut self, width: u32, height: u32) {
+        self.window.set_size(PhysicalSize::new(width, height));
+        self.width = width as usize;
+        self.height = height as usize;
+        self.pixels = vec![PremultipliedRgbaColor::default(); self.width * self.height];
+    }
+
     pub fn size(&self) -> (usize, usize) {
         (self.width, self.height)
     }

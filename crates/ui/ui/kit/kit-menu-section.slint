@@ -21,7 +21,7 @@ import {
 } from "@dome-ui";
 import { KitSection, KitRow } from "kit-parts.slint";
 
-global KitMenuData {
+export global KitMenuData {
     // Every kind of entry, variant and state of § 5.16, with repeated and trailing separators that must not show.
     in-out property <[MenuEntry]> menu: [
         { id: "open", label: "Open", icon: Icons.folder-open, shortcut: "Enter" },
@@ -119,6 +119,9 @@ global KitMenuData {
 }
 
 export component KitMenuSection inherits VerticalLayout {
+    // Read by the gesture test (`tests/kit_gestures_headless.rs`): where the «More» button is.
+    out property <Point> more-at: more.absolute-position;
+
     KitSection {
         title: "MenuList · entries and states";
 
@@ -186,7 +189,7 @@ export component KitMenuSection inherits VerticalLayout {
         KitRow {
             name: "buttons";
 
-            MenuButton {
+            more := MenuButton {
                 icon: Icons.ellipsis;
                 accessible-label: "More";
                 entries: KitMenuData.menu;

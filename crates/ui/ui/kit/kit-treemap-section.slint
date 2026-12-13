@@ -75,6 +75,10 @@ export component KitTreemapSection inherits VerticalLayout {
     // The ground of the map's buffer: when it changes the theme did.
     property <color> ground: Theme.bg;
     property <bool> wired: KitTreemapData.wired;
+    // Read by the gesture test (`tests/kit_gestures_headless.rs`): where the map and the side panel are.
+    out property <Point> map-at: map.absolute-position;
+    out property <length> map-width: map.width;
+    out property <Point> panel-at: panel.absolute-position;
 
     changed ground => {
         KitTreemapData.restyled();
@@ -129,7 +133,7 @@ export component KitTreemapSection inherits VerticalLayout {
                 }
             }
 
-            FileTypesPanel {
+            panel := FileTypesPanel {
                 width: Size.side-panel;
                 height: Size.dialog-sm;
             }
