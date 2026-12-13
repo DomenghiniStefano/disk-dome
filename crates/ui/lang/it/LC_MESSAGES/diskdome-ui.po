@@ -7,9 +7,101 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgctxt "Breadcrumb"
+msgid "Breadcrumb"
+msgstr "Percorso"
+
+msgctxt "Breadcrumb"
+msgid "Show the hidden levels"
+msgstr "Mostra i livelli nascosti"
+
+msgctxt "Chip"
+msgid "Remove"
+msgstr "Rimuovi"
+
+msgctxt "InfoBar"
+msgid "Close"
+msgstr "Chiudi"
+
+msgctxt "InfoBar"
+msgid "{}: {}"
+msgstr "{}: {}"
+
 msgctxt "MainWindow"
 msgid "DiskDome"
 msgstr "DiskDome"
+
+msgctxt "NoticeIcon"
+msgid "Done"
+msgstr "Fatto"
+
+msgctxt "NoticeIcon"
+msgid "Error"
+msgstr "Errore"
+
+msgctxt "NoticeIcon"
+msgid "Information"
+msgstr "Informazione"
+
+msgctxt "NoticeIcon"
+msgid "Warning"
+msgstr "Avviso"
+
+msgctxt "PanelHeader"
+msgid "More"
+msgstr "Altro"
+
+msgctxt "ProofListWindow"
+msgid "% of parent"
+msgstr "% della cartella"
+
+msgctxt "ProofListWindow"
+msgid "DiskDome: list proof"
+msgstr "DiskDome: prova dell'elenco"
+
+msgctxt "ProofListWindow"
+msgid "Modified"
+msgstr "Modificato"
+
+msgctxt "ProofListWindow"
+msgid "Name"
+msgstr "Nome"
+
+msgctxt "ProofListWindow"
+msgid "Size"
+msgstr "Dimensione"
+
+msgctxt "ProofStatus"
+msgid "{} rows"
+msgstr "{} righe"
+
+msgctxt "ProofStatus"
+msgid "{} rows, sorted in {} ms"
+msgstr "{} righe, ordinate in {} ms"
+
+msgctxt "ProofStatus"
+msgid "{} rows, sorting…"
+msgstr "{} righe, ordinamento…"
+
+msgctxt "ProofTableWindow"
+msgid "% of parent"
+msgstr "% della cartella"
+
+msgctxt "ProofTableWindow"
+msgid "DiskDome: table proof"
+msgstr "DiskDome: prova della tabella"
+
+msgctxt "ProofTableWindow"
+msgid "Modified"
+msgstr "Modificato"
+
+msgctxt "ProofTableWindow"
+msgid "Name"
+msgstr "Nome"
+
+msgctxt "ProofTableWindow"
+msgid "Size"
+msgstr "Dimensione"
 
 msgctxt "SearchField"
 msgid "Clear the search"
@@ -27,149 +119,9 @@ msgctxt "SearchField"
 msgid "Regular expression"
 msgstr "Espressione regolare"
 
-msgctxt "Tabs"
-msgid "More tabs"
-msgstr "Altre schede"
-
-msgctxt "Chip"
-msgid "Remove"
-msgstr "Rimuovi"
-
-msgctxt "Breadcrumb"
-msgid "Show the hidden levels"
-msgstr "Mostra i livelli nascosti"
-
-msgctxt "Breadcrumb"
-msgid "Breadcrumb"
-msgstr "Percorso"
-
-msgctxt "NoticeIcon"
-msgid "Warning"
-msgstr "Avviso"
-
-msgctxt "NoticeIcon"
-msgid "Error"
-msgstr "Errore"
-
-msgctxt "NoticeIcon"
-msgid "Done"
-msgstr "Fatto"
-
-msgctxt "NoticeIcon"
-msgid "Information"
-msgstr "Informazione"
-
-msgctxt "InfoBar"
-msgid "Close"
-msgstr "Chiudi"
-
-msgctxt "InfoBar"
-msgid "{}: {}"
-msgstr "{}: {}"
-
-msgctxt "Toast"
-msgid "Close"
-msgstr "Chiudi"
-
-msgctxt "ProofStatus"
-msgid "{} rows, sorting…"
-msgstr "{} righe, ordinamento…"
-
-msgctxt "ProofStatus"
-msgid "{} rows, sorted in {} ms"
-msgstr "{} righe, ordinate in {} ms"
-
-msgctxt "ProofStatus"
-msgid "{} rows"
-msgstr "{} righe"
-
-msgctxt "ProofTableWindow"
-msgid "DiskDome: table proof"
-msgstr "DiskDome: prova della tabella"
-
-msgctxt "ProofTableWindow"
-msgid "Name"
-msgstr "Nome"
-
-msgctxt "ProofTableWindow"
-msgid "Size"
-msgstr "Dimensione"
-
-msgctxt "ProofTableWindow"
-msgid "% of parent"
-msgstr "% della cartella"
-
-msgctxt "ProofTableWindow"
-msgid "Modified"
-msgstr "Modificato"
-
-msgctxt "ProofListWindow"
-msgid "DiskDome: list proof"
-msgstr "DiskDome: prova dell'elenco"
-
-msgctxt "ProofListWindow"
-msgid "Name"
-msgstr "Nome"
-
-msgctxt "ProofListWindow"
-msgid "Size"
-msgstr "Dimensione"
-
-msgctxt "ProofListWindow"
-msgid "% of parent"
-msgstr "% della cartella"
-
-msgctxt "ProofListWindow"
-msgid "Modified"
-msgstr "Modificato"
-
-msgctxt "TitlebarSpike"
-msgid "DiskDome — title bar test"
-msgstr "DiskDome — prova della barra del titolo"
-
-msgctxt "TitlebarSpike"
-msgid "Minimize"
-msgstr "Riduci a icona"
-
-msgctxt "TitlebarSpike"
-msgid "Restore"
-msgstr "Ripristina giù"
-
-msgctxt "TitlebarSpike"
-msgid "Maximize"
-msgstr "Ingrandisci"
-
-msgctxt "TitlebarSpike"
-msgid "Close"
-msgstr "Chiudi"
-
-msgctxt "TitlebarSpike"
-msgid ""
-"Title bar test: drag, double-click, snap, resize from every edge, Alt+Space, "
-"two monitors."
-msgstr ""
-"Prova della barra del titolo: trascina, doppio clic, aggancia, ridimensiona "
-"da ogni bordo, Alt+Spazio, due monitor."
-
-msgctxt "TitlebarSpike"
-msgid "Switch to the light theme"
-msgstr "Passa al tema chiaro"
-
-msgctxt "TitlebarSpike"
-msgid "Switch to the dark theme"
-msgstr "Passa al tema scuro"
-
 msgctxt "Splitter"
 msgid "Resize"
 msgstr "Ridimensiona"
-
-msgctxt "ToolBar"
-msgid "More"
-msgstr "Altro"
-
-msgctxt "PanelHeader"
-msgid "More"
-msgstr "Altro"
 
 msgctxt "TableTexts"
 msgid "Columns…"
@@ -180,32 +132,16 @@ msgid "Fit the column widths"
 msgstr "Adatta la larghezza delle colonne"
 
 msgctxt "TableTexts"
+msgid "No matches"
+msgstr "Nessuna corrispondenza"
+
+msgctxt "TableTexts"
 msgid "Restore the default columns"
 msgstr "Ripristina le colonne predefinite"
 
 msgctxt "TableTexts"
 msgid "always shown"
 msgstr "sempre visibile"
-
-msgctxt "TableTexts"
-msgid "sorted largest first"
-msgstr "ordinata dal più grande"
-
-msgctxt "TableTexts"
-msgid "sorted smallest first"
-msgstr "ordinata dal più piccolo"
-
-msgctxt "TableTexts"
-msgid "sorted A to Z"
-msgstr "ordinata dalla A alla Z"
-
-msgctxt "TableTexts"
-msgid "sorted Z to A"
-msgstr "ordinata dalla Z alla A"
-
-msgctxt "TableTexts"
-msgid "No matches"
-msgstr "Nessuna corrispondenza"
 
 msgctxt "TableTexts"
 msgid "hard link"
@@ -216,9 +152,73 @@ msgid "rebuildable"
 msgstr "ricostruibile"
 
 msgctxt "TableTexts"
+msgid "sorted A to Z"
+msgstr "ordinata dalla A alla Z"
+
+msgctxt "TableTexts"
+msgid "sorted Z to A"
+msgstr "ordinata dalla Z alla A"
+
+msgctxt "TableTexts"
+msgid "sorted largest first"
+msgstr "ordinata dal più grande"
+
+msgctxt "TableTexts"
+msgid "sorted smallest first"
+msgstr "ordinata dal più piccolo"
+
+msgctxt "TableTexts"
 msgid "system"
 msgstr "sistema"
 
 msgctxt "TableTexts"
 msgid "unreadable"
 msgstr "non leggibile"
+
+msgctxt "Tabs"
+msgid "More tabs"
+msgstr "Altre schede"
+
+msgctxt "TitlebarSpike"
+msgid ""
+"Title bar test: drag, double-click, snap, resize from every edge, Alt+Space, "
+"two monitors."
+msgstr ""
+"Prova della barra del titolo: trascina, doppio clic, aggancia, ridimensiona "
+"da ogni bordo, Alt+Spazio, due monitor."
+
+msgctxt "TitlebarSpike"
+msgid "Close"
+msgstr "Chiudi"
+
+msgctxt "TitlebarSpike"
+msgid "DiskDome — title bar test"
+msgstr "DiskDome — prova della barra del titolo"
+
+msgctxt "TitlebarSpike"
+msgid "Maximize"
+msgstr "Ingrandisci"
+
+msgctxt "TitlebarSpike"
+msgid "Minimize"
+msgstr "Riduci a icona"
+
+msgctxt "TitlebarSpike"
+msgid "Restore"
+msgstr "Ripristina giù"
+
+msgctxt "TitlebarSpike"
+msgid "Switch to the dark theme"
+msgstr "Passa al tema scuro"
+
+msgctxt "TitlebarSpike"
+msgid "Switch to the light theme"
+msgstr "Passa al tema chiaro"
+
+msgctxt "Toast"
+msgid "Close"
+msgstr "Chiudi"
+
+msgctxt "ToolBar"
+msgid "More"
+msgstr "Altro"
