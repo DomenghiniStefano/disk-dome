@@ -1,0 +1,5 @@
+// The variants and sizes of the `toast` component (`docs/design-system.md` § 5). Variants are enums, never strings (§ 3.1).
+
+// Why a toast went away (§ 5.20): its time ran out, it was closed (its `x`, Esc, or the screen's `close()`), one of its
+// actions was chosen, or a newer notice took its place.
+export enum ToastEnd { timeout, dismissed, action, replaced }

@@ -1,0 +1,9 @@
+// The variants and sizes of the `text-field` component (`docs/design-system.md` § 5). Variants are enums, never strings (§ 3.1).
+
+// Where a text field shows its label (§ 5.4): above the box (as shadcn's form), or not at all, where the place
+// already says what the field is for (a toolbar, a table cell); screen readers read it either way.
+export enum FieldLabelPosition { top, hidden }
+
+// What a field's message under its box says (§ 5.4): `help` (`caption`, `ink-muted`) or an `error` (`caption`,
+// `danger`, with `circle-alert`).
+export enum FieldMessageKind { help, error }

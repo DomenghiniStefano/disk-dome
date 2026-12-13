@@ -1,0 +1,14 @@
+// The variants and sizes of the `status-bar` component (`docs/design-system.md` § 5). Variants are enums, never strings (§ 3.1).
+
+// When a status bar item shortens on a narrow window (§ 5.25, § 3.11): `never` (the live state, the scan mode, the
+// unit), `first` (the texts on the left) or `later`, once every `first` one is as short as it gets (the running
+// operations' label).
+export enum StatusBarGiveWay { never, first, later }
+
+// What a status bar item is (§ 5.25): a `text`, or a `button` that opens something of its own (the live state's
+// popup, § 2.2).
+export enum StatusBarItemKind { text, button }
+
+// The dot before a status bar item's text (§ 5.25): none, or 6 px round in a state's colour («Live» `success`, live
+// updates off `faint`).
+export enum StatusBarDot { none, success, warning, danger, faint }

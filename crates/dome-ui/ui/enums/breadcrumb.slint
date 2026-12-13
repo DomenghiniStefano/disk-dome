@@ -1,0 +1,5 @@
+// The variants and sizes of the `breadcrumb` component (`docs/design-system.md` § 5). Variants are enums, never strings (§ 3.1).
+
+// Which segments a breadcrumb folds into «…» when it does not fit (§ 5.13): the `middle` ones, keeping the first
+// and as many of the last as fit, or the ones from its `start`, keeping only the last ones (the map header, § 3.11).
+export enum BreadcrumbCollapse { middle, start }

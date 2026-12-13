@@ -1,0 +1,9 @@
+// The variants and sizes of the `toggle-button` component (`docs/design-system.md` § 5). Variants are enums, never strings (§ 3.1).
+
+// `small` sits inside a field (the search's `Aa` / `.*`), `normal` in a toolbar, `large` beside a large button
+// (§ 5.3).
+export enum ToggleSize { small, normal, large }
+
+// A toggle's look at rest (§ 5.3): `ghost`, transparent (toolbars, fields), or `outline`, with a hairline edge (a toggle
+// standing alone on a panel, as shadcn's outline Toggle).
+export enum ToggleVariant { ghost, outline }

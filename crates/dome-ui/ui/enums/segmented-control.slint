@@ -1,0 +1,7 @@
+// The variants and sizes of the `segmented-control` component (`docs/design-system.md` § 5). Variants are enums, never strings (§ 3.1).
+
+export enum SegmentedSize { small, normal }
+
+// How wide a segmented control is (§ 5.6): `hug` its segments (and, short of room, down to their minimum with the
+// labels cut by «…»), or `fill` the width its layout gives it, split equally between the segments.
+export enum SegmentedWidth { hug, fill }

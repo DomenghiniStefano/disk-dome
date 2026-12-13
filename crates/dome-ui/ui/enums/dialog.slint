@@ -1,0 +1,8 @@
+// The variants and sizes of the `dialog` component (`docs/design-system.md` § 5). Variants are enums, never strings (§ 3.1).
+
+// A dialog's width (§ 5.18): `small` 400, `medium` 520, `large` 680.
+export enum DialogSize { small, medium, large }
+
+// Where the focus goes when a dialog opens (§ 5.18): to its `default-action`, as Windows (a delete confirmation's
+// «Cancel»), or to the `first` control in it, as Radix.
+export enum DialogFocus { default-action, first }
