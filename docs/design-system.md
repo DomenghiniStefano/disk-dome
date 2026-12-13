@@ -937,8 +937,8 @@ state × theme × density before a screen uses it. Screens never restyle a compo
 variant, decided with the owner.
 
 Not every entry below belongs to Dome UI: the ones that know a drive, a scan or a view of DiskDome (`DrivePicker`,
-`DriveCard`, `DriveTabs`, `ViewSwitch`, `ActionProgress`, the `Treemap`) live in the app, built from Dome UI's
-generic components (§ 8.4).
+`DriveCard`, `DriveTabs`, `ViewSwitch`, `ActionProgress`, the map's header, § 5.11) live in the app, built from Dome UI's
+generic components (§ 8.4); the `Treemap` itself, the view of a pixel buffer, is Dome UI's.
 
 States, with the same meaning everywhere:
 
@@ -1292,12 +1292,24 @@ last column, the 22 px of the Columns… button's band (the vertical scroll bar 
 
 ### 5.11 Treemap
 
-The view of § 4.4: an `Image` of the pixel buffer plus overlays (hover outline, selection outlines, labels).
-Inputs: `buffer: image`, `hover-rect`, `selected-rects: [Rect]`, `labels: [TreemapLabel]`, `dimmed: bool`. Outputs:
-`pointer-moved(x, y)`, `clicked(x, y, modifiers)`, `double-clicked(x, y)`, `context-menu(x, y)`. Hit-testing is
-done in Rust on the layout, never in Slint. Its header: `house` and `corner-left-up` (ghost, small), the
-`Breadcrumb`, then on the right the hovered item (swatch, name, size, %, category; the zoom root's summary when
-nothing is hovered), the «Free space» `Checkbox` (§ 4.4) and an `ellipsis` menu with «Map style», «Names», «Shape» and «Colours» (§ 4.5).
+The view of § 4.4: an `Image` of the pixel buffer plus overlays (hover outline, selection outlines, names). It is a
+Dome UI component that knows nothing of files or layouts: it takes the buffer and rectangles in pixels of the buffer and
+reports pixels. The app lays the map out and draws the buffer (`diskdome-treemap`), and finds the rectangle under a
+point in Rust on its layout, never in Slint. The map's header is the screen's, built from existing components:
+`house` and `corner-left-up` (ghost, small), the `Breadcrumb`, then on the right the hovered item (swatch, name, size,
+%, category; the zoom root's summary when nothing is hovered), the «Free space» `Checkbox` (§ 4.4) and an `ellipsis`
+menu with «Map style», «Names», «Shape» and «Colours» (§ 4.5).
+
+| Treemap | |
+| --- | --- |
+| Interface | `buffer: image`, `hover-rect: TreemapRect` (width or height 0 for none), `selected-rects: [TreemapRect]`, `labels: [TreemapLabel]`, `dimmed`, `highlight-rects: [TreemapRect]`, `enabled`, `label`, `description`; out `pixel-width`, `pixel-height`, `has-focus` |
+| Events | `resized(width, height)`, `pointer-moved(x, y)`, `pointer-left`, `clicked(x, y, modifiers)`, `double-clicked(x, y)`, `context-menu(x, y)`, `zoomed-in`, `zoomed-out`; every x, y is a pixel of the buffer |
+| Pixels | one buffer pixel for each physical pixel: `pixel-width` × `pixel-height` is the size the buffer must have, and `resized` says it again after every change, a new scale factor included (it may repeat the same size; a size known at creation is said before Rust wires a handler, so the screen also reads the two properties once wired). The buffer is drawn from the top left at its own size, never scaled; `bg` shows where it is smaller. Nothing but a new size or a new buffer asks the app to draw again |
+| Overlays | hover: a 1 px `data-hover` outline inside the rectangle; selection: a 2 px `data-selection` outline inside it with a 1 px `data-gap` halo outside, one per rectangle; names: `TreemapLabel` (`text`, `detail`, `tier`, `category`, `rect`), at the top left of `rect`, clipped to it, elided at the end, in the ink that reads on the category (`on-data`), `detail` the size line of the `name-size` tier; `dimmed`: the image blended toward `bg` (`dimmed` opacity), except `highlight-rects`, which show the buffer's own pixels again above the dim layer (a clipped copy of the same image, no second buffer, no redraw); with `dimmed` off the highlight rectangles change nothing |
+| Pointer | a left press `clicked` with the modifiers (the app selects, Ctrl adds or removes, § 6.1); a double click `double-clicked`; the right button's release `context-menu`; moving `pointer-moved`, leaving `pointer-left`; a press gives the map the focus. The wheel, drags and Shift ranges are not handled |
+| Keyboard | one Tab stop; Enter `zoomed-in`; Backspace and Alt+↑ `zoomed-out` (§ 6.2); the Menu key and Shift+F10 `context-menu` at the middle of the first selected rectangle, or of the map with none; other keys go on to the window. No arrows: the selection is moved in the table. The focus shows as a `border-focus` `focus` frame inside the edge, only after the keyboard |
+| Disabled | `enabled: false`: no pointer, no keys, `disabled` opacity |
+| Accessibility | role `image` named by `label` and described by `description` (what the map shows: the zoom root, the selected item); the names carry no role, so a screen reader does not read hundreds of them |
 
 ### 5.12 Side panel: extensions and categories
 
