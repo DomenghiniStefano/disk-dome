@@ -34,6 +34,9 @@ export component KitTableHarness inherits DomeWindow {
     in property <length> columns-width;
     in property <[MenuEntry]> columns-menu;
     in property <int> drop-slot: -1;
+    // From the default widths, not the drawn ones (the stretch Name takes the room, so the drawn widths follow this):
+    // the three columns fit, Name 300. A test sets a narrower one to make them overflow.
+    in property <length> table-width: Size.column-name + Size.column-size + Size.column-count + Size.table-columns-button;
 
     out property <length> inset: Size.space-32;
     // Rows wholly in view: the table is this many rows tall under its header.
@@ -60,6 +63,12 @@ export component KitTableHarness inherits DomeWindow {
     out property <length> scroll-x: table.scroll-x;
     out property <string> cursor-tooltip: table.cursor-tooltip;
     out property <bool> empty-shown: table.empty-shown;
+    out property <string> sort-description: table.sort-description;
+    out property <length> rows-height: table.rows-height;
+    out property <bool> scrolls-sideways: table.scrolls-sideways;
+    out property <length> table-height: table.height;
+    // The room the columns have: the first one never comes through `room-changed`, so Rust reads it once.
+    out property <length> room: table.room;
 
     // What the callbacks said last; -1 before they say anything.
     out property <int> sorted-column: -1;
@@ -94,8 +103,9 @@ export component KitTableHarness inherits DomeWindow {
     table := Table {
         x: root.inset;
         y: root.inset;
-        width: root.name-width + root.size-width + Size.table-end-gap + Size.scrollbar;
-        height: root.header-height + root.page * root.row-height;
+        width: root.table-width;
+        // The sideways bar's band comes on top while it shows, so a page stays `page` rows.
+        height: root.header-height + root.page * root.row-height + (table.scrolls-sideways ? Size.scrollbar : 0px);
         label: "Test rows";
         glide-duration: root.glide-duration;
         columns: root.columns;

@@ -281,6 +281,7 @@ impl ColumnsState {
 /// Wires the test window's table (`tests/table_headless.rs`) to `state`: it draws the columns and the menu it gives,
 /// and every report of the table goes back into the state, which gives the table what it draws next.
 pub fn wire_harness(harness: &KitTableHarness, state: &ColumnsState) {
+    state.set_room(harness.get_room());
     refresh_harness(harness, state);
     let weak = harness.as_weak();
     let s = state.clone();
@@ -341,6 +342,7 @@ fn refresh_harness(harness: &KitTableHarness, state: &ColumnsState) {
 /// Wires the Kit section's table to `state` (as `wire_harness` does for the test window). Fit to the content is not
 /// built yet: the table's request is said in the section's line.
 pub fn wire_section(kit: &KitWindow, state: &ColumnsState) {
+    state.set_room(kit.global::<KitTableData>().get_sample_room());
     refresh_section(kit, state);
     let weak = kit.as_weak();
     let s = state.clone();

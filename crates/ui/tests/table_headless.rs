@@ -28,11 +28,17 @@ const HEADER: f32 = 24.0;
 /// § 5.10: Name 300 in the File list, Size 100.
 const NAME: f32 = 300.0;
 const SIZE: f32 = 100.0;
+/// § 3.5: the scroll bar's thickness, the height of the sideways bar's band.
+const SCROLLBAR: f32 = 10.0;
+/// A table width that leaves Name, Size and Files (300, 100, 80) less than they need, and the harness's own, which
+/// fits them with the 22 px of the Columns… button.
+const NARROW: f32 = 300.0;
+const FITS: f32 = 502.0;
 /// The harness makes the table this many rows tall.
 const PAGE: i32 = 10;
 const ROWS: u32 = 1000;
-/// Inside the 12 px room after the last column, where no text is drawn.
-const FILL_X: f32 = INSET + NAME + SIZE + 6.0;
+/// Inside the 22 px after the last column (Files, 80), left of the scroll bar, where no text is drawn.
+const FILL_X: f32 = INSET + NAME + SIZE + 80.0 + 5.0;
 /// A point on a row's name.
 const NAME_X: f32 = INSET + 40.0;
 /// The dark theme's colours (§ 3.2): `accent-soft` (translucent) and `selected-inactive`.
@@ -288,6 +294,46 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
         TableSortDirection::Ascending,
         "a click on the sorted column reverses it"
     );
+
+    // What a screen reader hears (§ 4.3): text reads A to Z, numbers largest first. English, whatever the OS says.
+    slint::select_bundled_translation("en").expect("English is bundled");
+    for (column, direction, said) in [
+        (0, TableSortDirection::Ascending, "sorted A to Z"),
+        (0, TableSortDirection::Descending, "sorted Z to A"),
+        (1, TableSortDirection::Descending, "sorted largest first"),
+        (1, TableSortDirection::Ascending, "sorted smallest first"),
+    ] {
+        harness.set_sort_column(column);
+        harness.set_sort_direction(direction);
+        settle(&mut headless);
+        assert_eq!(harness.get_sort_description(), said);
+    }
+
+    // The sideways bar has a band of its own under the rows while the columns overflow (§ 5.10), and gives it back
+    // when they fit: the three columns fit the window's table; at 300 wide Name is at its minimum and they overflow.
+    // The window is as tall as the rows plus the band while it shows, so the rows are the same height either way.
+    assert!(!harness.get_scrolls_sideways());
+    assert_eq!(harness.get_rows_height(), PAGE as f32 * ROW);
+    harness.set_table_width(NARROW);
+    settle(&mut headless);
+    assert!(harness.get_scrolls_sideways());
+    assert_eq!(
+        harness.get_rows_height(),
+        PAGE as f32 * ROW,
+        "the band is not taken from the rows' height twice: they stop above it"
+    );
+    assert_eq!(
+        harness.get_table_height(),
+        HEADER + PAGE as f32 * ROW + SCROLLBAR,
+        "the table is the rows and the band under them"
+    );
+    assert_eq!(
+        harness.get_page_rows(),
+        PAGE,
+        "a page counts the rows above the band"
+    );
+    harness.set_table_width(FITS);
+    settle(&mut headless);
 
     // Millions of rows: End shows the very last ones.
     let many = FakeRows::new(KIT_ROWS);

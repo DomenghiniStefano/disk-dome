@@ -30,11 +30,17 @@ const GRIP_INSET: f32 = 3.0;
 const NUMBER_MIN: f32 = 72.0;
 /// § 5.10: Shift+← and Shift+→ move a column by 8 px.
 const KEY_STEP: f32 = 8.0;
-/// The Name's default width (§ 5.10, the File list).
+/// The Name's width at the start (§ 5.10, the File list): the room less Size and Files.
 const NAME: f32 = 300.0;
-/// Where the test window's horizontal scroll bar is drawn: along the table's bottom edge, 10 px tall.
+/// The room the harness's three columns have (Name 300, Size 100, Files 80), and Files' width.
+const ROOM: f32 = 480.0;
+const COUNT: f32 = 80.0;
+/// § 5.10: the Name's minimum in the File list, and a table width that leaves the columns less than they need.
+const NAME_MIN: f32 = 160.0;
+const NARROW: f32 = 300.0;
+/// Where the test window's horizontal scroll bar is drawn: in its own 10 px band under the ten rows.
 const TABLE_HEIGHT: f32 = HEADER + 10.0 * ROW;
-const SCROLL_BAR_Y: f32 = INSET + TABLE_HEIGHT - 5.0;
+const SCROLL_BAR_Y: f32 = INSET + TABLE_HEIGHT + 5.0;
 
 fn settle(headless: &mut Headless) {
     headless.frame();
@@ -100,12 +106,12 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
     );
     assert_eq!(
         width_of(&harness, "Name"),
-        NAME,
-        "the others keep their widths"
+        ROOM - NUMBER_MIN - COUNT,
+        "Name, the stretch column, takes what Size gave up"
     );
 
     // Widen it again by 10 px from its new edge.
-    let grip = INSET + NAME + NUMBER_MIN - GRIP_INSET;
+    let grip = INSET + width_of(&harness, "Name") + NUMBER_MIN - GRIP_INSET;
     headless.press(grip, HEADER_Y);
     headless.hover(grip + 10.0, HEADER_Y);
     headless.release(grip + 10.0, HEADER_Y);
@@ -196,9 +202,9 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
     );
 
     // A header drag moves a column; Name cannot be dragged, and Esc cancels a drag.
-    // Columns as they are now: Name [32, 332), Size [332, 414), Files [414, 494) on the screen. The Columns… button
-    // covers the header's right end (abs 432 to 454), so the presses stay in the left part of the columns.
-    let size_at = INSET + NAME + 8.0;
+    // The Columns… button covers the header's right end (the last 22 px of the table), so the presses stay in the
+    // left part of the columns.
+    let size_at = INSET + width_of(&harness, "Name") + 8.0;
     headless.press(size_at, HEADER_Y);
     settle(&mut headless);
     assert_eq!(harness.get_pressed_index(), 1, "the press lands on Size");
@@ -228,8 +234,8 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
     settle(&mut headless);
     assert_eq!(titles(&harness)[0], "Name", "Name stays first");
 
-    // Files (now at 332 to 412) is dragged and Esc is pressed before the release: the column stays where it was.
-    let files_at = INSET + NAME + 8.0;
+    // Files (now right after Name) is dragged and Esc is pressed before the release: the column stays where it was.
+    let files_at = INSET + width_of(&harness, "Name") + 8.0;
     headless.press(files_at, HEADER_Y);
     headless.hover(files_at - 150.0, HEADER_Y);
     headless.press_key(Key::Escape);
@@ -258,7 +264,11 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
     settle(&mut headless);
     assert!(!harness.get_columns_menu_open(), "Esc closes «Columns…»");
 
-    // Sideways: the three columns are 462 wide and the table 400, so the table scrolls; the bar's thumb moves it.
+    // Sideways: a table 300 wide leaves 278 for the columns, Name is down to its 160 and they are 340 wide, so the
+    // table scrolls; the bar's thumb moves it.
+    harness.set_table_width(NARROW);
+    settle(&mut headless);
+    assert_eq!(width_of(&harness, "Name"), NAME_MIN, "Name shrinks first");
     headless.click(INSET + 40.0, FIRST_ROW_Y);
     settle(&mut headless);
     assert_eq!(harness.get_scroll_x(), 0.0, "the table starts at the left");
