@@ -484,7 +484,7 @@ does most of the work. No glass: Slint has no backdrop blur, and the dense inter
   fluid as possible; at an even pace it comes one pixel at a time under the fade.
 - What moves: hover and press colours (`fast`); menus, select lists and tooltips appear with a fade and 4 px of
   rise (`base`); dialogs fade and grow from 98 % (`slow`); the scan progress line eases to its new value
-  (`base`).
+  (`base`); a pending row's progress ring turns once every `spin` (pending design, 1 s), at an even pace.
 - What never moves: the data. Sorting, expanding, zooming the treemap, filtering and live updates are instant.
   No spring animations (Slint 1.18 has them; not here).
 - **Reduced motion**: when Windows' «Animation effects» is off (`SPI_GETCLIENTAREAANIMATION`), Rust sets
@@ -1261,7 +1261,7 @@ last column, the 22 px of the Columns… button's band (the vertical scroll bar 
 | selected (table focused) | `accent-soft` fill, text stays `ink` |
 | selected (focus elsewhere) | `selected-inactive` fill |
 | cursor (keyboard) | 1 px `focus` frame inside the row, over the fill |
-| pending (delete / move running) | `pending` opacity; a 16 px progress ring (2 px, `accent` on `line-strong`) instead of the icon; not selectable until the file system confirms; the tooltip says the action and its percentage |
+| pending (delete / move running) | `pending` opacity; a 16 px progress ring (2 px, `accent` on `line-strong`) instead of the icon, its arc as long as the progress and turning once every `spin` (pending design, 1 s; still from the top with reduced motion); not selectable until the file system confirms; the tooltip says the action and its percentage |
 | protected (system item) | `shield-alert` badge «system» in `warning` after the name; nothing else changes until an action touches it |
 | rebuildable (`node_modules`, `target`, caches) | `recycle` badge «rebuildable» in `ink-muted` |
 | filtered-out ancestor (search) | name in `ink-faint`, kept to show the path to a match |

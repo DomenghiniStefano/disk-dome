@@ -243,8 +243,10 @@ component TableCellView {
     }
 }
 
-// A pending row's progress ring (§ 5.10): a 2 px `line-strong` track with an `accent` arc from the top, clockwise, over
-// `progress` of the turn. The arc is a `Path` with the end point the progress gives.
+// A pending row's progress ring (§ 5.10): a 2 px `line-strong` track with an `accent` arc, clockwise, over `progress`
+// of the turn. The arc turns round the ring once every `Motion.spin`, so the row visibly waits; it starts at the top
+// and stays there with reduced motion. The arc is a `Path` between the two points its start and its end give: the
+// software renderer draws no rotation (`docs/slint.md`).
 component TableProgressRing {
     in property <float> progress;
 
@@ -253,9 +255,15 @@ component TableProgressRing {
     property <float> centre: root.side-px / 2;
     property <float> radius: root.centre - root.stroke-px / 2;
     property <float> sweep: max(0, min(0.999, root.progress));
-    property <angle> turned: root.sweep * 360deg;
-    property <float> end-x: root.centre + root.radius * sin(root.turned);
-    property <float> end-y: root.centre - root.radius * cos(root.turned);
+    // How far round the arc has turned: read from `animation-tick()` only while it turns, so a still ring asks for no
+    // frame.
+    property <float> turns: Motion.spin > 0 ? animation-tick() / Motion.spin : 0;
+    property <angle> start: (root.turns - floor(root.turns)) * 360deg;
+    property <angle> end: root.start + root.sweep * 360deg;
+    property <float> start-x: root.centre + root.radius * sin(root.start);
+    property <float> start-y: root.centre - root.radius * cos(root.start);
+    property <float> end-x: root.centre + root.radius * sin(root.end);
+    property <float> end-y: root.centre - root.radius * cos(root.end);
     property <string> large: root.sweep > 0.5 ? "1" : "0";
 
     // The ring's own size, so the Name's layout gives it the icon's slot and the gap after it.
@@ -279,8 +287,14 @@ component TableProgressRing {
 
         Path {
             width: 100%;
+        // The ring's own box inside the stroke, so the arc is drawn where its points say; without it the arc's own
+        // bounds would be stretched over the ring.
             height: 100%;
-            commands: "M " + root.centre + " " + (root.centre - root.radius) + " A " + root.radius + " " + root.radius
+            viewbox-x: root.stroke-px / 2;
+            viewbox-y: root.stroke-px / 2;
+            viewbox-width: root.side-px - root.stroke-px;
+            viewbox-height: root.side-px - root.stroke-px;
+            commands: "M " + root.start-x + " " + root.start-y + " A " + root.radius + " " + root.radius
                 + " 0 " + root.large + " 1 " + root.end-x + " " + root.end-y;
             stroke: Theme.accent;
             stroke-width: Size.table-ring-stroke;
