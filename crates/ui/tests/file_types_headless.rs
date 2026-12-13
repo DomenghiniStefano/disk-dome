@@ -172,11 +172,19 @@ fn mkv() -> Highlight {
     Highlight::Extension(Extension::of("c.mkv"), FileCategory::Video)
 }
 
+/// One test, as the headless platform is installed once per thread (`docs/slint.md` › Off-screen tests): each part
+/// goes on from where the one before left the panel.
 #[test]
-fn the_extensions_are_listed_with_their_totals_a_click_or_a_key_highlights_and_clearing_takes_it_away()
- {
+fn the_side_panel_lists_highlights_filters_groups_and_empties() {
     let mut window = Window::open(&tree());
+    extensions_highlight_and_clear(&mut window);
+    a_double_click_or_enter_asks_for_a_filter(&mut window);
+    categories_group_the_rows_and_open_onto_their_extensions(&mut window);
+    a_scan_with_no_files_lists_nothing_and_has_no_footer(&window);
+}
 
+/// The extensions are listed with their totals; a click or a key highlights, and clearing takes it away.
+fn extensions_highlight_and_clear(window: &mut Window) {
     assert_eq!(
         window.names(),
         [".mp4", ".txt", ".mkv", ".png", "(no extension)"]
@@ -278,9 +286,7 @@ fn the_extensions_are_listed_with_their_totals_a_click_or_a_key_highlights_and_c
     );
 }
 
-#[test]
-fn a_double_click_or_enter_asks_for_a_filter() {
-    let mut window = Window::open(&tree());
+fn a_double_click_or_enter_asks_for_a_filter(window: &mut Window) {
     window.headless.wait(AFTER_CLICKS);
     window.headless.click(NAME_X, row_y(3));
     window.headless.click(NAME_X, row_y(3));
@@ -298,9 +304,11 @@ fn a_double_click_or_enter_asks_for_a_filter() {
     );
 }
 
-#[test]
-fn categories_group_the_rows_and_open_onto_their_extensions() {
-    let mut window = Window::open(&tree());
+fn categories_group_the_rows_and_open_onto_their_extensions(window: &mut Window) {
+    // Esc first: the filter's clicks left a highlight, and its clear button would take the click meant for the control.
+    window.headless.press_key(Key::Escape);
+    window.settle();
+    assert!(!window.api().get_highlighted());
 
     // The second segment of the control, at the right end of the header.
     window
@@ -313,14 +321,16 @@ fn categories_group_the_rows_and_open_onto_their_extensions() {
     assert_eq!(window.text(0, 3), "3", "three video files");
 
     // The chevron opens a category without highlighting it.
+    let highlights = window.highlights.borrow().len();
     window.headless.click(CHEVRON_X, row_y(0));
     window.settle();
     assert_eq!(
         window.names(),
         ["Video", ".mp4", ".mkv", "Documents", "Images", "Other"]
     );
-    assert!(
-        window.highlights.borrow().is_empty(),
+    assert_eq!(
+        window.highlights.borrow().len(),
+        highlights,
         "the chevron highlights nothing"
     );
     let rows = window.rows();
@@ -361,8 +371,8 @@ fn categories_group_the_rows_and_open_onto_their_extensions() {
     );
 }
 
-#[test]
-fn a_scan_with_no_files_lists_nothing_and_has_no_footer() {
+/// A new scan installs a new list on the same panel, as the app will.
+fn a_scan_with_no_files_lists_nothing_and_has_no_footer(window: &Window) {
     let mut empty = Tree {
         cluster_size: 4096,
         ..Tree::default()
@@ -375,7 +385,7 @@ fn a_scan_with_no_files_lists_nothing_and_has_no_footer() {
         ..Entry::default()
     });
     empty.finish(root);
-    let window = Window::open(&empty);
+    install(&window.harness, &stats(&empty), |_| {}, |_| {});
     assert!(window.rows().is_empty());
     assert_eq!(window.harness.global::<FileTypesApi>().get_footer(), "");
 }
