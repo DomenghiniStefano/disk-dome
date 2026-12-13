@@ -6,30 +6,32 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use dome_ui::table_columns::{Column, ColumnKind, TableColumns};
+use dome_ui::table_columns::{Column, TableColumns};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::generated::{
     KitTableData, KitTableHarness, KitWindow, MenuEntry, MenuEntryKind, TableColumn,
-    TableColumnAlign, TableSortDirection,
+    TableColumnKind,
 };
 
-/// The Name's minimum in the File list (§ 5.10: 160; the Tree's is 200).
-pub const FILE_LIST_NAME_MIN: f32 = 160.0;
+/// The Name's minimum in the File list (§ 5.10: 160; the Tree's is 200): the elastic column keeps at least this.
+const NAME_MIN: f32 = 160.0;
+/// A count's minimum (§ 5.10: counts 48), narrower than a number's.
+const COUNT_MIN: f32 = 48.0;
 /// The Name's default width in the File list (§ 5.10: 300).
 const NAME_WIDTH: f32 = 300.0;
 const SIZE_WIDTH: f32 = 100.0;
 const COUNT_WIDTH: f32 = 80.0;
 const DATE_WIDTH: f32 = 128.0;
 const ATTRIBUTES_WIDTH: f32 = 76.0;
+const SHARE_WIDTH: f32 = 120.0;
 
-/// What a column shows: its title and side, and the direction its first click sorts.
+/// What a column shows: its title and what it holds, which decides the rest (`TableColumnKind`).
 #[derive(Clone, Copy, Debug)]
 pub struct ColumnSpec {
     pub id: &'static str,
     pub title: &'static str,
-    pub align: TableColumnAlign,
-    pub first_sort: TableSortDirection,
+    pub kind: TableColumnKind,
 }
 
 /// The Kit's own English for the Columns… menu.
@@ -51,51 +53,28 @@ struct State {
     room: f32,
 }
 
-/// The Kit's five-column table (the section), with the stretch Name.
+/// The Kit's table (the section): one column of every kind, with the stretch Name. The widths are the app's: Name
+/// elastic from 160, Files a count (48), the others at their kind's minimum.
 pub fn section_columns() -> ColumnsState {
     ColumnsState::new(
         TableColumns::new(
             vec![
-                Column::new("name", ColumnKind::Name, NAME_WIDTH, true),
-                Column::new("size", ColumnKind::Number, SIZE_WIDTH, true),
-                Column::new("files", ColumnKind::Count, COUNT_WIDTH, true),
-                Column::new("modified", ColumnKind::Date, DATE_WIDTH, true),
-                Column::new("attributes", ColumnKind::Text, ATTRIBUTES_WIDTH, true),
+                Column::new("name", NAME_WIDTH, true).with_min(NAME_MIN),
+                Column::new("size", SIZE_WIDTH, true),
+                Column::new("files", COUNT_WIDTH, true).with_min(COUNT_MIN),
+                Column::new("modified", DATE_WIDTH, true),
+                Column::new("attributes", ATTRIBUTES_WIDTH, true),
+                Column::new("share", SHARE_WIDTH, true),
             ],
-            FILE_LIST_NAME_MIN,
             vec!["name"],
         ),
         vec![
-            spec(
-                "name",
-                "Name",
-                TableColumnAlign::Start,
-                TableSortDirection::Ascending,
-            ),
-            spec(
-                "size",
-                "Size",
-                TableColumnAlign::End,
-                TableSortDirection::Descending,
-            ),
-            spec(
-                "files",
-                "Files",
-                TableColumnAlign::End,
-                TableSortDirection::Descending,
-            ),
-            spec(
-                "modified",
-                "Modified",
-                TableColumnAlign::End,
-                TableSortDirection::Descending,
-            ),
-            spec(
-                "attributes",
-                "Attributes",
-                TableColumnAlign::Start,
-                TableSortDirection::None,
-            ),
+            spec("name", "Name", TableColumnKind::Text),
+            spec("size", "Size", TableColumnKind::Size),
+            spec("files", "Files", TableColumnKind::Number),
+            spec("modified", "Modified", TableColumnKind::Date),
+            spec("attributes", "Attributes", TableColumnKind::Flags),
+            spec("share", "% of the folder", TableColumnKind::Percent),
         ],
     )
 }
@@ -106,48 +85,22 @@ pub fn harness_columns() -> ColumnsState {
     ColumnsState::new(
         TableColumns::new(
             vec![
-                Column::new("name", ColumnKind::Name, NAME_WIDTH, true),
-                Column::new("size", ColumnKind::Number, SIZE_WIDTH, true),
-                Column::new("files", ColumnKind::Count, COUNT_WIDTH, true),
+                Column::new("name", NAME_WIDTH, true).with_min(NAME_MIN),
+                Column::new("size", SIZE_WIDTH, true),
+                Column::new("files", COUNT_WIDTH, true).with_min(COUNT_MIN),
             ],
-            FILE_LIST_NAME_MIN,
             vec!["name"],
         ),
         vec![
-            spec(
-                "name",
-                "Name",
-                TableColumnAlign::Start,
-                TableSortDirection::Ascending,
-            ),
-            spec(
-                "size",
-                "Size",
-                TableColumnAlign::End,
-                TableSortDirection::Descending,
-            ),
-            spec(
-                "files",
-                "Files",
-                TableColumnAlign::End,
-                TableSortDirection::Descending,
-            ),
+            spec("name", "Name", TableColumnKind::Text),
+            spec("size", "Size", TableColumnKind::Size),
+            spec("files", "Files", TableColumnKind::Number),
         ],
     )
 }
 
-fn spec(
-    id: &'static str,
-    title: &'static str,
-    align: TableColumnAlign,
-    first_sort: TableSortDirection,
-) -> ColumnSpec {
-    ColumnSpec {
-        id,
-        title,
-        align,
-        first_sort,
-    }
+fn spec(id: &'static str, title: &'static str, kind: TableColumnKind) -> ColumnSpec {
+    ColumnSpec { id, title, kind }
 }
 
 impl ColumnsState {
@@ -179,8 +132,11 @@ impl ColumnsState {
                     .map(|spec| TableColumn {
                         title: SharedString::from(spec.title),
                         width,
-                        align: spec.align,
-                        first_sort: spec.first_sort,
+                        kind: spec.kind,
+                        min_width: state
+                            .model
+                            .column(id)
+                            .map_or(0.0, |column| column.min_width),
                     })
             })
             .collect();

@@ -2,17 +2,21 @@
 //! the Rust state gives (`src/table_columns.rs`). A grip drag resizes a column and never below its minimum; Tab from the
 //! rows reaches the header, ← → move the frame, Ctrl+← → moves a column (Name stays first), Shift+← → resizes it by
 //! 8 px, Enter sorts, Shift+F10 opens «Columns…» and Esc closes it; a header drag moves a column and Esc cancels it;
-//! a header drag cannot move Name; the columns wider than the table scroll sideways.
+//! a header drag cannot move Name; the columns wider than the table scroll sideways; a column's kind (or its own
+//! `min-width`) sets how narrow it goes and how its first click sorts.
 
 #![cfg(feature = "kit")]
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use diskdome_ui::design_system;
-use diskdome_ui::generated::{KitTableHarness, TableSortDirection};
+use diskdome_ui::generated::{KitTableHarness, TableColumn, TableColumnKind, TableSortDirection};
 use diskdome_ui::kit_table::FakeRows;
 use diskdome_ui::table_columns::{harness_columns, wire_harness};
 use dome_ui_headless::Headless;
 use slint::platform::Key;
-use slint::{ComponentHandle, Model, ModelRc};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -38,6 +42,13 @@ const COUNT: f32 = 80.0;
 /// § 5.10: the Name's minimum in the File list, and a table width that leaves the columns less than they need.
 const NAME_MIN: f32 = 160.0;
 const NARROW: f32 = 300.0;
+/// § 5.10: counts never narrower than 48 (the column declares it), dates 88; a percent's is the token's (a bar, its
+/// gap and «100%»), flags take a text's 72, which is a number's.
+const COUNT_MIN: f32 = 48.0;
+const DATE_MIN: f32 = 88.0;
+const PERCENT_MIN: f32 = 104.0;
+/// A table wide enough for the five columns of the last part, none scrolled.
+const KINDS_TABLE: f32 = 800.0;
 /// Where the test window's horizontal scroll bar is drawn: in its own 10 px band under the ten rows.
 const TABLE_HEIGHT: f32 = HEADER + 10.0 * ROW;
 const SCROLL_BAR_Y: f32 = INSET + TABLE_HEIGHT + 5.0;
@@ -279,5 +290,65 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
     assert!(
         harness.get_scroll_x() > 0.0,
         "the columns scroll sideways when the table is narrower than them"
+    );
+
+    // What a column's kind decides (§ 5.10), on columns the test gives: a count that declares its own 48, a date, flags
+    // and a percent. A grip dragged far to the left stops at the kind's minimum, or at the column's own.
+    harness.set_table_width(KINDS_TABLE);
+    settle(&mut headless);
+    let column = |title: &str, width: f32, kind, min_width| TableColumn {
+        title: title.into(),
+        width,
+        kind,
+        min_width,
+    };
+    let widths = [200.0, 80.0, 128.0, 100.0, 140.0];
+    harness.set_columns(ModelRc::new(VecModel::from(vec![
+        column("Name", widths[0], TableColumnKind::Text, NAME_MIN),
+        column("Count", widths[1], TableColumnKind::Number, COUNT_MIN),
+        column("Date", widths[2], TableColumnKind::Date, 0.0),
+        column("Flags", widths[3], TableColumnKind::Flags, 0.0),
+        column("Share", widths[4], TableColumnKind::Percent, 0.0),
+    ])));
+    harness.set_columns_width(widths.iter().sum());
+    let asked = Rc::new(Cell::new((-1, 0.0)));
+    let recorder = asked.clone();
+    harness.on_column_resized(move |column, width| recorder.set((column, width)));
+    settle(&mut headless);
+    for (column, minimum) in [
+        (1, COUNT_MIN),
+        (2, DATE_MIN),
+        (3, NUMBER_MIN),
+        (4, PERCENT_MIN),
+    ] {
+        let edge = INSET + widths[..=column].iter().sum::<f32>() - GRIP_INSET;
+        headless.press(edge, HEADER_Y);
+        headless.hover(edge - 150.0, HEADER_Y);
+        headless.release(edge - 150.0, HEADER_Y);
+        settle(&mut headless);
+        assert_eq!(
+            asked.get(),
+            (i32::try_from(column).expect("a small index"), minimum),
+            "column {column} stops at its minimum"
+        );
+    }
+
+    // A first click sorts a date the way a number goes, largest first; flags do not sort at all.
+    let middle =
+        |column: usize| INSET + widths[..column].iter().sum::<f32>() + widths[column] / 2.0;
+    headless.click(middle(2), HEADER_Y);
+    settle(&mut headless);
+    assert_eq!(harness.get_sorted_column(), 2);
+    assert_eq!(
+        harness.get_sorted_direction(),
+        TableSortDirection::Descending,
+        "a date sorts newest first"
+    );
+    headless.click(middle(3), HEADER_Y);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_sorted_column(),
+        2,
+        "a flags column asks for no sort"
     );
 }

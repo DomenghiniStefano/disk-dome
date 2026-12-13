@@ -5,8 +5,7 @@
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::generated::{
-    InkTone, TableBadge, TableCell, TableCellKind, TableEntryKind, TableRow, TableRowState,
-    TableTreeAction,
+    InkTone, TableBadge, TableCell, TableEntryKind, TableRow, TableRowState, TableTreeAction,
 };
 
 /// One entry of the sample: its parent by index, its kind and state, and what it shows after the name.
@@ -154,7 +153,6 @@ fn cells(item: &Item) -> ModelRc<TableCell> {
         text: SharedString::from(item.name),
         tone: InkTone::Normal,
         tooltip: SharedString::from(item.tooltip),
-        kind: TableCellKind::Text,
         unit: SharedString::default(),
         share: 0.0,
     };
@@ -162,7 +160,6 @@ fn cells(item: &Item) -> ModelRc<TableCell> {
         text: SharedString::from(item.size),
         tone: size_tone,
         tooltip: SharedString::default(),
-        kind: TableCellKind::Size,
         unit: SharedString::from(item.unit),
         share: 0.0,
     };

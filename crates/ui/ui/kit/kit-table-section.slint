@@ -38,7 +38,7 @@ export global KitTableData {
     in property <int> drop-slot: -1;
     // The room the sample's columns start with: the tables are as wide as their columns and the Columns… button. The
     // first room never comes through `room-changed`, so Rust reads this once.
-    out property <length> sample-room: Size.column-name + Size.column-size + Size.column-count + Size.column-date + Size.column-attributes;
+    out property <length> sample-room: Size.column-name + Size.column-size + Size.column-count + Size.column-date + Size.column-attributes + Size.column-percent;
 
     callback select(row: int, gesture: TableGesture);
     callback sort(column: int, direction: TableSortDirection);
