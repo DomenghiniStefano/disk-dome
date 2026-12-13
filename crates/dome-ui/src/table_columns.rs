@@ -2,73 +2,39 @@
 //! keep them. Pure Rust, so it is unit tested here; the app and the Kit keep one `TableColumns` and give the table what
 //! `displayed` says. Name is always first and never hidden; the stretch column takes the room left.
 
-/// The minimum width of a number column (§ 5.10: numbers 72).
-pub const NUMBER_MIN: f32 = 72.0;
-/// The minimum width of a count column (§ 5.10: counts 48).
-pub const COUNT_MIN: f32 = 48.0;
-/// The minimum width of a date column (§ 5.10: dates 88).
-pub const DATE_MIN: f32 = 88.0;
-/// The minimum width of a text column (§ 5.10: Type and Owner 72).
-pub const TEXT_MIN: f32 = 72.0;
-/// The minimum width of the Folder column (§ 5.10: 160).
-pub const FOLDER_MIN: f32 = 160.0;
 /// What Shift+← and Shift+→ add or take from a column (§ 5.10, keyboard).
 pub const KEY_STEP: f32 = 8.0;
 
-/// What a column holds, which sets its minimum width.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ColumnKind {
-    /// The name: 200 in the Tree, 160 in the File list (the caller says which).
-    Name,
-    Number,
-    Count,
-    Date,
-    Text,
-    /// The folder of a file in the File list.
-    Folder,
-}
-
-impl ColumnKind {
-    /// The narrowest a column of this kind goes. `name_min` is the Name column's own minimum (200 or 160).
-    pub fn min_width(self, name_min: f32) -> f32 {
-        match self {
-            Self::Name => name_min,
-            Self::Number => NUMBER_MIN,
-            Self::Count => COUNT_MIN,
-            Self::Date => DATE_MIN,
-            Self::Text => TEXT_MIN,
-            Self::Folder => FOLDER_MIN,
-        }
-    }
-}
-
-/// One column: its identity, its kind and its width as the user left it, and whether it is shown.
+/// One column: its identity, its own minimum width and its width as the user left it, and whether it is shown. What
+/// the column holds (its kind) is the table's `TableColumnKind`, kept by the screen with the title.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Column {
     pub id: &'static str,
-    pub kind: ColumnKind,
+    /// The narrowest the column goes when its kind's minimum (the table's) is not right for it; 0 for the kind's. A
+    /// stretch column always has one: it is the least room it keeps.
+    pub min_width: f32,
     pub default_width: f32,
     pub default_shown: bool,
-    /// The width the user set (never below the minimum); the stretch column ignores it and takes the room left.
+    /// The width the user set (never below `min_width`); the stretch column ignores it and takes the room left.
     pub width: f32,
     pub shown: bool,
 }
 
 impl Column {
-    pub fn new(
-        id: &'static str,
-        kind: ColumnKind,
-        default_width: f32,
-        default_shown: bool,
-    ) -> Self {
+    pub fn new(id: &'static str, default_width: f32, default_shown: bool) -> Self {
         Self {
             id,
-            kind,
+            min_width: 0.0,
             default_width,
             default_shown,
             width: default_width,
             shown: default_shown,
         }
+    }
+
+    /// The same column with its own minimum width.
+    pub fn with_min(self, min_width: f32) -> Self {
+        Self { min_width, ..self }
     }
 }
 
@@ -77,18 +43,16 @@ impl Column {
 pub struct TableColumns {
     columns: Vec<Column>,
     defaults: Vec<Column>,
-    name_min: f32,
     /// The columns that take the room left, first shown one wins: `["folder", "name"]` in the File list.
     stretch: Vec<&'static str>,
 }
 
 impl TableColumns {
-    /// `columns` in their default order; the first one is the Name. `name_min` is its minimum width.
-    pub fn new(columns: Vec<Column>, name_min: f32, stretch: Vec<&'static str>) -> Self {
+    /// `columns` in their default order; the first one is the Name.
+    pub fn new(columns: Vec<Column>, stretch: Vec<&'static str>) -> Self {
         Self {
             defaults: columns.clone(),
             columns,
-            name_min,
             stretch,
         }
     }
@@ -123,7 +87,7 @@ impl TableColumns {
         self.visible()
             .map(|column| {
                 let width = if Some(column.id) == stretch {
-                    (room - others).max(self.min_of(column))
+                    (room - others).max(column.min_width)
                 } else {
                     column.width
                 };
@@ -137,11 +101,11 @@ impl TableColumns {
         self.displayed(room).iter().map(|(_, width)| width).sum()
     }
 
-    /// Sets the width the user chose for a column, never under its minimum. An unknown id changes nothing.
+    /// Sets the width the user chose for a column, never under its own minimum (the table keeps its kind's). An unknown
+    /// id changes nothing.
     pub fn set_width(&mut self, id: &str, width: f32) {
-        let minimum = self.column(id).map(|column| self.min_of(column));
-        if let (Some(minimum), Some(column)) = (minimum, self.column_mut(id)) {
-            column.width = width.max(minimum);
+        if let Some(column) = self.column_mut(id) {
+            column.width = width.max(column.min_width);
         }
     }
 
@@ -211,10 +175,6 @@ impl TableColumns {
         slot
     }
 
-    fn min_of(&self, column: &Column) -> f32 {
-        column.kind.min_width(self.name_min)
-    }
-
     /// Name is the first column of the list, and nothing is ever placed before it.
     fn is_pinned(&self, index: usize) -> bool {
         index == 0
@@ -224,7 +184,8 @@ impl TableColumns {
         self.columns.iter().position(|column| column.id == id)
     }
 
-    fn column(&self, id: &str) -> Option<&Column> {
+    /// The column with this id, shown or not.
+    pub fn column(&self, id: &str) -> Option<&Column> {
         self.columns.iter().find(|column| column.id == id)
     }
 
@@ -243,25 +204,24 @@ impl TableColumns {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        COUNT_MIN, Column, ColumnKind, DATE_MIN, FOLDER_MIN, KEY_STEP, NUMBER_MIN, TableColumns,
-    };
+    use super::{Column, KEY_STEP, TableColumns};
 
     const NAME_TREE_MIN: f32 = 200.0;
-    const FILE_LIST_NAME_MIN: f32 = 160.0;
+    const COUNT_MIN: f32 = 48.0;
+    const FOLDER_MIN: f32 = 160.0;
 
-    /// The Tree's columns: Name (the rest), Size, Allocated, Files, Modified; Folders hidden.
+    /// The Tree's columns: Name (the rest), Size, Allocated, Files, Modified; Folders hidden. Only Name and the counts
+    /// declare a minimum: the others take their kind's, which the table keeps.
     fn tree() -> TableColumns {
         TableColumns::new(
             vec![
-                Column::new("name", ColumnKind::Name, 300.0, true),
-                Column::new("size", ColumnKind::Number, 100.0, true),
-                Column::new("allocated", ColumnKind::Number, 112.0, true),
-                Column::new("files", ColumnKind::Count, 80.0, true),
-                Column::new("modified", ColumnKind::Date, 128.0, true),
-                Column::new("folders", ColumnKind::Count, 72.0, false),
+                Column::new("name", 300.0, true).with_min(NAME_TREE_MIN),
+                Column::new("size", 100.0, true),
+                Column::new("allocated", 112.0, true),
+                Column::new("files", 80.0, true).with_min(COUNT_MIN),
+                Column::new("modified", 128.0, true),
+                Column::new("folders", 72.0, false).with_min(COUNT_MIN),
             ],
-            NAME_TREE_MIN,
             vec!["name"],
         )
     }
@@ -271,14 +231,10 @@ mod tests {
     }
 
     #[test]
-    fn a_column_never_goes_under_its_minimum() {
+    fn a_column_never_goes_under_its_own_minimum() {
         let mut columns = tree();
-        columns.set_width("size", 10.0);
-        assert_eq!(columns.all()[1].width, NUMBER_MIN, "numbers stop at 72");
         columns.set_width("files", 1.0);
         assert_eq!(columns.all()[3].width, COUNT_MIN, "counts stop at 48");
-        columns.set_width("modified", 1.0);
-        assert_eq!(columns.all()[4].width, DATE_MIN, "dates stop at 88");
         columns.set_width("name", 10.0);
         assert_eq!(
             columns.all()[0].width,
@@ -287,6 +243,12 @@ mod tests {
         );
         columns.set_width("size", 150.0);
         assert_eq!(columns.all()[1].width, 150.0, "a wider width is kept");
+        columns.set_width("size", 10.0);
+        assert_eq!(
+            columns.all()[1].width,
+            10.0,
+            "a column without its own minimum is left to its kind's, which the table keeps"
+        );
     }
 
     #[test]
@@ -368,23 +330,17 @@ mod tests {
     }
 
     #[test]
-    fn text_columns_have_their_own_minimums() {
+    fn the_elastic_folder_stops_at_its_minimum() {
         let mut columns = TableColumns::new(
             vec![
-                Column::new("name", ColumnKind::Name, 300.0, true),
-                Column::new("folder", ColumnKind::Folder, 200.0, true),
-                Column::new("type", ColumnKind::Text, 100.0, true),
-                Column::new("owner", ColumnKind::Text, 100.0, true),
+                Column::new("name", 300.0, true).with_min(160.0),
+                Column::new("folder", 200.0, true).with_min(FOLDER_MIN),
+                Column::new("type", 100.0, true),
             ],
-            FILE_LIST_NAME_MIN,
             vec!["folder", "name"],
         );
         columns.set_width("folder", 10.0);
-        columns.set_width("type", 10.0);
-        columns.set_width("owner", 10.0);
         assert_eq!(columns.all()[1].width, FOLDER_MIN, "Folder stops at 160");
-        assert_eq!(columns.all()[2].width, 72.0, "Type stops at 72");
-        assert_eq!(columns.all()[3].width, 72.0, "Owner stops at 72");
         let narrow = columns.displayed(100.0);
         assert_eq!(narrow[1].1, FOLDER_MIN, "the elastic Folder stops at 160");
     }
@@ -393,10 +349,9 @@ mod tests {
     fn the_stretch_goes_to_the_first_shown_column_of_its_list() {
         let mut columns = TableColumns::new(
             vec![
-                Column::new("name", ColumnKind::Name, 300.0, true),
-                Column::new("folder", ColumnKind::Text, 200.0, true),
+                Column::new("name", 300.0, true),
+                Column::new("folder", 200.0, true),
             ],
-            160.0,
             vec!["folder", "name"],
         );
         assert_eq!(columns.stretch_id(), Some("folder"));

@@ -2,17 +2,21 @@
 //! the Rust state gives (`src/table_columns.rs`). A grip drag resizes a column and never below its minimum; Tab from the
 //! rows reaches the header, ← → move the frame, Ctrl+← → moves a column (Name stays first), Shift+← → resizes it by
 //! 8 px, Enter sorts, Shift+F10 opens «Columns…» and Esc closes it; a header drag moves a column and Esc cancels it;
-//! a header drag cannot move Name; the columns wider than the table scroll sideways.
+//! a header drag cannot move Name; the columns wider than the table scroll sideways; a column's kind (or its own
+//! `min-width`) sets how narrow it goes and how its first click sorts.
 
 #![cfg(feature = "kit")]
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use diskdome_ui::design_system;
-use diskdome_ui::generated::{KitTableHarness, TableSortDirection};
+use diskdome_ui::generated::{KitTableHarness, TableColumn, TableColumnKind, TableSortDirection};
 use diskdome_ui::kit_table::FakeRows;
 use diskdome_ui::table_columns::{harness_columns, wire_harness};
 use dome_ui_headless::Headless;
 use slint::platform::Key;
-use slint::{ComponentHandle, Model, ModelRc};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -38,6 +42,16 @@ const COUNT: f32 = 80.0;
 /// § 5.10: the Name's minimum in the File list, and a table width that leaves the columns less than they need.
 const NAME_MIN: f32 = 160.0;
 const NARROW: f32 = 300.0;
+/// § 5.10: counts never narrower than 48 (the column declares it), dates 88; a percent's is the token's (a bar, its
+/// gap and «100%»), flags take a text's 72, which is a number's.
+const COUNT_MIN: f32 = 48.0;
+const DATE_MIN: f32 = 88.0;
+const PERCENT_MIN: f32 = 104.0;
+/// A table wide enough for the five columns of the last part, none scrolled.
+const KINDS_TABLE: f32 = 800.0;
+/// § 5.10: the Columns… button is 22 px; the vertical scroll bar 10.
+const PICKER: f32 = 22.0;
+const SCROLL_BAR: f32 = 10.0;
 /// Where the test window's horizontal scroll bar is drawn: in its own 10 px band under the ten rows.
 const TABLE_HEIGHT: f32 = HEADER + 10.0 * ROW;
 const SCROLL_BAR_Y: f32 = INSET + TABLE_HEIGHT + 5.0;
@@ -279,5 +293,127 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
     assert!(
         harness.get_scroll_x() > 0.0,
         "the columns scroll sideways when the table is narrower than them"
+    );
+
+    // What a column's kind decides (§ 5.10), on columns the test gives: a count that declares its own 48, a date, flags
+    // and a percent. A grip dragged far to the left stops at the kind's minimum, or at the column's own.
+    harness.set_table_width(KINDS_TABLE);
+    settle(&mut headless);
+
+    // `column-picker` (on in the test window, as in DiskDome): the columns keep 22 px at the right end, and a click on
+    // the button there opens «Columns…». Off: no button and no menu, and the columns have the whole width less the
+    // vertical bar's 10 px while the rows overflow, and all of it when they fit.
+    let button = (INSET + KINDS_TABLE - PICKER / 2.0, INSET + PICKER / 2.0);
+    // The button's icon is the only ink in the right part of its corner of the header, read against the corner's own
+    // colour; the first 8 px of the corner are where the last header's text ends when the button is off.
+    let corner = ((button.0 - PICKER / 2.0) as usize, (INSET + 2.0) as usize);
+    let ground = headless.pixel(corner.0, corner.1);
+    let icon_drawn = |headless: &Headless| {
+        headless
+            .ink_columns(
+                corner.0 + 8..corner.0 + PICKER as usize,
+                corner.1..corner.1 + PICKER as usize - 4,
+                ground,
+            )
+            .is_some()
+    };
+    assert!(icon_drawn(&headless), "the picker's button is drawn");
+    assert_eq!(harness.get_room(), KINDS_TABLE - PICKER);
+    headless.click(button.0, button.1);
+    settle(&mut headless);
+    assert!(
+        harness.get_columns_menu_open(),
+        "the button opens «Columns…»"
+    );
+    headless.press_key(Key::Escape);
+    settle(&mut headless);
+    harness.set_column_picker(false);
+    settle(&mut headless);
+    assert_eq!(harness.get_room(), KINDS_TABLE - SCROLL_BAR);
+    // The pointer leaves the corner, or the header cell it was over would be lit there.
+    headless.hover(INSET + 40.0, FIRST_ROW_Y);
+    settle(&mut headless);
+    assert!(!icon_drawn(&headless), "no button without the picker");
+    // A right click on a header, and Shift+F10 with the keys on the header, open the menu only with the picker.
+    headless.right_click(INSET + 40.0, HEADER_Y);
+    settle(&mut headless);
+    assert!(
+        !harness.get_columns_menu_open(),
+        "without the picker a right click on a header opens no menu"
+    );
+    headless.click(INSET + 40.0, FIRST_ROW_Y);
+    headless.press_key(Key::Tab);
+    headless.press_key_with(Key::Shift, Key::F10);
+    settle(&mut headless);
+    assert_eq!(harness.get_header_cursor(), 0, "the keys are on the header");
+    assert!(
+        !harness.get_columns_menu_open(),
+        "without the picker Shift+F10 on a header opens no menu"
+    );
+    headless.press_key(Key::Escape);
+    harness.set_rows(ModelRc::from(FakeRows::new(3)));
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_room(),
+        KINDS_TABLE,
+        "no band when nothing needs one"
+    );
+    harness.set_column_picker(true);
+    settle(&mut headless);
+
+    let column = |title: &str, width: f32, kind, min_width| TableColumn {
+        title: title.into(),
+        width,
+        kind,
+        min_width,
+    };
+    let widths = [200.0, 80.0, 128.0, 100.0, 140.0];
+    harness.set_columns(ModelRc::new(VecModel::from(vec![
+        column("Name", widths[0], TableColumnKind::Text, NAME_MIN),
+        column("Count", widths[1], TableColumnKind::Number, COUNT_MIN),
+        column("Date", widths[2], TableColumnKind::Date, 0.0),
+        column("Flags", widths[3], TableColumnKind::Flags, 0.0),
+        column("Share", widths[4], TableColumnKind::Percent, 0.0),
+    ])));
+    harness.set_columns_width(widths.iter().sum());
+    let asked = Rc::new(Cell::new((-1, 0.0)));
+    let recorder = asked.clone();
+    harness.on_column_resized(move |column, width| recorder.set((column, width)));
+    settle(&mut headless);
+    for (column, minimum) in [
+        (1, COUNT_MIN),
+        (2, DATE_MIN),
+        (3, NUMBER_MIN),
+        (4, PERCENT_MIN),
+    ] {
+        let edge = INSET + widths[..=column].iter().sum::<f32>() - GRIP_INSET;
+        headless.press(edge, HEADER_Y);
+        headless.hover(edge - 150.0, HEADER_Y);
+        headless.release(edge - 150.0, HEADER_Y);
+        settle(&mut headless);
+        assert_eq!(
+            asked.get(),
+            (i32::try_from(column).expect("a small index"), minimum),
+            "column {column} stops at its minimum"
+        );
+    }
+
+    // A first click sorts a date the way a number goes, largest first; flags do not sort at all.
+    let middle =
+        |column: usize| INSET + widths[..column].iter().sum::<f32>() + widths[column] / 2.0;
+    headless.click(middle(2), HEADER_Y);
+    settle(&mut headless);
+    assert_eq!(harness.get_sorted_column(), 2);
+    assert_eq!(
+        harness.get_sorted_direction(),
+        TableSortDirection::Descending,
+        "a date sorts newest first"
+    );
+    headless.click(middle(3), HEADER_Y);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_sorted_column(),
+        2,
+        "a flags column asks for no sort"
     );
 }

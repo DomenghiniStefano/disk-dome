@@ -34,9 +34,15 @@ export component KitTableHarness inherits DomeWindow {
     in property <length> columns-width;
     in property <[MenuEntry]> columns-menu;
     in property <int> drop-slot: -1;
+    // The Columns… button, on as DiskDome's tables have it; a test turns it off to see the table without its band.
+    in property <bool> column-picker: true;
     // From the default widths, not the drawn ones (the stretch Name takes the room, so the drawn widths follow this):
     // the three columns fit, Name 300. A test sets a narrower one to make them overflow.
     in property <length> table-width: Size.column-name + Size.column-size + Size.column-count + Size.table-columns-button;
+
+    // Whether the columns are wider than the table's room (the Columns… button's band taken off, the vertical bar's
+    // ignored): the table's own `scrolls-sideways`, which a test window of 1000 rows with the picker on agrees with.
+    property <bool> sideways: root.columns-width > root.table-width - (root.column-picker ? Size.table-columns-button : 0px);
 
     out property <length> inset: Size.space-32;
     // Rows wholly in view: the table is this many rows tall under its header.
@@ -104,9 +110,11 @@ export component KitTableHarness inherits DomeWindow {
         x: root.inset;
         y: root.inset;
         width: root.table-width;
-        // The sideways bar's band comes on top while it shows, so a page stays `page` rows.
-        height: root.header-height + root.page * root.row-height + (table.scrolls-sideways ? Size.scrollbar : 0px);
+        // The sideways bar's band comes on top while it shows, so a page stays `page` rows. Worked out here from the
+        // inputs and not read from the table: its room reads its height when `column-picker` is off.
+        height: root.header-height + root.page * root.row-height + (root.sideways ? Size.scrollbar : 0px);
         label: "Test rows";
+        column-picker: root.column-picker;
         glide-duration: root.glide-duration;
         columns: root.columns;
         columns-width: root.columns-width;

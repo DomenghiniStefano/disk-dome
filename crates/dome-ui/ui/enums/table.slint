@@ -1,7 +1,13 @@
 // The variants and sizes of the `table` component (`docs/design-system.md` § 5). Variants are enums, never strings (§ 3.1).
 
+// What a table column holds (§ 5.10), declared once in its `TableColumn`: the kind decides how its cells are drawn,
+// the side of its header and cells (`TableColumnAlign`), the way a first click sorts it, what a screen reader says of
+// it and its narrowest width. `text` (left, A to Z), `number` (a count or any figure), `size` (a number and its unit
+// in a slot of its own), `percent` (a share with its bar), `date`, `flags` (letters in `caption`, not sortable).
+export enum TableColumnKind { text, number, size, percent, date, flags }
+
 // Which side a table column's text and header sit on (§ 5.10): `start` for text, `end` for numbers and dates, so
-// numbers line up on their last digit.
+// numbers line up on their last digit. Decided by the column's kind.
 export enum TableColumnAlign { start, end }
 
 // How a table is sorted on a column (§ 4.3): `none` on every column but the sorted one.
@@ -21,10 +27,6 @@ export enum TableRowState { normal, pending, ancestor }
 
 // The badges a name carries after it (§ 5.10): `system` (protected), `rebuildable`, `hard-link`, `unreadable`.
 export enum TableBadge { system, rebuildable, hard-link, unreadable }
-
-// How a cell is drawn (§ 4.1, § 4.2): text, a size (its number, then its unit in a slot of its own), a percent with
-// its bar, or attribute letters (`caption`).
-export enum TableCellKind { text, size, percent, attributes }
 
 // What the tree is asked (§ 5.10): open a folder, close it, or open everything under it (Num *).
 export enum TableTreeAction { expand, collapse, expand-all }
