@@ -400,6 +400,7 @@ Fixed sizes:
 | `side-panel` | 300 | side panel default width |
 | `side-panel-min` | 220 | side panel minimum |
 | `side-panel-max` | 480 | side panel maximum |
+| `side-panel-figure-w` | 56 | side panel % and Files column width (pending design, § 5.12) |
 | `treemap-min` | 120 | treemap minimum height |
 | `table-min` | 120 | table area minimum height |
 | `splitter-hit` | 6 | splitter hit area (the line is 1) |
@@ -1315,11 +1316,24 @@ menu with «Map style», «Names», «Shape» and «Colours» (§ 4.5).
 
 Header at the tab bar's height: overline «FILE TYPES» and the `SegmentedControl` «Extensions | Categories». With the map
 coloured by age (§ 4.5) the overline is «FILE AGES», the control is hidden and the rows are the six age buckets.
-While a highlight is active, a small ghost button «× Highlight» clears it. A table with:
+While a highlight is active, a small ghost button, `x` alone (its name and tooltip «Clear the highlight»: with its text it
+leaves the control 110 of the 300 px), clears it. A table with:
 swatch (10 × 10, radius `swatch`, the exact shade), extension (`.js`, `body`) or category name, size, %, files.
 Category mode groups rows under the category with its total; a category row expands to its extensions. A
 click highlights in the treemap and the table (§ 4.4); a double-click adds it as a filter chip. The footer
 (row height, `bg`): «312 extensions · 931 GB».
+
+| File types panel | |
+| --- | --- |
+| Where | DiskDome's own (`crates/ui/ui/file-types-panel.slint`, `FileTypesPanel`), not Dome UI: a composition of `PanelHeader`, `SegmentedControl`, `Table` (`column-picker: false`) and `Label`, restyling none of them. Rust (`crates/ui/src/file_types.rs`) is a lazy `Model` of `TableRow` over `diskdome_core::stats`; the screen gives it the stats once and callbacks for the highlight and the filter |
+| Interface | global `FileTypesApi`: `rows`, `mode` (`FileTypesMode`: `extensions` / `categories`), `highlighted` (a highlight is active), `extension-count`, `total-size` (the footer's figures), out `footer`; `mode-selected(mode)`, `select(row)`, `clear-requested()`, `activated(row)`, `tree-requested(row, action)`. `FileTypesTexts` holds the translated category names and «(no extension)», read from Rust when a row is built |
+| Columns | Extension or Category (takes the room left, at least `column-min`), Size (`size` kind, `column-min`), % (`number` kind, `side-panel-figure-w`), Files (`number` kind, `side-panel-figure-w`). The % is text («12.3%», «<0.1%») and not the Table's `percent` bar: the bar's 104 px minimum would leave the name 76 px of the 300. Below 264 px the table scrolls sideways |
+| Rows | extensions largest first by logical size; a category lists only the extensions it holds; the swatch is `Data.colour(category, shade)` with the three largest extensions of a category on `base`, `lighter`, `darker` and the rest on `base`; a category row carries its base colour |
+| Figures | sizes as § 4.1 (three significant figures, the unit in its own slot), counts grouped («1,234») and from 100 000 up shortened to three figures («13.8 M»), shares with one decimal, «<0.1%» below it and «100%» only for the whole |
+| Highlight | one at a time, an extension or a category: a click or the cursor moving selects it and calls `on_highlight(Some(..))`; Esc or the header's clear button (an icon, `x`, named and tooltipped «Clear the highlight»; shown only while a highlight is active) calls it with `None`. The highlight is kept when the mode is switched; its row is selected where it is visible |
+| Filter | a double click or Enter calls `on_filter(..)` with the row's extension or category; the Kit says it in its status line (the filter chips do not exist yet) |
+| Footer | `Size.row` tall on `bg`, `caption` `ink-muted`: «{n} extensions · {size}» (plural, `@tr`); empty with no scan |
+| Not built | the age mode («FILE AGES», six buckets: the engine has no age buckets yet, it comes with the age colouring card); sort and column resize in this table; the main table's highlight; counts and shares use English separators (the engine sends no locale); the list is built once from the stats given (a rescan gives a new one) |
 
 ### 5.13 Breadcrumb
 
