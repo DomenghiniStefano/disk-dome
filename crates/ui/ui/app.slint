@@ -9,6 +9,9 @@ import { Size, DomeWindow } from "@dome-ui";
 export {
     BreadcrumbFit,
     BreadcrumbItem,
+    Data,
+    DataShade,
+    FileCategory,
     MenuNav,
     OptionCardItem,
     OptionCardNav,
@@ -22,6 +25,13 @@ export {
     ToolBarFit,
     ToolBarItem,
 } from "@dome-ui";
+
+// The side panel's list of file types (`src/file_types.rs`).
+export {
+    FileTypesApi,
+    FileTypesMode,
+    FileTypesTexts,
+} from "file-types-panel.slint";
 
 export component MainWindow inherits DomeWindow {
     title: @tr("DiskDome");

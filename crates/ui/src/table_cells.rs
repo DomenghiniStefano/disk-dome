@@ -1,0 +1,150 @@
+//! Figures as the tables show them and the cells made of them (`docs/design-system.md` § 4.1, § 5.10): a size with three
+//! figures and its unit, a percentage with one decimal, a count shortened when it is long. English separators until the
+//! interface language reaches Rust.
+
+use slint::SharedString;
+
+use crate::generated::{InkTone, TableCell};
+
+const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+/// Sizes step by 1024 (labelled as File Explorer does); counts by 1000.
+const SIZE_STEP: f64 = 1024.0;
+const COUNT_STEP: f64 = 1000.0;
+const COUNT_UNITS: [&str; 4] = ["", "K", "M", "B"];
+/// From here a count is shortened to three figures (§ 4.1: «13,8 M»).
+const SHORT_COUNT: u64 = 100_000;
+/// A count groups its digits by this many.
+const GROUP: usize = 3;
+/// A percentage has one decimal: ten steps to the percent, a thousand to the whole.
+const STEPS_PER_PERCENT: f64 = 10.0;
+const STEPS_IN_WHOLE: f64 = 1000.0;
+
+/// A cell with a text and its tone; the other fields empty.
+pub fn cell(text: String, tone: InkTone) -> TableCell {
+    TableCell {
+        text: SharedString::from(text),
+        tone,
+        tooltip: SharedString::default(),
+        unit: SharedString::default(),
+        share: 0.0,
+    }
+}
+
+/// A size's cell (§ 4.1): the number, and its unit in a slot of its own.
+pub fn size_cell(bytes: f64, tone: InkTone) -> TableCell {
+    let text = size_text(bytes);
+    let (number, unit) = text.rsplit_once(' ').unwrap_or((text.as_str(), ""));
+    TableCell {
+        unit: SharedString::from(unit),
+        ..cell(number.to_owned(), tone)
+    }
+}
+
+/// The digits of `value` with the decimals three significant figures leave.
+fn three_figures(value: f64) -> String {
+    let decimals = if value >= 100.0 {
+        0
+    } else if value >= 10.0 {
+        1
+    } else {
+        2
+    };
+    format!("{value:.decimals$}")
+}
+
+/// Three significant figures, binary steps labelled as File Explorer does (§ 4.1).
+pub fn size_text(bytes: f64) -> String {
+    let mut value = bytes;
+    let mut unit = 0;
+    while value >= 1000.0 && unit + 1 < UNITS.len() {
+        value /= SIZE_STEP;
+        unit += 1;
+    }
+    if unit == 0 {
+        return format!("{value:.0} {}", UNITS[unit]);
+    }
+    format!("{} {}", three_figures(value), UNITS[unit])
+}
+
+/// A count: its digits grouped by thousands, or from 100 000 on three figures with a letter (`13.8 M`), as the narrow
+/// side panel and the status bar show it (§ 4.1).
+pub fn count_text(count: u64) -> String {
+    if count < SHORT_COUNT {
+        let digits = count.to_string();
+        let first = digits.len() % GROUP;
+        let mut out = String::with_capacity(digits.len() + digits.len() / GROUP);
+        for (at, digit) in digits.chars().enumerate() {
+            if at > 0 && at % GROUP == first {
+                out.push(',');
+            }
+            out.push(digit);
+        }
+        return out;
+    }
+    let mut value = count as f64;
+    let mut unit = 0;
+    // 999 999 is «1.00 M», not «1000 K»: step once the figure would round to 1000.
+    while value >= COUNT_STEP - 0.5 && unit + 1 < COUNT_UNITS.len() {
+        value /= COUNT_STEP;
+        unit += 1;
+    }
+    format!("{} {}", three_figures(value), COUNT_UNITS[unit])
+}
+
+/// `part` of `whole` as § 4.1 writes a percentage: one decimal, «<0.1%» for a share that is not zero but rounds to
+/// it, «100%» only for the whole, never «100.0%» for less.
+pub fn percent_text(part: u64, whole: u64) -> String {
+    if whole == 0 || part == 0 {
+        return "0.0%".to_owned();
+    }
+    if part >= whole {
+        return "100%".to_owned();
+    }
+    let steps = (part as f64 * STEPS_IN_WHOLE / whole as f64).round();
+    if steps < 1.0 {
+        return "<0.1%".to_owned();
+    }
+    format!(
+        "{:.1}%",
+        steps.min(STEPS_IN_WHOLE - 1.0) / STEPS_PER_PERCENT
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{count_text, percent_text, size_text};
+
+    #[test]
+    fn sizes_keep_three_figures() {
+        assert_eq!(size_text(0.0), "0 B");
+        assert_eq!(size_text(512.0), "512 B");
+        assert_eq!(size_text(1260.0), "1.23 KB");
+        assert_eq!(size_text(2.0e12), "1.82 TB");
+    }
+
+    #[test]
+    fn counts_group_their_digits_and_long_ones_shorten() {
+        assert_eq!(count_text(0), "0");
+        assert_eq!(count_text(999), "999");
+        assert_eq!(count_text(1_000), "1,000");
+        assert_eq!(count_text(99_999), "99,999");
+        assert_eq!(count_text(123_456), "123 K");
+        assert_eq!(count_text(999_999), "1.00 M");
+        assert_eq!(count_text(13_817_523), "13.8 M");
+        assert_eq!(count_text(4_100_000), "4.10 M");
+    }
+
+    #[test]
+    fn percentages_have_one_decimal_and_two_special_cases() {
+        assert_eq!(percent_text(427, 1000), "42.7%");
+        assert_eq!(percent_text(0, 1000), "0.0%");
+        assert_eq!(percent_text(1, 10_000), "<0.1%");
+        assert_eq!(percent_text(1, 1000), "0.1%");
+        assert_eq!(percent_text(1000, 1000), "100%");
+        assert_eq!(
+            percent_text(9996, 10_000),
+            "99.9%",
+            "less than the whole is never 100"
+        );
+    }
+}

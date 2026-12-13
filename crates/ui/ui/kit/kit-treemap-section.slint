@@ -1,10 +1,10 @@
 // The Kit's section of the Treemap (§ 5.11, § 9): a fake tree laid out and drawn by `diskdome-treemap` in Vignette
 // (`src/kit_treemap.rs`), working: the pointer outlines the rectangle under it, a click selects it (Ctrl+click adds or
 // removes), a double click or Enter zooms to its folder, Backspace or Alt+↑ goes up, a right click or the Menu key asks
-// for a menu (the line under the map says what it was asked for), the names are placed by `NamePlacer`, and the first
-// check box dims the map but for its .mp4 files. The map is
-// drawn again only when its size, the zoom or the theme changes. Texts are the Kit's own, not translated (rule
-// `untranslated` exempts `kit/`).
+// for a menu (the line under the map says what it was asked for), the names are placed by `NamePlacer`, and a click on
+// a file type in the side panel at its right (`src/file_types.rs`, § 5.12) dims the map but for that extension or
+// category. The map is drawn again only when its size, the zoom or the theme changes. The map's texts are the Kit's
+// own, not translated (rule `untranslated` exempts `kit/`); the panel's are the app's.
 
 import {
     Checkbox,
@@ -21,6 +21,7 @@ import {
     TreemapRect,
     TypeStep,
 } from "@dome-ui";
+import { FileTypesApi, FileTypesPanel } from "../file-types-panel.slint";
 import { KitSection } from "kit-parts.slint";
 
 // What `src/kit_treemap.rs` gives the section and hears from it.
@@ -83,52 +84,59 @@ export component KitTreemapSection inherits VerticalLayout {
     }
 
     KitSection {
-        title: "Treemap · a fake drive drawn by diskdome-treemap";
+        title: "Treemap and side panel · a fake drive drawn by diskdome-treemap";
 
-        map := Treemap {
-            height: Size.dialog-sm;
-            buffer: KitTreemapData.buffer;
-            hover-rect: KitTreemapData.hover-rect;
-            selected-rects: KitTreemapData.selected-rects;
-            labels: KitTreemapData.labels;
-            dimmed: dim.state == CheckboxState.checked;
-            highlight-rects: KitTreemapData.highlight-rects;
-            enabled: enable.state == CheckboxState.checked;
-            label: "Map";
-            description: KitTreemapData.description;
+        // The map and, at its right as in the main window (§ 2.1), the side panel of its file types: a click there
+        // dims the map but for that extension or category.
+        HorizontalLayout {
+            spacing: Size.space-8;
 
-            resized(width, height) => {
-                KitTreemapData.resized(width, height);
+            map := Treemap {
+                height: Size.dialog-sm;
+                buffer: KitTreemapData.buffer;
+                hover-rect: KitTreemapData.hover-rect;
+                selected-rects: KitTreemapData.selected-rects;
+                labels: KitTreemapData.labels;
+                dimmed: FileTypesApi.highlighted;
+                highlight-rects: KitTreemapData.highlight-rects;
+                enabled: enable.state == CheckboxState.checked;
+                label: "Map";
+                description: KitTreemapData.description;
+
+                resized(width, height) => {
+                    KitTreemapData.resized(width, height);
+                }
+                pointer-moved(x, y) => {
+                    KitTreemapData.pointer-moved(x, y);
+                }
+                pointer-left => {
+                    KitTreemapData.pointer-left();
+                }
+                clicked(x, y, modifiers) => {
+                    KitTreemapData.clicked(x, y, modifiers.control);
+                }
+                double-clicked(x, y) => {
+                    KitTreemapData.double-clicked(x, y);
+                }
+                context-menu(x, y) => {
+                    KitTreemapData.context-menu(x, y);
+                }
+                zoomed-in => {
+                    KitTreemapData.zoomed-in();
+                }
+                zoomed-out => {
+                    KitTreemapData.zoomed-out();
+                }
             }
-            pointer-moved(x, y) => {
-                KitTreemapData.pointer-moved(x, y);
-            }
-            pointer-left => {
-                KitTreemapData.pointer-left();
-            }
-            clicked(x, y, modifiers) => {
-                KitTreemapData.clicked(x, y, modifiers.control);
-            }
-            double-clicked(x, y) => {
-                KitTreemapData.double-clicked(x, y);
-            }
-            context-menu(x, y) => {
-                KitTreemapData.context-menu(x, y);
-            }
-            zoomed-in => {
-                KitTreemapData.zoomed-in();
-            }
-            zoomed-out => {
-                KitTreemapData.zoomed-out();
+
+            FileTypesPanel {
+                width: Size.side-panel;
+                height: Size.dialog-sm;
             }
         }
 
         HorizontalLayout {
             spacing: Size.space-16;
-
-            dim := Checkbox {
-                text: "Highlight .mp4 (dims the rest)";
-            }
 
             enable := Checkbox {
                 text: "Enabled";

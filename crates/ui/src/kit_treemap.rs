@@ -5,6 +5,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use diskdome_core::stats::Extension;
+use diskdome_core::{Entry, FileCategory, Tree, flag};
 use diskdome_treemap::{
     CATEGORIES, Label, LabelMetrics, Layout, MapRect, MapSource, MapStyle, NamePlacer, NamesMode,
     Palette, RectKind, Renderer, SimpleTree, Theme, Tier,
@@ -14,10 +16,12 @@ use slint::{
     Weak,
 };
 
+use crate::file_types::{Highlight, UI_CATEGORIES};
 use crate::generated::{
-    FileCategory, KitTreemapData, KitWindow, TreemapLabel, TreemapLabelTier, TreemapRect,
+    FileCategory as UiCategory, KitTreemapData, KitWindow, TreemapLabel, TreemapLabelTier,
+    TreemapRect,
 };
-use crate::kit_table::size_text;
+use crate::table_cells::size_text;
 
 /// The map's style: the default (§ 4.4).
 const STYLE: MapStyle = MapStyle::Vignette;
@@ -34,26 +38,16 @@ const TOP_FOLDERS: [&str; 8] = [
     "Downloads",
     "Backups",
 ];
-/// A file's extension by category, in the order of `FileCategory`.
+/// A file's extension by category, in the order of `FileCategory`; the core's own table must agree (a test checks it),
+/// so the map's colours and the side panel's totals say the same. System files have no extension of their own: they
+/// are named by `SYSTEM_NAMES`.
 const EXTENSIONS: [&str; CATEGORIES] = [
-    "mp4", "png", "mp3", "pdf", "pak", "exe", "db", "rs", "o", "zip", "dll", "tmp",
+    "mp4", "png", "mp3", "pdf", "pak", "exe", "db", "rs", "o", "zip", "sys", "ttf",
 ];
-const CATEGORY_NAMES: [FileCategory; CATEGORIES] = [
-    FileCategory::Video,
-    FileCategory::Image,
-    FileCategory::Audio,
-    FileCategory::Document,
-    FileCategory::Game,
-    FileCategory::App,
-    FileCategory::Data,
-    FileCategory::Code,
-    FileCategory::Build,
-    FileCategory::Archive,
-    FileCategory::System,
-    FileCategory::Other,
-];
-/// The extension the section's «Highlight» check box stands for (its text says the same).
-const HIGHLIGHTED: &str = ".mp4";
+/// The names that make a file System, whatever the extension (§ 3.2).
+const SYSTEM_NAMES: [&str; 3] = ["pagefile.sys", "hiberfil.sys", "swapfile.sys"];
+/// The size of a cluster of the fake drive, for the core tree's size on disk.
+const CLUSTER: u32 = 4096;
 const SUBFOLDERS: usize = 6;
 const FILES_PER_FOLDER: usize = 14;
 /// A file is `1..=SIZE_SPREAD` shifted left by up to `MAX_SHIFT` bits: sizes from bytes to gigabytes, a few huge.
@@ -82,20 +76,23 @@ impl Rng {
     }
 }
 
-/// The fake drive: the tree the map is drawn from, with a name and a parent for each entry.
+/// The fake drive: the tree the map is drawn from, and the same entries as the scanned tree the side panel totals
+/// (`diskdome_core::stats`), which also holds the names and the parents. Both number their entries alike.
 struct FakeDrive {
     tree: SimpleTree,
-    names: Vec<String>,
-    parents: Vec<u32>,
+    core: Tree,
 }
 
 impl FakeDrive {
     fn new() -> Self {
         let mut drive = Self {
             tree: SimpleTree::new(),
-            names: vec!["C:\\".to_owned()],
-            parents: vec![SimpleTree::ROOT],
+            core: Tree {
+                cluster_size: CLUSTER,
+                ..Tree::default()
+            },
         };
+        drive.push_core("C:\\", SimpleTree::ROOT, 0, true);
         let mut rng = Rng(SEED);
         for (top, name) in (0u64..).zip(TOP_FOLDERS) {
             let folder = drive.add_dir(SimpleTree::ROOT, name.to_owned());
@@ -105,30 +102,44 @@ impl FakeDrive {
                     let category =
                         ((top * FAVOURED + rng.next() % FAVOURED) % CATEGORIES as u64) as u8;
                     let size = (1 + rng.next() % SIZE_SPREAD) << (rng.next() % MAX_SHIFT);
-                    let extension = EXTENSIONS[usize::from(category)];
-                    drive.add_file(parent, format!("file {file}.{extension}"), size, category);
+                    drive.add_file(parent, file_name(file, category), size, category);
                 }
             }
         }
         drive.tree.finish();
+        drive.core.finish(SimpleTree::ROOT);
         drive
     }
 
+    fn push_core(&mut self, name: &str, parent: u32, size: u64, dir: bool) {
+        let name_off = self.core.names.push(name.as_bytes());
+        self.core.push(Entry {
+            name_off,
+            name_len: u16::try_from(name.len()).unwrap_or(u16::MAX),
+            parent,
+            size,
+            alloc: u32::try_from(size.div_ceil(u64::from(CLUSTER))).unwrap_or(u32::MAX),
+            flags: flag::PRESENT | if dir { flag::DIR } else { 0 },
+            ..Entry::default()
+        });
+    }
+
     fn add_dir(&mut self, parent: u32, name: String) -> u32 {
-        let entry = self.tree.add_dir(parent, chars(&name));
-        self.names.push(name);
-        self.parents.push(parent);
-        entry
+        self.push_core(&name, parent, 0, true);
+        self.tree.add_dir(parent, chars(&name))
     }
 
     fn add_file(&mut self, parent: u32, name: String, size: u64, category: u8) {
+        self.push_core(&name, parent, size, false);
         self.tree.add_file(parent, size, category, chars(&name));
-        self.names.push(name);
-        self.parents.push(parent);
     }
 
     fn name(&self, entry: u32) -> &str {
-        self.names.get(entry as usize).map_or("", String::as_str)
+        if (entry as usize) < self.core.len() {
+            self.core.name(entry)
+        } else {
+            ""
+        }
     }
 
     /// The folder a zoom on `entry` goes to: itself for a folder, its folder for a file.
@@ -136,11 +147,21 @@ impl FakeDrive {
         if self.tree.is_dir(entry) {
             entry
         } else {
-            self.parents
+            self.core
+                .parent
                 .get(entry as usize)
                 .copied()
                 .unwrap_or(SimpleTree::ROOT)
         }
+    }
+}
+
+/// The name of file number `file` of a folder, in `category`: its extension, or for System one of Windows' own files.
+fn file_name(file: usize, category: u8) -> String {
+    if usize::from(category) == FileCategory::System as usize {
+        SYSTEM_NAMES[file % SYSTEM_NAMES.len()].to_owned()
+    } else {
+        format!("file {file}.{}", EXTENSIONS[usize::from(category)])
     }
 }
 
@@ -197,6 +218,8 @@ struct KitMap {
     zoom: Vec<u32>,
     selected: Vec<u32>,
     hover: Option<MapRect>,
+    /// What the side panel highlights.
+    highlight: Option<Highlight>,
     size: (u32, u32),
 }
 
@@ -211,6 +234,7 @@ impl KitMap {
             zoom: vec![SimpleTree::ROOT],
             selected: Vec::new(),
             hover: None,
+            highlight: None,
             size: (0, 0),
         }
     }
@@ -287,10 +311,10 @@ impl KitMap {
             text: SharedString::from(self.drive.name(label.entry)),
             detail: SharedString::from(detail),
             tier,
-            category: CATEGORY_NAMES
+            category: UI_CATEGORIES
                 .get(usize::from(category))
                 .copied()
-                .unwrap_or(FileCategory::Other),
+                .unwrap_or(UiCategory::Other),
             rect: rect(label.rect),
         }
     }
@@ -319,14 +343,27 @@ impl KitMap {
             .collect()
     }
 
-    /// The files with the highlighted extension (§ 4.4: choosing an extension in the side panel dims the rest).
+    /// The files the side panel highlights (§ 4.4: choosing an extension or a category there dims the rest); none
+    /// when nothing is highlighted.
     fn highlight_rects(&self) -> Vec<TreemapRect> {
+        let Some(highlight) = self.highlight else {
+            return Vec::new();
+        };
         self.layout
             .rects()
             .iter()
-            .filter(|r| r.kind == RectKind::File && self.drive.name(r.entry).ends_with(HIGHLIGHTED))
+            .filter(|r| r.kind == RectKind::File && self.covered_by(highlight, r))
             .map(|r| rect(r.rect))
             .collect()
+    }
+
+    /// Whether the file drawn as `r` is one of `highlight`'s: by its extension and the category its colour says.
+    fn covered_by(&self, highlight: Highlight, r: &MapRect) -> bool {
+        FileCategory::ALL
+            .get(usize::from(r.category))
+            .is_some_and(|&category| {
+                highlight.covers(&Extension::of(self.drive.name(r.entry)), category)
+            })
     }
 
     /// § 6.1: a click selects the item under it, Ctrl+click adds or removes it, a click on nothing clears.
@@ -416,12 +453,13 @@ impl Wired {
             Show::Nothing => {}
             Show::Hover => show_hover(&map, &data),
             Show::Selection => show_selection(&map, &data),
+            Show::Highlight => show_highlight(&map, &data),
             Show::Map => {
                 let colours = Colours::read(&data);
                 let buffer = map.draw(&colours);
                 data.set_buffer(slint::Image::from_rgba8(buffer));
                 data.set_labels(ModelRc::new(VecModel::from(map.labels())));
-                data.set_highlight_rects(ModelRc::new(VecModel::from(map.highlight_rects())));
+                show_highlight(&map, &data);
                 show_hover(&map, &data);
                 show_selection(&map, &data);
             }
@@ -434,8 +472,14 @@ enum Show {
     Nothing,
     Hover,
     Selection,
+    /// The files kept undimmed by the side panel's highlight.
+    Highlight,
     /// The buffer, the names, and everything over them.
     Map,
+}
+
+fn show_highlight(map: &KitMap, data: &KitTreemapData<'_>) {
+    data.set_highlight_rects(ModelRc::new(VecModel::from(map.highlight_rects())));
 }
 
 fn show_hover(map: &KitMap, data: &KitTreemapData<'_>) {
@@ -536,6 +580,36 @@ pub fn install(kit: &KitWindow) {
             }
         });
     });
+    // The side panel totals the same drive the map draws; its clicks highlight in the map, its double clicks would add
+    // a filter chip, which does not exist yet.
+    let stats = diskdome_core::stats(&wired.map.borrow().drive.core);
+    let (highlighting, filtering) = (wired.clone(), wired.clone());
+    crate::file_types::install(
+        kit,
+        &stats,
+        move |highlight| {
+            highlighting.run(|map, data| {
+                map.highlight = highlight;
+                say(
+                    data,
+                    highlight.map_or_else(
+                        || "highlight cleared".to_owned(),
+                        |h| format!("highlighting {}", highlight_name(h)),
+                    ),
+                );
+                Show::Highlight
+            });
+        },
+        move |target| {
+            filtering.run(|_, data| {
+                say(
+                    data,
+                    format!("filter chip asked for {}", highlight_name(target)),
+                );
+                Show::Nothing
+            });
+        },
+    );
     let w = wired;
     data.on_context_menu(move |x, y| {
         w.run(|map, data| {
@@ -552,6 +626,14 @@ pub fn install(kit: &KitWindow) {
     data.set_wired(true);
 }
 
+/// What the line under the map calls a highlight: `.mp4`, or the category's name.
+fn highlight_name(highlight: Highlight) -> String {
+    match highlight {
+        Highlight::Extension(extension, _) => format!(".{}", extension.as_str()),
+        Highlight::Category(category) => category.name().to_owned(),
+    }
+}
+
 /// Zooms to `entry`'s folder and says so.
 fn zoom_in(map: &mut KitMap, data: &KitTreemapData<'_>, entry: u32) -> Show {
     if map.zoom_to(entry) {
@@ -565,6 +647,8 @@ fn zoom_in(map: &mut KitMap, data: &KitTreemapData<'_>, entry: u32) -> Show {
 
 #[cfg(test)]
 mod tests {
+    use diskdome_core::category_of;
+
     use super::*;
 
     const SIZE: (u32, u32) = (400, 300);
@@ -697,16 +781,71 @@ mod tests {
     }
 
     #[test]
-    fn the_highlight_is_the_drawn_files_with_its_extension() {
-        let map = drawn();
-        let expected = map
-            .layout
-            .rects()
-            .iter()
-            .filter(|r| r.kind == RectKind::File && map.drive.name(r.entry).ends_with(".mp4"))
-            .count();
-        assert!(expected > 0, "the fake drive has drawn .mp4 files");
-        assert_eq!(map.highlight_rects().len(), expected);
+    fn the_highlight_is_the_drawn_files_of_its_extension_or_category() {
+        let mut map = drawn();
+        let drawn_files = |name_ends: &str| {
+            map.layout
+                .rects()
+                .iter()
+                .filter(|r| {
+                    r.kind == RectKind::File && map.drive.name(r.entry).ends_with(name_ends)
+                })
+                .count()
+        };
+        let (mp4, mkv_like) = (drawn_files(".mp4"), drawn_files(".png"));
+        assert!(
+            mp4 > 0 && mkv_like > 0,
+            "the fake drive has drawn .mp4 and .png files"
+        );
+        assert!(
+            map.highlight_rects().is_empty(),
+            "nothing highlighted, nothing kept undimmed"
+        );
+
+        map.highlight = Some(Highlight::Extension(
+            Extension::of("a.mp4"),
+            FileCategory::Video,
+        ));
+        assert_eq!(map.highlight_rects().len(), mp4);
+        map.highlight = Some(Highlight::Extension(
+            Extension::of("a.mp4"),
+            FileCategory::Audio,
+        ));
+        assert!(
+            map.highlight_rects().is_empty(),
+            "an extension in another category is another row"
+        );
+        map.highlight = Some(Highlight::Category(FileCategory::Image));
+        assert_eq!(
+            map.highlight_rects().len(),
+            mkv_like,
+            "the only image extension of the fake drive is .png"
+        );
+    }
+
+    #[test]
+    fn the_core_tree_and_the_map_agree_on_every_category() {
+        let drive = FakeDrive::new();
+        let mut files = 0;
+        for entry in 0..drive.core.len() as u32 {
+            if drive.core.is_dir(entry) {
+                continue;
+            }
+            files += 1;
+            assert_eq!(
+                category_of(drive.name(entry)) as u8,
+                drive.tree.category(entry),
+                "{}",
+                drive.name(entry)
+            );
+        }
+        assert_eq!(files, TOP_FOLDERS.len() * SUBFOLDERS * FILES_PER_FOLDER);
+        let stats = diskdome_core::stats(&drive.core);
+        let counted: u64 = stats.categories.iter().map(|totals| totals.files).sum();
+        assert_eq!(
+            counted as usize, files,
+            "the panel counts every file the map draws"
+        );
     }
 
     #[test]

@@ -13,6 +13,7 @@ pub mod generated {
 }
 
 pub mod design_system;
+pub mod file_types;
 #[cfg(feature = "kit")]
 pub mod kit;
 #[cfg(feature = "kit")]
@@ -25,5 +26,6 @@ pub mod kit_treemap;
 pub mod proof;
 #[cfg(feature = "spikes")]
 pub mod spike;
+pub mod table_cells;
 #[cfg(feature = "kit")]
 pub mod table_columns;

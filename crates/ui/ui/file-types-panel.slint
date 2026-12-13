@@ -1,0 +1,165 @@
+// FileTypesPanel (§ 5.12): the side panel's list of file types, by extension or by category, built from Dome UI's
+// components only: a `PanelHeader` (the overline, the mode switch, the «× Highlight» button), a `Table` of swatch rows
+// without its Columns… button, and a footer. The rows, the totals and what a click does come from Rust
+// (`src/file_types.rs`) through `FileTypesApi`, so the Kit shows the panel with fake data.
+
+import {
+    FileCategory,
+    Icons,
+    InkTone,
+    Label,
+    PanelHeader,
+    SegmentedControl,
+    SegmentedItem,
+    SegmentedSize,
+    SegmentedWidth,
+    Size,
+    Table,
+    TableColumn,
+    TableColumnKind,
+    TableGesture,
+    TableRow,
+    TableTreeAction,
+    Theme,
+    ToolBarItem,
+    TypeStep,
+} from "@dome-ui";
+
+// How the list groups its rows (§ 5.12).
+export enum FileTypesMode { extensions, categories }
+
+// What Rust gives the panel and hears from it.
+export global FileTypesApi {
+    in property <[TableRow]> rows;
+    // Both sides write it: the segmented control on a choice, which it then reports with `mode-selected`.
+    in-out property <FileTypesMode> mode: FileTypesMode.extensions;
+    // An extension or a category is highlighted in the map: the clear button shows.
+    in property <bool> highlighted;
+    // The footer's two figures: how many extensions the scan has, and their size together, already formatted.
+    in property <int> extension-count;
+    in property <string> total-size;
+    out property <string> footer: root.extension-count == 0 ? "" : @tr("{n} extension · {}" | "{n} extensions · {}" % root.extension-count, root.total-size);
+
+    // The user chose a mode.
+    callback mode-selected(mode: FileTypesMode);
+    // A click or a key put the highlight on `row`; Esc or the button took it away.
+    callback select(row: int);
+    callback clear-requested();
+    // A double click or Enter on `row`: it becomes a filter (§ 6.6).
+    callback activated(row: int);
+    // The table asks a category to open or close.
+    callback tree-requested(row: int, action: TableTreeAction);
+}
+
+// The words Rust cannot translate: the names of the categories (§ 3.2) and of the empty extension.
+export global FileTypesTexts {
+    out property <string> no-extension: @tr("(no extension)");
+
+    public pure function category(kind: FileCategory) -> string {
+        return kind == FileCategory.video ? @tr("Video")
+            : kind == FileCategory.image ? @tr("Images")
+            : kind == FileCategory.audio ? @tr("Audio")
+            : kind == FileCategory.document ? @tr("Documents")
+            : kind == FileCategory.game ? @tr("Game data")
+            : kind == FileCategory.app ? @tr("Programs")
+            : kind == FileCategory.data ? @tr("Data")
+            : kind == FileCategory.code ? @tr("Source code")
+            : kind == FileCategory.build ? @tr("Build output")
+            : kind == FileCategory.archive ? @tr("Archives")
+            : kind == FileCategory.system ? @tr("System")
+            : @tr("Other");
+    }
+}
+
+export component FileTypesPanel inherits VerticalLayout {
+    property <[SegmentedItem]> modes: [{ text: @tr("Extensions") }, { text: @tr("Categories") }];
+    // Icon only: «× Highlight» with its text leaves the segmented control 110 px of the 300, which cuts «Extensions» and
+    // «Categories» (and the Italian «Evidenziazione» is longer still). The text is its name and its tooltip.
+    property <[ToolBarItem]> clear: [{ id: "clear", text: @tr("Clear the highlight"), icon: Icons.x, icon-only: true }];
+    // The figure columns have their own widths; the first (the extension or the category) takes the room left.
+    property <length> figures-width: Size.column-min + 2 * Size.side-panel-figure-w;
+    property <length> name-width: max(Size.column-min, table.room - root.figures-width);
+
+    PanelHeader {
+        items: FileTypesApi.highlighted ? root.clear : [];
+        activated(id) => {
+            FileTypesApi.clear-requested();
+        }
+
+        Label {
+            text: @tr("File types");
+            step: TypeStep.overline;
+            tone: InkTone.muted;
+        }
+
+        SegmentedControl {
+            items: root.modes;
+            current-index: FileTypesApi.mode == FileTypesMode.extensions ? 0 : 1;
+            size: SegmentedSize.small;
+            width-mode: SegmentedWidth.fill;
+            horizontal-stretch: 1;
+            accessible-label: @tr("Group by");
+            selected(index) => {
+                FileTypesApi.mode = index == 0 ? FileTypesMode.extensions : FileTypesMode.categories;
+                FileTypesApi.mode-selected(FileTypesApi.mode);
+            }
+        }
+    }
+
+    table := Table {
+        vertical-stretch: 1;
+        label: @tr("File types");
+        empty-title: @tr("Scan a drive to see its file types");
+        columns: [
+            {
+                title: FileTypesApi.mode == FileTypesMode.extensions ? @tr("Extension") : @tr("Category"),
+                width: root.name-width,
+                kind: TableColumnKind.text,
+                min-width: Size.column-min
+            },
+            { title: @tr("Size"), width: Size.column-min, kind: TableColumnKind.size },
+            {
+                title: @tr("%"),
+                width: Size.side-panel-figure-w,
+                kind: TableColumnKind.number,
+                min-width: Size.side-panel-figure-w
+            },
+            {
+                title: @tr("Files"),
+                width: Size.side-panel-figure-w,
+                kind: TableColumnKind.number,
+                min-width: Size.side-panel-figure-w
+            },
+        ];
+        columns-width: root.name-width + root.figures-width;
+        rows: FileTypesApi.rows;
+        select(row, gesture) => {
+            // One highlight at a time: every gesture but Esc and Ctrl+A is a plain choice.
+            if (gesture == TableGesture.clear) {
+                FileTypesApi.clear-requested();
+            } else if (gesture != TableGesture.all && row >= 0) {
+                FileTypesApi.select(row);
+            }
+        }
+        activated(row) => {
+            FileTypesApi.activated(row);
+        }
+        tree-requested(row, action) => {
+            FileTypesApi.tree-requested(row, action);
+        }
+    }
+
+    Rectangle {
+        height: Size.row;
+        background: Theme.bg;
+
+        Label {
+            x: Size.panel-pad;
+            width: parent.width - 2 * Size.panel-pad;
+            height: parent.height;
+            text: FileTypesApi.footer;
+            step: TypeStep.caption;
+            tone: InkTone.muted;
+        }
+    }
+}
