@@ -72,6 +72,7 @@ export component KitTableSection inherits VerticalLayout {
                     width: root.sample-width;
                     height: Size.header-row + root.shown-rows * Size.row;
                     label: "Fake files";
+                    column-picker: true;
                     columns: KitTableData.columns;
                     columns-width: KitTableData.columns-width;
                     columns-menu: KitTableData.columns-menu;
@@ -134,12 +135,28 @@ export component KitTableSection inherits VerticalLayout {
                 width: root.sample-width;
                 height: Size.header-row + 7 * Size.row;
                 label: "Sample tree";
+                column-picker: true;
                 columns: KitTableData.columns;
                 columns-width: KitTableData.columns-width;
                 rows: KitTableData.tree-rows;
                 tree-requested(row, action) => {
                     KitTableData.tree-requested(row, action);
                 }
+            }
+        }
+
+        // Without `column-picker` (the default): no Columns… button and no band for it, so the columns have the whole
+        // width; the same columns and rows, a short table whose rows fit, so no scroll bar either.
+        KitRow {
+            name: "plain";
+
+            Table {
+                width: KitTableData.sample-room;
+                height: Size.header-row + 7 * Size.row;
+                label: "Table without the Columns… button";
+                columns: KitTableData.columns;
+                columns-width: KitTableData.columns-width;
+                rows: KitTableData.tree-rows;
             }
         }
 
@@ -151,6 +168,7 @@ export component KitTableSection inherits VerticalLayout {
                 width: root.sample-width;
                 height: Size.header-row + 2 * Size.row;
                 label: "Empty table";
+                column-picker: true;
                 columns: KitTableData.columns;
                 columns-width: KitTableData.columns-width;
             }

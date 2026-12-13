@@ -49,6 +49,9 @@ const DATE_MIN: f32 = 88.0;
 const PERCENT_MIN: f32 = 104.0;
 /// A table wide enough for the five columns of the last part, none scrolled.
 const KINDS_TABLE: f32 = 800.0;
+/// § 5.10: the Columns… button is 22 px; the vertical scroll bar 10.
+const PICKER: f32 = 22.0;
+const SCROLL_BAR: f32 = 10.0;
 /// Where the test window's horizontal scroll bar is drawn: in its own 10 px band under the ten rows.
 const TABLE_HEIGHT: f32 = HEADER + 10.0 * ROW;
 const SCROLL_BAR_Y: f32 = INSET + TABLE_HEIGHT + 5.0;
@@ -296,6 +299,68 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
     // and a percent. A grip dragged far to the left stops at the kind's minimum, or at the column's own.
     harness.set_table_width(KINDS_TABLE);
     settle(&mut headless);
+
+    // `column-picker` (on in the test window, as in DiskDome): the columns keep 22 px at the right end, and a click on
+    // the button there opens «Columns…». Off: no button and no menu, and the columns have the whole width less the
+    // vertical bar's 10 px while the rows overflow, and all of it when they fit.
+    let button = (INSET + KINDS_TABLE - PICKER / 2.0, INSET + PICKER / 2.0);
+    // The button's icon is the only ink in the right part of its corner of the header, read against the corner's own
+    // colour; the first 8 px of the corner are where the last header's text ends when the button is off.
+    let corner = ((button.0 - PICKER / 2.0) as usize, (INSET + 2.0) as usize);
+    let ground = headless.pixel(corner.0, corner.1);
+    let icon_drawn = |headless: &Headless| {
+        headless
+            .ink_columns(
+                corner.0 + 8..corner.0 + PICKER as usize,
+                corner.1..corner.1 + PICKER as usize - 4,
+                ground,
+            )
+            .is_some()
+    };
+    assert!(icon_drawn(&headless), "the picker's button is drawn");
+    assert_eq!(harness.get_room(), KINDS_TABLE - PICKER);
+    headless.click(button.0, button.1);
+    settle(&mut headless);
+    assert!(
+        harness.get_columns_menu_open(),
+        "the button opens «Columns…»"
+    );
+    headless.press_key(Key::Escape);
+    settle(&mut headless);
+    harness.set_column_picker(false);
+    settle(&mut headless);
+    assert_eq!(harness.get_room(), KINDS_TABLE - SCROLL_BAR);
+    // The pointer leaves the corner, or the header cell it was over would be lit there.
+    headless.hover(INSET + 40.0, FIRST_ROW_Y);
+    settle(&mut headless);
+    assert!(!icon_drawn(&headless), "no button without the picker");
+    // A right click on a header, and Shift+F10 with the keys on the header, open the menu only with the picker.
+    headless.right_click(INSET + 40.0, HEADER_Y);
+    settle(&mut headless);
+    assert!(
+        !harness.get_columns_menu_open(),
+        "without the picker a right click on a header opens no menu"
+    );
+    headless.click(INSET + 40.0, FIRST_ROW_Y);
+    headless.press_key(Key::Tab);
+    headless.press_key_with(Key::Shift, Key::F10);
+    settle(&mut headless);
+    assert_eq!(harness.get_header_cursor(), 0, "the keys are on the header");
+    assert!(
+        !harness.get_columns_menu_open(),
+        "without the picker Shift+F10 on a header opens no menu"
+    );
+    headless.press_key(Key::Escape);
+    harness.set_rows(ModelRc::from(FakeRows::new(3)));
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_room(),
+        KINDS_TABLE,
+        "no band when nothing needs one"
+    );
+    harness.set_column_picker(true);
+    settle(&mut headless);
+
     let column = |title: &str, width: f32, kind, min_width| TableColumn {
         title: title.into(),
         width,

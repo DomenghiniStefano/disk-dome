@@ -668,6 +668,9 @@ export component Table {
     in property <length> header-height: Size.header-row;
     // How long the rows take to glide to a place up to a page away (the wheel, the keys); 0 moves them at once.
     in property <duration> glide-duration: Motion.fast;
+    // Whether the table has the Columns… feature: the button at the header's right end (22 px), the menu a right
+    // click on a header or Shift+F10 opens, and the `columns-menu` it lists. Off, the header has no band of its own.
+    in property <bool> column-picker: false;
     // The Columns… menu (§ 5.10): a section title, one checkable item per column (the id is the column's, Name is
     // disabled), then the items `fit` and `restore`. The app builds it from its columns and keeps it up to date.
     in property <[MenuEntry]> columns-menu;
@@ -688,9 +691,9 @@ export component Table {
     out property <length> row-offset;
     // How far the rows still are from that place while they glide there, for anything laid over a row.
     out property <length> glide: root.gliding ? root.glide-from * pow(1 - root.glide-progress, 3) : 0px;
-    // The room the columns have: the width less the 22 px at the header's right end for the Columns… button, which
-    // also covers the vertical scroll bar. The app lays the stretch column in it (`room-changed`).
-    out property <length> room: max(0px, root.width - Size.table-columns-button);
+    // The room the columns have: the width less the band at the right end (see `side-band`). The app lays the
+    // stretch column in it (`room-changed`).
+    out property <length> room: max(0px, root.width - root.side-band);
     // The height the rows have: under the header and, when the columns overflow, above the sideways bar's own band
     // (the tests read it).
     out property <length> rows-height: root.body-height;
@@ -733,6 +736,11 @@ export component Table {
     callback tree-requested(row: int, action: TableTreeAction);
 
     property <int> count: root.rows.length;
+    // The band at the right end that the columns never run under: with the Columns… button its 22 px (which also
+    // covers the vertical scroll bar), without it only the scroll bar's, and only when the rows overflow. Whether they
+    // overflow ignores the sideways bar's band: reading `fits` here would loop through `room`.
+    property <length> side-band: root.column-picker ? Size.table-columns-button
+        : root.count * root.row-height > root.height - root.header-height ? Size.scrollbar : 0px;
     property <bool> has-cursor-row: root.cursor-row >= 0 && root.cursor-row < root.count;
     property <length> body-height: max(0px, root.height - root.header-height - (root.scrolls-sideways ? Size.scrollbar : 0px));
     // The part of a row left under the last whole row in view.
@@ -1060,7 +1068,9 @@ export component Table {
     }
 
     function open-columns-menu(x: length, y: length) {
-        columns-popup.open-at(x, y);
+        if (root.column-picker) {
+            columns-popup.open-at(x, y);
+        }
     }
 
     // A press on a header cell: the Name is never dragged; the sort waits for the release, where it is not a drag.
@@ -1261,8 +1271,8 @@ export component Table {
             Rectangle {
                 x: root.pinned-width;
                 y: 0;
-                // The right end is the Columns… button's: columns never run under it.
-                width: max(0px, parent.width - self.x - Size.table-columns-button);
+                // The right end is the side band's (the Columns… button, the scroll bar): columns never run under it.
+                width: max(0px, parent.width - self.x - root.side-band);
                 height: 100%;
                 clip: true;
 
@@ -1417,7 +1427,7 @@ export component Table {
         }
 
         // The Columns… button at the header's right end (§ 5.10: a 22 px ghost button with `columns-3`).
-        columns-button := Button {
+        if root.column-picker: Button {
             x: root.width - self.width;
             y: 0;
             width: Size.table-columns-button;
