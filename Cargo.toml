@@ -58,11 +58,14 @@ wildcard_imports = "deny"
 
 # Development builds carry line numbers for our code and no debug info for the dependencies (Slint and the
 # rest): a test binary links Slint whole, and full debug info made every link slow and ran this PC out of page file.
+# The dependencies are optimised, our crates are not: unoptimised, Slint's software renderer took 11 ms per frame of a
+# table glide in the Kit (2.9 ms optimised), and the owner tries the Kit in debug builds.
 [profile.dev]
 debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+opt-level = 2
 
 # Build scripts and proc macros run optimised: the Slint compiler runs in our build script on every interface change,
 # and unoptimised it took most of a rebuild.
