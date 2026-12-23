@@ -1,4 +1,4 @@
-// Button (§ 5.2): five variants, four sizes; text, icon + text, text + trailing icon, or icon only (square,
+// Button: five variants, four sizes; text, icon + text, text + trailing icon, or icon only (square,
 // `accessible-label` mandatory: rule `icon-label`). It hugs its content with a minimum width, so Italian labels grow
 // it; short of room it shrinks to that minimum and cuts the label with «…», whose full text the tooltip then says.
 // `ButtonWidth.fill` takes the whole width its layout gives. Enter and Space activate it.
@@ -20,11 +20,11 @@ import { Tooltip } from "../tooltip/tooltip.slint";
 // The looks are `ButtonLook`'s below; `danger-ghost` is a destructive item outside dialogs.
 export enum ButtonVariant { primary, secondary, ghost, danger, danger-ghost }
 
-// How wide a button is (§ 5.2): `hug` its content (and, short of room, down to its minimum with the label cut by
+// How wide a button is: `hug` its content (and, short of room, down to its minimum with the label cut by
 // «…»), or `fill` the width its layout gives it (a dialog's or a panel's full-width button).
 export enum ButtonWidth { hug, fill }
 
-// `hero`: only the call to action of an empty state, one per screen (§ 5.2).
+// `hero`: only the call to action of an empty state, one per screen.
 export enum ButtonSize { small, normal, large, hero }
 
 // Variant and size → look. One place, so the Kit and the screens can never disagree.

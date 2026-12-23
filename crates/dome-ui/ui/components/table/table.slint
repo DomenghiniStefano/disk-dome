@@ -206,7 +206,8 @@ global TableLook {
     out property <int> inline-max: 2;
 
     // Whether action `at` may be a button: one of the first two when the cell has no more, else one of the column's
-    // first `inline` (at most two); a plain item, never a destructive one (§ 5.2: never icon-only).
+    // first `inline` (at most two); a plain item, never a destructive one
+    // (`crates/dome-ui/ui/components/button/button.slint`: never icon-only).
     public pure function may-inline(actions: [MenuEntry], inline: int, at: int) -> bool {
         return at < (actions.length <= TableLook.inline-max ? actions.length : min(inline, TableLook.inline-max))
             && actions[at].kind == MenuEntryKind.item && actions[at].variant == MenuItemVariant.normal;

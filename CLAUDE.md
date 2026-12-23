@@ -156,7 +156,7 @@ Clean code, small components, one source of truth. They apply to Rust and Slint 
   pure-function global), never pasted.
 - **States and variants are enums**, never strings or loose bools; Rust `match` is exhaustive.
 - **Comments say why**, not what the next line does. Every file opens with one line on its role and the spec
-  section it implements (`§ 5.2`).
+  section it implements (`§ 6.2`).
 - **Tests come with the change**: a behaviour gets a test, a bug fix starts with a failing one. UI tests run
   off screen (`crates/dome-ui-headless`), never in a window: a component's in `crates/dome-ui-harness` (its test
   window in `ui/`, its test in `tests/`), the app's, the Kit's and the Table's (fed by the Kit's fake rows) in

@@ -1,9 +1,10 @@
-//! The Label off screen (`docs/screens.md` § 5.1, `docs/slint.md` › Typography), on its test window `KitLabelHarness`:
-//! a text that fits is not cut and one in a narrow box is, on one line; a sentence wraps between words and a path
-//! anywhere, neither cut; `max-lines` holds a text to that many lines of the font, cut, with nothing drawn under them;
-//! a wrapped text starts at the top of a taller box; `overline` upper-cases its text. A `SelectableLabel` is selected
-//! by a drag and by Ctrl+A, cleared by a click, a right click on it reaches the context menu's area and keeps the
-//! selection for «Copy», a double click selects a word and a triple click the line, and Tab reaches it.
+//! The Label off screen (`crates/dome-ui/ui/components/label/label.slint`, `docs/slint.md` › Typography), on its test
+//! window `KitLabelHarness`: a text that fits is not cut and one in a narrow box is, on one line; a sentence wraps
+//! between words and a path anywhere, neither cut; `max-lines` holds a text to that many lines of the font, cut, with
+//! nothing drawn under them; a wrapped text starts at the top of a taller box; `overline` upper-cases its text. A
+//! `SelectableLabel` is selected by a drag and by Ctrl+A, cleared by a click, a right click on it reaches the context
+//! menu's area and keeps the selection for «Copy», a double click selects a word and a triple click the line, and Tab
+//! reaches it.
 
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::KitLabelHarness;

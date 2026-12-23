@@ -40,8 +40,8 @@ const STATUSBAR: f32 = 22.0;
 const PAD: f32 = 8.0;
 const GAP: f32 = 4.0;
 const GROUP: f32 = 8.0;
-/// A short text button is `button-min-w` wide (§ 5.2); «⋯» is a square `control` (28), `control-sm` (24) in a
-/// panel header.
+/// A short text button is `button-min-w` wide (`crates/dome-ui/ui/components/button/button.slint`); «⋯» is a square
+/// `control` (28), `control-sm` (24) in a panel header.
 const BUTTON: f32 = 64.0;
 const MORE: f32 = 28.0;
 const MORE_SM: f32 = 24.0;

@@ -1,4 +1,4 @@
-// SelectableLabel (§ 5.1): a label whose text can be selected and copied: drag, double click a word, triple click
+// SelectableLabel: a label whose text can be selected and copied: drag, double click a word, triple click
 // a line; Ctrl+A selects it all and Ctrl+C copies. Slint's read-only `TextInput` does it, in the label's type step
 // and ink; the caret is hidden, there is nothing to type. It never cuts with «…» (a `TextInput` cannot): it wraps,
 // or clips at its edge. A screen's context menu calls `copy()` and `select-all()`. Kept apart from `Label`, so the

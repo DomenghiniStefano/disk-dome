@@ -126,7 +126,7 @@ export global Size {
     // A percent bar's height in a row.
     out property <length> bar-h: compact ? 4px : 6px;
 
-    // Fixed control sizes (`docs/slint.md` › Icons, § 5.2)
+    // Fixed control sizes (`docs/slint.md` › Icons, `crates/dome-ui/ui/components/button/button.slint`)
     // An icon inside badges and chips.
     out property <length> icon-sm: 12px;
     // The narrowest button: buttons hug their label, which Italian makes ~25 % longer than English.
@@ -168,16 +168,17 @@ export global Size {
     // Pending design: the gap between the radio buttons of a horizontal group.
     out property <length> choice-gap-x: 16px;
 
-    // Badge, Kbd, Chip, Breadcrumb (§ 5.13–5.15, § 5.26)
-    // A badge's height and side padding (§ 5.14).
+    // Badge, Kbd, Chip, Breadcrumb (`crates/dome-ui/ui/components/badge/badge.slint`,
+    // `crates/dome-ui/ui/components/kbd/kbd.slint`, § 5.13, § 5.15)
+    // A badge's height and side padding.
     out property <length> badge-h: 16px;
     out property <length> badge-pad-x: 4px;
-    // Pending design: the gap between a badge's icon and its text (§ 5.14 gives the icon, not the gap).
+    // Pending design: the gap between a badge's icon and its text (the design gives the icon, not the gap).
     out property <length> badge-gap: 2px;
-    // A key cap's side padding (§ 5.26).
+    // A key cap's side padding.
     out property <length> kbd-pad-x: 4px;
-    // Pending design: a key cap's height, the caption's line and its two edges, so the text sits inside them (§ 5.26
-    // gives none); as wide at least, so a one-letter key is square (shadcn's Kbd).
+    // Pending design: a key cap's height, the caption's line and its two edges, so the text sits inside them (the
+    // design gives none); as wide at least, so a one-letter key is square (shadcn's Kbd).
     out property <length> kbd-h: 18px;
     // Pending design: the gap between the key caps of a shortcut (shadcn's KbdGroup, 4 px).
     out property <length> kbd-gap: 4px;

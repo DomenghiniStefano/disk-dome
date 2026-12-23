@@ -1,4 +1,4 @@
-// ToggleButton (§ 5.3): a button that stays on, as shadcn's Toggle. Text, icon + text or icon only (square,
+// ToggleButton: a button that stays on, as shadcn's Toggle. Text, icon + text or icon only (square,
 // `accessible-label` mandatory: rule `icon-label`); `ghost` or `outline` (a hairline `line` edge); three sizes.
 // Checked: `accent-soft` fill, icon and text in `accent-text`; unchecked, `ink-muted`. A screen reader hears a
 // checkable button (`accessible-checked`). It hugs its content; short of room it gives way down
@@ -15,11 +15,10 @@ import { FocusRing } from "../../primitives/focus-ring.slint";
 import { ButtonContent } from "../button/button-content.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
 
-// `small` sits inside a field (the search's `Aa` / `.*`), `normal` in a toolbar, `large` beside a large button
-// (§ 5.3).
+// `small` sits inside a field (the search's `Aa` / `.*`), `normal` in a toolbar, `large` beside a large button.
 export enum ToggleSize { small, normal, large }
 
-// A toggle's look at rest (§ 5.3): `ghost`, transparent (toolbars, fields), or `outline`, with a hairline edge (a toggle
+// A toggle's look at rest: `ghost`, transparent (toolbars, fields), or `outline`, with a hairline edge (a toggle
 // standing alone on a panel, as shadcn's outline Toggle).
 export enum ToggleVariant { ghost, outline }
 

@@ -1,8 +1,8 @@
-//! The Button off screen (`docs/screens.md` § 5.2), on its test window `KitButtonHarness`: the minimum width,
-//! a label too long for its box (cut, with its full text in the tooltip) and never below the minimum, the full width
-//! with the content in its centre, the leading and the trailing icon, the square icon-only button, Enter and Space,
-//! a button out of the Tab order that a click does not focus, and one drawn as focused for the control that keeps the
-//! focus.
+//! The Button off screen (`crates/dome-ui/ui/components/button/button.slint`), on its test window `KitButtonHarness`:
+//! the minimum width, a label too long for its box (cut, with its full text in the tooltip) and never below the
+//! minimum, the full width with the content in its centre, the leading and the trailing icon, the square icon-only
+//! button, Enter and Space, a button out of the Tab order that a click does not focus, and one drawn as focused for the
+//! control that keeps the focus.
 
 use std::time::Duration;
 

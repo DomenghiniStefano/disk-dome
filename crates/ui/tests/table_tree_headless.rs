@@ -636,7 +636,11 @@ fn the_special_badges_carry_their_icons() {
         "the unreadable badge is text alone: its folder has the lock"
     );
     let badge_icon = icon_in("hard link").expect("the hard link's badge has an icon");
-    assert_eq!(badge_icon.size().width, ICON_SM, "a 12 px icon (§ 5.14)");
+    assert_eq!(
+        badge_icon.size().width,
+        ICON_SM,
+        "a 12 px icon, as a badge's"
+    );
     let cloud: Vec<_> =
         ElementHandle::find_by_accessible_label(&window.harness, "holds online-only files")
             .collect();

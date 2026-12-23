@@ -1,8 +1,8 @@
-//! The ToggleButton off screen (`docs/screens.md` § 5.3), on its test window `KitToggleHarness`: the three
-//! sizes are square with an icon only, a text toggle hugs its label and an icon widens it, the outline variant draws
-//! its edge, a long label gives way to its box down to a square and says its full text in the tooltip, a click, Space
-//! and Enter flip it and say so through `toggled`, and an icon-only toggle reached by Tab says its label in the
-//! tooltip, which Esc puts away.
+//! The ToggleButton off screen (`crates/dome-ui/ui/components/toggle-button/toggle-button.slint`), on its test window
+//! `KitToggleHarness`: the three sizes are square with an icon only, a text toggle hugs its label and an icon widens
+//! it, the outline variant draws its edge, a long label gives way to its box down to a square and says its full text in
+//! the tooltip, a click, Space and Enter flip it and say so through `toggled`, and an icon-only toggle reached by Tab
+//! says its label in the tooltip, which Esc puts away.
 
 use std::time::Duration;
 

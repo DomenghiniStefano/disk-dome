@@ -1,7 +1,8 @@
-//! Badge, Kbd, Chip and Breadcrumb off screen (`docs/screens.md` § 5.13–5.15, § 5.26), on their test window
-//! `KitTextBitsHarness`: a badge's height and icon, square one-letter key caps and a shortcut's gaps, a filter chip
-//! that opens with a click or Enter and goes with its `x`, Delete or Backspace, a toggle chip that flips, a long chip
-//! that gives way and says its text, and a path that folds in the middle or from the start as it narrows, cuts its
+//! Badge, Kbd, Chip and Breadcrumb off screen (`docs/screens.md` § 5.13, § 5.15,
+//! `crates/dome-ui/ui/components/badge/badge.slint`, `crates/dome-ui/ui/components/kbd/kbd.slint`), on their test
+//! window `KitTextBitsHarness`: a badge's height and icon, square one-letter key caps and a shortcut's gaps, a filter
+//! chip that opens with a click or Enter and goes with its `x`, Delete or Backspace, a toggle chip that flips, a long
+//! chip that gives way and says its text, and a path that folds in the middle or from the start as it narrows, cuts its
 //! last name, and goes to a segment by pointer and through the «…» menu by keyboard. Then a long badge that gives way
 //! and says its text, a key name never cut, and a badge on a button that leaves the click to the button.
 
@@ -17,11 +18,12 @@ const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
 /// `Size.control-sm` at normal density: a chip and a breadcrumb segment (§ 5.13, § 5.15).
 const CONTROL_SM: f32 = 24.0;
-/// `badge-h` (§ 5.14).
+/// `badge-h` (`crates/dome-ui/ui/components/badge/badge.slint`).
 const BADGE: f32 = 16.0;
 /// A badge's leading icon adds `icon-sm` (12) and `badge-gap` (2).
 const BADGE_ICON_LEAD: f32 = 12.0 + 2.0;
-/// `kbd-h`: the caption's 16 px line (`Type.line`) and two 1 px edges (§ 5.26); a one-letter key is as wide.
+/// `kbd-h`: the caption's 16 px line (`Type.line`) and two 1 px edges (`crates/dome-ui/ui/components/kbd/kbd.slint`); a
+/// one-letter key is as wide.
 const KEY: f32 = 16.0 + 2.0 * 1.0;
 /// `kbd-gap` between the caps of a shortcut.
 const KEY_GAP: f32 = 4.0;
