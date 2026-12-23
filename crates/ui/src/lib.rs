@@ -13,6 +13,7 @@ pub mod generated {
 }
 
 pub mod design_system;
+pub mod drives;
 pub mod file_types;
 #[cfg(feature = "kit")]
 pub mod kit;

@@ -1,0 +1,43 @@
+// The DrivePicker's test window (`tests/drive_picker_headless.rs`, § 5.5): the «+» at x = y = `inset`, over the drives
+// and recent paths the test gives, and what the last choice said. Kit only; the texts are the test's own.
+
+import { DomeWindow, MenuStart, Size } from "@dome-ui";
+import { Drive } from "../components/drive.slint";
+import { DrivePicker } from "../components/drive-picker.slint";
+
+export component KitDrivePickerHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    in property <[Drive]> drives;
+    in property <[Drive]> recent;
+
+    out property <length> inset: Size.space-32;
+    out property <length> picker-width: picker.width;
+    out property <bool> open: picker.is-open;
+    // «drive 1», «recent 0», «folder», «network»: the last event.
+    out property <string> chosen;
+
+    public function open-from-keyboard() {
+        picker.open(MenuStart.first);
+    }
+
+    picker := DrivePicker {
+        x: root.inset;
+        y: root.inset;
+        drives: root.drives;
+        recent: root.recent;
+        drive-chosen(index) => {
+            root.chosen = "drive " + index;
+        }
+        recent-chosen(index) => {
+            root.chosen = "recent " + index;
+        }
+        choose-folder-requested => {
+            root.chosen = "folder";
+        }
+        network-path-requested => {
+            root.chosen = "network";
+        }
+    }
+}
