@@ -100,6 +100,9 @@ component KitEmptyArea inherits Rectangle {
 }
 
 export component KitCardsSection inherits VerticalLayout {
+    // Whether the «plain, header, cut» cards sit on one line, for the Kit's width test (`tests/kit_gestures_headless.rs`).
+    out property <bool> plain-row-one-line: plain-card.absolute-position.y == cut-card.absolute-position.y;
+
     // What the last action said, and the scan mode both groups share.
     property <string> went;
     property <int> mode: 0;
@@ -201,7 +204,7 @@ export component KitCardsSection inherits VerticalLayout {
             name: "plain, header, cut";
 
             KitWrap {
-                Card {
+                plain-card := Card {
                     width: Size.side-panel;
 
                     Label {
@@ -235,7 +238,7 @@ export component KitCardsSection inherits VerticalLayout {
                     }
                 }
 
-                Card {
+                cut-card := Card {
                     width: Size.side-panel-min;
                     title: "Dove va davvero lo spazio";
                     summary: "fino a 186 GB";

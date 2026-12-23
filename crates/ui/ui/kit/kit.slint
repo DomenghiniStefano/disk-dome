@@ -76,6 +76,9 @@ export component KitWindow inherits DomeWindow {
     out property <string> filters-error: search-filters-section.live-error;
     out property <Point> filters-busy-at: search-filters-section.busy-at;
     out property <Point> filters-reduced-at: search-filters-section.reduced-at;
+    // Read by the Kit's width test (`tests/kit_gestures_headless.rs`): rows of samples use the window's room.
+    out property <bool> filters-one-line: search-filters-section.fields-one-line;
+    out property <bool> cards-one-line: cards-section.plain-row-one-line;
 
     VerticalLayout {
         // The run-time switches of § 3.1.
@@ -203,7 +206,7 @@ export component KitWindow inherits DomeWindow {
 
                     KitAlertsSection { }
 
-                    KitCardsSection { }
+                    cards-section := KitCardsSection { }
 
                     KitScrollBarSection { }
 

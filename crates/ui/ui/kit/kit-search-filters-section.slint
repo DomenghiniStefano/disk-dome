@@ -48,6 +48,8 @@ export component KitSearchFiltersSection inherits VerticalLayout {
     out property <string> live-error: live.error;
     out property <Point> busy-at: busy.absolute-position;
     out property <Point> reduced-at: reduced.absolute-position;
+    // Whether the three «chips, busy, disabled» fields sit on one line, for the Kit's width test.
+    out property <bool> fields-one-line: chips-field.absolute-position.y == off-field.absolute-position.y;
 
     KitSection {
         title: "SearchField · written filters";
@@ -118,7 +120,7 @@ export component KitSearchFiltersSection inherits VerticalLayout {
             name: "chips, busy, disabled";
 
             KitWrap {
-                SearchField {
+                chips-field := SearchField {
                     toggles: SearchFieldToggles.none;
                     text: "holiday";
                     chips: [
@@ -133,7 +135,7 @@ export component KitSearchFiltersSection inherits VerticalLayout {
                     busy: true;
                 }
 
-                SearchField {
+                off-field := SearchField {
                     toggles: SearchFieldToggles.none;
                     text: "holiday";
                     chips: [{ text: "type:video", swatch: Data.colour(FileCategory.video, DataShade.base) }];
