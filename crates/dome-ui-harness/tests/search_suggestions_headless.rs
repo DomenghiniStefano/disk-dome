@@ -288,13 +288,26 @@ fn search_suggestions_keys_pointer_placement_and_busy() {
     assert_eq!(harness.get_field_text(), "donex", "End moved the caret");
 
     // Open, the arrows go round: ↑ from the first item is the last.
+    // `last_chosen` is already 5 from the ↑ above, so the choice itself is what is read: one more, and the last
+    // suggestion's text in the field (a search would leave «donex»).
+    let chosen_before = probe.get_chosen();
     key(&mut headless, Key::DownArrow);
     key(&mut headless, Key::UpArrow);
     key(&mut headless, Key::Return);
     assert_eq!(
+        probe.get_chosen(),
+        chosen_before + 1,
+        "↑ from the first item highlights an item, Enter chooses it"
+    );
+    assert_eq!(
         probe.get_last_chosen(),
         5,
         "↑ from the first item wraps to the last"
+    );
+    assert_eq!(
+        harness.get_field_text(),
+        "done",
+        "the last suggestion's text is in the field"
     );
 
     // PgUp moves up a page: from the last item, to the first.

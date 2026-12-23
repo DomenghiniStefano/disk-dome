@@ -261,13 +261,28 @@ fn combobox_searches_by_keyboard_and_pointer() {
     assert_eq!(harness.get_current(), MKV, "the list opens whole again");
     assert_eq!(selections(&harness), 5);
 
-    // Space edits the text: «jp » still searches «jp», whose first match Enter chooses.
+    // Space edits the text: «jp» Space «e» is «jp e», which matches nothing, so Enter chooses nothing. (The query is
+    // trimmed, so «jp » alone could not tell a typed Space from a swallowed one; with it swallowed «jpe» would match
+    // .jpeg.)
     open_by_click(&mut headless, &harness);
     type_keys(&mut headless, "jp");
     key(&mut headless, Key::Space);
     assert!(harness.get_pick_open(), "Space types, it does not choose");
+    type_keys(&mut headless, "e");
     key(&mut headless, Key::Return);
-    assert_eq!(harness.get_current(), JPG, "the first match of «jp »");
+    assert!(
+        harness.get_pick_open(),
+        "«jp e» matches nothing: Enter leaves the list open"
+    );
+    assert_ne!(harness.get_current(), JPEG, "the Space was typed, not lost");
+    assert_eq!(selections(&harness), 5, "Enter chose nothing");
+    key(&mut headless, Key::Escape);
+    assert_eq!(selections(&harness), 5);
+    // Without the stray Space, the first match of «jp» is what Enter chooses.
+    open_by_click(&mut headless, &harness);
+    type_keys(&mut headless, "jp");
+    key(&mut headless, Key::Return);
+    assert_eq!(harness.get_current(), JPG, "the first match of «jp»");
     assert_eq!(selections(&harness), 6);
 
     // Tab and Shift+Tab close the list too.
