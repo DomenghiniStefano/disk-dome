@@ -12,6 +12,7 @@
 #![cfg(feature = "kit")]
 
 use std::collections::BTreeSet;
+use std::ops::Range;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -77,6 +78,8 @@ const BURST: u32 = 5;
 const STEPS: u32 = 15;
 /// The Kit's rows glide in `Motion.fast` (90 ms); past it with a margin for a busy machine.
 const GLIDE_DONE: Duration = Duration::from_millis(400);
+/// Past the page bars' stay after a scroll (`scrollbar-linger`, 1 s) and their fade, three times over.
+const BARS_GONE: Duration = Duration::from_millis(3000);
 /// Past the double-click interval (500 ms), so the next click is a first click again.
 const AFTER_CLICKS: Duration = Duration::from_millis(600);
 /// The map's height (`dialog-sm`).
@@ -226,6 +229,7 @@ fn the_kit_page_fits_the_window_and_leaves_the_tables_drags_to_the_table() {
         drag_corner(&mut headless, NARROW);
         search(&mut headless, &kit, "Dialog");
         page_sideways(&mut headless, &kit);
+        page_corner(&mut headless, &kit);
     });
 }
 
@@ -553,6 +557,49 @@ fn page_sideways(headless: &mut Headless, kit: &KitWindow) {
     );
     assert_eq!(kit.get_page_y(), page_y, "and not up or down");
     save_shot(headless, "page-sideways");
+}
+
+/// The pixels of a patch of the last frame, row after row.
+fn patch(headless: &Headless, columns: Range<usize>, rows: Range<usize>) -> Vec<[u8; 4]> {
+    rows.flat_map(|y| columns.clone().map(move |x| (x, y)))
+        .map(|(x, y)| headless.pixel(x, y))
+        .collect()
+}
+
+/// After `page_sideways` the page scrolls both ways: a wheel notch shows the down bar too. Each bar stops short of the
+/// other, so the window's corner square under both holds neither: it reads the same while they show and once they
+/// have faded, while the sideways bar's own end, just left of the corner, does change.
+fn page_corner(headless: &mut Headless, kit: &KitWindow) {
+    let (width, height) = headless.size();
+    let page_y = kit.get_page_y();
+    // The caption column: the page's own ground, no sample under the pointer.
+    let ground = (KIT_PAD, height as f32 / 2.0);
+    headless.wheel(ground.0, ground.1, -NOTCH);
+    settle(headless);
+    assert!(kit.get_page_y() < page_y, "the wheel scrolls the page down");
+    // The pointer on the sideways bar keeps it shown; the down bar shows for a while after the wheel. The thumbs ease
+    // to their size (`Motion.base`) before the corner is read.
+    headless.hover(NAME_X, height as f32 - SCROLL_BAR / 2.0);
+    headless.wait(GLIDE_DONE);
+    save_shot(headless, "page-corner");
+
+    let bar = SCROLL_BAR as usize;
+    let corner = || (width - bar..width, height - bar..height);
+    let bar_end = || (width - 3 * bar..width - bar, height - bar..height);
+    let shown_corner = patch(headless, corner().0, corner().1);
+    let shown_end = patch(headless, bar_end().0, bar_end().1);
+    headless.hover(ground.0, ground.1);
+    headless.wait(BARS_GONE);
+    assert_ne!(
+        patch(headless, bar_end().0, bar_end().1),
+        shown_end,
+        "the sideways bar showed, then faded"
+    );
+    assert_eq!(
+        patch(headless, corner().0, corner().1),
+        shown_corner,
+        "neither bar runs into the corner"
+    );
 }
 
 /// The whole Kit at the smallest window, no search: every section gives way (its samples wrap, a bar at the smallest
