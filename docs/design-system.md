@@ -3038,10 +3038,12 @@ A name says what a thing holds or does, and the same idea has the same name in e
 
 ## 10. Automatic checks
 
-A Rust integration test in `crates/ui` (`tests/design_conventions.rs`), run by `cargo test` in the CI on Windows
-and macOS and by `scripts/check.ps1`. It reads the `.slint` sources as text, every rule self-tested on its
-fixture in `tests/fixtures/conventions/` (a `bad_*.slint` must fail, `good.slint` must pass), each rule's blind
-spots written beside it:
+Two Rust integration tests in `crates/ui`, run by `cargo test` in the CI on Windows and macOS and by
+`scripts/check.ps1`: `tests/design_conventions.rs` reads the `.slint` sources as text one file at a time,
+`tests/design_cross_checks.rs` reads across files (the tests, the Kit, the spec's headings). Every rule is
+self-tested on its fixture in `tests/fixtures/conventions/` (a `bad_*` must fail, `good.slint` must pass) or a unit
+test, each rule's blind spots written beside it. The rules below are the first ones; those added since, with their
+blind spots, are in `docs/slint.md` › Automatic checks:
 
 | Rule | Forbids | Where it applies |
 | --- | --- | --- |
@@ -3050,8 +3052,8 @@ spots written beside it:
 | `literal-duration` | a number with `ms` or `s` | outside Dome UI's `tokens/` |
 | `font-literal` | `font-size`, `font-weight`, `font-family`, `letter-spacing` | outside `components/label.slint`, `components/selectable-label.slint`, `primitives/text-entry.slint` (the editable text) and the tokens |
 | `std-widgets` | `import … from "std-widgets.slint"` | outside Dome UI's `components/` |
-| `boundary` | an import of a Dome UI file other than the library itself (`@dome-ui/…`, or a path into `dome-ui`); the compiler refuses it too | in `screens/` and `app.slint` |
-| `raw-element` | `Text`, `TextInput`, `TouchArea`, `FocusScope`, `Image`, `PopupWindow`, `Flickable` | in `screens/` and `app.slint` |
+| `boundary` | an import of a Dome UI file other than the library itself (`@dome-ui/…`, or a path into `dome-ui`); the compiler refuses it too | in the screens: `screens/`, the app's `components/` and the `.slint` files at the root of `crates/ui/ui` |
+| `raw-element` | `Text`, `TextInput`, `TouchArea`, `FocusScope`, `Image`, `PopupWindow`, `Flickable`; in Dome UI, `Text` / `TextInput`, `Image`, `TouchArea`, `FocusScope` outside the files that own them | in the screens, and in Dome UI |
 | `flickable-drag` | a `Flickable` without `mouse-drag-pan-enabled: false`: it would take a drag from the scroll bar, grip or header inside it (`docs/slint.md`, Slint 1.19 traps) | everywhere |
 | `untranslated` | `text: "…"` with a non-empty literal not in `@tr()` | outside `kit/` |
 | `kit-coverage` | an exported component of Dome UI's `components/` missing from `kit.slint` and the `kit-<component>-section.slint` files it places | — |
@@ -3077,8 +3079,7 @@ or touches a bar, a floating element is clipped by its container, or two texts o
 spot: only the listed states; a new popup or bar is added to the list in the same commit. (The prototype runs the
 same check on the canvas.)
 
-What only review holds: one primary button per view; the accent never in the data area; the tone of the text;
-that a component does what its name says.
+What only review holds: `docs/slint.md` › Automatic checks.
 
 ## 11. Decisions
 
