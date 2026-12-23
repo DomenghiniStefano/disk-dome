@@ -38,7 +38,7 @@ import {
     StatusBarGiveWay,
     StatusBarItemKind,
 } from "@dome-ui";
-import { KitSection, KitRow, KitCaption } from "kit-parts.slint";
+import { KitSection, KitRow, KitCaption, KitSideScroll } from "kit-parts.slint";
 
 struct KitBarState { name: string, state: KitState, enabled: bool }
 
@@ -280,8 +280,10 @@ export component KitBarsSection inherits VerticalLayout {
         KitRow {
             name: "960 (window min)";
 
-            KitMainToolBar {
-                width: Size.window-min-w;
+            KitSideScroll {
+                KitMainToolBar {
+                    width: Size.window-min-w;
+                }
             }
         }
 
@@ -344,8 +346,10 @@ export component KitBarsSection inherits VerticalLayout {
         KitRow {
             name: "960 (window min)";
 
-            KitMapHeader {
-                width: Size.window-min-w;
+            KitSideScroll {
+                KitMapHeader {
+                    width: Size.window-min-w;
+                }
             }
         }
 
@@ -386,8 +390,10 @@ export component KitBarsSection inherits VerticalLayout {
         KitRow {
             name: "960 (window min)";
 
-            KitStatusBar {
-                width: Size.window-min-w;
+            KitSideScroll {
+                KitStatusBar {
+                    width: Size.window-min-w;
+                }
             }
         }
 

@@ -22,7 +22,7 @@ import {
     DialogAction,
     DialogSize,
 } from "@dome-ui";
-import { KitSection, KitRow } from "kit-parts.slint";
+import { KitSection, KitRow, KitWrap } from "kit-parts.slint";
 
 struct KitDeleteRow { name: string, size: string, icon: image }
 
@@ -143,32 +143,34 @@ export component KitDialogSection inherits VerticalLayout {
         KitRow {
             name: "small, medium";
 
-            KitDialogFrame {
-                size: DialogSize.small;
-
-                Dialog {
-                    open: true;
-                    kit-state: KitState.focus;
+            KitWrap {
+                KitDialogFrame {
                     size: DialogSize.small;
-                    title: "Open 12 items?";
-                    description: "Each one opens with its program: there may be 12 windows.";
-                    actions: KitDialogData.ok-cancel;
-                    default-index: 0;
-                    cancel-index: 1;
+
+                    Dialog {
+                        open: true;
+                        kit-state: KitState.focus;
+                        size: DialogSize.small;
+                        title: "Open 12 items?";
+                        description: "Each one opens with its program: there may be 12 windows.";
+                        actions: KitDialogData.ok-cancel;
+                        default-index: 0;
+                        cancel-index: 1;
+                    }
                 }
-            }
 
-            KitDialogFrame {
-                size: DialogSize.medium;
+                KitDialogFrame {
+                    size: DialogSize.medium;
 
-                Dialog {
-                    open: true;
-                    kit-state: KitState.focus;
-                    title: "Move 3 items to the Recycle Bin?";
-                    description: "You can restore them from the Recycle Bin, or with Undo in the notice.";
-                    actions: KitDialogData.italian;
-                    default-index: 0;
-                    cancel-index: 1;
+                    Dialog {
+                        open: true;
+                        kit-state: KitState.focus;
+                        title: "Move 3 items to the Recycle Bin?";
+                        description: "You can restore them from the Recycle Bin, or with Undo in the notice.";
+                        actions: KitDialogData.italian;
+                        default-index: 0;
+                        cancel-index: 1;
+                    }
                 }
             }
         }
@@ -199,34 +201,36 @@ export component KitDialogSection inherits VerticalLayout {
         KitRow {
             name: "permanent, only system";
 
-            KitDialogFrame {
-                size: DialogSize.medium;
+            KitWrap {
+                KitDialogFrame {
+                    size: DialogSize.medium;
 
-                // Irreversible: Enter does not delete, «Cancel» is the default.
+                    // Irreversible: Enter does not delete, «Cancel» is the default.
                 Dialog {
-                    open: true;
-                    kit-state: KitState.focus;
-                    title: "Delete 3 items permanently?";
-                    description: "You won't be able to recover them.";
-                    actions: KitDialogData.permanent;
-                    default-index: 1;
-                    cancel-index: 1;
+                        open: true;
+                        kit-state: KitState.focus;
+                        title: "Delete 3 items permanently?";
+                        description: "You won't be able to recover them.";
+                        actions: KitDialogData.permanent;
+                        default-index: 1;
+                        cancel-index: 1;
+                    }
                 }
-            }
 
-            KitDialogFrame {
-                size: DialogSize.medium;
+                KitDialogFrame {
+                    size: DialogSize.medium;
 
-                Dialog {
-                    open: true;
-                    kit-state: KitState.focus;
-                    title: "Move 2 items to the Recycle Bin?";
-                    actions: KitDialogData.only-system;
-                    default-index: 0;
-                    cancel-index: 1;
+                    Dialog {
+                        open: true;
+                        kit-state: KitState.focus;
+                        title: "Move 2 items to the Recycle Bin?";
+                        actions: KitDialogData.only-system;
+                        default-index: 0;
+                        cancel-index: 1;
 
-                    KitWarningLine {
-                        text: "2 items are system files: Windows may stop working.";
+                        KitWarningLine {
+                            text: "2 items are system files: Windows may stop working.";
+                        }
                     }
                 }
             }
@@ -239,45 +243,47 @@ export component KitDialogSection inherits VerticalLayout {
         KitRow {
             name: "wraps, scrolls";
 
-            KitDialogFrame {
-                size: DialogSize.small;
-
-                Dialog {
-                    open: true;
-                    kit-state: KitState.focus;
+            KitWrap {
+                KitDialogFrame {
                     size: DialogSize.small;
-                    title: KitDialogData.long-title;
-                    description: KitDialogData.long-text;
-                    actions: KitDialogData.italian;
-                    default-index: 0;
-                    cancel-index: 1;
+
+                    Dialog {
+                        open: true;
+                        kit-state: KitState.focus;
+                        size: DialogSize.small;
+                        title: KitDialogData.long-title;
+                        description: KitDialogData.long-text;
+                        actions: KitDialogData.italian;
+                        default-index: 0;
+                        cancel-index: 1;
+                    }
                 }
-            }
 
-            KitDialogFrame {
-                size: DialogSize.small;
-
-                // Taller than its frame: the body scrolls between the title and the buttons.
-                Dialog {
-                    open: true;
-                    kit-state: KitState.focus;
+                KitDialogFrame {
                     size: DialogSize.small;
-                    title: "Aprire 12 elementi?";
-                    actions: KitDialogData.italian;
-                    default-index: 0;
-                    cancel-index: 1;
 
-                    for line in KitDialogData.selection: KitDeleteLine {
-                        item: line;
-                    }
+                    // Taller than its frame: the body scrolls between the title and the buttons.
+                Dialog {
+                        open: true;
+                        kit-state: KitState.focus;
+                        size: DialogSize.small;
+                        title: "Aprire 12 elementi?";
+                        actions: KitDialogData.italian;
+                        default-index: 0;
+                        cancel-index: 1;
 
-                    for line in KitDialogData.selection: KitDeleteLine {
-                        item: line;
-                    }
+                        for line in KitDialogData.selection: KitDeleteLine {
+                            item: line;
+                        }
 
-                    Label {
-                        text: KitDialogData.body-line;
-                        wrap: LabelWrap.word;
+                        for line in KitDialogData.selection: KitDeleteLine {
+                            item: line;
+                        }
+
+                        Label {
+                            text: KitDialogData.body-line;
+                            wrap: LabelWrap.word;
+                        }
                     }
                 }
             }

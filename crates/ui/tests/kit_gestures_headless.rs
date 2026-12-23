@@ -31,11 +31,14 @@ const HEIGHT: u32 = 800;
 const MIN_WIDTH: u32 = 960;
 const MIN_HEIGHT: u32 = 600;
 const LARGE: (u32, u32) = (1600, 1000);
-/// A window the Kit page scrolls in both ways with only the Table's section shown: narrower than that section's
-/// minimum (`TABLE_PAGE`: its padding, caption and live table), shorter than its height, and still wide enough to show
-/// the table's scroll bar (its right edge at 970).
-const PANNING: (u32, u32) = (980, 600);
-const TABLE_PAGE: f32 = 986.0;
+/// A window shorter than the Table's section, so the page scrolls up and down around it, and wide enough for its live
+/// table at its full width (the table's right edge at 970: the page's 16, the caption's 112 and 16, the table's 826).
+const TALL_TABLE: (u32, u32) = (1000, 600);
+/// Every section fits the smallest window, so the page scrolls sideways only in a window narrower than the Kit's own
+/// minimum, which the off-screen window allows: here narrower than the Dialog sections' widest sample, the large
+/// dialog's row (`DIALOG_PAGE`: the page's 2 × 16, the caption's 112 and 16, the frame's 680 and 2 × 16).
+const NARROW: (u32, u32) = (840, 600);
+const DIALOG_PAGE: f32 = 872.0;
 /// § 3.5 at normal density: a control, a table's header and row, a panel header (`tabbar`), a menu row.
 const CONTROL: f32 = 28.0;
 const HEADER: f32 = 24.0;
@@ -136,7 +139,8 @@ fn drag_corner(headless: &mut Headless, to: (u32, u32)) {
     settle(headless);
 }
 
-/// Replaces the Kit's search with `query` by the keys: Ctrl+A selects the field's text, typing replaces it.
+/// Replaces the Kit's search with `query` by the keys: Ctrl+A selects the field's text, Backspace clears it, typing
+/// fills it.
 fn search(headless: &mut Headless, kit: &KitWindow, query: &str) {
     headless.click(
         kit.get_search_at().x + NAME_X,
@@ -144,6 +148,8 @@ fn search(headless: &mut Headless, kit: &KitWindow, query: &str) {
     );
     headless.frame();
     headless.press_text_with(Key::Control, "a");
+    headless.press_key(Key::Backspace);
+    headless.frame();
     type_keys(headless, query);
     settle(headless);
     assert_eq!(kit.global::<KitSearch>().get_query(), query);
@@ -204,17 +210,21 @@ fn the_kit_answers_a_users_gestures() {
 }
 
 /// A small window: the page follows it down to the shown sections' minimum (the sections the search hides take no
-/// width), so at the smallest window the map and the side panel fit; below that minimum (`PANNING`) the page scrolls
-/// both ways, its sideways bar moves it, and the table's drags stay with the table.
+/// width). At the smallest window the map and the side panel fit, and so does the whole Kit; in a page that scrolls up
+/// and down the table's drags stay with the table; below the Kit's minimum (`NARROW`) the page scrolls sideways too and
+/// its sideways bar moves it.
 #[test]
 fn the_kit_page_fits_the_window_and_leaves_the_tables_drags_to_the_table() {
     on_kit_thread(|| {
         let (mut headless, kit) = open_kit();
         window_resized(&mut headless, &kit, &[((MIN_WIDTH, MIN_HEIGHT), "min")]);
-        drag_corner(&mut headless, PANNING);
+        whole_kit_fits(&mut headless, &kit);
+        drag_corner(&mut headless, TALL_TABLE);
         search(&mut headless, &kit, "14 million");
         column_drags(&mut headless, &kit);
         thumb_drag(&mut headless, &kit);
+        drag_corner(&mut headless, NARROW);
+        search(&mut headless, &kit, "Dialog");
         page_sideways(&mut headless, &kit);
     });
 }
@@ -538,11 +548,38 @@ fn page_sideways(headless: &mut Headless, kit: &KitWindow) {
     settle(headless);
     assert_eq!(
         kit.get_page_x(),
-        width as f32 - TABLE_PAGE,
+        width as f32 - DIALOG_PAGE,
         "the sideways bar scrolls the page to its end"
     );
     assert_eq!(kit.get_page_y(), page_y, "and not up or down");
     save_shot(headless, "page-sideways");
+}
+
+/// The whole Kit at the smallest window, no search: every section gives way (its samples wrap, a bar at the smallest
+/// window scrolls in its own frame, the tables narrow), so the page's sideways bar has nothing to move. A shot of the
+/// sections that gave way.
+fn whole_kit_fits(headless: &mut Headless, kit: &KitWindow) {
+    search(headless, kit, "");
+    let (width, height) = headless.size();
+    assert_eq!((width, height), (MIN_WIDTH as usize, MIN_HEIGHT as usize));
+    let bar_y = height as f32 - SCROLL_BAR / 2.0;
+    headless.drag((NAME_X, bar_y), (NAME_X + HEADER_MOVE, bar_y), STEPS);
+    settle(headless);
+    assert_eq!(
+        kit.get_page_x(),
+        0.0,
+        "the whole Kit fits the smallest window"
+    );
+    for (query, name) in [
+        ("Dialog", "min-dialogs"),
+        ("smallest window", "min-bars"),
+        ("PanelHeader", "min-panel-header"),
+        ("Card", "min-cards"),
+        ("14 million", "min-table"),
+    ] {
+        search(headless, kit, query);
+        save_shot(headless, name);
+    }
 }
 
 /// The live table: a wheel burst down and up, a click, a double click, the arrows with and without Shift, End and

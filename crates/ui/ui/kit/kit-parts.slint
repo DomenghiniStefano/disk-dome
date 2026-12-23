@@ -80,6 +80,40 @@ export component KitRow inherits HorizontalLayout {
     @children
 }
 
+// The samples of a row, side by side while the row holds them and the next ones on a line below, so a row of
+// samples at their true size never makes the page wider than the smallest window.
+export component KitWrap inherits FlexboxLayout {
+    spacing: Size.space-16;
+}
+
+// A sample at its own width in a frame that scrolls it sideways when the row has less room (a bar at the smallest
+// window): the sample keeps its true size, the page keeps the window's width.
+export component KitSideScroll {
+    min-width: 0;
+    preferred-width: sample.preferred-width;
+    height: sample.preferred-height;
+
+    flick := Flickable {
+        width: root.width;
+        height: root.height;
+        // The bar scrolls it, and the wheel; a mouse drag does not (`docs/slint.md`).
+        mouse-drag-pan-enabled: false;
+
+        sample := HorizontalLayout {
+            @children
+        }
+    }
+
+    ScrollBar {
+        orientation: Orientation.horizontal;
+        y: root.height - self.height;
+        width: root.width;
+        value <=> flick.content-x;
+        content-length: flick.content-width;
+        visible-length: flick.width;
+    }
+}
+
 // A text on a filled ground, for the `on-*` tones.
 export component KitOnFill inherits Rectangle {
     in property <string> text;

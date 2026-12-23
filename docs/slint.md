@@ -102,6 +102,10 @@ item to a line, and never write a new component into a shared file.
   look only: never committed, never compared by a test. To find a new section, compare the shot with develop's:
   the first row that differs is where it starts. `--test kit_gestures_headless` saves a shot after each gesture it
   makes on the Kit.
+- **The Kit fits the smallest window** (`window-min-w`) with every section shown, so its page never scrolls sideways
+  there (`tests/kit_gestures_headless.rs` checks it): samples side by side that would be wider go in a `KitWrap`
+  (`kit-parts.slint`, a `FlexboxLayout`: they wrap onto the next line), a sample wider than the page by definition (a
+  bar at the smallest window) in a `KitSideScroll`, which scrolls it sideways in its own frame at its true size.
 - **The Kit shot covers the whole Kit**: a new section raises `HEIGHT` in `tests/kit_headless.rs` until the last
   section is in the shot (the last drawn row stays above `HEIGHT`); a cut shot hides the new work silently.
 
