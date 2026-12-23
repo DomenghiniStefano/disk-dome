@@ -414,7 +414,8 @@ const RULES: &[Rule] = &[
             // never touch the same line (`docs/slint.md` › Where a new component registers): the files listed by
             // `index.slint`, `enums.slint` and `harness.slint`, and the names in the multi-line exports of
             // `app.slint` and `harness.slint` (what Rust wires). Blind spots: the order of the names one file
-            // exports in `index.slint` and `enums.slint`; the Rust lists (`design_system.rs`, `lib.rs`).
+            // exports in `index.slint` and `enums.slint`; the Rust lists (`install!` and the `pub mod` lines of
+            // dome-ui's `lib.rs`).
             let mut found = vec![];
             let listed = match s.path.as_str() {
                 "dome-ui/index.slint" => Some("components/"),

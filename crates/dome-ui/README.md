@@ -8,8 +8,8 @@ Using it from an app:
 
 - `build.rs`: `with_library_paths({"dome-ui": "<path>/crates/dome-ui/ui/slint-project.json"})`; the `.slint` files
   import `from "@dome-ui"`. The project file makes every other file private: the compiler refuses them.
-- Rust: depend on `dome-ui`, then `dome_ui::menu_nav!(MenuNav, MenuEntry, MenuEntryKind);` in one module (with the
-  app's generated types in scope) writes `install(window)`; every window calls it once.
+- Rust: depend on `dome-ui`, then `dome_ui::install!(crate::generated);` in one module (the path of the app's
+  generated Slint module) writes `install(window)`; every window calls it once.
 - Translations: the components' `@tr` strings are compiled with the app and go in the app's `.po`.
 - A new component adds files and one line per shared list: `docs/slint.md` › «Where a new component registers».
 

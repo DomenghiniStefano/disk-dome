@@ -1,8 +1,8 @@
 // The build entry of the components' test windows (`build.rs`): one export per window, in alphabetical order of its
 // file, and the globals `src/design_system.rs` wires. Nothing here reaches the app.
 
-// Answered by Rust on every window (`src/design_system.rs`). One name per line, in alphabetical order, as in the
-// app's `app.slint`.
+// Answered by Rust on every window (`src/design_system.rs`, which calls `dome_ui::install!`). One name per line, in
+// alphabetical order, as in the app's `app.slint`.
 export {
     BreadcrumbFit,
     BreadcrumbItem,
