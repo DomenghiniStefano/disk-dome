@@ -21,10 +21,12 @@ export { KitTreemapData } from "kit/kit-treemap-section.slint";
 export { KitMenuData } from "kit/kit-menu-section.slint";
 // The Kit Combobox's two hundred extensions (`src/kit_combobox.rs`) and its choice, read by its test.
 export { KitComboboxData } from "kit/kit-combobox-section.slint";
+// The Kit's written filters, answered by a fake parser (`src/kit_search_filters.rs`).
+export { KitSearchFiltersData } from "kit/kit-search-filters-section.slint";
 
-// The run-time switches, so the Kit's headless test can read what the keyboard changed; the colour tokens and the data
-// colours, for the contrast test (`tests/design_contrast.rs`).
-export { Theme, Size, Type } from "@dome-ui";
+// The run-time switches, so the Kit's headless test can read what the keyboard changed; the icons, for the Kit's fake
+// suggestions; the colour tokens and the data colours, for the contrast test (`tests/design_contrast.rs`).
+export { Theme, Size, Type, Icons } from "@dome-ui";
 export { AgeBucket } from "@dome-ui";
 export { InputMode } from "@dome-ui";
 // The Table's test window (`tests/table_headless.rs`), kept with the app: its tests drive it with the Kit table's
