@@ -644,6 +644,48 @@ fn a_size_keeps_a_space_before_its_unit() {
     }
 }
 
+/// § 5.10: without the Columns… button the columns keep the vertical bar's 10 px whenever it shows, also when it shows
+/// only because the sideways bar's band took its height from the rows. Ten rows fill the table's ten-row height
+/// exactly; at 300 wide the columns overflow, the band leaves the rows nine rows' height, so they overflow too.
+#[test]
+fn the_columns_stop_at_the_vertical_bar_the_sideways_band_brings() {
+    let (mut headless, harness) = open();
+    harness.set_column_picker(false);
+    harness.set_page_above_band(false);
+    let rows = |count| ModelRc::from(FakeRows::new(count, &harness_columns()));
+    harness.set_rows(rows(10));
+    settle(&mut headless);
+    assert!(!harness.get_scrolls_sideways());
+    assert_eq!(harness.get_page_rows(), 10, "ten rows fit: no vertical bar");
+    assert_eq!(
+        harness.get_room(),
+        ROOM + PICKER,
+        "no band at the right end"
+    );
+
+    harness.set_table_width(NARROW);
+    settle(&mut headless);
+    assert!(harness.get_scrolls_sideways());
+    assert_eq!(
+        harness.get_page_rows(),
+        9,
+        "the band leaves nine rows: the vertical bar shows"
+    );
+    assert_eq!(
+        harness.get_room(),
+        NARROW - SCROLL_BAR,
+        "the columns stop short of the vertical bar"
+    );
+
+    harness.set_rows(rows(9));
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_room(),
+        NARROW,
+        "nine rows fit above the band: no vertical bar, no band at the right end"
+    );
+}
+
 /// A row whose Name is followed by one percent cell (§ 4.2).
 fn percent_row(text: &str, share: f32) -> TableRow {
     let cell = |text: &str, share| TableCell {

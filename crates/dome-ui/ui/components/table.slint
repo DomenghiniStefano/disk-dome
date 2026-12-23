@@ -741,7 +741,7 @@ export component Table {
     in property <string> empty-title: TableTexts.no-matches;
 
     // How many whole rows fit: a page for PgUp / PgDn.
-    out property <int> page-rows: max(1, floor(root.body-height / root.row-height));
+    out property <int> page-rows: root.rows-in(root.body-height);
     out property <bool> has-focus: scope.has-focus;
     // Whether the Columns… menu is open (the header's button, a right click or Shift+F10 open it).
     out property <bool> columns-menu-open: columns-popup.is-open;
@@ -794,17 +794,31 @@ export component Table {
     callback tree-requested(row: int, action: TableTreeAction);
 
     property <int> count: root.rows.length;
+
+    // How many whole rows fit in `height`, at least one; and whether the rows are more than that, so they scroll.
+    pure function rows-in(height: length) -> int {
+        return max(1, floor(height / root.row-height));
+    }
+
+    pure function overflows(height: length) -> bool {
+        return root.count > root.rows-in(height);
+    }
+
     // The band at the right end that the columns never run under: with the Columns… button its 22 px (which also
-    // covers the vertical scroll bar), without it only the scroll bar's, and only when the rows overflow. Whether they
-    // overflow ignores the sideways bar's band: reading `fits` here would loop through `room`.
-    property <length> side-band: root.column-picker ? Size.table-columns-button
-        : root.count * root.row-height > root.height - root.header-height ? Size.scrollbar : 0px;
+    // covers the vertical scroll bar), without it only the scroll bar's, and only while the bar shows.
+    property <length> side-band: root.column-picker ? Size.table-columns-button : root.shows-vertical-bar ? Size.scrollbar : 0px;
+    // Whether the vertical bar shows (`!fits`), worked out without `fits`, which would loop through `room`: as scroll
+    // bars settle from none, the rows overflow the whole height under the header, or the columns overflow the whole
+    // width and the rows the height the sideways bar's band leaves them. Whatever room the app was last told (the
+    // stretch column fills it), `columns-width` passes the whole width only when the columns do at their own widths.
+    property <bool> shows-vertical-bar: root.overflows(root.height - root.header-height)
+        || (root.columns-width > root.width && root.overflows(root.height - root.header-height - Size.scrollbar));
     property <bool> has-cursor-row: root.cursor-row >= 0 && root.cursor-row < root.count;
     property <length> body-height: max(0px, root.height - root.header-height - (root.scrolls-sideways ? Size.scrollbar : 0px));
     // The part of a row left under the last whole row in view.
     property <length> rest: root.body-height - root.page-rows * root.row-height;
     // The furthest place: the last row's bottom on the view's bottom edge, or the top when every row fits.
-    property <bool> fits: root.count <= root.page-rows;
+    property <bool> fits: !root.overflows(root.body-height);
     property <int> end-row: root.fits ? 0 : root.rest > 0 ? root.count - root.page-rows - 1 : root.count - root.page-rows;
     property <length> end-offset: root.fits || root.rest == 0 ? 0px : root.row-height - root.rest;
     // The first and the last row wholly in view.

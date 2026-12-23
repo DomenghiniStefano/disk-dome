@@ -44,6 +44,10 @@ export component KitTableHarness inherits DomeWindow {
     // the three columns fit, Name 300. A test sets a narrower one to make them overflow.
     in property <length> table-width: Size.column-name + Size.column-size + Size.column-count + Size.table-columns-button;
 
+    // Whether the table grows by the sideways bar's band while it shows, so a page stays `page` rows; a test turns it
+    // off to let the band take its height from the rows.
+    in property <bool> page-above-band: true;
+
     // Whether the columns are wider than the table's room (the Columns… button's band taken off, the vertical bar's
     // ignored): the table's own `scrolls-sideways`, which a test window of 1000 rows with the picker on agrees with.
     property <bool> sideways: root.columns-width > root.table-width - (root.column-picker ? Size.table-columns-button : 0px);
@@ -131,7 +135,7 @@ export component KitTableHarness inherits DomeWindow {
             width: root.table-width;
             // The sideways bar's band comes on top while it shows, so a page stays `page` rows. Worked out here from
             // the inputs and not read from the table: its room reads its height when `column-picker` is off.
-        height: root.header-height + root.page * root.row-height + (root.sideways ? Size.scrollbar : 0px);
+        height: root.header-height + root.page * root.row-height + (root.page-above-band && root.sideways ? Size.scrollbar : 0px);
             label: "Test rows";
             column-picker: root.column-picker;
             column-resize: root.column-resize;
