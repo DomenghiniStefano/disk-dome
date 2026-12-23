@@ -1,0 +1,37 @@
+// The DriveCard's test window (`tests/drive_card_headless.rs`, § 5.23): one card at x = y = `inset` over the drive the
+// test gives, and what its action asked. Kit only; the texts are the test's own.
+
+import { DomeWindow, Size } from "@dome-ui";
+import { Drive } from "../components/drive.slint";
+import { DriveCard } from "../components/drive-card.slint";
+
+export component KitDriveCardHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    in property <Drive> drive;
+    in property <bool> primary;
+
+    out property <length> inset: Size.space-32;
+    out property <length> card-width: card.width;
+    out property <length> card-height: card.height;
+    out property <string> action-text: card.action-text;
+    // «scan» or «open»: the last request, and how many there were.
+    out property <string> asked;
+    out property <int> asks;
+
+    card := DriveCard {
+        x: root.inset;
+        y: root.inset;
+        drive: root.drive;
+        primary: root.primary;
+        scan-requested => {
+            root.asked = "scan";
+            root.asks += 1;
+        }
+        open-requested => {
+            root.asked = "open";
+            root.asks += 1;
+        }
+    }
+}
