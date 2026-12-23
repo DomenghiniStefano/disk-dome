@@ -173,6 +173,7 @@ pub fn install(kit: &KitWindow) {
     data.on_context_menu(move |row| say(&weak, format!("menu on row {row}")));
 
     install_tree(kit, &columns);
+    install_special(kit, &columns);
     install_actions(kit);
     crate::table_columns::wire_section(kit, &columns);
 }
@@ -259,6 +260,15 @@ fn install_tree(kit: &KitWindow, columns: &ColumnsState) {
         }
         say(&weak, format!("tree: {action:?} on row {row}"));
     });
+}
+
+/// The Kit's special entries (§ 5.10): a flat sample, its cells following the shared columns.
+fn install_special(kit: &KitWindow, columns: &ColumnsState) {
+    let special = KitTree::special();
+    let model = Rc::new(VecModel::from(special.rows(columns)));
+    kit.global::<KitTableData>()
+        .set_special_rows(ModelRc::from(model.clone()));
+    columns.on_order_changed(move |columns| model.set_vec(special.rows(columns)));
 }
 
 fn say(kit: &slint::Weak<KitWindow>, text: String) {

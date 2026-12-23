@@ -30,6 +30,8 @@ export global KitTableData {
     // The Kit's tree (`src/kit_tree.rs`): the flat rows, and the table asking to open, close or open all under a row.
     in property <[TableRow]> tree-rows;
     callback tree-requested(row: int, action: TableTreeAction);
+    // The special entries (§ 5.10, `src/kit_tree.rs`): one of each, with their icons and tooltips.
+    in property <[TableRow]> special-rows;
     in property <int> sort-column: 1;
     in property <TableSortDirection> sort-direction: TableSortDirection.descending;
     // What the table last asked for, in words.
@@ -187,6 +189,20 @@ export component KitTableSection inherits VerticalLayout {
                 tree-requested(row, action) => {
                     KitTableData.tree-requested(row, action);
                 }
+            }
+        }
+
+        // The special entries (§ 5.10): a junction and a file's symbolic link with «→ target», an online-only file, a
+        // folder holding online-only files, a hard link and an unreadable folder; hover a name for its tooltip.
+        KitRow {
+            name: "special";
+
+            KitColumnsTable {
+                preferred-width: root.sample-width;
+                height: Size.header-row + KitTableData.special-rows.length * Size.row;
+                label: "Special entries";
+                column-picker: true;
+                rows: KitTableData.special-rows;
             }
         }
 

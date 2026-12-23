@@ -552,7 +552,8 @@ Checked on the screens by a test (§ 10, overlap check) in every state where two
   `chevron-down`, `arrow-up`, `arrow-down`, `corner-left-up`, `house`, `ellipsis`, `panel-right`,
   `layout-dashboard`, `settings`, `external-link`, `folder-search`, `terminal`, `copy`, `clipboard-list`,
   `pencil`, `folder-input`, `trash-2`, `info`, `triangle-alert`, `circle-alert`, `shield-alert`, `recycle`
-  (rebuildable), `link` (reparse point), `check`, `sun`, `moon`, `monitor`; for exporting (§ 6.18) `share`,
+  (rebuildable), `link` (reparse point), `check`, `sun`, `moon`, `monitor`; for the table's special entries
+  (§ 5.10) `folder-symlink`, `file-symlink`, `cloud`, `folder-lock`, `link-2`; for exporting (§ 6.18) `share`,
   `sheet` (CSV), `braces` (JSON), `file-text` (HTML report), `image` (the map as an image); for the app menu and the
   palette (§ 6.19) `command`, `keyboard`, `circle-help`, `bug`, `history`, `layers`, `bookmark`.
 

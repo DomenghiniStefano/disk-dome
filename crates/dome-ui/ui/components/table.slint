@@ -114,6 +114,7 @@ export global TableTexts {
     out property <string> rebuildable: @tr("rebuildable");
     out property <string> hard-link: @tr("hard link");
     out property <string> unreadable: @tr("unreadable");
+    out property <string> online-content: @tr("holds online-only files");
     out property <string> no-matches: @tr("No matches");
     out property <string> more-actions: @tr("More actions");
 
@@ -138,6 +139,16 @@ global TableLook {
     // otherwise; hover is the `hover` fill.
     public pure function fill(selected: bool, focused: bool, hovered: bool) -> brush {
         return selected ? (focused ? Theme.accent-soft : Theme.selected-inactive) : hovered ? Theme.hover : transparent;
+    }
+
+    // A row's icon by what it is (§ 5.10, special entries).
+    public pure function icon(kind: TableEntryKind) -> image {
+        return kind == TableEntryKind.folder ? Icons.folder
+            : kind == TableEntryKind.folder-link ? Icons.folder-symlink
+            : kind == TableEntryKind.file-link ? Icons.file-symlink
+            : kind == TableEntryKind.online-file ? Icons.cloud
+            : kind == TableEntryKind.unreadable-folder ? Icons.folder-lock
+            : Icons.file;
     }
 
     public pure function text-align(side: TableColumnAlign) -> TextHorizontalAlignment {
@@ -397,8 +408,9 @@ component TableActionsCell {
     }
 }
 
-// One badge after a name (§ 5.10): `shield-alert` «system» in `warning`, `recycle` «rebuildable», «hard link» and
-// «unreadable» in `warning`. Those two have no icon yet: their icon is a question on the card (`link-2`, `folder-lock`).
+// One badge after a name (§ 5.10): `shield-alert` «system» in `warning`, `recycle` «rebuildable», `link-2` «hard link»,
+// «unreadable» in `warning` (its folder has the `folder-lock` icon), and for a folder holding online-only files a 12 px
+// `cloud` in `ink-faint`, no pill.
 component TableBadgeView {
     in property <TableBadge> kind;
 
@@ -417,11 +429,18 @@ component TableBadgeView {
         }
         if root.kind == TableBadge.hard-link: Badge {
             text: TableTexts.hard-link;
+            icon: Icons.link-2;
             variant: BadgeVariant.neutral;
         }
         if root.kind == TableBadge.unreadable: Badge {
             text: TableTexts.unreadable;
             variant: BadgeVariant.warning;
+        }
+        if root.kind == TableBadge.online-content: Icon {
+            source: Icons.cloud;
+            size: IconSize.small;
+            tone: InkTone.faint;
+            label: TableTexts.online-content;
         }
     }
 }
@@ -464,7 +483,7 @@ component TableNameView {
                 alignment: center;
 
                 Icon {
-                    source: root.item.kind == TableEntryKind.folder ? Icons.folder : Icons.file;
+                    source: TableLook.icon(root.item.kind);
                     size: IconSize.normal;
                     tone: InkTone.muted;
                 }
