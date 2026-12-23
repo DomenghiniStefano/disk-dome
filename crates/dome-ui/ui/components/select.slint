@@ -3,9 +3,11 @@
 // Space, ↓ or ↑ opens it; in the list the arrows, Home, End, the type-ahead and Enter work as in every menu, Esc
 // closes it and the focus comes back. Closed, typing chooses the next enabled item starting with the letters, as
 // Radix and Windows do. An optional icon leads the text; the text sits at the start or in the centre of its room.
+// `searchable` (the Combobox) puts a search field on top of the list: typing there narrows the list to the items
+// holding the text, and typing on the closed select opens it with that text.
 //
-// Slint strings have no prefix test, so the marked list and the closed type-ahead are answered by Rust through
-// `SelectNav` (`crates/dome-ui/src/select.rs`, wired by `select_nav!` on every window).
+// Slint strings have no prefix test, so the marked list, the closed type-ahead and the search are answered by Rust
+// through `SelectNav` (`crates/dome-ui/src/select.rs`, wired by `select_nav!` on every window).
 
 import { Size } from "../tokens/size.slint";
 import { Motion } from "../tokens/motion.slint";
@@ -35,6 +37,11 @@ export global SelectNav {
     pure callback marked(entries: [MenuEntry], chosen-index: int) -> [MenuEntry];
     // The next enabled item after `from` whose label starts with `typed`, as `MenuNav.typeahead`; -1 if none.
     pure callback typeahead(entries: [MenuEntry], from: int, typed: string) -> int;
+    // The entries the searchable list shows for `query`: the items whose label holds it (case ignored), the section
+    // titles above them, no separator; all of them for an empty query.
+    pure callback matches(entries: [MenuEntry], query: string) -> [MenuEntry];
+    // The place in `entries` of the row at `at` of `matches(entries, query)`; -1 if none.
+    pure callback source-index(entries: [MenuEntry], query: string, at: int) -> int;
 }
 
 global SelectLook {
@@ -75,6 +82,10 @@ export component Select {
     in property <length> list-max-width: Size.menu-max;
     // The arrows stop at the ends, as Radix's Select; true goes round as menus do.
     in property <bool> wrap-around;
+    // A search field on top of the list (the Combobox): it keeps the focus while the list is open, and what is typed
+    // narrows the list.
+    in property <bool> searchable;
+    in property <string> search-placeholder: @tr("Search");
 
     out property <bool> is-open: menu.is-open;
 
@@ -90,6 +101,8 @@ export component Select {
     property <string> shown: root.chosen ? root.entries[root.current-index].label : root.placeholder;
     // Letters typed on the closed select, for the type-ahead; cleared after `Motion.typeahead-reset`.
     property <string> typed;
+    // The search field's text while the list is open; empty when it closes, so it opens on the whole list.
+    property <string> query;
 
     function choose(index: int) {
         if (index < 0 || index == root.current-index) {
@@ -172,7 +185,14 @@ export component Select {
                 return accept;
             }
             if (!event.modifiers.control && !event.modifiers.alt && MenuNav.printable(event.text)) {
-                root.type(event.text);
+                if (root.searchable) {
+                    // Typing starts a search: the list opens with the letter in its field.
+                    InputMode.keyboard = true;
+                    root.query = event.text;
+                    root.open(MenuStart.first);
+                } else {
+                    root.type(event.text);
+                }
                 return accept;
             }
             return reject;
@@ -202,8 +222,14 @@ export component Select {
     }
 
     menu := Menu {
-        entries: SelectNav.marked(root.entries, root.current-index);
-        start-index: root.chosen ? root.current-index : -1;
+        // The check is put on the whole list first, so it stays on the chosen item whatever the search leaves.
+        entries: SelectNav.matches(SelectNav.marked(root.entries, root.current-index), root.query);
+        // Opened by a letter, the list starts on its first match instead.
+        start-index: root.chosen && root.query == "" ? root.current-index : -1;
+        searchable: root.searchable;
+        query <=> root.query;
+        search-placeholder: root.search-placeholder;
+        empty-text: root.searchable ? @tr("No results") : "";
         side: root.side;
         align: root.align;
         list-min-width: root.list-min-width;
@@ -211,9 +237,10 @@ export component Select {
         match-anchor-width: true;
         wrap-around: root.wrap-around;
         activated(entry, index) => {
-            root.choose(index);
+            root.choose(SelectNav.source-index(root.entries, root.query, index));
         }
         closed => {
+            root.query = "";
             button.focus();
         }
     }

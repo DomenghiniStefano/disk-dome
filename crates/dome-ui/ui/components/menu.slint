@@ -1,7 +1,9 @@
 // Menu (§ 5.16, § 3.11): a `MenuList` in a `MenuFrame` on a `PopupWindow`, with submenus three levels deep. Opened
 // at a point (a right click) or under an anchor (a button, the focused row); it takes the preferred side, flips
 // when there is no room, stays `margin` inside the window and scrolls when it is taller than the room. Esc and ←
-// close a submenu, Esc and Tab the menu; a click outside closes it.
+// close a submenu, Esc and Tab the menu; a click outside closes it. `searchable` puts a search field over the list
+// (a combobox, § 5.5): the field keeps the focus, the arrows, Home, End, the pages and Enter drive the list, and its
+// owner gives the entries that match `query`.
 //
 // Place it inside the element it opens from, outside any layout: positions are in that element's coordinates.
 // Decision 11 (2026-11-26): ours, since Slint's menu cannot take the tokens.
@@ -12,11 +14,13 @@ import {
     MenuStart,
     PopupSide,
     PopupAlign,
+    SearchFieldToggles,
 } from "../enums.slint";
 import { Placement, PopupAnchor } from "../primitives/placement.slint";
 import { InputMode } from "../input-mode.slint";
 import { MenuFrame } from "menu-frame.slint";
 import { MenuList, MenuEntry } from "menu-list.slint";
+import { SearchField } from "search-field.slint";
 
 // One level: its popup, frame and list. Its state lives here, outside the popup, where the `Menu` can set it.
 component MenuLevel {
@@ -39,8 +43,17 @@ component MenuLevel {
     in property <int> start-index: -1;
     // Raised to move the keyboard focus back into this level's list (a submenu closed with ← or Esc).
     in property <int> focus-request;
+    // A search field over the list, as `Menu`'s.
+    in property <bool> searchable;
+    in-out property <string> query;
+    in property <string> search-placeholder;
 
     out property <bool> is-open: popup.is-open;
+
+    // Raised by the list as it opens, to put the focus in the search field. The field cannot take it in its own
+    // `init`: a popup's conditional elements are built before the popup takes the window's focus, which then
+    // drops theirs.
+    property <int> search-focus-request;
 
     callback activated(entry: MenuEntry, index: int);
     callback submenu-requested(entry: MenuEntry, index: int, anchor: PopupAnchor);
@@ -61,8 +74,15 @@ component MenuLevel {
     popup := PopupWindow {
         close-policy: PopupClosePolicy.close-on-click-outside;
 
-        property <length> wanted-width: root.match-anchor-width ? max(root.anchor.width, frame.preferred-width) : frame.preferred-width;
-        property <PopupSide> placed: Placement.side(root.anchor, self.wanted-width, frame.preferred-height, root.side, root.gap, root.margin);
+        // Taken when it opens and kept: entries narrowed while it is open (a search) shorten it, never move it to the
+        // other side or change its width under the pointer.
+        property <length> wanted-width;
+        property <PopupSide> placed;
+
+        init => {
+            self.wanted-width = root.match-anchor-width ? max(root.anchor.width, frame.preferred-width) : frame.preferred-width;
+            self.placed = Placement.side(root.anchor, self.wanted-width, frame.preferred-height, root.side, root.gap, root.margin);
+        }
 
         width: Placement.fitted-width(root.anchor, self.wanted-width, self.placed, root.gap, root.margin);
         height: Placement.fitted-height(root.anchor, frame.preferred-height, self.placed, root.gap, root.margin);
@@ -74,6 +94,50 @@ component MenuLevel {
             height: parent.height;
             side: popup.placed;
 
+            if root.searchable: VerticalLayout {
+                padding-bottom: Size.menu-pad;
+
+                // The field keeps the focus: the keys that move in a list go to it before the text takes them.
+                FocusScope {
+                    property <int> focus-request: root.search-focus-request;
+
+                    changed focus-request => {
+                        field.focus-at-end();
+                    }
+
+                    focus-on-click: false;
+                    focus-on-tab-navigation: false;
+                    capture-key-pressed(event) => {
+                        if (event.text == Key.UpArrow || event.text == Key.DownArrow || event.text == Key.PageUp
+                            || event.text == Key.PageDown || event.text == Key.Home || event.text == Key.End
+                            || event.text == Key.Return) {
+                            return list.key(event);
+                        }
+                        if (event.text == Key.Escape || event.text == Key.Tab || event.text == Key.Backtab) {
+                            return root.unhandled-key(event);
+                        }
+                        return reject;
+                    }
+
+                    HorizontalLayout {
+                        field := SearchField {
+                            // As wide as the list, which sets the popup's width; the field's own widths would.
+                            min-width: 0;
+                            preferred-width: 0;
+                            max-width: Size.unbounded;
+                            text <=> root.query;
+                            placeholder: root.search-placeholder;
+                            toggles: SearchFieldToggles.none;
+
+                            // Every change shows the list from its top with its first match highlighted.
+                            changed text => {
+                                list.highlight-edge(false);
+                            }
+                        }
+                    }
+                }
+            }
+
             list := MenuList {
                 entries: root.entries;
                 wrap-around: root.wrap-around;
@@ -83,9 +147,14 @@ component MenuLevel {
                 empty-text: root.empty-text;
                 submenu-index: root.submenu-index;
                 focus-request: root.focus-request;
+                takes-focus: !root.searchable;
 
                 init => {
-                    self.focus();
+                    if (root.searchable) {
+                        root.search-focus-request += 1;
+                    } else {
+                        self.focus();
+                    }
                     if (root.start-index >= 0 && root.start-index < root.entries.length) {
                         self.highlight(root.start-index);
                     } else if (root.start != MenuStart.none) {
@@ -135,6 +204,13 @@ export component Menu {
     // The item highlighted when the menu opens, whatever opened it (a select's chosen value); -1 leaves it to the
     // `start` of the opening call.
     in property <int> start-index: -1;
+    // A search field over the top level's list (a combobox): it takes the focus when the menu opens and keeps it;
+    // ↑ ↓, Home, End, PgUp, PgDn and Enter drive the list, Esc and Tab close the menu. The owner gives the entries
+    // that match `query`.
+    in property <bool> searchable;
+    // The field's text: written by the user typing and by the owner (a first letter to start with, cleared on close).
+    in-out property <string> query;
+    in property <string> search-placeholder;
 
     out property <bool> is-open: level-1.is-open;
 
@@ -202,9 +278,9 @@ export component Menu {
         }
     }
 
-    // Esc and Tab close the menu; at a submenu, Esc and ← close that level only.
+    // Esc, Tab and Shift+Tab close the menu; at a submenu, Esc and ← close that level only.
     function unused-key(level: int, event: KeyEvent) -> EventResult {
-        if (event.text == Key.Tab || (level == 1 && event.text == Key.Escape)) {
+        if (event.text == Key.Tab || event.text == Key.Backtab || (level == 1 && event.text == Key.Escape)) {
             root.close-from(1);
             return accept;
         }
@@ -249,6 +325,9 @@ export component Menu {
         start: root.start;
         start-index: root.start-index;
         focus-request: root.refocus-1;
+        searchable: root.searchable;
+        query <=> root.query;
+        search-placeholder: root.search-placeholder;
 
         activated(entry, index) => {
             root.chosen(entry, index);

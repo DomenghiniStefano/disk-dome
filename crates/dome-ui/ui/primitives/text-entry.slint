@@ -25,6 +25,13 @@ export component TextEntry {
     callback edited();
     callback accepted();
 
+    // Puts the caret after the last character, nothing selected: a text given before the field showed (a typed
+    // first letter) goes on from there.
+    public function caret-to-end() {
+        input.select-all();
+        input.clear-selection();
+    }
+
     min-height: Type.line(root.step);
     forward-focus: input;
 
