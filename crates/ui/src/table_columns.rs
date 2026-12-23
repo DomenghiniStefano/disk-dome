@@ -194,8 +194,8 @@ impl ColumnsState {
     }
 
     /// The Columns… menu: a section title, one checkable item per column (Name disabled, «always shown»), a separator,
-    /// then the two actions.
-    pub fn menu(&self) -> ModelRc<MenuEntry> {
+    /// then «Fit the column widths» when the table's columns `resize` (§ 5.10) and «Restore the default columns».
+    pub fn menu(&self, resize: bool) -> ModelRc<MenuEntry> {
         let state = self.state();
         let mut entries = vec![MenuEntry {
             kind: MenuEntryKind::Section,
@@ -223,11 +223,13 @@ impl ColumnsState {
             kind: MenuEntryKind::Separator,
             ..Default::default()
         });
-        entries.push(MenuEntry {
-            id: SharedString::from(ID_FIT),
-            label: SharedString::from(MENU_FIT),
-            ..Default::default()
-        });
+        if resize {
+            entries.push(MenuEntry {
+                id: SharedString::from(ID_FIT),
+                label: SharedString::from(MENU_FIT),
+                ..Default::default()
+            });
+        }
         entries.push(MenuEntry {
             id: SharedString::from(ID_RESTORE),
             label: SharedString::from(MENU_RESTORE),
@@ -349,11 +351,11 @@ pub fn wire_harness(harness: &KitTableHarness, state: &ColumnsState) {
 fn refresh_harness(harness: &KitTableHarness, state: &ColumnsState) {
     harness.set_columns(state.columns());
     harness.set_columns_width(state.columns_width());
-    harness.set_columns_menu(state.menu());
+    harness.set_columns_menu(state.menu(harness.get_column_resize()));
 }
 
-/// Wires the Kit section's table to `state` (as `wire_harness` does for the test window). Fit to the content is not
-/// built yet: the table's request is said in the section's line.
+/// Wires the Kit section's table to `state` (as `wire_harness` does for the test window); a column fitted to its
+/// content comes as a resize.
 pub fn wire_section(kit: &KitWindow, state: &ColumnsState) {
     state.set_room(kit.global::<KitTableData>().get_sample_room());
     refresh_section(kit, state);
@@ -408,24 +410,12 @@ pub fn wire_section(kit: &KitWindow, state: &ColumnsState) {
             refresh_section(&kit, &s);
         }
     });
-    let weak = kit.as_weak();
-    kit.global::<KitTableData>()
-        .on_column_fit_requested(move |_| say_not_done(&weak));
-    let weak = kit.as_weak();
-    kit.global::<KitTableData>()
-        .on_columns_fit_requested(move || say_not_done(&weak));
 }
 
 fn refresh_section(kit: &KitWindow, state: &ColumnsState) {
     let data = kit.global::<KitTableData>();
     data.set_columns(state.columns());
     data.set_columns_width(state.columns_width());
-    data.set_columns_menu(state.menu());
-}
-
-fn say_not_done(kit: &slint::Weak<KitWindow>) {
-    if let Some(kit) = kit.upgrade() {
-        kit.global::<KitTableData>()
-            .set_said(SharedString::from("Fit to the content is not built yet."));
-    }
+    // The section's table resizes its columns.
+    data.set_columns_menu(state.menu(true));
 }

@@ -151,6 +151,11 @@ global TableLook {
             : Icons.file;
     }
 
+    // A cell's type step: flags in `caption` (§ 4.1, attributes), the rest `body`.
+    public pure function step(kind: TableColumnKind) -> TypeStep {
+        return kind == TableColumnKind.flags ? TypeStep.caption : TypeStep.body;
+    }
+
     public pure function text-align(side: TableColumnAlign) -> TextHorizontalAlignment {
         return side == TableColumnAlign.end ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
     }
@@ -184,12 +189,29 @@ global TableLook {
         return max(0, floor((width - 2 * Size.cell-pad-x + Size.tool-gap) / (side + Size.tool-gap)));
     }
 
+    // How many of a cell's actions are buttons with room for all: those that may be.
+    public pure function wanted(actions: [MenuEntry], inline: int) -> int {
+        return (TableLook.may-inline(actions, inline, 0) ? 1 : 0) + (TableLook.may-inline(actions, inline, 1) ? 1 : 0);
+    }
+
+    // How many stops an actions cell has with room for all: its buttons, and the «…» when an action is left for it.
+    public pure function all-stops(actions: [MenuEntry], inline: int) -> int {
+        let wanted = TableLook.wanted(actions, inline);
+        return wanted + (actions.length > wanted ? 1 : 0);
+    }
+
+    // The width an actions cell takes to show all its stops, `side` squares `tool-gap` apart inside its padding: what
+    // its column fits to (`fitting` turns it back into the same count).
+    public pure function actions-width(actions: [MenuEntry], inline: int, side: length) -> length {
+        let stops = TableLook.all-stops(actions, inline);
+        return stops == 0 ? 0px : 2 * Size.cell-pad-x + stops * side + (stops - 1) * Size.tool-gap;
+    }
+
     // How many buttons an actions cell shows: those that may be, while they and the «…» (when an action is left for
     // it) fit; short of room the buttons give way from the end and the «…» takes them.
     public pure function buttons(actions: [MenuEntry], inline: int, width: length, side: length) -> int {
-        let wanted = (TableLook.may-inline(actions, inline, 0) ? 1 : 0) + (TableLook.may-inline(actions, inline, 1) ? 1 : 0);
         let fit = TableLook.fitting(width, side);
-        return wanted + (actions.length > wanted ? 1 : 0) <= fit ? wanted : max(0, fit - 1);
+        return TableLook.all-stops(actions, inline) <= fit ? TableLook.wanted(actions, inline) : max(0, fit - 1);
     }
 
     // The «…» shows when an action is not a button; its menu lists every action, the buttons' too.
@@ -254,7 +276,7 @@ component TableCellView {
                 height: parent.height;
                 text: root.cell.text;
                 tone: root.cell.tone;
-                step: root.kind == TableColumnKind.flags ? TypeStep.caption : TypeStep.body;
+                step: TableLook.step(root.kind);
                 align: TableLook.text-align(root.side);
             }
         }
@@ -324,6 +346,29 @@ component TableCellView {
                 max-width: Size.table-percent-slot;
             }
         }
+    }
+}
+
+// The width a cell's content takes, its padding included (§ 5.10): what its column fits to. The text is measured by a
+// `Label` in the cell's own step, never drawn; the parts `TableCellView` lays beside it are added (a size's unit slot,
+// a percent's bar and slot), and an actions cell takes all its stops (`TableLook.actions-width`).
+component TableCellFit {
+    in property <TableCell> cell;
+    in property <TableColumnKind> kind;
+    // An `actions` cell's: its column's `inline-actions`, and its buttons' side (the row's height).
+    in property <int> inline;
+    in property <length> side;
+
+    out property <length> content-width: root.kind == TableColumnKind.actions ? TableLook.actions-width(root.cell.actions, root.inline, root.side)
+        : root.kind == TableColumnKind.percent ? 2 * Size.cell-pad-x + Size.bar-w + Size.table-bar-gap + Size.table-percent-slot
+        : 2 * Size.cell-pad-x + probe.preferred-width + (root.kind == TableColumnKind.size ? Size.table-unit-gap + Size.table-unit-slot : 0px);
+
+    probe := Label {
+        x: 0;
+        visible: false;
+        text: root.cell.text;
+        step: TableLook.step(root.kind);
+        accessible-role: none;
     }
 }
 
@@ -453,13 +498,16 @@ component TableNameView {
     in property <TableCell> cell;
     in property <bool> hovered;
 
+    // The width all of it takes, its padding included: what the Name fits to (§ 5.10).
+    out property <length> content-width: parts.preferred-width;
+
     property <length> chevron-left: Size.indent * root.item.depth;
 
     Rectangle {
         width: 100%;
         height: 100%;
 
-        HorizontalLayout {
+        parts := HorizontalLayout {
             padding-left: Size.cell-pad-x;
             padding-right: Size.cell-pad-x;
             spacing: Size.table-name-gap;
@@ -563,6 +611,9 @@ component TableHeaderCell {
     callback grip-released();
     callback grip-fitted(at: int);
 
+    // The width the title (and the sort arrow it has) takes, padding included: what a fitted column keeps (§ 5.10).
+    out property <length> content-width: parts.preferred-width;
+
     property <bool> sorted: root.direction != TableSortDirection.none;
     property <TableColumnAlign> side: TableLook.align(root.column.kind);
     property <bool> end: root.side == TableColumnAlign.end;
@@ -573,7 +624,7 @@ component TableHeaderCell {
         // The hover says a click sorts: a header that does not sort shows none.
         background: root.sortable && body.has-hover ? Theme.hover : transparent;
 
-        HorizontalLayout {
+        parts := HorizontalLayout {
             padding-left: Size.cell-pad-x;
             padding-right: Size.cell-pad-x;
             spacing: root.sorted ? Size.table-sort-gap : 0;
@@ -700,6 +751,76 @@ component TableHeaderCell {
             }
             double-clicked => {
                 root.grip-fitted(root.index);
+            }
+        }
+    }
+}
+
+// Measures one column for a fit (§ 5.10): its header and its cells in the rows in view, each measured as it is drawn,
+// the widest taken by the layout. Slint has no loops: the measures exist only while a fit asks for this column, and the
+// window builds them after the click or key that asked; the width is told once they are built, never asked again until
+// a new request.
+component TableColumnFit {
+    in property <TableColumn> column;
+    in property <int> index;
+    in property <TableSortDirection> direction;
+    // The rows in view: `count` from `start`, and their height (an actions cell's side).
+    in property <[TableRow]> rows;
+    in property <int> start;
+    in property <int> count;
+    in property <length> row-height;
+    // The table's fit requests, counted; `asked` when the last one is for this column.
+    in property <int> request;
+    in property <bool> asked;
+
+    callback fitted(width: length);
+
+    // The request this column last answered: it measures only for a newer one. A column shown later starts answered.
+    property <int> answered;
+    property <bool> measuring: root.asked && root.request > root.answered;
+    property <length> measured: measures.preferred-width;
+
+    init => {
+        root.answered = root.request;
+    }
+    changed measured => {
+        if (root.measuring && root.measured > 0) {
+            root.answered = root.request;
+            root.fitted(root.measured);
+        }
+    }
+
+    // Each measure is placed, so its own size does not reach the layout: only the `preferred-width` it is given.
+    measures := VerticalLayout {
+        if root.measuring: Rectangle {
+            preferred-width: header.content-width;
+
+            header := TableHeaderCell {
+                x: 0;
+                column: root.column;
+                direction: root.direction;
+                index: root.index;
+                ghost: true;
+            }
+        }
+        for slot in root.measuring && root.index == 0 ? root.count : 0: Rectangle {
+            preferred-width: name.content-width;
+
+            name := TableNameView {
+                x: 0;
+                item: root.rows[root.start + slot];
+                cell: root.rows[root.start + slot].cells[0];
+            }
+        }
+        for slot in root.measuring && root.index > 0 ? root.count : 0: Rectangle {
+            preferred-width: fit.content-width;
+
+            fit := TableCellFit {
+                x: 0;
+                cell: root.rows[root.start + slot].cells[root.index];
+                kind: root.column.kind;
+                inline: root.column.inline-actions;
+                side: root.row-height;
             }
         }
     }
@@ -874,14 +995,15 @@ export component Table {
     // Whether the table has the Columns… feature: the button at the header's right end (22 px), the menu a right
     // click on a header or Shift+F10 opens, and the `columns-menu` it lists. Off, the header has no band of its own.
     in property <bool> column-picker: false;
-    // Whether the user may resize a column (its grip, Shift+← →), move one (a header drag, Ctrl+← →) and sort by one
-    // (a header click, Enter or Space on it). On by default; a list whose columns stay as the screen set them (the side
-    // panel, § 5.12) turns them off.
+    // Whether the user may resize a column (its grip, a double click on it to fit, Shift+← →), move one (a header drag,
+    // Ctrl+← →) and sort by one (a header click, Enter or Space on it). On by default; a list whose columns stay as the
+    // screen set them (the side panel, § 5.12) turns them off.
     in property <bool> column-resize: true;
     in property <bool> column-reorder: true;
     in property <bool> column-sort: true;
     // The Columns… menu (§ 5.10): a section title, one checkable item per column (the id is the column's, Name is
-    // disabled), then the items `fit` and `restore`. The app builds it from its columns and keeps it up to date.
+    // disabled), then the items `fit` (only while `column-resize`) and `restore`. The app builds it from its columns and
+    // keeps it up to date.
     in property <[MenuEntry]> columns-menu;
     // The width the shown columns take together, from the app's widths: the sideways scroll's content.
     in property <length> columns-width;
@@ -922,18 +1044,16 @@ export component Table {
     callback sort-requested(column: int, direction: TableSortDirection);
     // A right click on `row`, or the Menu key or Shift+F10 on the cursor's row, at (x, y) in the table.
     callback context-menu-requested(row: int, x: length, y: length);
-    // The app's column widths changed: a grip was dragged or a key pressed; `width` is already at least the column's
-    // minimum, and the app gives `columns` back.
+    // The app's column widths changed: a grip was dragged, a key pressed or a column fitted to its content (a grip's
+    // double click, «Fit the column widths»); `width` is already at least the column's minimum, and the app gives
+    // `columns` back.
     callback column-resized(column: int, width: length);
-    // A grip was double-clicked: fit `column` to its content.
-    callback column-fit-requested(column: int);
     // A header is dragged: the centre of the dragged column in the content's coordinates, from the Name's left edge.
     callback column-dragged(x: length);
     // A column was dropped or moved with the keys: from its visible place to `to`, its place after the move.
     callback column-moved(from: int, to: int);
     // The Columns… menu ticked a column: show it or hide it.
     callback column-toggled(id: string);
-    callback columns-fit-requested();
     callback columns-restore-requested();
     // The room the columns have changed (see `room`).
     callback room-changed(room: length);
@@ -1422,6 +1542,28 @@ export component Table {
         root.column-resized(column, max(width, TableLook.min-width(root.columns[column])));
     }
 
+    // Fit to the content (§ 5.10): each request has the columns it asks for (`fit-column`, -1 for every shown one)
+    // measure their header and their cells in view (`TableColumnFit`), and each says its width once measured.
+    property <int> fit-request;
+    property <int> fit-column: -1;
+
+    // Fits `column`, or every shown column for -1, as Explorer does: to what is in view, since 14 million rows cannot
+    // be measured. Nothing in a table whose columns do not resize.
+    function fit(column: int) {
+        if (root.column-resize) {
+            root.fit-column = column;
+            root.fit-request += 1;
+        }
+    }
+
+    // A column measured for a fit takes its content's width on whole pixels, within the room the table shows it in (a
+    // column after the Name all the room the Name leaves; the Name all of it but the narrowest column), never under its
+    // minimum (`resize-to`).
+    function fitted(column: int, measured: length) {
+        let widest = column == 0 ? root.room - Size.column-min : root.room - root.pinned-width;
+        root.resize-to(column, min(ceil(measured / Size.unit) * Size.unit, widest));
+    }
+
     function direction-of(column: int) -> TableSortDirection {
         return column == root.sort-column ? root.sort-direction : TableSortDirection.none;
     }
@@ -1654,7 +1796,7 @@ export component Table {
                     root.resize-column = -1;
                 }
                 grip-fitted(at) => {
-                    root.column-fit-requested(at);
+                    root.fit(at);
                 }
             }
 
@@ -1718,7 +1860,7 @@ export component Table {
                                     root.resize-column = -1;
                                 }
                                 grip-fitted(from) => {
-                                    root.column-fit-requested(from);
+                                    root.fit(from);
                                 }
                             }
                         }
@@ -1879,7 +2021,7 @@ export component Table {
             keep-open-on-check: true;
             activated(entry, index) => {
                 if (entry.id == "fit") {
-                    root.columns-fit-requested();
+                    root.fit(-1);
                 } else if (entry.id == "restore") {
                     root.columns-restore-requested();
                 } else {
@@ -1904,6 +2046,30 @@ export component Table {
             closed => {
                 root.menu-row = -1;
                 scope.focus();
+            }
+        }
+    }
+
+    // The columns' measures for a fit: never drawn, nothing to a screen reader, placed so they take no room.
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: 0;
+        height: 0;
+        visible: false;
+
+        for at in root.columns.length: TableColumnFit {
+            column: root.columns[at];
+            index: at;
+            direction: root.direction-of(at);
+            rows: root.rows;
+            start: root.start-row;
+            count: root.shown;
+            row-height: root.row-height;
+            request: root.fit-request;
+            asked: root.fit-column < 0 || root.fit-column == at;
+            fitted(width) => {
+                root.fitted(at, width);
             }
         }
     }

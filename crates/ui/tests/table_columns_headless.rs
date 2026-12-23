@@ -696,21 +696,29 @@ fn the_columns_stop_at_the_vertical_bar_the_sideways_band_brings() {
     );
 }
 
-/// A row whose Name is followed by one percent cell (§ 4.2).
-fn percent_row(text: &str, share: f32) -> TableRow {
-    let cell = |text: &str, share| TableCell {
+/// A cell of `text`, with the `unit` of a size and the `share` of a percent.
+fn cell(text: &str, unit: &str, share: f32) -> TableCell {
+    TableCell {
         text: SharedString::from(text),
         tone: InkTone::Normal,
         tooltip: SharedString::default(),
-        unit: SharedString::default(),
+        unit: SharedString::from(unit),
         share,
         actions: ModelRc::default(),
-    };
+    }
+}
+
+/// A row whose Name is followed by one percent cell (§ 4.2).
+fn percent_row(text: &str, share: f32) -> TableRow {
+    file_row("file.dat", vec![cell(text, "", share)])
+}
+
+/// A file row: its `name`, then these cells.
+fn file_row(name: &str, after_name: Vec<TableCell>) -> TableRow {
+    let mut cells = vec![cell(name, "", 0.0)];
+    cells.extend(after_name);
     TableRow {
-        cells: ModelRc::new(VecModel::from(vec![
-            cell("file.dat", 0.0),
-            cell(text, share),
-        ])),
+        cells: ModelRc::new(VecModel::from(cells)),
         selected: false,
         depth: 0,
         parent: -1,
@@ -805,4 +813,268 @@ fn a_percent_bar_keeps_its_place_whatever_its_number() {
             percents[slot].0
         );
     }
+}
+
+/// The fit test's names and Type cells, the widest second, and its Size cells, the widest number first.
+const NAMES: [&str; 3] = [
+    "notes.txt",
+    "Quarterly report, final version, signed by everyone.pdf",
+    "logo.png",
+];
+const TYPES: [&str; 3] = ["Text document", "Compressed (zipped) folder", "PNG image"];
+const SIZES: [(&str, &str); 3] = [("1,234,567.89", "GB"), ("2.40", "MB"), ("310", "KB")];
+/// The fit test's columns start wider than their content, so nothing is cut: Name, Type, Size. The Name starts at
+/// 200 and is fitted last, from 400.
+const FIT_WIDTHS: [f32; 3] = [200.0, 300.0, 260.0];
+const WIDE_NAME: f32 = 400.0;
+/// A Type title wider than every Type cell, though in the header's smaller `caption`.
+const LONG_TITLE: &str = "The type of the file, as Windows names it";
+/// How far a text's ink may sit inside the width it is laid out in: the side bearings of its first and last glyph.
+const BEARING: usize = 2;
+/// Lucide's arrows are drawn from 5 to 19 of their 24 px box: at the header's 12 px, 2.5 px in from its end.
+const ARROW_INSET: usize = 3;
+
+/// The fit test's three columns: Name (its own 160 minimum), Type and Size, at `widths`.
+fn set_fit_columns(harness: &KitTableHarness, type_title: &str, widths: [f32; 3]) {
+    let column = |title: &str, width, kind, min_width| TableColumn {
+        title: title.into(),
+        width,
+        kind,
+        min_width,
+        inline_actions: 0,
+    };
+    harness.set_columns(ModelRc::new(VecModel::from(vec![
+        column("Name", widths[0], TableColumnKind::Text, NAME_MIN),
+        column(type_title, widths[1], TableColumnKind::Text, 0.0),
+        column("Size", widths[2], TableColumnKind::Size, 0.0),
+    ])));
+    harness.set_columns_width(widths.iter().sum());
+}
+
+/// The first and last pixel columns with ink inside the cells from `left` to `right` (their edges left out), in the
+/// rows in view or, with `rows` 0, in the header.
+fn ink_between(headless: &Headless, left: f32, right: f32, rows: usize) -> Option<(usize, usize)> {
+    let lines = |top: usize| top..top + ROW as usize - 2;
+    let bands: Vec<std::ops::Range<usize>> = if rows == 0 {
+        vec![header_rows()]
+    } else {
+        (0..rows)
+            .map(|row| lines((INSET + HEADER + row as f32 * ROW) as usize + 1))
+            .collect()
+    };
+    bands
+        .into_iter()
+        .filter_map(|band| {
+            let ground = headless.pixel(left as usize + 1, band.start);
+            headless.ink_columns(left as usize + 1..right as usize - 1, band, ground)
+        })
+        .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+}
+
+/// § 5.10: a double click on a column's grip fits it to the widest of its header and its cells in view, measured as
+/// they are drawn: a text starts at the cell padding and ends at it, uncut; a size's widest number starts at the
+/// padding, its unit in its slot after it; a long title widens the column to the title and its sort arrow.
+#[test]
+fn a_grip_double_click_fits_its_column_to_the_content_in_view() {
+    let (mut headless, harness) = open();
+    harness.set_table_width(KINDS_TABLE);
+    settle(&mut headless);
+    harness.set_rows(ModelRc::new(VecModel::from(
+        NAMES
+            .iter()
+            .zip(TYPES)
+            .zip(SIZES)
+            .map(|((name, kind), (size, unit))| {
+                file_row(name, vec![cell(kind, "", 0.0), cell(size, unit, 0.0)])
+            })
+            .collect::<Vec<_>>(),
+    )));
+    let asked = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let recorder = asked.clone();
+    harness.on_column_resized(move |column, width| recorder.borrow_mut().push((column, width)));
+    set_fit_columns(&harness, "Type", FIT_WIDTHS);
+    settle(&mut headless);
+    let rows = TYPES.len();
+    let [name, wide_type, wide_size] = FIT_WIDTHS;
+    let type_left = INSET + name;
+    let uncut =
+        ink_between(&headless, type_left, type_left + wide_type, rows).expect("Type has text");
+
+    headless.double_click(type_left + wide_type - GRIP_INSET, HEADER_Y);
+    settle(&mut headless);
+    let fitted = asked.borrow().clone();
+    let [(1, type_width)] = fitted[..] else {
+        panic!("one fit, of Type: {fitted:?}");
+    };
+    set_fit_columns(&harness, "Type", [name, type_width, wide_size]);
+    headless.hover(INSET / 2.0, INSET / 2.0);
+    settle(&mut headless);
+    let (start, end) =
+        ink_between(&headless, type_left, type_left + type_width, rows).expect("Type has text");
+    assert_eq!((start, end), uncut, "the widest Type is not cut");
+    assert!(
+        start - (type_left + CELL_PAD) as usize <= BEARING,
+        "the text starts at the padding: {start}"
+    );
+    let padding_end = (type_left + type_width - CELL_PAD) as usize;
+    assert!(
+        end < padding_end && padding_end - end <= BEARING,
+        "the widest text ends at the padding: {end}, {type_width} wide"
+    );
+
+    // Size: its widest number starts at the padding, uncut, the unit slot after it as in every size cell.
+    asked.borrow_mut().clear();
+    let size_left = type_left + type_width;
+    let number = |headless: &Headless, width: f32| {
+        ink_between(
+            headless,
+            size_left,
+            size_left + width - CELL_PAD - UNIT_SLOT,
+            1,
+        )
+        .expect("Size has a number")
+    };
+    let (wide_start, wide_end) = number(&headless, wide_size);
+    headless.double_click(size_left + wide_size - GRIP_INSET, HEADER_Y);
+    settle(&mut headless);
+    let fitted = asked.borrow().clone();
+    let [(2, size_width)] = fitted[..] else {
+        panic!("one fit, of Size: {fitted:?}");
+    };
+    set_fit_columns(&harness, "Type", [name, type_width, size_width]);
+    headless.hover(INSET / 2.0, INSET / 2.0);
+    settle(&mut headless);
+    let (start, end) = number(&headless, size_width);
+    assert_eq!(
+        end - start,
+        wide_end - wide_start,
+        "the widest number is not cut"
+    );
+    assert!(
+        start >= (size_left + CELL_PAD) as usize
+            && start - (size_left + CELL_PAD) as usize <= BEARING,
+        "the widest number starts at the padding: {start}, {size_width} wide"
+    );
+
+    // A title wider than the cells: the column takes the title and its arrow (Type is the sorted column).
+    asked.borrow_mut().clear();
+    harness.set_sort_column(1);
+    set_fit_columns(&harness, LONG_TITLE, [name, wide_type, size_width]);
+    headless.hover(INSET / 2.0, INSET / 2.0);
+    settle(&mut headless);
+    let whole = ink_between(&headless, type_left, type_left + wide_type, 0)
+        .expect("the header has a title");
+    headless.double_click(type_left + wide_type - GRIP_INSET, HEADER_Y);
+    settle(&mut headless);
+    let fitted = asked.borrow().clone();
+    let [(1, title_width)] = fitted[..] else {
+        panic!("one fit, of Type: {fitted:?}");
+    };
+    set_fit_columns(&harness, LONG_TITLE, [name, title_width, size_width]);
+    headless.hover(INSET / 2.0, INSET / 2.0);
+    settle(&mut headless);
+    let (start, end) = ink_between(&headless, type_left, type_left + title_width, 0)
+        .expect("the header has a title");
+    assert_eq!((start, end), whole, "the title is not cut");
+    let padding_end = (type_left + title_width - CELL_PAD) as usize;
+    assert!(
+        start - (type_left + CELL_PAD) as usize <= BEARING
+            && end < padding_end
+            && padding_end - end <= ARROW_INSET,
+        "the title and its arrow fill the column inside its padding: {start}..{end}, {title_width} wide"
+    );
+
+    // The Name: its widest name, after the chevron's slot and the icon, ends at the padding, uncut.
+    asked.borrow_mut().clear();
+    set_fit_columns(&harness, LONG_TITLE, [WIDE_NAME, title_width, size_width]);
+    headless.hover(INSET / 2.0, INSET / 2.0);
+    settle(&mut headless);
+    let whole =
+        ink_between(&headless, INSET, INSET + WIDE_NAME, rows).expect("the rows have names");
+    headless.double_click(INSET + WIDE_NAME - GRIP_INSET, HEADER_Y);
+    settle(&mut headless);
+    let fitted = asked.borrow().clone();
+    let [(0, name_width)] = fitted[..] else {
+        panic!("one fit, of the Name: {fitted:?}");
+    };
+    set_fit_columns(&harness, LONG_TITLE, [name_width, title_width, size_width]);
+    headless.hover(INSET / 2.0, INSET / 2.0);
+    settle(&mut headless);
+    let (start, end) =
+        ink_between(&headless, INSET, INSET + name_width, rows).expect("the rows have names");
+    assert_eq!((start, end), whole, "the widest name is not cut");
+    let padding_end = (INSET + name_width - CELL_PAD) as usize;
+    assert!(
+        end < padding_end && padding_end - end <= BEARING,
+        "the widest name ends at the padding: {end}, {name_width} wide"
+    );
+}
+
+/// § 5.10: «Fit the column widths» fits every shown column: each content narrower than its column's minimum, Size
+/// stops at a number's 72 and Files at a count's 48, and the Name, the elastic column, takes the rest. A table whose
+/// columns do not resize has no such item and its grips fit nothing.
+#[test]
+fn fit_the_column_widths_fits_every_column_and_only_with_resize() {
+    let (mut headless, harness) = open();
+    let menu_has_fit = |harness: &KitTableHarness| {
+        harness
+            .get_columns_menu()
+            .iter()
+            .any(|entry| entry.id == "fit")
+    };
+    assert!(
+        menu_has_fit(&harness),
+        "the menu fits while the columns resize"
+    );
+    let picker = (INSET + ROOM + PICKER / 2.0, INSET + PICKER / 2.0);
+    headless.click(picker.0, picker.1);
+    settle(&mut headless);
+    // The menu's last item is «Restore the default columns», the one before it the fit.
+    headless.press_key(Key::End);
+    headless.press_key(Key::UpArrow);
+    headless.press_key(Key::Return);
+    settle(&mut headless);
+    assert_eq!(
+        shape(&harness),
+        [
+            ("Name".to_owned(), ROOM - NUMBER_MIN - COUNT_MIN),
+            ("Size".to_owned(), NUMBER_MIN),
+            ("Files".to_owned(), COUNT_MIN),
+        ],
+        "every column fitted, the Name taking the rest"
+    );
+
+    let with_fit = harness.get_columns_menu();
+    // «Restore the default columns», the last item, brings back widths a fit would change.
+    headless.click(picker.0, picker.1);
+    settle(&mut headless);
+    headless.press_key(Key::End);
+    headless.press_key(Key::Return);
+    settle(&mut headless);
+    assert_eq!(
+        width_of(&harness, "Size"),
+        100.0,
+        "the default widths are back"
+    );
+    // Off: the app's menu leaves the item out (it is rebuilt with the room), and a grip's double click fits nothing.
+    harness.set_column_resize(false);
+    harness.set_table_width(KINDS_TABLE);
+    settle(&mut headless);
+    assert!(!menu_has_fit(&harness), "no fit in the menu without resize");
+    let before = shape(&harness);
+    headless.double_click(
+        INSET + width_of(&harness, "Name") + NUMBER_MIN - GRIP_INSET,
+        HEADER_Y,
+    );
+    settle(&mut headless);
+    assert_eq!(shape(&harness), before, "no grip without resize");
+    // Nor does the item fit, from a menu that still lists it.
+    harness.set_columns_menu(with_fit);
+    headless.click(INSET + KINDS_TABLE - PICKER / 2.0, picker.1);
+    settle(&mut headless);
+    headless.press_key(Key::End);
+    headless.press_key(Key::UpArrow);
+    headless.press_key(Key::Return);
+    settle(&mut headless);
+    assert_eq!(shape(&harness), before, "no fit without resize");
 }
