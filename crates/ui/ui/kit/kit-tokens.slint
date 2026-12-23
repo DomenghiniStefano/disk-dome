@@ -27,8 +27,8 @@ struct KitLength { name: string, value: length }
 struct KitFloat { name: string, value: float }
 struct KitDuration { name: string, value: duration }
 
-// Every token, in the order of its token file. A token added to `tokens/` gets its line here (rule
-// `token-kit-coverage`).
+// Every token, grouped by family. A token added to `tokens/` gets its line here (rule `token-kit-coverage`, which
+// reads this file only).
 global KitTokenData {
     out property <[KitColour]> neutrals: [
         { name: "bg", colour: Theme.bg },
@@ -74,6 +74,7 @@ global KitTokenData {
         { name: "bar-fill", colour: Theme.bar-fill },
         { name: "scroll-thumb", colour: Theme.scroll-thumb },
         { name: "scroll-thumb-hover", colour: Theme.scroll-thumb-hover },
+        { name: "scroll-track", colour: Theme.scroll-track },
         { name: "scrim", colour: Theme.scrim },
         { name: "shadow", colour: Theme.shadow },
         { name: "data-gap", colour: Theme.data-gap },
@@ -156,11 +157,13 @@ global KitTokenData {
         { name: "column-count", value: Size.column-count },
         { name: "column-date", value: Size.column-date },
         { name: "column-attributes", value: Size.column-attributes },
+        { name: "column-percent", value: Size.column-percent },
         { name: "column-min", value: Size.column-min },
         { name: "column-min-date", value: Size.column-min-date },
         { name: "column-min-percent", value: Size.column-min-percent },
         { name: "table-grip", value: Size.table-grip },
         { name: "table-key-step", value: Size.table-key-step },
+        { name: "table-columns-button", value: Size.table-columns-button },
         { name: "table-drop-line", value: Size.table-drop-line },
         { name: "table-drag-start", value: Size.table-drag-start },
         { name: "ring", value: Size.ring },
@@ -182,6 +185,7 @@ global KitTokenData {
         { name: "button-pad-x-hero", value: Size.button-pad-x-hero },
         { name: "button-hero-min-w", value: Size.button-hero-min-w },
         { name: "segment-inset", value: Size.segment-inset },
+        { name: "segment-min-w", value: Size.segment-min-w },
         { name: "tab-indicator", value: Size.tab-indicator },
         { name: "tab-pad-x", value: Size.tab-pad-x },
         { name: "tab-min-w", value: Size.tab-min-w },
@@ -250,19 +254,23 @@ global KitTokenData {
         { name: "status-dot", value: Size.status-dot },
         { name: "statusbar-gap", value: Size.statusbar-gap },
         { name: "statusbar-pad-x", value: Size.statusbar-pad-x },
+        { name: "statusbar-item-min-w", value: Size.statusbar-item-min-w },
         { name: "splitter-step", value: Size.splitter-step },
         { name: "side-panel-figure-w", value: Size.side-panel-figure-w },
         { name: "scroll-thumb-min", value: Size.scroll-thumb-min },
         { name: "scroll-arrow", value: Size.scroll-arrow },
         { name: "scroll-step", value: Size.scroll-step },
         { name: "search-w-min", value: Size.search-w-min },
+        { name: "field-w", value: Size.field-w },
         { name: "field-w-min", value: Size.field-w-min },
         { name: "field-gap", value: Size.field-gap },
+        { name: "dialog-margin", value: Size.dialog-margin },
         { name: "dialog-button-gap", value: Size.dialog-button-gap },
         { name: "popup-margin", value: Size.popup-margin },
         { name: "popup-gap", value: Size.popup-gap },
         { name: "radio-dot", value: Size.radio-dot },
         { name: "info-bar", value: Size.info-bar },
+        { name: "notice-margin", value: Size.notice-margin },
         { name: "toast-close", value: Size.toast-close },
         { name: "info-bar-pad-x", value: Size.info-bar-pad-x },
         { name: "toast-pad-x", value: Size.toast-pad-x },
@@ -270,8 +278,9 @@ global KitTokenData {
         { name: "toast-gap", value: Size.toast-gap },
         { name: "toast-action-pad-x", value: Size.toast-action-pad-x },
     ];
-    // The ratios, counts and weights, shown as numbers.
+    // The ratios, counts and weights, shown as numbers; and `unbounded`, in logical pixels, too long to draw as a bar.
     out property <[KitFloat]> ratios: [
+        { name: "unbounded", value: Size.unbounded / Size.unit },
         { name: "ring-px", value: Size.ring-px },
         { name: "ring-stroke-px", value: Size.ring-stroke-px },
         { name: "ring-busy-sweep", value: Size.ring-busy-sweep },
@@ -550,8 +559,9 @@ component KitMotion inherits VerticalLayout {
     KitRow {
         name: "rise-easing";
 
+        // The duration it plays in, by name: a number here would read as the easing's value.
         KitValue {
-            text: Motion.base / Motion.unit;
+            text: "base";
         }
 
         KitTrack {

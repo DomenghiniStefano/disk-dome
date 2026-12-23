@@ -51,6 +51,7 @@ export global Theme {
     // `on-accent` on `accent` 8.6 / 5.0, `accent-text` on `surface` 8.2 / 5.7 (dark / light).
     // The fill of the primary button, a switch that is on, progress.
     out property <color> accent: dark ? #37c2bb : #007c79;
+    // The fill hovered and pressed.
     out property <color> accent-hover: dark ? #4dd2cb : #006f6d;
     out property <color> accent-pressed: dark ? #12aea8 : #006360;
     // Text and icons on the accent's fill.
@@ -81,9 +82,9 @@ export global Theme {
     // The fill of success info bars and badges.
     out property <color> success-soft: dark ? #5fcf8324 : #10703a24;
 
-    // Row hover: `ink` at 5.5 % / 4.5 % over `surface`.
+    // Row hover: `ink` at 5.5 % / 4.8 % over `surface`.
     out property <color> hover: dark ? #222325 : #e0e1e3;
-    // Selected rows while the table has no focus: `ink` at 10 % / 8 %.
+    // Selected rows while the table has no focus: `ink` at 10 % / 9 % over `surface`.
     out property <color> selected-inactive: dark ? #2b2c2e : #d7d8db;
     // The track and the neutral fill of percent and usage bars.
     out property <color> bar-track: dark ? #2b2c2e : #d5d6d9;

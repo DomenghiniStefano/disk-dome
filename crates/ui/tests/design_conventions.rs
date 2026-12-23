@@ -367,20 +367,24 @@ const RULES: &[Rule] = &[
                 s,
                 Block::Component,
                 r"\bin-out\s+property\b|\bproperty\b.*<=>",
+                r"\bproperty\b",
             )
         },
     },
     Rule {
         name: "token-comment",
         check: |s| {
-            // Every token (an `out` property of a global in `tokens/`) says what it is for: a comment on its line, or
-            // just above it or above the declarations it is grouped with. Blind spots: what the comment says; one
-            // comment above a group covers every token of the group.
+            // Every token (an `out` property or a function of a global in `tokens/`) says what it is for: a comment
+            // on its line, or just above it or above the tokens it is grouped with. A group is made of `out`
+            // properties and function lines only: an `in-out` switch ends it, so its own comment does not cover the
+            // token under it. Blind spots: what the comment says; one comment above a group covers every token of
+            // the group.
             if !s.in_tokens() {
                 return vec![];
             }
             // Not the `out` of `in-out`.
-            uncommented(s, Block::Global, r"(?:^|[^\w-])out\s+property\b")
+            let token = r"(?:^|[^\w-])(?:out\s+property\b|function\s+[\w-]+\s*\()";
+            uncommented(s, Block::Global, token, token)
         },
     },
     Rule {
@@ -470,9 +474,11 @@ enum Block {
 }
 
 /// The declarations matching `declared` inside a `block` of `source` that have no `//` comment on their line, just
-/// above them, or above the declarations they are grouped with (no blank line between).
-fn uncommented(source: &Source, block: Block, declared: &str) -> Vec<String> {
+/// above them, or above the declarations they are grouped with: the lines before them that match `group`, with no
+/// blank or other line between. A comment above a line `group` does not match explains nothing below it.
+fn uncommented(source: &Source, block: Block, declared: &str, group: &str) -> Vec<String> {
     let declared = Regex::new(declared).expect("test data is valid");
+    let group = Regex::new(group).expect("test data is valid");
     let opens = Regex::new(r"^\s*(?:export\s+)?(global|component)\b").expect("test data is valid");
     let text: Vec<&str> = source.text.lines().collect();
     let code: Vec<&str> = source.code.lines().collect();
@@ -486,14 +492,15 @@ fn uncommented(source: &Source, block: Block, declared: &str) -> Vec<String> {
                 Block::Component
             });
         }
-        if inside.as_ref() != Some(&block) || !declared.is_match(line) || text[i].contains("//") {
+        // `code` differs from `text` on a line only where a comment was blanked, so a `//` inside a string is not one.
+        if inside.as_ref() != Some(&block) || !declared.is_match(line) || code[i] != text[i] {
             continue;
         }
         let explained = text[..i]
             .iter()
             .zip(&code[..i])
             .rev()
-            .find(|(t, c)| t.trim_start().starts_with("//") || !c.contains("property"))
+            .find(|(t, c)| t.trim_start().starts_with("//") || !group.is_match(c))
             .is_some_and(|(t, _)| t.trim_start().starts_with("//"));
         if !explained {
             found.push(line.trim().to_owned());
@@ -733,6 +740,45 @@ fn token_comment_reads_the_globals_of_tokens_only() {
     );
     assert_eq!(
         count(size, "component P {\n    out property <length> v: 1phx;\n}"),
+        0
+    );
+    // An `in-out` switch ends a group: its comment does not explain the token under it.
+    assert_eq!(
+        count(
+            size,
+            "global S {\n    // Set by Rust.\n    in-out property <bool> c;\n    out property <length> a: 1px;\n}"
+        ),
+        1
+    );
+    // A `//` inside a string is not a comment.
+    assert_eq!(
+        count(
+            "dome-ui/tokens/type.slint",
+            "global T {\n    out property <string> u: \"https://x\";\n}"
+        ),
+        1
+    );
+    assert_eq!(
+        count(
+            "dome-ui/tokens/type.slint",
+            "global T {\n    out property <string> u: \"https://x\"; // A link.\n}"
+        ),
+        0
+    );
+    // A function of a token global is a token too, with its own comment.
+    let function = "dome-ui/tokens/type.slint";
+    assert_eq!(
+        count(
+            function,
+            "global T {\n    public pure function f(a: int) -> int {\n        return a;\n    }\n}"
+        ),
+        1
+    );
+    assert_eq!(
+        count(
+            function,
+            "global T {\n    // A step's size.\n    public pure function f(a: int) -> int {\n        return a;\n    }\n}"
+        ),
         0
     );
     assert_eq!(

@@ -15,8 +15,9 @@ use slint::ComponentHandle;
 use slint::platform::Key;
 
 const WIDTH: u32 = 1280;
-// Tall enough to show every section of the Kit, tokens included, in one shot.
-const HEIGHT: u32 = 24600;
+// Tall enough to show every section of the Kit, tokens included, in one shot, with a little room under the last row
+// (a row added to the page may need a taller frame: draw it at 32000 and read the last row that is not ground).
+const HEIGHT: u32 = 24800;
 
 /// The theme switch's «Dark» segment, in the Kit's top bar (logical pixels).
 const DARK_SEGMENT: (f32, f32) = (125.0, 18.0);

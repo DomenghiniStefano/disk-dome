@@ -1,7 +1,8 @@
 // Durations and the easing (`docs/slint.md` › Motion): the source of their values, each one's use beside it.
 
 export global Motion {
-    // Set by Rust when Windows' «Animation effects» is off (`SPI_GETCLIENTAREAANIMATION`): every duration becomes 0.
+    // Set by Rust when Windows' «Animation effects» is off (`SPI_GETCLIENTAREAANIMATION`): every animation (`fast`,
+    // `base`, `slow`, `progress-sweep`, `spin`) becomes 0; the waits and reading times stay.
     in-out property <bool> reduced: false;
 
     // Hover and press colours; leaving, a plain fade.
