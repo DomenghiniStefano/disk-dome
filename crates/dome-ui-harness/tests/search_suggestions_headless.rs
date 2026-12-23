@@ -30,6 +30,8 @@ const SEPARATOR: f32 = 9.0;
 const TEXT_X: f32 = 60.0;
 /// Past the popup's fade-in (`Motion.base`), with room for a busy machine.
 const FADE: Duration = Duration::from_millis(300);
+/// Past the typing's rest (`search-rest`, 150 ms) before a search applies.
+const PAST_REST: Duration = Duration::from_millis(200);
 /// A quarter of a turn of the ring (`Motion.spin`, 1 s): its arc has clearly moved.
 const QUARTER_TURN: Duration = Duration::from_millis(250);
 /// The ring in the icon's slot: `field-pad-x` 6 from the field's start, `ring` 16 wide, centred in the box.
@@ -140,6 +142,12 @@ fn search_suggestions_keys_pointer_placement_and_busy() {
         probe.get_requests(),
         searches,
         "choosing does not search at once"
+    );
+    headless.wait(PAST_REST);
+    assert_eq!(
+        probe.get_requests(),
+        searches + 1,
+        "but after the rest, as after typing"
     );
 
     // The caret went after the text: typing goes on there. End, Home and PgDn move in the open list: End and Enter

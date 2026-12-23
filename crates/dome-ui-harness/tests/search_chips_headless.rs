@@ -36,6 +36,8 @@ const END_SPAN: f32 = 60.0;
 const MANY: usize = 10;
 /// Past the colours' change after a theme switch (`Motion.fast`), with room for a busy machine.
 const FADE: Duration = Duration::from_millis(300);
+/// Past the typing's rest (`search-rest`, 150 ms) before a search applies.
+const PAST_REST: Duration = Duration::from_millis(200);
 /// `chip-min-w` (§ 5.15): how narrow a chip would give way to outside a field.
 const CHIP_MIN: f32 = 48.0;
 
@@ -142,13 +144,17 @@ fn search_chips_keys_pointer_and_overflow() {
     let middle = y + BOX / 2.0;
     let strip = x + STRIP_X;
 
-    // Space after a complete filter makes a chip and types nothing.
+    // Space after a complete filter makes a chip and types nothing; the search follows after the rest, as after typing.
     headless.click(x + INTO_TEXT, middle);
     assert!(harness.get_field_focus());
     type_keys(&mut headless, "ext:mp4");
+    let searches = harness.get_requests();
     key(&mut headless, Key::Space);
     assert_eq!(texts(&chips), ["ext:mp4"], "a chip");
     assert_eq!(harness.get_field_text(), "", "the filter left the text");
+    assert_eq!(harness.get_requests(), searches, "not at once");
+    headless.wait(PAST_REST);
+    assert_eq!(harness.get_requests(), searches + 1, "after the rest");
     save_shot(&headless, "one");
 
     // After another word Space types; before the text's end it types without asking.
