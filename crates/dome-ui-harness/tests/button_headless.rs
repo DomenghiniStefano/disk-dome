@@ -52,7 +52,7 @@ fn button_widths_and_overflow() {
     let y = harness.get_long_y() + 4.0;
     headless.hover(10.0, y);
     headless.frame();
-    std::thread::sleep(TOOLTIP_WAIT);
+    headless.advance(TOOLTIP_WAIT);
     headless.frame();
     headless.frame();
     assert!(

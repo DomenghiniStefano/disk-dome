@@ -36,7 +36,7 @@ fn save_shot(headless: &Headless, name: &str) {
 
 /// Waits, then lets the timers run and draws.
 fn after(headless: &mut Headless, wait: Duration) {
-    std::thread::sleep(wait);
+    headless.advance(wait);
     settle(headless);
 }
 

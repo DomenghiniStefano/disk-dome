@@ -1,7 +1,10 @@
 //! A Slint platform with no window at all: Slint's software renderer draws into a buffer in memory
 //! (`docs/slint.md` › Off-screen tests). Used by the measurements and the tests of the app and of the components'
-//! test windows, so nothing appears on screen.
+//! test windows, so nothing appears on screen. Its clock is simulated: time passes only by `wait`, `advance` and
+//! the gestures a user spreads over time (`sweep`, `drag`, `wheel_burst`), so an animation or a timer is read at an
+//! exact moment however slow the machine draws.
 
+use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -12,25 +15,35 @@ use slint::platform::software_renderer::{
 use slint::platform::{Platform, WindowAdapter, WindowEvent};
 use slint::{LogicalPosition, PhysicalSize, PlatformError, SharedString};
 
-/// How long `wait` sleeps between two frames.
+/// How far `wait` moves the clock between two frames.
 const WAIT_TURN: Duration = Duration::from_millis(25);
+/// How far the clock moves between two events of a gesture: a frame of a 60 Hz screen, the pace a pointer or a wheel
+/// sends them at, so what a gesture starts (a popup's fade and rise, a glide) moves along with it as on screen.
+const GESTURE_PACE: Duration = Duration::from_millis(16);
 /// How far, summed over the four channels, a pixel must be from the ground to count as drawn: past the faint
 /// fringe of an antialiased glyph's edge, well under any text or icon ink.
 const INK_DISTANCE: u32 = 96;
 
 struct HeadlessPlatform {
     window: Rc<MinimalSoftwareWindow>,
+    clock: Rc<Cell<Duration>>,
 }
 
 impl Platform for HeadlessPlatform {
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
         Ok(self.window.clone())
     }
+
+    /// Slint's animations and timers read this clock, never the wall's.
+    fn duration_since_start(&self) -> Duration {
+        self.clock.get()
+    }
 }
 
 /// The off-screen window and the buffer it is drawn into.
 pub struct Headless {
     window: Rc<MinimalSoftwareWindow>,
+    clock: Rc<Cell<Duration>>,
     width: usize,
     height: usize,
     pixels: Vec<PremultipliedRgbaColor>,
@@ -41,21 +54,24 @@ impl Headless {
     pub fn install(width: u32, height: u32) -> Result<Self, PlatformError> {
         // Every frame is drawn in full: the worst case, and what a fast scroll causes anyway.
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        let clock = Rc::new(Cell::new(Duration::ZERO));
         slint::platform::set_platform(Box::new(HeadlessPlatform {
             window: window.clone(),
+            clock: clock.clone(),
         }))
         .map_err(|error| PlatformError::Other(error.to_string()))?;
         window.set_size(PhysicalSize::new(width, height));
         Ok(Self {
             window,
+            clock,
             width: width as usize,
             height: height as usize,
             pixels: vec![PremultipliedRgbaColor::default(); width as usize * height as usize],
         })
     }
 
-    /// Runs timers, then lays out and draws a frame if anything changed. Returns how long the layout and
-    /// drawing took (`None` when nothing needed drawing).
+    /// Runs timers and animations at the clock's time, then lays out and draws a frame if anything changed. Returns
+    /// how long the layout and drawing took by the wall's clock (`None` when nothing needed drawing).
     pub fn frame(&mut self) -> Option<Duration> {
         slint::platform::update_timers_and_animations();
         let start = Instant::now();
@@ -67,14 +83,21 @@ impl Headless {
         drawn.then(|| start.elapsed())
     }
 
-    /// Lets `time` pass by the clock, a frame every few milliseconds, so a repeating timer fires at its pace. Never
-    /// count turns instead: where a frame is slow (the macOS CI), the turns last far longer than they add up to.
+    /// Lets exactly `time` pass, a frame every few milliseconds and one at the end, so a repeating timer fires at its
+    /// pace and the last frame shows the moment `time` after the last gesture.
     pub fn wait(&mut self, time: Duration) {
-        let deadline = Instant::now() + time;
-        while Instant::now() < deadline {
-            std::thread::sleep(WAIT_TURN);
+        let mut left = time;
+        while !left.is_zero() {
+            let turn = left.min(WAIT_TURN);
+            self.advance(turn);
             self.frame();
+            left -= turn;
         }
+    }
+
+    /// Moves the clock by `time` without drawing: the next `frame()` shows that moment.
+    pub fn advance(&self, time: Duration) {
+        self.clock.set(self.clock.get() + time);
     }
 
     /// Forces the next `frame()` to draw even if nothing changed.
@@ -179,11 +202,12 @@ impl Headless {
             .dispatch_event(WindowEvent::PointerReleased { position, button });
     }
 
-    /// Moves the pointer from `from` to `to` in `steps` even moves, a frame after each, as a real pointer sends them: a
-    /// sweep over a map or a menu, or the middle of a drag while the button is held.
+    /// Moves the pointer from `from` to `to` in `steps` even moves, a frame after each, at the pace a real pointer sends
+    /// them: a sweep over a map or a menu, or the middle of a drag while the button is held.
     pub fn sweep(&mut self, from: (f32, f32), to: (f32, f32), steps: u32) {
         let steps = steps.max(1);
         for step in 1..=steps {
+            self.advance(GESTURE_PACE);
             let along = step as f32 / steps as f32;
             self.hover(
                 from.0 + (to.0 - from.0) * along,
@@ -203,10 +227,11 @@ impl Headless {
         self.frame();
     }
 
-    /// `notches` wheel events at a point, a frame after each, as a quick turn of the wheel sends them; a negative
-    /// `delta_y` scrolls down.
+    /// `notches` wheel events at a point, a frame after each, at the pace a quick turn of the wheel sends them; a
+    /// negative `delta_y` scrolls down.
     pub fn wheel_burst(&mut self, x: f32, y: f32, delta_y: f32, notches: u32) {
         for _ in 0..notches {
+            self.advance(GESTURE_PACE);
             self.wheel(x, y, delta_y);
             self.frame();
         }

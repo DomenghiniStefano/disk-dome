@@ -154,7 +154,7 @@ fn tabs_keyboard_pointer_overflow_and_underline() {
     );
     headless.hover(FIRST_TAB, harness.get_long_y() + TABBAR / 2.0);
     settle(&mut headless);
-    std::thread::sleep(AFTER_DELAY);
+    headless.advance(AFTER_DELAY);
     settle(&mut headless);
     assert_eq!(
         harness.get_long_tooltip(),
