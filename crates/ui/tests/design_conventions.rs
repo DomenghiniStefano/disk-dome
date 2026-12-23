@@ -24,49 +24,49 @@ const EXEMPT: &[&str] = &["proof.slint", "spike/titlebar.slint"];
 /// `font-literal` too): `Label` draws every text, `SelectableLabel` every selectable one, `TextEntry` every editable
 /// one.
 const TEXT_OWNERS: &[&str] = &[
-    "dome-ui/components/label.slint",
-    "dome-ui/components/selectable-label.slint",
+    "dome-ui/components/label/label.slint",
+    "dome-ui/components/label/selectable-label.slint",
     "dome-ui/primitives/text-entry.slint",
 ];
 
 /// The files that place an `Image`: `Icon` draws every icon, the Treemap its pixel buffer.
 const IMAGE_OWNERS: &[&str] = &[
-    "dome-ui/components/icon.slint",
-    "dome-ui/components/treemap.slint",
+    "dome-ui/components/icon/icon.slint",
+    "dome-ui/components/treemap/treemap.slint",
 ];
 
 /// The files that place a `TouchArea`: `Pressable` gives a control its clicks; the others drag, watch the hover or
 /// catch a click outside, which `Pressable` does not do.
 const POINTER_OWNERS: &[&str] = &[
-    "dome-ui/components/context-menu.slint",
-    "dome-ui/components/dialog.slint",
-    "dome-ui/components/field-label.slint",
-    "dome-ui/components/menu-list.slint",
-    "dome-ui/components/scroll-bar.slint",
-    "dome-ui/components/search-field.slint",
-    "dome-ui/components/splitter.slint",
-    "dome-ui/components/table.slint",
-    "dome-ui/components/text-field.slint",
-    "dome-ui/components/toast.slint",
-    "dome-ui/components/tooltip.slint",
-    "dome-ui/components/treemap.slint",
+    "dome-ui/components/dialog/dialog.slint",
+    "dome-ui/components/field/field-label.slint",
+    "dome-ui/components/field/text-field.slint",
+    "dome-ui/components/menu/context-menu.slint",
+    "dome-ui/components/menu/menu-list.slint",
+    "dome-ui/components/notice/toast.slint",
+    "dome-ui/components/scroll-bar/scroll-bar.slint",
+    "dome-ui/components/search-field/search-field.slint",
+    "dome-ui/components/splitter/splitter.slint",
+    "dome-ui/components/table/table.slint",
+    "dome-ui/components/tooltip/tooltip.slint",
+    "dome-ui/components/treemap/treemap.slint",
     "dome-ui/primitives/pressable.slint",
 ];
 
 /// The files that place a `FocusScope`: `FocusTarget` gives a control its focus and keys; the others hold the keys
 /// of a whole popup, list or field.
 const FOCUS_OWNERS: &[&str] = &[
-    "dome-ui/components/context-menu.slint",
-    "dome-ui/components/dialog.slint",
-    "dome-ui/components/menu-button.slint",
-    "dome-ui/components/menu-list.slint",
-    "dome-ui/components/menu.slint",
-    "dome-ui/components/search-field.slint",
-    "dome-ui/components/select.slint",
-    "dome-ui/components/table.slint",
-    "dome-ui/components/text-field.slint",
-    "dome-ui/components/toast.slint",
-    "dome-ui/components/treemap.slint",
+    "dome-ui/components/dialog/dialog.slint",
+    "dome-ui/components/field/text-field.slint",
+    "dome-ui/components/menu/context-menu.slint",
+    "dome-ui/components/menu/menu-button.slint",
+    "dome-ui/components/menu/menu-list.slint",
+    "dome-ui/components/menu/menu.slint",
+    "dome-ui/components/notice/toast.slint",
+    "dome-ui/components/search-field/search-field.slint",
+    "dome-ui/components/select/select.slint",
+    "dome-ui/components/table/table.slint",
+    "dome-ui/components/treemap/treemap.slint",
     "dome-ui/primitives/focus-target.slint",
 ];
 
@@ -83,7 +83,7 @@ struct Allowed {
 const ALLOWED: &[Allowed] = &[
     Allowed {
         rule: "callback-name",
-        path: "dome-ui/components/table.slint",
+        path: "dome-ui/components/table/table.slint",
         hit: "callback room-changed",
         count: 1,
         reason: "the Table's report of its room, wired by Rust in three files (`on_room_changed`): renaming it is an \
@@ -122,7 +122,6 @@ const ALLOWED: &[Allowed] = &[
 /// The registries every component adds one line to (rule `sorted-lists`), with the folder their listed files sit in.
 const SORTED_FILE_LISTS: &[(&str, &str)] = &[
     ("dome-ui-harness/harness.slint", "kit-"),
-    ("dome-ui/enums.slint", "enums/"),
     ("dome-ui/index.slint", "components/"),
 ];
 
@@ -434,7 +433,7 @@ const RULES: &[Rule] = &[
             // Where a new component registers): the files of `SORTED_FILE_LISTS`, and the names in the multi-line
             // exports of `SORTED_EXPORTS` (what Rust wires). A registry whose listed folder matches nothing fails, so
             // a move cannot leave it unchecked. Blind spots: the order of the names one file exports in
-            // `index.slint` and `enums.slint`; the Rust lists (`install!` and the `pub mod` lines of dome-ui's `lib.rs`).
+            // `index.slint`; the Rust lists (`install!` and the `pub mod` lines of dome-ui's `lib.rs`).
             let mut found = vec![];
             if let Some((_, listed)) = SORTED_FILE_LISTS.iter().find(|(path, _)| *path == s.path) {
                 let files: Vec<String> = Regex::new(&format!(r#"from\s+"({listed}[^"]*)\.slint""#))
@@ -590,7 +589,10 @@ fn the_good_fixture_breaks_no_rule() {
 
 #[test]
 fn kit_coverage_catches_a_missing_component() {
-    let component = Source::new("dome-ui/components/chip.slint", "export component Chip {}");
+    let component = Source::new(
+        "dome-ui/components/chip/chip.slint",
+        "export component Chip {}",
+    );
     let kit = Source::new(
         "kit/kit.slint",
         "export component KitWindow { Rectangle {} }",
@@ -600,7 +602,10 @@ fn kit_coverage_catches_a_missing_component() {
 
 #[test]
 fn kit_coverage_reads_the_section_files() {
-    let component = Source::new("dome-ui/components/chip.slint", "export component Chip {}");
+    let component = Source::new(
+        "dome-ui/components/chip/chip.slint",
+        "export component Chip {}",
+    );
     let kit = Source::new(
         "kit/kit.slint",
         "export component KitWindow { KitChipSection {} }",
@@ -648,7 +653,7 @@ fn icon_label_catches_an_icon_only_button() {
 fn in_out_reason_reads_the_comment_above_a_group() {
     let rule = rule("in-out-reason");
     let count =
-        |code: &str| (rule.check)(&Source::new("dome-ui/components/chip.slint", code)).len();
+        |code: &str| (rule.check)(&Source::new("dome-ui/components/chip/chip.slint", code)).len();
     assert_eq!(count("component C {\n    in-out property <int> a;\n}"), 1);
     assert_eq!(
         count(
@@ -676,7 +681,7 @@ fn the_screens_include_the_app_components_and_root_files() {
     ] {
         assert!(Source::new(path, "").is_screen(), "{path}");
     }
-    for path in ["kit/kit.slint", "dome-ui/components/label.slint"] {
+    for path in ["kit/kit.slint", "dome-ui/components/label/label.slint"] {
         assert!(!Source::new(path, "").is_screen(), "{path}");
     }
 }
@@ -685,19 +690,25 @@ fn the_screens_include_the_app_components_and_root_files() {
 fn raw_element_holds_dome_ui_to_its_owners() {
     let rule = rule("raw-element");
     let count = |path: &str, code: &str| (rule.check)(&Source::new(path, code)).len();
-    assert_eq!(count("dome-ui/components/chip.slint", "Text { }"), 1);
+    assert_eq!(count("dome-ui/components/chip/chip.slint", "Text { }"), 1);
     assert_eq!(
-        count("dome-ui/components/chip.slint", "t := TextInput { }"),
+        count("dome-ui/components/chip/chip.slint", "t := TextInput { }"),
         1
     );
-    assert_eq!(count("dome-ui/components/chip.slint", "TouchArea { }"), 1);
-    assert_eq!(count("dome-ui/components/label.slint", "Text { }"), 0);
+    assert_eq!(
+        count("dome-ui/components/chip/chip.slint", "TouchArea { }"),
+        1
+    );
+    assert_eq!(count("dome-ui/components/label/label.slint", "Text { }"), 0);
     assert_eq!(
         count("dome-ui/primitives/pressable.slint", "TouchArea { }"),
         0
     );
-    assert_eq!(count("dome-ui/components/icon.slint", "Image { }"), 0);
-    assert_eq!(count("dome-ui/components/icon.slint", "FocusScope { }"), 1);
+    assert_eq!(count("dome-ui/components/icon/icon.slint", "Image { }"), 0);
+    assert_eq!(
+        count("dome-ui/components/icon/icon.slint", "FocusScope { }"),
+        1
+    );
     assert_eq!(count("kit/kit-parts.slint", "Text { }"), 0);
 }
 
@@ -752,7 +763,7 @@ fn a_string_holding_two_slashes_is_not_a_comment() {
 fn variant_type_reads_alignments_and_struct_fields() {
     let rule = rule("variant-type");
     let count =
-        |code: &str| (rule.check)(&Source::new("dome-ui/components/chip.slint", code)).len();
+        |code: &str| (rule.check)(&Source::new("dome-ui/components/chip/chip.slint", code)).len();
     assert_eq!(count("in property <string> h-alignment;"), 1);
     assert_eq!(count("struct Row { alignment: string }"), 1);
     assert_eq!(count("struct Row { kind: string, }"), 1);
@@ -765,7 +776,7 @@ fn sorted_lists_reads_the_registered_files() {
     let rule = rule("sorted-lists");
     assert_eq!(
         (rule.check)(&fixture("bad_sorted-lists-files.slint")),
-        vec!["components/button after components/menu"]
+        vec!["components/button/button after components/menu/menu"]
     );
     // A registry whose files moved out of its listed folder is not silently unchecked.
     let moved = Source::new(

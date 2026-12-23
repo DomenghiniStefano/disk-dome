@@ -20,12 +20,16 @@ The Slint half, in `ui/`:
   `Theme` (colours per theme), `Data` (file categories, age), `Size` (spacing, sizes, density, radii, borders,
   opacity, layers), `Type` (font and type steps), `Motion` (durations, easing).
 - Run-time switches set by Rust: `Theme.mode`, `Size.compact`, `Data.palette`, `Data.style`, `Motion.reduced`.
-- `enums.slint` and `enums/` — the components' variants and sizes (`ButtonVariant`, `InkTone`…), one file per component in `enums/`, listed one line each by `enums.slint`, which `index.slint` exports whole; `TypeStep` is in `tokens/type.slint`.
-- `tones.slint` — `InkTone` → colour, shared by `Label` and `Icon`.
+- `kit-state.slint`, `notice.slint`, `popup.slint` — the enums a primitive needs too (`KitState`, `NoticeKind`,
+  `PopupSide` and `PopupAlign`), so they cannot live in a component's file; every other variant or size
+  (`ButtonVariant`…) is an enum declared in its component's file. `TypeStep` is in `tokens/type.slint`.
+- `tones.slint` — `InkTone` and its colour, shared by `Label` and `Icon`.
 - `input-mode.slint` — `InputMode.keyboard`: the focus ring shows only while the user moves with the keyboard (§ 3.7).
 - `icons/` — the Lucide SVGs (version pinned in `icons.slint` and `THIRD_PARTY.md`) and `global Icons`, one
   property per file.
-- `components/` — one file per component of § 5, each exported through `index.slint`: `Label`, `SelectableLabel` (text
+- `components/` — one folder per component of § 5, or per family sharing parts (`button/`, `choice/`, `field/`,
+  `label/`, `menu/`, `notice/`, `status-bar/`, `tool-bar/`, `tooltip/`), each file exported through `index.slint`
+  with its enums: `Label`, `SelectableLabel` (text
   that can be selected and copied), `Icon`, `Button`,
   `SegmentedControl`, `Tabs` and `TabPanel` (§ 5.7), `ToggleButton`, `SearchField`, `ScrollBar` (vertical or horizontal), `DomeWindow` (the window
   every screen inherits: it tells the popups its size), and the menu (§ 5.16): `MenuFrame` (the level-1 surface),
@@ -33,7 +37,7 @@ The Slint half, in `ui/`:
   Shift+F10), `MenuButton`, and the tooltip (§ 5.17): `Tooltip` (inside a control; `Button` and `ToggleButton`
   have it through `tooltip`) and `TooltipBubble`, drawn by `DomeWindow` from `primitives/tooltip-layer.slint`.
   The choice controls (§ 5.8): `Checkbox` (three states), `RadioGroup` (items from `[RadioItem]`) and `Switch`, drawn
-  on one shared row (`choice-row.slint`, private).
+  on one shared row (`choice/choice-row.slint`, private).
   `Select` (§ 5.5) and `Combobox`, a `Select` whose list has a search field on top (the `Menu`'s `searchable`); its
   filter, the marked list and the closed type-ahead are answered by `src/select.rs` (`SelectNav`, wired by `select_nav!`).
   The virtual table (§ 5.10): `Table`, its columns from `[TableColumn]` and its rows from `[TableRow]`, read only
@@ -54,7 +58,7 @@ The Slint half, in `ui/`:
 - `SegmentedNav`, `RadioNav` and `TabNav` — the walk over a group with one Tab stop (a segmented control's segments,
   a radio group's items, the tabs), skipping disabled items, answered by `src/roving.rs` and wired by
   `segmented_nav!`, `radio_nav!` and `tab_nav!` (which also builds the tabs' «⋯» menu).
-- `MenuNav` (in `menu-list.slint`) — what Slint cannot compute (no loops, no prefix test): the walk over a menu's
+- `MenuNav` (in `menu/menu-list.slint`) — what Slint cannot compute (no loops, no prefix test): the walk over a menu's
   entries, its type-ahead and `toggled`, answered by `src/menu.rs` and wired by `menu_nav!`.
 - `primitives/` — the behaviour components share, never used by screens: `FocusTarget` (one keyboard stop),
   `Pressable` (pointer + keyboard, the states of § 5), `FocusRing`, `TextEntry` (the one editable text, which like
