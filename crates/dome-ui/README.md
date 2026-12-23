@@ -1,7 +1,7 @@
 # Dome UI
 
-The design system of the Dome apps (`docs/design-system.md`, which holds every value and the reasons): a Slint library
-with its Rust half. Nothing in it is specific to DiskDome; it moves to its own repository with the second Dome app
+The design system of the Dome apps (`docs/design-system.md`; every value, with its use and reason, in `ui/tokens/`): a
+Slint library with its Rust half. Nothing in it is specific to DiskDome; it moves to its own repository with the second Dome app
 (card https://trello.com/c/9yiz5cgx), and the name is provisional.
 
 Using it from an app:
@@ -16,7 +16,8 @@ Using it from an app:
 The Slint half, in `ui/`:
 
 - `index.slint` — the only file an app imports, as `@dome-ui`.
-- `tokens/` — typed globals, the only place with literal colours, lengths and durations:
+- `tokens/` — typed globals, the only place with literal colours, lengths and durations, and the source of every
+  value (each token's comment says what it is for):
   `Theme` (colours per theme), `Data` (file categories, age), `Size` (spacing, sizes, density, radii, borders,
   opacity, layers), `Type` (font and type steps), `Motion` (durations, easing).
 - Run-time switches set by Rust: `Theme.mode`, `Size.compact`, `Data.palette`, `Data.style`, `Motion.reduced`.
@@ -78,8 +79,8 @@ How a component is built: variants and sizes are enums; every look is a token or
 the whole control with one `opacity`.
 
 The rules are checked by `crates/ui/tests/design_conventions.rs` and `design_cross_checks.rs` (§ 10,
-`docs/slint.md` › Automatic checks); the token values are compared with the
-tables of `docs/design-system.md` by `crates/ui/tests/design_tokens.rs`; the icon set by `design_icons.rs`; the Kit's
+`docs/slint.md` › Automatic checks); the spacing names and compact ≤ normal by `crates/ui/tests/design_tokens.rs`,
+the contrasts by `design_contrast.rs`; the icon set by `design_icons.rs`; the Kit's
 keyboard and pointer behaviour off screen by `kit_headless.rs` (`DISKDOME_KIT_SHOTS=<folder>` saves screenshots); each
 component on its own test window (`crates/dome-ui-harness/ui/`) by its test in `crates/dome-ui-harness/tests/` (the
 menu: `kit-menu-harness.slint`, `menu_headless.rs`).

@@ -157,8 +157,10 @@ mod tests {
     /// The spec's table (§ 3.2): each category's enum name and its extensions, read from `docs/design-system.md`.
     fn spec_table() -> Vec<(String, Vec<String>)> {
         let doc = include_str!("../../../docs/design-system.md");
+        // | Category (it / en) | Enum | Icon | Extensions (first version) |
         doc.lines()
-            .filter(|l| l.starts_with("| ") && l.matches('|').count() == 10)
+            .skip_while(|l| !l.starts_with("| Category (it / en) |"))
+            .take_while(|l| l.starts_with('|'))
             .filter_map(|l| {
                 let cells: Vec<&str> = l.trim_matches('|').split('|').map(str::trim).collect();
                 let name = cells
@@ -167,7 +169,7 @@ mod tests {
                     .strip_suffix('`')?
                     .to_owned();
                 let extensions = cells
-                    .get(8)?
+                    .get(3)?
                     .split_whitespace()
                     .map(str::to_owned)
                     .collect();

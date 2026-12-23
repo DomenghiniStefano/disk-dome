@@ -1,11 +1,13 @@
 # Slint development
 
 How DiskDome's interface and Dome UI (its design system, `crates/dome-ui`) are written in Slint 1.19: the layers,
-the components, how screens talk to Rust, the Kit, the off-screen tests and the traps of Slint 1.19. Read it before
-touching a `.slint` file, a test window or a headless test. The project skill `/slint` (`.claude/skills/slint/`)
-points here; the checklist at the end is the one to go through before calling Slint work done.
+the tokens, the components, how screens talk to Rust, the Kit, the off-screen tests and the traps of Slint 1.19. Read
+it before touching a `.slint` file, a test window or a headless test. The project skill `/slint`
+(`.claude/skills/slint/`) points here; the checklist at the end is the one to go through before calling Slint work
+done.
 
-The look itself (tokens, components, screens) is `docs/design-system.md`; this file is how it is built.
+The look itself is the token files (every value, «Tokens» below) and `docs/design-system.md` (the components and the
+screens); this file is how it is built.
 
 ## Before writing
 
@@ -61,6 +63,28 @@ item to a line, and never write a new component into a shared file.
 | Its test window | `dome-ui-harness/ui/kit-<name>-harness.slint`, `dome-ui-harness/tests/<name>_headless.rs` | `dome-ui-harness/ui/harness.slint` (one `export`) |
 | Its strings | – | none by hand: `./scripts/translations.ps1` adds them to the Italian `.po`, which it keeps sorted by component |
 | An exception to a source rule | – | the sorted list of the rule in `ui/tests/design_conventions.rs` (`EXEMPT`, `ALLOWED`, the owners lists `TEXT_OWNERS`, `IMAGE_OWNERS`, `POINTER_OWNERS`, `FOCUS_OWNERS`) or `ui/tests/design_cross_checks.rs` (`UNTESTED`) |
+
+## Tokens
+
+- **The token files are the source of every visual value**: one typed `global` per family in
+  `crates/dome-ui/ui/tokens/`: `theme.slint` (`Theme`: colours per theme), `data.slint` (`Data`: file-category and
+  age colours), `size.slint` (`Size`: spacing, sizes, radii, borders, opacity, layers; density), `type.slint` (`Type`:
+  the font and the type steps), `motion.slint` (`Motion`: durations and easings). Typed (`length`, `color`, `brush`,
+  `duration`, `int`): a wrong token does not compile.
+- **Each token says what it is for** in its comment, and why its value is what it is when there is a reason (a
+  measured contrast, a decision, a Windows size); a reason for several tokens sits once above their group (rule
+  `token-comment`). The Kit's token page shows every token (rule `token-kit-coverage`). A token change shows in the
+  diff and in the Kit.
+- **Run-time switches**, set by Rust from the settings: `Theme.mode` (`dark`, `light`; it follows Windows when the
+  setting is «System»), `Size.compact`, `Data.palette`, `Data.style` (`docs/design-system.md` § 4.4),
+  `Motion.reduced`. Every value that depends on them is a conditional binding in the token file, so switching
+  re-renders without restarting; no component reads them to pick a look.
+- **Names say the role** (`row`, `control`, `panel-pad`, `surface`, `ink-muted`), not the value; only the spacing grid
+  has numeric names (`space-8`), each its own value (`tests/design_tokens.rs`).
+- **A value nobody has decided yet** is still a token, under a `// Pending design` comment with what it is for; a
+  literal in a component or a screen is never the way.
+- A component reads them by name (`height: Size.row; background: Theme.surface;`); `Label` maps a `TypeStep` to size,
+  weight and line through `Type`'s pure functions.
 
 ## Components
 
@@ -133,7 +157,7 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   Table's test window stays in `crates/ui/ui/kit/`, exported from `dev-app.slint`: its tests drive it with the Kit's
   fake rows and columns (`src/kit_table.rs`, `src/table_columns.rs`), which are written against the app's generated
   types.
-- Expected values come from the spec (`docs/design-system.md` gives the sizes), and a test that passes at once is
+- Expected values come from the spec (the token files give the sizes), and a test that passes at once is
   proved by a mutation: both rules are in `CLAUDE.md` › Implementation rules.
 - **Time is simulated**: the headless platform gives Slint its own clock, which moves only by `Headless::wait`
   (exactly that long, a frame every 25 ms so a repeating timer fires at its pace), `Headless::advance` (no frame)
