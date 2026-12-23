@@ -1,12 +1,16 @@
 //! Compiles the interface. With a development feature (`kit`, `spikes`) the entry also exports the Kit window
 //! (§ 9) and the throwaway proofs, which never reach a release build.
 
+/// Whether a development feature (`kit`, `spikes`) is on: never in a release build.
+fn dev() -> bool {
+    ["CARGO_FEATURE_KIT", "CARGO_FEATURE_SPIKES"]
+        .iter()
+        .any(|feature| std::env::var_os(feature).is_some())
+}
+
 /// The `.slint` entry for the build: the app, or the app plus the development windows.
 fn entry() -> &'static str {
-    let dev = ["CARGO_FEATURE_KIT", "CARGO_FEATURE_SPIKES"]
-        .iter()
-        .any(|feature| std::env::var_os(feature).is_some());
-    if dev {
+    if dev() {
         "ui/dev-app.slint"
     } else {
         "ui/app.slint"
@@ -35,6 +39,9 @@ fn main() {
     let library = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(DOME_UI);
     let config = slint_build::CompilerConfiguration::new()
         .with_bundled_translations(TRANSLATIONS)
+        // The element tree's names, which Slint's test API needs: the off-screen tests read what a screen reader is
+        // told (`i_slint_backend_testing::ElementHandle`). Development builds only.
+        .with_debug_info(dev())
         .with_library_paths(std::collections::HashMap::from([(
             "dome-ui".to_owned(),
             library,

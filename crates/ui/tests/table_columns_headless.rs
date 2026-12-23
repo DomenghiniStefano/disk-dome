@@ -18,6 +18,7 @@ use diskdome_ui::generated::{
 use diskdome_ui::kit_table::FakeRows;
 use diskdome_ui::table_columns::{harness_columns, section_columns, wire_harness};
 use dome_ui_headless::Headless;
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::Key;
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -250,6 +251,14 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
         1,
         "a move past 4 px starts the drag"
     );
+    // The copy following the pointer is drawn only: a screen reader still finds one Size header, not two.
+    assert_eq!(
+        ElementHandle::find_by_accessible_label(&harness, "Size")
+            .filter(|element| element.accessible_role() == Some(AccessibleRole::Button))
+            .count(),
+        1,
+        "the dragged column's copy is no second button"
+    );
     assert_eq!(
         harness.get_dropped_slot(),
         3,
@@ -399,6 +408,7 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
         width,
         kind,
         min_width,
+        inline_actions: 0,
     };
     let widths = [200.0, 80.0, 128.0, 100.0, 140.0];
     harness.set_columns(ModelRc::new(VecModel::from(vec![
@@ -644,6 +654,48 @@ fn a_size_keeps_a_space_before_its_unit() {
     }
 }
 
+/// § 5.10: without the Columns… button the columns keep the vertical bar's 10 px whenever it shows, also when it shows
+/// only because the sideways bar's band took its height from the rows. Ten rows fill the table's ten-row height
+/// exactly; at 300 wide the columns overflow, the band leaves the rows nine rows' height, so they overflow too.
+#[test]
+fn the_columns_stop_at_the_vertical_bar_the_sideways_band_brings() {
+    let (mut headless, harness) = open();
+    harness.set_column_picker(false);
+    harness.set_page_above_band(false);
+    let rows = |count| ModelRc::from(FakeRows::new(count, &harness_columns()));
+    harness.set_rows(rows(10));
+    settle(&mut headless);
+    assert!(!harness.get_scrolls_sideways());
+    assert_eq!(harness.get_page_rows(), 10, "ten rows fit: no vertical bar");
+    assert_eq!(
+        harness.get_room(),
+        ROOM + PICKER,
+        "no band at the right end"
+    );
+
+    harness.set_table_width(NARROW);
+    settle(&mut headless);
+    assert!(harness.get_scrolls_sideways());
+    assert_eq!(
+        harness.get_page_rows(),
+        9,
+        "the band leaves nine rows: the vertical bar shows"
+    );
+    assert_eq!(
+        harness.get_room(),
+        NARROW - SCROLL_BAR,
+        "the columns stop short of the vertical bar"
+    );
+
+    harness.set_rows(rows(9));
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_room(),
+        NARROW,
+        "nine rows fit above the band: no vertical bar, no band at the right end"
+    );
+}
+
 /// A row whose Name is followed by one percent cell (§ 4.2).
 fn percent_row(text: &str, share: f32) -> TableRow {
     let cell = |text: &str, share| TableCell {
@@ -652,6 +704,7 @@ fn percent_row(text: &str, share: f32) -> TableRow {
         tooltip: SharedString::default(),
         unit: SharedString::default(),
         share,
+        actions: ModelRc::default(),
     };
     TableRow {
         cells: ModelRc::new(VecModel::from(vec![
@@ -700,6 +753,7 @@ fn a_percent_bar_keeps_its_place_whatever_its_number() {
         width,
         kind,
         min_width: 0.0,
+        inline_actions: 0,
     };
     harness.set_columns(ModelRc::new(VecModel::from(vec![
         column("Name", PERCENT_NAME, TableColumnKind::Text),
