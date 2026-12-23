@@ -99,7 +99,8 @@ export component SearchField {
     callback chip-requested(text: string) -> bool;
     // Backspace in an empty text (the last chip), or a chip's `x`: the owner takes it out of `chips`.
     callback chip-removed(index: int);
-    // A click on a chip (the owner may open that filter); the focus goes to the text.
+    // A click on a chip (the owner may open that filter, or put it back in the text to edit it): the focus goes to the
+    // text, the caret to its end.
     callback chip-clicked(index: int);
     // The clear `x` or Esc emptied the field: the owner drops every chip.
     callback chips-cleared();
@@ -360,6 +361,7 @@ export component SearchField {
                                         clicked => {
                                             root.chip-clicked(index);
                                             entry.focus();
+                                            entry.caret-to-end();
                                         }
                                         removed => {
                                             root.chip-removed(index);
