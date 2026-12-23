@@ -44,7 +44,8 @@ global StatusBarLook {
 
 export component StatusBarItem {
     in property <string> text;
-    // Said on hover and keyboard focus (§ 5.17); a cut text is said whole when this is empty.
+    // Said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); a cut text is said whole
+    // when this is empty.
     in property <string> tooltip;
     in property <StatusBarDot> dot: StatusBarDot.none;
     in property <StatusBarItemKind> kind: StatusBarItemKind.text;
@@ -142,7 +143,7 @@ export component StatusBarItem {
         activated => {
             root.clicked();
         }
-        // Esc puts the tooltip away (§ 5.17).
+        // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`).
         key-pressed(event) => {
             if (event.text == Key.Escape && tip.shown) {
                 tip.dismiss();

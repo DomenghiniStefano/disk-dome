@@ -35,7 +35,8 @@ export component Switch {
     in property <LabelWrap> wrap: LabelWrap.none;
     // The Kit window only (`docs/slint.md` › The Kit).
     in property <KitState> kit-state: KitState.live;
-    // Said on hover and keyboard focus (§ 5.17); a cut label says its text. On a disabled switch, the reason.
+    // Said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); a cut label says its
+    // text. On a disabled switch, the reason.
     in property <string> tooltip;
 
     // Whether its tooltip is showing (the tests read it).
@@ -114,7 +115,8 @@ export component Switch {
         activated => {
             root.flip();
         }
-        // Esc puts the tooltip away (§ 5.17); other keys are not the switch's.
+        // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); other keys are not the
+        // switch's.
         key-pressed(event) => {
             if (event.text == Key.Escape && tip.shown) {
                 tip.dismiss();

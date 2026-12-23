@@ -62,9 +62,10 @@ SelectableLabel, Icon with the Lucide set, Button, ToggleButton, SegmentedContro
 1–12», then DiskDome's own). The Kit window shows every token,
 every component and the review board (cards 4.2, 4.3), and checks text and digits (card 4.T7). Slint draws with
 its software renderer only (decision 9); Segoe UI at 400 and 700 only (decision 8). Menus and tooltips are ours (decision 11,
-after test 8). The menu is built (`Menu`, `MenuList`,
-`MenuFrame`, `ContextMenu`, `MenuButton`, § 5.16) with `DomeWindow`, which every window inherits, and
-`design_system::install`, which every window calls; the tooltip too (`Tooltip`, drawn by `DomeWindow`, § 5.17).
+after test 8). The menu is built (`Menu`, `MenuList`, `MenuFrame`, `ContextMenu`, `MenuButton`,
+`crates/dome-ui/ui/components/menu/menu.slint`) with `DomeWindow`, which every window inherits, and
+`design_system::install`, which every window calls; the tooltip too (`Tooltip`, drawn by `DomeWindow`,
+`crates/dome-ui/ui/components/tooltip/tooltip.slint`).
 The app's own drive components (`DriveTabs`, `DrivePicker`, `DriveCard`, § 5.27 / 5.5 / 5.23) are in
 `crates/ui/ui/components/`, fed by Rust structs (`src/drives.rs`) and shown in the Kit over a fake PC; so are
 Explore's `ViewSwitch` and the status bar's `ActionProgress` (§ 5.28 / 5.29, `src/operations.rs`), shown over a fake

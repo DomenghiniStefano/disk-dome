@@ -201,7 +201,8 @@ the code and the docs.
 | **Folders** (Cartelle), a setting like the others at every window size (owner, 2026-11-24) | every folder down to 4 levels that is at least 96 × 60 gets a frame: an 18 px header with its name (`caption-strong`) and size (`caption`, `ink-muted`) on `bg` mixed 6 % toward `ink` (+2.5 % per level), its children 2 px inside; smaller folders are drawn flat with 1 px gaps. Names of files never cover a header. In a small map only the folders that fit get a header; the rest are drawn as in Vignette | SpaceSniffer-like: folders named everywhere. Dropped at 1280 × 800 (too many small frames); at 1920 × 1032 the Map view gets 34 headers and still 184 names (artboard «MappaCartelle») |
 
 - **Options menu** (owner, 2026-11-25, decision 32): the `ellipsis` button at the right of the map header opens a `Menu`
-  (§ 5.16) holding three `SegmentedControl` rows (§ 5.6), labelled with an overline: **Shape** Rectangles · Rings · Layers
+  (`crates/dome-ui/ui/components/menu/menu.slint`) holding three `SegmentedControl` rows (§ 5.6), labelled with an
+  overline: **Shape** Rectangles · Rings · Layers
   (§ 4.5, § 4.7), **Colours** File type · Age (§ 4.5), **Names** None · Few · Many · All; then one line «Style:
   Vignette» with «Change in Settings». Rings and Layers have no style and no free space: the line says so and the
   «Free space» checkbox is disabled with that reason. Under a separator: «Save as image…» (the export dialog on
@@ -225,7 +226,8 @@ the code and the docs.
   the image, so the treemap crate needs no text rendering (test 10, § 12). In the mockup the placement of 933
   rectangles took 8–23 ms in JavaScript.
 - **Hover**: a 1 px `ink` outline; the right side of the map header (`caption`) shows the category swatch,
-  name, size, % of the zoom root, category and extension. No floating card: nothing covers the data.
+  name, size, % of the zoom root, category and extension. No floating card: nothing covers the data. No tooltip on the
+  treemap either (it has its header).
 - **Selection**: a 2 px `ink` outline with a 1 px `bg` halo outside, readable on every category colour; the
   same items are selected in the table (§ 6.1).
 - **Zoom**: double-click on a rectangle, or Enter, zooms to its folder; the header's breadcrumb shows the zoom
@@ -633,7 +635,7 @@ from the text). `TextField` draws both; another control (a select, a group of ch
 | Placeholder | shown while nothing is chosen (`current-index` -1), in the button's own ink; also the accessible name when none is given |
 | List | a `Menu` under the select (flipping above it near the window's bottom), never narrower than the select; every item is drawn as a check box item, checked on the chosen one (an item's own icon is not drawn: the slot holds the `check`) |
 | Opening | a click, Enter, Space, ↓ or ↑; it opens on the chosen item, highlighted; with nothing chosen, on the first item (↓, Enter, Space from the keyboard), the last (↑) or none (the pointer) |
-| Keys in the list | as a menu (§ 5.16): ↑ ↓ (stopping at the ends unless `wrap-around`), Home, End, PgUp, PgDn, type-ahead, Enter and Space choose, Esc and Tab close; a disabled item is highlighted, never chosen. Closing gives the focus back to the select |
+| Keys in the list | as a menu (`crates/dome-ui/ui/components/menu/menu-list.slint`): ↑ ↓ (stopping at the ends unless `wrap-around`), Home, End, PgUp, PgDn, type-ahead, Enter and Space choose, Esc and Tab close; a disabled item is highlighted, never chosen. Closing gives the focus back to the select |
 | Closed type-ahead | typing on the focused, closed select chooses the next enabled item starting with the letters, without opening the list; one letter repeated goes through the items starting with it; the letters reset after `typeahead-reset` |
 | `selected` | only when the choice changes: choosing the chosen item again closes the list without it |
 | Accessible | role `combobox`, its value the shown text, expandable and expanded while the list is open |
@@ -657,7 +659,8 @@ from the text). `TextField` draws both; another control (a select, a group of ch
 - `DrivePicker` (the app's, `crates/ui/ui/components/drive-picker.slint`): the drive tabs' «+» (§ 5.27), a small
   ghost `MenuButton` with `plus` («Open a drive or folder», Ctrl+T in its tooltip) whose menu (at least
   `drive-picker-w` wide) lists the drives that have no tab (network drives, drives hidden by the user), each with its
-  icon, «label (letter)», a 4 px usage bar (the row's `meter`, § 5.16: `bar-fill`, `warning` above 90 % full) and the
+  icon, «label (letter)», a 4 px usage bar (the row's `meter`, `crates/dome-ui/ui/components/menu/menu-list.slint`:
+  `bar-fill`, `warning` above 90 % full) and the
   file system with whether the fast scan applies («NTFS · fast»); then «Recent» and the recent folders, their path
   as the hint; then «Choose a folder…» (`folder-open`) and «Network path…» (`network`). It is the `Menu`'s, keys and
   type-ahead included; Rust builds the entries (`DriveNav.picker-entries`, `src/drives.rs`) and reads a choice back
@@ -717,7 +720,7 @@ focus ring follows the mark. Disabled: `disabled` opacity on the whole row, its 
 | Common | |
 | --- | --- |
 | Label `wrap: LabelWrap` | `none` (default): one line, cut with «…» and said whole in the tooltip; `word` / `anywhere`: more lines, the mark beside the first |
-| `tooltip` | said on hover and keyboard focus (§ 5.17); on a disabled control, why; Esc puts it away |
+| `tooltip` | said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); on a disabled control, why; Esc puts it away |
 | Accessibility | `accessible-role` `checkbox` / `radio-button` (in a `radio-group`) / `switch`, the label as name, `accessible-checked`, `accessible-enabled`, the tooltip as description. Slint 1.19 has no «mixed» state: an indeterminate box reads as not checked |
 
 | Checkbox | |
@@ -859,7 +862,7 @@ component: each `TableCell` carries its `actions` (`[MenuEntry]`: `id`, `icon`, 
   `danger` action is never a button (§ 5.2: destructive actions are never icon-only), only in the menu. Short of room
   the buttons give way from the end and the «…» takes their place.
 - **The menu** opens under the «…», its right edge on the «…»'s (`PopupAlign.end`), so it stays over the table; at
-  the window's edges it flips and shifts as every menu does (§ 5.16).
+  the window's edges it flips and shifts as every menu does (`crates/dome-ui/ui/components/menu/menu.slint`).
 - **Tooltip**: the action's `label`; a disabled one says its `reason` when it has one. Disabled actions are drawn
   disabled and never run.
 - **Pointer**: a click runs the action, `cell-action(row, column, id)`; it never selects the row, moves the cursor or
@@ -1022,62 +1025,6 @@ shape: off `control` / `ink-muted`, on `accent-soft` / `accent-text`, with an op
 | Width | hugs its content (`chip-pad-x` each side, `label-gap` between swatch, icon, text and `x`); short of room it gives way down to `chip-min-w`, cuts its text with «…» and says it whole in its tooltip |
 | Inside a field | `focusable: false` leaves it out of the Tab order: the field keeps the focus and removes the last chip with Backspace itself; the `x` still works with the pointer. In the `SearchField` (§ 5.4) a chip keeps its whole width, never giving way to `chip-min-w`: the line scrolls instead, so the filters can be told apart |
 | Accessibility | a button (checkable for `toggle`) named by its text; the `x` a button named `remove-label` |
-
-### 5.16 Menu and ContextMenu
-
-Level-1 popup: `raised`, `edge`, radius `panel`, `menu-pad`, width 200–360. `MenuItem`: `menu-item` tall,
-icon 16 (or empty slot, so labels align), label `body`, shortcut `caption` `ink-faint` right-aligned, submenu
-`chevron-right`; hover / keyboard highlight = `control-hover` fill (not the accent: menus are not selection);
-`danger` variant = `danger` text and icon; disabled = `disabled`. `MenuSeparator`: 1 px `line` with 4 px above
-and below. `MenuSection`: `overline` title.
-
-Slint's `ContextMenuArea` / `Menu` draw with the widget style, not our tokens (test 8: the Fluent
-style's colours are fixed, the menu stays light in our dark theme, radius 7, at least 280 wide, items 32 tall; no
-shortcut text outside a menu bar, no `danger` item, no section title). Decision 11: `Menu` is ours on a `PopupWindow`, with the same keyboard behaviour (arrows, Enter, Esc,
-→ / ← for submenus, the Menu key and Shift+F10 to open).
-
-`MenuFrame` is the level-1 surface with free content (the map's
-options, the DrivePicker); `MenuList` draws `[MenuEntry]` (`kind`: item, checkbox, radio, separator, section; `icon`,
-`hint`, `shortcut`, `variant`, `disabled` with its `reason`, `checked`, `submenu`, and `meter` of `meter-max`: a small
-`UsageBar`, `bar-w` wide, after the label, none while `meter-max` is 0), hides leading, trailing and
-repeated separators, elides long labels and scrolls (`takes-focus: false` leaves the keyboard focus where it is when
-the pointer is over it, for a field that drives it with `key(event)`); `Menu` is the popup, three levels deep, placed by `Placement`
-(`docs/slint.md` › Layers and collisions: `side`, `align`, `gap`, `margin`, flip, shift, cut to the room; the side and the width are taken when it
-opens and kept while it is open), with `list-min-width` / `list-max-width`,
-`match-anchor-width`, `wrap-around`, `row-height`, `empty-text`, `keep-open-on-check`, and `searchable` with `query` and
-`search-placeholder` (a search field over the top level's list, which keeps the focus and sends ↑ ↓, Home, End, PgUp,
-PgDn and Enter to the list: the Combobox, § 5.5); `ContextMenu` asks for a menu
-on a right click (where its content does not take the pointer itself), the Menu key and Shift+F10; `MenuButton`
-opens one under a button (↓ on the first item, ↑ on the last) and takes the focus back when it closes; it is as tall
-as its button, so the menu opens `popup-gap` under what the user sees, and `tooltip-shortcut` adds a shortcut to the
-button's tooltip (the drive tabs' «+», Ctrl+T). Keys: ↑ ↓
-(skipping separators and titles, going round), Home, End, PgUp, PgDn, type-ahead, Enter and Space, → and ← for
-submenus, Esc (the top level only), Tab and Shift+Tab; a disabled item is highlighted but not chosen, as in Windows. The menu
-never changes its entries: a screen keeps them with `entries = MenuNav.toggled(entries, entry.id)` in `activated`
-(a check box flips; a radio item is checked and the radio items next to it cleared), as every Kit menu does. Not done:
-the tooltip with a disabled item's reason and a cut label's full text (a tooltip inside a popup is drawn under it,
-§ 5.17), the exit fade (Slint closes a popup at once), touch long press.
-
-### 5.17 Tooltip
-
-`raised`, `edge`, radius `panel`, `tooltip-pad`, `caption` `ink`, max 320 wide, wraps. After 500 ms of rest
-with the mouse, at once on keyboard focus; never on rows of the table (they have the status bar) or on the treemap
-(it has its header). Slint 1.19's `Tooltip` element takes our tokens when it is given our content instead of a
-`text` (test 8), but it shows on hover only (never on keyboard focus), after a fixed 500 ms, beside the
-pointer, without the fade and rise; with a `text` it draws the style's own light box. Decision 11: the tooltip is
-ours, with the keyboard behaviour above.
-
-Not on a `PopupWindow`: Slint gives every popup but its own tooltip
-the keyboard focus, so ours would take it from the control it describes and from a field being typed in. A
-`Tooltip` inside the control writes the window's one tooltip (`TooltipLayer`), and `DomeWindow` draws it as its
-last layer, over every content, with no pointer area. It opens after `delay` (`tooltip-delay`), at once on keyboard
-focus and at once again within `skip-delay` of another one closing (`tooltip-skip`, as Radix); it closes when the
-pointer leaves and the focus goes, on a press and with Esc; over a disabled control it watches the pointer itself,
-to give the reason. Placed by `Placement` (`side`, `align`, `gap`, `margin`, flip and shift; bottom and centred by
-default), at most `max-bubble-width` wide, wrapping. `TooltipBubble` is the bubble: text, an optional shortcut, free
-content. `Button` and `ToggleButton` take `tooltip` and `tooltip-shortcut`; an icon-only one says its
-`accessible-label` by default, and the tooltip is also its `accessible-description`. Still open: a tooltip inside a
-popup (a menu item's reason) is drawn under the popup; scrolling does not close it yet.
 
 ### 5.18 Dialog
 
@@ -2397,7 +2344,7 @@ the rest is checked in the Kit as the components are built.
 | 5 | **Free space values** | `GetDiskFreeSpaceExW` on NTFS, exFAT, a network share with quotas | used + free = capacity within 1 %, the quota case explained in the tooltip |
 | 6 | **People test** | the mockup's «Map» and «Both» views, then Overview, Rings and «Colours: Age», shown to 3 people who never used a disk analyzer: «what takes the most space? where is it? what haven't you touched in years?» | they answer in < 30 s without help; the view and style they find clearest becomes the default |
 | 7 | **Text and digits** (done: software renderer 2026-11-25, Segoe UI 400 / 700 2026-11-26, `docs/slint.md` › Typography) | the Kit's «Text and digits» section at 12–13 px with Segoe UI and Segoe UI Variable, femtovg, Skia and software | digits tabular, text crisp (owner's eye) |
-| 8 | **Slint menus and tooltips** (done 2026-11-26: the menu cannot take the tokens; the tooltip can, with our content, but not its keyboard behaviour; both ours, decision 11) | `ContextMenuArea`, `Menu`, `Tooltip` with our tokens, off screen (a throwaway spike, removed) | they take our colours, radii and sizes; otherwise ours (§ 5.16, § 5.17) |
+| 8 | **Slint menus and tooltips** (done 2026-11-26: the menu cannot take the tokens; the tooltip can, with our content, but not its keyboard behaviour; both ours, decision 11) | `ContextMenuArea`, `Menu`, `Tooltip` with our tokens, off screen (a throwaway spike, removed) | they take our colours, radii and sizes; otherwise ours (`crates/dome-ui/ui/components/menu/menu.slint`, `crates/dome-ui/ui/components/tooltip/tooltip.slint`) |
 | 9 | **Contrast of every theme and palette** | the automatic test of `docs/slint.md` › Automatic checks, extended to the Soft / Vivid palettes and the age ramp | every pair of `docs/slint.md` › Accessibility and languages passes |
 | 10 | **Map names** (placement done 2026-11-24: ≤ 0.05 ms; Slint's drawing of 700 names still to check) | placement in Rust on 50 000 rectangles at 1920 × 1080 with «All»; Slint draws 700 names over the image while the window is resized | placement ≤ 2 ms (release); resizing stays smooth (≥ 60 fps); otherwise «All» is dropped and «Many» capped lower |
 | 11 | **Windows' own tools** | each button of «Windows' space» (§ 4.5) on Windows 10 and 11, as a standard user | the right tool opens; DiskDome never elevates (a tool that needs it shows its own UAC prompt) |

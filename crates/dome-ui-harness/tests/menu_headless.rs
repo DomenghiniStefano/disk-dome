@@ -1,6 +1,9 @@
-//! The Menu off screen (`docs/screens.md` § 5.16, `docs/slint.md` › Layers and collisions), on its test window
-//! `KitMenuHarness`: opening and choosing with the pointer and the keyboard, the type-ahead, submenus, disabled items,
-//! the focus coming back to the button, the context menu, and where popups go near the window's edges (`Placement`).
+//! The Menu off screen (`crates/dome-ui/ui/components/menu/menu.slint`, `docs/slint.md` › Layers and collisions), on
+//! its test window
+//! `KitMenuHarness`: opening and choosing with the pointer and the keyboard, the type-ahead, submenus three levels
+//! deep, disabled items, the keys going round and paging, the focus coming back to the button, the context menu, the
+//! rows' and the button's sizes, the shortcut in a MenuButton's tooltip, and where popups go near the window's edges
+//! (`Placement`).
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the menus open near both corners, for a look.
 
@@ -29,6 +32,18 @@ const GAP: f32 = 4.0;
 const FADE: std::time::Duration = std::time::Duration::from_millis(250);
 /// A part of the menu's fade (`Motion.base`, 140 ms, in `PopupSurface`): the menu shows, not yet at its final colour.
 const INTO_FADE: std::time::Duration = std::time::Duration::from_millis(30);
+/// A normal `secondary` button: `Size.control`.
+const CONTROL: f32 = 28.0;
+/// `Size.menu-max`: a long label stops the list there.
+const MENU_MAX: f32 = 360.0;
+/// Around the list: the frame's 1 px edge and `menu-pad` 4, on each side.
+const FRAME: f32 = 1.0 + 4.0;
+/// A separator row: 1 px `line` with `space-4` above and below.
+const SEPARATOR: f32 = 1.0 + 2.0 * 4.0;
+/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
+const AFTER_TOOLTIP_DELAY: std::time::Duration = std::time::Duration::from_millis(700);
+/// Under a button, inside its tooltip's bubble: `popup-gap` 4 below the button, then the bubble's edge and padding.
+const UNDER_BUTTON: f32 = 4.0 + 6.0;
 
 fn save_shot(headless: &Headless, name: &str) {
     let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
@@ -196,6 +211,130 @@ fn menu_works_by_pointer_and_keyboard() {
     headless.press_key_with(Key::Shift, Key::F10);
     assert!(harness.get_area_open(), "Shift+F10 opens the context menu");
     headless.press_key(Key::Escape);
+}
+
+/// The keys of an open menu beyond the first test's: ↑ going round, Space, PgUp and PgDn, Esc in a submenu, a third
+/// level, Shift+Tab; and `keep-open-on-check`.
+#[test]
+fn menu_keys_go_round_page_and_reach_the_third_level() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitMenuHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    headless.frame();
+    let open = |harness: &KitMenuHarness| harness.get_corner_open();
+
+    // A click opens the menu and Esc closes it: the focus is on its button.
+    headless.click(ROW_X, harness.get_button_height() / 2.0);
+    headless.press_key(Key::Escape);
+    assert!(!open(&harness));
+
+    // ↓ opens on Copy; ↑ goes round to Delete, then Sort, then past the separator to Paste.
+    headless.press_key(Key::DownArrow);
+    for _ in 0..3 {
+        headless.press_key(Key::UpArrow);
+    }
+    headless.press_key(Key::Return);
+    assert_eq!(chosen(&harness), "paste", "↑ on the first item goes round");
+
+    // Space chooses: ↓ opens on Copy, ↓ is Cut.
+    headless.press_key(Key::DownArrow);
+    headless.press_key(Key::DownArrow);
+    headless.press_key(Key::Space);
+    assert_eq!(chosen(&harness), "cut", "Space chooses");
+    assert!(!open(&harness));
+
+    // ↑ opens on Delete, the last item; PgUp goes a page up, stopping on the first item, Copy.
+    headless.press_key(Key::UpArrow);
+    headless.press_key(Key::PageUp);
+    headless.press_key(Key::Return);
+    assert_eq!(chosen(&harness), "copy", "PgUp");
+
+    // PgDn from Copy stops on the last item, Delete; ↑ ↑ from there is Paste.
+    headless.press_key(Key::DownArrow);
+    headless.press_key(Key::PageDown);
+    headless.press_key(Key::UpArrow);
+    headless.press_key(Key::UpArrow);
+    headless.press_key(Key::Return);
+    assert_eq!(chosen(&harness), "paste", "PgDn");
+
+    // Esc in a submenu closes that level only; Esc again closes the menu.
+    headless.press_key(Key::DownArrow);
+    headless.type_text("s");
+    headless.press_key(Key::RightArrow);
+    headless.press_key(Key::Escape);
+    assert!(open(&harness), "Esc closes the submenu only");
+    headless.press_key(Key::Escape);
+    assert!(!open(&harness), "Esc on the top level closes the menu");
+
+    // A third level: Sort's last item, More, opens the same list again, where ↓ is By name. Without the third level,
+    // ↓ would go round Sort's own list to By size.
+    headless.press_key(Key::DownArrow);
+    headless.type_text("s");
+    headless.press_key(Key::RightArrow);
+    headless.press_key(Key::End);
+    headless.press_key(Key::RightArrow);
+    headless.press_key(Key::DownArrow);
+    headless.press_key(Key::Return);
+    assert_eq!(chosen(&harness), "by-name", "chosen in the third level");
+    assert!(!open(&harness), "choosing there closes every level");
+
+    // Shift+Tab closes the menu.
+    headless.press_key(Key::DownArrow);
+    assert!(open(&harness));
+    headless.press_key(Key::Backtab);
+    assert!(!open(&harness), "Shift+Tab closes the menu");
+
+    // With `keep-open-on-check`, choosing a radio item leaves the menu open: a click opens it, ↓ is By size.
+    headless.click(
+        harness.get_hinted_x() + ROW_X,
+        harness.get_button_height() / 2.0,
+    );
+    headless.press_key(Key::DownArrow);
+    headless.press_key(Key::Return);
+    assert_eq!(chosen(&harness), "by-size");
+    assert!(
+        harness.get_hinted_open(),
+        "a radio item leaves the menu open"
+    );
+    headless.press_key(Key::Escape);
+}
+
+/// The sizes a menu takes: its button's height, a long label cut at the list's maximum width, and every kind of row.
+/// And a MenuButton's `tooltip-shortcut` gives its button a tooltip.
+#[test]
+fn menu_rows_and_button_take_their_sizes() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitMenuHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    headless.frame();
+
+    // As tall as its button, so the menu opens `popup-gap` under what the user sees.
+    assert_eq!(harness.get_button_height(), CONTROL);
+
+    // The long label stops the list at `menu-max`. The rows: the long item, one separator (the leading, the repeated
+    // and the trailing ones take no room), the section title and the last item.
+    assert_eq!(harness.get_kinds_width(), MENU_MAX + 2.0 * FRAME);
+    assert_eq!(
+        harness.get_kinds_height(),
+        3.0 * ROW + SEPARATOR + 2.0 * FRAME
+    );
+
+    // Its text fits, so only its shortcut makes the button say something after a rest: the bubble under it.
+    let under = (
+        harness.get_hinted_x() + harness.get_hinted_width() / 2.0,
+        harness.get_button_height() + UNDER_BUTTON,
+    );
+    let ground = rgb(&headless, under.0, under.1);
+    headless.hover(under.0, harness.get_button_height() / 2.0);
+    headless.wait(AFTER_TOOLTIP_DELAY);
+    headless.frame();
+    assert_ne!(
+        rgb(&headless, under.0, under.1),
+        ground,
+        "the shortcut shows in the button's tooltip"
+    );
 }
 
 #[test]

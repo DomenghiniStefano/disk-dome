@@ -23,7 +23,7 @@ import { Tooltip } from "../tooltip/tooltip.slint";
 export struct RadioItem {
     // Shown, and its accessible name.
     text: string,
-    // Said on hover and keyboard focus (§ 5.17); on a disabled item, why.
+    // Said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); on a disabled item, why.
     tooltip: string,
     disabled: bool,
 }
@@ -173,7 +173,7 @@ export component RadioGroup {
             } else if (event.text == Key.RightArrow || event.text == Key.DownArrow) {
                 root.choose(RadioNav.step(root.items, root.focus-index, true, root.wrap-around));
             } else if (event.text == Key.Escape && root.tooltip-index >= 0) {
-                // Esc puts the tooltip away (§ 5.17).
+                // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`).
                 root.hushed = root.tooltip-index;
             } else {
                 return reject;

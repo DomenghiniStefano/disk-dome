@@ -566,8 +566,8 @@ What Slint 1.19 does and does not do for this design (checked 2026-11-24):
 | OpenType features (tabular figures) | no (`Text` has family, size, weight, letter-spacing, overflow, wrap) | a font with tabular default figures (Segoe UI) |
 | middle elision | no (end only) | paths elided in Rust |
 | keyboard shortcuts | `KeyBinding` + `@keys()` (1.16) | § 6.2 |
-| tooltips | `Tooltip` element | ours (decision 11, § 5.17) |
-| context menu, menu bar | `ContextMenuArea`, `Menu`, `MenuItem` | ours (decision 11, § 5.16) |
+| tooltips | `Tooltip` element | ours (decision 11, `crates/dome-ui/ui/components/tooltip/tooltip.slint`) |
+| context menu, menu bar | `ContextMenuArea`, `Menu`, `MenuItem` | ours (decision 11, `crates/dome-ui/ui/components/menu/menu.slint`) |
 | huge lists | `Model` trait, only visible rows | the virtual table |
 | pixel buffers | `SharedPixelBuffer` → `Image` | the treemap |
 | drag and drop with Explorer | experimental | after the basics |

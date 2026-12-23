@@ -1,5 +1,6 @@
-// The Menu's test window (`tests/menu_headless.rs`, § 5.16): a MenuButton in the top-left corner and one in the
-// bottom-right corner, where the menu must flip and shift, an area with a context menu, and what was chosen.
+// The Menu's test window (`tests/menu_headless.rs`): a MenuButton in the top-left corner and one in the
+// bottom-right corner, where the menu must flip and shift, an area with a context menu, a list with every kind of row,
+// a MenuButton whose tooltip says only its shortcut, and what was chosen.
 // Tests only; texts are the test's own, not translated.
 
 import {
@@ -30,6 +31,21 @@ export global KitMenuProbe {
     out property <[MenuEntry]> sort: [
         { id: "by-size", kind: MenuEntryKind.radio, label: "By size", checked: true },
         { id: "by-name", kind: MenuEntryKind.radio, label: "By name" },
+        // Its submenu is this list again: a third level.
+        { id: "more", label: "More", submenu: true },
+    ];
+    // Every kind of row: the leading, repeated and trailing separators are not drawn, the long label is cut.
+    out property <[MenuEntry]> kinds: [
+        { kind: MenuEntryKind.separator },
+        {
+            id: "long",
+            label: "A label far longer than the widest menu lets a row be, so the list stops at its maximum"
+        },
+        { kind: MenuEntryKind.separator },
+        { kind: MenuEntryKind.separator },
+        { kind: MenuEntryKind.section, label: "Group" },
+        { id: "last", label: "Last" },
+        { kind: MenuEntryKind.separator },
     ];
 }
 
@@ -41,12 +57,17 @@ export component KitMenuHarness inherits DomeWindow {
     out property <bool> corner-open: corner.is-open;
     out property <bool> far-open: far.is-open;
     out property <bool> area-open: area-menu.is-open;
+    out property <bool> hinted-open: hinted.is-open;
     out property <length> far-x: far.x;
     out property <length> far-y: far.y;
     out property <length> button-height: corner.height;
     out property <length> area-y: area.y;
     // A menu with no entries keeps one row for its «empty» text.
     out property <length> empty-height: empty-frame.preferred-height;
+    out property <length> kinds-width: kinds-frame.preferred-width;
+    out property <length> kinds-height: kinds-frame.preferred-height;
+    out property <length> hinted-x: hinted.x;
+    out property <length> hinted-width: hinted.width;
 
     // The keyboard reaches the context area the way a focused table inside it would.
     public function focus-area() {
@@ -62,6 +83,19 @@ export component KitMenuHarness inherits DomeWindow {
 
         MenuList {
             empty-text: "Nothing to show";
+        }
+    }
+
+    // Beside it, out of the way of the menus: every kind of row.
+    kinds-frame := MenuFrame {
+        x: empty-frame.width;
+        y: parent.height - self.height;
+        animate-in: false;
+        width: self.preferred-width;
+        height: self.preferred-height;
+
+        MenuList {
+            entries: KitMenuProbe.kinds;
         }
     }
 
@@ -111,6 +145,20 @@ export component KitMenuHarness inherits DomeWindow {
             activated(entry) => {
                 KitMenuProbe.chosen = entry.id;
             }
+        }
+    }
+
+    // Its text fits, so only its shortcut gives it something to say on rest. Its radio items leave it open.
+    hinted := MenuButton {
+        x: parent.width / 2;
+        y: 0;
+        text: "Hinted";
+        variant: ButtonVariant.secondary;
+        tooltip-shortcut: "Ctrl+T";
+        entries: KitMenuProbe.sort;
+        keep-open-on-check: true;
+        activated(entry) => {
+            KitMenuProbe.chosen = entry.id;
         }
     }
 }

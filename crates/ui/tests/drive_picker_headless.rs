@@ -20,7 +20,7 @@ const HEIGHT: u32 = 600;
 const INSET: f32 = 32.0;
 const BUTTON: f32 = 24.0;
 /// The menu opens `popup-gap` (4) under the button; inside its 1 px edge and `menu-pad` (4) the rows are `menu-item`
-/// (24) tall (§ 5.16).
+/// (24) tall (`crates/dome-ui/ui/components/menu/menu-list.slint`).
 const FIRST_ROW_TOP: f32 = INSET + BUTTON + 4.0 + 1.0 + 4.0;
 const ROW: f32 = 24.0;
 /// The menu is at least `drive-picker-w` (232) wide from the button's left edge: its rows are searched across it.

@@ -53,7 +53,8 @@ export component Chip {
     in property <bool> enabled: true;
     // The `x`'s accessible name and tooltip: what removing does («Remove filter»).
     in property <string> remove-label: @tr("Remove");
-    // Said on hover and keyboard focus (§ 5.17); a cut text is said whole. On a disabled chip, the reason.
+    // Said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); a cut text is said
+    // whole. On a disabled chip, the reason.
     in property <string> tooltip;
     // The Kit window only (`docs/slint.md` › The Kit).
     in property <KitState> kit-state: KitState.live;
@@ -134,7 +135,7 @@ export component Chip {
                 root.remove();
                 return accept;
             }
-            // Esc puts the tooltip away (§ 5.17).
+            // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`).
             if (event.text == Key.Escape && tip.shown) {
                 tip.dismiss();
                 return accept;
