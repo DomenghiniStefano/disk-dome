@@ -1,11 +1,13 @@
 # Slint development
 
 How DiskDome's interface and Dome UI (its design system, `crates/dome-ui`) are written in Slint 1.19: the layers,
-the components, how screens talk to Rust, the Kit, the off-screen tests and the traps of Slint 1.19. Read it before
-touching a `.slint` file, a test window or a headless test. The project skill `/slint` (`.claude/skills/slint/`)
-points here; the checklist at the end is the one to go through before calling Slint work done.
+the tokens, the components, how screens talk to Rust, the Kit, the off-screen tests and the traps of Slint 1.19. Read
+it before touching a `.slint` file, a test window or a headless test. The project skill `/slint`
+(`.claude/skills/slint/`) points here; the checklist at the end is the one to go through before calling Slint work
+done.
 
-The look itself (tokens, components, screens) is `docs/design-system.md`; this file is how it is built.
+The look itself is the token files (every value, «Tokens» below) and `docs/design-system.md` (the components and the
+screens); this file is how it is built.
 
 ## Before writing
 
@@ -60,7 +62,29 @@ item to a line, and never write a new component into a shared file.
 | Its Kit sections | `ui/ui/kit/kit-<name>-section.slint`, with its own data in a `Kit<Name>Data` global (the shared `KitData` holds only the states and the tones) | `ui/ui/kit/kit.slint` (one `import`, one `Kit<Name>Section { }` where it is drawn) |
 | Its test window | `dome-ui-harness/ui/kit-<name>-harness.slint`, `dome-ui-harness/tests/<name>_headless.rs` | `dome-ui-harness/ui/harness.slint` (one `export`) |
 | Its strings | – | none by hand: `./scripts/translations.ps1` adds them to the Italian `.po`, which it keeps sorted by component |
-| An exception to a source rule | – | the sorted list of the rule in `ui/tests/design_conventions.rs` (`EXEMPT`, `ALLOWED`, the owners lists `TEXT_OWNERS`, `IMAGE_OWNERS`, `POINTER_OWNERS`, `FOCUS_OWNERS`) or `ui/tests/design_cross_checks.rs` (`UNTESTED`, `NOT_IN_KIT`) |
+| An exception to a source rule | – | the sorted list of the rule in `ui/tests/design_conventions.rs` (`EXEMPT`, `ALLOWED`, the owners lists `TEXT_OWNERS`, `IMAGE_OWNERS`, `POINTER_OWNERS`, `FOCUS_OWNERS`) or `ui/tests/design_cross_checks.rs` (`UNTESTED`) |
+
+## Tokens
+
+- **The token files are the source of every visual value**: one typed `global` per family in
+  `crates/dome-ui/ui/tokens/`: `theme.slint` (`Theme`: colours per theme), `data.slint` (`Data`: file-category and
+  age colours), `size.slint` (`Size`: spacing, sizes, radii, borders, opacity, layers; density), `type.slint` (`Type`:
+  the font and the type steps), `motion.slint` (`Motion`: durations and easings). Typed (`length`, `color`, `brush`,
+  `duration`, `int`): a wrong token does not compile.
+- **Each token says what it is for** in its comment, and why its value is what it is when there is a reason (a
+  measured contrast, a decision, a Windows size); a reason for several tokens sits once above their group (rule
+  `token-comment`). The Kit's token page shows every token (rule `token-kit-coverage`). A token change shows in the
+  diff and in the Kit.
+- **Run-time switches**, set by Rust from the settings: `Theme.mode` (`dark`, `light`; it follows Windows when the
+  setting is «System»), `Size.compact`, `Data.palette`, `Data.style` (`docs/design-system.md` § 4.4),
+  `Motion.reduced`. Every value that depends on them is a conditional binding in the token file, so switching
+  re-renders without restarting; no component reads them to pick a look.
+- **Names say the role** (`row`, `control`, `panel-pad`, `surface`, `ink-muted`), not the value; only the spacing grid
+  has numeric names (`space-8`), each its own value (`tests/design_tokens.rs`).
+- **A value nobody has decided yet** is still a token, under a `// Pending design` comment with what it is for; a
+  literal in a component or a screen is never the way.
+- A component reads them by name (`height: Size.row; background: Theme.surface;`); `Label` maps a `TypeStep` to size,
+  weight and line through `Type`'s pure functions.
 
 ## Components
 
@@ -133,7 +157,7 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   Table's test window stays in `crates/ui/ui/kit/`, exported from `dev-app.slint`: its tests drive it with the Kit's
   fake rows and columns (`src/kit_table.rs`, `src/table_columns.rs`), which are written against the app's generated
   types.
-- Expected values come from the spec (`docs/design-system.md` gives the sizes), and a test that passes at once is
+- Expected values come from the spec (the token files give the sizes), and a test that passes at once is
   proved by a mutation: both rules are in `CLAUDE.md` › Implementation rules.
 - **Time is simulated**: the headless platform gives Slint its own clock, which moves only by `Headless::wait`
   (exactly that long, a frame every 25 ms so a repeating timer fires at its pace), `Headless::advance` (no frame)
@@ -169,7 +193,7 @@ The rules read from the sources are tests: `crates/ui/tests/design_conventions.r
 time, `design_cross_checks.rs` reads across files (the tests, the Kit, the spec's headings); what they share is in
 `tests/conventions/`. Each rule fires on its fixture in `tests/fixtures/conventions/` (`bad_<rule>.slint` or `.rs`)
 or on a unit test, `good.slint` breaks none, and each rule's blind spots are written beside it in the code. A break
-the tree keeps on purpose goes in the rule's allow list with its reason (`ALLOWED`, `UNTESTED`, `NOT_IN_KIT`); an
+the tree keeps on purpose goes in the rule's allow list with its reason (`ALLOWED`, `UNTESTED`); an
 entry that no longer matches fails the test, so the lists only shrink. `docs/design-system.md` § 10 lists the first
 rules; those added since:
 
@@ -181,13 +205,14 @@ rules; those added since:
 | `index-name` | in Dome UI and the screens, no `int` property named (or ending in) `current`, `selected` or `highlighted`: indices end in `-index` | an index under another name |
 | `popup-name` | no `popover` or `flyout` in a name, everywhere | comments and visible text |
 | `in-out-reason` | in a component of Dome UI or the screens, an `in-out` property, or one declared with `<=>`, has a comment on its line, just above it, or above the declarations it is grouped with | what the comment says; a `<=>` on a child element; globals (Rust and Slint both write them); the Kit and the test windows |
+| `token-comment` | every `out` property of a global in Dome UI's `tokens/` has a comment on its line, just above it, or above the declarations it is grouped with | what the comment says; one comment above a group covers every token of the group |
 | `no-transform` | no `transform-rotation`, `transform-scale`, `rotation-angle`, everywhere: the software renderer draws neither (Slint 1.19 traps) | – |
 | `flickable-viewport` | no `viewport-x`, `-y`, `-width`, `-height`, everywhere | – |
 | `raw-element` (Dome UI) | in Dome UI, `Text` / `TextInput` only in `TEXT_OWNERS`, `Image` in `IMAGE_OWNERS`, `TouchArea` in `POINTER_OWNERS`, `FocusScope` in `FOCUS_OWNERS` | `PopupWindow`, `Flickable` and `Path` have no owners list |
 | `accessible-role` | a file of Dome UI's `components/` or a screen that places `Pressable` or `FocusTarget` sets `accessible-role` | one role covers the whole file; a control on a raw `TouchArea` or `FocusScope`; the primitives |
 | `sorted-lists` | the files listed by `index.slint` and `harness.slint`, and the names in the multi-line exports of `app.slint` and `harness.slint`, in byte order, each once; a list it expects and does not find fails | the names one file exports in `index.slint`; the Rust lists |
 | `test-coverage` | every component Dome UI exports and every component of the app's `components/` is named outside the comments of a `*_headless.rs`, or placed (not only imported) in a `*-harness.slint` test window that one names | what the test checks; a component drawn only inside another one (`UNTESTED`) |
-| `token-kit-coverage` | every `out` token of Dome UI's `tokens/` is named in the Kit as `Global.token`; the `in-out` switches are set, not shown | a token named but not drawn |
+| `token-kit-coverage` | every `out` token of Dome UI's `tokens/` is named in the Kit as `Global.token`, with no exceptions; the `in-out` switches are set, not shown | a token named but not drawn |
 | `test-sleep` | no `sleep(` in the `*_headless.rs` tests, `dome-ui-harness/src` and `dome-ui-headless` | a wait by other means; a helper outside those folders |
 | `spec-ref` | every numbered `§` reference (a range's end and a list's numbers too: `§ 5.27 / 5.5`, `§ 5.2, 5.3`) in the `.slint` and `.rs` files of `crates/`, comments included, names a numbered heading of `docs/design-system.md`, or of the `.md` path written just before it (beside the file's crate, at the root, or in `docs/`) | a reference by title; a wrong but existing heading; a list item without a dot; after a doc's path, a later `§` of the sentence is read against the spec |
 

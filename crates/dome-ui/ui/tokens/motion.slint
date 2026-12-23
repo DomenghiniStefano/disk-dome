@@ -1,17 +1,20 @@
-// Durations and the easing. Values: `docs/design-system.md` § 3.10.
+// Durations and the easing (§ 3.10): the source of their values, each one's use beside it.
 
 export global Motion {
-    // Set by Rust when Windows' «Animation effects» is off: every duration becomes 0.
+    // Set by Rust when Windows' «Animation effects» is off (`SPI_GETCLIENTAREAANIMATION`): every duration becomes 0.
     in-out property <bool> reduced: false;
 
+    // Hover and press colours; leaving, a plain fade.
     out property <duration> fast: reduced ? 0ms : 90ms;
+    // Menus, select lists and tooltips appearing; the scan's progress line easing to its new value.
     out property <duration> base: reduced ? 0ms : 140ms;
+    // Dialogs appearing.
     out property <duration> slow: reduced ? 0ms : 200ms;
     // The indeterminate progress segment crosses the whole track in this time, at an even pace (§ 5.21: `slow` × 6);
     // 0 with reduced motion, and the segment stays still.
     out property <duration> progress-sweep: slow * 6;
     // Pending design: one turn of the progress ring of a pending row (§ 5.10) or a busy search field (§ 5.4), which
-    // turns while the work goes on; 0 with reduced motion, and the ring stays still.
+    // turns at an even pace while the work goes on; 0 with reduced motion, and the ring stays still.
     out property <duration> spin: reduced ? 0ms : 1000ms;
     // The search applies after the typing rests this long; Enter applies at once (§ 5.4).
     out property <duration> search-rest: 150ms;
@@ -20,7 +23,7 @@ export global Motion {
     // Pending design: a held scroll bar arrow or track starts repeating after this, then repeats every interval.
     out property <duration> repeat-delay: 400ms;
     out property <duration> repeat-interval: 50ms;
-    // A tooltip waits for the mouse to rest even with reduced motion; on keyboard focus it shows at once.
+    // The mouse rest before a tooltip, even with reduced motion; on keyboard focus it shows at once.
     out property <duration> tooltip-delay: 500ms;
     // Pending design: after a tooltip closes, another one within this time opens without waiting (Radix's 300 ms).
     out property <duration> tooltip-skip: 300ms;
@@ -38,10 +41,14 @@ export global Motion {
     out property <duration> notice-max: 10000ms;
     // The unit the Kit shows durations in (§ 9): a duration divided by it is its number of milliseconds.
     out property <duration> unit: 1ms;
+    // Everything that enters (EmuDome's curve). No springs: the data never moves (sorting, expanding, zooming the map,
+    // filtering and live updates are instant).
     out property <easing> ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-    // Menus and tooltips rise this much while they fade in; dialogs grow from this scale.
+    // Menus, select lists and tooltips rise this much while they fade in (`base`).
     out property <length> rise: 4px;
-    // The rise moves at an even pace: on whole pixels, an eased 4 px jumps (§ 3.10).
+    // The rise moves at an even pace: the software renderer puts things on whole pixels, and an eased 4 px came in two
+    // jumps in the first frames; at an even pace it comes one pixel at a time under the fade.
     out property <easing> rise-easing: linear;
+    // Dialogs grow from this scale while they fade in (`slow`).
     out property <float> dialog-scale-from: 0.98;
 }

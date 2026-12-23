@@ -1,8 +1,8 @@
 # Design system
 
-Step 4 of the plan. This is DiskDome's design system: the principles, the main window, every token with its
-value, the data colours, the components with their variants and states, the patterns, the Kit window and the
-automatic checks. It is written to be implemented in Slint without further design work.
+Step 4 of the plan. This is DiskDome's design system: the principles, the main window, the rules of the tokens (their
+values and reasons are in Dome UI's token files), the components with their variants and states, the patterns, the
+Kit window and the automatic checks. It is written to be implemented in Slint without further design work.
 
 **Status: decided by the owner on 2026-11-24, after the design sessions** (§ 11 lists what was decided). Every
 value below is concrete. The few points still waiting are marked **⟨open⟩** and listed in § 11. The reference mockup is the Design
@@ -11,7 +11,7 @@ size and interactive (dark / light, normal / compact), the accent
 choice, the map styles (with «Folders» on a large window), the full and minimum windows, the Overview and the
 other new views (§ 4.5), Statistics, the charts and the features (§ 4.6–4.8), the flows, every control, its states and the errors (§ 6.11–6.14), the
 components, the data colours, the deletion dialogs and the first launch. Its values come from the
-same source as the tables below.
+same source as the token files.
 
 Sources: the owner's other projects (EmuDome's structure, tokens and checks; NoteDome's principles; rapportino's
 one-scale density; GameDome's `tokens.json`), `docs/features.md`, `docs/architecture.md`, and Slint 1.19's
@@ -139,201 +139,67 @@ changes with the size: the same regions, more rows and a larger map.
 
 ## 3. Tokens
 
+The token files in `crates/dome-ui/ui/tokens/` are the source of every value: each token's comment says what it is
+for and why its value is what it is, and the Kit's token page (§ 9) shows every one in both themes and densities.
+This section keeps only the rules a value does not say.
+
 ### 3.1 How tokens work in Slint
 
-- Tokens are Slint globals, typed: `length`, `color`, `brush`, `duration`, `int`. A wrong token does not compile.
-- Families, one file each in `crates/dome-ui/ui/tokens/`:
-  `theme.slint` (`global Theme`: colours per theme), `data.slint` (`global Data`: file-category colours),
-  `size.slint` (`global Size`: spacing, sizes, radii, borders; density), `type.slint` (`global Type`: font and
-  the type steps), `motion.slint` (`global Motion`: durations and the easing).
-- Run-time switches, set by Rust from the settings: `Theme.mode: ThemeMode` (`dark`, `light`; also
-  follows the OS when the setting is «System»), `Size.compact: bool`, `Data.palette: DataPalette` and
-  `Data.style: MapStyle` (§ 4.4). Every value that depends on them is a conditional binding in
-  the token file, so switching re-renders without restarting.
-- Names say the role (`row`, `control`, `panel-pad`, `surface`, `ink-muted`), not the value. A grid step has a
-  numeric name only in the spacing scale (`space-8`).
-- A value nobody has decided yet is still a token, under a `// Pending design` comment with what it is for. A
-  literal in a component or a screen is never the way.
-- Variants are `enum`s (`ButtonVariant.primary`), never strings.
-- The accent is DiskDome's own, **Laguna** (owner, 2026-11-24); there is no user accent setting in v1.
+`docs/slint.md` › Tokens: the families, the run-time switches, the names, `Pending design`.
 
 ### 3.2 Colour
 
-#### Neutrals (graphite)
+Values: `crates/dome-ui/ui/tokens/theme.slint` (`Theme`) and `data.slint` (`Data`). Two themes, Dark (the default)
+and Light, with the same roles; the accent is DiskDome's own, Laguna.
 
-A cool graphite, hue 255° in OKLCH with almost no chroma (0.005), so the file colours of the treemap stay the
-only colour on screen. Dark is the default theme; the light themes follow the same roles. **The light theme is a
-soft grey, never near-white** (owner, 2026-11-24: the first light theme, white surfaces at L 0.995, «hurts the
-eyes»): surfaces at L 0.94, the window ground at L 0.905. **Two themes, Dark and Light** (owner, 2026-11-24); the
-dimmer «Light dim» tried in the mockup was dropped. `Theme.mode: ThemeMode { dark, light }`.
-
-| Token | Dark | Light | Role | `ink` on it (dark / light) |
-| --- | --- | --- | --- | --- |
-| `bg` | `#0f1113` | `#dee0e2` | deepest ground: toolbar, tab bar, headers, treemap area, status bar | 15.7 / 12.9 |
-| `surface` | `#161719` | `#eaebed` | content panels: tables, side panel | 14.9 / 14.3 |
-| `raised` | `#1f2123` | `#f2f3f5` | floating: menus, tooltips, dialogs, toasts | 13.4 / 15.4 |
-| `field` | `#1c1e20` | `#f1f2f4` | text fields | 13.9 / 15.3 |
-| `control` | `#232528` | `#d7d9dc` | secondary button, segmented control, chips | 12.7 / 12.1 |
-| `control-hover` | `#2c2e31` | `#cdd0d3` | hover of controls and menu items | 11.3 / 11.0 |
-| `control-pressed` | `#1a1c1f` | `#c3c6ca` | pressed controls | 14.2 / 10.0 |
-| `line` | `#282a2d` | `#cbced1` | 1 px separators between panels, field edges |  |
-| `line-strong` | `#6b6e73` | `#717579` | checkbox and radio boxes (≥ 3:1 on every ground at rest: `bg`, `surface`, `raised`, `field`, `control`, `hover`) |  |
-| `edge` | `#35383c` | `#bbbec2` | edge of popups and dialogs |  |
-| `ink` | `#e8eaec` | `#191c20` | text, icons that act | on surface 14.9 / 14.3 |
-| `ink-muted` | `#abaeb3` | `#494d54` | secondary text, column headers, status bar, folder icons | on surface 8.1 / 7.1 |
-| `ink-faint` | `#7e8288` | `#65696f` | placeholders, disabled text, missing-value dash | on surface 4.6 / 4.6 |
-
-#### Accent: Laguna (decided 2026-11-24)
-
-The accent is a new Dome colour: a hue no other Dome app uses. The family, by OKLCH hue:
-
-| App | Primary | OKLCH hue |
-| --- | --- | --- |
-| IsaacDome | `#901800` deep red | 33° |
-| PokeDome | `#f77245` coral | 39° |
-| EmuDome | `#faa40f` amber | 71° |
-| PostDome | `#d4a84b` Dome gold | 84° |
-| SoundDome | `#1db954` green | 149° |
-| domehub | `#47c2ff` sky blue | 235° |
-| GameDome | `#7c5cff` violet | 286° |
-| NoteDome | `#a57bd4` amethyst | 305° |
-
-Three gaps of ~65–90° were free: yellow-green (~117°), teal (~192°) and pink-magenta (~349°). **Laguna**, a
-cyan-teal at 190°, takes the widest one: calm and technical («storage, system tool»), far from the red of deletion
-and the amber of warnings; its closest Dome neighbours are SoundDome (41° away) and domehub (45°). Text on it and
-the accent as text pass WCAG AA in both themes:
-
-| Accent | Theme | `accent` | `accent-hover` | `accent-pressed` | `on-accent` | `accent-text` | `accent-soft` | `focus` | on-accent / accent | accent-text / surface |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Laguna (190°) | dark | `#37c2bb` | `#4dd2cb` | `#12aea8` | `#0f1113` | `#37c2bb` | `#37c2bb38` | `#37c2bb` | 8.6 | 8.2 |
-| Laguna (190°) | light | `#007c79` | `#006f6d` | `#006360` | `#ffffff` | `#006663` | `#007c7929` | `#006663` | 5.0 | 5.7 |
-
-Lightness (owner, 2026-11-24): the first Laguna (L 0.80, `#3dd7cf`) was too bright; the accent is one step darker,
-**L 0.74, C 0.115 (`#37c2bb`)** on the dark theme; the light theme keeps `#007c79`.
-
-Compared on the mockup and not chosen: Volt (yellow-green, 118°: the tightest gap, 31° from SoundDome) and Fucsia
-(pink, 350°: next to `danger`, which matters in an app that deletes files).
-
-The app icon takes the accent: the «Pie» mark (owner, 2026-11-25, `docs/decisions.md`), drawn in the title bar at
-16 px on every artboard. The two data categories nearest to it moved away (§ 3.2 «Data»): Dati to 176° and
-darker, Programmi to 222°.
-Accent roles: `accent` (fill of the primary button, switch on, progress), `accent-hover`, `accent-pressed`,
-`on-accent` (text and icons on the fill), `accent-text` (accent as text or icon on a surface: links, active tab
-text, sort arrow), `accent-soft` (selection fill of rows, chosen segment), `focus` (the focus ring).
-
-#### States
-
-| Token | Dark | Light | Use |
-| --- | --- | --- | --- |
-| `danger` | `#f66d67` (6.6:1 on bg) | `#b32322` (5.0:1) | deletion, errors, invalid input |
-| `danger-soft` | `#f66d6724` | `#b3232224` | fill of danger info bars and badges |
-| `warning` | `#f6b84d` (10.7:1 on bg) | `#8a5100` (4.9:1) | system items, permission and space warnings |
-| `warning-soft` | `#f6b84d24` | `#8a510024` | fill of warning info bars and badges |
-| `success` | `#5fcf83` (9.7:1 on bg) | `#10703a` (4.7:1) | live updates, completed actions |
-| `success-soft` | `#5fcf8324` | `#10703a24` | fill of success info bars and badges |
-
-A state colour always comes with an icon or a word (never colour alone). The `*-soft` fills are the state at
-14 % (`24` alpha), for info bars and badges.
+A state colour always comes with an icon or a word, never colour alone.
 
 #### Data: file categories
 
-The treemap, the swatches of the side panel and the file icons in the tables are coloured by **category**
-(owner's decision, 2026-11-24). Twelve families, each one hue, alternating lightness so neighbours on the
-colour wheel differ in lightness too (minimum distance between two categories: ΔE OK ≥ 0.096). The same
-colours in both themes: a file's colour never changes with the theme.
+The treemap, the swatches of the side panel and the file icons in the tables are coloured by **category**: twelve
+families, each one hue, the same in both themes (a file's colour never changes with the theme). Each category's
+colours, its OKLCH and its `on-data` ink are in `Data.colour` and `Data.on-data`.
 
-| Category (it / en) | Enum | Base | Lighter | Darker | `on-data` | OKLCH (L C h) | Icon | Extensions (first version) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Video / Video | `video` | `#d9704f` | `#f18664` | `#c15a3a` | `#16181b` (5.4) | 0.66 0.140 38 | `file-video` | mp4 mkv mov avi wmv webm m4v mpg ts flv |
-| Immagini / Images | `image` | `#e68ebb` | `#fea4d2` | `#ce78a5` | `#16181b` (7.6) | 0.75 0.120 348 | `file-image` | jpg jpeg png gif webp heic avif tif tiff bmp psd raw cr2 nef arw dng svg ico |
-| Audio / Audio | `audio` | `#a275c9` | `#b88ae0` | `#8d60b2` | `#16181b` (5.0) | 0.64 0.130 308 | `file-audio` | mp3 flac wav aac ogg opus m4a wma aiff |
-| Documenti / Documents | `document` | `#5a86ce` | `#6f9ce5` | `#4671b7` | `#16181b` (4.9) | 0.62 0.120 260 | `file-text` | pdf doc docx xls xlsx ppt pptx odt ods odp txt md rtf epub csv |
-| Giochi / Game data | `game` | `#5f53ae` | `#7268c5` | `#4c3e97` | `#ffffff` (6.3) | 0.50 0.140 286 | `gamepad-2` | pak vpk bundle assets uasset ucas utoc bsa ba2 forge wad |
-| Programmi / Programs | `app` | `#4caccb` | `#64c3e2` | `#3296b4` | `#16181b` (6.8) | 0.70 0.100 222 | `app-window` | exe dll msi msix appx sys drv ocx efi so dylib |
-| Dati / Data | `data` | `#197a67` | `#358f7b` | `#006453` | `#ffffff` (5.2) | 0.52 0.090 176 | `database` | db sqlite mdf ldf pst ost dat bin log dmp bak tmp cache etl evtx |
-| Codice / Source code | `code` | `#5cb572` | `#73cb87` | `#459f5d` | `#16181b` (7.0) | 0.70 0.130 150 | `file-code` | js mjs cjs ts tsx jsx json map rs py c cpp h cs java go rb php css scss html vue toml yaml lock |
-| Compilati / Build output | `build` | `#788a37` | `#8d9f4d` | `#647520` | `#16181b` (4.6) | 0.60 0.110 120 | `package` | o obj rlib rmeta pdb lib a d class pyc jar wasm node |
-| Archivi / Archives | `archive` | `#d1a255` | `#e8b86b` | `#ba8c3e` | `#16181b` (7.6) | 0.74 0.110 78 | `file-archive` | zip 7z rar tar gz xz zst bz2 cab iso img vhd vhdx vmdk wim esd |
-| Sistema / System | `system` | `#7d6e63` | `#928377` | `#695b50` | `#ffffff` (4.9) | 0.55 0.025 60 | `cpu` | pagefile.sys hiberfil.sys swapfile.sys $MFT |
-| Altro / Other | `other` | `#55585d` | `#696c70` | `#424549` | `#ffffff` (7.1) | 0.46 0.008 255 | `file-question` | (everything else, no extension) |
+| Category (it / en) | Enum | Icon | Extensions (first version) |
+| --- | --- | --- | --- |
+| Video / Video | `video` | `file-video` | mp4 mkv mov avi wmv webm m4v mpg ts flv |
+| Immagini / Images | `image` | `file-image` | jpg jpeg png gif webp heic avif tif tiff bmp psd raw cr2 nef arw dng svg ico |
+| Audio / Audio | `audio` | `file-audio` | mp3 flac wav aac ogg opus m4a wma aiff |
+| Documenti / Documents | `document` | `file-text` | pdf doc docx xls xlsx ppt pptx odt ods odp txt md rtf epub csv |
+| Giochi / Game data | `game` | `gamepad-2` | pak vpk bundle assets uasset ucas utoc bsa ba2 forge wad |
+| Programmi / Programs | `app` | `app-window` | exe dll msi msix appx sys drv ocx efi so dylib |
+| Dati / Data | `data` | `database` | db sqlite mdf ldf pst ost dat bin log dmp bak tmp cache etl evtx |
+| Codice / Source code | `code` | `file-code` | js mjs cjs ts tsx jsx json map rs py c cpp h cs java go rb php css scss html vue toml yaml lock |
+| Compilati / Build output | `build` | `package` | o obj rlib rmeta pdb lib a d class pyc jar wasm node |
+| Archivi / Archives | `archive` | `file-archive` | zip 7z rar tar gz xz zst bz2 cab iso img vhd vhdx vmdk wim esd |
+| Sistema / System | `system` | `cpu` | pagefile.sys hiberfil.sys swapfile.sys $MFT |
+| Altro / Other | `other` | `file-question` | (everything else, no extension) |
 
-- **Palettes** (owner, 2026-11-24: all three ship): besides the standard colours, two variants as a setting («Colours of the map»):
-  **Soft** (Tenue: every colour 42 % toward its own grey, luminance kept) and **Vivid** (Vivace: 30 % away from
-  it). `on-data` is recomputed for each colour (dark ink where it reaches 4.5:1, else white). The transform is
-  applied by the treemap crate and by `Data` in Slint from the same numbers.
-- **Shades per extension.** Within a category, the three largest extensions of the scan get the base colour,
-  a lighter (+0.07 L) and a darker (−0.07 L) shade, in that order; the others take the base. The side panel
-  shows the exact shade of each extension.
-- **`on-data`**: the text drawn on a category colour (treemap labels): dark ink `#16181b` where it reaches
-  4.5:1, white otherwise (Giochi, Dati, Sistema, Altro).
+- **Palettes**: besides the standard colours, two variants as a setting («Colours of the map»): **Soft** (Tenue) and
+  **Vivid** (Vivace), their transform described on `DataPalette`.
+- **Shades per extension** (`DataShade`): within a category the three largest extensions of the scan get three
+  shades; the side panel shows the exact shade of each extension.
 - **Where a category comes from.** `diskdome-core` maps the lower-case extension to a `FileCategory` (the
   table above is its first version; the full map lives in `core` with tests); a few names win over the
   extension (`pagefile.sys`, `hiberfil.sys`, `swapfile.sys`, `$MFT` and the other NTFS metafiles → System).
   Folders have no category: a folder's colour in the treemap is its files'. The enum is shared with Slint
   (`export enum FileCategory` in `data.slint`), so Rust and the interface use the same names.
-- Accent: no category sits closer than ΔE OK 0.12 to the accent (Programmi, the nearest, is 32° and a step darker
-  away), and the accent is never drawn inside the data area.
+- The accent is never drawn inside the data area.
 
 #### Data: age
 
-For «Colours: Age» and the Timeline section (§ 4.5): one hue (58°, amber-brown, far from the accent), **bright = recent,
-dim = old**, six buckets by the file's last-modified date. Lightness falls 0.08–0.10 per step, so the order reads
-without the legend and in grey-scale; the same colours in every theme, like the categories.
-
-| Token | Bucket (it / en): last modified within | Colour | `on-data` | OKLCH (L C h) |
-| --- | --- | --- | --- | --- |
-| `age-d7` | 7 giorni / 7 days | `#ffb984` | `#16181b` (10.6) | 0.84 0.150 58 |
-| `age-m1` | 1 mese / 1 month | `#e79551` | `#16181b` (7.5) | 0.74 0.130 58 |
-| `age-m6` | 6 mesi / 6 months | `#ba7c4c` | `#16181b` (5.1) | 0.64 0.100 58 |
-| `age-y1` | 1 anno / 1 year | `#8e6445` | `#ffffff` (5.2) | 0.54 0.070 58 |
-| `age-y3` | 3 anni / 3 years | `#664d3a` | `#ffffff` (7.8) | 0.44 0.045 58 |
-| `age-older` | più vecchi / older | `#453b33` | `#ffffff` (10.9) | 0.36 0.020 58 |
-
-#### Other colour tokens
-
-| Token | Dark | Light | Use |
-| --- | --- | --- | --- |
-| `hover` | `#222325` | `#e0e1e3` | row hover (ink 5.5 % / 4.5 % over surface) |
-| `selected-inactive` | `#2b2c2e` | `#d7d8db` | selected rows when the table has no focus (ink 10 % / 8 %) |
-| `bar-track` | `#2b2c2e` | `#d5d6d9` | percent and usage bar track |
-| `bar-fill` | `#6e7072` | `#96989b` | percent and usage bar fill (neutral) |
-| `scroll-thumb` | `#e8eaec3d` | `#191c2038` | scrollbar thumb (ink at 24 % / 22 %) |
-| `scroll-thumb-hover` | `#e8eaec66` | `#191c205c` | scrollbar thumb, hovered or dragged |
-| `scrim` | `#0000008c` | `#1a1c2059` | over the window behind a dialog |
-| `shadow` | `#00000099` | `#1a1c2033` | drop shadows of levels 1 and 2 |
-| `data-gap` | = `bg` | = `bg` | the gaps between treemap folders (3, 2, 1 px) |
-| `data-hover` | = `ink` | = `ink` | 1 px hover outline in the treemap |
-| `data-selection` | = `ink` + `bg` halo | = `ink` + `bg` halo | 2 px selection outline in the treemap |
+For «Colours: Age» and the Timeline section (§ 4.5): six buckets by the file's last-modified date (7 days, 1 month,
+6 months, 1 year, 3 years, older), **bright = recent, dim = old**, the same in every theme; the ramp and its reason
+are on `Data.age`.
 
 ### 3.3 Typography
 
-**Font: Segoe UI** (Windows' system font; nothing bundled, nothing to license). Its default figures are
-tabular (all digits the same width), which matters because Slint's `Text` has no OpenType feature switch
-(no `tnum`): the font's default figures are what the columns get. **The design uses 400 and 700 only**
-(decision 8). Measured in the Kit and in the font files (test 7): Segoe UI 400 and 700 have
-tabular digits, Semibold 600 does not (its «1» is 28 % narrower), so a bold total in 600 would not line up with
-the rows above it. Segoe UI Variable is out: its «1» is narrow at every weight, and Slint 1.19 does not apply its
-«Text» and «Small» optical sizes.
-
-macOS (after v1): SF Pro's default figures are proportional, so numbers there will need a font with tabular
-defaults; decided when the macOS port starts.
-
-| Step | Size / line | Weight | Tracking | Use |
-| --- | --- | --- | --- | --- |
-| `display` | 20 / 26 | 700 | -0.2 px | empty states, first-run title |
-| `title` | 15 / 20 | 700 | 0 | dialog and panel titles |
-| `body` | 13 / 18 | 400 | 0 | default text, table cells (normal) |
-| `body-strong` | 13 / 18 | 700 | 0 | primary button, emphasised values |
-| `caption` | 12 / 16 | 400 | 0 | secondary text, column headers, status bar, table cells (compact) |
-| `caption-strong` | 12 / 16 | 700 | 0 | treemap name + size labels, badge text |
-| `map-name` | 11 / 13 | 700 | 0 | treemap names on small rectangles (Names: Many, All); map only |
-| `map-name-xs` | 10 / 11 | 700 | 0 | treemap names on the smallest rectangles (Names: All); map only |
-| `overline` | 11 / 14 | 700 | +0.6 px | uppercase section labels, two words at most |
-| `mono` | 12 / 16 | 400 | 0 | regular expressions, hashes (Cascadia Mono, Consolas) |
+The font, the weights and the steps (size / line, weight, tracking, use): `crates/dome-ui/ui/tokens/type.slint`
+(`Type`, `TypeStep`). Segoe UI at 400 and 700 only (decision 8).
 
 - One `Label` component draws every text (§ 5.1): it takes a `TypeStep` and a colour role; nothing else sets
   `font-size`, `font-weight` or `font-family`.
-- `map-name` (11 px) and `map-name-xs` (10 px) exist **only for names inside the map** (§ 4.4): there a name is a
+- `map-name` and `map-name-xs` exist **only for names inside the map** (§ 4.4): there a name is a
   bonus on top of the hover line, which always shows the full name at `caption`. Nowhere else does text go below
   `overline`.
 - Line height is the step's: a single-line `Label` is exactly that tall, text centred vertically.
@@ -343,153 +209,59 @@ defaults; decided when the macOS port starts.
 - **Italian is ~25 % longer than English**: no fixed widths for text; buttons hug their label with a minimum
   width (§ 5.2); columns are resizable.
 - Text rendering: grey-scale anti-aliasing (Slint does not do ClearType), drawn by Slint's **software renderer**
-  (decision 9, test 7). Compared in the Kit with femtovg and Skia: Skia draws light text on dark fuller,
-  femtovg and software alike draw it thinner; software uses a fraction of the memory (15 MB private against
-  femtovg's 104 and Skia's 453, debug builds) and no GPU.
+  (decision 9, test 7).
 
 ### 3.4 Spacing
 
-Grid: `space-0 2 4 6 8 10 12 16 20 24 32 48`. 10 is kept (EmuDome uses it for card padding); nothing else off
-the grid.
-
-Role tokens (density-dependent ones in § 3.5):
-
-| Token | Value | Use |
-| --- | --- | --- |
-| `card-pad` | 10 | inside a card (drive cards, clean-up groups) |
-| `dialog-pad` | 16 | inside a dialog; also its gap between title, body and footer |
-| `dialog-gap` | 12 | between blocks of a dialog's body |
-| `menu-pad` | 4 | inside a menu, around its items |
-| `item-pad-x` | 8 | a menu or list item's side padding |
-| `field-pad-x` | 6 | a field's side padding |
-| `button-pad-x` | 10 | a button's side padding with text (8 with an icon on that side) |
-| `label-gap` | 6 | icon ↔ text inside a control or a row |
-| `group-gap` | 8 | between groups of the toolbar (with a separator in the middle) |
-| `section-gap` | 16 | between sections of a page (settings, empty state) |
-| `tooltip-pad` | 4 × 8 | inside a tooltip (vertical × horizontal) |
+The grid and the spacing roles: `Size` in `crates/dome-ui/ui/tokens/size.slint`. Nothing is off the grid.
 
 ### 3.5 Sizes and density
 
-One scale, two densities. Normal is the owner's compact baseline (EmuDome, 2026-11-22: «giant buttons, make
-everything more compact»); compact is WizTree's density, for power users. Dialogs and their controls keep the
-normal sizes in both densities (they are read, not scanned).
-
-| Token | Normal | Compact | Use |
-| --- | --- | --- | --- |
-| `control-sm` | 24 | 20 | small control: actions in the treemap and side panel headers, chips, row actions |
-| `control` | 28 | 24 | default control: buttons, fields, selects, segmented |
-| `control-lg` | 32 | 28 | large control: dialog main actions, empty-state actions |
-| `row` | 22 | 18 | table and list row |
-| `header-row` | 24 | 20 | table column header |
-| `toolbar` | 36 | 32 | main toolbar (control + 2 x space-4) |
-| `tabbar` | 28 | 24 | view tabs bar, side panel header, treemap header |
-| `statusbar` | 22 | 20 | status bar |
-| `menu-item` | 24 | 22 | menu and select list item |
-| `bar-control` | 22 | 20 | a control inside a bar's `tabbar` row: Explore's layouts (§ 5.28); compact pending design |
-| `icon` | 16 | 14 | icon in controls and rows |
-| `indent` | 16 | 14 | tree indentation per level |
-| `cell-pad-x` | 6 | 4 | table cell side padding |
-| `panel-pad` | 8 | 6 | panel and toolbar padding |
-| `tool-gap` | 4 | 2 | gap between toolbar controls |
-| `bar-h` | 6 | 4 | percent bar height in a row |
-| table text | `body` 13 / 18 | `caption` 12 / 16 | cells of every table |
-
-Fixed sizes:
-
-| Token | Value | Use |
-| --- | --- | --- |
-| `side-panel` | 300 | side panel default width |
-| `side-panel-min` | 220 | side panel minimum |
-| `side-panel-max` | 480 | side panel maximum |
-| `side-panel-figure-w` | 56 | side panel % and Files column width (pending design, § 5.12) |
-| `treemap-min` | 120 | treemap minimum height |
-| `table-min` | 120 | table area minimum height |
-| `splitter-hit` | 6 | splitter hit area (the line is 1) |
-| `scrollbar` | 10 | scrollbar area |
-| `scroll-thumb` | 6 | scrollbar thumb (8 hovered) |
-| `swatch` | 10 | category swatch (square) |
-| `bar-w` | 56 | percent bar width |
-| `search-w` | 320 | search field in the toolbar (grows to 400) |
-| `drive-picker-w` | 232 | drive picker |
-| `dialog-sm` | 400 | small dialog width |
-| `dialog-md` | 520 | medium dialog width |
-| `dialog-lg` | 680 | large dialog width |
-| `menu-min` | 200 | menu minimum width |
-| `menu-max` | 360 | menu maximum width |
-| `tooltip-max` | 320 | tooltip maximum width |
-| `toast-w` | 360 | toast width |
+The sizes, normal and compact: `Size` in `crates/dome-ui/ui/tokens/size.slint`. One scale, two densities; dialogs
+and their controls keep the normal sizes in both densities (they are read, not scanned). Table cells are `body` in
+normal density and `caption` in compact.
 
 ### 3.6 Radii
 
-Almost square, as in EmuDome (owner, 2026-11-22: «più squadrato», buttons «leggermente più rotondi»).
-
-| Token | Value | Use |
-| --- | --- | --- |
-| `radius-badge` | 2 | badges, key caps |
-| `radius-control` | 2 | fields, selects, checkboxes, chips, segmented |
-| `radius-button` | 4 | buttons |
-| `radius-card` | 3 | cards, option cards, drive cards |
-| `radius-panel` | 4 | menus, tooltips, dialogs, toasts |
-| `radius-swatch` | 2 | category swatches |
-| `radius-bar` | 1 | percent and usage bars |
-
-No pills. Round only where the shape is round by nature: the live-state dot, the switch's knob and track.
+`Size.radius-*` in `crates/dome-ui/ui/tokens/size.slint`. Almost square; no pills. Round only where the shape is
+round by nature: the live-state dot, the switch's knob and track.
 
 ### 3.7 Borders and focus
 
-| Token | Value | Use |
-| --- | --- | --- |
-| `border-hairline` | 1 | separators, field edges, popup edges |
-| `border-focus` | 2 | focus ring |
-| `border-selection` | 2 | treemap selection outline |
-| `border-cursor` | 1 | cursor row frame in tables |
+`Size.border-*` and `Size.focus-gap` in `crates/dome-ui/ui/tokens/size.slint`.
 
-- **Focus ring**: 2 px `focus`, 1 px outside the control's edge, following its radius (+1). In a table the focus
-  is the **cursor row**: a 1 px `focus` frame drawn inside the row, on top of the selection fill.
+- **Focus ring**: `border-focus` of `focus`, `focus-gap` outside the control's edge, following its radius plus the
+  gap. In a table the focus is the **cursor row**: a `border-cursor` frame of `focus` drawn inside the row, on top of
+  the selection fill.
 - The ring shows only while the user moves with the keyboard (Windows' own rule): a `InputMode.keyboard` flag, set by
   any navigation key and cleared by a pointer press, decides it.
-- Edges are 1 px `line` between panels and around fields (`line-strong` for checkbox and radio boxes, which
-  need 3:1); popups and dialogs use `edge`.
+- Edges are `border-hairline` of `line` between panels and around fields (`line-strong` for checkbox and radio
+  boxes, which need 3:1); popups and dialogs use `edge`.
 
 ### 3.8 Elevation
 
-| Level | What | Fill | Edge | Shadow (Slint `drop-shadow-*`) |
-| --- | --- | --- | --- | --- |
-| 0 | panels, toolbar, tables | `bg` / `surface` | 1 px `line` between panels | none |
-| 1 | menus, select lists, tooltips, toasts | `raised` | 1 px `edge` | offset 0 4, blur 16, `shadow` |
-| 2 | dialogs | `raised` | 1 px `edge` | offset 0 16, blur 48, `shadow`; `scrim` over the window |
+The shadows: `Size.shadow-*` and `Theme.shadow`.
 
-In the dark theme shadows are kept light (NoteDome's lesson: heavy shadows become mud on near-black): the edge
-does most of the work. No glass: Slint has no backdrop blur, and the dense interface does not want it.
+- Level 0 (panels, toolbar, tables): `bg` / `surface`, a `line` between panels, no shadow.
+- Level 1 (menus, select lists, tooltips, toasts): `raised`, an `edge`, the level-1 shadow.
+- Level 2 (dialogs): `raised`, an `edge`, the level-2 shadow, `scrim` over the window.
+
+No glass: Slint has no backdrop blur, and the dense interface does not want it.
 
 ### 3.9 Opacity
 
-| Token | Value | Use |
-| --- | --- | --- |
-| `disabled` | 0.40 | a control that cannot be used now (with its reason in the tooltip) |
-| `pending` | 0.55 | a row being deleted or moved, until the file system confirms |
-| `dimmed` | 0.30 | treemap rectangles outside the current highlight (blended toward `bg`) |
+`disabled`, `pending` and `dimmed` in `crates/dome-ui/ui/tokens/size.slint`.
 
 ### 3.10 Motion
 
-| Token | Value | Use |
-| --- | --- | --- |
-| `fast` | 90 ms | hover and press colours, leaving |
-| `base` | 140 ms | menus, select lists, tooltips appearing; progress line |
-| `slow` | 200 ms | dialogs appearing |
-| `tooltip-delay` | 500 ms | mouse rest before a tooltip (0 on keyboard focus) |
+The durations and easings: `Motion` in `crates/dome-ui/ui/tokens/motion.slint`.
 
-- Easing: `ease-out` = `cubic-bezier(0.2, 0.8, 0.2, 1)` (EmuDome's) for everything that enters; leaving is a
-  plain fade at `fast`. The 4 px rise is the exception, `linear` (`rise-easing`): Slint's software renderer puts
-  things on whole pixels, and eased the rise came in two jumps in the first frames, where the opening must be as
-  fluid as possible; at an even pace it comes one pixel at a time under the fade.
-- What moves: hover and press colours (`fast`); menus, select lists and tooltips appear with a fade and 4 px of
-  rise (`base`); dialogs fade and grow from 98 % (`slow`); the scan progress line eases to its new value
-  (`base`); a pending row's progress ring turns once every `spin` (pending design, 1 s), at an even pace.
-- What never moves: the data. Sorting, expanding, zooming the treemap, filtering and live updates are instant.
-  No spring animations (Slint 1.18 has them; not here).
-- **Reduced motion**: when Windows' «Animation effects» is off (`SPI_GETCLIENTAREAANIMATION`), Rust sets
-  `Motion.reduced` and every duration is 0.
+- What moves: hover and press colours; menus, select lists and tooltips appear with a fade and a rise; dialogs fade
+  and grow; the scan progress line eases to its new value; a pending row's progress ring turns at an even pace.
+  Leaving is a plain fade.
+- What never moves: the data. Sorting, expanding, zooming the treemap, filtering and live updates are instant. No
+  spring animations.
+- **Reduced motion**: when Windows' «Animation effects» is off, Rust sets `Motion.reduced` and every duration is 0.
 
 ### 3.11 Layers and collisions
 
@@ -499,11 +271,11 @@ notice, the end of an operation) never covers what you opened or are doing:
 
 | Layer | What | How | Rule |
 | --- | --- | --- | --- |
-| Content | tables, map, panels, cards; inside it the sticky table header (1), the splitters' hit areas (2), the drag ghost (3) | `Size.z-*` tokens | — |
+| Content | tables, map, panels, cards; inside it the sticky table header, the splitters' hit areas, the drag ghost | `Size.z-*` tokens | — |
 | Bars | title bar, toolbar, filter bar, info bars, section bar, Clean-up's action bar, status bar | in the layout | the notice never covers them; a popup covers the bars only around its own anchor while it is open (a menu opened from the toolbar, the command palette at the top); the title bar and the status bar are never covered except by a dialog's scrim (the status bar) |
-| Notice | the toast (§ 5.20) | `Size.z-notice` (5) | one at a time, over content only; waits, hidden, while a popup or a dialog is open |
+| Notice | the toast (§ 5.20) | `Size.z-notice` | one at a time, over content only; waits, hidden, while a popup or a dialog is open |
 | Popup | menus, select lists, other popups (Filters, the status bar's popups, «compared with…», hidden selection), search suggestions, tooltips | Slint `PopupWindow` | one at a time: opening one closes the other; it closes on a click outside, Esc, a dialog opening, typing in search, focus moving elsewhere |
-| Dialog | the scrim and the dialog; Settings is a dialog | `Size.z-dialog` (10) | modal; a notice about what happens in Settings appears inside it, in its footer |
+| Dialog | the scrim and the dialog; Settings is a dialog | `Size.z-dialog` | modal; a notice about what happens in Settings appears inside it, in its footer |
 
 Windows' own windows (UAC, credentials, file pickers, its notifications) are outside the app: DiskDome waits and
 says so (§ 6.17).
@@ -534,8 +306,7 @@ Checked on the screens by a test (§ 10, overlap check) in every state where two
   the same set as EmuDome and NoteDome. SVG files in `crates/dome-ui/ui/icons/`, exposed as `global Icons { out
   property <image> folder: @image-url("folder.svg"); … }`, drawn by one `Icon` component that sets the size and
   tints with `colorize` (the colour role is a property, default `ink-muted`).
-- Sizes: `icon` (16 / 14), `icon-sm` 12 (inside badges and chips). Lucide's 2 px stroke at 24 px renders 1.33 px
-  at 16 px, matching Segoe UI's stems at 13 px.
+- Sizes: `icon` in controls and rows, `icon-sm` inside badges and chips, `icon-hero` in the hero button.
 - No emoji. Folder icons `ink-muted`; file icons tinted with their category colour; the shield of protected
   items `warning`.
 
@@ -2915,58 +2686,7 @@ crates/ui/ui/                    the app
 
 ### 8.2 Shape of the tokens
 
-```slint
-// tokens/theme.slint (excerpt). Values: the tables of § 3.2.
-export enum ThemeMode { dark, light }
-
-export global Theme {
-    in-out property <ThemeMode> mode: ThemeMode.dark;
-    out property <bool> dark: mode == ThemeMode.dark;
-
-    out property <color> bg:                dark ? #0f1113 : #dee0e2;
-    out property <color> surface:           dark ? #161719 : #eaebed;
-    out property <color> raised:            dark ? #1f2123 : #f2f3f5;
-    out property <color> field:             dark ? #1c1e20 : #f1f2f4;
-    out property <color> control:           dark ? #232528 : #d7d9dc;
-    out property <color> control-hover:     dark ? #2c2e31 : #cdd0d3;
-    out property <color> line:              dark ? #282a2d : #cbced1;
-    out property <color> line-strong:       dark ? #6b6e73 : #717579;
-    out property <color> edge:              dark ? #35383c : #bbbec2;
-    out property <color> ink:               dark ? #e8eaec : #191c20;
-    out property <color> ink-muted:         dark ? #abaeb3 : #494d54;
-    out property <color> ink-faint:         dark ? #7e8288 : #65696f;
-    out property <color> hover:             dark ? #222325 : #e0e1e3;
-    out property <color> selected-inactive: dark ? #2b2c2e : #d7d8db;
-    out property <color> danger:            dark ? #f66d67 : #b32322;
-    out property <color> warning:           dark ? #f6b84d : #8a5100;
-    out property <color> success:           dark ? #5fcf83 : #10703a;
-
-    // Accent: Laguna
-    out property <color> accent:            dark ? #37c2bb : #007c79;
-    out property <color> accent-hover:      dark ? #4dd2cb : #006f6d;
-    out property <color> accent-pressed:    dark ? #12aea8 : #006360;
-    out property <color> on-accent:         dark ? #0f1113 : #ffffff;
-    out property <color> accent-text:       dark ? #37c2bb : #006663;
-    out property <color> accent-soft:       dark ? #37c2bb38 : #007c7929;
-    out property <color> focus:             dark ? #37c2bb : #006663;
-}
-
-// tokens/size.slint (excerpt)
-export global Size {
-    in-out property <bool> compact: false;
-    out property <length> control-sm:  compact ? 20px : 24px;
-    out property <length> control:     compact ? 24px : 28px;
-    out property <length> control-lg:  compact ? 28px : 32px;
-    out property <length> row:         compact ? 18px : 22px;
-    out property <length> header-row:  compact ? 20px : 24px;
-    out property <length> toolbar:     compact ? 32px : 36px;
-    out property <length> space-8:     8px;
-    out property <length> radius-button: 4px;
-}
-```
-
-A component reads them by name: `height: Size.row; background: Theme.surface;`. `Label` maps a `TypeStep` to
-size, weight and line through pure functions in `global Type`.
+`crates/dome-ui/ui/tokens/` and `docs/slint.md` › Tokens.
 
 ### 8.3 What Slint 1.19 does and does not do (checked 2026-11-24)
 
@@ -3018,8 +2738,9 @@ A name says what a thing holds or does, and the same idea has the same name in e
 - A top bar: theme (Dark / Light), density (Normal / Compact) and the review board's count. Language (English /
   Italian), map style and palette join it when something in the Kit changes with them: translated component texts,
   the treemap, the Soft and Vivid palettes.
-- The tokens first, in the order of § 3, each drawn with itself (swatches, bars as long as the length, tiles with
-  the radius, border, shadow or opacity, durations played on a track), so a theme or density switch shows at once.
+- The tokens first, every one (rule `token-kit-coverage`), in the order of their files, each drawn with itself
+  (swatches, bars as long as the length, tiles with the radius, border, shadow or opacity, numbers, durations played
+  on a track), so a theme or density switch shows at once.
 - One section per component; each shows its states with the real component, never a picture. Main screens'
   parts (a table with 30 fake rows, a treemap from a fixed fake tree, the side panel, the status bar) are shown too,
   as their components are built.
@@ -3070,7 +2791,8 @@ And tests on the values:
   (`tests/design_contrast.rs`, reading the compiled `Theme` and `Data` globals; the Soft and Vivid palettes join it
   with their transform);
 - the minimum ΔE OK between two categories (≥ 0.09) and `on-data` ≥ 4.5:1 on each (the same test);
-- density: every compact size ≤ its normal one, `row` ≥ 18, `control` ≥ 20.
+- density: every compact size ≤ its normal one, `row` ≥ 18, `control` ≥ 20; a spacing step's name is its value
+  (`tests/design_tokens.rs`).
 
 **Overlap check** (§ 3.11): a screen test with Slint's testing backend (`ElementHandle`: position and size by
 accessible label) opens each state where two layers can meet, at 960 × 600 and 1280 × 800, in both densities: every

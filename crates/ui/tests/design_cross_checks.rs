@@ -36,111 +36,6 @@ const UNTESTED: &[(&str, &str)] = &[
     ),
 ];
 
-/// Tokens the Kit's token page does not show yet, though `kit/kit-tokens.slint` says every token gets its line there:
-/// mostly a component's own sizes and timings, seen only through that component. Adding their lines changes the
-/// Kit's look, so it waits for its own card. One per line, in byte order: the list only shrinks.
-const NOT_IN_KIT: &[&str] = &[
-    "Data.on-data-dark",
-    "Data.on-data-light",
-    "Motion.dialog-scale-from",
-    "Motion.notice-max",
-    "Motion.notice-min",
-    "Motion.notice-min-action",
-    "Motion.notice-per-character",
-    "Motion.notice-read",
-    "Motion.progress-sweep",
-    "Motion.repeat-delay",
-    "Motion.repeat-interval",
-    "Motion.rise",
-    "Motion.rise-easing",
-    "Motion.scrollbar-linger",
-    "Motion.search-rest",
-    "Motion.spin",
-    "Motion.submenu-delay",
-    "Motion.tooltip-skip",
-    "Motion.typeahead-reset",
-    "Size.badge-gap",
-    "Size.badge-h",
-    "Size.badge-pad-x",
-    "Size.breadcrumb-min-w",
-    "Size.breadcrumb-pad-x",
-    "Size.card-gap",
-    "Size.checkbox",
-    "Size.checkbox-bar-h",
-    "Size.checkbox-bar-w",
-    "Size.checkbox-check",
-    "Size.chip-min-w",
-    "Size.chip-pad-x",
-    "Size.chip-remove",
-    "Size.chip-swatch",
-    "Size.choice-gap-x",
-    "Size.choice-h",
-    "Size.column-min",
-    "Size.column-min-date",
-    "Size.column-min-percent",
-    "Size.dialog-button-gap",
-    "Size.empty-gap",
-    "Size.empty-icon",
-    "Size.empty-w",
-    "Size.field-gap",
-    "Size.field-w-min",
-    "Size.info-bar",
-    "Size.info-bar-pad-x",
-    "Size.kbd-gap",
-    "Size.kbd-h",
-    "Size.kbd-pad-x",
-    "Size.option-card-gap",
-    "Size.option-card-text-gap",
-    "Size.option-card-w",
-    "Size.popup-gap",
-    "Size.popup-margin",
-    "Size.progress-h",
-    "Size.progress-segment",
-    "Size.radio-dot",
-    "Size.radio-mark",
-    "Size.radius-item",
-    "Size.ring",
-    "Size.ring-busy-sweep",
-    "Size.ring-px",
-    "Size.ring-stroke",
-    "Size.ring-stroke-px",
-    "Size.scroll-arrow",
-    "Size.scroll-step",
-    "Size.scroll-thumb-min",
-    "Size.search-w-min",
-    "Size.side-panel-figure-w",
-    "Size.splitter-step",
-    "Size.status-dot",
-    "Size.statusbar-gap",
-    "Size.statusbar-pad-x",
-    "Size.statusbar-separator-h",
-    "Size.switch-h",
-    "Size.switch-knob",
-    "Size.switch-w",
-    "Size.table-bar-gap",
-    "Size.table-drag-start",
-    "Size.table-drop-line",
-    "Size.table-grip",
-    "Size.table-key-step",
-    "Size.table-name-gap",
-    "Size.table-percent-slot",
-    "Size.table-unit-gap",
-    "Size.table-unit-slot",
-    "Size.toast-action-pad-x",
-    "Size.toast-close",
-    "Size.toast-gap",
-    "Size.toast-lines",
-    "Size.toast-pad-x",
-    "Size.toast-pad-y",
-    "Size.toolbar-separator-h",
-    "Size.usage-h",
-    "Size.usage-h-sm",
-    "Size.usage-warning",
-    "Theme.dark",
-    "Type.weight-bold",
-    "Type.weight-regular",
-];
-
 /// The off-screen tests (`*_headless.rs` of `dome-ui-harness` and `ui`), with their path under `crates/`.
 fn headless_tests() -> Vec<Source> {
     let mut found = vec![];
@@ -311,10 +206,11 @@ fn every_component_has_an_off_screen_test() {
 
 #[test]
 fn the_kit_shows_every_token() {
-    assert_only_allowed(
-        "token-kit-coverage",
-        &token_kit_coverage(&slint_sources()),
-        NOT_IN_KIT,
+    let missing = token_kit_coverage(&slint_sources());
+    assert!(
+        missing.is_empty(),
+        "token-kit-coverage:\n{}",
+        missing.join("\n")
     );
 }
 
@@ -416,12 +312,9 @@ fn token_kit_coverage_skips_the_switches() {
 }
 
 #[test]
-fn the_allow_lists_are_sorted() {
-    let untested: Vec<&str> = UNTESTED.iter().map(|(name, _)| *name).collect();
-    for list in [untested.as_slice(), NOT_IN_KIT] {
-        let items: Vec<String> = list.iter().map(|s| s.to_string()).collect();
-        assert_eq!(out_of_order(&items), Vec::<String>::new());
-    }
+fn the_allow_list_is_sorted() {
+    let untested: Vec<String> = UNTESTED.iter().map(|(name, _)| name.to_string()).collect();
+    assert_eq!(out_of_order(&untested), Vec::<String>::new());
 }
 
 #[test]

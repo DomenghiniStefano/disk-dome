@@ -175,14 +175,15 @@ Clean code, small components, one source of truth. They apply to Rust and Slint 
 
 ### Slint
 
-The Slint rules (layers, components, properties, globals, models and threads, the Kit, the off-screen tests, the
+The Slint rules (layers, tokens, components, properties, globals, models and threads, the Kit, the off-screen tests, the
 Slint 1.19 traps) and the checklist before «done» are in **`docs/slint.md`: read it before touching a `.slint`
 file, a test window or a headless test.** The project skill `/slint` (`.claude/skills/slint/`) loads it.
 
 ## Interface and design
 
-- **Compact and data-dense**: the owner wants small controls and no empty bands. Starting values and references
-  in `docs/design-system.md`.
+- **Compact and data-dense**: the owner wants small controls and no empty bands. The values, each with its use and
+  reason, are Dome UI's token files (`crates/dome-ui/ui/tokens/`); the rules and references in
+  `docs/design-system.md`.
 - **Design is decided with the owner, in dedicated sessions.** Do not invent or restyle interface on your own:
   until a design exists, a screen stays a functional placeholder (correct, translated, keyboard-usable). A
   visual problem you notice goes on Trello for the owner, not into the code.
