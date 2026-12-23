@@ -17,7 +17,9 @@ import { FocusRing } from "../../primitives/focus-ring.slint";
 import { ButtonContent } from "button-content.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
 
-// The looks are `ButtonLook`'s below; `danger-ghost` is a destructive item outside dialogs.
+// `primary`: `accent` fill, `on-accent` text, `body-strong`. `secondary`: `control` fill, normal ink. `ghost`: no fill
+// at rest, `ink-muted` text. `danger`: `danger` fill, `bg` text, `body-strong`. `danger-ghost`: no fill, `danger` text,
+// a destructive item outside dialogs. The hover and press fills are `ButtonLook`'s below.
 export enum ButtonVariant { primary, secondary, ghost, danger, danger-ghost }
 
 // How wide a button is: `hug` its content (and, short of room, down to its minimum with the label cut by

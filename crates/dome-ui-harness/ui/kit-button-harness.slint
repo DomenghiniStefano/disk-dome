@@ -1,12 +1,14 @@
 // The Button's test window (`tests/button_headless.rs`, `crates/dome-ui/ui/components/button/button.slint`): a button
 // out of the Tab order before the others, a short label that keeps the minimum width, a long one in a box too narrow
 // for it and in one narrower than the minimum, a full-width one, the same label plain, with a leading and with a
-// trailing icon, an icon-only one, and one whose control keeps the focus for it. Tests only; texts are the test's own,
+// trailing icon, an icon-only one, a hero one, and one whose control keeps the focus for it. Tests only; texts are the test's own,
 // not translated.
 
 import {
     DomeWindow,
     Button,
+    ButtonSize,
+    ButtonVariant,
     ButtonWidth,
     Icons,
     Size,
@@ -35,6 +37,12 @@ export component KitButtonHarness inherits DomeWindow {
     out property <length> lead-width: lead.width;
     out property <length> square-width: square.width;
     out property <length> square-height: square.height;
+    out property <length> square-x: square.absolute-position.x;
+    out property <length> square-y: square.absolute-position.y;
+    // The icon-only button has no `tooltip` and no shortcut: what it says is its `accessible-label`.
+    out property <bool> square-tooltip: square.tooltip-shown;
+    out property <length> hero-width: hero.width;
+    out property <length> hero-height: hero.height;
     out property <bool> short-focused: short.has-focus;
     out property <bool> skip-focused: skip.has-focus;
     out property <bool> held-tooltip: held.tooltip-shown;
@@ -124,6 +132,12 @@ export component KitButtonHarness inherits DomeWindow {
             square := Button {
                 icon: Icons.filter;
                 accessible-label: "Filters";
+            }
+
+            hero := Button {
+                text: "Scan";
+                variant: ButtonVariant.primary;
+                size: ButtonSize.hero;
             }
 
             held := Button {

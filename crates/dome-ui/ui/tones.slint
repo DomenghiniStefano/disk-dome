@@ -1,10 +1,9 @@
-// The colour of each `InkTone`, shared by `Label` and `Icon` so a text and its icon always agree
-// (`crates/dome-ui/ui/components/label/label.slint`).
+// The colour of each `InkTone`, shared by `Label` and `Icon` so a text and its icon always agree.
 
 import { Theme } from "tokens/theme.slint";
 import { Data, FileCategory, DataShade } from "tokens/data.slint";
 
-// The colour role of a text or an icon (`crates/dome-ui/ui/components/label/label.slint`). `data` takes a category's
+// The colour role of a text or an icon. `data` takes a category's
 // own colour (a file's icon, `docs/slint.md` › Icons); `on-data` is the ink that reads on that colour. Both need the
 // category.
 export enum InkTone { normal, muted, faint, accent, danger, warning, success, on-accent, on-danger, data, on-data }

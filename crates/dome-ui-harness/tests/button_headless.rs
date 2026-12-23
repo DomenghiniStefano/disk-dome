@@ -21,6 +21,9 @@ const MIN_WIDTH: f32 = 64.0;
 const ICON_END: f32 = 16.0 + 6.0 - 2.0;
 /// `Size.control` at normal density: an icon-only button is that square.
 const CONTROL: f32 = 28.0;
+/// `Size.control-hero` and `Size.button-hero-min-w`: the hero button's height and its minimum width.
+const HERO_HEIGHT: f32 = 40.0;
+const HERO_MIN_WIDTH: f32 = 160.0;
 /// How far the centred content's middle may sit from the button's: a glyph's side bearings.
 const CENTRE_TOLERANCE: f32 = 2.0;
 /// Longer than `Motion.tooltip-delay`, 500 ms, with a margin.
@@ -105,6 +108,34 @@ fn button_widths_and_overflow() {
         harness.get_long_tooltip(),
         "a cut label says its full text in the tooltip"
     );
+
+    // The hero button: taller than a `large` one, and a short label still gets its minimum width.
+    assert_eq!(
+        harness.get_hero_height(),
+        HERO_HEIGHT,
+        "the hero button is 40 px tall"
+    );
+    assert!(
+        harness.get_hero_width() >= HERO_MIN_WIDTH,
+        "a short hero label keeps the hero minimum width, got {}",
+        harness.get_hero_width()
+    );
+
+    // An icon-only button with no tooltip of its own says its accessible label, after the delay.
+    headless.hover(
+        harness.get_square_x() + CONTROL / 2.0,
+        harness.get_square_y() + CONTROL / 2.0,
+    );
+    headless.frame();
+    headless.advance(TOOLTIP_WAIT);
+    headless.frame();
+    headless.frame();
+    assert!(
+        harness.get_square_tooltip(),
+        "an icon-only button says its accessible label as tooltip"
+    );
+    headless.hover(0.0, HEIGHT as f32 - 1.0);
+    settle(&mut headless);
 
     // Keyboard: Tab skips the button that is out of the Tab order and reaches the next; Enter and Space activate it.
     headless.press_key(Key::Tab);
