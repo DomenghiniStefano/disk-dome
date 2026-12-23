@@ -1,4 +1,4 @@
-//! The SearchField off screen (`docs/design-system.md` § 5.4), on its test window `KitSearchHarness`: the text
+//! The SearchField off screen (`docs/screens.md` § 5.4), on its test window `KitSearchHarness`: the text
 //! after the leading icon, or at the padding without it; typing applies
 //! after the rest, Enter at once; an error's reason shows under the field while it has the focus; Esc clears, a
 //! second Esc leaves; a click on the icon puts the focus back; the regex toggle applies; a disabled field takes no
@@ -33,7 +33,7 @@ const ROW_Y: f32 = 14.0;
 const PAD_X: usize = 6;
 const ICON: usize = 16;
 const ICON_GAP: usize = 4;
-/// `control`, the field's height (§ 3.5), and the rows the text is read in, inside it.
+/// `control`, the field's height (`docs/slint.md` › Sizes and density), and the rows the text is read in, inside it.
 const BOX: f32 = 28.0;
 const INK_INSET: f32 = 4.0;
 /// Inside the box, in its start padding: the field's ground.

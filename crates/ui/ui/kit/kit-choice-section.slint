@@ -1,6 +1,7 @@
-// The Kit's sections for the choice controls (§ 5.8, § 9): Checkbox, RadioGroup and Switch in every state, with
-// long and Italian labels cut or wrapped, a disabled item, the label on either side, and a working group of check
-// boxes under a tri-state one. Instantiated once by `kit.slint`. Texts are the Kit's own, not translated.
+// The Kit's sections for the choice controls (§ 5.8, `docs/slint.md` › The Kit): Checkbox, RadioGroup and Switch in
+// every state, with long and Italian labels cut or wrapped, a disabled item, the label on either side, and a working
+// group of check boxes under a tri-state one. Instantiated once by `kit.slint`. Texts are the Kit's own, not
+// translated.
 
 import {
     Size,
@@ -42,7 +43,7 @@ global KitChoiceData {
         { text: "The selection" },
     ];
     out property <[RadioItem]> units: [{ text: "Like File Explorer" }, { text: "Binary (1024)" }, { text: "Decimal" }];
-    // Italian labels, ~25 % longer than English (§ 3.3).
+    // Italian labels, ~25 % longer than English (`docs/slint.md` › Typography).
     out property <[RadioItem]> long-scope: [
         { text: "Tutto il disco C:" },
         { text: "La cartella aperta nella mappa" },

@@ -1,4 +1,4 @@
-//! The table's selection (`docs/design-system.md` § 5.10, § 6.1): which rows are selected and the anchor a
+//! The table's selection (`docs/screens.md` § 5.10, § 6.1): which rows are selected and the anchor a
 //! Shift gesture extends from. It lives in Rust because a table may hold millions of rows: the rows are kept as
 //! sorted, disjoint ranges, so Shift+click over ten million rows is one range, not ten million entries. The rows
 //! are the table's current row indices; an app whose rows move (a sort, a folder opened) maps its selection

@@ -84,7 +84,7 @@ export global ToolBarLayout {
 export component ToolBarRow {
     in property <[ToolBarItem]> items;
     in property <[MenuEntry]> more-entries;
-    // The controls' size: `normal` in a toolbar, `small` in a panel header (§ 3.5).
+    // The controls' size: `normal` in a toolbar, `small` in a panel header (`docs/slint.md` › Sizes and density).
     in property <ButtonSize> size: ButtonSize.normal;
     in property <ToolBarItemsSide> side: ToolBarItemsSide.start;
     // The «⋯» button's accessible name and tooltip.
@@ -253,7 +253,8 @@ export component ToolBarRow {
                 width: root.more-side;
                 icon: Icons.ellipsis;
                 size: root.size;
-                // At a bar's end the menu lines up on the button's right edge (§ 3.11).
+                // At a bar's end the menu lines up on the button's right edge (`docs/slint.md` › Layers and
+                // collisions).
                 align: root.side == ToolBarItemsSide.end ? PopupAlign.end : PopupAlign.start;
                 entries: ToolBarFit.entries(root.items, root.shown-count, root.more-entries);
                 accessible-label: root.more-label;

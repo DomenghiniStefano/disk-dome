@@ -1,4 +1,4 @@
-//! The map styles of `docs/design-system.md` § 4.4 and what each asks of the layout.
+//! The map styles of `docs/screens.md` § 4.4 and what each asks of the layout.
 
 /// How file rectangles are drawn (setting «Map style»).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -1,4 +1,4 @@
-//! What the design-rule tests share (`docs/design-system.md` § 10): the `.slint` sources read as text, with their
+//! What the design-rule tests share (`docs/slint.md` › Automatic checks): the `.slint` sources read as text, with their
 //! comments and strings blanked, the fixtures of `tests/fixtures/conventions/`, and the allow lists' arithmetic.
 //!
 //! Paths: the app's files relative to `crates/ui/ui`; the design system's (Dome UI) as `dome-ui/` plus their path in

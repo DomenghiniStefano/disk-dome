@@ -121,7 +121,7 @@ integration sits behind an `unstable-wgpu-*` feature) only where the profiler as
 
 - `layout`: squarified, files only, with an explicit stack; what is under 2 px becomes the folder's remainder,
   coloured with its largest category; the gaps, the «Folders» frames and the free-space block of
-  `docs/design-system.md` § 4.4.
+  `docs/screens.md` § 4.4.
 - `render`: the eight styles of § 4.4, bands of 16 rows drawn in parallel, buffers reused between frames.
 - `names`: greedy placement of the names, never overlapping, three tiers, caps 64 / 260 / 700; text widths
   estimated from an average advance, so the crate needs no font.
@@ -140,7 +140,7 @@ Measured (cards 4.T4 and 4.T10, `cargo run -p diskdome-treemap --release --examp
 - Text through `@tr()`.
 - Renderer: Slint's software renderer, the only one compiled in (workspace `Cargo.toml`, decision 9):
   no GPU or driver involved, the lightest in memory. femtovg and Skia were compared in the Kit
-  (`docs/design-system.md` § 12 test 7).
+  (`docs/screens.md` § 12 test 7).
 
 ## CI and releases
 

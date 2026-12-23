@@ -1,4 +1,4 @@
-//! The Treemap off screen (`docs/design-system.md` § 5.11, § 4.4, § 6.2), on its test window `KitTreemapHarness`, fed
+//! The Treemap off screen (`docs/screens.md` § 5.11, § 4.4, § 6.2), on its test window `KitTreemapHarness`, fed
 //! with a small generated buffer: the buffer is drawn pixel for pixel from the top left, never scaled; the component
 //! reports its size in physical pixels; the hover outline (1 px), the selection outline (2 px with a 1 px `bg` halo)
 //! and the names are drawn where the rectangles say; a dimmed map is blended toward `bg`; the pointer reports buffer

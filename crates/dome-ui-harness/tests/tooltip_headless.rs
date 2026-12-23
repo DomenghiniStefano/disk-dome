@@ -1,4 +1,4 @@
-//! The Tooltip off screen (`docs/design-system.md` § 5.17), on its test window `KitTooltipHarness`: the rest delay,
+//! The Tooltip off screen (`docs/screens.md` § 5.17), on its test window `KitTooltipHarness`: the rest delay,
 //! the skip delay from one tooltip to the next, keyboard focus showing it at once, Esc and a press putting it away,
 //! and a disabled button saying why.
 //!

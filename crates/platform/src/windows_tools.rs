@@ -1,4 +1,4 @@
-//! Windows' own tools for the space Windows keeps for itself (`docs/design-system.md` § 4.5 «Windows' space», § 12
+//! Windows' own tools for the space Windows keeps for itself (`docs/screens.md` § 4.5 «Windows' space», § 12
 //! test 11). DiskDome only opens them, never elevated: a tool that needs administrator rights shows its own prompt
 //! (rule 4), and DiskDome never touches the files they manage (rule 3).
 

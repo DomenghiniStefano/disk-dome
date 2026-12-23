@@ -1,4 +1,4 @@
-//! The Kit's «ActionProgress» sections (`docs/design-system.md` § 9, § 5.29): a fake queue of operations that answers
+//! The Kit's «ActionProgress» sections (`docs/slint.md` › The Kit, § 5.29): a fake queue of operations that answers
 //! the buttons and «Stop» as a screen would, so the owner drives ActionProgress in the Kit: operations start, advance,
 //! finish, fail and stop, and each that ends returns its notice for the Kit's Toast (§ 5.20). Only with the `kit`
 //! feature.

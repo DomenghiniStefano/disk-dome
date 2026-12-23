@@ -33,7 +33,7 @@ export component Switch {
     in property <bool> enabled: true;
     in property <SwitchLabelSide> label-side: SwitchLabelSide.right;
     in property <LabelWrap> wrap: LabelWrap.none;
-    // The Kit window only (§ 9).
+    // The Kit window only (`docs/slint.md` › The Kit).
     in property <KitState> kit-state: KitState.live;
     // Said on hover and keyboard focus (§ 5.17); a cut label says its text. On a disabled switch, the reason.
     in property <string> tooltip;
@@ -82,7 +82,7 @@ export component Switch {
         mark-height: Size.switch-h;
 
         Rectangle {
-            // Round by nature (§ 3.6): the track and the knob.
+            // Round by nature (`docs/slint.md` › Radii): the track and the knob.
             border-radius: self.height / 2;
             background: SwitchLook.track(root.checked, pressable.hovered, pressable.pressed);
             animate background { duration: Motion.fast; }

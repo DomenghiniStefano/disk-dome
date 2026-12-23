@@ -1,4 +1,4 @@
-//! A volume's space as Windows reports it (`docs/design-system.md` § 4.4, § 12 test 5): `space PATH` prints it, and a
+//! A volume's space as Windows reports it (`docs/screens.md` § 4.4, § 12 test 5): `space PATH` prints it, and a
 //! scan of a drive checks that what it found plus Windows' free space adds up to the capacity, within 1 %.
 
 use diskdome_platform::{VolumeSpace, volume_space};

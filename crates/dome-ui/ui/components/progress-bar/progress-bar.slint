@@ -1,9 +1,10 @@
 // ProgressBar (§ 5.21): the scan line under the toolbar, as Radix's Progress. `progress-h` tall, `accent` on a
 // transparent track, as wide as its layout gives it. Determinate (the MFT size known), it fills `value` of `maximum`
-// from the start and eases to each new value (`base`, § 3.10); indeterminate, a segment `progress-segment` of the
-// track slides across it from just off the start to just off the end, at an even pace, every `progress-sweep`
-// (`slow` × 6), and with reduced motion it stays still over the start. The software renderer draws no scale: the
-// fill changes its width and the segment its `x`, clipped by the track. It shows, it takes no pointer and no focus.
+// from the start and eases to each new value (`base`, `docs/slint.md` › Motion); indeterminate, a segment
+// `progress-segment` of the track slides across it from just off the start to just off the end, at an even pace, every
+// `progress-sweep` (`slow` × 6), and with reduced motion it stays still over the start. The software renderer draws no
+// scale: the fill changes its width and the segment its `x`, clipped by the track. It shows, it takes no pointer and no
+// focus.
 
 import { Size } from "../../tokens/size.slint";
 import { Theme } from "../../tokens/theme.slint";

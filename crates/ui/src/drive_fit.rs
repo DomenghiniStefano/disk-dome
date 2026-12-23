@@ -1,4 +1,4 @@
-//! Where the drive tabs go in their bar (`docs/design-system.md` § 5.27 › Overflow), from the widths each tab measures
+//! Where the drive tabs go in their bar (`docs/screens.md` § 5.27 › Overflow), from the widths each tab measures
 //! (`TabSize`): every tab whole when they fit; else the labels give way whole, the widest tab's first, then folder and
 //! network names down to their narrowest, so the bar shrinks evenly as Edge's and Terminal's do; past that the tabs
 //! that do not fit leave the bar for its «⋯» menu, the current one always shown. Slint has no loops: `DriveNav.fit`

@@ -1,4 +1,4 @@
-//! The Icon off screen (`docs/design-system.md` § 3.12), on its test window `KitIconHarness`: the token sizes in
+//! The Icon off screen (`docs/slint.md` › Icons), on its test window `KitIconHarness`: the token sizes in
 //! both densities, a side of its own that density does not change, and `InkTone.data` drawing the category's colour.
 
 use dome_ui_harness::design_system;
@@ -9,7 +9,7 @@ use slint::ComponentHandle;
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
 
-/// `icon` (normal / compact), `icon-sm`, `icon-hero` (§ 3.12, § 3.5).
+/// `icon` (normal / compact), `icon-sm`, `icon-hero` (`docs/slint.md` › Icons, `docs/slint.md` › Sizes and density).
 const NORMAL: f32 = 16.0;
 const NORMAL_COMPACT: f32 = 14.0;
 const SMALL: f32 = 12.0;

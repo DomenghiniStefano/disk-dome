@@ -1,4 +1,4 @@
-//! The toolbar's fit (`docs/design-system.md` § 5.25): how many of a `ToolBar`'s or `PanelHeader`'s items show before
+//! The toolbar's fit (`docs/screens.md` § 5.25): how many of a `ToolBar`'s or `PanelHeader`'s items show before
 //! the rest fold into its «⋯» menu, which Slint cannot work out itself since its functions have no loops. Pure
 //! functions over the items' natural widths, measured by the Slint half; `tool_bar_fit!` wires them to an app's
 //! `ToolBarFit` global, with [`crate::breadcrumb::with_width`] and [`crate::breadcrumb::total`] for the widths.

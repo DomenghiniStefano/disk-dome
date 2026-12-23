@@ -1,4 +1,4 @@
-//! The icon set (`docs/design-system.md` § 3.12): every SVG in `crates/dome-ui/ui/icons/` has its property in
+//! The icon set (`docs/slint.md` › Icons): every SVG in `crates/dome-ui/ui/icons/` has its property in
 //! `global Icons` and is shown in the Kit (`kit/kit-icon-section.slint`), and the pinned Lucide version is the one
 //! `THIRD_PARTY.md` lists.
 

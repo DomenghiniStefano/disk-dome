@@ -1,13 +1,13 @@
-// Icon (§ 3.12): draws one of `Icons` at a token size or a side of its own, tinted with an `InkTone`. A faded icon
-// fades its container (one `opacity` on the parent), never its colour: Lucide strokes overlap and a translucent tint
-// darkens every joint. It cannot turn: Slint's software renderer draws no rotation, so an icon that changes
-// direction (a chevron that opens) is two icons.
+// Icon (`docs/slint.md` › Icons): draws one of `Icons` at a token size or a side of its own, tinted with an `InkTone`.
+// A faded icon fades its container (one `opacity` on the parent), never its colour: Lucide strokes overlap and a
+// translucent tint darkens every joint. It cannot turn: Slint's software renderer draws no rotation, so an icon that
+// changes direction (a chevron that opens) is two icons.
 
 import { Size } from "../../tokens/size.slint";
 import { FileCategory } from "../../tokens/data.slint";
 import { Tones, InkTone } from "../../tones.slint";
 
-// `small` 12, `normal` 16 / 14 (density), `hero` 18: only inside the hero button (§ 3.12, § 5.2).
+// `small` 12, `normal` 16 / 14 (density), `hero` 18: only inside the hero button (`docs/slint.md` › Icons, § 5.2).
 export enum IconSize { small, normal, hero }
 
 export component Icon {

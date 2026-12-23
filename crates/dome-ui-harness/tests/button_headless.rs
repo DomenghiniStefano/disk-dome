@@ -1,4 +1,4 @@
-//! The Button off screen (`docs/design-system.md` § 5.2), on its test window `KitButtonHarness`: the minimum width,
+//! The Button off screen (`docs/screens.md` § 5.2), on its test window `KitButtonHarness`: the minimum width,
 //! a label too long for its box (cut, with its full text in the tooltip), the full width, the trailing icon.
 
 use std::time::Duration;

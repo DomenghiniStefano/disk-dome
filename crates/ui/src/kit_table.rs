@@ -1,6 +1,7 @@
-//! The Kit table's fake rows (`docs/design-system.md` § 5.10, § 9): millions of rows, each built only when the
-//! table asks for it, the selection kept by `dome_ui::table`. The table's test window (`tests/table_headless.rs`)
-//! uses them too. Sorting only flips the order: the fake rows are already largest first on every column.
+//! The Kit table's fake rows (`docs/screens.md` § 5.10, `docs/slint.md` › The Kit): millions of rows, each built only
+//! when the table asks for it, the selection kept by `dome_ui::table`. The table's test window
+//! (`tests/table_headless.rs`) uses them too. Sorting only flips the order: the fake rows are already largest first on
+//! every column.
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};

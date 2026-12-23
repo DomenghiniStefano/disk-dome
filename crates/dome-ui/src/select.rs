@@ -1,4 +1,4 @@
-//! The Select's answers (`docs/design-system.md` § 5.5, and its searchable form, the Combobox) that Slint cannot
+//! The Select's answers (`docs/screens.md` § 5.5, and its searchable form, the Combobox) that Slint cannot
 //! compute: its list with the chosen item marked, the type-ahead on the closed control, and the list filtered by what
 //! is typed in its search field. Pure functions over the menu's plain entries; `select_nav!` wires them to an app's
 //! `SelectNav` global.

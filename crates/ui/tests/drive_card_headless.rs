@@ -1,4 +1,4 @@
-//! The DriveCard off screen (`docs/design-system.md` § 5.23, § 6.16), on its test window `KitDriveCardHarness`: 240
+//! The DriveCard off screen (`docs/screens.md` § 5.23, § 6.16), on its test window `KitDriveCardHarness`: 240
 //! wide whatever its label; «Scan» before a scan, «Open» while it scans and once scanned, «Try again» after a problem,
 //! each asking the screen for the right thing; the recommended card's action is `primary`, the others `secondary`; the
 //! usage bar warns above 90 % full.

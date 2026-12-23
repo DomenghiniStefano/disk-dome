@@ -1,4 +1,4 @@
-//! EmptyState, Card and OptionCard off screen (`docs/design-system.md` § 5.9, § 5.22, § 5.23), on their test window
+//! EmptyState, Card and OptionCard off screen (`docs/screens.md` § 5.9, § 5.22, § 5.23), on their test window
 //! `KitCardsHarness`: option cards of the spec's height and gap, chosen by click and arrows (skipping the disabled
 //! one, going round the ends, Enter doing nothing), the chosen one's `accent` edge, the disabled one saying why; two
 //! cards side by side sharing the row equally and ending together; an empty state's action centred in the whole
@@ -38,8 +38,8 @@ const CARD: f32 = 10.0 + 24.0 + 8.0 + 32.0 + 10.0;
 const CARD_WIDTH: f32 = 300.0;
 /// The taller card of the row: 10 + `control-lg` × 2 (64) + 10, with no header.
 const TALL: f32 = 10.0 + 64.0 + 10.0;
-/// The dark theme's colours (§ 3.2): `line` (a card's edge), `accent` (the chosen card's edge), `surface` (a card's
-/// fill at rest).
+/// The dark theme's colours (`docs/slint.md` › Colour): `line` (a card's edge), `accent` (the chosen card's edge),
+/// `surface` (a card's fill at rest).
 const LINE: [u8; 4] = [0x28, 0x2a, 0x2d, 0xff];
 const ACCENT: [u8; 4] = [0x37, 0xc2, 0xbb, 0xff];
 const SURFACE: [u8; 4] = [0x16, 0x17, 0x19, 0xff];

@@ -1,4 +1,4 @@
-//! The Select off screen (`docs/design-system.md` § 5.5), on its test window `KitSelectHarness`: its heights and
+//! The Select off screen (`docs/screens.md` § 5.5), on its test window `KitSelectHarness`: its heights and
 //! widths, the text in the centre, the leading icon, opening by pointer and keyboard on the chosen item, choosing, disabled items, the arrows stopping at the
 //! ends, Esc giving the focus back, the type-ahead on the closed select, and a disabled select.
 //!
@@ -16,12 +16,15 @@ use slint::platform::Key;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
-/// `Size.control` at normal density: the select is a normal `secondary` button (§ 5.2, § 3.5).
+/// `Size.control` at normal density: the select is a normal `secondary` button (§ 5.2, `docs/slint.md` › Sizes and
+/// density).
 const CONTROL: f32 = 28.0;
-/// `Size.control-sm` and `Size.control-lg` at normal density: the small and large buttons' heights (§ 5.2, § 3.5).
+/// `Size.control-sm` and `Size.control-lg` at normal density: the small and large buttons' heights (§ 5.2,
+/// `docs/slint.md` › Sizes and density).
 const CONTROL_SM: f32 = 24.0;
 const CONTROL_LG: f32 = 32.0;
-/// `button-pad-x`, on a side with text only, and `button-pad-x-icon`, on a side with an icon (§ 3.4, § 5.2).
+/// `button-pad-x`, on a side with text only, and `button-pad-x-icon`, on a side with an icon (`docs/slint.md` ›
+/// Spacing, § 5.2).
 const PAD_X: usize = 10;
 const PAD_X_ICON: usize = 8;
 /// `Size.icon` at normal density, and `label-gap` between an icon and the text (§ 5.2).

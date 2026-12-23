@@ -1,4 +1,4 @@
-//! The side panel's file types off screen (`docs/design-system.md` § 5.12), on the test window `KitFileTypesHarness` over
+//! The side panel's file types off screen (`docs/screens.md` § 5.12), on the test window `KitFileTypesHarness` over
 //! a small tree the test builds and totals with `diskdome_core::stats`: the rows by extension (name, size with its unit,
 //! share, files, the swatch of the data colour), the footer, a click or a key that highlights one row and the clear key
 //! and button that take it away, a double click or Enter that asks for a filter, the Categories mode with its rows that
@@ -24,8 +24,8 @@ use slint::{ComponentHandle, Model};
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
-/// Where the harness puts the panel (x = y = `space-32`), and what § 3.5 gives it at normal density: the header is
-/// `tabbar` tall (28), the table's header 24, a row 22, the panel's end padding 8.
+/// Where the harness puts the panel (x = y = `space-32`), and what `docs/slint.md` › Sizes and density gives it at
+/// normal density: the header is `tabbar` tall (28), the table's header 24, a row 22, the panel's end padding 8.
 const INSET: f32 = 32.0;
 const PANEL_WIDTH: f32 = 300.0;
 const TABBAR: f32 = 28.0;

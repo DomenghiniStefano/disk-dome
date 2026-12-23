@@ -36,7 +36,7 @@ global BadgeLook {
 
 export component Badge {
     in property <string> text;
-    // Optional, 12 px, before the text (a state colour always comes with an icon or a word, § 3.2).
+    // Optional, 12 px, before the text (a state colour always comes with an icon or a word, `docs/slint.md` › Colour).
     in property <image> icon;
     in property <BadgeVariant> variant: BadgeVariant.neutral;
     // Said on hover (§ 5.17): what the badge means, when the word alone does not say it. A cut text is said whole.

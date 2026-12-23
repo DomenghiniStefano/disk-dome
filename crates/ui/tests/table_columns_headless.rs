@@ -1,4 +1,4 @@
-//! The Table's header off screen (`docs/design-system.md` § 5.10): on the test window `KitTableHarness` with the columns
+//! The Table's header off screen (`docs/screens.md` § 5.10): on the test window `KitTableHarness` with the columns
 //! the Rust state gives (`src/table_columns.rs`). A grip drag resizes a column and never below its minimum; Tab from the
 //! rows reaches the header, ← → move the frame, Ctrl+← → moves a column (Name stays first), Shift+← → resizes it by
 //! 8 px, Enter sorts, Shift+F10 opens «Columns…» and Esc closes it; a header drag moves a column and Esc cancels it;

@@ -1,4 +1,4 @@
-//! The Kit's Combobox driven off screen as the owner drives it in the real Kit window (`docs/design-system.md` § 9,
+//! The Kit's Combobox driven off screen as the owner drives it in the real Kit window (`docs/slint.md` › The Kit,
 //! § 5.5 «Combobox»), inside the Kit's scrolling page: the Kit's search brings the section up, a click opens the live
 //! combobox over its two hundred extensions, typing narrows it and Enter chooses, typing on the closed combobox opens
 //! it, a wheel burst over the open list scrolls the list and never the page, a click chooses the row under the
@@ -18,10 +18,10 @@ use dome_ui_headless::Headless;
 use slint::ComponentHandle;
 use slint::platform::Key;
 
-/// The Kit at its preferred size (§ 3.5: `window-w` × `window-h`).
+/// The Kit at its preferred size (`docs/slint.md` › Sizes and density: `window-w` × `window-h`).
 const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 800;
-/// § 3.5 at normal density: a control and a menu row.
+/// `docs/slint.md` › Sizes and density at normal density: a control and a menu row.
 const CONTROL: f32 = 28.0;
 const ROW: f32 = 24.0;
 /// From the combobox's bottom edge to its search field's top: `popup-gap` 4, the frame's 1 px edge, `menu-pad` 4;

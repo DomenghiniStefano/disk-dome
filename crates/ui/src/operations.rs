@@ -1,5 +1,5 @@
 //! The answers DiskDome's ActionProgress cannot compute in Slint (`ui/components/operation.slint`,
-//! `docs/design-system.md` § 5.29): each running operation's figures and all of them together weighted by size, as the
+//! `docs/screens.md` § 5.29): each running operation's figures and all of them together weighted by size, as the
 //! formatting helpers write them (`table_cells`), and the status bar item's tooltip, one line per operation worded by
 //! `OperationLook`. Pure functions over the plain `Operation` rows; `install` wires them on a window.
 //!

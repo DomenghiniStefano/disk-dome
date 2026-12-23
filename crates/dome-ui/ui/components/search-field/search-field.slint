@@ -77,7 +77,7 @@ export component SearchField {
     // Esc clears the field, as § 5.4 says; false leaves Esc to the control the field sits in (the Combobox's list,
     // which Esc closes).
     in property <bool> escape-clears: true;
-    // The Kit window only (§ 9): `focus` shows the focused edge and the ring.
+    // The Kit window only (`docs/slint.md` › The Kit): `focus` shows the focused edge and the ring.
     in property <KitState> kit-state: KitState.live;
 
     out property <bool> has-focus: entry.has-focus;

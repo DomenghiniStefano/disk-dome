@@ -22,7 +22,8 @@ export component ViewSwitch {
     in-out property <ExploreView> current: ExploreView.both;
     in property <bool> enabled: true;
     in property <length> control-height: Size.bar-control;
-    // The Kit window only (§ 9): hover and pressed on the segment after the chosen one, focus on the switch.
+    // The Kit window only (`docs/slint.md` › The Kit): hover and pressed on the segment after the chosen one, focus on
+    // the switch.
     in property <KitState> kit-state: KitState.live;
 
     // The segment whose tooltip shows, -1 with none (the tests read it).

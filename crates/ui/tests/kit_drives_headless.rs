@@ -1,5 +1,5 @@
-//! The Kit's «Drives» sections driven off screen as the owner drives them in the real Kit window (`docs/design-system.md`
-//! § 9, § 5.27, § 5.5, § 5.23), inside the Kit's scrolling page, over the fake PC of `src/kit_drives.rs`: the Kit's
+//! The Kit's «Drives» sections driven off screen as the owner drives them in the real Kit window (`docs/slint.md` › The
+//! Kit, § 5.27, § 5.5, § 5.23), inside the Kit's scrolling page, over the fake PC of `src/kit_drives.rs`: the Kit's
 //! search brings the live tabs up; a click and the arrows choose; Ctrl+W leaves a drive's tab and closes a network
 //! path's, Ctrl+Shift+T brings it back; the USB drive is removed and plugged in again while its tab is open or not;
 //! Ctrl+T opens the «+» menu and Enter opens its drive in a tab; the scans advance to the end; the window narrows to
@@ -20,11 +20,11 @@ use dome_ui_headless::Headless;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model, SharedString};
 
-/// The Kit at its preferred size (§ 3.5: `window-w` × `window-h`), and the smallest window (`window-min-w` ×
-/// `window-min-h`).
+/// The Kit at its preferred size (`docs/slint.md` › Sizes and density: `window-w` × `window-h`), and the smallest
+/// window (`window-min-w` × `window-min-h`).
 const WIDE: (u32, u32) = (1280, 800);
 const NARROW: (u32, u32) = (960, 600);
-/// § 3.5 at normal density: a control; the title bar (§ 2.1).
+/// `docs/slint.md` › Sizes and density at normal density: a control; the title bar (§ 2.1).
 const CONTROL: f32 = 28.0;
 const BAR: f32 = 32.0;
 /// A point inside the Kit's search field, inside a tab past its padding, and inside a button.

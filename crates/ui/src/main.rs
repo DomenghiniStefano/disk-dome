@@ -15,7 +15,8 @@ fn main() -> Result<(), slint::PlatformError> {
     if std::env::args().any(|a| a == diskdome_ui::spike::FLAG) {
         return diskdome_ui::spike::run();
     }
-    // The design system's Kit window (card 4.2, § 9): `diskdome --kit`, with the `kit` feature only.
+    // The design system's Kit window (card 4.2, `docs/slint.md` › The Kit): `diskdome --kit`, with the `kit` feature
+    // only.
     #[cfg(feature = "kit")]
     if std::env::args().any(|a| a == diskdome_ui::kit::FLAG) {
         return diskdome_ui::kit::run();

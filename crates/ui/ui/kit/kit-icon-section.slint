@@ -1,6 +1,6 @@
-// The Kit's Icon section (§ 3.12, § 5.1, § 9): every icon of `Icons`, the sizes, the tones and a file's icon in its
-// category's colour. `tests/design_icons.rs` checks that every icon is listed here. Texts are the Kit's own, not
-// translated (rule `untranslated` exempts `kit/`).
+// The Kit's Icon section (`docs/slint.md` › Icons, § 5.1, `docs/slint.md` › The Kit): every icon of `Icons`, the sizes,
+// the tones and a file's icon in its category's colour. `tests/design_icons.rs` checks that every icon is listed here.
+// Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
 
 import { Size, Icons, Icon, IconSize, InkTone, FileCategory } from "@dome-ui";
 import { KitSection, KitRow } from "kit-parts.slint";
@@ -10,7 +10,7 @@ struct KitIcon { name: string, source: image }
 struct KitFileIcon { name: string, source: image, category: FileCategory }
 
 global KitIconData {
-    // A file's icon in its category's colour (§ 3.12), one per category.
+    // A file's icon in its category's colour (`docs/slint.md` › Icons), one per category.
     out property <[KitFileIcon]> file-icons: [
         { name: "video", source: Icons.file-video, category: FileCategory.video },
         { name: "image", source: Icons.file-image, category: FileCategory.image },

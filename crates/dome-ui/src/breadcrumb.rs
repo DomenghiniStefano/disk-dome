@@ -1,4 +1,4 @@
-//! The breadcrumb's fit (`docs/design-system.md` § 5.13): which segments fold into «…» when the path does not fit its
+//! The breadcrumb's fit (`docs/screens.md` § 5.13): which segments fold into «…» when the path does not fit its
 //! width, which Slint cannot work out itself since its functions have no loops. Pure functions over the segments'
 //! natural widths, measured by the Slint half; `breadcrumb_fit!` wires them to an app's `BreadcrumbFit` global.
 

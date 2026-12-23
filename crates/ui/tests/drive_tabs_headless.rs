@@ -1,4 +1,4 @@
-//! The DriveTabs off screen (`docs/design-system.md` § 5.27), on the test window `KitDriveTabsHarness`: the current
+//! The DriveTabs off screen (`docs/screens.md` § 5.27), on the test window `KitDriveTabsHarness`: the current
 //! tab takes `bg` and the others the bar's ground, a hovered one `control-pressed`; a drive's usage bar turns
 //! `ink-faint` while its live updates are paused; a click, ← → Home End (going round) choose; the current tab's
 //! tooltip shows at once from the keyboard and Esc puts it away; Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn / PgUp work from

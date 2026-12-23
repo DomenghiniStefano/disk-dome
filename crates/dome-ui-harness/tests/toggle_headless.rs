@@ -1,4 +1,4 @@
-//! The ToggleButton off screen (`docs/design-system.md` § 5.3), on its test window `KitToggleHarness`: the three
+//! The ToggleButton off screen (`docs/screens.md` § 5.3), on its test window `KitToggleHarness`: the three
 //! sizes are square with an icon only, a text toggle hugs its label and an icon widens it, the outline variant draws
 //! its edge, a long label gives way to its box and says its full text in the tooltip, and a click, Space and Enter
 //! flip it and say so through `toggled`.
@@ -13,7 +13,7 @@ use slint::platform::Key;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
-/// `Size.control-sm`, `Size.control`, `Size.control-lg` at normal density (§ 3.4).
+/// `Size.control-sm`, `Size.control`, `Size.control-lg` at normal density (`docs/slint.md` › Spacing).
 const SMALL: f32 = 24.0;
 const NORMAL: f32 = 28.0;
 const LARGE: f32 = 32.0;

@@ -1,6 +1,7 @@
-// What a notice's kind looks like and how it is announced (§ 5.19, § 5.20, § 7): the `-soft` fill of an info bar,
-// the state's icon and colour, and polite or assertive. `InfoBar` and `Toast` share it (with `NoticeIcon`), so the
-// two can never disagree. A state colour always comes with its icon and its word (§ 3.2).
+// What a notice's kind looks like and how it is announced (§ 5.19, § 5.20, `docs/slint.md` › Accessibility and
+// languages): the `-soft` fill of an info bar, the state's icon and colour, and polite or assertive. `InfoBar` and
+// `Toast` share it (with `NoticeIcon`), so the two can never disagree. A state colour always comes with its icon and
+// its word (`docs/slint.md` › Colour).
 //
 // Not a component of the design system: screens never use it (it is not exported from `index.slint`).
 
@@ -32,7 +33,8 @@ export global NoticeLook {
             : Icons.info;
     }
 
-    // Screen readers say a result when they are free and an error at once (§ 7): assertive for errors only.
+    // Screen readers say a result when they are free and an error at once (`docs/slint.md` › Accessibility and
+    // languages): assertive for errors only.
     public pure function liveness(kind: NoticeKind) -> AccessibleLiveness {
         return kind == NoticeKind.danger ? AccessibleLiveness.assertive : AccessibleLiveness.polite;
     }

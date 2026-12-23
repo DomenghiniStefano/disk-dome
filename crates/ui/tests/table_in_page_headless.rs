@@ -1,4 +1,4 @@
-//! The Table inside a page that scrolls (`docs/design-system.md` § 5.10, § 5.24), as the Kit's sections sit in the
+//! The Table inside a page that scrolls (`docs/screens.md` § 5.10, § 5.24), as the Kit's sections sit in the
 //! Kit's page: the test window `KitTableHarness` with its page larger than the window both ways. A grip drag resizes
 //! the column and a scroll bar drag scrolls the rows, move after move, and the page stays where it is; the wheel over
 //! the rows or its scroll bar scrolls the table, and the page only once the table is at its end.
@@ -21,7 +21,8 @@ const ROWS: u32 = 1000;
 /// A page twice as large as the window both ways: it can scroll down and sideways, as the Kit's does when its window
 /// is narrower than its widest section.
 const PAGE: f32 = 2000.0;
-/// The harness puts the table at x = y = `space-32`; § 3.5, normal density: header 24, rows 22, ten rows in view.
+/// The harness puts the table at x = y = `space-32`; `docs/slint.md` › Sizes and density, normal density: header 24,
+/// rows 22, ten rows in view.
 const INSET: f32 = 32.0;
 const HEADER: f32 = 24.0;
 const ROW: f32 = 22.0;
