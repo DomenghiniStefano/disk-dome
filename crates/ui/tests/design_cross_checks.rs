@@ -183,15 +183,15 @@ fn doc_path(path: &str, doc: &str) -> Option<PathBuf> {
 }
 
 /// `spec-ref`: in `source`'s text, comments included,
-/// - every `§ n`, `§ n.m`, `§ n.m.k`, the end of a range (`§ 5.13–5.15`) and the numbers of a list
-///   (`§ 5.27 / 5.5 / 5.23`, `§ 5.2, 5.3`) names a numbered heading of `SPEC`, or of the doc whose path (ending in
+/// - every `§ n`, `§ n.m`, `§ n.m.k`, the end of a range (`§ 6.11–6.14`) and the numbers of a list
+///   (`§ 5.27 / 5.5 / 5.23`, `§ 6.2, 6.3`) names a numbered heading of `SPEC`, or of the doc whose path (ending in
 ///   `.md`) is written just before it;
 /// - every `<path>.md › <Heading>` (a `«` before the heading allowed, the heading free to run on to the next line)
 ///   names the exact text of a heading of that doc, case included.
 ///
 /// `docs` keeps each doc's headings, read once. Blind spots: a `§` by title (`§ Performance targets`) and a `›` with no
 /// doc's path before it; a heading that exists but is the wrong one; a `›` heading followed by more words reads as
-/// that heading (`› Tokens rules`); a list item without a dot (`§ 5.2, 6`); after a doc's path, a later `§` of the
+/// that heading (`› Tokens rules`); a list item without a dot (`§ 6.2, 6`); after a doc's path, a later `§` of the
 /// same sentence is read against `SPEC`.
 fn spec_refs(source: &Source, docs: &mut BTreeMap<PathBuf, BTreeSet<String>>) -> Vec<String> {
     let reference = Regex::new(
@@ -465,8 +465,8 @@ fn the_allow_list_is_sorted() {
 fn spec_ref_reads_lists_and_ranges() {
     // `\u{a7}` is `§`, written so that `spec-ref` does not read these samples in this file.
     let refs = |text: &str| spec_refs(&Source::new("dome-ui/src/x.rs", text), &mut BTreeMap::new());
-    assert!(refs("(\u{a7} 5.27 / 5.5 / 5.23, \u{a7} 5.13–5.15, \u{a7} 5.2, 5.3)").is_empty());
+    assert!(refs("(\u{a7} 5.27 / 5.5 / 5.23, \u{a7} 6.11–6.14, \u{a7} 6.2, 6.3)").is_empty());
     assert_eq!(refs("(\u{a7} 5.27 / 5.99)").len(), 1);
-    assert_eq!(refs("(\u{a7} 5.2, 5.98, 5.99)").len(), 2);
+    assert_eq!(refs("(\u{a7} 6.2, 6.98, 6.99)").len(), 2);
     assert_eq!(refs("(\u{a7} 5.13–5.97)").len(), 1);
 }

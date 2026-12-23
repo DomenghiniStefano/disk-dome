@@ -69,7 +69,7 @@ Window: default 1280 × 800, minimum 960 × 600, size and splitter positions rem
 
 The side panel (extensions / categories) sits on the right of the table, 300 px by default (220–480), with
 its own header at the tab bar's height. Both splitters are remembered; the side panel can be hidden from the
-toolbar and with Ctrl+Alt+P.
+toolbar and with Ctrl+Alt+P. The panel toggles and the search's `Aa` / `.*` are `ToggleButton`s.
 
 **Layouts of Explore** (owner, 2026-11-24: «give all the space to the squares, or only to the folders, so it is easy for
 anyone»): a `SegmentedControl` with icon and word in Explore's bar, remembered:
@@ -104,7 +104,7 @@ changes with the size: the same regions, more rows and a larger map.
 
 | State | What the window shows |
 | --- | --- |
-| **Drive not scanned yet** (its tab is open) | **one call to action**, centred, 560 px wide: drive icon 32, «Find out what takes up space on E:» (`display`), label · file system · used of total (from Windows, no scan) and a 6 px usage bar; the **hero** button «Scan E:» (`primary`, 40 px, § 5.2), the only primary on screen, with «It only reads: nothing is changed.» beside it; one line on the scan mode with «Change» (§ 6.7); then «Other drives» (one row each, «Scan» or «Open» secondary) and «Scan a folder…» with the drop target. No section bar; the toolbar shows only Settings and «⋯». The scan shows its progress in place, with «Stop» |
+| **Drive not scanned yet** (its tab is open) | **one call to action**, centred, 560 px wide: drive icon 32, «Find out what takes up space on E:» (`display`), label · file system · used of total (from Windows, no scan) and a 6 px usage bar; the **hero** button «Scan E:» (`primary`, 40 px, `crates/dome-ui/ui/components/button/button.slint`), the only primary on screen, with «It only reads: nothing is changed.» beside it; one line on the scan mode with «Change» (§ 6.7); then «Other drives» (one row each, «Scan» or «Open» secondary) and «Scan a folder…» with the drop target. No section bar; the toolbar shows only Settings and «⋯». The scan shows its progress in place, with «Stop» |
 | **Empty** (no scan yet) | the **Start** tab (§ 6.16): «What do you want to analyze?», every drive of this PC as a card with Windows' numbers, the recommended one with the only primary button, «Choose a folder…», «Network path…», the drop target, the scan mode line and «How it works» in three steps (artboard «Inizio») |
 | **First launch** | the empty state above, no dialog (§ 6.7, proposal) |
 | **Scanning** | a drive never scanned: the content becomes the **progress view** (artboard «Analisi»): «Analysis of Windows (C:)» and the percentage, an 8 px bar, what it is doing now («Reading the drive's index: 8.2 of 13.7 GB») with the time left on the right, three counters growing (files found, folders, space counted), the phases each with its state and its own bar, «You can keep using the PC. At the end C:'s Overview opens.», «Stop». A drive already scanned: its last scan stays on screen, a 2 px progress line under the toolbar and the same words in the status bar. With a folder walk Explore fills while it reads |
@@ -514,61 +514,6 @@ States, with the same meaning everywhere:
 | checked / active / selected | `accent-soft` fill or `accent-text`, per component |
 | busy | the control keeps its size; its icon becomes a 2 px progress arc in its text colour |
 
-### 5.1 Label
-
-The only text primitive. Properties: `text`, `step: TypeStep` (`display`, `title`, `body`, `body-strong`,
-`caption`, `caption-strong`, `overline`, `mono`, `map-name`, `map-name-xs`), `tone: InkTone` (`normal`, `muted`, `faint`, `accent`, `danger`,
-`warning`, `success`, `on-accent`, `on-danger`, `data` (a category's own colour), `on-data` (the ink on it)), `align`, `elide: Elide` (`none`, `end`, `middle`). Overline
-upper-cases its text (the translation stays lower-case in the `.po`). Middle elision is computed in Rust for
-paths (Slint elides only at the end) and passed in ready.
-
-| Label | |
-| --- | --- |
-| Wrap `LabelWrap` | `none` (default: one line, exactly the step's line tall; names and paths in tables and bars), `word` (between words: dialogs, info bars, toasts, empty states), `anywhere` (mid-word too: a long path in a dialog). A wrapped text starts at the top of its box and steps by the font's own line |
-| `max-lines` | a wrapped text stops after that many lines, the last one cut with «…»; 0 (default) for no limit |
-| `cut` (out) | the text does not fit its box. The control holding the label then says it whole in its tooltip (`docs/slint.md` › Typography): a pointer area on the label itself would take the clicks of the row under it. `Button` and `SegmentedControl` read it |
-
-**SelectableLabel**: a label whose text can be selected and copied (details, messages, dialogs; never where a click
-belongs to a row, the map or a control). Same `text`, `step`, `tone`, `category`, `align` and `wrap` as `Label`.
-
-| SelectableLabel | |
-| --- | --- |
-| Pointer | drag selects, double click a word, triple click a line; I-beam pointer; the selection is `accent-soft` under the label's own ink; no caret |
-| Keyboard | Tab reaches it, as Windows' read-only fields; Ctrl+A selects it all, Ctrl+C copies the selection |
-| Context menu | `has-selection` (out), `copy()`, `select-all()`, `clear-selection()`: the screen's `ContextMenu` offers «Copy» (disabled with nothing selected) and «Select all»; a right click keeps the selection |
-| Overflow | it wraps (`word`, `anywhere`) or clips at its edge: never «…», so a long one-line text (a path) wraps `anywhere` |
-
-It is a component of its own, not an option of `Label`, so the many labels of tables and the map stay a plain text
-without the weight of an input.
-
-### 5.2 Button
-
-| | |
-| --- | --- |
-| Variants `ButtonVariant` | `primary` (accent fill, `on-accent`, `body-strong`), `secondary` (`control` fill, `ink`), `ghost` (transparent, `ink-muted`, hover `control-hover`), `danger` (`danger` fill, text `bg`, `body-strong`), `danger-ghost` (transparent, `danger` text; destructive items outside dialogs) |
-| Sizes `ButtonSize` | `small` (control-sm), `normal` (control), `large` (control-lg), `hero` (40 px, `title` text, icon 18, 20 px padding, min 160 px: only the call to action of an empty state, one per screen) |
-| Content | text; icon + text (icon 16, `label-gap`); text + trailing icon (`icon-end`, as the chevron of a button that opens a list; the padding on its side is `button-pad-x-icon`); icon only (square, `label` mandatory: accessible name + tooltip) |
-| Width | `ButtonWidth.hug` (default): hugs the content, minimum 64 px with text (Italian labels grow); short of room it gives way down to that minimum and cuts the label with «…», and the tooltip says the full text. `ButtonWidth.fill`: the whole width its layout gives (a dialog's or a panel's full-width button). Icon-only is square |
-| Wider than its content | (`fill`, or a select's `longest` width) the content stays together in the centre; `spread` makes the label take the room, the icons at the ends and the text placed by `align` (Slint's `TextHorizontalAlignment`, as `Label`'s, `left` by default) |
-| Radius | `button` (4) |
-| Rules | one `primary` per view; destructive actions never icon-only; a dialog's quiet way out («Cancel») is `secondary` |
-| Keyboard | Enter and Space activate; the dialog's default button takes Enter from anywhere in the dialog |
-| Focus kept by its control | `focusable: false` leaves it out of the Tab order and a click takes no focus; `focused` draws it as the keyboard's (focus ring, tooltip) while the control that keeps the focus has its keys on it (a table's row actions, § 5.10) |
-
-### 5.3 ToggleButton
-
-A button with `checked`: checked = `accent-soft` fill, icon and text `accent-text`; unchecked `ink-muted`. Used for
-the panel toggles and the search's `Aa` / `.*`. Accessible as a toggle (`accessible-checked`).
-
-| ToggleButton | |
-| --- | --- |
-| Interface | `text`, `icon`, `checked` (written by both the button and the screen), `variant`, `size`, `enabled`, `tooltip`, `tooltip-shortcut`; `toggled(checked)` when the user flips it |
-| Variants `ToggleVariant` | `ghost` (default: transparent, hover `control-hover`), `outline` (the same with a 1 px `line` edge, a toggle standing alone on a panel) |
-| Sizes `ToggleSize` | `small` (control-sm, inside a field), `normal` (control, a toolbar), `large` (control-lg, beside a large button) |
-| Content | text; icon + text (icon 16, `label-gap`, the icon's side padded `button-pad-x-icon`); icon only (square, `accessible-label` mandatory: accessible name + tooltip). The content is the Button's (`ButtonContent`) |
-| Width | hugs its content; short of room it gives way down to a square and cuts the label with «…», and the tooltip says the full text |
-| Keyboard | Enter and Space flip it; Esc puts the tooltip away |
-
 ### 5.4 TextField and SearchField
 
 - `TextField`: height `control`, `field` fill, 1 px `line`, radius `control`, `field-pad-x`; placeholder
@@ -856,8 +801,8 @@ component: each `TableCell` carries its `actions` (`[MenuEntry]`: `id`, `icon`, 
 - **Buttons**: ghost `small` icon buttons, square at the row's height, `tool-gap` apart, at the cell's end inside
   `cell-pad-x`. Up to two actions: each is a button. More: the column's `inline-actions` first ones (at most two, 0
   by default) stay buttons and a «…» (`ellipsis`) opens the table's menu with **every** action, the buttons' too. A
-  `danger` action is never a button (§ 5.2: destructive actions are never icon-only), only in the menu. Short of room
-  the buttons give way from the end and the «…» takes their place.
+  `danger` action is never a button (`crates/dome-ui/ui/components/button/button.slint`: destructive actions are
+  never icon-only), only in the menu. Short of room the buttons give way from the end and the «…» takes their place.
 - **The menu** opens under the «…», its right edge on the «…»'s (`PopupAlign.end`), so it stays over the table; at
   the window's edges it flips and shifts as every menu does (§ 5.16).
 - **Tooltip**: the action's `label`; a disabled one says its `reason` when it has one. Disabled actions are drawn
@@ -992,20 +937,6 @@ is a ghost button; when it does not fit, the middle segments collapse into «…
 | Width | preferred: the whole path; it never asks for more. Each segment measures itself and Rust (`BreadcrumbFit`, `dome_ui::breadcrumb`, wired by `breadcrumb_fit!`) says which is the first shown after the fold, since Slint functions have no loops |
 | Keyboard | Tab through the segments and the «…»; Enter and Space go; ↓ / ↑ open the «…» menu; Esc puts a tooltip away |
 | Accessibility | a `navigation` landmark named «Breadcrumb»; segments are buttons, the last a text |
-
-### 5.14 Badge
-
-Height 16: `caption` (12 / 16), 4 px side padding, radius `badge`.
-`BadgeVariant`: `neutral` (`control` fill, `ink-muted`), `accent` (`accent-soft`, `accent-text`), `warning`,
-`danger`, `success` (their `-soft` fill and text). Icon 12 optional. Used for «Recommended», «rebuildable»,
-«system», counts on the Filters button.
-
-| Badge | |
-| --- | --- |
-| Interface | `text`, `icon`, `variant`, `tooltip` |
-| Width | hugs its text; short of room it cuts it with «…» and says it whole in its tooltip |
-| Pointer | none: a badge takes no click, so the button or row it sits on keeps its own. Only with something to say (a `tooltip`, a cut text) does it watch the pointer, for the tooltip |
-| Accessibility | a text, its `tooltip` as the description |
 
 ### 5.15 Chip (filters)
 
@@ -1176,7 +1107,7 @@ Examples: «No matches» / «Nothing matches “*.psd” on C:» / «Clear searc
 
 | EmptyState | |
 | --- | --- |
-| Interface | `icon`, `title`, `description`, `action` (no button when empty), `action-icon`, `action-variant` (`secondary` default), `action-size` (`large` default; `hero` for the screen's call to action, § 5.2), `action-enabled`, `action-tooltip`, `text-width` (default `empty-w`), `inset` (default `section-gap`); `action-clicked()`. Its children are the screen's own content under the action (the drive cards, the scan mode's line, § 6.7, § 6.16) |
+| Interface | `icon`, `title`, `description`, `action` (no button when empty), `action-icon`, `action-variant` (`secondary` default), `action-size` (`large` default; `hero` for the screen's call to action, `crates/dome-ui/ui/components/button/button.slint`), `action-enabled`, `action-tooltip`, `text-width` (default `empty-w`), `inset` (default `section-gap`); `action-clicked()`. Its children are the screen's own content under the action (the drive cards, the scan mode's line, § 6.7, § 6.16) |
 | Layout | it takes the whole area its layout gives and centres its content there, `inset` from the edges; icon, title, description and content `empty-gap` apart, the action `section-gap` below the text. Each part is left out when empty |
 | Overflow | title and description are centred and wrap between words within `text-width`, so a wide area keeps them a readable block; the content under them may be wider. A short area asks for the content's height (the screen scrolls) |
 | Accessibility | a `groupbox` named by its title and described by its description, a polite live region (screen readers say it when it replaces content that went) |
@@ -1268,18 +1199,6 @@ Nothing in it wraps: at narrow widths the left texts shorten first, then the ope
 | Give way `StatusBarGiveWay` | `never` (default: the live state, the scan mode, the unit stay whole), `first` (the left texts shorten first), `later` (the operations' label, once every `first` one is at its minimum); a shortened text goes down to `statusbar-item-min-w` (48, pending design), cut with «…» and said whole in its tooltip, which opens above the bar |
 | `BarSeparator` | `variant` (`BarSeparatorVariant`): `toolbar` (default) as above, or `statusbar`: 1 × `statusbar-separator-h` `line`, `statusbar-gap` (4, pending design) on each side |
 | Accessibility | the bar is the `content-info` landmark; an item is a text, or a button with its tooltip as description |
-
-### 5.26 Kbd
-
-A key cap for help and tooltips: `caption`, 1 px `line`, radius `badge`, 4 px side padding, `ink-muted`. Italian
-key names on an Italian Windows: Ctrl, Maiusc, Alt, Canc, Invio, Esc, Tab, Backspace (Windows' own Italian
-labels).
-
-| Kbd | |
-| --- | --- |
-| Interface | `text` (the key's name, translated by the screen); `KbdGroup` takes `keys: [string]`, the caps of one shortcut `kbd-gap` apart |
-| Size | `kbd-h` tall, at least as wide, so a one-letter key is square; a key name is never cut |
-| Accessibility | a text; in a group each cap is read in turn |
 
 ### 5.27 DriveTabs
 

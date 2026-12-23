@@ -1,7 +1,8 @@
-// The Kit's sections of the small text components (`docs/slint.md` › The Kit): Badge (§ 5.14), Kbd (§ 5.26), Chip (§
-// 5.15) and Breadcrumb (§ 5.13), in every variant and state, working: chips go when removed and flip when toggled, the
-// path goes to the segment chosen and folds as its box narrows. Texts are the Kit's own, not translated (rule
-// `untranslated` exempts `kit/`); the long ones are Italian, ~25 % longer than English (`docs/slint.md` › Typography).
+// The Kit's sections of the small text components (`docs/slint.md` › The Kit): Badge
+// (`crates/dome-ui/ui/components/badge/badge.slint`), Kbd (`crates/dome-ui/ui/components/kbd/kbd.slint`), Chip (§ 5.15)
+// and Breadcrumb (§ 5.13), in every variant and state, working: chips go when removed and flip when toggled, the path
+// goes to the segment chosen and folds as its box narrows. Texts are the Kit's own, not translated (rule `untranslated`
+// exempts `kit/`); the long ones are Italian, ~25 % longer than English (`docs/slint.md` › Typography).
 
 import {
     Size,
@@ -51,7 +52,7 @@ global KitTextBitsData {
         { name: "focus", state: KitState.focus, enabled: true },
         { name: "disabled", state: KitState.live, enabled: false },
     ];
-    // Windows' own Italian key names (§ 5.26), and the English ones.
+    // Windows' own Italian key names (`crates/dome-ui/ui/components/kbd/kbd.slint`), and the English ones.
     out property <[string]> keys-it: ["Ctrl", "Maiusc", "Alt", "Canc", "Invio", "Esc", "Tab", "Backspace"];
     out property <[string]> keys-en: ["Ctrl", "Shift", "Alt", "Del", "Enter", "Esc", "Tab", "Backspace"];
     out property <[KitSwatch]> categories: [

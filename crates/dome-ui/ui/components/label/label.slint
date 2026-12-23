@@ -1,4 +1,4 @@
-// Label (§ 5.1): the only text primitive. It maps a `TypeStep` to the font and an `InkTone` to the colour; nothing else
+// Label: the only text primitive. It maps a `TypeStep` to the font and an `InkTone` to the colour; nothing else
 // in the interface sets `font-size`, `font-weight`, `font-family` or `letter-spacing` (rule `font-literal`,
 // `docs/slint.md` › Automatic checks). It cuts or wraps a text that does not fit, and says when it is cut.
 
@@ -21,7 +21,7 @@ export global LabelLook {
             : wrap == LabelWrap.anywhere ? TextWrap.char-wrap : TextWrap.no-wrap;
     }
 
-    // Overline is upper-cased here; the translation stays lower-case (§ 5.1).
+    // Overline is upper-cased here; the translation stays lower-case.
     public pure function shown(text: string, step: TypeStep) -> string {
         return step == TypeStep.overline ? text.to-uppercase() : text;
     }

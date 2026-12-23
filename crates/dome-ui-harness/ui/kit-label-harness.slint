@@ -1,7 +1,8 @@
-// The Label's test window (`tests/label_headless.rs`, § 5.1, `docs/slint.md` › Typography): a text that fits and one
-// cut in a narrow box, a sentence wrapped between words, a path wrapped anywhere, a long text held to two and to three
-// lines, and a selectable label inside an area that asks for a context menu. Tests only; texts are the Kit's own, not
-// translated.
+// The Label's test window (`tests/label_headless.rs`, `crates/dome-ui/ui/components/label/label.slint`, `docs/slint.md`
+// › Typography): a text that fits and one cut in a narrow box, a sentence wrapped between words, a path wrapped
+// anywhere, a long text held to two and to three lines, an overline in lower and in upper case, a short wrapped text in
+// a box three lines tall, and a selectable label inside an area that asks for a context menu. Tests only; texts are the
+// Kit's own, not translated.
 
 import {
     DomeWindow,
@@ -9,6 +10,7 @@ import {
     Label,
     SelectableLabel,
     LabelWrap,
+    TypeStep,
     Size,
 } from "@dome-ui";
 
@@ -29,6 +31,13 @@ export component KitLabelHarness inherits DomeWindow {
     out property <bool> two-cut: two.cut;
     out property <length> two-height: two.height;
     out property <length> three-height: three.height;
+    // The same word in lower and in upper case at `overline`: as wide when the step upper-cases it.
+    out property <length> lower-width: lower.width;
+    out property <length> upper-width: upper.width;
+    // A short wrapped text in a box three lines tall, for its pixels: it starts at the top.
+    out property <length> tall-x: tall-row.x;
+    out property <length> tall-y: tall-row.y;
+    out property <length> tall-height: tall.height;
     // Where the two-line label is, for its pixels: nothing may be drawn under its second line.
     out property <length> two-x: two-row.x;
     out property <length> two-y: two-row.y;
@@ -95,6 +104,32 @@ export component KitLabelHarness inherits DomeWindow {
             }
         }
 
+        HorizontalLayout {
+            alignment: start;
+            spacing: Size.space-16;
+
+            lower := Label {
+                text: "size";
+                step: TypeStep.overline;
+            }
+
+            upper := Label {
+                text: "SIZE";
+                step: TypeStep.overline;
+            }
+        }
+
+        tall-row := HorizontalLayout {
+            alignment: start;
+
+            tall := Label {
+                width: root.narrow;
+                height: Size.row * 3;
+                text: "Size";
+                wrap: LabelWrap.word;
+            }
+        }
+
         ContextMenu {
             height: Size.control;
             requested => {
@@ -106,7 +141,7 @@ export component KitLabelHarness inherits DomeWindow {
                 spacing: Size.space-16;
 
                 pick := SelectableLabel {
-                    text: "Select this text";
+                    text: "Select this whole line of text";
                 }
             }
         }

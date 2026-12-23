@@ -179,7 +179,7 @@ older), **bright = recent, dim = old**, the same in every theme; the ramp and it
 The font, the weights and the steps (size / line, weight, tracking, use): `crates/dome-ui/ui/tokens/type.slint`
 (`Type`, `TypeStep`). Segoe UI at 400 and 700 only (decision 8).
 
-- One `Label` component draws every text (§ 5.1): it takes a `TypeStep` and a colour role; nothing else sets
+- One `Label` component draws every text (`crates/dome-ui/ui/components/label/label.slint`): it takes a `TypeStep` and a colour role; nothing else sets
   `font-size`, `font-weight` or `font-family`.
 - `map-name` and `map-name-xs` exist **only for names inside the map** (§ 4.4): there a name is a
   bonus on top of the hover line, which always shows the full name at `caption`. Nowhere else does text go below
@@ -189,7 +189,7 @@ The font, the weights and the steps (size / line, weight, tracking, use): `crate
   paths in the middle («C:\Users\stefa\…\node_modules»); the full text is in the tooltip. Wrapping only in
   dialogs, info bars, toasts and empty states.
 - **Italian is ~25 % longer than English**: no fixed widths for text; buttons hug their label with a minimum
-  width (§ 5.2); columns are resizable.
+  width (`crates/dome-ui/ui/components/button/button.slint`); columns are resizable.
 - Text rendering: grey-scale anti-aliasing (Slint does not do ClearType), drawn by Slint's **software renderer**
   (decision 9, test 7).
 
@@ -526,7 +526,7 @@ lists only shrink.
 | `test-coverage` | every component Dome UI exports and every component of the app's `components/` is named outside the comments of a `*_headless.rs`, or placed (not only imported) in a `*-harness.slint` test window that one names | what the test checks; a component drawn only inside another one (`UNTESTED`) |
 | `token-kit-coverage` | every `out` token of Dome UI's `tokens/` is named in `kit/kit-tokens.slint` as `Global.token`, with no exceptions; the `in-out` switches are set, not shown | a token named but not drawn |
 | `test-sleep` | no `sleep(` in the `*_headless.rs` tests, `dome-ui-harness/src` and `dome-ui-headless` | a wait by other means; a helper outside those folders |
-| `spec-ref` | in the `.slint`, `.rs` and `.md` files of `crates/` and the `.md` files at the root, in `docs/` and `.claude/`, comments included: every numbered `§` reference (a range's end and a list's numbers too: `§ 5.27 / 5.5`, `§ 5.2, 5.3`) names a numbered heading of `docs/screens.md`, or of the `.md` path written just before it (beside the file's crate, at the root, or in `docs/`); every `<path>.md › <Heading>` (`«` allowed, the heading free to run on to the next line) names the exact text of a heading of that doc, case included | a `§` by title (`§ Performance targets`) and a `›` with no doc's path; a wrong but existing heading; a `›` heading followed by more words reads as that heading; a list item without a dot; after a doc's path, a later `§` of the sentence is read against `docs/screens.md` |
+| `spec-ref` | in the `.slint`, `.rs` and `.md` files of `crates/` and the `.md` files at the root, in `docs/` and `.claude/`, comments included: every numbered `§` reference (a range's end and a list's numbers too: `§ 5.27 / 5.5`, `§ 6.2, 6.3`) names a numbered heading of `docs/screens.md`, or of the `.md` path written just before it (beside the file's crate, at the root, or in `docs/`); every `<path>.md › <Heading>` (`«` allowed, the heading free to run on to the next line) names the exact text of a heading of that doc, case included | a `§` by title (`§ Performance targets`) and a `›` with no doc's path; a wrong but existing heading; a `›` heading followed by more words reads as that heading; a list item without a dot; after a doc's path, a later `§` of the sentence is read against `docs/screens.md` |
 
 The screens, for these rules: `screens/`, the app's `components/` and the `.slint` files at the root of
 `crates/ui/ui`.

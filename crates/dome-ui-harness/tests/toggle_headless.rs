@@ -1,7 +1,8 @@
-//! The ToggleButton off screen (`docs/screens.md` § 5.3), on its test window `KitToggleHarness`: the three
-//! sizes are square with an icon only, a text toggle hugs its label and an icon widens it, the outline variant draws
-//! its edge, a long label gives way to its box and says its full text in the tooltip, and a click, Space and Enter
-//! flip it and say so through `toggled`.
+//! The ToggleButton off screen (`crates/dome-ui/ui/components/toggle-button/toggle-button.slint`), on its test window
+//! `KitToggleHarness`: the three sizes are square with an icon only, a text toggle hugs its label and an icon widens
+//! it, the outline variant draws its edge, a long label gives way to its box down to a square and says its full text in
+//! the tooltip, a click, Space and Enter flip it and say so through `toggled`, and an icon-only toggle reached by Tab
+//! says its label in the tooltip, which Esc puts away.
 
 use std::time::Duration;
 
@@ -107,6 +108,11 @@ fn toggle_sizes_content_edge_overflow_and_flips() {
         harness.get_long_tooltip(),
         "a cut label says its full text in the tooltip"
     );
+    assert_eq!(
+        harness.get_tiny_width(),
+        NORMAL,
+        "short of room it gives way down to a square, not below"
+    );
 
     // Flips: a click turns it on, Space off, Enter on again; `toggled` says each new state.
     let flip_y = harness.get_flip_y() + NORMAL / 2.0;
@@ -131,4 +137,15 @@ fn toggle_sizes_content_edge_overflow_and_flips() {
     settle(&mut headless);
     assert!(harness.get_flip_checked(), "Enter turns it on");
     assert_eq!(harness.get_flips(), 3, "every flip says `toggled` once");
+
+    // Tab from the last toggle goes round to the first, icon only: it says its label at once; Esc puts it away.
+    headless.press_key(Key::Tab);
+    settle(&mut headless);
+    assert!(
+        harness.get_small_tooltip(),
+        "an icon-only toggle says its label in the tooltip"
+    );
+    headless.press_key(Key::Escape);
+    settle(&mut headless);
+    assert!(!harness.get_small_tooltip(), "Esc puts the tooltip away");
 }

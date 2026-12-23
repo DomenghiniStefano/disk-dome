@@ -1,6 +1,8 @@
-// The ToggleButton's test window (`tests/toggle_headless.rs`, § 5.3): the three sizes icon only (square), a text
-// toggle that hugs its label, the outline variant's edge, a long label in a box too narrow for it, and a toggle the
-// test flips by pointer and keyboard, counting `toggled`. Tests only; texts are the test's own, not translated.
+// The ToggleButton's test window (`tests/toggle_headless.rs`,
+// `crates/dome-ui/ui/components/toggle-button/toggle-button.slint`): the three sizes icon only (square), a text toggle
+// that hugs its label, the outline variant's edge, a long label in a box too narrow for it and in one narrower than a
+// square, and a toggle the test flips by pointer and keyboard, counting `toggled`. Tests only; texts are the test's
+// own, not translated.
 
 import {
     DomeWindow,
@@ -17,9 +19,12 @@ export component KitToggleHarness inherits DomeWindow {
 
     // The narrow box the long label must fit in.
     out property <length> narrow-box: Size.button-min-w;
+    // A box narrower than a square toggle.
+    out property <length> tiny-box: Size.space-8;
 
     out property <length> small-width: small.width;
     out property <length> small-height: small.height;
+    out property <bool> small-tooltip: small.tooltip-shown;
     out property <length> normal-width: normal.width;
     out property <length> normal-height: normal.height;
     out property <length> large-width: large.width;
@@ -33,6 +38,7 @@ export component KitToggleHarness inherits DomeWindow {
     out property <length> long-width: long.width;
     out property <length> long-y: long.y + narrow.y;
     out property <bool> long-tooltip: long.tooltip-shown;
+    out property <length> tiny-width: tiny.width;
     out property <length> flip-y: flip-row.y;
     out property <bool> flip-checked: flip.checked;
     // How many times `toggled` was called, and with what.
@@ -88,6 +94,15 @@ export component KitToggleHarness inherits DomeWindow {
             width: root.narrow-box;
 
             long := ToggleButton {
+                text: "Mostra i file nascosti";
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            width: root.tiny-box;
+
+            tiny := ToggleButton {
                 text: "Mostra i file nascosti";
             }
         }

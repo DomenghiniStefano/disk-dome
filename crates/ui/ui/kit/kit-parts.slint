@@ -239,9 +239,9 @@ export component KitScrollDemo inherits Rectangle {
     }
 }
 
-// A label held in a narrow framed box (§ 5.1, `docs/slint.md` › Typography), and beside it «cut» when the label says it
-// is. The word only fades in and out: a text that changed with `cut` would change the layout that `cut` is computed
-// from.
+// A label held in a narrow framed box (`crates/dome-ui/ui/components/label/label.slint`, `docs/slint.md` › Typography),
+// and beside it «cut» when the label says it is. The word only fades in and out: a text that changed with `cut` would
+// change the layout that `cut` is computed from.
 export component KitTextBox inherits HorizontalLayout {
     in property <string> text;
     in property <LabelWrap> wrap: LabelWrap.none;
