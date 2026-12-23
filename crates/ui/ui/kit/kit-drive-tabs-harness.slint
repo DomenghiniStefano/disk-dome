@@ -1,0 +1,93 @@
+// The DriveTabs' test window (`tests/drive_tabs_headless.rs`, § 5.27): the tabs in a title bar on `frame` at
+// y = `inset`, `bar-width` wide and `titlebar` tall, with the toolbar's `bg` under it; an area below that holds the
+// focus as a screen's content would and sends the window's keys to the tabs; and what the last event said. Kit only;
+// the texts are the test's own.
+
+import { DomeWindow, Size, Theme } from "@dome-ui";
+import { Drive } from "../components/drive.slint";
+import { DriveTabs } from "../components/drive-tabs.slint";
+
+export component KitDriveTabsHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    in property <[Drive]> tabs;
+    in property <[Drive]> picker-drives;
+    in property <length> bar-width: Size.window-min-w;
+    in-out property <int> current-index: 1;
+
+    out property <length> inset: Size.space-32;
+    out property <length> bar-height: Size.titlebar;
+    out property <bool> overflowing: drive-tabs.overflowing;
+    out property <length> tabs-width: drive-tabs.width;
+    out property <length> current-x: drive-tabs.current-x;
+    out property <length> current-width: drive-tabs.current-width;
+    out property <int> tooltip-index: drive-tabs.tooltip-index;
+    out property <bool> picker-open: drive-tabs.picker-open;
+    out property <bool> tabs-focused: drive-tabs.has-focus;
+    // «selected 2», «close 3», «reopen», «drive 0»: the last event.
+    out property <string> said;
+
+    // The focus in the content, as after a click in a screen's table.
+    public function focus-content() {
+        content.focus();
+    }
+
+    VerticalLayout {
+        x: 0;
+        y: root.inset;
+        width: root.bar-width;
+        height: root.height - root.inset;
+        alignment: start;
+
+        Rectangle {
+            height: root.bar-height;
+            background: Theme.frame;
+
+            HorizontalLayout {
+                drive-tabs := DriveTabs {
+                    tabs: root.tabs;
+                    current-index <=> root.current-index;
+                    picker-drives: root.picker-drives;
+                    selected(index) => {
+                        root.said = "selected " + index;
+                    }
+                    close-requested(index) => {
+                        root.said = "close " + index;
+                    }
+                    reopen-requested => {
+                        root.said = "reopen";
+                    }
+                    drive-chosen(index) => {
+                        root.said = "drive " + index;
+                    }
+                    recent-chosen(index) => {
+                        root.said = "recent " + index;
+                    }
+                    choose-folder-requested => {
+                        root.said = "folder";
+                    }
+                    network-path-requested => {
+                        root.said = "network";
+                    }
+                }
+
+                // The title bar's drag area.
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+
+        Rectangle {
+            height: Size.toolbar;
+            background: Theme.bg;
+
+            content := FocusScope {
+                key-pressed(event) => {
+                    return drive-tabs.shortcut(event);
+                }
+            }
+        }
+    }
+}

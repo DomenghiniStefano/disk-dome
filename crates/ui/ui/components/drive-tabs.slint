@@ -1,0 +1,477 @@
+// DriveTabs (§ 5.27): the Start tab, which never closes, then one tab per drive and one per folder or network path
+// the user opened, and the «+» that opens the DrivePicker (§ 5.5). A tab: its icon (a progress ring while it scans),
+// the letter or the folder's name, Windows' label, a 24 × 4 usage bar once scanned, and an `x` when it closes. The
+// current tab takes `bg` and joins the toolbar under it; the bar draws no ground of its own, so it sits in the title
+// bar (decision of 2026-11-25, test 1) or in a toolbar row, as tall as it is given.
+//
+// One Tab stop on the current tab: ← → choose the previous and next tab going round, Home and End the first and last.
+// Ctrl+Tab / Ctrl+Shift+Tab and Ctrl+PgDn / Ctrl+PgUp, Ctrl+W and Ctrl+F4, Ctrl+Shift+T and Ctrl+T work from the
+// whole window through `shortcut(event)`, which the screen's key handler calls; the bar answers them itself while it
+// has the focus. A middle click closes a tab, as the `x` does. The bar only asks: the screen closes, reopens and keeps
+// the list in Rust (`drives::after_close`).
+//
+// Short of room a tab's label gives way first, then its name down to `tab-min-w`; past that the tabs slide to keep the
+// current one whole in view and a «⋯» menu lists every tab, as Dome UI's `Tabs` with `TabOverflow.menu`.
+
+import {
+    ButtonSize,
+    FocusRing,
+    FocusTarget,
+    Icon,
+    IconSize,
+    Icons,
+    InkTone,
+    InputMode,
+    KitState,
+    Label,
+    MenuButton,
+    MenuStart,
+    Motion,
+    PopupAlign,
+    Pressable,
+    ProgressRing,
+    Size,
+    Theme,
+    Tooltip,
+    TypeStep,
+    UsageBar,
+    UsageBarSize,
+} from "@dome-ui";
+import { Drive, DriveLook, DriveNav, DriveScanState } from "drive.slint";
+import { DrivePicker } from "drive-picker.slint";
+
+// One tab: the Start tab, or a drive's, folder's or network path's.
+component DriveTab {
+    in property <Drive> drive;
+    in property <bool> start;
+    in property <bool> chosen;
+    in property <KitState> kit-state;
+    // The keyboard focus is on the bar and this is its tab: the tooltip shows at once.
+    in property <bool> keyboard-here;
+    // Esc put its tooltip away.
+    in property <bool> hushed;
+
+    out property <bool> tooltip-shown: tip.shown;
+    // The pointer or the keyboard asks for its tooltip (Esc's hush ends once neither does).
+    out property <bool> asked: root.hovered || root.keyboard-here;
+
+    callback clicked();
+    callback close-requested();
+
+    property <bool> closable: !root.start && root.drive.closable;
+    property <bool> scanning: !root.start && root.drive.state == DriveScanState.scanning;
+    property <bool> faint: !root.start && DriveLook.faint(root.drive);
+    // The pointer is over the `x` (it sits inside an `if`, so its state is copied here).
+    property <bool> close-hovered;
+    property <bool> hovered: pressable.hovered || root.close-hovered;
+    property <bool> paused: root.drive.state == DriveScanState.live-paused;
+
+    changed closable => {
+        root.close-hovered = false;
+    }
+
+    // Hugs its content up to `drive-picker-w`; short of room the label goes first, then the name, down to `tab-min-w`.
+    min-width: content.min-width;
+    preferred-width: min(content.preferred-width, Size.drive-picker-w);
+    max-width: self.preferred-width;
+    horizontal-stretch: 1;
+
+    accessible-role: AccessibleRole.tab;
+    accessible-label: root.start ? DriveLook.menu-texts.start : DriveLook.title(root.drive);
+    accessible-description: tip.text;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.chosen;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    // The current tab joins the toolbar: `bg`, its top corners rounded as Windows 11's tabs.
+    Rectangle {
+        border-top-left-radius: Size.radius-button;
+        border-top-right-radius: Size.radius-button;
+        background: root.chosen ? Theme.bg : root.hovered || pressable.pressed ? Theme.control-pressed : transparent;
+        animate background { duration: Motion.fast; }
+    }
+
+    // Under the content, so the `x`'s own pointer area, laid in the content, takes its clicks.
+    pressable := Pressable {
+        focusable: false;
+        kit-state: root.kit-state;
+        activated => {
+            root.clicked();
+        }
+        middle-clicked => {
+            if (root.closable) {
+                root.close-requested();
+            }
+        }
+    }
+
+    content := HorizontalLayout {
+        padding-left: Size.tab-pad-x;
+        padding-right: root.closable ? Size.space-4 : Size.tab-pad-x;
+        spacing: Size.label-gap;
+
+        VerticalLayout {
+            alignment: center;
+
+            if root.scanning: ProgressRing {
+                progress: root.drive.progress;
+            }
+            if !root.scanning: Icon {
+                source: root.start ? Icons.house : DriveLook.icon(root.drive.kind);
+                tone: root.faint ? InkTone.faint : root.chosen ? InkTone.normal : InkTone.muted;
+            }
+        }
+
+        name := Label {
+            min-width: min(self.preferred-width, Size.tab-min-w);
+            horizontal-stretch: 0;
+            text: root.start ? DriveLook.menu-texts.start : root.drive.name;
+            step: root.start ? TypeStep.body : TypeStep.body-strong;
+            tone: root.faint ? InkTone.faint : root.chosen ? InkTone.normal : InkTone.muted;
+            accessible-role: none;
+        }
+
+        if !root.start && root.drive.label != "": Label {
+            min-width: 0;
+            horizontal-stretch: 1;
+            text: root.drive.label;
+            step: TypeStep.caption;
+            tone: root.chosen ? InkTone.muted : InkTone.faint;
+            accessible-role: none;
+        }
+
+        if !root.start && DriveLook.has-bar(root.drive): VerticalLayout {
+            alignment: center;
+
+            UsageBar {
+                width: Size.space-24;
+                horizontal-stretch: 0;
+                size: UsageBarSize.small;
+                value: root.drive.used;
+                maximum: root.drive.total;
+                // Live updates paused: the bar in `ink-faint` (§ 5.27).
+                fill-color: root.paused ? Theme.ink-faint : Theme.bar-fill;
+                warning-color: root.paused ? Theme.ink-faint : Theme.warning;
+                accessible-role: none;
+            }
+        }
+
+        // The `x`: its own 16 px pointer area, out of the Tab order (Ctrl+W closes from the keyboard).
+        if root.closable: VerticalLayout {
+            alignment: center;
+
+            Rectangle {
+                width: Size.chip-remove;
+                height: Size.chip-remove;
+                border-radius: Size.radius-control;
+                background: close.pressed ? Theme.control-pressed : close.hovered ? Theme.control-hover : transparent;
+                accessible-role: AccessibleRole.button;
+                accessible-label: @tr("Close {0}", DriveLook.title(root.drive));
+                accessible-action-default => {
+                    root.close-requested();
+                }
+
+                Icon {
+                    source: Icons.x;
+                    size: IconSize.small;
+                    tone: InkTone.muted;
+                }
+
+                close := Pressable {
+                    focusable: false;
+                    changed hovered => {
+                        root.close-hovered = self.hovered;
+                    }
+                    activated => {
+                        root.close-requested();
+                    }
+                }
+            }
+        }
+    }
+
+    // After the pointer areas: it takes no pointer, and a cut label says the whole name.
+    tip := Tooltip {
+        text: root.start ? (name.cut ? name.text : "") : DriveLook.tooltip(root.drive);
+        hovered: root.kit-state == KitState.live && root.hovered && !root.hushed;
+        focused: root.kit-state == KitState.live && root.keyboard-here && !root.hushed;
+        pressed: pressable.pressed;
+    }
+}
+
+export component DriveTabs {
+    // The drive, folder and network path tabs, after Start. Rust may give a new array at every change (a scan's
+    // progress): the tabs are repeated over their count, so they keep their state.
+    in property <[Drive]> tabs;
+    // The current tab's place in the bar: 0 is Start, `index` is `tabs[index - 1]`. Written by the bar when the user
+    // chooses, and by the screen (a tab opened or closed, the place it was left at): both sides write.
+    in-out property <int> current-index: 0;
+    // The «+» menu's drives (those with no tab) and recent paths (§ 5.5).
+    in property <[Drive]> picker-drives;
+    in property <[Drive]> recent;
+    // The Kit window only (§ 9): hover and pressed are shown on the tab after the current one, focus on the bar.
+    in property <KitState> kit-state: KitState.live;
+
+    // The tabs do not fit even at their narrowest: the «⋯» menu shows and they slide.
+    out property <bool> overflowing: row.min-width > root.width - root.plus-room;
+    // How far the tabs slide left to keep the current one whole in view.
+    out property <length> shift;
+    // Where the current tab is in the bar and how wide (the tests read them).
+    out property <length> current-x: root.focus-x - root.shift;
+    out property <length> current-width: root.focus-w;
+    // The tab whose tooltip shows, -1 with none (the tests read it).
+    out property <int> tooltip-index: -1;
+    out property <bool> picker-open: picker.is-open;
+    out property <bool> has-focus: group.has-focus;
+
+    // The user chose another tab.
+    callback selected(index: int);
+    // The `x`, a middle click, Ctrl+W or Ctrl+F4 on a tab that closes: the screen removes it (`drives::after_close`).
+    callback close-requested(index: int);
+    // Ctrl+Shift+T: the screen reopens the last tab closed, if any.
+    callback reopen-requested();
+    // The «+» menu's choices (`DrivePicker`).
+    callback drive-chosen(index: int);
+    callback recent-chosen(index: int);
+    callback choose-folder-requested();
+    callback network-path-requested();
+
+    // The window's tab keys, wherever the focus is: the screen's key handler calls it and returns what it answers.
+    public function shortcut(event: KeyEvent) -> EventResult {
+        if (!event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
+            return reject;
+        }
+        if (event.text == Key.Tab || event.text == Key.Backtab) {
+            root.step(event.text == Key.Backtab || event.modifiers.shift ? -1 : 1);
+            return accept;
+        }
+        if (event.text == Key.PageDown || event.text == Key.PageUp) {
+            root.step(event.text == Key.PageUp ? -1 : 1);
+            return accept;
+        }
+        if (event.text == Key.F4 || event.text == "w" || event.text == "W") {
+            return root.close(root.current-index) ? accept : reject;
+        }
+        if (event.text == "t" || event.text == "T") {
+            if (event.modifiers.shift) {
+                root.reopen-requested();
+            } else {
+                InputMode.keyboard = true;
+                picker.open(MenuStart.first);
+            }
+            return accept;
+        }
+        return reject;
+    }
+
+    property <int> count: root.tabs.length + 1;
+    property <length> plus-room: picker.preferred-width + Size.space-2;
+    property <length> more-room: root.overflowing ? more.preferred-width + Size.space-2 : 0;
+    // How far the focus ring reaches outside what it rings.
+    property <length> ring-inset: Size.focus-gap + Size.border-focus;
+    // Where the shown tabs end: they hug their content, or fill the strip at their narrowest.
+    property <length> tabs-end: min(row.preferred-width, strip.width);
+    property <int> kit-tab: Math.mod(root.current-index + 1, root.count);
+    // The tab whose tooltip Esc put away, until the pointer and the focus leave it.
+    property <int> hushed: -1;
+    // Where the current tab is in the row, copied from it (an element in a `for` cannot be read from outside).
+    property <length> focus-x;
+    property <length> focus-w;
+
+    function choose(index: int) {
+        if (index >= 0 && index < root.count && index != root.current-index) {
+            root.current-index = index;
+            root.selected(index);
+        }
+    }
+
+    // The tab `by` places away from the current one, going round.
+    function step(by: int) {
+        InputMode.keyboard = true;
+        root.choose(Math.mod(root.current-index + by + root.count, root.count));
+    }
+
+    // Asks to close the tab at `index` if it closes; whether it did.
+    function close(index: int) -> bool {
+        if (index >= 1 && index < root.count && root.tabs[index - 1].closable) {
+            root.close-requested(index);
+            return true;
+        }
+        return false;
+    }
+
+    function report(x: length, width: length) {
+        root.focus-x = x;
+        root.focus-w = width;
+        root.reveal();
+    }
+
+    // Slides the row so the current tab is whole in view, never past either end.
+    function reveal() {
+        if (root.focus-x < root.shift) {
+            root.shift = root.focus-x;
+        } else if (root.focus-x + root.focus-w > root.shift + strip.width) {
+            root.shift = root.focus-x + root.focus-w - strip.width;
+        }
+        root.shift = max(0, min(root.shift, row.width - strip.width));
+    }
+
+    // At least Start beside the «⋯» and the «+»; at most every tab at its own width.
+    min-width: min(row.min-width, Size.tab-min-w + more.min-width + Size.space-2) + root.plus-room;
+    preferred-width: row.preferred-width + root.plus-room;
+    max-width: self.preferred-width;
+    preferred-height: Size.titlebar;
+
+    forward-focus: group;
+    accessible-role: tab-list;
+    accessible-item-count: root.count;
+
+    group := FocusTarget {
+        kit-state: root.kit-state == KitState.focus ? KitState.focus : KitState.live;
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow || event.text == Key.RightArrow) {
+                root.step(event.text == Key.LeftArrow ? -1 : 1);
+                return accept;
+            }
+            if (event.text == Key.Home || event.text == Key.End) {
+                InputMode.keyboard = true;
+                root.choose(event.text == Key.Home ? 0 : root.count - 1);
+                return accept;
+            }
+            if (event.text == Key.Escape && root.tooltip-index >= 0) {
+                // Esc puts the tooltip away (§ 5.17).
+                root.hushed = root.tooltip-index;
+                return accept;
+            }
+            return root.shortcut(event);
+        }
+    }
+
+    strip := Rectangle {
+        x: 0;
+        width: max(0, root.width - root.plus-room - root.more-room);
+        height: 100%;
+        clip: true;
+
+        changed width => {
+            root.reveal();
+        }
+
+        row := HorizontalLayout {
+            x: -root.shift;
+            // At their narrowest the tabs keep their minimum and slide; with room they hug their content.
+            width: max(self.min-width, parent.width);
+            height: parent.height;
+            spacing: Size.space-2;
+            alignment: start;
+
+            changed width => {
+                root.reveal();
+            }
+
+            for index in root.count: DriveTab {
+                property <bool> here: index == root.current-index;
+
+                start: index == 0;
+                drive: root.tabs[index - 1];
+                chosen: self.here;
+                kit-state: index == root.kit-tab && root.kit-state != KitState.focus ? root.kit-state : KitState.live;
+                keyboard-here: self.here && group.show-focus;
+                hushed: root.hushed == index;
+                accessible-item-index: index;
+
+                changed asked => {
+                    if (!self.asked && root.hushed == index) {
+                        root.hushed = -1;
+                    }
+                }
+                changed tooltip-shown => {
+                    if (self.tooltip-shown) {
+                        root.tooltip-index = index;
+                    } else if (root.tooltip-index == index) {
+                        root.tooltip-index = -1;
+                    }
+                }
+                changed here => {
+                    if (self.here) {
+                        root.report(self.x, self.width);
+                    }
+                }
+                changed x => {
+                    if (self.here) {
+                        root.report(self.x, self.width);
+                    }
+                }
+                changed width => {
+                    if (self.here) {
+                        root.report(self.x, self.width);
+                    }
+                }
+                init => {
+                    if (self.here) {
+                        root.report(self.x, self.width);
+                    }
+                }
+
+                clicked => {
+                    group.focus();
+                    root.choose(index);
+                }
+                close-requested => {
+                    root.close(index);
+                }
+            }
+        }
+    }
+
+    // Outside the strip, so its clip does not cut the ring; drawn inside the tab, as the bar is as tall as its row and
+    // what is under it (the toolbar) would cover a ring drawn outside.
+    if group.show-focus: Rectangle {
+        x: strip.x + root.current-x + root.ring-inset;
+        y: root.ring-inset;
+        width: root.current-width - 2 * root.ring-inset;
+        height: root.height - 2 * root.ring-inset;
+
+        FocusRing {
+            radius: Size.radius-button;
+        }
+    }
+
+    // Every tab, for those the bar cannot show; a Tab stop of its own after the tabs.
+    more := MenuButton {
+        x: root.tabs-end + Size.space-2;
+        y: (root.height - self.height) / 2;
+        visible: root.overflowing;
+        enabled: root.overflowing;
+        icon: Icons.ellipsis;
+        size: ButtonSize.small;
+        align: PopupAlign.end;
+        entries: DriveNav.tab-entries(root.tabs, root.current-index, DriveLook.menu-texts);
+        accessible-label: @tr("All tabs");
+        activated(entry) => {
+            root.choose(Math.round(entry.id.to-float()));
+        }
+    }
+
+    // Right after the last tab, as in every Windows tab bar, wherever the bar is given more room than it asks.
+    picker := DrivePicker {
+        x: root.tabs-end + root.more-room + Size.space-2;
+        y: (root.height - self.height) / 2;
+        drives: root.picker-drives;
+        recent: root.recent;
+        drive-chosen(index) => {
+            root.drive-chosen(index);
+        }
+        recent-chosen(index) => {
+            root.recent-chosen(index);
+        }
+        choose-folder-requested => {
+            root.choose-folder-requested();
+        }
+        network-path-requested => {
+            root.network-path-requested();
+        }
+    }
+}
