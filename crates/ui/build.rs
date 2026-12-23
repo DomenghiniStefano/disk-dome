@@ -1,5 +1,5 @@
 //! Compiles the interface. With a development feature (`kit`, `spikes`) the entry also exports the Kit window
-//! (§ 9) and the throwaway proofs, which never reach a release build.
+//! (`docs/slint.md` › The Kit) and the throwaway proofs, which never reach a release build.
 
 /// Whether a development feature (`kit`, `spikes`) is on: never in a release build.
 fn dev() -> bool {
@@ -22,7 +22,7 @@ fn entry() -> &'static str {
 const TRANSLATIONS: &str = "lang";
 
 /// The design system's Slint library, imported as `@dome-ui`: its project file names `index.slint` as the only file
-/// an app may import (`docs/design-system.md` § 10, rule `boundary`).
+/// an app may import (`docs/slint.md` › Automatic checks, rule `boundary`).
 const DOME_UI: &str = "../dome-ui/ui/slint-project.json";
 
 /// The main thread's stack, in bytes. Windows gives the main thread 1 MB, and a debug build of the Kit window

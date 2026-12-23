@@ -1,4 +1,4 @@
-//! The ViewSwitch off screen (`docs/design-system.md` § 5.28), on the test window `KitViewSwitchHarness`: 22 px tall
+//! The ViewSwitch off screen (`docs/screens.md` § 5.28), on the test window `KitViewSwitchHarness`: 22 px tall
 //! in Explore's 28 px bar (20 in compact); «Both» chosen first; a click chooses, the arrows, Home and End choose going
 //! round; Ctrl+Alt+1 / 2 / 3 choose from the window's content and the other chords pass on; a layout the screen sets
 //! shows; a segment's tooltip shows on rest and at once from the keyboard; a screen reader hears

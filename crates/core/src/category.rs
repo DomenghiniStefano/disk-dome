@@ -1,8 +1,8 @@
-//! A file's category from its name (`docs/design-system.md` § 3.2): the twelve families that colour the map, the side
-//! panel and the file icons, and that the saved scan summaries total. The lower-case extension decides, except for a
-//! few names that win over it (the page, hibernation and swap files, the NTFS metafiles: System). Folders have no
-//! category. The names match Slint's `FileCategory` (`crates/dome-ui/ui/tokens/data.slint`), so Rust and the
-//! interface say the same thing.
+//! A file's category from its name (`docs/slint.md` › Data: file categories): the twelve families that colour the map,
+//! the side panel and the file icons, and that the saved scan summaries total. The lower-case extension decides, except
+//! for a few names that win over it (the page, hibernation and swap files, the NTFS metafiles: System). Folders have no
+//! category. The names match Slint's `FileCategory` (`crates/dome-ui/ui/tokens/data.slint`), so Rust and the interface
+//! say the same thing.
 //!
 //! No allocation per name: the extension is lower-cased into a small buffer on the stack and matched as bytes.
 
@@ -61,7 +61,7 @@ impl FileCategory {
 /// The longest extension the table knows (`uasset`, `rmeta`, `sqlite`): a longer one is `Other` without looking.
 const LONGEST_EXTENSION: usize = 6;
 
-/// Names that win over their extension: Windows' own large files and the NTFS metafiles (§ 3.2).
+/// Names that win over their extension: Windows' own large files and the NTFS metafiles (the categories' table).
 const SYSTEM_NAMES: [&str; 17] = [
     "pagefile.sys",
     "hiberfil.sys",
@@ -117,8 +117,9 @@ pub fn category_of_extension(extension: &[u8]) -> FileCategory {
     by_extension(&lower[..extension.len()])
 }
 
-/// The spec's table (§ 3.2, first version). `ts` is TypeScript here, not an MPEG transport stream: on a developer's
-/// drive the many `.ts` files are `node_modules` sources (both lists of the table name it).
+/// The categories' table (`docs/slint.md` › Data: file categories, first version). `ts` is TypeScript here, not an
+/// MPEG transport stream: on a developer's drive the many `.ts` files are `node_modules` sources (both lists of the
+/// table name it).
 fn by_extension(extension: &[u8]) -> FileCategory {
     match extension {
         b"mp4" | b"mkv" | b"mov" | b"avi" | b"wmv" | b"webm" | b"m4v" | b"mpg" | b"flv" => {
@@ -154,9 +155,9 @@ fn by_extension(extension: &[u8]) -> FileCategory {
 mod tests {
     use super::{FileCategory, LONGEST_EXTENSION, category_of};
 
-    /// The spec's table (§ 3.2): each category's enum name and its extensions, read from `docs/design-system.md`.
+    /// The categories' table: each category's enum name and its extensions, read from `docs/slint.md`.
     fn spec_table() -> Vec<(String, Vec<String>)> {
-        let doc = include_str!("../../../docs/design-system.md");
+        let doc = include_str!("../../../docs/slint.md");
         // | Category (it / en) | Enum | Icon | Extensions (first version) |
         doc.lines()
             .skip_while(|l| !l.starts_with("| Category (it / en) |"))

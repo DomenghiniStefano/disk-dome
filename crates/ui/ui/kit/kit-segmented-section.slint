@@ -1,6 +1,6 @@
-// The Kit's SegmentedControl sections (§ 5.6, § 9): sizes in every state, content (icons, a disabled segment, nothing
-// chosen), width and overflow, and the chosen segment's review issue. Texts are the Kit's own, not translated (rule
-// `untranslated` exempts `kit/`).
+// The Kit's SegmentedControl sections (§ 5.6, `docs/slint.md` › The Kit): sizes in every state, content (icons, a
+// disabled segment, nothing chosen), width and overflow, and the chosen segment's review issue. Texts are the Kit's
+// own, not translated (rule `untranslated` exempts `kit/`).
 
 import {
     Size,
@@ -17,7 +17,7 @@ import { KitIssue, KitReview } from "kit-review.slint";
 global KitSegmentedData {
     out property <[SegmentedItem]> two-options: [{ text: "Extensions" }, { text: "Categories" }];
     out property <[SegmentedItem]> three-options: [{ text: "Dark" }, { text: "Light" }, { text: "System" }];
-    // Italian labels, longer than the English ones (§ 3.3): in a narrow box they are cut.
+    // Italian labels, longer than the English ones (`docs/slint.md` › Typography): in a narrow box they are cut.
     out property <[SegmentedItem]> long-options: [{ text: "Estensioni per dimensione" }, { text: "Categorie per tipo" }];
     out property <[SegmentedItem]> theme-icons: [
         { text: "Dark", icon: Icons.moon },

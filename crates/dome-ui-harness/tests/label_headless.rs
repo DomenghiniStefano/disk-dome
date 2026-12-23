@@ -1,7 +1,7 @@
-//! The Label off screen (`docs/design-system.md` § 5.1, § 3.3), on its test window `KitLabelHarness`: a text that
-//! fits is not cut and one in a narrow box is, on one line; a sentence wraps between words and a path anywhere,
-//! neither cut; `max-lines` holds a text to that many lines of the font, cut, with nothing drawn under them. A
-//! `SelectableLabel` is selected by a drag and by Ctrl+A, cleared by a click, and a right click on it reaches the
+//! The Label off screen (`docs/screens.md` § 5.1, `docs/slint.md` › Typography), on its test window `KitLabelHarness`:
+//! a text that fits is not cut and one in a narrow box is, on one line; a sentence wraps between words and a path
+//! anywhere, neither cut; `max-lines` holds a text to that many lines of the font, cut, with nothing drawn under them.
+//! A `SelectableLabel` is selected by a drag and by Ctrl+A, cleared by a click, and a right click on it reaches the
 //! context menu's area and keeps the selection for «Copy».
 
 use dome_ui_harness::design_system;
@@ -12,7 +12,7 @@ use slint::platform::Key;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
-/// `Type.line(body)`: a single-line label is exactly that tall (§ 3.3).
+/// `Type.line(body)`: a single-line label is exactly that tall (`docs/slint.md` › Typography).
 const BODY_LINE: f32 = 18.0;
 
 /// Two turns of the loop: a change handler is seen in the next one.

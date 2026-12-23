@@ -4,7 +4,7 @@
 //! It is redrawn only on resize, zoom, rescan, theme, style or option change; rectangles under 2 px
 //! are merged into their folder's remainder. The interface shows the buffer as an image (Slint
 //! `SharedPixelBuffer`) and draws the hover, the selection, the folder headers' text and the names
-//! on top. See `docs/architecture.md` and `docs/design-system.md` § 4.4.
+//! on top. See `docs/architecture.md` and `docs/screens.md` § 4.4.
 //!
 //! The pipeline, each step with reusable buffers (nothing allocated per rectangle per frame):
 //!
@@ -26,5 +26,5 @@ pub use render::{Palette, Renderer, Theme, rgba};
 pub use source::{CoreSource, MapSource, SimpleTree};
 pub use style::{LayoutOptions, MapStyle};
 
-/// Number of file categories, the length of a [`Palette`] (`docs/design-system.md` § 3.2).
+/// Number of file categories, the length of a [`Palette`] (`docs/slint.md` › Colour).
 pub const CATEGORIES: usize = 12;

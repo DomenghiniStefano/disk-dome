@@ -1,4 +1,4 @@
-//! The answers DiskDome's drive components cannot compute in Slint (`ui/components/drive.slint`, `docs/design-system.md`
+//! The answers DiskDome's drive components cannot compute in Slint (`ui/components/drive.slint`, `docs/screens.md`
 //! § 5.27, § 5.5): the DrivePicker's menu and what its entries stand for, the tabs' «⋯» menu, and where the current
 //! tab goes when one closes. Pure functions over the plain `Drive` rows; `install` wires them on a window.
 

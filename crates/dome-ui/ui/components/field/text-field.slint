@@ -40,7 +40,7 @@ export component TextField {
     // The text can be selected and copied, not changed.
     in property <bool> read-only;
     in property <bool> enabled: true;
-    // The Kit window only (§ 9): `focus` shows the focused edge and the ring.
+    // The Kit window only (`docs/slint.md` › The Kit): `focus` shows the focused edge and the ring.
     in property <KitState> kit-state: KitState.live;
 
     out property <bool> has-focus: entry.has-focus;
@@ -78,7 +78,8 @@ export component TextField {
             }
         }
 
-        // Tab leaving the text turns the keyboard flag on, so the next control shows its ring (§ 3.7).
+        // Tab leaving the text turns the keyboard flag on, so the next control shows its ring (`docs/slint.md` ›
+        // Borders and focus).
         box := FocusScope {
             height: Size.control;
             focus-on-click: false;

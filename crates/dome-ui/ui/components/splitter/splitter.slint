@@ -7,7 +7,7 @@
 //
 // The screen lays the panes out from `actual-position` (the first pane that long, the line after it, the second pane
 // the rest of `total`) and places the splitter between them, after both or with `z: Size.z-splitter`, so its hit area
-// takes the pointer over the panes' edges (§ 3.11).
+// takes the pointer over the panes' edges (`docs/slint.md` › Layers and collisions).
 
 import { Size } from "../../tokens/size.slint";
 import { Theme } from "../../tokens/theme.slint";
@@ -38,7 +38,7 @@ export component Splitter {
     // How far an arrow key moves it.
     in property <length> step: Size.splitter-step;
     in property <bool> enabled: true;
-    // The Kit window only (§ 9).
+    // The Kit window only (`docs/slint.md` › The Kit).
     in property <KitState> kit-state: KitState.live;
 
     // `position` kept inside both panes' limits: the first pane's length on screen.

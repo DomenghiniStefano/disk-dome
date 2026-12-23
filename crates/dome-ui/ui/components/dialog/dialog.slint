@@ -1,8 +1,9 @@
-// Dialog (§ 5.18, § 3.11, § 3.8): a modal level-2 surface centred over a `scrim`: title, a body that wraps and
-// scrolls, the buttons at the bottom right in the order given (Windows: primary first). The default button takes
-// Enter from anywhere in the dialog, Esc and `cancel()` (the window's close) choose the cancel button; the keyboard
-// focus goes in when it opens and Tab and Shift+Tab go round inside it; the pointer and the keys never reach what
-// is behind. A delete confirmation (§ 6.4) is a Dialog with «Cancel» as its default; «asks twice» is two of them.
+// Dialog (§ 5.18, `docs/slint.md` › Layers and collisions, `docs/slint.md` › Elevation): a modal level-2 surface
+// centred over a `scrim`: title, a body that wraps and scrolls, the buttons at the bottom right in the order given
+// (Windows: primary first). The default button takes Enter from anywhere in the dialog, Esc and `cancel()` (the
+// window's close) choose the cancel button; the keyboard focus goes in when it opens and Tab and Shift+Tab go round
+// inside it; the pointer and the keys never reach what is behind. A delete confirmation (§ 6.4) is a Dialog with
+// «Cancel» as its default; «asks twice» is two of them.
 //
 // Not a `PopupWindow`: Slint fixes a popup's place and size when it shows (`window.rs`, show_popup), so a scrim over
 // the window would not follow a resize; a popup that is not a menu swallows every click outside it, so the title
@@ -69,8 +70,8 @@ export component Dialog {
     in property <bool> close-on-scrim: false;
     // How far the dialog stays inside the element it covers; a taller body scrolls.
     in property <length> margin: Size.dialog-margin;
-    // The Kit window only (§ 9): a sample that is not `live` is a still picture: drawn at once, it never takes the
-    // focus and its buttons do nothing, so it stays open.
+    // The Kit window only (`docs/slint.md` › The Kit): a sample that is not `live` is a still picture: drawn at once,
+    // it never takes the focus and its buttons do nothing, so it stays open.
     in property <KitState> kit-state: KitState.live;
 
     // The surface's place in the dialog's own coordinates (the tests read it).
@@ -104,7 +105,7 @@ export component Dialog {
     property <bool> shown;
     property <float> grow: root.shown ? 1 : Motion.dialog-scale-from;
     // The software renderer puts things on whole pixels: the few pixels of growth run at an even pace, as the rise of
-    // menus (§ 3.10), or eased they would come in jumps.
+    // menus (`docs/slint.md` › Motion), or eased they would come in jumps.
     animate grow {
         duration: root.shown ? Motion.slow : Motion.fast;
         easing: Motion.rise-easing;
@@ -253,8 +254,9 @@ export component Dialog {
                 accessible-label: root.title;
                 accessible-description: root.description;
 
-                // The level-2 surface (§ 3.8). It grows from 98 % (§ 3.10) while the content stays put: Slint's
-                // software renderer cannot scale, and a narrowing content would re-wrap its text on every frame.
+                // The level-2 surface (`docs/slint.md` › Elevation). It grows from 98 % (`docs/slint.md` › Motion)
+                // while the content stays put: Slint's software renderer cannot scale, and a narrowing content would
+                // re-wrap its text on every frame.
                 Rectangle {
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
@@ -319,7 +321,8 @@ export component Dialog {
                         vertical-stretch: 0;
                     }
 
-                    // `dialog-pad` between title, body and footer (§ 3.4), only around parts that are there.
+                    // `dialog-pad` between title, body and footer (`docs/slint.md` › Spacing), only around parts that
+                    // are there.
                     body-zone := VerticalLayout {
                         padding-top: root.has-body ? Size.dialog-pad : 0;
                         vertical-stretch: 1;
@@ -357,7 +360,8 @@ export component Dialog {
                         vertical-stretch: 0;
 
                         for action[index] in root.actions: Button {
-                            // Dialogs keep the normal sizes in both densities (§ 3.5): `large` is 32 in both.
+                            // Dialogs keep the normal sizes in both densities (`docs/slint.md` › Sizes and density):
+                            // `large` is 32 in both.
                             property <int> request: root.focus-request;
 
                             text: action.text;

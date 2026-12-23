@@ -1,4 +1,4 @@
-//! The SearchField's suggestions and busy ring off screen (`docs/design-system.md` § 5.4, § 6.6), on its test window
+//! The SearchField's suggestions and busy ring off screen (`docs/screens.md` § 5.4, § 6.6), on its test window
 //! `KitSearchSuggestionsHarness`: typing opens the owner's suggestions under the field and the focus stays in the
 //! text; ↓ ↑, Home, End and PgDn move the highlight while the list is open (Home moves the caret while it is closed);
 //! Enter on a disabled item does nothing, on an item chooses it, with none highlighted applies the search; the list
@@ -19,7 +19,7 @@ use slint::platform::Key;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
-/// § 3.5 at normal density: the field (`control`) and a menu row (`menu-item`).
+/// `docs/slint.md` › Sizes and density at normal density: the field (`control`) and a menu row (`menu-item`).
 const BOX: f32 = 28.0;
 const ROW: f32 = 24.0;
 /// From the field's bottom to the list's first row: `popup-gap` 4, the frame's 1 px edge, `menu-pad` 4 (§ 5.16).

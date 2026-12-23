@@ -27,8 +27,8 @@ use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::Key;
 use slint::{ComponentHandle, LogicalPosition, Model, ModelRc};
 
-/// The window at its preferred size, its minimum and a larger one (§ 3.5: `window-w` × `window-h`, `window-min-w` ×
-/// `window-min-h`).
+/// The window at its preferred size, its minimum and a larger one (`docs/slint.md` › Sizes and density: `window-w` ×
+/// `window-h`, `window-min-w` × `window-min-h`).
 const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 800;
 const MIN_WIDTH: u32 = 960;
@@ -42,7 +42,8 @@ const TALL_TABLE: (u32, u32) = (1000, 600);
 /// dialog's row (`DIALOG_PAGE`: the page's 2 × 16, the caption's 112 and 16, the frame's 680 and 2 × 16).
 const NARROW: (u32, u32) = (840, 600);
 const DIALOG_PAGE: f32 = 872.0;
-/// § 3.5 at normal density: a control, a table's header and row, a panel header (`tabbar`), a menu row.
+/// `docs/slint.md` › Sizes and density at normal density: a control, a table's header and row, a panel header
+/// (`tabbar`), a menu row.
 const CONTROL: f32 = 28.0;
 const HEADER: f32 = 24.0;
 const ROW: f32 = 22.0;

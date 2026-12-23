@@ -1,5 +1,5 @@
 //! The Kit's «Views and operations» sections driven off screen as the owner drives them in the real Kit window
-//! (`docs/design-system.md` § 9, § 5.28, § 5.29), inside the Kit's scrolling page, over the fake queue of
+//! (`docs/slint.md` › The Kit, § 5.28, § 5.29), inside the Kit's scrolling page, over the fake queue of
 //! `src/kit_operations.rs`: the Kit's search brings each live section up; a click, Ctrl+Alt+1 and the arrows choose a
 //! layout; the queue's buttons start, advance, finish, fail and stop operations; the item opens its popup by click
 //! and keyboard, Esc closes it, «Stop» marks one stopping; each that ends raises its notice above the status bar; the
@@ -19,17 +19,18 @@ use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::{Key, PointerEventButton};
 use slint::{ComponentHandle, Model};
 
-/// The Kit at its preferred size (§ 3.5: `window-w` × `window-h`), and the smallest window (`window-min-w` ×
-/// `window-min-h`).
+/// The Kit at its preferred size (`docs/slint.md` › Sizes and density: `window-w` × `window-h`), and the smallest
+/// window (`window-min-w` × `window-min-h`).
 const WIDE: (u32, u32) = (1280, 800);
 const NARROW: (u32, u32) = (960, 600);
-/// § 3.5 at normal density: a control; a point inside the Kit's search field past its padding.
+/// `docs/slint.md` › Sizes and density at normal density: a control; a point inside the Kit's search field past its
+/// padding.
 const CONTROL: f32 = 28.0;
 const INSIDE_X: f32 = 12.0;
 /// The ViewSwitch's height in Explore's bar (§ 5.28) and its three equal segments.
 const SWITCH_H: f32 = 22.0;
 const SEGMENTS: f32 = 3.0;
-/// The status bar's height (§ 3.5).
+/// The status bar's height (`docs/slint.md` › Sizes and density).
 const STATUSBAR: f32 = 24.0;
 /// Past a popup's or a notice's rise (`Motion.base`), with room for a busy machine.
 const OPENED: Duration = Duration::from_millis(400);

@@ -1,4 +1,4 @@
-//! The Kit window (`docs/design-system.md` § 9): `cargo run -p diskdome-ui --features kit -- --kit` shows every
+//! The Kit window (`docs/slint.md` › The Kit): `cargo run -p diskdome-ui --features kit -- --kit` shows every
 //! token and every component of the design system in every variant, size and state, and the review board. Only
 //! with the `kit` feature, never in a release.
 

@@ -1,4 +1,4 @@
-//! The Dialog off screen (`docs/design-system.md` § 5.18, § 6.4), on its test window `KitDialogHarness`: it opens
+//! The Dialog off screen (`docs/screens.md` § 5.18, § 6.4), on its test window `KitDialogHarness`: it opens
 //! centred at its size over a scrim that stops the pointer, the focus goes to the default action, Tab and Shift+Tab
 //! go round inside it, Enter from the check box chooses the default action, Esc the cancel one, a disabled default
 //! leaves Enter without effect and the focus on the first control, the focus goes back to the opening button when it
@@ -14,7 +14,7 @@ use slint::platform::Key;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
-/// `Size.dialog-md` and `Size.dialog-sm` (§ 3.5).
+/// `Size.dialog-md` and `Size.dialog-sm` (`docs/slint.md` › Sizes and density).
 const MEDIUM: f32 = 520.0;
 const SMALL: f32 = 400.0;
 /// `Size.dialog-margin` (pending design, 16).

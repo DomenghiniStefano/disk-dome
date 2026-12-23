@@ -246,7 +246,8 @@ export component DriveTabs {
     // The «+» menu's drives (those with no tab) and recent paths (§ 5.5).
     in property <[Drive]> picker-drives;
     in property <[Drive]> recent;
-    // The Kit window only (§ 9): hover and pressed are shown on the tab after the current one, focus on the bar.
+    // The Kit window only (`docs/slint.md` › The Kit): hover and pressed are shown on the tab after the current one,
+    // focus on the bar.
     in property <KitState> kit-state: KitState.live;
 
     // Where each tab goes (`src/drive_fit.rs`); the tests read it.

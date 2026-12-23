@@ -1,4 +1,4 @@
-//! The SegmentedControl off screen (`docs/design-system.md` § 5.6), on its test window `KitSegmentedHarness`: the
+//! The SegmentedControl off screen (`docs/screens.md` § 5.6), on its test window `KitSegmentedHarness`: the
 //! arrow keys, Home and End skip a disabled segment and go round the ends; a click on a disabled segment chooses
 //! nothing; a segment's shortcut shows in its tooltip; an icon-only segment says its text in the tooltip, at once on
 //! keyboard focus, and Esc puts it away. Long labels in a narrow box give way and say their full text in the tooltip;

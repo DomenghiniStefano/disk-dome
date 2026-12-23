@@ -116,7 +116,7 @@ pub fn file_info(_path: &str) -> Option<FileInfo> {
     None
 }
 
-/// A volume's space as Windows reports it (`docs/design-system.md` § 4.4: the map's free block, the drive tabs).
+/// A volume's space as Windows reports it (`docs/screens.md` § 4.4: the map's free block, the drive tabs).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct VolumeSpace {
     /// The volume's size.

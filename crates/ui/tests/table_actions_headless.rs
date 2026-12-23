@@ -1,4 +1,4 @@
-//! The Table's `actions` column off screen (`docs/design-system.md` § 5.10), on the test window `KitTableHarness`: the
+//! The Table's `actions` column off screen (`docs/screens.md` § 5.10), on the test window `KitTableHarness`: the
 //! actions show on the row under the pointer, the cursor's and the selected ones, as small icon buttons at the cell's
 //! end with a «…» that lists them all; up to two are buttons, more keep the column's `inline-actions` first ones and a
 //! destructive one is only in the menu; a click runs `cell-action` and never selects; a disabled action never runs;
@@ -41,7 +41,8 @@ const CELL_PAD: f32 = 6.0;
 const GAP: f32 = 4.0;
 /// § 5.10: a grip is a 6 px handle on the right edge; a press 3 px inside the edge is on it.
 const GRIP_INSET: f32 = 3.0;
-/// The dark theme's `focus` (§ 3.2); a pixel of the ring, this far under the button's bottom edge (its 1 px gap, then 2 px).
+/// The dark theme's `focus` (`docs/slint.md` › Colour); a pixel of the ring, this far under the button's bottom edge
+/// (its 1 px gap, then 2 px).
 const FOCUS: [u8; 3] = [0x37, 0xc2, 0xbb];
 const RING_IN: f32 = 2.0;
 /// The ring is a rounded frame: its edge pixels are blended a little with the ground.
@@ -447,7 +448,7 @@ fn row_actions_show_run_and_take_the_keys() {
         (1, 0),
         "→ enters the actions"
     );
-    // The stop the keys are on has the keyboard's ring (§ 3.7: 2 px of `focus`, 1 px outside the button); the
+    // The stop the keys are on has the keyboard's ring (`border-focus` of `focus`, `focus-gap` outside the button); the
     // next one has none.
     let ring = |stop: usize| {
         headless.pixel(

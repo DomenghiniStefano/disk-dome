@@ -1,6 +1,6 @@
-//! The Menu off screen (`docs/design-system.md` § 5.16, § 3.11), on its test window `KitMenuHarness`: opening and
-//! choosing with the pointer and the keyboard, the type-ahead, submenus, disabled items, the focus coming back to
-//! the button, the context menu, and where popups go near the window's edges (`Placement`).
+//! The Menu off screen (`docs/screens.md` § 5.16, `docs/slint.md` › Layers and collisions), on its test window
+//! `KitMenuHarness`: opening and choosing with the pointer and the keyboard, the type-ahead, submenus, disabled items,
+//! the focus coming back to the button, the context menu, and where popups go near the window's edges (`Placement`).
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the menus open near both corners, for a look.
 
@@ -71,8 +71,8 @@ fn menu_works_by_pointer_and_keyboard() {
     // An empty menu keeps one row for its text: a row, the frame's 1 px edges and its 4 px padding.
     assert_eq!(harness.get_empty_height(), ROW + 2.0 * (1.0 + 4.0));
 
-    // Pointer: the button opens the menu, a click on an item chooses it and closes the menu. It fades in (§ 3.10):
-    // the first frame is not yet the menu's final colour, the frame after the fade is.
+    // Pointer: the button opens the menu, a click on an item chooses it and closes the menu. It fades in
+    // (`docs/slint.md` › Motion): the first frame is not yet the menu's final colour, the frame after the fade is.
     let inside = (ROW_X, row(2.0));
     let before = rgb(&headless, inside.0, inside.1);
     headless.click(ROW_X, button / 2.0);

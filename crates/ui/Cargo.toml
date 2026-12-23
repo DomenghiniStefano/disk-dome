@@ -35,7 +35,7 @@ rayon = { version = "1.12", optional = true }
 slint-build.workspace = true
 
 [features]
-# The Kit window of the design system (`docs/design-system.md` § 9): development only, never in a release.
+# The Kit window of the design system (`docs/slint.md` › The Kit): development only, never in a release.
 kit = ["dep:regex"]
 # The throwaway proofs, development only, never in a release: step 3's table over millions of rows (card 3c,
 # `--proof-rows`) and the title bar spike (card 4.T1, `--spike-titlebar`).

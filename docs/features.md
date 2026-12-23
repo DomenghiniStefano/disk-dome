@@ -1,7 +1,7 @@
 # Features
 
 v1 is complete: not only seeing where the space goes, but acting on files as in a file manager. Windows only;
-macOS after v1. The owner widened v1 on 2026-11-24 to the views and features of `docs/design-system.md` § 4.5–4.8.
+macOS after v1. The owner widened v1 on 2026-11-24 to the views and features of `docs/screens.md` § 4.5–4.8.
 
 | Area | Feature | Version |
 | --- | --- | --- |

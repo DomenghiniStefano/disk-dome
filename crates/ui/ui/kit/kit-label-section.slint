@@ -1,5 +1,5 @@
-// The Kit's Label sections (§ 5.1, § 9): the type steps, the tones, wrapping and cutting, selectable text and its
-// context menu. Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
+// The Kit's Label sections (§ 5.1, `docs/slint.md` › The Kit): the type steps, the tones, wrapping and cutting,
+// selectable text and its context menu. Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
 
 import {
     Size,
@@ -31,7 +31,7 @@ global KitLabelData {
         { name: "map-name-xs", step: TypeStep.map-name-xs },
     ];
     out property <string> sample-text: "Users 310.4 GB · 46.4 % · 3,789,066 files";
-    // Longer than the Kit's narrow boxes, with spaces and without (§ 3.3).
+    // Longer than the Kit's narrow boxes, with spaces and without (`docs/slint.md` › Typography).
     out property <string> long-text: "Every file of the drive, the largest first, with its folder and when it changed";
     out property <string> long-path: "C:\\Users\\someone\\AppData\\Local\\Temp\\cache\\thumbnails";
 }

@@ -1,4 +1,4 @@
-//! The table's columns (`docs/design-system.md` § 5.10): which are shown, their order, their widths and the rules that
+//! The table's columns (`docs/screens.md` § 5.10): which are shown, their order, their widths and the rules that
 //! keep them. Pure Rust, so it is unit tested here; the app and the Kit keep one `TableColumns` and give the table what
 //! `displayed` says. Name is always first and never hidden; the stretch column (the last shown elastic one) takes the
 //! room left.

@@ -1,17 +1,17 @@
-// Label (§ 5.1): the only text primitive. It maps a `TypeStep` to the font and an `InkTone` to the colour;
-// nothing else in the interface sets `font-size`, `font-weight`, `font-family` or `letter-spacing` (rule
-// `font-literal`, § 10). It cuts or wraps a text that does not fit, and says when it is cut.
+// Label (§ 5.1): the only text primitive. It maps a `TypeStep` to the font and an `InkTone` to the colour; nothing else
+// in the interface sets `font-size`, `font-weight`, `font-family` or `letter-spacing` (rule `font-literal`,
+// `docs/slint.md` › Automatic checks). It cuts or wraps a text that does not fit, and says when it is cut.
 
 import { Type, TypeStep } from "../../tokens/type.slint";
 import { FileCategory } from "../../tokens/data.slint";
 import { Tones, InkTone } from "../../tones.slint";
 
-// How a single-line text that does not fit is shortened (§ 3.3). Slint elides only at the end: a `middle` text
-// arrives already shortened from Rust, and is then cut at the end only if it still does not fit.
+// How a single-line text that does not fit is shortened (`docs/slint.md` › Typography). Slint elides only at the end: a
+// `middle` text arrives already shortened from Rust, and is then cut at the end only if it still does not fit.
 export enum Elide { none, end, middle }
 
-// How a long text goes to a new line (§ 3.3): never (names and paths in tables and bars), between words (dialogs,
-// info bars, toasts, empty states), or anywhere, mid-word too (a long path in a dialog).
+// How a long text goes to a new line (`docs/slint.md` › Typography): never (names and paths in tables and bars),
+// between words (dialogs, info bars, toasts, empty states), or anywhere, mid-word too (a long path in a dialog).
 export enum LabelWrap { none, word, anywhere }
 
 // The wrap mode and the text a label draws, shared with `SelectableLabel` so both read the same.
@@ -35,13 +35,15 @@ export component Label {
     in property <FileCategory> category: FileCategory.other;
     in property <TextHorizontalAlignment> align: TextHorizontalAlignment.left;
     in property <Elide> elide: Elide.end;
-    // Wrapping only in dialogs, info bars, toasts and empty states (§ 3.3); names and paths in tables never wrap.
+    // Wrapping only in dialogs, info bars, toasts and empty states (`docs/slint.md` › Typography); names and paths in
+    // tables never wrap.
     in property <LabelWrap> wrap: LabelWrap.none;
     // A wrapped text stops after this many lines, the last one cut with «…»; 0 for no limit.
     in property <int> max-lines: 0;
 
     // The text does not fit in the room it was given: the control holding the label says it whole in its tooltip
-    // (§ 3.3). The label cannot: a pointer area over it would take the clicks of the row under it.
+    // (`docs/slint.md` › Typography). The label cannot: a pointer area over it would take the clicks of the row under
+    // it.
     out property <bool> cut: root.wrapped ? glyphs.preferred-height > root.height : glyphs.preferred-width > root.width;
 
     property <bool> wrapped: root.wrap != LabelWrap.none;
@@ -52,7 +54,7 @@ export component Label {
     property <length> wrapped-height: root.max-lines > 0
         ? min(glyphs.preferred-height, root.font-line * root.max-lines) : glyphs.preferred-height;
 
-    // A single-line label is exactly as tall as its step's line (§ 3.3).
+    // A single-line label is exactly as tall as its step's line (`docs/slint.md` › Typography).
     min-height: Type.line(root.step);
     preferred-width: glyphs.preferred-width;
     preferred-height: root.wrapped ? root.wrapped-height : Type.line(root.step);

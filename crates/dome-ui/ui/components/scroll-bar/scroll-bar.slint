@@ -75,7 +75,8 @@ export component ScrollBar {
     in property <color> thumb-color: Theme.scroll-thumb;
     in property <color> thumb-hover-color: Theme.scroll-thumb-hover;
     in property <color> track-color: Theme.scroll-track;
-    // The Kit window only (§ 9): `hover` shows the bar widened, `pressed` dragged, `focus` simply shown.
+    // The Kit window only (`docs/slint.md` › The Kit): `hover` shows the bar widened, `pressed` dragged, `focus` simply
+    // shown.
     in property <KitState> kit-state: KitState.live;
 
     // The user moved the content with the bar: a drag, a press on the track or an arrow, the wheel over it.

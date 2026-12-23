@@ -1,4 +1,4 @@
-// Durations and the easing (§ 3.10): the source of their values, each one's use beside it.
+// Durations and the easing (`docs/slint.md` › Motion): the source of their values, each one's use beside it.
 
 export global Motion {
     // Set by Rust when Windows' «Animation effects» is off (`SPI_GETCLIENTAREAANIMATION`): every animation (`fast`,
@@ -40,7 +40,7 @@ export global Motion {
     out property <duration> notice-min: 4000ms;
     out property <duration> notice-min-action: 8000ms;
     out property <duration> notice-max: 10000ms;
-    // The unit the Kit shows durations in (§ 9): a duration divided by it is its number of milliseconds.
+    // The unit the Kit shows durations in (`docs/slint.md` › The Kit): a duration divided by it is its number of milliseconds.
     out property <duration> unit: 1ms;
     // Everything that enters (EmuDome's curve). No springs: the data never moves (sorting, expanding, zooming the map,
     // filtering and live updates are instant).

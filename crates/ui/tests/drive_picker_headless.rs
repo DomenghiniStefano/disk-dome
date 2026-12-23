@@ -1,4 +1,4 @@
-//! The DrivePicker off screen (`docs/design-system.md` § 5.5), on its test window `KitDrivePickerHarness`: the «+» is a
+//! The DrivePicker off screen (`docs/screens.md` § 5.5), on its test window `KitDrivePickerHarness`: the «+» is a
 //! small square ghost button; a click opens the menu under it, where a drive's row carries its usage bar (`bar-fill`,
 //! `warning` above 90 %); a click on a row, the arrows past the separators and the section title, End and the
 //! type-ahead each choose what they reach and say it with the right event; Esc closes without a choice.
@@ -16,7 +16,7 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
 /// Where the harness puts the «+» (x = y = `space-32`); a small icon-only button is square, `control-sm` (24 at normal
-/// density, § 3.5).
+/// density, `docs/slint.md` › Sizes and density).
 const INSET: f32 = 32.0;
 const BUTTON: f32 = 24.0;
 /// The menu opens `popup-gap` (4) under the button; inside its 1 px edge and `menu-pad` (4) the rows are `menu-item`

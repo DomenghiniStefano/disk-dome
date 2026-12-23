@@ -1,92 +1,183 @@
 # Dome UI
 
-The design system of the Dome apps (`docs/design-system.md`; every value, with its use and reason, in `ui/tokens/`): a
-Slint library with its Rust half. Nothing in it is specific to DiskDome; it moves to its own repository with the second Dome app
-(card https://trello.com/c/9yiz5cgx), and the name is provisional.
+The design system of the Dome apps: a Slint library (`ui/`, imported as `@dome-ui`) and its Rust half (`src/`).
+Nothing in it is specific to DiskDome; it moves to its own repository with the second Dome app (card
+https://trello.com/c/9yiz5cgx), and the name is provisional.
 
-Using it from an app:
+Where each kind of fact lives: a value, with its use and reason, in its token file (`ui/tokens/`); the rules, the
+checks with their blind spots and the Slint traps in `docs/slint.md`; what a component does, until its behaviour moves
+to its tests, in `docs/screens.md` § 5; the look on the canvas «DiskDome — design system»
+(https://claude.ai/artifact/9uEkqjsB82zrQAAr9x97CD); the reasons in `docs/decisions.md`. This file is the map.
+
+## Using it from an app
 
 - `build.rs`: `with_library_paths({"dome-ui": "<path>/crates/dome-ui/ui/slint-project.json"})`; the `.slint` files
-  import `from "@dome-ui"`. The project file makes every other file private: the compiler refuses them.
+  import `from "@dome-ui"`. The project file names `index.slint` as the library's main file and makes every other
+  file private: the compiler refuses them.
 - Rust: depend on `dome-ui`, then `dome_ui::install!(crate::generated);` in one module (the path of the app's
   generated Slint module) writes `install(window)`; every window calls it once.
 - Translations: the components' `@tr` strings are compiled with the app and go in the app's `.po`.
-- A new component adds files and one line per shared list: `docs/slint.md` › «Where a new component registers».
 
-The Slint half, in `ui/`:
+## Folders
 
-- `index.slint` — the only file an app imports, as `@dome-ui`.
-- `tokens/` — typed globals, the only place with literal colours, lengths and durations, and the source of every
-  value (each token's comment says what it is for):
-  `Theme` (colours per theme), `Data` (file categories, age), `Size` (spacing, sizes, density, radii, borders,
-  opacity, layers), `Type` (font and type steps), `Motion` (durations, easing).
-- Run-time switches set by Rust: `Theme.mode`, `Size.compact`, `Data.palette`, `Data.style`, `Motion.reduced`.
-- `kit-state.slint`, `notice.slint`, `popup.slint` — the enums a primitive needs too (`KitState`, `NoticeKind`,
-  `PopupSide` and `PopupAlign`), so they cannot live in a component's file; every other variant or size
-  (`ButtonVariant`…) is an enum declared in its component's file. `TypeStep` is in `tokens/type.slint`.
-- `tones.slint` — `InkTone` and its colour, shared by `Label` and `Icon`.
-- `input-mode.slint` — `InputMode.keyboard`: the focus ring shows only while the user moves with the keyboard (§ 3.7).
-- `icons/` — the Lucide SVGs (version pinned in `icons.slint` and `THIRD_PARTY.md`) and `global Icons`, one
-  property per file.
-- `components/` — one folder per component of § 5, or per family sharing parts (`button/`, `choice/`, `field/`,
-  `label/`, `menu/`, `notice/`, `status-bar/`, `tool-bar/`, `tooltip/`), each file exported through `index.slint`
-  with its enums: `Label`, `SelectableLabel` (text
-  that can be selected and copied), `Icon`, `Button`,
-  `SegmentedControl`, `Tabs` and `TabPanel` (§ 5.7), `ToggleButton`, `SearchField`, `ScrollBar` (vertical or horizontal), `DomeWindow` (the window
-  every screen inherits: it tells the popups its size), and the menu (§ 5.16): `MenuFrame` (the level-1 surface),
-  `MenuList` (entries from `[MenuEntry]`), `Menu` (the popup, three levels), `ContextMenu` (right click, Menu key,
-  Shift+F10), `MenuButton`, and the tooltip (§ 5.17): `Tooltip` (inside a control; `Button` and `ToggleButton`
-  have it through `tooltip`) and `TooltipBubble`, drawn by `DomeWindow` from `primitives/tooltip-layer.slint`.
-  The choice controls (§ 5.8): `Checkbox` (three states), `RadioGroup` (items from `[RadioItem]`) and `Switch`, drawn
-  on one shared row (`choice/choice-row.slint`, private).
-  `Select` (§ 5.5) and `Combobox`, a `Select` whose list has a search field on top (the `Menu`'s `searchable`); its
-  filter, the marked list and the closed type-ahead are answered by `src/select.rs` (`SelectNav`, wired by `select_nav!`).
-  The virtual table (§ 5.10): `Table`, its columns from `[TableColumn]` and its rows from `[TableRow]`, read only
-  for the rows in view, gliding to a place a page away or less; its selection is kept in Rust by `src/table.rs` (`TableSelection`, as
-  row ranges), which the app applies to each `TableGesture` the table reports. Its columns (order, widths, visibility)
-  are kept in Rust by `src/table_columns.rs` (`TableColumns`, the minimums a column declares, the stretch column, the
-  drop slot, a row's cells in the shown columns' order); what a column holds is its `TableColumnKind`, which decides its cells, side, first sort and narrowest
-  width, and `column-picker` turns the Columns… button on; the table reports a resize, a drag or a menu tick and draws the `columns` the app gives back.
-  `column-resize`, `column-reorder` and `column-sort` (on by default) turn off the grips, the header drag and the sort
-  for a list whose columns stay as the screen set them.
-  The notices (§ 5.19, § 5.20): `InfoBar` (a message in the bars) and `Toast` (laid by the screen over the area
-  between its bars; `show(ToastNotice)`, its time by `ToastClock`), sharing `NoticeIcon` (private) and
-  `primitives/notice-look.slint`.
-  The map's view (§ 5.11): `Treemap`, an image of the buffer the app draws, with the hover and selection outlines and
-  the names over it (`TreemapRect`, `TreemapLabel`); it reports its size and every pointer position in physical pixels
-  of the buffer (`PhysicalPixel`, the library's one `phx`, in `tokens/size.slint`) and holds no layout: the app finds the
-  rectangle under a point.
-- `SegmentedNav`, `RadioNav` and `TabNav` — the walk over a group with one Tab stop (a segmented control's segments,
-  a radio group's items, the tabs), skipping disabled items, answered by `src/roving.rs` and wired by
-  `segmented_nav!`, `radio_nav!` and `tab_nav!` (which also builds the tabs' «⋯» menu).
-- `MenuNav` (in `menu/menu-list.slint`) — what Slint cannot compute (no loops, no prefix test): the walk over a menu's
-  entries, its type-ahead and `toggled`, answered by `src/menu.rs` and wired by `menu_nav!`.
-- `primitives/` — the behaviour components share, never used by screens: `FocusTarget` (one keyboard stop),
-  `Pressable` (pointer + keyboard, the states of § 5), `FocusRing`, `TextEntry` (the one editable text, which like
-  `Label` sets font properties), `placement.slint` (`Viewport` and `Placement`: where a popup goes, § 3.11).
-- The Kit window (§ 9) lives in the app, `crates/ui/ui/kit/`: `cargo run -p diskdome-ui --features kit -- --kit`. `kit.slint` is the window
-  and an index of the component sections (every component shows each state through `kit-state: KitState`, Kit only; screens
-  leave it `live`); `kit-tokens.slint` draws every token (a new token gets its line in `KitTokenData`, shown in
-  units of `Size.unit` and `Motion.unit`); `kit-review.slint` is the review board (`KitReview.issues`, «Now» and
-  «Proposal» drawn with the real components, counted by `src/kit.rs` for the top bar); `kit-text.slint` is «Text and
-  digits» (test 7: the steps at 12–13 px, a tree total in bold, a live tabular-digits check);
-  a component's sections live in their own file, `kit-<component>-section.slint` (`kit-choice-section.slint`), with its own data, instantiated
-  by `kit.slint`; `kit-data.slint` the states and tones several sections share; `kit-parts.slint` the Kit's own layout pieces and `KitSearch`, the top bar's search over section titles (Rust
-  answers the match, plain text or regular expression).
+```
+crates/dome-ui/                  the design system (package `dome-ui`)
+  README.md                      this map
+  src/                           the Rust half: what Slint cannot compute, as pure functions, one module per
+                                 component with the macro that wires it (`menu.rs` and `menu_nav!`), and
+                                 `install!` in lib.rs, the one list of the globals a window wires
+  ui/
+    slint-project.json           the library: main file index.slint
+    index.slint                  the only file an app imports, as `@dome-ui`; exports each file on one line
+                                 with its enums
+    tokens/                      typed globals, the only place with literal colours, lengths and durations, and
+                                 the source of every value (each token's comment says what it is for):
+      theme.slint                  `Theme`: colours per theme
+      data.slint                   `Data`: file categories and age; `FileCategory`, `DataPalette`, `MapStyle`
+      size.slint                   `Size`: spacing, sizes, density, radii, borders, opacity, layers; `PhysicalPixel`
+      type.slint                   `Type`: the font and the steps; `TypeStep`
+      motion.slint                 `Motion`: durations and easing
+    kit-state.slint, notice.slint, popup.slint
+                                 the enums a primitive needs too, so they cannot live in a component's file
+                                 (`KitState`, `NoticeKind`, `PopupSide`, `PopupAlign`)
+    tones.slint                  `InkTone` and its colour, shared by `Label` and `Icon`
+    input-mode.slint             `InputMode.keyboard`: the focus ring shows only while the user moves with the
+                                 keyboard (`docs/slint.md` › Borders and focus)
+    icons/                       the Lucide SVGs (version pinned in `icons.slint` and `THIRD_PARTY.md`) and
+                                 `global Icons`, one property per file
+    primitives/                  the behaviour components share, never used by screens
+    components/<name>/           one folder per component or family sharing parts, its enums in its files
+crates/dome-ui-harness/          the components' test windows (`ui/kit-<name>-harness.slint`, exported by
+                                 `ui/harness.slint`) and their off-screen tests (`tests/<name>_headless.rs`), built
+                                 without the app or the Kit
+crates/dome-ui-headless/         the off-screen Slint platform of every UI test: the software renderer into a buffer
+crates/ui/ui/kit/                the Kit window (in the app, behind the `kit` feature)
+crates/ui/ui/components/         DiskDome's own components, built only from `@dome-ui`
+```
 
-How a component is built: variants and sizes are enums; every look is a token or a pure function over tokens
-(`ButtonLook`); behaviour comes from `primitives/`; text goes through `Label`, icons through `Icon`; disabled fades
-the whole control with one `opacity`.
+The primitives (`ui/primitives/`): `FocusTarget` (one keyboard stop), `Pressable` (pointer + keyboard, the states
+of § 5), `FocusRing`, `ProgressRing`, `TextEntry` (the one editable text, which like `Label` sets font properties),
+`placement.slint` (`Viewport` and `Placement`: where a popup goes, `docs/slint.md` › Layers and collisions),
+`PopupSurface` (the floating surface), `FieldFrame` (a field's box), and the globals `NoticeLook` (a notice's
+colours, icon and announcement), `BarValue` (how much of its track a bar fills) and `TooltipLayer` (the tooltip
+`DomeWindow` draws).
+`index.slint` also exports `Pressable`, `FocusTarget`, `FocusRing` and `ProgressRing` for an app's own components;
+screens never use them.
 
-The rules are checked by `crates/ui/tests/design_conventions.rs` and `design_cross_checks.rs` (§ 10,
-`docs/slint.md` › Automatic checks); the spacing names and compact ≤ normal by `crates/ui/tests/design_tokens.rs`,
-the contrasts by `design_contrast.rs`; the icon set by `design_icons.rs`; the Kit's
-keyboard and pointer behaviour off screen by `kit_headless.rs` (`DISKDOME_KIT_SHOTS=<folder>` saves screenshots); each
-component on its own test window (`crates/dome-ui-harness/ui/`) by its test in `crates/dome-ui-harness/tests/` (the
-menu: `kit-menu-harness.slint`, `menu_headless.rs`).
+## Run-time switches
 
-Slint traps met by the menu: an element of size 0 outside a layout is centred in its parent (a `Menu` covers its
-parent instead); inside a `PopupWindow`, `absolute-position` is the popup's own; a `PopupWindow` takes the keyboard focus when it shows (so the tooltip is
-not one); a size that depends on whether a
-scroll bar shows overflowed the compiler's stack (the menu's scroll bar lies over the rows); `accessible-role` must
-be constant (an `if` element per role).
+Set by Rust from the settings; every value that depends on them is a conditional binding in the token file, so
+switching redraws without restarting, and no component reads them to pick a look.
+
+| Switch | Values | What it changes |
+| --- | --- | --- |
+| `Theme.mode` | `dark` (default), `light`; «System» follows Windows | every colour of `Theme` |
+| `Size.compact` | `false` (normal), `true` | the sizes that have a compact value |
+| `Data.palette` | `standard`, `soft`, `vivid` | the category colours (`DataPalette`'s transform) |
+| `Data.style` | `vignette` (default) … `folders` | the map's style (`docs/screens.md` § 4.4) |
+| `Motion.reduced` | `true` when Windows' «Animation effects» is off | the animations (`fast`, `base`, `slow`, `progress-sweep`, `spin`) become 0; the waits stay |
+| `InputMode.keyboard` | set by a navigation key, cleared by a pointer press | whether focus rings show |
+
+## Components
+
+One line per component: what it is for · its file under `ui/` · its Kit section in `crates/ui/ui/kit/` · its
+off-screen test (in `crates/dome-ui-harness/tests/` unless a path says otherwise). Spec: `docs/screens.md` § 5.
+
+| Component | What for | File | Kit section | Test |
+| --- | --- | --- | --- | --- |
+| `Badge` | a short state or count beside a name (§ 5.14) | `components/badge/badge.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
+| `BarSeparator` | the line between groups of a bar | `components/bar-separator/bar-separator.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
+| `Breadcrumb` | a path whose segments fold into «…» when narrow (§ 5.13; fit in `src/breadcrumb.rs`) | `components/breadcrumb/breadcrumb.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
+| `Button` | an action, in its variants and sizes (§ 5.2; parts in `button-content.slint`) | `components/button/button.slint` | `kit-button-section.slint` | `button_headless.rs` |
+| `Card` | a framed group of content (§ 5.23) | `components/card/card.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
+| `Chip` | a filter or a value that can be removed (§ 5.15) | `components/chip/chip.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
+| `Checkbox` | on, off or mixed (§ 5.8), on the shared `choice-row.slint` | `components/choice/checkbox.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
+| `RadioGroup` | one of several items from `[RadioItem]` (§ 5.8; walk in `src/radio.rs`) | `components/choice/radio-group.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
+| `Switch` | a setting that applies at once (§ 5.8) | `components/choice/switch.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
+| `Combobox` | a `Select` whose list has a search field on top (§ 5.5) | `components/combobox/combobox.slint` | `kit-combobox-section.slint` | `combobox_headless.rs` |
+| `Dialog` | a modal window inside the window (§ 5.18) | `components/dialog/dialog.slint` | `kit-dialog-section.slint` | `dialog_headless.rs` |
+| `DomeWindow` | the window every screen inherits: tells the popups its size, draws the tooltip layer | `components/dome-window/dome-window.slint` | `kit.slint` (the Kit window itself) | `tooltip_headless.rs` |
+| `EmptyState` | what a view shows with nothing in it (§ 5.22) | `components/empty-state/empty-state.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
+| `TextField` | a text input with its `FieldLabel` and `FieldMessage` (§ 5.4) | `components/field/text-field.slint` | `kit-textfield-section.slint` | `textfield_headless.rs` |
+| `Icon` | a Lucide icon at a size and tone, or a category's colour | `components/icon/icon.slint` | `kit-icon-section.slint` | `icon_headless.rs` |
+| `Kbd`, `KbdGroup` | a key, or a shortcut of several keys (§ 5.26) | `components/kbd/kbd.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
+| `Label` | every text, at a `TypeStep` and an `InkTone` (§ 5.1) | `components/label/label.slint` | `kit-label-section.slint` | `label_headless.rs` |
+| `SelectableLabel` | text that can be selected and copied | `components/label/selectable-label.slint` | `kit-label-section.slint` | `label_headless.rs` |
+| `Menu` | the popup menu, three levels (§ 5.16; walk in `src/menu.rs`) | `components/menu/menu.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
+| `MenuList`, `MenuFrame` | the entries from `[MenuEntry]` and the level-1 surface, for a popup of its own | `components/menu/menu-list.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
+| `ContextMenu` | a menu on right click, the Menu key or Shift+F10 | `components/menu/context-menu.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
+| `MenuButton` | a button that opens a menu | `components/menu/menu-button.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
+| `InfoBar` | a message in the bars (§ 5.19), with `NoticeIcon` and `primitives/notice-look.slint` | `components/notice/info-bar.slint` | `kit-alerts-section.slint` | `alerts_headless.rs` |
+| `Toast` | a notice over the content, timed by `ToastClock` (§ 5.20) | `components/notice/toast.slint` | `kit-alerts-section.slint` | `alerts_headless.rs` |
+| `OptionCardGroup` | a choice among cards (§ 5.9) | `components/option-card-group/option-card-group.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
+| `PanelHeader` | a panel's title and its tools (§ 5.25) | `components/panel-header/panel-header.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
+| `ProgressBar` | progress, measured or not (§ 5.21) | `components/progress-bar/progress-bar.slint` | `kit-progress-section.slint` | `progress_headless.rs` |
+| `ScrollBar` | vertical or horizontal scrolling (§ 5.24) | `components/scroll-bar/scroll-bar.slint` | `kit-scrollbar-section.slint` | `scroll_headless.rs` |
+| `SearchField` | search with its toggles, chips and suggestions (§ 5.4) | `components/search-field/search-field.slint` | `kit-search-section.slint` | `search_headless.rs` |
+| `SegmentedControl` | one of a few options side by side (§ 5.6; walk in `src/segmented.rs`) | `components/segmented-control/segmented-control.slint` | `kit-segmented-section.slint` | `segmented_headless.rs` |
+| `Select` | one item from a list (§ 5.5; answers in `src/select.rs`) | `components/select/select.slint` | `kit-select-section.slint` | `select_headless.rs` |
+| `Splitter` | the handle between two panels (§ 5.24) | `components/splitter/splitter.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
+| `StatusBar`, `StatusBarItem` | the bar at the window's bottom and its items (§ 5.25) | `components/status-bar/status-bar.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
+| `Table` | the virtual table (§ 5.10; selection in `src/table.rs`, columns in `src/table_columns.rs`) | `components/table/table.slint` | `kit-table-section.slint` | `crates/ui/tests/table_headless.rs` |
+| `Tabs`, `TabPanel` | tabs and the content of one (§ 5.7; walk in `src/roving.rs`) | `components/tabs/tabs.slint` | `kit-tabs-section.slint` | `tabs_headless.rs` |
+| `ToggleButton` | a button that stays on or off (§ 5.3) | `components/toggle-button/toggle-button.slint` | `kit-toggle-section.slint` | `toggle_headless.rs` |
+| `ToolBar` | a bar of tools whose extra items fold into «⋯» (§ 5.25; fit in `src/tool_bar.rs`) | `components/tool-bar/tool-bar.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
+| `Tooltip`, `TooltipBubble` | the hint of a control, drawn by `DomeWindow` (§ 5.17) | `components/tooltip/tooltip.slint` | `kit-tooltip-section.slint` | `tooltip_headless.rs` |
+| `Treemap` | the map: an image of the buffer the app draws, with outlines and names (§ 5.11) | `components/treemap/treemap.slint` | `kit-treemap-section.slint` | `treemap_headless.rs` |
+| `UsageBar` | used against free space (§ 5.21) | `components/usage-bar/usage-bar.slint` | `kit-progress-section.slint` | `progress_headless.rs` |
+
+What a component asks Rust for (Slint has no loops, no recursion, no prefix test) is a global answered by a module of
+`src/` and wired by its macro, all listed in `install!`: `BreadcrumbFit` (`breadcrumb.rs`, `breadcrumb_fit!`),
+`MenuNav` (`menu.rs`, `menu_nav!`), `OptionCardNav` and `RadioNav` (`radio.rs`, `option_card_nav!`, `radio_nav!`),
+`SegmentedNav` (`segmented.rs`, `segmented_nav!`), `SelectNav` (`select.rs`, `select_nav!`), `TableNav` (`table.rs`,
+`table_nav!`), `TabNav` (`roving.rs`, `tab_nav!`, which also builds the tabs' «⋯» menu) and `ToolBarFit`
+(`tool_bar.rs`, `tool_bar_fit!`). `roving.rs` is the walk the segmented control, the radios and the tabs share;
+`elide.rs` shortens a path in the middle, which Slint cannot.
+
+DiskDome's own components, in `crates/ui/ui/components/` with their tests in `crates/ui/tests/`: `DriveTabs`,
+`DrivePicker`, `DriveCard` (`kit-drives-section.slint`; `drive_tabs_headless.rs`, `drive_picker_headless.rs`,
+`drive_card_headless.rs`), `ViewSwitch` and `ActionProgress` (`kit-views-section.slint`; `view_switch_headless.rs`,
+`action_progress_headless.rs`).
+
+## The Kit
+
+`cargo run -p diskdome-ui --features kit -- --kit` (debug builds only), in the app, `crates/ui/ui/kit/`; its rules are
+`docs/slint.md` › The Kit. `kit.slint` is the window and an index of the component sections (every component shows
+each state through `kit-state: KitState`, Kit only; screens leave it `live`); `kit-tokens.slint` draws every token
+(a new token gets its line in `KitTokenData`, shown in units of `Size.unit` and `Motion.unit`); `kit-review.slint` is
+the review board (`KitReview.issues`, «Now» and «Proposal» drawn with the real components, counted by `src/kit.rs` for
+the top bar); `kit-text.slint` is «Text and digits» (test 7 of § 12: the steps at 12–13 px, a tree total in bold, a
+live tabular-digits check); a component's sections live in their own file, `kit-<component>-section.slint`, with its
+own data, placed by `kit.slint`; `kit-data.slint` holds the states and tones several sections share; `kit-parts.slint`
+the Kit's own layout pieces and `KitSearch`, the top bar's search over section titles (Rust answers the match, plain
+text or regular expression).
+
+## Tests and checks
+
+The rules are checked by `crates/ui/tests/design_conventions.rs` and `design_cross_checks.rs` (`docs/slint.md` ›
+Automatic checks); the spacing names and compact ≤ normal by `design_tokens.rs`, the contrasts by
+`design_contrast.rs`, the icon set by `design_icons.rs`; the Kit's keyboard and pointer behaviour off screen by
+`kit_headless.rs` and `kit_gestures_headless.rs` (`DISKDOME_KIT_SHOTS=<folder>` saves screenshots); each component on
+its own test window by its test, as the table above says. A component's test round without building the app:
+`cargo test -p dome-ui-harness --test <name>_headless`.
+
+## How to add a component
+
+A component adds new files and, to the files that list every component, **one line per list**. Each list holds one
+item per line in byte order (capitals before lowercase: `TabNav` before `TableNav`), except the Kit window, which is
+in drawing order; rule `sorted-lists` checks the `.slint` ones. So two components added on two branches do not touch
+the same line; a conflict that remains is resolved by keeping both lines. Never add a second item to a line, and never
+write a new component into a shared file. Then add its row to the table above.
+
+| What | New file | One line in |
+| --- | --- | --- |
+| The component, with its enums | `dome-ui/ui/components/<name>/<name>.slint` | `dome-ui/ui/index.slint` (`export { …, its enums } from "components/<name>/<name>.slint";`) |
+| Its Rust half | `dome-ui/src/<name>.rs`, with the macro that wires it (`<name>_nav!`), before its tests | `dome-ui/src/lib.rs` (`pub mod <name>;`) |
+| Its wiring in the app and the test windows, when it has a Nav or Fit global | – | `ui/ui/app.slint` and `dome-ui-harness/ui/harness.slint` (the names in `export { … } from "@dome-ui"`), and in the `install!` macro of `dome-ui/src/lib.rs` (the only list; `ui/src/design_system.rs` and `dome-ui-harness/src/design_system.rs` just call it) one line in each of its four groups: `use`, macro call, `where` bound, `install_…` call |
+| Its Kit sections | `ui/ui/kit/kit-<name>-section.slint`, with its own data in a `Kit<Name>Data` global (the shared `KitData` holds only the states and the tones) | `ui/ui/kit/kit.slint` (one `import`, one `Kit<Name>Section { }` where it is drawn) |
+| Its test window | `dome-ui-harness/ui/kit-<name>-harness.slint`, `dome-ui-harness/tests/<name>_headless.rs` | `dome-ui-harness/ui/harness.slint` (one `export`) |
+| Its strings | – | none by hand: `./scripts/translations.ps1` adds them to the Italian `.po`, which it keeps sorted by component |
+| An exception to a source rule | – | the sorted list of the rule in `ui/tests/design_conventions.rs` (`EXEMPT`, `ALLOWED`, the owners lists `TEXT_OWNERS`, `IMAGE_OWNERS`, `POINTER_OWNERS`, `FOCUS_OWNERS`) or `ui/tests/design_cross_checks.rs` (`UNTESTED`) |
+
+How it is built (variants as enums, looks from a pure-function global, behaviour from `primitives/`, text through
+`Label`, icons through `Icon`, disabled as one `opacity`): `docs/slint.md` › Layers and files and › Components.

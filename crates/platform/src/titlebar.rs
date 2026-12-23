@@ -1,4 +1,4 @@
-//! DiskDome's own title bar on Windows (spike, card 4.T1; `docs/design-system.md` § 5.27, § 12 test 1).
+//! DiskDome's own title bar on Windows (spike, card 4.T1; `docs/screens.md` § 5.27, § 12 test 1).
 //!
 //! The window keeps its native frame styles (caption, thick frame, system menu), so Windows still gives it Aero Snap,
 //! Snap Layouts, the Alt+Space menu, the minimise / maximise animations and the resize borders; only the caption is

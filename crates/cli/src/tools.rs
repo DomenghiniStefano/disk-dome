@@ -1,4 +1,4 @@
-//! `windows-tool NAME`: opens one of Windows' own tools of «Windows' space» (`docs/design-system.md` § 4.5), to try
+//! `windows-tool NAME`: opens one of Windows' own tools of «Windows' space» (`docs/screens.md` § 4.5), to try
 //! each button by hand (§ 12 test 11) before the Overview card exists.
 
 use diskdome_platform::windows_tools::{self, WindowsTool};

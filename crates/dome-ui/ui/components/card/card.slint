@@ -85,7 +85,8 @@ export component Card {
             }
 
             if root.has-summary: Label {
-                // A value is never cut (§ 3.11: in cards the values never wrap, the labels shorten).
+                // A value is never cut (`docs/slint.md` › Layers and collisions: in cards the values never wrap, the
+                // labels shorten).
                 min-width: self.preferred-width;
                 horizontal-stretch: 0;
                 text: root.summary;

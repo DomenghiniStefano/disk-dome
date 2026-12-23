@@ -1,4 +1,4 @@
-//! The ScrollBar off screen (`docs/design-system.md` § 5.24), on its test window `KitScrollHarness`: the arrows step
+//! The ScrollBar off screen (`docs/screens.md` § 5.24), on its test window `KitScrollHarness`: the arrows step
 //! and stop at the ends; a press on the track pages towards the pointer and, held, repeats until the thumb reaches it;
 //! Shift+click and `jump` put the thumb under the pointer; the thumb drags; the wheel over a bar scrolls along its
 //! axis; a change from the screen is not reported as the user's. The default bar hides at rest, shows when the content

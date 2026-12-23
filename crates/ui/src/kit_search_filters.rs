@@ -1,4 +1,4 @@
-//! The Kit's written filters (`docs/design-system.md` § 9, § 5.4 «Suggestions» and «Chips»): a fake parser of
+//! The Kit's written filters (`docs/slint.md` › The Kit, § 5.4 «Suggestions» and «Chips»): a fake parser of
 //! `key:value` words behind the live SearchField of the Kit's filters section. It suggests the keys, then a key's
 //! values; a complete filter becomes a chip; an unknown key, or a finished word with a wrong value, is the field's
 //! error. Only with the `kit` feature; its texts are the Kit's own, not translated.

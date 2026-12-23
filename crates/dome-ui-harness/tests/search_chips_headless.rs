@@ -1,4 +1,4 @@
-//! The SearchField's chips off screen (`docs/design-system.md` § 5.4, § 5.15 «Inside a field», § 6.6), on its test
+//! The SearchField's chips off screen (`docs/screens.md` § 5.4, § 5.15 «Inside a field», § 6.6), on its test
 //! window `KitSearchChipsHarness`, with the test as the owner: a word `key:value` is a complete filter. Space after a
 //! complete filter makes a chip and types nothing, Space after another word or before the end types a space; Enter
 //! makes the chip and searches; Backspace in an empty text removes the last chip; a click on a chip says so and leaves
@@ -20,7 +20,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
-/// `control`, the field's height (§ 3.5).
+/// `control`, the field's height (`docs/slint.md` › Sizes and density).
 const BOX: f32 = 28.0;
 /// Where the chips start: `field-pad-x` 6, the `search` icon 16 and its gap `space-4` 4 (§ 5.4).
 const STRIP_X: f32 = 6.0 + 16.0 + 4.0;

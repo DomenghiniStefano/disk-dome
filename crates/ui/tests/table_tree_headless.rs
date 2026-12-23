@@ -1,4 +1,4 @@
-//! The Table's tree, its pending rows, its Name tooltip and its empty state off screen (`docs/design-system.md`
+//! The Table's tree, its pending rows, its Name tooltip and its empty state off screen (`docs/screens.md`
 //! § 5.10), on the test window `KitTableHarness` over a small tree the test builds: → opens a closed folder and then
 //! goes to its first child, ← closes an open one and otherwise goes to the parent, Num * opens everything under the
 //! cursor's row; a chevron press opens its folder and selects nothing; a row being worked on is not selectable and its
@@ -26,7 +26,8 @@ const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
 /// Where the harness puts the table: x = y = `space-32`.
 const INSET: f32 = 32.0;
-/// § 3.5, normal density: rows 22, the header 24; the Name's padding 6 and its indent 16 per level (§ 5.10).
+/// `docs/slint.md` › Sizes and density, normal density: rows 22, the header 24; the Name's padding 6 and its indent 16
+/// per level (§ 5.10).
 const ROW: f32 = 22.0;
 const HEADER: f32 = 24.0;
 const CELL_PAD: f32 = 6.0;
@@ -482,8 +483,8 @@ fn a_pending_ring_keeps_the_gap_before_the_name() {
     );
 }
 
-/// § 5.10, § 3.10: a pending row's ring turns while it waits, one turn every `Motion.spin`, and stays still with
-/// reduced motion: its pixels differ between two frames a quarter turn apart, then do not.
+/// § 5.10, `docs/slint.md` › Motion: a pending row's ring turns while it waits, one turn every `Motion.spin`, and stays
+/// still with reduced motion: its pixels differ between two frames a quarter turn apart, then do not.
 #[test]
 fn a_pending_ring_turns_unless_motion_is_reduced() {
     let rows = vec![flat_row("build.bin", TableRowState::Pending, 0.4, "")];
@@ -648,7 +649,7 @@ fn the_special_badges_carry_their_icons() {
     assert_eq!(cloud[0].size().width, ICON_SM, "a 12 px cloud (§ 5.10)");
 }
 
-/// § 3.12: `icon-sm`, the icon inside badges.
+/// `docs/slint.md` › Icons: `icon-sm`, the icon inside badges.
 const ICON_SM: f32 = 12.0;
 
 /// The swatch's colour in the test (a category shade), and the square's side and place in the Name (§ 5.12, § 5.10):

@@ -1,4 +1,4 @@
-//! The side panel's list of file types (`docs/design-system.md` § 5.12): the totals of `diskdome_core::stats` as the
+//! The side panel's list of file types (`docs/screens.md` § 5.12): the totals of `diskdome_core::stats` as the
 //! rows of the Table, by extension or by category with the categories opening onto their extensions, the highlight a
 //! click puts on one of them, the columns (their order here, laid out by `dome_ui::table_columns` in the table's room),
 //! and the wiring of `FileTypesApi`. The list is built once from the `Stats` it is given (a new scan builds a new one):
@@ -36,8 +36,8 @@ const STRETCH: FileTypesColumn = FileTypesColumn::Name;
 const CATEGORIES: usize = FileCategory::ALL.len();
 /// What a row of an extension inside a category is indented by: one level.
 const CHILD_DEPTH: i32 = 1;
-/// A shade of the data colour for each of the three largest extensions of a category, in this order (§ 3.2); the
-/// others take the base.
+/// A shade of the data colour for each of the three largest extensions of a category, in this order (`docs/slint.md` ›
+/// Colour); the others take the base.
 const SHADES: [DataShade; 3] = [DataShade::Base, DataShade::Lighter, DataShade::Darker];
 
 /// Slint's enum for a category.

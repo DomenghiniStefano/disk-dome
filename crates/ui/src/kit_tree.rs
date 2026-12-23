@@ -1,7 +1,7 @@
-//! The Kit's sample tree of the Table (`docs/design-system.md` § 5.10, § 9): a few folders and files, with the states the
-//! tree shows (a pending row, an ancestor kept for a search, the badges), and the special entries (links, online-only
-//! files, a hard link, an unreadable folder). Fake data, built in Rust like `kit_table`: the flat rows the table reads,
-//! and what the tree does when the table asks to open or close a folder.
+//! The Kit's sample tree of the Table (`docs/screens.md` § 5.10, `docs/slint.md` › The Kit): a few folders and files,
+//! with the states the tree shows (a pending row, an ancestor kept for a search, the badges), and the special entries
+//! (links, online-only files, a hard link, an unreadable folder). Fake data, built in Rust like `kit_table`: the flat
+//! rows the table reads, and what the tree does when the table asks to open or close a folder.
 
 use slint::{Color, ModelRc, SharedString, VecModel};
 
