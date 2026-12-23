@@ -97,8 +97,8 @@ mockup's C: drive.
 
 (With the section bar and Explore's full-width bar of § 6.11.)
 
-Below 1100 px of width the search field narrows to 200 px; above 1600 px it grows to 400 px. Nothing else
-changes with the size: the same regions, more rows and a larger map.
+The search field is 320 px wide in the toolbar; below 1100 px of width it narrows to 200 px; above 1600 px it grows
+to 400 px. Nothing else changes with the size: the same regions, more rows and a larger map.
 
 ### 2.2 Window states
 
@@ -569,101 +569,6 @@ the panel toggles and the search's `Aa` / `.*`. Accessible as a toggle (`accessi
 | Width | hugs its content; short of room it gives way down to a square and cuts the label with «…», and the tooltip says the full text |
 | Keyboard | Enter and Space flip it; Esc puts the tooltip away |
 
-### 5.4 TextField and SearchField
-
-- `TextField`: height `control`, `field` fill, 1 px `line`, radius `control`, `field-pad-x`; placeholder
-  `ink-faint`; focused: 1 px `focus` edge plus the ring when the keyboard brought the focus there; error: 1 px
-  `danger` edge and a `caption` message under it in `danger` with `circle-alert`.
-- `SearchField`: `search` icon on the left (another icon, or none), a clear `x` when not empty, and two `ToggleButton`s inside on the
-  right: `case-sensitive` (match case) and `regex` (regular expression). Width 320 in the toolbar (grows to 400 when
-  there is room). A wildcard (`*`, `?`) pattern needs no toggle. An invalid regular expression turns the field's
-  edge `danger` and says why in the tooltip, without a dialog. Enter applies immediately; typing applies after
-  150 ms of rest. Esc clears, a second Esc leaves the field. For the written filters (§ 6.6) it also shows the
-  owner's suggestions in a list under it, chips before the text, and a turning ring while the search works.
-- `mono` step for the field's text while regex is on.
-
-| TextField | |
-| --- | --- |
-| Interface | `text` (written by both the field and the screen), `placeholder`, `label`, `label-position`, `help`, `error`, `icon`, `step` (default `body`), `input-type` (Slint's `InputType`: `password` hides the characters), `read-only`, `enabled`; `has-focus`, `box-y` and `box-height` out (where the box sits under its label, for a list opened under it); `edited(text)` on every change the user makes, `accepted(text)` on Enter |
-| Label `FieldLabelPosition` | `top` (default: `FieldLabel` above the box, `field-gap` under it), `hidden` (the place already says what the field is for: a toolbar, a table cell). Either way it is the accessible name; with no label, the placeholder is |
-| Help and error | `help` (what to type) and `error` (what is wrong and what to do) under the box, each a `FieldMessage`, `field-gap` apart, the help first and the error under it (shadcn's order); they wrap between words at the field's width. An error also turns the edge `danger`, over the focus; screen readers read the error, or else the help, as the description |
-| Pointer | a click anywhere on the icon, the text or the label puts the focus in the text (text cursor over the box) and turns the focus ring off |
-| Keyboard | Tab out of the field turns the keyboard flag on (`docs/slint.md` › Borders and focus), so the next control shows its ring; Enter reports `accepted`. No Esc of its own: a control built on the field (a combobox) takes the keys it needs around it |
-| Content | an optional `icon` leads the text (`ink-faint`, `label-gap` from it); none by default, and the text then starts at `field-pad-x`. The field's children go at the box's end, centred by the row (a unit, a clear button), `label-gap` from the text and `field-pad-x` from the edge |
-| States | hover changes nothing (as shadcn's input); disabled fades the whole field, label and messages; read-only keeps the look and lets the text be selected and copied |
-| Width | `field-w` where the layout sets none, never under `field-w-min`; it stretches to fill a dialog's column. A long label is cut with «…» |
-| Accessibility | the text is the `text-input`, named by the label and described by the error or the help, with the placeholder as its placeholder text. Slint 1.19 has no «labelled by», «described by» or «invalid» state: the label's text is copied as the name, the message as the description, and the invalid state is said only by the message |
-
-`FieldLabel` is a field's name (`body`, `ink`), cut with «…»; a click on it reports `clicked` so its owner focuses
-the field, as a Radix Label does. `FieldMessage` is the line under a field, `kind: FieldMessageKind`: `help`
-(`caption`, `ink-muted`) or `error` (`caption`, `danger`, led by a 12 px `circle-alert` on its first line, `label-gap`
-from the text). `TextField` draws both; another control (a select, a group of checkboxes) uses them on its own.
-`TextField` and `SearchField` share their box (`FieldFrame`: ground, edge and ring).
-
-| SearchField | |
-| --- | --- |
-| Interface | `text`, `match-case`, `regex` (written by both the field and the screen), `placeholder`, `label` (the accessible name; the placeholder when empty), `error`, `icon`, `toggles`, `rest-delay` (default `search-rest`, 150 ms), `enabled`, `suggestions` (`[MenuEntry]`), `busy`, `chips` (`[SearchFieldChip]`: `text`, `icon`, `swatch`), `escape-clears` (default true); `has-focus`, `error-shown` and `suggestions-open` out; `search-requested(text)` after the rest, on Enter, on a toggle and on clearing; `suggestion-chosen(index)`, `chip-requested(text) -> bool`, `chip-removed(index)`, `chip-clicked(index)`, `chips-cleared()`; `focus-at-end()` (the focus in the text, the caret after it: a search opened by a typed letter) |
-| Icon | `icon` leads the text (`ink-faint`, `space-4` from it), `search` by default; an empty image draws none and the text starts at `field-pad-x` |
-| Toggles `SearchFieldToggles` | `match-case-and-regex` (default: the files' search), `match-case`, `none` (the command palette, the shortcuts dialog, § 6.19) |
-| Error | `error` is the reason, never empty when the pattern is wrong: the edge turns `danger` and the reason shows in a tooltip under the field, aligned to its start (§ 6.6), at once while the field has the focus and after the delay on hover over the text; screen readers read it as the description |
-| Pointer | a click anywhere on the icon or the text puts the focus in the text (text cursor over both) |
-| Clear | the `x` shows with text or chips on an enabled field and empties both (`chips-cleared`, then `search-requested`); its tooltip says «Clear the search» with the key «Esc», and no key when `escape-clears` is false (inside the Combobox's list, where Esc closes the list) |
-| Width | 200 / 320 / 400 (`search-w-min`, `search-w`, `search-w-max`); a screen sets other widths where the field has another place |
-| Suggestions | the owner computes `suggestions` from `text` (items with an optional icon and a `hint` in `ink-faint`, section titles and disabled items as in a menu); while the user types and there is at least one, they show in a `MenuList` in a `MenuFrame` under the field (`raised`, level-1 shadow), at least as wide as the field. Nothing is highlighted at first; the pointer highlights the row under it. Enter or a click on an enabled row says `suggestion-chosen(index)`: the owner changes the text or makes a chip, the caret goes after the text and the list stays open while the owner has suggestions for the new text. Typing again drops the highlight |
-| Keys with the list | the focus stays in the text. ↓ ↑ on the closed list open it on the first or last row; while open ↑ ↓ (wrapping), Home, End, PgUp, PgDn move the highlight (closed, Home and End move the caret); Enter with a highlighted row chooses it, with none it searches and closes the list; Esc closes the list and keeps the text (the next Esc clears); Tab and Shift+Tab close it and move on; a click outside closes it |
-| Placement | under the field, `popup-gap` from it, above when the room under it is short; the side is taken when the list opens and kept while it stays open. The error's tooltip goes to the other side while the list is open, so both show |
-| Chips | `chips` lead the text on its line (§ 5.15 «Inside a field»), out of the Tab order. Space with the caret at the text's end, or Enter, asks `chip-requested(text)`: the owner turns a complete filter at the end into a chip, leaves the rest of the text and answers true (Space then types nothing); false, and Space types a space. Backspace in an empty text says `chip-removed` for the last chip; a chip's `x` for that chip; a click on a chip says `chip-clicked(index)` and leaves the focus in the text with the caret at its end. The chips keep their whole width (one wider than the visible line is cut, its text whole in its tooltip); short of room the chips and the text scroll sideways together, the caret always in view and the scrolled line clipped at the icon; the field keeps its height. The placeholder shows only with no text and no chip |
-| Busy | `busy` puts the turning ring of the table's pending rows (`ProgressRing`, `ring` 16, a quarter arc, one turn per `Motion.spin`) in the leading icon's place; with reduced motion it stands still. It says «Searching» to screen readers |
-| Accessibility | a `search` named by `label` (or the placeholder); its description is the error, or else the chips' number («2 filters»); expandable while it has suggestions, expanded while the list is open; each chip is a button named by its text, its `x` «Remove filter» |
-| Not done | a click outside the open list only closes it (Slint's popup takes that click), so a click on the field's text or `x` while the list shows needs a second click; the recent searches (no design for them); the arrows walking over the chips (Backspace and the pointer reach them); a chip's `swatch` is a colour, so the owner builds its chips again after a theme change |
-
-### 5.5 Select, Combobox and DrivePicker
-
-- `Select`: looks like a `secondary` button with a `chevron-down` on the right, and an optional icon on the left; opens a level-1 list
-  (`menu-item` rows, the chosen one with `check`). Arrow keys move inside, Enter chooses, Esc closes; typing
-  jumps to the first match.
-
-| Select | |
-| --- | --- |
-| Interface | `entries` (`[MenuEntry]`: plain items, with separators, section titles and disabled items as in a menu), `current-index` (-1 for none; written by both the select and the screen), `placeholder`, `size`, `width-mode`, `icon`, `text-align`, `enabled`, `tooltip`; for the list `side`, `align`, `list-min-width`, `list-max-width`, `wrap-around`, `searchable` and `search-placeholder` (the Combobox, below); `is-open` out; `selected(index)` when the user chooses another item; `open(start)` |
-| Sizes `SelectSize` | `small`, `normal` (default), `large`: the button's heights of the same name |
-| Icon | `icon` leads the shown text as a button's icon (16, `label-gap`, its side padded `button-pad-x-icon`); none by default. It counts in the `longest` width |
-| Text `SelectTextAlign` | `start` (default): the shown text at the start of its room, between the icon (or the padding) and the chevron; `center`: in the middle of that room, the icon and the chevron staying at the ends |
-| Width `SelectWidth` | `longest` (default): as wide as its widest item or placeholder would make it, so it never moves when the choice changes; `chosen`: hugs the item it shows; `fill`: the width its layout gives. Short of room it gives way down to the button's minimum, cuts the text with «…» and says it whole in the tooltip |
-| Placeholder | shown while nothing is chosen (`current-index` -1), in the button's own ink; also the accessible name when none is given |
-| List | a `Menu` under the select (flipping above it near the window's bottom), never narrower than the select; every item is drawn as a check box item, checked on the chosen one (an item's own icon is not drawn: the slot holds the `check`) |
-| Opening | a click, Enter, Space, ↓ or ↑; it opens on the chosen item, highlighted; with nothing chosen, on the first item (↓, Enter, Space from the keyboard), the last (↑) or none (the pointer) |
-| Keys in the list | as a menu (§ 5.16): ↑ ↓ (stopping at the ends unless `wrap-around`), Home, End, PgUp, PgDn, type-ahead, Enter and Space choose, Esc and Tab close; a disabled item is highlighted, never chosen. Closing gives the focus back to the select |
-| Closed type-ahead | typing on the focused, closed select chooses the next enabled item starting with the letters, without opening the list; one letter repeated goes through the items starting with it; the letters reset after `typeahead-reset` |
-| `selected` | only when the choice changes: choosing the chosen item again closes the list without it |
-| Accessible | role `combobox`, its value the shown text, expandable and expanded while the list is open |
-| Not done | Radix's `item-aligned` position (the list laid over the select with the chosen item on it, as Windows' combo box): the list always opens under or above it; ↑ ↓ on the closed select changing the choice without opening (Windows); Space typed during a type-ahead counts as a letter (Radix): here it opens the list |
-
-- `Combobox`: a `Select` whose list has a search field on top (shadcn's Combobox: a Popover with a Command in it);
-  it is `Select` with `searchable: true`, so its interface, sizes, widths, look when closed and the rows above are
-  the Select's. Typing narrows the list; Dome UI filters it in Rust (`SelectNav.matches`, `src/select.rs`), so
-  `current-index` and `selected(index)` stay places in the whole `entries`.
-
-| Combobox | |
-| --- | --- |
-| Popup | the Select's list (`Menu`: `MenuFrame`, `raised`, edge, level-1 shadow) with a `SearchField` on top (its `field` ground, `line` edge, `focus` edge and ring, Lucide `search` icon, the clear `x`, no match-case or regex toggle), `menu-pad` between the field and the rows; its placeholder `search-placeholder`, «Search» by default |
-| Filtering | the items whose label holds the typed text, case ignored, the spaces around it trimmed; a section title stays only above a shown item; separators go while a text is typed; with no match the list says «No results» (`ink-faint`, one row). The chosen item keeps its `check` whatever the search leaves |
-| Focus | the field takes the focus when the list opens and keeps it: the pointer over the list highlights a row without taking it, so typing always reaches the field |
-| Opening | as the Select (a click, Enter, Space, ↓, ↑; on the chosen item); a letter or digit typed on the closed, focused combobox opens it with that character in the field, the caret after it, the first match highlighted |
-| Keys in the field | ↑ ↓ (stopping at the ends unless `wrap-around`), Home, End, PgUp, PgDn move in the list (the caret does not move); Enter chooses the highlighted item (nothing on a disabled item or with no match); Space and every other key edit the text; each change highlights the first match and shows it at the top of the list; Esc, Tab and Shift+Tab close the list. Closing drops the text, so the list opens whole the next time, and gives the focus back to the combobox |
-| Placement | the Select's: under it, above when the room under it is shorter, cut to the room and scrolling; the side and the width are taken when the list opens and kept, so a list that narrows shortens toward its combobox without moving to the other side or changing width under the pointer |
-| Accessible | the Select's combo box; the field is a search text input named by its placeholder; the rows are list items named by their label, checked on the chosen one; the highlighted row is marked selected (Slint 1.19 has no active-descendant to point at it from the field) |
-| Not done | fuzzy matching and matching on hidden keywords (cmdk's `value` and `keywords`): only the label is searched, as a substring; Esc in two steps (clear, then close): one Esc closes, so the field's clear `x` names no key (`escape-clears: false`) |
-- `DrivePicker` (the app's, `crates/ui/ui/components/drive-picker.slint`): the drive tabs' «+» (§ 5.27), a small
-  ghost `MenuButton` with `plus` («Open a drive or folder», Ctrl+T in its tooltip) whose menu (at least
-  `drive-picker-w` wide) lists the drives that have no tab (network drives, drives hidden by the user), each with its
-  icon, «label (letter)», a 4 px usage bar (the row's `meter`, § 5.16: `bar-fill`, `warning` above 90 % full) and the
-  file system with whether the fast scan applies («NTFS · fast»); then «Recent» and the recent folders, their path
-  as the hint; then «Choose a folder…» (`folder-open`) and «Network path…» (`network`). It is the `Menu`'s, keys and
-  type-ahead included; Rust builds the entries (`DriveNav.picker-entries`, `src/drives.rs`) and reads a choice back
-  (`DriveNav.pick`). Events: `drive-chosen(index)`, `recent-chosen(index)`, `choose-folder-requested()`,
-  `network-path-requested()`; `open(start)` opens it from the keyboard.
-
 ### 5.6 SegmentedControl
 
 2–4 options in one `control-sm` / `control` frame, `control` fill, radius `control`; the chosen segment
@@ -1020,7 +925,7 @@ shape: off `control` / `ink-muted`, on `accent-soft` / `accent-text`, with an op
 | Variants `ChipVariant` | `filter` (default: `ink` text, removable by default; a click, Enter or Space say `clicked`), `toggle` (a click, Enter or Space flip it and say `toggled`; not removable by default) |
 | Remove | the `x` (`icon-sm` in a `chip-remove` hit area centred on the chip's right end, darker under the pointer, its tooltip `remove-label`), Delete or Backspace on the focused chip say `removed`; the screen takes it out of its list |
 | Width | hugs its content (`chip-pad-x` each side, `label-gap` between swatch, icon, text and `x`); short of room it gives way down to `chip-min-w`, cuts its text with «…» and says it whole in its tooltip |
-| Inside a field | `focusable: false` leaves it out of the Tab order: the field keeps the focus and removes the last chip with Backspace itself; the `x` still works with the pointer. In the `SearchField` (§ 5.4) a chip keeps its whole width, never giving way to `chip-min-w`: the line scrolls instead, so the filters can be told apart |
+| Inside a field | `focusable: false` leaves it out of the Tab order: the field keeps the focus and removes the last chip with Backspace itself; the `x` still works with the pointer. In the `SearchField` (`crates/dome-ui/ui/components/search-field/search-field.slint`) a chip keeps its whole width, never giving way to `chip-min-w`: the line scrolls instead, so the filters can be told apart |
 | Accessibility | a button (checkable for `toggle`) named by its text; the `x` a button named `remove-label` |
 
 ### 5.16 Menu and ContextMenu
@@ -1046,7 +951,7 @@ the pointer is over it, for a field that drives it with `key(event)`); `Menu` is
 opens and kept while it is open), with `list-min-width` / `list-max-width`,
 `match-anchor-width`, `wrap-around`, `row-height`, `empty-text`, `keep-open-on-check`, and `searchable` with `query` and
 `search-placeholder` (a search field over the top level's list, which keeps the focus and sends ↑ ↓, Home, End, PgUp,
-PgDn and Enter to the list: the Combobox, § 5.5); `ContextMenu` asks for a menu
+PgDn and Enter to the list: the Combobox, `crates/dome-ui/ui/components/combobox/combobox.slint`); `ContextMenu` asks for a menu
 on a right click (where its content does not take the pointer itself), the Menu key and Shift+F10; `MenuButton`
 opens one under a button (↓ on the first item, ↑ on the last) and takes the focus back when it closes; it is as tall
 as its button, so the menu opens `popup-gap` under what the user sees, and `tooltip-shortcut` adds a shortcut to the
@@ -1295,7 +1200,7 @@ opened. Switching tab is instant: each scanned tab keeps its model, selection, e
   scanning (a 2 px progress arc instead of the icon), live updates paused (the bar in `ink-faint`). The tooltip
   says letter, label, file system, used of total.
 - **Start** (owner, 2026-11-24; called «Start» in Italian too): a tab (`house` and the word) before the drive tabs, never closed: every drive and recent folder at a glance and the ways to choose what to analyze (§ 6.16). The app opens there the first time; afterwards it opens where the user left it. Once a drive has been scanned, the drive cards become the All drives chart (§ 4.7; artboard «StartDopo»): one row per drive on a shared scale, with «Open» or «Scan», then the recent folders.
-- **«+»**: a small ghost icon button after the tabs; opens the `DrivePicker` menu (§ 5.5). Ctrl+T opens it.
+- **«+»**: a small ghost icon button after the tabs; opens the `DrivePicker` menu (`crates/ui/ui/components/drive-picker.slint`). Ctrl+T opens it.
 - **Keyboard**: Ctrl+Tab / Ctrl+Shift+Tab next / previous tab, Ctrl+W closes a folder tab (drive tabs do not
   close), Ctrl+Shift+T reopens the last closed one.
 - **Placement** (owner, 2026-11-24): the title bar, if test 1 passes; otherwise the toolbar. The three options stay in
@@ -1565,7 +1470,9 @@ rights.
 Owner, 2026-11-25 (card «Filtri»; artboard «Filtri», and working in «Main»).
 
 **Search** filters every view to the items whose name matches; the tree keeps their ancestors (in `ink-faint`),
-expanded. The tab bar's summary says «1.204 matches · 96 GB». Wildcards, regex and case as in § 5.4.
+expanded. The tab bar's summary says «1.204 matches · 96 GB». Wildcards, regex and case as in the `SearchField` (`crates/dome-ui/ui/components/search-field/search-field.slint`). A wildcard
+(`*`, `?`) pattern needs no toggle; an invalid regular expression turns the field's edge `danger` and says why in the
+tooltip, without a dialog.
 
 **Filters** narrow what every view shows, by the files' properties.
 
@@ -2293,8 +2200,8 @@ app's commands, never a file's: those are in the context menu and in Explore's b
 
 **The command palette** (Ctrl+K, or the app menu): a popup (`docs/slint.md` › Layers and collisions: one at a time) at the top centre, 40 px from the
 window's top, over the toolbar, 640 px wide (8 px from the edges in a narrow window), at most the window's height
-less 80 px. A field «Type a command, a folder or a filter…» with `search` and an `Esc` key cap; the results; a
-footer with the keys (↑ ↓ to move, Enter to run, Esc to close, Ctrl+\ all the shortcuts).
+less 80 px. A field «Type a command, a folder or a filter…» (a `SearchField` with no toggle) with `search` and an
+`Esc` key cap; the results; a footer with the keys (↑ ↓ to move, Enter to run, Esc to close, Ctrl+\ all the shortcuts).
 
 - **Empty**: «Recent» (the last 5 commands run, kept between sessions), «Sections» with Ctrl+1…6, «DiskDome» (the app
   menu's commands).
@@ -2314,7 +2221,7 @@ footer with the keys (↑ ↓ to move, Enter to run, Esc to close, Ctrl+\ all th
   menus, the palette and the shortcuts dialog.
 
 **Keyboard shortcuts** (Ctrl+\, or the app menu; owner, 2026-11-25: not Ctrl+/, which needs Shift on the Italian keyboard): a 780 px dialog, «Keyboard shortcuts», a search field at the top
-right («Search an action or a key»), the shortcuts of § 6.2 by area in two columns — General, Drives and sections,
+right («Search an action or a key», a `SearchField` with no toggle), the shortcuts of § 6.2 by area in two columns — General, Drives and sections,
 Search and filter, Explore, Selection, Files — each row the action and its keys as `Kbd`, written as Windows writes
 them in the interface's language (Maiusc, Canc, Invio, PagSu in Italian). Searching filters by action or key
 («ctrl+e»); with nothing found it says so. The footer: «Windows' shortcuts work here too. In menus and in the palette

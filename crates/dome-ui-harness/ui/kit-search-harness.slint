@@ -1,6 +1,8 @@
-// The SearchField's test window (`tests/search_headless.rs`, § 5.4): a field whose error the test sets and whose
-// searches it counts, a disabled one, and two holding the same text with and without the leading icon, whose pixels
-// the test reads. Tests only; texts are the test's own, not translated.
+// The SearchField's test window (`tests/search_headless.rs`,
+// `crates/dome-ui/ui/components/search-field/search-field.slint`): a field whose error the test sets and whose searches
+// it counts, a disabled one, two holding the same text with and without the leading icon, whose pixels the test reads,
+// one with the match-case toggle only, one stretched and one squeezed. Tests only; texts are the test's own, not
+// translated.
 
 import { DomeWindow, SearchField, SearchFieldToggles, Size } from "@dome-ui";
 
@@ -26,6 +28,14 @@ export component KitSearchHarness inherits DomeWindow {
 
     out property <length> iconed-y: iconed-row.y;
     out property <length> bare-y: bare-row.y;
+
+    out property <bool> field-match-case: field.match-case;
+    out property <length> case-y: case-row.y;
+    out property <length> case-width: case.width;
+    out property <bool> case-match: case.match-case;
+    out property <bool> case-regex: case.regex;
+    out property <length> wide-width: wide.width;
+    out property <length> narrow-width: narrow.width;
 
     VerticalLayout {
         alignment: start;
@@ -71,6 +81,26 @@ export component KitSearchHarness inherits DomeWindow {
                 toggles: SearchFieldToggles.none;
                 icon: @image-url("");
             }
+        }
+
+        case-row := HorizontalLayout {
+            alignment: start;
+
+            case := SearchField {
+                toggles: SearchFieldToggles.match-case;
+            }
+        }
+
+        // A row that stretches the field, and one too narrow for it.
+        HorizontalLayout {
+            wide := SearchField { }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            width: Size.space-16;
+
+            narrow := SearchField { }
         }
     }
 }

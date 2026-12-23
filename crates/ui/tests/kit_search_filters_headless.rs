@@ -1,11 +1,11 @@
 //! The Kit's written filters driven off screen as the owner drives them in the real Kit window (`docs/slint.md` › The
-//! Kit, § 5.4 «Suggestions» and «Chips»), inside the Kit's scrolling page: the Kit's search brings the section up; a
-//! double click and a drag select the typed text without moving the page; typing suggests the keys, then a key's
-//! values; a chosen value, Space or Enter after a complete filter make chips; an unknown key is the field's error;
-//! Enter searches with the chips and the text; a wheel burst over the open list leaves the page; a click on a chip puts
-//! it back in the text; Backspace takes the last chip; Esc closes the list, then empties the field. The busy switch
-//! turns the ring, the reduced-motion switch stills it. Every gesture is a sequence of events with a frame between
-//! them.
+//! Kit, `crates/dome-ui/ui/components/search-field/search-field.slint`: suggestions and chips), inside the Kit's
+//! scrolling page: the Kit's search brings the section up; a double click and a drag select the typed text without
+//! moving the page; typing suggests the keys, then a key's values; a chosen value, Space or Enter after a complete
+//! filter make chips; an unknown key is the field's error; Enter searches with the chips and the text; a wheel burst
+//! over the open list leaves the page; a click on a chip puts it back in the text; Backspace takes the last chip; Esc
+//! closes the list, then empties the field. The busy switch turns the ring, the reduced-motion switch stills it. Every
+//! gesture is a sequence of events with a frame between them.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the keys, the values, the chips with the error, the busy ring, and the
 //! section in the light theme, and in the dark one at the preferred size and at the smallest window.

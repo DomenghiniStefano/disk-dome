@@ -1,6 +1,6 @@
-//! The Kit's Combobox list (`docs/slint.md` › The Kit, § 5.5 «Combobox»): two hundred file extensions under their
-//! categories' titles, for the search in the Combobox's list to narrow (Dome UI filters it, `dome_ui::select::matches`).
-//! Only with the `kit` feature.
+//! The Kit's Combobox list (`docs/slint.md` › The Kit, `crates/dome-ui/ui/components/combobox/combobox.slint`): two
+//! hundred file extensions under their categories' titles, for the search in the Combobox's list to narrow (Dome UI
+//! filters it, `dome_ui::select::matches`). Only with the `kit` feature.
 
 use diskdome_core::FileCategory;
 use diskdome_core::category::category_of_extension;

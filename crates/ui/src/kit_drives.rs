@@ -1,7 +1,7 @@
-//! The Kit's «Drives» sections (`docs/slint.md` › The Kit, § 5.27, § 5.5, § 5.23): a fake PC that answers the drive
-//! tabs, the «+» menu and the drive cards as a screen would, so the owner drives them in the Kit: tabs open, close and
-//! reopen, the USB drive is plugged in and removed while the Kit is open, the scans advance. Only with the `kit`
-//! feature.
+//! The Kit's «Drives» sections (`docs/slint.md` › The Kit, § 5.27, `crates/ui/ui/components/drive-picker.slint`,
+//! § 5.23): a fake PC that answers the drive tabs, the «+» menu and the drive cards as a screen would, so the owner
+//! drives them in the Kit: tabs open, close and reopen, the USB drive is plugged in and removed while the Kit is open,
+//! the scans advance. Only with the `kit` feature.
 
 use std::cell::RefCell;
 use std::rc::Rc;

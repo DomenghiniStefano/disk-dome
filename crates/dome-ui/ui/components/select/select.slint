@@ -1,10 +1,24 @@
-// Select (§ 5.5): a `secondary` button showing the chosen item (or the placeholder) with a `chevron-down`, which
-// opens a level-1 list (`Menu`) under it with the chosen item marked by `check` and highlighted. A click, Enter,
-// Space, ↓ or ↑ opens it; in the list the arrows, Home, End, the type-ahead and Enter work as in every menu, Esc
-// closes it and the focus comes back. Closed, typing chooses the next enabled item starting with the letters, as
-// Radix and Windows do. An optional icon leads the text; the text sits at the start or in the centre of its room.
+// Select: a `secondary` button showing the chosen item (or the placeholder, in the button's own ink) with a
+// `chevron-down`, which opens a level-1 list (`Menu`, `menu-item` rows) under it, flipping above near the window's
+// bottom, never narrower than the select, every item drawn as a check box item checked on the chosen one. A click,
+// Enter, Space, ↓ or ↑ opens it on the chosen item, highlighted; with nothing chosen on the first item (↓, Enter,
+// Space), the last (↑) or none (the pointer). In the list the keys are a menu's: ↑ ↓ (stopping at the ends unless
+// `wrap-around`), Home, End, PgUp, PgDn, the type-ahead, Enter and Space choose, Esc and Tab close; a disabled item is
+// highlighted, never chosen; closing gives the focus back to the select. `selected` only when the choice changes:
+// choosing the chosen item again just closes the list. Closed, typing chooses the next enabled item starting with the
+// letters without opening the list, one letter repeated goes through the items starting with it, and the letters
+// reset after `typeahead-reset`, as Radix and Windows do. An optional icon leads the text and counts in the `longest`
+// width, as the placeholder does; the text sits at the start or in the centre of its room. Short of room it gives way
+// down to the button's minimum, cuts the text with «…» and says it whole in the tooltip (the button's own).
 // `searchable` (the Combobox) puts a search field on top of the list: typing there narrows the list to the items
 // holding the text, and typing on the closed select opens it with that text.
+//
+// Accessible as a `combobox`: its value the shown text, its name the placeholder unless one is given, expandable and
+// expanded while the list is open.
+//
+// Not done: Radix's `item-aligned` position (the list laid over the select with the chosen item on it, as Windows'
+// combo box): the list always opens under or above it; ↑ ↓ on the closed select changing the choice without opening
+// (Windows); Space typed during a type-ahead counting as a letter (Radix): here it opens the list.
 //
 // Slint strings have no prefix test, so the marked list, the closed type-ahead and the search are answered by Rust
 // through `SelectNav` (`crates/dome-ui/src/select.rs`, wired by `select_nav!` on every window).
@@ -30,16 +44,16 @@ import {
     MenuStart,
 } from "../menu/menu-list.slint";
 
-// `small` sits in a toolbar beside small controls, `normal` in a toolbar or a form, `large` beside a large button
-// (§ 5.5); the heights are the button's of the same name.
+// `small` sits in a toolbar beside small controls, `normal` in a toolbar or a form, `large` beside a large button;
+// the heights are the button's of the same name.
 export enum SelectSize { small, normal, large }
 
-// How wide a select is (§ 5.5): as its `longest` item (the default, as Windows' combo box: the width never jumps
+// How wide a select is: as its `longest` item (the default, as Windows' combo box: the width never jumps
 // when the choice changes), as the `chosen` item it shows (hugs it, as a Radix trigger left to its content), or
 // `fill` the width its layout gives it. Short of room it gives way down to the button's minimum and cuts the text.
 export enum SelectWidth { longest, chosen, fill }
 
-// Where a select's shown text sits in the room between its icon (or its padding) and its chevron (§ 5.5): at the
+// Where a select's shown text sits in the room between its icon (or its padding) and its chevron: at the
 // `start` (the default, as a Radix trigger) or in the `center`.
 export enum SelectTextAlign { start, center }
 

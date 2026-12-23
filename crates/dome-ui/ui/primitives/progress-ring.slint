@@ -1,7 +1,8 @@
-// The progress ring in place of an icon (§ 5.10 a pending row, § 5.4 a busy search field): a 2 px `line-strong` track
-// with an `accent` arc, clockwise, over `progress` of the turn. The arc turns round the ring once every `Motion.spin`,
-// so the wait shows; it starts at the top and stays there with reduced motion. The arc is a `Path` between the two
-// points its start and its end give: the software renderer draws no rotation (`docs/slint.md`).
+// The progress ring in place of an icon (§ 5.10 a pending row,
+// `crates/dome-ui/ui/components/search-field/search-field.slint` a busy search field): a 2 px `line-strong` track with
+// an `accent` arc, clockwise, over `progress` of the turn. The arc turns round the ring once every `Motion.spin`, so
+// the wait shows; it starts at the top and stays there with reduced motion. The arc is a `Path` between the two points
+// its start and its end give: the software renderer draws no rotation (`docs/slint.md`).
 //
 // Not a component of the design system: screens never use it. `index.slint` exports it only for an app's own
 // components built from Dome UI's (DiskDome's drive tabs and cards, `docs/slint.md` › Layers and files).

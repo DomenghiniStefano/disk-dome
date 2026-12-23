@@ -47,8 +47,8 @@ export struct MenuEntry {
     checked: bool,
     // The item opens a submenu: `Menu.submenu(entry)` gives its entries.
     submenu: bool,
-    // A small `UsageBar` after the label, `meter` of `meter-max` (a drive's space in DiskDome's drive picker, § 5.5);
-    // none while `meter-max` is 0.
+    // A small `UsageBar` after the label, `meter` of `meter-max` (a drive's space in DiskDome's drive picker,
+    // `crates/ui/ui/components/drive-picker.slint`); none while `meter-max` is 0.
     meter: float,
     meter-max: float,
 }

@@ -1,7 +1,7 @@
-//! The Select's answers (`docs/screens.md` § 5.5, and its searchable form, the Combobox) that Slint cannot
-//! compute: its list with the chosen item marked, the type-ahead on the closed control, and the list filtered by what
-//! is typed in its search field. Pure functions over the menu's plain entries; `select_nav!` wires them to an app's
-//! `SelectNav` global.
+//! The Select's answers (`crates/dome-ui/ui/components/select/select.slint`, and its searchable form, the Combobox)
+//! that Slint cannot compute: its list with the chosen item marked, the type-ahead on the closed control, and the list
+//! filtered by what is typed in its search field. Pure functions over the menu's plain entries; `select_nav!` wires
+//! them to an app's `SelectNav` global.
 
 use crate::menu::{MenuEntry, MenuEntryKind, typeahead_among};
 
@@ -63,8 +63,9 @@ pub fn source_index(entries: &[MenuEntry], query: &str, at: i32) -> i32 {
         .unwrap_or(-1)
 }
 
-/// Writes `pub fn install_select_nav(window)` in the calling module: it wires a window's `SelectNav` global (§ 5.5) to
-/// [`crate::select`]. It reads the entries through the helper [`crate::menu_nav!`] writes, so it goes in the same module, after it:
+/// Writes `pub fn install_select_nav(window)` in the calling module: it wires a window's `SelectNav` global
+/// (`crates/dome-ui/ui/components/select/select.slint`) to [`crate::select`]. It reads the entries through the helper
+/// [`crate::menu_nav!`] writes, so it goes in the same module, after it:
 ///
 /// ```ignore
 /// use crate::generated::{MenuEntry, MenuEntryKind, MenuNav, SelectNav};

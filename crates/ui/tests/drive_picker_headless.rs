@@ -1,7 +1,8 @@
-//! The DrivePicker off screen (`docs/screens.md` § 5.5), on its test window `KitDrivePickerHarness`: the «+» is a
-//! small square ghost button; a click opens the menu under it, where a drive's row carries its usage bar (`bar-fill`,
-//! `warning` above 90 %); a click on a row, the arrows past the separators and the section title, End and the
-//! type-ahead each choose what they reach and say it with the right event; Esc closes without a choice.
+//! The DrivePicker off screen (`crates/ui/ui/components/drive-picker.slint`), on its test window
+//! `KitDrivePickerHarness`: the «+» is a small square ghost button; a click opens the menu under it, where a drive's
+//! row carries its usage bar (`bar-fill`, `warning` above 90 %); a click on a row, the arrows past the separators and
+//! the section title, End and the type-ahead each choose what they reach and say it with the right event; Esc closes
+//! without a choice.
 
 #![cfg(feature = "kit")]
 

@@ -77,7 +77,8 @@ pub fn typeahead(entries: &[MenuEntry], from: i32, typed: &str) -> i32 {
     typeahead_among(entries, from, typed, |_| true)
 }
 
-/// [`typeahead`] over the items `stops` also accepts (the closed Select skips disabled items, § 5.5).
+/// [`typeahead`] over the items `stops` also accepts (the closed Select skips disabled items,
+/// `crates/dome-ui/ui/components/select/select.slint`).
 pub(crate) fn typeahead_among(
     entries: &[MenuEntry],
     from: i32,

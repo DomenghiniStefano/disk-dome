@@ -1,8 +1,8 @@
-// What DiskDome's drive components take (§ 5.27 DriveTabs, § 5.5 DrivePicker, § 5.23 DriveCard): a drive, a folder or
-// a network path as plain data from Rust, its scan's state and its problem as enums. The components hold no disk
-// logic: numbers arrive as text written by Rust's formatting helpers (`src/table_cells.rs`), and the components word
-// the rest (`DriveLook`). `DriveNav` answers what Slint cannot compute (`src/drives.rs`, `drives::install` on every
-// window that shows them).
+// What DiskDome's drive components take (§ 5.27 DriveTabs, `crates/ui/ui/components/drive-picker.slint`, § 5.23
+// DriveCard): a drive, a folder or a network path as plain data from Rust, its scan's state and its problem as enums.
+// The components hold no disk logic: numbers arrive as text written by Rust's formatting helpers
+// (`src/table_cells.rs`), and the components word the rest (`DriveLook`). `DriveNav` answers what Slint cannot compute
+// (`src/drives.rs`, `drives::install` on every window that shows them).
 
 import { Icons, MenuEntry } from "@dome-ui";
 

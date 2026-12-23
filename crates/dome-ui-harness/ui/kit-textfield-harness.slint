@@ -1,9 +1,19 @@
-// The TextField's test window (`tests/textfield_headless.rs`, § 5.4): a labelled field with help whose error the
-// test sets and whose edits it counts, a second field to move the focus to, a disabled one, a read-only one, and two
-// holding the same text with and without a leading icon, whose pixels the test reads.
-// Tests only; texts are the test's own, not translated.
+// The TextField's test window (`tests/textfield_headless.rs`, `crates/dome-ui/ui/components/field/text-field.slint`): a
+// labelled field with help whose error the test sets and whose edits it counts, a second field to move the focus to, a
+// disabled one, a read-only one, and two holding the same text with and without a leading icon, whose pixels the test
+// reads; beside them, a field with its label hidden, one whose help wraps, one with a long label, one squeezed, one
+// stretched, and one with a button at its end. Tests only; texts are the test's own, not translated.
 
-import { DomeWindow, TextField, Size, Icons } from "@dome-ui";
+import {
+    DomeWindow,
+    TextField,
+    FieldLabelPosition,
+    Button,
+    ButtonVariant,
+    ButtonSize,
+    Size,
+    Icons,
+} from "@dome-ui";
 
 export component KitTextFieldHarness inherits DomeWindow {
     preferred-width: Size.window-min-w;
@@ -38,6 +48,80 @@ export component KitTextFieldHarness inherits DomeWindow {
 
     out property <length> plain-y: plain-row.y + plain.box-y;
     out property <length> iconed-y: iconed-row.y + iconed.box-y;
+    out property <bool> iconed-focus: iconed.has-focus;
+
+    // The second column: a hidden label, a help that wraps, a long label, a field squeezed and one stretched, and a
+    // button at the box's end.
+    out property <length> hidden-box-y: hidden.box-y;
+    out property <length> wordy-width: wordy.width;
+    out property <length> wordy-height: wordy.height;
+    out property <length> long-label-width: long-label.width;
+    out property <length> long-label-x: long-label.absolute-position.x;
+    out property <length> long-label-y: long-label.absolute-position.y;
+    out property <length> narrow-width: narrow.width;
+    out property <length> stretched-width: stretched.width;
+    out property <length> stretched-room: stretched-row.width;
+    out property <length> end-x: end.x;
+    out property <length> end-width: end.width;
+
+    VerticalLayout {
+        x: Size.field-w * 2;
+        y: root.inset;
+        width: Size.field-w * 2;
+        alignment: start;
+        spacing: Size.group-gap;
+
+        HorizontalLayout {
+            alignment: start;
+
+            hidden := TextField {
+                label: "Hidden";
+                label-position: FieldLabelPosition.hidden;
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+
+            wordy := TextField {
+                help: "A help long enough to need more than one line at the width of the field it sits under";
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+
+            long-label := TextField {
+                label: "A label much longer than the width of the field it names";
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            width: Size.space-16;
+
+            narrow := TextField { }
+        }
+
+        stretched-row := HorizontalLayout {
+            stretched := TextField { }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+
+            TextField {
+                text: "2048";
+
+                end := Button {
+                    icon: Icons.x;
+                    variant: ButtonVariant.ghost;
+                    size: ButtonSize.small;
+                    accessible-label: "Clear";
+                }
+            }
+        }
+    }
 
     VerticalLayout {
         padding: root.inset;

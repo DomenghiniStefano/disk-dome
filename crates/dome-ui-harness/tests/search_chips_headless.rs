@@ -1,9 +1,10 @@
-//! The SearchField's chips off screen (`docs/screens.md` § 5.4, § 5.15 «Inside a field», § 6.6), on its test
-//! window `KitSearchChipsHarness`, with the test as the owner: a word `key:value` is a complete filter. Space after a
-//! complete filter makes a chip and types nothing, Space after another word or before the end types a space; Enter
-//! makes the chip and searches; Backspace in an empty text removes the last chip; a click on a chip says so and leaves
-//! the focus in the text, on its `x` removes it; Esc and the clear `x` empty the text and the chips. Many chips keep the
-//! field's height and scroll sideways so the typed text shows; fewer chips bring the line's start back.
+//! The SearchField's chips off screen (`crates/dome-ui/ui/components/search-field/search-field.slint`, § 5.15 «Inside a
+//! field», § 6.6), on its test window `KitSearchChipsHarness`, with the test as the owner: a word `key:value` is a
+//! complete filter. The placeholder shows only with no text and no chip. Space after a complete filter makes a chip and
+//! types nothing, Space after another word or before the end types a space; Enter makes the chip and searches;
+//! Backspace in an empty text removes the last chip; a click on a chip says so and leaves the focus in the text, on its
+//! `x` removes it; Esc and the clear `x` empty the text and the chips. Many chips keep the field's height and scroll
+//! sideways so the typed text shows, clipped at the icon; fewer chips bring the line's start back.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves a few chips and many, in both themes.
 
@@ -22,7 +23,8 @@ const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
 /// `control`, the field's height (`docs/slint.md` › Sizes and density).
 const BOX: f32 = 28.0;
-/// Where the chips start: `field-pad-x` 6, the `search` icon 16 and its gap `space-4` 4 (§ 5.4).
+/// Where the chips start: `field-pad-x` 6, the `search` icon 16 and its gap `space-4` 4
+/// (`crates/dome-ui/ui/components/search-field/search-field.slint`).
 const STRIP_X: f32 = 6.0 + 16.0 + 4.0;
 /// A chip's `x` is centred `chip-remove` / 2 (8) plus the chip's own inset ((24 − 16) / 2) from its right end
 /// (§ 5.15); the clear `x`, a small button (24), sits `segment-inset` (2) from the field's end.
@@ -40,6 +42,14 @@ const FADE: Duration = Duration::from_millis(300);
 const PAST_REST: Duration = Duration::from_millis(200);
 /// `chip-min-w` (§ 5.15): how narrow a chip would give way to outside a field.
 const CHIP_MIN: f32 = 48.0;
+/// The icon's slot, from `field-pad-x` (6) to the chips' start less its gap `space-4` (4).
+const ICON_FROM: f32 = 6.0;
+const ICON_GAP: f32 = 4.0;
+/// Past a chip's end, its gap `space-4` (4) and the caret after it; the run of columns looked at there.
+const PAST_CARET: f32 = 10.0;
+const PLACEHOLDER_SPAN: f32 = 60.0;
+/// Inside the field, in its start padding: the field's ground.
+const GROUND_IN: f32 = 3.0;
 
 /// The owner's rule: the text's last word `key:value` is a complete filter; the words before it stay.
 fn complete_filter(text: &str) -> Option<(String, String)> {
@@ -143,6 +153,27 @@ fn search_chips_keys_pointer_and_overflow() {
     );
     let middle = y + BOX / 2.0;
     let strip = x + STRIP_X;
+    // The leading icon's slot, which the scrolled line never covers.
+    let icon_slot = |headless: &Headless| span(headless, x + ICON_FROM, strip - ICON_GAP, middle);
+    let icon_at_rest = icon_slot(&headless);
+    // The placeholder's first letters where the text starts while the field is empty, and the text's room after a
+    // chip as wide as the lone one.
+    let lone = harness.get_lone_width();
+    let after_chip = |headless: &Headless| {
+        span(
+            headless,
+            strip + lone + PAST_CARET,
+            strip + lone + PAST_CARET + PLACEHOLDER_SPAN,
+            middle,
+        )
+    };
+    let ground = headless.pixel((x + GROUND_IN) as usize, middle as usize);
+    assert!(
+        span(&headless, strip, strip + PLACEHOLDER_SPAN, middle)
+            .iter()
+            .any(|pixel| *pixel != ground),
+        "the placeholder shows in an empty field"
+    );
 
     // Space after a complete filter makes a chip and types nothing; the search follows after the rest, as after typing.
     headless.click(x + INTO_TEXT, middle);
@@ -152,6 +183,10 @@ fn search_chips_keys_pointer_and_overflow() {
     key(&mut headless, Key::Space);
     assert_eq!(texts(&chips), ["ext:mp4"], "a chip");
     assert_eq!(harness.get_field_text(), "", "the filter left the text");
+    assert!(
+        after_chip(&headless).iter().all(|pixel| *pixel == ground),
+        "no placeholder once a chip leads the empty text"
+    );
     assert_eq!(harness.get_requests(), searches, "not at once");
     headless.wait(PAST_REST);
     assert_eq!(harness.get_requests(), searches + 1, "after the rest");
@@ -257,6 +292,11 @@ fn search_chips_keys_pointer_and_overflow() {
         span(&headless, end_from, end_to, middle),
         before,
         "the typed text shows at the line's end"
+    );
+    assert_eq!(
+        icon_slot(&headless),
+        icon_at_rest,
+        "the scrolled line is clipped at the icon"
     );
     save_shot(&headless, "many");
     harness.global::<Theme>().set_mode(ThemeMode::Light);

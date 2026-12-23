@@ -1,8 +1,9 @@
-//! The SearchField off screen (`docs/screens.md` § 5.4), on its test window `KitSearchHarness`: the text
-//! after the leading icon, or at the padding without it; typing applies
-//! after the rest, Enter at once; an error's reason shows under the field while it has the focus; Esc clears, a
-//! second Esc leaves; a click on the icon puts the focus back; the regex toggle applies; a disabled field takes no
-//! typing.
+//! The SearchField off screen (`crates/dome-ui/ui/components/search-field/search-field.slint`), on its test window
+//! `KitSearchHarness`: its widths; the text after the leading icon, or at the padding without it; a field with match
+//! case only; typing applies after the rest and not before, Enter at once; an error turns the edge `danger` and its
+//! reason shows under the field while it has the focus, after the delay on hover without it; Esc clears, a second Esc
+//! leaves; a click on the icon puts the focus back; the clear `x` shows only with text on an enabled field and clears;
+//! the toggles apply, and regex puts the text in the mono step; a disabled field takes no typing.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the error's tooltip under the field, for a look.
 
@@ -29,7 +30,8 @@ const ICON_X: f32 = 6.0 + 8.0;
 const REGEX_FROM_RIGHT: f32 = 2.0 + 12.0;
 /// Inside the field, vertically.
 const ROW_Y: f32 = 14.0;
-/// `field-pad-x`, the leading icon (`Size.icon`, normal density) and the gap after it (`space-4`) (§ 5.4).
+/// `field-pad-x`, the leading icon (`Size.icon`, normal density) and the gap after it (`space-4`)
+/// (`crates/dome-ui/ui/components/search-field/search-field.slint`).
 const PAD_X: usize = 6;
 const ICON: usize = 16;
 const ICON_GAP: usize = 4;
@@ -40,6 +42,26 @@ const INK_INSET: f32 = 4.0;
 const GROUND_X: usize = 3;
 /// Where the text is looked for: the field's start, short of its end.
 const READ_W: usize = 160;
+/// Less than and past `Motion.search-rest` (150 ms): the search waits for the rest, then applies.
+const SHORT_OF_REST: Duration = Duration::from_millis(100);
+/// Past `Motion.tooltip-delay` (500 ms), with a margin: the error's tooltip on hover.
+const TOOLTIP_WAIT: Duration = Duration::from_millis(600);
+/// The toggles' centres from the field's right edge, each a control-sm toggle (24) after the right inset
+/// (`segment-inset`, 2) and `space-4` between them: regular expression, match case, then the clear `x`, a small button
+/// (24).
+const CASE_FROM_RIGHT: f32 = 2.0 + 24.0 + 4.0 + 12.0;
+const CLEAR_FROM_RIGHT: f32 = 2.0 + 24.0 + 4.0 + 24.0 + 4.0 + 12.0;
+/// Half an icon around the clear `x`'s centre: its ink is looked for there.
+const HALF_ICON: f32 = 8.0;
+/// `search-w-min`, `search-w`, `search-w-max`: the field's widths (§ 2.1).
+const SEARCH_W_MIN: f32 = 200.0;
+const SEARCH_W: f32 = 320.0;
+const SEARCH_W_MAX: f32 = 400.0;
+/// `danger` in the dark theme, as the edge pixel reads it (opaque).
+const DANGER: [u8; 4] = [0xf6, 0x6d, 0x67, 0xff];
+/// How much wider «iiii» reads in the mono step than in `body`, at least: Cascadia Mono's «i» is as wide as any
+/// letter, Segoe UI's is narrow. More than the caret, which one reading may show and the other not.
+const MONO_WIDER: usize = 8;
 
 /// The first and last inked column of the field at `top`, within `columns`.
 fn ink(headless: &Headless, top: f32, columns: Range<usize>) -> Option<(usize, usize)> {
@@ -98,6 +120,29 @@ fn search_typing_errors_escape_and_toggles() {
         "the text follows the icon"
     );
 
+    // Widths: `search-w` where the layout sets none, up to `search-w-max` stretched, down to `search-w-min` squeezed.
+    assert_eq!(harness.get_field_width(), SEARCH_W, "`search-w` by default");
+    assert_eq!(
+        harness.get_wide_width(),
+        SEARCH_W_MAX,
+        "it grows to `search-w-max`"
+    );
+    assert_eq!(
+        harness.get_narrow_width(),
+        SEARCH_W_MIN,
+        "never under `search-w-min`"
+    );
+
+    // With the match-case toggle only, the toggle at the field's end is match case.
+    headless.click(
+        harness.get_case_width() - REGEX_FROM_RIGHT,
+        harness.get_case_y() + ROW_Y,
+    );
+    assert!(
+        harness.get_case_match() && !harness.get_case_regex(),
+        "the one toggle is match case"
+    );
+
     // Typing applies once it rests.
     headless.click(TEXT_X, y);
     assert!(
@@ -107,7 +152,10 @@ fn search_typing_errors_escape_and_toggles() {
     headless.type_text("ab");
     settle(&mut headless);
     assert_eq!(harness.get_requests(), 0, "nothing applies while typing");
-    headless.advance(AFTER_REST);
+    headless.advance(SHORT_OF_REST);
+    settle(&mut headless);
+    assert_eq!(harness.get_requests(), 0, "not before the rest");
+    headless.advance(SHORT_OF_REST);
     settle(&mut headless);
     assert_eq!(harness.get_requests(), 1, "the rest applies the search");
     assert_eq!(harness.get_last_request(), "ab");
@@ -130,6 +178,11 @@ fn search_typing_errors_escape_and_toggles() {
     );
     headless.request_redraw();
     headless.frame();
+    assert_eq!(
+        headless.pixel(0, y as usize),
+        DANGER,
+        "an error's edge is `danger`"
+    );
     save_shot(&headless, "error");
     harness.set_error_text("".into());
     settle(&mut headless);
@@ -147,14 +200,80 @@ fn search_typing_errors_escape_and_toggles() {
         "the second Esc leaves the field"
     );
 
+    // Without the focus, the error's reason waits for the pointer to rest on the text (once `tooltip-skip` has passed
+    // since the last tooltip, which would let it show at once).
+    headless.wait(TOOLTIP_WAIT);
+    harness.set_error_text("Not a valid regular expression".into());
+    headless.hover(TEXT_X, y);
+    settle(&mut headless);
+    assert!(!harness.get_error_shown(), "not at once on hover");
+    headless.advance(TOOLTIP_WAIT);
+    settle(&mut headless);
+    assert!(
+        harness.get_error_shown(),
+        "after the delay on hover over the text"
+    );
+    harness.set_error_text("".into());
+    settle(&mut headless);
+
     // A click on the icon puts the focus back in the text.
     headless.click(ICON_X, y);
     assert!(harness.get_field_focus(), "the icon focuses the text");
 
-    // The regex toggle flips and applies.
-    headless.click(harness.get_field_width() - REGEX_FROM_RIGHT, y);
-    assert!(harness.get_field_regex());
+    // The clear `x` shows only with text.
+    let width = harness.get_field_width();
+    let clear_x = width - CLEAR_FROM_RIGHT;
+    let clear_ink = |headless: &Headless, top: f32| {
+        ink(
+            headless,
+            top,
+            (clear_x - HALF_ICON) as usize..(clear_x + HALF_ICON) as usize,
+        )
+    };
+    assert!(
+        clear_ink(&headless, harness.get_field_y()).is_none(),
+        "no clear `x` when empty"
+    );
+    headless.type_text("iiii");
+    settle(&mut headless);
+    assert!(
+        clear_ink(&headless, harness.get_field_y()).is_some(),
+        "the clear `x` with text"
+    );
+    assert!(
+        clear_ink(&headless, harness.get_off_y()).is_none(),
+        "no clear `x` on a disabled field"
+    );
+    let body_ink = ink(&headless, harness.get_field_y(), PAD_X + ICON..READ_W);
+
+    // The match-case toggle flips and applies, then the regex toggle; with regex on the text is in the mono step.
+    headless.click(width - CASE_FROM_RIGHT, y);
+    assert!(harness.get_field_match_case());
     assert_eq!(harness.get_requests(), 4, "a toggle applies the search");
+    headless.click(width - REGEX_FROM_RIGHT, y);
+    assert!(harness.get_field_regex());
+    assert_eq!(harness.get_requests(), 5, "a toggle applies the search");
+    settle(&mut headless);
+    // Windows only: the mono step's Cascadia Mono, as Segoe UI, is missing on the macOS CI, where both fall back to
+    // the same font.
+    #[cfg(windows)]
+    {
+        let wide = |extent: Option<(usize, usize)>| extent.map_or(0, |(first, last)| last - first);
+        assert!(
+            wide(ink(&headless, harness.get_field_y(), PAD_X + ICON..READ_W))
+                > wide(body_ink) + MONO_WIDER,
+            "a regular expression is in the mono step"
+        );
+    }
+    #[cfg(not(windows))]
+    let _ = body_ink;
+
+    // The clear `x` empties the field and searches, the focus kept.
+    headless.click(clear_x, y);
+    assert_eq!(harness.get_field_text(), "");
+    assert_eq!(harness.get_requests(), 6, "clearing searches");
+    assert_eq!(harness.get_last_request(), "");
+    assert!(harness.get_field_focus(), "the focus stays in the field");
 
     // A disabled field takes no typing.
     headless.click(TEXT_X, harness.get_off_y() + ROW_Y);
