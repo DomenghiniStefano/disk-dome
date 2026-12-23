@@ -23,57 +23,122 @@ export { FocusTarget } from "primitives/focus-target.slint";
 export { Pressable } from "primitives/pressable.slint";
 export { ProgressRing } from "primitives/progress-ring.slint";
 
-// Every enum, one file per component (`enums/`), listed by `enums.slint`.
-export * from "enums.slint";
+// The enums a primitive needs too, which therefore live outside the components: the Kit's forced state, the notice
+// kinds, the popup sides and the ink roles (with their colours). Every other enum comes with its component below.
+export { KitState } from "kit-state.slint";
+export { NoticeKind } from "notice.slint";
+export { PopupSide, PopupAlign } from "popup.slint";
+export { InkTone } from "tones.slint";
 
-// Components (§ 5), one line per file in byte order: a new component adds its line at its place.
-export { Badge } from "components/badge.slint";
-export { BarSeparator } from "components/bar-separator.slint";
+// Components (§ 5) and their enums, one folder per component or family, one line per file in byte order: a new
+// component adds its line at its place.
+export { Badge, BadgeVariant } from "components/badge/badge.slint";
+export {
+    BarSeparator,
+    BarSeparatorVariant,
+} from "components/bar-separator/bar-separator.slint";
 export {
     Breadcrumb,
     BreadcrumbItem,
     BreadcrumbFit,
-} from "components/breadcrumb.slint";
-export { Button } from "components/button.slint";
-export { Card } from "components/card.slint";
-export { Checkbox } from "components/checkbox.slint";
-export { Chip } from "components/chip.slint";
-export { Combobox } from "components/combobox.slint";
-export { ContextMenu } from "components/context-menu.slint";
-export { Dialog, DialogAction } from "components/dialog.slint";
-export { DomeWindow } from "components/dome-window.slint";
-export { EmptyState } from "components/empty-state.slint";
-export { FieldLabel } from "components/field-label.slint";
-export { FieldMessage } from "components/field-message.slint";
-export { Icon } from "components/icon.slint";
-export { InfoBar } from "components/info-bar.slint";
-export { Kbd, KbdGroup } from "components/kbd.slint";
-export { Label } from "components/label.slint";
-export { Menu } from "components/menu.slint";
-export { MenuButton } from "components/menu-button.slint";
-export { MenuFrame } from "components/menu-frame.slint";
-export { MenuList, MenuEntry, MenuNav } from "components/menu-list.slint";
+    BreadcrumbCollapse,
+} from "components/breadcrumb/breadcrumb.slint";
+export {
+    Button,
+    ButtonVariant,
+    ButtonWidth,
+    ButtonSize,
+} from "components/button/button.slint";
+export { Card } from "components/card/card.slint";
+export { Chip, ChipVariant } from "components/chip/chip.slint";
+export { Checkbox, CheckboxState } from "components/choice/checkbox.slint";
+export {
+    RadioGroup,
+    RadioItem,
+    RadioNav,
+} from "components/choice/radio-group.slint";
+export { Switch, SwitchLabelSide } from "components/choice/switch.slint";
+export { Combobox } from "components/combobox/combobox.slint";
+export {
+    Dialog,
+    DialogAction,
+    DialogSize,
+    DialogFocus,
+} from "components/dialog/dialog.slint";
+export { DomeWindow } from "components/dome-window/dome-window.slint";
+export { EmptyState } from "components/empty-state/empty-state.slint";
+export { FieldLabel } from "components/field/field-label.slint";
+export {
+    FieldMessage,
+    FieldMessageKind,
+} from "components/field/field-message.slint";
+export {
+    TextField,
+    FieldLabelPosition,
+} from "components/field/text-field.slint";
+export { Icon, IconSize } from "components/icon/icon.slint";
+export { Kbd, KbdGroup } from "components/kbd/kbd.slint";
+export { Label, Elide, LabelWrap } from "components/label/label.slint";
+export { SelectableLabel } from "components/label/selectable-label.slint";
+export { ContextMenu } from "components/menu/context-menu.slint";
+export { Menu } from "components/menu/menu.slint";
+export { MenuButton } from "components/menu/menu-button.slint";
+export { MenuFrame } from "components/menu/menu-frame.slint";
+export {
+    MenuList,
+    MenuEntry,
+    MenuNav,
+    MenuEntryKind,
+    MenuItemVariant,
+    MenuStart,
+} from "components/menu/menu-list.slint";
+export { InfoBar } from "components/notice/info-bar.slint";
+export { Toast, ToastNotice, ToastEnd } from "components/notice/toast.slint";
 export {
     OptionCardGroup,
     OptionCardItem,
     OptionCardNav,
-} from "components/option-card-group.slint";
-export { PanelHeader } from "components/panel-header.slint";
-export { ProgressBar } from "components/progress-bar.slint";
-export { RadioGroup, RadioItem, RadioNav } from "components/radio-group.slint";
-export { ScrollBar } from "components/scroll-bar.slint";
-export { SearchField, SearchFieldChip } from "components/search-field.slint";
+    OptionCardIndicator,
+} from "components/option-card-group/option-card-group.slint";
+export { PanelHeader } from "components/panel-header/panel-header.slint";
+export {
+    ProgressBar,
+    ProgressBarMode,
+    ProgressBarState,
+} from "components/progress-bar/progress-bar.slint";
+export {
+    ScrollBar,
+    ScrollBarArrows,
+    ScrollBarTrackClick,
+    ScrollBarVisibility,
+} from "components/scroll-bar/scroll-bar.slint";
+export {
+    SearchField,
+    SearchFieldChip,
+    SearchFieldToggles,
+} from "components/search-field/search-field.slint";
 export {
     SegmentedControl,
     SegmentedItem,
     SegmentedNav,
-} from "components/segmented-control.slint";
-export { Select, SelectNav } from "components/select.slint";
-export { SelectableLabel } from "components/selectable-label.slint";
-export { Splitter } from "components/splitter.slint";
-export { StatusBar } from "components/status-bar.slint";
-export { StatusBarItem } from "components/status-bar-item.slint";
-export { Switch } from "components/switch.slint";
+    SegmentedSize,
+    SegmentedWidth,
+} from "components/segmented-control/segmented-control.slint";
+export {
+    Select,
+    SelectNav,
+    SelectSize,
+    SelectWidth,
+    SelectTextAlign,
+} from "components/select/select.slint";
+export { Splitter } from "components/splitter/splitter.slint";
+export { StatusBar } from "components/status-bar/status-bar.slint";
+export {
+    StatusBarItem,
+    StatusBarGiveWay,
+    StatusBarItemKind,
+    StatusBarDot,
+} from "components/status-bar/status-bar-item.slint";
 export {
     Table,
     TableColumn,
@@ -81,18 +146,41 @@ export {
     TableRow,
     TableNav,
     TableTexts,
-} from "components/table.slint";
-export { Tabs, TabItem, TabNav, TabPanel } from "components/tabs.slint";
-export { TextField } from "components/text-field.slint";
-export { Toast, ToastNotice } from "components/toast.slint";
-export { ToggleButton } from "components/toggle-button.slint";
-export { ToolBar } from "components/tool-bar.slint";
-export { ToolBarItem, ToolBarFit } from "components/tool-bar-row.slint";
-export { Tooltip } from "components/tooltip.slint";
-export { TooltipBubble } from "components/tooltip-bubble.slint";
+    TableColumnKind,
+    TableSortDirection,
+    TableGesture,
+    TableEntryKind,
+    TableRowState,
+    TableBadge,
+    TableTreeAction,
+} from "components/table/table.slint";
+export {
+    Tabs,
+    TabItem,
+    TabNav,
+    TabPanel,
+    TabActivation,
+    TabOverflow,
+} from "components/tabs/tabs.slint";
+export {
+    ToggleButton,
+    ToggleSize,
+    ToggleVariant,
+} from "components/toggle-button/toggle-button.slint";
+export { ToolBar } from "components/tool-bar/tool-bar.slint";
+export {
+    ToolBarItem,
+    ToolBarFit,
+    ToolBarItemKind,
+    ToolBarButtonVariant,
+    ToolBarItemsSide,
+} from "components/tool-bar/tool-bar-row.slint";
+export { Tooltip } from "components/tooltip/tooltip.slint";
+export { TooltipBubble } from "components/tooltip/tooltip-bubble.slint";
 export {
     Treemap,
     TreemapLabel,
     TreemapRect,
-} from "components/treemap.slint";
-export { UsageBar } from "components/usage-bar.slint";
+    TreemapLabelTier,
+} from "components/treemap/treemap.slint";
+export { UsageBar, UsageBarSize } from "components/usage-bar/usage-bar.slint";

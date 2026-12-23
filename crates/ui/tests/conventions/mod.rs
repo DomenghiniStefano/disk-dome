@@ -118,7 +118,7 @@ pub fn exported_components(source: &Source) -> Vec<String> {
         .collect()
 }
 
-/// `path` with `rel` read from its folder (`dome-ui/index.slint` + `components/menu.slint`), `..` resolved.
+/// `path` with `rel` read from its folder (`dome-ui/index.slint` + `components/menu/menu.slint`), `..` resolved.
 fn beside(path: &str, rel: &str) -> String {
     let mut parts: Vec<&str> = path.split('/').collect();
     parts.pop();

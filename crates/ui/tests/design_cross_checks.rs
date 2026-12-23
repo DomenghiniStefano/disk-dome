@@ -367,7 +367,10 @@ fn the_rules_catch_their_bad_fixtures() {
 fn test_coverage_reads_the_driven_test_windows() {
     let sources = || {
         [
-            Source::new("dome-ui/components/chip.slint", "export component Chip {}"),
+            Source::new(
+                "dome-ui/components/chip/chip.slint",
+                "export component Chip {}",
+            ),
             Source::new(
                 "dome-ui-harness/kit-chip-harness.slint",
                 "export component KitChipHarness { Chip {} }",
@@ -390,7 +393,10 @@ fn test_coverage_reads_the_driven_test_windows() {
     assert_eq!(test_coverage(&sources(), &[idle]).len(), 1);
     assert_eq!(test_coverage(&sources(), &[commented]).len(), 1);
     let imported_only = [
-        Source::new("dome-ui/components/chip.slint", "export component Chip {}"),
+        Source::new(
+            "dome-ui/components/chip/chip.slint",
+            "export component Chip {}",
+        ),
         Source::new(
             "dome-ui-harness/kit-chip-harness.slint",
             "import { Chip } from \"@dome-ui\";\nexport component KitChipHarness { Rectangle {} }",
