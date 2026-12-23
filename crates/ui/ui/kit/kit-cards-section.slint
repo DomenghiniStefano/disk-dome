@@ -26,7 +26,7 @@ import {
     TypeStep,
     InkTone,
 } from "@dome-ui";
-import { KitSection, KitRow } from "kit-parts.slint";
+import { KitSection, KitRow, KitWrap } from "kit-parts.slint";
 
 struct KitCardsState { name: string, state: KitState, enabled: bool }
 
@@ -120,58 +120,60 @@ export component KitCardsSection inherits VerticalLayout {
         KitRow {
             name: "search, hero, narrow";
 
-            KitEmptyArea {
-                width: Size.dialog-sm;
-                height: Size.control-lg * 9;
+            KitWrap {
+                KitEmptyArea {
+                    width: Size.dialog-sm;
+                    height: Size.control-lg * 9;
 
-                EmptyState {
-                    icon: Icons.search;
-                    title: "No matches";
-                    description: "Nothing matches “*.psd” on C:";
-                    action: "Clear search";
-                    action-clicked => {
-                        root.went = "Search cleared";
+                    EmptyState {
+                        icon: Icons.search;
+                        title: "No matches";
+                        description: "Nothing matches “*.psd” on C:";
+                        action: "Clear search";
+                        action-clicked => {
+                            root.went = "Search cleared";
+                        }
                     }
                 }
-            }
 
-            KitEmptyArea {
-                width: Size.dialog-sm;
-                height: Size.control-lg * 9;
+                KitEmptyArea {
+                    width: Size.dialog-sm;
+                    height: Size.control-lg * 9;
 
-                EmptyState {
-                    icon: Icons.hard-drive;
-                    title: "C: is not scanned yet";
-                    description: "Scan it to see where the space goes.";
-                    action: "Scan C:";
-                    action-icon: Icons.play;
-                    action-variant: ButtonVariant.primary;
-                    action-size: ButtonSize.hero;
-                    action-clicked => {
-                        root.went = "Scan C: pressed (hero)";
-                    }
+                    EmptyState {
+                        icon: Icons.hard-drive;
+                        title: "C: is not scanned yet";
+                        description: "Scan it to see where the space goes.";
+                        action: "Scan C:";
+                        action-icon: Icons.play;
+                        action-variant: ButtonVariant.primary;
+                        action-size: ButtonSize.hero;
+                        action-clicked => {
+                            root.went = "Scan C: pressed (hero)";
+                        }
 
                     // The screen's own content under the action (§ 6.7).
                     Label {
-                        text: "DiskDome reads the drive's index: Windows will ask for permission";
-                        step: TypeStep.caption;
-                        tone: InkTone.muted;
-                        align: TextHorizontalAlignment.center;
-                        wrap: LabelWrap.word;
+                            text: "DiskDome reads the drive's index: Windows will ask for permission";
+                            step: TypeStep.caption;
+                            tone: InkTone.muted;
+                            align: TextHorizontalAlignment.center;
+                            wrap: LabelWrap.word;
+                        }
                     }
                 }
-            }
 
-            KitEmptyArea {
-                width: Size.side-panel-min;
-                height: Size.control-lg * 9;
+                KitEmptyArea {
+                    width: Size.side-panel-min;
+                    height: Size.control-lg * 9;
 
-                EmptyState {
-                    title: "Aggiornamenti in tempo reale in pausa";
-                    description: "Riprendili dalla barra di stato per vedere cosa cambia mentre DiskDome è aperto.";
-                    action: "Riprendi";
-                    action-enabled: false;
-                    action-tooltip: "Not on a network drive";
+                    EmptyState {
+                        title: "Aggiornamenti in tempo reale in pausa";
+                        description: "Riprendili dalla barra di stato per vedere cosa cambia mentre DiskDome è aperto.";
+                        action: "Riprendi";
+                        action-enabled: false;
+                        action-tooltip: "Not on a network drive";
+                    }
                 }
             }
         }
@@ -198,52 +200,54 @@ export component KitCardsSection inherits VerticalLayout {
         KitRow {
             name: "plain, header, cut";
 
-            Card {
-                width: Size.side-panel;
+            KitWrap {
+                Card {
+                    width: Size.side-panel;
 
-                Label {
-                    text: "A card without a header: its content only, laid out by the screen.";
-                    wrap: LabelWrap.word;
-                }
-            }
-
-            Card {
-                width: Size.side-panel;
-                title: "Largest files";
-                summary: "38.2 GB";
-                action: "All";
-                action-clicked => {
-                    root.went = "Largest files › All";
+                    Label {
+                        text: "A card without a header: its content only, laid out by the screen.";
+                        wrap: LabelWrap.word;
+                    }
                 }
 
-                Label {
-                    text: "docker_data.vhdx · 21.4 GB";
-                    step: TypeStep.caption;
+                Card {
+                    width: Size.side-panel;
+                    title: "Largest files";
+                    summary: "38.2 GB";
+                    action: "All";
+                    action-clicked => {
+                        root.went = "Largest files › All";
+                    }
+
+                    Label {
+                        text: "docker_data.vhdx · 21.4 GB";
+                        step: TypeStep.caption;
+                    }
+
+                    Label {
+                        text: "hiberfil.sys · 12.7 GB";
+                        step: TypeStep.caption;
+                    }
+
+                    Label {
+                        text: "pagefile.sys · 4.1 GB";
+                        step: TypeStep.caption;
+                    }
                 }
 
-                Label {
-                    text: "hiberfil.sys · 12.7 GB";
-                    step: TypeStep.caption;
-                }
+                Card {
+                    width: Size.side-panel-min;
+                    title: "Dove va davvero lo spazio";
+                    summary: "fino a 186 GB";
+                    action-icon: Icons.external-link;
+                    action-tooltip: "Open Windows' tool";
 
-                Label {
-                    text: "pagefile.sys · 4.1 GB";
-                    step: TypeStep.caption;
-                }
-            }
-
-            Card {
-                width: Size.side-panel-min;
-                title: "Dove va davvero lo spazio";
-                summary: "fino a 186 GB";
-                action-icon: Icons.external-link;
-                action-tooltip: "Open Windows' tool";
-
-                Label {
-                    text: "Hover the cut title: the tooltip says it whole; the number is never cut.";
-                    step: TypeStep.caption;
-                    tone: InkTone.muted;
-                    wrap: LabelWrap.word;
+                    Label {
+                        text: "Hover the cut title: the tooltip says it whole; the number is never cut.";
+                        step: TypeStep.caption;
+                        tone: InkTone.muted;
+                        wrap: LabelWrap.word;
+                    }
                 }
             }
         }
@@ -351,40 +355,44 @@ export component KitCardsSection inherits VerticalLayout {
         KitRow {
             name: "stacked, side by side";
 
-            OptionCardGroup {
-                width: Size.dialog-sm;
-                items: KitCardsData.scan-modes;
-                current-index <=> root.mode;
-            }
+            KitWrap {
+                OptionCardGroup {
+                    width: Size.dialog-sm;
+                    items: KitCardsData.scan-modes;
+                    current-index <=> root.mode;
+                }
 
-            OptionCardGroup {
-                width: Size.dialog-md;
-                items: KitCardsData.scan-modes;
-                orientation: Orientation.horizontal;
-                current-index <=> root.mode;
+                OptionCardGroup {
+                    width: Size.dialog-md;
+                    items: KitCardsData.scan-modes;
+                    orientation: Orientation.horizontal;
+                    current-index <=> root.mode;
+                }
             }
         }
 
         KitRow {
             name: "disabled card, no circle, one line";
 
-            OptionCardGroup {
-                width: Size.dialog-sm;
-                items: KitCardsData.scan-modes-it;
-                current-index: 0;
-            }
+            KitWrap {
+                OptionCardGroup {
+                    width: Size.dialog-sm;
+                    items: KitCardsData.scan-modes-it;
+                    current-index: 0;
+                }
 
-            OptionCardGroup {
-                width: Size.side-panel;
-                items: KitCardsData.scan-modes-it;
-                indicator: OptionCardIndicator.none;
-                current-index: 2;
-            }
+                OptionCardGroup {
+                    width: Size.side-panel;
+                    items: KitCardsData.scan-modes-it;
+                    indicator: OptionCardIndicator.none;
+                    current-index: 2;
+                }
 
-            OptionCardGroup {
-                width: Size.side-panel-min;
-                items: KitCardsData.scan-modes-it;
-                wrap: LabelWrap.none;
+                OptionCardGroup {
+                    width: Size.side-panel-min;
+                    items: KitCardsData.scan-modes-it;
+                    wrap: LabelWrap.none;
+                }
             }
         }
     }

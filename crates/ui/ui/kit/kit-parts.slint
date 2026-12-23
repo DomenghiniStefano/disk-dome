@@ -29,14 +29,15 @@ export global KitSearch {
 }
 
 // A section: its title and its samples. A section the search hides takes no room at all (an invisible element
-// would keep its place in the layout), and the gap after it goes with it.
+// would keep its place in the layout), neither its height nor its width, so the page is only as wide as the shown
+// sections need; the gap after it goes with it.
 export component KitSection {
     in property <string> title;
 
     property <bool> shown: KitSearch.shows(root.title);
 
-    min-width: box.min-width;
-    preferred-width: box.preferred-width;
+    min-width: root.shown ? box.min-width : 0;
+    preferred-width: root.shown ? box.preferred-width : 0;
     min-height: root.shown ? box.min-height : 0;
     preferred-height: root.shown ? box.preferred-height : 0;
     max-height: root.shown ? box.max-height : 0;
@@ -77,6 +78,40 @@ export component KitRow inherits HorizontalLayout {
     }
 
     @children
+}
+
+// The samples of a row, side by side while the row holds them and the next ones on a line below, so a row of
+// samples at their true size never makes the page wider than the smallest window.
+export component KitWrap inherits FlexboxLayout {
+    spacing: Size.space-16;
+}
+
+// A sample at its own width in a frame that scrolls it sideways when the row has less room (a bar at the smallest
+// window): the sample keeps its true size, the page keeps the window's width.
+export component KitSideScroll {
+    min-width: 0;
+    preferred-width: sample.preferred-width;
+    height: sample.preferred-height;
+
+    flick := Flickable {
+        width: root.width;
+        height: root.height;
+        // The bar scrolls it, and the wheel; a mouse drag does not (`docs/slint.md`).
+        mouse-drag-pan-enabled: false;
+
+        sample := HorizontalLayout {
+            @children
+        }
+    }
+
+    ScrollBar {
+        orientation: Orientation.horizontal;
+        y: root.height - self.height;
+        width: root.width;
+        value <=> flick.content-x;
+        content-length: flick.content-width;
+        visible-length: flick.width;
+    }
 }
 
 // A text on a filled ground, for the `on-*` tones.

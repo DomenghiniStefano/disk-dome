@@ -3,16 +3,24 @@
 //! the table reports (a resize, a drag, a menu tick). The Kit's titles are its own English, like its other texts.
 //! Moves into the app with the first screen that shows a table.
 
-use std::cell::RefCell;
+use std::cell::{Ref, RefCell, RefMut};
 use std::rc::Rc;
 
 use dome_ui::table_columns::{Column, TableColumns};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::generated::{
-    KitTableData, KitTableHarness, KitWindow, MenuEntry, MenuEntryKind, TableColumn,
+    KitTableData, KitTableHarness, KitWindow, MenuEntry, MenuEntryKind, TableCell, TableColumn,
     TableColumnKind,
 };
+
+/// The ids the columns are known by, in `dome_ui::table_columns`, the Columns… menu and the rows' cells.
+pub const COLUMN_NAME: &str = "name";
+pub const COLUMN_SIZE: &str = "size";
+pub const COLUMN_FILES: &str = "files";
+pub const COLUMN_MODIFIED: &str = "modified";
+pub const COLUMN_ATTRIBUTES: &str = "attributes";
+pub const COLUMN_SHARE: &str = "share";
 
 /// The Name's minimum in the File list (§ 5.10: 160; the Tree's is 200): the elastic column keeps at least this.
 const NAME_MIN: f32 = 160.0;
@@ -45,7 +53,16 @@ const ID_RESTORE: &str = "restore";
 
 /// The columns of one table as the Kit shows them. Cheap to clone: the clones share the state.
 #[derive(Clone)]
-pub struct ColumnsState(Rc<RefCell<State>>);
+pub struct ColumnsState(Rc<Shared>);
+
+struct Shared {
+    state: RefCell<State>,
+    /// Told when the shown columns or their order change: the rows' models, whose cells follow that order.
+    order_listeners: RefCell<Vec<OrderListener>>,
+}
+
+/// What `ColumnsState::on_order_changed` keeps.
+type OrderListener = Box<dyn Fn(&ColumnsState)>;
 
 struct State {
     model: TableColumns,
@@ -59,22 +76,22 @@ pub fn section_columns() -> ColumnsState {
     ColumnsState::new(
         TableColumns::new(
             vec![
-                Column::new("name", NAME_WIDTH, true).with_min(NAME_MIN),
-                Column::new("size", SIZE_WIDTH, true),
-                Column::new("files", COUNT_WIDTH, true).with_min(COUNT_MIN),
-                Column::new("modified", DATE_WIDTH, true),
-                Column::new("attributes", ATTRIBUTES_WIDTH, true),
-                Column::new("share", SHARE_WIDTH, true),
+                Column::new(COLUMN_NAME, NAME_WIDTH, true).with_min(NAME_MIN),
+                Column::new(COLUMN_SIZE, SIZE_WIDTH, true),
+                Column::new(COLUMN_FILES, COUNT_WIDTH, true).with_min(COUNT_MIN),
+                Column::new(COLUMN_MODIFIED, DATE_WIDTH, true),
+                Column::new(COLUMN_ATTRIBUTES, ATTRIBUTES_WIDTH, true),
+                Column::new(COLUMN_SHARE, SHARE_WIDTH, true),
             ],
-            vec!["name"],
+            vec![COLUMN_NAME],
         ),
         vec![
-            spec("name", "Name", TableColumnKind::Text),
-            spec("size", "Size", TableColumnKind::Size),
-            spec("files", "Files", TableColumnKind::Number),
-            spec("modified", "Modified", TableColumnKind::Date),
-            spec("attributes", "Attributes", TableColumnKind::Flags),
-            spec("share", "% of the folder", TableColumnKind::Percent),
+            spec(COLUMN_NAME, "Name", TableColumnKind::Text),
+            spec(COLUMN_SIZE, "Size", TableColumnKind::Size),
+            spec(COLUMN_FILES, "Files", TableColumnKind::Number),
+            spec(COLUMN_MODIFIED, "Modified", TableColumnKind::Date),
+            spec(COLUMN_ATTRIBUTES, "Attributes", TableColumnKind::Flags),
+            spec(COLUMN_SHARE, "% of the folder", TableColumnKind::Percent),
         ],
     )
 }
@@ -85,16 +102,16 @@ pub fn harness_columns() -> ColumnsState {
     ColumnsState::new(
         TableColumns::new(
             vec![
-                Column::new("name", NAME_WIDTH, true).with_min(NAME_MIN),
-                Column::new("size", SIZE_WIDTH, true),
-                Column::new("files", COUNT_WIDTH, true).with_min(COUNT_MIN),
+                Column::new(COLUMN_NAME, NAME_WIDTH, true).with_min(NAME_MIN),
+                Column::new(COLUMN_SIZE, SIZE_WIDTH, true),
+                Column::new(COLUMN_FILES, COUNT_WIDTH, true).with_min(COUNT_MIN),
             ],
-            vec!["name"],
+            vec![COLUMN_NAME],
         ),
         vec![
-            spec("name", "Name", TableColumnKind::Text),
-            spec("size", "Size", TableColumnKind::Size),
-            spec("files", "Files", TableColumnKind::Number),
+            spec(COLUMN_NAME, "Name", TableColumnKind::Text),
+            spec(COLUMN_SIZE, "Size", TableColumnKind::Size),
+            spec(COLUMN_FILES, "Files", TableColumnKind::Number),
         ],
     )
 }
@@ -105,21 +122,53 @@ fn spec(id: &'static str, title: &'static str, kind: TableColumnKind) -> ColumnS
 
 impl ColumnsState {
     fn new(model: TableColumns, specs: Vec<ColumnSpec>) -> Self {
-        Self(Rc::new(RefCell::new(State {
-            model,
-            specs,
-            room: 0.0,
-        })))
+        Self(Rc::new(Shared {
+            state: RefCell::new(State {
+                model,
+                specs,
+                room: 0.0,
+            }),
+            order_listeners: RefCell::new(Vec::new()),
+        }))
+    }
+
+    fn state(&self) -> Ref<'_, State> {
+        self.0.state.borrow()
+    }
+
+    fn state_mut(&self) -> RefMut<'_, State> {
+        self.0.state.borrow_mut()
+    }
+
+    /// Calls `listener` with these columns each time the shown columns or their order change, after the change: a
+    /// rows' model gives the table its rows again, their cells in the new order. Handed the columns rather than holding
+    /// a clone, so a listener never keeps its own columns alive.
+    pub fn on_order_changed(&self, listener: impl Fn(&ColumnsState) + 'static) {
+        self.0.order_listeners.borrow_mut().push(Box::new(listener));
+    }
+
+    /// Tells the listeners; called with the state no longer borrowed, since they read it.
+    fn order_changed(&self) {
+        for listener in self.0.order_listeners.borrow().iter() {
+            listener(self);
+        }
+    }
+
+    /// A row's cells in the order the table draws them (§ 5.10): one per shown column, `cell` giving the cell of a
+    /// column by its id. Every Kit model builds its rows through this.
+    pub fn cells(&self, cell: impl FnMut(&'static str) -> TableCell) -> ModelRc<TableCell> {
+        let cells = self.state().model.shown_cells(cell);
+        ModelRc::new(VecModel::from(cells))
     }
 
     /// The room the columns have, as the table reports it (`room-changed`).
     pub fn set_room(&self, room: f32) {
-        self.0.borrow_mut().room = room;
+        self.state_mut().room = room;
     }
 
     /// The shown columns, drawn at the room they have.
     pub fn columns(&self) -> ModelRc<TableColumn> {
-        let state = self.0.borrow();
+        let state = self.state();
         let columns: Vec<TableColumn> = state
             .model
             .displayed(state.room)
@@ -145,14 +194,14 @@ impl ColumnsState {
 
     /// The width the shown columns take together, for the sideways scroll.
     pub fn columns_width(&self) -> f32 {
-        let state = self.0.borrow();
+        let state = self.state();
         state.model.total_width(state.room)
     }
 
     /// The Columns… menu: a section title, one checkable item per column (Name disabled, «always shown»), a separator,
     /// then the two actions.
     pub fn menu(&self) -> ModelRc<MenuEntry> {
-        let state = self.0.borrow();
+        let state = self.state();
         let mut entries = vec![MenuEntry {
             kind: MenuEntryKind::Section,
             label: SharedString::from(MENU_TITLE),
@@ -195,7 +244,7 @@ impl ColumnsState {
     /// The id of the shown column at visible position `visible`, if there is one.
     pub fn id_at(&self, visible: i32) -> Option<&'static str> {
         let position = usize::try_from(visible).ok()?;
-        let state = self.0.borrow();
+        let state = self.state();
         state
             .model
             .displayed(state.room)
@@ -203,34 +252,47 @@ impl ColumnsState {
             .map(|(id, _)| *id)
     }
 
+    /// The visible position of the column `id`, -1 while it is hidden: what the table's `sort-column` takes.
+    pub fn position_of(&self, id: &str) -> i32 {
+        self.state()
+            .model
+            .visible()
+            .position(|column| column.id == id)
+            .and_then(|position| i32::try_from(position).ok())
+            .unwrap_or(-1)
+    }
+
     /// The table asked for a width: the column at `visible` is `width` wide, never under its minimum.
     pub fn resize(&self, visible: i32, width: f32) {
         if let Some(id) = self.id_at(visible) {
-            self.0.borrow_mut().model.set_width(id, width);
+            self.state_mut().model.set_width(id, width);
         }
     }
 
     /// The table moved a column from `from` to `to` (both visible positions, `to` the place after the move).
     pub fn move_column(&self, from: i32, to: i32) {
         if let (Some(id), Ok(to)) = (self.id_at(from), usize::try_from(to)) {
-            self.0.borrow_mut().model.move_to(id, to);
+            self.state_mut().model.move_to(id, to);
+            self.order_changed();
         }
     }
 
     /// Where a drag with its column's centre at `x` (content coordinates) would land.
     pub fn drop_slot(&self, x: f32) -> i32 {
-        let state = self.0.borrow();
+        let state = self.state();
         i32::try_from(state.model.drop_slot(x, state.room)).unwrap_or(-1)
     }
 
     /// The Columns… menu ticked the column `id`.
     pub fn toggle(&self, id: &str) {
-        self.0.borrow_mut().model.toggle(id);
+        self.state_mut().model.toggle(id);
+        self.order_changed();
     }
 
     /// «Restore the default columns».
     pub fn restore(&self) {
-        self.0.borrow_mut().model.restore();
+        self.state_mut().model.restore();
+        self.order_changed();
     }
 }
 

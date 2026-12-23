@@ -16,7 +16,7 @@ use diskdome_ui::generated::{
     TableRowState, TableSortDirection,
 };
 use diskdome_ui::kit_table::FakeRows;
-use diskdome_ui::table_columns::{harness_columns, wire_harness};
+use diskdome_ui::table_columns::{harness_columns, section_columns, wire_harness};
 use dome_ui_headless::Headless;
 use slint::platform::Key;
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -106,11 +106,12 @@ fn open() -> (Headless, KitTableHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitTableHarness::new().expect("the harness compiles");
     design_system::install(&harness);
-    let rows = FakeRows::new(ROWS);
+    let columns = harness_columns();
+    let rows = FakeRows::new(ROWS, &columns);
     harness.set_rows(ModelRc::from(rows.clone()));
     let selecting = rows.clone();
     harness.on_select(move |row, gesture| selecting.select(row, gesture));
-    wire_harness(&harness, &harness_columns());
+    wire_harness(&harness, &columns);
     harness.show().expect("the harness shows off screen");
     settle(&mut headless);
     (headless, harness)
@@ -383,7 +384,7 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
         "without the picker Shift+F10 on a header opens no menu"
     );
     headless.press_key(Key::Escape);
-    harness.set_rows(ModelRc::from(FakeRows::new(3)));
+    harness.set_rows(ModelRc::from(FakeRows::new(3, &section_columns())));
     settle(&mut headless);
     assert_eq!(
         harness.get_room(),

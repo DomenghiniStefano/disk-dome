@@ -103,7 +103,7 @@ export component KitTableSection inherits VerticalLayout {
                 spacing: Size.space-8;
 
                 live := KitColumnsTable {
-                    width: root.sample-width;
+                    preferred-width: root.sample-width;
                     height: Size.header-row + root.shown-rows * Size.row;
                     label: "Fake files";
                     column-picker: true;
@@ -141,7 +141,7 @@ export component KitTableSection inherits VerticalLayout {
             name: "tree";
 
             KitColumnsTable {
-                width: root.sample-width;
+                preferred-width: root.sample-width;
                 height: Size.header-row + 7 * Size.row;
                 label: "Sample tree";
                 column-picker: true;
@@ -157,11 +157,16 @@ export component KitTableSection inherits VerticalLayout {
         KitRow {
             name: "plain";
 
-            KitColumnsTable {
-                width: KitTableData.sample-room;
-                height: Size.header-row + 7 * Size.row;
-                label: "Table without the Columns… button";
-                rows: KitTableData.tree-rows;
+            // As wide as the other tables less their Columns… button, also when they give way: its room is theirs.
+            HorizontalLayout {
+                padding-right: Size.table-columns-button;
+
+                KitColumnsTable {
+                    preferred-width: KitTableData.sample-room;
+                    height: Size.header-row + 7 * Size.row;
+                    label: "Table without the Columns… button";
+                    rows: KitTableData.tree-rows;
+                }
             }
         }
 
@@ -170,7 +175,7 @@ export component KitTableSection inherits VerticalLayout {
             name: "empty";
 
             KitColumnsTable {
-                width: root.sample-width;
+                preferred-width: root.sample-width;
                 height: Size.header-row + 2 * Size.row;
                 label: "Empty table";
                 column-picker: true;

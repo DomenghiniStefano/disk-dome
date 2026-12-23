@@ -86,11 +86,12 @@ fn drags_and_the_wheel_stay_with_the_table_inside_a_scrolling_page() {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitTableHarness::new().expect("the harness compiles");
     design_system::install(&harness);
-    let rows = FakeRows::new(ROWS);
+    let columns = harness_columns();
+    let rows = FakeRows::new(ROWS, &columns);
     harness.set_rows(ModelRc::from(rows.clone()));
     let selecting = rows.clone();
     harness.on_select(move |row, gesture| selecting.select(row, gesture));
-    wire_harness(&harness, &harness_columns());
+    wire_harness(&harness, &columns);
     harness.set_page_width(PAGE);
     harness.set_page_height(PAGE);
     harness.show().expect("the harness shows off screen");
