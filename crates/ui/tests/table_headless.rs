@@ -17,6 +17,7 @@ use diskdome_ui::generated::{KitTableHarness, TableRow, TableSortDirection};
 use diskdome_ui::kit_table::{FakeRows, KIT_ROWS};
 use diskdome_ui::table_columns::{harness_columns, wire_harness};
 use dome_ui_headless::Headless;
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::Key;
 use slint::{ComponentHandle, Model, ModelRc, ModelTracker};
 
@@ -73,6 +74,19 @@ fn over(colour: [u8; 4], ground: [u8; 4]) -> [u8; 3] {
 /// Whether a pixel is a colour, give or take the renderer's rounding.
 fn near(pixel: [u8; 4], colour: [u8; 3]) -> bool {
     pixel.iter().zip(colour).all(|(&a, b)| a.abs_diff(b) <= 2)
+}
+
+/// What a screen reader hears from the header titled `title` (§ 5.10: a button named by its title, described by its
+/// sort state), read from the window's accessibility tree.
+fn header_description(harness: &KitTableHarness, title: &str) -> String {
+    let headers: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(harness, title)
+        .filter(|element| element.accessible_role() == Some(AccessibleRole::Button))
+        .collect();
+    assert_eq!(headers.len(), 1, "one header button is named {title}");
+    headers[0]
+        .accessible_description()
+        .unwrap_or_default()
+        .to_string()
 }
 
 /// Two turns of the loop: a change handler is seen in the next one.
@@ -300,18 +314,35 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
         "a click on the sorted column reverses it"
     );
 
-    // What a screen reader hears (§ 4.3): text reads A to Z, numbers largest first. English, whatever the OS says.
+    // What a screen reader hears (§ 4.3): text reads A to Z, numbers largest first; the other header says no sort.
+    // English, whatever the OS says.
     slint::select_bundled_translation("en").expect("English is bundled");
-    for (column, direction, said) in [
-        (0, TableSortDirection::Ascending, "sorted A to Z"),
-        (0, TableSortDirection::Descending, "sorted Z to A"),
-        (1, TableSortDirection::Descending, "sorted largest first"),
-        (1, TableSortDirection::Ascending, "sorted smallest first"),
+    let (name, size) = (("Name", "Size"), ("Size", "Name"));
+    for (column, (sorted, other), direction, said) in [
+        (0, name, TableSortDirection::Ascending, "sorted A to Z"),
+        (0, name, TableSortDirection::Descending, "sorted Z to A"),
+        (
+            1,
+            size,
+            TableSortDirection::Descending,
+            "sorted largest first",
+        ),
+        (
+            1,
+            size,
+            TableSortDirection::Ascending,
+            "sorted smallest first",
+        ),
     ] {
         harness.set_sort_column(column);
         harness.set_sort_direction(direction);
         settle(&mut headless);
-        assert_eq!(harness.get_sort_description(), said);
+        assert_eq!(header_description(&harness, sorted), said);
+        assert_eq!(
+            header_description(&harness, other),
+            "",
+            "{other} is not sorted"
+        );
     }
 
     // The sideways bar has a band of its own under the rows while the columns overflow (§ 5.10), and gives it back

@@ -587,8 +587,26 @@ fn a_swatch_row_draws_a_colour_square_in_place_of_an_icon() {
     assert!(!is_swatch(&window, x0 - 2.0, middle) && !is_swatch(&window, x1 + 1.0, middle));
     assert!(is_swatch(&window, x0 + 5.0, top + 1.0) && is_swatch(&window, x0 + 5.0, top + 9.0));
     assert!(!is_swatch(&window, x0 + 5.0, top - 1.0) && !is_swatch(&window, x0 + 5.0, top + 11.0));
+    // A file row beside it keeps its icon: no square, ink in the 16 px icon slot (as wide as the ring) where the square
+    // sits above, then the bare 4 px gap before its name. Without the icon the name would start in the slot.
+    assert!(!is_swatch(&window, x0 + 5.0, row_y(1)));
+    let ground = window
+        .headless
+        .pixel((INSET + NAME_GROUND) as usize, row_y(1) as usize);
+    let icon_rows = (row_y(1) - RING / 2.0) as usize..(row_y(1) + RING / 2.0) as usize;
+    let ink = |from: f32, to: f32| {
+        window
+            .headless
+            .ink_columns(from as usize..to as usize, icon_rows.clone(), ground)
+    };
     assert!(
-        !is_swatch(&window, x0 + 5.0, row_y(1)),
+        ink(x0, x0 + RING).is_some(),
         "a file row beside it keeps its icon"
+    );
+    // The gap's last column left out: the name's first glyph may blend into it.
+    assert_eq!(
+        ink(x0 + RING, x0 + RING + NAME_GAP - 1.0),
+        None,
+        "the icon's slot, not the name, holds that ink"
     );
 }
