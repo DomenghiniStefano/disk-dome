@@ -60,7 +60,7 @@ item to a line, and never write a new component into a shared file.
 | Its Kit sections | `ui/ui/kit/kit-<name>-section.slint`, with its own data in a `Kit<Name>Data` global (the shared `KitData` holds only the states and the tones) | `ui/ui/kit/kit.slint` (one `import`, one `Kit<Name>Section { }` where it is drawn) |
 | Its test window | `dome-ui-harness/ui/kit-<name>-harness.slint`, `dome-ui-harness/tests/<name>_headless.rs` | `dome-ui-harness/ui/harness.slint` (one `export`) |
 | Its strings | – | none by hand: `./scripts/translations.ps1` adds them to the Italian `.po`, which it keeps sorted by component |
-| An exception to a source rule | – | the sorted list of the rule in `ui/tests/design_conventions.rs` (`EXEMPT`, `ALLOWED`, the owners lists `TEXT_OWNERS`, `IMAGE_OWNERS`, `POINTER_OWNERS`, `FOCUS_OWNERS`) or `ui/tests/design_cross_checks.rs` (`UNTESTED`, `NOT_IN_KIT`) |
+| An exception to a source rule | – | the sorted list of the rule in `ui/tests/design_conventions.rs` (`EXEMPT`, `ALLOWED`, the owners lists `TEXT_OWNERS`, `IMAGE_OWNERS`, `POINTER_OWNERS`, `FOCUS_OWNERS`) or `ui/tests/design_cross_checks.rs` (`UNTESTED`) |
 
 ## Components
 
@@ -169,7 +169,7 @@ The rules read from the sources are tests: `crates/ui/tests/design_conventions.r
 time, `design_cross_checks.rs` reads across files (the tests, the Kit, the spec's headings); what they share is in
 `tests/conventions/`. Each rule fires on its fixture in `tests/fixtures/conventions/` (`bad_<rule>.slint` or `.rs`)
 or on a unit test, `good.slint` breaks none, and each rule's blind spots are written beside it in the code. A break
-the tree keeps on purpose goes in the rule's allow list with its reason (`ALLOWED`, `UNTESTED`, `NOT_IN_KIT`); an
+the tree keeps on purpose goes in the rule's allow list with its reason (`ALLOWED`, `UNTESTED`); an
 entry that no longer matches fails the test, so the lists only shrink. `docs/design-system.md` § 10 lists the first
 rules; those added since:
 
@@ -188,7 +188,7 @@ rules; those added since:
 | `accessible-role` | a file of Dome UI's `components/` or a screen that places `Pressable` or `FocusTarget` sets `accessible-role` | one role covers the whole file; a control on a raw `TouchArea` or `FocusScope`; the primitives |
 | `sorted-lists` | the files listed by `index.slint` and `harness.slint`, and the names in the multi-line exports of `app.slint` and `harness.slint`, in byte order, each once; a list it expects and does not find fails | the names one file exports in `index.slint`; the Rust lists |
 | `test-coverage` | every component Dome UI exports and every component of the app's `components/` is named outside the comments of a `*_headless.rs`, or placed (not only imported) in a `*-harness.slint` test window that one names | what the test checks; a component drawn only inside another one (`UNTESTED`) |
-| `token-kit-coverage` | every `out` token of Dome UI's `tokens/` is named in the Kit as `Global.token`; the `in-out` switches are set, not shown | a token named but not drawn |
+| `token-kit-coverage` | every `out` token of Dome UI's `tokens/` is named in the Kit as `Global.token`, with no exceptions; the `in-out` switches are set, not shown | a token named but not drawn |
 | `test-sleep` | no `sleep(` in the `*_headless.rs` tests, `dome-ui-harness/src` and `dome-ui-headless` | a wait by other means; a helper outside those folders |
 | `spec-ref` | every numbered `§` reference (a range's end and a list's numbers too: `§ 5.27 / 5.5`, `§ 5.2, 5.3`) in the `.slint` and `.rs` files of `crates/`, comments included, names a numbered heading of `docs/design-system.md`, or of the `.md` path written just before it (beside the file's crate, at the root, or in `docs/`) | a reference by title; a wrong but existing heading; a list item without a dot; after a doc's path, a later `§` of the sentence is read against the spec |
 

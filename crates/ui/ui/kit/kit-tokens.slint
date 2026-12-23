@@ -1,5 +1,5 @@
-// The Kit's token sections (§ 9, the values of § 3): every colour, data colour, length, radius, border, shadow,
-// opacity and duration of Dome UI's `tokens/`, drawn with the token itself so a theme or density switch
+// The Kit's token sections (§ 9): every token of Dome UI's `tokens/` (colour, data colour, length, radius, border,
+// shadow, opacity, ratio, layer, duration, easing), drawn with the token itself so a theme or density switch
 // shows at once. Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
 
 import {
@@ -27,7 +27,8 @@ struct KitLength { name: string, value: length }
 struct KitFloat { name: string, value: float }
 struct KitDuration { name: string, value: duration }
 
-// Every token, in the order of § 3. A token added to `tokens/` gets its line here.
+// Every token, in the order of its token file. A token added to `tokens/` gets its line here (rule
+// `token-kit-coverage`).
 global KitTokenData {
     out property <[KitColour]> neutrals: [
         { name: "bg", colour: Theme.bg },
@@ -103,6 +104,8 @@ global KitTokenData {
         { name: "y1", colour: Data.age(AgeBucket.y1) },
         { name: "y3", colour: Data.age(AgeBucket.y3) },
         { name: "older", colour: Data.age(AgeBucket.older) },
+        { name: "on-data-dark", colour: Data.on-data-dark },
+        { name: "on-data-light", colour: Data.on-data-light },
     ];
     out property <[KitLength]> spacing: [
         { name: "space-2", value: Size.space-2 },
@@ -153,6 +156,20 @@ global KitTokenData {
         { name: "column-count", value: Size.column-count },
         { name: "column-date", value: Size.column-date },
         { name: "column-attributes", value: Size.column-attributes },
+        { name: "column-min", value: Size.column-min },
+        { name: "column-min-date", value: Size.column-min-date },
+        { name: "column-min-percent", value: Size.column-min-percent },
+        { name: "table-grip", value: Size.table-grip },
+        { name: "table-key-step", value: Size.table-key-step },
+        { name: "table-drop-line", value: Size.table-drop-line },
+        { name: "table-drag-start", value: Size.table-drag-start },
+        { name: "ring", value: Size.ring },
+        { name: "ring-stroke", value: Size.ring-stroke },
+        { name: "table-unit-slot", value: Size.table-unit-slot },
+        { name: "table-unit-gap", value: Size.table-unit-gap },
+        { name: "table-name-gap", value: Size.table-name-gap },
+        { name: "table-bar-gap", value: Size.table-bar-gap },
+        { name: "table-percent-slot", value: Size.table-percent-slot },
         { name: "panel-pad", value: Size.panel-pad },
         { name: "tool-gap", value: Size.tool-gap },
         { name: "bar-h", value: Size.bar-h },
@@ -196,6 +213,75 @@ global KitTokenData {
         { name: "window-min-h", value: Size.window-min-h },
         { name: "window-w", value: Size.window-w },
         { name: "window-h", value: Size.window-h },
+        { name: "checkbox", value: Size.checkbox },
+        { name: "checkbox-bar-h", value: Size.checkbox-bar-h },
+        { name: "switch-w", value: Size.switch-w },
+        { name: "switch-h", value: Size.switch-h },
+        { name: "switch-knob", value: Size.switch-knob },
+        { name: "checkbox-check", value: Size.checkbox-check },
+        { name: "checkbox-bar-w", value: Size.checkbox-bar-w },
+        { name: "radio-mark", value: Size.radio-mark },
+        { name: "choice-h", value: Size.choice-h },
+        { name: "choice-gap-x", value: Size.choice-gap-x },
+        { name: "badge-h", value: Size.badge-h },
+        { name: "badge-pad-x", value: Size.badge-pad-x },
+        { name: "badge-gap", value: Size.badge-gap },
+        { name: "kbd-pad-x", value: Size.kbd-pad-x },
+        { name: "kbd-h", value: Size.kbd-h },
+        { name: "kbd-gap", value: Size.kbd-gap },
+        { name: "chip-remove", value: Size.chip-remove },
+        { name: "chip-swatch", value: Size.chip-swatch },
+        { name: "chip-pad-x", value: Size.chip-pad-x },
+        { name: "chip-min-w", value: Size.chip-min-w },
+        { name: "breadcrumb-pad-x", value: Size.breadcrumb-pad-x },
+        { name: "breadcrumb-min-w", value: Size.breadcrumb-min-w },
+        { name: "progress-h", value: Size.progress-h },
+        { name: "usage-h-sm", value: Size.usage-h-sm },
+        { name: "usage-h", value: Size.usage-h },
+        { name: "option-card-gap", value: Size.option-card-gap },
+        { name: "option-card-text-gap", value: Size.option-card-text-gap },
+        { name: "option-card-w", value: Size.option-card-w },
+        { name: "empty-icon", value: Size.empty-icon },
+        { name: "empty-gap", value: Size.empty-gap },
+        { name: "empty-w", value: Size.empty-w },
+        { name: "card-gap", value: Size.card-gap },
+        { name: "toolbar-separator-h", value: Size.toolbar-separator-h },
+        { name: "statusbar-separator-h", value: Size.statusbar-separator-h },
+        { name: "status-dot", value: Size.status-dot },
+        { name: "statusbar-gap", value: Size.statusbar-gap },
+        { name: "statusbar-pad-x", value: Size.statusbar-pad-x },
+        { name: "splitter-step", value: Size.splitter-step },
+        { name: "side-panel-figure-w", value: Size.side-panel-figure-w },
+        { name: "scroll-thumb-min", value: Size.scroll-thumb-min },
+        { name: "scroll-arrow", value: Size.scroll-arrow },
+        { name: "scroll-step", value: Size.scroll-step },
+        { name: "search-w-min", value: Size.search-w-min },
+        { name: "field-w-min", value: Size.field-w-min },
+        { name: "field-gap", value: Size.field-gap },
+        { name: "dialog-button-gap", value: Size.dialog-button-gap },
+        { name: "popup-margin", value: Size.popup-margin },
+        { name: "popup-gap", value: Size.popup-gap },
+        { name: "radio-dot", value: Size.radio-dot },
+        { name: "info-bar", value: Size.info-bar },
+        { name: "toast-close", value: Size.toast-close },
+        { name: "info-bar-pad-x", value: Size.info-bar-pad-x },
+        { name: "toast-pad-x", value: Size.toast-pad-x },
+        { name: "toast-pad-y", value: Size.toast-pad-y },
+        { name: "toast-gap", value: Size.toast-gap },
+        { name: "toast-action-pad-x", value: Size.toast-action-pad-x },
+    ];
+    // The ratios, counts and weights, shown as numbers.
+    out property <[KitFloat]> ratios: [
+        { name: "ring-px", value: Size.ring-px },
+        { name: "ring-stroke-px", value: Size.ring-stroke-px },
+        { name: "ring-busy-sweep", value: Size.ring-busy-sweep },
+        { name: "progress-segment", value: Size.progress-segment },
+        { name: "usage-warning", value: Size.usage-warning },
+        { name: "toast-lines", value: Size.toast-lines },
+    ];
+    out property <[KitFloat]> weights: [
+        { name: "weight-regular", value: Type.weight-regular },
+        { name: "weight-bold", value: Type.weight-bold },
     ];
     out property <[KitLength]> radii: [
         { name: "radius-badge", value: Size.radius-badge },
@@ -205,6 +291,7 @@ global KitTokenData {
         { name: "radius-panel", value: Size.radius-panel },
         { name: "radius-swatch", value: Size.radius-swatch },
         { name: "radius-bar", value: Size.radius-bar },
+        { name: "radius-item", value: Size.radius-item },
     ];
     out property <[KitLength]> borders: [
         { name: "border-hairline", value: Size.border-hairline },
@@ -229,8 +316,24 @@ global KitTokenData {
         { name: "fast", value: Motion.fast },
         { name: "base", value: Motion.base },
         { name: "slow", value: Motion.slow },
+        { name: "progress-sweep", value: Motion.progress-sweep },
+        { name: "spin", value: Motion.spin },
+        { name: "search-rest", value: Motion.search-rest },
+        { name: "scrollbar-linger", value: Motion.scrollbar-linger },
+        { name: "repeat-delay", value: Motion.repeat-delay },
+        { name: "repeat-interval", value: Motion.repeat-interval },
         { name: "tooltip-delay", value: Motion.tooltip-delay },
+        { name: "tooltip-skip", value: Motion.tooltip-skip },
+        { name: "submenu-delay", value: Motion.submenu-delay },
+        { name: "typeahead-reset", value: Motion.typeahead-reset },
+        { name: "notice-read", value: Motion.notice-read },
+        { name: "notice-per-character", value: Motion.notice-per-character },
+        { name: "notice-min", value: Motion.notice-min },
+        { name: "notice-min-action", value: Motion.notice-min-action },
+        { name: "notice-max", value: Motion.notice-max },
     ];
+    out property <[KitLength]> motion-lengths: [{ name: "rise", value: Motion.rise }];
+    out property <[KitFloat]> motion-ratios: [{ name: "dialog-scale-from", value: Motion.dialog-scale-from }];
 }
 
 // The narrowest cell of the Kit's grids, and the gap that separates the cells.
@@ -372,7 +475,46 @@ component KitTile inherits VerticalLayout {
     }
 }
 
-// The durations: «Play» moves a block along each track with that duration and the easing of § 3.10.
+// Numbers with their names, one per row.
+component KitFloats inherits VerticalLayout {
+    in property <[KitFloat]> floats;
+
+    spacing: Size.space-8;
+    for item in root.floats: KitRow {
+        name: item.name;
+
+        KitValue {
+            text: item.value;
+        }
+    }
+}
+
+// A track whose block moves to the other end, with `duration` and `easing`, when `moved` changes.
+component KitTrack inherits Rectangle {
+    in property <bool> moved;
+    in property <duration> duration;
+    in property <easing> easing;
+
+    width: Size.side-panel;
+    height: Size.control-sm;
+    background: Theme.bar-track;
+    border-radius: Size.radius-bar;
+
+    Rectangle {
+        x: root.moved ? parent.width - self.width : 0;
+        width: Size.control-sm;
+        height: parent.height;
+        background: Theme.accent;
+        border-radius: Size.radius-bar;
+        animate x {
+            duration: root.duration;
+            easing: root.easing;
+        }
+    }
+}
+
+// The motion tokens: «Play» moves a block along each duration's track with `ease-out`, and along the rise's track
+// with `rise-easing` in `base`.
 component KitMotion inherits VerticalLayout {
     property <bool> moved;
 
@@ -398,28 +540,37 @@ component KitMotion inherits VerticalLayout {
             text: item.value / Motion.unit;
         }
 
-        Rectangle {
-            width: Size.side-panel;
-            height: Size.control-sm;
-            background: Theme.bar-track;
-            border-radius: Size.radius-bar;
-
-            Rectangle {
-                x: root.moved ? parent.width - self.width : 0;
-                width: Size.control-sm;
-                height: parent.height;
-                background: Theme.accent;
-                border-radius: Size.radius-bar;
-                animate x {
-                    duration: item.value;
-                    easing: Motion.ease-out;
-                }
-            }
+        KitTrack {
+            moved: root.moved;
+            duration: item.value;
+            easing: Motion.ease-out;
         }
+    }
+
+    KitRow {
+        name: "rise-easing";
+
+        KitValue {
+            text: Motion.base / Motion.unit;
+        }
+
+        KitTrack {
+            moved: root.moved;
+            duration: Motion.base;
+            easing: Motion.rise-easing;
+        }
+    }
+
+    KitLengths {
+        lengths: KitTokenData.motion-lengths;
+    }
+
+    KitFloats {
+        floats: KitTokenData.motion-ratios;
     }
 }
 
-// Every section of tokens, in the order of § 3.
+// Every section of tokens, in the order of the token files.
 export component KitTokens inherits VerticalLayout {
 
     KitSection {
@@ -427,6 +578,14 @@ export component KitTokens inherits VerticalLayout {
 
         KitSwatchGrid {
             colours: KitTokenData.neutrals;
+        }
+
+        KitRow {
+            name: "dark";
+
+            KitValue {
+                text: Theme.dark ? "true" : "false";
+            }
         }
     }
 
@@ -461,7 +620,7 @@ export component KitTokens inherits VerticalLayout {
     }
 
     KitSection {
-        title: "Data · age";
+        title: "Data · age and inks";
 
         KitSwatchGrid {
             colours: KitTokenData.ages;
@@ -486,6 +645,10 @@ export component KitTokens inherits VerticalLayout {
                 text: Type.family-mono + " · C:\\Users\\Public";
                 step: TypeStep.mono;
             }
+        }
+
+        KitFloats {
+            floats: KitTokenData.weights;
         }
     }
 
@@ -518,6 +681,14 @@ export component KitTokens inherits VerticalLayout {
 
         KitLengths {
             lengths: KitTokenData.fixed;
+        }
+    }
+
+    KitSection {
+        title: "Sizes · ratios and counts";
+
+        KitFloats {
+            floats: KitTokenData.ratios;
         }
     }
 
@@ -623,12 +794,9 @@ export component KitTokens inherits VerticalLayout {
 
     KitSection {
         title: "Layers (z)";
-        for item in KitTokenData.layers: KitRow {
-            name: item.name;
 
-            KitValue {
-                text: item.value;
-            }
+        KitFloats {
+            floats: KitTokenData.layers;
         }
     }
 
