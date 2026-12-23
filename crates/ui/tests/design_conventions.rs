@@ -13,12 +13,57 @@ use conventions::{Source, block_after, fixture, hits, slint_sources};
 /// Throwaway spikes, not checked: the step-3 proof table (card 3c) and the title bar test (card 4.T1).
 const EXEMPT: &[&str] = &["proof.slint", "spike/titlebar.slint"];
 
-/// The files that set font properties, as the rule `font-literal` allows: `Label` draws every text, `SelectableLabel`
-/// every selectable one, `TextEntry` every editable one. One path per line, in alphabetical order.
-const FONT_OWNERS: &[&str] = &[
+// The owners of the raw elements in Dome UI (rule `raw-element`), one path per line, in alphabetical order. Every
+// other Dome UI file builds on them.
+
+/// The files that draw text, the only ones that place `Text` or `TextInput` and set font properties (rule
+/// `font-literal` too): `Label` draws every text, `SelectableLabel` every selectable one, `TextEntry` every editable
+/// one.
+const TEXT_OWNERS: &[&str] = &[
     "dome-ui/components/label.slint",
     "dome-ui/components/selectable-label.slint",
     "dome-ui/primitives/text-entry.slint",
+];
+
+/// The files that place an `Image`: `Icon` draws every icon, the Treemap its pixel buffer.
+const IMAGE_OWNERS: &[&str] = &[
+    "dome-ui/components/icon.slint",
+    "dome-ui/components/treemap.slint",
+];
+
+/// The files that place a `TouchArea`: `Pressable` gives a control its clicks; the others drag, watch the hover or
+/// catch a click outside, which `Pressable` does not do.
+const POINTER_OWNERS: &[&str] = &[
+    "dome-ui/components/context-menu.slint",
+    "dome-ui/components/dialog.slint",
+    "dome-ui/components/field-label.slint",
+    "dome-ui/components/menu-list.slint",
+    "dome-ui/components/scroll-bar.slint",
+    "dome-ui/components/search-field.slint",
+    "dome-ui/components/splitter.slint",
+    "dome-ui/components/table.slint",
+    "dome-ui/components/text-field.slint",
+    "dome-ui/components/toast.slint",
+    "dome-ui/components/tooltip.slint",
+    "dome-ui/components/treemap.slint",
+    "dome-ui/primitives/pressable.slint",
+];
+
+/// The files that place a `FocusScope`: `FocusTarget` gives a control its focus and keys; the others hold the keys
+/// of a whole popup, list or field.
+const FOCUS_OWNERS: &[&str] = &[
+    "dome-ui/components/context-menu.slint",
+    "dome-ui/components/dialog.slint",
+    "dome-ui/components/menu-button.slint",
+    "dome-ui/components/menu-list.slint",
+    "dome-ui/components/menu.slint",
+    "dome-ui/components/search-field.slint",
+    "dome-ui/components/select.slint",
+    "dome-ui/components/table.slint",
+    "dome-ui/components/text-field.slint",
+    "dome-ui/components/toast.slint",
+    "dome-ui/components/treemap.slint",
+    "dome-ui/primitives/focus-target.slint",
 ];
 
 /// A break the tree keeps on purpose, with its reason: a rule's hit containing `hit` in the file at `path`. An entry
@@ -111,7 +156,7 @@ const RULES: &[Rule] = &[
     Rule {
         name: "font-literal",
         check: |s| {
-            if s.in_tokens() || FONT_OWNERS.contains(&s.path.as_str()) {
+            if s.in_tokens() || TEXT_OWNERS.contains(&s.path.as_str()) {
                 return vec![];
             }
             hits(
@@ -142,13 +187,27 @@ const RULES: &[Rule] = &[
     Rule {
         name: "raw-element",
         check: |s| {
-            if !s.is_screen() {
+            if s.is_screen() {
+                return hits(
+                    &raw("Text|TextInput|TouchArea|FocusScope|Image|PopupWindow|Flickable"),
+                    &s.bare,
+                );
+            }
+            // In Dome UI each of these elements is placed only by its owners. Blind spots: `PopupWindow`,
+            // `Flickable` and `Path` have no owners list; the Kit and the test windows are not checked.
+            if !s.path.starts_with("dome-ui/") {
                 return vec![];
             }
-            hits(
-                r"\b(?:Text|TextInput|TouchArea|FocusScope|Image|PopupWindow|Flickable)\s*(?:\{|inherits)|inherits\s+(?:Text|TextInput|TouchArea|FocusScope|Image|PopupWindow|Flickable)\b",
-                &s.bare,
-            )
+            [
+                ("Text|TextInput", TEXT_OWNERS),
+                ("Image", IMAGE_OWNERS),
+                ("TouchArea", POINTER_OWNERS),
+                ("FocusScope", FOCUS_OWNERS),
+            ]
+            .iter()
+            .filter(|(_, owners)| !owners.contains(&s.path.as_str()))
+            .flat_map(|(elements, _)| hits(&raw(elements), &s.bare))
+            .collect()
         },
     },
     Rule {
@@ -330,7 +389,81 @@ const RULES: &[Rule] = &[
             hits(r"(?m)(?:^|[^\w-])viewport-(?:x|y|width|height)\b", &s.bare)
         },
     },
+    Rule {
+        name: "accessible-role",
+        check: |s| {
+            // A component that places a control's behaviour (`Pressable`, `FocusTarget`) tells Narrator what the
+            // control is. Blind spots: one `accessible-role` in the file covers all of its controls; a control built
+            // on a raw `TouchArea` or `FocusScope` is not seen; the primitives themselves are not checked.
+            if !(s.path.starts_with("dome-ui/components/") || s.is_screen())
+                || s.bare.contains("accessible-role")
+            {
+                return vec![];
+            }
+            hits(r"\b(?:Pressable|FocusTarget)\s*\{", &s.bare)
+                .into_iter()
+                .take(1)
+                .collect()
+        },
+    },
+    Rule {
+        name: "sorted-lists",
+        check: |s| {
+            // The lists every component registers in hold one item per line in alphabetical order, so two branches
+            // never touch the same line (`docs/slint.md` › Where a new component registers): the files listed by
+            // `index.slint`, `enums.slint` and `harness.slint`, and the names in the multi-line exports of
+            // `app.slint` and `harness.slint` (what Rust wires). Blind spots: the order of the names one file
+            // exports in `index.slint` and `enums.slint`; the Rust lists (`design_system.rs`, `lib.rs`).
+            let mut found = vec![];
+            let listed = match s.path.as_str() {
+                "dome-ui/index.slint" => Some("components/"),
+                "dome-ui/enums.slint" => Some("enums/"),
+                "dome-ui-harness/harness.slint" => Some("kit-"),
+                _ => None,
+            };
+            if let Some(listed) = listed {
+                let files: Vec<String> = Regex::new(&format!(r#"from\s+"({listed}[^"]*)\.slint""#))
+                    .expect("test data is valid")
+                    .captures_iter(&s.code)
+                    .map(|c| c[1].to_owned())
+                    .collect();
+                found.extend(out_of_order(&files));
+            }
+            if matches!(
+                s.path.as_str(),
+                "app.slint" | "dome-ui-harness/harness.slint"
+            ) {
+                for block in Regex::new(r"export\s*\{([^}]*\n[^}]*)\}")
+                    .expect("test data is valid")
+                    .captures_iter(&s.code)
+                {
+                    let names: Vec<String> = block[1]
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|name| !name.is_empty())
+                        .map(str::to_owned)
+                        .collect();
+                    found.extend(out_of_order(&names));
+                }
+            }
+            found
+        },
+    },
 ];
+
+/// The pattern of a raw element among `elements` (`Text|Image`), placed or inherited.
+fn raw(elements: &str) -> String {
+    format!(r"\b(?:{elements})\s*(?:\{{|inherits)|inherits\s+(?:{elements})\b")
+}
+
+/// Each item of `items` that does not come after the one before it, as `<item> after <previous>`.
+fn out_of_order(items: &[String]) -> Vec<String> {
+    items
+        .windows(2)
+        .filter(|pair| pair[0] >= pair[1])
+        .map(|pair| format!("{} after {}", pair[1], pair[0]))
+        .collect()
+}
 
 /// Whether a component body sets `name` (`name: …`), not a longer property ending in it (`accessible-name:`).
 fn has_property(body: &str, name: &str) -> bool {
@@ -542,4 +675,44 @@ fn the_screens_include_the_app_components_and_root_files() {
     for path in ["kit/kit.slint", "dome-ui/components/label.slint"] {
         assert!(!Source::new(path, "").is_screen(), "{path}");
     }
+}
+
+#[test]
+fn raw_element_holds_dome_ui_to_its_owners() {
+    let rule = rule("raw-element");
+    let count = |path: &str, code: &str| (rule.check)(&Source::new(path, code)).len();
+    assert_eq!(count("dome-ui/components/chip.slint", "Text { }"), 1);
+    assert_eq!(
+        count("dome-ui/components/chip.slint", "t := TextInput { }"),
+        1
+    );
+    assert_eq!(count("dome-ui/components/chip.slint", "TouchArea { }"), 1);
+    assert_eq!(count("dome-ui/components/label.slint", "Text { }"), 0);
+    assert_eq!(
+        count("dome-ui/primitives/pressable.slint", "TouchArea { }"),
+        0
+    );
+    assert_eq!(count("dome-ui/components/icon.slint", "Image { }"), 0);
+    assert_eq!(count("dome-ui/components/icon.slint", "FocusScope { }"), 1);
+    assert_eq!(count("kit/kit-parts.slint", "Text { }"), 0);
+}
+
+#[test]
+fn the_rules_own_lists_are_sorted() {
+    let lists: [&[&str]; 5] = [
+        EXEMPT,
+        TEXT_OWNERS,
+        IMAGE_OWNERS,
+        POINTER_OWNERS,
+        FOCUS_OWNERS,
+    ];
+    for list in lists {
+        let items: Vec<String> = list.iter().map(|s| s.to_string()).collect();
+        assert_eq!(out_of_order(&items), Vec::<String>::new());
+    }
+    let allowed: Vec<String> = ALLOWED
+        .iter()
+        .map(|a| format!("{} {} {}", a.rule, a.path, a.hit))
+        .collect();
+    assert_eq!(out_of_order(&allowed), Vec::<String>::new());
 }
