@@ -44,6 +44,10 @@ export component KitTableHarness inherits DomeWindow {
     // the three columns fit, Name 300. A test sets a narrower one to make them overflow.
     in property <length> table-width: Size.column-name + Size.column-size + Size.column-count + Size.table-columns-button;
 
+    // Whether the table grows by the sideways bar's band while it shows, so a page stays `page` rows; a test turns it
+    // off to let the band take its height from the rows.
+    in property <bool> page-above-band: true;
+
     // Whether the columns are wider than the table's room (the Columns… button's band taken off, the vertical bar's
     // ignored): the table's own `scrolls-sideways`, which a test window of 1000 rows with the picker on agrees with.
     property <bool> sideways: root.columns-width > root.table-width - (root.column-picker ? Size.table-columns-button : 0px);
@@ -73,7 +77,6 @@ export component KitTableHarness inherits DomeWindow {
     out property <length> scroll-x: table.scroll-x;
     out property <string> cursor-tooltip: table.cursor-tooltip;
     out property <bool> empty-shown: table.empty-shown;
-    out property <string> sort-description: table.sort-description;
     out property <length> rows-height: table.rows-height;
     out property <bool> scrolls-sideways: table.scrolls-sideways;
     out property <length> table-height: table.height;
@@ -86,6 +89,14 @@ export component KitTableHarness inherits DomeWindow {
     out property <int> opened-row: -1;
     out property <int> menu-row: -1;
     out property <length> menu-y;
+    // The last action a row ran (§ 5.10, an `actions` column): its row, its column and its id.
+    out property <int> acted-row: -1;
+    out property <int> acted-column: -1;
+    out property <string> acted-id;
+    // Where the keys are in the cursor row's actions (-1 on the row), and whether the «…» menu is open.
+    out property <int> action-column: table.action-column;
+    out property <int> action-stop: table.action-stop;
+    out property <bool> actions-menu-open: table.actions-menu-open;
 
     callback select(row: int, gesture: TableGesture);
     callback column-resized(column: int, width: length);
@@ -131,7 +142,7 @@ export component KitTableHarness inherits DomeWindow {
             width: root.table-width;
             // The sideways bar's band comes on top while it shows, so a page stays `page` rows. Worked out here from
             // the inputs and not read from the table: its room reads its height when `column-picker` is off.
-        height: root.header-height + root.page * root.row-height + (root.sideways ? Size.scrollbar : 0px);
+        height: root.header-height + root.page * root.row-height + (root.page-above-band && root.sideways ? Size.scrollbar : 0px);
             label: "Test rows";
             column-picker: root.column-picker;
             column-resize: root.column-resize;
@@ -182,6 +193,11 @@ export component KitTableHarness inherits DomeWindow {
             }
             room-changed(room) => {
                 root.room-changed(room);
+            }
+            cell-action(row, column, id) => {
+                root.acted-row = row;
+                root.acted-column = column;
+                root.acted-id = id;
             }
             tree-requested(row, action) => {
                 root.tree-requested(row, action);

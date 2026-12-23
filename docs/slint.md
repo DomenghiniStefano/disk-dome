@@ -154,6 +154,10 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   grip and scroll bar in the Kit), which a test window with nothing around the component never shows.
 - **Anything that animates is tested as two frames that differ**, read some milliseconds apart, **and as two frames
   that do not under reduced motion** (`Motion.reduced`): one frame proves the end state, not the movement.
+- **What a screen reader is told is read from the accessibility tree**, never from an `out` property added for the
+  test: `i_slint_backend_testing::ElementHandle` finds an element by its accessible label and role and reads its
+  description (the table's sorted header, `tests/table_headless.rs`). It needs the generated code's debug info, which
+  `crates/ui/build.rs` turns on for the development builds only (`kit`, `spikes`); `dome-ui-harness` has none yet.
 - The headless platform is installed once per thread: one `#[test]` per file.
 
 ## Slint 1.19 traps
@@ -252,6 +256,11 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   mid-animation in a shot is not a bug.
 - `Text` has no `selectable` in 1.19: only `StyledText` has it, without font weight, letter spacing, wrap modes or
   elision. Selectable text is a read-only `TextInput` with no caret (`SelectableLabel`); it cannot elide.
+- A `TouchArea` keeps `has-hover` while the pointer is over a child of its own, and loses it over a sibling laid on
+  top: what shows on hover and holds buttons (a table row's actions) goes inside the hover's `TouchArea`, or it
+  vanishes as soon as the pointer reaches it.
+- Inside a `PopupWindow`, the off-screen tests' `ElementHandle::absolute_position` is also the popup's own: a
+  test that checks where a popup opens reads its pixels (the row actions' menu in `table_actions_headless`).
 - A `FocusScope` takes the focus on a click unless `focus-on-click: false`: an area that wraps content (the
   `ContextMenu`) sets it, or its right click would take the focus from a selectable text and clear its selection.
 - Segoe UI Semibold (600) has proportional digits; 400 and 700 are tabular, so the design uses only those (§ 3.3).

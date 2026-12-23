@@ -14,7 +14,10 @@ import {
     TableSortDirection,
     TableGesture,
     TableTreeAction,
+    TableColumnKind,
     MenuEntry,
+    MenuItemVariant,
+    Icons,
     Label,
     InkTone,
     TypeStep,
@@ -52,6 +55,36 @@ export global KitTableData {
     callback columns-fit-requested();
     callback columns-restore-requested();
     callback room-changed(room: length);
+
+    // The actions sample (§ 5.10, an `actions` column): its rows from Rust, whose cells share these lists of actions,
+    // and their selection; the line that says what the table last reported.
+    in property <[TableRow]> action-rows;
+    callback action-select(row: int, gesture: TableGesture);
+    in-out property <string> action-said;
+    out property <[MenuEntry]> file-actions: [
+        { id: "open", label: "Open", icon: Icons.external-link },
+        { id: "show", label: "Show in folder", icon: Icons.folder-open },
+        { id: "delete", label: "Delete", icon: Icons.trash-2, variant: MenuItemVariant.danger },
+        { id: "properties", label: "Properties", icon: Icons.info },
+    ];
+    // An online-only file: Open is disabled, and says why.
+    out property <[MenuEntry]> online-actions: [
+        {
+            id: "open",
+            label: "Open",
+            icon: Icons.external-link,
+            disabled: true,
+            reason: "Online only: download it first"
+        },
+        { id: "show", label: "Show in folder", icon: Icons.folder-open },
+        { id: "delete", label: "Delete", icon: Icons.trash-2, variant: MenuItemVariant.danger },
+        { id: "properties", label: "Properties", icon: Icons.info },
+    ];
+    // Two actions: both are buttons, no «…».
+    out property <[MenuEntry]> two-actions: [
+        { id: "open", label: "Open", icon: Icons.external-link },
+        { id: "show", label: "Show in folder", icon: Icons.folder-open },
+    ];
 }
 
 // A Kit table on the shared columns (`src/table_columns.rs`): every report on its columns (a resize, a drag, the
@@ -92,6 +125,11 @@ export component KitTableSection inherits VerticalLayout {
     // Read by the gesture test (`tests/kit_gestures_headless.rs`): where the live table is and its first row.
     out property <Point> live-at: live.absolute-position;
     out property <int> live-first-row: live.first-row;
+    // The actions sample: its column holds its two buttons and the «…», row-high squares `tool-gap` apart inside the
+    // cell padding; where the test finds it.
+    property <length> actions-width: 3 * Size.row + 2 * Size.tool-gap + 2 * Size.cell-pad-x;
+    property <length> actions-columns-width: Size.column-name + Size.column-size + root.actions-width;
+    out property <Point> actions-at: actions.absolute-position;
 
     KitSection {
         title: "Table · 14 million rows, sort, select, keys";
@@ -179,6 +217,51 @@ export component KitTableSection inherits VerticalLayout {
                 height: Size.header-row + 2 * Size.row;
                 label: "Empty table";
                 column-picker: true;
+            }
+        }
+
+        // An `actions` column (§ 5.10): hover a row, select one or move the cursor to it, and its actions show; Open
+        // and Show in folder are buttons, the «…» lists them all with Delete and Properties. The keys: → on a row (or
+        // Tab), ← → between the stops, Enter or Space, Esc. One row's Open is disabled, one row has two actions only.
+        KitRow {
+            name: "actions";
+
+            VerticalLayout {
+                spacing: Size.space-8;
+
+                actions := Table {
+                    preferred-width: root.actions-columns-width;
+                    height: Size.header-row + KitTableData.action-rows.length * Size.row;
+                    label: "Files with actions";
+                    column-resize: false;
+                    column-reorder: false;
+                    column-sort: false;
+                    columns: [
+                        { title: "Name", width: Size.column-name, kind: TableColumnKind.text },
+                        { title: "Size", width: Size.column-size, kind: TableColumnKind.size },
+                        { title: "", width: root.actions-width, kind: TableColumnKind.actions, inline-actions: 2 },
+                    ];
+                    columns-width: root.actions-columns-width;
+                    rows: KitTableData.action-rows;
+                    select(row, gesture) => {
+                        KitTableData.action-select(row, gesture);
+                    }
+                    cell-action(row, column, id) => {
+                        KitTableData.action-said = "\{id} on row \{row}, column \{column}";
+                    }
+                    activated(row) => {
+                        KitTableData.action-said = "opened row \{row}";
+                    }
+                    context-menu-requested(row) => {
+                        KitTableData.action-said = "menu on row \{row}";
+                    }
+                }
+
+                Label {
+                    text: KitTableData.action-said;
+                    step: TypeStep.caption;
+                    tone: InkTone.muted;
+                }
             }
         }
     }

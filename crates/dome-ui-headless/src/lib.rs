@@ -162,6 +162,29 @@ impl Headless {
             .dispatch_event(WindowEvent::KeyReleased { text: held });
     }
 
+    /// Moves the caret of the focused text input to the start of its line, as the platform's own keys do: Home, but
+    /// on Apple platforms Slint 1.19 leaves Home to the page (`TextCursorDirection::try_from`,
+    /// `items/text.rs` ~1748, `#[cfg(not(target_vendor = "apple"))]`) and maps Command+← to `StartOfLine` instead
+    /// (`input.rs` ~1259-1262, `InternalKeyEvent::text_shortcut`). Slint's `Key::Control` is Command on macOS
+    /// (`input.rs` ~1037: "Slint remaps modifiers on macOS: control → Command").
+    pub fn caret_to_start(&self) {
+        self.caret_to_line_edge(slint::platform::Key::Home, slint::platform::Key::LeftArrow);
+    }
+
+    /// Moves the caret of the focused text input to the end of its line: End, or Command+→ on Apple platforms
+    /// (`input.rs` ~1264-1266, see `caret_to_start`).
+    pub fn caret_to_end(&self) {
+        self.caret_to_line_edge(slint::platform::Key::End, slint::platform::Key::RightArrow);
+    }
+
+    fn caret_to_line_edge(&self, other: slint::platform::Key, apple: slint::platform::Key) {
+        if cfg!(target_vendor = "apple") {
+            self.press_key_with(slint::platform::Key::Control, apple);
+        } else {
+            self.press_key(other);
+        }
+    }
+
     /// A character key pressed while a modifier is held (Ctrl+A, Ctrl+C).
     pub fn press_text_with(&self, modifier: slint::platform::Key, text: &str) {
         let held = SharedString::from(modifier);

@@ -17,6 +17,8 @@ use crate::generated::SegmentedNav;
 use crate::generated::SelectNav;
 use crate::generated::TabItem;
 use crate::generated::TabNav;
+use crate::generated::TableColumnKind;
+use crate::generated::TableNav;
 use crate::generated::ToolBarFit;
 use crate::generated::ToolBarItem;
 use crate::generated::ToolBarItemKind;
@@ -27,6 +29,7 @@ dome_ui::option_card_nav!(OptionCardNav, OptionCardItem);
 dome_ui::radio_nav!(RadioNav, RadioItem);
 dome_ui::segmented_nav!(SegmentedNav, SegmentedItem);
 dome_ui::select_nav!(SelectNav, MenuEntry, MenuEntryKind);
+dome_ui::table_nav!(TableNav, TableColumnKind);
 dome_ui::tab_nav!(TabNav, TabItem, MenuEntry, MenuEntryKind);
 dome_ui::tool_bar_fit!(
     ToolBarFit,
@@ -46,6 +49,7 @@ where
     RadioNav<'a>: slint::Global<'a, T>,
     SegmentedNav<'a>: slint::Global<'a, T>,
     SelectNav<'a>: slint::Global<'a, T>,
+    TableNav<'a>: slint::Global<'a, T>,
     TabNav<'a>: slint::Global<'a, T>,
     ToolBarFit<'a>: slint::Global<'a, T>,
 {
@@ -55,6 +59,7 @@ where
     install_radio_nav(window);
     install_segmented_nav(window);
     install_select_nav(window);
+    install_table_nav(window);
     install_tab_nav(window);
     install_tool_bar_fit(window);
 }

@@ -3,6 +3,9 @@
 //! sorted, disjoint ranges, so Shift+click over ten million rows is one range, not ten million entries. The rows
 //! are the table's current row indices; an app whose rows move (a sort, a folder opened) maps its selection
 //! through its own item ids and builds a new one.
+//!
+//! Also what Slint cannot compute for the table, which has no loops (`TableNav`, wired by [`table_nav!`]): the next
+//! column of row actions for the keys, and where a column starts.
 
 use std::ops::Range;
 
@@ -149,9 +152,102 @@ fn span(a: u32, b: u32) -> Range<u32> {
     a.min(b)..a.max(b) + 1
 }
 
+/// The next of `marked` from `from` going `step` (1 forward, anything else back), `from` itself left out; -1 for none.
+/// The table's next `actions` column with an action in the cursor's row (§ 5.10, `TableNav.actions-column`).
+pub fn next_marked(marked: &[bool], from: i32, step: i32) -> i32 {
+    let found = if step > 0 {
+        let after = usize::try_from(from.saturating_add(1)).unwrap_or(0);
+        marked
+            .iter()
+            .enumerate()
+            .skip(after)
+            .find(|(_, marked)| **marked)
+    } else {
+        let before = usize::try_from(from).unwrap_or(0).min(marked.len());
+        marked[..before]
+            .iter()
+            .enumerate()
+            .rev()
+            .find(|(_, marked)| **marked)
+    };
+    found
+        .and_then(|(at, _)| i32::try_from(at).ok())
+        .unwrap_or(-1)
+}
+
+/// Where column `at` starts: the widths before it together (`TableNav.column-x`).
+pub fn start_of(widths: &[f32], at: i32) -> f32 {
+    let at = usize::try_from(at).unwrap_or(0).min(widths.len());
+    widths[..at].iter().sum()
+}
+
+/// Writes `pub fn install_table_nav(window)`, wiring the window's `TableNav` global (the table's columns and their kind,
+/// from the app's generated code) to [`next_marked`] and [`start_of`].
+///
+/// ```ignore
+/// use crate::generated::{TableColumnKind, TableNav};
+/// dome_ui::table_nav!(TableNav, TableColumnKind);
+/// ```
+#[macro_export]
+macro_rules! table_nav {
+    ($nav:ident, $kind:ident) => {
+        /// Wires the window's `TableNav` global to `dome_ui::table`.
+        pub fn install_table_nav<'a, T>(window: &'a T)
+        where
+            T: slint::ComponentHandle,
+            $nav<'a>: slint::Global<'a, T>,
+        {
+            let nav = window.global::<$nav>();
+            nav.on_actions_column(|columns, cells, from, step| {
+                let marked: Vec<bool> = slint::Model::iter(&columns)
+                    .enumerate()
+                    .map(|(at, column)| {
+                        column.kind == $kind::Actions
+                            && slint::Model::row_data(&cells, at)
+                                .is_some_and(|cell| slint::Model::row_count(&cell.actions) > 0)
+                    })
+                    .collect();
+                $crate::table::next_marked(&marked, from, step)
+            });
+            nav.on_column_x(|columns, at| {
+                let widths: Vec<f32> = slint::Model::iter(&columns)
+                    .map(|column| column.width)
+                    .collect();
+                $crate::table::start_of(&widths, at)
+            });
+        }
+    };
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{TableGesture, TableSelection};
+    use super::{TableGesture, TableSelection, next_marked, start_of};
+
+    #[test]
+    fn the_next_marked_column_skips_the_others_both_ways() {
+        let marked = [false, true, false, true, false];
+        assert_eq!(next_marked(&marked, 0, 1), 1, "from the Name, the first");
+        assert_eq!(next_marked(&marked, 1, 1), 3, "past the one it starts on");
+        assert_eq!(next_marked(&marked, 3, 1), -1, "none after the last");
+        assert_eq!(next_marked(&marked, 3, -1), 1, "back");
+        assert_eq!(next_marked(&marked, 1, -1), -1, "none before the first");
+        assert_eq!(
+            next_marked(&marked, -1, 1),
+            1,
+            "from before the first column"
+        );
+        assert_eq!(next_marked(&marked, 9, -1), 3, "from past the last");
+        assert_eq!(next_marked(&[], 0, 1), -1);
+    }
+
+    #[test]
+    fn a_column_starts_after_the_widths_before_it() {
+        let widths = [300.0, 100.0, 80.0];
+        assert_eq!(start_of(&widths, 0), 0.0);
+        assert_eq!(start_of(&widths, 2), 400.0);
+        assert_eq!(start_of(&widths, 9), 480.0, "past the end: every width");
+        assert_eq!(start_of(&widths, -1), 0.0);
+    }
 
     const COUNT: u32 = 100;
 

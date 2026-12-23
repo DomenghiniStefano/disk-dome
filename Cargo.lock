@@ -980,6 +980,7 @@ dependencies = [
  "diskdome-treemap",
  "dome-ui",
  "dome-ui-headless",
+ "i-slint-backend-testing",
  "raw-window-handle",
  "rayon",
  "regex",

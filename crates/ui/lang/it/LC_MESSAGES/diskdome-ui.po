@@ -358,6 +358,10 @@ msgid "Fit the column widths"
 msgstr "Adatta la larghezza delle colonne"
 
 msgctxt "TableTexts"
+msgid "More actions"
+msgstr "Altre azioni"
+
+msgctxt "TableTexts"
 msgid "No matches"
 msgstr "Nessuna corrispondenza"
 
@@ -400,6 +404,10 @@ msgstr "sistema"
 msgctxt "TableTexts"
 msgid "unreadable"
 msgstr "non leggibile"
+
+msgctxt "TableTexts"
+msgid "{0}, {1}"
+msgstr "{0}, {1}"
 
 msgctxt "Tabs"
 msgid "More tabs"

@@ -175,7 +175,8 @@ fn search_suggestions_keys_pointer_placement_and_busy() {
     key(&mut headless, Key::Escape);
     assert!(!harness.get_field_open(), "Esc closes the list");
     assert_eq!(harness.get_field_text(), "done!", "and keeps the text");
-    key(&mut headless, Key::Home);
+    headless.caret_to_start();
+    settle(&mut headless);
     type_keys(&mut headless, "<");
     assert_eq!(harness.get_field_text(), "<done!", "Home moved the caret");
     key(&mut headless, Key::Escape);

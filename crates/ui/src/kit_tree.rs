@@ -155,6 +155,7 @@ fn cell(item: &Item, id: &str) -> TableCell {
             tooltip: SharedString::from(item.tooltip),
             unit: SharedString::default(),
             share: 0.0,
+            actions: ModelRc::default(),
         },
         COLUMN_SIZE => TableCell {
             text: SharedString::from(item.size),
@@ -166,6 +167,7 @@ fn cell(item: &Item, id: &str) -> TableCell {
             tooltip: SharedString::default(),
             unit: SharedString::from(item.unit),
             share: 0.0,
+            actions: ModelRc::default(),
         },
         _ => TableCell::default(),
     }

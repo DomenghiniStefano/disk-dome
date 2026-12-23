@@ -69,6 +69,11 @@ export component Button {
     in property <bool> spread;
     in property <TextHorizontalAlignment> align: TextHorizontalAlignment.left;
     in property <bool> enabled: true;
+    // False leaves it out of the Tab order and a click does not take the focus: a button whose control keeps the
+    // focus for it (a table's row actions, § 5.10), and says with `focused` when the keys are on it.
+    in property <bool> focusable: true;
+    // Drawn as the keyboard's (the ring, the tooltip at once) while its control keeps the focus for it.
+    in property <bool> focused;
     // The Kit window only (§ 9).
     in property <KitState> kit-state: KitState.live;
     // Said on hover and keyboard focus (§ 5.17); an icon-only button says its `accessible-label` when this is empty.
@@ -83,6 +88,7 @@ export component Button {
 
     callback clicked;
 
+    property <bool> show-focus: pressable.show-focus || root.focused;
     property <bool> has-text: root.text != "";
     property <bool> has-icon: root.icon.width > 0;
     property <bool> icon-only: root.has-icon && !root.has-text;
@@ -126,12 +132,13 @@ export component Button {
         pad-x-icon: root.hero ? Size.button-pad-x-hero : Size.button-pad-x-icon;
     }
 
-    if pressable.show-focus: FocusRing {
+    if root.show-focus: FocusRing {
         radius: Size.radius-button;
     }
 
     pressable := Pressable {
         enabled: root.enabled;
+        focusable: root.focusable;
         kit-state: root.kit-state;
         activated => {
             root.clicked();
@@ -151,7 +158,7 @@ export component Button {
         text: root.tooltip != "" ? root.tooltip : root.icon-only ? root.accessible-label : content.cut ? root.text : "";
         shortcut: root.tooltip-shortcut;
         hovered: root.kit-state == KitState.live && pressable.hovered;
-        focused: root.kit-state == KitState.live && pressable.show-focus;
+        focused: root.kit-state == KitState.live && root.show-focus;
         pressed: pressable.pressed;
         watch-pointer: !root.enabled;
     }
