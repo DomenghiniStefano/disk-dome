@@ -197,6 +197,9 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
 - A `PopupWindow` takes the keyboard focus when it shows and gives it back when it closes, and while it is open
   the next pointer move goes to the popup layer: never put something that must not take the focus (a tooltip,
   a badge, a hint) on one; draw it in `DomeWindow`'s top layer (`TooltipLayer`).
+- A conditional element (`if`) inside a `PopupWindow` is built before the popup takes the keyboard focus, so a
+  `focus()` in its own `init` is dropped when the popup opens; an element outside the `if` is built after: its `init`
+  raises a counter the conditional element watches with `changed` (the Combobox's search field in `Menu`).
 - Inside a `PopupWindow`, `absolute-position` is relative to the popup, not the window: add the popup's own
   `x` / `y` (and its parent's `absolute-position`) to get window coordinates.
 - Properties of elements inside a `PopupWindow` cannot be read from outside it: keep a popup's state on the

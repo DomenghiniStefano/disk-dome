@@ -108,6 +108,8 @@ component MenuRow {
         accessible-enabled: !root.entry.disabled;
         accessible-checkable: root.entry.kind == MenuEntryKind.checkbox || root.entry.kind == MenuEntryKind.radio;
         accessible-checked: root.marked;
+        // The highlighted row, for a screen reader whose focus stays elsewhere (a combobox's search field).
+        accessible-item-selected: root.highlighted;
         accessible-action-default => {
             root.clicked();
         }
@@ -243,6 +245,9 @@ export component MenuList {
     in property <int> submenu-index: -1;
     // Raised by the menu around it to move the keyboard focus back here (a submenu closed with ← or Esc).
     in property <int> focus-request;
+    // The pointer on an item or in the list moves the keyboard focus here; false leaves it where it is (a search
+    // field that drives the list with `key`).
+    in property <bool> takes-focus: true;
 
     // An enabled item chosen by a click, Enter or Space; an item with a submenu asks for it instead.
     callback activated(entry: MenuEntry, index: int);
@@ -399,6 +404,7 @@ export component MenuList {
     }
 
     scope := FocusScope {
+        focus-on-click: root.takes-focus;
         key-pressed(event) => {
             return root.key(event);
         }
@@ -433,7 +439,9 @@ export component MenuList {
                     }
                     hovered => {
                         root.highlighted-index = index;
-                        scope.focus();
+                        if (root.takes-focus) {
+                            scope.focus();
+                        }
                         if (root.submenu-index >= 0 && root.submenu-index != index) {
                             root.submenu-left();
                         }

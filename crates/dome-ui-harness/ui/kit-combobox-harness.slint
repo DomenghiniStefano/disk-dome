@@ -1,0 +1,138 @@
+// The Combobox's test window (`tests/combobox_headless.rs`, § 5.5): a combobox in the top-left corner the test
+// drives by pointer and keyboard, counting `selected`; a Select and a Combobox with the same items, whose closed
+// buttons must look the same; a disabled one; and a long list low in the window, which opens above and stays there
+// while the search narrows it.
+// Tests only; texts are the test's own, not translated.
+
+import {
+    DomeWindow,
+    Combobox,
+    Select,
+    MenuEntry,
+    MenuEntryKind,
+    Size,
+} from "@dome-ui";
+
+export global KitComboboxProbe {
+    // 0 «Video», 1 .mp4, 2 .mkv, 3 .mov, 4 —, 5 «Image», 6 .png, 7 .jpg, 8 .jpeg, 9 .psd (disabled), 10 .gif
+    out property <[MenuEntry]> entries: [
+        { kind: MenuEntryKind.section, label: "Video" },
+        { label: ".mp4" },
+        { label: ".mkv" },
+        { label: ".mov" },
+        { kind: MenuEntryKind.separator },
+        { kind: MenuEntryKind.section, label: "Image" },
+        { label: ".png" },
+        { label: ".jpg" },
+        { label: ".jpeg" },
+        { label: ".psd", disabled: true, reason: "Not scanned" },
+        { label: ".gif" },
+    ];
+    out property <[MenuEntry]> long: [
+        { label: "Item 0" },
+        { label: "Item 1" },
+        { label: "Item 2" },
+        { label: "Item 3" },
+        { label: "Item 4" },
+        { label: "Item 5" },
+        { label: "Item 6" },
+        { label: "Item 7" },
+        { label: "Item 8" },
+        { label: "Item 9" },
+        { label: "Item 10" },
+        { label: "Item 11" },
+        { label: "Item 12" },
+        { label: "Item 13" },
+        { label: "Item 14" },
+        { label: "Item 15" },
+        { label: "Item 16" },
+        { label: "Item 17" },
+        { label: "Item 18" },
+        { label: "Item 19" },
+        { label: "Item 20" },
+        { label: "Item 21" },
+        { label: "Item 22" },
+        { label: "Item 23" },
+        { label: "Item 24" },
+        { label: "Item 25" },
+        { label: "Item 26" },
+        { label: "Item 27" },
+        { label: "Item 28" },
+        { label: "Item 29" },
+    ];
+    // How many times `selected` was called, and the last index it gave.
+    in-out property <int> selections;
+    in-out property <int> last-selected: -1;
+}
+
+export component KitComboboxHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    out property <int> current: pick.current-index;
+    out property <bool> pick-open: pick.is-open;
+    out property <length> pick-width: pick.width;
+    out property <length> pick-height: pick.height;
+    out property <int> long-current: long.current-index;
+    out property <bool> long-open: long.is-open;
+    out property <bool> disabled-open: disabled.is-open;
+    out property <length> twin-select-y: twin-select.y;
+    out property <length> twin-combobox-y: twin-combobox.y;
+    out property <length> twin-select-width: twin-select.width;
+    out property <length> twin-combobox-width: twin-combobox.width;
+    out property <length> disabled-y: disabled.y;
+    out property <length> long-x: long.x;
+    out property <length> long-y: long.y;
+
+    pick := Combobox {
+        x: 0;
+        y: 0;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitComboboxProbe.entries;
+        placeholder: "Extension";
+        selected(index) => {
+            KitComboboxProbe.selections += 1;
+            KitComboboxProbe.last-selected = index;
+        }
+    }
+
+    // Right of the first one's popup, so they are never under it.
+    twin-select := Select {
+        x: parent.width / 2;
+        y: 0;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitComboboxProbe.entries;
+        current-index: 8;
+    }
+
+    twin-combobox := Combobox {
+        x: parent.width / 2;
+        y: Size.toolbar;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitComboboxProbe.entries;
+        current-index: 8;
+    }
+
+    disabled := Combobox {
+        x: parent.width / 2;
+        y: Size.toolbar * 2;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitComboboxProbe.entries;
+        placeholder: "Disabled";
+        enabled: false;
+    }
+
+    // Low enough that the whole list has more room above than below, high enough that a short one would fit below.
+    long := Combobox {
+        x: parent.width / 2;
+        y: parent.height - self.height - Size.toolbar * 6;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitComboboxProbe.long;
+        current-index: 25;
+    }
+}

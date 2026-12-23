@@ -1,0 +1,10 @@
+// Combobox (§ 5.5): a Select whose list has a search field on top, as shadcn's Combobox (a Popover with a Command
+// in it). Closed it is the Select's button; open, the field keeps the focus, typing narrows the list to the items
+// holding the text, ↑ ↓, Home, End, PgUp, PgDn and Enter drive the list, Esc closes it. Typing on the closed
+// combobox opens it with that text. Same interface as `Select`.
+
+import { Select } from "select.slint";
+
+export component Combobox inherits Select {
+    searchable: true;
+}
