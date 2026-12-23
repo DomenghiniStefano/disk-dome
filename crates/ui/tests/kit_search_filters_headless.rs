@@ -1,10 +1,11 @@
-//! The Kit's written filters driven off screen as the owner drives them in the real Kit window (`docs/design-system.md`
-//! § 9, § 5.4 «Suggestions» and «Chips»), inside the Kit's scrolling page: the Kit's search brings the section up; a
-//! double click and a drag select the typed text without moving the page; typing suggests the keys, then a key's values;
-//! a chosen value, Space or Enter after a complete filter make chips; an unknown key is the field's error; Enter
-//! searches with the chips and the text; a wheel burst over the open list leaves the page; a click on a chip puts it back
-//! in the text; Backspace takes the last chip; Esc closes the list, then empties the field. The busy switch turns the
-//! ring, the reduced-motion switch stills it. Every gesture is a sequence of events with a frame between them.
+//! The Kit's written filters driven off screen as the owner drives them in the real Kit window (`docs/slint.md` › The
+//! Kit, § 5.4 «Suggestions» and «Chips»), inside the Kit's scrolling page: the Kit's search brings the section up; a
+//! double click and a drag select the typed text without moving the page; typing suggests the keys, then a key's
+//! values; a chosen value, Space or Enter after a complete filter make chips; an unknown key is the field's error;
+//! Enter searches with the chips and the text; a wheel burst over the open list leaves the page; a click on a chip puts
+//! it back in the text; Backspace takes the last chip; Esc closes the list, then empties the field. The busy switch
+//! turns the ring, the reduced-motion switch stills it. Every gesture is a sequence of events with a frame between
+//! them.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the keys, the values, the chips with the error, the busy ring, and the
 //! section in the light theme, and in the dark one at the preferred size and at the smallest window.
@@ -20,13 +21,13 @@ use dome_ui_headless::Headless;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
 
-/// The Kit at its preferred size (§ 3.5: `window-w` × `window-h`).
+/// The Kit at its preferred size (`docs/slint.md` › Sizes and density: `window-w` × `window-h`).
 const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 800;
-/// The smallest window (§ 3.5: `window-w-min` × `window-h-min`).
+/// The smallest window (`docs/slint.md` › Sizes and density: `window-w-min` × `window-h-min`).
 const MIN_WIDTH: u32 = 960;
 const MIN_HEIGHT: u32 = 600;
-/// § 3.5 at normal density: a control.
+/// `docs/slint.md` › Sizes and density at normal density: a control.
 const CONTROL: f32 = 28.0;
 /// Over the Kit's search field's text, and over the filters field's first word or first chip: past the icon's slot
 /// (`field-pad-x` 6, `ring` 16, `space-4`), a few pixels in.
@@ -270,7 +271,8 @@ fn filters() {
     headless.wait(FADE);
     save_shot(&headless, "light");
 
-    // Dark, at the preferred size and at the smallest window (§ 3.5): the rows wrap, nothing runs past the edge.
+    // Dark, at the preferred size and at the smallest window (`docs/slint.md` › Sizes and density): the rows wrap,
+    // nothing runs past the edge.
     kit.global::<Theme>().set_mode(ThemeMode::Dark);
     headless.wait(FADE);
     save_shot(&headless, "wide");

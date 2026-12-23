@@ -1,21 +1,56 @@
 # Slint development
 
-How DiskDome's interface and Dome UI (its design system, `crates/dome-ui`) are written in Slint 1.19: the layers,
-the tokens, the components, how screens talk to Rust, the Kit, the off-screen tests and the traps of Slint 1.19. Read
-it before touching a `.slint` file, a test window or a headless test. The project skill `/slint`
-(`.claude/skills/slint/`) points here; the checklist at the end is the one to go through before calling Slint work
-done.
+How DiskDome's interface and Dome UI (its design system, `crates/dome-ui`) are written in Slint 1.19: the principles,
+the layers, the tokens, the components, accessibility, how screens talk to Rust, the Kit, the off-screen tests, the
+automatic checks and the traps of Slint 1.19. Read it before touching a `.slint` file, a test window or a headless
+test. The project skill `/slint` (`.claude/skills/slint/`) points here; the checklist at the end is the one to go
+through before calling Slint work done.
 
-The look itself is the token files (every value, «Tokens» below) and `docs/design-system.md` (the components and the
-screens); this file is how it is built.
+The look itself is the token files (every value, «Tokens» below) and the canvas «DiskDome — design system»
+(https://claude.ai/artifact/9uEkqjsB82zrQAAr9x97CD); the screens and the components' behaviour are in
+`docs/screens.md`; where every file is, in `crates/dome-ui/README.md`. This file is how it is built.
+
+## Principles
+
+1. **The data is the colour.** The interface is neutral graphite; colour comes from the files (the treemap and
+   the category swatches). The accent never appears inside the data area.
+2. **Dense, never cramped.** 22 px rows, 24 / 28 / 32 px controls, no empty bands, no decorative padding. Every
+   pixel shows data or helps to act on it. Density is a setting (normal / compact) from one scale.
+3. **Hierarchy by lightness, not by colour.** A darker ground sits deeper: the window chrome (toolbar, status
+   bar, headers) is the deepest, the content panels one step up, what floats (menus, dialogs, tooltips) one step
+   more.
+4. **Subtle layers.** A floating element is a slightly lighter fill, a 1 px edge and a soft shadow. Panels
+   never float: they are separated by a 1 px line.
+5. **Typography as structure.** Groups are made with type (an overline label, a heading weight, ink vs muted
+   ink), not with boxes and dividers.
+6. **The accent in small doses.** The main action of a view, the selection, the focus, the active state. One
+   primary button per view at most.
+7. **Numbers are first-class.** Right-aligned, tabular figures, the same precision in a column, the unit in its
+   own slot. A number that changes never makes its neighbours move.
+8. **Safety is visible.** Destructive actions are red, use words (never an icon alone), say what will happen
+   and ask for confirmation; system files carry a shield and ask twice (`CLAUDE.md`, rule 3).
+9. **Keyboard first, Windows-native.** Everything works from the keyboard with Windows' own shortcuts and
+   names; the native title bar, the system font, Explorer's verbs and their order.
+10. **Speed is felt.** Interactions answer in one frame; motion is short (≤ 200 ms) and never on the data:
+    sorting, zooming and redrawing the treemap are instant.
+
+## Library-grade components
+
+Every component of the design system is as solid as a shadcn / Radix one, not the minimum one screen needs. It has
+its full behaviour (pointer, keyboard, focus return, every state); it handles every placement, alignment, collision
+and overflow case (window edges, long and translated text, empty, many items, scrolling); it is accessible; it is
+customised through properties whose defaults are tokens. It holds nothing specific to DiskDome, so the same
+component serves future Slint projects. Before a component is built, its behaviour is listed against its Radix /
+shadcn counterpart on its card; the Kit shows every case and the headless tests prove it. A Slint built-in element
+that cannot follow the design is replaced by ours, without waiting for the owner.
 
 ## Before writing
 
 - **Read the element's source first** in `~/.cargo/registry/src/*/i-slint-*-1.19.1/` (`builtin_elements.rs`,
   `widgets/`, `i-slint-core/window.rs`, `i-slint-renderer-software-1.19.1/`): what it draws, what it takes (focus,
   the pointer), what can be set, what the software renderer supports. Two days of guessing are one `grep`.
-- **List the behaviour against Radix / shadcn on the card** before building a component (`docs/design-system.md`
-  § 8.0): what exists, what is missing, what stays out and why. When the card and the spec disagree, or the spec
+- **List the behaviour against Radix / shadcn on the card** before building a component («Library-grade components»
+  above): what exists, what is missing, what stays out and why. When the card and the spec disagree, or the spec
   is silent on a behaviour, ask the owner before building.
 - **As configurable as possible**: where platforms or libraries differ on a behaviour (Windows 11's arrows and
   paging against Radix's jump), it becomes a parameter enum, with the spec's choice as default; every size, colour
@@ -40,29 +75,32 @@ screens); this file is how it is built.
   colours in `tones.slint`). The look for each variant comes from one
   pure-function global in the file (as `ButtonLook`), not from ternaries scattered over the elements. A type only
   the file uses (`ScrollBarPress`) stays unexported in it.
-- **Names** follow `docs/design-system.md` § 8.4: a component's enums, row struct and Rust global carry its name
-  (`SegmentedWidth`, `SegmentedItem`, `SegmentedNav`); indices end in `-index`; callbacks are events (`selected`,
-  never `changed`); one idea has one name everywhere (`wrap-around`, `width-mode`, `tooltip`).
+- **A new component** adds files and one line per shared list: `crates/dome-ui/README.md` › How to add a component.
 - Formatting is Slint's own formatter, `./scripts/slint-format.ps1` (the CI runs it with `-Check`); nobody formats
   by hand.
 
-### Where a new component registers
+### Names
 
-A component adds new files and, to the files that list every component, **one line per list**. Each list holds one
-item per line in byte order (capitals before lowercase: `TabNav` before `TableNav`), except the Kit window, which
-is in drawing order; rule `sorted-lists` checks the `.slint` ones. So two components added on two branches do not
-touch the same line; a conflict that remains is resolved by keeping both lines. Never add a second
-item to a line, and never write a new component into a shared file.
+A name says what a thing holds or does, and the same idea has the same name in every component.
 
-| What | New file | One line in |
-| --- | --- | --- |
-| The component, with its enums | `dome-ui/ui/components/<name>/<name>.slint` | `dome-ui/ui/index.slint` (`export { …, its enums } from "components/<name>/<name>.slint";`) |
-| Its Rust half | `dome-ui/src/<name>.rs`, with the macro that wires it (`<name>_nav!`), before its tests | `dome-ui/src/lib.rs` (`pub mod <name>;`) |
-| Its wiring in the app and the test windows, when it has a Nav or Fit global | – | `ui/ui/app.slint` and `dome-ui-harness/ui/harness.slint` (the names in `export { … } from "@dome-ui"`), and in the `install!` macro of `dome-ui/src/lib.rs` (the only list; `ui/src/design_system.rs` and `dome-ui-harness/src/design_system.rs` just call it) one line in each of its four groups: `use`, macro call, `where` bound, `install_…` call |
-| Its Kit sections | `ui/ui/kit/kit-<name>-section.slint`, with its own data in a `Kit<Name>Data` global (the shared `KitData` holds only the states and the tones) | `ui/ui/kit/kit.slint` (one `import`, one `Kit<Name>Section { }` where it is drawn) |
-| Its test window | `dome-ui-harness/ui/kit-<name>-harness.slint`, `dome-ui-harness/tests/<name>_headless.rs` | `dome-ui-harness/ui/harness.slint` (one `export`) |
-| Its strings | – | none by hand: `./scripts/translations.ps1` adds them to the Italian `.po`, which it keeps sorted by component |
-| An exception to a source rule | – | the sorted list of the rule in `ui/tests/design_conventions.rs` (`EXEMPT`, `ALLOWED`, the owners lists `TEXT_OWNERS`, `IMAGE_OWNERS`, `POINTER_OWNERS`, `FOCUS_OWNERS`) or `ui/tests/design_cross_checks.rs` (`UNTESTED`) |
+- **Components** are nouns in PascalCase, with every word capitalised: `ScrollBar`, `StatusBar`, `ToolBar`,
+  `ProgressBar` (`Checkbox` stays one word, as in shadcn and WinUI). The base window is `DomeWindow`.
+- **A component's own types carry its name**: its enums (`ButtonVariant`, `ButtonWidth`, `SegmentedSize`,
+  `SegmentedWidth`), its row struct (`MenuEntry`, `SegmentedItem`), the global Rust answers for it (`MenuNav`,
+  `SegmentedNav`), and, in Rust, its module and wiring macro (`menu`, `menu_nav!`; `segmented`, `segmented_nav!`).
+- **Item or entry.** An *item* is something the user chooses; an *entry* is any row of a list that also holds
+  separators and section titles (`MenuEntry` with its `kind`). The property is named after its rows: `items`,
+  `entries`.
+- **Indices end in `-index`** and are -1 for none: `current-index`, `highlighted-index`, `submenu-index`.
+- **Callbacks are events, in the past tense or as a request**: `clicked`, `toggled`, `selected`, `activated`,
+  `closed`, `requested`, `search-requested`, `unhandled-key`. Never `changed`, which reads like Slint's
+  `changed <property> =>` handlers.
+- **One idea, one name**, in every component that has it: `enabled`, `size`, `variant`, `width-mode`, `tooltip`,
+  `tooltip-shortcut`, `wrap-around`, `kit-state`. Anything that floats over the window is a *popup* (`PopupSide`,
+  `PopupAlign`, `PopupAnchor`, `PopupSurface`), never a popover or flyout.
+- **Globals say their state**: `InputMode.keyboard` (the user moves with the keyboard, so focus rings show).
+- **Dome UI is generic.** A component that knows a drive, a scan or a DiskDome view lives in the app, built from
+  Dome UI's components, and is named in the app's words (`DrivePicker`, `DriveTabs`, `ViewSwitch`).
 
 ## Tokens
 
@@ -70,21 +108,213 @@ item to a line, and never write a new component into a shared file.
   `crates/dome-ui/ui/tokens/`: `theme.slint` (`Theme`: colours per theme), `data.slint` (`Data`: file-category and
   age colours), `size.slint` (`Size`: spacing, sizes, radii, borders, opacity, layers; density), `type.slint` (`Type`:
   the font and the type steps), `motion.slint` (`Motion`: durations and easings). Typed (`length`, `color`, `brush`,
-  `duration`, `int`): a wrong token does not compile.
+  `duration`, `easing`, `float`, `int`, `string`, `bool`): a wrong token does not compile.
 - **Each token says what it is for** in its comment, and why its value is what it is when there is a reason (a
   measured contrast, a decision, a Windows size); a reason for several tokens sits once above their group (rule
   `token-comment`). The Kit's token page shows every token (rule `token-kit-coverage`). A token change shows in the
   diff and in the Kit.
 - **Run-time switches**, set by Rust from the settings: `Theme.mode` (`dark`, `light`; it follows Windows when the
-  setting is «System»), `Size.compact`, `Data.palette`, `Data.style` (`docs/design-system.md` § 4.4),
-  `Motion.reduced`. Every value that depends on them is a conditional binding in the token file, so switching
-  re-renders without restarting; no component reads them to pick a look.
+  setting is «System»), `Size.compact`, `Data.palette`, `Data.style` (`docs/screens.md` § 4.4),
+  `Motion.reduced` (the table: `crates/dome-ui/README.md` › Run-time switches). Every value that depends on them is a
+  conditional binding in the token file, so switching re-renders without restarting; no component reads them to
+  pick a look.
 - **Names say the role** (`row`, `control`, `panel-pad`, `surface`, `ink-muted`), not the value; only the spacing grid
   has numeric names (`space-8`), each its own value (`tests/design_tokens.rs`).
 - **A value nobody has decided yet** is still a token, under a `// Pending design` comment with what it is for; a
   literal in a component or a screen is never the way.
 - A component reads them by name (`height: Size.row; background: Theme.surface;`); `Label` maps a `TypeStep` to size,
   weight and line through `Type`'s pure functions.
+- Sizes are logical pixels (`px` in Slint: they follow the Windows scale factor, so 22 px is 33 physical pixels at
+  150 %); colours are sRGB hex.
+
+The rules below are the ones a value does not say.
+
+### Colour
+
+Values: `crates/dome-ui/ui/tokens/theme.slint` (`Theme`) and `data.slint` (`Data`). Two themes, Dark (the default)
+and Light, with the same roles; the accent is DiskDome's own, Laguna.
+
+A state colour always comes with an icon or a word, never colour alone.
+
+#### Data: file categories
+
+The treemap, the swatches of the side panel and the file icons in the tables are coloured by **category**: twelve
+families, each one hue, the same in both themes (a file's colour never changes with the theme). Each category's
+colours, its OKLCH and its `on-data` ink are in `Data.colour` and `Data.on-data`.
+
+| Category (it / en) | Enum | Icon | Extensions (first version) |
+| --- | --- | --- | --- |
+| Video / Video | `video` | `file-video` | mp4 mkv mov avi wmv webm m4v mpg ts flv |
+| Immagini / Images | `image` | `file-image` | jpg jpeg png gif webp heic avif tif tiff bmp psd raw cr2 nef arw dng svg ico |
+| Audio / Audio | `audio` | `file-audio` | mp3 flac wav aac ogg opus m4a wma aiff |
+| Documenti / Documents | `document` | `file-text` | pdf doc docx xls xlsx ppt pptx odt ods odp txt md rtf epub csv |
+| Giochi / Game data | `game` | `gamepad-2` | pak vpk bundle assets uasset ucas utoc bsa ba2 forge wad |
+| Programmi / Programs | `app` | `app-window` | exe dll msi msix appx sys drv ocx efi so dylib |
+| Dati / Data | `data` | `database` | db sqlite mdf ldf pst ost dat bin log dmp bak tmp cache etl evtx |
+| Codice / Source code | `code` | `file-code` | js mjs cjs ts tsx jsx json map rs py c cpp h cs java go rb php css scss html vue toml yaml lock |
+| Compilati / Build output | `build` | `package` | o obj rlib rmeta pdb lib a d class pyc jar wasm node |
+| Archivi / Archives | `archive` | `file-archive` | zip 7z rar tar gz xz zst bz2 cab iso img vhd vhdx vmdk wim esd |
+| Sistema / System | `system` | `cpu` | pagefile.sys hiberfil.sys swapfile.sys $MFT |
+| Altro / Other | `other` | `file-question` | (everything else, no extension) |
+
+- **Palettes**: besides the standard colours, two variants as a setting («Colours of the map»): **Soft** (Tenue) and
+  **Vivid** (Vivace), their transform described on `DataPalette`.
+- **Shades per extension** (`DataShade`): within a category the three largest extensions of the scan get three
+  shades; the side panel shows the exact shade of each extension.
+- **Where a category comes from.** `diskdome-core` maps the lower-case extension to a `FileCategory` (the
+  table above is its first version; the full map lives in `core` with tests); a few names win over the
+  extension (`pagefile.sys`, `hiberfil.sys`, `swapfile.sys`, `$MFT` and the other NTFS metafiles → System).
+  Folders have no category: a folder's colour in the treemap is its files'. The enum is shared with Slint
+  (`export enum FileCategory` in `data.slint`), so Rust and the interface use the same names.
+- The accent is never drawn inside the data area.
+
+#### Data: age
+
+For «Colours: Age» and the Timeline section (`docs/screens.md` § 4.5): six buckets by the file's last-modified date
+(it / en: 7 giorni / 7 days, 1 mese / 1 month, 6 mesi / 6 months, 1 anno / 1 year, 3 anni / 3 years, più vecchi /
+older), **bright = recent, dim = old**, the same in every theme; the ramp and its reason are on `Data.age`.
+
+### Typography
+
+The font, the weights and the steps (size / line, weight, tracking, use): `crates/dome-ui/ui/tokens/type.slint`
+(`Type`, `TypeStep`). Segoe UI at 400 and 700 only (decision 8).
+
+- One `Label` component draws every text (§ 5.1): it takes a `TypeStep` and a colour role; nothing else sets
+  `font-size`, `font-weight` or `font-family`.
+- `map-name` and `map-name-xs` exist **only for names inside the map** (§ 4.4): there a name is a
+  bonus on top of the hover line, which always shows the full name at `caption`. Nowhere else does text go below
+  `overline`.
+- Line height is the step's: a single-line `Label` is exactly that tall, text centred vertically.
+- **Truncation.** Names and paths are elided, never wrapped, in tables and bars: names at the end («progetto_fin…»),
+  paths in the middle («C:\Users\stefa\…\node_modules»); the full text is in the tooltip. Wrapping only in
+  dialogs, info bars, toasts and empty states.
+- **Italian is ~25 % longer than English**: no fixed widths for text; buttons hug their label with a minimum
+  width (§ 5.2); columns are resizable.
+- Text rendering: grey-scale anti-aliasing (Slint does not do ClearType), drawn by Slint's **software renderer**
+  (decision 9, test 7).
+
+### Spacing
+
+The grid and the spacing roles: `Size` in `crates/dome-ui/ui/tokens/size.slint`. Nothing is off the grid.
+
+### Sizes and density
+
+The sizes, normal and compact: `Size` in `crates/dome-ui/ui/tokens/size.slint`. One scale, two densities; dialogs
+and their controls keep the normal sizes in both densities (they are read, not scanned). Table cells are `body` in
+normal density and `caption` in compact.
+
+### Radii
+
+`Size.radius-*` in `crates/dome-ui/ui/tokens/size.slint`. Almost square; no pills. Round only where the shape is
+round by nature: the live-state dot, the switch's knob and track.
+
+### Borders and focus
+
+`Size.border-*` and `Size.focus-gap` in `crates/dome-ui/ui/tokens/size.slint`.
+
+- **Focus ring**: `border-focus` of `focus`, `focus-gap` outside the control's edge, following its radius plus the
+  gap. In a table the focus is the **cursor row**: a `border-cursor` frame of `focus` drawn inside the row, on top of
+  the selection fill.
+- The ring shows only while the user moves with the keyboard (Windows' own rule): a `InputMode.keyboard` flag, set by
+  any navigation key and cleared by a pointer press, decides it.
+- Edges are `border-hairline` of `line` between panels and around fields (`line-strong` for checkbox and radio
+  boxes, which need 3:1); popups and dialogs use `edge`.
+
+### Elevation
+
+The shadows: `Size.shadow-*` and `Theme.shadow`.
+
+- Level 0 (panels, toolbar, tables): `bg` / `surface`, a `line` between panels, no shadow.
+- Level 1 (menus, select lists, tooltips, toasts): `raised`, an `edge`, the level-1 shadow.
+- Level 2 (dialogs): `raised`, an `edge`, the level-2 shadow, `scrim` over the window.
+
+No glass: Slint has no backdrop blur, and the dense interface does not want it.
+
+### Opacity
+
+`disabled`, `pending` and `dimmed` in `crates/dome-ui/ui/tokens/size.slint`.
+
+### Motion
+
+The durations and easings: `Motion` in `crates/dome-ui/ui/tokens/motion.slint`.
+
+- What moves: hover and press colours; menus, select lists and tooltips appear with a fade and a rise; dialogs fade
+  and grow; the scan progress line eases to its new value; a pending row's progress ring turns at an even pace.
+  Leaving is a plain fade.
+- What never moves: the data. Sorting, expanding, zooming the treemap, filtering and live updates are instant. No
+  spring animations.
+- **Reduced motion**: when Windows' «Animation effects» is off, Rust sets `Motion.reduced` and every animation
+  (`fast`, `base`, `slow`, `progress-sweep`, `spin`) becomes 0; the waits and reading times (`search-rest`,
+  `scrollbar-linger`, `repeat-*`, the tooltip, submenu and type-ahead delays, `notice-*`) stay.
+
+### Layers and collisions
+
+Nothing covers something else by accident (owner, 2026-11-25: «a popup that covers other popups or loading»). Five
+layers, from the bottom. When two would meet, the higher one wins, and something the app shows on its own (a
+notice, the end of an operation) never covers what you opened or are doing:
+
+| Layer | What | How | Rule |
+| --- | --- | --- | --- |
+| Content | tables, map, panels, cards; inside it the sticky table header, the splitters' hit areas, the drag ghost | `Size.z-*` tokens | — |
+| Bars | title bar, toolbar, filter bar, info bars, section bar, Clean-up's action bar, status bar | in the layout | the notice never covers them; a popup covers the bars only around its own anchor while it is open (a menu opened from the toolbar, the command palette at the top); the title bar and the status bar are never covered except by a dialog's scrim (the status bar) |
+| Notice | the toast (§ 5.20) | `Size.z-notice` | one at a time, over content only; waits, hidden, while a popup or a dialog is open |
+| Popup | menus, select lists, other popups (Filters, the status bar's popups, «compared with…», hidden selection), search suggestions, tooltips | Slint `PopupWindow` | one at a time: opening one closes the other; it closes on a click outside, Esc, a dialog opening, typing in search, focus moving elsewhere |
+| Dialog | the scrim and the dialog; Settings is a dialog | `Size.z-dialog` | modal; a notice about what happens in Settings appears inside it, in its footer |
+
+Windows' own windows (UAC, credentials, file pickers, its notifications) are outside the app: DiskDome waits and
+says so (§ 6.17).
+
+- **Long operations do not float.** Moving, deleting, comparing and scanning another drive sit in the status bar
+  (§ 5.29), so the only thing that appears over content without being asked is the notice, which is short-lived,
+  closable and never on a bar.
+- **Placement.** Every popup and the notice stay inside the window, 8 px from every edge, never over the title bar
+  or the status bar.
+  A menu opens down from its anchor (the pointer or the button), aligned on the anchor's left edge, or on its right
+  edge for buttons at the right of the window; if it does not fit above the status bar it opens upward; if neither
+  fits it keeps 8 px at the top and at the bottom and scrolls. Popups of the status bar open upward, 4 px above
+  it, aligned on their item's right edge. The notice sits in the bottom-right corner, 16 px from the right edge
+  and 16 px above the bar under it (the status bar, or Clean-up's action bar).
+- **Esc** closes the top layer only: the dialog, then the popup, then the notice.
+- **Narrow windows.** The bars give way before anything overlaps. In the status bar the texts on the left shorten
+  first (ellipsis, the whole text in the tooltip), then the operation's label; its bar and percentage, «Live», the
+  mode and the unit stay. In cards the values never wrap: labels and notes shorten (the whole text in the tooltip),
+  charts scale down to the card's width, columns that are not the name hide before the name shortens below 140 px.
+  The map header keeps the zoom's totals whole: the hint goes first, then the breadcrumb from its start (the folder
+  you are in stays; the whole path is in the tooltip).
+
+Checked on the screens by a test (the overlap check, «Automatic checks» below) in every state where two layers can
+meet.
+
+### Icons
+
+- **Lucide** (ISC licence, compatible with GPL-3.0-or-later; listed in `THIRD_PARTY.md` with the first icon),
+  the same set as EmuDome and NoteDome. SVG files in `crates/dome-ui/ui/icons/`, exposed as `global Icons { out
+  property <image> folder: @image-url("folder.svg"); … }`, drawn by one `Icon` component that sets the size and
+  tints with `colorize` (the colour role is a property, default `ink-muted`).
+- Sizes: `icon` in controls and rows, `icon-sm` inside badges and chips, `icon-hero` in the hero button.
+- No emoji. Folder icons `ink-muted`; file icons tinted with their category colour; the shield of protected
+  items `warning`.
+
+| Icon | |
+| --- | --- |
+| Interface | `source` (one of `Icons`), `size` (`small` 12, `normal` `icon`, `hero` 18), `side` (any side; by default the token of `size`; Lucide's 24 grid softens a little at other sides), `tone`, `category` (for `data`: the category's own colour, a file's icon; for `on-data`: the ink on that colour), `label` |
+| Accessibility | with a `label`, an image of that name; without one, decorative (beside a text that says it already), skipped by screen readers |
+| Fading | a faded icon fades its container (one `opacity`), never its colour: Lucide's strokes overlap and a translucent tint darkens every joint |
+| Direction | an icon does not turn: Slint 1.19's software renderer draws no rotation or scale, so a chevron that opens is two icons (`chevron-right`, `chevron-down`) |
+
+- The set for v1 (Lucide names, to confirm against the pinned version): `hard-drive`, `usb` (a removable drive),
+  `network` (a network path), `plus` (the drive tabs' «+»), `folder`, `folder-open`,
+  `file`, `file-video`, `file-image`, `file-audio`, `file-text`, `file-archive`, `file-code`, `package`
+  (build output), `app-window`, `gamepad-2`, `database`, `cpu` (system), `file-question` (other), `play`,
+  `square` (stop), `refresh-cw`, `search`, `case-sensitive`, `regex`, `filter`, `x`, `chevron-right`,
+  `chevron-down`, `arrow-up`, `arrow-down`, `corner-left-up`, `house`, `ellipsis`, `panel-right`,
+  `layout-dashboard`, `settings`, `external-link`, `folder-search`, `terminal`, `copy`, `clipboard-list`,
+  `pencil`, `folder-input`, `trash-2`, `info`, `triangle-alert`, `circle-alert`, `shield-alert`, `recycle`
+  (rebuildable), `link` (reparse point), `check`, `sun`, `moon`, `monitor`; for the table's special entries
+  (§ 5.10) `folder-symlink`, `file-symlink`, `cloud`, `folder-lock`, `link-2`; for exporting (§ 6.18) `share`,
+  `sheet` (CSV), `braces` (JSON), `file-text` (HTML report), `image` (the map as an image); for the app menu and the
+  palette (§ 6.19) `command`, `keyboard`, `circle-help`, `bug`, `history`, `layers`, `bookmark`; for Explore's
+  layouts (§ 5.28) `list-tree` and `panel-bottom`.
 
 ## Components
 
@@ -106,6 +336,50 @@ item to a line, and never write a new component into a shared file.
   role for the thing (a scroll bar), say so in the spec and let the content carry it.
 - **A pointer area takes every press under it** (an enabled `TouchArea` always grabs the press): never lay one over
   something that must stay clickable (a label in a row) just to watch the hover.
+- Standard widgets (`std-widgets.slint`) are used only inside design-system components and only where their look
+  can be fully set by our tokens (or not at all: for behaviour such as `TextInput` editing).
+
+## Accessibility and languages
+
+- Contrast (WCAG 2.1, checked by a test on the token values, «Automatic checks» below): text ≥ 4.5:1 on its ground
+  (`ink`, `ink-muted`, `accent-text`, the state colours on `bg`, `surface`, `raised`; on a selected row,
+  `accent-soft` over `surface`, `ink` is 9.7:1 / 11.6:1 and `ink-muted` 5.3:1 / 5.8:1, dark / light); `ink-faint`
+  only for disabled text, placeholders and the dash of missing values (≥ 4.0:1 nonetheless); focus ring and
+  checkbox / radio boxes ≥ 3:1; `on-accent` on `accent` ≥ 4.5:1; `on-data` on every category ≥ 4.5:1.
+- Never colour alone: categories also have a name (side panel, treemap header), states an icon and a word, the sorted
+  column an arrow.
+- Every custom component sets Slint's `accessible-role`, `accessible-label` (icon-only buttons: their `label`),
+  `accessible-checked`, `accessible-value` (progress, usage), so Narrator reads them.
+- Everything by keyboard (§ 6.2), focus always visible while navigating by keyboard. **Tab order** (Tab moves
+  between zones, arrows inside a zone, F6 jumps between the big zones):
+
+  1. **Drive tabs**: one stop; ← → between tabs, Enter opens, Ctrl+W closes a folder tab (not Del: too close to deleting)
+  2. **Toolbar**: Back, Scan, F5, Search (Aa and .* inside with Tab), Filters, layout (one stop, ← →), Panel, Settings, More
+  3. **Filters and info bar**: each chip, «Clear filters», the message’s action, ×
+  4. **Section bar**: one stop; ← → between sections; then the summary
+  5. **Explore: header**: Tree · File list (one stop)
+  6. **Table**: one stop; arrows, PgUp/PgDn, Home, End inside; Space selects; Menu key opens the menu
+  7. **Side panel**: Extensions · Categories, then the list (one stop, arrows)
+  8. **Map header**: Home, Up, each crumb, Free space, ⋯
+  9. **Map**: one stop; arrows go to the neighbouring rectangle that way, Enter zooms, Backspace goes up. The map is an image: one hidden accessible element carries the active rectangle’s text
+  10. **Status bar**: each item is a button: summary, selection, Live, mode, units
+
+- **What Narrator reads** (name, type, value, state, in the interface's language). Announcements do not move the
+  focus: polite for results, assertive only for errors ⟨to verify: Slint 1.19's support for live announcements, § 12
+  test 15⟩.
+
+  - Drive tab: «C: Windows, NTFS, 670 GB used of 954. Tab 1 of 4, selected.»
+  - Tree row: «Users, folder, 310 GB, 46.4 percent, expanded, level 2.»
+  - Map rectangle: «docker_data.vhdx, Archives, 48.5 GB, 7.2 percent of C:.»
+  - Progress bar: «Scanning C:, 62 percent, reading the index.»
+  - Chart: «Calendar, 365 days; Enter opens the table of values.»
+  - Announcement, polite: «C: scanned: 3,789,066 files.» · «3 items moved to the Recycle Bin, 4.2 GB freed.»
+  - Announcement, assertive: errors only: «The scan stopped because of an error.»
+
+- Text scale: Windows' «Text size» setting is not applied by Slint; DiskDome reads it and multiplies the type
+  steps ⟨to verify⟩, layouts grow with it (no fixed heights for wrapping text).
+- Languages: English source, Italian translation (`@tr()`); the language follows the OS (Italian or English) unless
+  Settings › General forces one (§ 6.10). Plurals through `@tr("{n} item" | "{n} items" % n)`.
 
 ## Screens and Rust
 
@@ -123,11 +397,37 @@ item to a line, and never write a new component into a shared file.
 
 ## The Kit
 
-`cargo run -p diskdome-ui --features kit -- --kit` (`docs/design-system.md` § 9).
+`cargo run -p diskdome-ui --features kit -- --kit` (debug builds only; the feature is never in a release) opens
+`KitWindow`: every component in every variant, size and state, side by side. Its files: `crates/dome-ui/README.md`
+› The Kit.
 
+- A top bar: theme (Dark / Light), density (Normal / Compact) and the review board's count. Language (English /
+  Italian), map style and palette join it when something in the Kit changes with them: translated component texts,
+  the treemap, the Soft and Vivid palettes.
+- The tokens first, every one (rule `token-kit-coverage`), grouped by family, each drawn with itself (swatches, bars
+  as long as the length, tiles with the radius, border, shadow or opacity, numbers, durations played on a track), so a
+  theme or density switch shows at once.
 - **The Kit is the proof**: every component, variant and state appears in the Kit, in its own
-  `kit/kit-<component>-section.slint` that `kit/kit.slint` places (test `kit-coverage`); states are shown with
-  `kit-state`, which screens never set.
+  `kit/kit-<component>-section.slint` that `kit/kit.slint` places (test `kit-coverage`), with the real component,
+  never a picture; states are shown with `kit-state`, which screens never set. Main screens' parts (a table with 30
+  fake rows, a treemap from a fixed fake tree, the side panel, the status bar) are shown too, as their components are
+  built.
+- The app's own drive components (§ 5.5, § 5.23, § 5.27) in four sections after the treemap, over a fake PC in Rust
+  (`src/kit_drives.rs`): live tabs in a title bar and in a bar too narrow for them, wired to it (they choose, close,
+  reopen and open the «+» menu's drives and recent folders), with «Remove / Plug in the USB drive» and «Advance the
+  scans»; a bar with one tab per state and bars in the hover, pressed and focus states; the «+» full, empty and
+  disabled; a drive card per state, which answer their actions.
+- «Views and operations» (§ 5.28, § 5.29), after the drives: the ViewSwitch in Explore's bar, wired to a label and
+  to Ctrl+Alt+1 / 2 / 3, and in the hover, pressed, focus and disabled states; ActionProgress in a status bar over a
+  fake queue in Rust (`src/kit_operations.rs`), with «Start a move / a delete / a scan», «Advance», «Finish one»,
+  «Fail one» and «Stop all»; each operation that ends raises its notice in a Toast above the status bar, as a screen
+  does; the same status bar narrow, and the item with one operation, several, a total not known yet, and in the
+  hover, pressed and focus states.
+- **Review board**, as in EmuDome: under a section, a `KitIssue` holds a problem with «Now» and «Proposal»
+  rendered with the real components and a status (open / proposed / decided); the top bar counts the open ones.
+  A decided issue is deleted once the component carries it.
+- The Kit is where every new component or variant appears first, and where open design points are decided (font,
+  renderer, menus).
 - **The Kit works, not only shows**: every interactive component in the Kit is wired so that using it does what it
   would in a screen (a check box in a menu flips, a choice is shown, a scroll bar scrolls real content), and the
   owner checks it by hand there. A sample says which option it shows (`KitScrollDemo`'s `name`).
@@ -189,16 +489,29 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
 
 ## Automatic checks
 
-The rules read from the sources are tests: `crates/ui/tests/design_conventions.rs` reads the `.slint` files one at a
-time, `design_cross_checks.rs` reads across files (the tests, the Kit, the docs' headings); what they share is in
-`tests/conventions/`. Each rule fires on its fixture in `tests/fixtures/conventions/` (`bad_<rule>.slint` or `.rs`)
-or on a unit test, `good.slint` breaks none, and each rule's blind spots are written beside it in the code. A break
-the tree keeps on purpose goes in the rule's allow list with its reason (`ALLOWED`, `UNTESTED`); an
-entry that no longer matches fails the test, so the lists only shrink. `docs/design-system.md` § 10 lists the first
-rules; those added since:
+The rules read from the sources are tests in `crates/ui`, run by `cargo test` in the CI on Windows and macOS and by
+`scripts/check.ps1`: `tests/design_conventions.rs` reads the `.slint` files one at a time, `design_cross_checks.rs`
+reads across files (the tests, the Kit, the docs' headings); what they share is in `tests/conventions/`. Each rule
+fires on its fixture in `tests/fixtures/conventions/` (`bad_<rule>.slint` or `.rs`) or on a unit test, `good.slint`
+breaks none, and each rule's blind spots are written beside it in the code. A break the tree keeps on purpose goes in
+the rule's allow list with its reason (`ALLOWED`, `UNTESTED`); an entry that no longer matches fails the test, so the
+lists only shrink.
 
 | Rule | Checks | Blind spots |
 | --- | --- | --- |
+| `literal-colour` | no `#rgb`, `#rrggbb(aa)`, `rgb(`, `rgba(`, `hsl(`, `Colors.` outside Dome UI's `tokens/` | a colour made from a token by a function (`transparentize`, `darker`) |
+| `literal-length` | no number with `px`, `phx`, `rem`, `pt`, `cm`, `mm`, `in` (`0` and `%` allowed) outside Dome UI's `tokens/` | a length made from a bare number and a token (`3 * Size.unit`) |
+| `literal-duration` | no number with `ms` or `s` outside Dome UI's `tokens/` | a duration made from a bare number and a token |
+| `font-literal` | no `font-size`, `font-weight`, `font-family`, `letter-spacing` outside `components/label/label.slint`, `components/label/selectable-label.slint`, `primitives/text-entry.slint` (the editable text) and the tokens | a std-widgets element's own font, inside a Dome UI component |
+| `std-widgets` | no `import … from "std-widgets.slint"` outside Dome UI's `components/` | – |
+| `boundary` | in the screens, no import of a Dome UI file other than the library itself (`@dome-ui/…`, or a path into `dome-ui`); the compiler refuses it too | – |
+| `raw-element` | in the screens, no `Text`, `TextInput`, `TouchArea`, `FocusScope`, `Image`, `PopupWindow`, `Flickable` | the Kit and the test windows |
+| `raw-element` (Dome UI) | in Dome UI, `Text` / `TextInput` only in `TEXT_OWNERS`, `Image` in `IMAGE_OWNERS`, `TouchArea` in `POINTER_OWNERS`, `FocusScope` in `FOCUS_OWNERS` | `PopupWindow`, `Flickable` and `Path` have no owners list |
+| `flickable-drag` | no `Flickable` without `mouse-drag-pan-enabled: false`, everywhere: it would take a drag from the scroll bar, grip or header inside it («Slint 1.19 traps» below) | – |
+| `untranslated` | no `text: "…"` with a non-empty literal not in `@tr()`, outside `kit/` and the test windows (`dome-ui-harness/`) | a literal given through another property (`title: "…"`) |
+| `kit-coverage` | every exported component of Dome UI's `components/` is in `kit.slint` or a `kit-<component>-section.slint` file it places | a section file the Kit window does not place still counts |
+| `icon-label` | an `IconButton`, or a `Button`, `ToggleButton` or `MenuButton` with an icon and no text, has an `accessible-label` (Narrator would read nothing), everywhere | a button whose text is bound to an empty string |
+| `binary-units` | no literal «GiB», «MiB», «TiB» in a string outside Dome UI's `tokens/`: sizes go through the unit formatter (§ 4.1) | a unit built from pieces |
 | `file-header` | every `.slint` file opens with a `//` comment line | what the line says |
 | `variant-type` | in Dome UI and the screens, no `string` property or struct field named `variant`, `size`, `kind`, `tone`, `side`, `align`, `alignment` or `mode` (or ending in `-variant`, `-alignment`…): they are enums | such a string under another name; `<name>-size`, a size written out as text (`total-size`) |
 | `callback-name` | in Dome UI and the screens, no callback ending in `changed` | a change said in other words (`updated`) |
@@ -206,24 +519,61 @@ rules; those added since:
 | `popup-name` | no `popover` or `flyout` in a name, everywhere | comments and visible text |
 | `in-out-reason` | in a component of Dome UI or the screens, an `in-out` property, or one declared with `<=>`, has a comment on its line, just above it, or above the declarations it is grouped with | what the comment says; a `<=>` on a child element; globals (Rust and Slint both write them); the Kit and the test windows |
 | `token-comment` | every `out` property of a global in Dome UI's `tokens/` has a comment on its line, just above it, or above the declarations it is grouped with | what the comment says; one comment above a group covers every token of the group |
-| `no-transform` | no `transform-rotation`, `transform-scale`, `rotation-angle`, everywhere: the software renderer draws neither (Slint 1.19 traps) | – |
+| `no-transform` | no `transform-rotation`, `transform-scale`, `rotation-angle`, everywhere: the software renderer draws neither («Slint 1.19 traps» below) | – |
 | `flickable-viewport` | no `viewport-x`, `-y`, `-width`, `-height`, everywhere | – |
-| `raw-element` (Dome UI) | in Dome UI, `Text` / `TextInput` only in `TEXT_OWNERS`, `Image` in `IMAGE_OWNERS`, `TouchArea` in `POINTER_OWNERS`, `FocusScope` in `FOCUS_OWNERS` | `PopupWindow`, `Flickable` and `Path` have no owners list |
 | `accessible-role` | a file of Dome UI's `components/` or a screen that places `Pressable` or `FocusTarget` sets `accessible-role` | one role covers the whole file; a control on a raw `TouchArea` or `FocusScope`; the primitives |
 | `sorted-lists` | the files listed by `index.slint` and `harness.slint`, and the names in the multi-line exports of `app.slint` and `harness.slint`, in byte order, each once; a list it expects and does not find fails | the names one file exports in `index.slint`; the Rust lists |
 | `test-coverage` | every component Dome UI exports and every component of the app's `components/` is named outside the comments of a `*_headless.rs`, or placed (not only imported) in a `*-harness.slint` test window that one names | what the test checks; a component drawn only inside another one (`UNTESTED`) |
-| `token-kit-coverage` | every `out` token of Dome UI's `tokens/` is named in the Kit as `Global.token`, with no exceptions; the `in-out` switches are set, not shown | a token named but not drawn |
+| `token-kit-coverage` | every `out` token of Dome UI's `tokens/` is named in `kit/kit-tokens.slint` as `Global.token`, with no exceptions; the `in-out` switches are set, not shown | a token named but not drawn |
 | `test-sleep` | no `sleep(` in the `*_headless.rs` tests, `dome-ui-harness/src` and `dome-ui-headless` | a wait by other means; a helper outside those folders |
-| `spec-ref` | in the `.slint`, `.rs` and `.md` files of `crates/` and the `.md` files at the root, in `docs/` and `.claude/`, comments included: every numbered `§` reference (a range's end and a list's numbers too: `§ 5.27 / 5.5`, `§ 5.2, 5.3`) names a numbered heading of `docs/design-system.md`, or of the `.md` path written just before it (beside the file's crate, at the root, or in `docs/`); every `<path>.md › <Heading>` (`«` allowed, the heading free to run on to the next line) names the exact text of a heading of that doc, case included | a `§` by title (`§ Performance targets`) and a `›` with no doc's path; a wrong but existing heading; a `›` heading followed by more words reads as that heading; a list item without a dot; after a doc's path, a later `§` of the sentence is read against the spec |
+| `spec-ref` | in the `.slint`, `.rs` and `.md` files of `crates/` and the `.md` files at the root, in `docs/` and `.claude/`, comments included: every numbered `§` reference (a range's end and a list's numbers too: `§ 5.27 / 5.5`, `§ 5.2, 5.3`) names a numbered heading of `docs/screens.md`, or of the `.md` path written just before it (beside the file's crate, at the root, or in `docs/`); every `<path>.md › <Heading>` (`«` allowed, the heading free to run on to the next line) names the exact text of a heading of that doc, case included | a `§` by title (`§ Performance targets`) and a `›` with no doc's path; a wrong but existing heading; a `›` heading followed by more words reads as that heading; a list item without a dot; after a doc's path, a later `§` of the sentence is read against `docs/screens.md` |
 
 The screens, for these rules: `screens/`, the app's `components/` and the `.slint` files at the root of
 `crates/ui/ui`.
+
+And tests on the values:
+
+- contrast of every pair listed in «Accessibility and languages» above, in dark and light, plus the age labels and the
+  chart marks (`tests/design_contrast.rs`, reading the compiled `Theme` and `Data` globals; the Soft and Vivid
+  palettes join it with their transform);
+- the minimum ΔE OK between two categories (≥ 0.09) and `on-data` ≥ 4.5:1 on each (the same test);
+- density: every compact size ≤ its normal one, `row` ≥ 18, `control` ≥ 20; a spacing step's name is its value
+  (`tests/design_tokens.rs`).
+
+**Overlap check** («Layers and collisions» above): a screen test with Slint's testing backend (`ElementHandle`:
+position and size by accessible label) opens each state where two layers can meet, at 960 × 600 and 1280 × 800, in
+both densities: every popup open with operations running and a notice; Clean-up with a notice; a dialog and Settings
+with operations and a notice; the context menu on the last visible row; the status bar's popups; Statistics, Timeline
+and Clean-up at 960; the export dialog in its four formats at 960 × 600; the command palette empty and with results,
+the shortcuts dialog and About in its three tabs at 960 × 600; a path arriving from File Explorer in each case of
+§ 6.20, also with a dialog open. It fails when two floating elements intersect, a popup or the notice is closer than
+8 px to the window's edge or touches a bar, a floating element is clipped by its container, or two texts of the
+content overlap. Blind spot: only the listed states; a new popup or bar is added to the list in the same commit. (The
+prototype runs the same check on the canvas.)
 
 Held only by review, since no check can read them: one primary button per view; the accent never in the data area;
 the tone of the text; that a component does what its name says; screens never restyle a component; expected values
 come from the spec; a test that passes at once is proved by a mutation.
 
 ## Slint 1.19 traps
+
+What Slint 1.19 does and does not do for this design (checked 2026-11-24):
+
+| Need | Slint | Consequence |
+| --- | --- | --- |
+| shadows, per-corner radii, gradients | `drop-shadow-*`, `border-*-radius`, `@linear-gradient` on `Rectangle` | elevation as specified |
+| backdrop blur (glass) | no | no glass («Elevation» above) |
+| OpenType features (tabular figures) | no (`Text` has family, size, weight, letter-spacing, overflow, wrap) | a font with tabular default figures (Segoe UI) |
+| middle elision | no (end only) | paths elided in Rust |
+| keyboard shortcuts | `KeyBinding` + `@keys()` (1.16) | § 6.2 |
+| tooltips | `Tooltip` element | ours (decision 11, § 5.17) |
+| context menu, menu bar | `ContextMenuArea`, `Menu`, `MenuItem` | ours (decision 11, § 5.16) |
+| huge lists | `Model` trait, only visible rows | the virtual table |
+| pixel buffers | `SharedPixelBuffer` → `Image` | the treemap |
+| drag and drop with Explorer | experimental | after the basics |
+| live preview | VS Code extension; `SLINT_LIVE_PREVIEW=1` in the app | design work in the Kit window |
+
+The traps:
 
 - An element inside a component without a layout is centred at its preferred size, so an overlay sets
   `width: 100%; height: 100%`; a helper that only holds a popup (`Menu`) does the same, or its coordinates start
@@ -335,7 +685,8 @@ come from the spec; a test that passes at once is proved by a mutation.
   press on its own control: a row's press passed to every cell's tooltip silenced the whole row.
 - A `FocusScope` takes the focus on a click unless `focus-on-click: false`: an area that wraps content (the
   `ContextMenu`) sets it, or its right click would take the focus from a selectable text and clear its selection.
-- Segoe UI Semibold (600) has proportional digits; 400 and 700 are tabular, so the design uses only those (§ 3.3).
+- Segoe UI Semibold (600) has proportional digits; 400 and 700 are tabular, so the design uses only those
+  («Typography» above).
 - A large window built in a debug build needs a deep stack: the Kit overflowed Windows' 1 MB main thread while the
   off-screen tests (2 MB test threads) passed. `crates/ui/build.rs` links the binary with an 8 MB stack on MSVC; a
   test passing off screen does not prove the window opens.
@@ -344,8 +695,8 @@ come from the spec; a test that passes at once is proved by a mutation.
 
 1. The behaviour was listed against Radix / shadcn on the card, and every open design value is a `Pending design`
    token named on the card.
-2. The spec (`docs/design-system.md` § 5) has the component's interface table; `README.md` of Dome UI and
-   `docs/decisions.md` follow any change of fact or decision.
+2. The spec (`docs/screens.md` § 5) has the component's interface table; `crates/dome-ui/README.md` (its row in the
+   component table) and `docs/decisions.md` follow any change of fact or decision.
 3. The Kit shows every variant and state, working; `HEIGHT` covers it; the shots were looked at in dark / normal
    and light / compact.
 4. A test window and a headless test prove each behaviour, with expectations from the spec, waits by the clock,

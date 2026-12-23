@@ -1,6 +1,7 @@
-// The Kit's Tabs sections (§ 5.7, § 9): every state, a disabled tab with its reason, manual activation, nothing
-// current, long Italian labels shrinking in a narrow box, tabs overflowing into the «⋯» menu, and tabs with their
-// panel. Every sample works. Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
+// The Kit's Tabs sections (§ 5.7, `docs/slint.md` › The Kit): every state, a disabled tab with its reason, manual
+// activation, nothing current, long Italian labels shrinking in a narrow box, tabs overflowing into the «⋯» menu, and
+// tabs with their panel. Every sample works. Texts are the Kit's own, not translated (rule `untranslated` exempts
+// `kit/`).
 
 import {
     Size,
@@ -46,7 +47,7 @@ global KitTabsData {
         },
         { text: "Statistics" },
     ];
-    // Italian labels, longer than the English ones (§ 3.3).
+    // Italian labels, longer than the English ones (`docs/slint.md` › Typography).
     out property <[TabItem]> italian: [
         { text: "Panoramica" },
         { text: "Esplora" },

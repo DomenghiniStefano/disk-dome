@@ -2,8 +2,8 @@
 // `ink-muted`) that asks to go there (`activated`); the last one is where you are (`ink`, not a button, as shadcn's
 // BreadcrumbPage). A 12 px `chevron-right` in `ink-faint` separates them. When the path does not fit, segments fold
 // into «…», a menu of the folded ones: those in the middle, keeping the first and as many of the last as fit
-// (`BreadcrumbCollapse.middle`), or those from the start (`start`, the map header, § 3.11). When even the last one
-// does not fit alone, its name is cut with «…» and said whole in its tooltip.
+// (`BreadcrumbCollapse.middle`), or those from the start (`start`, the map header, `docs/slint.md` › Layers and
+// collisions). When even the last one does not fit alone, its name is cut with «…» and said whole in its tooltip.
 //
 // Slint functions have no loops, so the fold is answered by Rust through `BreadcrumbFit`
 // (`crates/dome-ui/src/breadcrumb.rs`, wired by `breadcrumb_fit!` on every window): each segment measures itself
@@ -25,8 +25,9 @@ import { Tooltip } from "../tooltip/tooltip.slint";
 import { MenuButton } from "../menu/menu-button.slint";
 import { MenuEntry } from "../menu/menu-list.slint";
 
-// Which segments a breadcrumb folds into «…» when it does not fit (§ 5.13): the `middle` ones, keeping the first
-// and as many of the last as fit, or the ones from its `start`, keeping only the last ones (the map header, § 3.11).
+// Which segments a breadcrumb folds into «…» when it does not fit (§ 5.13): the `middle` ones, keeping the first and as
+// many of the last as fit, or the ones from its `start`, keeping only the last ones (the map header, `docs/slint.md` ›
+// Layers and collisions).
 export enum BreadcrumbCollapse { middle, start }
 
 // One segment. Only `text` is needed.
@@ -60,7 +61,7 @@ export component Breadcrumb {
     in property <bool> enabled: true;
     // The «…» menu button's accessible name and tooltip.
     in property <string> more-label: @tr("Show the hidden levels");
-    // The Kit window only (§ 9): the state is shown on the first segment.
+    // The Kit window only (`docs/slint.md` › The Kit): the state is shown on the first segment.
     in property <KitState> kit-state: KitState.live;
 
     // The first segment shown after the fold, 0 when nothing is folded (the tests read it).

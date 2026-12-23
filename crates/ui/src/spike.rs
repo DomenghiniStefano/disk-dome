@@ -1,4 +1,4 @@
-//! The title bar spike (card 4.T1, `docs/design-system.md` § 12 test 1): `diskdome --spike-titlebar` opens a
+//! The title bar spike (card 4.T1, `docs/screens.md` § 12 test 1): `diskdome --spike-titlebar` opens a
 //! window with DiskDome's own title bar and the drive tabs, for the owner to try on Windows 10 and 11.
 //! Throwaway: removed once the test decides where the tabs go.
 

@@ -1,4 +1,4 @@
-//! Which rectangles get a name, and how big (`docs/design-system.md` § 4.4 «Names»).
+//! Which rectangles get a name, and how big (`docs/screens.md` § 4.4 «Names»).
 //!
 //! Greedy: first the folders drawn as one piece, then the files, largest rectangle first, each
 //! taking the largest tier it has room for, until the mode's cap. A name sits at the top left of

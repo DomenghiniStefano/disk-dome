@@ -1,6 +1,6 @@
-//! The Kit's Treemap (`docs/design-system.md` § 5.11, § 9): a fake drive laid out and drawn by `diskdome-treemap` in the
-//! default style (Vignette) and shown by the component. What the component leaves to the app is here: the hit-test on
-//! the layout, the selection, the zoom and the placement of the names.
+//! The Kit's Treemap (`docs/screens.md` § 5.11, `docs/slint.md` › The Kit): a fake drive laid out and drawn by
+//! `diskdome-treemap` in the default style (Vignette) and shown by the component. What the component leaves to the app
+//! is here: the hit-test on the layout, the selection, the zoom and the placement of the names.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -44,7 +44,7 @@ const TOP_FOLDERS: [&str; 8] = [
 const EXTENSIONS: [&str; CATEGORIES] = [
     "mp4", "png", "mp3", "pdf", "pak", "exe", "db", "rs", "o", "zip", "sys", "ttf",
 ];
-/// The names that make a file System, whatever the extension (§ 3.2).
+/// The names that make a file System, whatever the extension (`docs/slint.md` › Colour).
 const SYSTEM_NAMES: [&str; 3] = ["pagefile.sys", "hiberfil.sys", "swapfile.sys"];
 /// The size of a cluster of the fake drive, for the core tree's size on disk.
 const CLUSTER: u32 = 4096;

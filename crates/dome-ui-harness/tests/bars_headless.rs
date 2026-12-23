@@ -1,4 +1,4 @@
-//! The Splitter, ToolBar, PanelHeader and StatusBar off screen (`docs/design-system.md` § 5.24, § 5.25), on their test
+//! The Splitter, ToolBar, PanelHeader and StatusBar off screen (`docs/screens.md` § 5.24, § 5.25), on their test
 //! window `KitBarsHarness`: a splitter dragged past both panes' limits and back, moved by the keyboard, restored by
 //! Enter and a double click, and kept inside a shrinking total; a toolbar whose last items fold into «⋯» as it
 //! narrows, a separator never ending the row, a folded toggle flipped and a folded button chosen from the menu by
@@ -32,11 +32,11 @@ const STEP: f32 = 16.0;
 /// Half of the splitter's height, `treemap-min` (120).
 const SPLIT_MID: f32 = 60.0;
 
-/// `toolbar`, `tabbar` and `statusbar` at normal density (§ 3.5).
+/// `toolbar`, `tabbar` and `statusbar` at normal density (`docs/slint.md` › Sizes and density).
 const TOOLBAR: f32 = 36.0;
 const TABBAR: f32 = 28.0;
 const STATUSBAR: f32 = 22.0;
-/// `panel-pad`, `tool-gap`, `group-gap` (§ 3.4, § 3.5).
+/// `panel-pad`, `tool-gap`, `group-gap` (`docs/slint.md` › Spacing, `docs/slint.md` › Sizes and density).
 const PAD: f32 = 8.0;
 const GAP: f32 = 4.0;
 const GROUP: f32 = 8.0;

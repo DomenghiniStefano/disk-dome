@@ -1,4 +1,4 @@
-//! The Tabs off screen (`docs/design-system.md` § 5.7), on its test window `KitTabsHarness`: the bar is `tabbar` tall
+//! The Tabs off screen (`docs/screens.md` § 5.7), on its test window `KitTabsHarness`: the bar is `tabbar` tall
 //! and the current tab carries the 2 px `accent` underline at the bar's bottom; ← → skip a disabled tab and go round
 //! the ends, Home and End reach them, ↑ ↓ are not the tabs'; with `manual` activation the arrows move the focus and
 //! Enter chooses; a click on a disabled tab chooses nothing; long labels in a narrow box give way and say their full
@@ -15,7 +15,7 @@ use slint::platform::Key;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
-/// `Size.tabbar` at normal density (§ 3.5).
+/// `Size.tabbar` at normal density (`docs/slint.md` › Sizes and density).
 const TABBAR: f32 = 28.0;
 /// The underline's height (§ 5.7).
 const INDICATOR: f32 = 2.0;

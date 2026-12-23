@@ -1,8 +1,8 @@
-//! InfoBar and Toast off screen (`docs/design-system.md` § 5.19, § 5.20, § 3.11), on their test window
-//! `KitAlertsHarness`: an info bar one line tall that grows when its text wraps and says its action and its `x`; a
-//! toast whose time follows the spec, placed in the corner above the bar under it, closed by its `x`, Esc and its
-//! actions, replaced by the next one, going by itself by the clock, stopping under the pointer and with the focus in
-//! it, and waiting hidden while a popup is open.
+//! InfoBar and Toast off screen (`docs/screens.md` § 5.19, § 5.20, `docs/slint.md` › Layers and collisions), on their
+//! test window `KitAlertsHarness`: an info bar one line tall that grows when its text wraps and says its action and its
+//! `x`; a toast whose time follows the spec, placed in the corner above the bar under it, closed by its `x`, Esc and
+//! its actions, replaced by the next one, going by itself by the clock, stopping under the pointer and with the focus
+//! in it, and waiting hidden while a popup is open.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the window with a toast, for a look.
 
@@ -20,15 +20,17 @@ const HEIGHT: u32 = 600;
 
 /// An info bar with one line of text (§ 5.19: 32 at normal density).
 const INFO_BAR: f32 = 32.0;
-/// The `body` step's line (§ 3.3): a wrapped info bar is at least half a line taller than one line.
+/// The `body` step's line (`docs/slint.md` › Typography): a wrapped info bar is at least half a line taller than one
+/// line.
 const BODY_LINE: f32 = 18.0;
-/// The status bar under the toast's area (`statusbar`, § 3.5, normal density).
+/// The status bar under the toast's area (`statusbar`, `docs/slint.md` › Sizes and density, normal density).
 const STATUS_BAR: f32 = 22.0;
-/// The toast's width and its distance from the right edge and from the bar under it (§ 5.20, § 3.11).
+/// The toast's width and its distance from the right edge and from the bar under it (§ 5.20, `docs/slint.md` › Layers
+/// and collisions).
 const TOAST_W: f32 = 360.0;
 const NOTICE_MARGIN: f32 = 16.0;
-/// Inside the card: its 1 px edge (§ 3.8), `toast-pad-x` 10 and `toast-pad-y` 6 (pending design), and the first
-/// line as tall as the buttons on it (`control-sm`, 24 at normal density).
+/// Inside the card: its 1 px edge (`border-hairline`), `toast-pad-x` 10 and `toast-pad-y` 6 (pending design), and the
+/// first line as tall as the buttons on it (`control-sm`, 24 at normal density).
 const EDGE: f32 = 1.0;
 const PAD_X: f32 = 10.0;
 const PAD_Y: f32 = 6.0;
@@ -157,7 +159,8 @@ fn info_bars_and_toasts() {
     assert!(!harness.get_toast_open(), "Esc closes the notice");
     assert_eq!(harness.get_dismissals(), 4);
 
-    // Placement (§ 3.11): 360 wide, 16 px from the right edge and 16 px above the status bar.
+    // Placement (`docs/slint.md` › Layers and collisions): 360 wide, 16 px from the right edge and 16 px above the
+    // status bar.
     show(&harness, "Moved 3 items", "Undo", 0, false);
     settle(&mut headless);
     headless.wait(FADE);

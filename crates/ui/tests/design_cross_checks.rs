@@ -1,5 +1,5 @@
-//! The design rules that read across files (`docs/design-system.md` § 10): every exported component has an off-screen
-//! test (`test-coverage`), every token is shown in the Kit (`token-kit-coverage`), the UI tests never sleep
+//! The design rules that read across files (`docs/slint.md` › Automatic checks): every exported component has an
+//! off-screen test (`test-coverage`), every token is shown in the Kit (`token-kit-coverage`), the UI tests never sleep
 //! (`test-sleep`) and every `§` or `›` reference in the code and the docs names a heading (`spec-ref`). Each rule's
 //! blind spots are written beside it; a fixture of `tests/fixtures/conventions/` or a unit test proves it fires.
 
@@ -134,7 +134,7 @@ fn test_sleep(source: &Source) -> Vec<String> {
 }
 
 /// The doc a `§ n` with no doc's path before it names.
-const SPEC: &str = "docs/design-system.md";
+const SPEC: &str = "docs/screens.md";
 
 /// The text of every heading (`10. Automatic checks`, `8.4 Names`, `Tokens`) of the doc at `path`.
 fn headings(path: &Path) -> BTreeSet<String> {
@@ -333,6 +333,37 @@ fn every_spec_reference_names_a_heading() {
         .flat_map(|source| spec_refs(&source, &mut docs))
         .collect();
     assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// Every `.slint` or `.rs` file a table row of Dome UI's map (`crates/dome-ui/README.md`) names exists under `crates/`:
+/// a path from `crates/`, or the end of one (`kit-cards-section.slint`). Blind spot: a name that exists in another
+/// folder than the one its column means.
+#[test]
+fn the_dome_ui_map_names_real_files() {
+    let map = read_file(&crates_dir().join("dome-ui/README.md"));
+    let mut paths = vec![];
+    for ext in ["slint", "rs"] {
+        files(&crates_dir(), ext, &mut paths);
+    }
+    let known: Vec<String> = paths.iter().map(|path| crate_path(path)).collect();
+    let named = Regex::new(r"`([\w./-]+\.(?:slint|rs))`").expect("test data is valid");
+    let missing: Vec<String> = map
+        .lines()
+        .filter(|line| line.starts_with('|'))
+        .flat_map(|line| {
+            named
+                .captures_iter(line)
+                .map(|c| c[1].to_owned())
+                .collect::<Vec<_>>()
+        })
+        .filter(|name| {
+            let from_crates = name.trim_start_matches("crates/");
+            !known
+                .iter()
+                .any(|k| k == from_crates || k.ends_with(&format!("/{name}")))
+        })
+        .collect();
+    assert!(missing.is_empty(), "missing: {missing:?}");
 }
 
 #[test]

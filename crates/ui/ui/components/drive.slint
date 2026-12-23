@@ -109,7 +109,7 @@ export global DriveNav {
     pure callback slots(count: int) -> [TabSize];
     // The room the tabs ask for, `gap` apart, with the «⋯» `more` wide.
     pure callback room(sizes: [TabSize], gap: length, more: length) -> TabRoom;
-    // The tabs in `room` (`docs/design-system.md` § 5.27 › Overflow): every one whole when they fit; else labels give
+    // The tabs in `room` (`docs/screens.md` § 5.27 › Overflow): every one whole when they fit; else labels give
     // way whole from the widest tab, then folder names down to their narrowest, and past that the tabs that do not fit
     // leave the bar for the «⋯» (`more` wide), the current one always shown.
     pure callback fit(sizes: [TabSize], room: length, current-index: int, gap: length, more: length) -> TabFit;

@@ -1,4 +1,4 @@
-//! The Table's columns for the Kit (`docs/design-system.md` § 5.10): `dome_ui::table_columns` keeps their order, widths and
+//! The Table's columns for the Kit (`docs/screens.md` § 5.10): `dome_ui::table_columns` keeps their order, widths and
 //! visibility; this turns them into the `TableColumn`s the table draws and the Columns… menu's entries, and applies what
 //! the table reports (a resize, a drag, a menu tick). The Kit's titles are its own English, like its other texts.
 //! Moves into the app with the first screen that shows a table.

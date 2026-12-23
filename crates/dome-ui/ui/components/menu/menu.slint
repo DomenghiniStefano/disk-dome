@@ -1,9 +1,9 @@
-// Menu (§ 5.16, § 3.11): a `MenuList` in a `MenuFrame` on a `PopupWindow`, with submenus three levels deep. Opened
-// at a point (a right click) or under an anchor (a button, the focused row); it takes the preferred side, flips
-// when there is no room, stays `margin` inside the window and scrolls when it is taller than the room. Esc and ←
-// close a submenu, Esc and Tab the menu; a click outside closes it. `searchable` puts a search field over the list
-// (a combobox, § 5.5): the field keeps the focus, the arrows, Home, End, the pages and Enter drive the list, and its
-// owner gives the entries that match `query`.
+// Menu (§ 5.16, `docs/slint.md` › Layers and collisions): a `MenuList` in a `MenuFrame` on a `PopupWindow`, with
+// submenus three levels deep. Opened at a point (a right click) or under an anchor (a button, the focused row); it
+// takes the preferred side, flips when there is no room, stays `margin` inside the window and scrolls when it is taller
+// than the room. Esc and ← close a submenu, Esc and Tab the menu; a click outside closes it. `searchable` puts a search
+// field over the list (a combobox, § 5.5): the field keeps the focus, the arrows, Home, End, the pages and Enter drive
+// the list, and its owner gives the entries that match `query`.
 //
 // Place it inside the element it opens from, outside any layout: positions are in that element's coordinates.
 // Decision 11 (2026-11-26): ours, since Slint's menu cannot take the tokens.

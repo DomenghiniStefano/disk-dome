@@ -1,4 +1,4 @@
-//! Figures as the tables show them and the cells made of them (`docs/design-system.md` § 4.1, § 5.10): a size with three
+//! Figures as the tables show them and the cells made of them (`docs/screens.md` § 4.1, § 5.10): a size with three
 //! figures and its unit, a percentage with one decimal, a count shortened when it is long, and what their tooltips say
 //! exactly (§ 5.10: the bytes, the share). English separators and words until the interface language reaches Rust.
 

@@ -1,12 +1,12 @@
-//! The colour tokens against the contrast rules of `docs/design-system.md` § 7 and § 10 (card 4.T9), in the dark and
-//! the light theme, read from the compiled `Theme` and `Data` globals (WCAG 2.1 contrast, OKLab distance):
-//! text ≥ 4.5:1 on `bg`, `surface` and `raised`, and on a selected row (`accent-soft` over `surface`, with the ratios
-//! the spec quotes); `ink-faint` ≥ 4.0:1; the focus ring and the checkbox edge ≥ 3:1 on every ground at rest;
-//! `on-accent` on `accent`, `on-data` on every category and the age labels ≥ 4.5:1; the chart marks ≥ 3:1 on their grounds; two categories at
-//! least ΔE OK 0.09 apart.
+//! The colour tokens against the contrast rules of `docs/slint.md` › Accessibility and languages and `docs/slint.md` ›
+//! Automatic checks (card 4.T9), in the dark and the light theme, read from the compiled `Theme` and `Data` globals
+//! (WCAG 2.1 contrast, OKLab distance): text ≥ 4.5:1 on `bg`, `surface` and `raised`, and on a selected row
+//! (`accent-soft` over `surface`, with the ratios the spec quotes); `ink-faint` ≥ 4.0:1; the focus ring and the
+//! checkbox edge ≥ 3:1 on every ground at rest; `on-accent` on `accent`, `on-data` on every category and the age labels
+//! ≥ 4.5:1; the chart marks ≥ 3:1 on their grounds; two categories at least ΔE OK 0.09 apart.
 //!
-//! Blind spot: the Soft and Vivid palettes (§ 3.2) are not computed yet (`Data.palette` shows the standard colours);
-//! they join this test with their transform.
+//! Blind spot: the Soft and Vivid palettes (`docs/slint.md` › Colour) are not computed yet (`Data.palette` shows the
+//! standard colours); they join this test with their transform.
 
 #![cfg(feature = "kit")]
 
@@ -16,13 +16,14 @@ use diskdome_ui::generated::{
 use dome_ui_headless::Headless;
 use slint::{Color, ComponentHandle};
 
-/// § 7: text on its ground.
+/// `docs/slint.md` › Accessibility and languages: text on its ground.
 const TEXT: f64 = 4.5;
-/// § 7: `ink-faint`, only for disabled text, placeholders and the dash of missing values.
+/// `docs/slint.md` › Accessibility and languages: `ink-faint`, only for disabled text, placeholders and the dash of
+/// missing values.
 const FAINT: f64 = 4.0;
-/// § 7: the focus ring, checkbox and radio boxes; § 4.7: chart marks.
+/// `docs/slint.md` › Accessibility and languages: the focus ring, checkbox and radio boxes; § 4.7: chart marks.
 const GRAPHIC: f64 = 3.0;
-/// § 10: the smallest ΔE OK between two categories.
+/// `docs/slint.md` › Automatic checks: the smallest ΔE OK between two categories.
 const CATEGORY_DISTANCE: f64 = 0.09;
 
 const CATEGORIES: [FileCategory; 12] = [
@@ -125,7 +126,8 @@ fn colour_tokens_meet_the_contrast_rules() {
     let data = window.global::<Data>();
     let mut report = Report::default();
 
-    // § 7 quotes the selected row's ratios, dark then light: `ink` 9.7 / 11.6, `ink-muted` 5.3 / 5.8.
+    // `docs/slint.md` › Accessibility and languages quotes the selected row's ratios, dark then light: `ink` 9.7 /
+    // 11.6, `ink-muted` 5.3 / 5.8.
     for (mode, name, ink_on_selected, muted_on_selected) in [
         (ThemeMode::Dark, "dark", 9.7, 5.3),
         (ThemeMode::Light, "light", 11.6, 5.8),
@@ -196,7 +198,7 @@ fn colour_tokens_meet_the_contrast_rules() {
             let ratio = one_decimal(contrast(t, selected));
             if (ratio - quoted).abs() > f64::EPSILON {
                 report.0.push(format!(
-                    "{name}: {text} on a selected row is {ratio}:1, § 7 says {quoted}:1"
+                    "{name}: {text} on a selected row is {ratio}:1, `docs/slint.md` › Accessibility and languages says {quoted}:1"
                 ));
             }
         }
@@ -220,7 +222,7 @@ fn colour_tokens_meet_the_contrast_rules() {
         }
     }
 
-    // Data colours are the same in both themes (§ 3.2).
+    // Data colours are the same in both themes (`docs/slint.md` › Colour).
     for category in CATEGORIES {
         report.at_least(
             &format!("on-data on {category:?}"),

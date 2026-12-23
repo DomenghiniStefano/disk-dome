@@ -50,11 +50,13 @@ Steps 0–3 are done. Step 3, the technical proof, ended in a **go** (2026-11-24
 (3.4 million entries): scan 7.0 s against WizTree's 22–31 s, 0.40 GB against 1.6 GB, 99.1% of folder totals
 identical (`docs/decisions.md`). The engine and the CLI are in place; the Slint proof table shows the open
 interface questions (row virtualisation, table widget). Step 4, the design, is complete (2026-11-25): every v1
-feature is specified in `docs/design-system.md` and drawn on the canvas
+feature is specified in `docs/screens.md` and drawn on the canvas
 (https://claude.ai/artifact/9uEkqjsB82zrQAAr9x97CD), and the logos and icons are in `crates/ui/ui/assets/brand/`.
 The design system is its own crate, Dome UI (`crates/dome-ui`, imported by the app as the Slint library `@dome-ui`,
-name provisional, card https://trello.com/c/9yiz5cgx). Its tokens (`crates/dome-ui/ui/tokens/`) and the source checks of `docs/design-system.md` § 10 and `docs/slint.md` › Automatic
-checks are in place (`crates/ui/tests/design_conventions.rs`, `design_cross_checks.rs`, `design_tokens.rs`). The first components, reviewed to library grade (Label,
+name provisional, card https://trello.com/c/9yiz5cgx; its map: `crates/dome-ui/README.md`). Its tokens
+(`crates/dome-ui/ui/tokens/`) and the source checks of `docs/slint.md` › Automatic checks are in place
+(`crates/ui/tests/design_conventions.rs`, `design_cross_checks.rs`, `design_tokens.rs`). The first components,
+reviewed to library grade (Label,
 SelectableLabel, Icon with the Lucide set, Button, ToggleButton, SegmentedControl, SearchField, ScrollBar), are in
 `crates/dome-ui/ui/components/`; every other component of § 5 has its own card on top of the Trello Backlog («Dome UI
 1–12», then DiskDome's own). The Kit window shows every token,
@@ -142,8 +144,8 @@ and after, and the numbers go in the PR.
 
 Clean code, small components, one source of truth. They apply to Rust and Slint alike.
 
-- **Library-grade components** (`docs/design-system.md` § 8.0): a design-system component is as solid as a
-  shadcn / Radix one: full behaviour, every placement, alignment and overflow case, accessible, parameterised with
+- **Library-grade components** (`docs/slint.md` › Library-grade components): a design-system component is as solid
+  as a shadcn / Radix one: full behaviour, every placement, alignment and overflow case, accessible, parameterised with
   token defaults, nothing specific to DiskDome. Its behaviour is listed against its Radix counterpart on the card
   before it is built. A Slint built-in that cannot follow the design is replaced by ours without waiting.
 - **One job per unit.** A function, component or file does one thing and its name says which. Split when a
@@ -182,8 +184,8 @@ file, a test window or a headless test.** The project skill `/slint` (`.claude/s
 ## Interface and design
 
 - **Compact and data-dense**: the owner wants small controls and no empty bands. The values, each with its use and
-  reason, are Dome UI's token files (`crates/dome-ui/ui/tokens/`); the rules and references in
-  `docs/design-system.md`.
+  reason, are Dome UI's token files (`crates/dome-ui/ui/tokens/`); the rules in `docs/slint.md`, the screens in
+  `docs/screens.md`.
 - **Design is decided with the owner, in dedicated sessions.** Do not invent or restyle interface on your own:
   until a design exists, a screen stays a functional placeholder (correct, translated, keyboard-usable). A
   visual problem you notice goes on Trello for the owner, not into the code.
@@ -221,8 +223,8 @@ mapping and its deviations.
   - **motion durations** 90 · 140 · 200 ms (desktop speed);
   - **no glass or backdrop blur**: the software renderer (decision 9);
   - **layers**: popups are Slint `PopupWindow`s, not a z-index scale;
-  - **docs**: `docs/design-system.md` still holds per-component prose; it is being split into the README map,
-    `docs/slint.md` and tests (Trello cards «Ristrutturazione Dome UI»).
+  - **docs**: per-component behaviour still in `docs/screens.md` § 5 until it moves to tests (cards «Ristrutturazione
+    Dome UI · 5»).
 
 ## Workflow
 

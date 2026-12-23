@@ -1,4 +1,4 @@
-//! The design system's rules on the `.slint` sources (`docs/design-system.md` § 10), read as text, one file at a
+//! The design system's rules on the `.slint` sources (`docs/slint.md` › Automatic checks), read as text, one file at a
 //! time, and `kit-coverage`; the rules that also read the tests, the tokens' use or the spec are in
 //! `design_cross_checks.rs`.
 //!
@@ -420,12 +420,12 @@ const RULES: &[Rule] = &[
     Rule {
         name: "sorted-lists",
         check: |s| {
-            // The lists every component registers in hold one item per line in byte order (capitals before
-            // lowercase, `TabNav` before `TableNav`), so two branches never touch the same line (`docs/slint.md` ›
-            // Where a new component registers): the files of `SORTED_FILE_LISTS`, and the names in the multi-line
-            // exports of `SORTED_EXPORTS` (what Rust wires). A registry whose listed folder matches nothing fails, so
-            // a move cannot leave it unchecked. Blind spots: the order of the names one file exports in
-            // `index.slint`; the Rust lists (`install!` and the `pub mod` lines of dome-ui's `lib.rs`).
+            // The lists every component registers in hold one item per line in byte order (capitals before lowercase,
+            // `TabNav` before `TableNav`), so two branches never touch the same line (`crates/dome-ui/README.md` › How
+            // to add a component): the files of `SORTED_FILE_LISTS`, and the names in the multi-line exports of
+            // `SORTED_EXPORTS` (what Rust wires). A registry whose listed folder matches nothing fails, so a move
+            // cannot leave it unchecked. Blind spots: the order of the names one file exports in `index.slint`; the
+            // Rust lists (`install!` and the `pub mod` lines of dome-ui's `lib.rs`).
             let mut found = vec![];
             if let Some((_, listed)) = SORTED_FILE_LISTS.iter().find(|(path, _)| *path == s.path) {
                 let files: Vec<String> = Regex::new(&format!(r#"from\s+"({listed}[^"]*)\.slint""#))

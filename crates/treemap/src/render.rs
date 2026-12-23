@@ -1,4 +1,4 @@
-//! Draws a [`Layout`] into `u32` pixels, every style of `docs/design-system.md` § 4.4.
+//! Draws a [`Layout`] into `u32` pixels, every style of `docs/screens.md` § 4.4.
 //!
 //! The buffer is cut into bands of rows drawn in parallel (rayon); each band draws only the
 //! rectangles that cross it, listed once per frame in reusable buffers (a counting sort by band),
@@ -26,7 +26,7 @@ pub const fn rgba(rgb: u32) -> u32 {
     r | (g << 8) | (b << 16) | (0xff << 24)
 }
 
-/// The theme colours the map uses, `0xRRGGBB` (§ 3.2).
+/// The theme colours the map uses, `0xRRGGBB` (`docs/slint.md` › Colour).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Theme {
     /// Gaps, lines, the ground of folder headers.

@@ -1,4 +1,4 @@
-//! ProgressBar and UsageBar off screen (`docs/design-system.md` § 5.21), on their test window `KitProgressHarness`: a
+//! ProgressBar and UsageBar off screen (`docs/screens.md` § 5.21), on their test window `KitProgressHarness`: a
 //! 2 px determinate scan line that fills `value` of `maximum`, eases to a new value (at once with reduced motion),
 //! keeps inside its track and says its value; an indeterminate one whose 30 % segment slides across the track over
 //! the frames (by pixels) and stays still over the start with reduced motion; usage bars 6 px and 4 px tall in both
@@ -22,7 +22,7 @@ const USAGE: f32 = 6.0;
 const USAGE_SMALL: f32 = 4.0;
 /// § 5.21: the indeterminate segment covers 30 % of the track: 0.30 × 400 = 120.
 const SEGMENT: f32 = 120.0;
-/// The dark theme's colours (§ 3.2): `bar-fill`, `bar-track`, `warning`, `accent`.
+/// The dark theme's colours (`docs/slint.md` › Colour): `bar-fill`, `bar-track`, `warning`, `accent`.
 const BAR_FILL: [u8; 4] = [0x6e, 0x70, 0x72, 0xff];
 const BAR_TRACK: [u8; 4] = [0x2b, 0x2c, 0x2e, 0xff];
 const WARNING: [u8; 4] = [0xf6, 0xb8, 0x4d, 0xff];
@@ -91,7 +91,7 @@ fn progress_and_usage_bars_fill_slide_and_warn() {
         "the track is transparent"
     );
 
-    // A new value eases there (`base`, § 3.10): not yet in the next frame, there after the ease.
+    // A new value eases there (`base`, `docs/slint.md` › Motion): not yet in the next frame, there after the ease.
     harness.set_progress_value(75.0);
     settle(&mut headless);
     assert!(
@@ -213,7 +213,8 @@ fn progress_and_usage_bars_fill_slide_and_warn() {
     harness.global::<Size>().set_compact(false);
     settle(&mut headless);
 
-    // 50 of 100 fills half, `bar-fill` on `bar-track`; a new value is drawn at once (the data never moves, § 3.10).
+    // 50 of 100 fills half, `bar-fill` on `bar-track`; a new value is drawn at once (the data never moves,
+    // `docs/slint.md` › Motion).
     assert_eq!(harness.get_used_fill(), BAR / 2.0, "half the drive");
     assert_eq!(
         harness.get_picker_fill(),

@@ -1,7 +1,8 @@
 // StatusBarItem (§ 5.25): one item of the status bar, a `caption` text in `ink-muted`, led by a 6 px round dot in a
-// state's colour when it has one («Live»). A `button` item (the live state, which opens its popup, § 2.2) has the
-// ghost button's hover and press fills, a Tab stop and Enter / Space. On a narrow window an item that may `give-way`
-// shortens down to `statusbar-item-min-w`, its text cut with «…» and said whole in its tooltip (§ 3.11).
+// state's colour when it has one («Live»). A `button` item (the live state, which opens its popup, § 2.2) has the ghost
+// button's hover and press fills, a Tab stop and Enter / Space. On a narrow window an item that may `give-way` shortens
+// down to `statusbar-item-min-w`, its text cut with «…» and said whole in its tooltip (`docs/slint.md` › Layers and
+// collisions).
 
 import { Size } from "../../tokens/size.slint";
 import { Theme } from "../../tokens/theme.slint";
@@ -15,9 +16,9 @@ import { FocusRing } from "../../primitives/focus-ring.slint";
 import { Label } from "../label/label.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
 
-// When a status bar item shortens on a narrow window (§ 5.25, § 3.11): `never` (the live state, the scan mode, the
-// unit), `first` (the texts on the left) or `later`, once every `first` one is as short as it gets (the running
-// operations' label).
+// When a status bar item shortens on a narrow window (§ 5.25, `docs/slint.md` › Layers and collisions): `never` (the
+// live state, the scan mode, the unit), `first` (the texts on the left) or `later`, once every `first` one is as short
+// as it gets (the running operations' label).
 export enum StatusBarGiveWay { never, first, later }
 
 // What a status bar item is (§ 5.25): a `text`, or a `button` that opens something of its own (the live state's
@@ -49,7 +50,7 @@ export component StatusBarItem {
     in property <StatusBarItemKind> kind: StatusBarItemKind.text;
     in property <StatusBarGiveWay> give-way: StatusBarGiveWay.never;
     in property <bool> enabled: true;
-    // The Kit window only (§ 9): the state of a `button` item.
+    // The Kit window only (`docs/slint.md` › The Kit): the state of a `button` item.
     in property <KitState> kit-state: KitState.live;
 
     // The text does not fit (the tests read it).

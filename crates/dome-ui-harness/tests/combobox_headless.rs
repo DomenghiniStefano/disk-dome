@@ -1,4 +1,4 @@
-//! The Combobox off screen (`docs/design-system.md` § 5.5, «Combobox»), on its test window `KitComboboxHarness`: the
+//! The Combobox off screen (`docs/screens.md` § 5.5, «Combobox»), on its test window `KitComboboxHarness`: the
 //! closed button drawn exactly as a Select's; the popup with its search field, at least as wide as the list's minimum;
 //! typing in the field narrowing the list while the focus stays there (the pointer over the list included); ↑ ↓,
 //! Home, End, PgDn and Enter driving the list; a disabled item never chosen; «No results»; Esc, Tab and Shift+Tab
@@ -20,7 +20,8 @@ use slint::platform::Key;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
-/// `Size.control` at normal density: the closed combobox is a normal `secondary` button (§ 5.2, § 3.5).
+/// `Size.control` at normal density: the closed combobox is a normal `secondary` button (§ 5.2, `docs/slint.md` › Sizes
+/// and density).
 const CONTROL: f32 = 28.0;
 /// `Size.menu-item` at normal density.
 const ROW: f32 = 24.0;

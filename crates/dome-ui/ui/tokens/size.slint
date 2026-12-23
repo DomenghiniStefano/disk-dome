@@ -1,11 +1,11 @@
-// Spacing, sizes, radii, borders, opacity and layers (§ 3.4–§ 3.9, § 3.11): the source of their values, each one's
+// Spacing, sizes, radii, borders, opacity and layers (`docs/slint.md` › Tokens): the source of their values, each one's
 // use beside it. Every literal length of the interface lives in `tokens/` (rule `literal-length`).
 
 export global Size {
     // Set by Rust from Settings › Appearance › Density.
     in-out property <bool> compact: false;
 
-    // Spacing grid (§ 3.4): a step's name is its value. 10 is kept (EmuDome's card padding); nothing else is off the
+    // Spacing grid (`docs/slint.md` › Spacing): a step's name is its value. 10 is kept (EmuDome's card padding); nothing else is off the
     // grid.
     out property <length> space-2: 2px;
     out property <length> space-4: 4px;
@@ -19,7 +19,7 @@ export global Size {
     out property <length> space-32: 32px;
     out property <length> space-48: 48px;
 
-    // Spacing roles (§ 3.4)
+    // Spacing roles (`docs/slint.md` › Spacing)
     // Inside a card (drive cards, clean-up groups).
     out property <length> card-pad: 10px;
     // Inside a dialog, and between its title, body and footer.
@@ -45,7 +45,7 @@ export global Size {
     out property <length> tooltip-pad-y: 4px;
     out property <length> tooltip-pad-x: 8px;
 
-    // Density (§ 3.5): normal / compact. Normal is already compact; compact is WizTree's density, for power users.
+    // Density (`docs/slint.md` › Sizes and density): normal / compact. Normal is already compact; compact is WizTree's density, for power users.
     // Dialogs and their controls keep the normal sizes in both densities: they are read, not scanned.
     // A small control: actions in the map's and the side panel's headers, chips, row actions.
     out property <length> control-sm: compact ? 20px : 24px;
@@ -125,7 +125,7 @@ export global Size {
     // A percent bar's height in a row.
     out property <length> bar-h: compact ? 4px : 6px;
 
-    // Fixed control sizes (§ 3.12, § 5.2)
+    // Fixed control sizes (`docs/slint.md` › Icons, § 5.2)
     // An icon inside badges and chips.
     out property <length> icon-sm: 12px;
     // The narrowest button: buttons hug their label, which Italian makes ~25 % longer than English.
@@ -231,12 +231,12 @@ export global Size {
     out property <length> statusbar-gap: 4px;
     // Pending design: a status bar item's side padding, so a clickable one has room for its hover fill.
     out property <length> statusbar-pad-x: 4px;
-    // Pending design: how narrow a status bar text may get before it is cut with «…» (§ 3.11 says it shortens).
+    // Pending design: how narrow a status bar text may get before it is cut with «…» (`docs/slint.md` › Layers and collisions says it shortens).
     out property <length> statusbar-item-min-w: 48px;
     // Pending design: how far an arrow key moves a splitter (§ 5.24 gives the pointer only).
     out property <length> splitter-step: 16px;
 
-    // Fixed sizes (§ 3.5)
+    // Fixed sizes (`docs/slint.md` › Sizes and density)
     // The side panel's default width, its minimum and its maximum.
     out property <length> side-panel: 300px;
     out property <length> side-panel-min: 220px;
@@ -289,9 +289,9 @@ export global Size {
     out property <length> menu-max: 360px;
     // A tooltip's maximum width.
     out property <length> tooltip-max: 320px;
-    // Popups stay this far inside the window's edges (§ 3.11).
+    // Popups stay this far inside the window's edges (`docs/slint.md` › Layers and collisions).
     out property <length> popup-margin: 8px;
-    // Pending design: the gap between a popup and the button that opened it (§ 3.11 gives 4 px for the status
+    // Pending design: the gap between a popup and the button that opened it (`docs/slint.md` › Layers and collisions gives 4 px for the status
     // bar's popups only).
     out property <length> popup-gap: 4px;
     // Pending design: the radio item's dot (§ 5.16 names the item, not its mark).
@@ -299,10 +299,10 @@ export global Size {
     // The toast's width.
     out property <length> toast-w: 360px;
 
-    // Notices (§ 5.19, § 5.20, § 3.11)
+    // Notices (§ 5.19, § 5.20, `docs/slint.md` › Layers and collisions)
     // The info bar's height for one line of text (§ 5.19: 32 / 28); a wrapped text makes it taller.
     out property <length> info-bar: compact ? 28px : 32px;
-    // The toast sits this far from the right edge of the area it covers and above the bar under it (§ 3.11).
+    // The toast sits this far from the right edge of the area it covers and above the bar under it (`docs/slint.md` › Layers and collisions).
     out property <length> notice-margin: 16px;
     // The toast's close button (§ 5.20).
     out property <length> toast-close: 20px;
@@ -331,7 +331,7 @@ export global Size {
     out property <length> caption-button-w: 46px;
     out property <length> caption-glyph: 10px;
 
-    // Radii (§ 3.6): almost square, as in EmuDome; no pills. Round only where the shape is round by nature: the live
+    // Radii (`docs/slint.md` › Radii): almost square, as in EmuDome; no pills. Round only where the shape is round by nature: the live
     // dot, the switch's knob and track.
     // Badges, key caps.
     out property <length> radius-badge: 2px;
@@ -350,7 +350,7 @@ export global Size {
     // Pending design: the highlight of a menu or list item (§ 5.16 gives its colour, not its corners).
     out property <length> radius-item: 2px;
 
-    // Borders and focus (§ 3.7)
+    // Borders and focus (`docs/slint.md` › Borders and focus)
     // Separators, field edges, popup edges.
     out property <length> border-hairline: 1px;
     // The focus ring.
@@ -359,17 +359,17 @@ export global Size {
     out property <length> border-selection: 2px;
     // The cursor row's frame in tables.
     out property <length> border-cursor: 1px;
-    // The focus ring sits this far outside the control's edge (§ 3.7).
+    // The focus ring sits this far outside the control's edge (`docs/slint.md` › Borders and focus).
     out property <length> focus-gap: 1px;
 
-    // Elevation (§ 3.8): the `shadow` of level 1 (menus, select lists, tooltips, toasts) and level 2 (dialogs), each
+    // Elevation (`docs/slint.md` › Elevation): the `shadow` of level 1 (menus, select lists, tooltips, toasts) and level 2 (dialogs), each
     // its y offset and its blur.
     out property <length> shadow-1-y: 4px;
     out property <length> shadow-1-blur: 16px;
     out property <length> shadow-2-y: 16px;
     out property <length> shadow-2-blur: 48px;
 
-    // Opacity (§ 3.9)
+    // Opacity (`docs/slint.md` › Opacity)
     // A control that cannot be used now, its reason in the tooltip.
     out property <float> disabled: 0.40;
     // A row being deleted or moved, until the file system confirms.
@@ -377,10 +377,10 @@ export global Size {
     // The map's rectangles outside the current highlight, blended toward `bg`.
     out property <float> dimmed: 0.30;
 
-    // The unit the Kit shows lengths in (§ 9): a length divided by it is its number of logical pixels.
+    // The unit the Kit shows lengths in (`docs/slint.md` › The Kit): a length divided by it is its number of logical pixels.
     out property <length> unit: 1px;
 
-    // Layers inside the content (§ 3.11), from the bottom: the sticky table header, the splitters' hit areas, the drag
+    // Layers inside the content (`docs/slint.md` › Layers and collisions), from the bottom: the sticky table header, the splitters' hit areas, the drag
     // ghost, the notice (over content only), the dialog and its scrim.
     out property <float> z-sticky-header: 1;
     out property <float> z-splitter: 2;

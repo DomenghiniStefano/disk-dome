@@ -1,4 +1,4 @@
-//! ActionProgress off screen (`docs/design-system.md` § 5.29), on the test window `KitActionProgressHarness`: no room
+//! ActionProgress off screen (`docs/screens.md` § 5.29), on the test window `KitActionProgressHarness`: no room
 //! taken while nothing runs; one operation says what it does, several «{n} operations», the bar and percentage weighted
 //! by size and waiting while a whole is unknown; the tooltip lists each; a click, Enter or Space opens the popup 360
 //! wide, `popup-gap` above the status bar and on the item's right edge, with the focus on itself; Tab walks the «Stop»

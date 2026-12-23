@@ -1,8 +1,9 @@
-// ActionProgress (§ 5.29, § 3.11): every running operation (moving, deleting, copying, comparing, scanning another
-// drive, exporting) in the status bar, never floating over the window. The item, at the right of the status bar before
-// «Live»: the operation's icon (`layers` for several), what it does or «{n} operations», a small bar and the
-// percentage, all of them weighted by size (Rust, `OperationNav.summary`); its tooltip lists each one with its
-// percentage. On a narrow window its label gives way after the left texts (§ 3.11); the icon, bar and percentage stay.
+// ActionProgress (§ 5.29, `docs/slint.md` › Layers and collisions): every running operation (moving, deleting, copying,
+// comparing, scanning another drive, exporting) in the status bar, never floating over the window. The item, at the
+// right of the status bar before «Live»: the operation's icon (`layers` for several), what it does or «{n} operations»,
+// a small bar and the percentage, all of them weighted by size (Rust, `OperationNav.summary`); its tooltip lists each
+// one with its percentage. On a narrow window its label gives way after the left texts (`docs/slint.md` › Layers and
+// collisions); the icon, bar and percentage stay.
 //
 // A click, Enter or Space opens a popup upward, `popup-gap` above the status bar and aligned on the item's right edge
 // (flipped, shifted and shortened at the window's edges by `Placement`): «Running», one row per operation with its
@@ -153,7 +154,7 @@ export component ActionProgress {
     in property <length> bar-width: Size.space-48;
     in property <length> bar-thickness: Size.space-4;
     in property <length> popup-width: Size.menu-max;
-    // The Kit window only (§ 9): the item's hover, pressed and focus.
+    // The Kit window only (`docs/slint.md` › The Kit): the item's hover, pressed and focus.
     in property <KitState> kit-state: KitState.live;
 
     // All of them together, weighted by size (the tests read it).

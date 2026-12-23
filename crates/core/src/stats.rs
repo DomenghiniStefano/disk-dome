@@ -1,4 +1,4 @@
-//! Totals per extension and per category over a scanned tree (`docs/design-system.md` § 3.2, § 5.12 the side
+//! Totals per extension and per category over a scanned tree (`docs/slint.md` › Colour, § 5.12 the side
 //! panel, § 4.8 the saved summaries). One pass over the arrays in order (the cache follows it), reading the name
 //! bytes in place; the extension is lower-cased into a key on the stack, so no name allocates. A hash map holds one
 //! row per distinct extension (a few thousand at most), with a fast hash, and the last row is tried first: the

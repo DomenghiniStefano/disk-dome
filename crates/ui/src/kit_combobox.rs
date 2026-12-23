@@ -1,4 +1,4 @@
-//! The Kit's Combobox list (`docs/design-system.md` § 9, § 5.5 «Combobox»): two hundred file extensions under their
+//! The Kit's Combobox list (`docs/slint.md` › The Kit, § 5.5 «Combobox»): two hundred file extensions under their
 //! categories' titles, for the search in the Combobox's list to narrow (Dome UI filters it, `dome_ui::select::matches`).
 //! Only with the `kit` feature.
 
@@ -8,7 +8,8 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::generated::{KitComboboxData, KitWindow, MenuEntry, MenuEntryKind};
 
-/// Extensions found on a Windows drive, in no order: the ones of the categories' table (§ 3.2) and common others.
+/// Extensions found on a Windows drive, in no order: the ones of the categories' table (`docs/slint.md` › Colour) and
+/// common others.
 const EXTENSIONS: [&str; 200] = [
     "mp4", "mkv", "mov", "avi", "wmv", "webm", "m4v", "mpg", "flv", "jpg", "jpeg", "png", "gif",
     "webp", "heic", "avif", "tif", "tiff", "bmp", "psd", "raw", "cr2", "nef", "arw", "dng", "svg",

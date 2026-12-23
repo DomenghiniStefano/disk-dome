@@ -1,4 +1,4 @@
-//! The radio group's walk over its items (`docs/design-system.md` § 5.8): the arrow keys skip the disabled items,
+//! The radio group's walk over its items (`docs/screens.md` § 5.8): the arrow keys skip the disabled items,
 //! which Slint cannot do itself since its functions have no loops. It is the walk every group with one Tab stop
 //! shares ([`crate::roving`]), so radios, segments and tabs move alike; `radio_nav!` wires it to an app's `RadioNav`.
 

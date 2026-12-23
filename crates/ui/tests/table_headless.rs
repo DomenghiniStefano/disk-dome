@@ -1,4 +1,4 @@
-//! The Table off screen (`docs/design-system.md` § 5.10, § 6.1, § 6.2), on its test window `KitTableHarness` over the
+//! The Table off screen (`docs/screens.md` § 5.10, § 6.1, § 6.2), on its test window `KitTableHarness` over the
 //! Kit's fake rows: `row` tall rows under a `header-row` header; click, Ctrl+click and Shift+click select through
 //! `dome_ui::table`; the arrows, PgUp / PgDn, Home / End, Space, Ctrl+A, Esc and Enter act on the cursor (Ctrl moves
 //! it alone); the selected rows are `accent-soft` while the table has the focus and `selected-inactive` without it;
@@ -25,13 +25,13 @@ const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
 /// Where the harness puts the table: x = y = `space-32`.
 const INSET: f32 = 32.0;
-/// § 3.5, normal density: rows 22, the header 24.
+/// `docs/slint.md` › Sizes and density, normal density: rows 22, the header 24.
 const ROW: f32 = 22.0;
 const HEADER: f32 = 24.0;
 /// § 5.10: Name 300 in the File list, Size 100.
 const NAME: f32 = 300.0;
 const SIZE: f32 = 100.0;
-/// § 3.5: the scroll bar's thickness, the height of the sideways bar's band.
+/// `docs/slint.md` › Sizes and density: the scroll bar's thickness, the height of the sideways bar's band.
 const SCROLLBAR: f32 = 10.0;
 /// A table width that leaves Name, Size and Files (300, 100, 80) less than they need, and the harness's own, which
 /// fits them with the 22 px of the Columns… button.
@@ -44,7 +44,7 @@ const ROWS: u32 = 1000;
 const FILL_X: f32 = INSET + NAME + SIZE + 80.0 + 5.0;
 /// A point on a row's name.
 const NAME_X: f32 = INSET + 40.0;
-/// The dark theme's colours (§ 3.2): `accent-soft` (translucent) and `selected-inactive`.
+/// The dark theme's colours (`docs/slint.md` › Colour): `accent-soft` (translucent) and `selected-inactive`.
 const ACCENT_SOFT: [u8; 4] = [0x37, 0xc2, 0xbb, 0x38];
 const SELECTED_INACTIVE: [u8; 3] = [0x2b, 0x2c, 0x2e];
 /// The window's wheel step for one notch of a mouse wheel (Slint's winit backend: 60 px per line).

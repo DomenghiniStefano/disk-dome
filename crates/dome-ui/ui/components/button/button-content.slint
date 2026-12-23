@@ -1,6 +1,6 @@
 // ButtonContent: the inside of a button-like control (§ 5.2, § 5.3, § 5.6): a leading icon, a label and a trailing
-// icon, the side with an icon padded a little tighter (§ 3.4). Shared by Button, ToggleButton and SegmentedControl so
-// their content, padding and cut label cannot drift apart; not exported from the library.
+// icon, the side with an icon padded a little tighter (`docs/slint.md` › Spacing). Shared by Button, ToggleButton and
+// SegmentedControl so their content, padding and cut label cannot drift apart; not exported from the library.
 
 import { Size } from "../../tokens/size.slint";
 import { TypeStep } from "../../tokens/type.slint";
@@ -25,7 +25,7 @@ export component ButtonContent inherits HorizontalLayout {
     in property <length> pad-x: Size.button-pad-x;
     in property <length> pad-x-icon: Size.button-pad-x-icon;
 
-    // The label does not fit: the control says it whole in its tooltip (§ 3.3).
+    // The label does not fit: the control says it whole in its tooltip (`docs/slint.md` › Typography).
     out property <bool> cut: root.has-text && root.label-cut;
 
     property <bool> has-text: root.text != "";

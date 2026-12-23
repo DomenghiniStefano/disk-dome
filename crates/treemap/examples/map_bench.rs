@@ -1,4 +1,4 @@
-//! Headless benchmark of the map (Trello cards 4.T4 and 4.T10, `docs/design-system.md` § 12
+//! Headless benchmark of the map (Trello cards 4.T4 and 4.T10, `docs/screens.md` § 12
 //! tests 4 and 10): layout, every style's redraw and the name placement at 1920 × 1080 on a
 //! generated tree of about 50 000 visible rectangles. Opens no window.
 //!
@@ -26,13 +26,13 @@ const DEFAULT_SIGMA: f64 = 2.6;
 /// A sparser map where every mode reaches its cap.
 const SPARSE_FILES: usize = 3_000;
 
-/// Category base colours, `docs/design-system.md` § 3.2.
+/// Category base colours, `docs/slint.md` › Colour.
 const PALETTE: Palette = Palette([
     0xd9704f, 0xe68ebb, 0xa275c9, 0x5a86ce, 0x5f53ae, 0x4caccb, 0x197a67, 0x5cb572, 0x788a37,
     0xd1a255, 0x7d6e63, 0x55585d,
 ]);
 
-/// Dark theme, § 3.2.
+/// Dark theme, `docs/slint.md` › Colour.
 const THEME: Theme = Theme {
     bg: 0x0f1113,
     ink: 0xe8eaec,

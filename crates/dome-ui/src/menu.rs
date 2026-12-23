@@ -1,4 +1,4 @@
-//! The menu's walk over its entries (`docs/design-system.md` § 5.16): what Slint cannot compute itself, since its
+//! The menu's walk over its entries (`docs/screens.md` § 5.16): what Slint cannot compute itself, since its
 //! functions have no loops and its strings no prefix test. Pure functions over plain entries; `menu_nav!` wires them
 //! to an app's `MenuNav` global.
 

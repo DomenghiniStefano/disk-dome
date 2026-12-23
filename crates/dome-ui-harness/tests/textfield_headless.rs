@@ -1,4 +1,4 @@
-//! The TextField off screen (`docs/design-system.md` § 5.4), on its test window `KitTextFieldHarness`: the label
+//! The TextField off screen (`docs/screens.md` § 5.4), on its test window `KitTextFieldHarness`: the label
 //! above a `control`-tall box and the help under it; typing reports each edit and Enter; the edge turns `focus` with
 //! the focus and `danger` with an error, whose message adds a line under the field; a click on the label focuses the
 //! text; Tab out turns the keyboard flag on and the next field shows its ring; a disabled or read-only field takes
@@ -19,23 +19,24 @@ const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
 
 // From the spec, in the dark theme and the normal density (the window's defaults).
-/// `body` line (§ 3.3): the label's height.
+/// `body` line (`docs/slint.md` › Typography): the label's height.
 const LABEL: f32 = 18.0;
 /// `field-gap` (Pending design, 4): between the label, the box and each message.
 const GAP: f32 = 4.0;
-/// `control` (§ 3.5): the box's height.
+/// `control` (`docs/slint.md` › Sizes and density): the box's height.
 const BOX: f32 = 28.0;
-/// `caption` line (§ 3.3): one line of help or error.
+/// `caption` line (`docs/slint.md` › Typography): one line of help or error.
 const MESSAGE: f32 = 16.0;
 /// `field-w` (Pending design, 240): the field's width in a row that does not stretch it.
 const FIELD_W: f32 = 240.0;
-/// `line`, `focus` and `danger` in the dark theme (§ 3.2, § 3.7), as the edge pixel reads them (opaque).
+/// `line`, `focus` and `danger` in the dark theme (`docs/slint.md` › Colour, `docs/slint.md` › Borders and focus), as
+/// the edge pixel reads them (opaque).
 const LINE: [u8; 4] = [0x28, 0x2a, 0x2d, 0xff];
 const FOCUS: [u8; 4] = [0x37, 0xc2, 0xbb, 0xff];
 const DANGER: [u8; 4] = [0xf6, 0x6d, 0x67, 0xff];
 /// The window's ground, `bg` in the dark theme.
 const BG: [u8; 4] = [0x0f, 0x11, 0x13, 0xff];
-/// The ring is 2 px wide, 1 px outside the edge (§ 3.7): its middle is 2 px left of the box.
+/// The ring is 2 px wide (`border-focus`), 1 px outside the edge (`focus-gap`): its middle is 2 px left of the box.
 const RING_OUT: f32 = 2.0;
 /// Over the field's text, inside the box.
 const TEXT_X: f32 = 60.0;

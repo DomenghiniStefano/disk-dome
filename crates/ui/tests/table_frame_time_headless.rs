@@ -1,7 +1,7 @@
-//! How long a frame of the Table's wheel glide takes (`docs/design-system.md` § 5.10, § 1 «Speed is felt»), on its
-//! test window `KitTableHarness` with the Kit section's six columns over 14 million fake rows. A glide frame only moves
-//! the rows already built, so it costs what any full redraw costs; a binding that built the rows again at every frame
-//! made it 39 ms against 11 in debug.
+//! How long a frame of the Table's wheel glide takes (`docs/screens.md` § 5.10, `docs/slint.md` › Principles «Speed is
+//! felt»), on its test window `KitTableHarness` with the Kit section's six columns over 14 million fake rows. A glide
+//! frame only moves the rows already built, so it costs what any full redraw costs; a binding that built the rows again
+//! at every frame made it 39 ms against 11 in debug.
 //!
 //! In a debug build the limit is a ratio to a still frame drawn in the same run, so a slow or busy machine slows both
 //! and only a gross regression fails; in a release build it is one 60 Hz frame. The medians are printed: run with
@@ -34,10 +34,10 @@ const GLIDE_FRAMES: usize = 5;
 const BETWEEN_FRAMES: Duration = Duration::from_millis(8);
 
 /// The limit on the median glide frame. Debug, measured on the owner's desktop (card 96): a glide frame costs 1.08× a
-/// still frame (10.7 against 9.9 ms), 1.06–1.12× with three Kit tests running beside it, and 3.4–3.5× (34 against
-/// 10 ms) when `above` read the per-frame `glide` again; 2× fails that regression and leaves the busy runs almost a
-/// still frame of room. Release, not measured yet: no frame over one 60 Hz frame, the limit of § 1 «Speed is felt»
-/// and the map's redraw.
+/// still frame (10.7 against 9.9 ms), 1.06–1.12× with three Kit tests running beside it, and 3.4–3.5× (34 against 10
+/// ms) when `above` read the per-frame `glide` again; 2× fails that regression and leaves the busy runs almost a still
+/// frame of room. Release, not measured yet: no frame over one 60 Hz frame, the limit of `docs/slint.md` › Principles
+/// «Speed is felt» and the map's redraw.
 #[cfg(debug_assertions)]
 const GLIDE_TO_STILL: f64 = 2.0;
 #[cfg(not(debug_assertions))]
