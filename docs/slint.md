@@ -24,6 +24,11 @@ The look itself (tokens, components, screens) is `docs/design-system.md`; this f
 - **Layers**: `tokens/` → `primitives/` → `components/` → screens. Each layer imports only the ones below it;
   screens and `app.slint` import only `@dome-ui` (the library's `index.slint`; its project file makes every other
   file private). Dome UI holds nothing specific to DiskDome: it is the design system of every Dome app.
+- **The app's own components** (those that know a drive, a scan or a view: `DriveTabs`, `DrivePicker`, `DriveCard`)
+  are in `crates/ui/ui/components/`, built only from `@dome-ui`. For them `index.slint` also exports the primitives
+  that give a control its behaviour (`Pressable`, `FocusTarget`, `FocusRing`, `ProgressRing`); screens never use
+  them. Their data and their Rust answers (`Drive`, `DriveNav`) are in one file of theirs (`drive.slint`), exported
+  by `app.slint` for Rust.
 - **Components**: one per file in `crates/dome-ui/ui/components/`, exported from `index.slint`, with its variants
   and sizes as enums in their own file `enums/<component>.slint`, listed by `enums.slint` (which `index.slint`
   exports whole). The look for each variant comes from one
@@ -59,7 +64,8 @@ item to a line, and never write a new component into a shared file.
   (`<=>`) only when both sides really write, with a comment saying why. Everything that is not the component's
   interface is a private `property` (no direction).
 - **Behaviour is never rewritten**: clicks, hover, press, Enter / Space and the focus ring come from
-  `primitives/` (`Pressable`, `FocusTarget`, `FocusRing`); the ring shows only when `InputMode.keyboard` is set.
+  `primitives/` (`Pressable`, `FocusTarget`, `FocusRing`; `Pressable` also says a middle click, which closes a tab);
+  the ring shows only when `InputMode.keyboard` is set.
   Disabled is one `opacity: Size.disabled` on the component's root.
 - **Text only through `Label`, icons only through `Icon`** with `Icons.*`; colours through `InkTone`. A new
   icon: the SVG from the pinned Lucide version, its property in `icons.slint`, its entry in the Kit
@@ -134,7 +140,8 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   fade. `frame()` still returns its real drawing time (`table_frame_time_headless.rs`).
 - A `Timer` or a `changed` handler is seen one frame later: let two frames run (`settle`) after an action.
 - **Test an animation or a visibility by pixels** over frames (`Headless::pixel`), against the window's ground
-  read away from everything; `press` / `release` / `hover` / `click_with` drive a held press or Shift+click.
+  read away from everything; `press` / `release` / `hover` / `click_with` drive a held press or Shift+click,
+  `middle_click` a middle click and `chord` a key under several modifiers (Ctrl+Shift+T).
 - **An interaction test sends the events a real user sends, never one step**: a drag is a press, many moves and a
   release (`Headless::drag`, or `sweep` between `press` and `release` to check the state mid-drag), a turn of the
   wheel is a burst (`wheel_burst`), a double click is two clicks (`double_click`), a window resized is many sizes
@@ -226,6 +233,18 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   explicit `x` / `y`.
 - A text or a size that depends on an `out` computed from the layout it sits in (a label's `cut`) is a binding
   loop: show it without changing the layout (`opacity`, a colour).
+- A wrapping text in an element a `FlexboxLayout` places (a card in the Kit's `KitWrap`) panics at run time with
+  «Recursion detected»: its height waits on the width the flexbox gives, which waits on that height. Give the
+  wrapping element a width that does not come from the layout (`DriveCard`'s problem line).
+- An element in a `for` can hand what it measured to its component by writing into a model element
+  (`sizes[index] = size`: Rust's `VecModel` behind it, from a pure callback), for Rust to lay the instances out
+  (`DriveTabs`, `src/drive_fit.rs`). Rust reads such a model in a binding with `row_data_tracked` and
+  `track_row_count_changes`, or the binding is not run again when a row changes. A `changed` on the model's length
+  misses a count that comes back to an earlier value between two frames (a tab closed and reopened): watch a counter
+  raised by `changed` on the model itself.
+- A component whose root sets its own `height` (`Button`) still reports its content's `min-height` and
+  `max-height`: a wrapper that forwards those is shorter than what it draws (a `MenuButton` was 16 px around a 24 px
+  button, its menu opening under the wrong edge). Forward `height` itself.
 - Slint animates a change only from a value it has already read: a property first read when drawn (an
   `opacity`) and changed in `init` appears at once. Read the start value in `init` before changing it
   (`PopupSurface`).

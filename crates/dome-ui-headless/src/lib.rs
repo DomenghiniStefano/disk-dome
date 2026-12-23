@@ -162,6 +162,29 @@ impl Headless {
             .dispatch_event(WindowEvent::KeyReleased { text: held });
     }
 
+    /// Moves the caret of the focused text input to the start of its line, as the platform's own keys do: Home, but
+    /// on Apple platforms Slint 1.19 leaves Home to the page (`TextCursorDirection::try_from`,
+    /// `items/text.rs` ~1748, `#[cfg(not(target_vendor = "apple"))]`) and maps Command+← to `StartOfLine` instead
+    /// (`input.rs` ~1259-1262, `InternalKeyEvent::text_shortcut`). Slint's `Key::Control` is Command on macOS
+    /// (`input.rs` ~1037: "Slint remaps modifiers on macOS: control → Command").
+    pub fn caret_to_start(&self) {
+        self.caret_to_line_edge(slint::platform::Key::Home, slint::platform::Key::LeftArrow);
+    }
+
+    /// Moves the caret of the focused text input to the end of its line: End, or Command+→ on Apple platforms
+    /// (`input.rs` ~1264-1266, see `caret_to_start`).
+    pub fn caret_to_end(&self) {
+        self.caret_to_line_edge(slint::platform::Key::End, slint::platform::Key::RightArrow);
+    }
+
+    fn caret_to_line_edge(&self, other: slint::platform::Key, apple: slint::platform::Key) {
+        if cfg!(target_vendor = "apple") {
+            self.press_key_with(slint::platform::Key::Control, apple);
+        } else {
+            self.press_key(other);
+        }
+    }
+
     /// A character key pressed while a modifier is held (Ctrl+A, Ctrl+C).
     pub fn press_text_with(&self, modifier: slint::platform::Key, text: &str) {
         let held = SharedString::from(modifier);
@@ -170,6 +193,36 @@ impl Headless {
         self.type_text(text);
         self.window
             .dispatch_event(WindowEvent::KeyReleased { text: held });
+    }
+
+    /// A key pressed while several modifiers are held (Ctrl+Shift+T, Ctrl+Shift+Tab): each modifier pressed in turn,
+    /// the key's text typed, the modifiers let go in reverse.
+    pub fn chord(&self, modifiers: &[slint::platform::Key], text: &str) {
+        let held: Vec<SharedString> = modifiers
+            .iter()
+            .map(|&modifier| SharedString::from(modifier))
+            .collect();
+        for key in &held {
+            self.window
+                .dispatch_event(WindowEvent::KeyPressed { text: key.clone() });
+        }
+        self.type_text(text);
+        for key in held.into_iter().rev() {
+            self.window
+                .dispatch_event(WindowEvent::KeyReleased { text: key });
+        }
+    }
+
+    /// A click of the middle button at a point (what closes a tab).
+    pub fn middle_click(&self, x: f32, y: f32) {
+        let position = LogicalPosition::new(x, y);
+        let button = slint::platform::PointerEventButton::Middle;
+        self.window
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        self.window
+            .dispatch_event(WindowEvent::PointerPressed { position, button });
+        self.window
+            .dispatch_event(WindowEvent::PointerReleased { position, button });
     }
 
     /// Types text, one key per character (a menu's type-ahead).

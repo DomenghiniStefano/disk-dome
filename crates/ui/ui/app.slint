@@ -35,6 +35,22 @@ export {
     FileTypesTexts,
 } from "file-types-panel.slint";
 
+// The drive components' data and the answers Rust gives them (`src/drives.rs`).
+export {
+    Drive,
+    DriveKind,
+    DriveMenuTexts,
+    DriveNav,
+    DrivePick,
+    DrivePickKind,
+    DriveProblem,
+    DriveScanState,
+    TabFit,
+    TabPlace,
+    TabRoom,
+    TabSize,
+} from "components/drive.slint";
+
 export component MainWindow inherits DomeWindow {
     title: @tr("DiskDome");
     preferred-width: Size.window-w;

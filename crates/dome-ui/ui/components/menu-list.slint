@@ -1,7 +1,7 @@
 // MenuList (§ 5.16): a menu's entries from data, drawn and driven by the pointer and the keyboard. Items with an
-// icon (or an empty slot, so labels line up), a hint, a shortcut and a submenu arrow; check box and radio items;
-// separators (repeated, leading and trailing ones are not drawn) and section titles. Inside a `Menu`, or on its own
-// where a list behaves like a menu (the command palette).
+// icon (or an empty slot, so labels line up), a small usage bar, a hint, a shortcut and a submenu arrow; check box
+// and radio items; separators (repeated, leading and trailing ones are not drawn) and section titles. Inside a
+// `Menu`, or on its own where a list behaves like a menu (the command palette).
 //
 // Slint functions have no loops and strings no prefix test, so the walk over the entries and the type-ahead are
 // answered by Rust through `MenuNav` (`crates/dome-ui/src/menu.rs`, wired by `menu_nav!` on every window).
@@ -16,11 +16,13 @@ import {
     MenuItemVariant,
     InkTone,
     IconSize,
+    UsageBarSize,
 } from "../enums.slint";
 import { InputMode } from "../input-mode.slint";
 import { Label } from "label.slint";
 import { Icon } from "icon.slint";
 import { ScrollBar } from "scroll-bar.slint";
+import { UsageBar } from "usage-bar.slint";
 
 // One entry. Only `kind` and `label` are needed; the rest is empty or false by default.
 export struct MenuEntry {
@@ -40,6 +42,10 @@ export struct MenuEntry {
     checked: bool,
     // The item opens a submenu: `Menu.submenu(entry)` gives its entries.
     submenu: bool,
+    // A small `UsageBar` after the label, `meter` of `meter-max` (a drive's space in DiskDome's drive picker, § 5.5);
+    // none while `meter-max` is 0.
+    meter: float,
+    meter-max: float,
 }
 
 // The answers Slint cannot compute (`crates/dome-ui/src/menu.rs`).
@@ -179,6 +185,19 @@ component MenuRow {
             text: root.entry.label;
             tone: MenuLook.tone(root.entry.variant);
             accessible-role: none;
+        }
+
+        if root.entry.meter-max > 0: VerticalLayout {
+            alignment: center;
+
+            UsageBar {
+                width: Size.bar-w;
+                horizontal-stretch: 0;
+                size: UsageBarSize.small;
+                value: root.entry.meter;
+                maximum: root.entry.meter-max;
+                label: root.entry.label;
+            }
         }
 
         if root.entry.hint != "": Label {
