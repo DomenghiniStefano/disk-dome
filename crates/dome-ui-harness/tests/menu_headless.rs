@@ -76,11 +76,11 @@ fn menu_works_by_pointer_and_keyboard() {
     let inside = (ROW_X, row(2.0));
     let before = rgb(&headless, inside.0, inside.1);
     headless.click(ROW_X, button / 2.0);
-    // A part of the fade passes first: an optimised build draws the next frame at once, still at the fade's start.
-    std::thread::sleep(INTO_FADE);
+    // A part of the fade passes first: at its very start the menu is not drawn at all.
+    headless.advance(INTO_FADE);
     headless.frame();
     let first = rgb(&headless, inside.0, inside.1);
-    std::thread::sleep(FADE);
+    headless.advance(FADE);
     headless.frame();
     let last = rgb(&headless, inside.0, inside.1);
     assert!(
