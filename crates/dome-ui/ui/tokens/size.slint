@@ -149,7 +149,7 @@ export global Size {
     // Pending design: how narrow a tab may get before its label is cut with «…» (§ 5.7).
     out property <length> tab-min-w: 40px;
 
-    // Choice controls (§ 5.8): the check box, the radio button, the switch.
+    // Choice controls (`crates/dome-ui/ui/components/choice/`): the check box, the radio button, the switch.
     // The check box's and the radio button's box, and the 2 px thickness of the indeterminate bar.
     out property <length> checkbox: 14px;
     out property <length> checkbox-bar-h: 2px;
@@ -157,13 +157,13 @@ export global Size {
     out property <length> switch-w: 28px;
     out property <length> switch-h: 16px;
     out property <length> switch-knob: 12px;
-    // Pending design: the check's side inside the box (§ 5.8 names the icon, not its size).
+    // Pending design: the check's side inside the box (the design names the icon, not its size).
     out property <length> checkbox-check: 12px;
-    // Pending design: the length of the indeterminate bar (§ 5.8 gives its 2 px thickness only).
+    // Pending design: the length of the indeterminate bar (the design gives its 2 px thickness only).
     out property <length> checkbox-bar-w: 8px;
-    // Pending design: the dot of a chosen radio button (§ 5.8: «the same, circle-shaped»).
+    // Pending design: the dot of a chosen radio button (the radio button is the check box, circle-shaped).
     out property <length> radio-mark: 6px;
-    // Pending design: how tall a choice row is, so the whole row is an easy target (§ 5.8 gives the box only).
+    // Pending design: how tall a choice row is, so the whole row is an easy target (the design gives the box only).
     out property <length> choice-h: control-sm;
     // Pending design: the gap between the radio buttons of a horizontal group.
     out property <length> choice-gap-x: 16px;
@@ -203,7 +203,8 @@ export global Size {
     out property <length> usage-h: 6px;
     out property <float> usage-warning: 0.90;
 
-    // OptionCard, EmptyState, Card (§ 5.9, § 5.22, § 5.23)
+    // OptionCard (`crates/dome-ui/ui/components/option-card-group/option-card-group.slint`), EmptyState, Card
+    // (§ 5.22, § 5.23)
     // Pending design: the gap between option cards, stacked or side by side.
     out property <length> option-card-gap: 8px;
     // Pending design: the gap between an option card's title line and its description.

@@ -1,10 +1,11 @@
-//! EmptyState, Card and OptionCard off screen (`docs/screens.md` § 5.9, § 5.22, § 5.23), on their test window
-//! `KitCardsHarness`: option cards of the spec's height and gap, chosen by click, every arrow and Space (skipping the
-//! disabled one, going round the ends, one Tab stop, Enter doing nothing), the chosen one's `accent` edge, the
-//! disabled one saying why, a cut title said in the tooltip and put away by Esc; two cards side by side sharing the
-//! row equally, ending together, the group no taller than they ask; an empty state's action centred in the whole
-//! area; a card's header and content at the spec's sizes, its action working, and cards of a row growing to the
-//! tallest.
+//! EmptyState, Card and OptionCard off screen
+//! (`crates/dome-ui/ui/components/option-card-group/option-card-group.slint`, `docs/screens.md` § 5.22, § 5.23), on
+//! their test window `KitCardsHarness`: option cards of the spec's height and gap, chosen by click, every arrow and
+//! Space (skipping the disabled one, going round the ends, one Tab stop, Enter doing nothing), the chosen one's
+//! `accent` edge, the disabled one saying why, a cut title said in the tooltip and put away by Esc; two cards side by
+//! side sharing the row equally, ending together, the group no taller than they ask; an empty state's action centred
+//! in the whole area; a card's header and content at the spec's sizes, its action working, and cards of a row growing
+//! to the tallest.
 
 use std::time::Duration;
 
@@ -16,8 +17,9 @@ use slint::platform::Key;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 800;
-/// An option card on one line (§ 5.9): `card-pad` 10, the title's `body-strong` line 18, the gap to the description
-/// `option-card-text-gap` 2 (pending design), the description's `caption` line 16, `card-pad` 10: 56 tall.
+/// An option card on one line (`option-card-group.slint`): `card-pad` 10, the title's `body-strong` line 18, the gap
+/// to the description `option-card-text-gap` 2 (pending design), the description's `caption` line 16, `card-pad` 10:
+/// 56 tall.
 const OPTION: f32 = 10.0 + 18.0 + 2.0 + 16.0 + 10.0;
 /// Between two option cards: `option-card-gap` (pending design, 8).
 const OPTION_GAP: f32 = 8.0;

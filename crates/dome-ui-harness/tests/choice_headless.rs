@@ -1,10 +1,11 @@
-//! The choice controls off screen (`docs/screens.md` § 5.8), on their test window `KitChoiceHarness`: a check
-//! box's row and its `line-strong` edge, a click and Space flipping it (Enter does not), the indeterminate box ticked
-//! by a click and by Space and `toggled` never saying `indeterminate`, a long label cut and said whole in the tooltip
-//! (on hover, on keyboard focus, put away by Esc) or wrapped onto more lines beside the box, a disabled box that does
-//! not flip and says why; a radio group of one Tab stop, chosen by Space, click and every arrow, skipping its disabled
-//! item (which says why) and going round the ends, Enter doing nothing; a switch flipped by click, Space and Enter
-//! with its knob moving, and a switch whose label on the left puts it at the end of its row.
+//! The choice controls off screen (`crates/dome-ui/ui/components/choice/`), on their test window
+//! `KitChoiceHarness`: a check box's row and its `line-strong` edge, a click and Space flipping it (Enter does not),
+//! the indeterminate box ticked by a click and by Space and `toggled` never saying `indeterminate`, a long label cut
+//! and said whole in the tooltip (on hover, on keyboard focus, put away by Esc) or wrapped onto more lines beside the
+//! box, a disabled box that does not flip and says why; a radio group of one Tab stop, chosen by Space, click and
+//! every arrow, skipping its disabled item (which says why) and going round the ends, Enter doing nothing; a switch
+//! flipped by click, Space and Enter with its knob moving, and a switch whose label on the left puts it at the end of
+//! its row.
 
 use std::time::Duration;
 
@@ -19,10 +20,10 @@ const HEIGHT: u32 = 600;
 /// `Size.choice-h` (pending design: `control-sm`, 24 at normal density) and the row's centre.
 const ROW: f32 = 24.0;
 const MID: f32 = ROW / 2.0;
-/// The box and the circle (§ 5.8: 14 px).
+/// The box and the circle (`Size.checkbox`, 14 px).
 const BOX: f32 = 14.0;
-/// The switch's track and knob (§ 5.8: 28 × 16, knob 12): off, the knob sits (16 − 12) / 2 = 2 from the left; on,
-/// 28 − 12 − 2 = 14.
+/// The switch's track and knob (`Size.switch-w` × `switch-h`, 28 × 16, `switch-knob` 12): off, the knob sits
+/// (16 − 12) / 2 = 2 from the left; on, 28 − 12 − 2 = 14.
 const SWITCH_W: f32 = 28.0;
 const KNOB_OFF: f32 = 2.0;
 const KNOB_ON: f32 = 14.0;
@@ -99,7 +100,8 @@ fn checkbox_radio_and_switch_flip_choose_and_say_why() {
     );
     assert_eq!(harness.get_check_flips(), 2);
 
-    // A click on an indeterminate box ticks it, and `toggled` says `checked`, never `indeterminate`; Space ticks it too.
+    // A click on an indeterminate box ticks it, and `toggled` says `checked`, never `indeterminate`; Space ticks it
+    // too.
     headless.click(BOX / 2.0, harness.get_mixed_y() + MID);
     settle(&mut headless);
     assert_eq!(harness.get_mixed_state(), CheckboxState::Checked);

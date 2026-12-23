@@ -1,4 +1,4 @@
-// OptionCard (§ 5.9): a large choice, a card-sized radio (the scan modes, § 6.7). Each card has a `surface` fill, a
+// OptionCard: a large choice, a card-sized radio (the scan modes, § 6.7). Each card has a `surface` fill, a
 // 1 px `line` edge, radius `card`, `card-pad` inside; the radio's circle beside its title (`body-strong`), an optional
 // badge after the title, a description under it (`caption`, `ink-muted`, wrapping). Chosen: a 1 px `accent` edge and
 // an `accent-soft` fill. The cards come as a group, stacked (the default) or side by side sharing the row equally,
@@ -27,8 +27,8 @@ import { Badge, BadgeVariant } from "../badge/badge.slint";
 import { RadioMark } from "../choice/radio-mark.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
 
-// What an option card draws beside its title (§ 5.9): the radio button's circle (§ 5.8: the radio is used inside the
-// option card), or nothing, the edge and the fill alone saying the choice (as a Radix radio card without indicator).
+// What an option card draws beside its title: the radio button's circle (the radio is used inside the option card),
+// or nothing, the edge and the fill alone saying the choice (as a Radix radio card without indicator).
 export enum OptionCardIndicator { radio, none }
 
 // One card. Only `title` is needed.
