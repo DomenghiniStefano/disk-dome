@@ -1,21 +1,37 @@
-// Typography. Values: `docs/design-system.md` § 3.3. Only `Label` (and these tokens) set font properties.
+// Typography (§ 3.3): the source of the font and the steps' values, each one's use beside it. Only `Label` (and these
+// tokens) set font properties.
 
+// Size / line, weight and tracking of each step are in the functions of `Type`.
 export enum TypeStep {
+    // 20 / 26 bold, −0.2 px: empty states, the first-run title.
     display,
+    // 15 / 20 bold: dialog and panel titles.
     title,
+    // 13 / 18: default text, table cells (normal density).
     body,
+    // 13 / 18 bold: the primary button, emphasised values.
     body-strong,
+    // 12 / 16: secondary text, column headers, status bar, table cells (compact density).
     caption,
+    // 12 / 16 bold: the map's name and size labels, badge text.
     caption-strong,
+    // 11 / 13 bold: names on the map's small rectangles (Names: Many, All); the map only.
     map-name,
+    // 10 / 11 bold: names on the map's smallest rectangles (Names: All); the map only.
     map-name-xs,
+    // 11 / 14 bold, +0.6 px: uppercase section labels, two words at most.
     overline,
+    // 12 / 16: regular expressions, hashes.
     mono }
 
 export global Type {
-    // Segoe UI: its default figures are tabular at 400 and 700 (decision 8, test 7).
+    // Segoe UI, Windows' system font: nothing bundled, nothing to license. Its default figures are tabular at 400 and
+    // 700 (decision 8, test 7), which matters because Slint's `Text` has no OpenType switch (`tnum`). Segoe UI
+    // Variable is out: its «1» is narrow at every weight. macOS's SF Pro has proportional figures: the port picks a
+    // font with tabular defaults.
     out property <string> family: "Segoe UI";
-        out property <string> family-mono: "Cascadia Mono";
+        // The `mono` step's font.
+    out property <string> family-mono: "Cascadia Mono";
 
         public pure function family-of(step: TypeStep) -> string {
             return step == TypeStep.mono ? family-mono : family;
@@ -33,8 +49,8 @@ export global Type {
                 ? 11px : step == TypeStep.overline ? 14px : 16px;
         }
 
-        // 400 and 700 only (decision 8, owner 2026-11-26): Semibold 600's digits are proportional, so a strong total
-    // would not line up with the rows above it; Bold 700's are tabular.
+        // 400 and 700 only (decision 8): Semibold 600's digits are proportional (its «1» is 28 % narrower), so a strong
+    // total would not line up with the rows above it; Bold 700's are tabular.
     out property <int> weight-regular: 400;
         out property <int> weight-bold: 700;
 

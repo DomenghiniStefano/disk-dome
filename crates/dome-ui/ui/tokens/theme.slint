@@ -1,4 +1,4 @@
-// Colours that change with the theme. Values: `docs/design-system.md` § 3.2, § 3.8 and § 4.7.
+// Colours that change with the theme (§ 3.2): the source of their values, each token's use beside it.
 // Every literal colour of the interface lives in `tokens/` (rule `literal-colour`).
 
 export enum ThemeMode { dark, light }
@@ -6,21 +6,38 @@ export enum ThemeMode { dark, light }
 export global Theme {
     // Set by Rust from Settings › Appearance (and from Windows when the setting is «System»).
     in-out property <ThemeMode> mode: ThemeMode.dark;
+    // Whether the dark theme is on: every two-theme colour below picks its value by it.
     out property <bool> dark: mode == ThemeMode.dark;
 
-    // Neutrals (graphite)
+    // Neutrals (graphite): a cool grey, OKLCH hue 255° at chroma 0.005, so the file colours of the map stay the only
+    // colour on screen. Dark is the default; the light theme is a soft grey, never near-white (white surfaces hurt the
+    // eyes): surfaces at L 0.94, the ground at L 0.905. The ratios are `ink` on the colour, dark / light.
+    // The deepest ground: toolbar, tab bar, headers, map area, status bar (15.7 / 12.9).
     out property <color> bg: dark ? #0f1113 : #dee0e2;
+    // Content panels: tables, the side panel (14.9 / 14.3).
     out property <color> surface: dark ? #161719 : #eaebed;
+    // Floating: menus, tooltips, dialogs, toasts (13.4 / 15.4).
     out property <color> raised: dark ? #1f2123 : #f2f3f5;
+    // Text fields (13.9 / 15.3).
     out property <color> field: dark ? #1c1e20 : #f1f2f4;
+    // Secondary button, segmented control, chips (12.7 / 12.1).
     out property <color> control: dark ? #232528 : #d7d9dc;
+    // Hover of controls and menu items (11.3 / 11.0).
     out property <color> control-hover: dark ? #2c2e31 : #cdd0d3;
+    // Pressed controls (14.2 / 10.0).
     out property <color> control-pressed: dark ? #1a1c1f : #c3c6ca;
+    // 1 px separators between panels, field edges.
     out property <color> line: dark ? #282a2d : #cbced1;
+    // Checkbox and radio boxes: ≥ 3:1 on every ground they rest on (`bg`, `surface`, `raised`, `field`, `control`,
+    // `hover`).
     out property <color> line-strong: dark ? #6b6e73 : #717579;
+    // The edge of popups and dialogs.
     out property <color> edge: dark ? #35383c : #bbbec2;
+    // Text, icons that act (on `surface` 14.9 / 14.3).
     out property <color> ink: dark ? #e8eaec : #191c20;
+    // Secondary text, column headers, status bar, folder icons (on `surface` 8.1 / 7.1).
     out property <color> ink-muted: dark ? #abaeb3 : #494d54;
+    // Placeholders, disabled text, the dash of a missing value (on `surface` 4.6 / 4.6).
     out property <color> ink-faint: dark ? #7e8288 : #65696f;
 
     // Pending design: the title bar's ground, «a step deeper than `bg`» (§ 2.1); the value is provisional.
@@ -29,44 +46,69 @@ export global Theme {
     out property <color> caption-close: #c42b1c;
     out property <color> on-caption-close: #ffffff;
 
-    // Accent: Laguna
+    // Accent: Laguna, a cyan-teal at OKLCH hue 190°, the widest gap among the Dome apps' hues (`docs/decisions.md`);
+    // dark at L 0.74, C 0.115. DiskDome's own: no user accent setting. Text on it and the accent as text pass WCAG AA:
+    // `on-accent` on `accent` 8.6 / 5.0, `accent-text` on `surface` 8.2 / 5.7 (dark / light).
+    // The fill of the primary button, a switch that is on, progress.
     out property <color> accent: dark ? #37c2bb : #007c79;
     out property <color> accent-hover: dark ? #4dd2cb : #006f6d;
     out property <color> accent-pressed: dark ? #12aea8 : #006360;
+    // Text and icons on the accent's fill.
     out property <color> on-accent: dark ? #0f1113 : #ffffff;
+    // The accent as text or icon on a surface: links, the active tab's text, the sort arrow.
     out property <color> accent-text: dark ? #37c2bb : #006663;
+    // The fill of selected rows and of the chosen segment.
     out property <color> accent-soft: dark ? #37c2bb38 : #007c7929;
+    // The focus ring.
     out property <color> focus: dark ? #37c2bb : #006663;
 
-    // States
+    // States: a state colour always comes with an icon or a word, never colour alone. The `*-soft` fills are the state
+    // at 14 % (`24` alpha). Ratios on `bg`, dark / light.
+    // Deletion, errors, invalid input (6.6 / 5.0).
     out property <color> danger: dark ? #f66d67 : #b32322;
     // Pending design: the `danger` button's hover and pressed fills (§ 5.2 gives none), a step lighter / darker
     // as the accent's.
     out property <color> danger-hover: dark ? #f8837e : #9f1f1e;
     out property <color> danger-pressed: dark ? #e85a54 : #8c1b1a;
+    // The fill of danger info bars and badges.
     out property <color> danger-soft: dark ? #f66d6724 : #b3232224;
+    // System items, permission and space warnings (10.7 / 4.9).
     out property <color> warning: dark ? #f6b84d : #8a5100;
+    // The fill of warning info bars and badges.
     out property <color> warning-soft: dark ? #f6b84d24 : #8a510024;
+    // Live updates, completed actions (9.7 / 4.7).
     out property <color> success: dark ? #5fcf83 : #10703a;
+    // The fill of success info bars and badges.
     out property <color> success-soft: dark ? #5fcf8324 : #10703a24;
 
-    // Other colour tokens
+    // Row hover: `ink` at 5.5 % / 4.5 % over `surface`.
     out property <color> hover: dark ? #222325 : #e0e1e3;
+    // Selected rows while the table has no focus: `ink` at 10 % / 8 %.
     out property <color> selected-inactive: dark ? #2b2c2e : #d7d8db;
+    // The track and the neutral fill of percent and usage bars.
     out property <color> bar-track: dark ? #2b2c2e : #d5d6d9;
     out property <color> bar-fill: dark ? #6e7072 : #96989b;
+    // The scroll bar's thumb, `ink` at 24 % / 22 %; then hovered or dragged.
     out property <color> scroll-thumb: dark ? #e8eaec3d : #191c2038;
     out property <color> scroll-thumb-hover: dark ? #e8eaec66 : #191c205c;
     // Pending design: the scroll bar's track while it is widened; none, since § 5.24 draws no track.
     out property <color> scroll-track: transparent;
+    // Over the window behind a dialog.
     out property <color> scrim: dark ? #0000008c : #1a1c2059;
+    // The drop shadows of levels 1 and 2 (`Size.shadow-*`), light in the dark theme: there the edge does most of the
+    // work, and heavy shadows turn to mud on near-black.
     out property <color> shadow: dark ? #00000099 : #1a1c2033;
+    // The gaps between the map's folders (3, 2, 1 px).
     out property <color> data-gap: bg;
+    // The map's 1 px hover outline.
     out property <color> data-hover: ink;
+    // The map's 2 px selection outline, with a `bg` halo.
     out property <color> data-selection: ink;
 
-    // Charts (§ 4.7)
+    // Charts (§ 4.7, which gives their contrast).
+    // Bytes in every chart: lines, bars, heatmap steps.
     out property <color> chart-space: dark ? #e79551 : #ae6626;
+    // Grown and shrunk, in the diverging bars.
     out property <color> delta-up: dark ? #e79551 : #ae6626;
     out property <color> delta-down: dark ? #4caccb : #1c87a5;
 }

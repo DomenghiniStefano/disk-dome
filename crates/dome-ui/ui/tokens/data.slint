@@ -1,12 +1,15 @@
-// Data colours: file categories and age. Values: `docs/design-system.md` § 3.2 «Data».
+// Data colours: file categories and age (§ 3.2): the source of their values, each one's use and reason beside it.
 // The same in every theme: a file's colour never changes with the theme.
 
 // The names are shared with Rust (`diskdome-core` maps an extension to one of them).
 export enum FileCategory { video, image, audio, document, game, app, data, code, build, archive, system, other }
 
-// Which of the three shades of a category (§ 3.2 «Shades per extension»).
+// Which of the three shades of a category: within a category, the three largest extensions of the scan take the base,
+// the lighter (+0.07 L) and the darker (−0.07 L) shade, in that order; the others take the base.
 export enum DataShade { base, lighter, darker }
 
+// Soft is every colour 42 % toward its own grey, Vivid 30 % away from it, luminance kept; `on-data` is computed again
+// for each colour. The treemap crate and `Data` apply the transform from the same numbers.
 export enum DataPalette { standard, soft, vivid }
 
 export enum MapStyle { vignette, diagonal-light, mosaic, structure, flat, cushion, relief, folders }
@@ -20,44 +23,59 @@ export global Data {
     in-out property <DataPalette> palette: DataPalette.standard;
     in-out property <MapStyle> style: MapStyle.vignette;
 
+    // The two inks of a text on a data colour (the map's labels); `on-data` and `on-age` pick one.
     out property <color> on-data-dark: #16181b;
     out property <color> on-data-light: #ffffff;
 
+    // A category's colour: twelve hues, lightness alternating so neighbours on the colour wheel differ in lightness
+    // too (two categories at least ΔE OK 0.096 apart); none within ΔE OK 0.12 of the accent, which is never drawn in
+    // the data area. Per category: OKLCH of the base (L C h), and `on-data` with its ratio.
     public pure function colour(category: FileCategory, shade: DataShade) -> color {
+        // 0.66 0.140 38; dark 5.4
         if category == FileCategory.video {
             return shade == DataShade.lighter ? #f18664 : shade == DataShade.darker ? #c15a3a : #d9704f;
         }
+        // 0.75 0.120 348; dark 7.6
         if category == FileCategory.image {
             return shade == DataShade.lighter ? #fea4d2 : shade == DataShade.darker ? #ce78a5 : #e68ebb;
         }
+        // 0.64 0.130 308; dark 5.0
         if category == FileCategory.audio {
             return shade == DataShade.lighter ? #b88ae0 : shade == DataShade.darker ? #8d60b2 : #a275c9;
         }
+        // 0.62 0.120 260; dark 4.9
         if category == FileCategory.document {
             return shade == DataShade.lighter ? #6f9ce5 : shade == DataShade.darker ? #4671b7 : #5a86ce;
         }
+        // 0.50 0.140 286; white 6.3
         if category == FileCategory.game {
             return shade == DataShade.lighter ? #7268c5 : shade == DataShade.darker ? #4c3e97 : #5f53ae;
         }
+        // 0.70 0.100 222, away from the accent's 190°; dark 6.8
         if category == FileCategory.app {
             return shade == DataShade.lighter ? #64c3e2 : shade == DataShade.darker ? #3296b4 : #4caccb;
         }
+        // 0.52 0.090 176, darker to stay clear of the accent; white 5.2
         if category == FileCategory.data {
             return shade == DataShade.lighter ? #358f7b : shade == DataShade.darker ? #006453 : #197a67;
         }
+        // 0.70 0.130 150; dark 7.0
         if category == FileCategory.code {
             return shade == DataShade.lighter ? #73cb87 : shade == DataShade.darker ? #459f5d : #5cb572;
         }
+        // 0.60 0.110 120; dark 4.6
         if category == FileCategory.build {
             return shade == DataShade.lighter ? #8d9f4d : shade == DataShade.darker ? #647520 : #788a37;
         }
+        // 0.74 0.110 78; dark 7.6
         if category == FileCategory.archive {
             return shade == DataShade.lighter ? #e8b86b : shade == DataShade.darker ? #ba8c3e : #d1a255;
         }
+        // 0.55 0.025 60; white 4.9
         if category == FileCategory.system {
             return shade == DataShade.lighter ? #928377 : shade == DataShade.darker ? #695b50 : #7d6e63;
         }
-        // other
+        // other: 0.46 0.008 255; white 7.1
         return shade == DataShade.lighter ? #696c70 : shade == DataShade.darker ? #424549 : #55585d;
     }
 
@@ -67,12 +85,15 @@ export global Data {
             || category == FileCategory.other ? on-data-light : on-data-dark;
     }
 
-    // Age: bright = recent, dim = old.
+    // Age, by last change within 7 days, 1 month, 6 months, 1 year, 3 years, or older: one hue (OKLCH 58°, amber-brown,
+    // far from the accent), bright = recent, dim = old. L 0.84 0.74 0.64 0.54 0.44 0.36 at C 0.150 0.130 0.100 0.070
+    // 0.045 0.020: a step of 0.08–0.10 reads in order without the legend and in grey-scale.
     public pure function age(bucket: AgeBucket) -> color {
         return bucket == AgeBucket.d7 ? #ffb984 : bucket == AgeBucket.m1 ? #e79551 : bucket == AgeBucket.m6
             ? #ba7c4c : bucket == AgeBucket.y1 ? #8e6445 : bucket == AgeBucket.y3 ? #664d3a : #453b33;
     }
 
+    // Dark on the three recent ones (10.6, 7.5, 5.1), white on the older ones (5.2, 7.8, 10.9).
     public pure function on-age(bucket: AgeBucket) -> color {
         return bucket == AgeBucket.d7 || bucket == AgeBucket.m1 || bucket == AgeBucket.m6 ? on-data-dark : on-data-light;
     }

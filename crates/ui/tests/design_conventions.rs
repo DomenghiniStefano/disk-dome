@@ -363,32 +363,24 @@ const RULES: &[Rule] = &[
             if !s.ships() {
                 return vec![];
             }
-            let declared =
-                Regex::new(r"\bin-out\s+property\b|\bproperty\b.*<=>").expect("test data is valid");
-            let opens =
-                Regex::new(r"^\s*(?:export\s+)?(global|component)\b").expect("test data is valid");
-            let text: Vec<&str> = s.text.lines().collect();
-            let code: Vec<&str> = s.code.lines().collect();
-            let mut in_global = false;
-            let mut found = vec![];
-            for (i, line) in code.iter().enumerate() {
-                if let Some(c) = opens.captures(line) {
-                    in_global = &c[1] == "global";
-                }
-                if in_global || !declared.is_match(line) || text[i].contains("//") {
-                    continue;
-                }
-                let explained = text[..i]
-                    .iter()
-                    .zip(&code[..i])
-                    .rev()
-                    .find(|(t, c)| t.trim_start().starts_with("//") || !c.contains("property"))
-                    .is_some_and(|(t, _)| t.trim_start().starts_with("//"));
-                if !explained {
-                    found.push(line.trim().to_owned());
-                }
+            uncommented(
+                s,
+                Block::Component,
+                r"\bin-out\s+property\b|\bproperty\b.*<=>",
+            )
+        },
+    },
+    Rule {
+        name: "token-comment",
+        check: |s| {
+            // Every token (an `out` property of a global in `tokens/`) says what it is for: a comment on its line, or
+            // just above it or above the declarations it is grouped with. Blind spots: what the comment says; one
+            // comment above a group covers every token of the group.
+            if !s.in_tokens() {
+                return vec![];
             }
-            found
+            // Not the `out` of `in-out`.
+            uncommented(s, Block::Global, r"(?:^|[^\w-])out\s+property\b")
         },
     },
     Rule {
@@ -468,6 +460,46 @@ const RULES: &[Rule] = &[
 /// The pattern of a raw element among `elements` (`Text|Image`), placed or inherited.
 fn raw(elements: &str) -> String {
     format!(r"\b(?:{elements})\s*\{{|inherits\s+(?:{elements})\b")
+}
+
+/// Where `uncommented` looks.
+#[derive(PartialEq)]
+enum Block {
+    Global,
+    Component,
+}
+
+/// The declarations matching `declared` inside a `block` of `source` that have no `//` comment on their line, just
+/// above them, or above the declarations they are grouped with (no blank line between).
+fn uncommented(source: &Source, block: Block, declared: &str) -> Vec<String> {
+    let declared = Regex::new(declared).expect("test data is valid");
+    let opens = Regex::new(r"^\s*(?:export\s+)?(global|component)\b").expect("test data is valid");
+    let text: Vec<&str> = source.text.lines().collect();
+    let code: Vec<&str> = source.code.lines().collect();
+    let mut inside = None;
+    let mut found = vec![];
+    for (i, line) in code.iter().enumerate() {
+        if let Some(c) = opens.captures(line) {
+            inside = Some(if &c[1] == "global" {
+                Block::Global
+            } else {
+                Block::Component
+            });
+        }
+        if inside.as_ref() != Some(&block) || !declared.is_match(line) || text[i].contains("//") {
+            continue;
+        }
+        let explained = text[..i]
+            .iter()
+            .zip(&code[..i])
+            .rev()
+            .find(|(t, c)| t.trim_start().starts_with("//") || !c.contains("property"))
+            .is_some_and(|(t, _)| t.trim_start().starts_with("//"));
+        if !explained {
+            found.push(line.trim().to_owned());
+        }
+    }
+    found
 }
 
 /// Whether a component body sets `name` (`name: …`), not a longer property ending in it (`accessible-name:`).
@@ -670,6 +702,46 @@ fn in_out_reason_reads_the_comment_above_a_group() {
         1
     );
     assert_eq!(count("global G {\n    in-out property <int> a;\n}"), 0);
+}
+
+#[test]
+fn token_comment_reads_the_globals_of_tokens_only() {
+    let rule = rule("token-comment");
+    let count = |path: &str, code: &str| (rule.check)(&Source::new(path, code)).len();
+    let size = "dome-ui/tokens/size.slint";
+    assert_eq!(
+        count(size, "global S {\n    out property <length> a: 1px;\n}"),
+        1
+    );
+    assert_eq!(
+        count(
+            size,
+            "global S {\n    // Two sizes.\n    out property <length> a: 1px;\n    out property <length> b: 2px;\n}"
+        ),
+        0
+    );
+    assert_eq!(
+        count(
+            size,
+            "global S {\n    // A size.\n\n    out property <length> a: 1px;\n}"
+        ),
+        1
+    );
+    assert_eq!(
+        count(size, "global S {\n    in-out property <bool> compact;\n}"),
+        0
+    );
+    assert_eq!(
+        count(size, "component P {\n    out property <length> v: 1phx;\n}"),
+        0
+    );
+    assert_eq!(
+        count(
+            "dome-ui/components/chip/chip.slint",
+            "global S {\n    out property <length> a: 1px;\n}"
+        ),
+        0
+    );
 }
 
 #[test]
