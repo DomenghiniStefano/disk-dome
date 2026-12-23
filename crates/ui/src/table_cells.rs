@@ -1,6 +1,6 @@
 //! Figures as the tables show them and the cells made of them (`docs/design-system.md` § 4.1, § 5.10): a size with three
-//! figures and its unit, a percentage with one decimal, a count shortened when it is long. English separators until the
-//! interface language reaches Rust.
+//! figures and its unit, a percentage with one decimal, a count shortened when it is long, and what their tooltips say
+//! exactly (§ 5.10: the bytes, the share). English separators and words until the interface language reaches Rust.
 
 use slint::{ModelRc, SharedString};
 
@@ -22,6 +22,9 @@ const GROUP: usize = 3;
 /// A percentage has one decimal: ten steps to the percent, a thousand to the whole.
 const STEPS_PER_PERCENT: f64 = 10.0;
 const STEPS_IN_WHOLE: f64 = 1000.0;
+/// A share's tooltip gives its percentage to four decimals, cut, never rounded up to the whole (§ 5.10).
+const PERCENT: f64 = 100.0;
+const EXACT_DECIMALS: i32 = 4;
 
 /// A cell with a text and its tone; the other fields empty.
 pub fn cell(text: String, tone: InkTone) -> TableCell {
@@ -35,12 +38,13 @@ pub fn cell(text: String, tone: InkTone) -> TableCell {
     }
 }
 
-/// A size's cell (§ 4.1): the number, and its unit in a slot of its own.
-pub fn size_cell(bytes: f64, tone: InkTone) -> TableCell {
-    let text = size_text(bytes);
+/// A size's cell (§ 4.1): the number, and its unit in a slot of its own; its tooltip gives the exact bytes (§ 5.10).
+pub fn size_cell(bytes: u64, tone: InkTone) -> TableCell {
+    let text = size_text(bytes as f64);
     let (number, unit) = text.rsplit_once(' ').unwrap_or((text.as_str(), ""));
     TableCell {
         unit: SharedString::from(unit),
+        tooltip: SharedString::from(bytes_text(bytes)),
         ..cell(number.to_owned(), tone)
     }
 }
@@ -70,20 +74,33 @@ pub fn size_text(bytes: f64) -> String {
     format!("{} {}", three_figures(value), UNITS[unit])
 }
 
+/// The digits of `value` grouped by thousands: «1,234,567».
+fn grouped(value: u64) -> String {
+    let digits = value.to_string();
+    let first = digits.len() % GROUP;
+    let mut out = String::with_capacity(digits.len() + digits.len() / GROUP);
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && at % GROUP == first {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+/// A size's exact bytes, as its tooltip says them (§ 5.10): «1,234,567,890 bytes».
+pub fn bytes_text(bytes: u64) -> String {
+    if bytes == 1 {
+        return "1 byte".to_owned();
+    }
+    format!("{} bytes", grouped(bytes))
+}
+
 /// A count: its digits grouped by thousands, or from 100 000 on three figures with a letter (`13.8 M`), as the narrow
 /// side panel and the status bar show it (§ 4.1).
 pub fn count_text(count: u64) -> String {
     if count < SHORT_COUNT {
-        let digits = count.to_string();
-        let first = digits.len() % GROUP;
-        let mut out = String::with_capacity(digits.len() + digits.len() / GROUP);
-        for (at, digit) in digits.chars().enumerate() {
-            if at > 0 && at % GROUP == first {
-                out.push(',');
-            }
-            out.push(digit);
-        }
-        return out;
+        return grouped(count);
     }
     let mut value = count as f64;
     let mut unit = 0;
@@ -114,9 +131,28 @@ pub fn percent_text(part: u64, whole: u64) -> String {
     )
 }
 
+/// `part` of `whole` as a share's tooltip gives it (§ 5.10): to four decimals, cut and not rounded, so less than the
+/// whole never reads «100%» and a share that is not zero never reads «0%» («<0.0001%»).
+pub fn exact_percent_text(part: u64, whole: u64) -> String {
+    if whole == 0 || part == 0 {
+        return "0%".to_owned();
+    }
+    if part >= whole {
+        return "100%".to_owned();
+    }
+    let scale = 10f64.powi(EXACT_DECIMALS);
+    let steps = (part as f64 * PERCENT / whole as f64 * scale).floor();
+    if steps < 1.0 {
+        return format!("<{}%", 1.0 / scale);
+    }
+    let text = format!("{:.*}", EXACT_DECIMALS as usize, steps / scale);
+    format!("{}%", text.trim_end_matches('0').trim_end_matches('.'))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{count_text, percent_text, size_text};
+    use super::{bytes_text, count_text, exact_percent_text, percent_text, size_cell, size_text};
+    use crate::generated::InkTone;
 
     #[test]
     fn sizes_keep_three_figures() {
@@ -174,6 +210,39 @@ mod tests {
             percent_text(9996, 10_000),
             "99.9%",
             "less than the whole is never 100"
+        );
+    }
+
+    #[test]
+    fn a_size_says_its_exact_bytes() {
+        assert_eq!(bytes_text(0), "0 bytes");
+        assert_eq!(bytes_text(1), "1 byte");
+        assert_eq!(bytes_text(999), "999 bytes");
+        assert_eq!(bytes_text(1_234_567_890), "1,234,567,890 bytes");
+        let cell = size_cell(1_234_567_890, InkTone::Normal);
+        assert_eq!((cell.text.as_str(), cell.unit.as_str()), ("1.15", "GB"));
+        assert_eq!(
+            cell.tooltip, "1,234,567,890 bytes",
+            "the size cell's tooltip"
+        );
+    }
+
+    #[test]
+    fn an_exact_share_is_cut_never_rounded_to_its_ends() {
+        assert_eq!(exact_percent_text(427_183, 1_000_000), "42.7183%");
+        assert_eq!(exact_percent_text(1, 3), "33.3333%");
+        assert_eq!(exact_percent_text(1, 2), "50%");
+        assert_eq!(exact_percent_text(0, 10), "0%");
+        assert_eq!(exact_percent_text(10, 10), "100%");
+        assert_eq!(
+            exact_percent_text(999_999_999, 1_000_000_000),
+            "99.9999%",
+            "never 100 for less"
+        );
+        assert_eq!(
+            exact_percent_text(1, 100_000_000),
+            "<0.0001%",
+            "never 0 for some"
         );
     }
 }

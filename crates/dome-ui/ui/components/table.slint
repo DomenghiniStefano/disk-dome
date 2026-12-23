@@ -151,6 +151,12 @@ global TableLook {
             : Icons.file;
     }
 
+    // What a cell's tooltip says (§ 5.10): the screen's words (a size's bytes, a date's time, a special entry's
+    // sentence), else the whole of a cut text, a size with its unit.
+    public pure function tip(cell: TableCell, cut: bool) -> string {
+        return cell.tooltip != "" ? cell.tooltip : !cut ? "" : cell.unit != "" ? cell.text + " " + cell.unit : cell.text;
+    }
+
     // A cell's type step: flags in `caption` (§ 4.1, attributes), the rest `body`.
     public pure function step(kind: TableColumnKind) -> TypeStep {
         return kind == TableColumnKind.flags ? TypeStep.caption : TypeStep.body;
@@ -254,11 +260,37 @@ global TableLook {
     }
 }
 
+// The width a cell's content takes, its padding included (§ 5.10): what its column fits to. The text is measured by a
+// `Label` in the cell's own step, never drawn; the parts `TableCellView` lays beside it are added (a size's unit slot,
+// a percent's bar and slot), and an actions cell takes all its stops (`TableLook.actions-width`).
+component TableCellFit {
+    in property <TableCell> cell;
+    in property <TableColumnKind> kind;
+    // An `actions` cell's: its column's `inline-actions`, and its buttons' side (the row's height).
+    in property <int> inline;
+    in property <length> side;
+
+    out property <length> content-width: root.kind == TableColumnKind.actions ? TableLook.actions-width(root.cell.actions, root.inline, root.side)
+        : root.kind == TableColumnKind.percent ? 2 * Size.cell-pad-x + Size.bar-w + Size.table-bar-gap + Size.table-percent-slot
+        : 2 * Size.cell-pad-x + probe.preferred-width + (root.kind == TableColumnKind.size ? Size.table-unit-gap + Size.table-unit-slot : 0px);
+
+    probe := Label {
+        x: 0;
+        visible: false;
+        text: root.cell.text;
+        step: TableLook.step(root.kind);
+        accessible-role: none;
+    }
+}
+
 // One cell, drawn as its column's kind says (§ 4.1, § 4.2): the text at the cell padding on the column's side (flags in
 // `caption`); a size's number right-aligned with its unit in a slot of its own; a percent's bar with its number.
 component TableCellView {
     in property <TableCell> cell;
     in property <TableColumnKind> kind;
+    // The pointer over the cell where it shows, and a press there: its tooltip.
+    in property <bool> hovered;
+    in property <bool> pressed;
 
     property <TableColumnAlign> side: TableLook.align(root.kind);
 
@@ -346,29 +378,19 @@ component TableCellView {
                 max-width: Size.table-percent-slot;
             }
         }
-    }
-}
 
-// The width a cell's content takes, its padding included (§ 5.10): what its column fits to. The text is measured by a
-// `Label` in the cell's own step, never drawn; the parts `TableCellView` lays beside it are added (a size's unit slot,
-// a percent's bar and slot), and an actions cell takes all its stops (`TableLook.actions-width`).
-component TableCellFit {
-    in property <TableCell> cell;
-    in property <TableColumnKind> kind;
-    // An `actions` cell's: its column's `inline-actions`, and its buttons' side (the row's height).
-    in property <int> inline;
-    in property <length> side;
+        // Measured as a fit would measure it: cut, its tooltip says the whole text.
+        fit := TableCellFit {
+            x: 0;
+            cell: root.cell;
+            kind: root.kind;
+        }
 
-    out property <length> content-width: root.kind == TableColumnKind.actions ? TableLook.actions-width(root.cell.actions, root.inline, root.side)
-        : root.kind == TableColumnKind.percent ? 2 * Size.cell-pad-x + Size.bar-w + Size.table-bar-gap + Size.table-percent-slot
-        : 2 * Size.cell-pad-x + probe.preferred-width + (root.kind == TableColumnKind.size ? Size.table-unit-gap + Size.table-unit-slot : 0px);
-
-    probe := Label {
-        x: 0;
-        visible: false;
-        text: root.cell.text;
-        step: TableLook.step(root.kind);
-        accessible-role: none;
+        Tooltip {
+            text: root.hovered ? TableLook.tip(root.cell, fit.content-width > root.width) : "";
+            hovered: root.hovered;
+            pressed: root.pressed;
+        }
     }
 }
 
@@ -492,11 +514,13 @@ component TableBadgeView {
 
 // The Name (§ 5.10, `NameCell`): the indent of its depth, the chevron of a folder with children (in a slot every row
 // has, so the icons line up), the icon (a colour swatch for a `swatch` row) or the progress ring of a pending row, the
-// name, its badges and the text after it. Its tooltip shows while the pointer is over the Name.
+// name, its badges and the text after it. Its tooltip shows while the pointer is over the Name: the screen's words, else
+// the whole name when it is cut.
 component TableNameView {
     in property <TableRow> item;
     in property <TableCell> cell;
     in property <bool> hovered;
+    in property <bool> pressed;
 
     // The width all of it takes, its padding included: what the Name fits to (§ 5.10).
     out property <length> content-width: parts.preferred-width;
@@ -554,7 +578,7 @@ component TableNameView {
                 }
             }
 
-            Label {
+            name := Label {
                 text: root.cell.text;
                 tone: root.item.state == TableRowState.ancestor ? InkTone.faint : root.cell.tone;
                 align: TextHorizontalAlignment.left;
@@ -573,8 +597,9 @@ component TableNameView {
         }
 
         Tooltip {
-            text: root.cell.tooltip;
+            text: root.hovered ? TableLook.tip(root.cell, name.cut) : "";
             hovered: root.hovered;
+            pressed: root.pressed;
         }
     }
 }
@@ -860,6 +885,13 @@ component TableRowView {
     // The room an action's focus ring takes above and below the row, inside the cells' clip.
     property <length> ring-room: Size.focus-gap + Size.border-focus;
 
+    // Whether the pointer is over the cell `left` to `left + width` of the scrolled part, where it shows (right of the
+    // Name).
+    function over(left: length, width: length) -> bool {
+        let x = touch.mouse-x - root.pinned-width + root.scroll-x;
+        return touch.has-hover && touch.mouse-x >= root.pinned-width && x >= left && x < left + width;
+    }
+
     // A cell's width in the row: the Name is drawn apart.
     function scrolled-width(at: int) -> length {
         return at == 0 ? 0px : root.columns[at].width;
@@ -903,6 +935,7 @@ component TableRowView {
                 item: root.item;
                 cell: root.item.cells[0];
                 hovered: touch.has-hover && touch.mouse-x < root.pinned-width;
+                pressed: touch.pressed;
             }
         }
 
@@ -935,6 +968,8 @@ component TableRowView {
                             height: 100%;
                             cell: root.item.cells[at];
                             kind: root.columns[at].kind;
+                            hovered: root.over(parent.x, parent.width);
+                            pressed: touch.pressed;
                         }
                         if at > 0 && root.columns[at].kind == TableColumnKind.actions && root.actions-shown: TableActionsCell {
                             width: 100%;

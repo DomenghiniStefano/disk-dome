@@ -4,7 +4,8 @@
 //! 8 px, Enter sorts, Shift+F10 opens «Columns…» and Esc closes it; a header drag moves a column and Esc cancels it;
 //! a header drag cannot move Name; the columns wider than the table scroll sideways; a column's kind (or its own
 //! `min-width`) sets how narrow it goes and how its first click sorts; a grip's double click and «Fit the column widths»
-//! fit columns to their content in view; the header's keys scroll the column they reach into view.
+//! fit columns to their content in view; the header's keys scroll the column they reach into view; every cell says its
+//! tooltip on hover.
 
 #![cfg(feature = "kit")]
 
@@ -1130,5 +1131,76 @@ fn the_header_keys_bring_their_column_into_view() {
         harness.get_scroll_x(),
         files_shown,
         "Ctrl+→ follows it to the end"
+    );
+}
+
+/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
+const TOOLTIP_WAIT: std::time::Duration = std::time::Duration::from_millis(700);
+
+/// What the tooltip showing says, if one shows: `DomeWindow` draws its bubble.
+fn bubble(harness: &KitTableHarness) -> Option<String> {
+    ElementHandle::find_by_element_type_name(harness, "TooltipBubble")
+        .next()
+        .and_then(|bubble| bubble.accessible_label())
+        .map(|text| text.to_string())
+}
+
+/// The middle of row `slot`'s cell from `left`, `width` wide.
+fn cell_middle(left: f32, width: f32, slot: usize) -> (f32, f32) {
+    (left + width / 2.0, FIRST_ROW_Y + slot as f32 * ROW)
+}
+
+/// § 5.10: every cell says its tooltip on hover, one mechanism for all: the screen's words when it gives some (a size's
+/// exact bytes), else the whole text of a cut cell (the Name's too), nothing for a whole one; a press puts it away.
+#[test]
+fn every_cell_says_its_tooltip() {
+    let (mut headless, harness) = open();
+    // The Kit's first fake row is 2 TB: its size cell gives the bytes.
+    let (x, y) = cell_middle(INSET + NAME, 100.0, 0);
+    headless.hover(x, y);
+    headless.wait(TOOLTIP_WAIT);
+    assert_eq!(
+        bubble(&harness).as_deref(),
+        Some("2,000,000,000,000 bytes"),
+        "a size says its bytes"
+    );
+    headless.press(x, y);
+    headless.wait(TOOLTIP_WAIT);
+    assert_eq!(bubble(&harness), None, "a press puts it away");
+    headless.release(x, y);
+
+    harness.set_table_width(KINDS_TABLE);
+    settle(&mut headless);
+    harness.set_rows(ModelRc::new(VecModel::from(
+        NAMES
+            .iter()
+            .zip(TYPES)
+            .map(|(name, kind)| file_row(name, vec![cell(kind, "", 0.0), cell("1", "KB", 0.0)]))
+            .collect::<Vec<_>>(),
+    )));
+    // Type at 80 cuts its first two texts, not «PNG image»; the Name at 200 cuts the long name.
+    let type_width = 80.0;
+    set_fit_columns(&harness, "Type", [FIT_WIDTHS[0], type_width, FIT_WIDTHS[2]]);
+    settle(&mut headless);
+    let type_left = INSET + FIT_WIDTHS[0];
+    for (slot, expected) in [(1, Some(TYPES[1])), (2, None)] {
+        headless.hover(INSET / 2.0, INSET / 2.0);
+        headless.wait(TOOLTIP_WAIT);
+        let (x, y) = cell_middle(type_left, type_width, slot);
+        headless.hover(x, y);
+        headless.wait(TOOLTIP_WAIT);
+        assert_eq!(
+            bubble(&harness).as_deref(),
+            expected,
+            "row {slot}: a cut text says itself whole, a whole one nothing"
+        );
+    }
+    let (x, y) = cell_middle(INSET, FIT_WIDTHS[0], 1);
+    headless.hover(x, y);
+    headless.wait(TOOLTIP_WAIT);
+    assert_eq!(
+        bubble(&harness).as_deref(),
+        Some(NAMES[1]),
+        "a cut name says itself whole"
     );
 }
