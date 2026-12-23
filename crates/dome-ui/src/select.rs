@@ -1,6 +1,7 @@
-//! The Select's answers (`docs/design-system.md` § 5.5) that Slint cannot compute: its list with the chosen item
-//! marked, and the type-ahead on the closed control. Pure functions over the menu's plain entries; `select_nav!`
-//! wires them to an app's `SelectNav` global.
+//! The Select's answers (`docs/design-system.md` § 5.5, and its searchable form, the Combobox) that Slint cannot
+//! compute: its list with the chosen item marked, the type-ahead on the closed control, and the list filtered by what
+//! is typed in its search field. Pure functions over the menu's plain entries; `select_nav!` wires them to an app's
+//! `SelectNav` global.
 
 use crate::menu::{MenuEntry, MenuEntryKind, typeahead_among};
 
@@ -26,6 +27,40 @@ pub fn marked(entries: &[MenuEntry], chosen: i32) -> Vec<MenuEntry> {
 /// enabled items only: a disabled item can be highlighted in the open list, never chosen. -1 if none matches.
 pub fn typeahead(entries: &[MenuEntry], from: i32, typed: &str) -> i32 {
     typeahead_among(entries, from, typed, |entry| !entry.disabled)
+}
+
+/// The places of the entries the searchable Select's list shows for `query`, in order: the items whose label holds
+/// it, ignoring case and the spaces around it; a section title only when an item under it (before the next title) is
+/// shown; no separator, as cmdk hides them while searching. An empty query shows every entry.
+pub fn matches(entries: &[MenuEntry], query: &str) -> Vec<usize> {
+    let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return (0..entries.len()).collect();
+    }
+    let mut shown = Vec::new();
+    let mut title = None;
+    for (index, entry) in entries.iter().enumerate() {
+        match entry.kind {
+            MenuEntryKind::Section => title = Some(index),
+            MenuEntryKind::Separator => {}
+            MenuEntryKind::Item | MenuEntryKind::Checkbox | MenuEntryKind::Radio => {
+                if entry.label.to_lowercase().contains(&query) {
+                    shown.extend(title.take());
+                    shown.push(index);
+                }
+            }
+        }
+    }
+    shown
+}
+
+/// The place in `entries` of the row at `at` of the list [`matches`] shows for `query`; -1 if there is none.
+pub fn source_index(entries: &[MenuEntry], query: &str, at: i32) -> i32 {
+    usize::try_from(at)
+        .ok()
+        .and_then(|at| matches(entries, query).get(at).copied())
+        .and_then(|index| i32::try_from(index).ok())
+        .unwrap_or(-1)
 }
 
 /// Writes `pub fn install_select_nav(window)` in the calling module: it wires a window's `SelectNav` global (§ 5.5) to
@@ -67,13 +102,23 @@ macro_rules! select_nav {
             nav.on_typeahead(|entries, from, typed| {
                 $crate::select::typeahead(&dome_ui_entries(&entries), from, &typed)
             });
+            nav.on_matches(|entries, query| {
+                let rows: Vec<$entry> = $crate::select::matches(&dome_ui_entries(&entries), &query)
+                    .into_iter()
+                    .filter_map(|index| slint::Model::row_data(&entries, index))
+                    .collect();
+                slint::ModelRc::new(slint::VecModel::from(rows))
+            });
+            nav.on_source_index(|entries, query, at| {
+                $crate::select::source_index(&dome_ui_entries(&entries), &query, at)
+            });
         }
     };
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{MenuEntry, MenuEntryKind, marked, typeahead};
+    use super::{MenuEntry, MenuEntryKind, marked, matches, source_index, typeahead};
 
     fn entry(kind: MenuEntryKind, label: &str, disabled: bool) -> MenuEntry {
         MenuEntry {
@@ -135,5 +180,58 @@ mod tests {
         assert_eq!(typeahead(&s, 1, "n"), 1, "the only match stays");
         assert_eq!(typeahead(&s, 0, "mo"), 4);
         assert_eq!(typeahead(&s, 0, "x"), -1);
+    }
+
+    #[test]
+    fn an_empty_query_shows_every_entry() {
+        assert_eq!(matches(&select(), ""), [0, 1, 2, 3, 4, 5, 6]);
+        assert_eq!(matches(&select(), "  "), [0, 1, 2, 3, 4, 5, 6]);
+    }
+
+    #[test]
+    fn a_query_keeps_the_items_holding_it_anywhere_ignoring_case() {
+        assert_eq!(
+            matches(&select(), "E"),
+            [0, 1, 3, 4, 5, 6],
+            "Size, Name, the title, Modified, Allocated (disabled, still shown), Accessed"
+        );
+        assert_eq!(matches(&select(), " am "), [1], "trimmed: Name");
+        assert!(matches(&select(), "x").is_empty(), "nothing matches");
+    }
+
+    #[test]
+    fn a_title_stays_only_above_a_shown_item_and_separators_go() {
+        assert_eq!(
+            matches(&select(), "ified"),
+            [3, 4],
+            "the title above Modified"
+        );
+        assert_eq!(
+            matches(&select(), "allo"),
+            [3, 5],
+            "a disabled item is shown"
+        );
+        assert_eq!(
+            matches(&select(), "iz"),
+            [0],
+            "no separator, no title without items"
+        );
+    }
+
+    #[test]
+    fn source_index_maps_a_shown_row_back() {
+        assert_eq!(
+            source_index(&select(), "e", 3),
+            4,
+            "the fourth row shown is Modified"
+        );
+        assert_eq!(source_index(&select(), "", 5), 5);
+        assert_eq!(
+            source_index(&select(), "e", 5),
+            6,
+            "the last row shown is Accessed"
+        );
+        assert_eq!(source_index(&select(), "e", 6), -1, "past the end");
+        assert_eq!(source_index(&select(), "e", -1), -1);
     }
 }

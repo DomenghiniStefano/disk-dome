@@ -1,0 +1,99 @@
+// The Kit's Combobox section (§ 9, § 5.5 «Combobox»): a live combobox over two hundred file extensions under their
+// categories (`src/kit_combobox.rs`), its choice shown beside it, then the closed states and the sizes. Its look is
+// the Select's; the open list, its search and «No results» are seen by opening the live one. Kit only; texts are the
+// Kit's own, not translated.
+
+import {
+    Combobox,
+    MenuEntry,
+    Label,
+    InkTone,
+    KitState,
+    SelectSize,
+} from "@dome-ui";
+import { KitSection, KitRow } from "kit-parts.slint";
+
+export global KitComboboxData {
+    // Set by Rust when the Kit opens.
+    in-out property <[MenuEntry]> extensions;
+    in-out property <int> extension-index: -1;
+    in-out property <string> chosen;
+}
+
+export component KitComboboxSection inherits VerticalLayout {
+    // Where the live combobox is and whether its list is open, for the Kit's test (`tests/kit_combobox_headless.rs`).
+    out property <Point> live-at: live.absolute-position;
+    out property <bool> live-open: live.is-open;
+
+    KitSection {
+        title: "Combobox · search, states and sizes";
+
+        KitRow {
+            name: "live: 200 extensions";
+
+            live := Combobox {
+                entries: KitComboboxData.extensions;
+                placeholder: "Extension";
+                current-index <=> KitComboboxData.extension-index;
+                selected(index) => {
+                    KitComboboxData.chosen = KitComboboxData.extensions[index].label;
+                }
+            }
+
+            Label {
+                text: "chosen: " + KitComboboxData.chosen;
+                tone: InkTone.muted;
+            }
+        }
+
+        KitRow {
+            name: "states";
+
+            Combobox {
+                entries: KitComboboxData.extensions;
+                current-index: 1;
+                kit-state: KitState.hover;
+            }
+
+            Combobox {
+                entries: KitComboboxData.extensions;
+                current-index: 1;
+                kit-state: KitState.pressed;
+            }
+
+            Combobox {
+                entries: KitComboboxData.extensions;
+                current-index: 1;
+                kit-state: KitState.focus;
+            }
+
+            Combobox {
+                entries: KitComboboxData.extensions;
+                current-index: 1;
+                enabled: false;
+            }
+        }
+
+        KitRow {
+            name: "sizes";
+
+            Combobox {
+                entries: KitComboboxData.extensions;
+                current-index: 1;
+                size: SelectSize.small;
+            }
+
+            Combobox {
+                entries: KitComboboxData.extensions;
+                current-index: 1;
+                size: SelectSize.normal;
+            }
+
+            Combobox {
+                entries: KitComboboxData.extensions;
+                current-index: 1;
+                size: SelectSize.large;
+            }
+        }
+    }
+}

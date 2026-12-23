@@ -26,6 +26,7 @@ import { KitBarsSection } from "kit-bars-section.slint";
 import { KitButtonSection } from "kit-button-section.slint";
 import { KitCardsSection } from "kit-cards-section.slint";
 import { KitChoiceSection } from "kit-choice-section.slint";
+import { KitComboboxSection } from "kit-combobox-section.slint";
 import { KitDialogSection } from "kit-dialog-section.slint";
 import { KitIconSection } from "kit-icon-section.slint";
 import { KitLabelSection } from "kit-label-section.slint";
@@ -64,6 +65,9 @@ export component KitWindow inherits DomeWindow {
     out property <Point> panel-at: treemap-section.panel-at;
     out property <Point> menu-at: menu-section.more-at;
     out property <length> page-y: flick.content-y;
+    // Read by the Combobox's Kit test (`tests/kit_combobox_headless.rs`).
+    out property <Point> combobox-at: combobox-section.live-at;
+    out property <bool> combobox-open: combobox-section.live-open;
 
     VerticalLayout {
         // The run-time switches of § 3.1.
@@ -176,6 +180,8 @@ export component KitWindow inherits DomeWindow {
                     menu-section := KitMenuSection { }
 
                     KitSelectSection { }
+
+                    combobox-section := KitComboboxSection { }
 
                     KitBarsSection { }
 

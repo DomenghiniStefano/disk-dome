@@ -34,6 +34,8 @@ The Slint half, in `ui/`:
   have it through `tooltip`) and `TooltipBubble`, drawn by `DomeWindow` from `primitives/tooltip-layer.slint`.
   The choice controls (§ 5.8): `Checkbox` (three states), `RadioGroup` (items from `[RadioItem]`) and `Switch`, drawn
   on one shared row (`choice-row.slint`, private).
+  `Select` (§ 5.5) and `Combobox`, a `Select` whose list has a search field on top (the `Menu`'s `searchable`); its
+  filter, the marked list and the closed type-ahead are answered by `src/select.rs` (`SelectNav`, wired by `select_nav!`).
   The virtual table (§ 5.10): `Table`, its columns from `[TableColumn]` and its rows from `[TableRow]`, read only
   for the rows in view, gliding to a place a page away or less; its selection is kept in Rust by `src/table.rs` (`TableSelection`, as
   row ranges), which the app applies to each `TableGesture` the table reports. Its columns (order, widths, visibility)

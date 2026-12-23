@@ -73,6 +73,12 @@ export component SearchField {
     accessible-description: root.error;
     accessible-enabled: root.enabled;
 
+    // Focuses the text with the caret after its last character (a search opened by the letter typed on a combobox).
+    public function focus-at-end() {
+        entry.focus();
+        entry.caret-to-end();
+    }
+
     function apply() {
         rest.running = false;
         root.search-requested(root.text);

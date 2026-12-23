@@ -17,6 +17,8 @@ pub mod file_types;
 #[cfg(feature = "kit")]
 pub mod kit;
 #[cfg(feature = "kit")]
+pub mod kit_combobox;
+#[cfg(feature = "kit")]
 pub mod kit_table;
 #[cfg(feature = "kit")]
 pub mod kit_tree;
