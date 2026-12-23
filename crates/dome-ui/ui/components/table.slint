@@ -1489,7 +1489,7 @@ export component Table {
             } else if (event.modifiers.shift) {
                 root.resize-by(root.header-cursor, -Size.table-key-step);
             } else {
-                root.header-cursor = max(0, root.header-cursor - 1);
+                root.focus-header(max(0, root.header-cursor - 1));
             }
             return accept;
         }
@@ -1499,7 +1499,7 @@ export component Table {
             } else if (event.modifiers.shift) {
                 root.resize-by(root.header-cursor, Size.table-key-step);
             } else {
-                root.header-cursor = min(root.columns.length - 1, root.header-cursor + 1);
+                root.focus-header(min(root.columns.length - 1, root.header-cursor + 1));
             }
             return accept;
         }
@@ -1528,7 +1528,13 @@ export component Table {
             return;
         }
         root.column-moved(from, to);
-        root.header-cursor = to;
+        root.focus-header(to);
+    }
+
+    // Puts the keys' frame on the header of `column`, scrolled into view (§ 5.10).
+    function focus-header(column: int) {
+        root.header-cursor = column;
+        root.reveal-column(column);
     }
 
     function resize-by(column: int, delta: length) {

@@ -3,7 +3,8 @@
 //! rows reaches the header, ← → move the frame, Ctrl+← → moves a column (Name stays first), Shift+← → resizes it by
 //! 8 px, Enter sorts, Shift+F10 opens «Columns…» and Esc closes it; a header drag moves a column and Esc cancels it;
 //! a header drag cannot move Name; the columns wider than the table scroll sideways; a column's kind (or its own
-//! `min-width`) sets how narrow it goes and how its first click sorts.
+//! `min-width`) sets how narrow it goes and how its first click sorts; a grip's double click and «Fit the column widths»
+//! fit columns to their content in view; the header's keys scroll the column they reach into view.
 
 #![cfg(feature = "kit")]
 
@@ -1077,4 +1078,57 @@ fn fit_the_column_widths_fits_every_column_and_only_with_resize() {
     headless.press_key(Key::Return);
     settle(&mut headless);
     assert_eq!(shape(&harness), before, "no fit without resize");
+}
+
+/// § 5.10: the header's keys bring the column they reach into view, scrolled just enough to show it whole: in a table
+/// 300 wide the Name keeps its 160 and Size's 100 fit beside it, Files (80 after Size) does not; ← back to Size, and
+/// Ctrl+← moving Files before Size, scroll back to the start; Ctrl+→ taking it back to the end shows it again.
+#[test]
+fn the_header_keys_bring_their_column_into_view() {
+    let (mut headless, harness) = open();
+    harness.set_table_width(NARROW);
+    settle(&mut headless);
+    let files_shown = 100.0 + COUNT - (harness.get_room() - NAME_MIN);
+    headless.click(INSET + 40.0, FIRST_ROW_Y);
+    headless.press_key(Key::Tab);
+    headless.press_key(Key::RightArrow);
+    settle(&mut headless);
+    assert_eq!(harness.get_header_cursor(), 1);
+    assert_eq!(harness.get_scroll_x(), 0.0, "Size is in view: no scroll");
+    headless.press_key(Key::RightArrow);
+    settle(&mut headless);
+    assert_eq!(harness.get_header_cursor(), 2);
+    assert_eq!(
+        harness.get_scroll_x(),
+        files_shown,
+        "→ scrolls Files just into view"
+    );
+    headless.press_key(Key::LeftArrow);
+    settle(&mut headless);
+    assert_eq!(harness.get_scroll_x(), 0.0, "← scrolls back to Size");
+    headless.press_key(Key::LeftArrow);
+    settle(&mut headless);
+    assert_eq!(harness.get_header_cursor(), 0);
+    assert_eq!(harness.get_scroll_x(), 0.0, "the Name is always in view");
+
+    headless.press_key(Key::RightArrow);
+    headless.press_key(Key::RightArrow);
+    settle(&mut headless);
+    assert_eq!(harness.get_scroll_x(), files_shown);
+    headless.press_key_with(Key::Control, Key::LeftArrow);
+    settle(&mut headless);
+    assert_eq!(titles(&harness), ["Name", "Files", "Size"]);
+    assert_eq!(
+        harness.get_scroll_x(),
+        0.0,
+        "Ctrl+← follows Files to the start"
+    );
+    headless.press_key_with(Key::Control, Key::RightArrow);
+    settle(&mut headless);
+    assert_eq!(titles(&harness), ["Name", "Size", "Files"]);
+    assert_eq!(
+        harness.get_scroll_x(),
+        files_shown,
+        "Ctrl+→ follows it to the end"
+    );
 }
