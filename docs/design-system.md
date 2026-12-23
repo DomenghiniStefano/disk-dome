@@ -545,7 +545,8 @@ Checked on the screens by a test (§ 10, overlap check) in every state where two
 | Fading | a faded icon fades its container (one `opacity`), never its colour: Lucide's strokes overlap and a translucent tint darkens every joint |
 | Direction | an icon does not turn: Slint 1.19's software renderer draws no rotation or scale, so a chevron that opens is two icons (`chevron-right`, `chevron-down`) |
 
-- The set for v1 (Lucide names, to confirm against the pinned version): `hard-drive`, `folder`, `folder-open`,
+- The set for v1 (Lucide names, to confirm against the pinned version): `hard-drive`, `usb` (a removable drive),
+  `network` (a network path), `plus` (the drive tabs' «+»), `folder`, `folder-open`,
   `file`, `file-video`, `file-image`, `file-audio`, `file-text`, `file-archive`, `file-code`, `package`
   (build output), `app-window`, `gamepad-2`, `database`, `cpu` (system), `file-question` (other), `play`,
   `square` (stop), `refresh-cw`, `search`, `case-sensitive`, `regex`, `filter`, `x`, `chevron-right`,
@@ -1093,9 +1094,15 @@ from the text). `TextField` draws both; another control (a select, a group of ch
 | Placement | the Select's: under it, above when the room under it is shorter, cut to the room and scrolling; the side and the width are taken when the list opens and kept, so a list that narrows shortens toward its combobox without moving to the other side or changing width under the pointer |
 | Accessible | the Select's combo box; the field is a search text input named by its placeholder; the rows are list items named by their label, checked on the chosen one; the highlighted row is marked selected (Slint 1.19 has no active-descendant to point at it from the field) |
 | Not done | fuzzy matching and matching on hidden keywords (cmdk's `value` and `keywords`): only the label is searched, as a substring; Esc in two steps (clear, then close): one Esc closes, so the field's clear `x` names no key (`escape-clears: false`) |
-- `DrivePicker`: the menu of the drive tabs' «+» (§ 5.27): the drives that have no tab (network drives,
-  drives hidden by the user) with a 4 px usage bar (`bar-fill`, `warning` above 90 % full), the file system and
-  whether the fast scan applies («NTFS · fast»); then «Analyze a folder…» and «Network path…».
+- `DrivePicker` (the app's, `crates/ui/ui/components/drive-picker.slint`): the drive tabs' «+» (§ 5.27), a small
+  ghost `MenuButton` with `plus` («Open a drive or folder», Ctrl+T in its tooltip) whose menu (at least
+  `drive-picker-w` wide) lists the drives that have no tab (network drives, drives hidden by the user), each with its
+  icon, «label (letter)», a 4 px usage bar (the row's `meter`, § 5.16: `bar-fill`, `warning` above 90 % full) and the
+  file system with whether the fast scan applies («NTFS · fast»); then «Recent» and the recent folders, their path
+  as the hint; then «Choose a folder…» (`folder-open`) and «Network path…» (`network`). It is the `Menu`'s, keys and
+  type-ahead included; Rust builds the entries (`DriveNav.picker-entries`, `src/drives.rs`) and reads a choice back
+  (`DriveNav.pick`). Events: `drive-chosen(index)`, `recent-chosen(index)`, `choose-folder-requested()`,
+  `network-path-requested()`; `open(start)` opens it from the keyboard.
 
 ### 5.6 SegmentedControl
 
@@ -1422,7 +1429,8 @@ shortcut text outside a menu bar, no `danger` item, no section title). Decision 
 
 `MenuFrame` is the level-1 surface with free content (the map's
 options, the DrivePicker); `MenuList` draws `[MenuEntry]` (`kind`: item, checkbox, radio, separator, section; `icon`,
-`hint`, `shortcut`, `variant`, `disabled` with its `reason`, `checked`, `submenu`), hides leading, trailing and
+`hint`, `shortcut`, `variant`, `disabled` with its `reason`, `checked`, `submenu`, and `meter` of `meter-max`: a small
+`UsageBar`, `bar-w` wide, after the label, none while `meter-max` is 0), hides leading, trailing and
 repeated separators, elides long labels and scrolls (`takes-focus: false` leaves the keyboard focus where it is when
 the pointer is over it, for a field that drives it with `key(event)`); `Menu` is the popup, three levels deep, placed by `Placement`
 (§ 3.11: `side`, `align`, `gap`, `margin`, flip, shift, cut to the room; the side and the width are taken when it
@@ -1431,7 +1439,9 @@ opens and kept while it is open), with `list-min-width` / `list-max-width`,
 `search-placeholder` (a search field over the top level's list, which keeps the focus and sends ↑ ↓, Home, End, PgUp,
 PgDn and Enter to the list: the Combobox, § 5.5); `ContextMenu` asks for a menu
 on a right click (where its content does not take the pointer itself), the Menu key and Shift+F10; `MenuButton`
-opens one under a button (↓ on the first item, ↑ on the last) and takes the focus back when it closes. Keys: ↑ ↓
+opens one under a button (↓ on the first item, ↑ on the last) and takes the focus back when it closes; it is as tall
+as its button, so the menu opens `popup-gap` under what the user sees, and `tooltip-shortcut` adds a shortcut to the
+button's tooltip (the drive tabs' «+», Ctrl+T). Keys: ↑ ↓
 (skipping separators and titles, going round), Home, End, PgUp, PgDn, type-ahead, Enter and Space, → and ← for
 submenus, Esc (the top level only), Tab and Shift+Tab; a disabled item is highlighted but not chosen, as in Windows. The menu
 never changes its entries: a screen keeps them with `entries = MenuNav.toggled(entries, entry.id)` in `activated`
@@ -1569,6 +1579,15 @@ Examples: «No matches» / «Nothing matches “*.psd” on C:» / «Clear searc
 «C:» `title` + label `body`, «NTFS · fast scan» `caption`, `UsageBar` 6 px, «931 GB of 953 GB used» `caption`,
 the action button.
 
+| DriveCard (the app's, `crates/ui/ui/components/drive-card.slint`) | |
+| --- | --- |
+| Interface | `drive: Drive` (the struct of § 5.27, from Rust: Windows' numbers already written by `size_text`), `primary` (the recommended drive, § 6.16: its action is the screen's only `primary` button; the others `secondary`); `scan-requested()`, `open-requested()` |
+| Content | the icon (`hero`; a progress ring while it scans), the letter in `title` and the label `body` `ink-muted`, «NTFS · fast scan» or «exFAT · folder by folder» `caption` `ink-muted`, the `UsageBar` (`warning` above 90 % full), «670 GB of 953 GB used» or «Scanning · 42.0%» `caption` `ink-muted`, the action filling the width |
+| States | not scanned: «Scan»; scanning and scanned: «Open» (the tab shows the progress); a problem (`DriveProblem`: not connected, locked by BitLocker, not answering, failed): its reason as an error `FieldMessage` in place of the numbers, and «Try again», which asks for a scan |
+| Size | 240 wide (`option-card-w`) whatever its label; in a row of cards the room past its content goes above the action, so the headings and the actions of a row stay in line |
+| Overflow | a long label is cut with «…» and said whole in its tooltip; the reason of a problem wraps |
+| Accessibility | a `groupbox` named «label (letter)»; the usage bar is named «… used» and says the space line |
+
 | Card | |
 | --- | --- |
 | Interface | `title`, `summary` (the key number), `action`, `action-icon`, `action-tooltip`, `inset` (default `card-pad`), `gap` (default `card-gap`); `action-clicked()`. Its children are the content |
@@ -1678,8 +1697,22 @@ opened. Switching tab is instant: each scanned tab keeps its model, selection, e
     bar; tight at 960 px.
   - **own row**: a 30 px strip under the native title bar. Simplest; costs one table row.
 - **Memory**: every scanned tab keeps its model (C: is ~0.9 GB, `docs/architecture.md`). If the total passes a limit
-  (to be set after test 2, § 12), the least recently used tab releases its model and shows «Scanned 10 min ago ·
-  Rescan (2 s)»; an MFT rescan is that fast.
+  (to be set after test 2, § 12), the least recently used tab releases its model (an MFT rescan takes seconds) and
+  shows it as a state, `released`, whose tooltip says § 6.14's «Scanned 10 minutes ago: read again when needed, to
+  save memory».
+
+| DriveTabs (the app's, `crates/ui/ui/components/drive-tabs.slint`) | |
+| --- | --- |
+| Data | `tabs: [Drive]` after Start; `Drive` (`components/drive.slint`): `kind` (`DriveKind`: fixed, removable (`usb`), network, folder), `name`, `label`, `path`, `file-system`, `fast`, `used` of `total` and their texts, `state` (`DriveScanState`: not-scanned, scanning with `progress` and its text, scanned, live-paused, stopped, released with `scanned-minutes`), `problem` (`DriveProblem`), `closable`. A place in the bar is an index, 0 being Start |
+| Interface | `current-index` (both sides write it), `picker-drives` and `recent` for the «+»; `selected(index)`, `close-requested(index)`, `reopen-requested()`, and the DrivePicker's four events. The bar only asks: the screen closes, reopens and keeps the list (`drives::after_close`: the next tab takes a closed one's place, the one before when it was the last, as in Windows) |
+| Look | the content and states above; a tab with a problem is faint; the bar draws no ground, so it sits on the title bar's `frame` or in a toolbar row, as tall as it is given (`titlebar`) |
+| Tooltip | the path or «label (letter)», then «file system · used of total», then the state and the problem when there is one; at once on keyboard focus, Esc puts it away |
+| Keyboard | one Tab stop on the current tab: ← → the previous and next tab going round, Home End the first and last. From the whole window, through `shortcut(event)` that the screen's key handler calls: Ctrl+Tab / Ctrl+Shift+Tab and Ctrl+PgDn / Ctrl+PgUp, Ctrl+W and Ctrl+F4 (a closable tab only; on a drive's they pass on), Ctrl+Shift+T, Ctrl+T (the «+» menu on its first item) |
+| Pointer | a click chooses; the `x` (16 × 16, its own target, no Tab stop) and a middle click ask to close a closable tab |
+| Overflow | short of room the label gives way first, then the name down to `tab-min-w`; then the tabs slide to keep the current one whole and a «⋯» `MenuButton` («All tabs», its own Tab stop) lists every tab as a radio item, Start first, as `Tabs` with `TabOverflow.menu`. The «+» stays right after the last tab shown |
+| Unplugged | a USB drive removed while its tab is not current leaves at once; the current one stays, says «Not connected…» and closes like a folder tab |
+| Accessibility | a tab list; each tab a selectable tab named «label (letter)» (Start: «Start»), its tooltip as the description; the `x` a button «Close …» |
+| Not done | reordering by drag, a tab's context menu, dragging a tab out to a window (not in the design) |
 
 ### 5.28 ViewSwitch
 
@@ -2910,6 +2943,11 @@ A name says what a thing holds or does, and the same idea has the same name in e
 - One section per component; each shows its states with the real component, never a picture. Main screens'
   parts (a table with 30 fake rows, a treemap from a fixed fake tree, the side panel, the status bar) are shown too,
   as their components are built.
+- The app's own drive components (§ 5.5, § 5.23, § 5.27) in four sections after the treemap, over a fake PC in Rust
+  (`src/kit_drives.rs`): live tabs in a title bar and in a bar too narrow for them, wired to it (they choose, close,
+  reopen and open the «+» menu's drives and recent folders), with «Remove / Plug in the USB drive» and «Advance the
+  scans»; a bar with one tab per state and bars in the hover, pressed and focus states; the «+» full, empty and
+  disabled; a drive card per state, which answer their actions.
 - **Review board**, as in EmuDome: under a section, a `KitIssue` holds a problem with «Now» and «Proposal»
   rendered with the real components and a status (open / proposed / decided); the top bar counts the open ones.
   A decided issue is deleted once the component carries it.
