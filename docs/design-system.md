@@ -385,6 +385,7 @@ normal sizes in both densities (they are read, not scanned).
 | `tabbar` | 28 | 24 | view tabs bar, side panel header, treemap header |
 | `statusbar` | 22 | 20 | status bar |
 | `menu-item` | 24 | 22 | menu and select list item |
+| `bar-control` | 22 | 20 | a control inside a bar's `tabbar` row: Explore's layouts (§ 5.28); compact pending design |
 | `icon` | 16 | 14 | icon in controls and rows |
 | `indent` | 16 | 14 | tree indentation per level |
 | `cell-pad-x` | 6 | 4 | table cell side padding |
@@ -555,7 +556,8 @@ Checked on the screens by a test (§ 10, overlap check) in every state where two
   `pencil`, `folder-input`, `trash-2`, `info`, `triangle-alert`, `circle-alert`, `shield-alert`, `recycle`
   (rebuildable), `link` (reparse point), `check`, `sun`, `moon`, `monitor`; for exporting (§ 6.18) `share`,
   `sheet` (CSV), `braces` (JSON), `file-text` (HTML report), `image` (the map as an image); for the app menu and the
-  palette (§ 6.19) `command`, `keyboard`, `circle-help`, `bug`, `history`, `layers`, `bookmark`.
+  palette (§ 6.19) `command`, `keyboard`, `circle-help`, `bug`, `history`, `layers`, `bookmark`; for Explore's
+  layouts (§ 5.28) `list-tree` and `panel-bottom`.
 
 ## 4. Showing the data
 
@@ -1114,12 +1116,12 @@ and in the settings (theme, density, units).
 | | |
 | --- | --- |
 | Interface | `items: [SegmentedItem]`, `current-index` (written by both the control and the screen), `selected(index)` when the user chooses |
-| `SegmentedItem` | `text` (always the accessible name), `icon`, `icon-only`, `tooltip`, `disabled` |
+| `SegmentedItem` | `text` (always the accessible name), `icon`, `icon-only`, `tooltip`, `tooltip-shortcut` (the keys that choose it, as key caps in its tooltip; the owner handles them), `disabled` |
 | Content | text; icon + text (icon 16, `label-gap`, the icon's side padded `button-pad-x-icon`); icon only (square, its text said by the tooltip and screen readers) |
 | Width | `SegmentedWidth.hug` (default): hugs its segments; short of room they give way down to `segment-min-w` (40, pending design) and cut their labels with «…», and the tooltip says the full text. `SegmentedWidth.fill`: the whole width its layout gives, split equally between the segments («Extensions \| Categories» in the side panel) |
 | Disabled segment | faded (`disabled` opacity), not clickable, skipped by the keyboard; its `tooltip` says why |
 | Keyboard | one Tab stop; ← ↑ / → ↓ choose the previous / next enabled segment, Home / End the first / last; `wrap-around` (default on, as Radix and the Menu) goes round the ends; Esc puts the tooltip away |
-| Tooltip | a segment's `tooltip`, or the text of an icon-only or cut one; on hover, and at once for the chosen segment under keyboard focus |
+| Tooltip | a segment's `tooltip`, or the text of an icon-only or cut one, with its `tooltip-shortcut`; on hover, and at once for the chosen segment under keyboard focus |
 | Nothing chosen | `current-index` out of range: no segment is chosen; an arrow chooses the first (→) or last (←) enabled one |
 
 ### 5.7 Tabs

@@ -33,6 +33,9 @@ export struct SegmentedItem {
     icon-only: bool,
     // Said on hover and keyboard focus (§ 5.17); on a disabled segment, why.
     tooltip: string,
+    // The keys that choose it from the whole window («Ctrl+Alt+1»), shown in its tooltip as key caps; the owner
+    // handles the keys.
+    tooltip-shortcut: string,
     disabled: bool,
 }
 
@@ -174,6 +177,7 @@ export component SegmentedControl {
             // After the pointer area, so over a disabled segment it can watch the pointer itself.
             Tooltip {
                 text: item.tooltip != "" ? item.tooltip : icon-only || content.cut ? item.text : "";
+                shortcut: item.tooltip-shortcut;
                 hovered: asked && segment.hovered && root.hushed != index;
                 focused: asked && chosen && group.show-focus && root.hushed != index;
                 pressed: segment.pressed;
