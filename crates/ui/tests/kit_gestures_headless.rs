@@ -101,6 +101,15 @@ const NAME_ROW: f32 = 4.0 * MENU_ROW + SEPARATOR;
 const MENU_X: f32 = 40.0;
 /// A point inside the Name of a row, in the Table and in the side panel.
 const NAME_X: f32 = 60.0;
+/// § 5.10: a number column never narrower than 72, a count (Files) 48, a date 88, a percent 116.
+const NUMBER_MIN: f32 = 72.0;
+const COUNT_MIN: f32 = 48.0;
+const DATE_MIN: f32 = 88.0;
+const PERCENT_MIN: f32 = 116.0;
+/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy machine.
+const TOOLTIP_WAIT: Duration = Duration::from_millis(700);
+/// How far Size is widened so the live table's columns scroll sideways.
+const PAST_THE_TABLE: f32 = 300.0;
 
 /// The stack the Kit is built on, as in `tests/kit_headless.rs`: a debug build of the whole Kit outgrows a test
 /// thread's 2 MB.
@@ -214,6 +223,7 @@ fn the_kit_answers_a_users_gestures() {
             &kit,
             &[(LARGE, "large"), ((WIDTH, HEIGHT), "back")],
         );
+        tips_and_fits(&mut headless, &kit);
     });
 }
 
@@ -1091,4 +1101,130 @@ fn window_resized(headless: &mut Headless, kit: &KitWindow, sizes: &[((u32, u32)
         );
         save_shot(headless, &format!("window-{name}"));
     }
+}
+
+/// What the tooltip showing says, if one shows: `DomeWindow` draws its bubble.
+fn bubble(kit: &KitWindow) -> Option<String> {
+    ElementHandle::find_by_element_type_name(kit, "TooltipBubble")
+        .next()
+        .and_then(|bubble| bubble.accessible_label())
+        .map(|text| text.to_string())
+}
+
+/// Picks an action of the live table's «Columns…» as a user does: a right click on the Name's header, End to its last
+/// item («Restore the default columns»), ↑ `above_last` times («Fit the column widths» is the one before), Enter.
+fn columns_action(headless: &mut Headless, kit: &KitWindow, above_last: usize) {
+    let header = at(kit.get_table_at(), NAME_X, HEADER / 2.0);
+    headless.right_click(header.0, header.1);
+    settle(headless);
+    headless.press_key(Key::End);
+    for _ in 0..above_last {
+        headless.press_key(Key::UpArrow);
+    }
+    headless.press_key(Key::Return);
+    settle(headless);
+}
+
+/// Where column `at` of the default columns starts, from the table's left edge.
+fn default_left(at: usize) -> f32 {
+    COLUMNS[..at].iter().map(|&(_, width)| width).sum()
+}
+
+/// § 5.10 in the live table, as the owner tries it: with the default columns back, hovering a size, a date and a share
+/// shows their tooltips (the bytes, the time to the second, the exact share), in both themes; a double click on Size's
+/// grip fits it, down to a number's 72; «Fit the column widths» fits every column; then, Size widened past the table,
+/// the header's → brings the last column into view, scrolled just enough.
+fn tips_and_fits(headless: &mut Headless, kit: &KitWindow) {
+    search(headless, kit, "14 million");
+    columns_action(headless, kit, 0);
+    assert_eq!(
+        columns(kit),
+        COLUMNS
+            .iter()
+            .map(|&(title, width)| (title.to_owned(), width))
+            .collect::<Vec<_>>(),
+        "«Restore the default columns»"
+    );
+    let table = kit.get_table_at();
+    let first = at(table, NAME_X, row_y(0));
+    headless.click(first.0, first.1);
+    headless.press_key(Key::Home);
+    headless.wait(GLIDE_DONE);
+    assert_eq!(kit.get_table_first_row(), 0);
+
+    // The fake drive's rows (`src/kit_table.rs`): row 0 holds 2 TB; row 1 was changed on February 2nd at 01:01:07 and
+    // holds 1 / 40 of its folder.
+    let tips = [
+        ("size", 1, 0, "2,000,000,000,000 bytes"),
+        ("date", 3, 1, "2026-02-02 01:01:07"),
+        ("share", 5, 1, "2.5%"),
+    ];
+    for (mode, theme) in [(ThemeMode::Dark, "dark"), (ThemeMode::Light, "light")] {
+        kit.global::<Theme>().set_mode(mode);
+        for (name, column, row, expected) in tips {
+            let cell = at(
+                table,
+                default_left(column) + COLUMNS[column].1 / 2.0,
+                row_y(row),
+            );
+            headless.hover(cell.0, cell.1);
+            headless.wait(TOOLTIP_WAIT);
+            assert_eq!(
+                bubble(kit).as_deref(),
+                Some(expected),
+                "the {name} cell's tooltip"
+            );
+            save_shot(headless, &format!("tip-{name}-{theme}"));
+        }
+    }
+    kit.global::<Theme>().set_mode(ThemeMode::Dark);
+    headless.hover(NAME_X, KIT_PAD);
+    settle(headless);
+
+    // A double click on Size's grip: its numbers and «↓ Size» need less than a number's minimum.
+    let grip = at(table, default_left(2) - GRIP_INSET, HEADER / 2.0);
+    headless.double_click(grip.0, grip.1);
+    settle(headless);
+    let widths =
+        |kit: &KitWindow| -> Vec<f32> { columns(kit).iter().map(|&(_, width)| width).collect() };
+    assert_eq!(widths(kit)[1], NUMBER_MIN, "Size fitted to its minimum");
+    save_shot(headless, "table-fit-size");
+    columns_action(headless, kit, 1);
+    let fitted = widths(kit);
+    assert_eq!(
+        [fitted[1], fitted[2], fitted[4], fitted[5]],
+        [NUMBER_MIN, COUNT_MIN, NUMBER_MIN, PERCENT_MIN],
+        "every column fitted: Size, Files, Attributes and the share down to their minimums"
+    );
+    assert!(
+        fitted[3] > DATE_MIN && fitted[3] < COLUMNS[3].1,
+        "Modified fitted to its dates: {}",
+        fitted[3]
+    );
+    save_shot(headless, "table-fit-all");
+
+    // Size widened past the table: the last column is out of view until the header's → reaches it.
+    columns_action(headless, kit, 0);
+    let grip = at(table, default_left(2) - GRIP_INSET, HEADER / 2.0);
+    headless.drag(grip, (grip.0 + PAST_THE_TABLE, grip.1), STEPS);
+    settle(headless);
+    let data = kit.global::<KitTableData>();
+    assert!(
+        data.get_columns_width() > data.get_sample_room(),
+        "the columns overflow"
+    );
+    headless.click(first.0, first.1);
+    headless.press_key(Key::Tab);
+    for _ in 1..COLUMNS.len() {
+        headless.press_key(Key::RightArrow);
+    }
+    settle(headless);
+    assert_eq!(
+        kit.get_table_scroll_x(),
+        data.get_columns_width() - data.get_sample_room(),
+        "→ to the last column scrolls it just into view"
+    );
+    save_shot(headless, "table-header-keys");
+    headless.press_key(Key::Escape);
+    columns_action(headless, kit, 0);
 }

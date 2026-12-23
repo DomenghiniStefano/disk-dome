@@ -8,7 +8,7 @@ use std::rc::{Rc, Weak};
 use dome_ui::table::{TableGesture as Gesture, TableSelection};
 
 use crate::kit_tree::KitTree;
-use crate::table_cells::{cell, percent_text, size_cell};
+use crate::table_cells::{cell, exact_percent_text, percent_text, size_cell};
 use crate::table_columns::{
     COLUMN_ATTRIBUTES, COLUMN_FILES, COLUMN_MODIFIED, COLUMN_NAME, COLUMN_SHARE, COLUMN_SIZE,
     ColumnsState, section_columns,
@@ -29,7 +29,7 @@ const NOT_COUNTED_EVERY: u32 = 50;
 /// The shares the fake rows cycle through, in steps of 1 / this of the parent.
 const SHARE_STEPS: u32 = 40;
 /// The first row's size, 1.82 TB; the others shrink from it.
-const LARGEST: f64 = 2.0e12;
+const LARGEST: u64 = 2_000_000_000_000;
 
 /// The fake rows and their selection, their cells in the order of the table's columns.
 pub struct FakeRows {
@@ -173,18 +173,19 @@ pub fn install(kit: &KitWindow) {
     data.on_context_menu(move |row| say(&weak, format!("menu on row {row}")));
 
     install_tree(kit, &columns);
+    install_special(kit, &columns);
     install_actions(kit);
     crate::table_columns::wire_section(kit, &columns);
 }
 
 /// The actions sample's files (§ 5.10): name and size; the cells of a row share one of the Kit's lists of actions.
-const ACTION_FILES: [(&str, f64); 6] = [
-    ("report.pdf", 2.4e6),
-    ("photos.zip", 8.1e8),
-    ("setup.exe", 6.5e7),
-    ("movie.mkv", 4.2e9),
-    ("notes.txt", 1.2e4),
-    ("backup.iso", 3.9e9),
+const ACTION_FILES: [(&str, u64); 6] = [
+    ("report.pdf", 2_400_000),
+    ("photos.zip", 810_000_000),
+    ("setup.exe", 65_000_000),
+    ("movie.mkv", 4_200_000_000),
+    ("notes.txt", 12_000),
+    ("backup.iso", 3_900_000_000),
 ];
 /// The online-only file, whose Open is disabled, and the file with two actions only.
 pub const ONLINE_FILE: usize = 3;
@@ -261,6 +262,15 @@ fn install_tree(kit: &KitWindow, columns: &ColumnsState) {
     });
 }
 
+/// The Kit's special entries (§ 5.10): a flat sample, its cells following the shared columns.
+fn install_special(kit: &KitWindow, columns: &ColumnsState) {
+    let special = KitTree::special();
+    let model = Rc::new(VecModel::from(special.rows(columns)));
+    kit.global::<KitTableData>()
+        .set_special_rows(ModelRc::from(model.clone()));
+    columns.on_order_changed(move |columns| model.set_vec(special.rows(columns)));
+}
+
 fn say(kit: &slint::Weak<KitWindow>, text: String) {
     if let Some(kit) = kit.upgrade() {
         kit.global::<KitTableData>().set_said(text.into());
@@ -301,34 +311,42 @@ fn fake_cell(item: u32, id: &str) -> TableCell {
             } else {
                 InkTone::Normal
             };
-            size_cell(LARGEST / f64::from(item + 1), tone)
+            size_cell(LARGEST / u64::from(item + 1), tone)
         }
         COLUMN_FILES => cell((item % 997).to_string(), InkTone::Normal),
-        COLUMN_MODIFIED => cell(
-            format!(
-                "2026-{:02}-{:02} {:02}:{:02}",
-                item % 12 + 1,
-                item % 28 + 1,
-                item % 24,
-                item % 60
-            ),
-            InkTone::Normal,
-        ),
+        COLUMN_MODIFIED => modified_cell(item),
         COLUMN_ATTRIBUTES => cell(attributes(item).to_owned(), InkTone::Muted),
         COLUMN_SHARE => share_cell(item),
         _ => TableCell::default(),
     }
 }
 
-/// A percent's cell (§ 4.2): the share of the parent as a number and as the bar's fill.
+/// A percent's cell (§ 4.2): the share of the parent as a number and as the bar's fill, its tooltip the exact share
+/// (§ 5.10).
 fn share_cell(item: u32) -> TableCell {
     let part = item % SHARE_STEPS;
     TableCell {
         share: (f64::from(part) / f64::from(SHARE_STEPS)) as f32,
+        tooltip: SharedString::from(exact_percent_text(u64::from(part), u64::from(SHARE_STEPS))),
         ..cell(
             percent_text(u64::from(part), u64::from(SHARE_STEPS)),
             InkTone::Normal,
         )
+    }
+}
+
+/// A date's cell (§ 4.1): the day and the minute, its tooltip the full date and time down to the second (§ 5.10).
+fn modified_cell(item: u32) -> TableCell {
+    let minute = format!(
+        "2026-{:02}-{:02} {:02}:{:02}",
+        item % 12 + 1,
+        item % 28 + 1,
+        item % 24,
+        item % 60
+    );
+    TableCell {
+        tooltip: SharedString::from(format!("{minute}:{:02}", item * 7 % 60)),
+        ..cell(minute, InkTone::Normal)
     }
 }
 

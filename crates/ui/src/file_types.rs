@@ -386,7 +386,7 @@ fn cells(name: &str, totals: Totals, total_size: u64) -> ModelRc<TableCell> {
         .iter()
         .map(|column| match column {
             FileTypesColumn::Name => cell(name.to_owned(), InkTone::Normal),
-            FileTypesColumn::Size => size_cell(totals.size as f64, InkTone::Normal),
+            FileTypesColumn::Size => size_cell(totals.size, InkTone::Normal),
             FileTypesColumn::Share => cell(percent_text(totals.size, total_size), InkTone::Normal),
             FileTypesColumn::Files => cell(count_text(totals.files), InkTone::Normal),
         })

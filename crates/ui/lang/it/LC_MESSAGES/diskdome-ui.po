@@ -468,6 +468,10 @@ msgid "hard link"
 msgstr "collegamento fisso"
 
 msgctxt "TableTexts"
+msgid "holds online-only files"
+msgstr "contiene file solo online"
+
+msgctxt "TableTexts"
 msgid "rebuildable"
 msgstr "ricostruibile"
 
