@@ -11,6 +11,7 @@ import {
     Icons,
     InkTone,
     Label,
+    LabelWrap,
     Motion,
     MenuEntry,
     SearchField,
@@ -19,13 +20,13 @@ import {
     Size,
     Switch,
 } from "@dome-ui";
-import { KitSection, KitRow } from "kit-parts.slint";
+import { KitSection, KitRow, KitWrap } from "kit-parts.slint";
 
 export global KitSearchFiltersData {
     in-out property <string> text;
     // Set by Rust when the Kit opens; Rust adds and removes the chips.
     in-out property <[SearchFieldChip]> chips;
-    // What the last search asked for, said beside the field.
+    // What the last search asked for, said under the field.
     in-out property <string> searched;
     in-out property <bool> busy;
     pure callback suggestions(text: string) -> [MenuEntry];
@@ -82,6 +83,10 @@ export component KitSearchFiltersSection inherits VerticalLayout {
                     KitSearchFiltersData.search(text);
                 }
             }
+        }
+
+        KitRow {
+            name: "busy, motion";
 
             busy := Switch {
                 text: "busy";
@@ -96,36 +101,44 @@ export component KitSearchFiltersSection inherits VerticalLayout {
                     Motion.reduced = checked;
                 }
             }
+        }
+
+        KitRow {
+            name: "last search";
 
             Label {
-                text: "searched: " + KitSearchFiltersData.searched;
+                text: KitSearchFiltersData.searched != "" ? KitSearchFiltersData.searched : "none";
                 tone: InkTone.muted;
+                wrap: LabelWrap.word;
+                horizontal-stretch: 1;
             }
         }
 
         KitRow {
             name: "chips, busy, disabled";
 
-            SearchField {
-                toggles: SearchFieldToggles.none;
-                text: "holiday";
-                chips: [
-                    { text: "type:video", swatch: Data.colour(FileCategory.video, DataShade.base) },
-                    { text: "ext:mp4", icon: Icons.file },
-                ];
-            }
+            KitWrap {
+                SearchField {
+                    toggles: SearchFieldToggles.none;
+                    text: "holiday";
+                    chips: [
+                        { text: "type:video", swatch: Data.colour(FileCategory.video, DataShade.base) },
+                        { text: "ext:mp4", icon: Icons.file },
+                    ];
+                }
 
-            SearchField {
-                toggles: SearchFieldToggles.none;
-                text: "node_modules";
-                busy: true;
-            }
+                SearchField {
+                    toggles: SearchFieldToggles.none;
+                    text: "node_modules";
+                    busy: true;
+                }
 
-            SearchField {
-                toggles: SearchFieldToggles.none;
-                text: "holiday";
-                chips: [{ text: "type:video", swatch: Data.colour(FileCategory.video, DataShade.base) }];
-                enabled: false;
+                SearchField {
+                    toggles: SearchFieldToggles.none;
+                    text: "holiday";
+                    chips: [{ text: "type:video", swatch: Data.colour(FileCategory.video, DataShade.base) }];
+                    enabled: false;
+                }
             }
         }
     }

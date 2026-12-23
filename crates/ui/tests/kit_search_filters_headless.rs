@@ -7,7 +7,7 @@
 //! ring, the reduced-motion switch stills it. Every gesture is a sequence of events with a frame between them.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the keys, the values, the chips with the error, the busy ring, and the
-//! section in the light theme.
+//! section in the light theme, and in the dark one at the preferred size and at the smallest window.
 
 #![cfg(feature = "kit")]
 
@@ -23,6 +23,9 @@ use slint::{ComponentHandle, Model};
 /// The Kit at its preferred size (§ 3.5: `window-w` × `window-h`).
 const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 800;
+/// The smallest window (§ 3.5: `window-w-min` × `window-h-min`).
+const MIN_WIDTH: u32 = 960;
+const MIN_HEIGHT: u32 = 600;
 /// § 3.5 at normal density: a control.
 const CONTROL: f32 = 28.0;
 /// Over the Kit's search field's text, and over the filters field's first word or first chip: past the icon's slot
@@ -266,4 +269,12 @@ fn filters() {
     kit.global::<Theme>().set_mode(ThemeMode::Light);
     headless.wait(FADE);
     save_shot(&headless, "light");
+
+    // Dark, at the preferred size and at the smallest window (§ 3.5): the rows wrap, nothing runs past the edge.
+    kit.global::<Theme>().set_mode(ThemeMode::Dark);
+    headless.wait(FADE);
+    save_shot(&headless, "wide");
+    headless.resize(MIN_WIDTH, MIN_HEIGHT);
+    headless.wait(FADE);
+    save_shot(&headless, "min");
 }
