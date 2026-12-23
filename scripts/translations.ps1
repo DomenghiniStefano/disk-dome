@@ -20,14 +20,30 @@ try {
     Pop-Location
 }
 
-# Source references (`#: file:line`) would change the file at every edit of a .slint: keep only the strings.
-$lines = Get-Content -Path $po -Encoding UTF8 | Where-Object { -not $_.StartsWith('#: ') }
+# The extractor adds what the committed file does not keep: source references (`#: file:line`, they would change at
+# every edit of a .slint) and the `//` comment above a string as a translator comment (`#.`; the lines of a long one
+# come out as bare text). It also wraps long strings over several lines, which changes their sort key. Keep only the
+# strings, one line per keyword; the file's own first comment (`# `) stays.
+$lines = Get-Content -Path $po -Encoding UTF8 | Where-Object { -not ($_.StartsWith('#: ') -or $_.StartsWith('#. ')) }
 
 # Entries sorted by context (the component) then text, header first: the new strings of two components land in
 # different places of the file, so merging their branches does not meet on one line. Ordinal, so every PC agrees.
 $entries = ((($lines -join "`n").Trim("`n")) -split "\n{2,}")
 $header = $entries[0]
-$rest = [string[]]($entries | Select-Object -Skip 1)
+$keyword = '^(msgctxt|msgid|msgid_plural|msgstr(\[\d+\])?) '
+$rest = [string[]]($entries | Select-Object -Skip 1 | ForEach-Object {
+    $out = [Collections.Generic.List[string]]::new()
+    foreach ($line in ($_ -split "`n")) {
+        if ($line -match $keyword) { $out.Add($line) }
+        elseif ($line.StartsWith('"') -and $out.Count -gt 0) {
+            # A wrapped continuation: its text goes back onto the keyword line before it.
+            $last = $out.Count - 1
+            $out[$last] = $out[$last].Substring(0, $out[$last].Length - 1) + $line.Substring(1)
+        }
+        # Anything else is the rest of a multi-line translator comment.
+    }
+    $out -join "`n"
+})
 $keys = [string[]]($rest | ForEach-Object { (($_ -split "`n") | Where-Object { -not $_.StartsWith('#') }) -join "`n" })
 [Array]::Sort($keys, $rest, [StringComparer]::Ordinal)
 $sorted = (@($header) + $rest) -join "`n`n"
