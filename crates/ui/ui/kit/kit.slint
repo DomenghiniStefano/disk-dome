@@ -28,6 +28,7 @@ import { KitCardsSection } from "kit-cards-section.slint";
 import { KitChoiceSection } from "kit-choice-section.slint";
 import { KitComboboxSection } from "kit-combobox-section.slint";
 import { KitDialogSection } from "kit-dialog-section.slint";
+import { KitDrivesSection } from "kit-drives-section.slint";
 import { KitIconSection } from "kit-icon-section.slint";
 import { KitLabelSection } from "kit-label-section.slint";
 import { KitMenuSection } from "kit-menu-section.slint";
@@ -79,6 +80,15 @@ export component KitWindow inherits DomeWindow {
     // Read by the Kit's width test (`tests/kit_gestures_headless.rs`): rows of samples use the window's room.
     out property <bool> filters-one-line: search-filters-section.fields-one-line;
     out property <bool> cards-one-line: cards-section.plain-row-one-line;
+    // Read by the drives' Kit test (`tests/kit_drives_headless.rs`).
+    out property <Point> drives-at: drives-section.live-at;
+    out property <length> drives-current-x: drives-section.live-current-x;
+    out property <length> drives-current-width: drives-section.live-current-width;
+    out property <length> drives-width: drives-section.live-width;
+    out property <Point> drives-usb-at: drives-section.usb-at;
+    out property <Point> drives-advance-at: drives-section.advance-at;
+    out property <Point> drives-card-at: drives-section.card-at;
+    out property <length> drives-card-height: drives-section.card-height;
 
     VerticalLayout {
         // The run-time switches of § 3.1.
@@ -215,6 +225,8 @@ export component KitWindow inherits DomeWindow {
                     table-section := KitTableSection { }
 
                     treemap-section := KitTreemapSection { }
+
+                    drives-section := KitDrivesSection { }
                 }
             }
 

@@ -19,6 +19,108 @@ msgctxt "Chip"
 msgid "Remove"
 msgstr "Rimuovi"
 
+msgctxt "DriveCard"
+msgid "Open"
+msgstr "Apri"
+
+msgctxt "DriveCard"
+msgid "Scan"
+msgstr "Analizza"
+
+msgctxt "DriveCard"
+msgid "Try again"
+msgstr "Riprova"
+
+msgctxt "DriveCard"
+msgid "{0} used"
+msgstr "Spazio usato su {0}"
+
+msgctxt "DriveLook"
+msgid "Choose a folder…"
+msgstr "Scegli una cartella…"
+
+msgctxt "DriveLook"
+msgid "It does not answer. Check the connection and try again."
+msgstr "Non risponde. Controlla la connessione e riprova."
+
+msgctxt "DriveLook"
+msgid "Live updates paused"
+msgstr "Aggiornamenti in tempo reale in pausa"
+
+msgctxt "DriveLook"
+msgid "Locked by BitLocker. Unlock it in File Explorer and try again."
+msgstr "Bloccato da BitLocker. Sbloccalo in Esplora file e riprova."
+
+msgctxt "DriveLook"
+msgid "Network path…"
+msgstr "Percorso di rete…"
+
+msgctxt "DriveLook"
+msgid "Not connected. Plug it in again to scan it."
+msgstr "Non collegato. Ricollegalo per analizzarlo."
+
+msgctxt "DriveLook"
+msgid "Not scanned yet"
+msgstr "Non ancora analizzato"
+
+msgctxt "DriveLook"
+msgid "Recent"
+msgstr "Recenti"
+
+msgctxt "DriveLook"
+msgid "Scan stopped at {0}: totals are lower than real"
+msgstr "Analisi fermata al {0}: i totali sono più bassi del reale"
+
+msgctxt "DriveLook"
+msgid "Scanned {n} minute ago: read again when needed, to save memory"
+msgid_plural "Scanned {n} minutes ago: read again when needed, to save memory"
+msgstr[0] "Analizzato {n} minuto fa: viene riletto quando serve, per risparmiare memoria"
+msgstr[1] "Analizzato {n} minuti fa: viene riletto quando serve, per risparmiare memoria"
+
+msgctxt "DriveLook"
+msgid "Scanning · {0}"
+msgstr "Analisi in corso · {0}"
+
+msgctxt "DriveLook"
+msgid "Start"
+msgstr "Start"
+
+msgctxt "DriveLook"
+msgid "The scan stopped because of an error. The details are in the log."
+msgstr "L'analisi si è fermata per un errore. I dettagli sono nel log."
+
+msgctxt "DriveLook"
+msgid "fast"
+msgstr "veloce"
+
+msgctxt "DriveLook"
+msgid "{0} of {1} used"
+msgstr "{0} usati di {1}"
+
+msgctxt "DriveLook"
+msgid "{0} · fast scan"
+msgstr "{0} · analisi veloce"
+
+msgctxt "DriveLook"
+msgid "{0} · folder by folder"
+msgstr "{0} · cartella per cartella"
+
+msgctxt "DrivePicker"
+msgid "Ctrl+T"
+msgstr "Ctrl+T"
+
+msgctxt "DrivePicker"
+msgid "Open a drive or folder"
+msgstr "Apri un disco o una cartella"
+
+msgctxt "DriveTab"
+msgid "Close {0}"
+msgstr "Chiudi {0}"
+
+msgctxt "DriveTabs"
+msgid "All tabs"
+msgstr "Tutte le schede"
+
 msgctxt "FileTypesApi"
 msgid "{n} extension · {}"
 msgid_plural "{n} extensions · {}"
