@@ -2,8 +2,9 @@
 // submenus three levels deep. Opened at a point (a right click) or under an anchor (a button, the focused row); it
 // takes the preferred side, flips when there is no room, stays `margin` inside the window and scrolls when it is taller
 // than the room. Esc and ← close a submenu, Esc, Tab and Shift+Tab the menu; a click outside closes it. `searchable`
-// puts a search field over the list (a combobox, § 5.5): the field keeps the focus, the arrows, Home, End, the pages
-// and Enter drive the list, and its owner gives the entries that match `query`.
+// puts a search field over the list (a combobox, `crates/dome-ui/ui/components/combobox/combobox.slint`): the field
+// keeps the focus, the arrows, Home, End, the pages and Enter drive the list, and its owner gives the entries that
+// match `query`.
 //
 // The menu never changes its entries: a screen keeps them with `entries = MenuNav.toggled(entries, entry.id)` in
 // `activated`. Not done: a tooltip with a disabled item's reason or a cut label's full text (a tooltip inside a popup

@@ -95,11 +95,11 @@ without a § holds its behaviour in the component's header comment and its test.
 | `Checkbox` | on, off or mixed, on the shared `choice-row.slint`; behaviour: its header comment and its test | `components/choice/checkbox.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
 | `RadioGroup` | one of several items from `[RadioItem]` (walk in `src/radio.rs`); behaviour: its header comment and its test | `components/choice/radio-group.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
 | `Switch` | a setting that applies at once; behaviour: its header comment and its test | `components/choice/switch.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
-| `Combobox` | a `Select` whose list has a search field on top (§ 5.5) | `components/combobox/combobox.slint` | `kit-combobox-section.slint` | `combobox_headless.rs` |
+| `Combobox` | a `Select` whose list has a search field on top; behaviour: its header comment and its test | `components/combobox/combobox.slint` | `kit-combobox-section.slint` | `combobox_headless.rs` |
 | `Dialog` | a modal window inside the window (§ 5.18) | `components/dialog/dialog.slint` | `kit-dialog-section.slint` | `dialog_headless.rs` |
 | `DomeWindow` | the window every screen inherits: tells the popups its size, draws the tooltip layer | `components/dome-window/dome-window.slint` | `kit.slint` (the Kit window itself) | `tooltip_headless.rs` |
 | `EmptyState` | what a view shows with nothing in it (§ 5.22) | `components/empty-state/empty-state.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
-| `TextField` | a text input with its `FieldLabel` and `FieldMessage` (§ 5.4) | `components/field/text-field.slint` | `kit-textfield-section.slint` | `textfield_headless.rs` |
+| `TextField` | a text input with its `FieldLabel` and `FieldMessage` (behaviour: its header comment and its test) | `components/field/text-field.slint` | `kit-textfield-section.slint` | `textfield_headless.rs` |
 | `Icon` | a Lucide icon at a size and tone, or a category's colour | `components/icon/icon.slint` | `kit-icon-section.slint` | `icon_headless.rs` |
 | `Kbd`, `KbdGroup` | a key, or a shortcut of several keys (behaviour: its header comment and its test) | `components/kbd/kbd.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
 | `Label` | every text, at a `TypeStep` and an `InkTone` (behaviour: its header comment and its test) | `components/label/label.slint` | `kit-label-section.slint` | `label_headless.rs` |
@@ -114,9 +114,9 @@ without a § holds its behaviour in the component's header comment and its test.
 | `PanelHeader` | a panel's title and its tools (§ 5.25) | `components/panel-header/panel-header.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
 | `ProgressBar` | progress, measured or not (§ 5.21) | `components/progress-bar/progress-bar.slint` | `kit-progress-section.slint` | `progress_headless.rs` |
 | `ScrollBar` | vertical or horizontal scrolling (§ 5.24) | `components/scroll-bar/scroll-bar.slint` | `kit-scrollbar-section.slint` | `scroll_headless.rs` |
-| `SearchField` | search with its toggles, chips and suggestions (§ 5.4) | `components/search-field/search-field.slint` | `kit-search-section.slint` | `search_headless.rs` |
+| `SearchField` | search with its toggles, chips and suggestions (behaviour: its header comment and its tests, `search_headless.rs`, `search_suggestions_headless.rs`, `search_chips_headless.rs`) | `components/search-field/search-field.slint` | `kit-search-section.slint` | `search_headless.rs` |
 | `SegmentedControl` | one of a few options side by side (§ 5.6; walk in `src/segmented.rs`) | `components/segmented-control/segmented-control.slint` | `kit-segmented-section.slint` | `segmented_headless.rs` |
-| `Select` | one item from a list (§ 5.5; answers in `src/select.rs`) | `components/select/select.slint` | `kit-select-section.slint` | `select_headless.rs` |
+| `Select` | one item from a list (answers in `src/select.rs`; behaviour: its header comment and its test) | `components/select/select.slint` | `kit-select-section.slint` | `select_headless.rs` |
 | `Splitter` | the handle between two panels (§ 5.24) | `components/splitter/splitter.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
 | `StatusBar`, `StatusBarItem` | the bar at the window's bottom and its items (§ 5.25) | `components/status-bar/status-bar.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
 | `Table` | the virtual table (§ 5.10; selection in `src/table.rs`, columns in `src/table_columns.rs`) | `components/table/table.slint` | `kit-table-section.slint` | `crates/ui/tests/table_headless.rs` |

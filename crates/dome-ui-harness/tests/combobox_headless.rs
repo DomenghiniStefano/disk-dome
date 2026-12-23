@@ -1,10 +1,10 @@
-//! The Combobox off screen (`docs/screens.md` § 5.5, «Combobox»), on its test window `KitComboboxHarness`: the
-//! closed button drawn exactly as a Select's; the popup with its search field, at least as wide as the list's minimum;
-//! typing in the field narrowing the list while the focus stays there (the pointer over the list included); ↑ ↓,
-//! Home, End, PgDn and Enter driving the list; a disabled item never chosen; «No results»; Esc, Tab and Shift+Tab
-//! closing with the search dropped; typing on the closed combobox opening it with that text; a disabled combobox; and a
-//! long list low in the window opening above, showing a search's first match at its top, and staying above, attached
-//! to its button, while the search shortens it.
+//! The Combobox off screen (`crates/dome-ui/ui/components/combobox/combobox.slint`), on its test window
+//! `KitComboboxHarness`: the closed button drawn exactly as a Select's; the popup with its search field, at least as
+//! wide as the list's minimum; typing in the field narrowing the list while the focus stays there (the pointer over the
+//! list included), Space typing too; ↑ ↓ (stopping at the end), Home, End, PgUp, PgDn and Enter driving the list; a
+//! disabled item never chosen; «No results»; Esc, Tab and Shift+Tab closing with the search dropped; typing on the
+//! closed combobox opening it with that text; a disabled combobox; and a long list low in the window opening above,
+//! showing a search's first match at its top, and staying above, attached to its button, while the search shortens it.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the combobox closed, open, filtered, empty and opened above, in both
 //! themes, for a look.
@@ -30,7 +30,7 @@ const FIELD_TOP: f32 = 9.0;
 const POPUP_GAP: f32 = 4.0;
 /// From the field's bottom to the first row's top: `menu-pad` 4 between them.
 const FIELD_GAP: f32 = 4.0;
-/// `Size.menu-min`: the list is never narrower (§ 5.5, `crates/dome-ui/ui/components/menu/menu-list.slint`), and
+/// `Size.menu-min`: the list is never narrower (`select/select.slint`, `menu/menu-list.slint`), and
 /// `popup-margin`, where it starts from the window's left edge.
 const LIST_MIN: f32 = 200.0;
 const MARGIN: f32 = 8.0;
@@ -46,6 +46,7 @@ const STEPS: u32 = 10;
 const MP4: i32 = 1;
 const MKV: i32 = 2;
 const MOV: i32 = 3;
+const JPG: i32 = 7;
 const JPEG: i32 = 8;
 const GIF: i32 = 10;
 /// The long list's «Item 0», «Item 15», and «Item 21»: the last of the twelve items holding «1».
@@ -152,11 +153,12 @@ fn combobox_searches_by_keyboard_and_pointer() {
     headless.wait(FADE);
     save_shot(&headless, "filtered");
     key(&mut headless, Key::End);
+    key(&mut headless, Key::DownArrow);
     key(&mut headless, Key::Return);
     assert_eq!(
         harness.get_current(),
         JPEG,
-        "End, then Enter, in the narrowed list"
+        "End, then Enter, in the narrowed list; ↓ stops at its end"
     );
     assert_eq!(selections(&harness), 1);
     assert_eq!(
@@ -220,6 +222,16 @@ fn combobox_searches_by_keyboard_and_pointer() {
     );
     assert_eq!(selections(&harness), 4);
 
+    // PgUp in the field moves a page up the list: from .psd, disabled, to .mp4, which Enter chooses again (no new
+    // `selected`, the list closes).
+    open_by_click(&mut headless, &harness);
+    type_keys(&mut headless, "p");
+    key(&mut headless, Key::End);
+    key(&mut headless, Key::PageUp);
+    key(&mut headless, Key::Return);
+    assert!(!harness.get_pick_open(), "PgUp went up to an enabled item");
+    assert_eq!(harness.get_current(), MP4);
+
     // Nothing matches: «No results» shows in the list's first row, and Enter chooses nothing.
     open_by_click(&mut headless, &harness);
     type_keys(&mut headless, "zz");
@@ -248,6 +260,30 @@ fn combobox_searches_by_keyboard_and_pointer() {
     key(&mut headless, Key::Return);
     assert_eq!(harness.get_current(), MKV, "the list opens whole again");
     assert_eq!(selections(&harness), 5);
+
+    // Space edits the text: «jp» Space «e» is «jp e», which matches nothing, so Enter chooses nothing. (The query is
+    // trimmed, so «jp » alone could not tell a typed Space from a swallowed one; with it swallowed «jpe» would match
+    // .jpeg.)
+    open_by_click(&mut headless, &harness);
+    type_keys(&mut headless, "jp");
+    key(&mut headless, Key::Space);
+    assert!(harness.get_pick_open(), "Space types, it does not choose");
+    type_keys(&mut headless, "e");
+    key(&mut headless, Key::Return);
+    assert!(
+        harness.get_pick_open(),
+        "«jp e» matches nothing: Enter leaves the list open"
+    );
+    assert_ne!(harness.get_current(), JPEG, "the Space was typed, not lost");
+    assert_eq!(selections(&harness), 5, "Enter chose nothing");
+    key(&mut headless, Key::Escape);
+    assert_eq!(selections(&harness), 5);
+    // Without the stray Space, the first match of «jp» is what Enter chooses.
+    open_by_click(&mut headless, &harness);
+    type_keys(&mut headless, "jp");
+    key(&mut headless, Key::Return);
+    assert_eq!(harness.get_current(), JPG, "the first match of «jp»");
+    assert_eq!(selections(&harness), 6);
 
     // Tab and Shift+Tab close the list too.
     open_by_click(&mut headless, &harness);

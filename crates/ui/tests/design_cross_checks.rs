@@ -184,7 +184,7 @@ fn doc_path(path: &str, doc: &str) -> Option<PathBuf> {
 
 /// `spec-ref`: in `source`'s text, comments included,
 /// - every `§ n`, `§ n.m`, `§ n.m.k`, the end of a range (`§ 6.11–6.14`) and the numbers of a list
-///   (`§ 5.27 / 5.5 / 5.23`, `§ 6.2, 6.3`) names a numbered heading of `SPEC`, or of the doc whose path (ending in
+///   (`§ 6.17 / 6.5 / 6.18`, `§ 6.2, 6.3`) names a numbered heading of `SPEC`, or of the doc whose path (ending in
 ///   `.md`) is written just before it;
 /// - every `<path>.md › <Heading>` (a `«` before the heading allowed, the heading free to run on to the next line)
 ///   names the exact text of a heading of that doc, case included.
@@ -465,7 +465,7 @@ fn the_allow_list_is_sorted() {
 fn spec_ref_reads_lists_and_ranges() {
     // `\u{a7}` is `§`, written so that `spec-ref` does not read these samples in this file.
     let refs = |text: &str| spec_refs(&Source::new("dome-ui/src/x.rs", text), &mut BTreeMap::new());
-    assert!(refs("(\u{a7} 5.27 / 5.5 / 5.23, \u{a7} 6.11–6.14, \u{a7} 6.2, 6.3)").is_empty());
+    assert!(refs("(\u{a7} 6.17 / 6.5 / 6.18, \u{a7} 6.11–6.14, \u{a7} 6.2, 6.3)").is_empty());
     assert_eq!(refs("(\u{a7} 5.27 / 5.99)").len(), 1);
     assert_eq!(refs("(\u{a7} 6.2, 6.98, 6.99)").len(), 2);
     assert_eq!(refs("(\u{a7} 5.13–5.97)").len(), 1);

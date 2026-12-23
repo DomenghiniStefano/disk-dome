@@ -1,19 +1,40 @@
-// SearchField (§ 5.4, § 6.6): the `search` icon (another, or none), the text, a clear `x` when not empty, and up to two
-// ToggleButtons inside on the right, match case (`case-sensitive`) and regular expression (`regex`). Typing applies after
-// `rest-delay` of quiet, Enter at once; Esc clears, a second Esc leaves the field. An invalid pattern turns the edge
-// `danger` and its reason shows in a tooltip under the field: at once while the field has the focus, after the delay on
-// hover. While its owner works, `busy` turns the leading icon into the turning ring of the table's pending rows.
+// SearchField (§ 6.6): the `search` icon (another, or none; `ink-faint`, `space-4` from the text), the text, a
+// clear `x` when not empty, and up to two ToggleButtons inside on the right, match case (`case-sensitive`) and regular
+// expression (`regex`); while regex is on the text is in the `mono` step. Typing applies after `rest-delay` of quiet,
+// Enter at once, a toggle and clearing too; Esc clears, a second Esc leaves the field. A click on the icon or the text
+// focuses the text (a text cursor over both). An invalid pattern turns the edge `danger` and its reason shows in a
+// tooltip under the field, aligned to its start: at once while the field has the focus, after the delay on hover over
+// the text. While its owner works, `busy` turns the leading icon into the turning ring of the table's pending rows
+// (`ProgressRing`, `ring` 16, a quarter arc, one turn per `Motion.spin`), still with reduced motion.
+//
+// The clear `x` shows with text or chips on an enabled field and empties both (`chips-cleared`, then
+// `search-requested`); its tooltip says «Clear the search» with the key «Esc», and no key when `escape-clears` is
+// false (inside the Combobox's list, where Esc closes the list).
 //
 // Suggestions (§ 6.6): while the user types, the owner's `suggestions` for the text show in a list under the field (a
-// `MenuList` in a `MenuFrame`, as a menu's), above it when the room below is short. The focus stays in the text: ↑ ↓,
-// and Home, End, PgUp, PgDn while the list is open, move the highlight; Enter or a click choose; Esc closes the list
-// before it clears; Tab closes it and moves on.
+// `MenuList` in a `MenuFrame`, as a menu's: `raised`, level-1 shadow), at least as wide as the field, above it when
+// the room below is short; the side is taken when the list opens and kept while it stays open, and the error's tooltip
+// goes to the other side. Nothing is highlighted at first; the pointer highlights the row under it; typing again drops
+// the highlight. The focus stays in the text: ↓ ↑ on the closed list open it on the first or last row; while it is
+// open ↑ ↓ (going round), Home, End, PgUp, PgDn move the highlight (closed, Home and End move the caret); Enter or a
+// click choose, Enter with nothing highlighted searches and closes the list; Esc closes the list before it clears;
+// Tab, Shift+Tab and a click outside close it.
 //
 // Chips (§ 5.15 «Inside a field», § 6.6): the owner's `chips` lead the text on its line, left out of the Tab order.
 // Space after the text or Enter asks the owner to make a chip of a complete filter; Backspace in an empty text removes
-// the last chip, a chip's `x` that chip; the clear `x` and Esc empty the text and the chips. The chips keep their
-// whole width (a chip is cut only when wider than the visible line); short of room the line scrolls sideways with the
-// caret in view, and the field keeps its height.
+// the last chip, a chip's `x` that chip; a click on a chip says so and leaves the caret at the text's end; the clear
+// `x` and Esc empty the text and the chips. The chips keep their whole width (a chip is cut only when wider than the
+// visible line, its text whole in its tooltip); short of room the line scrolls sideways with the caret in view,
+// clipped at the icon, and the field keeps its height. The placeholder shows only with no text and no chip.
+//
+// Accessibility: a `search` named by `label` (or the placeholder); its description is the error, or else the chips'
+// number («2 filters»); expandable while it has suggestions, expanded while the list is open; the busy ring says
+// «Searching»; each chip is a button named by its text, its `x` «Remove filter».
+//
+// Not done: a click outside the open list only closes it (Slint's popup takes that click), so a click on the field's
+// text or `x` while the list shows needs a second click; the recent searches (no design for them); the arrows walking
+// over the chips (Backspace and the pointer reach them); a chip's `swatch` is a colour, so the owner builds its chips
+// again after a theme change.
 
 import { Size } from "../../tokens/size.slint";
 import { Motion } from "../../tokens/motion.slint";
@@ -36,7 +57,7 @@ import { MenuFrame } from "../menu/menu-frame.slint";
 import { MenuList, MenuEntry, MenuKeys } from "../menu/menu-list.slint";
 import { Chip } from "../chip/chip.slint";
 
-// Which toggles a search field holds on its right (§ 5.4): none (the command palette, the shortcuts dialog), match
+// Which toggles a search field holds on its right: none (the command palette, the shortcuts dialog), match
 // case only, or match case and regular expression (the files' search).
 export enum SearchFieldToggles { none, match-case, match-case-and-regex }
 
@@ -58,7 +79,7 @@ export component SearchField {
     // Its name for screen readers; the placeholder when empty.
     in property <string> label;
     // Why the pattern is not valid, set by the owner of the search; empty when it is. A reason is mandatory: the
-    // field never turns red without saying why (§ 5.4).
+    // field never turns red without saying why.
     in property <string> error;
     // Leads the text, decorative (`ink-faint`); an empty image draws none and the text starts at the padding.
     in property <image> icon: Icons.search;
@@ -74,7 +95,7 @@ export component SearchField {
     // Chips before the text, on the same line (§ 6.6): the owner keeps them, on `chip-requested`, `chip-removed` and
     // `chips-cleared`.
     in property <[SearchFieldChip]> chips;
-    // Esc clears the field, as § 5.4 says; false leaves Esc to the control the field sits in (the Combobox's list,
+    // Esc clears the field; false leaves Esc to the control the field sits in (the Combobox's list,
     // which Esc closes).
     in property <bool> escape-clears: true;
     // The Kit window only (`docs/slint.md` › The Kit): `focus` shows the focused edge and the ring.
@@ -124,7 +145,7 @@ export component SearchField {
         height: root.height,
     };
 
-    // 320 in the toolbar, down to 200 in a narrow window, up to 400 when there is room (§ 2.1, § 5.4); a screen
+    // 320 in the toolbar, down to 200 in a narrow window, up to 400 when there is room (§ 2.1); a screen
     // sets its own widths where the field has another place (a dialog, the command palette).
     min-width: Size.search-w-min;
     preferred-width: Size.search-w;
@@ -371,7 +392,7 @@ export component SearchField {
                                     preferred-width: self.min-width;
                                     horizontal-stretch: 1;
                                     text <=> root.text;
-                            // A regular expression is read in the mono step (§ 5.4).
+                            // A regular expression is read in the mono step.
                             step: root.has-regex && root.regex ? TypeStep.mono : TypeStep.body;
                                     enabled: root.enabled;
                                     label: root.accessible-label;

@@ -412,7 +412,7 @@ meet.
   never a picture; states are shown with `kit-state`, which screens never set. Main screens' parts (a table with 30
   fake rows, a treemap from a fixed fake tree, the side panel, the status bar) are shown too, as their components are
   built.
-- The app's own drive components (§ 5.5, § 5.23, § 5.27) in four sections after the treemap, over a fake PC in Rust
+- The app's own drive components (`crates/ui/ui/components/drive-picker.slint`, § 5.23, § 5.27) in four sections after the treemap, over a fake PC in Rust
   (`src/kit_drives.rs`): live tabs in a title bar and in a bar too narrow for them, wired to it (they choose, close,
   reopen and open the «+» menu's drives and recent folders), with «Remove / Plug in the USB drive» and «Advance the
   scans»; a bar with one tab per state and bars in the hover, pressed and focus states; the «+» full, empty and
@@ -526,7 +526,7 @@ lists only shrink.
 | `test-coverage` | every component Dome UI exports and every component of the app's `components/` is named outside the comments of a `*_headless.rs`, or placed (not only imported) in a `*-harness.slint` test window that one names | what the test checks; a component drawn only inside another one (`UNTESTED`) |
 | `token-kit-coverage` | every `out` token of Dome UI's `tokens/` is named in `kit/kit-tokens.slint` as `Global.token`, with no exceptions; the `in-out` switches are set, not shown | a token named but not drawn |
 | `test-sleep` | no `sleep(` in the `*_headless.rs` tests, `dome-ui-harness/src` and `dome-ui-headless` | a wait by other means; a helper outside those folders |
-| `spec-ref` | in the `.slint`, `.rs` and `.md` files of `crates/` and the `.md` files at the root, in `docs/` and `.claude/`, comments included: every numbered `§` reference (a range's end and a list's numbers too: `§ 5.27 / 5.5`, `§ 6.2, 6.3`) names a numbered heading of `docs/screens.md`, or of the `.md` path written just before it (beside the file's crate, at the root, or in `docs/`); every `<path>.md › <Heading>` (`«` allowed, the heading free to run on to the next line) names the exact text of a heading of that doc, case included | a `§` by title (`§ Performance targets`) and a `›` with no doc's path; a wrong but existing heading; a `›` heading followed by more words reads as that heading; a list item without a dot; after a doc's path, a later `§` of the sentence is read against `docs/screens.md` |
+| `spec-ref` | in the `.slint`, `.rs` and `.md` files of `crates/` and the `.md` files at the root, in `docs/` and `.claude/`, comments included: every numbered `§` reference (a range's end and a list's numbers too: `§ 6.17 / 6.5`, `§ 6.2, 6.3`) names a numbered heading of `docs/screens.md`, or of the `.md` path written just before it (beside the file's crate, at the root, or in `docs/`); every `<path>.md › <Heading>` (`«` allowed, the heading free to run on to the next line) names the exact text of a heading of that doc, case included | a `§` by title (`§ Performance targets`) and a `›` with no doc's path; a wrong but existing heading; a `›` heading followed by more words reads as that heading; a list item without a dot; after a doc's path, a later `§` of the sentence is read against `docs/screens.md` |
 
 The screens, for these rules: `screens/`, the app's `components/` and the `.slint` files at the root of
 `crates/ui/ui`.

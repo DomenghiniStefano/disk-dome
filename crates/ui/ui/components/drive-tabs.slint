@@ -1,8 +1,8 @@
-// DriveTabs (§ 5.27): the Start tab, which never closes, then one tab per drive and one per folder or network path
-// the user opened, and the «+» that opens the DrivePicker (§ 5.5). A tab: its icon (a progress ring while it scans),
-// the letter or the folder's name, Windows' label, a 24 × 4 usage bar once scanned, and an `x` when it closes. The
-// current tab takes `bg` and joins the toolbar under it; the bar draws no ground of its own, so it sits in the title
-// bar (decision of 2026-11-25, test 1) or in a toolbar row, as tall as it is given.
+// DriveTabs (§ 5.27): the Start tab, which never closes, then one tab per drive and one per folder or network path the
+// user opened, and the «+» that opens the DrivePicker (`crates/ui/ui/components/drive-picker.slint`). A tab: its icon
+// (a progress ring while it scans), the letter or the folder's name, Windows' label, a 24 × 4 usage bar once scanned,
+// and an `x` when it closes. The current tab takes `bg` and joins the toolbar under it; the bar draws no ground of its
+// own, so it sits in the title bar (decision of 2026-11-25, test 1) or in a toolbar row, as tall as it is given.
 //
 // One Tab stop on the current tab: ← → choose the previous and next tab going round, Home and End the first and last.
 // Ctrl+Tab / Ctrl+Shift+Tab and Ctrl+PgDn / Ctrl+PgUp, Ctrl+W and Ctrl+F4, Ctrl+Shift+T and Ctrl+T work from the
@@ -243,7 +243,7 @@ export component DriveTabs {
     // The current tab's place in the bar: 0 is Start, `index` is `tabs[index - 1]`. Written by the bar when the user
     // chooses, and by the screen (a tab opened or closed, the place it was left at): both sides write.
     in-out property <int> current-index: 0;
-    // The «+» menu's drives (those with no tab) and recent paths (§ 5.5).
+    // The «+» menu's drives (those with no tab) and recent paths (`crates/ui/ui/components/drive-picker.slint`).
     in property <[Drive]> picker-drives;
     in property <[Drive]> recent;
     // The Kit window only (`docs/slint.md` › The Kit): hover and pressed are shown on the tab after the current one,

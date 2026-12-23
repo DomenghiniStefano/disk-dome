@@ -1,8 +1,9 @@
-// The Select's test window (`tests/select_headless.rs`, § 5.5): a select in the top-left corner the test drives by
-// pointer and keyboard, counting `selected`; two selects that hug the item they show, to compare the `longest`
-// width with; a disabled one; a small and a large one; one with its text in the centre and one with an icon, whose
-// pixels the test reads; and a long list near the bottom, which must open on its chosen item.
-// Tests only; texts are the test's own, not translated.
+// The Select's test window (`tests/select_headless.rs`, `crates/dome-ui/ui/components/select/select.slint`): a select
+// in the top-left corner the test drives by pointer and keyboard, counting `selected`; two selects that hug the item
+// they show, to compare the `longest` width with; a disabled one; a small and a large one; one with its text in the
+// centre and one with an icon, whose pixels the test reads; and a long list near the bottom, which must open on its
+// chosen item. On the right: one with nothing chosen that goes round, two with a long placeholder, one filling its row
+// and one squeezed. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -83,6 +84,21 @@ export component KitSelectHarness inherits DomeWindow {
     out property <length> centred-y: centred.y;
     out property <length> centred-width: centred.width;
     out property <length> iconic-y: iconic.y;
+    out property <length> iconic-width: iconic.width;
+    // A select with nothing chosen, the test resets it between its openings.
+    in-out property <int> fresh-current <=> fresh.current-index;
+    out property <bool> fresh-open: fresh.is-open;
+    out property <length> fresh-x: fresh.x;
+    out property <length> fresh-y: fresh.y;
+    out property <length> wordy-width: wordy.width;
+    out property <length> wordy-hug-width: wordy-hug.width;
+    out property <length> filled-x: filled-row.x;
+    out property <length> filled-y: filled-row.y;
+    out property <length> filled-width: filled.width;
+    out property <length> filled-room: filled-row.width;
+    out property <bool> filled-open: filled.is-open;
+    out property <length> squeezed-width: squeezed.width;
+    out property <int> long-current: long.current-index;
 
     sort := Select {
         x: 0;
@@ -166,6 +182,65 @@ export component KitSelectHarness inherits DomeWindow {
         entries: KitSelectProbe.entries;
         icon: Icons.arrow-down;
         current-index: 0;
+    }
+
+    // Nothing chosen, going round at the ends.
+    fresh := Select {
+        x: parent.width / 2;
+        y: 0;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        placeholder: "Fresh";
+        wrap-around: true;
+    }
+
+    // A placeholder longer than every item: `longest`, showing a short item, is as wide as one that hugs the
+    // placeholder.
+    wordy := Select {
+        x: parent.width / 2;
+        y: Size.toolbar * 5;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        current-index: 0;
+        placeholder: "A placeholder longer than every item";
+    }
+
+    wordy-hug := Select {
+        x: parent.width / 2;
+        y: Size.toolbar * 6;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        width-mode: SelectWidth.chosen;
+        placeholder: "A placeholder longer than every item";
+    }
+
+    // `fill` in a row wider than the list's minimum, and one squeezed below the button's minimum.
+    filled-row := HorizontalLayout {
+        x: parent.width / 2;
+        y: Size.toolbar * 7;
+        width: Size.menu-min * 2;
+        height: self.preferred-height;
+
+        filled := Select {
+            entries: KitSelectProbe.entries;
+            width-mode: SelectWidth.fill;
+            current-index: 0;
+        }
+    }
+
+    HorizontalLayout {
+        x: parent.width / 2;
+        y: Size.toolbar * 9;
+        width: Size.space-16;
+        height: self.preferred-height;
+
+        squeezed := Select {
+            entries: KitSelectProbe.entries;
+            current-index: 2;
+        }
     }
 
     long := Select {

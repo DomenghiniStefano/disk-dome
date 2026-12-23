@@ -1,6 +1,7 @@
-//! The answers DiskDome's drive components cannot compute in Slint (`ui/components/drive.slint`, `docs/screens.md`
-//! § 5.27, § 5.5): the DrivePicker's menu and what its entries stand for, the tabs' «⋯» menu, and where the current
-//! tab goes when one closes. Pure functions over the plain `Drive` rows; `install` wires them on a window.
+//! The answers DiskDome's drive components cannot compute in Slint (`ui/components/drive.slint`,
+//! `docs/screens.md` § 5.27, `crates/ui/ui/components/drive-picker.slint`): the DrivePicker's menu and what its
+//! entries stand for, the tabs' «⋯» menu, and where the current tab goes when one closes. Pure functions over the
+//! plain `Drive` rows; `install` wires them on a window.
 
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
@@ -85,9 +86,9 @@ fn item(id: String, label: SharedString, icon: Image) -> MenuEntry {
     }
 }
 
-/// The DrivePicker's menu (§ 5.5): the drives that have no tab with their usage bar, file system and fast scan; a
-/// separator and «Recent» with the recent folders and network paths, their path as hint; a separator, «Choose a
-/// folder…» and «Network path…». The menu hides a separator that would lead.
+/// The DrivePicker's menu (`crates/ui/ui/components/drive-picker.slint`): the drives that have no tab with their usage
+/// bar, file system and fast scan; a separator and «Recent» with the recent folders and network paths, their path as
+/// hint; a separator, «Choose a folder…» and «Network path…». The menu hides a separator that would lead.
 pub fn picker_entries(
     drives: &[Drive],
     recent: &[Drive],

@@ -1,8 +1,12 @@
-//! The TextField off screen (`docs/screens.md` § 5.4), on its test window `KitTextFieldHarness`: the label
-//! above a `control`-tall box and the help under it; typing reports each edit and Enter; the edge turns `focus` with
-//! the focus and `danger` with an error, whose message adds a line under the field; a click on the label focuses the
-//! text; Tab out turns the keyboard flag on and the next field shows its ring; a disabled or read-only field takes
-//! no typing; the text starts at the padding, or after the leading icon.
+//! The TextField off screen (`crates/dome-ui/ui/components/field/text-field.slint`), on its test window
+//! `KitTextFieldHarness`: the label above a `control`-tall box and the help under it; a hidden label takes no room; a
+//! long help wraps, a long label is cut at the field's edge and does not widen it; the field keeps `field-w-min`
+//! squeezed and fills a column that stretches it; a child sits at the box's end, centred in it; hover changes nothing,
+//! a disabled field is faded, a read-only one keeps the look; typing reports each edit and Enter, Esc does nothing; the
+//! edge turns `focus` with the focus and `danger` with an error, whose message adds a red line under the grey help; a
+//! click on the label or the icon focuses the text; Tab out turns the keyboard flag on and the next field shows its
+//! ring; a disabled or read-only field takes no typing, a read-only text can be selected (its `accent-soft` fill); the
+//! text starts at the padding, or after the leading icon.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the window with the error and the ring, for a look.
 
@@ -36,11 +40,16 @@ const FOCUS: [u8; 4] = [0x37, 0xc2, 0xbb, 0xff];
 const DANGER: [u8; 4] = [0xf6, 0x6d, 0x67, 0xff];
 /// The window's ground, `bg` in the dark theme.
 const BG: [u8; 4] = [0x0f, 0x11, 0x13, 0xff];
+/// A selection's fill as the pixel reads it: `accent-soft` (#37c2bb at 0x38) blended over the field's own ground
+/// (#1c1e20) in the dark theme, `SELECTION_TOLERANCE` per channel for the renderer's rounding.
+const SELECTION: [u8; 3] = [0x22, 0x42, 0x42];
+const SELECTION_TOLERANCE: u8 = 3;
 /// The ring is 2 px wide (`border-focus`), 1 px outside the edge (`focus-gap`): its middle is 2 px left of the box.
 const RING_OUT: f32 = 2.0;
 /// Over the field's text, inside the box.
 const TEXT_X: f32 = 60.0;
-/// `field-pad-x`, the leading icon (`Size.icon`, normal density) and `label-gap` after it (§ 5.4).
+/// `field-pad-x`, the leading icon (`Size.icon`, normal density) and `label-gap` after it
+/// (`crates/dome-ui/ui/components/field/text-field.slint`).
 const PAD_X: usize = 6;
 const ICON: usize = 16;
 const ICON_GAP: usize = 6;
@@ -48,8 +57,25 @@ const ICON_GAP: usize = 6;
 const INK_INSET: f32 = 4.0;
 /// Inside the box, in its start padding: the field's ground.
 const GROUND_X: usize = 3;
+/// How far a centred child may be from the exact centre, in pixels.
+const CENTRE_TOLERANCE: f32 = 0.5;
 /// How far from the field's start the text is looked for, short of its end.
 const READ_W: usize = 160;
+/// `field-w-min` (Pending design, 80): the narrowest a field goes.
+const FIELD_W_MIN: f32 = 80.0;
+/// How far each side of a field's right edge a long label's row is read: the «…» before it, the ground after.
+const CUT_SPAN: usize = 24;
+
+/// Whether a pixel is the `danger` red of an error rather than the grey ink of a help: red well above green.
+fn reddish(pixel: [u8; 4]) -> bool {
+    i32::from(pixel[0]) - i32::from(pixel[1]) > 60
+}
+
+/// Whether any pixel of the rows `top..top + MESSAGE`, across the field from `left`, is reddish.
+fn red_in(headless: &Headless, left: f32, top: f32) -> bool {
+    (top as usize..(top + MESSAGE) as usize)
+        .any(|y| (left as usize..(left + FIELD_W) as usize).any(|x| reddish(headless.pixel(x, y))))
+}
 
 /// The first and last inked column of the box at `left`, `top`, within `columns` of it (counted from `left`).
 fn ink(
@@ -140,6 +166,81 @@ fn textfield_typing_errors_focus_and_disabled() {
     let ring = |headless: &Headless, y: f32| headless.pixel((left - RING_OUT) as usize, y as usize);
     assert_eq!(edge(&headless), LINE, "the edge at rest is `line`");
 
+    // A hidden label leaves the box at the field's top; a help wraps between words at the field's width; a long
+    // label does not widen the field; squeezed, a field keeps `field-w-min`; in a column that stretches it, it fills
+    // the column.
+    assert_eq!(
+        harness.get_hidden_box_y(),
+        0.0,
+        "a hidden label takes no room"
+    );
+    assert_eq!(harness.get_wordy_width(), FIELD_W);
+    assert!(
+        harness.get_wordy_height() >= BOX + GAP + 2.0 * MESSAGE,
+        "a long help wraps onto more lines at the field's width"
+    );
+    assert_eq!(
+        harness.get_long_label_width(),
+        FIELD_W,
+        "a long label does not widen the field"
+    );
+    // Cut at the field's edge: ink up to it, the ground past it.
+    let label_mid = (harness.get_long_label_y() + LABEL / 2.0) as usize;
+    let label_end = (harness.get_long_label_x() + FIELD_W) as usize;
+    assert!(
+        (label_end - CUT_SPAN..label_end).any(|x| headless.pixel(x, label_mid) != BG),
+        "a long label runs to the field's edge"
+    );
+    assert!(
+        (label_end + 1..label_end + CUT_SPAN).all(|x| headless.pixel(x, label_mid) == BG),
+        "a long label is cut at the field's edge"
+    );
+    assert_eq!(
+        harness.get_narrow_width(),
+        FIELD_W_MIN,
+        "never under `field-w-min`"
+    );
+    assert_eq!(
+        harness.get_stretched_width(),
+        harness.get_stretched_room(),
+        "it stretches to fill its column"
+    );
+
+    // A child goes at the box's end, `field-pad-x` from the edge.
+    assert_eq!(
+        harness.get_end_x(),
+        FIELD_W - PAD_X as f32 - harness.get_end_width(),
+        "the child sits at the box's end"
+    );
+    // A child shorter than the box is centred in it, not at its top (a small button is 24 px in the 28 px box).
+    assert!(
+        harness.get_end_height() < harness.get_end_box_height(),
+        "the child is shorter than the box, or the centring proves nothing"
+    );
+    assert!(
+        (harness.get_end_y() - (harness.get_end_box_height() - harness.get_end_height()) / 2.0)
+            .abs()
+            <= CENTRE_TOLERANCE,
+        "the child is centred in the box"
+    );
+
+    // Hover changes nothing; a disabled field is faded; a read-only one keeps the look.
+    let plain_middle = harness.get_plain_y() + BOX / 2.0;
+    headless.hover(TEXT_X, plain_middle);
+    settle(&mut headless);
+    assert_eq!(
+        headless.pixel(x0, plain_middle as usize),
+        LINE,
+        "hover changes nothing"
+    );
+    let faded = headless.pixel(x0, (harness.get_off_y() + BOX / 2.0) as usize);
+    assert!(faded != LINE && faded != BG, "a disabled field is faded");
+    assert_eq!(
+        headless.pixel(x0, (harness.get_fixed_y() + BOX / 2.0) as usize),
+        LINE,
+        "a read-only field keeps the look"
+    );
+
     // A click focuses the text: the edge turns `focus`, with no ring (the pointer brought the focus).
     headless.click(TEXT_X, box_middle);
     settle(&mut headless);
@@ -160,6 +261,12 @@ fn textfield_typing_errors_focus_and_disabled() {
     assert_eq!(harness.get_accepts(), 1, "Enter accepts");
     assert_eq!(harness.get_last_accept(), "ab");
 
+    // No Esc of its own: the text and the focus stay.
+    headless.press_key(Key::Escape);
+    settle(&mut headless);
+    assert_eq!(harness.get_field_text(), "ab", "Esc leaves the text");
+    assert!(harness.get_field_focus(), "Esc leaves the focus");
+
     // An error turns the edge `danger`, over the focus, and adds its line under the help.
     harness.set_error_text("Too long".into());
     settle(&mut headless);
@@ -168,6 +275,13 @@ fn textfield_typing_errors_focus_and_disabled() {
         harness.get_field_height(),
         LABEL + GAP + BOX + GAP + MESSAGE + GAP + MESSAGE,
         "the error adds a line under the help"
+    );
+    // The help first, in grey; the error under it, in red.
+    let help_top = harness.get_field_y() + LABEL + GAP + BOX + GAP;
+    assert!(!red_in(&headless, left, help_top), "the help is first");
+    assert!(
+        red_in(&headless, left, help_top + MESSAGE + GAP),
+        "the error is under the help"
     );
     save_shot(&headless, "error");
     harness.set_error_text("".into());
@@ -210,4 +324,39 @@ fn textfield_typing_errors_focus_and_disabled() {
     headless.type_text("z");
     settle(&mut headless);
     assert_eq!(harness.get_fixed_text(), "fixed");
+
+    // The read-only text can be selected: a double click marks its word.
+    let fixed_middle = (harness.get_fixed_y() + BOX / 2.0) as usize;
+    let text_row = |headless: &Headless| -> Vec<[u8; 4]> {
+        (x0..x0 + READ_W)
+            .map(|x| headless.pixel(x, fixed_middle))
+            .collect()
+    };
+    // The selection's own fill is looked for, not any change of the row (a drawn caret would change it too).
+    let selected = |headless: &Headless| -> bool {
+        text_row(headless).iter().any(|pixel| {
+            SELECTION
+                .iter()
+                .zip(pixel)
+                .all(|(want, got)| want.abs_diff(*got) <= SELECTION_TOLERANCE)
+        })
+    };
+    assert!(!selected(&headless), "nothing is selected before");
+    headless.double_click(x0 as f32 + PAD_X as f32 + 4.0, fixed_middle as f32);
+    settle(&mut headless);
+    assert!(
+        selected(&headless),
+        "a double click selects the read-only text: its `accent-soft` fill"
+    );
+
+    // A click on the leading icon puts the focus in the text.
+    headless.click(
+        x0 as f32 + (PAD_X + ICON / 2) as f32,
+        harness.get_iconed_y() + BOX / 2.0,
+    );
+    settle(&mut headless);
+    assert!(
+        harness.get_iconed_focus(),
+        "a click on the icon focuses the text"
+    );
 }

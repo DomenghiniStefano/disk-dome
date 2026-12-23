@@ -1,9 +1,9 @@
 //! The Kit's Combobox driven off screen as the owner drives it in the real Kit window (`docs/slint.md` › The Kit,
-//! § 5.5 «Combobox»), inside the Kit's scrolling page: the Kit's search brings the section up, a click opens the live
-//! combobox over its two hundred extensions, typing narrows it and Enter chooses, typing on the closed combobox opens
-//! it, a wheel burst over the open list scrolls the list and never the page, a click chooses the row under the
-//! pointer, Esc closes without choosing, and a search with no match chooses nothing. Every gesture is a sequence of
-//! events with a frame between them.
+//! `crates/dome-ui/ui/components/combobox/combobox.slint`), inside the Kit's scrolling page: the Kit's search brings
+//! the section up, a click opens the live combobox over its two hundred extensions, typing narrows it and Enter
+//! chooses, typing on the closed combobox opens it, a wheel burst over the open list scrolls the list and never the
+//! page, a click chooses the row under the pointer, Esc closes without choosing, and a search with no match chooses
+//! nothing. Every gesture is a sequence of events with a frame between them.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the Kit with the list open, narrowed and empty, for a look.
 

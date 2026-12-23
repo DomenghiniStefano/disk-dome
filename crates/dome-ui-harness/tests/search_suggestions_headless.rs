@@ -1,10 +1,13 @@
-//! The SearchField's suggestions and busy ring off screen (`docs/screens.md` § 5.4, § 6.6), on its test window
-//! `KitSearchSuggestionsHarness`: typing opens the owner's suggestions under the field and the focus stays in the
-//! text; ↓ ↑, Home, End and PgDn move the highlight while the list is open (Home moves the caret while it is closed);
-//! Enter on a disabled item does nothing, on an item chooses it, with none highlighted applies the search; the list
-//! stays open while the owner still has suggestions; a click chooses the row under the pointer; Esc closes the list
-//! before it clears; Tab and a click outside close it; low in the window it opens above; the error's tooltip goes to
-//! the other side of the list; a busy field's ring turns, and stays still with reduced motion.
+//! The SearchField's suggestions and busy ring off screen
+//! (`crates/dome-ui/ui/components/search-field/search-field.slint`, § 6.6), on its test window
+//! `KitSearchSuggestionsHarness`: typing opens the owner's suggestions under the field, at least as wide as it, and the
+//! focus stays in the text; ↓ ↑ open the closed list on its first or last item; ↓ ↑ (going round), Home, End, PgUp and
+//! PgDn move the highlight while the list is open (Home and End move the caret while it is closed); Enter on a disabled
+//! item does nothing, on an item chooses it, with none highlighted applies the search; typing drops the highlight; the
+//! list stays open while the owner still has suggestions; the pointer highlights the row under it and a click chooses
+//! it; Esc closes the list before it clears; Tab, Shift+Tab and a click outside close it; low in the window it opens
+//! above; the error's tooltip goes to the other side of the list; a busy field's ring turns, and stays still with
+//! reduced motion.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the list open under and above a field, with the error, and the busy ring.
 
@@ -41,6 +44,8 @@ const RING: usize = 16;
 /// The tooltip's bubble and the list are looked for this far from the field's edge, at this indent from its start.
 const OUTSIDE: f32 = 14.0;
 const INDENT: f32 = 12.0;
+/// Just inside the field's right edge.
+const EDGE_IN: f32 = 2.0;
 /// The far corner of the window, where nothing is drawn: the window's ground.
 const GROUND: (usize, usize) = (WIDTH as usize - 4, HEIGHT as usize - 4);
 
@@ -115,6 +120,14 @@ fn search_suggestions_keys_pointer_placement_and_busy() {
     assert!(
         drawn(&headless, x + INDENT, y + BOX + OUTSIDE),
         "the list is under the field"
+    );
+    assert!(
+        drawn(
+            &headless,
+            x + harness.get_field_width() - EDGE_IN,
+            y + BOX + OUTSIDE
+        ),
+        "the list is at least as wide as the field"
     );
     save_shot(&headless, "open");
     type_keys(&mut headless, "x");
@@ -258,6 +271,83 @@ fn search_suggestions_keys_pointer_placement_and_busy() {
         "the reason is back under the field"
     );
     harness.set_error_text("".into());
+
+    // ↑ on the closed list opens it on its last item.
+    key(&mut headless, Key::UpArrow);
+    headless.wait(FADE);
+    assert!(harness.get_field_open(), "↑ opens the list");
+    key(&mut headless, Key::Return);
+    assert_eq!(probe.get_last_chosen(), 5, "↑ started on the last item");
+    assert_eq!(harness.get_field_text(), "done");
+
+    // Closed, End moves the caret: back at the start, End takes it to the end again.
+    headless.caret_to_start();
+    settle(&mut headless);
+    headless.caret_to_end();
+    settle(&mut headless);
+    type_keys(&mut headless, "x");
+    assert_eq!(harness.get_field_text(), "donex", "End moved the caret");
+
+    // Open, the arrows go round: ↑ from the first item is the last.
+    // `last_chosen` is already 5 from the ↑ above, so the choice itself is what is read: one more, and the last
+    // suggestion's text in the field (a search would leave «donex»).
+    let chosen_before = probe.get_chosen();
+    key(&mut headless, Key::DownArrow);
+    key(&mut headless, Key::UpArrow);
+    key(&mut headless, Key::Return);
+    assert_eq!(
+        probe.get_chosen(),
+        chosen_before + 1,
+        "↑ from the first item highlights an item, Enter chooses it"
+    );
+    assert_eq!(
+        probe.get_last_chosen(),
+        5,
+        "↑ from the first item wraps to the last"
+    );
+    assert_eq!(
+        harness.get_field_text(),
+        "done",
+        "the last suggestion's text is in the field"
+    );
+
+    // PgUp moves up a page: from the last item, to the first.
+    type_keys(&mut headless, "y");
+    key(&mut headless, Key::End);
+    key(&mut headless, Key::PageUp);
+    key(&mut headless, Key::Return);
+    assert_eq!(probe.get_last_chosen(), 1, "PgUp from the last item");
+    assert_eq!(harness.get_field_text(), "ext:");
+
+    // Typing again drops the highlight: Enter then searches instead of choosing.
+    let chosen = probe.get_chosen();
+    key(&mut headless, Key::DownArrow);
+    type_keys(&mut headless, "z");
+    let searches = probe.get_requests();
+    key(&mut headless, Key::Return);
+    assert_eq!(probe.get_chosen(), chosen, "typing dropped the highlight");
+    assert_eq!(probe.get_requests(), searches + 1, "Enter searched");
+
+    // The pointer highlights the row under it: Enter chooses that row.
+    type_keys(&mut headless, "w");
+    headless.wait(FADE);
+    let size_row = row(2);
+    headless.hover(size_row.0, size_row.1);
+    settle(&mut headless);
+    key(&mut headless, Key::Return);
+    assert_eq!(
+        probe.get_last_chosen(),
+        2,
+        "the pointer highlighted the row under it"
+    );
+
+    // Shift+Tab closes the list and moves on.
+    assert!(harness.get_field_open());
+    key(&mut headless, Key::Backtab);
+    assert!(!harness.get_field_open(), "Shift+Tab closes the list");
+    assert!(!harness.get_field_focus(), "and moves on");
+    headless.click(text.0, text.1);
+    settle(&mut headless);
 
     // Tab closes the list and moves on.
     type_keys(&mut headless, "g");

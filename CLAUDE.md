@@ -66,7 +66,7 @@ after test 8). The menu is built (`Menu`, `MenuList`, `MenuFrame`, `ContextMenu`
 `crates/dome-ui/ui/components/menu/menu.slint`) with `DomeWindow`, which every window inherits, and
 `design_system::install`, which every window calls; the tooltip too (`Tooltip`, drawn by `DomeWindow`,
 `crates/dome-ui/ui/components/tooltip/tooltip.slint`).
-The app's own drive components (`DriveTabs`, `DrivePicker`, `DriveCard`, § 5.27 / 5.5 / 5.23) are in
+The app's own drive components (`DriveTabs`, `DrivePicker`, `DriveCard`, § 5.27 / 5.23) are in
 `crates/ui/ui/components/`, fed by Rust structs (`src/drives.rs`) and shown in the Kit over a fake PC; so are
 Explore's `ViewSwitch` and the status bar's `ActionProgress` (§ 5.28 / 5.29, `src/operations.rs`), shown over a fake
 queue of operations.

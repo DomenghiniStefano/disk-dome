@@ -1,6 +1,10 @@
-//! The Select off screen (`docs/screens.md` § 5.5), on its test window `KitSelectHarness`: its heights and
-//! widths, the text in the centre, the leading icon, opening by pointer and keyboard on the chosen item, choosing, disabled items, the arrows stopping at the
-//! ends, Esc giving the focus back, the type-ahead on the closed select, and a disabled select.
+//! The Select off screen (`crates/dome-ui/ui/components/select/select.slint`), on its test window `KitSelectHarness`:
+//! its heights and widths (the icon and a long placeholder count in `longest`, `fill` takes its row, squeezed it keeps
+//! the button's minimum), the text in the centre, the leading icon, opening by pointer and keyboard on the chosen item
+//! or, with none, on the first, the last or no item; choosing, disabled items, the arrows stopping at the ends or going
+//! round, End, Home, PgDn, PgUp, the type-ahead and Space in the list, Esc and Tab closing it, Esc giving the focus
+//! back, the type-ahead on the closed select (one letter repeated walking its items), a disabled select, and the list
+//! never narrower than the select, opening above near the window's bottom.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the select open and the long list open on its chosen item, for a look.
 
@@ -46,8 +50,17 @@ const FIRST_ROW: f32 = 9.0;
 const ROW_X: f32 = 40.0;
 /// Longer than `Motion.typeahead-reset`, 1 s, so the next letter starts a new search.
 const TYPEAHEAD_RESET: Duration = Duration::from_millis(1300);
+/// `button-min-w`: the narrowest a button with text goes (`crates/dome-ui/ui/components/button/button.slint`).
+const BUTTON_MIN: f32 = 64.0;
+/// Past the list's rise (`Motion.base`), with a margin.
+const OPENED: Duration = Duration::from_millis(300);
+/// Just inside the list's frame, from an edge of the select.
+const EDGE_IN: f32 = 2.0;
+/// Above the select, inside the list that opens there: past `popup-gap` (4) and the frame's edge.
+const ABOVE: f32 = 8.0;
 
 // The harness's entries: 0 Size, 1 Name, 2 Last modified, 3 —, 4 Allocated (disabled), 5 Type.
+const SIZE: i32 = 0;
 const NAME: i32 = 1;
 const LAST_MODIFIED: i32 = 2;
 const TYPE: i32 = 5;
@@ -127,6 +140,32 @@ fn select_works_by_pointer_and_keyboard() {
         icon_text_start,
         plain_start + ICON + GAP - (PAD_X - PAD_X_ICON),
         "the text follows the icon"
+    );
+    // The icon counts in the `longest` width: the same items, without it, are narrower by the icon and its gap, less
+    // the padding the icon's side loses.
+    assert_eq!(
+        harness.get_iconic_width() - harness.get_centred_width(),
+        (ICON + GAP - (PAD_X - PAD_X_ICON)) as f32,
+        "the icon counts in the `longest` width"
+    );
+
+    // A placeholder longer than every item gives the `longest` width; `fill` takes its layout's width; squeezed, a
+    // select gives way down to the button's minimum.
+    assert_eq!(
+        harness.get_wordy_width(),
+        harness.get_wordy_hug_width(),
+        "the placeholder counts in the `longest` width"
+    );
+    assert!(harness.get_wordy_width() > longest);
+    assert_eq!(
+        harness.get_filled_width(),
+        harness.get_filled_room(),
+        "`fill` takes its layout's width"
+    );
+    assert_eq!(
+        harness.get_squeezed_width(),
+        BUTTON_MIN,
+        "squeezed, it gives way down to the button's minimum"
     );
 
     // The text in the centre of its room, between the padding and the chevron with its gap.
@@ -223,12 +262,124 @@ fn select_works_by_pointer_and_keyboard() {
     assert!(!harness.get_disabled_open(), "a disabled select stays shut");
 
     // A long list near the bottom opens above, cut to the room, on its chosen item (looked at in the shot).
+    let ground = headless.pixel(WIDTH as usize - 2, HEIGHT as usize / 2);
     headless.click(
         WIDTH as f32 / 2.0 + ROW_X,
         harness.get_long_y() + CONTROL / 2.0,
     );
-    headless.wait(Duration::from_millis(300));
+    headless.wait(OPENED);
     assert!(harness.get_long_open());
+    assert_ne!(
+        headless.pixel(
+            (WIDTH as f32 / 2.0 + ROW_X) as usize,
+            (harness.get_long_y() - ABOVE) as usize
+        ),
+        ground,
+        "near the window's bottom the list opens above"
+    );
     save_shot(&headless, "long");
     headless.press_key(Key::Escape);
+
+    // One letter repeated goes through the items starting with it: from Item 25, «i» is Item 26, «i» again Item 27.
+    headless.type_text("i");
+    assert_eq!(harness.get_long_current(), 26);
+    headless.type_text("i");
+    assert_eq!(
+        harness.get_long_current(),
+        27,
+        "a letter repeated goes to the next item with it"
+    );
+
+    // The list is never narrower than its select.
+    headless.click(
+        harness.get_filled_x() + ROW_X,
+        harness.get_filled_y() + CONTROL / 2.0,
+    );
+    headless.wait(OPENED);
+    assert!(harness.get_filled_open());
+    assert_ne!(
+        headless.pixel(
+            (harness.get_filled_x() + harness.get_filled_width() - EDGE_IN) as usize,
+            (harness.get_filled_y() + row(0.0)) as usize
+        ),
+        ground,
+        "the list is as wide as the select"
+    );
+    headless.press_key(Key::Escape);
+
+    // Nothing chosen: the pointer opens the list on no item, so Enter chooses nothing; ↓, Enter and Space open it on
+    // the first item, ↑ on the last; with `wrap-around`, ↑ from the first item goes round to the last.
+    let fresh = (
+        harness.get_fresh_x() + ROW_X,
+        harness.get_fresh_y() + CONTROL / 2.0,
+    );
+    headless.click(fresh.0, fresh.1);
+    headless.frame();
+    assert!(harness.get_fresh_open());
+    headless.press_key(Key::Return);
+    assert_eq!(
+        harness.get_fresh_current(),
+        -1,
+        "the pointer opens it on no item"
+    );
+    headless.press_key(Key::Escape);
+    for (opening, chosen, says) in [
+        (Key::DownArrow, 0, "↓ opens it on the first item"),
+        (Key::UpArrow, TYPE, "↑ opens it on the last item"),
+        (Key::Return, 0, "Enter opens it on the first item"),
+        (Key::Space, 0, "Space opens it on the first item"),
+    ] {
+        harness.set_fresh_current(-1);
+        headless.press_key(opening);
+        assert!(harness.get_fresh_open());
+        headless.press_key(Key::Return);
+        assert_eq!(harness.get_fresh_current(), chosen, "{says}");
+    }
+    harness.set_fresh_current(-1);
+    headless.press_key(Key::DownArrow);
+    headless.press_key(Key::UpArrow);
+    headless.press_key(Key::Return);
+    assert_eq!(
+        harness.get_fresh_current(),
+        TYPE,
+        "`wrap-around` goes round"
+    );
+
+    // The menu's keys in the list: End, Home, PgDn, PgUp, the type-ahead; Space chooses; Tab closes.
+    headless.click(ROW_X, CONTROL / 2.0);
+    headless.frame();
+    assert!(harness.get_sort_open());
+    headless.press_key(Key::End);
+    headless.press_key(Key::Return);
+    assert_eq!(harness.get_current(), TYPE, "End reaches the last item");
+    headless.press_key(Key::Return);
+    headless.press_key(Key::Home);
+    headless.press_key(Key::Return);
+    assert_eq!(harness.get_current(), SIZE, "Home reaches the first item");
+    headless.press_key(Key::Return);
+    headless.press_key(Key::PageDown);
+    headless.press_key(Key::Return);
+    assert_eq!(harness.get_current(), TYPE, "PgDn goes a page down");
+    headless.press_key(Key::Return);
+    headless.press_key(Key::PageUp);
+    headless.press_key(Key::Space);
+    assert_eq!(
+        harness.get_current(),
+        SIZE,
+        "PgUp goes a page up, Space chooses"
+    );
+    assert!(!harness.get_sort_open());
+    headless.press_key(Key::Return);
+    headless.type_text("n");
+    headless.press_key(Key::Return);
+    assert_eq!(
+        harness.get_current(),
+        NAME,
+        "typing in the list jumps to the item"
+    );
+    headless.press_key(Key::Return);
+    assert!(harness.get_sort_open());
+    headless.press_key(Key::Tab);
+    assert!(!harness.get_sort_open(), "Tab closes the list");
+    assert_eq!(harness.get_current(), NAME);
 }

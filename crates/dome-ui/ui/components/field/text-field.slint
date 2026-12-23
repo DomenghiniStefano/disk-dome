@@ -1,7 +1,21 @@
-// TextField (§ 5.4): one line of text in a `control`-tall box (`FieldFrame`): `field` ground, 1 px `line` edge,
+// TextField: one line of text in a `control`-tall box (`FieldFrame`): `field` ground, 1 px `line` edge,
 // `focus` while focused with the ring when the keyboard brought the focus there, `danger` with an error. Its label
-// above (`FieldLabel`, a click on it focuses the text) and its help and error under it (`FieldMessage`), as
-// shadcn's form field. An optional icon leads the text; the children go at the box's end (a unit, a button).
+// above (`FieldLabel`, a click on it focuses the text) and its help and error under it (`FieldMessage`, `field-gap`
+// apart, the help first and the error under it), as shadcn's form field. The placeholder is `ink-faint`. An optional
+// icon leads the text (`ink-faint`, `label-gap` from it); the children go at the box's end (a unit, a button),
+// `label-gap` from the text and `field-pad-x` from the edge, side by side and centred in the box when shorter than it.
+//
+// A click on the icon, the text or the label focuses the text and turns the focus ring off; the pointer is a text
+// cursor over the box. Tab out of the text turns the keyboard flag on; Enter reports `accepted`. No Esc of its own: a
+// control built on the field takes the keys it needs around it. Hover changes nothing (as shadcn's input); disabled
+// fades the whole field, label and messages; read-only keeps the look and lets the text be selected and copied
+// (Ctrl+C is the text input's own). `field-w` where the layout sets none, never under `field-w-min`, stretching to
+// fill a dialog's column; a long label is cut with «…».
+//
+// Accessibility: the text is the `text-input`, named by the label (the placeholder without one), described by the
+// error or else the help, with the placeholder as its placeholder text. Slint 1.19 has no «labelled by», «described
+// by» or «invalid» state: the label's text is copied as the name, the message as the description, and the invalid
+// state is said only by the message.
 
 import { Size } from "../../tokens/size.slint";
 import { TypeStep } from "../../tokens/type.slint";
@@ -15,7 +29,7 @@ import { Label } from "../label/label.slint";
 import { FieldLabel } from "field-label.slint";
 import { FieldMessage, FieldMessageKind } from "field-message.slint";
 
-// Where a text field shows its label (§ 5.4): above the box (as shadcn's form), or not at all, where the place
+// Where a text field shows its label: above the box (as shadcn's form), or not at all, where the place
 // already says what the field is for (a toolbar, a table cell); screen readers read it either way.
 export enum FieldLabelPosition { top, hidden }
 
@@ -30,7 +44,7 @@ export component TextField {
     // What to type, under the box.
     in property <string> help;
     // What is wrong with the value and what to do, set by the field's owner; empty when the value is valid. A red
-    // edge never shows without its reason (§ 5.4).
+    // edge never shows without its reason.
     in property <string> error;
     // Leads the text, decorative (`ink-faint`); none by default.
     in property <image> icon;
@@ -99,7 +113,6 @@ export component TextField {
 
             HorizontalLayout {
                 padding-right: Size.field-pad-x;
-                spacing: Size.label-gap;
 
                 // The icon and the text: a click anywhere here puts the focus in the text.
                 TouchArea {
@@ -113,6 +126,8 @@ export component TextField {
 
                     HorizontalLayout {
                         padding-left: Size.field-pad-x;
+                        // `label-gap` from the box's end children, when it has any (an empty row has no width).
+                        padding-right: end-row.preferred-width > 0 ? Size.label-gap : 0;
                         spacing: Size.label-gap;
 
                         if root.has-icon: VerticalLayout {
@@ -158,8 +173,17 @@ export component TextField {
                     }
                 }
 
-                // The box's end: what the screen puts there (a unit, a button), centred by the row.
-                @children
+                // The box's end: what the screen puts there (a unit, a button), side by side and centred in the box
+                // when shorter than it, as the search field's own end controls.
+                VerticalLayout {
+                    alignment: center;
+
+                    end-row := HorizontalLayout {
+                        spacing: Size.label-gap;
+
+                        @children
+                    }
+                }
             }
         }
 

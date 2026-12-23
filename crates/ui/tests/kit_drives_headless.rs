@@ -1,9 +1,9 @@
 //! The Kit's «Drives» sections driven off screen as the owner drives them in the real Kit window (`docs/slint.md` › The
-//! Kit, § 5.27, § 5.5, § 5.23), inside the Kit's scrolling page, over the fake PC of `src/kit_drives.rs`: the Kit's
-//! search brings the live tabs up; a click and the arrows choose; Ctrl+W leaves a drive's tab and closes a network
-//! path's, Ctrl+Shift+T brings it back; the USB drive is removed and plugged in again while its tab is open or not;
-//! Ctrl+T opens the «+» menu and Enter opens its drive in a tab; the scans advance to the end; the window narrows to
-//! 960 × 600 without the bar leaving it; a drive card's action answers.
+//! Kit, § 5.27, `crates/ui/ui/components/drive-picker.slint`, § 5.23), inside the Kit's scrolling page, over the fake
+//! PC of `src/kit_drives.rs`: the Kit's search brings the live tabs up; a click and the arrows choose; Ctrl+W leaves a
+//! drive's tab and closes a network path's, Ctrl+Shift+T brings it back; the USB drive is removed and plugged in again
+//! while its tab is open or not; Ctrl+T opens the «+» menu and Enter opens its drive in a tab; the scans advance to the
+//! end; the window narrows to 960 × 600 without the bar leaving it; a drive card's action answers.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the Kit's drives sections at both sizes, for a look.
 
