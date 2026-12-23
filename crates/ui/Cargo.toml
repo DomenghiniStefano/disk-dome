@@ -22,7 +22,8 @@ diskdome-core.workspace = true
 dome-ui.workspace = true
 diskdome-treemap.workspace = true
 slint = { workspace = true, features = ["raw-window-handle-06"] }
-diskdome-platform.workspace = true
+# The own title bar (Windows), in the title bar spike only until the app's own title bar lands.
+diskdome-platform = { workspace = true, optional = true }
 # The title bar spike only, until the app's own title bar lands.
 raw-window-handle = { workspace = true, optional = true }
 # The Kit's search with regular expressions (MIT OR Apache-2.0); the app's own search will use it too.
@@ -38,7 +39,7 @@ slint-build.workspace = true
 kit = ["dep:regex"]
 # The throwaway proofs, development only, never in a release: step 3's table over millions of rows (card 3c,
 # `--proof-rows`) and the title bar spike (card 4.T1, `--spike-titlebar`).
-spikes = ["dep:rayon", "dep:raw-window-handle"]
+spikes = ["dep:rayon", "dep:raw-window-handle", "dep:diskdome-platform"]
 
 [[example]]
 name = "proof_bench"

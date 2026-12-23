@@ -199,7 +199,14 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   give it a named property.
 - A `PopupWindow` takes the keyboard focus when it shows and gives it back when it closes, and while it is open
   the next pointer move goes to the popup layer: never put something that must not take the focus (a tooltip,
-  a badge, a hint) on one; draw it in `DomeWindow`'s top layer (`TooltipLayer`).
+  a badge, a hint) on one; draw it in `DomeWindow`'s top layer (`TooltipLayer`). A list that must leave the focus
+  in a field (the SearchField's suggestions) calls the field's `focus()` right after `show()`: the keys then reach
+  the field, and the list follows them through the field's own handlers. A click outside such a popup only closes
+  it; the element under the pointer does not get it.
+- Two components cannot import each other (`menu.slint` imports `search-field.slint` for the Combobox): the second
+  builds from the parts of the first (`MenuFrame`, `MenuList`, `Placement`) and its own `PopupWindow`.
+- A `TextInput` in a `Flickable` brings its caret into view as it moves (`try_scroll_rect_into_visible`): a line of
+  chips and text that scrolls sideways needs no scroll code of its own (the SearchField's chips).
 - A conditional element (`if`) inside a `PopupWindow` is built before the popup takes the keyboard focus, so a
   `focus()` in its own `init` is dropped when the popup opens; an element outside the `if` is built after: its `init`
   raises a counter the conditional element watches with `changed` (the Combobox's search field in `Menu`).

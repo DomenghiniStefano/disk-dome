@@ -34,6 +34,7 @@ import { KitMenuSection } from "kit-menu-section.slint";
 import { KitProgressSection } from "kit-progress-section.slint";
 import { KitScrollBarSection } from "kit-scrollbar-section.slint";
 import { KitSearchSection } from "kit-search-section.slint";
+import { KitSearchFiltersSection } from "kit-search-filters-section.slint";
 import { KitSegmentedSection } from "kit-segmented-section.slint";
 import { KitSelectSection } from "kit-select-section.slint";
 import { KitTableSection } from "kit-table-section.slint";
@@ -69,6 +70,15 @@ export component KitWindow inherits DomeWindow {
     // Read by the Combobox's Kit test (`tests/kit_combobox_headless.rs`).
     out property <Point> combobox-at: combobox-section.live-at;
     out property <bool> combobox-open: combobox-section.live-open;
+    // Read by the written filters' Kit test (`tests/kit_search_filters_headless.rs`).
+    out property <Point> filters-at: search-filters-section.live-at;
+    out property <bool> filters-open: search-filters-section.live-open;
+    out property <string> filters-error: search-filters-section.live-error;
+    out property <Point> filters-busy-at: search-filters-section.busy-at;
+    out property <Point> filters-reduced-at: search-filters-section.reduced-at;
+    // Read by the Kit's width test (`tests/kit_gestures_headless.rs`): rows of samples use the window's room.
+    out property <bool> filters-one-line: search-filters-section.fields-one-line;
+    out property <bool> cards-one-line: cards-section.plain-row-one-line;
 
     VerticalLayout {
         // The run-time switches of § 3.1.
@@ -176,6 +186,8 @@ export component KitWindow inherits DomeWindow {
 
                     KitSearchSection { }
 
+                    search-filters-section := KitSearchFiltersSection { }
+
                     KitTextFieldSection { }
 
                     menu-section := KitMenuSection { }
@@ -194,7 +206,7 @@ export component KitWindow inherits DomeWindow {
 
                     KitAlertsSection { }
 
-                    KitCardsSection { }
+                    cards-section := KitCardsSection { }
 
                     KitScrollBarSection { }
 
