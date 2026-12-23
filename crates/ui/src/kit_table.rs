@@ -3,12 +3,16 @@
 //! uses them too. Sorting only flips the order: the fake rows are already largest first on every column.
 
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use dome_ui::table::{TableGesture as Gesture, TableSelection};
 
 use crate::kit_tree::KitTree;
 use crate::table_cells::{cell, size_cell};
+use crate::table_columns::{
+    COLUMN_ATTRIBUTES, COLUMN_FILES, COLUMN_MODIFIED, COLUMN_NAME, COLUMN_SHARE, COLUMN_SIZE,
+    ColumnsState, section_columns,
+};
 use slint::{
     Color, ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel,
 };
@@ -27,9 +31,10 @@ const SHARE_STEPS: u32 = 40;
 /// The first row's size, 1.82 TB; the others shrink from it.
 const LARGEST: f64 = 2.0e12;
 
-/// The fake rows and their selection.
+/// The fake rows and their selection, their cells in the order of the table's columns.
 pub struct FakeRows {
     count: u32,
+    columns: ColumnsState,
     /// Smallest first: the order a sort reversed.
     reversed: Cell<bool>,
     selection: RefCell<TableSelection>,
@@ -37,13 +42,22 @@ pub struct FakeRows {
 }
 
 impl FakeRows {
-    pub fn new(count: u32) -> Rc<Self> {
-        Rc::new(Self {
+    /// `count` rows for a table drawing `columns`: a column moved, hidden or shown gives the table its rows again.
+    pub fn new(count: u32, columns: &ColumnsState) -> Rc<Self> {
+        let rows = Rc::new(Self {
             count,
+            columns: columns.clone(),
             reversed: Cell::new(false),
             selection: RefCell::new(TableSelection::default()),
             notify: ModelNotify::default(),
-        })
+        });
+        let weak = Rc::downgrade(&rows);
+        columns.on_order_changed(move |_| {
+            if let Some(rows) = Weak::upgrade(&weak) {
+                rows.notify.reset();
+            }
+        });
+        rows
     }
 
     /// Applies a gesture the table reported; -1 (no cursor) is outside the table, so only `all` and `clear` act.
@@ -85,7 +99,11 @@ impl Model for FakeRows {
         } else {
             row
         };
-        Some(fake_row(item, self.selection.borrow().contains(row)))
+        Some(fake_row(
+            item,
+            self.selection.borrow().contains(row),
+            &self.columns,
+        ))
     }
 
     fn model_tracker(&self) -> &dyn ModelTracker {
@@ -107,7 +125,9 @@ pub fn plain_gesture(gesture: TableGesture) -> Gesture {
 
 /// Wires the Kit's table: its rows, the selection, the sort and the line that says what happened.
 pub fn install(kit: &KitWindow) {
-    let rows = FakeRows::new(KIT_ROWS);
+    // The Kit's tables share their columns: a column moved or hidden in one is moved or hidden in all.
+    let columns = section_columns();
+    let rows = FakeRows::new(KIT_ROWS, &columns);
     let data = kit.global::<KitTableData>();
     data.set_rows(ModelRc::from(rows.clone()));
 
@@ -124,9 +144,21 @@ pub fn install(kit: &KitWindow) {
         );
     });
 
+    // The sort is kept by column, not by place: a column moved or hidden takes its arrow with it.
+    let sorted = Rc::new(Cell::new(columns.id_at(data.get_sort_column())));
+    let weak = kit.as_weak();
+    let following = sorted.clone();
+    columns.on_order_changed(move |columns| {
+        if let (Some(kit), Some(id)) = (weak.upgrade(), following.get()) {
+            kit.global::<KitTableData>()
+                .set_sort_column(columns.position_of(id));
+        }
+    });
+    let sorting = columns.clone();
     let weak = kit.as_weak();
     data.on_sort(move |column, direction| {
         rows.sort(direction);
+        sorted.set(sorting.id_at(column));
         if let Some(kit) = weak.upgrade() {
             let data = kit.global::<KitTableData>();
             data.set_sort_column(column);
@@ -140,21 +172,26 @@ pub fn install(kit: &KitWindow) {
     let weak = kit.as_weak();
     data.on_context_menu(move |row| say(&weak, format!("menu on row {row}")));
 
-    install_tree(kit);
-    crate::table_columns::wire_section(kit, &crate::table_columns::section_columns());
+    install_tree(kit, &columns);
+    crate::table_columns::wire_section(kit, &columns);
 }
 
-/// The Kit's tree: its rows, and the folders it opens and closes when the table asks.
-fn install_tree(kit: &KitWindow) {
+/// The Kit's tree: its rows, and the folders it opens and closes when the table asks or its columns change.
+fn install_tree(kit: &KitWindow, columns: &ColumnsState) {
     let tree = Rc::new(RefCell::new(KitTree::sample()));
-    let model = Rc::new(VecModel::from(tree.borrow().rows()));
+    let model = Rc::new(VecModel::from(tree.borrow().rows(columns)));
     let data = kit.global::<KitTableData>();
     data.set_tree_rows(ModelRc::from(model.clone()));
+    let (reordered_tree, reordered_model) = (tree.clone(), model.clone());
+    columns.on_order_changed(move |columns| {
+        reordered_model.set_vec(reordered_tree.borrow().rows(columns));
+    });
+    let columns = columns.clone();
     let weak = kit.as_weak();
     data.on_tree_requested(move |row, action| {
         if let Ok(row) = usize::try_from(row) {
             tree.borrow_mut().apply(row, action);
-            model.set_vec(tree.borrow().rows());
+            model.set_vec(tree.borrow().rows(&columns));
         }
         say(&weak, format!("tree: {action:?} on row {row}"));
     });
@@ -166,33 +203,10 @@ fn say(kit: &slint::Weak<KitWindow>, text: String) {
     }
 }
 
-/// Row `item` of the fake drive: sizes shrink down the rows, the other values vary.
-fn fake_row(item: u32, selected: bool) -> TableRow {
-    let bytes = LARGEST / f64::from(item + 1);
-    let size_tone = if item % NOT_COUNTED_EVERY == NOT_COUNTED_EVERY - 1 {
-        InkTone::Faint
-    } else {
-        InkTone::Normal
-    };
-    let cells = [
-        cell(format!("file-{item:08}.dat"), InkTone::Normal),
-        size_cell(bytes, size_tone),
-        cell((item % 997).to_string(), InkTone::Normal),
-        cell(
-            format!(
-                "2026-{:02}-{:02} {:02}:{:02}",
-                item % 12 + 1,
-                item % 28 + 1,
-                item % 24,
-                item % 60
-            ),
-            InkTone::Normal,
-        ),
-        cell(attributes(item).to_owned(), InkTone::Muted),
-        share_cell(item),
-    ];
+/// Row `item` of the fake drive, its cells in the order of `columns`.
+fn fake_row(item: u32, selected: bool, columns: &ColumnsState) -> TableRow {
     TableRow {
-        cells: ModelRc::new(VecModel::from(cells.to_vec())),
+        cells: columns.cells(|id| fake_cell(item, id)),
         selected,
         // The Kit's rows are flat: no tree, no state, no badge.
         depth: 0,
@@ -205,6 +219,36 @@ fn fake_row(item: u32, selected: bool) -> TableRow {
         progress: 0.0,
         after: SharedString::default(),
         badges: ModelRc::new(VecModel::from(Vec::new())),
+    }
+}
+
+/// The cell of column `id` in row `item`: sizes shrink down the rows, the other values vary; a column the fake drive
+/// has no value for is empty.
+fn fake_cell(item: u32, id: &str) -> TableCell {
+    match id {
+        COLUMN_NAME => cell(format!("file-{item:08}.dat"), InkTone::Normal),
+        COLUMN_SIZE => {
+            let tone = if item % NOT_COUNTED_EVERY == NOT_COUNTED_EVERY - 1 {
+                InkTone::Faint
+            } else {
+                InkTone::Normal
+            };
+            size_cell(LARGEST / f64::from(item + 1), tone)
+        }
+        COLUMN_FILES => cell((item % 997).to_string(), InkTone::Normal),
+        COLUMN_MODIFIED => cell(
+            format!(
+                "2026-{:02}-{:02} {:02}:{:02}",
+                item % 12 + 1,
+                item % 28 + 1,
+                item % 24,
+                item % 60
+            ),
+            InkTone::Normal,
+        ),
+        COLUMN_ATTRIBUTES => cell(attributes(item).to_owned(), InkTone::Muted),
+        COLUMN_SHARE => share_cell(item),
+        _ => TableCell::default(),
     }
 }
 

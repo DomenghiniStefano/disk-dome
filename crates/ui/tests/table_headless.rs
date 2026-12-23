@@ -87,11 +87,12 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitTableHarness::new().expect("the harness compiles");
     design_system::install(&harness);
-    let rows = FakeRows::new(ROWS);
+    let columns = harness_columns();
+    let rows = FakeRows::new(ROWS, &columns);
     harness.set_rows(ModelRc::from(rows.clone()));
     let selecting = rows.clone();
     harness.on_select(move |row, gesture| selecting.select(row, gesture));
-    wire_harness(&harness, &harness_columns());
+    wire_harness(&harness, &columns);
     harness.show().expect("the harness shows off screen");
     settle(&mut headless);
 
@@ -340,7 +341,7 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
     settle(&mut headless);
 
     // Millions of rows: End shows the very last ones.
-    let many = FakeRows::new(KIT_ROWS);
+    let many = FakeRows::new(KIT_ROWS, &columns);
     harness.set_rows(ModelRc::from(many));
     settle(&mut headless);
     headless.press_key(Key::End);
@@ -381,11 +382,12 @@ fn a_glide_asks_the_model_for_no_row_between_steps() {
     let harness = KitTableHarness::new().expect("the harness compiles");
     design_system::install(&harness);
     let asked = Rc::new(Cell::new(0));
+    let columns = harness_columns();
     harness.set_rows(ModelRc::new(CountingRows {
-        rows: FakeRows::new(KIT_ROWS),
+        rows: FakeRows::new(KIT_ROWS, &columns),
         asked: asked.clone(),
     }));
-    wire_harness(&harness, &harness_columns());
+    wire_harness(&harness, &columns);
     harness.show().expect("the harness shows off screen");
     settle(&mut headless);
 

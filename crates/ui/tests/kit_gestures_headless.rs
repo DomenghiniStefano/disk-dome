@@ -4,25 +4,26 @@
 //! wheel burst), a MenuButton (a sweep to an item, the keys) and the window resized step by step. Every gesture is a
 //! sequence of events with a frame between them, and is followed by a check of what it changed.
 //!
-//! Two tests, against the one-test-per-file rule: the second holds the checks that fail on a known bug (the Kit page
-//! wider than a small window takes the table's drags) and is ignored until its fix lands.
+//! Two tests, each on a Kit of its own (its own thread, so its own headless platform): the second starts at the
+//! smallest window, where the page scrolls both ways, and drags the table's columns from their defaults again.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves a shot after each part, for a look.
 
 #![cfg(feature = "kit")]
 
 use std::collections::BTreeSet;
+use std::ops::Range;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use diskdome_ui::generated::{
-    FileTypesApi, KitMenuData, KitSearch, KitTableData, KitTreemapData, KitWindow, Size,
+    FileTypesApi, KitMenuData, KitSearch, KitTableData, KitTreemapData, KitWindow, Size, TableRow,
 };
 use diskdome_ui::kit;
 use diskdome_ui::kit_table::KIT_ROWS;
 use dome_ui_headless::Headless;
 use slint::platform::Key;
-use slint::{ComponentHandle, LogicalPosition, Model};
+use slint::{ComponentHandle, LogicalPosition, Model, ModelRc};
 
 /// The window at its preferred size, its minimum and a larger one (§ 3.5: `window-w` × `window-h`, `window-min-w` ×
 /// `window-min-h`).
@@ -31,10 +32,14 @@ const HEIGHT: u32 = 800;
 const MIN_WIDTH: u32 = 960;
 const MIN_HEIGHT: u32 = 600;
 const LARGE: (u32, u32) = (1600, 1000);
-/// A window the Kit page scrolls in both ways with only the Table's section shown: narrower than that section's
-/// minimum (986: its padding, caption and live table), shorter than its height, and still wide enough to show the
-/// table's scroll bar (its right edge at 970).
-const PANNING: (u32, u32) = (980, 600);
+/// A window shorter than the Table's section, so the page scrolls up and down around it, and wide enough for its live
+/// table at its full width (the table's right edge at 970: the page's 16, the caption's 112 and 16, the table's 826).
+const TALL_TABLE: (u32, u32) = (1000, 600);
+/// Every section fits the smallest window, so the page scrolls sideways only in a window narrower than the Kit's own
+/// minimum, which the off-screen window allows: here narrower than the Dialog sections' widest sample, the large
+/// dialog's row (`DIALOG_PAGE`: the page's 2 × 16, the caption's 112 and 16, the frame's 680 and 2 × 16).
+const NARROW: (u32, u32) = (840, 600);
+const DIALOG_PAGE: f32 = 872.0;
 /// § 3.5 at normal density: a control, a table's header and row, a panel header (`tabbar`), a menu row.
 const CONTROL: f32 = 28.0;
 const HEADER: f32 = 24.0;
@@ -73,6 +78,8 @@ const BURST: u32 = 5;
 const STEPS: u32 = 15;
 /// The Kit's rows glide in `Motion.fast` (90 ms); past it with a margin for a busy machine.
 const GLIDE_DONE: Duration = Duration::from_millis(400);
+/// Past the page bars' stay after a scroll (`scrollbar-linger`, 1 s) and their fade, three times over.
+const BARS_GONE: Duration = Duration::from_millis(3000);
 /// Past the double-click interval (500 ms), so the next click is a first click again.
 const AFTER_CLICKS: Duration = Duration::from_millis(600);
 /// The map's height (`dialog-sm`).
@@ -135,7 +142,8 @@ fn drag_corner(headless: &mut Headless, to: (u32, u32)) {
     settle(headless);
 }
 
-/// Replaces the Kit's search with `query` by the keys: Ctrl+A selects the field's text, typing replaces it.
+/// Replaces the Kit's search with `query` by the keys: Ctrl+A selects the field's text, Backspace clears it, typing
+/// fills it.
 fn search(headless: &mut Headless, kit: &KitWindow, query: &str) {
     headless.click(
         kit.get_search_at().x + NAME_X,
@@ -143,6 +151,8 @@ fn search(headless: &mut Headless, kit: &KitWindow, query: &str) {
     );
     headless.frame();
     headless.press_text_with(Key::Control, "a");
+    headless.press_key(Key::Backspace);
+    headless.frame();
     type_keys(headless, query);
     settle(headless);
     assert_eq!(kit.global::<KitSearch>().get_query(), query);
@@ -188,6 +198,8 @@ fn the_kit_answers_a_users_gestures() {
         let (mut headless, kit) = open_kit();
         kit_page(&mut headless, &kit);
         column_drags(&mut headless, &kit);
+        cells_follow_columns(&mut headless, &kit);
+        sort_follows_its_column(&mut headless, &kit);
         table(&mut headless, &kit);
         treemap(&mut headless, &kit);
         side_panel(&mut headless, &kit);
@@ -200,21 +212,24 @@ fn the_kit_answers_a_users_gestures() {
     });
 }
 
-/// What the owner saw fail in the real Kit window, and its cause: below about 1280 px the Kit page stays wider than
-/// the window (the side panel goes out of it, with no sideways scroll bar), and its `Flickable` takes a drag from the
-/// table along any axis it can scroll, here both (`PANNING`); at the preferred size the page scrolls only up and down,
-/// so the first test drags the columns sideways and leaves the thumb out. The second test of this file, ignored until
-/// the fix of `kit-window-fixes` lands (run it with `-- --ignored`); then it joins the first.
+/// A small window: the page follows it down to the shown sections' minimum (the sections the search hides take no
+/// width). At the smallest window the map and the side panel fit, and so does the whole Kit; in a page that scrolls up
+/// and down the table's drags stay with the table; below the Kit's minimum (`NARROW`) the page scrolls sideways too and
+/// its sideways bar moves it.
 #[test]
-#[ignore = "known bug, fixed on kit-window-fixes: the Kit page pans and takes the table's drags"]
 fn the_kit_page_fits_the_window_and_leaves_the_tables_drags_to_the_table() {
     on_kit_thread(|| {
         let (mut headless, kit) = open_kit();
         window_resized(&mut headless, &kit, &[((MIN_WIDTH, MIN_HEIGHT), "min")]);
-        drag_corner(&mut headless, PANNING);
+        whole_kit_fits(&mut headless, &kit);
+        drag_corner(&mut headless, TALL_TABLE);
         search(&mut headless, &kit, "14 million");
         column_drags(&mut headless, &kit);
         thumb_drag(&mut headless, &kit);
+        drag_corner(&mut headless, NARROW);
+        search(&mut headless, &kit, "Dialog");
+        page_sideways(&mut headless, &kit);
+        page_corner(&mut headless, &kit);
     });
 }
 
@@ -324,9 +339,8 @@ fn column_drags(headless: &mut Headless, kit: &KitWindow) {
         STEPS,
     );
     settle(headless);
-    let titles: Vec<String> = columns(kit).into_iter().map(|(title, _)| title).collect();
     assert_eq!(
-        titles,
+        titles(kit),
         [
             "Name",
             "Size",
@@ -339,6 +353,168 @@ fn column_drags(headless: &mut Headless, kit: &KitWindow) {
     );
     assert_eq!(data.get_drop_slot(), -1, "and the drop line is gone");
     save_shot(headless, "table-columns");
+}
+
+/// The texts of the first row's cells, as the table draws them under its headers, one per shown column.
+fn first_row_cells(rows: &ModelRc<TableRow>) -> Vec<String> {
+    rows.row_data(0)
+        .expect("a first row")
+        .cells
+        .iter()
+        .map(|cell| cell.text.to_string())
+        .collect()
+}
+
+/// How wide the text drawn in the first row under the column `title` is: the same text is as wide wherever it is
+/// drawn, so it says which cell the table draws there.
+fn first_row_ink(headless: &Headless, kit: &KitWindow, title: &str) -> usize {
+    let table = kit.get_table_at();
+    let shown = columns(kit);
+    let column = shown
+        .iter()
+        .position(|(shown, _)| shown == title)
+        .expect("the column is shown");
+    let left = (table.x + shown[..column].iter().map(|&(_, width)| width).sum::<f32>()) as usize;
+    let right = left + shown[column].1 as usize;
+    let top = (table.y + HEADER) as usize;
+    // Inside the cell's edges: one pixel in from each, where nothing is drawn.
+    let ground = headless.pixel(left + 1, top + 1);
+    let (start, end) = headless
+        .ink_columns(left + 1..right - 1, top + 1..top + ROW as usize - 1, ground)
+        .expect("the cell shows a text");
+    end - start
+}
+
+/// After `column_drags`, the cells moved with their columns; then Size is hidden from «Columns…» (a right click on its
+/// header, ↓ past the disabled Name to Size, Enter, Esc) and its cells go from every table of the section.
+fn cells_follow_columns(headless: &mut Headless, kit: &KitWindow) {
+    let data = kit.global::<KitTableData>();
+    // Row 0 of the fake drive (`src/kit_table.rs`): 2 TB shown as 1.82 TB, 0 files, January 1st, «A», 0 %.
+    let (name, size, modified, files, attributes, share) = (
+        "file-00000000.dat",
+        "1.82",
+        "2026-01-01 00:00",
+        "0",
+        "A",
+        "0.0%",
+    );
+    assert_eq!(
+        first_row_cells(&data.get_rows()),
+        [name, size, modified, files, attributes, share],
+        "under «Modified» its date, under «Files» the count"
+    );
+    let date_ink = first_row_ink(headless, kit, "Modified");
+    assert_eq!(data.get_sort_column(), 1, "the Kit starts sorted on Size");
+
+    // Size, the second item of the menu.
+    tick_column(headless, kit, 2);
+    assert_eq!(
+        titles(kit),
+        ["Name", "Modified", "Files", "Attributes", "% of the folder"],
+        "«Columns…» hides Size"
+    );
+    assert_eq!(
+        data.get_sort_column(),
+        -1,
+        "the sort arrow goes with its hidden column"
+    );
+    assert_eq!(
+        first_row_cells(&data.get_rows()),
+        [name, modified, files, attributes, share],
+        "a hidden column's cells go with it"
+    );
+    assert_eq!(
+        first_row_ink(headless, kit, "Modified"),
+        date_ink,
+        "the table draws them again: the date under «Modified», not the size"
+    );
+    // The tree's sample has only a name and a size: its first row keeps the name, and an empty cell for each other
+    // shown column.
+    assert_eq!(
+        first_row_cells(&data.get_tree_rows()),
+        ["Projects", "", "", "", ""],
+        "the tree's cells follow the same columns"
+    );
+    save_shot(headless, "table-cells");
+}
+
+/// The shown columns' titles, in order.
+fn titles(kit: &KitWindow) -> Vec<String> {
+    columns(kit).into_iter().map(|(title, _)| title).collect()
+}
+
+/// Ticks the `item`-th item of «Columns…» (1 = Name, disabled; then the columns in the menu's order) as a user does:
+/// a right click on the Name's header, ↓ to the item, Enter; the menu stays open after a tick, Esc closes it.
+fn tick_column(headless: &mut Headless, kit: &KitWindow, item: usize) {
+    let header = at(kit.get_table_at(), NAME_X, HEADER / 2.0);
+    headless.right_click(header.0, header.1);
+    settle(headless);
+    for _ in 0..item {
+        headless.press_key(Key::DownArrow);
+        headless.frame();
+    }
+    headless.press_key(Key::Return);
+    settle(headless);
+    headless.press_key(Key::Escape);
+    settle(headless);
+}
+
+/// The middle of the shown column `title`, from the table's left edge.
+fn middle_of(kit: &KitWindow, title: &str) -> f32 {
+    let shown = columns(kit);
+    let column = shown
+        .iter()
+        .position(|(shown, _)| shown == title)
+        .expect("the column is shown");
+    shown[..column].iter().map(|&(_, width)| width).sum::<f32>() + shown[column].1 / 2.0
+}
+
+/// The Kit is sorted on Size; Size, hidden by `cells_follow_columns`, is shown again at the right end, a column before
+/// it is hidden, and its header is dragged move after move to land after Files: the arrow stays on Size every time.
+fn sort_follows_its_column(headless: &mut Headless, kit: &KitWindow) {
+    let data = kit.global::<KitTableData>();
+    // The menu lists the columns in their order, Size still second: hidden columns keep their place.
+    tick_column(headless, kit, 2);
+    assert_eq!(
+        titles(kit),
+        [
+            "Name",
+            "Modified",
+            "Files",
+            "Attributes",
+            "% of the folder",
+            "Size"
+        ],
+        "Size is shown again, at the right end"
+    );
+    assert_eq!(data.get_sort_column(), 5, "and its arrow with it");
+
+    // Size went to the end of the menu too: Modified is now second.
+    tick_column(headless, kit, 2);
+    assert_eq!(
+        titles(kit),
+        ["Name", "Files", "Attributes", "% of the folder", "Size"],
+        "«Columns…» hides Modified, before Size"
+    );
+    assert_eq!(data.get_sort_column(), 4, "the arrow stays on Size");
+
+    // Size's header dragged left until its centre is between Files' middle and Attributes': it lands after Files.
+    let table = kit.get_table_at();
+    let from = middle_of(kit, "Size");
+    let to = (middle_of(kit, "Files") + middle_of(kit, "Attributes")) / 2.0;
+    headless.drag(
+        at(table, from, HEADER / 2.0),
+        at(table, to, HEADER / 2.0),
+        STEPS,
+    );
+    settle(headless);
+    assert_eq!(
+        titles(kit),
+        ["Name", "Files", "Size", "Attributes", "% of the folder"],
+        "the dragged header lands after Files"
+    );
+    assert_eq!(data.get_sort_column(), 2, "the arrow moves with Size");
+    save_shot(headless, "table-sort");
 }
 
 /// The live table's scroll bar thumb, at the top of the bar under the header, dragged down move after move: the rows
@@ -364,6 +540,93 @@ fn thumb_drag(headless: &mut Headless, kit: &KitWindow) {
     );
     assert_eq!(kit.get_page_y(), page, "the Kit stays where it was");
     save_shot(headless, "table-thumb");
+}
+
+/// The page's sideways bar, along the window's bottom edge, dragged right move after move: the page scrolls to its
+/// end, the window less the shown section's minimum, and not up or down.
+fn page_sideways(headless: &mut Headless, kit: &KitWindow) {
+    let (width, height) = headless.size();
+    let page_y = kit.get_page_y();
+    let bar_y = height as f32 - SCROLL_BAR / 2.0;
+    headless.drag((NAME_X, bar_y), (NAME_X + HEADER_MOVE, bar_y), STEPS);
+    settle(headless);
+    assert_eq!(
+        kit.get_page_x(),
+        width as f32 - DIALOG_PAGE,
+        "the sideways bar scrolls the page to its end"
+    );
+    assert_eq!(kit.get_page_y(), page_y, "and not up or down");
+    save_shot(headless, "page-sideways");
+}
+
+/// The pixels of a patch of the last frame, row after row.
+fn patch(headless: &Headless, columns: Range<usize>, rows: Range<usize>) -> Vec<[u8; 4]> {
+    rows.flat_map(|y| columns.clone().map(move |x| (x, y)))
+        .map(|(x, y)| headless.pixel(x, y))
+        .collect()
+}
+
+/// After `page_sideways` the page scrolls both ways: a wheel notch shows the down bar too. Each bar stops short of the
+/// other, so the window's corner square under both holds neither: it reads the same while they show and once they
+/// have faded, while the sideways bar's own end, just left of the corner, does change.
+fn page_corner(headless: &mut Headless, kit: &KitWindow) {
+    let (width, height) = headless.size();
+    let page_y = kit.get_page_y();
+    // The caption column: the page's own ground, no sample under the pointer.
+    let ground = (KIT_PAD, height as f32 / 2.0);
+    headless.wheel(ground.0, ground.1, -NOTCH);
+    settle(headless);
+    assert!(kit.get_page_y() < page_y, "the wheel scrolls the page down");
+    // The pointer on the sideways bar keeps it shown; the down bar shows for a while after the wheel. The thumbs ease
+    // to their size (`Motion.base`) before the corner is read.
+    headless.hover(NAME_X, height as f32 - SCROLL_BAR / 2.0);
+    headless.wait(GLIDE_DONE);
+    save_shot(headless, "page-corner");
+
+    let bar = SCROLL_BAR as usize;
+    let corner = || (width - bar..width, height - bar..height);
+    let bar_end = || (width - 3 * bar..width - bar, height - bar..height);
+    let shown_corner = patch(headless, corner().0, corner().1);
+    let shown_end = patch(headless, bar_end().0, bar_end().1);
+    headless.hover(ground.0, ground.1);
+    headless.wait(BARS_GONE);
+    assert_ne!(
+        patch(headless, bar_end().0, bar_end().1),
+        shown_end,
+        "the sideways bar showed, then faded"
+    );
+    assert_eq!(
+        patch(headless, corner().0, corner().1),
+        shown_corner,
+        "neither bar runs into the corner"
+    );
+}
+
+/// The whole Kit at the smallest window, no search: every section gives way (its samples wrap, a bar at the smallest
+/// window scrolls in its own frame, the tables narrow), so the page's sideways bar has nothing to move. A shot of the
+/// sections that gave way.
+fn whole_kit_fits(headless: &mut Headless, kit: &KitWindow) {
+    search(headless, kit, "");
+    let (width, height) = headless.size();
+    assert_eq!((width, height), (MIN_WIDTH as usize, MIN_HEIGHT as usize));
+    let bar_y = height as f32 - SCROLL_BAR / 2.0;
+    headless.drag((NAME_X, bar_y), (NAME_X + HEADER_MOVE, bar_y), STEPS);
+    settle(headless);
+    assert_eq!(
+        kit.get_page_x(),
+        0.0,
+        "the whole Kit fits the smallest window"
+    );
+    for (query, name) in [
+        ("Dialog", "min-dialogs"),
+        ("smallest window", "min-bars"),
+        ("PanelHeader", "min-panel-header"),
+        ("Card", "min-cards"),
+        ("14 million", "min-table"),
+    ] {
+        search(headless, kit, query);
+        save_shot(headless, name);
+    }
 }
 
 /// The live table: a wheel burst down and up, a click, a double click, the arrows with and without Shift, End and
@@ -601,13 +864,17 @@ fn menu(headless: &mut Headless, kit: &KitWindow) {
 }
 
 /// The window's corner dragged to each of `sizes`: the map takes the width the side panel leaves of the window and is
-/// drawn again at it.
+/// drawn again at it, the side panel inside the window.
 fn window_resized(headless: &mut Headless, kit: &KitWindow, sizes: &[((u32, u32), &str)]) {
     search(headless, kit, "Treemap and side");
     for &(size, name) in sizes {
         drag_corner(headless, size);
         let width = size.0 as f32 - 2.0 * KIT_PAD - MAP_GAP - SIDE_PANEL;
         assert_eq!(kit.get_map_width(), width, "the map at a {name} window");
+        assert!(
+            kit.get_panel_at().x + SIDE_PANEL <= size.0 as f32,
+            "the side panel is in a {name} window"
+        );
         let buffer = kit.global::<KitTreemapData>().get_buffer().size();
         assert_eq!(
             (buffer.width as f32, buffer.height as f32),

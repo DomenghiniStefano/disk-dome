@@ -66,6 +66,7 @@ export component KitWindow inherits DomeWindow {
     out property <Point> panel-at: treemap-section.panel-at;
     out property <Point> menu-at: menu-section.more-at;
     out property <length> page-y: flick.content-y;
+    out property <length> page-x: flick.content-x;
     // Read by the Combobox's Kit test (`tests/kit_combobox_headless.rs`).
     out property <Point> combobox-at: combobox-section.live-at;
     out property <bool> combobox-open: combobox-section.live-open;
@@ -214,12 +215,27 @@ export component KitWindow inherits DomeWindow {
                 }
             }
 
+            // Where the page scrolls both ways, each bar stops short of the other, as the table's do. Each bar is placed
+            // at its start (`y: 0`, `x: 0`): an element without a place is centred, and a shortened bar would then
+            // stop short at both ends.
             ScrollBar {
                 x: parent.width - self.width;
-                height: parent.height;
+                y: 0;
+                height: parent.height - (flick.content-width > flick.width ? Size.scrollbar : 0);
                 value <=> flick.content-y;
                 content-length: flick.content-height;
                 visible-length: flick.height;
+            }
+
+            // The page follows the window down to the shown sections' minimum, and scrolls sideways below it.
+            ScrollBar {
+                orientation: Orientation.horizontal;
+                x: 0;
+                y: parent.height - self.height;
+                width: parent.width - (flick.content-height > flick.height ? Size.scrollbar : 0);
+                value <=> flick.content-x;
+                content-length: flick.content-width;
+                visible-length: flick.width;
             }
         }
     }
