@@ -9,13 +9,16 @@ mod conventions;
 
 use regex::Regex;
 
-use conventions::{Source, block_after, fixture, hits, library_components, names, slint_sources};
+use conventions::{
+    DOME_UI, DOME_UI_COMPONENTS, HARNESS, KIT, Source, against_allowed, block_after, fixture, hits,
+    library_components, names, out_of_order, slint_sources,
+};
 
 /// Throwaway spikes, not checked: the step-3 proof table (card 3c) and the title bar test (card 4.T1).
 const EXEMPT: &[&str] = &["proof.slint", "spike/titlebar.slint"];
 
-// The owners of the raw elements in Dome UI (rule `raw-element`), one path per line, in alphabetical order. Every
-// other Dome UI file builds on them.
+// The owners of the raw elements in Dome UI (rule `raw-element`), one path per line, in byte order. Every other Dome UI
+// file builds on them.
 
 /// The files that draw text, the only ones that place `Text` or `TextInput` and set font properties (rule
 /// `font-literal` too): `Label` draws every text, `SelectableLabel` every selectable one, `TextEntry` every editable
@@ -67,12 +70,13 @@ const FOCUS_OWNERS: &[&str] = &[
     "dome-ui/primitives/focus-target.slint",
 ];
 
-/// A break the tree keeps on purpose, with its reason: a rule's hit containing `hit` in the file at `path`. An entry
-/// that no longer matches anything fails the tree's test, so the list only shrinks. Sorted by rule, path and hit.
+/// Breaks the tree keeps on purpose, with their reason: `count` hits of `rule` that are exactly `hit` in the file at
+/// `path`. One more such hit fails, and so does one fewer, so the list only shrinks. Sorted by rule, path and hit.
 struct Allowed {
     rule: &'static str,
     path: &'static str,
     hit: &'static str,
+    count: usize,
     reason: &'static str,
 }
 
@@ -80,35 +84,50 @@ const ALLOWED: &[Allowed] = &[
     Allowed {
         rule: "callback-name",
         path: "dome-ui/components/table.slint",
-        hit: "room-changed",
+        hit: "callback room-changed",
+        count: 1,
         reason: "the Table's report of its room, wired by Rust in three files (`on_room_changed`): renaming it is an \
                  interface change for the table's own card",
     },
     Allowed {
         rule: "callback-name",
         path: "file-types-panel.slint",
-        hit: "room-changed",
+        hit: "callback room-changed",
+        count: 1,
         reason: "hands the Table's `room-changed` to Rust under the same name: renamed with it",
     },
     Allowed {
         rule: "raw-element",
         path: "components/action-progress.slint",
-        hit: "Flickable",
+        hit: "Flickable {",
+        count: 1,
         reason: "the running operations' popup scrolls its rows itself: Dome UI has no popup panel to build it from yet",
     },
     Allowed {
         rule: "raw-element",
         path: "components/action-progress.slint",
-        hit: "FocusScope",
+        hit: "FocusScope {",
+        count: 1,
         reason: "the running operations' popup holds the focus itself: Dome UI has no popup panel to build it from yet",
     },
     Allowed {
         rule: "raw-element",
         path: "components/action-progress.slint",
-        hit: "PopupWindow",
+        hit: "PopupWindow {",
+        count: 1,
         reason: "the running operations' popup is its own `PopupWindow`: Dome UI has no popup panel to build it from yet",
     },
 ];
+
+/// The registries every component adds one line to (rule `sorted-lists`), with the folder their listed files sit in.
+const SORTED_FILE_LISTS: &[(&str, &str)] = &[
+    ("dome-ui-harness/harness.slint", "kit-"),
+    ("dome-ui/enums.slint", "enums/"),
+    ("dome-ui/index.slint", "components/"),
+];
+
+/// The files whose multi-line exports name what Rust wires, one name per line (rule `sorted-lists`).
+const SORTED_EXPORTS: &[&str] = &["app.slint", "dome-ui-harness/harness.slint"];
 
 struct Rule {
     name: &'static str,
@@ -169,7 +188,7 @@ const RULES: &[Rule] = &[
     Rule {
         name: "std-widgets",
         check: |s| {
-            if s.path.starts_with("dome-ui/components/") {
+            if s.path.starts_with(DOME_UI_COMPONENTS) {
                 return vec![];
             }
             hits(r#"from\s+"std-widgets\.slint""#, &s.code)
@@ -196,7 +215,7 @@ const RULES: &[Rule] = &[
             }
             // In Dome UI each of these elements is placed only by its owners. Blind spots: `PopupWindow`,
             // `Flickable` and `Path` have no owners list; the Kit and the test windows are not checked.
-            if !s.path.starts_with("dome-ui/") {
+            if !s.path.starts_with(DOME_UI) {
                 return vec![];
             }
             [
@@ -230,7 +249,7 @@ const RULES: &[Rule] = &[
     Rule {
         name: "untranslated",
         check: |s| {
-            if s.path.starts_with("kit/") || s.path.starts_with("dome-ui-harness/") {
+            if s.path.starts_with(KIT) || s.path.starts_with(HARNESS) {
                 return vec![];
             }
             hits(r#"\btext\s*:\s*"(?:[^"\\]|\\.)+""#, &s.code)
@@ -292,7 +311,7 @@ const RULES: &[Rule] = &[
             if !s.ships() {
                 return vec![];
             }
-            let name = r"(?:(?:[\w-]+-)?(?:variant|kind|tone|mode|side|align)|size)";
+            let name = r"(?:(?:[\w-]+-)?(?:variant|kind|tone|mode|side|align(?:ment)?)|size)";
             [
                 format!(r"\bproperty\s*<string>\s*{name}\s*[;:<]"),
                 format!(r"(?:^|[{{,\s]){name}\s*:\s*string\b"),
@@ -396,7 +415,7 @@ const RULES: &[Rule] = &[
             // A component that places a control's behaviour (`Pressable`, `FocusTarget`) tells Narrator what the
             // control is. Blind spots: one `accessible-role` in the file covers all of its controls; a control built
             // on a raw `TouchArea` or `FocusScope` is not seen; the primitives themselves are not checked.
-            if !(s.path.starts_with("dome-ui/components/") || s.is_screen())
+            if !(s.path.starts_with(DOME_UI_COMPONENTS) || s.is_screen())
                 || s.bare.contains("accessible-role")
             {
                 return vec![];
@@ -410,30 +429,25 @@ const RULES: &[Rule] = &[
     Rule {
         name: "sorted-lists",
         check: |s| {
-            // The lists every component registers in hold one item per line in alphabetical order, so two branches
-            // never touch the same line (`docs/slint.md` › Where a new component registers): the files listed by
-            // `index.slint`, `enums.slint` and `harness.slint`, and the names in the multi-line exports of
-            // `app.slint` and `harness.slint` (what Rust wires). Blind spots: the order of the names one file
-            // exports in `index.slint` and `enums.slint`; the Rust lists (`design_system.rs`, `lib.rs`).
+            // The lists every component registers in hold one item per line in byte order (capitals before
+            // lowercase, `TabNav` before `TableNav`), so two branches never touch the same line (`docs/slint.md` ›
+            // Where a new component registers): the files of `SORTED_FILE_LISTS`, and the names in the multi-line
+            // exports of `SORTED_EXPORTS` (what Rust wires). A registry whose listed folder matches nothing fails, so
+            // a move cannot leave it unchecked. Blind spots: the order of the names one file exports in
+            // `index.slint` and `enums.slint`; the Rust lists (`design_system.rs`, `lib.rs`).
             let mut found = vec![];
-            let listed = match s.path.as_str() {
-                "dome-ui/index.slint" => Some("components/"),
-                "dome-ui/enums.slint" => Some("enums/"),
-                "dome-ui-harness/harness.slint" => Some("kit-"),
-                _ => None,
-            };
-            if let Some(listed) = listed {
+            if let Some((_, listed)) = SORTED_FILE_LISTS.iter().find(|(path, _)| *path == s.path) {
                 let files: Vec<String> = Regex::new(&format!(r#"from\s+"({listed}[^"]*)\.slint""#))
                     .expect("test data is valid")
                     .captures_iter(&s.code)
                     .map(|c| c[1].to_owned())
                     .collect();
+                if files.len() < 2 {
+                    found.push(format!("no list of `from \"{listed}…\"` lines"));
+                }
                 found.extend(out_of_order(&files));
             }
-            if matches!(
-                s.path.as_str(),
-                "app.slint" | "dome-ui-harness/harness.slint"
-            ) {
+            if SORTED_EXPORTS.contains(&s.path.as_str()) {
                 for block in Regex::new(r"export\s*\{([^}]*\n[^}]*)\}")
                     .expect("test data is valid")
                     .captures_iter(&s.code)
@@ -454,16 +468,7 @@ const RULES: &[Rule] = &[
 
 /// The pattern of a raw element among `elements` (`Text|Image`), placed or inherited.
 fn raw(elements: &str) -> String {
-    format!(r"\b(?:{elements})\s*(?:\{{|inherits)|inherits\s+(?:{elements})\b")
-}
-
-/// Each item of `items` that does not come after the one before it, as `<item> after <previous>`.
-fn out_of_order(items: &[String]) -> Vec<String> {
-    items
-        .windows(2)
-        .filter(|pair| pair[0] >= pair[1])
-        .map(|pair| format!("{} after {}", pair[1], pair[0]))
-        .collect()
+    format!(r"\b(?:{elements})\s*\{{|inherits\s+(?:{elements})\b")
 }
 
 /// Whether a component body sets `name` (`name: …`), not a longer property ending in it (`accessible-name:`).
@@ -491,37 +496,57 @@ fn sources_follow_the_rules() {
         .into_iter()
         .filter(|s| !EXEMPT.contains(&s.path.as_str()))
         .collect();
-    let mut used = vec![false; ALLOWED.len()];
-    let mut found = vec![];
-    for source in &sources {
-        for (rule, hit) in violations(source) {
-            match ALLOWED
-                .iter()
-                .position(|a| a.rule == rule && a.path == source.path && hit.contains(a.hit))
-            {
-                Some(at) => used[at] = true,
-                None => found.push(format!("{}: {rule} `{hit}`", source.path)),
-            }
-        }
-    }
+    let mut found: Vec<String> = sources
+        .iter()
+        .flat_map(|source| {
+            violations(source)
+                .into_iter()
+                .map(|(rule, hit)| broken(&source.path, rule, &hit))
+        })
+        .collect();
     found.extend(kit_coverage(&sources));
-    found.extend(
-        ALLOWED
-            .iter()
-            .zip(used)
-            .filter(|(_, used)| !used)
-            .map(|(a, _)| {
-                format!(
-                    "{}: {} `{}` is allowed ({}) but no longer found: remove it from `ALLOWED`",
-                    a.path, a.rule, a.hit, a.reason
-                )
-            }),
-    );
+    let allowed: Vec<String> = ALLOWED
+        .iter()
+        .flat_map(|a| std::iter::repeat_n(broken(a.path, a.rule, a.hit), a.count))
+        .collect();
+    let differ = against_allowed(&found, &allowed);
     assert!(
-        found.is_empty(),
+        differ.is_empty(),
         "design rules broken:\n{}",
-        found.join("\n")
+        differ.join("\n")
     );
+}
+
+/// One break, as the tree's test reports it and `ALLOWED` names it.
+fn broken(path: &str, rule: &str, hit: &str) -> String {
+    format!("{path}: {rule} `{hit}`")
+}
+
+#[test]
+fn every_listed_path_exists() {
+    let sources = slint_sources();
+    let paths: Vec<&str> = EXEMPT
+        .iter()
+        .chain(TEXT_OWNERS)
+        .chain(IMAGE_OWNERS)
+        .chain(POINTER_OWNERS)
+        .chain(FOCUS_OWNERS)
+        .chain(SORTED_EXPORTS)
+        .copied()
+        .chain(SORTED_FILE_LISTS.iter().map(|(path, _)| *path))
+        .chain(ALLOWED.iter().map(|a| a.path))
+        .collect();
+    let missing: Vec<&&str> = paths
+        .iter()
+        .filter(|path| !sources.iter().any(|s| s.path == **path))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "listed by the rules but gone: {missing:?}"
+    );
+    for a in ALLOWED {
+        assert!(a.count > 0 && !a.reason.is_empty(), "{}", a.path);
+    }
 }
 
 /// `kit-coverage`: every component the library exports (`dome-ui/index.slint`) from `dome-ui/components/` appears in
@@ -532,8 +557,8 @@ fn kit_coverage(sources: &[Source]) -> Vec<String> {
     let kit_files: Vec<&str> = sources
         .iter()
         .filter(|s| {
-            s.path == "kit/kit.slint"
-                || (s.path.starts_with("kit/kit-") && s.path.ends_with("-section.slint"))
+            s.path == format!("{KIT}kit.slint")
+                || (s.path.starts_with(&format!("{KIT}kit-")) && s.path.ends_with("-section.slint"))
         })
         .map(|s| s.code.as_str())
         .collect();
@@ -678,12 +703,15 @@ fn raw_element_holds_dome_ui_to_its_owners() {
 
 #[test]
 fn the_rules_own_lists_are_sorted() {
-    let lists: [&[&str]; 5] = [
+    let file_lists: Vec<&str> = SORTED_FILE_LISTS.iter().map(|(path, _)| *path).collect();
+    let lists: [&[&str]; 7] = [
         EXEMPT,
         TEXT_OWNERS,
         IMAGE_OWNERS,
         POINTER_OWNERS,
         FOCUS_OWNERS,
+        SORTED_EXPORTS,
+        &file_lists,
     ];
     for list in lists {
         let items: Vec<String> = list.iter().map(|s| s.to_string()).collect();
@@ -694,4 +722,86 @@ fn the_rules_own_lists_are_sorted() {
         .map(|a| format!("{} {} {}", a.rule, a.path, a.hit))
         .collect();
     assert_eq!(out_of_order(&allowed), Vec::<String>::new());
+}
+
+#[test]
+fn an_allowed_break_is_counted() {
+    let once = vec!["a: rule `x {`".to_owned()];
+    let twice = vec![once[0].clone(), once[0].clone()];
+    assert!(against_allowed(&once, &once).is_empty());
+    assert_eq!(against_allowed(&twice, &once), once);
+    assert_eq!(against_allowed(&[], &once).len(), 1);
+}
+
+#[test]
+fn a_string_holding_two_slashes_is_not_a_comment() {
+    let source = Source::new(
+        "screens/main/main.slint",
+        "Label { text: @tr(\"See https://x\"); } // a comment\nText { }\n/* a\nblock */ Image { }",
+    );
+    assert!(source.code.contains("\"See https://x\""));
+    assert!(!source.code.contains("a comment") && !source.code.contains("block"));
+    assert_eq!(source.code.lines().count(), source.text.lines().count());
+    assert_eq!(
+        (rule("raw-element").check)(&source),
+        vec!["Text {", "Image {"]
+    );
+}
+
+#[test]
+fn variant_type_reads_alignments_and_struct_fields() {
+    let rule = rule("variant-type");
+    let count =
+        |code: &str| (rule.check)(&Source::new("dome-ui/components/chip.slint", code)).len();
+    assert_eq!(count("in property <string> h-alignment;"), 1);
+    assert_eq!(count("struct Row { alignment: string }"), 1);
+    assert_eq!(count("struct Row { kind: string, }"), 1);
+    assert_eq!(count("struct Row { total-size: string }"), 0);
+    assert_eq!(count("in property <TextHorizontalAlignment> alignment;"), 0);
+}
+
+#[test]
+fn sorted_lists_reads_the_registered_files() {
+    let rule = rule("sorted-lists");
+    assert_eq!(
+        (rule.check)(&fixture("bad_sorted-lists-files.slint")),
+        vec!["components/button after components/menu"]
+    );
+    // A registry whose files moved out of its listed folder is not silently unchecked.
+    let moved = Source::new(
+        "dome-ui/index.slint",
+        "export { Menu } from \"families/menu.slint\";",
+    );
+    assert_eq!((rule.check)(&moved).len(), 1);
+}
+
+#[test]
+fn library_components_follow_whole_reexports() {
+    let sources = [
+        Source::new(
+            "dome-ui/index.slint",
+            "export * from \"components/menu/index.slint\";",
+        ),
+        Source::new(
+            "dome-ui/components/menu/index.slint",
+            "export { Menu } from \"menu.slint\";",
+        ),
+        Source::new(
+            "dome-ui/components/menu/menu.slint",
+            "export component Menu {} export component MenuPart {}",
+        ),
+    ];
+    assert_eq!(library_components(&sources), vec!["Menu"]);
+}
+
+#[test]
+#[should_panic(expected = "no component exported")]
+fn library_components_fail_when_the_index_exports_none() {
+    library_components(&[
+        Source::new(
+            "dome-ui/index.slint",
+            "export { Menu } from \"moved/menu.slint\";",
+        ),
+        Source::new("dome-ui/moved/menu.slint", "export component Menu {}"),
+    ]);
 }
