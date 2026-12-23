@@ -4,8 +4,8 @@
 //! and said whole in the tooltip (on hover, on keyboard focus, put away by Esc) or wrapped onto more lines beside the
 //! box, a disabled box that does not flip and says why; a radio group of one Tab stop, chosen by Space, click and
 //! every arrow, skipping its disabled item (which says why) and going round the ends, Enter doing nothing; a switch
-//! flipped by click, Space and Enter with its knob moving, and a switch whose label on the left puts it at the end of
-//! its row.
+//! flipped by click, Space and Enter with its knob sliding, a radio item and the switch saying their tooltip on keyboard
+//! focus and putting it away on Esc, and a switch whose label on the left puts it at the end of its row.
 
 use std::time::Duration;
 
@@ -35,6 +35,8 @@ const ACCENT: [u8; 4] = [0x37, 0xc2, 0xbb, 0xff];
 const CONTROL: [u8; 4] = [0x23, 0x25, 0x28, 0xff];
 /// Past `Motion.fast` (90 ms), so colours and the knob have arrived.
 const AFTER_FAST: Duration = Duration::from_millis(300);
+/// About half of `Motion.fast`: a slide at an even pace is halfway.
+const HALF_FAST: Duration = Duration::from_millis(45);
 /// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
 const AFTER_DELAY: Duration = Duration::from_millis(700);
 /// A point far from every control, where the pointer rests to leave no hover.
@@ -170,6 +172,19 @@ fn checkbox_radio_and_switch_flip_choose_and_say_why() {
     assert!(!harness.get_long_tooltip(), "Esc puts the tooltip away");
     headless.press_key(Key::Tab);
     headless.press_key(Key::Tab);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_radio_tooltip(),
+        0,
+        "keyboard focus on a radio item says its tooltip"
+    );
+    headless.press_key(Key::Escape);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_radio_tooltip(),
+        -1,
+        "Esc puts a radio item's tooltip away"
+    );
     headless.press_key(Key::Return);
     settle(&mut headless);
     assert_eq!(
@@ -245,6 +260,17 @@ fn checkbox_radio_and_switch_flip_choose_and_say_why() {
 
     // The group is one Tab stop: Tab leaves it for the switch, which Space turns on; Space again turns it off.
     headless.press_key(Key::Tab);
+    settle(&mut headless);
+    assert!(
+        harness.get_switch_tooltip(),
+        "keyboard focus on the switch says its tooltip"
+    );
+    headless.press_key(Key::Escape);
+    settle(&mut headless);
+    assert!(
+        !harness.get_switch_tooltip(),
+        "Esc puts the switch's tooltip away"
+    );
     headless.press_key(Key::Space);
     settle(&mut headless);
     assert!(
@@ -260,6 +286,13 @@ fn checkbox_radio_and_switch_flip_choose_and_say_why() {
     headless.click(SWITCH_W / 2.0, harness.get_switch_y() + MID);
     settle(&mut headless);
     assert!(harness.get_switch_on(), "a click turns the switch on");
+    // Partway through `Motion.fast` the knob is between its two ends: it slides, it does not jump.
+    headless.wait(HALF_FAST);
+    let sliding = harness.get_knob_x();
+    assert!(
+        sliding > KNOB_OFF && sliding < KNOB_ON,
+        "the knob slides: {sliding} is not between {KNOB_OFF} and {KNOB_ON}"
+    );
     headless.wait(AFTER_FAST);
     assert_eq!(
         harness.get_knob_x(),

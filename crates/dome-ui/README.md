@@ -81,7 +81,8 @@ switching redraws without restarting, and no component reads them to pick a look
 ## Components
 
 One line per component: what it is for · its file under `ui/` · its Kit section in `crates/ui/ui/kit/` · its
-off-screen test (in `crates/dome-ui-harness/tests/` unless a path says otherwise). Spec: `docs/screens.md` § 5.
+off-screen test (in `crates/dome-ui-harness/tests/` unless a path says otherwise). Spec: `docs/screens.md` § 5; a row
+without a § holds its behaviour in the component's header comment and its test.
 
 | Component | What for | File | Kit section | Test |
 | --- | --- | --- | --- | --- |

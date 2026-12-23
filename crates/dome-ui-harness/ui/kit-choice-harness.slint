@@ -48,6 +48,7 @@ export component KitChoiceHarness inherits DomeWindow {
     out property <int> radio-picks;
     out property <length> switch-y: switch.y;
     out property <bool> switch-on: switch.checked;
+    out property <bool> switch-tooltip: switch.tooltip-shown;
     out property <length> knob-x: switch.knob-x;
     out property <int> switch-flips;
     out property <length> left-y: left-row.y;
@@ -99,7 +100,7 @@ export component KitChoiceHarness inherits DomeWindow {
 
         radio := RadioGroup {
             items: [
-                { text: "All of C:" },
+                { text: "All of C:", tooltip: "Every file on the drive" },
                 {
                     text: "The folder open in the map",
                     disabled: true,
@@ -114,6 +115,7 @@ export component KitChoiceHarness inherits DomeWindow {
 
         switch := Switch {
             text: "Live updates";
+            tooltip: "The list follows the disk as it changes";
             toggled => {
                 root.switch-flips += 1;
             }
