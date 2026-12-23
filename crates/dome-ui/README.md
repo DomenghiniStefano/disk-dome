@@ -73,7 +73,8 @@ How a component is built: variants and sizes are enums; every look is a token or
 (`ButtonLook`); behaviour comes from `primitives/`; text goes through `Label`, icons through `Icon`; disabled fades
 the whole control with one `opacity`.
 
-The rules are checked by `crates/ui/tests/design_conventions.rs` (§ 10); the token values are compared with the
+The rules are checked by `crates/ui/tests/design_conventions.rs` and `design_cross_checks.rs` (§ 10,
+`docs/slint.md` › Automatic checks); the token values are compared with the
 tables of `docs/design-system.md` by `crates/ui/tests/design_tokens.rs`; the icon set by `design_icons.rs`; the Kit's
 keyboard and pointer behaviour off screen by `kit_headless.rs` (`DISKDOME_KIT_SHOTS=<folder>` saves screenshots); each
 component on its own test window (`crates/dome-ui-harness/ui/`) by its test in `crates/dome-ui-harness/tests/` (the

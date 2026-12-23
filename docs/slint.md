@@ -43,7 +43,8 @@ The look itself (tokens, components, screens) is `docs/design-system.md`; this f
 ### Where a new component registers
 
 A component adds new files and, to the files that list every component, **one line per list**. Each list holds one
-item per line in alphabetical order (except the Kit window, which is in drawing order), so two components added on two
+item per line in alphabetical order (except the Kit window, which is in drawing order; rule `sorted-lists` checks the
+`.slint` ones), so two components added on two
 branches do not touch the same line; a conflict that remains is resolved by keeping both lines. Never add a second
 item to a line, and never write a new component into a shared file.
 
@@ -56,7 +57,7 @@ item to a line, and never write a new component into a shared file.
 | Its Kit sections | `ui/ui/kit/kit-<name>-section.slint`, with its own data in a `Kit<Name>Data` global (the shared `KitData` holds only the states and the tones) | `ui/ui/kit/kit.slint` (one `import`, one `Kit<Name>Section { }` where it is drawn) |
 | Its test window | `dome-ui-harness/ui/kit-<name>-harness.slint`, `dome-ui-harness/tests/<name>_headless.rs` | `dome-ui-harness/ui/harness.slint` (one `export`) |
 | Its strings | – | none by hand: `./scripts/translations.ps1` adds them to the Italian `.po`, which it keeps sorted by component |
-| An exception to a source rule | – | the sorted list of the rule in `ui/tests/design_conventions.rs` (`EXEMPT`, `FONT_OWNERS`) |
+| An exception to a source rule | – | the sorted list of the rule in `ui/tests/design_conventions.rs` (`EXEMPT`, `ALLOWED`, the owners lists `TEXT_OWNERS`, `IMAGE_OWNERS`, `POINTER_OWNERS`, `FOCUS_OWNERS`) or `ui/tests/design_cross_checks.rs` (`UNTESTED`, `NOT_IN_KIT`) |
 
 ## Components
 
@@ -158,7 +159,41 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   test: `i_slint_backend_testing::ElementHandle` finds an element by its accessible label and role and reads its
   description (the table's sorted header, `tests/table_headless.rs`). It needs the generated code's debug info, which
   `crates/ui/build.rs` turns on for the development builds only (`kit`, `spikes`); `dome-ui-harness` has none yet.
-- The headless platform is installed once per thread: one `#[test]` per file.
+
+## Automatic checks
+
+The rules read from the sources are tests: `crates/ui/tests/design_conventions.rs` reads the `.slint` files one at a
+time, `design_cross_checks.rs` reads across files (the tests, the Kit, the spec's headings); what they share is in
+`tests/conventions/`. Each rule fires on its fixture in `tests/fixtures/conventions/` (`bad_<rule>.slint` or `.rs`)
+or on a unit test, `good.slint` breaks none, and each rule's blind spots are written beside it in the code. A break
+the tree keeps on purpose goes in the rule's allow list with its reason (`ALLOWED`, `UNTESTED`, `NOT_IN_KIT`); an
+entry that no longer matches fails the test, so the lists only shrink. `docs/design-system.md` § 10 lists the first
+rules; those added since:
+
+| Rule | Checks | Blind spots |
+| --- | --- | --- |
+| `file-header` | every `.slint` file opens with a `//` comment line | what the line says |
+| `variant-type` | in Dome UI and the screens, no `string` property or struct field named `variant`, `size`, `kind`, `tone`, `side`, `align` or `mode` (or ending in `-variant`, `-kind`…): they are enums | such a string under another name; `<name>-size`, a size written out as text (`total-size`) |
+| `callback-name` | in Dome UI and the screens, no callback ending in `changed` | a change said in other words (`updated`) |
+| `index-name` | in Dome UI and the screens, no `int` property named (or ending in) `current`, `selected` or `highlighted`: indices end in `-index` | an index under another name |
+| `popup-name` | no `popover` or `flyout` in a name, everywhere | comments and visible text |
+| `in-out-reason` | in a component of Dome UI or the screens, an `in-out` property, or one declared with `<=>`, has a comment on its line, just above it, or above the declarations it is grouped with | what the comment says; a `<=>` on a child element; globals (Rust and Slint both write them); the Kit and the test windows |
+| `no-transform` | no `transform-rotation`, `transform-scale`, `rotation-angle`, everywhere: the software renderer draws neither (Slint 1.19 traps) | – |
+| `flickable-viewport` | no `viewport-x`, `-y`, `-width`, `-height`, everywhere | – |
+| `raw-element` (Dome UI) | in Dome UI, `Text` / `TextInput` only in `TEXT_OWNERS`, `Image` in `IMAGE_OWNERS`, `TouchArea` in `POINTER_OWNERS`, `FocusScope` in `FOCUS_OWNERS` | `PopupWindow`, `Flickable` and `Path` have no owners list |
+| `accessible-role` | a file of Dome UI's `components/` or a screen that places `Pressable` or `FocusTarget` sets `accessible-role` | one role covers the whole file; a control on a raw `TouchArea` or `FocusScope`; the primitives |
+| `sorted-lists` | the files listed by `index.slint`, `enums.slint` and `harness.slint`, and the names in the multi-line exports of `app.slint` and `harness.slint`, in byte order, each once | the names one file exports in `index.slint` and `enums.slint`; the Rust lists |
+| `test-coverage` | every component Dome UI exports and every component of the app's `components/` is named in a `*_headless.rs`, or placed in a `*-harness.slint` test window that one names | what the test checks; a component drawn only inside another one (`UNTESTED`) |
+| `token-kit-coverage` | every `out` token of Dome UI's `tokens/` is named in the Kit as `Global.token`; the `in-out` switches are set, not shown | a token named but not drawn |
+| `test-sleep` | no `sleep(` in the `*_headless.rs` tests and `dome-ui-headless` | a wait by other means |
+| `spec-ref` | every numbered `§` reference (and a range's end) in the `.slint` and `.rs` files of `crates/`, comments included, names a numbered heading of `docs/design-system.md`, or of the `.md` path written just before it | a reference by title; a wrong but existing heading; after a doc's path, only the first reference of a list is read against it |
+
+The screens, for these rules: `screens/`, the app's `components/` and the `.slint` files at the root of
+`crates/ui/ui`.
+
+Held only by review, since no check can read them: one primary button per view; the accent never in the data area;
+the tone of the text; that a component does what its name says; screens never restyle a component; expected values
+come from the spec; a test that passes at once is proved by a mutation.
 
 ## Slint 1.19 traps
 
