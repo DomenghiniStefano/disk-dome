@@ -9,7 +9,8 @@ export enum FileCategory { video, image, audio, document, game, app, data, code,
 export enum DataShade { base, lighter, darker }
 
 // Soft is every colour 42 % toward its own grey, Vivid 30 % away from it, luminance kept; `on-data` is computed again
-// for each colour. The treemap crate and `Data` apply the transform from the same numbers.
+// for each colour. The treemap crate and `Data` will apply the transform from the same numbers (pending: see
+// `Data.palette`).
 export enum DataPalette { standard, soft, vivid }
 
 export enum MapStyle { vignette, diagonal-light, mosaic, structure, flat, cushion, relief, folders }
@@ -28,8 +29,9 @@ export global Data {
     out property <color> on-data-light: #ffffff;
 
     // A category's colour: twelve hues, lightness alternating so neighbours on the colour wheel differ in lightness
-    // too (two categories at least ΔE OK 0.096 apart); none within ΔE OK 0.12 of the accent, which is never drawn in
-    // the data area. Per category: OKLCH of the base (L C h), and `on-data` with its ratio.
+    // too (two categories at least ΔE OK 0.096 apart). The accent is never drawn in the data area, so a category may
+    // sit near it: ΔE OK of `app` / `data` from the dark accent 0.074 / 0.222, from the light accent 0.177 / 0.027.
+    // Per category: OKLCH of the base (L C h), and `on-data` with its ratio.
     public pure function colour(category: FileCategory, shade: DataShade) -> color {
         // 0.66 0.140 38; dark 5.4
         if category == FileCategory.video {
@@ -51,11 +53,11 @@ export global Data {
         if category == FileCategory.game {
             return shade == DataShade.lighter ? #7268c5 : shade == DataShade.darker ? #4c3e97 : #5f53ae;
         }
-        // 0.70 0.100 222, away from the accent's 190°; dark 6.8
+        // 0.70 0.100 222, a hue 32° from the accent's 190°; dark 6.8
         if category == FileCategory.app {
             return shade == DataShade.lighter ? #64c3e2 : shade == DataShade.darker ? #3296b4 : #4caccb;
         }
-        // 0.52 0.090 176, darker to stay clear of the accent; white 5.2
+        // 0.52 0.090 176, darker than the dark accent and close to the light one; white 5.2
         if category == FileCategory.data {
             return shade == DataShade.lighter ? #358f7b : shade == DataShade.darker ? #006453 : #197a67;
         }
@@ -85,9 +87,10 @@ export global Data {
             || category == FileCategory.other ? on-data-light : on-data-dark;
     }
 
-    // Age, by last change within 7 days, 1 month, 6 months, 1 year, 3 years, or older: one hue (OKLCH 58°, amber-brown,
-    // far from the accent), bright = recent, dim = old. L 0.84 0.74 0.64 0.54 0.44 0.36 at C 0.150 0.130 0.100 0.070
-    // 0.045 0.020: a step of 0.08–0.10 reads in order without the legend and in grey-scale.
+    // Age, by last change within 7 days, 1 month, 6 months, 1 year, 3 years, or older (in Italian: 7 giorni, 1 mese,
+    // 6 mesi, 1 anno, 3 anni, più vecchi): one hue (OKLCH 58°, amber-brown, far from the accent), bright = recent,
+    // dim = old. L 0.84 0.74 0.64 0.54 0.44 0.36 at C 0.150 (clipped to 0.106 in sRGB: the colour is outside the
+    // gamut) 0.130 0.100 0.070 0.045 0.020: a step of 0.08–0.10 reads in order without the legend and in grey-scale.
     public pure function age(bucket: AgeBucket) -> color {
         return bucket == AgeBucket.d7 ? #ffb984 : bucket == AgeBucket.m1 ? #e79551 : bucket == AgeBucket.m6
             ? #ba7c4c : bucket == AgeBucket.y1 ? #8e6445 : bucket == AgeBucket.y3 ? #664d3a : #453b33;

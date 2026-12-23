@@ -11,10 +11,13 @@ use std::path::{Path, PathBuf};
 use regex::Regex;
 
 use conventions::{
-    APP_COMPONENTS, KIT, Source, against_allowed, block_after, crate_path, crates_dir,
+    APP_COMPONENTS, Source, against_allowed, block_after, crate_path, crates_dir,
     exported_components, files, fixture, hits, library_components, names, out_of_order, read_file,
     slint_sources,
 };
+
+/// The Kit's token page, the only file `token-kit-coverage` reads.
+const TOKEN_PAGE: &str = "kit/kit-tokens.slint";
 
 /// Components with no test window that places them, each with its reason. One per line, in byte order.
 const UNTESTED: &[(&str, &str)] = &[
@@ -88,14 +91,15 @@ fn test_coverage(sources: &[Source], tests: &[Source]) -> Vec<String> {
         .collect()
 }
 
-/// `token-kit-coverage`: every token (an `out` property of a global in Dome UI's `tokens/`) is named in the Kit
-/// (`kit/`) as `Global.token`. The run-time switches (`in-out`: the theme, the density, the palette, reduced motion)
-/// are set, not shown. Blind spot: a token named in the Kit's code but not drawn.
+/// `token-kit-coverage`: every token (an `out` property of a global in Dome UI's `tokens/`) is named on the Kit's
+/// token page (`TOKEN_PAGE`) as `Global.token`; a name in another Kit file does not count. The run-time switches
+/// (`in-out`: the theme, the density, the palette, reduced motion) are set, not shown. Blind spot: a token named on
+/// the page's code but not drawn.
 fn token_kit_coverage(sources: &[Source]) -> Vec<String> {
     let named = Regex::new(r"\b([A-Z]\w*)\.([\w-]+)").expect("test data is valid");
     let shown: BTreeSet<String> = sources
         .iter()
-        .filter(|s| s.path.starts_with(KIT))
+        .filter(|s| s.path == TOKEN_PAGE)
         .flat_map(|s| {
             named
                 .captures_iter(&s.code)
@@ -307,8 +311,28 @@ fn token_kit_coverage_skips_the_switches() {
         "dome-ui/tokens/size.slint",
         "export global Size { in-out property <bool> compact; out property <length> row: 1px; out property <length> row-h: 1px; }",
     );
-    let kit = Source::new("kit/kit-tokens.slint", "x: Size.row;");
+    let kit = Source::new(TOKEN_PAGE, "x: Size.row;");
     assert_eq!(token_kit_coverage(&[tokens, kit]), vec!["Size.row-h"]);
+}
+
+#[test]
+fn token_kit_coverage_reads_the_token_page_only() {
+    let tokens = Source::new(
+        "dome-ui/tokens/size.slint",
+        "export global Size { out property <length> row: 1px; }",
+    );
+    let page = Source::new(TOKEN_PAGE, "x: Size.row;");
+    let elsewhere = Source::new("kit/kit-chip-section.slint", "width: Size.row;");
+    assert_eq!(
+        token_kit_coverage(&[tokens, elsewhere]),
+        vec!["Size.row"],
+        "a name in another Kit file is not the token page"
+    );
+    let tokens = Source::new(
+        "dome-ui/tokens/size.slint",
+        "export global Size { out property <length> row: 1px; }",
+    );
+    assert!(token_kit_coverage(&[tokens, page]).is_empty());
 }
 
 #[test]

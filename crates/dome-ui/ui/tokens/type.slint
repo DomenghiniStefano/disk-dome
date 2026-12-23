@@ -22,7 +22,8 @@ export enum TypeStep {
     // 11 / 14 bold, +0.6 px: uppercase section labels, two words at most.
     overline,
     // 12 / 16: regular expressions, hashes.
-    mono }
+    mono,
+}
 
 export global Type {
     // Segoe UI, Windows' system font: nothing bundled, nothing to license. Its default figures are tabular at 400 and
@@ -30,36 +31,42 @@ export global Type {
     // Variable is out: its «1» is narrow at every weight, and Slint 1.19 does not apply its optical sizes. macOS's SF
     // Pro has proportional figures: the port picks a font with tabular defaults.
     out property <string> family: "Segoe UI";
-        // The `mono` step's font.
+    // The `mono` step's font. Consolas is the intended fallback where Cascadia Mono is missing; Slint's `font-family`
+    // takes one name, so it is not applied yet.
     out property <string> family-mono: "Cascadia Mono";
 
-        public pure function family-of(step: TypeStep) -> string {
-            return step == TypeStep.mono ? family-mono : family;
-        }
+    // The font family of a step.
+    public pure function family-of(step: TypeStep) -> string {
+        return step == TypeStep.mono ? family-mono : family;
+    }
 
-        public pure function size(step: TypeStep) -> length {
-            return step == TypeStep.display ? 20px : step == TypeStep.title ? 15px : step == TypeStep.body
-                || step == TypeStep.body-strong ? 13px : step == TypeStep.map-name || step == TypeStep.overline ? 11px
-                : step == TypeStep.map-name-xs ? 10px : 12px;
-        }
+    // The font size of a step; the first number of its comment on `TypeStep`.
+    public pure function size(step: TypeStep) -> length {
+        return step == TypeStep.display ? 20px : step == TypeStep.title ? 15px : step == TypeStep.body
+            || step == TypeStep.body-strong ? 13px : step == TypeStep.map-name || step == TypeStep.overline ? 11px
+            : step == TypeStep.map-name-xs ? 10px : 12px;
+    }
 
-        public pure function line(step: TypeStep) -> length {
-            return step == TypeStep.display ? 26px : step == TypeStep.title ? 20px : step == TypeStep.body
-                || step == TypeStep.body-strong ? 18px : step == TypeStep.map-name ? 13px : step == TypeStep.map-name-xs
-                ? 11px : step == TypeStep.overline ? 14px : 16px;
-        }
+    // The line height of a step; the second number of its comment on `TypeStep`.
+    public pure function line(step: TypeStep) -> length {
+        return step == TypeStep.display ? 26px : step == TypeStep.title ? 20px : step == TypeStep.body
+            || step == TypeStep.body-strong ? 18px : step == TypeStep.map-name ? 13px : step == TypeStep.map-name-xs
+            ? 11px : step == TypeStep.overline ? 14px : 16px;
+    }
 
-        // 400 and 700 only (decision 8): Semibold 600's digits are proportional (its «1» is 28 % narrower), so a strong
+    // 400 and 700 only (decision 8): Semibold 600's digits are proportional (its «1» is 28 % narrower), so a strong
     // total would not line up with the rows above it; Bold 700's are tabular.
     out property <int> weight-regular: 400;
-        out property <int> weight-bold: 700;
+    out property <int> weight-bold: 700;
 
-        public pure function weight(step: TypeStep) -> int {
-            return step == TypeStep.body || step == TypeStep.caption || step == TypeStep.mono ? weight-regular
-                : weight-bold;
-        }
-
-        public pure function tracking(step: TypeStep) -> length {
-            return step == TypeStep.display ? -0.2px : step == TypeStep.overline ? 0.6px : 0px;
-        }
+    // The weight of a step: regular for `body`, `caption` and `mono`, bold for the others.
+    public pure function weight(step: TypeStep) -> int {
+        return step == TypeStep.body || step == TypeStep.caption || step == TypeStep.mono ? weight-regular
+            : weight-bold;
     }
+
+    // The letter spacing of a step: −0.2 px on `display`, +0.6 px on `overline`, none on the others.
+    public pure function tracking(step: TypeStep) -> length {
+        return step == TypeStep.display ? -0.2px : step == TypeStep.overline ? 0.6px : 0px;
+    }
+}

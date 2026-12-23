@@ -45,7 +45,8 @@ export global Size {
     out property <length> tooltip-pad-y: 4px;
     out property <length> tooltip-pad-x: 8px;
 
-    // Density (§ 3.5): normal / compact. Normal is already compact; compact is WizTree's density, for power users.
+    // Density (§ 3.5): normal / compact. Normal is the owner's compact baseline, from EmuDome, where the first controls
+    // were «giant»; compact is WizTree's density, for power users.
     // Dialogs and their controls keep the normal sizes in both densities: they are read, not scanned.
     // A small control: actions in the map's and the side panel's headers, chips, row actions.
     out property <length> control-sm: compact ? 20px : 24px;
@@ -337,7 +338,7 @@ export global Size {
     out property <length> radius-badge: 2px;
     // Fields, selects, check boxes, chips, segmented controls.
     out property <length> radius-control: 2px;
-    // Buttons.
+    // Buttons: a step rounder than fields and controls, as the owner asked («leggermente più rotondi»).
     out property <length> radius-button: 4px;
     // Cards, option cards, drive cards.
     out property <length> radius-card: 3px;
