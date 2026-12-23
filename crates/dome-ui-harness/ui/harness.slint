@@ -1,8 +1,8 @@
-// The build entry of the components' test windows (`build.rs`): one export per window, in alphabetical order of its
-// file, and the globals `src/design_system.rs` wires. Nothing here reaches the app.
+// The build entry of the components' test windows (`build.rs`): one export per window, in byte order of its file,
+// and the globals `src/design_system.rs` wires. Nothing here reaches the app.
 
 // Answered by Rust on every window (`src/design_system.rs`, which calls `dome_ui::install!`). One name per line, in
-// alphabetical order, as in the app's `app.slint`.
+// byte order (capitals before lowercase: `TabNav` before `TableNav`; rule `sorted-lists`), as in the app's `app.slint`.
 export {
     BreadcrumbFit,
     BreadcrumbItem,
@@ -30,7 +30,7 @@ export {
     Viewport,
 } from "@dome-ui";
 
-// The components' test windows, one block per window in alphabetical order of its file: a new component adds
+// The components' test windows, one block per window in byte order of its file: a new component adds
 // its block at its place.
 // The test window of InfoBar and Toast (`tests/alerts_headless.rs`).
 export { KitAlertsHarness } from "kit-alerts-harness.slint";

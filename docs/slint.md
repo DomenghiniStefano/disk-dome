@@ -43,9 +43,9 @@ The look itself (tokens, components, screens) is `docs/design-system.md`; this f
 ### Where a new component registers
 
 A component adds new files and, to the files that list every component, **one line per list**. Each list holds one
-item per line in alphabetical order (except the Kit window, which is in drawing order; rule `sorted-lists` checks the
-`.slint` ones), so two components added on two
-branches do not touch the same line; a conflict that remains is resolved by keeping both lines. Never add a second
+item per line in byte order (capitals before lowercase: `TabNav` before `TableNav`), except the Kit window, which
+is in drawing order; rule `sorted-lists` checks the `.slint` ones. So two components added on two branches do not
+touch the same line; a conflict that remains is resolved by keeping both lines. Never add a second
 item to a line, and never write a new component into a shared file.
 
 | What | New file | One line in |
@@ -173,7 +173,7 @@ rules; those added since:
 | Rule | Checks | Blind spots |
 | --- | --- | --- |
 | `file-header` | every `.slint` file opens with a `//` comment line | what the line says |
-| `variant-type` | in Dome UI and the screens, no `string` property or struct field named `variant`, `size`, `kind`, `tone`, `side`, `align` or `mode` (or ending in `-variant`, `-kind`…): they are enums | such a string under another name; `<name>-size`, a size written out as text (`total-size`) |
+| `variant-type` | in Dome UI and the screens, no `string` property or struct field named `variant`, `size`, `kind`, `tone`, `side`, `align`, `alignment` or `mode` (or ending in `-variant`, `-alignment`…): they are enums | such a string under another name; `<name>-size`, a size written out as text (`total-size`) |
 | `callback-name` | in Dome UI and the screens, no callback ending in `changed` | a change said in other words (`updated`) |
 | `index-name` | in Dome UI and the screens, no `int` property named (or ending in) `current`, `selected` or `highlighted`: indices end in `-index` | an index under another name |
 | `popup-name` | no `popover` or `flyout` in a name, everywhere | comments and visible text |
@@ -182,11 +182,11 @@ rules; those added since:
 | `flickable-viewport` | no `viewport-x`, `-y`, `-width`, `-height`, everywhere | – |
 | `raw-element` (Dome UI) | in Dome UI, `Text` / `TextInput` only in `TEXT_OWNERS`, `Image` in `IMAGE_OWNERS`, `TouchArea` in `POINTER_OWNERS`, `FocusScope` in `FOCUS_OWNERS` | `PopupWindow`, `Flickable` and `Path` have no owners list |
 | `accessible-role` | a file of Dome UI's `components/` or a screen that places `Pressable` or `FocusTarget` sets `accessible-role` | one role covers the whole file; a control on a raw `TouchArea` or `FocusScope`; the primitives |
-| `sorted-lists` | the files listed by `index.slint`, `enums.slint` and `harness.slint`, and the names in the multi-line exports of `app.slint` and `harness.slint`, in byte order, each once | the names one file exports in `index.slint` and `enums.slint`; the Rust lists |
-| `test-coverage` | every component Dome UI exports and every component of the app's `components/` is named in a `*_headless.rs`, or placed in a `*-harness.slint` test window that one names | what the test checks; a component drawn only inside another one (`UNTESTED`) |
+| `sorted-lists` | the files listed by `index.slint`, `enums.slint` and `harness.slint`, and the names in the multi-line exports of `app.slint` and `harness.slint`, in byte order, each once; a list it expects and does not find fails | the names one file exports in `index.slint` and `enums.slint`; the Rust lists |
+| `test-coverage` | every component Dome UI exports and every component of the app's `components/` is named outside the comments of a `*_headless.rs`, or placed (not only imported) in a `*-harness.slint` test window that one names | what the test checks; a component drawn only inside another one (`UNTESTED`) |
 | `token-kit-coverage` | every `out` token of Dome UI's `tokens/` is named in the Kit as `Global.token`; the `in-out` switches are set, not shown | a token named but not drawn |
-| `test-sleep` | no `sleep(` in the `*_headless.rs` tests and `dome-ui-headless` | a wait by other means |
-| `spec-ref` | every numbered `§` reference (and a range's end) in the `.slint` and `.rs` files of `crates/`, comments included, names a numbered heading of `docs/design-system.md`, or of the `.md` path written just before it | a reference by title; a wrong but existing heading; after a doc's path, only the first reference of a list is read against it |
+| `test-sleep` | no `sleep(` in the `*_headless.rs` tests, `dome-ui-harness/src` and `dome-ui-headless` | a wait by other means; a helper outside those folders |
+| `spec-ref` | every numbered `§` reference (a range's end and a list's numbers too: `§ 5.27 / 5.5`, `§ 5.2, 5.3`) in the `.slint` and `.rs` files of `crates/`, comments included, names a numbered heading of `docs/design-system.md`, or of the `.md` path written just before it (beside the file's crate, at the root, or in `docs/`) | a reference by title; a wrong but existing heading; a list item without a dot; after a doc's path, a later `§` of the sentence is read against the spec |
 
 The screens, for these rules: `screens/`, the app's `components/` and the `.slint` files at the root of
 `crates/ui/ui`.

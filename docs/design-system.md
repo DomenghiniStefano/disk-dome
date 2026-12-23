@@ -132,7 +132,7 @@ changes with the size: the same regions, more rows and a larger map.
 | **Scanning** | a drive never scanned: the content becomes the **progress view** (artboard «Analisi»): «Analysis of Windows (C:)» and the percentage, an 8 px bar, what it is doing now («Reading the drive's index: 8.2 of 13.7 GB») with the time left on the right, three counters growing (files found, folders, space counted), the phases each with its state and its own bar, «You can keep using the PC. At the end C:'s Overview opens.», «Stop». A drive already scanned: its last scan stays on screen, a 2 px progress line under the toolbar and the same words in the status bar. With a folder walk Explore fills while it reads |
 | **Ready** | everything shown; the status bar says when the drive was scanned («scanned today at 21:14») |
 | **Live** | the status bar's dot is `success` with «Live»; an outside change updates rows in place, no animation |
-| **Live updates off or paused** | dot `ink-faint` with what applies: «Live updates paused» (by the user, or the journal overflowed), «Live updates off» (Settings), «No live updates» (not NTFS, network path, folder walk, a folder scanned apart); a click opens a popover with the reason and its one action (§ 6.17) |
+| **Live updates off or paused** | dot `ink-faint` with what applies: «Live updates paused» (by the user, or the journal overflowed), «Live updates off» (Settings), «No live updates» (not NTFS, network path, folder walk, a folder scanned apart); a click opens a popup with the reason and its one action (§ 6.17) |
 | **Scanning another drive** | the current tab stays usable; the scanning tab shows a progress ring instead of its icon and the status bar lists «Analysis of E:» among the running operations, with «Stop» (§ 5.29, § 6.17) |
 | **Scan stopped** | folder walk: what was read stays, with a `warning` info bar «Analysis of E: stopped at 42%: you see what was read, totals are lower than real.» and «Resume»; drive's index: the previous scan stays (§ 6.17) |
 | **Error** | an info bar (danger) under the toolbar with what happened and what to do; the previous scan stays visible if there is one |
@@ -502,7 +502,7 @@ notice, the end of an operation) never covers what you opened or are doing:
 | Content | tables, map, panels, cards; inside it the sticky table header (1), the splitters' hit areas (2), the drag ghost (3) | `Size.z-*` tokens | — |
 | Bars | title bar, toolbar, filter bar, info bars, section bar, Clean-up's action bar, status bar | in the layout | the notice never covers them; a popup covers the bars only around its own anchor while it is open (a menu opened from the toolbar, the command palette at the top); the title bar and the status bar are never covered except by a dialog's scrim (the status bar) |
 | Notice | the toast (§ 5.20) | `Size.z-notice` (5) | one at a time, over content only; waits, hidden, while a popup or a dialog is open |
-| Popup | menus, select lists, popovers (Filters, the status bar's popovers, «compared with…», hidden selection), search suggestions, tooltips | Slint `PopupWindow` | one at a time: opening one closes the other; it closes on a click outside, Esc, a dialog opening, typing in search, focus moving elsewhere |
+| Popup | menus, select lists, other popups (Filters, the status bar's popups, «compared with…», hidden selection), search suggestions, tooltips | Slint `PopupWindow` | one at a time: opening one closes the other; it closes on a click outside, Esc, a dialog opening, typing in search, focus moving elsewhere |
 | Dialog | the scrim and the dialog; Settings is a dialog | `Size.z-dialog` (10) | modal; a notice about what happens in Settings appears inside it, in its footer |
 
 Windows' own windows (UAC, credentials, file pickers, its notifications) are outside the app: DiskDome waits and
@@ -515,7 +515,7 @@ says so (§ 6.17).
   or the status bar.
   A menu opens down from its anchor (the pointer or the button), aligned on the anchor's left edge, or on its right
   edge for buttons at the right of the window; if it does not fit above the status bar it opens upward; if neither
-  fits it keeps 8 px at the top and at the bottom and scrolls. Popovers of the status bar open upward, 4 px above
+  fits it keeps 8 px at the top and at the bottom and scrolls. Popups of the status bar open upward, 4 px above
   it, aligned on their item's right edge. The notice sits in the bottom-right corner, 16 px from the right edge
   and 16 px above the bar under it (the status bar, or Clean-up's action bar).
 - **Esc** closes the top layer only: the dialog, then the popup, then the notice.
@@ -1791,7 +1791,7 @@ the window (owner, 2026-11-25, § 3.11):
   copying, `hard-drive` scanning or comparing, `share` exporting, `layers` for several), what it does («Moving 3 items to the Recycle
   Bin») or «3 operations», a 48 × 4 px bar and the percentage (several together: weighted by size). Its tooltip
   lists each one with its percentage.
-- **A click** opens a popover upward (level 2, 360 px, 4 px above the status bar, aligned on the item's right
+- **A click** opens a popup upward (level 2, 360 px, 4 px above the status bar, aligned on the item's right
   edge): «RUNNING», then one row per operation with its icon, what it does, «Stop», a 4 px bar, the numbers
   («1.2 of 4.2 GB · 40%») and the time left; at the bottom «When they end a notice appears in the bottom right.
   You can keep working.» Esc or a click outside closes it.
@@ -1800,7 +1800,7 @@ the window (owner, 2026-11-25, § 3.11):
   The model and the parents' totals update when each item is done; the rows being moved or deleted are
   `pending` in the table (§ 5.10).
 
-The popover is a popup like a menu, on the menus' level-1 surface (`MenuFrame`, § 3.8): level 2 is the dialogs'.
+The popup sits like a menu, on the menus' level-1 surface (`MenuFrame`, § 3.8): level 2 is the dialogs'.
 
 | ActionProgress (the app's, `crates/ui/ui/components/action-progress.slint`) | |
 | --- | --- |
@@ -1808,11 +1808,11 @@ The popover is a popup like a menu, on the menus' level-1 surface (`MenuFrame`, 
 | Interface | `stop-requested(id)`: the item only asks; the screen confirms when it must, marks the operation `stopping`, removes it when it ends and raises its notice (§ 5.20). `bar-width` 48, `bar-thickness` 4 and `popup-width` 360 default to their tokens |
 | Figures | sizes with three figures and the part in the whole's unit, «1.20 of 4.20 GB · 28.6%» (§ 4.1); several together are weighted by size (their bytes done of their bytes in all), not an average of percentages. A total not known yet makes the bar wait without a measure (the indeterminate `ProgressBar`) and hides the percentage, on its row and on the item while any one is not known; the row then shows the bytes done so far |
 | Time left | below a minute in seconds, then in minutes and hours rounded up («3 minutes left» for 125 s); nothing when not known; «Stopping…» while it stops |
-| Item | as above; its label gives way on a narrow window after the status bar's left texts, down to `statusbar-item-min-w`, while the icon, bar and percentage stay; it stays pressed while its popover is open. Nothing running: it takes no room |
-| Tooltip | one line per operation, «what it does · 28.6%»; not while the popover is open |
-| Popover | as above; placed by `Placement` (flipped, shifted and shortened at the window's edges); taller than the room, the rows scroll, the scroll bar over their right padding as in menus. A row leaves with its operation, the popover with the last one; while one stops its «Stop» goes and its place stays |
-| Keyboard | the item is one Tab stop; Enter or Space opens the popover, which takes the focus itself, so a second Enter never stops an operation; Tab walks the «Stop» buttons, the focused row scrolling into view; Esc closes and gives the focus back to the item |
-| Accessibility | the item a button named by its label, its percentage as value and its tooltip as description, expandable; the popover a group «Running operations», each row a group named by what it does, with its bar (a progress indicator, «1.20 of 4.20 GB») and «Stop», described by what it stops |
+| Item | as above; its label gives way on a narrow window after the status bar's left texts, down to `statusbar-item-min-w`, while the icon, bar and percentage stay; it stays pressed while its popup is open. Nothing running: it takes no room |
+| Tooltip | one line per operation, «what it does · 28.6%»; not while the popup is open |
+| Popup | as above; placed by `Placement` (flipped, shifted and shortened at the window's edges); taller than the room, the rows scroll, the scroll bar over their right padding as in menus. A row leaves with its operation, the popup with the last one; while one stops its «Stop» goes and its place stays |
+| Keyboard | the item is one Tab stop; Enter or Space opens the popup, which takes the focus itself, so a second Enter never stops an operation; Tab walks the «Stop» buttons, the focused row scrolling into view; Esc closes and gives the focus back to the item |
+| Accessibility | the item a button named by its label, its percentage as value and its tooltip as description, expandable; the popup a group «Running operations», each row a group named by what it does, with its bar (a progress indicator, «1.20 of 4.20 GB») and «Stop», described by what it stops |
 | Not done | pause and resume, speed (not in the design) |
 
 ## 6. Patterns
@@ -1969,7 +1969,7 @@ Owner, 2026-11-25 (card «Azioni sui file»; artboard «AzioniFile»; Rename, Mo
 rights.
 
 - **Rename (F2)**: in the table the name cell becomes a `TextField` in place, the name selected without its
-  extension; in the Map layout a small `Popover` with the same field opens over the rectangle. Enter confirms,
+  extension; in the Map layout a small popup with the same field opens over the rectangle. Enter confirms,
   Esc cancels, a click elsewhere confirms. Errors in the field, which stays open: the characters `\ / : * ? " < > |`,
   Windows' reserved names (CON, PRN, AUX, NUL, COM1–9, LPT1–9), a trailing dot or space, a name already used in the
   folder (case ignored). Errors after Enter (file in use, permissions): an `InfoBar` under the row with the reason,
@@ -2291,7 +2291,7 @@ another section. A new control is added here before it is drawn; the Kit (§ 9) 
 | Scan again | Ctrl+F5 | secondary, only after the first scan (before, the call to action is in the middle); while scanning it becomes «Stop» |
 | Search for a file or folder | Ctrl+F, Esc | filters as you type; Enter from another section goes to Explore › File list; Esc clears |
 | Aa, .* | Alt+C, Alt+R | match case, regular expression |
-| Filters | Ctrl+Shift+F | popover: size, date, category or extension, attributes, owner; each filter becomes a chip |
+| Filters | Ctrl+Shift+F | popup: size, date, category or extension, attributes, owner; each filter becomes a chip |
 | Settings | Ctrl+, | opens Settings |
 | More «⋯» |  | menu: Export… (Ctrl+Shift+E) · Command palette (Ctrl+K) · Keyboard shortcuts (Ctrl+\) · Settings · Help (F1) · Report a problem · About DiskDome |
 
@@ -2627,14 +2627,14 @@ Owner, 2026-11-25 (card «Analisi»; artboard «AnalisiPiu», and working in «M
 - **Another drive while you look at this one**: a scan runs in its tab while another tab is shown. The scanning
   tab shows a 14 px progress ring instead of its icon (tooltip with the percentage); the status bar lists
   «Analysis of E:» among the running operations (§ 5.29), with «Folder by folder · 42% · you can keep looking at C:»
-  and «Stop» in its popover. At the end a notice
+  and «Stop» in its popup. At the end a notice
   «Analysis of E: complete · 4,552 files, 32.2 GB · you'll find it in its tab» and, when DiskDome is not in front, a
   Windows notification (Settings › General). Two drive's-index scans of the same drive never run together.
 - **Stopped**: a folder walk keeps what it read: a `warning` info bar under the toolbar «Analysis of E: stopped at
   42%: you see what was read, totals are lower than real.» with «Resume» (reads again from the start, keeping the
   partial view until the new one is ready); the tab's tooltip adds «scan stopped». A drive's-index scan is all or
   nothing: the previous scan stays («stopped: the scan of today at 21:14 stays»), or the call to action comes back.
-- **Live updates** (§ 2.2): the status bar's dot and label say the state; a click opens a 320 px popover with the
+- **Live updates** (§ 2.2): the status bar's dot and label say the state; a click opens a 320 px popup with the
   state, why, and one action:
 
 | Label | When | Action |
@@ -3055,10 +3055,10 @@ blind spots, are in `docs/slint.md` › Automatic checks:
 | `boundary` | an import of a Dome UI file other than the library itself (`@dome-ui/…`, or a path into `dome-ui`); the compiler refuses it too | in the screens: `screens/`, the app's `components/` and the `.slint` files at the root of `crates/ui/ui` |
 | `raw-element` | `Text`, `TextInput`, `TouchArea`, `FocusScope`, `Image`, `PopupWindow`, `Flickable`; in Dome UI, `Text` / `TextInput`, `Image`, `TouchArea`, `FocusScope` outside the files that own them | in the screens, and in Dome UI |
 | `flickable-drag` | a `Flickable` without `mouse-drag-pan-enabled: false`: it would take a drag from the scroll bar, grip or header inside it (`docs/slint.md`, Slint 1.19 traps) | everywhere |
-| `untranslated` | `text: "…"` with a non-empty literal not in `@tr()` | outside `kit/` |
+| `untranslated` | `text: "…"` with a non-empty literal not in `@tr()` | outside `kit/` and the test windows (`dome-ui-harness/`) |
 | `kit-coverage` | an exported component of Dome UI's `components/` missing from `kit.slint` and the `kit-<component>-section.slint` files it places | — |
-| `icon-label` | an icon-only `IconButton` or `Button`, or a `ToggleButton`, without `accessible-label` (Narrator would read nothing) | everywhere |
-| `binary-units` | a literal «GiB», «MiB», «TiB» in a string: sizes go through the unit formatter (§ 4.1) | outside `design-system/tokens/` and the units setting |
+| `icon-label` | an `IconButton`, or a `Button`, `ToggleButton` or `MenuButton` with an icon and no text, without `accessible-label` (Narrator would read nothing) | everywhere |
+| `binary-units` | a literal «GiB», «MiB», «TiB» in a string: sizes go through the unit formatter (§ 4.1) | outside Dome UI's `tokens/` |
 
 And tests on the values:
 
@@ -3071,7 +3071,7 @@ And tests on the values:
 **Overlap check** (§ 3.11): a screen test with Slint's testing backend (`ElementHandle`: position and size by
 accessible label) opens each state where two layers can meet, at 960 × 600 and 1280 × 800, in both densities: every
 popup open with operations running and a notice; Clean-up with a notice; a dialog and Settings with operations and a
-notice; the context menu on the last visible row; the status bar's popovers; Statistics, Timeline and Clean-up at
+notice; the context menu on the last visible row; the status bar's popups; Statistics, Timeline and Clean-up at
 960; the export dialog in its four formats at 960 × 600; the command palette empty and with results, the shortcuts
 dialog and About in its three tabs at 960 × 600; a path arriving from File Explorer in each case of § 6.20, also with a
 dialog open. It fails when two floating elements intersect, a popup or the notice is closer than 8 px to the window's edge
@@ -3119,7 +3119,7 @@ removable, Windows' tools, nothing preselected, files in use skipped and said); 
 sections applying at once, the language overridable, the scan service installed and removed from there, saved
 summaries deletable per drive); scanning more (§ 6.17: network paths with errors in the dialog and Windows asking for
 credentials, F5 on a folder with progress in its row and box, a drive scanning in the background with its card,
-stopped walks kept with «Resume», live updates' states and popover); comparing with a saved scan (the «compared with…»
+stopped walks kept with «Resume», live updates' states and popup); comparing with a saved scan (the «compared with…»
 menu, History's points, moved folders shown once, summaries deletable one by one); layers and collisions (§ 3.11:
 five layers, one popup at a time, the notice one at a time and waiting under popups and dialogs, running operations
 in the status bar, the placement rules near the edges and the bottom-right corner, bars that shorten instead of
