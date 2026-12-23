@@ -442,6 +442,9 @@ component TableHeaderCell {
     // Whether the grip resizes the column, and whether a click sorts it (the table's `column-resize`, `column-sort`).
     in property <bool> resizable: true;
     in property <bool> sortable: true;
+    // The copy of a dragged column that follows the pointer: drawn only, it takes no pointer and is no second button
+    // for a screen reader.
+    in property <bool> ghost;
 
     callback pressed(at: int, x: length, cell-x: length);
     callback moved(x: length);
@@ -532,7 +535,7 @@ component TableHeaderCell {
         }
 
         // A header that sorts is a button to a screen reader; one that does not is only its title's text.
-        if root.sortable: Rectangle {
+        if root.sortable && !root.ghost: Rectangle {
             width: 100%;
             height: 100%;
             accessible-role: button;
@@ -548,6 +551,7 @@ component TableHeaderCell {
             y: 0;
             width: root.width - (root.resizable ? Size.table-grip : 0);
             height: 100%;
+            enabled: !root.ghost;
             pointer-event(event) => {
                 if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                     root.pressed(root.index, self.absolute-position.x + self.mouse-x, self.absolute-position.x);
@@ -572,7 +576,7 @@ component TableHeaderCell {
             width: Size.table-grip;
             height: 100%;
             // Off, it takes no pointer and shows no resize cursor: the press goes to the header under it.
-            enabled: root.resizable;
+            enabled: root.resizable && !root.ghost;
             mouse-cursor: MouseCursor.ew-resize;
             pointer-event(event) => {
                 if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
@@ -1550,6 +1554,7 @@ export component Table {
                 column: root.columns[root.drag-from];
                 direction: root.direction-of(root.drag-from);
                 index: root.drag-from;
+                ghost: true;
             }
         }
 

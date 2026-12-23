@@ -18,6 +18,7 @@ use diskdome_ui::generated::{
 use diskdome_ui::kit_table::FakeRows;
 use diskdome_ui::table_columns::{harness_columns, section_columns, wire_harness};
 use dome_ui_headless::Headless;
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::Key;
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -249,6 +250,14 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
         harness.get_dragged_from(),
         1,
         "a move past 4 px starts the drag"
+    );
+    // The copy following the pointer is drawn only: a screen reader still finds one Size header, not two.
+    assert_eq!(
+        ElementHandle::find_by_accessible_label(&harness, "Size")
+            .filter(|element| element.accessible_role() == Some(AccessibleRole::Button))
+            .count(),
+        1,
+        "the dragged column's copy is no second button"
     );
     assert_eq!(
         harness.get_dropped_slot(),
