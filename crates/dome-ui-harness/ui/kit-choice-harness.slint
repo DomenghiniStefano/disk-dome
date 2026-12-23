@@ -30,7 +30,9 @@ export component KitChoiceHarness inherits DomeWindow {
     out property <int> check-flips;
     out property <CheckboxState> last-state;
     out property <length> mixed-y: mixed.y;
-    out property <CheckboxState> mixed-state: mixed.state;
+    // The test sets it back to `indeterminate` to tick it again by keyboard.
+    in-out property <CheckboxState> mixed-state: CheckboxState.indeterminate;
+    out property <CheckboxState> mixed-said;
     out property <length> long-y: long-row.y;
     out property <length> long-width: long.width;
     out property <bool> long-tooltip: long.tooltip-shown;
@@ -42,6 +44,7 @@ export component KitChoiceHarness inherits DomeWindow {
     out property <length> radio-y: radio.y;
     out property <int> radio-index: radio.current-index;
     out property <int> radio-focus: radio.focus-index;
+    out property <int> radio-tooltip: radio.tooltip-index;
     out property <int> radio-picks;
     out property <length> switch-y: switch.y;
     out property <bool> switch-on: switch.checked;
@@ -63,7 +66,10 @@ export component KitChoiceHarness inherits DomeWindow {
 
         mixed := Checkbox {
             text: "All copies";
-            state: CheckboxState.indeterminate;
+            state <=> root.mixed-state;
+            toggled(state) => {
+                root.mixed-said = state;
+            }
         }
 
         long-row := HorizontalLayout {

@@ -1,8 +1,9 @@
 // The test window of EmptyState, Card and OptionCard (`tests/cards_headless.rs`, § 5.9, § 5.22, § 5.23): a stacked
-// group of three option cards on one line each (the middle one disabled, with its reason), two cards side by side
-// whose descriptions differ in length, an empty state across the whole window width, a card with a header and an
-// action, and two cards in a row whose contents differ in height. Every block starts at x = 0, so the test computes
-// where each part is from the spec's sizes. Tests only; texts are the test's own, not translated.
+// group of three option cards on one line each (the first with a title too long for it, the middle one disabled, with
+// its reason), two cards side by side whose descriptions differ in length, in a box taller than they ask, an empty
+// state across the whole window width, a card with a header and an action, and two cards in a row whose contents
+// differ in height. Every block starts at x = 0, so the test computes where each part is from the spec's sizes.
+// Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -29,9 +30,12 @@ export component KitCardsHarness inherits DomeWindow {
     out property <int> option-tooltip: option.tooltip-index;
     out property <int> option-picks;
 
-    out property <length> pair-y: pair-row.y;
+    // The side-by-side group sits in a box taller than its cards ask.
+    out property <length> pair-box: Size.control-lg * 4;
+    out property <length> pair-y: pair-row.y + pair.y;
     out property <length> pair-width: pair.width;
     out property <length> pair-height: pair.height;
+    out property <int> pair-index: pair.current-index;
 
     out property <length> empty-y: empty.y;
     out property <length> empty-height: empty.height;
@@ -58,7 +62,8 @@ export component KitCardsHarness inherits DomeWindow {
                 wrap: LabelWrap.none;
                 items: [
                     {
-                        title: "Drive's index",
+                        // Too long for the card: cut before the badge.
+                        title: "Drive's index, read in one pass straight from the disk without asking again",
                         description: "Asks each time.",
                         badge: "Recommended",
                         badge-variant: BadgeVariant.accent
@@ -79,6 +84,7 @@ export component KitCardsHarness inherits DomeWindow {
 
         pair-row := HorizontalLayout {
             alignment: start;
+            height: root.pair-box;
 
             pair := OptionCardGroup {
                 width: Size.dialog-md;

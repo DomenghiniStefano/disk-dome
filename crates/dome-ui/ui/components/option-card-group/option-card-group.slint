@@ -4,8 +4,10 @@
 // an `accent-soft` fill. The cards come as a group, stacked (the default) or side by side sharing the row equally,
 // and behave as a Radix RadioGroup: one Tab stop on the chosen card (the first enabled one with none chosen), the
 // arrow keys choose the previous / next enabled card and `wrap-around` goes round the ends, Space chooses the focused
-// card, a click chooses a card. A disabled card is faded, skipped by the keyboard and says why in its tooltip; a
-// title that does not fit is cut with «…» and said whole in the tooltip.
+// card, Enter does nothing, Esc puts the tooltip away; a click chooses a card. A disabled card is faded, skipped by
+// the keyboard and says why in its tooltip; a title that does not fit is cut with «…» before the badge and said whole
+// in the tooltip. Not done: Home / End (Radix's RadioGroup has none either), an icon or free content inside a card
+// (a screen that needs one builds its own from `Card`).
 //
 // Slint functions have no loops, so skipping the disabled cards is answered by Rust through `OptionCardNav`
 // (`crates/dome-ui/src/roving.rs`, the walk the radio group shares, wired by `option_card_nav!` on every window).
@@ -54,7 +56,8 @@ export global OptionCardNav {
 
 // State → look, in one place.
 global OptionCardLook {
-    // Chosen keeps its `accent-soft` under the pointer: the circle's own hover says the card is under it.
+    // Chosen keeps its `accent-soft` under the pointer: the circle's own hover says the card is under it. The hover
+    // and pressed fills are pending design.
     public pure function fill(chosen: bool, hovered: bool, pressed: bool) -> color {
         return chosen ? Theme.accent-soft : pressed ? Theme.control-pressed : hovered ? Theme.hover : Theme.surface;
     }

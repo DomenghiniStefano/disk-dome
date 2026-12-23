@@ -1,9 +1,10 @@
 //! The choice controls off screen (`docs/screens.md` § 5.8), on their test window `KitChoiceHarness`: a check
 //! box's row and its `line-strong` edge, a click and Space flipping it (Enter does not), the indeterminate box ticked
-//! by a click, a long label cut and said whole in the tooltip or wrapped onto more lines, a disabled box that does not
-//! flip and says why; a radio group chosen by click and arrows, skipping its disabled item and going round the ends;
-//! a switch flipped by click, Space and Enter with its knob moving, and a switch whose label on the left puts it at
-//! the end of its row.
+//! by a click and by Space and `toggled` never saying `indeterminate`, a long label cut and said whole in the tooltip
+//! (on hover, on keyboard focus, put away by Esc) or wrapped onto more lines beside the box, a disabled box that does
+//! not flip and says why; a radio group of one Tab stop, chosen by Space, click and every arrow, skipping its disabled
+//! item (which says why) and going round the ends, Enter doing nothing; a switch flipped by click, Space and Enter
+//! with its knob moving, and a switch whose label on the left puts it at the end of its row.
 
 use std::time::Duration;
 
@@ -98,13 +99,32 @@ fn checkbox_radio_and_switch_flip_choose_and_say_why() {
     );
     assert_eq!(harness.get_check_flips(), 2);
 
-    // A click on an indeterminate box ticks it.
+    // A click on an indeterminate box ticks it, and `toggled` says `checked`, never `indeterminate`; Space ticks it too.
     headless.click(BOX / 2.0, harness.get_mixed_y() + MID);
     settle(&mut headless);
     assert_eq!(harness.get_mixed_state(), CheckboxState::Checked);
+    assert_eq!(
+        harness.get_mixed_said(),
+        CheckboxState::Checked,
+        "`toggled` carries `checked`, never `indeterminate`"
+    );
+    harness.set_mixed_state(CheckboxState::Indeterminate);
+    headless.press_key(Key::Space);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_mixed_state(),
+        CheckboxState::Checked,
+        "Space ticks an indeterminate box"
+    );
 
     // A long label gives way to its box and says its full text in the tooltip; wrapped, it takes more lines.
     assert_eq!(harness.get_long_width(), harness.get_narrow_box());
+    // Read before the long box's tooltip covers it.
+    assert_eq!(
+        headless.pixel(0, (harness.get_wrapped_y() + MID) as usize),
+        LINE_STRONG,
+        "the box stays beside the label's first line"
+    );
     headless.hover(BOX / 2.0, harness.get_long_y() + MID);
     settle(&mut headless);
     headless.wait(AFTER_DELAY);
@@ -132,10 +152,47 @@ fn checkbox_radio_and_switch_flip_choose_and_say_why() {
     let item = |index: f32| harness.get_radio_y() + index * ROW + MID;
     assert_eq!(harness.get_radio_index(), -1);
     assert_eq!(harness.get_radio_focus(), 0);
+
+    // The keyboard from the indeterminate box: Tab reaches the cut box, which says its label at once and puts it
+    // away on Esc; two more Tabs (the disabled box skipped) reach the group, where Enter does nothing and Space
+    // chooses the item the keyboard is on.
+    rest(&mut headless);
+    headless.press_key(Key::Tab);
+    settle(&mut headless);
+    assert!(
+        harness.get_long_tooltip(),
+        "keyboard focus says the tooltip"
+    );
+    headless.press_key(Key::Escape);
+    settle(&mut headless);
+    assert!(!harness.get_long_tooltip(), "Esc puts the tooltip away");
+    headless.press_key(Key::Tab);
+    headless.press_key(Key::Tab);
+    headless.press_key(Key::Return);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_radio_index(),
+        -1,
+        "Enter does nothing in a radio group"
+    );
+    headless.press_key(Key::Space);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_radio_index(),
+        0,
+        "Space chooses the item the keyboard is on"
+    );
+    assert_eq!(harness.get_radio_picks(), 1);
+
     headless.click(BOX / 2.0, item(2.0));
     settle(&mut headless);
     assert_eq!(harness.get_radio_index(), 2, "a click chooses an item");
-    assert_eq!(harness.get_radio_picks(), 1);
+    assert_eq!(harness.get_radio_picks(), 2);
+    assert_eq!(
+        harness.get_radio_focus(),
+        2,
+        "the Tab stop is the chosen item"
+    );
     rest(&mut headless);
     assert_eq!(
         headless.pixel(2, item(2.0) as usize),
@@ -159,12 +216,18 @@ fn checkbox_radio_and_switch_flip_choose_and_say_why() {
     headless.press_key(Key::LeftArrow);
     settle(&mut headless);
     assert_eq!(harness.get_radio_index(), 2);
+    headless.press_key(Key::RightArrow);
+    settle(&mut headless);
+    assert_eq!(harness.get_radio_index(), 0, "→ chooses the next item");
+    headless.press_key(Key::LeftArrow);
+    settle(&mut headless);
+    assert_eq!(harness.get_radio_index(), 2);
     assert_eq!(
         harness.get_radio_picks(),
-        5,
+        8,
         "every new choice says `selected`"
     );
-    // A click on the disabled item chooses nothing.
+    // A click on the disabled item chooses nothing; on hover it says why.
     headless.click(BOX / 2.0, item(1.0));
     settle(&mut headless);
     assert_eq!(
@@ -172,6 +235,23 @@ fn checkbox_radio_and_switch_flip_choose_and_say_why() {
         2,
         "a disabled item is not chosen"
     );
+    headless.hover(BOX / 2.0, item(1.0));
+    settle(&mut headless);
+    headless.wait(AFTER_DELAY);
+    settle(&mut headless);
+    assert_eq!(harness.get_radio_tooltip(), 1, "a disabled item says why");
+
+    // The group is one Tab stop: Tab leaves it for the switch, which Space turns on; Space again turns it off.
+    headless.press_key(Key::Tab);
+    headless.press_key(Key::Space);
+    settle(&mut headless);
+    assert!(
+        harness.get_switch_on(),
+        "one Tab leaves the group: the switch takes Space"
+    );
+    headless.press_key(Key::Space);
+    settle(&mut headless);
+    headless.wait(AFTER_FAST);
 
     // The switch: a click turns it on and moves the knob right; Space off, Enter on (a switch is a button).
     assert_eq!(harness.get_knob_x(), KNOB_OFF);
@@ -190,7 +270,7 @@ fn checkbox_radio_and_switch_flip_choose_and_say_why() {
     headless.press_key(Key::Return);
     settle(&mut headless);
     assert!(harness.get_switch_on(), "Enter turns it on");
-    assert_eq!(harness.get_switch_flips(), 3);
+    assert_eq!(harness.get_switch_flips(), 5);
 
     // With the label on the left, the switch fills its row and sits at its end: its `control` track is there.
     assert_eq!(harness.get_left_width(), harness.get_wide_box());
