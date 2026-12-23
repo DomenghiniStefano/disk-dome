@@ -116,9 +116,11 @@ export component KitTableSection inherits VerticalLayout {
     // How many rows the sample shows, and its width: the columns and the Columns… button.
     property <int> shown-rows: 12;
     property <length> sample-width: KitTableData.sample-room + Size.table-columns-button;
-    // Read by the gesture test (`tests/kit_gestures_headless.rs`): where the live table is and its first row.
+    // Read by the gesture test (`tests/kit_gestures_headless.rs`): where the live table is, its first row and how far its
+    // columns are scrolled sideways.
     out property <Point> live-at: live.absolute-position;
     out property <int> live-first-row: live.first-row;
+    out property <length> live-scroll-x: live.scroll-x;
     // The actions sample: its column holds its two buttons and the «…», row-high squares `tool-gap` apart inside the
     // cell padding; where the test finds it.
     property <length> actions-width: 3 * Size.row + 2 * Size.tool-gap + 2 * Size.cell-pad-x;
