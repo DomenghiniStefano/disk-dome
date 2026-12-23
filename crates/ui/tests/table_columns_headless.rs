@@ -408,6 +408,7 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
         width,
         kind,
         min_width,
+        inline_actions: 0,
     };
     let widths = [200.0, 80.0, 128.0, 100.0, 140.0];
     harness.set_columns(ModelRc::new(VecModel::from(vec![
@@ -703,6 +704,7 @@ fn percent_row(text: &str, share: f32) -> TableRow {
         tooltip: SharedString::default(),
         unit: SharedString::default(),
         share,
+        actions: ModelRc::default(),
     };
     TableRow {
         cells: ModelRc::new(VecModel::from(vec![
@@ -751,6 +753,7 @@ fn a_percent_bar_keeps_its_place_whatever_its_number() {
         width,
         kind,
         min_width: 0.0,
+        inline_actions: 0,
     };
     harness.set_columns(ModelRc::new(VecModel::from(vec![
         column("Name", PERCENT_NAME, TableColumnKind::Text),

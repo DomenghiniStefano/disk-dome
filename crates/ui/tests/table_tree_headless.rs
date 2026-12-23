@@ -181,6 +181,7 @@ fn name_cells(text: &str, tooltip: &str) -> ModelRc<TableCell> {
         tooltip: SharedString::from(tooltip),
         unit: SharedString::default(),
         share: 0.0,
+        actions: ModelRc::default(),
     };
     ModelRc::new(VecModel::from(vec![name]))
 }

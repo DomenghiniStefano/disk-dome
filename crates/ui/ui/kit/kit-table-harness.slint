@@ -89,6 +89,14 @@ export component KitTableHarness inherits DomeWindow {
     out property <int> opened-row: -1;
     out property <int> menu-row: -1;
     out property <length> menu-y;
+    // The last action a row ran (§ 5.10, an `actions` column): its row, its column and its id.
+    out property <int> acted-row: -1;
+    out property <int> acted-column: -1;
+    out property <string> acted-id;
+    // Where the keys are in the cursor row's actions (-1 on the row), and whether the «…» menu is open.
+    out property <int> action-column: table.action-column;
+    out property <int> action-stop: table.action-stop;
+    out property <bool> actions-menu-open: table.actions-menu-open;
 
     callback select(row: int, gesture: TableGesture);
     callback column-resized(column: int, width: length);
@@ -185,6 +193,11 @@ export component KitTableHarness inherits DomeWindow {
             }
             room-changed(room) => {
                 root.room-changed(room);
+            }
+            cell-action(row, column, id) => {
+                root.acted-row = row;
+                root.acted-column = column;
+                root.acted-id = id;
             }
             tree-requested(row, action) => {
                 root.tree-requested(row, action);

@@ -2,7 +2,7 @@
 //! figures and its unit, a percentage with one decimal, a count shortened when it is long. English separators until the
 //! interface language reaches Rust.
 
-use slint::SharedString;
+use slint::{ModelRc, SharedString};
 
 use crate::generated::{InkTone, TableCell};
 
@@ -31,6 +31,7 @@ pub fn cell(text: String, tone: InkTone) -> TableCell {
         tooltip: SharedString::default(),
         unit: SharedString::default(),
         share: 0.0,
+        actions: ModelRc::default(),
     }
 }
 

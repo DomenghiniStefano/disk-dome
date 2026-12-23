@@ -180,6 +180,7 @@ impl ColumnsState {
                             .model
                             .column(id)
                             .map_or(0.0, |column| column.min_width),
+                        inline_actions: 0,
                     })
             })
             .collect();
