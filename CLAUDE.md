@@ -197,10 +197,10 @@ mapping and its deviations.
 - **Stack mapping** (Slint 1.19):
   - tokens: one `global` per family in `crates/dome-ui/ui/tokens/` (`theme`, `type`, `size`, `motion`, `data`);
   - density: the `Size` global's `compact` switch, set from Rust, read by no component;
-  - components: `crates/dome-ui/ui/components/` (Dome UI) and `crates/ui/ui/components/` (DiskDome's own), imported
-    by screens only through `@dome-ui`;
-  - variants: enums, one file per component in `crates/dome-ui/ui/enums/` (moving into the component's folder is
-    card «Ristrutturazione Dome UI · 3»);
+  - components: `crates/dome-ui/ui/components/<name>/` (Dome UI, one folder per component or family) and
+    `crates/ui/ui/components/` (DiskDome's own), imported by screens only through `@dome-ui`;
+  - variants: enums in the component's file (those a primitive needs too in `kit-state.slint`, `notice.slint`,
+    `popup.slint` and `tones.slint`);
   - primitives: `crates/dome-ui/ui/primitives/`, used by components, never by screens;
   - the Kit: `cargo run -p diskdome-ui --features kit -- --kit`, its sections listed in `kit.slint`;
   - conventions check: `cargo test -p diskdome-ui --test design_conventions` (rules and blind spots in

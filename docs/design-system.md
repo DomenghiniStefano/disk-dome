@@ -937,8 +937,9 @@ entry index, never a hash map.
 
 ## 5. Components
 
-Every component is one `.slint` file in `crates/dome-ui/ui/components/`, exported through
-`index.slint`, the only file of the `@dome-ui` library an app can import. Variants and sizes are enums. Each one appears in the Kit window in every variant ×
+Every component is one `.slint` file in its folder of `crates/dome-ui/ui/components/` (one folder per component, or
+per family sharing parts), exported through `index.slint`, the only file of the `@dome-ui` library an app can import.
+Variants and sizes are enums, declared in the component's file. Each one appears in the Kit window in every variant ×
 state × theme × density before a screen uses it. Screens never restyle a component: a missing look is a new
 variant, decided with the owner.
 
@@ -2898,10 +2899,13 @@ crates/dome-ui/                  the design system (package `dome-ui`)
     index.slint                  the only file apps import, as `@dome-ui`
     tokens/
       theme.slint  data.slint  size.slint  type.slint  motion.slint
-    enums.slint, enums/          ButtonVariant, ButtonSize, InkTone, MenuEntryKind…: one file per component, listed by enums.slint
+    kit-state.slint, notice.slint, popup.slint
+                                 the enums a primitive needs too (KitState, NoticeKind, PopupSide, PopupAlign)
+    tones.slint                  InkTone and its colours
     icons/                       Lucide SVGs + icons.slint (global Icons)
     primitives/                  behaviour shared by components, never used by apps
-    components/                  one file per component (§ 5)
+    components/<name>/           one folder per component or family (§ 5), its enums in its files: button/,
+                                 menu/, choice/, field/, notice/, tool-bar/…
 crates/ui/ui/                    the app
   app.slint                      MainWindow: composes the screens
   kit/kit.slint                  KitWindow (§ 9): an index of kit/kit-<component>-section.slint; the components' test windows sit beside it
@@ -3050,7 +3054,7 @@ blind spots, are in `docs/slint.md` › Automatic checks:
 | `literal-colour` | `#rgb`, `#rrggbb(aa)`, `rgb(`, `rgba(`, `hsl(`, `Colors.` | everywhere outside Dome UI's `tokens/` |
 | `literal-length` | a number with `px`, `phx`, `rem`, `pt`, `cm`, `mm`, `in` (`0` and `%` allowed) | everywhere outside Dome UI's `tokens/` |
 | `literal-duration` | a number with `ms` or `s` | outside Dome UI's `tokens/` |
-| `font-literal` | `font-size`, `font-weight`, `font-family`, `letter-spacing` | outside `components/label.slint`, `components/selectable-label.slint`, `primitives/text-entry.slint` (the editable text) and the tokens |
+| `font-literal` | `font-size`, `font-weight`, `font-family`, `letter-spacing` | outside `components/label/label.slint`, `components/label/selectable-label.slint`, `primitives/text-entry.slint` (the editable text) and the tokens |
 | `std-widgets` | `import … from "std-widgets.slint"` | outside Dome UI's `components/` |
 | `boundary` | an import of a Dome UI file other than the library itself (`@dome-ui/…`, or a path into `dome-ui`); the compiler refuses it too | in the screens: `screens/`, the app's `components/` and the `.slint` files at the root of `crates/ui/ui` |
 | `raw-element` | `Text`, `TextInput`, `TouchArea`, `FocusScope`, `Image`, `PopupWindow`, `Flickable`; in Dome UI, `Text` / `TextInput`, `Image`, `TouchArea`, `FocusScope` outside the files that own them | in the screens, and in Dome UI |

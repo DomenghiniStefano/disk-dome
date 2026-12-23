@@ -29,9 +29,13 @@ The look itself (tokens, components, screens) is `docs/design-system.md`; this f
   that give a control its behaviour (`Pressable`, `FocusTarget`, `FocusRing`, `ProgressRing`); screens never use
   them. Their data and their Rust answers (`Drive`, `DriveNav`) are in one file of theirs (`drive.slint`), exported
   by `app.slint` for Rust.
-- **Components**: one per file in `crates/dome-ui/ui/components/`, exported from `index.slint`, with its variants
-  and sizes as enums in their own file `enums/<component>.slint`, listed by `enums.slint` (which `index.slint`
-  exports whole). The look for each variant comes from one
+- **Components**: one folder per component in `crates/dome-ui/ui/components/`, the main file named like it
+  (`button/button.slint`); a part only one component uses sits in its folder (`button/button-content.slint`), and a
+  family sharing parts shares one folder (`menu/`, `choice/`, `field/`, `notice/`, `tool-bar/`). Each file is exported
+  from `index.slint` on one line with its variants and sizes, enums declared in the component's own file. An enum a
+  primitive needs too cannot live there (the component imports the primitive, and Slint refuses an import cycle): it
+  sits in a small file at the root of `ui/` (`kit-state.slint`, `notice.slint`, `popup.slint`; `InkTone` with its
+  colours in `tones.slint`). The look for each variant comes from one
   pure-function global in the file (as `ButtonLook`), not from ternaries scattered over the elements. A type only
   the file uses (`ScrollBarPress`) stays unexported in it.
 - **Names** follow `docs/design-system.md` § 8.4: a component's enums, row struct and Rust global carry its name
@@ -50,8 +54,7 @@ item to a line, and never write a new component into a shared file.
 
 | What | New file | One line in |
 | --- | --- | --- |
-| The component | `dome-ui/ui/components/<name>.slint` | `dome-ui/ui/index.slint` (`export { … } from "components/<name>.slint";`) |
-| Its enums | `dome-ui/ui/enums/<name>.slint` | `dome-ui/ui/enums.slint` (`index.slint` exports it whole, nothing to add there) |
+| The component, with its enums | `dome-ui/ui/components/<name>/<name>.slint` | `dome-ui/ui/index.slint` (`export { …, its enums } from "components/<name>/<name>.slint";`) |
 | Its Rust half | `dome-ui/src/<name>.rs`, with the macro that wires it (`<name>_nav!`), before its tests | `dome-ui/src/lib.rs` (`pub mod <name>;`) |
 | Its wiring in the app and the test windows, when it has a Nav or Fit global | – | `ui/ui/app.slint` and `dome-ui-harness/ui/harness.slint` (the names in `export { … } from "@dome-ui"`), and in the `install!` macro of `dome-ui/src/lib.rs` (the only list; `ui/src/design_system.rs` and `dome-ui-harness/src/design_system.rs` just call it) one line in each of its four groups: `use`, macro call, `where` bound, `install_…` call |
 | Its Kit sections | `ui/ui/kit/kit-<name>-section.slint`, with its own data in a `Kit<Name>Data` global (the shared `KitData` holds only the states and the tones) | `ui/ui/kit/kit.slint` (one `import`, one `Kit<Name>Section { }` where it is drawn) |
@@ -182,7 +185,7 @@ rules; those added since:
 | `flickable-viewport` | no `viewport-x`, `-y`, `-width`, `-height`, everywhere | – |
 | `raw-element` (Dome UI) | in Dome UI, `Text` / `TextInput` only in `TEXT_OWNERS`, `Image` in `IMAGE_OWNERS`, `TouchArea` in `POINTER_OWNERS`, `FocusScope` in `FOCUS_OWNERS` | `PopupWindow`, `Flickable` and `Path` have no owners list |
 | `accessible-role` | a file of Dome UI's `components/` or a screen that places `Pressable` or `FocusTarget` sets `accessible-role` | one role covers the whole file; a control on a raw `TouchArea` or `FocusScope`; the primitives |
-| `sorted-lists` | the files listed by `index.slint`, `enums.slint` and `harness.slint`, and the names in the multi-line exports of `app.slint` and `harness.slint`, in byte order, each once; a list it expects and does not find fails | the names one file exports in `index.slint` and `enums.slint`; the Rust lists |
+| `sorted-lists` | the files listed by `index.slint` and `harness.slint`, and the names in the multi-line exports of `app.slint` and `harness.slint`, in byte order, each once; a list it expects and does not find fails | the names one file exports in `index.slint`; the Rust lists |
 | `test-coverage` | every component Dome UI exports and every component of the app's `components/` is named outside the comments of a `*_headless.rs`, or placed (not only imported) in a `*-harness.slint` test window that one names | what the test checks; a component drawn only inside another one (`UNTESTED`) |
 | `token-kit-coverage` | every `out` token of Dome UI's `tokens/` is named in the Kit as `Global.token`; the `in-out` switches are set, not shown | a token named but not drawn |
 | `test-sleep` | no `sleep(` in the `*_headless.rs` tests, `dome-ui-harness/src` and `dome-ui-headless` | a wait by other means; a helper outside those folders |
