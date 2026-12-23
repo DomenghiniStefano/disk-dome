@@ -22,5 +22,6 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     let window = MainWindow::new()?;
     diskdome_ui::design_system::install(&window);
+    diskdome_ui::drives::install(&window);
     window.run()
 }

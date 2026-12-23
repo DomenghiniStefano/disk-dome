@@ -1,0 +1,322 @@
+// The Kit's «Drives» sections (§ 5.27, § 5.5, § 5.23): DiskDome's own drive tabs, «+» menu and drive cards, working
+// over a fake PC in Rust (`src/kit_drives.rs`): the tabs choose, close and reopen, the USB drive can be plugged in and
+// removed while the Kit is open, the scans advance, the cards ask to scan and open, and every state of a tab and a
+// card is shown, in a title bar and in a bar too narrow for its tabs. The bars and cards are the real components; the
+// texts of the samples are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
+
+import {
+    Button,
+    InkTone,
+    KitState,
+    Label,
+    Size,
+    Theme,
+    TypeStep,
+} from "@dome-ui";
+import { KitSection, KitRow, KitWrap } from "kit-parts.slint";
+import { Drive } from "../components/drive.slint";
+import { DriveCard } from "../components/drive-card.slint";
+import { DrivePicker } from "../components/drive-picker.slint";
+import { DriveTabs } from "../components/drive-tabs.slint";
+
+// The fake PC, kept by Rust (`src/kit_drives.rs`): it answers every event as a screen would.
+export global KitDrivesData {
+    // The live bar: its tabs and the current one, the «+» menu's drives and recent paths.
+    in-out property <[Drive]> tabs;
+    in-out property <int> current-index: 1;
+    in-out property <[Drive]> picker-drives;
+    in-out property <[Drive]> recent;
+    in-out property <bool> usb-plugged: true;
+    // One tab per state, a short bar for hover, pressed and focus, and one card per state.
+    in-out property <[Drive]> state-tabs;
+    in-out property <[Drive]> few-tabs;
+    in-out property <[Drive]> cards;
+    // What the last event did.
+    in-out property <string> went;
+
+    callback selected(index: int);
+    callback close-requested(index: int);
+    callback reopen-requested();
+    callback drive-chosen(index: int);
+    callback recent-chosen(index: int);
+    callback choose-folder-requested();
+    callback network-path-requested();
+    callback usb-toggled();
+    callback scans-advanced();
+    callback card-scan-requested(index: int);
+    callback card-open-requested(index: int);
+}
+
+// Tabs in a title bar on `frame`, with the toolbar's `bg` under it, as the window draws them. The keys a screen sends
+// from its content reach the tabs through `shortcut` while the focus is in the sample.
+component KitDriveBar {
+    in property <[Drive]> tabs;
+    in-out property <int> current-index;
+    in property <[Drive]> picker-drives;
+    in property <[Drive]> recent;
+    in property <KitState> kit-state: KitState.live;
+    // Wired to the fake PC; the still samples answer nothing.
+    in property <bool> live;
+
+    out property <length> current-x: bar.current-x;
+    out property <length> current-width: bar.current-width;
+    out property <length> bar-width: bar.width;
+
+    // A sample asks for the row's room, so its tabs shrink only where the window is narrow.
+    preferred-width: Size.unbounded;
+    min-width: bar.min-width;
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            return bar.shortcut(event);
+        }
+
+        VerticalLayout {
+            Rectangle {
+                height: Size.titlebar;
+                background: Theme.frame;
+
+                HorizontalLayout {
+                    bar := DriveTabs {
+                        tabs: root.tabs;
+                        current-index <=> root.current-index;
+                        picker-drives: root.picker-drives;
+                        recent: root.recent;
+                        kit-state: root.kit-state;
+                        selected(index) => {
+                            if (root.live) {
+                                KitDrivesData.selected(index);
+                            }
+                        }
+                        close-requested(index) => {
+                            if (root.live) {
+                                KitDrivesData.close-requested(index);
+                            }
+                        }
+                        reopen-requested => {
+                            if (root.live) {
+                                KitDrivesData.reopen-requested();
+                            }
+                        }
+                        drive-chosen(index) => {
+                            if (root.live) {
+                                KitDrivesData.drive-chosen(index);
+                            }
+                        }
+                        recent-chosen(index) => {
+                            if (root.live) {
+                                KitDrivesData.recent-chosen(index);
+                            }
+                        }
+                        choose-folder-requested => {
+                            if (root.live) {
+                                KitDrivesData.choose-folder-requested();
+                            }
+                        }
+                        network-path-requested => {
+                            if (root.live) {
+                                KitDrivesData.network-path-requested();
+                            }
+                        }
+                    }
+
+                    // The title bar's drag area.
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+
+            Rectangle {
+                height: Size.space-8;
+                background: Theme.bg;
+            }
+        }
+    }
+}
+
+export component KitDrivesSection inherits VerticalLayout {
+    // Read by the Kit's drives test (`tests/kit_drives_headless.rs`).
+    out property <Point> live-at: live.absolute-position;
+    out property <length> live-current-x: live.current-x;
+    out property <length> live-current-width: live.current-width;
+    out property <length> live-width: live.bar-width;
+    out property <Point> usb-at: usb.absolute-position;
+    out property <Point> advance-at: advance.absolute-position;
+    // The first card is at the wrap's start; an element repeated by a `for` cannot be read from outside, so it says its
+    // height itself.
+    out property <Point> card-at: cards.absolute-position;
+    out property <length> card-height;
+
+    KitSection {
+        title: "DriveTabs · live";
+
+        KitRow {
+            name: "title bar";
+
+            live := KitDriveBar {
+                tabs: KitDrivesData.tabs;
+                current-index <=> KitDrivesData.current-index;
+                picker-drives: KitDrivesData.picker-drives;
+                recent: KitDrivesData.recent;
+                live: true;
+            }
+        }
+
+        KitRow {
+            name: "narrow";
+
+            KitDriveBar {
+                preferred-width: Size.dialog-sm;
+                max-width: Size.dialog-sm;
+                tabs: KitDrivesData.tabs;
+                current-index <=> KitDrivesData.current-index;
+                picker-drives: KitDrivesData.picker-drives;
+                recent: KitDrivesData.recent;
+                live: true;
+            }
+        }
+
+        KitRow {
+            name: "the fake PC";
+
+            KitWrap {
+                usb := Button {
+                    text: KitDrivesData.usb-plugged ? "Remove the USB drive" : "Plug in the USB drive";
+                    clicked => {
+                        KitDrivesData.usb-toggled();
+                    }
+                }
+
+                advance := Button {
+                    text: "Advance the scans";
+                    clicked => {
+                        KitDrivesData.scans-advanced();
+                    }
+                }
+
+                Label {
+                    text: KitDrivesData.went;
+                    step: TypeStep.caption;
+                    tone: InkTone.muted;
+                }
+            }
+        }
+    }
+
+    KitSection {
+        title: "DriveTabs · states";
+
+        KitRow {
+            name: "every state";
+
+            KitDriveBar {
+                tabs: KitDrivesData.state-tabs;
+                current-index: 1;
+            }
+        }
+
+        // Shown on the tab after the current one; focus on the bar.
+        KitRow {
+            name: "hover";
+
+            KitDriveBar {
+                tabs: KitDrivesData.few-tabs;
+                current-index: 1;
+                kit-state: KitState.hover;
+            }
+        }
+
+        KitRow {
+            name: "pressed";
+
+            KitDriveBar {
+                tabs: KitDrivesData.few-tabs;
+                current-index: 1;
+                kit-state: KitState.pressed;
+            }
+        }
+
+        KitRow {
+            name: "focus";
+
+            KitDriveBar {
+                tabs: KitDrivesData.few-tabs;
+                current-index: 1;
+                kit-state: KitState.focus;
+            }
+        }
+    }
+
+    KitSection {
+        title: "DrivePicker · «+» menu";
+
+        KitRow {
+            name: "full, empty, off";
+
+            KitWrap {
+                DrivePicker {
+                    drives: KitDrivesData.picker-drives;
+                    recent: KitDrivesData.recent;
+                    drive-chosen(index) => {
+                        KitDrivesData.went = "Picker › drive " + index;
+                    }
+                    recent-chosen(index) => {
+                        KitDrivesData.went = "Picker › recent " + index;
+                    }
+                    choose-folder-requested => {
+                        KitDrivesData.went = "Picker › Choose a folder…";
+                    }
+                    network-path-requested => {
+                        KitDrivesData.went = "Picker › Network path…";
+                    }
+                }
+
+                DrivePicker {
+                    choose-folder-requested => {
+                        KitDrivesData.went = "Empty picker › Choose a folder…";
+                    }
+                    network-path-requested => {
+                        KitDrivesData.went = "Empty picker › Network path…";
+                    }
+                }
+
+                DrivePicker {
+                    enabled: false;
+                }
+            }
+        }
+    }
+
+    KitSection {
+        title: "DriveCard · states";
+
+        KitRow {
+            name: "click the actions";
+
+            cards := KitWrap {
+                for card[index] in KitDrivesData.cards: DriveCard {
+                    drive: card;
+                    // The first card is the recommended drive (§ 6.16).
+                    primary: index == 0;
+                    init => {
+                        if (index == 0) {
+                            root.card-height = self.height;
+                        }
+                    }
+                    changed height => {
+                        if (index == 0) {
+                            root.card-height = self.height;
+                        }
+                    }
+                    scan-requested => {
+                        KitDrivesData.card-scan-requested(index);
+                    }
+                    open-requested => {
+                        KitDrivesData.card-open-requested(index);
+                    }
+                }
+            }
+        }
+    }
+}

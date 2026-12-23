@@ -3,7 +3,8 @@
 // so the wait shows; it starts at the top and stays there with reduced motion. The arc is a `Path` between the two
 // points its start and its end give: the software renderer draws no rotation (`docs/slint.md`).
 //
-// Not a component of the design system: screens never use it (it is not exported from `index.slint`).
+// Not a component of the design system: screens never use it. `index.slint` exports it only for an app's own
+// components built from Dome UI's (DiskDome's drive tabs and cards, `docs/slint.md` › Layers).
 
 import { Size } from "../tokens/size.slint";
 import { Theme } from "../tokens/theme.slint";

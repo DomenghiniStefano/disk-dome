@@ -1,8 +1,9 @@
 // The pointer and keyboard behaviour every clickable control shares (§ 5, states table): hover, press, a click,
-// Enter and Space, and the Kit's forced states. A control draws its own look from `hovered`, `pressed` and
-// `show-focus`, and lays this over itself.
+// Enter and Space, a middle click, and the Kit's forced states. A control draws its own look from `hovered`, `pressed`
+// and `show-focus`, and lays this over itself.
 //
-// Not a component of the design system: screens never use it (it is not exported from `index.slint`).
+// Not a component of the design system: screens never use it. `index.slint` exports it only for an app's own
+// components built from Dome UI's (DiskDome's drive tabs, `docs/slint.md` › Layers).
 
 import { InputMode } from "../input-mode.slint";
 import { KitState } from "../enums.slint";
@@ -24,6 +25,8 @@ export component Pressable {
 
     // A click, Enter or Space.
     callback activated;
+    // The middle button let go over it (a tab closes on it, as in every Windows tab bar).
+    callback middle-clicked;
     // Every other key, for controls that move inside (arrows): return `accept` to take it.
     callback key-pressed(event: KeyEvent) -> EventResult;
 
@@ -52,6 +55,9 @@ export component Pressable {
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down) {
                 InputMode.keyboard = false;
+            }
+            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.middle && self.has-hover) {
+                root.middle-clicked();
             }
         }
         clicked => {

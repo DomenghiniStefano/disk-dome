@@ -1,0 +1,212 @@
+// What DiskDome's drive components take (§ 5.27 DriveTabs, § 5.5 DrivePicker, § 5.23 DriveCard): a drive, a folder or
+// a network path as plain data from Rust, its scan's state and its problem as enums. The components hold no disk
+// logic: numbers arrive as text written by Rust's formatting helpers (`src/table_cells.rs`), and the components word
+// the rest (`DriveLook`). `DriveNav` answers what Slint cannot compute (`src/drives.rs`, `drives::install` on every
+// window that shows them).
+
+import { Icons, MenuEntry } from "@dome-ui";
+
+// What is analyzed; it chooses the icon.
+export enum DriveKind { fixed, removable, network, folder }
+
+// Where its scan is (§ 2.2, § 5.27, § 6.17): `released` is a scan whose model was let go to save memory (§ 5.27
+// Memory), re-read when needed.
+export enum DriveScanState { not-scanned, scanning, scanned, live-paused, stopped, released }
+
+// What keeps it from being scanned or read (§ 6.14): the engine's code, worded here.
+export enum DriveProblem { none, gone, locked, unreachable, failed }
+
+// One drive, folder or network path. Only `kind` and `name` are needed.
+export struct Drive {
+    kind: DriveKind,
+    // The letter («C:»), a folder's name or a network path's share.
+    name: string,
+    // Windows' label of a drive («Windows», «Data»), as This PC shows it; empty for a folder or a network path.
+    label: string,
+    // The whole path of a folder or a network path, said in its tooltip.
+    path: string,
+    // «NTFS», «exFAT»: Windows' own name, never translated.
+    file-system: string,
+    // The drive's index can be read (the fast scan, § 6.7).
+    fast: bool,
+    // The space used of the whole, in any one unit: they draw the usage bar. 0 of 0 draws none.
+    used: float,
+    total: float,
+    // The same as Rust writes them (`size_text`): «670 GB», «953 GB». A folder has only `used-text`, its size.
+    used-text: string,
+    total-text: string,
+    state: DriveScanState,
+    // While scanning, 0 to 1, and as Rust writes it («42.0%», `percent_text`); also where a stopped scan stopped.
+    progress: float,
+    progress-text: string,
+    // How long ago the last scan ran, for a `released` model's words.
+    scanned-minutes: int,
+    problem: DriveProblem,
+    // A folder or a network path's tab closes; a drive's never does (§ 5.27).
+    closable: bool,
+}
+
+// The words and icons the drive menus need, given by Slint to `DriveNav` so Rust builds the entries in the user's
+// language without knowing the assets.
+export struct DriveMenuTexts {
+    start: string,
+    recent: string,
+    choose-folder: string,
+    network-path: string,
+    // After the file system of a drive whose index can be read: «NTFS · fast».
+    fast: string,
+    fixed-icon: image,
+    removable-icon: image,
+    network-icon: image,
+    folder-icon: image,
+    choose-folder-icon: image,
+}
+
+// What a picker entry stands for (`DriveNav.pick`).
+export enum DrivePickKind { none, drive, recent, choose-folder, network-path }
+
+export struct DrivePick {
+    kind: DrivePickKind,
+    // The place in the picker's `drives` or `recent`.
+    index: int,
+}
+
+// A tab's widths as it measures them (§ 5.27): with its label, without it, and at its narrowest (a folder's or a
+// network path's name cut down to `tab-min-w`; a drive's letter is never cut).
+export struct TabSize {
+    full: length,
+    bare: length,
+    least: length,
+}
+
+// Where a tab goes in the bar, `x` from the bar's start; a tab not `shown` is reached through «⋯».
+export struct TabPlace {
+    x: length,
+    width: length,
+    shown: bool,
+    labelled: bool,
+}
+
+// The tabs laid out in the room: their places, where the last shown one ends, and whether some are hidden.
+export struct TabFit {
+    places: [TabPlace],
+    end: length,
+    overflowing: bool,
+}
+
+// The room the tabs ask for: at least Start, the widest tab at its narrowest and the «⋯»; at most every tab whole.
+export struct TabRoom {
+    least: length,
+    full: length,
+}
+
+// The answers Slint cannot compute (`src/drives.rs`).
+export global DriveNav {
+    // Set last by `drives::install`: the answers below are wired. Before it they answer their type's default, and a
+    // binding that read one then reads it again once this changes.
+    in-out property <bool> wired;
+    // An empty place per tab, written by each tab with its `TabSize`.
+    pure callback slots(count: int) -> [TabSize];
+    // The room the tabs ask for, `gap` apart, with the «⋯» `more` wide.
+    pure callback room(sizes: [TabSize], gap: length, more: length) -> TabRoom;
+    // The tabs in `room` (`docs/design-system.md` § 5.27 › Overflow): every one whole when they fit; else labels give
+    // way whole from the widest tab, then folder names down to their narrowest, and past that the tabs that do not fit
+    // leave the bar for the «⋯» (`more` wide), the current one always shown.
+    pure callback fit(sizes: [TabSize], room: length, current-index: int, gap: length, more: length) -> TabFit;
+    // The DrivePicker's menu: the drives with their usage bars, «Recent», then «Choose a folder…» and «Network path…».
+    pure callback picker-entries(drives: [Drive], recent: [Drive], texts: DriveMenuTexts) -> [MenuEntry];
+    // What the picker entry with `id` stands for.
+    pure callback pick(id: string) -> DrivePick;
+    // The tabs' «⋯» menu: Start, then every tab as a radio item, the current one checked; the tab's index as `id`.
+    pure callback tab-entries(tabs: [Drive], current-index: int, texts: DriveMenuTexts) -> [MenuEntry];
+}
+
+// The icon and the words of a drive, in one place for the tabs, the picker and the cards.
+export global DriveLook {
+    // The words and icons of the picker's and the tabs' menus, for `DriveNav`.
+    out property <DriveMenuTexts> menu-texts: {
+        start: @tr("Start"),
+        recent: @tr("Recent"),
+        choose-folder: @tr("Choose a folder…"),
+        network-path: @tr("Network path…"),
+        fast: @tr("fast"),
+        fixed-icon: Icons.hard-drive,
+        removable-icon: Icons.usb,
+        network-icon: Icons.network,
+        folder-icon: Icons.folder,
+        choose-folder-icon: Icons.folder-open,
+    };
+
+    public pure function icon(kind: DriveKind) -> image {
+        return kind == DriveKind.removable ? Icons.usb
+            : kind == DriveKind.network ? Icons.network
+            : kind == DriveKind.folder ? Icons.folder
+            : Icons.hard-drive;
+    }
+
+    // The name as This PC writes it, «Windows (C:)»; a folder or a network path by its name. Rust's menus write the
+    // same (`drives::title`).
+    public pure function title(drive: Drive) -> string {
+        return drive.label != "" ? drive.label + " (" + drive.name + ")" : drive.name;
+    }
+
+    // Whether its usage bar shows: a drive with numbers, once scanned (§ 5.27: none for folders and for drives not
+    // scanned yet).
+    public pure function has-bar(drive: Drive) -> bool {
+        return drive.kind != DriveKind.folder && drive.total > 0 && drive.state != DriveScanState.not-scanned
+            && drive.state != DriveScanState.scanning;
+    }
+
+    // Its name and icon are faint: not scanned yet, or not readable now (§ 5.27).
+    public pure function faint(drive: Drive) -> bool {
+        return drive.state == DriveScanState.not-scanned || drive.problem != DriveProblem.none;
+    }
+
+    // «670 GB of 953 GB used»; a folder's size alone.
+    public pure function space(drive: Drive) -> string {
+        return drive.total-text == "" ? drive.used-text : @tr("{0} of {1} used", drive.used-text, drive.total-text);
+    }
+
+    // How it is read (§ 5.23): «NTFS · fast scan», «exFAT · folder by folder».
+    public pure function scan-mode(drive: Drive) -> string {
+        return drive.fast ? @tr("{0} · fast scan", drive.file-system) : @tr("{0} · folder by folder", drive.file-system);
+    }
+
+    // The scan's state in words; nothing for a plain scanned one.
+    public pure function state(drive: Drive) -> string {
+        return drive.state == DriveScanState.not-scanned ? @tr("Not scanned yet")
+            : drive.state == DriveScanState.scanning ? @tr("Scanning · {0}", drive.progress-text)
+            : drive.state == DriveScanState.live-paused ? @tr("Live updates paused")
+            : drive.state == DriveScanState.stopped ? @tr("Scan stopped at {0}: totals are lower than real", drive.progress-text)
+            : drive.state == DriveScanState.released ? @tr("Scanned {n} minute ago: read again when needed, to save memory" | "Scanned {n} minutes ago: read again when needed, to save memory" % drive.scanned-minutes)
+            : "";
+    }
+
+    // What happened and what to do (§ 6.14).
+    public pure function problem(problem: DriveProblem) -> string {
+        return problem == DriveProblem.gone ? @tr("Not connected. Plug it in again to scan it.")
+            : problem == DriveProblem.locked ? @tr("Locked by BitLocker. Unlock it in File Explorer and try again.")
+            : problem == DriveProblem.unreachable ? @tr("It does not answer. Check the connection and try again.")
+            : problem == DriveProblem.failed ? @tr("The scan stopped because of an error. The details are in the log.")
+            : "";
+    }
+
+    // A tab's tooltip (§ 5.27): the name or the path, the file system with the space, the state, the problem.
+    public pure function tooltip(drive: Drive) -> string {
+        return DriveLook.lines(
+            DriveLook.lines(drive.path != "" ? drive.path : DriveLook.title(drive), DriveLook.details(drive)),
+            DriveLook.lines(DriveLook.state(drive), DriveLook.problem(drive.problem)));
+    }
+
+    // The file system and the space, as far as they are known.
+    public pure function details(drive: Drive) -> string {
+        return drive.file-system == "" ? DriveLook.space(drive)
+            : DriveLook.space(drive) == "" ? drive.file-system
+            : drive.file-system + " · " + DriveLook.space(drive);
+    }
+
+    // Two texts on two lines, or the one that is not empty.
+    public pure function lines(first: string, second: string) -> string {
+        return first == "" ? second : second == "" ? first : first + "\n" + second;
+    }
+}
