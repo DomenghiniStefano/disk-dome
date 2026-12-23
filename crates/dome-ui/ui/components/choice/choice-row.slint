@@ -1,7 +1,8 @@
-// The row every choice control draws (§ 5.8): its mark (the box, the circle, the track, given as children) and its
+// The row every choice control draws: its mark (the box, the circle, the track, given as children) and its
 // label (`body`), the mark beside the label's first line. On one line a label that does not fit is cut with «…» and
 // says so through `cut`; wrapped, it grows the row downwards. The label sits on the mark's right, or on its left with
-// the mark at the row's end (a settings row). `Checkbox`, `RadioGroup` and `Switch` lay their pointer area over it.
+// the mark at the row's end (a settings row). `Checkbox`, `RadioGroup` and `Switch` lay their pointer area over it,
+// and put their focus ring among the mark's children, so the ring follows the mark.
 //
 // Not exported from `index.slint`: screens use the controls.
 
@@ -10,7 +11,8 @@ import { Theme } from "../../tokens/theme.slint";
 import { Type, TypeStep } from "../../tokens/type.slint";
 import { Label, LabelWrap } from "../label/label.slint";
 
-// The box's fill and edge, shared with the radio button (§ 5.8: «the same, circle-shaped»).
+// The box's fill and edge, shared with the radio button's circle. Hover and press step the fill: `control-hover` /
+// `control-pressed` empty, `accent-hover` / `accent-pressed` marked.
 export global ChoiceLook {
     public pure function fill(marked: bool, hovered: bool, pressed: bool) -> color {
         return marked

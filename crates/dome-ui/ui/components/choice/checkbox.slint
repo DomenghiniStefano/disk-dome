@@ -1,4 +1,4 @@
-// Checkbox (§ 5.8): a box of `checkbox` side, radius `control`, a 1 px `line-strong` edge; checked, an `accent` fill
+// Checkbox: a box of `checkbox` side, radius `control`, a 1 px `line-strong` edge; checked, an `accent` fill
 // with a `check` in `on-accent`; indeterminate, the same fill with a 2 px bar. The label on its right (`body`), the
 // whole row clickable. Space flips it, Enter does not (it belongs to the dialog's default button), as WAI-ARIA and
 // Radix; a click on an indeterminate box ticks it. One line by default, cut with «…» and said whole in the tooltip;
@@ -17,7 +17,7 @@ import { ChoiceRow, ChoiceLook } from "choice-row.slint";
 import { Icon } from "../icon/icon.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
 
-// A check box's state (§ 5.8). `indeterminate` says that only some of what the box stands for is ticked (a group's
+// A check box's state. `indeterminate` says that only some of what the box stands for is ticked (a group's
 // box over its rows); a click on it ticks the box, as Radix.
 export enum CheckboxState { unchecked, checked, indeterminate }
 

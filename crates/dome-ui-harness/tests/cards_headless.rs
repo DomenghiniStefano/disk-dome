@@ -1,9 +1,11 @@
-//! EmptyState, Card and OptionCard off screen (`docs/screens.md` § 5.9, § 5.22, § 5.23), on their test window
-//! `KitCardsHarness`: option cards of the spec's height and gap, chosen by click and arrows (skipping the disabled
-//! one, going round the ends, Enter doing nothing), the chosen one's `accent` edge, the disabled one saying why; two
-//! cards side by side sharing the row equally and ending together; an empty state's action centred in the whole
-//! area; a card's header and content at the spec's sizes, its action working, and cards of a row growing to the
-//! tallest.
+//! EmptyState, Card and OptionCard off screen
+//! (`crates/dome-ui/ui/components/option-card-group/option-card-group.slint`, `docs/screens.md` § 5.22, § 5.23), on
+//! their test window `KitCardsHarness`: option cards of the spec's height and gap, chosen by click, every arrow and
+//! Space (skipping the disabled one, going round the ends, one Tab stop, Enter doing nothing), the chosen one's
+//! `accent` edge, the disabled one saying why, a cut title said in the tooltip and put away by Esc, the badge kept
+//! whole beside it; two cards side by side sharing the row equally, ending together, the group no taller than they ask;
+//! an empty state's action centred in the whole area; a card's header and content at the spec's sizes, its action
+//! working, and cards of a row growing to the tallest.
 
 use std::time::Duration;
 
@@ -15,8 +17,9 @@ use slint::platform::Key;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 800;
-/// An option card on one line (§ 5.9): `card-pad` 10, the title's `body-strong` line 18, the gap to the description
-/// `option-card-text-gap` 2 (pending design), the description's `caption` line 16, `card-pad` 10: 56 tall.
+/// An option card on one line (`option-card-group.slint`): `card-pad` 10, the title's `body-strong` line 18, the gap
+/// to the description `option-card-text-gap` 2 (pending design), the description's `caption` line 16, `card-pad` 10:
+/// 56 tall.
 const OPTION: f32 = 10.0 + 18.0 + 2.0 + 16.0 + 10.0;
 /// Between two option cards: `option-card-gap` (pending design, 8).
 const OPTION_GAP: f32 = 8.0;
@@ -43,6 +46,14 @@ const TALL: f32 = 10.0 + 64.0 + 10.0;
 const LINE: [u8; 4] = [0x28, 0x2a, 0x2d, 0xff];
 const ACCENT: [u8; 4] = [0x37, 0xc2, 0xbb, 0xff];
 const SURFACE: [u8; 4] = [0x16, 0x17, 0x19, 0xff];
+/// `card-pad` (10) and the title's `body-strong` line (18) locate the badge: it ends at the card's inner right edge and
+/// its own `badge-pad-x` (4) keeps its text 4 px off it, so a pixel `BADGE_INSET` (2) inside is the fill alone.
+const CARD_PAD: f32 = 10.0;
+const TITLE_LINE: f32 = 18.0;
+const BADGE_INSET: f32 = 2.0;
+/// The `accent-soft` badge fill (`#37c2bb` at 0x38 of 0xff, the dark theme) over `surface` (`#161719`), channel by
+/// channel: 22 + (55 − 22) × 56 / 255 = 29, 23 + (194 − 23) × 56 / 255 = 61, 25 + (187 − 25) × 56 / 255 = 61.
+const ACCENT_SOFT_ON_SURFACE: [u8; 4] = [29, 61, 61, 0xff];
 /// Past `Motion.fast` (90 ms), so colours have arrived.
 const AFTER_FAST: Duration = Duration::from_millis(300);
 /// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
@@ -133,9 +144,15 @@ fn option_cards_choose_cards_hold_content_and_empty_states_centre() {
     headless.press_key(Key::LeftArrow);
     settle(&mut headless);
     assert_eq!(harness.get_option_index(), 2);
+    headless.press_key(Key::RightArrow);
+    settle(&mut headless);
+    assert_eq!(harness.get_option_index(), 0, "→ chooses the next card");
+    headless.press_key(Key::LeftArrow);
+    settle(&mut headless);
+    assert_eq!(harness.get_option_index(), 2);
     assert_eq!(
         harness.get_option_picks(),
-        5,
+        7,
         "every new choice says `selected`"
     );
     // Enter does nothing (a radio's, as Radix); Space on the chosen card changes nothing.
@@ -143,7 +160,7 @@ fn option_cards_choose_cards_hold_content_and_empty_states_centre() {
     headless.press_key(Key::Space);
     settle(&mut headless);
     assert_eq!(harness.get_option_index(), 2);
-    assert_eq!(harness.get_option_picks(), 5);
+    assert_eq!(harness.get_option_picks(), 7);
 
     // The disabled card is not chosen by a click, and says why on hover.
     headless.click(harness.get_option_width() - 20.0, mid(1.0));
@@ -159,6 +176,37 @@ fn option_cards_choose_cards_hold_content_and_empty_states_centre() {
     settle(&mut headless);
     assert_eq!(harness.get_option_tooltip(), 1, "a disabled card says why");
     rest(&mut headless);
+
+    // The first card's title is cut before its badge and said whole in the tooltip; Esc puts it away.
+    headless.hover(harness.get_option_width() - 20.0, mid(0.0));
+    settle(&mut headless);
+    headless.wait(AFTER_DELAY);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_option_tooltip(),
+        0,
+        "a cut title says itself in the tooltip"
+    );
+    headless.press_key(Key::Escape);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_option_tooltip(),
+        -1,
+        "Esc puts the tooltip away"
+    );
+    rest(&mut headless);
+    // The cut title leaves the badge whole at the card's inner right end: its `accent-soft` fill, over the card's
+    // `surface`, is there on the title's line (the badge's own padding keeps its text off this pixel).
+    let badge = headless.pixel(
+        (harness.get_option_width() - CARD_PAD - BADGE_INSET) as usize,
+        (top(0.0) + CARD_PAD + TITLE_LINE / 2.0) as usize,
+    );
+    for (channel, (&got, &want)) in badge.iter().zip(ACCENT_SOFT_ON_SURFACE.iter()).enumerate() {
+        assert!(
+            got.abs_diff(want) <= 2,
+            "a cut title leaves the badge visible (channel {channel}: {got} against {want})"
+        );
+    }
 
     // Side by side: the two cards share the row equally and end together, the short one grown to the tall one.
     assert_eq!(harness.get_pair_width(), PAIR_WIDTH);
@@ -200,6 +248,25 @@ fn option_cards_choose_cards_hold_content_and_empty_states_centre() {
         SURFACE,
         "the short card ends with the tall one"
     );
+    assert!(
+        harness.get_pair_height() < harness.get_pair_box(),
+        "the group is never taller than its cards ask"
+    );
+
+    // The stacked group is one Tab stop: Tab reaches the side-by-side group, where Enter does nothing and Space
+    // chooses the card the keyboard is on, the first.
+    headless.press_key(Key::Tab);
+    headless.press_key(Key::Return);
+    settle(&mut headless);
+    assert_eq!(harness.get_pair_index(), -1, "Enter does nothing");
+    headless.press_key(Key::Space);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_pair_index(),
+        0,
+        "one Tab leaves the group; Space chooses the card the keyboard is on"
+    );
+    assert_eq!(harness.get_option_index(), 2);
 
     // The empty state's action sits in the middle of the whole width, not at its start.
     let button_y = harness.get_empty_y() + EMPTY_BUTTON_Y;

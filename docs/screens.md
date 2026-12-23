@@ -649,64 +649,6 @@ inside the bar's bottom. Ctrl+1 / 2 / 3 switch them (Ctrl+Tab belongs to the dri
 | Accessibility | the bar is a `tab-list` with its item count; each tab a `tab` with its index, selected when current, its tooltip as description |
 | Not done | vertical tabs (no vertical tab bar in the design), closable tabs and icons (the drive tabs, § 5.27, are their own component on the same keyboard walk), a link from a panel to its tab for screen readers (Slint 1.19 has no relation property), scroll buttons |
 
-### 5.8 Checkbox, Radio, Switch
-
-- `Checkbox`: 14 px box, radius `control`, 1 px `line-strong`; checked: `accent` fill with a `check` in
-  `on-accent`; indeterminate: a 2 px bar. Label on the right (`body`), the whole row clickable.
-- `Radio`: the same circle-shaped; used inside `OptionCard` (scan mode).
-- `Switch`: track 28 × 16, knob 12; off: track `control`, knob `ink-muted`; on: track `accent`, knob
-  `on-accent`. For settings that apply at once; a checkbox for choices confirmed by a button.
-
-The three draw the same row: the mark (box, circle, track) beside the first line of a `body` label, `label-gap`
-between them, `choice-h` tall on one line (pending design: `control-sm`). The whole row is the pointer target; hover
-and press change the mark (`control-hover` / `control-pressed`, or `accent-hover` / `accent-pressed` when marked); the
-focus ring follows the mark. Disabled: `disabled` opacity on the whole row, its `tooltip` says why.
-
-| Common | |
-| --- | --- |
-| Label `wrap: LabelWrap` | `none` (default): one line, cut with «…» and said whole in the tooltip; `word` / `anywhere`: more lines, the mark beside the first |
-| `tooltip` | said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); on a disabled control, why; Esc puts it away |
-| Accessibility | `accessible-role` `checkbox` / `radio-button` (in a `radio-group`) / `switch`, the label as name, `accessible-checked`, `accessible-enabled`, the tooltip as description. Slint 1.19 has no «mixed» state: an indeterminate box reads as not checked |
-
-| Checkbox | |
-| --- | --- |
-| Interface | `text`, `state` (written by both the box and the screen), `wrap`, `enabled`, `tooltip`; `toggled(state)` when the user flips it |
-| `CheckboxState` | `unchecked`, `checked`, `indeterminate` (some of what the box stands for is ticked: a group's box over its rows). A click or Space from `indeterminate` ticks it; `toggled` never carries `indeterminate` |
-| Keyboard | Space flips it; Enter does not (it belongs to the dialog's default button), as WAI-ARIA and Radix |
-
-| RadioGroup | |
-| --- | --- |
-| Interface | `items: [RadioItem]`, `current-index` (written by both the group and the screen; -1, the default, chooses none), `orientation` (`vertical` default, `horizontal` with `choice-gap-x` between items), `wrap-around` (default on), `wrap`, `enabled`; `selected(index)` when the user chooses; `focus-index` out |
-| `RadioItem` | `text` (shown, the accessible name), `tooltip`, `disabled` |
-| Keyboard | one Tab stop, on the chosen item or, with none, the first enabled one; every arrow chooses the previous / next enabled item (as Radix, in either orientation), `wrap-around` goes round the ends; Space chooses the focused item; Enter does nothing |
-| Disabled item | faded, not clickable, skipped by the arrows; its `tooltip` says why |
-
-| Switch | |
-| --- | --- |
-| Interface | `text`, `checked` (written by both the switch and the screen), `label-side`, `wrap`, `enabled`, `tooltip`; `toggled(checked)` when the user flips it |
-| `SwitchLabelSide` | `right` (default, as a check box), `left`: the label first and the switch at the end of the width its layout gives (a settings row) |
-| Keyboard | Space and Enter flip it (a switch is a button, as Radix) |
-| Motion | the knob slides in `fast`, at an even pace (on whole pixels an eased slide jumps) |
-
-### 5.9 OptionCard
-
-A card-sized radio (scan mode, first launch): `surface` fill, 1 px `line`, radius `card`, `card-pad`; title
-`body-strong`, description `caption` `ink-muted`, optional badge («Recommended»). Chosen: 1 px `accent` edge plus
-`accent-soft` fill. Arrow keys move the choice.
-
-| OptionCardGroup | |
-| --- | --- |
-| Interface | `items: [OptionCardItem]`, `current-index` (written by both the group and the screen; -1, the default, chooses none), `orientation` (`vertical` default), `wrap-around` (default on), `indicator`, `wrap` (the descriptions', `word` by default), `enabled`; `selected(index)` when the user chooses; `focus-index` and `tooltip-index` out |
-| `OptionCardItem` | `title` (the accessible name), `description` (the accessible description), `badge` and `badge-variant` (a `Badge` after the title, none when empty), `tooltip`, `disabled` |
-| Card | the radio's circle (§ 5.8) beside the title's line, `label-gap` from it; the badge after the title, `label-gap` apart; the description under the title, `option-card-text-gap` below it. Hover `hover` fill, pressed `control-pressed` (pending design); the chosen card keeps its `accent-soft` and its circle shows the hover. The focus ring goes round the card |
-| Indicator `OptionCardIndicator` | `radio` (default): the circle; `none`: the edge and the fill alone say the choice |
-| Layout | `vertical`: stacked, each card as wide as the group, `option-card-gap` apart; `horizontal`: side by side, each asking `option-card-w` and sharing the row equally, all as tall as the tallest of the row. The group is never taller than its cards ask |
-| Overflow | the title is cut with «…» before the badge, and said whole in the tooltip; the description wraps between words (`wrap: none` keeps it on one line, cut) |
-| Keyboard | one Tab stop, on the chosen card or, with none, the first enabled one; every arrow chooses the previous / next enabled card (as Radix, in either orientation), `wrap-around` goes round the ends; Space chooses the focused card; Enter does nothing; Esc puts the tooltip away. The walk is the radio group's (`OptionCardNav`, `dome_ui::roving`, wired by `option_card_nav!`) |
-| Disabled card | faded, not clickable, skipped by the arrows; its `tooltip` says why |
-| Accessibility | the group a `radio-group`; each card a `radio-button` named by its title, described by its description (a disabled card by its reason), checked when chosen |
-| Not done | Home / End (Radix's RadioGroup has none either), an icon or free content inside a card (the screen builds its own from `Card` if it needs one) |
-
 ### 5.10 Table (the virtual table)
 
 The heart of the app: Tree, File list and Clean-up are the same component with different columns. Built on Slint's

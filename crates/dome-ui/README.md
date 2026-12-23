@@ -81,7 +81,8 @@ switching redraws without restarting, and no component reads them to pick a look
 ## Components
 
 One line per component: what it is for · its file under `ui/` · its Kit section in `crates/ui/ui/kit/` · its
-off-screen test (in `crates/dome-ui-harness/tests/` unless a path says otherwise). Spec: `docs/screens.md` § 5.
+off-screen test (in `crates/dome-ui-harness/tests/` unless a path says otherwise). Spec: `docs/screens.md` § 5; a row
+without a § holds its behaviour in the component's header comment and its test.
 
 | Component | What for | File | Kit section | Test |
 | --- | --- | --- | --- | --- |
@@ -91,9 +92,9 @@ off-screen test (in `crates/dome-ui-harness/tests/` unless a path says otherwise
 | `Button` | an action, in its variants and sizes (parts in `button-content.slint`; behaviour: its header comment and its test) | `components/button/button.slint` | `kit-button-section.slint` | `button_headless.rs` |
 | `Card` | a framed group of content (§ 5.23) | `components/card/card.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
 | `Chip` | a filter or a value that can be removed (§ 5.15) | `components/chip/chip.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
-| `Checkbox` | on, off or mixed (§ 5.8), on the shared `choice-row.slint` | `components/choice/checkbox.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
-| `RadioGroup` | one of several items from `[RadioItem]` (§ 5.8; walk in `src/radio.rs`) | `components/choice/radio-group.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
-| `Switch` | a setting that applies at once (§ 5.8) | `components/choice/switch.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
+| `Checkbox` | on, off or mixed, on the shared `choice-row.slint`; behaviour: its header comment and its test | `components/choice/checkbox.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
+| `RadioGroup` | one of several items from `[RadioItem]` (walk in `src/radio.rs`); behaviour: its header comment and its test | `components/choice/radio-group.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
+| `Switch` | a setting that applies at once; behaviour: its header comment and its test | `components/choice/switch.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
 | `Combobox` | a `Select` whose list has a search field on top (§ 5.5) | `components/combobox/combobox.slint` | `kit-combobox-section.slint` | `combobox_headless.rs` |
 | `Dialog` | a modal window inside the window (§ 5.18) | `components/dialog/dialog.slint` | `kit-dialog-section.slint` | `dialog_headless.rs` |
 | `DomeWindow` | the window every screen inherits: tells the popups its size, draws the tooltip layer | `components/dome-window/dome-window.slint` | `kit.slint` (the Kit window itself) | `tooltip_headless.rs` |
@@ -109,7 +110,7 @@ off-screen test (in `crates/dome-ui-harness/tests/` unless a path says otherwise
 | `MenuButton` | a button that opens a menu | `components/menu/menu-button.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
 | `InfoBar` | a message in the bars (§ 5.19), with `NoticeIcon` and `primitives/notice-look.slint` | `components/notice/info-bar.slint` | `kit-alerts-section.slint` | `alerts_headless.rs` |
 | `Toast` | a notice over the content, timed by `ToastClock` (§ 5.20) | `components/notice/toast.slint` | `kit-alerts-section.slint` | `alerts_headless.rs` |
-| `OptionCardGroup` | a choice among cards (§ 5.9) | `components/option-card-group/option-card-group.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
+| `OptionCardGroup` | a choice among cards; behaviour: its header comment and its test | `components/option-card-group/option-card-group.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
 | `PanelHeader` | a panel's title and its tools (§ 5.25) | `components/panel-header/panel-header.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
 | `ProgressBar` | progress, measured or not (§ 5.21) | `components/progress-bar/progress-bar.slint` | `kit-progress-section.slint` | `progress_headless.rs` |
 | `ScrollBar` | vertical or horizontal scrolling (§ 5.24) | `components/scroll-bar/scroll-bar.slint` | `kit-scrollbar-section.slint` | `scroll_headless.rs` |
