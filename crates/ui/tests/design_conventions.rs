@@ -434,7 +434,7 @@ const RULES: &[Rule] = &[
             // Where a new component registers): the files of `SORTED_FILE_LISTS`, and the names in the multi-line
             // exports of `SORTED_EXPORTS` (what Rust wires). A registry whose listed folder matches nothing fails, so
             // a move cannot leave it unchecked. Blind spots: the order of the names one file exports in
-            // `index.slint` and `enums.slint`; the Rust lists (`design_system.rs`, `lib.rs`).
+            // `index.slint` and `enums.slint`; the Rust lists (`install!` and the `pub mod` lines of dome-ui's `lib.rs`).
             let mut found = vec![];
             if let Some((_, listed)) = SORTED_FILE_LISTS.iter().find(|(path, _)| *path == s.path) {
                 let files: Vec<String> = Regex::new(&format!(r#"from\s+"({listed}[^"]*)\.slint""#))
