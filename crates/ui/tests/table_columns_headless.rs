@@ -1183,6 +1183,9 @@ fn every_cell_says_its_tooltip() {
     set_fit_columns(&harness, "Type", [FIT_WIDTHS[0], type_width, FIT_WIDTHS[2]]);
     settle(&mut headless);
     let type_left = INSET + FIT_WIDTHS[0];
+    // A click on a row's Name puts away only a tooltip under it: the row's other cells still say theirs.
+    headless.click(INSET + 40.0, FIRST_ROW_Y + ROW);
+    settle(&mut headless);
     for (slot, expected) in [(1, Some(TYPES[1])), (2, None)] {
         headless.hover(INSET / 2.0, INSET / 2.0);
         headless.wait(TOOLTIP_WAIT);

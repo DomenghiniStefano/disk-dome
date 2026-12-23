@@ -288,7 +288,7 @@ component TableCellFit {
 component TableCellView {
     in property <TableCell> cell;
     in property <TableColumnKind> kind;
-    // The pointer over the cell where it shows, and a press there: its tooltip.
+    // The pointer over the cell where it shows, and a press on the row: a press on the cell puts its tooltip away.
     in property <bool> hovered;
     in property <bool> pressed;
 
@@ -389,7 +389,7 @@ component TableCellView {
         Tooltip {
             text: root.hovered ? TableLook.tip(root.cell, fit.content-width > root.width) : "";
             hovered: root.hovered;
-            pressed: root.pressed;
+            pressed: root.hovered && root.pressed;
         }
     }
 }
@@ -599,7 +599,7 @@ component TableNameView {
         Tooltip {
             text: root.hovered ? TableLook.tip(root.cell, name.cut) : "";
             hovered: root.hovered;
-            pressed: root.pressed;
+            pressed: root.hovered && root.pressed;
         }
     }
 }
