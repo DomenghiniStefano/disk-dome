@@ -162,7 +162,8 @@ fn search_chips_keys_pointer_and_overflow() {
     key(&mut headless, Key::Space);
     assert_eq!(harness.get_field_text(), "holiday ");
     assert_eq!(asked.borrow().len(), 2, "Space after the text asked");
-    key(&mut headless, Key::Home);
+    headless.caret_to_start();
+    settle(&mut headless);
     key(&mut headless, Key::Space);
     assert_eq!(
         harness.get_field_text(),
