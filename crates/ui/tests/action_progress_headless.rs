@@ -370,6 +370,24 @@ fn action_progress_shows_opens_stops_and_leaves() {
         "the ended row left"
     );
 
+    // A scan that has just started knows nothing yet: its row has no empty line of numbers under its bar.
+    running.push(Operation {
+        done: 0.0,
+        ..scanning(3)
+    });
+    settle(&mut headless);
+    let height = |label: &str| {
+        named(&harness, label, AccessibleRole::Groupbox)
+            .first()
+            .map_or(0.0, |row| row.size().height)
+    };
+    assert!(
+        height("Analysis of E:") < height("Deleting 1 item permanently"),
+        "no numbers, no line"
+    );
+    running.remove(1);
+    settle(&mut headless);
+
     // The item leaves with the last one, and its popup with it.
     running.remove(0);
     settle(&mut headless);

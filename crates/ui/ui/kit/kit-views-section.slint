@@ -1,0 +1,351 @@
+// The Kit's «Views and operations» sections (§ 5.28, § 5.29): the ViewSwitch in Explore's bar, wired to a label and to
+// Ctrl+Alt+1 / 2 / 3 while the focus is in the sample; ActionProgress in a status bar over a fake queue of operations
+// kept by Rust (`src/kit_operations.rs`): buttons start, advance, finish, fail and stop them, «Stop» marks one stopping,
+// and each that ends raises its notice in a Toast above the status bar, as a screen does (§ 5.20). Then every state of
+// both. The components are the real ones; the texts of the samples are the Kit's own, not translated (rule
+// `untranslated` exempts `kit/`).
+
+import {
+    BarSeparator,
+    BarSeparatorVariant,
+    Button,
+    InkTone,
+    KitState,
+    Label,
+    Size,
+    StatusBar,
+    StatusBarDot,
+    StatusBarGiveWay,
+    StatusBarItem,
+    Theme,
+    Toast,
+    ToastNotice,
+    TypeStep,
+} from "@dome-ui";
+import { KitSection, KitRow, KitWrap } from "kit-parts.slint";
+import { ExploreView, ViewSwitch } from "../components/view-switch.slint";
+import { Operation } from "../components/operation.slint";
+import { ActionProgress } from "../components/action-progress.slint";
+
+// The fake queue, kept by Rust (`src/kit_operations.rs`): it answers every event as a screen would. An event that ends
+// an operation returns its notice; an empty text when none ended.
+export global KitOperationsData {
+    in-out property <[Operation]> operations;
+    // Still samples: one operation, several, one whose total is not known yet (a stopping one shows in the live popup).
+    in-out property <[Operation]> one;
+    in-out property <[Operation]> several;
+    in-out property <[Operation]> waiting;
+    // What the last event did.
+    in-out property <string> went;
+
+    callback start-move();
+    callback start-delete();
+    callback start-scan();
+    callback advance() -> ToastNotice;
+    callback finish-one() -> ToastNotice;
+    callback fail-one() -> ToastNotice;
+    callback stop-all();
+    callback stop-requested(id: int);
+}
+
+// A status bar as § 5.25 lays it out, with ActionProgress before «Live»; above it the area a toast may cover.
+component KitOperationsBar inherits Rectangle {
+    in property <[Operation]> operations;
+    in property <KitState> kit-state: KitState.live;
+    // Wired to the fake queue; the still samples answer nothing.
+    in property <bool> live;
+    // The area above the bar, where the notices show; the popup opens over what is above.
+    in property <length> area-height: Size.treemap-min;
+
+    out property <Point> item-at: progress.absolute-position;
+    out property <length> item-width: progress.width;
+    out property <bool> popup-open: progress.popup-open;
+    // The notice on screen; empty when none is.
+    out property <string> notice: toast.shown ? toast.notice.text : "";
+
+    public function raise(notice: ToastNotice) {
+        if (notice.text != "") {
+            toast.show(notice);
+        }
+    }
+
+    preferred-width: Size.unbounded;
+    min-width: Size.statusbar-item-min-w;
+    border-width: Size.border-hairline;
+    border-color: Theme.line;
+    border-radius: Size.radius-panel;
+    clip: true;
+
+    VerticalLayout {
+        Rectangle {
+            height: root.area-height;
+            background: Theme.surface;
+
+            toast := Toast { }
+        }
+
+        StatusBar {
+            StatusBarItem {
+                text: "3,789,066 files · scanned today at 21:14";
+                give-way: StatusBarGiveWay.first;
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+
+            progress := ActionProgress {
+                operations: root.operations;
+                kit-state: root.kit-state;
+                stop-requested(id) => {
+                    if (root.live) {
+                        KitOperationsData.stop-requested(id);
+                    }
+                }
+            }
+
+            BarSeparator {
+                variant: BarSeparatorVariant.statusbar;
+            }
+
+            StatusBarItem {
+                text: "Live";
+                dot: StatusBarDot.success;
+            }
+
+            BarSeparator {
+                variant: BarSeparatorVariant.statusbar;
+            }
+
+            StatusBarItem {
+                text: "GB";
+            }
+        }
+    }
+}
+
+export component KitViewsSection inherits VerticalLayout {
+    // Read by the Kit's test (`tests/kit_views_headless.rs`).
+    out property <Point> switch-at: switch.absolute-position;
+    out property <length> switch-width: switch.width;
+    // «table», «both» or «map».
+    out property <string> view: switch.current == ExploreView.table ? "table" : switch.current == ExploreView.both ? "both" : "map";
+    out property <Point> item-at: live.item-at;
+    out property <length> item-width: live.item-width;
+    out property <bool> popup-open: live.popup-open;
+    out property <string> notice: live.notice;
+
+    KitSection {
+        title: "ViewSwitch · live";
+
+        KitRow {
+            name: "Explore's bar";
+
+            FocusScope {
+                key-pressed(event) => {
+                    return switch.shortcut(event);
+                }
+
+                Rectangle {
+                    height: Size.tabbar;
+                    background: Theme.bg;
+
+                    HorizontalLayout {
+                        padding-left: Size.space-8;
+                        padding-right: Size.space-8;
+                        spacing: Size.space-8;
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            switch := ViewSwitch { }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Label {
+                                text: "layout: " + root.view + " · Ctrl+Alt+1 / 2 / 3 while the focus is in the bar";
+                                step: TypeStep.caption;
+                                tone: InkTone.muted;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    KitSection {
+        title: "ViewSwitch · states";
+
+        KitRow {
+            name: "hover, pressed, focus, off";
+
+            KitWrap {
+                ViewSwitch {
+                    kit-state: KitState.hover;
+                }
+
+                ViewSwitch {
+                    kit-state: KitState.pressed;
+                }
+
+                ViewSwitch {
+                    kit-state: KitState.focus;
+                }
+
+                ViewSwitch {
+                    enabled: false;
+                }
+            }
+        }
+    }
+
+    KitSection {
+        title: "ActionProgress · live";
+
+        KitRow {
+            name: "the fake queue";
+
+            KitWrap {
+                Button {
+                    text: "Start a move";
+                    clicked => {
+                        KitOperationsData.start-move();
+                    }
+                }
+
+                Button {
+                    text: "Start a delete";
+                    clicked => {
+                        KitOperationsData.start-delete();
+                    }
+                }
+
+                Button {
+                    text: "Start a scan";
+                    clicked => {
+                        KitOperationsData.start-scan();
+                    }
+                }
+
+                Button {
+                    text: "Advance";
+                    clicked => {
+                        live.raise(KitOperationsData.advance());
+                    }
+                }
+
+                Button {
+                    text: "Finish one";
+                    clicked => {
+                        live.raise(KitOperationsData.finish-one());
+                    }
+                }
+
+                Button {
+                    text: "Fail one";
+                    clicked => {
+                        live.raise(KitOperationsData.fail-one());
+                    }
+                }
+
+                Button {
+                    text: "Stop all";
+                    clicked => {
+                        KitOperationsData.stop-all();
+                    }
+                }
+
+                Label {
+                    text: KitOperationsData.went;
+                    step: TypeStep.caption;
+                    tone: InkTone.muted;
+                }
+            }
+        }
+
+        KitRow {
+            name: "status bar";
+
+            live := KitOperationsBar {
+                operations: KitOperationsData.operations;
+                live: true;
+            }
+        }
+
+        KitRow {
+            name: "narrow";
+
+            KitOperationsBar {
+                preferred-width: Size.dialog-sm;
+                max-width: Size.dialog-sm;
+                operations: KitOperationsData.operations;
+                area-height: 0;
+                live: true;
+            }
+        }
+    }
+
+    KitSection {
+        title: "ActionProgress · states";
+
+        KitRow {
+            name: "one";
+
+            KitOperationsBar {
+                operations: KitOperationsData.one;
+                area-height: 0;
+            }
+        }
+
+        KitRow {
+            name: "several";
+
+            KitOperationsBar {
+                operations: KitOperationsData.several;
+                area-height: 0;
+            }
+        }
+
+        KitRow {
+            name: "total not known";
+
+            KitOperationsBar {
+                operations: KitOperationsData.waiting;
+                area-height: 0;
+            }
+        }
+
+        KitRow {
+            name: "hover";
+
+            KitOperationsBar {
+                operations: KitOperationsData.one;
+                kit-state: KitState.hover;
+                area-height: 0;
+            }
+        }
+
+        KitRow {
+            name: "pressed";
+
+            KitOperationsBar {
+                operations: KitOperationsData.one;
+                kit-state: KitState.pressed;
+                area-height: 0;
+            }
+        }
+
+        KitRow {
+            name: "focus";
+
+            KitOperationsBar {
+                operations: KitOperationsData.one;
+                kit-state: KitState.focus;
+                area-height: 0;
+            }
+        }
+    }
+}

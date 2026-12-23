@@ -62,6 +62,8 @@ component ActionProgressRow {
     property <OperationFigures> figures: OperationNav.wired ? OperationNav.figures(root.operation) : root.unknown;
     property <OperationFigures> unknown;
     property <string> what: OperationLook.describe(root.operation);
+    property <string> numbers: OperationLook.numbers(root.figures);
+    property <string> time-left: OperationLook.time-left(root.operation);
 
     accessible-role: groupbox;
     accessible-label: root.what;
@@ -124,18 +126,19 @@ component ActionProgressRow {
             value-label: OperationLook.amount(root.figures);
         }
 
-        HorizontalLayout {
+        // Nothing known yet (a scan that has just started): no empty line under the bar.
+        if root.numbers != "" || root.time-left != "": HorizontalLayout {
             spacing: Size.label-gap;
 
             Label {
                 horizontal-stretch: 1;
-                text: OperationLook.numbers(root.figures);
+                text: root.numbers;
                 step: TypeStep.caption;
                 tone: InkTone.muted;
             }
 
             Label {
-                text: OperationLook.time-left(root.operation);
+                text: root.time-left;
                 step: TypeStep.caption;
                 tone: InkTone.muted;
             }
