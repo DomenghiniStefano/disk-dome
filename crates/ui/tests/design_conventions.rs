@@ -1,5 +1,6 @@
 //! The design system's rules on the `.slint` sources (`docs/design-system.md` § 10), read as text, one file at a
-//! time; the rules that read across files are in `design_cross_checks.rs`.
+//! time, and `kit-coverage`; the rules that also read the tests, the tokens' use or the spec are in
+//! `design_cross_checks.rs`.
 //!
 //! Every rule runs on the real sources and on its fixtures in `tests/fixtures/conventions/`: each `bad_<rule>.slint`
 //! must break that rule, `good.slint` must break none. Each rule's blind spots are written beside it.
@@ -8,7 +9,7 @@ mod conventions;
 
 use regex::Regex;
 
-use conventions::{Source, block_after, fixture, hits, slint_sources};
+use conventions::{Source, block_after, fixture, hits, library_components, names, slint_sources};
 
 /// Throwaway spikes, not checked: the step-3 proof table (card 3c) and the title bar test (card 4.T1).
 const EXEMPT: &[&str] = &["proof.slint", "spike/titlebar.slint"];
@@ -537,31 +538,9 @@ fn kit_coverage(sources: &[Source]) -> Vec<String> {
         .map(|s| s.code.as_str())
         .collect();
     let kit = (!kit_files.is_empty()).then(|| kit_files.join("\n"));
-    let index = sources.iter().find(|s| s.path == "dome-ui/index.slint");
-    let export = Regex::new(r"export\s+component\s+([A-Za-z][\w-]*)").expect("test data is valid");
-    sources
-        .iter()
-        .filter(|s| s.path.starts_with("dome-ui/components/"))
-        .flat_map(|s| {
-            export
-                .captures_iter(&s.code)
-                .map(|c| c[1].to_owned())
-                .collect::<Vec<_>>()
-        })
-        .filter(|name| {
-            index.is_none_or(|i| {
-                Regex::new(&format!(r"\b{name}\b"))
-                    .expect("test data is valid")
-                    .is_match(&i.code)
-            })
-        })
-        .filter(|name| {
-            kit.as_deref().is_none_or(|k| {
-                !Regex::new(&format!(r"\b{name}\b"))
-                    .expect("test data is valid")
-                    .is_match(k)
-            })
-        })
+    library_components(sources)
+        .into_iter()
+        .filter(|name| kit.as_deref().is_none_or(|k| !names(k, name)))
         .map(|name| format!("kit/kit.slint: kit-coverage `{name}` missing"))
         .collect()
 }

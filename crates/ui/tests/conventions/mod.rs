@@ -93,6 +93,34 @@ pub fn block_after(text: &str, start: usize) -> &str {
     &text[start..]
 }
 
+/// The components `source` exports (`export component <Name>`).
+pub fn exported_components(source: &Source) -> Vec<String> {
+    Regex::new(r"export\s+component\s+([A-Za-z][\w-]*)")
+        .expect("test data is valid")
+        .captures_iter(&source.code)
+        .map(|c| c[1].to_owned())
+        .collect()
+}
+
+/// The components Dome UI exports from `components/` through `index.slint` (with no `index.slint` among the sources,
+/// every one). One the library keeps to itself (`ButtonContent`) shows through the components built on it.
+pub fn library_components(sources: &[Source]) -> Vec<String> {
+    let index = sources.iter().find(|s| s.path == "dome-ui/index.slint");
+    sources
+        .iter()
+        .filter(|s| s.path.starts_with("dome-ui/components/"))
+        .flat_map(exported_components)
+        .filter(|name| index.is_none_or(|i| names(&i.code, name)))
+        .collect()
+}
+
+/// Whether `name` stands as a whole word in `text` (`Button`, not `ButtonVariant`).
+pub fn names(text: &str, name: &str) -> bool {
+    Regex::new(&format!(r"\b{name}\b"))
+        .expect("test data is valid")
+        .is_match(text)
+}
+
 /// `crates/`.
 pub fn crates_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
