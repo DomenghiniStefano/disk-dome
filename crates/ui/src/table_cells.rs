@@ -56,18 +56,40 @@ fn three_figures(value: f64) -> String {
         .unwrap_or_else(|| format!("{value:.0}"))
 }
 
-/// Three significant figures, binary steps labelled as File Explorer does (§ 4.1).
-pub fn size_text(bytes: f64) -> String {
+/// The unit `bytes` is shown in (its place in `UNITS`), and the value in it.
+fn in_unit(bytes: f64) -> (f64, usize) {
     let mut value = bytes;
     let mut unit = 0;
     while value >= NEXT_UNIT_FROM && unit + 1 < UNITS.len() {
         value /= SIZE_STEP;
         unit += 1;
     }
+    (value, unit)
+}
+
+/// Three significant figures, binary steps labelled as File Explorer does (§ 4.1).
+pub fn size_text(bytes: f64) -> String {
+    let (value, unit) = in_unit(bytes);
     if unit == 0 {
         return format!("{value:.0} {}", UNITS[unit]);
     }
     format!("{} {}", three_figures(value), UNITS[unit])
+}
+
+/// A part of a whole as «1.20 of 4.20 GB» writes them (§ 5.29): the whole as `size_text`, the part as a bare number in
+/// the whole's unit with as many decimals, so the two read together.
+pub fn size_of_text(part: f64, whole: f64) -> (String, String) {
+    let whole_text = size_text(whole);
+    let (whole_value, unit) = in_unit(whole);
+    let decimals = if unit == 0 {
+        0
+    } else {
+        three_figures(whole_value)
+            .split_once('.')
+            .map_or(0, |(_, decimals)| decimals.len())
+    };
+    let part_value = part / SIZE_STEP.powi(i32::try_from(unit).unwrap_or(0));
+    (format!("{part_value:.decimals$}"), whole_text)
 }
 
 /// A count: its digits grouped by thousands, or from 100 000 on three figures with a letter (`13.8 M`), as the narrow
@@ -116,7 +138,26 @@ pub fn percent_text(part: u64, whole: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{count_text, percent_text, size_text};
+    use super::{count_text, percent_text, size_of_text, size_text};
+
+    /// § 5.29: «1.2 of 4.2 GB», the part in the whole's unit with the whole's decimals.
+    #[test]
+    fn a_part_is_written_in_its_wholes_unit() {
+        const GIB: f64 = (1u64 << 30) as f64;
+        assert_eq!(
+            size_of_text(1.2 * GIB, 4.2 * GIB),
+            ("1.20".into(), "4.20 GB".into())
+        );
+        assert_eq!(
+            size_of_text(0.6 * GIB, 123.0 * GIB),
+            ("1".into(), "123 GB".into())
+        );
+        assert_eq!(size_of_text(300.0, 900.0), ("300".into(), "900 B".into()));
+        assert_eq!(
+            size_of_text(0.0, 12.3 * GIB),
+            ("0.0".into(), "12.3 GB".into())
+        );
+    }
 
     #[test]
     fn sizes_keep_three_figures() {

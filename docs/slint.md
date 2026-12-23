@@ -217,7 +217,9 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
 - Two components cannot import each other (`menu.slint` imports `search-field.slint` for the Combobox): the second
   builds from the parts of the first (`MenuFrame`, `MenuList`, `Placement`) and its own `PopupWindow`.
 - A `TextInput` in a `Flickable` brings its caret into view as it moves (`try_scroll_rect_into_visible`): a line of
-  chips and text that scrolls sideways needs no scroll code of its own (the SearchField's chips).
+  chips and text that scrolls sideways needs no scroll code of its own (the SearchField's chips). Any element that
+  takes the focus is brought into view the same way (`try_scroll_into_visible`): Tab through the rows of a scrolling
+  list needs no scroll code either (ActionProgress' «Stop» buttons).
 - A conditional element (`if`) inside a `PopupWindow` is built before the popup takes the keyboard focus, so a
   `focus()` in its own `init` is dropped when the popup opens; an element outside the `if` is built after: its `init`
   raises a counter the conditional element watches with `changed` (the Combobox's search field in `Menu`).

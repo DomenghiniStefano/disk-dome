@@ -30,6 +30,7 @@ pub mod kit_table;
 pub mod kit_tree;
 #[cfg(feature = "kit")]
 pub mod kit_treemap;
+pub mod operations;
 #[cfg(feature = "spikes")]
 pub mod proof;
 #[cfg(feature = "spikes")]

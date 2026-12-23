@@ -7,6 +7,22 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgctxt "ActionProgress"
+msgid "Running"
+msgstr "In corso"
+
+msgctxt "ActionProgress"
+msgid "Running operations"
+msgstr "Operazioni in corso"
+
+msgctxt "ActionProgress"
+msgid "When they end a notice appears in the bottom right. You can keep working."
+msgstr "Quando finiscono compare un avviso in basso a destra. Puoi continuare a lavorare."
+
+msgctxt "ActionProgressRow"
+msgid "Stop"
+msgstr "Ferma"
+
 msgctxt "Breadcrumb"
 msgid "Breadcrumb"
 msgstr "Percorso"
@@ -250,6 +266,80 @@ msgstr "Informazione"
 msgctxt "NoticeIcon"
 msgid "Warning"
 msgstr "Avviso"
+
+msgctxt "OperationLook"
+msgid "Analysis of {0}"
+msgstr "Analisi di {0}"
+
+msgctxt "OperationLook"
+msgid "Comparing the content of {n} set"
+msgid_plural "Comparing the content of {n} sets"
+msgstr[0] "Confronto del contenuto di {n} gruppo"
+msgstr[1] "Confronto del contenuto di {n} gruppi"
+
+msgctxt "OperationLook"
+msgid "Copying {n} item to {0}"
+msgid_plural "Copying {n} items to {0}"
+msgstr[0] "Copia di {n} elemento in {0}"
+msgstr[1] "Copia di {n} elementi in {0}"
+
+msgctxt "OperationLook"
+msgid "Deleting {n} item permanently"
+msgid_plural "Deleting {n} items permanently"
+msgstr[0] "Eliminazione definitiva di {n} elemento"
+msgstr[1] "Eliminazione definitiva di {n} elementi"
+
+msgctxt "OperationLook"
+msgid "Exporting {0} to {1}"
+msgstr "Esportazione di {0} in {1}"
+
+msgctxt "OperationLook"
+msgid "Moving {n} item to the Recycle Bin"
+msgid_plural "Moving {n} items to the Recycle Bin"
+msgstr[0] "Spostamento di {n} elemento nel Cestino"
+msgstr[1] "Spostamento di {n} elementi nel Cestino"
+
+msgctxt "OperationLook"
+msgid "Moving {n} item to {0}"
+msgid_plural "Moving {n} items to {0}"
+msgstr[0] "Spostamento di {n} elemento in {0}"
+msgstr[1] "Spostamento di {n} elementi in {0}"
+
+msgctxt "OperationLook"
+msgid "Stopping…"
+msgstr "Interruzione…"
+
+msgctxt "OperationLook"
+msgid "{0} of {1}"
+msgstr "{0} di {1}"
+
+msgctxt "OperationLook"
+msgid "{0} of {1} · {2}"
+msgstr "{0} di {1} · {2}"
+
+msgctxt "OperationLook"
+msgid "{n} hour left"
+msgid_plural "{n} hours left"
+msgstr[0] "Manca {n} ora"
+msgstr[1] "Mancano {n} ore"
+
+msgctxt "OperationLook"
+msgid "{n} minute left"
+msgid_plural "{n} minutes left"
+msgstr[0] "Manca {n} minuto"
+msgstr[1] "Mancano {n} minuti"
+
+msgctxt "OperationLook"
+msgid "{n} operation"
+msgid_plural "{n} operations"
+msgstr[0] "{n} operazione"
+msgstr[1] "{n} operazioni"
+
+msgctxt "OperationLook"
+msgid "{n} second left"
+msgid_plural "{n} seconds left"
+msgstr[0] "Manca {n} secondo"
+msgstr[1] "Mancano {n} secondi"
 
 msgctxt "PanelHeader"
 msgid "More"

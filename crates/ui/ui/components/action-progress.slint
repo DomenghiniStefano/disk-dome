@@ -1,0 +1,426 @@
+// ActionProgress (§ 5.29, § 3.11): every running operation (moving, deleting, copying, comparing, scanning another
+// drive, exporting) in the status bar, never floating over the window. The item, at the right of the status bar before
+// «Live»: the operation's icon (`layers` for several), what it does or «{n} operations», a small bar and the
+// percentage, all of them weighted by size (Rust, `OperationNav.summary`); its tooltip lists each one with its
+// percentage. On a narrow window its label gives way after the left texts (§ 3.11); the icon, bar and percentage stay.
+//
+// A click, Enter or Space opens a popup upward, `popup-gap` above the status bar and aligned on the item's right edge
+// (flipped, shifted and shortened at the window's edges by `Placement`): «Running», one row per operation with its
+// icon, what it does, «Stop», its bar, «1.20 of 4.20 GB · 40.0%» and the time left, then the closing sentence; taller
+// than the room, the rows scroll. Esc or a click outside closes it, and the focus comes back to the item. In it, Tab
+// walks the «Stop» buttons (the popup itself takes the focus first, so a second Enter never stops an operation), and
+// Slint itself scrolls the focused row into view and gives the focus back when the popup closes.
+//
+// The item only asks: «Stop» says `stop-requested(id)` (confirming is the screen's), and the screen removes an
+// operation that ended and raises its notice (§ 5.20). The row leaves with its operation, the item and its popup with
+// the last one. A whole not known yet makes the bar wait without a measure (Dome UI's indeterminate `ProgressBar`,
+// still with reduced motion) and hides the percentage; the item waits too while any one is not known.
+
+import {
+    Button,
+    ButtonSize,
+    ButtonVariant,
+    FocusRing,
+    Icon,
+    Icons,
+    InkTone,
+    KitState,
+    Label,
+    LabelWrap,
+    MenuFrame,
+    Motion,
+    Placement,
+    PopupAlign,
+    PopupAnchor,
+    PopupSide,
+    Pressable,
+    ProgressBar,
+    ProgressBarMode,
+    ScrollBar,
+    Size,
+    Theme,
+    Tooltip,
+    TypeStep,
+} from "@dome-ui";
+import {
+    Operation,
+    OperationFigures,
+    OperationLook,
+    OperationNav,
+    OperationState,
+} from "operation.slint";
+
+// One operation in the popup: its icon, what it does (two lines at most), «Stop», its bar, its numbers and the time
+// left.
+component ActionProgressRow {
+    in property <Operation> operation;
+    in property <length> bar-thickness;
+
+    callback stop-requested();
+
+    // Before `operations::install` the answer is a default; once wired it is read again.
+    property <OperationFigures> figures: OperationNav.wired ? OperationNav.figures(root.operation) : root.unknown;
+    property <OperationFigures> unknown;
+    property <string> what: OperationLook.describe(root.operation);
+
+    accessible-role: groupbox;
+    accessible-label: root.what;
+
+    VerticalLayout {
+        padding-left: Size.item-pad-x;
+        padding-right: Size.item-pad-x;
+        spacing: Size.space-4;
+
+        HorizontalLayout {
+            spacing: Size.label-gap;
+
+            // The icon on the first line of a text that may wrap.
+            VerticalLayout {
+                alignment: start;
+                padding-top: (Size.control-sm - Size.icon) / 2;
+
+                Icon {
+                    source: OperationLook.icon(root.operation.kind);
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                min-height: Size.control-sm;
+
+                Label {
+                    text: root.what;
+                    wrap: LabelWrap.word;
+                    max-lines: 2;
+                    accessible-role: none;
+                }
+            }
+
+            // Kept in place while it stops, so the text does not move.
+            VerticalLayout {
+                alignment: start;
+
+                Button {
+                    visible: root.operation.state == OperationState.running;
+                    text: @tr("Stop");
+                    variant: ButtonVariant.ghost;
+                    size: ButtonSize.small;
+                    accessible-description: root.what;
+                    clicked => {
+                        root.stop-requested();
+                    }
+                }
+            }
+        }
+
+        ProgressBar {
+            thickness: root.bar-thickness;
+            track-color: Theme.bar-track;
+            mode: root.figures.known ? ProgressBarMode.determinate : ProgressBarMode.indeterminate;
+            value: root.figures.ratio;
+            maximum: 1;
+            label: root.what;
+            value-label: OperationLook.amount(root.figures);
+        }
+
+        HorizontalLayout {
+            spacing: Size.label-gap;
+
+            Label {
+                horizontal-stretch: 1;
+                text: OperationLook.numbers(root.figures);
+                step: TypeStep.caption;
+                tone: InkTone.muted;
+            }
+
+            Label {
+                text: OperationLook.time-left(root.operation);
+                step: TypeStep.caption;
+                tone: InkTone.muted;
+            }
+        }
+    }
+}
+
+export component ActionProgress {
+    // The running operations, oldest first. The screen removes one when it ends and raises its notice.
+    in property <[Operation]> operations;
+    // The item's bar (§ 5.29: 48 × 4), the rows' bar (4) and the popup's width (360, as the widest menu).
+    in property <length> bar-width: Size.space-48;
+    in property <length> bar-thickness: Size.space-4;
+    in property <length> popup-width: Size.menu-max;
+    // The Kit window only (§ 9): the item's hover, pressed and focus.
+    in property <KitState> kit-state: KitState.live;
+
+    // All of them together, weighted by size (the tests read it).
+    out property <OperationFigures> summary: OperationNav.wired ? OperationNav.summary(root.operations) : root.unknown;
+    // What the item says, and what its tooltip lists.
+    out property <string> label: root.shown ? OperationLook.label(root.operations) : "";
+    out property <string> tooltip: OperationNav.wired ? OperationNav.tooltip(root.operations) : "";
+    out property <bool> popup-open: popup.is-open;
+    out property <bool> tooltip-shown: tip.shown;
+    out property <bool> has-focus: press.has-focus;
+    // The label gave way to a narrow window (the tests read it).
+    out property <bool> label-cut: name.cut;
+    // Where the item's bar is drawn, in window coordinates (the tests read its pixels).
+    out property <Point> bar-at: bar.absolute-position;
+
+    // «Stop» on the operation with `id`: the screen asks to confirm if it must, then stops it.
+    callback stop-requested(id: int);
+
+    // Opens the popup over the item, as a click does.
+    public function open() {
+        if (root.shown) {
+            popup.show();
+        }
+    }
+
+    public function close() {
+        popup.close();
+    }
+
+    property <OperationFigures> unknown;
+    property <bool> shown: root.operations.length > 0;
+    property <bool> live: root.kit-state == KitState.live;
+    // The item in window coordinates: the popup's anchor.
+    property <PopupAnchor> anchor: {
+        x: root.absolute-position.x,
+        y: root.absolute-position.y,
+        width: root.width,
+        height: root.height,
+    };
+
+    // The item leaves with the last operation, and its popup with it.
+    changed shown => {
+        if (!self.shown) {
+            popup.close();
+        }
+    }
+
+    height: Size.statusbar;
+    // Nothing running: no room taken. Short of room, the label gives way down to `statusbar-item-min-w`.
+    min-width: root.shown ? content.min-width : 0;
+    preferred-width: root.shown ? content.preferred-width : 0;
+    max-width: self.preferred-width;
+    horizontal-stretch: 0;
+    visible: root.shown;
+
+    forward-focus: press;
+
+    Rectangle {
+        border-radius: Size.radius-button;
+        // The item stays pressed while its popup is open, as a menu button does.
+        background: press.pressed || popup.is-open ? Theme.control-pressed : press.hovered ? Theme.control-hover : transparent;
+        animate background { duration: Motion.fast; }
+    }
+
+    content := HorizontalLayout {
+        width: root.width;
+        height: root.height;
+        padding-left: Size.statusbar-pad-x;
+        padding-right: Size.statusbar-pad-x;
+        spacing: Size.label-gap;
+
+        VerticalLayout {
+            alignment: center;
+
+            Icon {
+                source: root.operations.length == 1 ? OperationLook.icon(root.operations[0].kind) : Icons.layers;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            min-width: min(self.preferred-width, Size.statusbar-item-min-w);
+            horizontal-stretch: 1;
+
+            name := Label {
+                text: root.label;
+                step: TypeStep.caption;
+                tone: InkTone.muted;
+                accessible-role: none;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            bar := ProgressBar {
+                width: root.bar-width;
+                horizontal-stretch: 0;
+                thickness: root.bar-thickness;
+                track-color: Theme.bar-track;
+                mode: root.summary.known ? ProgressBarMode.determinate : ProgressBarMode.indeterminate;
+                value: root.summary.ratio;
+                maximum: 1;
+                accessible-role: none;
+            }
+        }
+
+        if root.summary.known: VerticalLayout {
+            alignment: center;
+
+            Label {
+                text: root.summary.percent-text;
+                step: TypeStep.caption;
+                tone: InkTone.muted;
+                accessible-role: none;
+            }
+        }
+    }
+
+    // A button: Slint wants a constant role, and the item is always one.
+    Rectangle {
+        width: root.width;
+        height: root.height;
+        accessible-role: AccessibleRole.button;
+        accessible-label: root.label;
+        accessible-value: root.summary.percent-text;
+        accessible-description: root.tooltip;
+        accessible-expandable: true;
+        accessible-expanded: popup.is-open;
+        accessible-action-default => {
+            root.open();
+        }
+        accessible-action-expand => {
+            root.open();
+        }
+    }
+
+    if press.show-focus: FocusRing {
+        radius: Size.radius-button;
+    }
+
+    press := Pressable {
+        enabled: root.shown;
+        kit-state: root.kit-state;
+        activated => {
+            root.open();
+        }
+        // Esc puts the tooltip away (§ 5.17).
+        key-pressed(event) => {
+            if (event.text == Key.Escape && tip.shown) {
+                tip.dismiss();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    // After the pointer area; not while the popup shows what it would say.
+    tip := Tooltip {
+        text: root.tooltip;
+        hovered: root.live && press.hovered && !popup.is-open;
+        focused: root.live && press.show-focus && !popup.is-open;
+        pressed: press.pressed;
+        // The status bar is at the window's bottom: its tooltips open above it.
+        side: PopupSide.top;
+    }
+
+    popup := PopupWindow {
+        close-policy: PopupClosePolicy.close-on-click-outside;
+
+        // Taken when it opens and kept: rows that come and go while it is open change its height, never its side.
+        property <PopupSide> placed;
+
+        init => {
+            self.placed = Placement.side(root.anchor, root.popup-width, frame.preferred-height, PopupSide.top, Size.popup-gap, Size.popup-margin);
+        }
+
+        width: Placement.fitted-width(root.anchor, root.popup-width, self.placed, Size.popup-gap, Size.popup-margin);
+        height: Placement.fitted-height(root.anchor, frame.preferred-height, self.placed, Size.popup-gap, Size.popup-margin);
+        x: Placement.x(root.anchor, self.width, self.placed, PopupAlign.end, Size.popup-gap, Size.popup-margin) - root.absolute-position.x;
+        y: Placement.y(root.anchor, self.height, self.placed, PopupAlign.end, Size.popup-gap, Size.popup-margin) - root.absolute-position.y;
+
+        frame := MenuFrame {
+            width: parent.width;
+            height: parent.height;
+            side: popup.placed;
+
+            // Holds the focus when the popup opens; Esc closes it from anywhere inside.
+            keys := FocusScope {
+                init => {
+                    self.focus();
+                }
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        popup.close();
+                        return accept;
+                    }
+                    return reject;
+                }
+
+                accessible-role: groupbox;
+                accessible-label: @tr("Running operations");
+
+                VerticalLayout {
+                    spacing: Size.space-4;
+
+                    HorizontalLayout {
+                        padding-left: Size.item-pad-x;
+                        padding-right: Size.item-pad-x;
+                        padding-top: Size.space-4;
+
+                        Label {
+                            text: @tr("Running");
+                            step: TypeStep.overline;
+                            tone: InkTone.muted;
+                        }
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        min-height: 0;
+                        preferred-height: rows.preferred-height;
+
+                        flick := Flickable {
+                            width: parent.width;
+                            height: parent.height;
+                            content-height: rows.preferred-height;
+                            // A mouse drag stays with the scroll bar and the buttons under it (`docs/slint.md`).
+                            mouse-drag-pan-enabled: false;
+
+                            rows := VerticalLayout {
+                                width: flick.width;
+                                spacing: Size.group-gap;
+
+                                for operation in root.operations: ActionProgressRow {
+                                    operation: operation;
+                                    bar-thickness: root.bar-thickness;
+                                    stop-requested => {
+                                        root.stop-requested(operation.id);
+                                    }
+                                }
+                            }
+                        }
+
+                        // Over the rows' right padding, as in a menu.
+                        ScrollBar {
+                            x: parent.width - self.width;
+                            y: 0;
+                            height: parent.height;
+                            visible: flick.content-height > flick.height;
+                            value <=> flick.content-y;
+                            content-length: flick.content-height;
+                            visible-length: flick.height;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: Size.item-pad-x;
+                        padding-right: Size.item-pad-x;
+                        padding-bottom: Size.space-4;
+
+                        Label {
+                            text: @tr("When they end a notice appears in the bottom right. You can keep working.");
+                            step: TypeStep.caption;
+                            tone: InkTone.faint;
+                            wrap: LabelWrap.word;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

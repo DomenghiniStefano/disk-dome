@@ -1,0 +1,86 @@
+// The ActionProgress' test window (`tests/action_progress_headless.rs`, § 5.29): a content area that holds the focus as
+// a screen's would, and under it a status bar as § 5.25 lays it out: a left text that gives way first, then the running
+// operations, «Live» and the unit; and what the last event said. Kit only; the texts are the test's own.
+
+import {
+    BarSeparator,
+    BarSeparatorVariant,
+    DomeWindow,
+    Size,
+    StatusBar,
+    StatusBarDot,
+    StatusBarGiveWay,
+    StatusBarItem,
+    Theme,
+} from "@dome-ui";
+import { Operation, OperationFigures } from "../components/operation.slint";
+import { ActionProgress } from "../components/action-progress.slint";
+
+export component KitActionProgressHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    in property <[Operation]> operations;
+
+    out property <Point> item-at: progress.absolute-position;
+    out property <length> item-width: progress.width;
+    out property <length> item-height: progress.height;
+    out property <Point> bar-at: progress.bar-at;
+    out property <OperationFigures> summary: progress.summary;
+    out property <string> label: progress.label;
+    out property <string> tooltip: progress.tooltip;
+    out property <bool> label-cut: progress.label-cut;
+    out property <bool> popup-open: progress.popup-open;
+    out property <bool> tooltip-shown: progress.tooltip-shown;
+    out property <bool> item-focused: progress.has-focus;
+    // «stop 3»: the last event.
+    out property <string> said;
+
+    // The focus in the content, as after a click in a screen's table.
+    public function focus-content() {
+        content.focus();
+    }
+
+    VerticalLayout {
+        Rectangle {
+            background: Theme.surface;
+
+            content := FocusScope { }
+        }
+
+        StatusBar {
+            StatusBarItem {
+                text: "3,789,066 files · scanned today at 21:14";
+                give-way: StatusBarGiveWay.first;
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+
+            progress := ActionProgress {
+                operations: root.operations;
+                stop-requested(id) => {
+                    root.said = "stop " + id;
+                }
+            }
+
+            BarSeparator {
+                variant: BarSeparatorVariant.statusbar;
+            }
+
+            StatusBarItem {
+                text: "Live";
+                dot: StatusBarDot.success;
+            }
+
+            BarSeparator {
+                variant: BarSeparatorVariant.statusbar;
+            }
+
+            StatusBarItem {
+                text: "GB";
+            }
+        }
+    }
+}
