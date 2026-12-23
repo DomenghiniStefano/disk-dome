@@ -8,12 +8,12 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 msgctxt "ActionProgress"
-msgid "Running"
-msgstr "In corso"
-
-msgctxt "ActionProgress"
 msgid "Running operations"
 msgstr "Operazioni in corso"
+
+msgctxt "ActionProgress"
+msgid "Running"
+msgstr "In corso"
 
 msgctxt "ActionProgress"
 msgid "When they end a notice appears in the bottom right. You can keep working."
@@ -310,12 +310,12 @@ msgid "Stopping…"
 msgstr "Interruzione…"
 
 msgctxt "OperationLook"
-msgid "{0} of {1}"
-msgstr "{0} di {1}"
-
-msgctxt "OperationLook"
 msgid "{0} of {1} · {2}"
 msgstr "{0} di {1} · {2}"
+
+msgctxt "OperationLook"
+msgid "{0} of {1}"
+msgstr "{0} di {1}"
 
 msgctxt "OperationLook"
 msgid "{n} hour left"
@@ -508,14 +508,6 @@ msgid "More tabs"
 msgstr "Altre schede"
 
 msgctxt "TitlebarSpike"
-msgid ""
-"Title bar test: drag, double-click, snap, resize from every edge, Alt+Space, "
-"two monitors."
-msgstr ""
-"Prova della barra del titolo: trascina, doppio clic, aggancia, ridimensiona "
-"da ogni bordo, Alt+Spazio, due monitor."
-
-msgctxt "TitlebarSpike"
 msgid "Close"
 msgstr "Chiudi"
 
@@ -542,6 +534,10 @@ msgstr "Passa al tema scuro"
 msgctxt "TitlebarSpike"
 msgid "Switch to the light theme"
 msgstr "Passa al tema chiaro"
+
+msgctxt "TitlebarSpike"
+msgid "Title bar test: drag, double-click, snap, resize from every edge, Alt+Space, two monitors."
+msgstr "Prova della barra del titolo: trascina, doppio clic, aggancia, ridimensiona da ogni bordo, Alt+Spazio, due monitor."
 
 msgctxt "Toast"
 msgid "Close"
