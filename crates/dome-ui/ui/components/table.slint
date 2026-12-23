@@ -20,7 +20,6 @@ import {
     ButtonVariant,
     ButtonSize,
     BadgeVariant,
-    TableColumnAlign,
     TableColumnKind,
     TableSortDirection,
     TableGesture,
@@ -38,6 +37,10 @@ import { EmptyState } from "empty-state.slint";
 import { ScrollBar } from "scroll-bar.slint";
 import { Menu } from "menu.slint";
 import { MenuEntry } from "menu-list.slint";
+
+// Which side a column's text and header sit on (§ 5.10): `start` for text, `end` for numbers and dates, so numbers
+// line up on their last digit. Decided by the column's kind (`TableLook.align`), so only this file uses it.
+enum TableColumnAlign { start, end }
 
 // One column as the screen declares it: its header, its width and what it holds. The kind decides the rest: how its
 // cells are drawn, their side, the way a first click sorts it, what a screen reader says and its narrowest width
@@ -211,7 +214,8 @@ component TableCellView {
             padding-left: Size.cell-pad-x;
             padding-right: Size.cell-pad-x;
             spacing: Size.table-bar-gap;
-            alignment: root.side == TableColumnAlign.end ? LayoutAlignment.end : LayoutAlignment.start;
+            // A percent is a figure: on the end, like its header (§ 5.10, column kinds).
+            alignment: LayoutAlignment.end;
 
             VerticalLayout {
                 alignment: center;
