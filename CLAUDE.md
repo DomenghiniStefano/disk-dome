@@ -53,8 +53,8 @@ interface questions (row virtualisation, table widget). Step 4, the design, is c
 feature is specified in `docs/design-system.md` and drawn on the canvas
 (https://claude.ai/artifact/9uEkqjsB82zrQAAr9x97CD), and the logos and icons are in `crates/ui/ui/assets/brand/`.
 The design system is its own crate, Dome UI (`crates/dome-ui`, imported by the app as the Slint library `@dome-ui`,
-name provisional, card https://trello.com/c/9yiz5cgx). Its tokens (`crates/dome-ui/ui/tokens/`) and the source checks of `docs/design-system.md` § 10 are in
-place (`crates/ui/tests/design_conventions.rs`, `design_tokens.rs`). The first components, reviewed to library grade (Label,
+name provisional, card https://trello.com/c/9yiz5cgx). Its tokens (`crates/dome-ui/ui/tokens/`) and the source checks of `docs/design-system.md` § 10 and `docs/slint.md` › Automatic
+checks are in place (`crates/ui/tests/design_conventions.rs`, `design_cross_checks.rs`, `design_tokens.rs`). The first components, reviewed to library grade (Label,
 SelectableLabel, Icon with the Lucide set, Button, ToggleButton, SegmentedControl, SearchField, ScrollBar), are in
 `crates/dome-ui/ui/components/`; every other component of § 5 has its own card on top of the Trello Backlog («Dome UI
 1–12», then DiskDome's own). The Kit window shows every token,
@@ -189,18 +189,53 @@ file, a test window or a headless test.** The project skill `/slint` (`.claude/s
 - Every visual value is a token; no `px` and no colour written by hand outside Dome UI's `tokens/`; a new
   component or variant appears in the Kit window first; screens never restyle a component (how: `docs/slint.md`).
 
+## Standard
+
+This project follows the Dome standard (skill `dome-standard`; EmuDome is its reference). Below: only its stack
+mapping and its deviations.
+
+- **Stack mapping** (Slint 1.19):
+  - tokens: one `global` per family in `crates/dome-ui/ui/tokens/` (`theme`, `type`, `size`, `motion`, `data`);
+  - density: the `Size` global's `compact` switch, set from Rust, read by no component;
+  - components: `crates/dome-ui/ui/components/` (Dome UI) and `crates/ui/ui/components/` (DiskDome's own), imported
+    by screens only through `@dome-ui`;
+  - variants: enums, one file per component in `crates/dome-ui/ui/enums/` (moving into the component's folder is
+    card «Ristrutturazione Dome UI · 3»);
+  - primitives: `crates/dome-ui/ui/primitives/`, used by components, never by screens;
+  - the Kit: `cargo run -p diskdome-ui --features kit -- --kit`, its sections listed in `kit.slint`;
+  - conventions check: `cargo test -p diskdome-ui --test design_conventions` (rules and blind spots in
+    `docs/slint.md`).
+- **Deviations**, each a product or stack difference that stays:
+  - **two themes** (dark, light), no black/OLED theme: a desktop app;
+  - **a separate harness crate** (`crates/dome-ui-harness`) for the component test windows: one crate holding every
+    window made a test round slow;
+  - **own primitives** (`Pressable`, `FocusTarget`, `Placement`, `PopupSurface`, `TooltipLayer`…): Slint has no
+    headless component library;
+  - **role names** `bg surface raised field control line edge`, not EmuDome's `surface-low…highest`: renaming buys
+    nothing visible; new roles take EmuDome's names;
+  - **density and sizes**: controls 24 · 28 · 32 (compact 20 · 24 · 28), rows 22, body text 13 px (Windows' size);
+  - **type**: Segoe UI at 400 and 700 only (decision 8), not Geist;
+  - **radii** square (1 to 4 px, no pills), **icon stroke** 2 px (the software renderer thins thinner strokes),
+    **focus gap** 1 px (rows are 22 px);
+  - **motion durations** 90 · 140 · 200 ms (desktop speed);
+  - **no glass or backdrop blur**: the software renderer (decision 9);
+  - **layers**: popups are Slint `PopupWindow`s, not a z-index scale;
+  - **docs**: `docs/design-system.md` still holds per-component prose; it is being split into the README map,
+    `docs/slint.md` and tests (Trello cards «Ristrutturazione Dome UI»).
+
 ## Workflow
 
 - Work comes from the Trello board, card by card, in priority order. Say on the card what was done, what was
   measured, and what could not be done.
-- Git: `develop` is the development branch, `main` holds releases only. Work happens on branches (one per card,
-  in worktrees under `C:\PersonalProjects\disk-dome.wt\<name>`) merged into `develop`; always commit and push the
-  branch and `develop`; the CI must be green. **No push to `main`**: a release is `develop` merged into `main`
+- Git: `develop` is the development branch, `main` holds releases only. Work happens on branches named
+  `<type>/<name>` (one per card, in worktrees under `C:\Projects\disk-dome.wt\<name>` on the desktop,
+  `C:\PersonalProjects\disk-dome.wt\<name>` on the laptop) merged into `develop` as `merge: #<card> <branch>`;
+  commit subjects end with `(#<card>)`; always commit and push the branch and `develop`; the CI must be green. **No push to `main`**: a release is `develop` merged into `main`
   plus a tag, done by the owner.
 - **Never share a `target` folder between worktrees** (no common `target-dir`): Cargo leaves the path out of the
   hash of a workspace crate, so two worktrees reuse each other's build script and generated code, and one branch
   silently compiles another's `.slint` files (it happened, 2026-11-27). Worktrees compile through **sccache**
-  instead (`winget install Mozilla.sccache`; `C:PersonalProjectsdisk-dome.wt.cargoconfig.toml`, outside the
+  instead (`winget install Mozilla.sccache`; `.cargo\config.toml` in the worktrees folder, outside the
   repository, sets `rustc-wrapper`): it keys each compilation on its sources and arguments, paths included, so the
   dependencies come from the cache and our crates never from another worktree. A merged worktree is removed
   (`git worktree remove`).
