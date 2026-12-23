@@ -1040,7 +1040,7 @@ from the text). `TextField` draws both; another control (a select, a group of ch
 
 | SearchField | |
 | --- | --- |
-| Interface | `text`, `match-case`, `regex` (written by both the field and the screen), `placeholder`, `label` (the accessible name; the placeholder when empty), `error`, `icon`, `toggles`, `rest-delay` (default `search-rest`, 150 ms), `enabled`; `has-focus` out; `search-requested(text)` after the rest, on Enter, on a toggle and on clearing |
+| Interface | `text`, `match-case`, `regex` (written by both the field and the screen), `placeholder`, `label` (the accessible name; the placeholder when empty), `error`, `icon`, `toggles`, `rest-delay` (default `search-rest`, 150 ms), `enabled`; `has-focus` out; `search-requested(text)` after the rest, on Enter, on a toggle and on clearing; `focus-at-end()` (the focus in the text, the caret after it: a search opened by a typed letter) |
 | Icon | `icon` leads the text (`ink-faint`, `space-4` from it), `search` by default; an empty image draws none and the text starts at `field-pad-x` |
 | Toggles `SearchFieldToggles` | `match-case-and-regex` (default: the files' search), `match-case`, `none` (the command palette, the shortcuts dialog, § 6.19) |
 | Error | `error` is the reason, never empty when the pattern is wrong: the edge turns `danger` and the reason shows in a tooltip under the field, aligned to its start (§ 6.6), at once while the field has the focus and after the delay on hover over the text; screen readers read it as the description |
@@ -1048,7 +1048,7 @@ from the text). `TextField` draws both; another control (a select, a group of ch
 | Clear | the `x` shows with text on an enabled field; its tooltip says «Clear the search» with the key «Esc» |
 | Width | 200 / 320 / 400 (`search-w-min`, `search-w`, `search-w-max`); a screen sets other widths where the field has another place |
 
-### 5.5 Select and DrivePicker
+### 5.5 Select, Combobox and DrivePicker
 
 - `Select`: looks like a `secondary` button with a `chevron-down` on the right, and an optional icon on the left; opens a level-1 list
   (`menu-item` rows, the chosen one with `check`). Arrow keys move inside, Enter chooses, Esc closes; typing
@@ -1056,7 +1056,7 @@ from the text). `TextField` draws both; another control (a select, a group of ch
 
 | Select | |
 | --- | --- |
-| Interface | `entries` (`[MenuEntry]`: plain items, with separators, section titles and disabled items as in a menu), `current-index` (-1 for none; written by both the select and the screen), `placeholder`, `size`, `width-mode`, `icon`, `text-align`, `enabled`, `tooltip`; for the list `side`, `align`, `list-min-width`, `list-max-width`, `wrap-around`; `is-open` out; `selected(index)` when the user chooses another item; `open(start)` |
+| Interface | `entries` (`[MenuEntry]`: plain items, with separators, section titles and disabled items as in a menu), `current-index` (-1 for none; written by both the select and the screen), `placeholder`, `size`, `width-mode`, `icon`, `text-align`, `enabled`, `tooltip`; for the list `side`, `align`, `list-min-width`, `list-max-width`, `wrap-around`, `searchable` and `search-placeholder` (the Combobox, below); `is-open` out; `selected(index)` when the user chooses another item; `open(start)` |
 | Sizes `SelectSize` | `small`, `normal` (default), `large`: the button's heights of the same name |
 | Icon | `icon` leads the shown text as a button's icon (16, `label-gap`, its side padded `button-pad-x-icon`); none by default. It counts in the `longest` width |
 | Text `SelectTextAlign` | `start` (default): the shown text at the start of its room, between the icon (or the padding) and the chevron; `center`: in the middle of that room, the icon and the chevron staying at the ends |
@@ -1069,6 +1069,22 @@ from the text). `TextField` draws both; another control (a select, a group of ch
 | `selected` | only when the choice changes: choosing the chosen item again closes the list without it |
 | Accessible | role `combobox`, its value the shown text, expandable and expanded while the list is open |
 | Not done | Radix's `item-aligned` position (the list laid over the select with the chosen item on it, as Windows' combo box): the list always opens under or above it; ↑ ↓ on the closed select changing the choice without opening (Windows); Space typed during a type-ahead counts as a letter (Radix): here it opens the list |
+
+- `Combobox`: a `Select` whose list has a search field on top (shadcn's Combobox: a Popover with a Command in it);
+  it is `Select` with `searchable: true`, so its interface, sizes, widths, look when closed and the rows above are
+  the Select's. Typing narrows the list; Dome UI filters it in Rust (`SelectNav.matches`, `src/select.rs`), so
+  `current-index` and `selected(index)` stay places in the whole `entries`.
+
+| Combobox | |
+| --- | --- |
+| Popup | the Select's list (`Menu`: `MenuFrame`, `raised`, edge, level-1 shadow) with a `SearchField` on top (its `field` ground, `line` edge, `focus` edge and ring, Lucide `search` icon, the clear `x`, no match-case or regex toggle), `menu-pad` between the field and the rows; its placeholder `search-placeholder`, «Search» by default |
+| Filtering | the items whose label holds the typed text, case ignored, the spaces around it trimmed; a section title stays only above a shown item; separators go while a text is typed; with no match the list says «No results» (`ink-faint`, one row). The chosen item keeps its `check` whatever the search leaves |
+| Focus | the field takes the focus when the list opens and keeps it: the pointer over the list highlights a row without taking it, so typing always reaches the field |
+| Opening | as the Select (a click, Enter, Space, ↓, ↑; on the chosen item); a letter or digit typed on the closed, focused combobox opens it with that character in the field, the caret after it, the first match highlighted |
+| Keys in the field | ↑ ↓ (stopping at the ends unless `wrap-around`), Home, End, PgUp, PgDn move in the list (the caret does not move); Enter chooses the highlighted item (nothing on a disabled item or with no match); Space and every other key edit the text; each change highlights the first match and shows it at the top of the list; Esc, Tab and Shift+Tab close the list. Closing drops the text, so the list opens whole the next time, and gives the focus back to the combobox |
+| Placement | the Select's: under it, above when the room under it is shorter, cut to the room and scrolling; the side and the width are taken when the list opens and kept, so a list that narrows shortens toward its combobox without moving to the other side or changing width under the pointer |
+| Accessible | the Select's combo box; the field is a search text input named by its placeholder; the rows are list items named by their label, checked on the chosen one; the highlighted row is marked selected (Slint 1.19 has no active-descendant to point at it from the field) |
+| Not done | fuzzy matching and matching on hidden keywords (cmdk's `value` and `keywords`): only the label is searched, as a substring; Esc in two steps (clear, then close): one Esc closes; the clear `x`'s tooltip says «Esc», which here closes the list (a tooltip inside a popup is not drawn, § 5.17) |
 - `DrivePicker`: the menu of the drive tabs' «+» (§ 5.27): the drives that have no tab (network drives,
   drives hidden by the user) with a 4 px usage bar (`bar-fill`, `warning` above 90 % full), the file system and
   whether the fast scan applies («NTFS · fast»); then «Analyze a folder…» and «Network path…».
@@ -1399,13 +1415,17 @@ shortcut text outside a menu bar, no `danger` item, no section title). Decision 
 `MenuFrame` is the level-1 surface with free content (the map's
 options, the DrivePicker); `MenuList` draws `[MenuEntry]` (`kind`: item, checkbox, radio, separator, section; `icon`,
 `hint`, `shortcut`, `variant`, `disabled` with its `reason`, `checked`, `submenu`), hides leading, trailing and
-repeated separators, elides long labels and scrolls; `Menu` is the popup, three levels deep, placed by `Placement`
-(§ 3.11: `side`, `align`, `gap`, `margin`, flip, shift, cut to the room), with `list-min-width` / `list-max-width`,
-`match-anchor-width`, `wrap-around`, `row-height`, `empty-text`, `keep-open-on-check`; `ContextMenu` asks for a menu
+repeated separators, elides long labels and scrolls (`takes-focus: false` leaves the keyboard focus where it is when
+the pointer is over it, for a field that drives it with `key(event)`); `Menu` is the popup, three levels deep, placed by `Placement`
+(§ 3.11: `side`, `align`, `gap`, `margin`, flip, shift, cut to the room; the side and the width are taken when it
+opens and kept while it is open), with `list-min-width` / `list-max-width`,
+`match-anchor-width`, `wrap-around`, `row-height`, `empty-text`, `keep-open-on-check`, and `searchable` with `query` and
+`search-placeholder` (a search field over the top level's list, which keeps the focus and sends ↑ ↓, Home, End, PgUp,
+PgDn and Enter to the list: the Combobox, § 5.5); `ContextMenu` asks for a menu
 on a right click (where its content does not take the pointer itself), the Menu key and Shift+F10; `MenuButton`
 opens one under a button (↓ on the first item, ↑ on the last) and takes the focus back when it closes. Keys: ↑ ↓
 (skipping separators and titles, going round), Home, End, PgUp, PgDn, type-ahead, Enter and Space, → and ← for
-submenus, Esc (the top level only) and Tab; a disabled item is highlighted but not chosen, as in Windows. The menu
+submenus, Esc (the top level only), Tab and Shift+Tab; a disabled item is highlighted but not chosen, as in Windows. The menu
 never changes its entries: a screen keeps them with `entries = MenuNav.toggled(entries, entry.id)` in `activated`
 (a check box flips; a radio item is checked and the radio items next to it cleared), as every Kit menu does. Not done:
 the tooltip with a disabled item's reason and a cut label's full text (a tooltip inside a popup is drawn under it,
