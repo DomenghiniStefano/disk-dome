@@ -31,8 +31,7 @@ const POPUP_GAP: f32 = 4.0;
 /// From the field's bottom to the first row's top: `menu-pad` 4 between them.
 const FIELD_GAP: f32 = 4.0;
 /// `Size.menu-min`: the list is never narrower (§ 5.5, `crates/dome-ui/ui/components/menu/menu-list.slint`), and
-/// `popup-margin`, where it starts from the
-/// window's left edge.
+/// `popup-margin`, where it starts from the window's left edge.
 const LIST_MIN: f32 = 200.0;
 const MARGIN: f32 = 8.0;
 /// A point inside the list's rows and the field's text, away from the frame's edge.

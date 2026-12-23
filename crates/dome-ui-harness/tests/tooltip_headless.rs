@@ -1,8 +1,7 @@
 //! The Tooltip off screen (`crates/dome-ui/ui/components/tooltip/tooltip.slint`), on its test window
-//! `KitTooltipHarness`: the rest delay, an
-//! icon-only button saying its label, the pointer leaving closing it, the skip delay from one tooltip to the next,
-//! keyboard focus showing it at once and the focus leaving closing it, Esc and a press putting it away, and a disabled
-//! button saying why.
+//! `KitTooltipHarness`: the rest delay, an icon-only button saying its label, the pointer leaving closing it, the
+//! skip delay from one tooltip to the next, keyboard focus showing it at once and the focus leaving closing it, Esc
+//! and a press putting it away, and a disabled button saying why.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the tooltips near both corners, for a look.
 
@@ -109,7 +108,10 @@ fn tooltips_open_after_the_delay_and_close_as_they_should() {
     // The focus moves on to Export, then to Plain, which has nothing to say: the focus leaving closes it.
     headless.press_key(Key::Tab);
     settle(&mut headless);
-    assert!(!harness.get_first_shown() && harness.get_second_shown());
+    assert!(
+        !harness.get_first_shown() && harness.get_second_shown(),
+        "the tooltip of the button the focus reached replaces the one it left"
+    );
     headless.press_key(Key::Tab);
     settle(&mut headless);
     assert!(

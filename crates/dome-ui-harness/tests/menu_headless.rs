@@ -1,9 +1,9 @@
 //! The Menu off screen (`crates/dome-ui/ui/components/menu/menu.slint`, `docs/slint.md` › Layers and collisions), on
-//! its test window
-//! `KitMenuHarness`: opening and choosing with the pointer and the keyboard, the type-ahead, submenus three levels
-//! deep, disabled items, the keys going round and paging, the focus coming back to the button, the context menu, the
-//! rows' and the button's sizes, the shortcut in a MenuButton's tooltip, and where popups go near the window's edges
-//! (`Placement`).
+//! its test window `KitMenuHarness`: opening and choosing with the pointer and the keyboard, the type-ahead, submenus
+//! three levels deep, disabled items, the keys going round and paging, the focus coming back to the button, the
+//! context menu, the rows' and the button's sizes, a long label cut, the shortcut in a MenuButton's tooltip, a menu
+//! matching its button's width, PgUp and PgDn on a menu longer than a page, and where popups go near the window's
+//! edges (`Placement`).
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the menus open near both corners, for a look.
 
@@ -34,12 +34,18 @@ const FADE: std::time::Duration = std::time::Duration::from_millis(250);
 const INTO_FADE: std::time::Duration = std::time::Duration::from_millis(30);
 /// A normal `secondary` button: `Size.control`.
 const CONTROL: f32 = 28.0;
+/// `Size.menu-min`: a list is never narrower.
+const MENU_MIN: f32 = 200.0;
 /// `Size.menu-max`: a long label stops the list there.
 const MENU_MAX: f32 = 360.0;
 /// Around the list: the frame's 1 px edge and `menu-pad` 4, on each side.
 const FRAME: f32 = 1.0 + 4.0;
 /// A separator row: 1 px `line` with `space-4` above and below.
 const SEPARATOR: f32 = 1.0 + 2.0 * 4.0;
+/// `Size.item-pad-x`: a row's text stops this far from the row's edge.
+const ITEM_PAD_X: f32 = 8.0;
+/// How far from its box's end a cut text's «…» may stop: less than two characters.
+const ELLIPSIS_REACH: f32 = 20.0;
 /// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
 const AFTER_TOOLTIP_DELAY: std::time::Duration = std::time::Duration::from_millis(700);
 /// Under a button, inside its tooltip's bubble: `popup-gap` 4 below the button, then the bubble's edge and padding.
@@ -161,6 +167,15 @@ fn menu_works_by_pointer_and_keyboard() {
     save_shot(&headless, "submenu");
     headless.press_key(Key::LeftArrow);
     assert!(harness.get_corner_open(), "← closes the submenu only");
+    // The focus is back on the top level: Esc closes the whole menu. Were ← to do nothing, the focus would still be
+    // in the submenu and this Esc would close that level only.
+    headless.press_key(Key::Escape);
+    assert!(
+        !harness.get_corner_open(),
+        "after ← the focus is on the top level, so Esc closes the menu"
+    );
+    headless.press_key(Key::DownArrow);
+    headless.type_text("s");
     headless.press_key(Key::RightArrow);
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Return);
@@ -321,6 +336,31 @@ fn menu_rows_and_button_take_their_sizes() {
         3.0 * ROW + SEPARATOR + 2.0 * FRAME
     );
 
+    // The long label is cut inside its row: its ink ends at the row's right padding, with the «…» reaching it, and
+    // never runs on into the padding, which a label that could not shrink would.
+    let row_left = harness.get_kinds_x() + FRAME;
+    let row_right = row_left + MENU_MAX;
+    let row_top = harness.get_kinds_y() + FRAME;
+    // The ground is the padding of the short last row, away from any text.
+    let last_row_middle = row_top + 2.0 * ROW + SEPARATOR + ROW / 2.0;
+    let ground = headless.pixel(row_right as usize - 2, last_row_middle as usize);
+    let long_rows = (row_top + 3.0) as usize..(row_top + ROW - 3.0) as usize;
+    let (first_ink, last_ink) = headless
+        .ink_columns(row_left as usize..row_right as usize, long_rows, ground)
+        .expect("the long label is drawn");
+    assert!(
+        first_ink as f32 >= row_left + ITEM_PAD_X,
+        "the label starts inside the row's padding"
+    );
+    assert!(
+        last_ink as f32 <= row_right - ITEM_PAD_X,
+        "the long label is cut before the row's right padding, ended at {last_ink} of {row_right}"
+    );
+    assert!(
+        last_ink as f32 > row_right - ITEM_PAD_X - ELLIPSIS_REACH,
+        "the cut label reaches the padding with its «…», ended at {last_ink}"
+    );
+
     // Its text fits, so only its shortcut makes the button say something after a rest: the bubble under it.
     let under = (
         harness.get_hinted_x() + harness.get_hinted_width() / 2.0,
@@ -335,6 +375,96 @@ fn menu_rows_and_button_take_their_sizes() {
         ground,
         "the shortcut shows in the button's tooltip"
     );
+    // The bubble is not an empty box: text is drawn in it, and the shortcut is all it has to say.
+    let bubble = headless.pixel(under.0 as usize, under.1 as usize);
+    let text_columns =
+        (harness.get_hinted_x() + 12.0) as usize..(harness.get_hinted_x() + 28.0) as usize;
+    let text_rows = (under.1 + 3.0) as usize..(under.1 + 12.0) as usize;
+    assert!(
+        headless
+            .ink_columns(text_columns, text_rows, bubble)
+            .is_some(),
+        "the bubble shows the shortcut's text"
+    );
+}
+
+/// `match-anchor-width`: a menu under a button wider than `menu-min` is never narrower than the button.
+#[test]
+fn a_menu_matching_its_anchor_is_never_narrower_than_the_button() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitMenuHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    headless.frame();
+    let (x, y, width) = (
+        harness.get_wide_x(),
+        harness.get_wide_y(),
+        harness.get_wide_width(),
+    );
+    assert!(
+        width > MENU_MIN,
+        "the button is wider than the menu's minimum"
+    );
+
+    // Inside the first row, near the button's right edge: past the 200 px a list of these entries would take.
+    let row_y = y + CONTROL + FIRST_ROW + ROW / 2.0;
+    let near_end = x + width - 6.0;
+    let before = rgb(&headless, near_end, row_y);
+    headless.click(x + width / 2.0, y + CONTROL / 2.0);
+    headless.advance(FADE);
+    headless.frame();
+    assert!(harness.get_wide_open(), "a click opens the menu");
+    assert_ne!(
+        rgb(&headless, near_end, row_y),
+        before,
+        "the menu reaches the button's right edge, though its entries need only `menu-min`"
+    );
+}
+
+/// PgUp and PgDn move by a page, the rows that show: in a menu of 30 items, one that does not hold them, a page is
+/// neither one item nor the whole list.
+#[test]
+fn pgup_and_pgdn_move_a_page_in_a_menu_longer_than_one() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitMenuHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    headless.frame();
+    let last = 29;
+    // The item the keys reach, read from what was chosen: Enter chooses and closes.
+    let index = |harness: &KitMenuHarness| -> usize {
+        chosen(harness)
+            .strip_prefix("item-")
+            .and_then(|number| number.parse().ok())
+            .expect("an item of the long menu was chosen")
+    };
+
+    // A click opens the menu with nothing highlighted, ↓ is the first item, PgDn goes a page down.
+    headless.click(
+        harness.get_paged_x() + ROW_X / 2.0,
+        harness.get_button_height() / 2.0,
+    );
+    headless.press_key(Key::DownArrow);
+    headless.press_key(Key::PageDown);
+    headless.press_key(Key::Return);
+    let page = index(&harness);
+    assert!(
+        page > 1 && page < last,
+        "PgDn from the first item stops between it and the last, not on item {page}"
+    );
+
+    // ↑ opens on the last item; PgUp goes up by the same page.
+    headless.press_key(Key::UpArrow);
+    headless.press_key(Key::PageUp);
+    headless.press_key(Key::Return);
+    assert_eq!(index(&harness), last - page, "PgUp goes up by a page");
+
+    // A second PgDn would pass the end: it stops on the last item.
+    headless.press_key(Key::DownArrow);
+    headless.press_key(Key::PageDown);
+    headless.press_key(Key::PageDown);
+    headless.press_key(Key::Return);
+    assert_eq!(index(&harness), last, "PgDn stops on the last item");
 }
 
 #[test]
