@@ -190,7 +190,7 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
 ## Automatic checks
 
 The rules read from the sources are tests: `crates/ui/tests/design_conventions.rs` reads the `.slint` files one at a
-time, `design_cross_checks.rs` reads across files (the tests, the Kit, the spec's headings); what they share is in
+time, `design_cross_checks.rs` reads across files (the tests, the Kit, the docs' headings); what they share is in
 `tests/conventions/`. Each rule fires on its fixture in `tests/fixtures/conventions/` (`bad_<rule>.slint` or `.rs`)
 or on a unit test, `good.slint` breaks none, and each rule's blind spots are written beside it in the code. A break
 the tree keeps on purpose goes in the rule's allow list with its reason (`ALLOWED`, `UNTESTED`); an
@@ -214,7 +214,7 @@ rules; those added since:
 | `test-coverage` | every component Dome UI exports and every component of the app's `components/` is named outside the comments of a `*_headless.rs`, or placed (not only imported) in a `*-harness.slint` test window that one names | what the test checks; a component drawn only inside another one (`UNTESTED`) |
 | `token-kit-coverage` | every `out` token of Dome UI's `tokens/` is named in the Kit as `Global.token`, with no exceptions; the `in-out` switches are set, not shown | a token named but not drawn |
 | `test-sleep` | no `sleep(` in the `*_headless.rs` tests, `dome-ui-harness/src` and `dome-ui-headless` | a wait by other means; a helper outside those folders |
-| `spec-ref` | every numbered `§` reference (a range's end and a list's numbers too: `§ 5.27 / 5.5`, `§ 5.2, 5.3`) in the `.slint` and `.rs` files of `crates/`, comments included, names a numbered heading of `docs/design-system.md`, or of the `.md` path written just before it (beside the file's crate, at the root, or in `docs/`) | a reference by title; a wrong but existing heading; a list item without a dot; after a doc's path, a later `§` of the sentence is read against the spec |
+| `spec-ref` | in the `.slint`, `.rs` and `.md` files of `crates/` and the `.md` files at the root, in `docs/` and `.claude/`, comments included: every numbered `§` reference (a range's end and a list's numbers too: `§ 5.27 / 5.5`, `§ 5.2, 5.3`) names a numbered heading of `docs/design-system.md`, or of the `.md` path written just before it (beside the file's crate, at the root, or in `docs/`); every `<path>.md › <Heading>` (`«` allowed, the heading free to run on to the next line) names the exact text of a heading of that doc, case included | a `§` by title (`§ Performance targets`) and a `›` with no doc's path; a wrong but existing heading; a `›` heading followed by more words reads as that heading; a list item without a dot; after a doc's path, a later `§` of the sentence is read against the spec |
 
 The screens, for these rules: `screens/`, the app's `components/` and the `.slint` files at the root of
 `crates/ui/ui`.

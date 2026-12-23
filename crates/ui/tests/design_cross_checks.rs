@@ -1,7 +1,7 @@
 //! The design rules that read across files (`docs/design-system.md` § 10): every exported component has an off-screen
 //! test (`test-coverage`), every token is shown in the Kit (`token-kit-coverage`), the UI tests never sleep
-//! (`test-sleep`) and every `§` reference in the code names a heading of the spec (`spec-ref`). Each rule's blind
-//! spots are written beside it; a fixture of `tests/fixtures/conventions/` or a unit test proves it fires.
+//! (`test-sleep`) and every `§` or `›` reference in the code and the docs names a heading (`spec-ref`). Each rule's
+//! blind spots are written beside it; a fixture of `tests/fixtures/conventions/` or a unit test proves it fires.
 
 mod conventions;
 
@@ -133,13 +133,39 @@ fn test_sleep(source: &Source) -> Vec<String> {
     hits(r"\bsleep\s*\(", &source.code)
 }
 
-/// The numbered headings (`## 10. Automatic checks` → `10`, `### 8.4 Names` → `8.4`) of the doc at `path`.
+/// The doc a `§ n` with no doc's path before it names.
+const SPEC: &str = "docs/design-system.md";
+
+/// The text of every heading (`10. Automatic checks`, `8.4 Names`, `Tokens`) of the doc at `path`.
 fn headings(path: &Path) -> BTreeSet<String> {
-    Regex::new(r"(?m)^#+\s+(\d+(?:\.\d+)*)\.?\s")
+    Regex::new(r"(?m)^#+[ \t]+(.+?)[ \t]*$")
         .expect("test data is valid")
         .captures_iter(&read_file(path))
         .map(|c| c[1].to_owned())
         .collect()
+}
+
+/// The number a heading opens with: `10. Automatic checks` → `10`, `8.4 Names` → `8.4`, `Tokens` → none.
+fn heading_number(heading: &str) -> Option<&str> {
+    let number = heading.split_whitespace().next()?.trim_end_matches('.');
+    number
+        .split('.')
+        .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+        .then_some(number)
+}
+
+/// Whether `text` (what follows a `›`) opens with one of `headings` and the heading ends there (`Tokens: the
+/// families` names `Tokens`; `Tokenset` does not).
+fn opens_with_heading(text: &str, headings: &BTreeSet<String>) -> bool {
+    headings.iter().any(|h| {
+        text.strip_prefix(h.as_str())
+            .is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric()))
+    })
+}
+
+/// The line of `text` at byte `at`, from 1.
+fn line_at(text: &str, at: usize) -> usize {
+    text[..at].matches('\n').count() + 1
 }
 
 /// The doc `doc` names, cited from the file at `path` (under `crates/`): beside the file's crate, at the repository's
@@ -152,35 +178,66 @@ fn doc_path(path: &str, doc: &str) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
-/// `spec-ref`: every `§ n`, `§ n.m`, `§ n.m.k`, the end of a range (`§ 5.13–5.15`) and the numbers of a list
-/// (`§ 5.27 / 5.5 / 5.23`, `§ 5.2, 5.3`), in `source`'s text, comments included, names a numbered heading of
-/// `docs/design-system.md`, or of the doc whose path (ending in `.md`) is written just before it. `docs` keeps each
-/// doc's headings, read once. Blind spots: a reference by title (`§ Performance targets`); a heading that exists but is
-/// the wrong one; a list item without a dot (`§ 5.2, 6`); after a doc's path, a later `§` of the same sentence is read
-/// against the spec.
+/// `spec-ref`: in `source`'s text, comments included,
+/// - every `§ n`, `§ n.m`, `§ n.m.k`, the end of a range (`§ 5.13–5.15`) and the numbers of a list
+///   (`§ 5.27 / 5.5 / 5.23`, `§ 5.2, 5.3`) names a numbered heading of `SPEC`, or of the doc whose path (ending in
+///   `.md`) is written just before it;
+/// - every `<path>.md › <Heading>` (a `«` before the heading allowed, the heading free to run on to the next line)
+///   names the exact text of a heading of that doc, case included.
+///
+/// `docs` keeps each doc's headings, read once. Blind spots: a `§` by title (`§ Performance targets`) and a `›` with no
+/// doc's path before it; a heading that exists but is the wrong one; a `›` heading followed by more words reads as
+/// that heading (`› Tokens rules`); a list item without a dot (`§ 5.2, 6`); after a doc's path, a later `§` of the
+/// same sentence is read against `SPEC`.
 fn spec_refs(source: &Source, docs: &mut BTreeMap<PathBuf, BTreeSet<String>>) -> Vec<String> {
     let reference = Regex::new(
         r"(?:([\w./-]+\.md)`?\s*)?§\s*(\d+(?:\.\d+)*)((?:\s*(?:[–/,-])\s*\d+(?:\.\d+)+)*)",
     )
     .expect("test data is valid");
     let item = Regex::new(r"\d+(?:\.\d+)+").expect("test data is valid");
+    let titled = Regex::new(r"([\w./-]+\.md)`?\s*›\s*«?").expect("test data is valid");
+    let mut headings_of = |doc: &str| {
+        doc_path(&source.path, doc).map(|path| {
+            docs.entry(path.clone())
+                .or_insert_with(|| headings(&path))
+                .clone()
+        })
+    };
     let mut found = vec![];
     for c in reference.captures_iter(&source.text) {
-        let doc = c.get(1).map_or("docs/design-system.md", |d| d.as_str());
-        let known = doc_path(&source.path, doc)
-            .map(|path| docs.entry(path.clone()).or_insert_with(|| headings(&path)));
-        let line = source.text[..c.get(0).map_or(0, |m| m.start())]
-            .matches('\n')
-            .count()
-            + 1;
+        let doc = c.get(1).map_or(SPEC, |d| d.as_str());
+        let known = headings_of(doc);
+        let line = line_at(&source.text, c.get(0).map_or(0, |m| m.start()));
         let tail = c.get(3).map_or("", |t| t.as_str());
         for number in std::iter::once(&c[2]).chain(item.find_iter(tail).map(|m| m.as_str())) {
-            if !known.as_ref().is_some_and(|k| k.contains(number)) {
+            if !known
+                .as_ref()
+                .is_some_and(|k| k.iter().any(|h| heading_number(h) == Some(number)))
+            {
                 found.push(format!(
                     "{}:{line}: spec-ref `§ {number}` names no heading of {doc}",
                     source.path
                 ));
             }
+        }
+    }
+    for c in titled.captures_iter(&source.text) {
+        let doc = &c[1];
+        let whole = c.get(0).expect("test data is valid");
+        // A heading cut by the line's end goes on after the next line's comment marks or indent.
+        let text = source.text[whole.end()..]
+            .lines()
+            .take(2)
+            .map(|l| l.trim_start().trim_start_matches(['/', '!']).trim())
+            .collect::<Vec<_>>()
+            .join(" ");
+        if !headings_of(doc).is_some_and(|k| opens_with_heading(&text, &k)) {
+            let line = line_at(&source.text, whole.start());
+            let shown: String = text.chars().take(40).collect();
+            found.push(format!(
+                "{}:{line}: spec-ref `› {shown}` names no heading of {doc}",
+                source.path
+            ));
         }
     }
     found
@@ -233,11 +290,37 @@ fn ui_tests_never_sleep() {
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
+/// The docs outside `crates/`: the `.md` files at the repository's root, in `docs/` and in `.claude/`, with their
+/// path from the root.
+fn docs_outside_crates() -> Vec<Source> {
+    let root = crates_dir().join("..");
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(&root)
+        .unwrap_or_else(|e| panic!("{}: {e}", root.display()))
+        .filter_map(|entry| entry.ok().map(|e| e.path()))
+        .filter(|path| path.is_file() && path.extension().is_some_and(|e| e == "md"))
+        .collect();
+    for dir in ["docs", ".claude"] {
+        files(&root.join(dir), "md", &mut paths);
+    }
+    paths
+        .iter()
+        .map(|path| {
+            let name = path
+                .strip_prefix(&root)
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+                .to_string_lossy()
+                .replace('\\', "/");
+            Source::new(&name, &read_file(path))
+        })
+        .collect()
+}
+
 #[test]
 fn every_spec_reference_names_a_heading() {
     let mut paths = vec![];
-    files(&crates_dir(), "slint", &mut paths);
-    files(&crates_dir(), "rs", &mut paths);
+    for ext in ["slint", "rs", "md"] {
+        files(&crates_dir(), ext, &mut paths);
+    }
     let mut docs = BTreeMap::new();
     let found: Vec<String> = paths
         .iter()
@@ -245,7 +328,9 @@ fn every_spec_reference_names_a_heading() {
             let name = crate_path(path);
             !name.contains("/fixtures/") && !name.contains("/target/")
         })
-        .flat_map(|path| spec_refs(&read(path), &mut docs))
+        .map(|path| read(path))
+        .chain(docs_outside_crates())
+        .flat_map(|source| spec_refs(&source, &mut docs))
         .collect();
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
@@ -254,9 +339,13 @@ fn every_spec_reference_names_a_heading() {
 fn the_rules_catch_their_bad_fixtures() {
     assert_eq!(test_sleep(&fixture("bad_test-sleep.rs")).len(), 1);
     let refs = spec_refs(&fixture("bad_spec-ref.slint"), &mut BTreeMap::new());
-    assert_eq!(refs.len(), 2, "{refs:?}");
-    assert!(refs[0].contains("99.1") && refs[0].ends_with("docs/design-system.md"));
+    assert_eq!(refs.len(), 4, "{refs:?}");
+    assert!(refs[0].contains("99.1") && refs[0].ends_with(SPEC));
     assert!(refs[1].contains("5.15") && refs[1].ends_with("docs/architecture.md"));
+    assert!(refs[2].contains("› Automatic check)") && refs[2].ends_with("docs/slint.md"));
+    assert!(refs[3].contains("› tokens") && refs[3].ends_with("docs/slint.md"));
+    let good = spec_refs(&fixture("good.slint"), &mut BTreeMap::new());
+    assert!(good.is_empty(), "{good:?}");
 }
 
 #[test]
