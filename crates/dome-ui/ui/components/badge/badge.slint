@@ -1,7 +1,8 @@
 // Badge (§ 5.14): a short status or count beside something else («Recommended», «system», the Filters button's
 // count), as shadcn's Badge. `badge-h` tall in both densities, `caption` text, `badge-pad-x` each side, radius
 // `badge`; a 12 px icon may lead. Five colours (`BadgeVariant`). It is text, not a control: no pointer, no focus.
-// It hugs its text; short of room it cuts it with «…» and says it whole in its tooltip.
+// It hugs its text; short of room it cuts it with «…» and says it whole in its tooltip. A screen reader hears a text,
+// its `tooltip` as the description.
 
 import { Size } from "../../tokens/size.slint";
 import { Theme } from "../../tokens/theme.slint";

@@ -1,5 +1,8 @@
 //! The Button off screen (`docs/screens.md` § 5.2), on its test window `KitButtonHarness`: the minimum width,
-//! a label too long for its box (cut, with its full text in the tooltip), the full width, the trailing icon.
+//! a label too long for its box (cut, with its full text in the tooltip) and never below the minimum, the full width
+//! with the content in its centre, the leading and the trailing icon, the square icon-only button, Enter and Space,
+//! a button out of the Tab order that a click does not focus, and one drawn as focused for the control that keeps the
+//! focus.
 
 use std::time::Duration;
 
@@ -7,6 +10,7 @@ use dome_ui_harness::design_system;
 use dome_ui_harness::generated::KitButtonHarness;
 use dome_ui_headless::Headless;
 use slint::ComponentHandle;
+use slint::platform::Key;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -15,8 +19,18 @@ const MIN_WIDTH: f32 = 64.0;
 /// The trailing icon adds the icon (16 at normal density), `label-gap` (6), and takes the 2 px the padding loses on
 /// the side with an icon (`button-pad-x` 10 → `button-pad-x-icon` 8).
 const ICON_END: f32 = 16.0 + 6.0 - 2.0;
+/// `Size.control` at normal density: an icon-only button is that square.
+const CONTROL: f32 = 28.0;
+/// How far the centred content's middle may sit from the button's: a glyph's side bearings.
+const CENTRE_TOLERANCE: f32 = 2.0;
 /// Longer than `Motion.tooltip-delay`, 500 ms, with a margin.
 const TOOLTIP_WAIT: Duration = Duration::from_millis(700);
+
+/// Two turns of the loop: a change handler is seen in the next one.
+fn settle(headless: &mut Headless) {
+    headless.frame();
+    headless.frame();
+}
 
 /// One test: the headless platform is installed once per thread.
 #[test]
@@ -47,6 +61,38 @@ fn button_widths_and_overflow() {
         ICON_END,
         "the trailing icon"
     );
+    assert_eq!(
+        harness.get_lead_width() - harness.get_plain_width(),
+        ICON_END,
+        "the leading icon"
+    );
+    assert_eq!(
+        (harness.get_square_width(), harness.get_square_height()),
+        (CONTROL, CONTROL),
+        "an icon-only button is square"
+    );
+    assert_eq!(
+        harness.get_tiny_width(),
+        MIN_WIDTH,
+        "short of room, a button with text gives way down to the minimum, not below"
+    );
+
+    // Wider than its content, the content stays together in the centre: its ink's middle is the button's.
+    let (fill_x, fill_y) = (harness.get_fill_x(), harness.get_fill_y());
+    let rows = (fill_y + 4.0) as usize..(fill_y + CONTROL - 4.0) as usize;
+    let ground = headless.pixel(fill_x as usize + 2, (fill_y + CONTROL / 2.0) as usize);
+    let (first, last) = headless
+        .ink_columns(
+            fill_x as usize..(fill_x + harness.get_fill_box()) as usize,
+            rows,
+            ground,
+        )
+        .expect("the label is drawn");
+    let middle = (first + last) as f32 / 2.0;
+    assert!(
+        (middle - (fill_x + harness.get_fill_box() / 2.0)).abs() <= CENTRE_TOLERANCE,
+        "the content sits in the centre, its middle at {middle}"
+    );
 
     // The cut label's full text is in the tooltip.
     let y = harness.get_long_y() + 4.0;
@@ -58,5 +104,34 @@ fn button_widths_and_overflow() {
     assert!(
         harness.get_long_tooltip(),
         "a cut label says its full text in the tooltip"
+    );
+
+    // Keyboard: Tab skips the button that is out of the Tab order and reaches the next; Enter and Space activate it.
+    headless.press_key(Key::Tab);
+    settle(&mut headless);
+    assert!(
+        !harness.get_skip_focused(),
+        "Tab skips a button that is not focusable"
+    );
+    assert!(harness.get_short_focused(), "Tab reaches the next button");
+    headless.press_key(Key::Return);
+    settle(&mut headless);
+    assert_eq!(harness.get_short_clicks(), 1, "Enter activates it");
+    headless.press_key(Key::Space);
+    settle(&mut headless);
+    assert_eq!(harness.get_short_clicks(), 2, "Space activates it");
+
+    // A click on the button out of the Tab order runs it and takes no focus.
+    headless.click(10.0, CONTROL / 2.0);
+    settle(&mut headless);
+    assert_eq!(harness.get_skip_clicks(), 1, "a click runs it");
+    assert!(!harness.get_skip_focused(), "a click takes no focus");
+
+    // Its control keeps the focus and has its keys on it: drawn as the keyboard's, its tooltip shows at once.
+    harness.set_hold(true);
+    settle(&mut headless);
+    assert!(
+        harness.get_held_tooltip(),
+        "focused by its control, it says its tooltip at once"
     );
 }

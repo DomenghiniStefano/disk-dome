@@ -3,6 +3,8 @@
 // and ink; the caret is hidden, there is nothing to type. It never cuts with «…» (a `TextInput` cannot): it wraps,
 // or clips at its edge. A screen's context menu calls `copy()` and `select-all()`. Kept apart from `Label`, so the
 // many labels of tables and maps stay a plain `Text`. Like `Label` it may set font properties (rule `font-literal`).
+// For details, messages and dialogs; never where a click belongs to a row, the map or a control. The pointer is the
+// `TextInput`'s I-beam; Tab reaches it, as Windows' read-only fields.
 
 import { Type, TypeStep } from "../../tokens/type.slint";
 import { Theme } from "../../tokens/theme.slint";

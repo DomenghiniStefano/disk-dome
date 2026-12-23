@@ -69,7 +69,7 @@ Window: default 1280 × 800, minimum 960 × 600, size and splitter positions rem
 
 The side panel (extensions / categories) sits on the right of the table, 300 px by default (220–480), with
 its own header at the tab bar's height. Both splitters are remembered; the side panel can be hidden from the
-toolbar and with Ctrl+Alt+P.
+toolbar and with Ctrl+Alt+P. The panel toggles and the search's `Aa` / `.*` are `ToggleButton`s.
 
 **Layouts of Explore** (owner, 2026-11-24: «give all the space to the squares, or only to the folders, so it is easy for
 anyone»): a `SegmentedControl` with icon and word in Explore's bar, remembered:

@@ -1,6 +1,7 @@
-// The Button's test window (`tests/button_headless.rs`, § 5.2): a short label that keeps the minimum width, a long
-// one in a box too narrow for it, a full-width one, and the same label with and without a trailing icon. Tests only;
-// texts are the test's own, not translated.
+// The Button's test window (`tests/button_headless.rs`, § 5.2): a button out of the Tab order before the others, a
+// short label that keeps the minimum width, a long one in a box too narrow for it and in one narrower than the minimum,
+// a full-width one, the same label plain, with a leading and with a trailing icon, an icon-only one, and one whose
+// control keeps the focus for it. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -17,12 +18,28 @@ export component KitButtonHarness inherits DomeWindow {
     // The narrow box the long label must fit in, and the full-width row.
     out property <length> narrow-box: Size.button-min-w * 1.5;
     out property <length> fill-box: Size.side-panel;
+    // The box narrower than the minimum width.
+    out property <length> tiny-box: Size.button-min-w / 2;
+    // The test sets it: the control that keeps the focus has its keys on `held`.
+    in property <bool> hold;
 
     out property <length> short-width: short.width;
     out property <length> long-width: long.width;
     out property <length> long-y: long.y + narrow.y;
     out property <bool> long-tooltip: long.tooltip-shown;
     out property <length> fill-width: fill.width;
+    out property <length> fill-x: fill.x + fill-row.x;
+    out property <length> fill-y: fill.y + fill-row.y;
+    out property <length> tiny-width: tiny.width;
+    out property <length> lead-width: lead.width;
+    out property <length> square-width: square.width;
+    out property <length> square-height: square.height;
+    out property <bool> short-focused: short.has-focus;
+    out property <bool> skip-focused: skip.has-focus;
+    out property <bool> held-tooltip: held.tooltip-shown;
+    // How many times `short` and `skip` said `clicked`.
+    out property <int> short-clicks;
+    out property <int> skip-clicks;
     out property <length> plain-width: plain.width;
     out property <length> end-width: end.width;
 
@@ -30,11 +47,27 @@ export component KitButtonHarness inherits DomeWindow {
         alignment: start;
         spacing: Size.group-gap;
 
+        // First in the window: Tab would reach it before any other.
+        HorizontalLayout {
+            alignment: start;
+
+            skip := Button {
+                text: "Skip";
+                focusable: false;
+                clicked => {
+                    root.skip-clicks += 1;
+                }
+            }
+        }
+
         HorizontalLayout {
             alignment: start;
 
             short := Button {
                 text: "OK";
+                clicked => {
+                    root.short-clicks += 1;
+                }
             }
         }
 
@@ -48,6 +81,15 @@ export component KitButtonHarness inherits DomeWindow {
         }
 
         HorizontalLayout {
+            alignment: start;
+            width: root.tiny-box;
+
+            tiny := Button {
+                text: "Move everything to the Recycle Bin";
+            }
+        }
+
+        fill-row := HorizontalLayout {
             alignment: start;
 
             VerticalLayout {
@@ -71,6 +113,23 @@ export component KitButtonHarness inherits DomeWindow {
             end := Button {
                 text: "Columns";
                 icon-end: Icons.chevron-down;
+            }
+
+            lead := Button {
+                text: "Columns";
+                icon: Icons.filter;
+            }
+
+            square := Button {
+                icon: Icons.filter;
+                accessible-label: "Filters";
+            }
+
+            held := Button {
+                text: "Open";
+                focusable: false;
+                focused: root.hold;
+                tooltip: "Open the file";
             }
         }
     }

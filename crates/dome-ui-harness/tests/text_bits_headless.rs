@@ -2,7 +2,8 @@
 //! `KitTextBitsHarness`: a badge's height and icon, square one-letter key caps and a shortcut's gaps, a filter chip
 //! that opens with a click or Enter and goes with its `x`, Delete or Backspace, a toggle chip that flips, a long chip
 //! that gives way and says its text, and a path that folds in the middle or from the start as it narrows, cuts its
-//! last name, and goes to a segment by pointer and through the «…» menu by keyboard.
+//! last name, and goes to a segment by pointer and through the «…» menu by keyboard. Then a long badge that gives way
+//! and says its text, a key name never cut, and a badge on a button that leaves the click to the button.
 
 use std::time::Duration;
 
@@ -223,4 +224,38 @@ fn badge_kbd_chip_and_breadcrumb() {
         "only the last segment stays"
     );
     assert!(harness.get_middle_last_cut(), "the last name is cut");
+
+    // A long badge gives way to its box and says its whole text in the tooltip.
+    assert_eq!(
+        harness.get_badge_long_width(),
+        harness.get_narrow_box(),
+        "a long badge gives way to its box"
+    );
+    headless.hover(4.0, harness.get_badge_long_y() + BADGE / 2.0);
+    settle(&mut headless);
+    headless.wait(AFTER_DELAY);
+    settle(&mut headless);
+    assert!(
+        harness.get_badge_long_tooltip(),
+        "a cut badge says its text in the tooltip"
+    );
+
+    // A key name is never cut: in a box narrower than any cap, the cap keeps its name's width.
+    assert_eq!(
+        harness.get_tiny_key_width(),
+        harness.get_long_key_width(),
+        "a key name is never cut"
+    );
+
+    // A badge with nothing to say takes no click: a click on it reaches the button under it.
+    headless.click(
+        harness.get_over_x() + harness.get_over_width() / 2.0,
+        harness.get_over_y() + harness.get_over_height() / 2.0,
+    );
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_button_clicks(),
+        1,
+        "a click on the badge reaches the button"
+    );
 }
