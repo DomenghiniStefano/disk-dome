@@ -53,8 +53,8 @@ interface questions (row virtualisation, table widget). Step 4, the design, is c
 feature is specified in `docs/design-system.md` and drawn on the canvas
 (https://claude.ai/artifact/9uEkqjsB82zrQAAr9x97CD), and the logos and icons are in `crates/ui/ui/assets/brand/`.
 The design system is its own crate, Dome UI (`crates/dome-ui`, imported by the app as the Slint library `@dome-ui`,
-name provisional, card https://trello.com/c/9yiz5cgx). Its tokens (`crates/dome-ui/ui/tokens/`) and the source checks of `docs/design-system.md` § 10 are in
-place (`crates/ui/tests/design_conventions.rs`, `design_tokens.rs`). The first components, reviewed to library grade (Label,
+name provisional, card https://trello.com/c/9yiz5cgx). Its tokens (`crates/dome-ui/ui/tokens/`) and the source checks of `docs/design-system.md` § 10 and `docs/slint.md` › Automatic
+checks are in place (`crates/ui/tests/design_conventions.rs`, `design_cross_checks.rs`, `design_tokens.rs`). The first components, reviewed to library grade (Label,
 SelectableLabel, Icon with the Lucide set, Button, ToggleButton, SegmentedControl, SearchField, ScrollBar), are in
 `crates/dome-ui/ui/components/`; every other component of § 5 has its own card on top of the Trello Backlog («Dome UI
 1–12», then DiskDome's own). The Kit window shows every token,
