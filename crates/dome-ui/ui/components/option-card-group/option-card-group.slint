@@ -38,7 +38,7 @@ export struct OptionCardItem {
     // A badge after the title («Recommended»), none when empty.
     badge: string,
     badge-variant: BadgeVariant,
-    // Said on hover and keyboard focus (§ 5.17); on a disabled card, why.
+    // Said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); on a disabled card, why.
     tooltip: string,
     disabled: bool,
 }
@@ -262,7 +262,7 @@ export component OptionCardGroup {
             } else if (event.text == Key.RightArrow || event.text == Key.DownArrow) {
                 root.choose(OptionCardNav.step(root.items, root.focus-index, true, root.wrap-around));
             } else if (event.text == Key.Escape && root.tooltip-index >= 0) {
-                // Esc puts the tooltip away (§ 5.17).
+                // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`).
                 root.hushed = root.tooltip-index;
             } else {
                 return reject;

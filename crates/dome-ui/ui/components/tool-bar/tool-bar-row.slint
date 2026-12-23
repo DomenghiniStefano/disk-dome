@@ -44,7 +44,8 @@ export struct ToolBarItem {
     // Only the icon in the bar: the text is then said by the tooltip and screen readers.
     icon-only: bool,
     variant: ToolBarButtonVariant,
-    // Said on hover and keyboard focus (§ 5.17); on a disabled item, why (also in the «⋯» menu).
+    // Said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); on a disabled item, why.
+    // In the «⋯» menu the reason reaches screen readers only: a menu row has no tooltip yet.
     tooltip: string,
     tooltip-shortcut: string,
     // A toggle's state. The bar flips it in its row of the model (a click on the toggle, or its item in the «⋯» menu)

@@ -39,7 +39,7 @@ export enum TabOverflow { shrink, menu }
 export struct TabItem {
     // Shown, and its accessible name.
     text: string,
-    // Said on hover and keyboard focus (§ 5.17); on a disabled tab, why.
+    // Said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); on a disabled tab, why.
     tooltip: string,
     disabled: bool,
 }
@@ -172,7 +172,7 @@ export component Tabs {
             } else if (event.text == Key.End) {
                 root.move-to(TabNav.edge(root.items, true));
             } else if (event.text == Key.Escape && root.tooltip-index >= 0) {
-                // Esc puts the tooltip away (§ 5.17).
+                // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`).
                 root.hushed = root.tooltip-index;
             } else {
                 return reject;

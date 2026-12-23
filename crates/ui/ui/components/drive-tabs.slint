@@ -376,7 +376,7 @@ export component DriveTabs {
                 return accept;
             }
             if (event.text == Key.Escape && root.tooltip-index >= 0) {
-                // Esc puts the tooltip away (§ 5.17).
+                // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`).
                 root.hushed = root.tooltip-index;
                 return accept;
             }

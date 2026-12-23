@@ -22,9 +22,10 @@ const HEIGHT: u32 = 600;
 /// `docs/slint.md` › Sizes and density at normal density: the field (`control`) and a menu row (`menu-item`).
 const BOX: f32 = 28.0;
 const ROW: f32 = 24.0;
-/// From the field's bottom to the list's first row: `popup-gap` 4, the frame's 1 px edge, `menu-pad` 4 (§ 5.16).
+/// From the field's bottom to the list's first row: `popup-gap` 4, the frame's 1 px edge, `menu-pad` 4
+/// (`crates/dome-ui/ui/components/menu/menu-frame.slint`).
 const LIST_TOP: f32 = 9.0;
-/// A separator row: 1 px and 4 px above and below (§ 5.16).
+/// A separator row: 1 px and 4 px above and below (`crates/dome-ui/ui/components/menu/menu-list.slint`).
 const SEPARATOR: f32 = 9.0;
 /// Over the field's text, and over a row's label, away from the edges.
 const TEXT_X: f32 = 60.0;

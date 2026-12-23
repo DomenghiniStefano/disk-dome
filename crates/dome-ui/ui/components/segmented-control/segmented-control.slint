@@ -33,7 +33,8 @@ export struct SegmentedItem {
     icon: image,
     // Only the icon shows; the text is said by the tooltip and screen readers.
     icon-only: bool,
-    // Said on hover and keyboard focus (§ 5.17); on a disabled segment, why.
+    // Said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); on a disabled segment,
+    // why.
     tooltip: string,
     // The keys that choose it from the whole window («Ctrl+Alt+1»), shown in its tooltip as key caps; the owner
     // handles the keys.
@@ -103,7 +104,7 @@ export component SegmentedControl {
             } else if (event.text == Key.End) {
                 root.choose(SegmentedNav.edge(root.items, true));
             } else if (event.text == Key.Escape && root.tooltip-index >= 0) {
-                // Esc puts the tooltip away (§ 5.17).
+                // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`).
                 root.hushed = root.tooltip-index;
             } else {
                 return reject;

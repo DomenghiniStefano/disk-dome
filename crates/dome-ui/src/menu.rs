@@ -1,6 +1,6 @@
-//! The menu's walk over its entries (`docs/screens.md` § 5.16): what Slint cannot compute itself, since its
-//! functions have no loops and its strings no prefix test. Pure functions over plain entries; `menu_nav!` wires them
-//! to an app's `MenuNav` global.
+//! The menu's walk over its entries (`crates/dome-ui/ui/components/menu/menu-list.slint`): what Slint cannot compute
+//! itself, since its functions have no loops and its strings no prefix test. Pure functions over plain entries;
+//! `menu_nav!` wires them to an app's `MenuNav` global.
 
 /// What a menu entry is, as the Slint `MenuEntryKind`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -212,8 +212,9 @@ fn radio_group(entries: &[MenuEntry], index: usize) -> std::ops::Range<usize> {
     start..end
 }
 
-/// Writes `pub fn install_menu_nav(window)` in the calling module: it wires a window's `MenuNav` global (`§ 5.16`) to
-/// [`crate::menu`]. The app names its own generated types, since each app compiles the Slint half itself:
+/// Writes `pub fn install_menu_nav(window)` in the calling module: it wires a window's `MenuNav` global
+/// (`crates/dome-ui/ui/components/menu/menu-list.slint`) to [`crate::menu`]. The app names its own generated types,
+/// since each app compiles the Slint half itself:
 ///
 /// ```ignore
 /// use crate::generated::{MenuEntry, MenuEntryKind, MenuNav};

@@ -49,8 +49,8 @@ export component ToggleButton {
     in property <bool> enabled: true;
     // The Kit window only (`docs/slint.md` › The Kit).
     in property <KitState> kit-state: KitState.live;
-    // Said on hover and keyboard focus (§ 5.17); an icon-only button says its `accessible-label` when this is empty,
-    // a cut one its text. On a disabled button, the reason.
+    // Said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); an icon-only button says
+    // its `accessible-label` when this is empty, a cut one its text. On a disabled button, the reason.
     in property <string> tooltip;
     in property <string> tooltip-shortcut;
 
@@ -110,7 +110,8 @@ export component ToggleButton {
         activated => {
             root.flip();
         }
-        // Esc puts the tooltip away (§ 5.17); other keys are not the button's.
+        // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); other keys are not the
+        // button's.
         key-pressed(event) => {
             if (event.text == Key.Escape && tip.shown) {
                 tip.dismiss();

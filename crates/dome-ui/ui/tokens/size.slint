@@ -296,7 +296,8 @@ export global Size {
     // Pending design: the gap between a popup and the button that opened it (`docs/slint.md` › Layers and collisions gives 4 px for the status
     // bar's popups only).
     out property <length> popup-gap: 4px;
-    // Pending design: the radio item's dot (§ 5.16 names the item, not its mark).
+    // Pending design: the radio item's dot (`crates/dome-ui/ui/components/menu/menu-list.slint` has the item, no size
+    // for its mark).
     out property <length> radio-dot: 6px;
     // The toast's width.
     out property <length> toast-w: 360px;
@@ -349,7 +350,8 @@ export global Size {
     out property <length> radius-swatch: 2px;
     // Percent and usage bars.
     out property <length> radius-bar: 1px;
-    // Pending design: the highlight of a menu or list item (§ 5.16 gives its colour, not its corners).
+    // Pending design: the highlight of a menu or list item (`crates/dome-ui/ui/components/menu/menu-list.slint`: its
+    // colour is `control-hover`, its corners undecided).
     out property <length> radius-item: 2px;
 
     // Borders and focus (`docs/slint.md` › Borders and focus)

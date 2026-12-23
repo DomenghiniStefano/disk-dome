@@ -103,7 +103,7 @@ off-screen test (in `crates/dome-ui-harness/tests/` unless a path says otherwise
 | `Kbd`, `KbdGroup` | a key, or a shortcut of several keys (behaviour: its header comment and its test) | `components/kbd/kbd.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
 | `Label` | every text, at a `TypeStep` and an `InkTone` (behaviour: its header comment and its test) | `components/label/label.slint` | `kit-label-section.slint` | `label_headless.rs` |
 | `SelectableLabel` | text that can be selected and copied | `components/label/selectable-label.slint` | `kit-label-section.slint` | `label_headless.rs` |
-| `Menu` | the popup menu, three levels (§ 5.16; walk in `src/menu.rs`) | `components/menu/menu.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
+| `Menu` | the popup menu, three levels (walk in `src/menu.rs`) | `components/menu/menu.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
 | `MenuList`, `MenuFrame` | the entries from `[MenuEntry]` and the level-1 surface, for a popup of its own | `components/menu/menu-list.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
 | `ContextMenu` | a menu on right click, the Menu key or Shift+F10 | `components/menu/context-menu.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
 | `MenuButton` | a button that opens a menu | `components/menu/menu-button.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
@@ -122,7 +122,7 @@ off-screen test (in `crates/dome-ui-harness/tests/` unless a path says otherwise
 | `Tabs`, `TabPanel` | tabs and the content of one (§ 5.7; walk in `src/roving.rs`) | `components/tabs/tabs.slint` | `kit-tabs-section.slint` | `tabs_headless.rs` |
 | `ToggleButton` | a button that stays on or off (behaviour: its header comment and its test) | `components/toggle-button/toggle-button.slint` | `kit-toggle-section.slint` | `toggle_headless.rs` |
 | `ToolBar` | a bar of tools whose extra items fold into «⋯» (§ 5.25; fit in `src/tool_bar.rs`) | `components/tool-bar/tool-bar.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
-| `Tooltip`, `TooltipBubble` | the hint of a control, drawn by `DomeWindow` (§ 5.17) | `components/tooltip/tooltip.slint` | `kit-tooltip-section.slint` | `tooltip_headless.rs` |
+| `Tooltip`, `TooltipBubble` | the hint of a control, drawn by `DomeWindow` | `components/tooltip/tooltip.slint` | `kit-tooltip-section.slint` | `tooltip_headless.rs` |
 | `Treemap` | the map: an image of the buffer the app draws, with outlines and names (§ 5.11) | `components/treemap/treemap.slint` | `kit-treemap-section.slint` | `treemap_headless.rs` |
 | `UsageBar` | used against free space (§ 5.21) | `components/usage-bar/usage-bar.slint` | `kit-progress-section.slint` | `progress_headless.rs` |
 

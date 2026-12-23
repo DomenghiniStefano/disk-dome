@@ -1,6 +1,6 @@
-// The Kit's menu sections (§ 5.16, `docs/slint.md` › The Kit): `MenuList` with every kind of entry, `Menu`,
-// `MenuButton` and `ContextMenu`, all working on one set of entries. Texts are the Kit's own, not translated (rule
-// `untranslated` exempts `kit/`).
+// The Kit's menu sections (`crates/dome-ui/ui/components/menu/menu.slint`, `docs/slint.md` › The Kit): `MenuList` with
+// every kind of entry, `Menu`, `MenuButton` and `ContextMenu`, all working on one set of entries. Texts are the Kit's
+// own, not translated (rule `untranslated` exempts `kit/`).
 
 import {
     Theme,
@@ -23,7 +23,8 @@ import {
 import { KitSection, KitRow } from "kit-parts.slint";
 
 export global KitMenuData {
-    // Every kind of entry, variant and state of § 5.16, with repeated and trailing separators that must not show.
+    // Every kind of entry, variant and state of a `MenuEntry` (`crates/dome-ui/ui/components/menu/menu-list.slint`),
+    // with repeated and trailing separators that must not show.
     in-out property <[MenuEntry]> menu: [
         { id: "open", label: "Open", icon: Icons.folder-open, shortcut: "Enter" },
         {

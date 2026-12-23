@@ -1,6 +1,7 @@
-//! The Tooltip off screen (`docs/screens.md` § 5.17), on its test window `KitTooltipHarness`: the rest delay,
-//! the skip delay from one tooltip to the next, keyboard focus showing it at once, Esc and a press putting it away,
-//! and a disabled button saying why.
+//! The Tooltip off screen (`crates/dome-ui/ui/components/tooltip/tooltip.slint`), on its test window
+//! `KitTooltipHarness`: the rest delay, an icon-only button saying its label, the pointer leaving closing it, the
+//! skip delay from one tooltip to the next, keyboard focus showing it at once and the focus leaving closing it, Esc
+//! and a press putting it away, and a disabled button saying why.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the tooltips near both corners, for a look.
 
@@ -58,21 +59,23 @@ fn tooltips_open_after_the_delay_and_close_as_they_should() {
     let middle = harness.get_button_height() / 2.0;
     let second = harness.get_second_x() + INSET;
 
-    // The pointer rests on the icon button: nothing at first, its label after the delay.
+    // The pointer rests on the icon button, which has no `tooltip`: nothing at first, its label after the delay.
     headless.hover(INSET, middle);
     after(&mut headless, BEFORE_DELAY);
     assert!(!harness.get_first_shown(), "no tooltip before the delay");
     after(&mut headless, AFTER_DELAY);
     assert!(
         harness.get_first_shown(),
-        "the tooltip shows after the delay"
+        "an icon-only button says its label after the delay"
     );
     save_shot(&headless, "icon-button");
 
-    // Straight onto the next button: the first closes and the second opens without waiting.
-    headless.hover(second, middle);
+    // The pointer leaves: it closes. Onto the next button within the skip delay: it opens without waiting.
+    headless.hover(NOWHERE.0, NOWHERE.1);
     settle(&mut headless);
     assert!(!harness.get_first_shown(), "leaving closes the tooltip");
+    headless.hover(second, middle);
+    settle(&mut headless);
     assert!(
         harness.get_second_shown(),
         "the next tooltip skips the delay"
@@ -95,11 +98,30 @@ fn tooltips_open_after_the_delay_and_close_as_they_should() {
     headless.hover(NOWHERE.0, NOWHERE.1);
     after(&mut headless, COOLED);
 
-    // Keyboard focus shows it at once; Esc puts it away.
+    // The click left the focus on Export. Keyboard focus shows a tooltip at once: Shift+Tab to the icon button.
+    headless.press_key(Key::Backtab);
+    settle(&mut headless);
+    assert!(
+        harness.get_first_shown(),
+        "keyboard focus shows the tooltip at once"
+    );
+    // The focus moves on to Export, then to Plain, which has nothing to say: the focus leaving closes it.
     headless.press_key(Key::Tab);
     settle(&mut headless);
-    let focused_first = harness.get_first_shown() || harness.get_second_shown();
-    assert!(focused_first, "keyboard focus shows the tooltip at once");
+    assert!(
+        !harness.get_first_shown() && harness.get_second_shown(),
+        "the tooltip of the button the focus reached replaces the one it left"
+    );
+    headless.press_key(Key::Tab);
+    settle(&mut headless);
+    assert!(
+        !harness.get_second_shown(),
+        "the focus leaving closes the tooltip"
+    );
+    // Back on Export it shows again; Esc puts it away.
+    headless.press_key(Key::Backtab);
+    settle(&mut headless);
+    assert!(harness.get_second_shown());
     headless.press_key(Key::Escape);
     settle(&mut headless);
     assert!(

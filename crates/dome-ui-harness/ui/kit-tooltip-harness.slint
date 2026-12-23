@@ -1,6 +1,7 @@
-// The Tooltip's test window (`tests/tooltip_headless.rs`, § 5.17): two buttons side by side in the top-left corner
-// (an icon-only one that says its label, one with its own text), and a disabled one in the bottom-right corner,
-// where the tooltip must flip and shift. Tests only; texts are the test's own, not translated.
+// The Tooltip's test window (`tests/tooltip_headless.rs`): two buttons side by side in the top-left corner
+// (an icon-only one that says its label, one with its own text), a disabled one in the bottom-right corner, where the
+// tooltip must flip and shift, and one after them with nothing to say. Tests only; texts are the test's own, not
+// translated.
 
 import {
     DomeWindow,
@@ -27,7 +28,6 @@ export component KitTooltipHarness inherits DomeWindow {
         y: 0;
         icon: Icons.refresh-cw;
         accessible-label: "Scan again";
-        tooltip-shortcut: "F5";
     }
 
     second := Button {
@@ -45,5 +45,13 @@ export component KitTooltipHarness inherits DomeWindow {
         variant: ButtonVariant.secondary;
         enabled: false;
         tooltip: "Select one item to rename it";
+    }
+
+    // Next in the Tab order after Export, with nothing to say.
+    plain := Button {
+        x: second.x + second.width + Size.group-gap;
+        y: 0;
+        text: "Plain";
+        variant: ButtonVariant.secondary;
     }
 }

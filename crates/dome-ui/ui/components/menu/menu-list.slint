@@ -1,7 +1,12 @@
-// MenuList (§ 5.16): a menu's entries from data, drawn and driven by the pointer and the keyboard. Items with an
+// MenuList: a menu's entries from data, drawn and driven by the pointer and the keyboard. Items with an
 // icon (or an empty slot, so labels line up), a small usage bar, a hint, a shortcut and a submenu arrow; check box
 // and radio items; separators (repeated, leading and trailing ones are not drawn) and section titles. Inside a
 // `Menu`, or on its own where a list behaves like a menu (the command palette).
+//
+// The label is `body`; a hint and the shortcut are `caption` `ink-faint`, the shortcut at the row's end; a section
+// title is `overline`. The highlight, from the pointer or the keys, is `control-hover`, not the accent: a menu is not
+// a selection. A `danger` item has its text and icon in `danger`; a disabled one is faded by `disabled`, highlighted
+// by the keys but never chosen, as in Windows. A long label is cut at `list-max-width`.
 //
 // Slint functions have no loops and strings no prefix test, so the walk over the entries and the type-ahead are
 // answered by Rust through `MenuNav` (`crates/dome-ui/src/menu.rs`, wired by `menu_nav!` on every window).
@@ -18,7 +23,7 @@ import { Icon, IconSize } from "../icon/icon.slint";
 import { ScrollBar } from "../scroll-bar/scroll-bar.slint";
 import { UsageBar, UsageBarSize } from "../usage-bar/usage-bar.slint";
 
-// What a menu entry is (§ 5.16): a plain item, an item with a check box or a radio dot (a group runs between
+// What a menu entry is: a plain item, an item with a check box or a radio dot (a group runs between
 // separators or section titles), a separator line, or a section's overline title.
 export enum MenuEntryKind { item, checkbox, radio, separator, section }
 
@@ -41,7 +46,7 @@ export struct MenuEntry {
     shortcut: string,
     variant: MenuItemVariant,
     disabled: bool,
-    // Why it is disabled, said in its tooltip.
+    // Why it is disabled, read by screen readers (`accessible-description`); a menu row has no tooltip yet.
     reason: string,
     // A check box or radio item's state; the screen owns it and changes it on `activated`.
     checked: bool,
@@ -73,7 +78,7 @@ export global MenuNav {
     pure callback toggled(entries: [MenuEntry], id: string) -> [MenuEntry];
 }
 
-// The keys that move a list's highlight (§ 5.16): ↑ ↓ one item, PgUp PgDn a page, Home End the ends. Read by the list
+// The keys that move a list's highlight: ↑ ↓ one item, PgUp PgDn a page, Home End the ends. Read by the list
 // and by a field that drives a list from outside it (the SearchField's suggestions).
 export global MenuKeys {
     public pure function moves(key: string) -> bool {
@@ -335,7 +340,7 @@ export component MenuList {
         root.highlighted-index = MenuNav.edge(root.entries, last);
     }
 
-    // The keys of § 5.16: also callable by a parent that keeps the focus elsewhere (a search field).
+    // The keys of a menu: also callable by a parent that keeps the focus elsewhere (a search field).
     public function key(event: KeyEvent) -> EventResult {
         if (MenuKeys.moves(event.text)) {
             root.go(MenuKeys.target(root.entries, root.highlighted-index, event.text, root.page, root.wrap-around));
