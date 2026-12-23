@@ -30,6 +30,8 @@ export global KitTableData {
     // The Kit's tree (`src/kit_tree.rs`): the flat rows, and the table asking to open, close or open all under a row.
     in property <[TableRow]> tree-rows;
     callback tree-requested(row: int, action: TableTreeAction);
+    // The special entries (§ 5.10, `src/kit_tree.rs`): one of each, with their icons and tooltips.
+    in property <[TableRow]> special-rows;
     in property <int> sort-column: 1;
     in property <TableSortDirection> sort-direction: TableSortDirection.descending;
     // What the table last asked for, in words.
@@ -48,11 +50,9 @@ export global KitTableData {
     callback activated(row: int);
     callback context-menu(row: int);
     callback column-resized(column: int, width: length);
-    callback column-fit-requested(column: int);
     callback column-dragged(x: length);
     callback column-moved(from: int, to: int);
     callback column-toggled(id: string);
-    callback columns-fit-requested();
     callback columns-restore-requested();
     callback room-changed(room: length);
 
@@ -98,9 +98,6 @@ component KitColumnsTable inherits Table {
     column-resized(column, width) => {
         KitTableData.column-resized(column, width);
     }
-    column-fit-requested(column) => {
-        KitTableData.column-fit-requested(column);
-    }
     column-dragged(x) => {
         KitTableData.column-dragged(x);
     }
@@ -109,9 +106,6 @@ component KitColumnsTable inherits Table {
     }
     column-toggled(id) => {
         KitTableData.column-toggled(id);
-    }
-    columns-fit-requested() => {
-        KitTableData.columns-fit-requested();
     }
     columns-restore-requested() => {
         KitTableData.columns-restore-requested();
@@ -122,9 +116,11 @@ export component KitTableSection inherits VerticalLayout {
     // How many rows the sample shows, and its width: the columns and the Columns… button.
     property <int> shown-rows: 12;
     property <length> sample-width: KitTableData.sample-room + Size.table-columns-button;
-    // Read by the gesture test (`tests/kit_gestures_headless.rs`): where the live table is and its first row.
+    // Read by the gesture test (`tests/kit_gestures_headless.rs`): where the live table is, its first row and how far its
+    // columns are scrolled sideways.
     out property <Point> live-at: live.absolute-position;
     out property <int> live-first-row: live.first-row;
+    out property <length> live-scroll-x: live.scroll-x;
     // The actions sample: its column holds its two buttons and the «…», row-high squares `tool-gap` apart inside the
     // cell padding; where the test finds it.
     property <length> actions-width: 3 * Size.row + 2 * Size.tool-gap + 2 * Size.cell-pad-x;
@@ -187,6 +183,20 @@ export component KitTableSection inherits VerticalLayout {
                 tree-requested(row, action) => {
                     KitTableData.tree-requested(row, action);
                 }
+            }
+        }
+
+        // The special entries (§ 5.10): a junction and a file's symbolic link with «→ target», an online-only file, a
+        // folder holding online-only files, a hard link and an unreadable folder; hover a name for its tooltip.
+        KitRow {
+            name: "special";
+
+            KitColumnsTable {
+                preferred-width: root.sample-width;
+                height: Size.header-row + KitTableData.special-rows.length * Size.row;
+                label: "Special entries";
+                column-picker: true;
+                rows: KitTableData.special-rows;
             }
         }
 

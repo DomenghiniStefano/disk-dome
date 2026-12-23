@@ -3,7 +3,8 @@
 //! end with a «…» that lists them all; up to two are buttons, more keep the column's `inline-actions` first ones and a
 //! destructive one is only in the menu; a click runs `cell-action` and never selects; a disabled action never runs;
 //! the keys reach a row's actions from the row (→ on a file, Tab), move between them, run them and come back (Esc,
-//! ← and Shift+Tab before the first), and ↑ ↓ keep the place on the rows above and below.
+//! ← and Shift+Tab before the first), and ↑ ↓ keep the place on the rows above and below; a fitted actions column
+//! takes all its stops.
 
 #![cfg(feature = "kit")]
 
@@ -38,6 +39,8 @@ const ONE_STOP: f32 = 50.0;
 const HIDDEN_ROOM: f32 = 40.0;
 const CELL_PAD: f32 = 6.0;
 const GAP: f32 = 4.0;
+/// § 5.10: a grip is a 6 px handle on the right edge; a press 3 px inside the edge is on it.
+const GRIP_INSET: f32 = 3.0;
 /// The dark theme's `focus` (§ 3.2); a pixel of the ring, this far under the button's bottom edge (its 1 px gap, then 2 px).
 const FOCUS: [u8; 3] = [0x37, 0xc2, 0xbb];
 const RING_IN: f32 = 2.0;
@@ -653,5 +656,19 @@ fn row_actions_show_run_and_take_the_keys() {
         harness.get_scroll_x(),
         ACTIONS - HIDDEN_ROOM,
         "scrolled just enough to show it whole"
+    );
+
+    // A double click on its grip fits the column to its widest cell in view: three stops (two buttons and the «…»).
+    harness.set_table_width(WIDTH as f32 - 2.0 * INSET);
+    settle(&mut headless);
+    let fitted = Rc::new(RefCell::new(Vec::new()));
+    let recorder = fitted.clone();
+    harness.on_column_resized(move |column, width| recorder.borrow_mut().push((column, width)));
+    headless.double_click(INSET + NAME + ACTIONS - GRIP_INSET, INSET + HEADER / 2.0);
+    settle(&mut headless);
+    assert_eq!(
+        fitted.borrow()[..],
+        [(1, 2.0 * CELL_PAD + 3.0 * ROW + 2.0 * GAP)],
+        "the actions column fits its three stops"
     );
 }

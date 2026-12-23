@@ -3,7 +3,7 @@
 //! goes to its first child, ← closes an open one and otherwise goes to the parent, Num * opens everything under the
 //! cursor's row; a chevron press opens its folder and selects nothing; a row being worked on is not selectable and its
 //! ring turns, still with reduced motion; the
-//! Name's tooltip is the one the screen gave; an empty table shows its EmptyState.
+//! Name's tooltip is the one the screen gave; an empty table shows its EmptyState; each special entry has its icon.
 
 #![cfg(feature = "kit")]
 
@@ -13,10 +13,12 @@ use std::time::Duration;
 
 use diskdome_ui::design_system;
 use diskdome_ui::generated::{
-    InkTone, KitTableHarness, TableCell, TableEntryKind, TableRow, TableRowState, TableTreeAction,
+    InkTone, KitTableHarness, TableBadge, TableCell, TableEntryKind, TableRow, TableRowState,
+    TableTreeAction,
 };
 use diskdome_ui::table_columns::{harness_columns, wire_harness};
 use dome_ui_headless::Headless;
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::Key;
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -550,6 +552,104 @@ fn an_empty_table_shows_its_empty_state() {
         "a row, the EmptyState is gone"
     );
 }
+
+/// § 5.10, special entries: each kind of row draws its own icon in the icon's slot (a folder, a file, a junction's
+/// `folder-symlink`, a file link's `file-symlink`, an online-only file's `cloud`, an unreadable folder's
+/// `folder-lock`), every one of them ink and no two alike.
+#[test]
+fn each_special_entry_draws_its_own_icon() {
+    let kinds = [
+        TableEntryKind::Folder,
+        TableEntryKind::File,
+        TableEntryKind::FolderLink,
+        TableEntryKind::FileLink,
+        TableEntryKind::OnlineFile,
+        TableEntryKind::UnreadableFolder,
+    ];
+    let rows: Vec<TableRow> = kinds
+        .iter()
+        .map(|&kind| TableRow {
+            kind,
+            ..flat_row("a", TableRowState::Normal, 0.0, "")
+        })
+        .collect();
+    let window = Window::open(rows, None);
+    // The icon's 16 px square: after the Name's padding, the chevron's slot and the gap.
+    let left = (INSET + CELL_PAD + RING + NAME_GAP) as usize;
+    let icon = |slot: usize| {
+        let top = (row_y(slot as i32) - RING / 2.0) as usize;
+        (top..top + RING as usize)
+            .flat_map(|y| (left..left + RING as usize).map(move |x| (x, y)))
+            .map(|(x, y)| window.headless.pixel(x, y))
+            .collect::<Vec<_>>()
+    };
+    let icons: Vec<_> = (0..kinds.len()).map(icon).collect();
+    for (slot, pixels) in icons.iter().enumerate() {
+        let ground = window
+            .headless
+            .pixel((INSET + NAME_GROUND) as usize, row_y(slot as i32) as usize);
+        assert!(
+            pixels.iter().any(|&p| p != ground),
+            "{:?} draws an icon",
+            kinds[slot]
+        );
+        for (other, others) in icons.iter().enumerate().skip(slot + 1) {
+            assert_ne!(
+                pixels, others,
+                "{:?} and {:?} draw the same icon",
+                kinds[slot], kinds[other]
+            );
+        }
+    }
+}
+
+/// § 5.10, special entries: the hard link's badge carries `link-2`, and a folder holding online-only files a 12 px
+/// `cloud` a screen reader names.
+#[test]
+fn the_special_badges_carry_their_icons() {
+    let badged = |badge| TableRow {
+        badges: ModelRc::new(VecModel::from(vec![badge])),
+        ..flat_row("a", TableRowState::Normal, 0.0, "")
+    };
+    let mut window = Window::open(
+        vec![
+            badged(TableBadge::HardLink),
+            badged(TableBadge::OnlineContent),
+            badged(TableBadge::Unreadable),
+        ],
+        None,
+    );
+    // The badges' words are found in the source language, whatever this machine's.
+    slint::select_bundled_translation("en").expect("English is the source");
+    window.settle();
+    let icon_in = |label: &str| {
+        ElementHandle::find_by_accessible_label(&window.harness, label)
+            .next()
+            .unwrap_or_else(|| panic!("the «{label}» badge"))
+            .query_descendants()
+            .match_type_name("Icon")
+            .find_first()
+    };
+    assert!(
+        icon_in("unreadable").is_none(),
+        "the unreadable badge is text alone: its folder has the lock"
+    );
+    let badge_icon = icon_in("hard link").expect("the hard link's badge has an icon");
+    assert_eq!(badge_icon.size().width, ICON_SM, "a 12 px icon (§ 5.14)");
+    let cloud: Vec<_> =
+        ElementHandle::find_by_accessible_label(&window.harness, "holds online-only files")
+            .collect();
+    assert_eq!(
+        cloud.len(),
+        1,
+        "only the folder holding online-only files has the cloud"
+    );
+    assert_eq!(cloud[0].accessible_role(), Some(AccessibleRole::Image));
+    assert_eq!(cloud[0].size().width, ICON_SM, "a 12 px cloud (§ 5.10)");
+}
+
+/// § 3.12: `icon-sm`, the icon inside badges.
+const ICON_SM: f32 = 12.0;
 
 /// The swatch's colour in the test (a category shade), and the square's side and place in the Name (§ 5.12, § 5.10):
 /// after the Name's padding, the chevron's 16 px slot and the 4 px gap, centred on the row.
