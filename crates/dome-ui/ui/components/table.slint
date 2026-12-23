@@ -31,6 +31,7 @@ import {
     MenuItemVariant,
     MenuStart,
     KitState,
+    PopupAlign,
 } from "../enums.slint";
 import { Label } from "label.slint";
 import { Icon } from "icon.slint";
@@ -1932,7 +1933,10 @@ export component Table {
 
         // The row actions' menu (§ 5.10): one for the table, opened under the «…» of a row; it lists every action of
         // the cell, and a disabled one is never chosen.
+        // Aligned on the «…»'s right edge, at the row's end: the menu stays over the table (it still flips and shifts at
+        // the window's edges).
         actions-popup := Menu {
+            align: PopupAlign.end;
             entries: root.menu-actions;
             activated(entry, index) => {
                 root.run-action(root.menu-row, root.menu-column, entry);

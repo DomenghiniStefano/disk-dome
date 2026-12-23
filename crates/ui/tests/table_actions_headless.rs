@@ -43,6 +43,15 @@ const FOCUS: [u8; 3] = [0x37, 0xc2, 0xbb];
 const RING_IN: f32 = 2.0;
 /// The ring is a rounded frame: its edge pixels are blended a little with the ground.
 const RING_EDGE: u8 = 16;
+/// The menu under a «…»: its top below the «…» (`popup-gap` 4, the 1 px edge, `menu-pad` 4), the middle of its fourth
+/// item (`menu-item` 24), a point inside it left of the «…»'s edge, how much darker the ground beside it is, and the
+/// time its fade-in takes, with a margin.
+const MENU_TOP: f32 = 9.0;
+const MENU_ITEM: f32 = 24.0;
+const MENU_LAST_ITEM: f32 = 3.5 * MENU_ITEM;
+const MENU_PROBE: f32 = 20.0;
+const DARKER: u32 = 24;
+const MENU_SHOWN: std::time::Duration = std::time::Duration::from_millis(400);
 /// A point on a row's name.
 const NAME_X: f32 = INSET + 40.0;
 /// The actions cell's end, where its last stop ends (§ 5.10: the actions sit at the cell's end).
@@ -170,6 +179,25 @@ fn button(harness: &KitTableHarness, label: &str) -> ElementHandle {
         .collect();
     assert_eq!(found.len(), 1, "one button is named {label}");
     found[0].clone()
+}
+
+/// The right edge of the menu open under row `slot`'s «…»: along its last item (Properties, never highlighted here), the
+/// first pixel right of a point inside it that is darker than its surface: the window's ground or the menu's shadow.
+fn menu_right(headless: &mut Headless, slot: usize) -> f32 {
+    headless.wait(MENU_SHOWN);
+    let y = (row_y(slot) + ROW / 2.0 + MENU_TOP + MENU_LAST_ITEM) as usize;
+    let from = (CELL_END - MENU_PROBE) as usize;
+    let shade = |pixel: [u8; 4]| {
+        pixel[..3]
+            .iter()
+            .map(|&channel| u32::from(channel))
+            .sum::<u32>()
+    };
+    let surface = shade(headless.pixel(from, y));
+    let width = headless.size().0;
+    (from..width)
+        .find(|&x| shade(headless.pixel(x, y)) + DARKER < surface)
+        .unwrap_or(width) as f32
 }
 
 fn selected(rows: &VecModel<TableRow>) -> Vec<usize> {
@@ -323,6 +351,11 @@ fn row_actions_show_run_and_take_the_keys() {
     settle(&mut headless);
     assert!(harness.get_actions_menu_open(), "the «…» opens the menu");
     assert_eq!(
+        menu_right(&mut headless, 2),
+        CELL_END,
+        "the menu's right edge is the «…»'s, so it stays over the table"
+    );
+    assert_eq!(
         button(&harness, "More actions, row-2").accessible_expanded(),
         Some(true),
         "the «…» says its menu is open"
@@ -442,6 +475,11 @@ fn row_actions_show_run_and_take_the_keys() {
     assert!(
         harness.get_actions_menu_open(),
         "Space on the «…» opens the menu"
+    );
+    assert_eq!(
+        menu_right(&mut headless, 0),
+        CELL_END,
+        "opened by the keys, it is aligned on the «…» too"
     );
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Return);
