@@ -456,3 +456,43 @@ msgstr "Chiudi"
 msgctxt "ToolBar"
 msgid "More"
 msgstr "Altro"
+
+msgctxt "ViewSwitch"
+msgid "Both"
+msgstr "Entrambi"
+
+msgctxt "ViewSwitch"
+msgid "Ctrl+Alt+1"
+msgstr "Ctrl+Alt+1"
+
+msgctxt "ViewSwitch"
+msgid "Ctrl+Alt+2"
+msgstr "Ctrl+Alt+2"
+
+msgctxt "ViewSwitch"
+msgid "Ctrl+Alt+3"
+msgstr "Ctrl+Alt+3"
+
+msgctxt "ViewSwitch"
+msgid "Layout"
+msgstr "Vista"
+
+msgctxt "ViewSwitch"
+msgid "Map"
+msgstr "Mappa"
+
+msgctxt "ViewSwitch"
+msgid "Only the map"
+msgstr "Solo la mappa"
+
+msgctxt "ViewSwitch"
+msgid "Only the table"
+msgstr "Solo la tabella"
+
+msgctxt "ViewSwitch"
+msgid "Table"
+msgstr "Tabella"
+
+msgctxt "ViewSwitch"
+msgid "The table, with the map under it"
+msgstr "La tabella, con la mappa sotto"

@@ -1,0 +1,105 @@
+// ViewSwitch (§ 5.28, § 2.1): Explore's three layouts in Explore's bar, «Table · Both · Map», Dome UI's
+// `SegmentedControl` with an icon and a word on each segment (words, not icons alone: the views must be obvious to
+// anyone), `bar-control` tall. Inside it, the SegmentedControl's own keys (one Tab stop, the arrows, Home and End,
+// going round); from the whole window Ctrl+Alt+1 / 2 / 3 through `shortcut(event)`, which the screen's key handler
+// calls. Each segment's tooltip says what it shows and its shortcut.
+
+import {
+    Icons,
+    KitState,
+    SegmentedControl,
+    SegmentedItem,
+    SegmentedSize,
+    Size,
+} from "@dome-ui";
+
+// Explore's layouts (§ 2.1): the table alone, the table over the map, the map alone.
+export enum ExploreView { table, both, map }
+
+export component ViewSwitch {
+    // The layout shown. Written by the switch when the user chooses, and by the screen (the layout remembered, the
+    // shortcut from another section): both sides write.
+    in-out property <ExploreView> current: ExploreView.both;
+    in property <bool> enabled: true;
+    in property <length> control-height: Size.bar-control;
+    // The Kit window only (§ 9): hover and pressed on the segment after the chosen one, focus on the switch.
+    in property <KitState> kit-state: KitState.live;
+
+    // The segment whose tooltip shows, -1 with none (the tests read it).
+    out property <int> tooltip-index: control.tooltip-index;
+
+    // The user chose another layout.
+    callback selected(view: ExploreView);
+
+    // Ctrl+Alt+1 / 2 / 3 from the whole window: the screen's key handler calls it and returns what it answers. Any
+    // other key, and AltGr's own characters, pass on.
+    public function shortcut(event: KeyEvent) -> EventResult {
+        if (!root.enabled || !event.modifiers.control || !event.modifiers.alt || event.modifiers.shift
+            || event.modifiers.meta) {
+            return reject;
+        }
+        if (event.text == "1" || event.text == "2" || event.text == "3") {
+            root.choose(event.text == "1" ? ExploreView.table : event.text == "2" ? ExploreView.both : ExploreView.map);
+            return accept;
+        }
+        return reject;
+    }
+
+    function choose(view: ExploreView) {
+        if (view != root.current) {
+            root.current = view;
+            root.selected(view);
+        }
+    }
+
+    pure function index-of(view: ExploreView) -> int {
+        return view == ExploreView.table ? 0 : view == ExploreView.both ? 1 : 2;
+    }
+
+    property <[SegmentedItem]> items: [
+        {
+            text: @tr("Table"),
+            icon: Icons.list-tree,
+            tooltip: @tr("Only the table"),
+            tooltip-shortcut: @tr("Ctrl+Alt+1"),
+        },
+        {
+            text: @tr("Both"),
+            icon: Icons.panel-bottom,
+            tooltip: @tr("The table, with the map under it"),
+            tooltip-shortcut: @tr("Ctrl+Alt+2"),
+        },
+        {
+            text: @tr("Map"),
+            icon: Icons.layout-dashboard,
+            tooltip: @tr("Only the map"),
+            tooltip-shortcut: @tr("Ctrl+Alt+3"),
+        },
+    ];
+
+    min-width: control.min-width;
+    preferred-width: control.preferred-width;
+    max-width: control.max-width;
+    height: root.control-height;
+
+    // The screen's choice reaches the control even after the user's own choice replaced its first binding.
+    changed current => {
+        control.current-index = root.index-of(self.current);
+    }
+
+    forward-focus: control;
+
+    control := SegmentedControl {
+        width: root.width;
+        height: root.height;
+        items: root.items;
+        current-index: root.index-of(root.current);
+        size: SegmentedSize.small;
+        enabled: root.enabled;
+        kit-state: root.kit-state;
+        accessible-label: @tr("Layout");
+        selected(index) => {
+            root.choose(index == 0 ? ExploreView.table : index == 1 ? ExploreView.both : ExploreView.map);
+        }
+    }
+}
