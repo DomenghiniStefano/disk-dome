@@ -144,9 +144,21 @@ pub fn install(kit: &KitWindow) {
         );
     });
 
+    // The sort is kept by column, not by place: a column moved or hidden takes its arrow with it.
+    let sorted = Rc::new(Cell::new(columns.id_at(data.get_sort_column())));
+    let weak = kit.as_weak();
+    let following = sorted.clone();
+    columns.on_order_changed(move |columns| {
+        if let (Some(kit), Some(id)) = (weak.upgrade(), following.get()) {
+            kit.global::<KitTableData>()
+                .set_sort_column(columns.position_of(id));
+        }
+    });
+    let sorting = columns.clone();
     let weak = kit.as_weak();
     data.on_sort(move |column, direction| {
         rows.sort(direction);
+        sorted.set(sorting.id_at(column));
         if let Some(kit) = weak.upgrade() {
             let data = kit.global::<KitTableData>();
             data.set_sort_column(column);

@@ -252,6 +252,16 @@ impl ColumnsState {
             .map(|(id, _)| *id)
     }
 
+    /// The visible position of the column `id`, -1 while it is hidden: what the table's `sort-column` takes.
+    pub fn position_of(&self, id: &str) -> i32 {
+        self.state()
+            .model
+            .visible()
+            .position(|column| column.id == id)
+            .and_then(|position| i32::try_from(position).ok())
+            .unwrap_or(-1)
+    }
+
     /// The table asked for a width: the column at `visible` is `width` wide, never under its minimum.
     pub fn resize(&self, visible: i32, width: f32) {
         if let Some(id) = self.id_at(visible) {

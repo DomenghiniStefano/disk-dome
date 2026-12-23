@@ -190,6 +190,7 @@ fn the_kit_answers_a_users_gestures() {
         kit_page(&mut headless, &kit);
         column_drags(&mut headless, &kit);
         cells_follow_columns(&mut headless, &kit);
+        sort_follows_its_column(&mut headless, &kit);
         table(&mut headless, &kit);
         treemap(&mut headless, &kit);
         side_panel(&mut headless, &kit);
@@ -324,9 +325,8 @@ fn column_drags(headless: &mut Headless, kit: &KitWindow) {
         STEPS,
     );
     settle(headless);
-    let titles: Vec<String> = columns(kit).into_iter().map(|(title, _)| title).collect();
     assert_eq!(
-        titles,
+        titles(kit),
         [
             "Name",
             "Size",
@@ -390,24 +390,19 @@ fn cells_follow_columns(headless: &mut Headless, kit: &KitWindow) {
         "under «Modified» its date, under «Files» the count"
     );
     let date_ink = first_row_ink(headless, kit, "Modified");
+    assert_eq!(data.get_sort_column(), 1, "the Kit starts sorted on Size");
 
-    let table = kit.get_table_at();
-    let size_header = at(table, COLUMNS[0].1, HEADER / 2.0);
-    headless.right_click(size_header.0, size_header.1);
-    settle(headless);
-    for _ in 0..2 {
-        headless.press_key(Key::DownArrow);
-        headless.frame();
-    }
-    headless.press_key(Key::Return);
-    settle(headless);
-    headless.press_key(Key::Escape);
-    settle(headless);
-    let titles: Vec<String> = columns(kit).into_iter().map(|(title, _)| title).collect();
+    // Size, the second item of the menu.
+    tick_column(headless, kit, 2);
     assert_eq!(
-        titles,
+        titles(kit),
         ["Name", "Modified", "Files", "Attributes", "% of the folder"],
         "«Columns…» hides Size"
+    );
+    assert_eq!(
+        data.get_sort_column(),
+        -1,
+        "the sort arrow goes with its hidden column"
     );
     assert_eq!(
         first_row_cells(&data.get_rows()),
@@ -427,6 +422,85 @@ fn cells_follow_columns(headless: &mut Headless, kit: &KitWindow) {
         "the tree's cells follow the same columns"
     );
     save_shot(headless, "table-cells");
+}
+
+/// The shown columns' titles, in order.
+fn titles(kit: &KitWindow) -> Vec<String> {
+    columns(kit).into_iter().map(|(title, _)| title).collect()
+}
+
+/// Ticks the `item`-th item of «Columns…» (1 = Name, disabled; then the columns in the menu's order) as a user does:
+/// a right click on the Name's header, ↓ to the item, Enter; the menu stays open after a tick, Esc closes it.
+fn tick_column(headless: &mut Headless, kit: &KitWindow, item: usize) {
+    let header = at(kit.get_table_at(), NAME_X, HEADER / 2.0);
+    headless.right_click(header.0, header.1);
+    settle(headless);
+    for _ in 0..item {
+        headless.press_key(Key::DownArrow);
+        headless.frame();
+    }
+    headless.press_key(Key::Return);
+    settle(headless);
+    headless.press_key(Key::Escape);
+    settle(headless);
+}
+
+/// The middle of the shown column `title`, from the table's left edge.
+fn middle_of(kit: &KitWindow, title: &str) -> f32 {
+    let shown = columns(kit);
+    let column = shown
+        .iter()
+        .position(|(shown, _)| shown == title)
+        .expect("the column is shown");
+    shown[..column].iter().map(|&(_, width)| width).sum::<f32>() + shown[column].1 / 2.0
+}
+
+/// The Kit is sorted on Size; Size, hidden by `cells_follow_columns`, is shown again at the right end, a column before
+/// it is hidden, and its header is dragged move after move to land after Files: the arrow stays on Size every time.
+fn sort_follows_its_column(headless: &mut Headless, kit: &KitWindow) {
+    let data = kit.global::<KitTableData>();
+    // The menu lists the columns in their order, Size still second: hidden columns keep their place.
+    tick_column(headless, kit, 2);
+    assert_eq!(
+        titles(kit),
+        [
+            "Name",
+            "Modified",
+            "Files",
+            "Attributes",
+            "% of the folder",
+            "Size"
+        ],
+        "Size is shown again, at the right end"
+    );
+    assert_eq!(data.get_sort_column(), 5, "and its arrow with it");
+
+    // Size went to the end of the menu too: Modified is now second.
+    tick_column(headless, kit, 2);
+    assert_eq!(
+        titles(kit),
+        ["Name", "Files", "Attributes", "% of the folder", "Size"],
+        "«Columns…» hides Modified, before Size"
+    );
+    assert_eq!(data.get_sort_column(), 4, "the arrow stays on Size");
+
+    // Size's header dragged left until its centre is between Files' middle and Attributes': it lands after Files.
+    let table = kit.get_table_at();
+    let from = middle_of(kit, "Size");
+    let to = (middle_of(kit, "Files") + middle_of(kit, "Attributes")) / 2.0;
+    headless.drag(
+        at(table, from, HEADER / 2.0),
+        at(table, to, HEADER / 2.0),
+        STEPS,
+    );
+    settle(headless);
+    assert_eq!(
+        titles(kit),
+        ["Name", "Files", "Size", "Attributes", "% of the folder"],
+        "the dragged header lands after Files"
+    );
+    assert_eq!(data.get_sort_column(), 2, "the arrow moves with Size");
+    save_shot(headless, "table-sort");
 }
 
 /// The live table's scroll bar thumb, at the top of the bar under the header, dragged down move after move: the rows
