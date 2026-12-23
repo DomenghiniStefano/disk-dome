@@ -8,7 +8,7 @@ use std::rc::{Rc, Weak};
 use dome_ui::table::{TableGesture as Gesture, TableSelection};
 
 use crate::kit_tree::KitTree;
-use crate::table_cells::{cell, size_cell};
+use crate::table_cells::{cell, percent_text, size_cell};
 use crate::table_columns::{
     COLUMN_ATTRIBUTES, COLUMN_FILES, COLUMN_MODIFIED, COLUMN_NAME, COLUMN_SHARE, COLUMN_SIZE,
     ColumnsState, section_columns,
@@ -254,11 +254,13 @@ fn fake_cell(item: u32, id: &str) -> TableCell {
 
 /// A percent's cell (§ 4.2): the share of the parent as a number and as the bar's fill.
 fn share_cell(item: u32) -> TableCell {
-    let share = f64::from(item % SHARE_STEPS) / f64::from(SHARE_STEPS);
+    let part = item % SHARE_STEPS;
     TableCell {
-        // One decimal, as § 4.1 says.
-        share: share as f32,
-        ..cell(format!("{:.1}%", share * 100.0), InkTone::Normal)
+        share: (f64::from(part) / f64::from(SHARE_STEPS)) as f32,
+        ..cell(
+            percent_text(u64::from(part), u64::from(SHARE_STEPS)),
+            InkTone::Normal,
+        )
     }
 }
 
