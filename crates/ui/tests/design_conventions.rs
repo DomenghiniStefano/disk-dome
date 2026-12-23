@@ -1,17 +1,14 @@
-//! The design system's rules on the `.slint` sources (`docs/design-system.md` § 10), read as text.
+//! The design system's rules on the `.slint` sources (`docs/design-system.md` § 10), read as text, one file at a
+//! time; the rules that read across files are in `design_cross_checks.rs`.
 //!
 //! Every rule runs on the real sources and on its fixtures in `tests/fixtures/conventions/`: each `bad_<rule>.slint`
-//! must break that rule, `good.slint` must break none. The fixtures are checked as if they sat at the path written in
-//! their first line (`// as: <path>`), so the rules' «where» is tested too.
-//!
-//! Paths: the app's files relative to `crates/ui/ui`; the design system's (Dome UI) as `dome-ui/` plus their path in
-//! `crates/dome-ui/ui`; the components' test windows as `dome-ui-harness/` plus their path in
-//! `crates/dome-ui-harness/ui`.
+//! must break that rule, `good.slint` must break none. Each rule's blind spots are written beside it.
 
-use std::fs;
-use std::path::{Path, PathBuf};
+mod conventions;
 
 use regex::Regex;
+
+use conventions::{Source, block_after, fixture, hits, slint_sources};
 
 /// Throwaway spikes, not checked: the step-3 proof table (card 3c) and the title bar test (card 4.T1).
 const EXEMPT: &[&str] = &["proof.slint", "spike/titlebar.slint"];
@@ -24,61 +21,52 @@ const FONT_OWNERS: &[&str] = &[
     "dome-ui/primitives/text-entry.slint",
 ];
 
+/// A break the tree keeps on purpose, with its reason: a rule's hit containing `hit` in the file at `path`. An entry
+/// that no longer matches anything fails the tree's test, so the list only shrinks. Sorted by rule, path and hit.
+struct Allowed {
+    rule: &'static str,
+    path: &'static str,
+    hit: &'static str,
+    reason: &'static str,
+}
+
+const ALLOWED: &[Allowed] = &[
+    Allowed {
+        rule: "callback-name",
+        path: "dome-ui/components/table.slint",
+        hit: "room-changed",
+        reason: "the Table's report of its room, wired by Rust in three files (`on_room_changed`): renaming it is an \
+                 interface change for the table's own card",
+    },
+    Allowed {
+        rule: "callback-name",
+        path: "file-types-panel.slint",
+        hit: "room-changed",
+        reason: "hands the Table's `room-changed` to Rust under the same name: renamed with it",
+    },
+    Allowed {
+        rule: "raw-element",
+        path: "components/action-progress.slint",
+        hit: "Flickable",
+        reason: "the running operations' popup scrolls its rows itself: Dome UI has no popup panel to build it from yet",
+    },
+    Allowed {
+        rule: "raw-element",
+        path: "components/action-progress.slint",
+        hit: "FocusScope",
+        reason: "the running operations' popup holds the focus itself: Dome UI has no popup panel to build it from yet",
+    },
+    Allowed {
+        rule: "raw-element",
+        path: "components/action-progress.slint",
+        hit: "PopupWindow",
+        reason: "the running operations' popup is its own `PopupWindow`: Dome UI has no popup panel to build it from yet",
+    },
+];
+
 struct Rule {
     name: &'static str,
     check: fn(&Source) -> Vec<String>,
-}
-
-struct Source {
-    /// `crates/ui/ui/<path>`, or `dome-ui/<path in crates/dome-ui/ui>` for the design system, or
-    /// `dome-ui-harness/<path in crates/dome-ui-harness/ui>` for the test windows, with `/`.
-    path: String,
-    /// The text with comments blanked out.
-    code: String,
-    /// `code` with the contents of string literals blanked out too.
-    bare: String,
-}
-
-impl Source {
-    fn new(path: &str, text: &str) -> Source {
-        let code = strip_comments(text);
-        let bare = Regex::new(r#""(?:[^"\\]|\\.)*""#)
-            .expect("test data is valid")
-            .replace_all(&code, "\"\"")
-            .into_owned();
-        Source {
-            path: path.to_owned(),
-            code,
-            bare,
-        }
-    }
-    fn in_tokens(&self) -> bool {
-        self.path.starts_with("dome-ui/tokens/")
-    }
-    fn is_screen(&self) -> bool {
-        self.path.starts_with("screens/") || self.path == "app.slint"
-    }
-}
-
-fn strip_comments(text: &str) -> String {
-    let block = Regex::new(r"(?s)/\*.*?\*/").expect("test data is valid");
-    let text = block.replace_all(text, |c: &regex::Captures| {
-        c[0].chars()
-            .map(|ch| if ch == '\n' { '\n' } else { ' ' })
-            .collect::<String>()
-    });
-    Regex::new(r"(?m)//.*$")
-        .expect("test data is valid")
-        .replace_all(&text, "")
-        .into_owned()
-}
-
-fn hits(re: &str, text: &str) -> Vec<String> {
-    Regex::new(re)
-        .expect("test data is valid")
-        .find_iter(text)
-        .map(|m| m.as_str().to_owned())
-        .collect()
 }
 
 const RULES: &[Rule] = &[
@@ -221,6 +209,127 @@ const RULES: &[Rule] = &[
             hits(r#""[^"]*\b(?:GiB|MiB|TiB)\b[^"]*""#, &s.code)
         },
     },
+    Rule {
+        name: "file-header",
+        check: |s| {
+            // The file opens with a comment line (its role and spec section). Blind spot: what the line says.
+            let first = s.text.lines().next().unwrap_or_default();
+            if first
+                .strip_prefix("//")
+                .is_some_and(|rest| !rest.trim().is_empty())
+            {
+                return vec![];
+            }
+            vec![first.to_owned()]
+        },
+    },
+    Rule {
+        name: "variant-type",
+        check: |s| {
+            // A variant, size, kind, tone, side, alignment or mode held in a string, as a property or a struct
+            // field: they are enums. Blind spots: such a string under another name; a name ending in `-size` is a
+            // size written out as text (`total-size`), not a variant.
+            if !s.ships() {
+                return vec![];
+            }
+            let name = r"(?:(?:[\w-]+-)?(?:variant|kind|tone|mode|side|align)|size)";
+            [
+                format!(r"\bproperty\s*<string>\s*{name}\s*[;:<]"),
+                format!(r"(?:^|[{{,\s]){name}\s*:\s*string\b"),
+            ]
+            .iter()
+            .flat_map(|re| hits(re, &s.bare))
+            .collect()
+        },
+    },
+    Rule {
+        name: "callback-name",
+        check: |s| {
+            // Callbacks are events (`selected`), never `changed`, which reads like a `changed <property>` handler.
+            // Blind spot: a change said in other words (`updated`).
+            if !s.ships() {
+                return vec![];
+            }
+            hits(r"\bcallback\s+[\w-]*changed\b", &s.bare)
+        },
+    },
+    Rule {
+        name: "index-name",
+        check: |s| {
+            // An index ends in `-index`: an `int` named after what it points at (`highlighted`) is caught. Blind
+            // spot: an index under another name (`row`, `at`).
+            if !s.ships() {
+                return vec![];
+            }
+            hits(
+                r"\bproperty\s*<int>\s*(?:[\w-]+-)?(?:current|selected|highlighted)\s*[;:<]",
+                &s.bare,
+            )
+        },
+    },
+    Rule {
+        name: "popup-name",
+        check: |s| {
+            // What floats over the window is a popup, never a popover or a flyout. Blind spot: comments and visible
+            // text are not read (they may quote another library's word).
+            hits(r"(?i)popover|flyout", &s.bare)
+        },
+    },
+    Rule {
+        name: "in-out-reason",
+        check: |s| {
+            // An `in-out` property, or one bound both ways (`<=>`), carries a comment saying why: on its line, or
+            // just above it or above the declarations it is grouped with. Blind spots: what the comment says; a
+            // `<=>` on a child element (the property it feeds is the one declared); globals, whose properties Rust
+            // and Slint both write by nature; the Kit and the test windows.
+            if !s.ships() {
+                return vec![];
+            }
+            let declared =
+                Regex::new(r"\bin-out\s+property\b|\bproperty\b.*<=>").expect("test data is valid");
+            let opens =
+                Regex::new(r"^\s*(?:export\s+)?(global|component)\b").expect("test data is valid");
+            let text: Vec<&str> = s.text.lines().collect();
+            let code: Vec<&str> = s.code.lines().collect();
+            let mut in_global = false;
+            let mut found = vec![];
+            for (i, line) in code.iter().enumerate() {
+                if let Some(c) = opens.captures(line) {
+                    in_global = &c[1] == "global";
+                }
+                if in_global || !declared.is_match(line) || text[i].contains("//") {
+                    continue;
+                }
+                let explained = text[..i]
+                    .iter()
+                    .zip(&code[..i])
+                    .rev()
+                    .find(|(t, c)| t.trim_start().starts_with("//") || !c.contains("property"))
+                    .is_some_and(|(t, _)| t.trim_start().starts_with("//"));
+                if !explained {
+                    found.push(line.trim().to_owned());
+                }
+            }
+            found
+        },
+    },
+    Rule {
+        name: "no-transform",
+        check: |s| {
+            // The software renderer draws no rotation and no scale (`docs/slint.md`, Slint 1.19 traps).
+            hits(
+                r"(?m)(?:^|[^\w-])(?:transform-rotation|transform-scale(?:-[xy])?|rotation-angle)\s*:",
+                &s.bare,
+            )
+        },
+    },
+    Rule {
+        name: "flickable-viewport",
+        check: |s| {
+            // `Flickable` takes `content-*`; `viewport-*` is deprecated (`docs/slint.md`, Slint 1.19 traps).
+            hits(r"(?m)(?:^|[^\w-])viewport-(?:x|y|width|height)\b", &s.bare)
+        },
+    },
 ];
 
 /// Whether a component body sets `name` (`name: …`), not a longer property ending in it (`accessible-name:`).
@@ -230,83 +339,50 @@ fn has_property(body: &str, name: &str) -> bool {
         .is_match(body)
 }
 
-/// The text of the `{ … }` block that opens just before `start`.
-fn block_after(text: &str, start: usize) -> &str {
-    let mut depth = 1usize;
-    for (i, c) in text[start..].char_indices() {
-        match c {
-            '{' => depth += 1,
-            '}' => {
-                depth -= 1;
-                if depth == 0 {
-                    return &text[start..start + i];
-                }
-            }
-            _ => {}
-        }
-    }
-    &text[start..]
-}
-
-/// The roots of the sources and the prefix their paths get.
-fn roots() -> [(PathBuf, &'static str); 3] {
-    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-    [
-        (manifest.join("ui"), ""),
-        (manifest.join("../dome-ui/ui"), "dome-ui/"),
-        (manifest.join("../dome-ui-harness/ui"), "dome-ui-harness/"),
-    ]
-}
-
-fn slint_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    for entry in fs::read_dir(dir).expect("test data is valid") {
-        let path = entry.expect("test data is valid").path();
-        if path.is_dir() {
-            slint_files(&path, out);
-        } else if path.extension().is_some_and(|e| e == "slint") {
-            out.push(path);
-        }
-    }
-}
-
-fn violations(source: &Source) -> Vec<String> {
+/// Every rule's hits in `source`, as `(rule, hit)`.
+fn violations(source: &Source) -> Vec<(&'static str, String)> {
     RULES
         .iter()
         .flat_map(|rule| {
             (rule.check)(source)
                 .into_iter()
-                .map(move |hit| format!("{}: {} `{}`", source.path, rule.name, hit))
+                .map(move |hit| (rule.name, hit))
         })
         .collect()
 }
 
 #[test]
 fn sources_follow_the_rules() {
+    let sources: Vec<Source> = slint_sources()
+        .into_iter()
+        .filter(|s| !EXEMPT.contains(&s.path.as_str()))
+        .collect();
+    let mut used = vec![false; ALLOWED.len()];
     let mut found = vec![];
-    let mut sources = vec![];
-    for (root, prefix) in roots() {
-        let mut files = vec![];
-        slint_files(&root, &mut files);
-        for file in files {
-            let rel = format!(
-                "{prefix}{}",
-                file.strip_prefix(&root)
-                    .expect("test data is valid")
-                    .to_string_lossy()
-                    .replace('\\', "/")
-            );
-            if EXEMPT.contains(&rel.as_str()) {
-                continue;
+    for source in &sources {
+        for (rule, hit) in violations(source) {
+            match ALLOWED
+                .iter()
+                .position(|a| a.rule == rule && a.path == source.path && hit.contains(a.hit))
+            {
+                Some(at) => used[at] = true,
+                None => found.push(format!("{}: {rule} `{hit}`", source.path)),
             }
-            let source = Source::new(
-                &rel,
-                &fs::read_to_string(&file).expect("test data is valid"),
-            );
-            found.extend(violations(&source));
-            sources.push(source);
         }
     }
     found.extend(kit_coverage(&sources));
+    found.extend(
+        ALLOWED
+            .iter()
+            .zip(used)
+            .filter(|(_, used)| !used)
+            .map(|(a, _)| {
+                format!(
+                    "{}: {} `{}` is allowed ({}) but no longer found: remove it from `ALLOWED`",
+                    a.path, a.rule, a.hit, a.reason
+                )
+            }),
+    );
     assert!(
         found.is_empty(),
         "design rules broken:\n{}",
@@ -357,18 +433,6 @@ fn kit_coverage(sources: &[Source]) -> Vec<String> {
         .collect()
 }
 
-fn fixture(name: &str) -> Source {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/conventions")
-        .join(name);
-    let text = fs::read_to_string(&path).expect("test data is valid");
-    let first = text.lines().next().expect("test data is valid");
-    let as_path = first
-        .strip_prefix("// as: ")
-        .expect("a fixture starts with `// as: <path>`");
-    Source::new(as_path.trim(), &text)
-}
-
 #[test]
 fn every_rule_catches_its_bad_fixture() {
     for rule in RULES {
@@ -384,7 +448,7 @@ fn every_rule_catches_its_bad_fixture() {
 #[test]
 fn the_good_fixture_breaks_no_rule() {
     let source = fixture("good.slint");
-    assert_eq!(violations(&source), Vec::<String>::new());
+    assert_eq!(violations(&source), Vec::<(&str, String)>::new());
 }
 
 #[test]
@@ -411,12 +475,16 @@ fn kit_coverage_reads_the_section_files() {
     assert!(kit_coverage(&[component, kit, section]).is_empty());
 }
 
+fn rule(name: &str) -> &'static Rule {
+    RULES
+        .iter()
+        .find(|r| r.name == name)
+        .expect("test data is valid")
+}
+
 #[test]
 fn icon_label_catches_an_icon_only_button() {
-    let rule = RULES
-        .iter()
-        .find(|r| r.name == "icon-label")
-        .expect("test data is valid");
+    let rule = rule("icon-label");
     let count = |code: &str| (rule.check)(&Source::new("screens/main/main.slint", code)).len();
     assert_eq!(count("Button { icon: Icons.x; }"), 1);
     assert_eq!(count("ToggleButton { icon: Icons.regex; }"), 1);
@@ -437,4 +505,41 @@ fn icon_label_catches_an_icon_only_button() {
         count(r#"ToggleButton { icon: Icons.filter; text: @tr("Filters"); }"#),
         0
     );
+}
+
+#[test]
+fn in_out_reason_reads_the_comment_above_a_group() {
+    let rule = rule("in-out-reason");
+    let count =
+        |code: &str| (rule.check)(&Source::new("dome-ui/components/chip.slint", code)).len();
+    assert_eq!(count("component C {\n    in-out property <int> a;\n}"), 1);
+    assert_eq!(
+        count(
+            "component C {\n    // Both write.\n    in property <int> b;\n    in-out property <int> a;\n}"
+        ),
+        0
+    );
+    assert_eq!(
+        count("component C {\n    // Both write.\n\n    in-out property <int> a;\n}"),
+        1
+    );
+    assert_eq!(
+        count("component C {\n    in property <bool> on <=> t.on;\n}"),
+        1
+    );
+    assert_eq!(count("global G {\n    in-out property <int> a;\n}"), 0);
+}
+
+#[test]
+fn the_screens_include_the_app_components_and_root_files() {
+    for path in [
+        "app.slint",
+        "components/drive-tabs.slint",
+        "screens/main/main.slint",
+    ] {
+        assert!(Source::new(path, "").is_screen(), "{path}");
+    }
+    for path in ["kit/kit.slint", "dome-ui/components/label.slint"] {
+        assert!(!Source::new(path, "").is_screen(), "{path}");
+    }
 }

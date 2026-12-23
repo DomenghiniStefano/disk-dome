@@ -112,7 +112,7 @@ export component SearchField {
     property <bool> empty: root.text == "" && !root.has-chips;
     property <int> chip-count: root.chips.length;
     // The highlighted suggestion, -1 for none; written by the keys here and by the pointer over the list.
-    property <int> highlighted: -1;
+    property <int> highlighted-index: -1;
     // The user typed (or asked with ↓ ↑) since the list was last closed.
     property <bool> list-asked;
     property <bool> list-wanted: root.enabled && entry.has-focus && root.list-asked && root.suggestions.length > 0;
@@ -165,7 +165,7 @@ export component SearchField {
     changed list-open => {
         if (!self.list-open) {
             root.list-asked = false;
-            root.highlighted = -1;
+            root.highlighted-index = -1;
         }
     }
 
@@ -189,14 +189,14 @@ export component SearchField {
         if (root.text == "" || !root.chip-requested(root.text)) {
             return false;
         }
-        root.highlighted = -1;
+        root.highlighted-index = -1;
         entry.caret-to-end();
         return true;
     }
 
     function close-list() {
         root.list-asked = false;
-        root.highlighted = -1;
+        root.highlighted-index = -1;
         popup.close();
     }
 
@@ -206,7 +206,7 @@ export component SearchField {
             return;
         }
         root.suggestion-chosen(index);
-        root.highlighted = -1;
+        root.highlighted-index = -1;
         entry.caret-to-end();
         // The text changed as if typed: the search applies once it rests.
         rest.running = false;
@@ -247,18 +247,18 @@ export component SearchField {
                 return accept;
             }
             // Enter with no suggestion highlighted makes its chip too, then searches as always.
-            if (event.text == Key.Return && !(root.list-open && root.highlighted >= 0)) {
+            if (event.text == Key.Return && !(root.list-open && root.highlighted-index >= 0)) {
                 root.request-chip();
                 return reject;
             }
             if (root.list-open) {
                 if (MenuKeys.moves(event.text)) {
                     InputMode.keyboard = true;
-                    root.highlighted = MenuKeys.target(root.suggestions, root.highlighted, event.text, root.list-page, true);
+                    root.highlighted-index = MenuKeys.target(root.suggestions, root.highlighted-index, event.text, root.list-page, true);
                     return accept;
                 }
-                if (event.text == Key.Return && root.highlighted >= 0) {
-                    root.choose(root.highlighted);
+                if (event.text == Key.Return && root.highlighted-index >= 0) {
+                    root.choose(root.highlighted-index);
                     return accept;
                 }
                 if (event.text == Key.Tab || event.text == Key.Backtab) {
@@ -268,7 +268,7 @@ export component SearchField {
             }
             if ((event.text == Key.DownArrow || event.text == Key.UpArrow) && root.suggestions.length > 0) {
                 InputMode.keyboard = true;
-                root.highlighted = MenuKeys.target(root.suggestions, -1, event.text, root.list-page, true);
+                root.highlighted-index = MenuKeys.target(root.suggestions, -1, event.text, root.list-page, true);
                 root.list-asked = true;
                 return accept;
             }
@@ -383,7 +383,7 @@ export component SearchField {
                                         rest.running = false;
                                         rest.running = true;
                                 // Each change shows the owner's suggestions for the new text, none highlighted.
-                                root.highlighted = -1;
+                                root.highlighted-index = -1;
                                         root.list-asked = true;
                                     }
                                     accepted => {
@@ -489,7 +489,7 @@ export component SearchField {
 
             MenuList {
                 entries: root.suggestions;
-                highlighted-index <=> root.highlighted;
+                highlighted-index <=> root.highlighted-index;
                 // The pointer over the list highlights without taking the focus: typing always reaches the text.
                 takes-focus: false;
 
