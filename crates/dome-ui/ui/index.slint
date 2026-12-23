@@ -16,6 +16,12 @@ export { Icons } from "icons/icons.slint";
 // Keyboard navigation state and popup placement, for components built on top of these ones.
 export { InputMode } from "input-mode.slint";
 export { Viewport, Placement, PopupAnchor } from "primitives/placement.slint";
+// The behaviour every control shares and the progress ring, for an app's own components built from these ones
+// (DiskDome's drive tabs and cards, `docs/slint.md` › Layers); screens never use them.
+export { FocusRing } from "primitives/focus-ring.slint";
+export { FocusTarget } from "primitives/focus-target.slint";
+export { Pressable } from "primitives/pressable.slint";
+export { ProgressRing } from "primitives/progress-ring.slint";
 
 // Every enum, one file per component (`enums/`), listed by `enums.slint`.
 export * from "enums.slint";

@@ -172,6 +172,36 @@ impl Headless {
             .dispatch_event(WindowEvent::KeyReleased { text: held });
     }
 
+    /// A key pressed while several modifiers are held (Ctrl+Shift+T, Ctrl+Shift+Tab): each modifier pressed in turn,
+    /// the key's text typed, the modifiers let go in reverse.
+    pub fn chord(&self, modifiers: &[slint::platform::Key], text: &str) {
+        let held: Vec<SharedString> = modifiers
+            .iter()
+            .map(|&modifier| SharedString::from(modifier))
+            .collect();
+        for key in &held {
+            self.window
+                .dispatch_event(WindowEvent::KeyPressed { text: key.clone() });
+        }
+        self.type_text(text);
+        for key in held.into_iter().rev() {
+            self.window
+                .dispatch_event(WindowEvent::KeyReleased { text: key });
+        }
+    }
+
+    /// A click of the middle button at a point (what closes a tab).
+    pub fn middle_click(&self, x: f32, y: f32) {
+        let position = LogicalPosition::new(x, y);
+        let button = slint::platform::PointerEventButton::Middle;
+        self.window
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        self.window
+            .dispatch_event(WindowEvent::PointerPressed { position, button });
+        self.window
+            .dispatch_event(WindowEvent::PointerReleased { position, button });
+    }
+
     /// Types text, one key per character (a menu's type-ahead).
     pub fn type_text(&self, text: &str) {
         for c in text.chars() {

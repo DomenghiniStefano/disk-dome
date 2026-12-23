@@ -23,6 +23,8 @@ export component MenuButton {
     in property <ButtonSize> size: ButtonSize.normal;
     in property <bool> enabled: true;
     in property <KitState> kit-state: KitState.live;
+    // The key that opens the menu from anywhere, said in the button's tooltip (the drive tabs' «+», Ctrl+T).
+    in property <string> tooltip-shortcut;
 
     // The menu, as `Menu`'s own properties.
     in property <[MenuEntry]> entries;
@@ -49,8 +51,8 @@ export component MenuButton {
     min-width: button.min-width;
     preferred-width: button.preferred-width;
     max-width: button.max-width;
-    min-height: button.min-height;
-    max-height: button.max-height;
+    // As tall as its button, which sets its own height: the menu opens `popup-gap` under what the user sees.
+    height: button.height;
 
     forward-focus: keys;
     accessible-role: AccessibleRole.button;
@@ -89,6 +91,7 @@ export component MenuButton {
             size: root.size;
             enabled: root.enabled;
             kit-state: root.is-open ? KitState.pressed : root.kit-state;
+            tooltip-shortcut: root.tooltip-shortcut;
             accessible-label: root.accessible-label;
             clicked => {
                 root.open(InputMode.keyboard ? MenuStart.first : MenuStart.none);
