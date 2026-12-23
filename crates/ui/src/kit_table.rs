@@ -173,7 +173,71 @@ pub fn install(kit: &KitWindow) {
     data.on_context_menu(move |row| say(&weak, format!("menu on row {row}")));
 
     install_tree(kit, &columns);
+    install_actions(kit);
     crate::table_columns::wire_section(kit, &columns);
+}
+
+/// The actions sample's files (§ 5.10): name and size; the cells of a row share one of the Kit's lists of actions.
+const ACTION_FILES: [(&str, f64); 6] = [
+    ("report.pdf", 2.4e6),
+    ("photos.zip", 8.1e8),
+    ("setup.exe", 6.5e7),
+    ("movie.mkv", 4.2e9),
+    ("notes.txt", 1.2e4),
+    ("backup.iso", 3.9e9),
+];
+/// The online-only file, whose Open is disabled, and the file with two actions only.
+pub const ONLINE_FILE: usize = 3;
+pub const TWO_ACTIONS_FILE: usize = 4;
+
+/// The actions sample: its rows and their selection; what it reports, the Kit's Slint says.
+fn install_actions(kit: &KitWindow) {
+    let data = kit.global::<KitTableData>();
+    let (every, online, two) = (
+        data.get_file_actions(),
+        data.get_online_actions(),
+        data.get_two_actions(),
+    );
+    let rows: Vec<TableRow> = ACTION_FILES
+        .iter()
+        .enumerate()
+        .map(|(at, &(name, size))| {
+            let actions = match at {
+                ONLINE_FILE => online.clone(),
+                TWO_ACTIONS_FILE => two.clone(),
+                _ => every.clone(),
+            };
+            let cells = vec![
+                cell(name.to_owned(), InkTone::Normal),
+                size_cell(size, InkTone::Normal),
+                TableCell {
+                    actions,
+                    ..TableCell::default()
+                },
+            ];
+            flat_row(ModelRc::new(VecModel::from(cells)), false)
+        })
+        .collect();
+    let model = Rc::new(VecModel::from(rows));
+    data.set_action_rows(ModelRc::from(model.clone()));
+
+    let selection = RefCell::new(TableSelection::default());
+    data.on_action_select(move |row, gesture| {
+        let count = u32::try_from(model.row_count()).unwrap_or(u32::MAX);
+        let mut selection = selection.borrow_mut();
+        selection.apply(
+            plain_gesture(gesture),
+            u32::try_from(row).unwrap_or(u32::MAX),
+            count,
+        );
+        for (at, mut row) in model.iter().enumerate() {
+            let selected = u32::try_from(at).is_ok_and(|at| selection.contains(at));
+            if row.selected != selected {
+                row.selected = selected;
+                model.set_row_data(at, row);
+            }
+        }
+    });
 }
 
 /// The Kit's tree: its rows, and the folders it opens and closes when the table asks or its columns change.
@@ -203,12 +267,11 @@ fn say(kit: &slint::Weak<KitWindow>, text: String) {
     }
 }
 
-/// Row `item` of the fake drive, its cells in the order of `columns`.
-fn fake_row(item: u32, selected: bool, columns: &ColumnsState) -> TableRow {
+/// A flat row of the Kit's tables: no tree, no state, no badge.
+fn flat_row(cells: ModelRc<TableCell>, selected: bool) -> TableRow {
     TableRow {
-        cells: columns.cells(|id| fake_cell(item, id)),
+        cells,
         selected,
-        // The Kit's rows are flat: no tree, no state, no badge.
         depth: 0,
         parent: -1,
         expandable: false,
@@ -218,8 +281,13 @@ fn fake_row(item: u32, selected: bool, columns: &ColumnsState) -> TableRow {
         state: TableRowState::Normal,
         progress: 0.0,
         after: SharedString::default(),
-        badges: ModelRc::new(VecModel::from(Vec::new())),
+        badges: ModelRc::default(),
     }
+}
+
+/// Row `item` of the fake drive, its cells in the order of `columns`.
+fn fake_row(item: u32, selected: bool, columns: &ColumnsState) -> TableRow {
+    flat_row(columns.cells(|id| fake_cell(item, id)), selected)
 }
 
 /// The cell of column `id` in row `item`: sizes shrink down the rows, the other values vary; a column the fake drive

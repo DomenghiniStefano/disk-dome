@@ -18,10 +18,12 @@ use std::time::Duration;
 
 use diskdome_ui::generated::{
     FileTypesApi, KitMenuData, KitSearch, KitTableData, KitTreemapData, KitWindow, Size, TableRow,
+    Theme, ThemeMode,
 };
 use diskdome_ui::kit;
-use diskdome_ui::kit_table::KIT_ROWS;
+use diskdome_ui::kit_table::{KIT_ROWS, ONLINE_FILE};
 use dome_ui_headless::Headless;
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::Key;
 use slint::{ComponentHandle, LogicalPosition, Model, ModelRc};
 
@@ -82,6 +84,8 @@ const GLIDE_DONE: Duration = Duration::from_millis(400);
 const BARS_GONE: Duration = Duration::from_millis(3000);
 /// Past the double-click interval (500 ms), so the next click is a first click again.
 const AFTER_CLICKS: Duration = Duration::from_millis(600);
+/// How many wheel bursts the page may take to bring the actions sample into the window.
+const PAGE_TURNS: u32 = 10;
 /// The map's height (`dialog-sm`).
 const MAP_HEIGHT: f32 = 400.0;
 /// How many parts the sweep over the map is read in.
@@ -201,6 +205,7 @@ fn the_kit_answers_a_users_gestures() {
         cells_follow_columns(&mut headless, &kit);
         sort_follows_its_column(&mut headless, &kit);
         table(&mut headless, &kit);
+        row_actions(&mut headless, &kit);
         treemap(&mut headless, &kit);
         side_panel(&mut headless, &kit);
         menu(&mut headless, &kit);
@@ -689,6 +694,190 @@ fn table(headless: &mut Headless, kit: &KitWindow) {
     headless.press_key(Key::Home);
     headless.wait(GLIDE_DONE);
     assert_eq!(kit.get_table_first_row(), 0);
+}
+
+/// The button named `label` in the Kit, which must be the only one, and its middle.
+fn kit_button(kit: &KitWindow, label: &str) -> (ElementHandle, (f32, f32)) {
+    let found: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(kit, label)
+        .filter(|element| element.accessible_role() == Some(AccessibleRole::Button))
+        .collect();
+    assert_eq!(found.len(), 1, "one button is named {label}");
+    let (at, size) = (found[0].absolute_position(), found[0].size());
+    let middle = (at.x + size.width / 2.0, at.y + size.height / 2.0);
+    (found[0].clone(), middle)
+}
+
+fn actions_said(kit: &KitWindow) -> String {
+    kit.global::<KitTableData>().get_action_said().to_string()
+}
+
+/// The rows the actions sample holds selected.
+fn actions_selected(kit: &KitWindow) -> Vec<usize> {
+    let rows = kit.global::<KitTableData>().get_action_rows();
+    (0..rows.row_count())
+        .filter(|&row| rows.row_data(row).is_some_and(|row| row.selected))
+        .collect()
+}
+
+/// The Table's actions column in the Kit's scrolling page (§ 5.10): the page scrolls to it under the wheel; a row's
+/// actions show under the pointer, a click runs one without selecting, the «…» opens the menu and the keys choose in
+/// it, a disabled action runs nothing; the keys reach the actions from a row and run them, and the row's own menu still
+/// opens. Then again in the light theme at compact density.
+fn row_actions(headless: &mut Headless, kit: &KitWindow) {
+    // The names the test looks for are the table's English ones, whatever this PC's language.
+    slint::select_bundled_translation("en").expect("English is the source");
+    // The sample sits low in the Table's section: the wheel over the page's captions brings it whole into the window.
+    let caption = (KIT_PAD + MAP_GAP, HEIGHT as f32 / 2.0);
+    let rows = i32::try_from(kit.global::<KitTableData>().get_action_rows().row_count())
+        .expect("a few rows");
+    let bottom = |kit: &KitWindow| kit.get_table_actions_at().y + HEADER + rows as f32 * ROW;
+    for _ in 0..PAGE_TURNS {
+        if bottom(kit) < HEIGHT as f32 {
+            break;
+        }
+        headless.wheel_burst(caption.0, caption.1, -NOTCH, BURST);
+        headless.wait(GLIDE_DONE);
+    }
+    assert!(
+        bottom(kit) < HEIGHT as f32,
+        "the wheel brings the sample into the window"
+    );
+    for (theme, compact, name) in [
+        (ThemeMode::Dark, false, "dark"),
+        (ThemeMode::Light, true, "light-compact"),
+    ] {
+        kit.global::<Theme>().set_mode(theme);
+        kit.global::<Size>().set_compact(compact);
+        headless.wait(GLIDE_DONE);
+        actions_in_page(headless, kit, name);
+    }
+    kit.global::<Theme>().set_mode(ThemeMode::Dark);
+    kit.global::<Size>().set_compact(false);
+    settle(headless);
+}
+
+fn actions_in_page(headless: &mut Headless, kit: &KitWindow, theme: &str) {
+    let row = kit.global::<Size>().get_row();
+    let header = kit.global::<Size>().get_header_row();
+    let table = kit.get_table_actions_at();
+    let name = |slot: usize| {
+        (
+            table.x + NAME_X,
+            table.y + header + slot as f32 * row + row / 2.0,
+        )
+    };
+    // Left of the table, on the captions' side of the page, level with a row.
+    let beside = |slot: usize| (KIT_PAD + MAP_GAP, name(slot).1);
+    let selected = actions_selected(kit);
+
+    // The pointer on a row shows its actions; a click on one runs it, and the selection stays as it was.
+    let report = name(0);
+    headless.sweep(beside(0), report, STEPS);
+    settle(headless);
+    save_shot(headless, &format!("actions-hover-{theme}"));
+    let (_, open) = kit_button(kit, "Open, report.pdf");
+    headless.sweep(report, open, STEPS);
+    headless.click(open.0, open.1);
+    settle(headless);
+    assert_eq!(actions_said(kit), "open on row 0, column 2");
+    assert_eq!(
+        actions_selected(kit),
+        selected,
+        "running an action selects nothing"
+    );
+
+    // The «…» opens the menu with every action; the keys walk it and Enter runs one.
+    headless.wait(AFTER_CLICKS);
+    let (more, at_more) = kit_button(kit, "More actions, report.pdf");
+    headless.sweep(open, at_more, STEPS);
+    headless.click(at_more.0, at_more.1);
+    settle(headless);
+    assert_eq!(
+        more.accessible_expanded(),
+        Some(true),
+        "the «…» says its menu is open"
+    );
+    headless.wait(GLIDE_DONE);
+    save_shot(headless, &format!("actions-menu-{theme}"));
+    for _ in 0..4 {
+        headless.press_key(Key::DownArrow);
+        headless.frame();
+    }
+    headless.press_key(Key::Return);
+    settle(headless);
+    assert_eq!(actions_said(kit), "properties on row 0, column 2");
+
+    // The online-only file's Open is disabled, says why, and a click on it runs nothing.
+    headless.wait(AFTER_CLICKS);
+    let movie = name(ONLINE_FILE);
+    headless.sweep(at_more, movie, STEPS);
+    settle(headless);
+    let (open_movie, at_open) = kit_button(kit, "Open, movie.mkv");
+    assert_eq!(open_movie.accessible_enabled(), Some(false));
+    assert_eq!(
+        open_movie.accessible_description().unwrap_or_default(),
+        "Online only: download it first"
+    );
+    headless.sweep(movie, at_open, STEPS);
+    headless.click(at_open.0, at_open.1);
+    settle(headless);
+    save_shot(headless, &format!("actions-disabled-{theme}"));
+    assert_eq!(
+        actions_said(kit),
+        "properties on row 0, column 2",
+        "a disabled action runs nothing"
+    );
+
+    // The keys: a click selects a row, → reaches its actions, Enter runs the first, → → the «…», Space opens its
+    // menu, Esc closes it and Esc again leaves the actions; Shift+F10 still asks for the row's own menu.
+    headless.wait(AFTER_CLICKS);
+    let photos = name(1);
+    headless.sweep(at_open, photos, STEPS);
+    headless.click(photos.0, photos.1);
+    settle(headless);
+    assert_eq!(actions_selected(kit), [1]);
+    let away = beside(1);
+    headless.sweep(photos, away, STEPS);
+    headless.press_key(Key::RightArrow);
+    settle(headless);
+    save_shot(headless, &format!("actions-cursor-{theme}"));
+    headless.press_key(Key::Return);
+    settle(headless);
+    assert_eq!(
+        actions_said(kit),
+        "open on row 1, column 2",
+        "→ then Enter runs the first action"
+    );
+    for _ in 0..2 {
+        headless.press_key(Key::RightArrow);
+        headless.frame();
+    }
+    headless.press_key(Key::Space);
+    settle(headless);
+    let (more, _) = kit_button(kit, "More actions, photos.zip");
+    assert_eq!(
+        more.accessible_expanded(),
+        Some(true),
+        "Space on the «…» opens its menu"
+    );
+    headless.press_key(Key::Escape);
+    settle(headless);
+    assert_eq!(more.accessible_expanded(), Some(false), "Esc closes it");
+    headless.press_key(Key::Escape);
+    headless.frame();
+    headless.press_key_with(Key::Shift, Key::F10);
+    settle(headless);
+    assert_eq!(
+        actions_said(kit),
+        "menu on row 1",
+        "Shift+F10 is the row's menu"
+    );
+    assert_eq!(
+        actions_selected(kit),
+        [1],
+        "the actions left the selection alone"
+    );
+    headless.wait(AFTER_CLICKS);
 }
 
 /// The map: a sweep of the pointer across it names what it passes over and nothing once it leaves; a click selects,
