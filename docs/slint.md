@@ -242,6 +242,13 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   vanishes as soon as the pointer reaches it.
 - Inside a `PopupWindow`, the off-screen tests' `ElementHandle::absolute_position` is also the popup's own: a
   test that checks where a popup opens reads its pixels (the row actions' menu in `table_actions_headless`).
+- An `if` or a `for` that a click or a key turns on is built right after that event, before the next frame
+  (`ensure_tree_instantiated` runs after every pointer and key event). Reading a layout's `preferred-width` does not
+  build it. So a measure made on demand is read by a `changed` handler in the same event: the table's fit builds
+  `TableColumnFit`'s header and cells only while a fit asks. A measuring child needs an explicit `x`, or its layout
+  info merges into its parent's.
+- A `Tooltip` told about a press puts itself away until the pointer and the focus leave it. Tell it only about a
+  press on its own control: a row's press passed to every cell's tooltip silenced the whole row.
 - A `FocusScope` takes the focus on a click unless `focus-on-click: false`: an area that wraps content (the
   `ContextMenu`) sets it, or its right click would take the focus from a selectable text and clear its selection.
 - Segoe UI Semibold (600) has proportional digits; 400 and 700 are tabular, so the design uses only those (§ 3.3).
