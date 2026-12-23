@@ -1,0 +1,304 @@
+//! The SearchField's suggestions and busy ring off screen (`docs/design-system.md` § 5.4, § 6.6), on its test window
+//! `KitSearchSuggestionsHarness`: typing opens the owner's suggestions under the field and the focus stays in the
+//! text; ↓ ↑, Home, End and PgDn move the highlight while the list is open (Home moves the caret while it is closed);
+//! Enter on a disabled item does nothing, on an item chooses it, with none highlighted applies the search; the list
+//! stays open while the owner still has suggestions; a click chooses the row under the pointer; Esc closes the list
+//! before it clears; Tab and a click outside close it; low in the window it opens above; the error's tooltip goes to
+//! the other side of the list; a busy field's ring turns, and stays still with reduced motion.
+//!
+//! `DISKDOME_KIT_SHOTS=<folder>` also saves the list open under and above a field, with the error, and the busy ring.
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use dome_ui_harness::design_system;
+use dome_ui_harness::generated::{KitSearchSuggestionsHarness, KitSearchSuggestionsProbe};
+use dome_ui_headless::Headless;
+use slint::ComponentHandle;
+use slint::platform::Key;
+
+const WIDTH: u32 = 960;
+const HEIGHT: u32 = 600;
+/// § 3.5 at normal density: the field (`control`) and a menu row (`menu-item`).
+const BOX: f32 = 28.0;
+const ROW: f32 = 24.0;
+/// From the field's bottom to the list's first row: `popup-gap` 4, the frame's 1 px edge, `menu-pad` 4 (§ 5.16).
+const LIST_TOP: f32 = 9.0;
+/// A separator row: 1 px and 4 px above and below (§ 5.16).
+const SEPARATOR: f32 = 9.0;
+/// Over the field's text, and over a row's label, away from the edges.
+const TEXT_X: f32 = 60.0;
+/// Past the popup's fade-in (`Motion.base`), with room for a busy machine.
+const FADE: Duration = Duration::from_millis(300);
+/// Past the typing's rest (`search-rest`, 150 ms) before a search applies.
+const PAST_REST: Duration = Duration::from_millis(200);
+/// A quarter of a turn of the ring (`Motion.spin`, 1 s): its arc has clearly moved.
+const QUARTER_TURN: Duration = Duration::from_millis(250);
+/// The ring in the icon's slot: `field-pad-x` 6 from the field's start, `ring` 16 wide, centred in the box.
+const RING_X: usize = 6;
+const RING: usize = 16;
+/// The tooltip's bubble and the list are looked for this far from the field's edge, at this indent from its start.
+const OUTSIDE: f32 = 14.0;
+const INDENT: f32 = 12.0;
+/// The far corner of the window, where nothing is drawn: the window's ground.
+const GROUND: (usize, usize) = (WIDTH as usize - 4, HEIGHT as usize - 4);
+
+fn save_shot(headless: &Headless, name: &str) {
+    let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
+        return;
+    };
+    let path = PathBuf::from(folder).join(format!("search-suggestions-{name}.bmp"));
+    std::fs::write(&path, headless.bmp()).expect("the shots folder is writable");
+}
+
+/// Two turns of the loop: a timer or a change handler is seen in the next one.
+fn settle(headless: &mut Headless) {
+    headless.frame();
+    headless.frame();
+}
+
+/// Types text key after key, a frame after each, as a user types.
+fn type_keys(headless: &mut Headless, text: &str) {
+    for c in text.chars() {
+        headless.type_text(&c.to_string());
+        settle(headless);
+    }
+}
+
+fn key(headless: &mut Headless, key: Key) {
+    headless.press_key(key);
+    settle(headless);
+}
+
+/// Whether something is drawn at a point (not the window's ground).
+fn drawn(headless: &Headless, x: f32, y: f32) -> bool {
+    headless.pixel(x as usize, y as usize) != headless.pixel(GROUND.0, GROUND.1)
+}
+
+/// The pixels of the busy field's icon slot.
+fn ring_pixels(headless: &Headless, harness: &KitSearchSuggestionsHarness) -> Vec<[u8; 4]> {
+    let left = harness.get_busy_x() as usize + RING_X;
+    let top = (harness.get_busy_y() + (BOX - RING as f32) / 2.0) as usize;
+    (top..top + RING)
+        .flat_map(|y| (left..left + RING).map(move |x| (x, y)))
+        .map(|(x, y)| headless.pixel(x, y))
+        .collect()
+}
+
+/// One test: the headless platform is installed once per thread.
+#[test]
+fn search_suggestions_keys_pointer_placement_and_busy() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitSearchSuggestionsHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    settle(&mut headless);
+    let probe = harness.global::<KitSearchSuggestionsProbe>();
+    let (x, y) = (harness.get_field_x(), harness.get_field_y());
+    let text = (x + TEXT_X, y + BOX / 2.0);
+    // The list's rows: 0 «Filters», 1 ext:, 2 size:, 3 attr: (disabled), 4 a separator, 5 done.
+    let row = |index: usize| {
+        let top = y + BOX + LIST_TOP + ROW * index.min(4) as f32;
+        let after_separator = if index > 4 { SEPARATOR } else { 0.0 };
+        (x + TEXT_X, top + after_separator + ROW / 2.0)
+    };
+
+    // Typing opens the list under the field; the focus stays in the text, which goes on taking the keys.
+    headless.click(text.0, text.1);
+    assert!(harness.get_field_focus());
+    assert!(!harness.get_field_open(), "the focus alone opens nothing");
+    type_keys(&mut headless, "e");
+    headless.wait(FADE);
+    assert!(harness.get_field_open(), "typing opens the suggestions");
+    assert!(harness.get_field_focus(), "the text keeps the focus");
+    assert!(
+        drawn(&headless, x + INDENT, y + BOX + OUTSIDE),
+        "the list is under the field"
+    );
+    save_shot(&headless, "open");
+    type_keys(&mut headless, "x");
+    assert_eq!(harness.get_field_text(), "ex", "typing reaches the text");
+    assert!(harness.get_field_open());
+
+    // ↓ starts at the first item, past the section's title; the disabled item is highlighted, and Enter on it does
+    // nothing; ↑ and Enter choose «size:», which writes it, and the list stays open on the owner's new suggestions.
+    key(&mut headless, Key::DownArrow);
+    key(&mut headless, Key::DownArrow);
+    key(&mut headless, Key::DownArrow);
+    key(&mut headless, Key::Return);
+    assert_eq!(probe.get_chosen(), 0, "a disabled item is never chosen");
+    assert!(harness.get_field_open());
+    key(&mut headless, Key::UpArrow);
+    let searches = probe.get_requests();
+    key(&mut headless, Key::Return);
+    assert_eq!(
+        (probe.get_chosen(), probe.get_last_chosen()),
+        (1, 2),
+        "Enter chooses the highlighted item"
+    );
+    assert_eq!(harness.get_field_text(), "size:");
+    assert!(harness.get_field_open(), "open while the owner has more");
+    assert_eq!(
+        probe.get_requests(),
+        searches,
+        "choosing does not search at once"
+    );
+    headless.wait(PAST_REST);
+    assert_eq!(
+        probe.get_requests(),
+        searches + 1,
+        "but after the rest, as after typing"
+    );
+
+    // The caret went after the text: typing goes on there. End, Home and PgDn move in the open list: End and Enter
+    // choose «done», after which the owner has nothing and the list closes.
+    type_keys(&mut headless, "1");
+    assert_eq!(
+        harness.get_field_text(),
+        "size:1",
+        "the caret is at the end"
+    );
+    key(&mut headless, Key::End);
+    key(&mut headless, Key::Home);
+    key(&mut headless, Key::PageDown);
+    key(&mut headless, Key::Return);
+    assert_eq!(
+        probe.get_last_chosen(),
+        5,
+        "Home, then a page down to the last"
+    );
+    assert_eq!(harness.get_field_text(), "done");
+    assert!(!harness.get_field_open(), "no suggestions, no list");
+
+    // Closed, Home moves the caret; ↓ opens the list on its first item, and Esc closes it before it clears.
+    type_keys(&mut headless, "!");
+    key(&mut headless, Key::Escape);
+    assert!(!harness.get_field_open(), "Esc closes the list");
+    assert_eq!(harness.get_field_text(), "done!", "and keeps the text");
+    key(&mut headless, Key::Home);
+    type_keys(&mut headless, "<");
+    assert_eq!(harness.get_field_text(), "<done!", "Home moved the caret");
+    key(&mut headless, Key::Escape);
+    key(&mut headless, Key::DownArrow);
+    headless.wait(FADE);
+    assert!(harness.get_field_open(), "↓ opens the list");
+    key(&mut headless, Key::Return);
+    assert_eq!(probe.get_last_chosen(), 1, "↓ started on the first item");
+    key(&mut headless, Key::Escape);
+    key(&mut headless, Key::Escape);
+    assert_eq!(harness.get_field_text(), "", "the second Esc clears");
+    assert!(harness.get_field_focus(), "and keeps the focus");
+
+    // With nothing highlighted, Enter searches and closes the list.
+    type_keys(&mut headless, "ab");
+    assert!(harness.get_field_open());
+    let searches = probe.get_requests();
+    key(&mut headless, Key::Return);
+    assert_eq!(probe.get_requests(), searches + 1, "Enter searched");
+    assert_eq!(probe.get_last_request(), "ab");
+    assert!(!harness.get_field_open(), "Enter closes the list");
+
+    // The pointer: over a row it highlights without taking the focus, a click chooses the row under it; a click
+    // outside closes the list, and the next letter opens it again.
+    type_keys(&mut headless, "c");
+    headless.wait(FADE);
+    let size_row = row(2);
+    headless.hover(size_row.0, size_row.1);
+    settle(&mut headless);
+    type_keys(&mut headless, "d");
+    assert_eq!(
+        harness.get_field_text(),
+        "abcd",
+        "the pointer left the focus in the text"
+    );
+    let done_row = row(5);
+    headless.click(done_row.0, done_row.1);
+    settle(&mut headless);
+    assert_eq!(
+        probe.get_last_chosen(),
+        5,
+        "the click chose the row under it"
+    );
+    assert!(!harness.get_field_open());
+    type_keys(&mut headless, "e");
+    headless.wait(FADE);
+    assert!(harness.get_field_open());
+    headless.click(WIDTH as f32 - OUTSIDE, HEIGHT as f32 / 2.0);
+    settle(&mut headless);
+    assert!(!harness.get_field_open(), "a click outside closes the list");
+
+    // The error's reason shows under the field; it moves above while the list is under it, and back under once the
+    // list closes.
+    harness.set_error_text("\"sise:\" is not a filter".into());
+    settle(&mut headless);
+    headless.wait(FADE);
+    assert!(harness.get_error_shown());
+    assert!(
+        drawn(&headless, x + INDENT, y + BOX + OUTSIDE),
+        "the reason is under the field"
+    );
+    type_keys(&mut headless, "f");
+    assert!(harness.get_field_open(), "the next letter opens it again");
+    headless.wait(FADE);
+    assert!(
+        drawn(&headless, x + INDENT, y - OUTSIDE),
+        "the reason is above the field"
+    );
+    save_shot(&headless, "error");
+    key(&mut headless, Key::Escape);
+    headless.wait(FADE);
+    assert!(
+        !drawn(&headless, x + INDENT, y - OUTSIDE),
+        "nothing above once the list is closed"
+    );
+    assert!(
+        drawn(&headless, x + INDENT, y + BOX + OUTSIDE),
+        "the reason is back under the field"
+    );
+    harness.set_error_text("".into());
+
+    // Tab closes the list and moves on.
+    type_keys(&mut headless, "g");
+    assert!(harness.get_field_open());
+    key(&mut headless, Key::Tab);
+    assert!(!harness.get_field_open(), "Tab closes the list");
+    assert!(!harness.get_field_focus(), "and moves on");
+
+    // Low in the window the list opens above the field.
+    let low_y = harness.get_low_y();
+    headless.click(x + TEXT_X, low_y + BOX / 2.0);
+    type_keys(&mut headless, "e");
+    headless.wait(FADE);
+    assert!(harness.get_low_open());
+    assert!(
+        drawn(&headless, x + INDENT, low_y - OUTSIDE),
+        "the list is above the field"
+    );
+    save_shot(&headless, "above");
+    key(&mut headless, Key::Escape);
+
+    // Busy: a ring in the icon's place, turning; still with reduced motion.
+    let turning = ring_pixels(&headless, &harness);
+    headless.wait(QUARTER_TURN);
+    assert_ne!(ring_pixels(&headless, &harness), turning, "the ring turns");
+    save_shot(&headless, "busy");
+    harness.set_reduced(true);
+    settle(&mut headless);
+    headless.request_redraw();
+    settle(&mut headless);
+    let still = ring_pixels(&headless, &harness);
+    headless.wait(QUARTER_TURN);
+    assert_eq!(
+        ring_pixels(&headless, &harness),
+        still,
+        "reduced motion: the ring stays"
+    );
+    harness.set_busy_on(false);
+    settle(&mut headless);
+    assert_ne!(
+        ring_pixels(&headless, &harness),
+        still,
+        "not busy: the icon is back"
+    );
+    harness.set_reduced(false);
+}

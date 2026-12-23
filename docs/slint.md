@@ -125,10 +125,13 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   types.
 - Expected values come from the spec (`docs/design-system.md` gives the sizes), and a test that passes at once is
   proved by a mutation: both rules are in `CLAUDE.md` › Implementation rules.
-- **Wait by the clock** (`Headless::wait`), never by counting turns: the macOS CI draws a frame in tens of
-  milliseconds, so «16 turns of 25 ms» lasts over a second there and a 1 s delay has already run out. Whatever
-  must be seen before a delay ends gets a delay several times longer in the test window (the ScrollBar's `rest`
-  bar stays 3 × `scrollbar-linger`).
+- **Time is simulated**: the headless platform gives Slint its own clock, which moves only by `Headless::wait`
+  (exactly that long, a frame every 25 ms so a repeating timer fires at its pace), `Headless::advance` (no frame)
+  and the gestures `sweep`, `drag` and `wheel_burst` (16 ms per event, the pace a pointer sends them, so a popup
+  opened by a click has risen into place by the end of a sweep). Animations and timers are sampled at exact
+  moments however slow the machine draws, so a frame mid-animation is read with `advance` or `wait`, never after a
+  `std::thread::sleep`, which moves nothing: on the macOS CI a frame read after a real sleep came after the whole
+  fade. `frame()` still returns its real drawing time (`table_frame_time_headless.rs`).
 - A `Timer` or a `changed` handler is seen one frame later: let two frames run (`settle`) after an action.
 - **Test an animation or a visibility by pixels** over frames (`Headless::pixel`), against the window's ground
   read away from everything; `press` / `release` / `hover` / `click_with` drive a held press or Shift+click.
@@ -200,7 +203,14 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   give it a named property.
 - A `PopupWindow` takes the keyboard focus when it shows and gives it back when it closes, and while it is open
   the next pointer move goes to the popup layer: never put something that must not take the focus (a tooltip,
-  a badge, a hint) on one; draw it in `DomeWindow`'s top layer (`TooltipLayer`).
+  a badge, a hint) on one; draw it in `DomeWindow`'s top layer (`TooltipLayer`). A list that must leave the focus
+  in a field (the SearchField's suggestions) calls the field's `focus()` right after `show()`: the keys then reach
+  the field, and the list follows them through the field's own handlers. A click outside such a popup only closes
+  it; the element under the pointer does not get it.
+- Two components cannot import each other (`menu.slint` imports `search-field.slint` for the Combobox): the second
+  builds from the parts of the first (`MenuFrame`, `MenuList`, `Placement`) and its own `PopupWindow`.
+- A `TextInput` in a `Flickable` brings its caret into view as it moves (`try_scroll_rect_into_visible`): a line of
+  chips and text that scrolls sideways needs no scroll code of its own (the SearchField's chips).
 - A conditional element (`if`) inside a `PopupWindow` is built before the popup takes the keyboard focus, so a
   `focus()` in its own `init` is dropped when the popup opens; an element outside the `if` is built after: its `init`
   raises a counter the conditional element watches with `changed` (the Combobox's search field in `Menu`).

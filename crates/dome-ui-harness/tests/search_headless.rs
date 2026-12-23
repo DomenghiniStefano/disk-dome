@@ -107,7 +107,7 @@ fn search_typing_errors_escape_and_toggles() {
     headless.type_text("ab");
     settle(&mut headless);
     assert_eq!(harness.get_requests(), 0, "nothing applies while typing");
-    std::thread::sleep(AFTER_REST);
+    headless.advance(AFTER_REST);
     settle(&mut headless);
     assert_eq!(harness.get_requests(), 1, "the rest applies the search");
     assert_eq!(harness.get_last_request(), "ab");
@@ -117,7 +117,7 @@ fn search_typing_errors_escape_and_toggles() {
     headless.press_key(Key::Return);
     assert_eq!(harness.get_requests(), 2, "Enter applies at once");
     assert_eq!(harness.get_last_request(), "abc");
-    std::thread::sleep(AFTER_REST);
+    headless.advance(AFTER_REST);
     settle(&mut headless);
     assert_eq!(harness.get_requests(), 2, "no second search after Enter");
 

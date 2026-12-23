@@ -19,6 +19,8 @@ pub mod kit;
 #[cfg(feature = "kit")]
 pub mod kit_combobox;
 #[cfg(feature = "kit")]
+pub mod kit_search_filters;
+#[cfg(feature = "kit")]
 pub mod kit_table;
 #[cfg(feature = "kit")]
 pub mod kit_tree;

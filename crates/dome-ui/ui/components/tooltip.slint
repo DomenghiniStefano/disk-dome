@@ -74,10 +74,16 @@ export component Tooltip {
             root.dismissed = false;
         }
     }
-    // The text can change while it shows (a reason that changes).
+    // The text can change while it shows (a reason that changes), and the side (a field's error moves out of the way of
+    // its suggestions).
     changed text => {
         if (root.shown) {
             TooltipLayer.text = self.text;
+        }
+    }
+    changed side => {
+        if (root.shown) {
+            TooltipLayer.side = self.side;
         }
     }
 

@@ -1018,7 +1018,8 @@ the panel toggles and the search's `Aa` / `.*`. Accessible as a toggle (`accessi
   right: `case-sensitive` (match case) and `regex` (regular expression). Width 320 in the toolbar (grows to 400 when
   there is room). A wildcard (`*`, `?`) pattern needs no toggle. An invalid regular expression turns the field's
   edge `danger` and says why in the tooltip, without a dialog. Enter applies immediately; typing applies after
-  150 ms of rest. Esc clears, a second Esc leaves the field.
+  150 ms of rest. Esc clears, a second Esc leaves the field. For the written filters (§ 6.6) it also shows the
+  owner's suggestions in a list under it, chips before the text, and a turning ring while the search works.
 - `mono` step for the field's text while regex is on.
 
 | TextField | |
@@ -1041,13 +1042,20 @@ from the text). `TextField` draws both; another control (a select, a group of ch
 
 | SearchField | |
 | --- | --- |
-| Interface | `text`, `match-case`, `regex` (written by both the field and the screen), `placeholder`, `label` (the accessible name; the placeholder when empty), `error`, `icon`, `toggles`, `rest-delay` (default `search-rest`, 150 ms), `enabled`; `has-focus` out; `search-requested(text)` after the rest, on Enter, on a toggle and on clearing; `focus-at-end()` (the focus in the text, the caret after it: a search opened by a typed letter) |
+| Interface | `text`, `match-case`, `regex` (written by both the field and the screen), `placeholder`, `label` (the accessible name; the placeholder when empty), `error`, `icon`, `toggles`, `rest-delay` (default `search-rest`, 150 ms), `enabled`, `suggestions` (`[MenuEntry]`), `busy`, `chips` (`[SearchFieldChip]`: `text`, `icon`, `swatch`), `escape-clears` (default true); `has-focus`, `error-shown` and `suggestions-open` out; `search-requested(text)` after the rest, on Enter, on a toggle and on clearing; `suggestion-chosen(index)`, `chip-requested(text) -> bool`, `chip-removed(index)`, `chip-clicked(index)`, `chips-cleared()`; `focus-at-end()` (the focus in the text, the caret after it: a search opened by a typed letter) |
 | Icon | `icon` leads the text (`ink-faint`, `space-4` from it), `search` by default; an empty image draws none and the text starts at `field-pad-x` |
 | Toggles `SearchFieldToggles` | `match-case-and-regex` (default: the files' search), `match-case`, `none` (the command palette, the shortcuts dialog, § 6.19) |
 | Error | `error` is the reason, never empty when the pattern is wrong: the edge turns `danger` and the reason shows in a tooltip under the field, aligned to its start (§ 6.6), at once while the field has the focus and after the delay on hover over the text; screen readers read it as the description |
 | Pointer | a click anywhere on the icon or the text puts the focus in the text (text cursor over both) |
-| Clear | the `x` shows with text on an enabled field; its tooltip says «Clear the search» with the key «Esc» |
+| Clear | the `x` shows with text or chips on an enabled field and empties both (`chips-cleared`, then `search-requested`); its tooltip says «Clear the search» with the key «Esc», and no key when `escape-clears` is false (inside the Combobox's list, where Esc closes the list) |
 | Width | 200 / 320 / 400 (`search-w-min`, `search-w`, `search-w-max`); a screen sets other widths where the field has another place |
+| Suggestions | the owner computes `suggestions` from `text` (items with an optional icon and a `hint` in `ink-faint`, section titles and disabled items as in a menu); while the user types and there is at least one, they show in a `MenuList` in a `MenuFrame` under the field (`raised`, level-1 shadow), at least as wide as the field. Nothing is highlighted at first; the pointer highlights the row under it. Enter or a click on an enabled row says `suggestion-chosen(index)`: the owner changes the text or makes a chip, the caret goes after the text and the list stays open while the owner has suggestions for the new text. Typing again drops the highlight |
+| Keys with the list | the focus stays in the text. ↓ ↑ on the closed list open it on the first or last row; while open ↑ ↓ (wrapping), Home, End, PgUp, PgDn move the highlight (closed, Home and End move the caret); Enter with a highlighted row chooses it, with none it searches and closes the list; Esc closes the list and keeps the text (the next Esc clears); Tab and Shift+Tab close it and move on; a click outside closes it |
+| Placement | under the field, `popup-gap` from it, above when the room under it is short; the side is taken when the list opens and kept while it stays open. The error's tooltip goes to the other side while the list is open, so both show |
+| Chips | `chips` lead the text on its line (§ 5.15 «Inside a field»), out of the Tab order. Space with the caret at the text's end, or Enter, asks `chip-requested(text)`: the owner turns a complete filter at the end into a chip, leaves the rest of the text and answers true (Space then types nothing); false, and Space types a space. Backspace in an empty text says `chip-removed` for the last chip; a chip's `x` for that chip; a click on a chip says `chip-clicked(index)` and leaves the focus in the text with the caret at its end. The chips keep their whole width (one wider than the visible line is cut, its text whole in its tooltip); short of room the chips and the text scroll sideways together, the caret always in view and the scrolled line clipped at the icon; the field keeps its height. The placeholder shows only with no text and no chip |
+| Busy | `busy` puts the turning ring of the table's pending rows (`ProgressRing`, `ring` 16, a quarter arc, one turn per `Motion.spin`) in the leading icon's place; with reduced motion it stands still. It says «Searching» to screen readers |
+| Accessibility | a `search` named by `label` (or the placeholder); its description is the error, or else the chips' number («2 filters»); expandable while it has suggestions, expanded while the list is open; each chip is a button named by its text, its `x` «Remove filter» |
+| Not done | a click outside the open list only closes it (Slint's popup takes that click), so a click on the field's text or `x` while the list shows needs a second click; the recent searches (no design for them); the arrows walking over the chips (Backspace and the pointer reach them); a chip's `swatch` is a colour, so the owner builds its chips again after a theme change |
 
 ### 5.5 Select, Combobox and DrivePicker
 
@@ -1085,7 +1093,7 @@ from the text). `TextField` draws both; another control (a select, a group of ch
 | Keys in the field | ↑ ↓ (stopping at the ends unless `wrap-around`), Home, End, PgUp, PgDn move in the list (the caret does not move); Enter chooses the highlighted item (nothing on a disabled item or with no match); Space and every other key edit the text; each change highlights the first match and shows it at the top of the list; Esc, Tab and Shift+Tab close the list. Closing drops the text, so the list opens whole the next time, and gives the focus back to the combobox |
 | Placement | the Select's: under it, above when the room under it is shorter, cut to the room and scrolling; the side and the width are taken when the list opens and kept, so a list that narrows shortens toward its combobox without moving to the other side or changing width under the pointer |
 | Accessible | the Select's combo box; the field is a search text input named by its placeholder; the rows are list items named by their label, checked on the chosen one; the highlighted row is marked selected (Slint 1.19 has no active-descendant to point at it from the field) |
-| Not done | fuzzy matching and matching on hidden keywords (cmdk's `value` and `keywords`): only the label is searched, as a substring; Esc in two steps (clear, then close): one Esc closes; the clear `x`'s tooltip says «Esc», which here closes the list (a tooltip inside a popup is not drawn, § 5.17) |
+| Not done | fuzzy matching and matching on hidden keywords (cmdk's `value` and `keywords`): only the label is searched, as a substring; Esc in two steps (clear, then close): one Esc closes, so the field's clear `x` names no key (`escape-clears: false`) |
 - `DrivePicker`: the menu of the drive tabs' «+» (§ 5.27): the drives that have no tab (network drives,
   drives hidden by the user) with a 4 px usage bar (`bar-fill`, `warning` above 90 % full), the file system and
   whether the fast scan applies («NTFS · fast»); then «Analyze a folder…» and «Network path…».
@@ -1435,7 +1443,7 @@ shape: off `control` / `ink-muted`, on `accent-soft` / `accent-text`, with an op
 | Variants `ChipVariant` | `filter` (default: `ink` text, removable by default; a click, Enter or Space say `clicked`), `toggle` (a click, Enter or Space flip it and say `toggled`; not removable by default) |
 | Remove | the `x` (`icon-sm` in a `chip-remove` hit area centred on the chip's right end, darker under the pointer, its tooltip `remove-label`), Delete or Backspace on the focused chip say `removed`; the screen takes it out of its list |
 | Width | hugs its content (`chip-pad-x` each side, `label-gap` between swatch, icon, text and `x`); short of room it gives way down to `chip-min-w`, cuts its text with «…» and says it whole in its tooltip |
-| Inside a field | `focusable: false` leaves it out of the Tab order: the field keeps the focus and removes the last chip with Backspace itself; the `x` still works with the pointer |
+| Inside a field | `focusable: false` leaves it out of the Tab order: the field keeps the focus and removes the last chip with Backspace itself; the `x` still works with the pointer. In the `SearchField` (§ 5.4) a chip keeps its whole width, never giving way to `chip-min-w`: the line scrolls instead, so the filters can be told apart |
 | Accessibility | a button (checkable for `toggle`) named by its text; the `x` a button named `remove-label` |
 
 ### 5.16 Menu and ContextMenu

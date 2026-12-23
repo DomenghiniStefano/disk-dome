@@ -221,6 +221,20 @@ msgctxt "SearchField"
 msgid "Regular expression"
 msgstr "Espressione regolare"
 
+msgctxt "SearchField"
+msgid "Remove filter"
+msgstr "Rimuovi il filtro"
+
+msgctxt "SearchField"
+msgid "Searching"
+msgstr "Ricerca in corso"
+
+msgctxt "SearchField"
+msgid "{n} filter"
+msgid_plural "{n} filters"
+msgstr[0] "{n} filtro"
+msgstr[1] "{n} filtri"
+
 msgctxt "Select"
 msgid "No results"
 msgstr "Nessun risultato"

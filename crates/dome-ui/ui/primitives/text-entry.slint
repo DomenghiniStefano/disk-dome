@@ -20,6 +20,9 @@ export component TextEntry {
     in property <string> placeholder;
     in property <string> description;
     out property <bool> has-focus: input.has-focus;
+    // The width the text needs, and the caret's: a field that scrolls its text sideways keeps both in view.
+    out property <length> text-width: input.preferred-width;
+    out property <length> caret-width: input.text-cursor-width;
 
     // Every change of the text, and Enter.
     callback edited();
@@ -30,6 +33,17 @@ export component TextEntry {
     public function caret-to-end() {
         input.select-all();
         input.clear-selection();
+    }
+
+    // Whether the caret is after the last character with nothing selected. Slint has no byte length of a string to
+    // compare the caret's offset with: the end is read by selecting all, then the selection is put back.
+    public function caret-at-end() -> bool {
+        let anchor = input.anchor-position-byte-offset;
+        let caret = input.cursor-position-byte-offset;
+        input.select-all();
+        let end = input.cursor-position-byte-offset;
+        input.set-selection-offsets(anchor, caret);
+        return anchor == caret && caret == end;
     }
 
     min-height: Type.line(root.step);

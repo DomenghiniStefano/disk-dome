@@ -83,6 +83,9 @@ export component KitRow inherits HorizontalLayout {
 // The samples of a row, side by side while the row holds them and the next ones on a line below, so a row of
 // samples at their true size never makes the page wider than the smallest window.
 export component KitWrap inherits FlexboxLayout {
+    // A `KitRow` gives each sample its preferred width (`alignment: start`), and a flexbox prefers about two samples'
+    // width: asking for everything takes all the room the row has, so the samples wrap only where the window is narrow.
+    preferred-width: Size.unbounded;
     spacing: Size.space-16;
 }
 

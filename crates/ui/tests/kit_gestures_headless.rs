@@ -225,7 +225,9 @@ fn the_kit_answers_a_users_gestures() {
 fn the_kit_page_fits_the_window_and_leaves_the_tables_drags_to_the_table() {
     on_kit_thread(|| {
         let (mut headless, kit) = open_kit();
+        rows_use_the_room(&mut headless, &kit, true);
         window_resized(&mut headless, &kit, &[((MIN_WIDTH, MIN_HEIGHT), "min")]);
+        rows_use_the_room(&mut headless, &kit, false);
         whole_kit_fits(&mut headless, &kit);
         drag_corner(&mut headless, TALL_TABLE);
         search(&mut headless, &kit, "14 million");
@@ -236,6 +238,23 @@ fn the_kit_page_fits_the_window_and_leaves_the_tables_drags_to_the_table() {
         page_sideways(&mut headless, &kit);
         page_corner(&mut headless, &kit);
     });
+}
+
+/// The rows of samples (`KitWrap`) use the room the window gives the page: at the preferred size the written filters'
+/// three fields and the «plain, header, cut» cards sit on one line each; at the smallest window they wrap, and the
+/// whole Kit still fits it (`whole_kit_fits`).
+fn rows_use_the_room(headless: &mut Headless, kit: &KitWindow, wide: bool) {
+    let size = if wide { "wide" } else { "min" };
+    search(headless, kit, "");
+    assert_eq!(
+        (kit.get_filters_one_line(), kit.get_cards_one_line()),
+        (wide, wide),
+        "one line each only in a {size} window"
+    );
+    for (query, name) in [("written filters", "filters"), ("Card", "cards")] {
+        search(headless, kit, query);
+        save_shot(headless, &format!("wraps-{name}-{size}"));
+    }
 }
 
 /// The Kit off screen at its preferred size, the tokens the test counts with checked.

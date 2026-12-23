@@ -1,0 +1,147 @@
+// The Kit's written filters (§ 9, § 5.4 «Suggestions» and «Chips»): a live SearchField over a fake parser of
+// `key:value` words (`src/kit_search_filters.rs`). It suggests the keys, then a key's values; a complete filter becomes
+// a chip (Space, Enter or a chosen value), a click on a chip puts it back in the text; an unknown key is the field's
+// error. Then the busy ring (still with reduced motion), and chips with an icon and a swatch. Kit only; texts are the
+// Kit's own, not translated.
+
+import {
+    Data,
+    DataShade,
+    FileCategory,
+    Icons,
+    InkTone,
+    Label,
+    LabelWrap,
+    Motion,
+    MenuEntry,
+    SearchField,
+    SearchFieldChip,
+    SearchFieldToggles,
+    Size,
+    Switch,
+} from "@dome-ui";
+import { KitSection, KitRow, KitWrap } from "kit-parts.slint";
+
+export global KitSearchFiltersData {
+    in-out property <string> text;
+    // Set by Rust when the Kit opens; Rust adds and removes the chips.
+    in-out property <[SearchFieldChip]> chips;
+    // What the last search asked for, said under the field.
+    in-out property <string> searched;
+    in-out property <bool> busy;
+    pure callback suggestions(text: string) -> [MenuEntry];
+    pure callback problem(text: string) -> string;
+    // A suggestion chosen, by its id: the key or the whole filter it writes.
+    callback choose(id: string);
+    callback chip-requested(text: string) -> bool;
+    callback chip-removed(index: int);
+    callback chip-clicked(index: int);
+    callback chips-cleared();
+    callback search(text: string);
+}
+
+export component KitSearchFiltersSection inherits VerticalLayout {
+    // Where the live field and the two switches are, whether the list is open and the field's error, for the Kit's
+    // test (`tests/kit_search_filters_headless.rs`).
+    out property <Point> live-at: live.absolute-position;
+    out property <bool> live-open: live.suggestions-open;
+    out property <string> live-error: live.error;
+    out property <Point> busy-at: busy.absolute-position;
+    out property <Point> reduced-at: reduced.absolute-position;
+    // Whether the three «chips, busy, disabled» fields sit on one line, for the Kit's width test.
+    out property <bool> fields-one-line: chips-field.absolute-position.y == off-field.absolute-position.y;
+
+    KitSection {
+        title: "SearchField · written filters";
+
+        KitRow {
+            name: "live: ext:, size:, type:";
+
+            live := SearchField {
+                width: Size.search-w-max;
+                placeholder: "Filter, e.g. ext:mp4 size:>1GB";
+                toggles: SearchFieldToggles.none;
+                text <=> KitSearchFiltersData.text;
+                chips: KitSearchFiltersData.chips;
+                suggestions: KitSearchFiltersData.suggestions(self.text);
+                error: KitSearchFiltersData.problem(self.text);
+                busy: KitSearchFiltersData.busy;
+                suggestion-chosen(index) => {
+                    KitSearchFiltersData.choose(self.suggestions[index].id);
+                }
+                chip-requested(text) => {
+                    return KitSearchFiltersData.chip-requested(text);
+                }
+                chip-removed(index) => {
+                    KitSearchFiltersData.chip-removed(index);
+                }
+                chip-clicked(index) => {
+                    KitSearchFiltersData.chip-clicked(index);
+                }
+                chips-cleared => {
+                    KitSearchFiltersData.chips-cleared();
+                }
+                search-requested(text) => {
+                    KitSearchFiltersData.search(text);
+                }
+            }
+        }
+
+        KitRow {
+            name: "busy, motion";
+
+            busy := Switch {
+                text: "busy";
+                checked <=> KitSearchFiltersData.busy;
+            }
+
+            // The whole Kit's motion: the busy ring stands still.
+            reduced := Switch {
+                text: "reduced motion";
+                checked: Motion.reduced;
+                toggled(checked) => {
+                    Motion.reduced = checked;
+                }
+            }
+        }
+
+        KitRow {
+            name: "last search";
+
+            Label {
+                text: KitSearchFiltersData.searched != "" ? KitSearchFiltersData.searched : "none";
+                tone: InkTone.muted;
+                wrap: LabelWrap.word;
+                horizontal-stretch: 1;
+            }
+        }
+
+        KitRow {
+            name: "chips, busy, disabled";
+
+            KitWrap {
+                chips-field := SearchField {
+                    toggles: SearchFieldToggles.none;
+                    text: "holiday";
+                    chips: [
+                        { text: "type:video", swatch: Data.colour(FileCategory.video, DataShade.base) },
+                        { text: "ext:mp4", icon: Icons.file },
+                    ];
+                }
+
+                SearchField {
+                    toggles: SearchFieldToggles.none;
+                    text: "node_modules";
+                    busy: true;
+                }
+
+                off-field := SearchField {
+                    toggles: SearchFieldToggles.none;
+                    text: "holiday";
+                    chips: [{ text: "type:video", swatch: Data.colour(FileCategory.video, DataShade.base) }];
+                    enabled: false;
+                }
+            }
+        }
+    }
+}
