@@ -16,13 +16,13 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use diskdome_ui::generated::{
-    FileTypesApi, KitMenuData, KitSearch, KitTableData, KitTreemapData, KitWindow, Size,
+    FileTypesApi, KitMenuData, KitSearch, KitTableData, KitTreemapData, KitWindow, Size, TableRow,
 };
 use diskdome_ui::kit;
 use diskdome_ui::kit_table::KIT_ROWS;
 use dome_ui_headless::Headless;
 use slint::platform::Key;
-use slint::{ComponentHandle, LogicalPosition, Model};
+use slint::{ComponentHandle, LogicalPosition, Model, ModelRc};
 
 /// The window at its preferred size, its minimum and a larger one (§ 3.5: `window-w` × `window-h`, `window-min-w` ×
 /// `window-min-h`).
@@ -188,6 +188,7 @@ fn the_kit_answers_a_users_gestures() {
         let (mut headless, kit) = open_kit();
         kit_page(&mut headless, &kit);
         column_drags(&mut headless, &kit);
+        cells_follow_columns(&mut headless, &kit);
         table(&mut headless, &kit);
         treemap(&mut headless, &kit);
         side_panel(&mut headless, &kit);
@@ -339,6 +340,94 @@ fn column_drags(headless: &mut Headless, kit: &KitWindow) {
     );
     assert_eq!(data.get_drop_slot(), -1, "and the drop line is gone");
     save_shot(headless, "table-columns");
+}
+
+/// The texts of the first row's cells, as the table draws them under its headers, one per shown column.
+fn first_row_cells(rows: &ModelRc<TableRow>) -> Vec<String> {
+    rows.row_data(0)
+        .expect("a first row")
+        .cells
+        .iter()
+        .map(|cell| cell.text.to_string())
+        .collect()
+}
+
+/// How wide the text drawn in the first row under the column `title` is: the same text is as wide wherever it is
+/// drawn, so it says which cell the table draws there.
+fn first_row_ink(headless: &Headless, kit: &KitWindow, title: &str) -> usize {
+    let table = kit.get_table_at();
+    let shown = columns(kit);
+    let column = shown
+        .iter()
+        .position(|(shown, _)| shown == title)
+        .expect("the column is shown");
+    let left = (table.x + shown[..column].iter().map(|&(_, width)| width).sum::<f32>()) as usize;
+    let right = left + shown[column].1 as usize;
+    let top = (table.y + HEADER) as usize;
+    // Inside the cell's edges: one pixel in from each, where nothing is drawn.
+    let ground = headless.pixel(left + 1, top + 1);
+    let (start, end) = headless
+        .ink_columns(left + 1..right - 1, top + 1..top + ROW as usize - 1, ground)
+        .expect("the cell shows a text");
+    end - start
+}
+
+/// After `column_drags`, the cells moved with their columns; then Size is hidden from «Columns…» (a right click on its
+/// header, ↓ past the disabled Name to Size, Enter, Esc) and its cells go from every table of the section.
+fn cells_follow_columns(headless: &mut Headless, kit: &KitWindow) {
+    let data = kit.global::<KitTableData>();
+    // Row 0 of the fake drive (`src/kit_table.rs`): 2 TB shown as 1.82 TB, 0 files, January 1st, «A», 0 %.
+    let (name, size, modified, files, attributes, share) = (
+        "file-00000000.dat",
+        "1.82",
+        "2026-01-01 00:00",
+        "0",
+        "A",
+        "0.0%",
+    );
+    assert_eq!(
+        first_row_cells(&data.get_rows()),
+        [name, size, modified, files, attributes, share],
+        "under «Modified» its date, under «Files» the count"
+    );
+    let date_ink = first_row_ink(headless, kit, "Modified");
+
+    let table = kit.get_table_at();
+    let size_header = at(table, COLUMNS[0].1, HEADER / 2.0);
+    headless.right_click(size_header.0, size_header.1);
+    settle(headless);
+    for _ in 0..2 {
+        headless.press_key(Key::DownArrow);
+        headless.frame();
+    }
+    headless.press_key(Key::Return);
+    settle(headless);
+    headless.press_key(Key::Escape);
+    settle(headless);
+    let titles: Vec<String> = columns(kit).into_iter().map(|(title, _)| title).collect();
+    assert_eq!(
+        titles,
+        ["Name", "Modified", "Files", "Attributes", "% of the folder"],
+        "«Columns…» hides Size"
+    );
+    assert_eq!(
+        first_row_cells(&data.get_rows()),
+        [name, modified, files, attributes, share],
+        "a hidden column's cells go with it"
+    );
+    assert_eq!(
+        first_row_ink(headless, kit, "Modified"),
+        date_ink,
+        "the table draws them again: the date under «Modified», not the size"
+    );
+    // The tree's sample has only a name and a size: its first row keeps the name, and an empty cell for each other
+    // shown column.
+    assert_eq!(
+        first_row_cells(&data.get_tree_rows()),
+        ["Projects", "", "", "", ""],
+        "the tree's cells follow the same columns"
+    );
+    save_shot(headless, "table-cells");
 }
 
 /// The live table's scroll bar thumb, at the top of the bar under the header, dragged down move after move: the rows

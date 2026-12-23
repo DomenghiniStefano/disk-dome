@@ -96,6 +96,13 @@ impl TableColumns {
             .collect()
     }
 
+    /// A row's cells as the table draws them: one per shown column, in display order, `cell` giving a column's cell
+    /// by its id. The table draws the cells by position (§ 5.10), so every model builds its rows through this and a
+    /// moved or hidden column takes its cells with it.
+    pub fn shown_cells<T>(&self, cell: impl FnMut(&'static str) -> T) -> Vec<T> {
+        self.visible().map(|column| column.id).map(cell).collect()
+    }
+
     /// The width of every shown column together, at `room`.
     pub fn total_width(&self, room: f32) -> f32 {
         self.displayed(room).iter().map(|(_, width)| width).sum()
@@ -228,6 +235,37 @@ mod tests {
 
     fn shown_ids(columns: &TableColumns) -> Vec<&'static str> {
         columns.visible().map(|column| column.id).collect()
+    }
+
+    #[test]
+    fn the_cells_follow_the_shown_columns_order() {
+        let mut columns = tree();
+        let cells = |columns: &TableColumns| columns.shown_cells(|id| format!("{id} cell"));
+        assert_eq!(
+            cells(&columns),
+            [
+                "name cell",
+                "size cell",
+                "allocated cell",
+                "files cell",
+                "modified cell"
+            ],
+            "one cell per shown column, none for the hidden Folders"
+        );
+        columns.move_to("files", 1);
+        columns.toggle("allocated");
+        columns.toggle("folders");
+        assert_eq!(
+            cells(&columns),
+            [
+                "name cell",
+                "files cell",
+                "size cell",
+                "modified cell",
+                "folders cell"
+            ],
+            "a moved column takes its cells, a hidden one drops them, a shown one adds them at the end"
+        );
     }
 
     #[test]

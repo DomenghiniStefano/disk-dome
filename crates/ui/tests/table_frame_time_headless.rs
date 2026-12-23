@@ -53,9 +53,10 @@ fn a_glide_frame_costs_no_more_than_a_still_frame() {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitTableHarness::new().expect("the harness compiles");
     design_system::install(&harness);
-    harness.set_rows(ModelRc::from(FakeRows::new(KIT_ROWS)));
+    let columns = section_columns();
+    harness.set_rows(ModelRc::from(FakeRows::new(KIT_ROWS, &columns)));
     harness.set_table_width(TABLE_WIDTH);
-    wire_harness(&harness, &section_columns());
+    wire_harness(&harness, &columns);
     harness.show().expect("the harness shows off screen");
     headless.frame();
     headless.frame();

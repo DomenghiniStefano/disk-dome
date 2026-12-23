@@ -7,6 +7,7 @@ use slint::{Color, ModelRc, SharedString, VecModel};
 use crate::generated::{
     InkTone, TableBadge, TableCell, TableEntryKind, TableRow, TableRowState, TableTreeAction,
 };
+use crate::table_columns::{COLUMN_NAME, COLUMN_SIZE, ColumnsState};
 
 /// One entry of the sample: its parent by index, its kind and state, and what it shows after the name.
 struct Item {
@@ -85,8 +86,9 @@ impl KitTree {
         (0..self.items.len()).filter(|&i| self.shown(i)).collect()
     }
 
-    /// The rows the table reads: the visible entries, each with its depth and its parent's row.
-    pub fn rows(&self) -> Vec<TableRow> {
+    /// The rows the table reads: the visible entries, each with its depth and its parent's row, their cells in the
+    /// order of `columns`.
+    pub fn rows(&self, columns: &ColumnsState) -> Vec<TableRow> {
         let visible = self.visible();
         visible
             .iter()
@@ -97,7 +99,7 @@ impl KitTree {
                     .and_then(|parent| visible.iter().position(|&shown| shown == parent))
                     .map_or(-1, |row| row as i32);
                 TableRow {
-                    cells: cells(item),
+                    cells: columns.cells(|id| cell(item, id)),
                     selected: false,
                     depth: self.depth(index),
                     parent,
@@ -143,26 +145,28 @@ impl KitTree {
     }
 }
 
-/// The name, then the size with its unit in its slot (§ 4.1); a pending row's size is faint, as it is not counted yet.
-fn cells(item: &Item) -> ModelRc<TableCell> {
-    let size_tone = if item.state == TableRowState::Pending {
-        InkTone::Faint
-    } else {
-        InkTone::Normal
-    };
-    let name = TableCell {
-        text: SharedString::from(item.name),
-        tone: InkTone::Normal,
-        tooltip: SharedString::from(item.tooltip),
-        unit: SharedString::default(),
-        share: 0.0,
-    };
-    let size = TableCell {
-        text: SharedString::from(item.size),
-        tone: size_tone,
-        tooltip: SharedString::default(),
-        unit: SharedString::from(item.unit),
-        share: 0.0,
-    };
-    ModelRc::new(VecModel::from(vec![name, size]))
+/// The cell of column `id`: the name, the size with its unit in its slot (§ 4.1), faint on a pending row as it is not
+/// counted yet; the sample has no other values, so the other columns are empty.
+fn cell(item: &Item, id: &str) -> TableCell {
+    match id {
+        COLUMN_NAME => TableCell {
+            text: SharedString::from(item.name),
+            tone: InkTone::Normal,
+            tooltip: SharedString::from(item.tooltip),
+            unit: SharedString::default(),
+            share: 0.0,
+        },
+        COLUMN_SIZE => TableCell {
+            text: SharedString::from(item.size),
+            tone: if item.state == TableRowState::Pending {
+                InkTone::Faint
+            } else {
+                InkTone::Normal
+            },
+            tooltip: SharedString::default(),
+            unit: SharedString::from(item.unit),
+            share: 0.0,
+        },
+        _ => TableCell::default(),
+    }
 }
