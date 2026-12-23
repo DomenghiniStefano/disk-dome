@@ -74,17 +74,14 @@ struct State {
 /// elastic from 160, Files a count (48), the others at their kind's minimum.
 pub fn section_columns() -> ColumnsState {
     ColumnsState::new(
-        TableColumns::new(
-            vec![
-                Column::new(COLUMN_NAME, NAME_WIDTH, true).with_min(NAME_MIN),
-                Column::new(COLUMN_SIZE, SIZE_WIDTH, true),
-                Column::new(COLUMN_FILES, COUNT_WIDTH, true).with_min(COUNT_MIN),
-                Column::new(COLUMN_MODIFIED, DATE_WIDTH, true),
-                Column::new(COLUMN_ATTRIBUTES, ATTRIBUTES_WIDTH, true),
-                Column::new(COLUMN_SHARE, SHARE_WIDTH, true),
-            ],
-            vec![COLUMN_NAME],
-        ),
+        TableColumns::new(vec![
+            Column::elastic(COLUMN_NAME, NAME_WIDTH, NAME_MIN, true),
+            Column::new(COLUMN_SIZE, SIZE_WIDTH, true),
+            Column::new(COLUMN_FILES, COUNT_WIDTH, true).with_min(COUNT_MIN),
+            Column::new(COLUMN_MODIFIED, DATE_WIDTH, true),
+            Column::new(COLUMN_ATTRIBUTES, ATTRIBUTES_WIDTH, true),
+            Column::new(COLUMN_SHARE, SHARE_WIDTH, true),
+        ]),
         vec![
             spec(COLUMN_NAME, "Name", TableColumnKind::Text),
             spec(COLUMN_SIZE, "Size", TableColumnKind::Size),
@@ -100,14 +97,11 @@ pub fn section_columns() -> ColumnsState {
 /// test window's width so the sideways scroll has something to scroll to (`tests/table_*_headless.rs`).
 pub fn harness_columns() -> ColumnsState {
     ColumnsState::new(
-        TableColumns::new(
-            vec![
-                Column::new(COLUMN_NAME, NAME_WIDTH, true).with_min(NAME_MIN),
-                Column::new(COLUMN_SIZE, SIZE_WIDTH, true),
-                Column::new(COLUMN_FILES, COUNT_WIDTH, true).with_min(COUNT_MIN),
-            ],
-            vec![COLUMN_NAME],
-        ),
+        TableColumns::new(vec![
+            Column::elastic(COLUMN_NAME, NAME_WIDTH, NAME_MIN, true),
+            Column::new(COLUMN_SIZE, SIZE_WIDTH, true),
+            Column::new(COLUMN_FILES, COUNT_WIDTH, true).with_min(COUNT_MIN),
+        ]),
         vec![
             spec(COLUMN_NAME, "Name", TableColumnKind::Text),
             spec(COLUMN_SIZE, "Size", TableColumnKind::Size),

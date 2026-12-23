@@ -1259,7 +1259,9 @@ data. The kind decides the rest:
 | `flags` | letters in `caption` (§ 4.1, attributes) | start | does not sort | — | 72 |
 
 `min-width` on a column replaces the kind's narrowest (counts 48, the elastic Name, Folder 160). The column that takes
-the room left is the screen's choice (§ Header, Resize), not a kind. The widths and the title are the column's own.
+the room left is the screen's choice (§ Header, Resize), not a kind: the last shown of the columns it makes elastic
+(`Column::elastic` in `dome_ui::table_columns`, which cannot be made without its minimum). The widths and the title
+are the column's own.
 
 #### Cells
 

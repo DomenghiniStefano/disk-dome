@@ -316,10 +316,14 @@ impl FileTypes {
                 .iter()
                 .zip(&facts)
                 .map(|(&column, fact)| {
-                    Column::new(column_id(column), fact.width, true).with_min(fact.min_width)
+                    let id = column_id(column);
+                    if column == STRETCH {
+                        Column::elastic(id, fact.width, fact.min_width, true)
+                    } else {
+                        Column::new(id, fact.width, true).with_min(fact.min_width)
+                    }
                 })
                 .collect(),
-            vec![column_id(STRETCH)],
         );
         let columns = layout
             .displayed(room)

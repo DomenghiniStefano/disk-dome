@@ -1,6 +1,7 @@
 //! The table's columns (`docs/design-system.md` § 5.10): which are shown, their order, their widths and the rules that
 //! keep them. Pure Rust, so it is unit tested here; the app and the Kit keep one `TableColumns` and give the table what
-//! `displayed` says. Name is always first and never hidden; the stretch column takes the room left.
+//! `displayed` says. Name is always first and never hidden; the stretch column (the last shown elastic one) takes the
+//! room left.
 
 /// What Shift+← and Shift+→ add or take from a column (§ 5.10, keyboard).
 pub const KEY_STEP: f32 = 8.0;
@@ -10,17 +11,21 @@ pub const KEY_STEP: f32 = 8.0;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Column {
     pub id: &'static str,
-    /// The narrowest the column goes when its kind's minimum (the table's) is not right for it; 0 for the kind's. A
-    /// stretch column always has one: it is the least room it keeps.
+    /// The narrowest the column goes when its kind's minimum (the table's) is not right for it; 0 for the kind's. An
+    /// elastic column always has one (`Column::elastic`): it is the least room it keeps.
     pub min_width: f32,
     pub default_width: f32,
     pub default_shown: bool,
     /// The width the user set (never below `min_width`); the stretch column ignores it and takes the room left.
     pub width: f32,
     pub shown: bool,
+    /// Whether it may take the room the others leave. Private, so only `Column::elastic` sets it, with its minimum: the
+    /// table cannot know its kind's, and without one the stretch column would shrink to nothing.
+    elastic: bool,
 }
 
 impl Column {
+    /// A column of the width the user sets.
     pub fn new(id: &'static str, default_width: f32, default_shown: bool) -> Self {
         Self {
             id,
@@ -29,6 +34,21 @@ impl Column {
             default_shown,
             width: default_width,
             shown: default_shown,
+            elastic: false,
+        }
+    }
+
+    /// A column that takes the room the others leave when it is the last shown elastic one (Name in the Tree, Folder
+    /// in the File list and Name when Folder is hidden), never narrower than `min_width`.
+    pub fn elastic(
+        id: &'static str,
+        default_width: f32,
+        min_width: f32,
+        default_shown: bool,
+    ) -> Self {
+        Self {
+            elastic: true,
+            ..Self::new(id, default_width, default_shown).with_min(min_width)
         }
     }
 
@@ -43,17 +63,14 @@ impl Column {
 pub struct TableColumns {
     columns: Vec<Column>,
     defaults: Vec<Column>,
-    /// The columns that take the room left, first shown one wins: `["folder", "name"]` in the File list.
-    stretch: Vec<&'static str>,
 }
 
 impl TableColumns {
     /// `columns` in their default order; the first one is the Name.
-    pub fn new(columns: Vec<Column>, stretch: Vec<&'static str>) -> Self {
+    pub fn new(columns: Vec<Column>) -> Self {
         Self {
             defaults: columns.clone(),
             columns,
-            stretch,
         }
     }
 
@@ -67,12 +84,13 @@ impl TableColumns {
         self.columns.iter().filter(|column| column.shown)
     }
 
-    /// The id of the stretch column: the first shown one of the preference list, if any.
+    /// The id of the stretch column: the last shown elastic one, if any.
     pub fn stretch_id(&self) -> Option<&'static str> {
-        self.stretch
+        self.columns
             .iter()
-            .copied()
-            .find(|&id| self.visible().any(|column| column.id == id))
+            .rev()
+            .find(|column| column.shown && column.elastic)
+            .map(|column| column.id)
     }
 
     /// The width each shown column is drawn at, in order, when the table has `room` for them. The stretch column
@@ -216,21 +234,28 @@ mod tests {
     const NAME_TREE_MIN: f32 = 200.0;
     const COUNT_MIN: f32 = 48.0;
     const FOLDER_MIN: f32 = 160.0;
+    const NAME_FILE_LIST_MIN: f32 = 160.0;
 
     /// The Tree's columns: Name (the rest), Size, Allocated, Files, Modified; Folders hidden. Only Name and the counts
     /// declare a minimum: the others take their kind's, which the table keeps.
     fn tree() -> TableColumns {
-        TableColumns::new(
-            vec![
-                Column::new("name", 300.0, true).with_min(NAME_TREE_MIN),
-                Column::new("size", 100.0, true),
-                Column::new("allocated", 112.0, true),
-                Column::new("files", 80.0, true).with_min(COUNT_MIN),
-                Column::new("modified", 128.0, true),
-                Column::new("folders", 72.0, false).with_min(COUNT_MIN),
-            ],
-            vec!["name"],
-        )
+        TableColumns::new(vec![
+            Column::elastic("name", 300.0, NAME_TREE_MIN, true),
+            Column::new("size", 100.0, true),
+            Column::new("allocated", 112.0, true),
+            Column::new("files", 80.0, true).with_min(COUNT_MIN),
+            Column::new("modified", 128.0, true),
+            Column::new("folders", 72.0, false).with_min(COUNT_MIN),
+        ])
+    }
+
+    /// The File list's columns: Name and Folder both elastic, Type at its kind's minimum.
+    fn file_list() -> TableColumns {
+        TableColumns::new(vec![
+            Column::elastic("name", 300.0, NAME_FILE_LIST_MIN, true),
+            Column::elastic("folder", 200.0, FOLDER_MIN, true),
+            Column::new("type", 100.0, true),
+        ])
     }
 
     fn shown_ids(columns: &TableColumns) -> Vec<&'static str> {
@@ -369,14 +394,7 @@ mod tests {
 
     #[test]
     fn the_elastic_folder_stops_at_its_minimum() {
-        let mut columns = TableColumns::new(
-            vec![
-                Column::new("name", 300.0, true).with_min(160.0),
-                Column::new("folder", 200.0, true).with_min(FOLDER_MIN),
-                Column::new("type", 100.0, true),
-            ],
-            vec!["folder", "name"],
-        );
+        let mut columns = file_list();
         columns.set_width("folder", 10.0);
         assert_eq!(columns.all()[1].width, FOLDER_MIN, "Folder stops at 160");
         let narrow = columns.displayed(100.0);
@@ -384,21 +402,29 @@ mod tests {
     }
 
     #[test]
-    fn the_stretch_goes_to_the_first_shown_column_of_its_list() {
-        let mut columns = TableColumns::new(
-            vec![
-                Column::new("name", 300.0, true),
-                Column::new("folder", 200.0, true),
-            ],
-            vec!["folder", "name"],
-        );
+    fn the_stretch_goes_to_the_last_shown_elastic_column() {
+        let mut columns = file_list();
         assert_eq!(columns.stretch_id(), Some("folder"));
+        columns.move_to("type", 1);
+        assert_eq!(
+            columns.stretch_id(),
+            Some("folder"),
+            "moved or not, Folder is the last elastic column"
+        );
         columns.toggle("folder");
         assert_eq!(
             columns.stretch_id(),
             Some("name"),
             "Name takes the room when Folder is hidden"
         );
+        let narrow = columns.displayed(0.0);
+        assert_eq!(
+            narrow[0],
+            ("name", NAME_FILE_LIST_MIN),
+            "and keeps its own minimum"
+        );
+        let fixed = TableColumns::new(vec![Column::new("name", 300.0, true)]);
+        assert_eq!(fixed.stretch_id(), None, "no elastic column, no stretch");
     }
 
     #[test]
