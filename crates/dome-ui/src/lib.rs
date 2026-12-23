@@ -15,3 +15,79 @@ pub mod select;
 pub mod table;
 pub mod table_columns;
 pub mod tool_bar;
+
+/// Writes `pub fn install(window)` in the calling module, with every component's `install_*` function: it wires all of
+/// a window's Dome UI globals to this crate. The app passes the path of its generated Slint module
+/// (`dome_ui::install!(crate::generated)`); globals are per window, so every window calls `install` once.
+///
+/// This is the one list of components: a new component adds one line to each of its four groups (the imports, the
+/// macro calls, the bounds and the calls), one item per line in alphabetical order by component, so two components added
+/// on two branches do not meet on a line.
+// The path is matched as tokens: a `path` fragment cannot be followed by `::{...}` in a `use`.
+#[macro_export]
+macro_rules! install {
+    ($($gen:tt)+) => {
+        use $($gen)+::{
+            BreadcrumbFit,
+            BreadcrumbItem,
+            MenuEntry,
+            MenuEntryKind,
+            MenuNav,
+            OptionCardItem,
+            OptionCardNav,
+            RadioItem,
+            RadioNav,
+            SegmentedItem,
+            SegmentedNav,
+            SelectNav,
+            TabItem,
+            TabNav,
+            TableColumnKind,
+            TableNav,
+            ToolBarFit,
+            ToolBarItem,
+            ToolBarItemKind,
+        };
+
+        $crate::breadcrumb_fit!(BreadcrumbFit, BreadcrumbItem, MenuEntry);
+        $crate::menu_nav!(MenuNav, MenuEntry, MenuEntryKind);
+        $crate::option_card_nav!(OptionCardNav, OptionCardItem);
+        $crate::radio_nav!(RadioNav, RadioItem);
+        $crate::segmented_nav!(SegmentedNav, SegmentedItem);
+        $crate::select_nav!(SelectNav, MenuEntry, MenuEntryKind);
+        $crate::table_nav!(TableNav, TableColumnKind);
+        $crate::tab_nav!(TabNav, TabItem, MenuEntry, MenuEntryKind);
+        $crate::tool_bar_fit!(
+            ToolBarFit,
+            ToolBarItem,
+            ToolBarItemKind,
+            MenuEntry,
+            MenuEntryKind
+        );
+
+        /// Wires every Dome UI global of a window: call it once per window.
+        pub fn install<'a, T>(window: &'a T)
+        where
+            T: slint::ComponentHandle,
+            BreadcrumbFit<'a>: slint::Global<'a, T>,
+            MenuNav<'a>: slint::Global<'a, T>,
+            OptionCardNav<'a>: slint::Global<'a, T>,
+            RadioNav<'a>: slint::Global<'a, T>,
+            SegmentedNav<'a>: slint::Global<'a, T>,
+            SelectNav<'a>: slint::Global<'a, T>,
+            TableNav<'a>: slint::Global<'a, T>,
+            TabNav<'a>: slint::Global<'a, T>,
+            ToolBarFit<'a>: slint::Global<'a, T>,
+        {
+            install_breadcrumb_fit(window);
+            install_menu_nav(window);
+            install_option_card_nav(window);
+            install_radio_nav(window);
+            install_segmented_nav(window);
+            install_select_nav(window);
+            install_table_nav(window);
+            install_tab_nav(window);
+            install_tool_bar_fit(window);
+        }
+    };
+}
