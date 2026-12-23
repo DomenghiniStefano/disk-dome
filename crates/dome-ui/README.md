@@ -38,7 +38,7 @@ The Slint half, in `ui/`:
   for the rows in view, gliding to a place a page away or less; its selection is kept in Rust by `src/table.rs` (`TableSelection`, as
   row ranges), which the app applies to each `TableGesture` the table reports. Its columns (order, widths, visibility)
   are kept in Rust by `src/table_columns.rs` (`TableColumns`, the minimums a column declares, the stretch column, the
-  drop slot); what a column holds is its `TableColumnKind`, which decides its cells, side, first sort and narrowest
+  drop slot, a row's cells in the shown columns' order); what a column holds is its `TableColumnKind`, which decides its cells, side, first sort and narrowest
   width, and `column-picker` turns the Columns… button on; the table reports a resize, a drag or a menu tick and draws the `columns` the app gives back.
   `column-resize`, `column-reorder` and `column-sort` (on by default) turn off the grips, the header drag and the sort
   for a list whose columns stay as the screen set them.
