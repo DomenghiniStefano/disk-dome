@@ -1,0 +1,69 @@
+// The ViewSwitch's test window (`tests/view_switch_headless.rs`, § 5.28): the switch centred in a bar of Explore's
+// height (`tabbar`) at x = `inset`, y = `inset`; an area below that holds the focus as a screen's content would and
+// sends the window's keys to the switch; and what the last event said. Kit only; the texts are the test's own.
+
+import { DomeWindow, Size, Theme } from "@dome-ui";
+import { ExploreView, ViewSwitch } from "../components/view-switch.slint";
+
+export component KitViewSwitchHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // Both sides write it, as a screen does.
+    in-out property <ExploreView> current: ExploreView.both;
+    in property <bool> enabled: true;
+
+    out property <length> inset: Size.space-32;
+    out property <length> bar-height: Size.tabbar;
+    out property <Point> switch-at: switch.absolute-position;
+    out property <length> switch-width: switch.width;
+    out property <length> switch-height: switch.height;
+    out property <int> tooltip-index: switch.tooltip-index;
+    // «selected map»: the last event.
+    out property <string> said;
+
+    // The focus in the content, as after a click in a screen's table.
+    public function focus-content() {
+        content.focus();
+    }
+
+    VerticalLayout {
+        x: root.inset;
+        y: root.inset;
+        width: root.width - 2 * root.inset;
+        height: root.height - 2 * root.inset;
+        alignment: start;
+
+        Rectangle {
+            height: root.bar-height;
+            background: Theme.bg;
+
+            HorizontalLayout {
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: center;
+
+                    switch := ViewSwitch {
+                        current <=> root.current;
+                        enabled: root.enabled;
+                        selected(view) => {
+                            root.said = "selected " + (view == ExploreView.table ? "table" : view == ExploreView.both ? "both" : "map");
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            height: Size.toolbar;
+            background: Theme.surface;
+
+            content := FocusScope {
+                key-pressed(event) => {
+                    return switch.shortcut(event);
+                }
+            }
+        }
+    }
+}

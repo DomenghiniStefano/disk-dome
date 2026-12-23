@@ -23,6 +23,8 @@ pub fn open() -> Result<KitWindow, slint::PlatformError> {
     crate::kit_combobox::install(&kit);
     crate::drives::install(&kit);
     crate::kit_drives::install(&kit);
+    crate::operations::install(&kit);
+    crate::kit_operations::install(&kit);
     crate::kit_search_filters::install(&kit);
     crate::kit_table::install(&kit);
     crate::kit_treemap::install(&kit);

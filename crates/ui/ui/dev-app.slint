@@ -25,6 +25,8 @@ export { KitComboboxData } from "kit/kit-combobox-section.slint";
 export { KitSearchFiltersData } from "kit/kit-search-filters-section.slint";
 // The Kit's fake PC under the drive tabs, «+» menu and cards (`src/kit_drives.rs`).
 export { KitDrivesData } from "kit/kit-drives-section.slint";
+// The Kit's fake queue of operations under ActionProgress (`src/kit_operations.rs`).
+export { KitOperationsData } from "kit/kit-views-section.slint";
 
 // The run-time switches, so the Kit's headless test can read what the keyboard changed; the icons, for the Kit's fake
 // suggestions; the colour tokens and the data colours, for the contrast test (`tests/design_contrast.rs`).
@@ -41,3 +43,9 @@ export { KitFileTypesHarness } from "kit/kit-file-types-harness.slint";
 export { KitDrivePickerHarness } from "kit/kit-drive-picker-harness.slint";
 export { KitDriveTabsHarness } from "kit/kit-drive-tabs-harness.slint";
 export { KitDriveCardHarness } from "kit/kit-drive-card-harness.slint";
+// The ViewSwitch's test window (`tests/view_switch_headless.rs`).
+export { KitViewSwitchHarness } from "kit/kit-view-switch-harness.slint";
+// The ActionProgress' test window (`tests/action_progress_headless.rs`).
+export {
+    KitActionProgressHarness,
+} from "kit/kit-action-progress-harness.slint";

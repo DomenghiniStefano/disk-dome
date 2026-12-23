@@ -385,6 +385,7 @@ normal sizes in both densities (they are read, not scanned).
 | `tabbar` | 28 | 24 | view tabs bar, side panel header, treemap header |
 | `statusbar` | 22 | 20 | status bar |
 | `menu-item` | 24 | 22 | menu and select list item |
+| `bar-control` | 22 | 20 | a control inside a bar's `tabbar` row: Explore's layouts (§ 5.28); compact pending design |
 | `icon` | 16 | 14 | icon in controls and rows |
 | `indent` | 16 | 14 | tree indentation per level |
 | `cell-pad-x` | 6 | 4 | table cell side padding |
@@ -556,7 +557,8 @@ Checked on the screens by a test (§ 10, overlap check) in every state where two
   (rebuildable), `link` (reparse point), `check`, `sun`, `moon`, `monitor`; for the table's special entries
   (§ 5.10) `folder-symlink`, `file-symlink`, `cloud`, `folder-lock`, `link-2`; for exporting (§ 6.18) `share`,
   `sheet` (CSV), `braces` (JSON), `file-text` (HTML report), `image` (the map as an image); for the app menu and the
-  palette (§ 6.19) `command`, `keyboard`, `circle-help`, `bug`, `history`, `layers`, `bookmark`.
+  palette (§ 6.19) `command`, `keyboard`, `circle-help`, `bug`, `history`, `layers`, `bookmark`; for Explore's
+  layouts (§ 5.28) `list-tree` and `panel-bottom`.
 
 ## 4. Showing the data
 
@@ -1115,12 +1117,12 @@ and in the settings (theme, density, units).
 | | |
 | --- | --- |
 | Interface | `items: [SegmentedItem]`, `current-index` (written by both the control and the screen), `selected(index)` when the user chooses |
-| `SegmentedItem` | `text` (always the accessible name), `icon`, `icon-only`, `tooltip`, `disabled` |
+| `SegmentedItem` | `text` (always the accessible name), `icon`, `icon-only`, `tooltip`, `tooltip-shortcut` (the keys that choose it, as key caps in its tooltip; the owner handles them), `disabled` |
 | Content | text; icon + text (icon 16, `label-gap`, the icon's side padded `button-pad-x-icon`); icon only (square, its text said by the tooltip and screen readers) |
 | Width | `SegmentedWidth.hug` (default): hugs its segments; short of room they give way down to `segment-min-w` (40, pending design) and cut their labels with «…», and the tooltip says the full text. `SegmentedWidth.fill`: the whole width its layout gives, split equally between the segments («Extensions \| Categories» in the side panel) |
 | Disabled segment | faded (`disabled` opacity), not clickable, skipped by the keyboard; its `tooltip` says why |
 | Keyboard | one Tab stop; ← ↑ / → ↓ choose the previous / next enabled segment, Home / End the first / last; `wrap-around` (default on, as Radix and the Menu) goes round the ends; Esc puts the tooltip away |
-| Tooltip | a segment's `tooltip`, or the text of an icon-only or cut one; on hover, and at once for the chosen segment under keyboard focus |
+| Tooltip | a segment's `tooltip`, or the text of an icon-only or cut one, with its `tooltip-shortcut`; on hover, and at once for the chosen segment under keyboard focus |
 | Nothing chosen | `current-index` out of range: no segment is chosen; an arrow chooses the first (→) or last (←) enabled one |
 
 ### 5.7 Tabs
@@ -1771,6 +1773,14 @@ The `SegmentedControl` of the three layouts in Explore's bar (§ 2.1), 22 px tal
 «Table», `panel-bottom` «Both», `layout-dashboard` «Map». Words, not icons alone: the views must be obvious to
 anyone. Ctrl+Alt+1 / 2 / 3.
 
+| ViewSwitch (the app's, `crates/ui/ui/components/view-switch.slint`) | |
+| --- | --- |
+| Data | `current` (`ExploreView`: `table`, `both`, `map`; both sides write it, «Both» by default), `enabled`; `selected(view)` when the user chooses |
+| Look | Dome UI's `SegmentedControl` at its small size, `bar-control` tall (22; 20 in compact, pending design); every state is the SegmentedControl's |
+| Tooltip | what each layout shows («Only the table», «The table, with the map under it», «Only the map») with its shortcut as key caps (`SegmentedItem.tooltip-shortcut`) |
+| Keyboard | one Tab stop; ← → going round, Home End, as a SegmentedControl. From the whole window, through `shortcut(event)` that the screen's key handler calls: Ctrl+Alt+1 / 2 / 3; any other modifier passes on, and nothing is chosen while it is disabled |
+| Accessibility | a radio group «Layout» of three radio buttons, the chosen one checked |
+
 ### 5.29 ActionProgress
 
 Every running operation (owner, 2026-11-24: actions are never disabled; each shows its progress): moving, deleting,
@@ -1789,6 +1799,21 @@ the window (owner, 2026-11-25, § 3.11):
   4.2 GB freed», with «Undo»; a failure stays until closed, with «Show details»). The item leaves with the last one.
   The model and the parents' totals update when each item is done; the rows being moved or deleted are
   `pending` in the table (§ 5.10).
+
+The popover is a popup like a menu, on the menus' level-1 surface (`MenuFrame`, § 3.8): level 2 is the dialogs'.
+
+| ActionProgress (the app's, `crates/ui/ui/components/action-progress.slint`) | |
+| --- | --- |
+| Data | `operations: [Operation]`, oldest first (`components/operation.slint`): `id`, `kind` (`OperationKind`: recycle, delete, move, copy, scan, compare, export), `state` (`OperationState`: running, stopping), `count`, `subject` (the drive scanned, the file exported), `target` (the folder moved or copied to), `done` of `total` bytes (`total` 0: not known yet), `seconds-left` (below 0: not known). The words are the interface's own (`OperationLook`, translated); the figures come from Rust (`src/operations.rs`) |
+| Interface | `stop-requested(id)`: the item only asks; the screen confirms when it must, marks the operation `stopping`, removes it when it ends and raises its notice (§ 5.20). `bar-width` 48, `bar-thickness` 4 and `popup-width` 360 default to their tokens |
+| Figures | sizes with three figures and the part in the whole's unit, «1.20 of 4.20 GB · 28.6%» (§ 4.1); several together are weighted by size (their bytes done of their bytes in all), not an average of percentages. A total not known yet makes the bar wait without a measure (the indeterminate `ProgressBar`) and hides the percentage, on its row and on the item while any one is not known; the row then shows the bytes done so far |
+| Time left | below a minute in seconds, then in minutes and hours rounded up («3 minutes left» for 125 s); nothing when not known; «Stopping…» while it stops |
+| Item | as above; its label gives way on a narrow window after the status bar's left texts, down to `statusbar-item-min-w`, while the icon, bar and percentage stay; it stays pressed while its popover is open. Nothing running: it takes no room |
+| Tooltip | one line per operation, «what it does · 28.6%»; not while the popover is open |
+| Popover | as above; placed by `Placement` (flipped, shifted and shortened at the window's edges); taller than the room, the rows scroll, the scroll bar over their right padding as in menus. A row leaves with its operation, the popover with the last one; while one stops its «Stop» goes and its place stays |
+| Keyboard | the item is one Tab stop; Enter or Space opens the popover, which takes the focus itself, so a second Enter never stops an operation; Tab walks the «Stop» buttons, the focused row scrolling into view; Esc closes and gives the focus back to the item |
+| Accessibility | the item a button named by its label, its percentage as value and its tooltip as description, expandable; the popover a group «Running operations», each row a group named by what it does, with its bar (a progress indicator, «1.20 of 4.20 GB») and «Stop», described by what it stops |
+| Not done | pause and resume, speed (not in the design) |
 
 ## 6. Patterns
 
@@ -1854,7 +1879,7 @@ Owner, 2026-11-25 (card «Selezione multipla»; artboard «Selezione», and work
 | Ctrl+F | search |
 | F5 / Ctrl+F5 | rescan the folder / the drive |
 | Ctrl+1 … 6 | sections: Overview, Explore, Clean-up, Timeline, Statistics, Activity (§ 6.11) |
-| Ctrl+Alt+1 / 2 / 3 | Explore's layout: Tree / Both / Map |
+| Ctrl+Alt+1 / 2 / 3 | Explore's layout: Table / Both / Map |
 | Ctrl+Alt+T / L | Explore's table: Tree / File list |
 | Alt+← / Alt+→ | back / forward (section, filter, selection, zoom) |
 | Ctrl+K | command palette (§ 6.19) |
@@ -2999,6 +3024,12 @@ A name says what a thing holds or does, and the same idea has the same name in e
   reopen and open the «+» menu's drives and recent folders), with «Remove / Plug in the USB drive» and «Advance the
   scans»; a bar with one tab per state and bars in the hover, pressed and focus states; the «+» full, empty and
   disabled; a drive card per state, which answer their actions.
+- «Views and operations» (§ 5.28, § 5.29), after the drives: the ViewSwitch in Explore's bar, wired to a label and
+  to Ctrl+Alt+1 / 2 / 3, and in the hover, pressed, focus and disabled states; ActionProgress in a status bar over a
+  fake queue in Rust (`src/kit_operations.rs`), with «Start a move / a delete / a scan», «Advance», «Finish one»,
+  «Fail one» and «Stop all»; each operation that ends raises its notice in a Toast above the status bar, as a screen
+  does; the same status bar narrow, and the item with one operation, several, a total not known yet, and in the
+  hover, pressed and focus states.
 - **Review board**, as in EmuDome: under a section, a `KitIssue` holds a problem with «Now» and «Proposal»
   rendered with the real components and a status (open / proposed / decided); the top bar counts the open ones.
   A decided issue is deleted once the component carries it.

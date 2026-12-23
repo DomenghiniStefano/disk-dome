@@ -23,6 +23,8 @@ pub mod kit_combobox;
 #[cfg(feature = "kit")]
 pub mod kit_drives;
 #[cfg(feature = "kit")]
+pub mod kit_operations;
+#[cfg(feature = "kit")]
 pub mod kit_search_filters;
 #[cfg(feature = "kit")]
 pub mod kit_table;
@@ -30,6 +32,7 @@ pub mod kit_table;
 pub mod kit_tree;
 #[cfg(feature = "kit")]
 pub mod kit_treemap;
+pub mod operations;
 #[cfg(feature = "spikes")]
 pub mod proof;
 #[cfg(feature = "spikes")]

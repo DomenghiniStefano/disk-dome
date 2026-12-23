@@ -1,7 +1,7 @@
 // The SegmentedControl's test window (`tests/segmented_headless.rs`, § 5.6): text segments with a disabled one the
-// arrow keys skip, icon-only segments (square, their text in the tooltip) with a disabled one, long labels in a box
-// too narrow for them, and the same control hugging and filling a panel's width. Tests only; texts are the test's own,
-// not translated.
+// arrow keys skip and one with a shortcut, icon-only segments (square, their text in the tooltip) with a disabled one,
+// long labels in a box too narrow for them, and the same control hugging and filling a panel's width. Tests only;
+// texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -18,6 +18,8 @@ export component KitSegmentedHarness inherits DomeWindow {
 
     out property <int> text-current-index: text.current-index;
     out property <length> text-y: text-row.y;
+    out property <length> text-width: text.width;
+    out property <int> text-tooltip: text.tooltip-index;
     out property <int> icons-current-index: icons.current-index;
     out property <length> icons-y: icons-row.y;
     out property <int> icons-tooltip: icons.tooltip-index;
@@ -46,7 +48,7 @@ export component KitSegmentedHarness inherits DomeWindow {
                     { text: "Table" },
                     { text: "Both", disabled: true, tooltip: "Not now" },
                     { text: "Map" },
-                    { text: "Tree" },
+                    { text: "Tree", tooltip-shortcut: "Ctrl+4" },
                 ];
                 accessible-label: "View";
             }

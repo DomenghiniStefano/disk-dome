@@ -11,11 +11,12 @@ use crate::generated::{TabFit, TabPlace, TabRoom, TabSize};
 /// The halvings of the search for the widest cap: far below a pixel for any bar.
 const SEARCH_STEPS: u32 = 32;
 
-/// The sizes a binding reads, each row tracked: a tab that measures itself again lays the bar out again.
-pub fn tracked(sizes: &ModelRc<TabSize>) -> Vec<TabSize> {
-    sizes.model_tracker().track_row_count_changes();
-    (0..sizes.row_count())
-        .filter_map(|row| sizes.row_data_tracked(row))
+/// The rows a binding reads, each one tracked: a tab that measures itself again lays the bar out again, an operation
+/// that advances counts again (`operations`).
+pub fn tracked<T: Clone + 'static>(rows: &ModelRc<T>) -> Vec<T> {
+    rows.model_tracker().track_row_count_changes();
+    (0..rows.row_count())
+        .filter_map(|row| rows.row_data_tracked(row))
         .collect()
 }
 

@@ -51,6 +51,19 @@ export {
     TabSize,
 } from "components/drive.slint";
 
+// Explore's layouts, which the screen remembers (`components/view-switch.slint`).
+export { ExploreView } from "components/view-switch.slint";
+
+// The running operations' data and the answers Rust gives ActionProgress (`src/operations.rs`).
+export {
+    Operation,
+    OperationFigures,
+    OperationKind,
+    OperationLook,
+    OperationNav,
+    OperationState,
+} from "components/operation.slint";
+
 export component MainWindow inherits DomeWindow {
     title: @tr("DiskDome");
     preferred-width: Size.window-w;

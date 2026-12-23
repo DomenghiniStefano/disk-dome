@@ -46,6 +46,7 @@ import { KitTitleBarSection } from "kit-titlebar-section.slint";
 import { KitToggleSection } from "kit-toggle-section.slint";
 import { KitTooltipSection } from "kit-tooltip-section.slint";
 import { KitTreemapSection } from "kit-treemap-section.slint";
+import { KitViewsSection } from "kit-views-section.slint";
 
 export component KitWindow inherits DomeWindow {
     title: "DiskDome Kit";
@@ -91,6 +92,14 @@ export component KitWindow inherits DomeWindow {
     out property <Point> drives-advance-at: drives-section.advance-at;
     out property <Point> drives-card-at: drives-section.card-at;
     out property <length> drives-card-height: drives-section.card-height;
+    // Read by the views and operations Kit test (`tests/kit_views_headless.rs`).
+    out property <Point> views-switch-at: views-section.switch-at;
+    out property <length> views-switch-width: views-section.switch-width;
+    out property <string> views-current: views-section.view;
+    out property <Point> views-item-at: views-section.item-at;
+    out property <length> views-item-width: views-section.item-width;
+    out property <bool> views-popup-open: views-section.popup-open;
+    out property <string> views-notice: views-section.notice;
 
     VerticalLayout {
         // The run-time switches of § 3.1.
@@ -229,6 +238,8 @@ export component KitWindow inherits DomeWindow {
                     treemap-section := KitTreemapSection { }
 
                     drives-section := KitDrivesSection { }
+
+                    views-section := KitViewsSection { }
                 }
             }
 

@@ -1,8 +1,8 @@
 //! The SegmentedControl off screen (`docs/design-system.md` § 5.6), on its test window `KitSegmentedHarness`: the
 //! arrow keys, Home and End skip a disabled segment and go round the ends; a click on a disabled segment chooses
-//! nothing; an icon-only segment says its text in the tooltip, at once on keyboard focus, and Esc puts it away. Long
-//! labels in a narrow box give way and say their full text in the tooltip; the control hugs its segments, or fills
-//! its layout's width split equally.
+//! nothing; a segment's shortcut shows in its tooltip; an icon-only segment says its text in the tooltip, at once on
+//! keyboard focus, and Esc puts it away. Long labels in a narrow box give way and say their full text in the tooltip;
+//! the control hugs its segments, or fills its layout's width split equally.
 
 use std::time::Duration;
 
@@ -80,6 +80,21 @@ fn segmented_widths_keyboard_pointer_and_tooltips() {
         harness.get_long_tooltip(),
         0,
         "a cut label says its full text"
+    );
+
+    // A whole label with a shortcut says the shortcut (Tree, the last text segment): with neither it would say
+    // nothing.
+    headless.hover(
+        harness.get_text_width() - INSET - FILL_PROBE,
+        harness.get_text_y() + INSET + 4.0,
+    );
+    settle(&mut headless);
+    headless.advance(AFTER_DELAY);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_text_tooltip(),
+        3,
+        "a segment's shortcut shows in its tooltip"
     );
 
     // The keyboard on the text segments: Table, Both (disabled), Map, Tree.

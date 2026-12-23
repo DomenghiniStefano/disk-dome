@@ -1,0 +1,127 @@
+// What DiskDome's ActionProgress takes (§ 5.29): the running operations as plain data from Rust (what each does, on
+// how many items, its bytes done of the whole, the time left the engine estimates), their state as an enum. The
+// component holds no file logic: the figures come from Rust's formatting helpers through `OperationNav`
+// (`src/operations.rs`, `operations::install` on every window that shows it), and the words are here
+// (`OperationLook`): the engine sends data, never sentences (§ 6.9).
+
+import { Icons } from "@dome-ui";
+
+// What an operation does; it chooses the icon and the words (§ 5.29).
+export enum OperationKind {
+    // Moving to the Recycle Bin (§ 6.4).
+    recycle,
+    // Deleting permanently.
+    delete,
+    move,
+    copy,
+    // Scanning another drive (§ 6.17).
+    scan,
+    // Comparing identical copies (§ 6.8).
+    compare,
+    // Exporting (§ 6.18).
+    export,
+}
+
+// Running, or asked to stop and finishing what it cannot leave half done (a file being copied).
+export enum OperationState { running, stopping }
+
+// One running operation. Only `id` and `kind` are needed.
+export struct Operation {
+    // The screen's own id, said back by `stop-requested`.
+    id: int,
+    kind: OperationKind,
+    state: OperationState,
+    // How many items it acts on: files and folders moved, copied or deleted, sets compared.
+    count: int,
+    // What it reads: the drive scanned or exported («E:»).
+    subject: string,
+    // Where it goes: the folder moved or copied into («Archive»), the export's format («CSV»).
+    target: string,
+    // Bytes done of the whole; a whole of 0 is not known yet, and the bar waits without a measure.
+    done: float,
+    total: float,
+    // The time left the engine estimates, in seconds; -1 while it cannot tell.
+    seconds-left: int,
+}
+
+// One operation's figures, or all of them together, as Rust's formatting helpers write them (`src/table_cells.rs`).
+export struct OperationFigures {
+    // The whole is known: the bar has a measure.
+    known: bool,
+    // Done of the whole, 0 to 1; 0 while the whole is not known.
+    ratio: float,
+    // The bytes done in the whole's unit («1.20») and the whole with its unit («4.20 GB»); while the whole is not
+    // known, the bytes done with their unit and no whole.
+    done-text: string,
+    total-text: string,
+    // «40.0%»; empty while the whole is not known.
+    percent-text: string,
+}
+
+// The answers Slint cannot compute (`src/operations.rs`).
+export global OperationNav {
+    // Set last by `operations::install`: the answers below are wired. Before it they answer their type's default, and
+    // a binding that read one then reads it again once this changes.
+    in-out property <bool> wired;
+    pure callback figures(operation: Operation) -> OperationFigures;
+    // All of them together, weighted by size; not known while any one's whole is not.
+    pure callback summary(operations: [Operation]) -> OperationFigures;
+    // One line per operation, what it does and how far («Moving 3 items to the Recycle Bin · 40.0%»), worded by
+    // `OperationLook.line`.
+    pure callback tooltip(operations: [Operation]) -> string;
+}
+
+// The icon and the words of an operation, in one place for the status bar item, its popup and its tooltip.
+export global OperationLook {
+    public pure function icon(kind: OperationKind) -> image {
+        return kind == OperationKind.recycle || kind == OperationKind.delete ? Icons.trash-2
+            : kind == OperationKind.move || kind == OperationKind.copy ? Icons.folder-input
+            : kind == OperationKind.export ? Icons.share
+            : Icons.hard-drive;
+    }
+
+    // What it does (§ 5.29: «Moving 3 items to the Recycle Bin»).
+    public pure function describe(operation: Operation) -> string {
+        return operation.kind == OperationKind.recycle ? @tr("Moving {n} item to the Recycle Bin" | "Moving {n} items to the Recycle Bin" % operation.count)
+            : operation.kind == OperationKind.delete ? @tr("Deleting {n} item permanently" | "Deleting {n} items permanently" % operation.count)
+            : operation.kind == OperationKind.move ? @tr("Moving {n} item to {0}" | "Moving {n} items to {0}" % operation.count, operation.target)
+            : operation.kind == OperationKind.copy ? @tr("Copying {n} item to {0}" | "Copying {n} items to {0}" % operation.count, operation.target)
+            : operation.kind == OperationKind.scan ? @tr("Analysis of {0}", operation.subject)
+            : operation.kind == OperationKind.compare ? @tr("Comparing the content of {n} set" | "Comparing the content of {n} sets" % operation.count)
+            : @tr("Exporting {0} to {1}", operation.subject, operation.target);
+    }
+
+    // What it does and how far, for the item's tooltip.
+    public pure function line(operation: Operation, figures: OperationFigures) -> string {
+        return figures.known ? OperationLook.describe(operation) + " · " + figures.percent-text : OperationLook.describe(operation);
+    }
+
+    // The status bar's label: what the one operation does, or how many run.
+    public pure function label(operations: [Operation]) -> string {
+        return operations.length == 1 ? OperationLook.describe(operations[0]) : @tr("{n} operation" | "{n} operations" % operations.length);
+    }
+
+    // «1.20 of 4.20 GB · 40.0%»; the bytes done alone while the whole is not known.
+    public pure function numbers(figures: OperationFigures) -> string {
+        return figures.known ? @tr("{0} of {1} · {2}", figures.done-text, figures.total-text, figures.percent-text) : figures.done-text;
+    }
+
+    // «1.20 of 4.20 GB», what a screen reader says as the bar's value.
+    public pure function amount(figures: OperationFigures) -> string {
+        return figures.known ? @tr("{0} of {1}", figures.done-text, figures.total-text) : figures.done-text;
+    }
+
+    // The time left, rounded up to the unit it is said in (§ 6.9: a progress bar tells the time left); «Stopping…»
+    // once asked to stop; nothing while the engine cannot tell.
+    public pure function time-left(operation: Operation) -> string {
+        return operation.state == OperationState.stopping ? @tr("Stopping…")
+            : operation.seconds-left < 0 ? ""
+            : operation.seconds-left < OperationLook.minute ? @tr("{n} second left" | "{n} seconds left" % max(1, operation.seconds-left))
+            : operation.seconds-left < OperationLook.hour ? @tr("{n} minute left" | "{n} minutes left" % ceil(operation.seconds-left / OperationLook.minute))
+            : @tr("{n} hour left" | "{n} hours left" % ceil(operation.seconds-left / OperationLook.hour));
+    }
+
+    // Seconds in a minute and in an hour.
+    out property <int> minute: 60;
+    out property <int> hour: 3600;
+}
