@@ -1,7 +1,13 @@
-// SearchField (§ 5.4): the `search` icon (another, or none), the text, a clear `x` when not empty, and up to two ToggleButtons inside on
-// the right, match case (`case-sensitive`) and regular expression (`regex`). Typing applies after `rest-delay` of
-// quiet, Enter at once; Esc clears, a second Esc leaves the field. An invalid pattern turns the edge `danger` and its
-// reason shows in a tooltip under the field: at once while the field has the focus, after the delay on hover.
+// SearchField (§ 5.4, § 6.6): the `search` icon (another, or none), the text, a clear `x` when not empty, and up to two
+// ToggleButtons inside on the right, match case (`case-sensitive`) and regular expression (`regex`). Typing applies after
+// `rest-delay` of quiet, Enter at once; Esc clears, a second Esc leaves the field. An invalid pattern turns the edge
+// `danger` and its reason shows in a tooltip under the field: at once while the field has the focus, after the delay on
+// hover. While its owner works, `busy` turns the leading icon into the turning ring of the table's pending rows.
+//
+// Suggestions (§ 6.6): while the user types, the owner's `suggestions` for the text show in a list under the field (a
+// `MenuList` in a `MenuFrame`, as a menu's), above it when the room below is short. The focus stays in the text: ↑ ↓,
+// and Home, End, PgUp, PgDn while the list is open, move the highlight; Enter or a click choose; Esc closes the list
+// before it clears; Tab closes it and moves on.
 
 import { Size } from "../tokens/size.slint";
 import { Motion } from "../tokens/motion.slint";
@@ -18,13 +24,18 @@ import {
     PopupAlign,
     SearchFieldToggles,
 } from "../enums.slint";
+import { InputMode } from "../input-mode.slint";
 import { TextEntry } from "../primitives/text-entry.slint";
 import { FieldFrame } from "../primitives/field-frame.slint";
+import { Placement, PopupAnchor } from "../primitives/placement.slint";
+import { ProgressRing } from "../primitives/progress-ring.slint";
 import { Icon } from "icon.slint";
 import { Label } from "label.slint";
 import { Button } from "button.slint";
 import { ToggleButton } from "toggle-button.slint";
 import { Tooltip } from "tooltip.slint";
+import { MenuFrame } from "menu-frame.slint";
+import { MenuList, MenuEntry, MenuKeys } from "menu-list.slint";
 
 export component SearchField {
     // Written by the user typing and by the screen (to fill or clear the search): both sides write.
@@ -44,19 +55,47 @@ export component SearchField {
     // How long the typing must rest before the search applies.
     in property <duration> rest-delay: Motion.search-rest;
     in property <bool> enabled: true;
+    // The owner's suggestions for the text (§ 6.6): items with an optional icon and a `hint` in `ink-faint` (an
+    // example), under section titles if it likes. Empty, no list shows.
+    in property <[MenuEntry]> suggestions;
+    // The search behind the field is working (filtering millions of rows): the leading icon turns into a ring.
+    in property <bool> busy;
+    // Esc clears the text, as § 5.4 says; false leaves Esc to the control the field sits in (the Combobox's list,
+    // which Esc closes).
+    in property <bool> escape-clears: true;
     // The Kit window only (§ 9): `focus` shows the focused edge and the ring.
     in property <KitState> kit-state: KitState.live;
 
     out property <bool> has-focus: entry.has-focus;
     // Whether the error's tooltip shows (the tests read it).
     out property <bool> error-shown: tip.shown;
+    out property <bool> suggestions-open: popup.is-open;
 
     // The search to apply: after the typing rests, on Enter, on a toggle, on clearing.
     callback search-requested(text: string);
+    // A suggestion chosen with Enter or a click (`index` in `suggestions`): the owner changes the text (or makes a chip,
+    // § 6.6). The caret then goes after the text, and the list stays open while the owner gives suggestions for it.
+    callback suggestion-chosen(index: int);
 
     property <bool> has-case: root.toggles != SearchFieldToggles.none;
     property <bool> has-regex: root.toggles == SearchFieldToggles.match-case-and-regex;
     property <bool> has-icon: root.icon.width > 0;
+    // The highlighted suggestion, -1 for none; written by the keys here and by the pointer over the list.
+    property <int> highlighted: -1;
+    // The user typed (or asked with ↓ ↑) since the list was last closed.
+    property <bool> list-asked;
+    property <bool> list-wanted: root.enabled && entry.has-focus && root.list-asked && root.suggestions.length > 0;
+    property <bool> list-open: popup.is-open;
+    // Where the list opened (taken when it opens), so the error's tooltip goes to the other side.
+    property <PopupSide> list-side: PopupSide.bottom;
+    // The rows PgUp and PgDn move by: as many as the list shows.
+    property <int> list-page: 1;
+    property <PopupAnchor> anchor: {
+        x: root.absolute-position.x,
+        y: root.absolute-position.y,
+        width: root.width,
+        height: root.height,
+    };
 
     // 320 in the toolbar, down to 200 in a narrow window, up to 400 when there is room (§ 2.1, § 5.4); a screen
     // sets its own widths where the field has another place (a dialog, the command palette).
@@ -72,11 +111,30 @@ export component SearchField {
     accessible-label: root.label != "" ? root.label : root.placeholder;
     accessible-description: root.error;
     accessible-enabled: root.enabled;
+    accessible-expandable: root.suggestions.length > 0;
+    accessible-expanded: root.list-open;
 
     // Focuses the text with the caret after its last character (a search opened by the letter typed on a combobox).
     public function focus-at-end() {
         entry.focus();
         entry.caret-to-end();
+    }
+
+    // Slint's popup takes the keyboard focus as it shows: the text takes it straight back, caret and selection kept.
+    changed list-wanted => {
+        if (self.list-wanted) {
+            popup.show();
+            entry.focus();
+        } else {
+            popup.close();
+        }
+    }
+    // Closed from outside too (a click outside it): the next edit opens it again.
+    changed list-open => {
+        if (!self.list-open) {
+            root.list-asked = false;
+            root.highlighted = -1;
+        }
     }
 
     function apply() {
@@ -85,24 +143,75 @@ export component SearchField {
     }
 
     function clear() {
+        root.close-list();
         root.text = "";
         root.apply();
     }
 
-    // Esc clears; on an empty field it hands the focus back.
+    function close-list() {
+        root.list-asked = false;
+        root.highlighted = -1;
+        popup.close();
+    }
+
+    // A disabled suggestion is highlighted but never chosen, as a menu's item.
+    function choose(index: int) {
+        if (index < 0 || index >= root.suggestions.length || root.suggestions[index].disabled) {
+            return;
+        }
+        root.suggestion-chosen(index);
+        root.highlighted = -1;
+        entry.caret-to-end();
+        // The text changed as if typed: the search applies once it rests.
+        rest.running = false;
+        rest.running = true;
+    }
+
+    // The keys around the text: Esc, and the list's keys while it is open (↓ ↑ also open it).
     FocusScope {
         focus-on-click: false;
         focus-on-tab-navigation: false;
         capture-key-pressed(event) => {
-            if (event.text != Key.Escape || !entry.has-focus) {
+            if (!entry.has-focus) {
                 return reject;
             }
-            if (root.text != "") {
-                root.clear();
-            } else {
-                entry.clear-focus();
+            if (event.text == Key.Escape) {
+                if (root.list-open) {
+                    root.close-list();
+                    return accept;
+                }
+                if (!root.escape-clears) {
+                    return reject;
+                }
+                if (root.text != "") {
+                    root.clear();
+                } else {
+                    entry.clear-focus();
+                }
+                return accept;
             }
-            return accept;
+            if (root.list-open) {
+                if (MenuKeys.moves(event.text)) {
+                    InputMode.keyboard = true;
+                    root.highlighted = MenuKeys.target(root.suggestions, root.highlighted, event.text, root.list-page, true);
+                    return accept;
+                }
+                if (event.text == Key.Return && root.highlighted >= 0) {
+                    root.choose(root.highlighted);
+                    return accept;
+                }
+                if (event.text == Key.Tab || event.text == Key.Backtab) {
+                    root.close-list();
+                }
+                return reject;
+            }
+            if ((event.text == Key.DownArrow || event.text == Key.UpArrow) && root.suggestions.length > 0) {
+                InputMode.keyboard = true;
+                root.highlighted = MenuKeys.target(root.suggestions, -1, event.text, root.list-page, true);
+                root.list-asked = true;
+                return accept;
+            }
+            return reject;
         }
 
         FieldFrame {
@@ -129,13 +238,24 @@ export component SearchField {
                     padding-left: Size.field-pad-x;
                     spacing: Size.space-4;
 
-                    if root.has-icon: VerticalLayout {
+                    if root.has-icon && !root.busy: VerticalLayout {
                         alignment: center;
 
                         Icon {
                             source: root.icon;
                             size: IconSize.normal;
                             tone: InkTone.faint;
+                        }
+                    }
+
+                    // In the icon's place, or where it would be: the field is working.
+                    if root.busy: VerticalLayout {
+                        alignment: center;
+
+                        ProgressRing {
+                            progress: Size.ring-busy-sweep;
+                            accessible-role: AccessibleRole.progress-indicator;
+                            accessible-label: @tr("Searching");
                         }
                     }
 
@@ -159,8 +279,12 @@ export component SearchField {
                             edited => {
                                 rest.running = false;
                                 rest.running = true;
+                                // Each change shows the owner's suggestions for the new text, none highlighted.
+                                root.highlighted = -1;
+                                root.list-asked = true;
                             }
                             accepted => {
+                                root.close-list();
                                 root.apply();
                             }
                         }
@@ -176,7 +300,7 @@ export component SearchField {
                     variant: ButtonVariant.ghost;
                     size: ButtonSize.small;
                     accessible-label: @tr("Clear the search");
-                    tooltip-shortcut: @tr("Esc");
+                    tooltip-shortcut: root.escape-clears ? @tr("Esc") : "";
                     clicked => {
                         root.clear();
                         entry.focus();
@@ -216,10 +340,11 @@ export component SearchField {
         }
     }
 
-    // Under the field, lined up with its start, as § 6.6 draws the error's bubble.
+    // Under the field, lined up with its start, as § 6.6 draws the error's bubble; on the other side while the
+    // suggestions are open, so both show.
     tip := Tooltip {
         text: root.error;
-        side: PopupSide.bottom;
+        side: root.list-open ? Placement.opposite(root.list-side) : PopupSide.bottom;
         align: PopupAlign.start;
         hovered: root.kit-state == KitState.live && pointer.has-hover;
         focused: root.kit-state == KitState.live && entry.has-focus;
@@ -230,6 +355,49 @@ export component SearchField {
         running: false;
         triggered => {
             root.apply();
+        }
+    }
+
+    // The suggestions: under the field and at least as wide, lined up with its start; above it when the room below is
+    // short. The side and the width are taken when it opens and kept, as a menu's.
+    popup := PopupWindow {
+        close-policy: PopupClosePolicy.close-on-click-outside;
+
+        property <length> wanted-width;
+        property <PopupSide> placed;
+
+        init => {
+            self.wanted-width = max(root.width, frame.preferred-width);
+            self.placed = Placement.side(root.anchor, self.wanted-width, frame.preferred-height, PopupSide.bottom, Size.popup-gap, Size.popup-margin);
+            root.list-side = self.placed;
+        }
+
+        width: Placement.fitted-width(root.anchor, self.wanted-width, self.placed, Size.popup-gap, Size.popup-margin);
+        height: Placement.fitted-height(root.anchor, frame.preferred-height, self.placed, Size.popup-gap, Size.popup-margin);
+        x: Placement.x(root.anchor, self.width, self.placed, PopupAlign.start, Size.popup-gap, Size.popup-margin) - root.absolute-position.x;
+        y: Placement.y(root.anchor, self.height, self.placed, PopupAlign.start, Size.popup-gap, Size.popup-margin) - root.absolute-position.y;
+
+        frame := MenuFrame {
+            width: parent.width;
+            height: parent.height;
+            side: popup.placed;
+
+            MenuList {
+                entries: root.suggestions;
+                highlighted-index <=> root.highlighted;
+                // The pointer over the list highlights without taking the focus: typing always reaches the text.
+                takes-focus: false;
+
+                init => {
+                    root.list-page = self.page;
+                }
+                changed page => {
+                    root.list-page = self.page;
+                }
+                activated(entry, index) => {
+                    root.choose(index);
+                }
+            }
         }
     }
 }

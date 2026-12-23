@@ -128,6 +128,8 @@ component MenuLevel {
                             text <=> root.query;
                             placeholder: root.search-placeholder;
                             toggles: SearchFieldToggles.none;
+                            // Esc closes the list here, so the clear `x` does not offer it.
+                            escape-clears: false;
 
                             // Every change shows the list from its top with its first match highlighted.
                             changed text => {

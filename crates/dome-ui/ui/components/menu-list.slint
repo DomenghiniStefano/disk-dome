@@ -62,6 +62,24 @@ export global MenuNav {
     pure callback toggled(entries: [MenuEntry], id: string) -> [MenuEntry];
 }
 
+// The keys that move a list's highlight (§ 5.16): ↑ ↓ one item, PgUp PgDn a page, Home End the ends. Read by the list
+// and by a field that drives a list from outside it (the SearchField's suggestions).
+export global MenuKeys {
+    public pure function moves(key: string) -> bool {
+        return key == Key.DownArrow || key == Key.UpArrow || key == Key.PageDown || key == Key.PageUp
+            || key == Key.Home || key == Key.End;
+    }
+
+    // Where a key that `moves` takes the highlight from `from` (-1: none yet); -1 when there is no item.
+    public pure function target(entries: [MenuEntry], from: int, key: string, page: int, wrap: bool) -> int {
+        return key == Key.DownArrow ? MenuNav.step(entries, from, 1, wrap)
+            : key == Key.UpArrow ? MenuNav.step(entries, from, -1, wrap)
+            : key == Key.PageDown ? MenuNav.step(entries, from, page, false)
+            : key == Key.PageUp ? MenuNav.step(entries, from, -page, false)
+            : MenuNav.edge(entries, key == Key.End);
+    }
+}
+
 global MenuLook {
     public pure function interactive(kind: MenuEntryKind) -> bool {
         return kind != MenuEntryKind.separator && kind != MenuEntryKind.section;
@@ -264,7 +282,8 @@ export component MenuList {
     // The item the pointer rests on, waiting for `Motion.submenu-delay` before its submenu opens.
     property <int> pending: -1;
     property <length> pending-y;
-    property <int> page: max(1, floor(root.height / root.row-height));
+    // The rows PgUp and PgDn move by: as many as show (read by a field that drives the list from outside).
+    out property <int> page: max(1, floor(root.height / root.row-height));
     property <bool> empty: root.entries.length == 0;
 
     min-width: root.list-min-width;
@@ -294,28 +313,8 @@ export component MenuList {
 
     // The keys of § 5.16: also callable by a parent that keeps the focus elsewhere (a search field).
     public function key(event: KeyEvent) -> EventResult {
-        if (event.text == Key.DownArrow) {
-            root.go(MenuNav.step(root.entries, root.highlighted-index, 1, root.wrap-around));
-            return accept;
-        }
-        if (event.text == Key.UpArrow) {
-            root.go(MenuNav.step(root.entries, root.highlighted-index, -1, root.wrap-around));
-            return accept;
-        }
-        if (event.text == Key.PageDown) {
-            root.go(MenuNav.step(root.entries, root.highlighted-index, root.page, false));
-            return accept;
-        }
-        if (event.text == Key.PageUp) {
-            root.go(MenuNav.step(root.entries, root.highlighted-index, -root.page, false));
-            return accept;
-        }
-        if (event.text == Key.Home) {
-            root.go(MenuNav.edge(root.entries, false));
-            return accept;
-        }
-        if (event.text == Key.End) {
-            root.go(MenuNav.edge(root.entries, true));
+        if (MenuKeys.moves(event.text)) {
+            root.go(MenuKeys.target(root.entries, root.highlighted-index, event.text, root.page, root.wrap-around));
             return accept;
         }
         if (event.text == Key.Return || (event.text == Key.Space && root.typed == "")) {

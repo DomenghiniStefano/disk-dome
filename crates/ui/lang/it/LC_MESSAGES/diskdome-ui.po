@@ -221,6 +221,10 @@ msgctxt "SearchField"
 msgid "Regular expression"
 msgstr "Espressione regolare"
 
+msgctxt "SearchField"
+msgid "Searching"
+msgstr "Ricerca in corso"
+
 msgctxt "Select"
 msgid "No results"
 msgstr "Nessun risultato"

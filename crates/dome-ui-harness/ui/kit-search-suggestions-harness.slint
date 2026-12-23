@@ -1,0 +1,104 @@
+// The SearchField's suggestions and busy ring, test window (`tests/search_suggestions_headless.rs`, § 5.4, § 6.6): a
+// field whose suggestions follow its text, as a written-filters owner gives them, the same field low in the window,
+// where its list opens above, and a busy field whose ring the test watches turn. Choosing a suggestion writes its
+// label in the field; «done» has no suggestions after it. Tests only; texts are the test's own, not translated.
+
+import {
+    DomeWindow,
+    SearchField,
+    SearchFieldToggles,
+    MenuEntry,
+    MenuEntryKind,
+    Icons,
+    Motion,
+    Size,
+} from "@dome-ui";
+
+export global KitSearchSuggestionsProbe {
+    // 0 «Filters», 1 ext:, 2 size:, 3 attr: (disabled), 4 —, 5 done
+    out property <[MenuEntry]> entries: [
+        { kind: MenuEntryKind.section, label: "Filters" },
+        { label: "ext:", hint: "ext:mp4", icon: Icons.filter },
+        { label: "size:", hint: "size:>1GB" },
+        { label: "attr:", disabled: true, reason: "Not on this drive" },
+        { kind: MenuEntryKind.separator },
+        { label: "done" },
+    ];
+    // The choices and searches the fields reported.
+    in-out property <int> chosen;
+    in-out property <int> last-chosen: -1;
+    in-out property <int> requests;
+    in-out property <string> last-request;
+}
+
+// No suggestion for an empty text, nor after «done».
+global KitSearchSuggestionsOwner {
+    public pure function suggestions(text: string) -> [MenuEntry] {
+        return text == "" || text == "done" ? [] : KitSearchSuggestionsProbe.entries;
+    }
+}
+
+export component KitSearchSuggestionsHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // Windows' «Animation effects» off: the test turns it on and off here, since `Motion` is not exported to Rust.
+    in property <bool> reduced;
+    changed reduced => {
+        Motion.reduced = self.reduced;
+    }
+    in property <bool> busy-on: true;
+    in property <string> error-text;
+
+    out property <length> field-x: field.x;
+    out property <length> field-y: field.y;
+    out property <length> field-width: field.width;
+    out property <string> field-text: field.text;
+    out property <bool> field-focus: field.has-focus;
+    out property <bool> field-open: field.suggestions-open;
+    out property <bool> error-shown: field.error-shown;
+
+    out property <length> low-y: low.y;
+    out property <bool> low-open: low.suggestions-open;
+
+    out property <length> busy-x: busy.x;
+    out property <length> busy-y: busy.y;
+
+    // Room above it for the error's tooltip while the list is open under it.
+    field := SearchField {
+        x: Size.space-32;
+        y: Size.toolbar * 2;
+        width: Size.search-w;
+        placeholder: "Search names";
+        toggles: SearchFieldToggles.none;
+        error: root.error-text;
+        suggestions: KitSearchSuggestionsOwner.suggestions(self.text);
+        suggestion-chosen(index) => {
+            KitSearchSuggestionsProbe.chosen += 1;
+            KitSearchSuggestionsProbe.last-chosen = index;
+            self.text = KitSearchSuggestionsProbe.entries[index].label;
+        }
+        search-requested(text) => {
+            KitSearchSuggestionsProbe.requests += 1;
+            KitSearchSuggestionsProbe.last-request = text;
+        }
+    }
+
+    // A toolbar's height from the bottom: too little room under it for the list.
+    low := SearchField {
+        x: Size.space-32;
+        y: parent.height - self.height - Size.toolbar;
+        width: Size.search-w;
+        placeholder: "Search names";
+        toggles: SearchFieldToggles.none;
+        suggestions: KitSearchSuggestionsOwner.suggestions(self.text);
+    }
+
+    busy := SearchField {
+        x: parent.width / 2;
+        y: Size.toolbar * 2;
+        width: Size.search-w;
+        placeholder: "Search names";
+        busy: root.busy-on;
+    }
+}
