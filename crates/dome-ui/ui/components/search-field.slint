@@ -8,6 +8,12 @@
 // `MenuList` in a `MenuFrame`, as a menu's), above it when the room below is short. The focus stays in the text: ↑ ↓,
 // and Home, End, PgUp, PgDn while the list is open, move the highlight; Enter or a click choose; Esc closes the list
 // before it clears; Tab closes it and moves on.
+//
+// Chips (§ 5.15 «Inside a field», § 6.6): the owner's `chips` lead the text on its line, left out of the Tab order.
+// Space after the text or Enter asks the owner to make a chip of a complete filter; Backspace in an empty text removes
+// the last chip, a chip's `x` that chip; the clear `x` and Esc empty the text and the chips. The chips keep their
+// whole width (a chip is cut only when wider than the visible line); short of room the line scrolls sideways with the
+// caret in view, and the field keeps its height.
 
 import { Size } from "../tokens/size.slint";
 import { Motion } from "../tokens/motion.slint";
@@ -36,6 +42,15 @@ import { ToggleButton } from "toggle-button.slint";
 import { Tooltip } from "tooltip.slint";
 import { MenuFrame } from "menu-frame.slint";
 import { MenuList, MenuEntry, MenuKeys } from "menu-list.slint";
+import { Chip } from "chip.slint";
+
+// One chip before the text (§ 6.6: a complete written filter): its text, and an optional 12 px icon or colour swatch
+// (`transparent` for none), as a `Chip`'s.
+export struct SearchFieldChip {
+    text: string,
+    icon: image,
+    swatch: color,
+}
 
 export component SearchField {
     // Written by the user typing and by the screen (to fill or clear the search): both sides write.
@@ -60,7 +75,10 @@ export component SearchField {
     in property <[MenuEntry]> suggestions;
     // The search behind the field is working (filtering millions of rows): the leading icon turns into a ring.
     in property <bool> busy;
-    // Esc clears the text, as § 5.4 says; false leaves Esc to the control the field sits in (the Combobox's list,
+    // Chips before the text, on the same line (§ 6.6): the owner keeps them, on `chip-requested`, `chip-removed` and
+    // `chips-cleared`.
+    in property <[SearchFieldChip]> chips;
+    // Esc clears the field, as § 5.4 says; false leaves Esc to the control the field sits in (the Combobox's list,
     // which Esc closes).
     in property <bool> escape-clears: true;
     // The Kit window only (§ 9): `focus` shows the focused edge and the ring.
@@ -76,10 +94,22 @@ export component SearchField {
     // A suggestion chosen with Enter or a click (`index` in `suggestions`): the owner changes the text (or makes a chip,
     // § 6.6). The caret then goes after the text, and the list stays open while the owner gives suggestions for it.
     callback suggestion-chosen(index: int);
+    // Space with the caret after the text, or Enter: the owner turns a complete filter at the text's end into a chip
+    // (it adds the chip and leaves the rest of the text) and answers true; false, and Space types a space.
+    callback chip-requested(text: string) -> bool;
+    // Backspace in an empty text (the last chip), or a chip's `x`: the owner takes it out of `chips`.
+    callback chip-removed(index: int);
+    // A click on a chip (the owner may open that filter); the focus goes to the text.
+    callback chip-clicked(index: int);
+    // The clear `x` or Esc emptied the field: the owner drops every chip.
+    callback chips-cleared();
 
     property <bool> has-case: root.toggles != SearchFieldToggles.none;
     property <bool> has-regex: root.toggles == SearchFieldToggles.match-case-and-regex;
     property <bool> has-icon: root.icon.width > 0;
+    property <bool> has-chips: root.chips.length > 0;
+    property <bool> empty: root.text == "" && !root.has-chips;
+    property <int> chip-count: root.chips.length;
     // The highlighted suggestion, -1 for none; written by the keys here and by the pointer over the list.
     property <int> highlighted: -1;
     // The user typed (or asked with ↓ ↑) since the list was last closed.
@@ -109,7 +139,8 @@ export component SearchField {
     forward-focus: entry;
     accessible-role: AccessibleRole.search;
     accessible-label: root.label != "" ? root.label : root.placeholder;
-    accessible-description: root.error;
+    // The error, or else how many chips (filters) it holds; each chip says itself.
+    accessible-description: root.error != "" ? root.error : root.has-chips ? @tr("{n} filter" | "{n} filters" % root.chip-count) : "";
     accessible-enabled: root.enabled;
     accessible-expandable: root.suggestions.length > 0;
     accessible-expanded: root.list-open;
@@ -142,10 +173,24 @@ export component SearchField {
         root.search-requested(root.text);
     }
 
+    // Empties the field, chips included.
     function clear() {
         root.close-list();
         root.text = "";
+        if (root.has-chips) {
+            root.chips-cleared();
+        }
         root.apply();
+    }
+
+    // Space or Enter: asks the owner for a chip from the text; true when it made one.
+    function request-chip() -> bool {
+        if (root.text == "" || !root.chip-requested(root.text)) {
+            return false;
+        }
+        root.highlighted = -1;
+        entry.caret-to-end();
+        return true;
     }
 
     function close-list() {
@@ -183,12 +228,27 @@ export component SearchField {
                 if (!root.escape-clears) {
                     return reject;
                 }
-                if (root.text != "") {
+                if (!root.empty) {
                     root.clear();
                 } else {
                     entry.clear-focus();
                 }
                 return accept;
+            }
+            if (event.text == Key.Backspace && root.text == "" && root.has-chips) {
+                root.chip-removed(root.chip-count - 1);
+                return accept;
+            }
+            // A complete filter followed by Space at the end of the text becomes a chip; elsewhere Space types.
+            if (event.text == Key.Space && entry.caret-at-end() && root.request-chip()) {
+                rest.running = false;
+                rest.running = true;
+                return accept;
+            }
+            // Enter with no suggestion highlighted makes its chip too, then searches as always.
+            if (event.text == Key.Return && !(root.list-open && root.highlighted >= 0)) {
+                root.request-chip();
+                return reject;
             }
             if (root.list-open) {
                 if (MenuKeys.moves(event.text)) {
@@ -261,38 +321,81 @@ export component SearchField {
 
                     Rectangle {
                         horizontal-stretch: 1;
-                        if root.text == "": Label {
+                        if root.empty: Label {
                             width: parent.width;
                             height: parent.height;
                             text: root.placeholder;
                             tone: InkTone.faint;
                             accessible-role: none;
                         }
-                        entry := TextEntry {
+
+                        // The chips, then the text, on one line that never wraps: short of room the line scrolls
+                        // sideways; the text input brings the caret into view as it moves, so the caret always shows.
+                        strip := Flickable {
                             width: parent.width;
                             height: parent.height;
-                            text <=> root.text;
+                            content-width: max(self.width, line.min-width);
+                            // A mouse drag selects text and never pans (`docs/slint.md`); a sideways wheel scrolls.
+                            mouse-drag-pan-enabled: false;
+
+                            line := HorizontalLayout {
+                                width: strip.content-width;
+                                height: strip.height;
+                                spacing: Size.space-4;
+
+                                for chip[index] in root.chips: VerticalLayout {
+                                    alignment: center;
+
+                                    Chip {
+                                        text: chip.text;
+                                        icon: chip.icon;
+                                        swatch: chip.swatch;
+                                        // Whole, so the filters can be told apart: the line scrolls instead. Only a
+                                        // chip wider than the visible line is cut, its text whole in its tooltip.
+                                        min-width: min(self.preferred-width, strip.width);
+                                        // The focus stays in the text: Backspace there removes the last chip.
+                                        focusable: false;
+                                        enabled: root.enabled;
+                                        remove-label: @tr("Remove filter");
+                                        clicked => {
+                                            root.chip-clicked(index);
+                                            entry.focus();
+                                        }
+                                        removed => {
+                                            root.chip-removed(index);
+                                        }
+                                    }
+                                }
+
+                                entry := TextEntry {
+                                    // Never narrower than its text and the caret after it, so the line scrolls instead.
+                                    min-width: self.text-width + self.caret-width;
+                                    preferred-width: self.min-width;
+                                    horizontal-stretch: 1;
+                                    text <=> root.text;
                             // A regular expression is read in the mono step (§ 5.4).
                             step: root.has-regex && root.regex ? TypeStep.mono : TypeStep.body;
-                            enabled: root.enabled;
-                            label: root.accessible-label;
-                            edited => {
-                                rest.running = false;
-                                rest.running = true;
+                                    enabled: root.enabled;
+                                    label: root.accessible-label;
+                                    edited => {
+                                        rest.running = false;
+                                        rest.running = true;
                                 // Each change shows the owner's suggestions for the new text, none highlighted.
                                 root.highlighted = -1;
-                                root.list-asked = true;
-                            }
-                            accepted => {
-                                root.close-list();
-                                root.apply();
+                                        root.list-asked = true;
+                                    }
+                                    accepted => {
+                                        root.close-list();
+                                        root.apply();
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            if root.text != "" && root.enabled: VerticalLayout {
+            if !root.empty && root.enabled: VerticalLayout {
                 alignment: center;
 
                 Button {

@@ -1,0 +1,70 @@
+// The SearchField's chips, test window (`tests/search_chips_headless.rs`, § 5.4, § 5.15 «Inside a field», § 6.6): a
+// field whose chips and answers the test gives from Rust, as a written-filters owner does, and a lone chip with the
+// first chip's text, whose width tells the test where that chip's `x` is. Tests only; texts are the test's own, not
+// translated.
+
+import {
+    DomeWindow,
+    Chip,
+    SearchField,
+    SearchFieldChip,
+    SearchFieldToggles,
+    Size,
+} from "@dome-ui";
+
+export component KitSearchChipsHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    in property <[SearchFieldChip]> chips;
+    in property <string> lone-text;
+    in-out property <string> field-text <=> field.text;
+
+    out property <length> field-x: field.x;
+    out property <length> field-y: field.y;
+    out property <length> field-width: field.width;
+    out property <length> field-height: field.height;
+    out property <bool> field-focus: field.has-focus;
+    out property <length> lone-width: lone.width;
+    // The searches the field asked for, and the last text.
+    out property <int> requests;
+    out property <string> last-request;
+
+    // The field's questions and news, answered by the test.
+    callback chip-requested(text: string) -> bool;
+    callback chip-removed(index: int);
+    callback chip-clicked(index: int);
+    callback chips-cleared();
+
+    field := SearchField {
+        x: Size.space-32;
+        y: Size.toolbar * 2;
+        width: Size.search-w;
+        placeholder: "Search names";
+        toggles: SearchFieldToggles.none;
+        chips: root.chips;
+        chip-requested(text) => {
+            return root.chip-requested(text);
+        }
+        chip-removed(index) => {
+            root.chip-removed(index);
+        }
+        chip-clicked(index) => {
+            root.chip-clicked(index);
+        }
+        chips-cleared => {
+            root.chips-cleared();
+        }
+        search-requested(text) => {
+            root.requests += 1;
+            root.last-request = text;
+        }
+    }
+
+    lone := Chip {
+        x: Size.space-32;
+        y: Size.toolbar * 4;
+        text: root.lone-text;
+        focusable: false;
+    }
+}
