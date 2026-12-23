@@ -232,6 +232,12 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
 - A wrapping text in an element a `FlexboxLayout` places (a card in the Kit's `KitWrap`) panics at run time with
   «Recursion detected»: its height waits on the width the flexbox gives, which waits on that height. Give the
   wrapping element a width that does not come from the layout (`DriveCard`'s problem line).
+- An element in a `for` can hand what it measured to its component by writing into a model element
+  (`sizes[index] = size`: Rust's `VecModel` behind it, from a pure callback), for Rust to lay the instances out
+  (`DriveTabs`, `src/drive_fit.rs`). Rust reads such a model in a binding with `row_data_tracked` and
+  `track_row_count_changes`, or the binding is not run again when a row changes. A `changed` on the model's length
+  misses a count that comes back to an earlier value between two frames (a tab closed and reopened): watch a counter
+  raised by `changed` on the model itself.
 - A component whose root sets its own `height` (`Button`) still reports its content's `min-height` and
   `max-height`: a wrapper that forwards those is shorter than what it draws (a `MenuButton` was 16 px around a 24 px
   button, its menu opening under the wrong edge). Forward `height` itself.

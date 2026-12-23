@@ -10,11 +10,13 @@
 
 use std::time::Duration;
 
-use diskdome_ui::generated::{Drive, DriveKind, DriveScanState, KitDriveTabsHarness, Theme};
+use diskdome_ui::generated::{
+    Drive, DriveKind, DriveScanState, KitDriveTabsHarness, TabPlace, TabSize, Theme,
+};
 use diskdome_ui::{design_system, drives};
 use dome_ui_headless::Headless;
 use slint::platform::Key;
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -34,12 +36,23 @@ const CLOSE: f32 = 16.0;
 const USAGE_W: f32 = 24.0;
 /// The «+» and the «⋯» are small square buttons, `control-sm` (24), each `space-2` after what precedes it.
 const BUTTON_ROOM: f32 = 24.0 + 2.0;
+/// Between two tabs: `space-2`.
+const GAP: f32 = 2.0;
 /// A narrow bar: the tabs cannot all fit even at their narrowest.
 const NARROW: f32 = 300.0;
 /// Past `Motion.fast` (90 ms), the hover's fade.
 const AFTER_FADE: Duration = Duration::from_millis(150);
 /// Past a menu's rise.
 const OPENED: Duration = Duration::from_millis(300);
+
+/// `DISKDOME_KIT_SHOTS=<folder>` saves the bar, for a look.
+fn save_shot(headless: &Headless, name: &str) {
+    let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
+        return;
+    };
+    let path = std::path::PathBuf::from(folder).join(format!("drive-tabs-{name}.bmp"));
+    std::fs::write(&path, headless.bmp()).expect("the shots folder is writable");
+}
 
 /// Two turns of the loop: a change handler is seen in the next one.
 fn settle(headless: &mut Headless) {
@@ -175,6 +188,20 @@ fn drive_tabs_choose_close_and_overflow() {
         "live updates paused: the bar is faint"
     );
 
+    // The keyboard's ring is drawn inside the tab: its bottom edge is above the toolbar under the bar, which would
+    // cover a ring drawn outside.
+    let focus = rgba(theme.get_focus());
+    let ring_bottom = (INSET + BAR - 1.0) as usize;
+    let tab = harness.get_current_x() as usize
+        ..(harness.get_current_x() + harness.get_current_width()) as usize;
+    assert!(
+        tab.clone()
+            .filter(|&x| headless.pixel(x, ring_bottom) == focus)
+            .count()
+            > tab.len() / 2,
+        "the focus ring's bottom edge shows"
+    );
+
     // From the keyboard the current tab says its tooltip at once; Esc puts it away.
     assert_eq!(
         harness.get_tooltip_index(),
@@ -246,7 +273,44 @@ fn drive_tabs_choose_close_and_overflow() {
         "a drive's tab does not close"
     );
 
-    // Narrow: the «⋯» shows, and the last tab chosen slides whole into view.
+    // Short of room by less than the labels: the labels give way whole, the widest tab's first.
+    let sizes: Vec<TabSize> = harness.get_sizes().iter().collect();
+    let full: f32 =
+        sizes.iter().map(|size| size.full).sum::<f32>() + GAP * (sizes.len() - 1) as f32;
+    let bare: f32 =
+        sizes.iter().map(|size| size.bare).sum::<f32>() + GAP * (sizes.len() - 1) as f32;
+    assert!(bare < full, "the drives' labels take room");
+    // Room for every tab but the widest one's label: C:, «Windows» (§ 5.27: labels are Windows' own).
+    let widest = (1..sizes.len())
+        .filter(|&at| sizes[at].full > sizes[at].bare)
+        .max_by(|&a, &b| sizes[a].full.total_cmp(&sizes[b].full))
+        .expect("a tab with a label");
+    harness.set_bar_width(full - (sizes[widest].full - sizes[widest].bare) + BUTTON_ROOM);
+    settle(&mut headless);
+    let places: Vec<TabPlace> = harness.get_fit().places.iter().collect();
+    for (at, (place, size)) in places.iter().zip(&sizes).enumerate() {
+        assert!(place.shown, "every tab still shows");
+        if place.labelled {
+            assert_eq!(place.width, size.full, "tab {at}: a label shows whole");
+        } else {
+            assert!(
+                place.width <= size.bare,
+                "tab {at}: or its tab is as wide as without it"
+            );
+        }
+    }
+    assert!(
+        !places[widest].labelled,
+        "the widest tab gives its label first"
+    );
+    assert!(
+        (1..sizes.len())
+            .filter(|&at| at != widest && sizes[at].full > sizes[at].bare)
+            .all(|at| places[at].labelled),
+        "the others keep theirs"
+    );
+
+    // Narrow: the tabs that do not fit leave the bar whole for the «⋯», the current one always shown.
     harness.set_bar_width(NARROW);
     settle(&mut headless);
     assert!(
@@ -260,12 +324,31 @@ fn drive_tabs_choose_close_and_overflow() {
     assert_eq!(harness.get_current_index(), 5);
     let strip = harness.get_tabs_width() - 2.0 * BUTTON_ROOM;
     assert!(harness.get_tabs_width() <= NARROW);
+    let fit = harness.get_fit();
+    let places: Vec<TabPlace> = fit.places.iter().collect();
+    assert!(places[5].shown, "the current tab shows");
     assert!(
-        harness.get_current_x() >= 0.0,
-        "the current tab's start is in view"
+        places.iter().any(|place| !place.shown),
+        "some tabs left the bar"
     );
     assert!(
-        harness.get_current_x() + harness.get_current_width() <= strip + 0.5,
-        "its end is in view, before the «⋯» and the «+»"
+        fit.end <= strip + 0.5,
+        "the tabs end before the «⋯» and the «+»"
     );
+    let sizes: Vec<TabSize> = harness.get_sizes().iter().collect();
+    let mut next_x = 0.0;
+    for (at, place) in places.iter().enumerate().filter(|(_, place)| place.shown) {
+        assert_eq!(
+            place.x, next_x,
+            "each shown tab whole, right after the one before"
+        );
+        assert!(
+            place.width >= sizes[at].least - 0.01,
+            "tab {at}: never under its narrowest"
+        );
+        next_x = place.x + place.width + GAP;
+    }
+    // No sliver of a tab at the bar's start: Start is whole there.
+    assert!(places[0].shown && places[0].x == 0.0);
+    save_shot(&headless, "narrow");
 }

@@ -4,7 +4,7 @@
 // the texts are the test's own.
 
 import { DomeWindow, Size, Theme } from "@dome-ui";
-import { Drive } from "../components/drive.slint";
+import { Drive, TabFit, TabSize } from "../components/drive.slint";
 import { DriveTabs } from "../components/drive-tabs.slint";
 
 export component KitDriveTabsHarness inherits DomeWindow {
@@ -22,6 +22,8 @@ export component KitDriveTabsHarness inherits DomeWindow {
     out property <length> tabs-width: drive-tabs.width;
     out property <length> current-x: drive-tabs.current-x;
     out property <length> current-width: drive-tabs.current-width;
+    out property <TabFit> fit: drive-tabs.fit;
+    out property <[TabSize]> sizes: drive-tabs.sizes;
     out property <int> tooltip-index: drive-tabs.tooltip-index;
     out property <bool> picker-open: drive-tabs.picker-open;
     out property <bool> tabs-focused: drive-tabs.has-focus;

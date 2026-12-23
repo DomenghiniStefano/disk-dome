@@ -71,8 +71,48 @@ export struct DrivePick {
     index: int,
 }
 
+// A tab's widths as it measures them (§ 5.27): with its label, without it, and at its narrowest (a folder's or a
+// network path's name cut down to `tab-min-w`; a drive's letter is never cut).
+export struct TabSize {
+    full: length,
+    bare: length,
+    least: length,
+}
+
+// Where a tab goes in the bar, `x` from the bar's start; a tab not `shown` is reached through «⋯».
+export struct TabPlace {
+    x: length,
+    width: length,
+    shown: bool,
+    labelled: bool,
+}
+
+// The tabs laid out in the room: their places, where the last shown one ends, and whether some are hidden.
+export struct TabFit {
+    places: [TabPlace],
+    end: length,
+    overflowing: bool,
+}
+
+// The room the tabs ask for: at least Start, the widest tab at its narrowest and the «⋯»; at most every tab whole.
+export struct TabRoom {
+    least: length,
+    full: length,
+}
+
 // The answers Slint cannot compute (`src/drives.rs`).
 export global DriveNav {
+    // Set last by `drives::install`: the answers below are wired. Before it they answer their type's default, and a
+    // binding that read one then reads it again once this changes.
+    in-out property <bool> wired;
+    // An empty place per tab, written by each tab with its `TabSize`.
+    pure callback slots(count: int) -> [TabSize];
+    // The room the tabs ask for, `gap` apart, with the «⋯» `more` wide.
+    pure callback room(sizes: [TabSize], gap: length, more: length) -> TabRoom;
+    // The tabs in `room` (`docs/design-system.md` § 5.27 › Overflow): every one whole when they fit; else labels give
+    // way whole from the widest tab, then folder names down to their narrowest, and past that the tabs that do not fit
+    // leave the bar for the «⋯» (`more` wide), the current one always shown.
+    pure callback fit(sizes: [TabSize], room: length, current-index: int, gap: length, more: length) -> TabFit;
     // The DrivePicker's menu: the drives with their usage bars, «Recent», then «Choose a folder…» and «Network path…».
     pure callback picker-entries(drives: [Drive], recent: [Drive], texts: DriveMenuTexts) -> [MenuEntry];
     // What the picker entry with `id` stands for.

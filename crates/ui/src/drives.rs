@@ -4,6 +4,8 @@
 
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
+use crate::drive_fit;
+
 use crate::generated::{
     Drive, DriveKind, DriveMenuTexts, DriveNav, DrivePick, DrivePickKind, MenuEntry, MenuEntryKind,
 };
@@ -28,6 +30,13 @@ where
     });
     nav.on_pick(|id| pick(&id));
     nav.on_tab_entries(|tabs, current, texts| model(tab_entries(&rows(&tabs), current, &texts)));
+    nav.on_slots(drive_fit::slots);
+    nav.on_room(|sizes, gap, more| drive_fit::room(&drive_fit::tracked(&sizes), gap, more));
+    nav.on_fit(|sizes, room, current, gap, more| {
+        drive_fit::fit(&drive_fit::tracked(&sizes), room, current, gap, more)
+    });
+    // Last: the bindings that read an answer before it was wired read it again now.
+    nav.set_wired(true);
 }
 
 fn rows(model: &ModelRc<Drive>) -> Vec<Drive> {

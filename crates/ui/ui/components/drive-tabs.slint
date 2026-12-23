@@ -10,8 +10,10 @@
 // has the focus. A middle click closes a tab, as the `x` does. The bar only asks: the screen closes, reopens and keeps
 // the list in Rust (`drives::after_close`).
 //
-// Short of room a tab's label gives way first, then its name down to `tab-min-w`; past that the tabs slide to keep the
-// current one whole in view and a «⋯» menu lists every tab, as Dome UI's `Tabs` with `TabOverflow.menu`.
+// Each tab measures itself (`TabSize`) and Rust lays them out (`src/drive_fit.rs`): short of room the labels give way
+// whole, the widest tab's first, then folder and network names down to `tab-min-w`; past that the tabs that do not fit
+// leave the bar, the current one always shown, and a «⋯» menu lists every tab, as Dome UI's `Tabs` with
+// `TabOverflow.menu`.
 
 import {
     ButtonSize,
@@ -37,7 +39,16 @@ import {
     UsageBar,
     UsageBarSize,
 } from "@dome-ui";
-import { Drive, DriveLook, DriveNav, DriveScanState } from "drive.slint";
+import {
+    Drive,
+    DriveKind,
+    DriveLook,
+    DriveNav,
+    DriveScanState,
+    TabFit,
+    TabRoom,
+    TabSize,
+} from "drive.slint";
 import { DrivePicker } from "drive-picker.slint";
 
 // One tab: the Start tab, or a drive's, folder's or network path's.
@@ -50,10 +61,19 @@ component DriveTab {
     in property <bool> keyboard-here;
     // Esc put its tooltip away.
     in property <bool> hushed;
+    // The bar gives it the room for its label (`TabPlace.labelled`): the label shows whole or not at all.
+    in property <bool> labelled;
 
     out property <bool> tooltip-shown: tip.shown;
     // The pointer or the keyboard asks for its tooltip (Esc's hush ends once neither does).
     out property <bool> asked: root.hovered || root.keyboard-here;
+    // Its widths, for the bar to lay it out: whole (its label shows only if the whole tab is at most
+    // `drive-picker-w`), without its label, and at its narrowest.
+    out property <TabSize> size: {
+        full: root.has-label && root.bare + root.label-room <= Size.drive-picker-w ? root.bare + root.label-room : root.bare,
+        bare: root.bare,
+        least: root.cuttable ? min(root.bare, root.parts + min(name.preferred-width, Size.tab-min-w)) : root.bare,
+    };
 
     callback clicked();
     callback close-requested();
@@ -65,16 +85,19 @@ component DriveTab {
     property <bool> close-hovered;
     property <bool> hovered: pressable.hovered || root.close-hovered;
     property <bool> paused: root.drive.state == DriveScanState.live-paused;
+    property <bool> has-label: !root.start && root.drive.label != "";
+    property <bool> has-bar: !root.start && DriveLook.has-bar(root.drive);
+    // Only a folder's or a network path's name is cut; a letter and «Start» never are.
+    property <bool> cuttable: !root.start && (root.drive.kind == DriveKind.folder || root.drive.kind == DriveKind.network);
+    // Everything but the name and the label, as `content` lays it out.
+    property <length> parts: Size.tab-pad-x + icon-box.preferred-width + Size.label-gap + (root.has-bar ? Size.label-gap + Size.space-24 : 0) + (root.closable ? Size.label-gap + Size.chip-remove + Size.space-4 : Size.tab-pad-x);
+    // Without its label: as wide as its name, up to `drive-picker-w` for a name that can be cut.
+    property <length> bare: root.cuttable ? min(root.parts + name.preferred-width, Size.drive-picker-w) : root.parts + name.preferred-width;
+    property <length> label-room: Size.label-gap + label-measure.preferred-width;
 
     changed closable => {
         root.close-hovered = false;
     }
-
-    // Hugs its content up to `drive-picker-w`; short of room the label goes first, then the name, down to `tab-min-w`.
-    min-width: content.min-width;
-    preferred-width: min(content.preferred-width, Size.drive-picker-w);
-    max-width: self.preferred-width;
-    horizontal-stretch: 1;
 
     accessible-role: AccessibleRole.tab;
     accessible-label: root.start ? DriveLook.menu-texts.start : DriveLook.title(root.drive);
@@ -87,6 +110,8 @@ component DriveTab {
 
     // The current tab joins the toolbar: `bg`, its top corners rounded as Windows 11's tabs.
     Rectangle {
+        width: 100%;
+        height: 100%;
         border-top-left-radius: Size.radius-button;
         border-top-right-radius: Size.radius-button;
         background: root.chosen ? Theme.bg : root.hovered || pressable.pressed ? Theme.control-pressed : transparent;
@@ -107,12 +132,22 @@ component DriveTab {
         }
     }
 
+    // The label's own width, whether it shows or not.
+    label-measure := Label {
+        visible: false;
+        text: root.drive.label;
+        step: TypeStep.caption;
+        accessible-role: none;
+    }
+
     content := HorizontalLayout {
+        width: 100%;
+        height: 100%;
         padding-left: Size.tab-pad-x;
         padding-right: root.closable ? Size.space-4 : Size.tab-pad-x;
         spacing: Size.label-gap;
 
-        VerticalLayout {
+        icon-box := VerticalLayout {
             alignment: center;
 
             if root.scanning: ProgressRing {
@@ -125,7 +160,7 @@ component DriveTab {
         }
 
         name := Label {
-            min-width: min(self.preferred-width, Size.tab-min-w);
+            min-width: root.cuttable ? min(self.preferred-width, Size.tab-min-w) : self.preferred-width;
             horizontal-stretch: 0;
             text: root.start ? DriveLook.menu-texts.start : root.drive.name;
             step: root.start ? TypeStep.body : TypeStep.body-strong;
@@ -133,7 +168,7 @@ component DriveTab {
             accessible-role: none;
         }
 
-        if !root.start && root.drive.label != "": Label {
+        if root.labelled && root.has-label: Label {
             min-width: 0;
             horizontal-stretch: 1;
             text: root.drive.label;
@@ -142,7 +177,7 @@ component DriveTab {
             accessible-role: none;
         }
 
-        if !root.start && DriveLook.has-bar(root.drive): VerticalLayout {
+        if root.has-bar: VerticalLayout {
             alignment: center;
 
             UsageBar {
@@ -214,13 +249,13 @@ export component DriveTabs {
     // The Kit window only (§ 9): hover and pressed are shown on the tab after the current one, focus on the bar.
     in property <KitState> kit-state: KitState.live;
 
-    // The tabs do not fit even at their narrowest: the «⋯» menu shows and they slide.
-    out property <bool> overflowing: row.min-width > root.width - root.plus-room;
-    // How far the tabs slide left to keep the current one whole in view.
-    out property <length> shift;
+    // Where each tab goes (`src/drive_fit.rs`); the tests read it.
+    out property <TabFit> fit: DriveNav.fit(root.sizes, root.width - root.plus-room, root.current-index, Size.space-2, root.more-w);
+    // The tabs do not fit even at their narrowest: some leave the bar and the «⋯» menu shows.
+    out property <bool> overflowing: root.fit.overflowing;
     // Where the current tab is in the bar and how wide (the tests read them).
-    out property <length> current-x: root.focus-x - root.shift;
-    out property <length> current-width: root.focus-w;
+    out property <length> current-x: root.fit.places[root.current-index].x;
+    out property <length> current-width: root.fit.places[root.current-index].width;
     // The tab whose tooltip shows, -1 with none (the tests read it).
     out property <int> tooltip-index: -1;
     out property <bool> picker-open: picker.is-open;
@@ -268,17 +303,17 @@ export component DriveTabs {
 
     property <int> count: root.tabs.length + 1;
     property <length> plus-room: picker.preferred-width + Size.space-2;
-    property <length> more-room: root.overflowing ? more.preferred-width + Size.space-2 : 0;
+    property <length> more-w: more.preferred-width;
+    property <length> more-room: root.overflowing ? root.more-w + Size.space-2 : 0;
+    // A place per tab, each written by its tab with its widths (an element in a `for` cannot be read from outside).
+    // Empty until `drives::install` has wired the answers, then made again.
+    out property <[TabSize]> sizes: DriveNav.wired ? DriveNav.slots(root.count) : [];
+    property <TabRoom> asked: DriveNav.room(root.sizes, Size.space-2, root.more-w);
     // How far the focus ring reaches outside what it rings.
     property <length> ring-inset: Size.focus-gap + Size.border-focus;
-    // Where the shown tabs end: they hug their content, or fill the strip at their narrowest.
-    property <length> tabs-end: min(row.preferred-width, strip.width);
     property <int> kit-tab: Math.mod(root.current-index + 1, root.count);
     // The tab whose tooltip Esc put away, until the pointer and the focus leave it.
     property <int> hushed: -1;
-    // Where the current tab is in the row, copied from it (an element in a `for` cannot be read from outside).
-    property <length> focus-x;
-    property <length> focus-w;
 
     function choose(index: int) {
         if (index >= 0 && index < root.count && index != root.current-index) {
@@ -302,25 +337,24 @@ export component DriveTabs {
         return false;
     }
 
-    function report(x: length, width: length) {
-        root.focus-x = x;
-        root.focus-w = width;
-        root.reveal();
+    // A new set of places (a tab more or less, or the answers wired) waits for every tab's widths again: the tabs
+    // watch this count, which a count of tabs back to an earlier one could not show.
+    property <int> generation;
+
+    changed sizes => {
+        root.generation += 1;
     }
 
-    // Slides the row so the current tab is whole in view, never past either end.
-    function reveal() {
-        if (root.focus-x < root.shift) {
-            root.shift = root.focus-x;
-        } else if (root.focus-x + root.focus-w > root.shift + strip.width) {
-            root.shift = root.focus-x + root.focus-w - strip.width;
+    // A tab says its widths in its place.
+    function measured(index: int, size: TabSize) {
+        if (index < root.sizes.length) {
+            root.sizes[index] = size;
         }
-        root.shift = max(0, min(root.shift, row.width - strip.width));
     }
 
-    // At least Start beside the «⋯» and the «+»; at most every tab at its own width.
-    min-width: min(row.min-width, Size.tab-min-w + more.min-width + Size.space-2) + root.plus-room;
-    preferred-width: row.preferred-width + root.plus-room;
+    // At least Start, the widest tab at its narrowest, the «⋯» and the «+»; at most every tab whole.
+    min-width: root.asked.least + root.plus-room;
+    preferred-width: root.asked.full + root.plus-room;
     max-width: self.preferred-width;
     preferred-height: Size.titlebar;
 
@@ -349,87 +383,61 @@ export component DriveTabs {
         }
     }
 
-    strip := Rectangle {
-        x: 0;
-        width: max(0, root.width - root.plus-room - root.more-room);
-        height: 100%;
-        clip: true;
+    // Each tab whole where Rust puts it, or not shown.
+    for index in root.count: DriveTab {
+        property <bool> here: index == root.current-index;
+        // Measured again into each new set of places.
+        property <int> slots: root.generation;
 
-        changed width => {
-            root.reveal();
+        x: root.fit.places[index].x;
+        y: 0;
+        width: root.fit.places[index].width;
+        height: root.height;
+        visible: root.fit.places[index].shown;
+        labelled: root.fit.places[index].labelled;
+        start: index == 0;
+        drive: root.tabs[index - 1];
+        chosen: self.here;
+        kit-state: index == root.kit-tab && root.kit-state != KitState.focus ? root.kit-state : KitState.live;
+        keyboard-here: self.here && group.show-focus;
+        hushed: root.hushed == index;
+        accessible-item-index: index;
+
+        init => {
+            root.measured(index, self.size);
+        }
+        changed size => {
+            root.measured(index, self.size);
+        }
+        changed slots => {
+            root.measured(index, self.size);
+        }
+        changed asked => {
+            if (!self.asked && root.hushed == index) {
+                root.hushed = -1;
+            }
+        }
+        changed tooltip-shown => {
+            if (self.tooltip-shown) {
+                root.tooltip-index = index;
+            } else if (root.tooltip-index == index) {
+                root.tooltip-index = -1;
+            }
         }
 
-        row := HorizontalLayout {
-            x: -root.shift;
-            // At their narrowest the tabs keep their minimum and slide; with room they hug their content.
-            width: max(self.min-width, parent.width);
-            height: parent.height;
-            spacing: Size.space-2;
-            alignment: start;
-
-            changed width => {
-                root.reveal();
-            }
-
-            for index in root.count: DriveTab {
-                property <bool> here: index == root.current-index;
-
-                start: index == 0;
-                drive: root.tabs[index - 1];
-                chosen: self.here;
-                kit-state: index == root.kit-tab && root.kit-state != KitState.focus ? root.kit-state : KitState.live;
-                keyboard-here: self.here && group.show-focus;
-                hushed: root.hushed == index;
-                accessible-item-index: index;
-
-                changed asked => {
-                    if (!self.asked && root.hushed == index) {
-                        root.hushed = -1;
-                    }
-                }
-                changed tooltip-shown => {
-                    if (self.tooltip-shown) {
-                        root.tooltip-index = index;
-                    } else if (root.tooltip-index == index) {
-                        root.tooltip-index = -1;
-                    }
-                }
-                changed here => {
-                    if (self.here) {
-                        root.report(self.x, self.width);
-                    }
-                }
-                changed x => {
-                    if (self.here) {
-                        root.report(self.x, self.width);
-                    }
-                }
-                changed width => {
-                    if (self.here) {
-                        root.report(self.x, self.width);
-                    }
-                }
-                init => {
-                    if (self.here) {
-                        root.report(self.x, self.width);
-                    }
-                }
-
-                clicked => {
-                    group.focus();
-                    root.choose(index);
-                }
-                close-requested => {
-                    root.close(index);
-                }
-            }
+        clicked => {
+            group.focus();
+            root.choose(index);
+        }
+        close-requested => {
+            root.close(index);
         }
     }
 
-    // Outside the strip, so its clip does not cut the ring; drawn inside the tab, as the bar is as tall as its row and
-    // what is under it (the toolbar) would cover a ring drawn outside.
+    // Drawn inside the tab: the bar is as tall as its row, and what is under it (the toolbar) would cover a ring drawn
+    // outside.
     if group.show-focus: Rectangle {
-        x: strip.x + root.current-x + root.ring-inset;
+        x: root.current-x + root.ring-inset;
         y: root.ring-inset;
         width: root.current-width - 2 * root.ring-inset;
         height: root.height - 2 * root.ring-inset;
@@ -441,7 +449,7 @@ export component DriveTabs {
 
     // Every tab, for those the bar cannot show; a Tab stop of its own after the tabs.
     more := MenuButton {
-        x: root.tabs-end + Size.space-2;
+        x: root.fit.end + Size.space-2;
         y: (root.height - self.height) / 2;
         visible: root.overflowing;
         enabled: root.overflowing;
@@ -457,7 +465,7 @@ export component DriveTabs {
 
     // Right after the last tab, as in every Windows tab bar, wherever the bar is given more room than it asks.
     picker := DrivePicker {
-        x: root.tabs-end + root.more-room + Size.space-2;
+        x: root.fit.end + root.more-room + Size.space-2;
         y: (root.height - self.height) / 2;
         drives: root.picker-drives;
         recent: root.recent;

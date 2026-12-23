@@ -156,6 +156,11 @@ fn drives() {
     settle(&mut headless);
     assert_eq!(names(&kit), ["C:", "D:", "F:", "emu-dome", "musica"]);
     assert_eq!(current(&kit), 5, "the tab reopened is the current one");
+    // Back to as many tabs as before, each measured again into the new places: the last one is laid out last.
+    assert!(
+        kit.get_drives_current_x() > kit.get_drives_width() / 2.0,
+        "the tabs are laid out again after a close and a reopen"
+    );
 
     // Ctrl+W on a drive's tab closes nothing.
     key(&mut headless, Key::Home);
