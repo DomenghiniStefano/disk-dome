@@ -3,7 +3,7 @@
 // above (`FieldLabel`, a click on it focuses the text) and its help and error under it (`FieldMessage`, `field-gap`
 // apart, the help first and the error under it), as shadcn's form field. The placeholder is `ink-faint`. An optional
 // icon leads the text (`ink-faint`, `label-gap` from it); the children go at the box's end (a unit, a button),
-// `label-gap` from the text and `field-pad-x` from the edge.
+// `label-gap` from the text and `field-pad-x` from the edge, side by side and centred in the box when shorter than it.
 //
 // A click on the icon, the text or the label focuses the text and turns the focus ring off; the pointer is a text
 // cursor over the box. Tab out of the text turns the keyboard flag on; Enter reports `accepted`. No Esc of its own: a
@@ -16,9 +16,6 @@
 // error or else the help, with the placeholder as its placeholder text. Slint 1.19 has no «labelled by», «described
 // by» or «invalid» state: the label's text is copied as the name, the message as the description, and the invalid
 // state is said only by the message.
-//
-// Not done: a child shorter than the box sits at the box's top, not centred in it (a small button sits 2 px above
-// the centre).
 
 import { Size } from "../../tokens/size.slint";
 import { TypeStep } from "../../tokens/type.slint";
@@ -116,7 +113,6 @@ export component TextField {
 
             HorizontalLayout {
                 padding-right: Size.field-pad-x;
-                spacing: Size.label-gap;
 
                 // The icon and the text: a click anywhere here puts the focus in the text.
                 TouchArea {
@@ -130,6 +126,8 @@ export component TextField {
 
                     HorizontalLayout {
                         padding-left: Size.field-pad-x;
+                        // `label-gap` from the box's end children, when it has any (an empty row has no width).
+                        padding-right: end-row.preferred-width > 0 ? Size.label-gap : 0;
                         spacing: Size.label-gap;
 
                         if root.has-icon: VerticalLayout {
@@ -175,9 +173,17 @@ export component TextField {
                     }
                 }
 
-                // The box's end: what the screen puts there (a unit, a button); a shorter child sits at the top
-                // (see «Not done»).
-                @children
+                // The box's end: what the screen puts there (a unit, a button), side by side and centred in the box
+                // when shorter than it, as the search field's own end controls.
+                VerticalLayout {
+                    alignment: center;
+
+                    end-row := HorizontalLayout {
+                        spacing: Size.label-gap;
+
+                        @children
+                    }
+                }
             }
         }
 

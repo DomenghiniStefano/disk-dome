@@ -61,8 +61,12 @@ export component KitTextFieldHarness inherits DomeWindow {
     out property <length> narrow-width: narrow.width;
     out property <length> stretched-width: stretched.width;
     out property <length> stretched-room: stretched-row.width;
-    out property <length> end-x: end.x;
+    // The button's place inside the box: x from the field's left, y from the box's top (a label would push it down).
+    out property <length> end-x: end.absolute-position.x - ended.absolute-position.x;
+    out property <length> end-y: end.absolute-position.y - ended.absolute-position.y - ended.box-y;
     out property <length> end-width: end.width;
+    out property <length> end-height: end.height;
+    out property <length> end-box-height: ended.box-height;
 
     VerticalLayout {
         x: Size.field-w * 2;
@@ -110,7 +114,7 @@ export component KitTextFieldHarness inherits DomeWindow {
         HorizontalLayout {
             alignment: start;
 
-            TextField {
+            ended := TextField {
                 text: "2048";
 
                 end := Button {
