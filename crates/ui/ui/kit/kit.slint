@@ -64,6 +64,7 @@ export component KitWindow inherits DomeWindow {
     out property <Point> panel-at: treemap-section.panel-at;
     out property <Point> menu-at: menu-section.more-at;
     out property <length> page-y: flick.content-y;
+    out property <length> page-x: flick.content-x;
 
     VerticalLayout {
         // The run-time switches of § 3.1.
@@ -205,6 +206,16 @@ export component KitWindow inherits DomeWindow {
                 value <=> flick.content-y;
                 content-length: flick.content-height;
                 visible-length: flick.height;
+            }
+
+            // The page follows the window down to the shown sections' minimum, and scrolls sideways below it.
+            ScrollBar {
+                orientation: Orientation.horizontal;
+                y: parent.height - self.height;
+                width: parent.width;
+                value <=> flick.content-x;
+                content-length: flick.content-width;
+                visible-length: flick.width;
             }
         }
     }

@@ -4,8 +4,8 @@
 //! wheel burst), a MenuButton (a sweep to an item, the keys) and the window resized step by step. Every gesture is a
 //! sequence of events with a frame between them, and is followed by a check of what it changed.
 //!
-//! Two tests, against the one-test-per-file rule: the second holds the checks that fail on a known bug (the Kit page
-//! wider than a small window takes the table's drags) and is ignored until its fix lands.
+//! Two tests, each on a Kit of its own (its own thread, so its own headless platform): the second starts at the
+//! smallest window, where the page scrolls both ways, and drags the table's columns from their defaults again.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves a shot after each part, for a look.
 
@@ -32,9 +32,10 @@ const MIN_WIDTH: u32 = 960;
 const MIN_HEIGHT: u32 = 600;
 const LARGE: (u32, u32) = (1600, 1000);
 /// A window the Kit page scrolls in both ways with only the Table's section shown: narrower than that section's
-/// minimum (986: its padding, caption and live table), shorter than its height, and still wide enough to show the
-/// table's scroll bar (its right edge at 970).
+/// minimum (`TABLE_PAGE`: its padding, caption and live table), shorter than its height, and still wide enough to show
+/// the table's scroll bar (its right edge at 970).
 const PANNING: (u32, u32) = (980, 600);
+const TABLE_PAGE: f32 = 986.0;
 /// § 3.5 at normal density: a control, a table's header and row, a panel header (`tabbar`), a menu row.
 const CONTROL: f32 = 28.0;
 const HEADER: f32 = 24.0;
@@ -201,13 +202,10 @@ fn the_kit_answers_a_users_gestures() {
     });
 }
 
-/// What the owner saw fail in the real Kit window, and its cause: below about 1280 px the Kit page stays wider than
-/// the window (the side panel goes out of it, with no sideways scroll bar), and its `Flickable` takes a drag from the
-/// table along any axis it can scroll, here both (`PANNING`); at the preferred size the page scrolls only up and down,
-/// so the first test drags the columns sideways and leaves the thumb out. The second test of this file, ignored until
-/// the fix of `kit-window-fixes` lands (run it with `-- --ignored`); then it joins the first.
+/// A small window: the page follows it down to the shown sections' minimum (the sections the search hides take no
+/// width), so at the smallest window the map and the side panel fit; below that minimum (`PANNING`) the page scrolls
+/// both ways, its sideways bar moves it, and the table's drags stay with the table.
 #[test]
-#[ignore = "known bug, fixed on kit-window-fixes: the Kit page pans and takes the table's drags"]
 fn the_kit_page_fits_the_window_and_leaves_the_tables_drags_to_the_table() {
     on_kit_thread(|| {
         let (mut headless, kit) = open_kit();
@@ -216,6 +214,7 @@ fn the_kit_page_fits_the_window_and_leaves_the_tables_drags_to_the_table() {
         search(&mut headless, &kit, "14 million");
         column_drags(&mut headless, &kit);
         thumb_drag(&mut headless, &kit);
+        page_sideways(&mut headless, &kit);
     });
 }
 
@@ -455,6 +454,23 @@ fn thumb_drag(headless: &mut Headless, kit: &KitWindow) {
     save_shot(headless, "table-thumb");
 }
 
+/// The page's sideways bar, along the window's bottom edge, dragged right move after move: the page scrolls to its
+/// end, the window less the shown section's minimum, and not up or down.
+fn page_sideways(headless: &mut Headless, kit: &KitWindow) {
+    let (width, height) = headless.size();
+    let page_y = kit.get_page_y();
+    let bar_y = height as f32 - SCROLL_BAR / 2.0;
+    headless.drag((NAME_X, bar_y), (NAME_X + HEADER_MOVE, bar_y), STEPS);
+    settle(headless);
+    assert_eq!(
+        kit.get_page_x(),
+        width as f32 - TABLE_PAGE,
+        "the sideways bar scrolls the page to its end"
+    );
+    assert_eq!(kit.get_page_y(), page_y, "and not up or down");
+    save_shot(headless, "page-sideways");
+}
+
 /// The live table: a wheel burst down and up, a click, a double click, the arrows with and without Shift, End and
 /// Home.
 fn table(headless: &mut Headless, kit: &KitWindow) {
@@ -690,13 +706,17 @@ fn menu(headless: &mut Headless, kit: &KitWindow) {
 }
 
 /// The window's corner dragged to each of `sizes`: the map takes the width the side panel leaves of the window and is
-/// drawn again at it.
+/// drawn again at it, the side panel inside the window.
 fn window_resized(headless: &mut Headless, kit: &KitWindow, sizes: &[((u32, u32), &str)]) {
     search(headless, kit, "Treemap and side");
     for &(size, name) in sizes {
         drag_corner(headless, size);
         let width = size.0 as f32 - 2.0 * KIT_PAD - MAP_GAP - SIDE_PANEL;
         assert_eq!(kit.get_map_width(), width, "the map at a {name} window");
+        assert!(
+            kit.get_panel_at().x + SIDE_PANEL <= size.0 as f32,
+            "the side panel is in a {name} window"
+        );
         let buffer = kit.global::<KitTreemapData>().get_buffer().size();
         assert_eq!(
             (buffer.width as f32, buffer.height as f32),
