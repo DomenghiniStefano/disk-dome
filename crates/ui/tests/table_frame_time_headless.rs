@@ -78,7 +78,7 @@ fn a_glide_frame_costs_no_more_than_a_still_frame() {
         headless.wheel(ROWS_AT.0, ROWS_AT.1, -NOTCH);
         headless.frame();
         for _ in 0..GLIDE_FRAMES {
-            std::thread::sleep(BETWEEN_FRAMES);
+            headless.advance(BETWEEN_FRAMES);
             glide.extend(headless.frame());
         }
         assert!(

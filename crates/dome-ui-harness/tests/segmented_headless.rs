@@ -74,7 +74,7 @@ fn segmented_widths_keyboard_pointer_and_tooltips() {
     // A cut label says its full text in the tooltip.
     headless.hover(INSET + FILL_PROBE, harness.get_long_y() + INSET + 4.0);
     settle(&mut headless);
-    std::thread::sleep(AFTER_DELAY);
+    headless.advance(AFTER_DELAY);
     settle(&mut headless);
     assert_eq!(
         harness.get_long_tooltip(),
@@ -120,7 +120,7 @@ fn segmented_widths_keyboard_pointer_and_tooltips() {
     // Resting on an icon-only segment shows its text.
     headless.hover(icon_segment(2), icons_y);
     settle(&mut headless);
-    std::thread::sleep(AFTER_DELAY);
+    headless.advance(AFTER_DELAY);
     settle(&mut headless);
     assert_eq!(
         harness.get_icons_tooltip(),

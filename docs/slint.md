@@ -125,10 +125,13 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   types.
 - Expected values come from the spec (`docs/design-system.md` gives the sizes), and a test that passes at once is
   proved by a mutation: both rules are in `CLAUDE.md` › Implementation rules.
-- **Wait by the clock** (`Headless::wait`), never by counting turns: the macOS CI draws a frame in tens of
-  milliseconds, so «16 turns of 25 ms» lasts over a second there and a 1 s delay has already run out. Whatever
-  must be seen before a delay ends gets a delay several times longer in the test window (the ScrollBar's `rest`
-  bar stays 3 × `scrollbar-linger`).
+- **Time is simulated**: the headless platform gives Slint its own clock, which moves only by `Headless::wait`
+  (exactly that long, a frame every 25 ms so a repeating timer fires at its pace), `Headless::advance` (no frame)
+  and the gestures `sweep`, `drag` and `wheel_burst` (16 ms per event, the pace a pointer sends them, so a popup
+  opened by a click has risen into place by the end of a sweep). Animations and timers are sampled at exact
+  moments however slow the machine draws, so a frame mid-animation is read with `advance` or `wait`, never after a
+  `std::thread::sleep`, which moves nothing: on the macOS CI a frame read after a real sleep came after the whole
+  fade. `frame()` still returns its real drawing time (`table_frame_time_headless.rs`).
 - A `Timer` or a `changed` handler is seen one frame later: let two frames run (`settle`) after an action.
 - **Test an animation or a visibility by pixels** over frames (`Headless::pixel`), against the window's ground
   read away from everything; `press` / `release` / `hover` / `click_with` drive a held press or Shift+click.
