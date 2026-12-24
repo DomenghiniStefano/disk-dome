@@ -2,12 +2,12 @@
 //! `KitActionProgressHarness`: no room taken while nothing runs; one operation says what it does, several «{n}
 //! operations», the 48 × 4 bar and percentage weighted by size and waiting while a whole is unknown; the tooltip lists
 //! each; the item is one Tab stop; a click, Enter or Space opens the popup 360 wide, `popup-gap` above the status bar
-//! and on the item's right edge, with the focus on itself, the item staying pressed; its title, rows and closing
-//! sentence; Tab walks the «Stop» buttons, which say which operation; Esc and a click outside close it and give the
-//! focus back to the item; a row leaves with its operation and the popup with the last one; a whole not known shows the
-//! bytes done; the time left in seconds, minutes and hours; taller than the window, the rows scroll to the focused
-//! «Stop»; a narrow window cuts the label first; Italian words; a screen reader hears a button with its value and
-//! description, and each «Stop» described by what it stops.
+//! and on the item's right edge, with the focus on itself, the item staying pressed and no tooltip while it is open;
+//! its title, rows and closing sentence; Tab walks the «Stop» buttons, which say which operation; Esc and a click
+//! outside close it and give the focus back to the item; a row leaves with its operation and the popup with the last
+//! one; a whole not known shows the bytes done; the time left in seconds, minutes and hours; taller than the window,
+//! the rows scroll to the focused «Stop»; a narrow window cuts the label first; Italian words; a screen reader hears a
+//! button with its value and description, and each «Stop» described by what it stops.
 
 #![cfg(feature = "kit")]
 
@@ -260,6 +260,22 @@ fn action_progress_shows_opens_stops_and_leaves() {
     settle(&mut headless);
     headless.wait(AFTER_DELAY);
     assert!(harness.get_tooltip_shown(), "the tooltip on rest");
+
+    // Opened from the keyboard with the pointer resting on the item: no press puts the tooltip away, the popup does.
+    // (A click cannot show it: its press dismisses the tooltip, and the pointer never reaches the item under a popup.)
+    harness.invoke_focus_content();
+    headless.press_key(Key::Tab);
+    headless.press_key(Key::Return);
+    settle(&mut headless);
+    headless.wait(AFTER_DELAY);
+    settle(&mut headless);
+    assert!(harness.get_popup_open(), "Enter opens");
+    assert!(
+        !harness.get_tooltip_shown(),
+        "no tooltip while the popup is open"
+    );
+    headless.press_key(Key::Escape);
+    settle(&mut headless);
 
     // A click opens the popup: no tooltip over it, the focus on the popup itself, not on a «Stop».
     headless.click(item_x, item_y);

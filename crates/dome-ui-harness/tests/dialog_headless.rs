@@ -44,9 +44,15 @@ const AFTER_FADE: Duration = Duration::from_millis(500);
 /// inside the panel's place; and under half of the closing (`fast`, 90 ms).
 const MID_OPENING: Duration = Duration::from_millis(50);
 const MID_CLOSING: Duration = Duration::from_millis(40);
-/// Inside the panel's top padding: 2 px in is outside the surface while it grows, 12 px in is inside it.
-const GROWING_EDGE: f32 = 2.0;
-const INSIDE: f32 = 12.0;
+/// Past the closing (`fast`, 90 ms) and short of the opening (`slow`, 200 ms): the surface is at 99.2 % of 520, so it
+/// starts 2.1 px inside the panel's place.
+const BETWEEN_FADES: Duration = Duration::from_millis(120);
+/// Inside the panel's top padding, from the panel's left edge: 1 px in is outside the surface while it grows (also
+/// `BETWEEN_FADES` in), 6 px in is inside it from 98 % on (and outside one that grows from 97 % or less), 30 px in is
+/// well inside it.
+const GROWING_EDGE: f32 = 1.0;
+const NEAR_EDGE: f32 = 6.0;
+const INSIDE: f32 = 30.0;
 const TOP_PAD: f32 = 8.0;
 /// Wide enough to hold «Line 39» at the body's start.
 const TEXT_SPAN: f32 = 60.0;
@@ -135,11 +141,19 @@ fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
     let top = (harness.get_panel_y() + TOP_PAD) as usize;
     let mid_scrim = headless.pixel(GROUND.0, GROUND.1);
     let mid_edge = headless.pixel((MEDIUM_X + GROWING_EDGE) as usize, top);
+    let mid_near = headless.pixel((MEDIUM_X + NEAR_EDGE) as usize, top);
     let mid_inside = headless.pixel((MEDIUM_X + INSIDE) as usize, top);
     assert_ne!(mid_scrim, ground, "the scrim fades in");
     assert_ne!(
         mid_edge, mid_inside,
         "the surface grows: its edge is not there yet"
+    );
+    assert_eq!(mid_near, mid_inside, "it grows from 98 %, not from less");
+    headless.wait(BETWEEN_FADES - MID_OPENING);
+    assert_ne!(
+        headless.pixel((MEDIUM_X + GROWING_EDGE) as usize, top),
+        headless.pixel((MEDIUM_X + INSIDE) as usize, top),
+        "it opens over `slow`: still growing after `fast`"
     );
     headless.wait(AFTER_FADE);
     settle(&mut headless);
@@ -216,8 +230,15 @@ fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
     headless.wait(MID_CLOSING);
     let closing = headless.pixel(GROUND.0, GROUND.1);
     assert!(closing != scrim && closing != ground, "the scrim fades out");
+    headless.wait(BETWEEN_FADES - MID_CLOSING);
+    let closed = frame(&headless);
     headless.wait(AFTER_FADE);
     settle(&mut headless);
+    // The whole window: the last of the scrim alone rounds to the ground, the last of the text does not.
+    assert!(
+        closed == frame(&headless),
+        "it closes over `fast`: nothing is left of it before `slow`"
+    );
     assert_eq!(
         headless.pixel(GROUND.0, GROUND.1),
         ground,

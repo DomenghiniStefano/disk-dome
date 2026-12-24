@@ -5,8 +5,8 @@
 //! the pointer, that opens with a click, Enter or Space and goes with its `x` (whose ink changes under the pointer and
 //! which says its name in a tooltip), Delete or Backspace; a toggle chip that flips by click, Space and Enter and is
 //! `accent-soft` when on; a long chip that gives way down to `chip-min-w` and says its text; a path that asks its whole
-//! width and no more, goes to a segment by pointer, Tab, Enter and Space, never to where you are, shows a segment's
-//! tooltip on keyboard focus and puts it away on Esc, folds in the middle or from the start as it narrows, goes
+//! width and no more, goes to a segment by pointer, Tab, Enter and Space, never to where you are (which Tab goes past),
+//! shows a segment's tooltip on keyboard focus and puts it away on Esc, folds in the middle or from the start as it narrows, goes
 //! through the «…» menu by keyboard, cuts its last name down to `breadcrumb-min-w` and says it in its tooltip. Then a
 //! long badge that gives way and says its text, a key name never cut, and a badge on a button that leaves the click to
 //! the button.
@@ -338,11 +338,34 @@ fn badge_kbd_chip_and_breadcrumb() {
         (1, 3),
         "Space goes"
     );
+    // Tab on to the second-to-last segment, then once more: the focus is past the path, on the next control (the
+    // filter chip), not on the last segment.
+    for _ in 2..SEGMENTS - 1 {
+        headless.press_key(Key::Tab);
+        settle(&mut headless);
+    }
+    headless.press_key(Key::Return);
+    settle(&mut headless);
+    assert_eq!(
+        (harness.get_free_index(), harness.get_free_count()),
+        (SEGMENTS - 2, 4),
+        "Tab reaches the segment before the last"
+    );
+    let chip_clicks = harness.get_clicks();
+    headless.press_key(Key::Tab);
+    settle(&mut headless);
+    headless.press_key(Key::Return);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_clicks(),
+        chip_clicks + 1,
+        "where you are, the last segment, is not a Tab stop"
+    );
     headless.click(free_width - LAST_END, free_y);
     settle(&mut headless);
     assert_eq!(
         harness.get_free_count(),
-        3,
+        4,
         "where you are, the last segment, is not a button"
     );
 

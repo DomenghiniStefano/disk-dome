@@ -904,9 +904,9 @@ its tooltip.
    - a second hard-link name: «"Montaggio vacanze 2025.mp4" is another name of "Videos\Montaggio vacanze 2025.mp4":
      the space is freed only by deleting that one too.»
    The buttons and the Recycle Bin rule do not change; the notice reports what was really freed («0 bytes freed»).
-6. While the file system works: the rows are `pending` (§ 5.10); then the model and every parent's totals update at once
-   (`docs/architecture.md`), and a toast reports the result («3 items moved to the Recycle Bin · 4.2 GB freed»)
-   with «Undo» (§ 6.5).
+6. While the file system works: the rows are `pending` (§ 5.10); as each item is done, the model and every parent's
+   totals update at once (`docs/architecture.md`). A toast reports the result («3 items moved to the Recycle Bin ·
+   4.2 GB freed») with «Undo» (§ 6.5).
    A failure for some items: a toast `danger` with «Show details», listing each item and the reason.
 
 ### 6.5 Rename, move, copy, drag, undo
@@ -927,6 +927,7 @@ rights.
   copies each file and then deletes the original, and if interrupted what is not yet copied stays where it is.
   When the destination has not enough space, a `danger` InfoBar says how much is free and how much is needed, and
   «Move» is disabled. Progress in `ActionProgress` (`crates/ui/ui/components/action-progress.slint`) with «Stop».
+  Moves and copies too update the model and every parent's totals as each item is done.
 - **Conflicts**: «A file with the same name», with both files (size, modified, «newer»), and the choices «Keep
   both» (`primary`: adds « (2)»), «Replace» (the existing one goes to the Recycle Bin, and the dialog says so),
   «Skip», «Cancel all»; «Do the same for the other 6 conflicts». For folders «Merge» replaces «Replace» and the

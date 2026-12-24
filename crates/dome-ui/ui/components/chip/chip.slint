@@ -7,11 +7,11 @@
 // category, an age bucket) or a 12 px icon.
 //
 // The `x`: a 12 px (`icon-sm`) icon in a hit area of its own (`chip-remove`, 16 px) centred on the chip's right end,
-// `ink-muted`, `ink` under the pointer; its tooltip and accessible name are `remove-label` («Remove» by default; the
-// filter bar says «Remove filter»). The chip hugs its content (`chip-pad-x` each side, `label-gap` between swatch,
-// icon, text and `x`); short of room it gives way down to `chip-min-w` and cuts its text with «…», whose full text the
-// tooltip then says. Accessibility: a button (checkable for `toggle`) named by its text; the `x` a button named
-// `remove-label`.
+// `ink-muted`, a stronger ink (`ink`) under the pointer; its tooltip and accessible name are `remove-label` («Remove»
+// by default; the filter bar says «Remove filter»). The chip hugs its content (`chip-pad-x` each side, `label-gap`
+// between swatch, icon, text and `x`); short of room it gives way down to `chip-min-w` and cuts its text with «…»,
+// whose full text the tooltip then says. Accessibility: a button (checkable for `toggle`) named by its text; the `x` a
+// button named `remove-label`.
 //
 // Inside a field (the Combobox's chips) it can be left out of the Tab order (`focusable: false`): the field keeps the
 // focus and removes the last chip with Backspace itself, and the `x` still works with the pointer.
@@ -208,7 +208,7 @@ export component Chip {
             Icon {
                 source: Icons.x;
                 size: IconSize.small;
-                // Darker under the pointer, as MUI's delete icon: the sign that it is a target of its own.
+                // Stronger ink under the pointer, as MUI's delete icon: the sign that it is a target of its own.
                 tone: root.remove-hovered ? InkTone.normal : InkTone.muted;
             }
 
