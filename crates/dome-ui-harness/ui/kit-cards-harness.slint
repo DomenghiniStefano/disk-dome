@@ -1,10 +1,12 @@
 // The test window of EmptyState, Card and OptionCard (`tests/cards_headless.rs`,
-// `crates/dome-ui/ui/components/option-card-group/option-card-group.slint`, § 5.22, § 5.23): a stacked
-// group of three option cards on one line each (the first with a title too long for it, the middle one disabled, with
-// its reason), two cards side by side whose descriptions differ in length, in a box taller than they ask, an empty
-// state across the whole window width, a card with a header and an action, and two cards in a row whose contents
-// differ in height. Every block starts at x = 0, so the test computes where each part is from the spec's sizes.
-// Tests only; texts are the test's own, not translated.
+// `crates/dome-ui/ui/components/option-card-group/option-card-group.slint`,
+// `crates/dome-ui/ui/components/empty-state/empty-state.slint`, § 5.23): a stacked group of three option cards on one
+// line each (the first with a title too long for it, the middle one disabled, with its reason), two cards side by side
+// whose descriptions differ in length, in a box taller than they ask, an empty state across the whole window width, a
+// card with a header and an action, and two cards in a row whose contents differ in height. Every block starts at x =
+// 0, so the test computes where each part is from the spec's sizes. Hidden empty states say the sizes they ask for:
+// with an icon only, an action only, both, a title only, a short and a long description only; a hidden title label says
+// its line's height in this font. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -14,6 +16,8 @@ import {
     OptionCardItem,
     BadgeVariant,
     LabelWrap,
+    Label,
+    TypeStep,
     Icons,
     Theme,
     Size,
@@ -41,6 +45,15 @@ export component KitCardsHarness inherits DomeWindow {
     out property <length> empty-y: empty.y;
     out property <length> empty-height: empty.height;
     out property <int> empty-clicks;
+    out property <length> iconed-preferred-height: iconed.preferred-height;
+    out property <length> acting-preferred-height: acting.preferred-height;
+    out property <length> both-preferred-height: both.preferred-height;
+    out property <length> bare-preferred-height: bare.preferred-height;
+    // The row's, not the label's: a layout holds a line to its `Type.line` at least, as it does inside an empty state.
+    out property <length> title-line-height: title-row.preferred-height;
+    out property <length> terse-preferred-height: terse.preferred-height;
+    out property <length> wordy-preferred-width: wordy.preferred-width;
+    out property <length> wordy-preferred-height: wordy.preferred-height;
 
     out property <length> card-y: card-row.y;
     out property <length> card-width: card.width;
@@ -150,6 +163,60 @@ export component KitCardsHarness inherits DomeWindow {
                     height: Size.control-lg * 2;
                     background: Theme.control;
                 }
+            }
+        }
+    }
+
+    // Hidden, at an explicit place so their sizes do not join the window's: what each asks for, each in a row of its own
+    // (a row gives its children its height).
+    VerticalLayout {
+        x: 0;
+        y: 0;
+        visible: false;
+        alignment: start;
+
+        HorizontalLayout {
+            iconed := EmptyState {
+                icon: Icons.search;
+            }
+        }
+
+        HorizontalLayout {
+            acting := EmptyState {
+                action: "Clear search";
+            }
+        }
+
+        HorizontalLayout {
+            both := EmptyState {
+                icon: Icons.search;
+                action: "Clear search";
+            }
+        }
+
+        HorizontalLayout {
+            bare := EmptyState {
+                title: "No matches";
+            }
+        }
+
+        title-row := HorizontalLayout {
+            Label {
+                text: "No matches";
+                step: TypeStep.display;
+                wrap: LabelWrap.word;
+            }
+        }
+
+        HorizontalLayout {
+            terse := EmptyState {
+                description: "Short";
+            }
+        }
+
+        HorizontalLayout {
+            wordy := EmptyState {
+                description: "Nothing on this drive matches the search, in any folder: try fewer words, another spelling, or clear the filters that hide some of the files.";
             }
         }
     }

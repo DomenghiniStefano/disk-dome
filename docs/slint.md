@@ -257,7 +257,7 @@ notice, the end of an operation) never covers what you opened or are doing:
 | --- | --- | --- | --- |
 | Content | tables, map, panels, cards; inside it the sticky table header, the splitters' hit areas, the drag ghost | `Size.z-*` tokens | — |
 | Bars | title bar, toolbar, filter bar, info bars, section bar, Clean-up's action bar, status bar | in the layout | the notice never covers them; a popup covers the bars only around its own anchor while it is open (a menu opened from the toolbar, the command palette at the top); the title bar and the status bar are never covered except by a dialog's scrim (the status bar) |
-| Notice | the toast (§ 5.20) | `Size.z-notice` | one at a time, over content only; waits, hidden, while a popup or a dialog is open |
+| Notice | the toast (`crates/dome-ui/ui/components/notice/toast.slint`) | `Size.z-notice` | one at a time, over content only; waits, hidden, while a popup or a dialog is open |
 | Popup | menus, select lists, other popups (Filters, the status bar's popups, «compared with…», hidden selection), search suggestions, tooltips | Slint `PopupWindow` | one at a time: opening one closes the other; it closes on a click outside, Esc, a dialog opening, typing in search, focus moving elsewhere |
 | Dialog | the scrim and the dialog; Settings is a dialog | `Size.z-dialog` | modal; a notice about what happens in Settings appears inside it, in its footer |
 

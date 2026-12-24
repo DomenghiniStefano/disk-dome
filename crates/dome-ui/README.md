@@ -98,7 +98,7 @@ without a § holds its behaviour in the component's header comment and its test.
 | `Combobox` | a `Select` whose list has a search field on top; behaviour: its header comment and its test | `components/combobox/combobox.slint` | `kit-combobox-section.slint` | `combobox_headless.rs` |
 | `Dialog` | a modal window inside the window (§ 5.18) | `components/dialog/dialog.slint` | `kit-dialog-section.slint` | `dialog_headless.rs` |
 | `DomeWindow` | the window every screen inherits: tells the popups its size, draws the tooltip layer | `components/dome-window/dome-window.slint` | `kit.slint` (the Kit window itself) | `tooltip_headless.rs` |
-| `EmptyState` | what a view shows with nothing in it (§ 5.22) | `components/empty-state/empty-state.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
+| `EmptyState` | what a view shows with nothing in it; behaviour: its header comment and its test | `components/empty-state/empty-state.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
 | `TextField` | a text input with its `FieldLabel` and `FieldMessage` (behaviour: its header comment and its test) | `components/field/text-field.slint` | `kit-textfield-section.slint` | `textfield_headless.rs` |
 | `Icon` | a Lucide icon at a size and tone, or a category's colour | `components/icon/icon.slint` | `kit-icon-section.slint` | `icon_headless.rs` |
 | `Kbd`, `KbdGroup` | a key, or a shortcut of several keys (behaviour: its header comment and its test) | `components/kbd/kbd.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
@@ -108,8 +108,8 @@ without a § holds its behaviour in the component's header comment and its test.
 | `MenuList`, `MenuFrame` | the entries from `[MenuEntry]` and the level-1 surface, for a popup of its own | `components/menu/menu-list.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
 | `ContextMenu` | a menu on right click, the Menu key or Shift+F10 | `components/menu/context-menu.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
 | `MenuButton` | a button that opens a menu | `components/menu/menu-button.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
-| `InfoBar` | a message in the bars (§ 5.19), with `NoticeIcon` and `primitives/notice-look.slint` | `components/notice/info-bar.slint` | `kit-alerts-section.slint` | `alerts_headless.rs` |
-| `Toast` | a notice over the content, timed by `ToastClock` (§ 5.20) | `components/notice/toast.slint` | `kit-alerts-section.slint` | `alerts_headless.rs` |
+| `InfoBar` | a message in the bars, with `NoticeIcon` and `primitives/notice-look.slint`; behaviour: its header comment and its test | `components/notice/info-bar.slint` | `kit-alerts-section.slint` | `alerts_headless.rs` |
+| `Toast` | a notice over the content, timed by `ToastClock`; behaviour: its header comment and its test | `components/notice/toast.slint` | `kit-alerts-section.slint` | `alerts_headless.rs` |
 | `OptionCardGroup` | a choice among cards; behaviour: its header comment and its test | `components/option-card-group/option-card-group.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
 | `PanelHeader` | a panel's title and its tools (§ 5.25) | `components/panel-header/panel-header.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
 | `ProgressBar` | progress, measured or not (§ 5.21) | `components/progress-bar/progress-bar.slint` | `kit-progress-section.slint` | `progress_headless.rs` |

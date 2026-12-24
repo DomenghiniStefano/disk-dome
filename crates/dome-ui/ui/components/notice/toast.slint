@@ -1,10 +1,31 @@
-// Toast (§ 5.20, `docs/slint.md` › Layers and collisions): the notice of something done or ended by itself («3 items
-// moved to the Recycle Bin»), as shadcn's Sonner: the level-1 surface in the bottom-right corner of the area it covers,
-// the kind's icon, up to `toast-lines` of text (the whole text in its tooltip), an action right of the text («Undo»),
-// up to two more in a row under it, and a close `x`. It goes away by itself after the time it takes to read
-// (`ToastClock`), which stops while the pointer is over it or the keyboard focus is in it; a sticky notice (a failure)
-// stays until closed. One at a time: `show` replaces the notice shown. While `held` (a popup or a dialog is open) it is
-// hidden and its time stands still; it comes back with its full time.
+// Toast (`docs/slint.md` › Layers and collisions): the notice of something done or ended by itself («3 items moved to
+// the Recycle Bin»), as shadcn's Sonner. One at a time: `show` replaces the notice shown (`closed(ToastEnd.replaced)`).
+//
+// The card sits in the bottom-right corner of the area it covers, `notice-margin` from the right edge and above the bar
+// under it, `toast-w` wide, or the area's width less the margins. It is the level-1 surface (`PopupSurface`: `raised`,
+// `edge`, radius `panel`, the level-1 shadow) with `toast-pad-x` × `toast-pad-y` inside: the kind's icon (as the info
+// bar's, `NoticeIcon`), the text in `body` wrapping up to `toast-lines` and cut with «…» (the whole text in its
+// tooltip), the action right of the text as a `small` ghost button («Undo», «Show details»), and the close `x`, a
+// `toast-close` ghost button named `close-label`. Up to two actions sit in a row under the text, `toast-gap` below it
+// («Show in File Explorer», «Open», «Choose where to save…», «Retry»): `accent-text` on no fill, their words lined up
+// with the text. It fades and rises `Motion.rise` from below when it appears (`animate-in`).
+//
+// Time (`ToastClock`): `read-time` plus `per-character` for each character of the text, at least `min-time`
+// (`min-time-with-action` with an action), at most `max-time`, each a property whose default is its `Motion.notice-*`
+// token; 0 for a sticky notice (a failure), which stays until closed. Reduced motion does not shorten it. While the
+// pointer is over the card or the keyboard focus is on one of its buttons the time stands still, and goes on from where
+// it was (as Radix and Sonner). While `held` (the screen sets it while a popup or a dialog is open) the card is hidden
+// and its time stands still; it comes back with its whole time.
+//
+// Ends: its `x`, Esc on its buttons and the screen's `close()` (the window's Esc when no popup or dialog is open) say
+// `dismissed`; an action says its event, then `action`; the timer says `timeout`. Its buttons are Tab stops where the
+// screen placed it. Not done: the leaving fade is not drawn (the card goes at once); the focus inside a closed toast
+// goes back to the window, not to where it was; no shortcut reaches it (Sonner's Alt+T).
+//
+// Accessibility: as the info bar's, a group named by its text and a live region (polite, assertive for `danger`),
+// announced when the card appears (also when it comes back from `held`) and when a replacing notice changes the text;
+// a notice replaced by the same text is not announced again. Slint 1.19 has no call to announce a text without an
+// element, so a notice hidden under a popup is said when it appears.
 //
 // Where it is drawn: in the content, not in a `PopupWindow` and not in `DomeWindow`'s top layer. A popup takes the
 // keyboard focus when it shows (`docs/slint.md` › Layers and collisions traps), so a notice there would take it from a
@@ -30,7 +51,7 @@ import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
 import { NoticeIcon } from "notice-icon.slint";
 
-// Why a toast went away (§ 5.20): its time ran out, it was closed (its `x`, Esc, or the screen's `close()`), one of its
+// Why a toast went away: its time ran out, it was closed (its `x`, Esc, or the screen's `close()`), one of its
 // actions was chosen, or a newer notice took its place.
 export enum ToastEnd { timeout, dismissed, action, replaced }
 
@@ -42,11 +63,11 @@ export struct ToastNotice {
     action: string,
     // Up to two actions in a row under the text («Show in File Explorer», «Retry»); more are not drawn.
     row-actions: [string],
-    // Stays until closed (a failure, § 5.20).
+    // Stays until closed (a failure).
     sticky: bool,
 }
 
-// How long a notice stays (§ 5.20), in one place: the reading time of its text, at least the minimum (a longer one
+// How long a notice stays, in one place: the reading time of its text, at least the minimum (a longer one
 // with an action, the time to reach it), at most the maximum; 0 for a sticky notice, which stays until closed.
 global ToastClock {
     public pure function time(notice: ToastNotice, read: duration, per-character: duration, least: duration, least-with-action: duration, most: duration) -> duration {
@@ -261,7 +282,7 @@ component ToastCard inherits TouchArea {
 }
 
 export component Toast {
-    // The times of § 5.20, each a property whose default is its token, so a test window can stretch them.
+    // The times, each a property whose default is its token, so a test window can stretch them.
     in property <duration> read-time: Motion.notice-read;
     in property <duration> per-character: Motion.notice-per-character;
     in property <duration> min-time: Motion.notice-min;
@@ -341,7 +362,7 @@ export component Toast {
             root.left = animation-tick() - root.since < root.left ? root.left - (animation-tick() - root.since) : 0;
         }
     }
-    // Back from under a popup or a dialog: the full time again (§ 5.20).
+    // Back from under a popup or a dialog: the full time again.
     changed held => {
         if (!self.held && root.open) {
             root.left = root.time;
