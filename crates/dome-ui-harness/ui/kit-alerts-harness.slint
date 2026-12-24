@@ -3,11 +3,16 @@
 // `info` and a `success` one with neither; under them the area a toast covers, with a pointer area under the toast that
 // counts the clicks reaching it, and a status bar under that, which the toast must never cover. The toast keeps the
 // spec's times. The area comes first in the tree, so the toast's buttons are the first Tab stops whatever happened to
-// an earlier notice. A hidden toast in an area only `toast-w` wide says how wide its card would be, and a hidden label
-// how tall a line of its text is in this font. Tests only; texts are the test's own, not translated.
+// an earlier notice. «Back», in the status bar and last in the tree (Tab goes round from it to the toast), is the
+// return target the toast gives the focus back to, and a text field beside it; a key handler around everything hands F6
+// to the toast, as a screen's does. A hidden toast in an area only `toast-w` wide says how wide its card would be, and
+// a hidden label how tall a line of its text is in this font. Tests only; texts are the test's own, not translated.
 
 import {
+    Button,
+    ButtonSize,
     DomeWindow,
+    FieldLabelPosition,
     InfoBar,
     Toast,
     ToastEnd,
@@ -16,6 +21,7 @@ import {
     LabelWrap,
     Motion,
     Size,
+    TextField,
     Theme,
 } from "@dome-ui";
 
@@ -72,6 +78,15 @@ export component KitAlertsHarness inherits DomeWindow {
     out property <int> action-clicks;
     out property <int> row-clicks;
     out property <int> last-row-index: -1;
+    // The focus given back by the toast, and whether «Back» holds it.
+    out property <int> focus-returns;
+    out property <bool> back-focused: back.has-focus;
+    // The F6 presses the toast left to the screen.
+    out property <int> f6-passed-on;
+    // The middle of the text field, where a click puts the caret.
+    out property <length> field-centre-x: field.x + field.width / 2;
+    out property <length> field-centre-y: field.y + field.height / 2;
+    out property <bool> field-focused: field.has-focus;
 
     // A notice with an action right of the text (empty for none), 0, 1 or 2 actions under it, sticky or not.
     public function show-notice(text: string, action: string, rows: int, sticky: bool) {
@@ -88,113 +103,147 @@ export component KitAlertsHarness inherits DomeWindow {
         toast.close();
     }
 
-    area := Rectangle {
-        x: 0;
-        y: bars.height;
-        width: root.width;
-        height: root.height - bars.height - status.height;
-        background: Theme.surface;
-
-        TouchArea {
-            width: 100%;
-            height: 100%;
-            clicked => {
-                root.area-clicks += 1;
+    // The screen's key handler: it hands F6 to the toast.
+    keys := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if (toast.shortcut(event) == EventResult.accept) {
+                return accept;
             }
+            if (event.text == Key.F6) {
+                root.f6-passed-on += 1;
+            }
+            return reject;
         }
 
-        toast := Toast {
-            held: root.held;
-            action-activated => {
-                root.action-clicks += 1;
+        area := Rectangle {
+            x: 0;
+            y: bars.height;
+            width: root.width;
+            height: root.height - bars.height - status.height;
+            background: Theme.surface;
+
+            TouchArea {
+                width: 100%;
+                height: 100%;
+                clicked => {
+                    root.area-clicks += 1;
+                }
             }
-            row-action-activated(index) => {
-                root.row-clicks += 1;
-                root.last-row-index = index;
-            }
-            closed(end) => {
-                if (end == ToastEnd.timeout) {
-                    root.timeouts += 1;
-                } else if (end == ToastEnd.dismissed) {
-                    root.dismissals += 1;
-                } else if (end == ToastEnd.action) {
-                    root.actions += 1;
-                } else {
-                    root.replacements += 1;
+
+            toast := Toast {
+                held: root.held;
+                action-activated => {
+                    root.action-clicks += 1;
+                }
+                row-action-activated(index) => {
+                    root.row-clicks += 1;
+                    root.last-row-index = index;
+                }
+                closed(end) => {
+                    if (end == ToastEnd.timeout) {
+                        root.timeouts += 1;
+                    } else if (end == ToastEnd.dismissed) {
+                        root.dismissals += 1;
+                    } else if (end == ToastEnd.action) {
+                        root.actions += 1;
+                    } else {
+                        root.replacements += 1;
+                    }
+                }
+                focus-return-requested => {
+                    root.focus-returns += 1;
+                    back.focus();
                 }
             }
         }
-    }
 
-    Rectangle {
-        x: 0;
-        y: 0;
-        width: Size.toast-w;
-        height: 0;
-        visible: false;
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: Size.toast-w;
+            height: 0;
+            visible: false;
 
-        narrow := Toast { }
-    }
+            narrow := Toast { }
+        }
 
-    text-line := Label {
-        x: 0;
-        y: 0;
-        visible: false;
-        wrap: LabelWrap.word;
-        text: "Line";
-    }
+        text-line := Label {
+            x: 0;
+            y: 0;
+            visible: false;
+            wrap: LabelWrap.word;
+            text: "Line";
+        }
 
-    status := Rectangle {
-        x: 0;
-        y: root.height - self.height;
-        width: root.width;
-        height: Size.statusbar;
-        background: Theme.bg;
-    }
+        status := Rectangle {
+            x: 0;
+            y: root.height - self.height;
+            width: root.width;
+            height: Size.statusbar;
+            background: Theme.bg;
+        }
 
-    bars := VerticalLayout {
-        x: 0;
-        y: 0;
-        width: root.width;
-        height: self.preferred-height;
+        bars := VerticalLayout {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: self.preferred-height;
 
-        bar := InfoBar {
-            kind: NoticeKind.warning;
-            text: "Without administrator rights the scan reads the folders one by one.";
-            action-text: "Change";
-            dismissible: true;
-            action-clicked => {
-                root.bar-actions += 1;
+            bar := InfoBar {
+                kind: NoticeKind.warning;
+                text: "Without administrator rights the scan reads the folders one by one.";
+                action-text: "Change";
+                dismissible: true;
+                action-clicked => {
+                    root.bar-actions += 1;
+                }
+                closed => {
+                    root.bar-closes += 1;
+                }
             }
-            closed => {
-                root.bar-closes += 1;
+
+            long-bar := InfoBar {
+                kind: NoticeKind.danger;
+                action-text: "Retry";
+                dismissible: true;
+                action-clicked => {
+                    root.long-bar-actions += 1;
+                }
+                closed => {
+                    root.long-bar-closes += 1;
+                }
+                text: "The path is longer than the 260 characters File Explorer can handle: DiskDome can open it, but File Explorer cannot, and neither can most of the programs that would open the files inside it. Shorten the name of one of the folders on the way, or move the folder closer to the root of the drive, and try again.";
+            }
+
+            plain-bar := InfoBar {
+                kind: NoticeKind.info;
+                text: "E: is exFAT: scanning it folder by folder.";
+                closed => {
+                    root.plain-bar-closes += 1;
+                }
+            }
+
+            success-bar := InfoBar {
+                kind: NoticeKind.success;
+                text: "3 items copied to E:.";
             }
         }
 
-        long-bar := InfoBar {
-            kind: NoticeKind.danger;
-            action-text: "Retry";
-            dismissible: true;
-            action-clicked => {
-                root.long-bar-actions += 1;
-            }
-            closed => {
-                root.long-bar-closes += 1;
-            }
-            text: "The path is longer than the 260 characters File Explorer can handle: DiskDome can open it, but File Explorer cannot, and neither can most of the programs that would open the files inside it. Shorten the name of one of the folders on the way, or move the folder closer to the root of the drive, and try again.";
+        // A text field the user types in: F6 from it still reaches the screen's key handler.
+        field := TextField {
+            x: back.width + Size.space-8;
+            y: root.height - self.height;
+            label-position: FieldLabelPosition.hidden;
+            placeholder: "Find";
         }
 
-        plain-bar := InfoBar {
-            kind: NoticeKind.info;
-            text: "E: is exFAT: scanning it folder by folder.";
-            closed => {
-                root.plain-bar-closes += 1;
-            }
-        }
-
-        success-bar := InfoBar {
-            kind: NoticeKind.success;
-            text: "3 items copied to E:.";
+        back := Button {
+            x: 0;
+            y: root.height - self.height;
+            text: "Back";
+            size: ButtonSize.small;
         }
     }
 }
