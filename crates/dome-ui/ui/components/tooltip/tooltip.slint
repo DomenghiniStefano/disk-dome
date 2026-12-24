@@ -8,9 +8,9 @@
 // It sits inside the control, covering it, and is told the control's state; `Button` and `ToggleButton` have it
 // through their `tooltip` and `tooltip-shortcut` properties: an icon-only one says its `accessible-label` when
 // `tooltip` is empty, and its `tooltip` is also its `accessible-description`. The bubble itself is drawn by
-// `DomeWindow` (`TooltipLayer`), over every content and with no pointer area, so there is one at a time and it never
-// takes the focus. Decision 11 (2026-11-26): ours, since Slint's opens on hover only. Not done: a tooltip inside a
-// popup (a menu item's reason) is drawn under the popup.
+// `DomeWindow` (`TooltipLayer`, `TooltipHost`), over every content and with no pointer area, so there is one at a time
+// and it never takes the focus; inside a popup (a menu item's reason) `host` names the popup's own `TooltipHost`,
+// which draws it over the popup. Decision 11 (2026-11-26): ours, since Slint's opens on hover only.
 
 import { Size } from "../../tokens/size.slint";
 import { Motion } from "../../tokens/motion.slint";
@@ -34,6 +34,8 @@ export component Tooltip {
     in property <length> max-bubble-width: Size.tooltip-max;
     in property <duration> delay: Motion.tooltip-delay;
     in property <duration> skip-delay: Motion.tooltip-skip;
+    // Who draws the bubble (`TooltipLayer.host`): 0, the window; inside a popup, the popup's `TooltipHost` id.
+    in property <int> host;
 
     out property <bool> shown: root.id > 0 && TooltipLayer.owner == root.id;
 
@@ -126,6 +128,7 @@ export component Tooltip {
         TooltipLayer.gap = root.gap;
         TooltipLayer.margin = root.margin;
         TooltipLayer.max-width = root.max-bubble-width;
+        TooltipLayer.host = root.host;
         TooltipLayer.owner = root.id;
         TooltipLayer.warm = true;
         cool.running = false;

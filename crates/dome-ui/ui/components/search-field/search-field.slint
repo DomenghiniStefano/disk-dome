@@ -53,6 +53,8 @@ import { Label } from "../label/label.slint";
 import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
 import { ToggleButton, ToggleSize } from "../toggle-button/toggle-button.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
+import { TooltipHost } from "../tooltip/tooltip-host.slint";
+import { TooltipLayer } from "../../primitives/tooltip-layer.slint";
 import { MenuFrame } from "../menu/menu-frame.slint";
 import { MenuList, MenuEntry, MenuKeys } from "../menu/menu-list.slint";
 import { Chip } from "../chip/chip.slint";
@@ -138,6 +140,8 @@ export component SearchField {
     property <PopupSide> list-side: PopupSide.bottom;
     // The rows PgUp and PgDn move by: as many as the list shows.
     property <int> list-page: 1;
+    // The id of the list's `TooltipHost`, which draws its rows' tooltips over the list.
+    property <int> tooltip-host;
     property <PopupAnchor> anchor: {
         x: root.absolute-position.x,
         y: root.absolute-position.y,
@@ -163,6 +167,11 @@ export component SearchField {
     accessible-expandable: root.suggestions.length > 0;
     accessible-expanded: root.list-open;
 
+    init => {
+        TooltipLayer.last-id += 1;
+        root.tooltip-host = TooltipLayer.last-id;
+    }
+
     // Focuses the text with the caret after its last character (a search opened by the letter typed on a combobox).
     public function focus-at-end() {
         entry.focus();
@@ -183,6 +192,11 @@ export component SearchField {
         if (!self.list-open) {
             root.list-asked = false;
             root.highlighted-index = -1;
+            // A tooltip of its rows goes with it.
+            if (TooltipLayer.host == root.tooltip-host) {
+                TooltipLayer.owner = 0;
+                TooltipLayer.warm = false;
+            }
         }
     }
 
@@ -509,6 +523,8 @@ export component SearchField {
                 highlighted-index <=> root.highlighted-index;
                 // The pointer over the list highlights without taking the focus: typing always reaches the text.
                 takes-focus: false;
+                at-rest: frame.risen;
+                tooltip-host: root.tooltip-host;
 
                 init => {
                     root.list-page = self.page;
@@ -520,6 +536,13 @@ export component SearchField {
                     root.choose(index);
                 }
             }
+        }
+
+        // Over the list: its rows' tooltips, placed against the window from where the popup sits in it.
+        TooltipHost {
+            host: root.tooltip-host;
+            origin-x: root.absolute-position.x + popup.x;
+            origin-y: root.absolute-position.y + popup.y;
         }
     }
 }

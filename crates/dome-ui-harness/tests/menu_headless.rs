@@ -2,8 +2,8 @@
 //! its test window `KitMenuHarness`: opening and choosing with the pointer and the keyboard, the type-ahead, submenus
 //! three levels deep, disabled items, the keys going round and paging, the focus coming back to the button, the
 //! context menu, the rows' and the button's sizes, a long label cut, the shortcut in a MenuButton's tooltip, a menu
-//! matching its button's width, PgUp and PgDn on a menu longer than a page, the exit fade, and where popups go near
-//! the window's edges (`Placement`).
+//! matching its button's width, PgUp and PgDn on a menu longer than a page, the exit fade, a row's tooltip over the
+//! menu, and where popups go near the window's edges (`Placement`).
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the menus open near both corners, for a look.
 
@@ -14,8 +14,9 @@ use dome_ui_harness::generated::{
     KitMenuHarness, KitMenuProbe, Placement, PopupAlign, PopupAnchor, PopupSide, Viewport,
 };
 use dome_ui_headless::Headless;
-use slint::ComponentHandle;
+use i_slint_backend_testing::ElementHandle;
 use slint::platform::Key;
+use slint::{ComponentHandle, Model};
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -779,4 +780,135 @@ fn a_menu_fades_out_before_it_closes() {
     );
     headless.press_key(Key::Escape);
     harness.set_reduced(false);
+}
+
+/// What the tooltip showing says, if one shows: wherever it is drawn, in the window or over a popup.
+fn bubble(harness: &KitMenuHarness) -> Option<String> {
+    ElementHandle::find_by_element_type_name(harness, "TooltipBubble")
+        .next()
+        .and_then(|bubble| bubble.accessible_label())
+        .map(|text| text.to_string())
+}
+
+/// Every pixel of a rectangle, to see whether anything was drawn over it.
+fn area(
+    headless: &Headless,
+    columns: std::ops::Range<f32>,
+    rows: std::ops::Range<f32>,
+) -> Vec<[u8; 4]> {
+    let mut pixels = Vec::new();
+    for y in rows.start as usize..rows.end as usize {
+        for x in columns.start as usize..columns.end as usize {
+            pixels.push(headless.pixel(x, y));
+        }
+    }
+    pixels
+}
+
+/// A menu row's tooltip, drawn over the menu: a disabled item says why after the delay, a cut label says its whole
+/// text, a label that fits says nothing; the keys' highlight shows it at once, and closing the menu takes it away.
+#[test]
+fn a_menu_rows_tooltip_shows_over_the_menu() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitMenuHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    headless.frame();
+    let (x, y, button) = (
+        harness.get_tipped_x(),
+        harness.get_tipped_y(),
+        harness.get_button_height(),
+    );
+    let row_top = |index: f32| y + button + FIRST_ROW + ROW * index;
+    let row = |index: f32| (x + ROW_X, row_top(index) + ROW / 2.0);
+    let entries = harness.global::<KitMenuProbe>().get_tipped();
+    let cut_label = entries
+        .row_data(1)
+        .expect("the cut entry")
+        .label
+        .to_string();
+    let reason = entries
+        .row_data(0)
+        .expect("the disabled entry")
+        .reason
+        .to_string();
+
+    headless.click(x + ROW_X, y + button / 2.0);
+    headless.advance(FADE);
+    headless.frame();
+    assert!(harness.get_tipped_open(), "the menu is open");
+
+    // The disabled «Gone»: after the delay its reason shows under it, over the rows below, so drawn over the menu.
+    let (gone_x, gone_y) = row(0.0);
+    headless.hover(gone_x, gone_y);
+    headless.frame();
+    let below = |headless: &Headless| {
+        area(
+            headless,
+            x + FRAME..x + MENU_MIN - FRAME,
+            row_top(1.0)..row_top(3.0),
+        )
+    };
+    let menu_only = below(&headless);
+    assert_eq!(bubble(&harness), None, "no tooltip before the delay");
+    headless.wait(AFTER_TOOLTIP_DELAY);
+    headless.frame();
+    assert_eq!(
+        bubble(&harness).as_deref(),
+        Some(reason.as_str()),
+        "the disabled item says why"
+    );
+    assert_ne!(
+        below(&headless),
+        menu_only,
+        "the reason's bubble is drawn over the menu, not under it"
+    );
+    save_shot(&headless, "row-tooltip-reason");
+
+    // The cut label says its whole text; the label that fits says nothing.
+    let (cut_x, cut_y) = row(1.0);
+    headless.hover(cut_x, cut_y);
+    headless.wait(AFTER_TOOLTIP_DELAY);
+    headless.frame();
+    assert_eq!(
+        bubble(&harness).as_deref(),
+        Some(cut_label.as_str()),
+        "the cut label says its whole text"
+    );
+    let (fits_x, fits_y) = row(2.0);
+    headless.hover(fits_x, fits_y);
+    headless.wait(AFTER_TOOLTIP_DELAY);
+    headless.frame();
+    assert_eq!(bubble(&harness), None, "a label that fits has no tooltip");
+
+    // The keys' highlight on the cut label shows its tooltip at once, as keyboard focus does.
+    headless.press_key(Key::UpArrow);
+    headless.frame();
+    assert_eq!(
+        bubble(&harness).as_deref(),
+        Some(cut_label.as_str()),
+        "the highlight from the keys shows the tooltip at once"
+    );
+
+    // Closing the menu takes its tooltip away at once, while the menu still fades out.
+    headless.press_key(Key::Escape);
+    headless.frame();
+    assert_eq!(bubble(&harness), None, "the tooltip goes with its menu");
+    faded_out(&mut headless);
+
+    // Opened from the keys, the menu highlights «Gone»: its reason shows once the menu has risen into place, and stays.
+    headless.press_key(Key::Return);
+    headless.advance(FADE);
+    headless.frame();
+    assert!(
+        harness.get_tipped_open(),
+        "Enter on the button opens the menu"
+    );
+    assert_eq!(
+        bubble(&harness).as_deref(),
+        Some(reason.as_str()),
+        "the first item's reason shows when the keys open the menu"
+    );
+    headless.press_key(Key::Escape);
+    faded_out(&mut headless);
 }

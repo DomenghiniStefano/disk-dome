@@ -1,7 +1,8 @@
-// The window's one tooltip (`docs/slint.md` › Layers and collisions): which control owns it, what it says and
-// where it goes. `Tooltip` writes it, `DomeWindow` draws it over every content as its last layer. Not a `PopupWindow`:
-// Slint gives a popup the keyboard focus (`window.rs`, show_popup), so a tooltip there would take it from the control
-// it describes and from a field being typed in.
+// The window's one tooltip (`docs/slint.md` › Layers and collisions): which control owns it, what it says, where it
+// goes and who draws it. `Tooltip` writes it; `DomeWindow` draws it over every content as its last layer, or a popup
+// over itself when the control is in that popup (`TooltipHost`). Not a `PopupWindow`: Slint
+// gives a popup the keyboard focus (`window.rs`, show_popup), so a tooltip there would take it from the control it
+// describes and from a field being typed in.
 //
 // Not a component of the design system: screens never use it (it is not exported from `index.slint`).
 
@@ -11,8 +12,11 @@ import { PopupAnchor } from "placement.slint";
 export global TooltipLayer {
     // The `Tooltip` showing, by its id; 0 for none.
     in-out property <int> owner;
-    // The last id given; each `Tooltip` takes the next one.
+    // The last id given; each `Tooltip` takes the next one, and so does each popup that draws its own tooltips.
     in-out property <int> last-id;
+    // Which `TooltipHost` draws the bubble: 0, `DomeWindow`'s, over the window's content; a popup's id, its own, over
+    // the popup (Slint draws every popup over the window, so the window's bubble would be under it).
+    in-out property <int> host;
     // A tooltip has just closed: the next one skips its delay until `cooled`.
     in-out property <bool> warm;
 

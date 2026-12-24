@@ -1043,6 +1043,7 @@ version = "0.1.0"
 dependencies = [
  "dome-ui",
  "dome-ui-headless",
+ "i-slint-backend-testing",
  "slint",
  "slint-build",
 ]

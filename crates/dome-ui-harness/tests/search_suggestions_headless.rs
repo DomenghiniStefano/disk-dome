@@ -6,8 +6,8 @@
 //! item does nothing, on an item chooses it, with none highlighted applies the search; typing drops the highlight; the
 //! list stays open while the owner still has suggestions; the pointer highlights the row under it and a click chooses
 //! it; Esc closes the list before it clears; Tab, Shift+Tab and a click outside close it; low in the window it opens
-//! above; the error's tooltip goes to the other side of the list; a busy field's ring turns, and stays still with
-//! reduced motion.
+//! above; the error's tooltip goes to the other side of the list; a disabled suggestion's tooltip shows over the list;
+//! a busy field's ring turns, and stays still with reduced motion.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the list open under and above a field, with the error, and the busy ring.
 
@@ -17,8 +17,9 @@ use std::time::Duration;
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitSearchSuggestionsHarness, KitSearchSuggestionsProbe};
 use dome_ui_headless::Headless;
-use slint::ComponentHandle;
+use i_slint_backend_testing::ElementHandle;
 use slint::platform::Key;
+use slint::{ComponentHandle, Model};
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -46,6 +47,8 @@ const OUTSIDE: f32 = 14.0;
 const INDENT: f32 = 12.0;
 /// Just inside the field's right edge.
 const EDGE_IN: f32 = 2.0;
+/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
+const TOOLTIP_WAIT: Duration = Duration::from_millis(700);
 /// The far corner of the window, where nothing is drawn: the window's ground.
 const GROUND: (usize, usize) = (WIDTH as usize - 4, HEIGHT as usize - 4);
 
@@ -393,4 +396,73 @@ fn search_suggestions_keys_pointer_placement_and_busy() {
         "not busy: the icon is back"
     );
     harness.set_reduced(false);
+}
+
+/// What the tooltip showing says, if one shows: wherever it is drawn, in the window or over a popup.
+fn bubble(harness: &KitSearchSuggestionsHarness) -> Option<String> {
+    ElementHandle::find_by_element_type_name(harness, "TooltipBubble")
+        .next()
+        .and_then(|bubble| bubble.accessible_label())
+        .map(|text| text.to_string())
+}
+
+/// A suggestion's tooltip is drawn over the list: the disabled «attr:» says why after the delay, over the rows under
+/// it, and closing the list takes it away for good.
+#[test]
+fn a_suggestions_tooltip_shows_over_the_list() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitSearchSuggestionsHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    settle(&mut headless);
+    let (x, y) = (harness.get_field_x(), harness.get_field_y());
+    let list_top = y + BOX + LIST_TOP;
+    let reason = harness
+        .global::<KitSearchSuggestionsProbe>()
+        .get_entries()
+        .row_data(3)
+        .expect("the disabled entry")
+        .reason
+        .to_string();
+    headless.click(x + TEXT_X, y + BOX / 2.0);
+    type_keys(&mut headless, "e");
+    headless.wait(FADE);
+    assert!(harness.get_field_open(), "typing opens the suggestions");
+
+    // «attr:», the fourth row; under it a separator and «done».
+    headless.hover(x + TEXT_X, list_top + ROW * 3.0 + ROW / 2.0);
+    settle(&mut headless);
+    let below = |headless: &Headless| -> Vec<[u8; 4]> {
+        let rows = (list_top + ROW * 4.0) as usize..(list_top + ROW * 5.0 + SEPARATOR) as usize;
+        let columns = (x + INDENT) as usize..(x + harness.get_field_width() - INDENT) as usize;
+        rows.flat_map(|row| columns.clone().map(move |column| (column, row)))
+            .map(|(column, row)| headless.pixel(column, row))
+            .collect()
+    };
+    let list_only = below(&headless);
+    headless.wait(TOOLTIP_WAIT);
+    assert_eq!(
+        bubble(&harness).as_deref(),
+        Some(reason.as_str()),
+        "the disabled suggestion says why"
+    );
+    assert_ne!(
+        below(&headless),
+        list_only,
+        "its bubble is drawn over the list, not under it"
+    );
+    save_shot(&headless, "row-tooltip");
+
+    key(&mut headless, Key::Escape);
+    assert!(!harness.get_field_open(), "Esc closes the list");
+    assert_eq!(bubble(&harness), None, "the tooltip goes with the list");
+    // Opened again, the list shows no tooltip until a row asks for one.
+    type_keys(&mut headless, "x");
+    headless.wait(FADE);
+    assert!(harness.get_field_open(), "typing opens the list again");
+    assert_eq!(
+        bubble(&harness),
+        None,
+        "the list opens again without the old tooltip"
+    );
 }

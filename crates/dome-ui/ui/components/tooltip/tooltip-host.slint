@@ -1,0 +1,43 @@
+// TooltipHost (`docs/slint.md` › Layers and collisions): draws the window's one tooltip (`TooltipLayer`) when it
+// belongs to this host, placed like every popup against the window. `DomeWindow` holds the window's host (0) as its
+// last layer; a popup holding controls with tooltips (a menu) holds its own, with its own id, so their bubble is drawn
+// over the popup and not under it. It covers the element it sits in and has no pointer area.
+//
+// Not a component of the design system: screens never use it (it is not exported from `index.slint`).
+
+import { PopupSide } from "../../popup.slint";
+import { Placement, PopupAnchor } from "../../primitives/placement.slint";
+import { TooltipLayer } from "../../primitives/tooltip-layer.slint";
+import { TooltipBubble } from "tooltip-bubble.slint";
+
+export component TooltipHost {
+    // Which tooltips it draws: 0 for the window's, a popup's id for that popup's (`TooltipLayer.host`).
+    in property <int> host;
+    // Where it sits in the window: a popup's controls give their place in the popup's own coordinates, so the anchor
+    // is moved by this to be placed against the window, and the bubble moved back.
+    in property <length> origin-x;
+    in property <length> origin-y;
+
+    width: 100%;
+    height: 100%;
+
+    if TooltipLayer.owner > 0 && TooltipLayer.host == root.host: TooltipBubble {
+        property <PopupAnchor> anchor: {
+            x: TooltipLayer.anchor.x + root.origin-x,
+            y: TooltipLayer.anchor.y + root.origin-y,
+            width: TooltipLayer.anchor.width,
+            height: TooltipLayer.anchor.height,
+        };
+        // The width does not depend on the side, so the wrapped text's height can decide the side.
+        property <length> wanted-width: Placement.limit-width(min(self.preferred-width, TooltipLayer.max-width), TooltipLayer.margin);
+        property <PopupSide> placed: Placement.side(self.anchor, self.wanted-width, self.preferred-height, TooltipLayer.side, TooltipLayer.gap, TooltipLayer.margin);
+
+        text: TooltipLayer.text;
+        shortcut: TooltipLayer.shortcut;
+        side: self.placed;
+        width: self.wanted-width;
+        height: Placement.fitted-height(self.anchor, self.preferred-height, self.placed, TooltipLayer.gap, TooltipLayer.margin);
+        x: Placement.x(self.anchor, self.width, self.placed, TooltipLayer.align, TooltipLayer.gap, TooltipLayer.margin) - root.origin-x;
+        y: Placement.y(self.anchor, self.height, self.placed, TooltipLayer.align, TooltipLayer.gap, TooltipLayer.margin) - root.origin-y;
+    }
+}

@@ -12,8 +12,9 @@
 // those 90 ms is lost, as a click outside an open menu is.
 //
 // The menu never changes its entries: a screen keeps them with `entries = MenuNav.toggled(entries, entry.id)` in
-// `activated`. Not done: a tooltip with a disabled item's reason or a cut label's full text (a tooltip inside a popup
-// is drawn under it), a touch long press.
+// `activated`. A disabled item's reason and a cut label's whole text show in a tooltip over the menu: each level's
+// popup draws its rows' tooltips itself (`TooltipHost`), as the window does for its content. Not done: a touch long
+// press.
 //
 // Place it inside the element it opens from, outside any layout: positions are in that element's coordinates.
 // Decision 11 (2026-11-26): ours, since Slint's menu cannot take the tokens.
@@ -26,7 +27,9 @@ import {
     Placement,
     PopupAnchor,
 } from "../../primitives/placement.slint";
+import { TooltipLayer } from "../../primitives/tooltip-layer.slint";
 import { InputMode } from "../../input-mode.slint";
+import { TooltipHost } from "../tooltip/tooltip-host.slint";
 import { MenuFrame } from "menu-frame.slint";
 import { MenuList, MenuEntry, MenuEntryKind, MenuStart } from "menu-list.slint";
 import {
@@ -70,6 +73,13 @@ component MenuLevel {
     // the menu is exactly as wide as its button and their edges line up (Radix: the trigger's width is the content's
     // minimum).
     property <length> frame-edges: 2 * (Size.menu-pad + Size.border-hairline);
+    // The id of this level's `TooltipHost`, which draws its rows' tooltips over the popup.
+    property <int> tooltip-host;
+
+    init => {
+        TooltipLayer.last-id += 1;
+        root.tooltip-host = TooltipLayer.last-id;
+    }
 
     // Raised by the list as it opens, to put the focus in the search field. The field cannot take it in its own
     // `init`: a popup's conditional elements are built before the popup takes the window's focus, which then
@@ -93,6 +103,11 @@ component MenuLevel {
     public function close() {
         if (!root.is-open) {
             return;
+        }
+        // A tooltip of its rows goes with it at once.
+        if (TooltipLayer.host == root.tooltip-host) {
+            TooltipLayer.owner = 0;
+            TooltipLayer.warm = false;
         }
         if (Motion.fast / Motion.unit <= 0) {
             popup.close();
@@ -175,7 +190,7 @@ component MenuLevel {
                     padding-bottom: Size.menu-pad;
 
                     // The field keeps the focus: the keys that move in a list go to it before the text takes them.
-                FocusScope {
+                    FocusScope {
                         property <int> focus-request: root.search-focus-request;
 
                         changed focus-request => {
@@ -198,18 +213,18 @@ component MenuLevel {
 
                         HorizontalLayout {
                             field := SearchField {
-                            // As wide as the list, which sets the popup's width; the field's own widths would.
-                            min-width: 0;
+                                // As wide as the list, which sets the popup's width; the field's own widths would.
+                                min-width: 0;
                                 preferred-width: 0;
                                 max-width: Size.unbounded;
                                 text <=> root.query;
                                 placeholder: root.search-placeholder;
                                 toggles: SearchFieldToggles.none;
-                            // Esc closes the list here, so the clear `x` does not offer it.
-                            escape-clears: false;
+                                // Esc closes the list here, so the clear `x` does not offer it.
+                                escape-clears: false;
 
                                 // Every change shows the list from its top with its first match highlighted.
-                            changed text => {
+                                changed text => {
                                     list.highlight-edge(false);
                                 }
                             }
@@ -222,12 +237,14 @@ component MenuLevel {
                     wrap-around: root.wrap-around;
                     row-height: root.row-height;
                     list-min-width: root.match-anchor-width ? max(root.list-min-width, root.anchor.width - root.frame-edges) : root.list-min-width;
-                // An anchor wider than the maximum still sets the width.
-                list-max-width: max(root.list-max-width, self.list-min-width);
+                    // An anchor wider than the maximum still sets the width.
+                    list-max-width: max(root.list-max-width, self.list-min-width);
                     empty-text: root.empty-text;
                     submenu-index: root.submenu-index;
                     focus-request: root.focus-request;
                     takes-focus: !root.searchable;
+                    at-rest: frame.risen;
+                    tooltip-host: root.tooltip-host;
 
                     init => {
                         if (root.searchable) {
@@ -244,8 +261,8 @@ component MenuLevel {
                     activated(entry, index) => {
                         root.activated(entry, index);
                     }
-                // Inside a popup, `absolute-position` is the popup's own, which sits at the window's corner.
-                submenu-requested(entry, index, row-y) => {
+                    // Inside a popup, `absolute-position` is the popup's own, which sits at the window's corner.
+                    submenu-requested(entry, index, row-y) => {
                         root.submenu-requested(entry, index, {
                             x: frame.x,
                             y: self.absolute-position.y + row-y - Size.menu-pad - Size.border-hairline,
@@ -260,6 +277,11 @@ component MenuLevel {
                         return root.unhandled-key(event);
                     }
                 }
+            }
+
+            // Over the menu: its rows' tooltips.
+            TooltipHost {
+                host: root.tooltip-host;
             }
 
             // Fading out, the menu takes no pointer event: a click in it does nothing.

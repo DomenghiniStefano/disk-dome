@@ -20,6 +20,8 @@ export component PopupSurface {
     in property <bool> animate-in: true;
     // Fading out before its popup closes: a plain fade over `Motion.fast`, no movement (`docs/slint.md` › Motion).
     in property <bool> leaving;
+    // The rise has ended, so what is inside stays put (a tooltip shown inside would close on the move).
+    out property <bool> risen: surface.x == 0 && surface.y == 0;
 
     // Set once the surface exists, so the fade and the rise run from their start values.
     property <bool> entered: !root.animate-in;
