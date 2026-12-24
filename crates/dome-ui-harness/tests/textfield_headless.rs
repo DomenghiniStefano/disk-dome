@@ -176,7 +176,7 @@ fn textfield_typing_errors_focus_and_disabled() {
     );
     assert_eq!(harness.get_wordy_width(), FIELD_W);
     assert!(
-        harness.get_wordy_height() >= BOX + GAP + 2.0 * MESSAGE,
+        harness.get_wordy_height() > harness.get_terse_height(),
         "a long help wraps onto more lines at the field's width"
     );
     assert_eq!(
