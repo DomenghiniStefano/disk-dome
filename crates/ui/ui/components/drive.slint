@@ -41,7 +41,8 @@ export struct Drive {
     progress-text: string,
     // How long ago the last scan ran, for a `released` model's words.
     scanned-minutes: int,
-    // A scan of it has completed: its usage bar stays while it is scanned again.
+    // Read only while `state` is `scanning`: the drive has a last scan, so its usage bar stays (`DriveLook.has-bar`);
+    // false in a first scan.
     has-scan: bool,
     problem: DriveProblem,
     // A folder or a network path's tab closes; a drive's never does (`drive-tabs.slint`).

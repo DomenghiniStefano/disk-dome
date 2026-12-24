@@ -4,7 +4,7 @@
 //! the arrows choose; Ctrl+W leaves a drive's tab and closes a network path's, Ctrl+Shift+T brings it back; the USB
 //! drive is removed and plugged in again, coming back with its tab, and removed while its tab is current; Ctrl+T opens
 //! the «+» menu and Enter opens its drive in a tab; the scans advance to the end; the window narrows to 960 × 600
-//! without the bar leaving it; a drive card's action answers.
+//! without the bar leaving it; a drive card's action answers; a first scan has no earlier scan, a new one keeps it.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the Kit's drives sections at both sizes, for a look.
 
@@ -14,7 +14,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use diskdome_ui::generated::{
-    DriveProblem, DriveScanState, KitDrivesData, KitSearch, KitWindow, Size, Theme, ThemeMode,
+    Drive, DriveProblem, DriveScanState, KitDrivesData, KitSearch, KitWindow, Size, Theme,
+    ThemeMode,
 };
 use diskdome_ui::kit;
 use dome_ui_headless::Headless;
@@ -145,6 +146,18 @@ fn drives() {
         rescanned.has_scan,
         "D: is being scanned again: it keeps its bar"
     );
+    let scanning: Vec<bool> = kit
+        .global::<KitDrivesData>()
+        .get_state_tabs()
+        .iter()
+        .filter(|tab| tab.state == DriveScanState::Scanning)
+        .map(|tab| tab.has_scan)
+        .collect();
+    assert_eq!(
+        scanning,
+        [true, false],
+        "the states show a new scan and a first one"
+    );
 
     // A click on Start chooses it, and the arrows walk from there, going round.
     headless.click(at.x + INSIDE_X, at.y + BAR / 2.0);
@@ -196,6 +209,16 @@ fn drives() {
         .map(|drive| drive.name)
         .collect();
     assert_eq!(picker, ["E:", "Z:"], "a plugged drive does not wait in «+»");
+
+    // Plugged in with D: current, the tab just before its place: D: is still the current one.
+    click_button(&mut headless, kit.get_drives_usb_at());
+    focus_bar(&mut headless, &kit);
+    key(&mut headless, Key::Home);
+    key(&mut headless, Key::RightArrow);
+    key(&mut headless, Key::RightArrow);
+    click_button(&mut headless, kit.get_drives_usb_at());
+    assert_eq!(names(&kit), ["C:", "D:", "F:", "emu-dome", "musica"]);
+    assert_eq!(current(&kit), 2, "a tab before the new one does not shift");
 
     // Ctrl+T opens the «+» menu on its first item; Enter opens E: in a tab, the current one.
     focus_bar(&mut headless, &kit);
@@ -270,6 +293,26 @@ fn drives() {
         .expect("C:'s card");
     assert_eq!(c.state, DriveScanState::Scanning);
     save_shot(&headless, "cards-1280");
+
+    // A first scan has no earlier one, however far it gets; a drive scanned before keeps it, scanned again.
+    let data = kit.global::<KitDrivesData>();
+    let first_card = || data.get_cards().row_data(0).expect("C:'s card");
+    data.invoke_scans_advanced();
+    assert!(first_card().progress > c.progress, "C:'s scan moved on");
+    assert!(!first_card().has_scan, "still its first scan");
+    for state in [DriveScanState::Released, DriveScanState::Stopped] {
+        data.get_cards().set_row_data(
+            0,
+            Drive {
+                state,
+                has_scan: false,
+                ..c.clone()
+            },
+        );
+        data.invoke_card_scan_requested(0);
+        assert_eq!(first_card().state, DriveScanState::Scanning);
+        assert!(first_card().has_scan, "{state:?}, scanned again");
+    }
 
     // For a look: every drives section in both themes and densities, at both sizes.
     if std::env::var_os("DISKDOME_KIT_SHOTS").is_some() {

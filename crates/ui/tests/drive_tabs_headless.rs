@@ -212,7 +212,7 @@ fn drive_tabs_choose_close_and_overflow() {
         Drive {
             has_scan: true,
             used: 50.0,
-            ..e
+            ..e.clone()
         },
     );
     settle(&mut headless);
@@ -222,6 +222,7 @@ fn drive_tabs_choose_close_and_overflow() {
         rgba(theme.get_bar_fill()),
         "scanned again, its bar stays"
     );
+    model.set_row_data(2, e);
     harness.set_current_index(1);
     settle(&mut headless);
 

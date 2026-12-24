@@ -279,7 +279,12 @@ fn card_open(data: &KitDrivesData<'_>, _: &Closed, index: i32) {
 
 fn scanning(drive: Drive, progress: f32) -> Drive {
     Drive {
-        has_scan: drive.has_scan || drive.state == DriveScanState::Scanned,
+        // Every other state has a last scan; one already scanning keeps what it had.
+        has_scan: drive.has_scan
+            || !matches!(
+                drive.state,
+                DriveScanState::NotScanned | DriveScanState::Scanning
+            ),
         state: DriveScanState::Scanning,
         progress,
         progress_text: progress_text(progress),
@@ -392,6 +397,14 @@ fn state_tabs() -> Vec<Drive> {
     vec![
         c_drive(),
         scanning(d_drive(), 0.35),
+        // A first scan, beside D:'s new one: no usage bar yet.
+        scanning(
+            Drive {
+                state: DriveScanState::NotScanned,
+                ..volume(DriveKind::Fixed, "J:", "Foto", "NTFS", 210.0, 476.0)
+            },
+            0.1,
+        ),
         e_drive(),
         Drive {
             state: DriveScanState::LivePaused,
