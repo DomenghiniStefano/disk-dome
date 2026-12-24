@@ -23,7 +23,12 @@
 //
 // Ends: its `x`, Esc on its buttons and the screen's `close()` (the window's Esc when no popup or dialog is open) say
 // `dismissed`; an action says its event, then `action`; the timer says `timeout`. Its buttons are Tab stops where the
-// screen placed it. Not done: no shortcut reaches it (Sonner's Alt+T).
+// screen placed it.
+//
+// F6 (`docs/screens.md` § 6.2, Windows' key to a notification or pane area; Sonner's Alt+T would clash with the Alt
+// menu mnemonics) moves the focus to the open notice's first button, and F6 again gives it back (as Esc there, which
+// also closes it); with no notice shown F6 is not the toast's. The screen hands its keys to `shortcut(event)`, as for
+// `DriveTabs`: one handler, where the toast is hosted.
 //
 // Focus: when a notice that holds the keyboard focus goes (whatever ends it, a click on one of its buttons included,
 // which puts the focus there), the toast asks for it back (`focus-return-requested`); one that never had the focus
@@ -49,6 +54,7 @@ import { Motion } from "../../tokens/motion.slint";
 import { Type, TypeStep } from "../../tokens/type.slint";
 import { Icons } from "../../icons/icons.slint";
 import { NoticeKind } from "../../notice.slint";
+import { InputMode } from "../../input-mode.slint";
 import { InkTone } from "../../tones.slint";
 import { PopupSide } from "../../popup.slint";
 import { NoticeLook } from "../../primitives/notice-look.slint";
@@ -144,6 +150,8 @@ component ToastCard inherits TouchArea {
     // The card of a notice that went, drawn while it fades out: its buttons are no Tab stops (the toast wires none of
     // its events, so a click on them does nothing), a click beside them goes through, and it is not announced again.
     in property <bool> leaving;
+    // Raised to move the focus to the card's first button (F6).
+    in property <int> focus-request;
 
     out property <bool> pointer-in: root.has-hover;
     out property <bool> focus-in: close.has-focus || (root.has-action && root.action-focus)
@@ -169,6 +177,10 @@ component ToastCard inherits TouchArea {
     // A fading card lets a click beside its buttons through to what is under it.
     enabled: !root.leaving;
 
+    changed focus-request => {
+        first-stop.focus();
+    }
+
     // Slint 1.19 has no alert or status role: a named group, live, so Narrator reads the text when it appears or
     // changes, at once for an error (`docs/slint.md` › Accessibility and languages).
     accessible-role: groupbox;
@@ -185,6 +197,15 @@ component ToastCard inherits TouchArea {
                 return accept;
             }
             return reject;
+        }
+
+        // Never takes the focus: focusing it hands the focus to the first button after it (`Dialog`'s first stop).
+        first-stop := FocusScope {
+            x: 0;
+            y: 0;
+            width: 0;
+            height: 0;
+            enabled: false;
         }
 
         surface := PopupSurface {
@@ -340,8 +361,27 @@ export component Toast {
     // An action of the row under the text, by its index (0 or 1); the notice then goes.
     callback row-action-activated(index: int);
     callback closed(end: ToastEnd);
-    // The keyboard focus was in the notice that went: the screen gives it to its return target.
+    // The keyboard focus was in the notice that went, or F6 left it: the screen gives it to its return target.
     callback focus-return-requested;
+
+    // F6, from the screen's key handler: to the open notice's first button, or back from it. Anything else, or F6 with
+    // no notice shown, is rejected and goes on to the screen.
+    public function shortcut(event: KeyEvent) -> EventResult {
+        if (event.text != Key.F6 || event.modifiers.control || event.modifiers.alt || event.modifiers.shift
+            || event.modifiers.meta) {
+            return reject;
+        }
+        if (root.focus-in) {
+            root.focus-return-requested();
+            return accept;
+        }
+        if (!root.shown) {
+            return reject;
+        }
+        InputMode.keyboard = true;
+        root.focus-request += 1;
+        return accept;
+    }
 
     // Shows a notice, in place of the one shown (that one says `closed(ToastEnd.replaced)`).
     public function show(next: ToastNotice) {
@@ -374,6 +414,8 @@ export component Toast {
     property <bool> pointer-in;
     property <bool> focus-in;
     property <bool> running: root.shown && root.time > 0 && !root.pointer-in && !root.focus-in;
+    // Raised by F6: the card moves the focus to its first button.
+    property <int> focus-request;
     // The notice that went, fading out under the next one.
     property <ToastNotice> leaving-notice;
     property <bool> leaving;
@@ -476,6 +518,7 @@ export component Toast {
         max-lines: root.max-lines;
         close-label: root.close-label;
         animate-in: root.animate-in;
+        focus-request: root.focus-request;
 
         init => {
             root.pointer-in = self.pointer-in;

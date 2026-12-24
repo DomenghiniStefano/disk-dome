@@ -10,7 +10,7 @@
 //! replaced, at once under reduced motion) while its buttons do nothing, letting the clicks beside its card through,
 //! replaced by the next one, going by itself by the clock, stopping under the pointer and with the focus in it, giving
 //! the focus back to the screen's return target when it goes with the focus in it (and leaving it alone otherwise),
-//! and waiting hidden while a popup is open.
+//! reached by F6 and left by F6 again or Esc, and waiting hidden while a popup is open.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the window with a toast, for a look.
 
@@ -757,4 +757,61 @@ fn info_bars_and_toasts() {
             ),
         "the x starts as far from the top as from the right edge"
     );
+
+    // F6 (`docs/screens.md` § 6.2), handed to the toast by the screen's key handler. With no notice shown it is not
+    // the toast's: from the wrapped bar's action (clicked above, so the focus is there) it goes on to the screen.
+    let returns = harness.get_focus_returns();
+    let action_clicks = harness.get_action_clicks();
+    headless.press_key(Key::F6);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_f6_passed_on(),
+        1,
+        "F6 with no notice shown is not the toast's"
+    );
+    assert_eq!(harness.get_focus_returns(), returns);
+    assert!(!harness.get_back_focused());
+    // With one, F6 moves the focus to its first button, the action: Enter chooses it, and the focus goes back. Shift+F6
+    // is not the toast's.
+    show(&harness, "Moved 3 items", "Undo", 0, false);
+    settle(&mut headless);
+    headless.press_key_with(Key::Shift, Key::F6);
+    settle(&mut headless);
+    assert_eq!(harness.get_f6_passed_on(), 2, "Shift+F6 is not the toast's");
+    headless.press_key(Key::F6);
+    settle(&mut headless);
+    headless.press_key(Key::Return);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_action_clicks(),
+        action_clicks + 1,
+        "F6 moves the focus to the notice's first button"
+    );
+    assert_eq!(harness.get_focus_returns(), returns + 1);
+    assert!(harness.get_back_focused());
+    // F6 again, from inside the notice, gives the focus back; the notice stays.
+    show(&harness, "Moved 3 items", "Undo", 0, false);
+    settle(&mut headless);
+    headless.press_key(Key::F6);
+    settle(&mut headless);
+    assert!(
+        !harness.get_back_focused(),
+        "F6 takes the focus to the notice"
+    );
+    headless.press_key(Key::F6);
+    settle(&mut headless);
+    assert!(harness.get_back_focused(), "F6 again gives it back");
+    assert!(harness.get_toast_shown(), "and leaves the notice");
+    assert_eq!(harness.get_focus_returns(), returns + 2);
+    // Esc there closes it and gives the focus back too.
+    headless.press_key(Key::F6);
+    settle(&mut headless);
+    headless.press_key(Key::Escape);
+    settle(&mut headless);
+    assert!(
+        !harness.get_toast_open(),
+        "Esc closes the notice F6 reached"
+    );
+    assert!(harness.get_back_focused());
+    assert_eq!(harness.get_focus_returns(), returns + 3);
 }
