@@ -39,7 +39,8 @@
 // Accessibility: as the info bar's, a group named by its text and a live region (polite, assertive for `danger`),
 // announced when the card appears (also when it comes back from `held`) and when a replacing notice changes the text;
 // a notice replaced by the same text is not announced again. Slint 1.19 has no call to announce a text without an
-// element, so a notice hidden under a popup is said when it appears.
+// element, so a notice hidden under a popup is said when it appears. Tested on the Kit as the info bar's
+// (`crates/ui/tests/kit_notice_headless.rs`), its buttons' names and the fading card's live region `off` too.
 //
 // Where it is drawn: in the content, not in a `PopupWindow` and not in `DomeWindow`'s top layer. A popup takes the
 // keyboard focus when it shows (`docs/slint.md` › Layers and collisions traps), so a notice there would take it from a

@@ -9,8 +9,9 @@
 // (`crates/dome-ui/ui/components/button/button.slint`: one per screen).
 //
 // Accessibility: a `groupbox` named by its title and described by its description, a polite live region (screen
-// readers say it when it replaces content that went). Not done: shadcn's `EmptyMedia` on a filled square (no design
-// for it).
+// readers say it when it replaces content that went), tested on the Kit (`crates/ui/tests/kit_notice_headless.rs`;
+// Slint 1.19 exposes the live region as a property and no announcement). Not done: shadcn's `EmptyMedia` on a filled
+// square (no design for it).
 
 import { Size } from "../../tokens/size.slint";
 import { TypeStep } from "../../tokens/type.slint";

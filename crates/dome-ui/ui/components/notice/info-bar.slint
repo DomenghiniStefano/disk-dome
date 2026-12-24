@@ -10,7 +10,9 @@
 //
 // Accessibility: Slint 1.19 has no alert role, so it is a group named by its text («title: text» with a title) and a
 // live region (polite, assertive for `danger`): Narrator reads it when it appears and when its text changes, without
-// moving the focus. The icon is an image named by the kind's word («Warning», «Error», «Done», «Information»).
+// moving the focus. The icon is an image named by the kind's word («Warning», «Error», «Done», «Information»). Tested
+// on the Kit (`crates/ui/tests/kit_notice_headless.rs`); Slint 1.19 exposes the live region as a property and no
+// announcement, so whether Narrator speaks is not tested.
 
 import { Size } from "../../tokens/size.slint";
 import { Type, TypeStep } from "../../tokens/type.slint";
