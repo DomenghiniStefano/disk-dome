@@ -19,6 +19,7 @@ use diskdome_ui::generated::{
     TableRow,
 };
 use dome_ui_headless::Headless;
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
 
@@ -183,6 +184,13 @@ impl Window {
     }
 }
 
+/// How many buttons a screen reader finds named `label`.
+fn buttons(harness: &KitFileTypesHarness, label: &str) -> usize {
+    ElementHandle::find_by_accessible_label(harness, label)
+        .filter(|element| element.accessible_role() == Some(AccessibleRole::Button))
+        .count()
+}
+
 fn mkv() -> Highlight {
     Highlight::Extension(Extension::of("c.mkv"), FileCategory::Video)
 }
@@ -214,6 +222,11 @@ fn extensions_highlight_and_clear(window: &mut Window) {
         "the header and the cells follow one list; the first column takes the room left"
     );
     assert_eq!(window.api().get_columns_width(), PANEL_WIDTH);
+    assert_eq!(
+        buttons(&window.harness, "Size"),
+        0,
+        "the header is fixed: its titles are no buttons"
+    );
     assert_eq!(
         window.names(),
         [".mp4", ".txt", ".mkv", ".png", "(no extension)"]
@@ -270,6 +283,11 @@ fn extensions_highlight_and_clear(window: &mut Window) {
         window.header_end(),
         bare_header,
         "the clear button is drawn"
+    );
+    assert_eq!(
+        buttons(&window.harness, "Clear the highlight"),
+        1,
+        "the clear button is named «Clear the highlight»"
     );
     let selected: Vec<bool> = window.rows().iter().map(|row| row.selected).collect();
     assert_eq!(selected, [false, true, false, false, false]);

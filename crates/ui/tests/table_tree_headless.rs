@@ -716,3 +716,39 @@ fn a_swatch_row_draws_a_colour_square_in_place_of_an_icon() {
         "the icon's slot, not the name, holds that ink"
     );
 }
+
+/// § 5.10, `NameCell`: the Name is indented by `indent` (16) for each level of depth: the same file one level deeper
+/// starts its ink 16 px further right.
+#[test]
+fn each_level_indents_the_name() {
+    let at_depth = |depth: i32, parent: i32| TableRow {
+        depth,
+        parent,
+        ..flat_row("a.txt", TableRowState::Normal, 0.0, "")
+    };
+    let window = Window::open(vec![at_depth(0, -1), at_depth(1, 0), at_depth(2, 1)], None);
+    let ink_start = |slot: i32| {
+        let middle = row_y(slot);
+        let top = (middle - ROW / 2.0) as usize + 1;
+        let ground = window
+            .headless
+            .pixel((INSET + NAME_GROUND) as usize, middle as usize);
+        window
+            .headless
+            .ink_columns(
+                INSET as usize..(INSET + NAME_GROUND) as usize,
+                top..top + ROW as usize - 2,
+                ground,
+            )
+            .map_or(0, |(first, _)| first)
+    };
+    let starts = [ink_start(0), ink_start(1), ink_start(2)];
+    assert_eq!(
+        [starts[1] - starts[0], starts[2] - starts[1]],
+        [INDENT as usize; 2],
+        "each level starts {INDENT} px further: {starts:?}"
+    );
+}
+
+/// `docs/slint.md` › Sizes and density, normal density: a tree level's indent.
+const INDENT: f32 = 16.0;

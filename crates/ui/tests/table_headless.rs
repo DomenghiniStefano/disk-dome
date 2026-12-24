@@ -17,9 +17,9 @@ use diskdome_ui::generated::{KitTableHarness, TableRow, TableSortDirection};
 use diskdome_ui::kit_table::{FakeRows, KIT_ROWS};
 use diskdome_ui::table_columns::{harness_columns, wire_harness};
 use dome_ui_headless::Headless;
-use i_slint_backend_testing::{AccessibleRole, ElementHandle};
-use slint::platform::Key;
-use slint::{ComponentHandle, Model, ModelRc, ModelTracker};
+use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
+use slint::platform::{Key, WindowEvent};
+use slint::{ComponentHandle, Model, ModelRc, ModelTracker, SharedString};
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -154,6 +154,21 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
         3,
         "Shift+click selects from the anchor (the Ctrl+clicked row 4) to row 6, instead"
     );
+    // Ctrl+Shift+click adds the range from the anchor (row 4) to row 1 to what is selected: rows 1 to 6.
+    let control = SharedString::from(Key::Control);
+    harness.window().dispatch_event(WindowEvent::KeyPressed {
+        text: control.clone(),
+    });
+    headless.click_with(Key::Shift, NAME_X, row_y(1));
+    harness
+        .window()
+        .dispatch_event(WindowEvent::KeyReleased { text: control });
+    settle(&mut headless);
+    assert_eq!(
+        rows.selected(),
+        6,
+        "Ctrl+Shift+click adds the range from the anchor"
+    );
 
     // Without the focus the selection stays, in `selected-inactive`.
     harness.invoke_blur();
@@ -184,14 +199,28 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
     assert_eq!(harness.get_cursor_row(), 10, "Ctrl+arrow moves the cursor");
     assert_eq!(rows.selected(), 3, "… without selecting");
     assert_eq!(harness.get_first_row(), 1, "the cursor is kept in view");
+    assert!(
+        harness.get_glide() > 0.0,
+        "a row away, the arrow glides the rows there"
+    );
     headless.press_key_with(Key::Control, Key::Space);
     settle(&mut headless);
     assert_eq!(rows.selected(), 4, "Ctrl+Space adds the cursor's row");
+    // Shift+Space selects from the anchor (row 10, just toggled) to the cursor, one row further: rows 10 and 11.
+    headless.press_key_with(Key::Control, Key::DownArrow);
+    headless.press_key_with(Key::Shift, Key::Space);
+    settle(&mut headless);
+    assert_eq!(
+        rows.selected(),
+        2,
+        "Shift+Space extends from the anchor to the cursor"
+    );
 
     headless.press_key(Key::End);
     settle(&mut headless);
     assert_eq!(harness.get_cursor_row(), 999);
     assert_eq!(harness.get_first_row(), 990, "End shows the last page");
+    assert_eq!(harness.get_glide(), 0.0, "End jumps there at once");
     headless.press_key(Key::Home);
     settle(&mut headless);
     assert_eq!(harness.get_cursor_row(), 0);
@@ -208,6 +237,7 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
     settle(&mut headless);
     assert_eq!(harness.get_cursor_row(), 18, "… then a page further");
     assert_eq!(harness.get_first_row(), 9);
+    assert!(harness.get_glide() > 0.0, "a page away, PgDn glides");
     headless.press_key(Key::PageUp);
     settle(&mut headless);
     assert_eq!(
@@ -222,6 +252,9 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
     headless.press_key(Key::Escape);
     settle(&mut headless);
     assert_eq!(rows.selected(), 0, "Esc clears the selection");
+    headless.press_key(Key::Space);
+    settle(&mut headless);
+    assert_eq!(rows.selected(), 1, "Space selects the cursor's row");
     headless.press_key(Key::Return);
     settle(&mut headless);
     assert_eq!(harness.get_opened_row(), 9, "Enter opens the cursor's row");
@@ -248,6 +281,16 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
     assert_eq!(harness.get_menu_row(), 12);
     assert_eq!(rows.selected(), 1, "a right click selects the row it is on");
     assert_eq!(harness.get_cursor_row(), 12);
+    // On a row already selected it keeps the selection: row 13 added, a right click on row 12 leaves both.
+    headless.click_with(Key::Control, NAME_X, row_y(4));
+    headless.right_click(NAME_X, row_y(3));
+    settle(&mut headless);
+    assert_eq!(
+        rows.selected(),
+        2,
+        "a right click on a selected row keeps the selection"
+    );
+    assert_eq!(harness.get_menu_row(), 12);
 
     // The wheel moves by its pixels: 60 px is 2 rows of 22 and 16 px into the next one. The rows start from where
     // they were (row 12, selected, still on the fourth line) and glide there.
@@ -382,10 +425,11 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
     assert_eq!(harness.get_first_row(), last + 1 - PAGE);
 }
 
-/// The fake rows, counting how many times the table asks for a row.
+/// The fake rows, counting how many times the table asks for a row, and the furthest row it asked for.
 struct CountingRows {
     rows: Rc<FakeRows>,
     asked: Rc<Cell<usize>>,
+    furthest: Rc<Cell<usize>>,
 }
 
 impl Model for CountingRows {
@@ -397,6 +441,7 @@ impl Model for CountingRows {
 
     fn row_data(&self, row: usize) -> Option<TableRow> {
         self.asked.set(self.asked.get() + 1);
+        self.furthest.set(self.furthest.get().max(row));
         self.rows.row_data(row)
     }
 
@@ -405,22 +450,30 @@ impl Model for CountingRows {
     }
 }
 
-/// § 5.10: 14 million rows scroll as smoothly as 10. A wheel step asks the model for the rows it brings into view;
-/// the frames of the glide after it only move them, and ask for none (they took 4× a still frame when they did).
+/// § 5.10: 14 million rows scroll as smoothly as 10. Only the rows in view are read: of 14 million, the first page
+/// (rows 0 to 9). A wheel step asks the model for the rows it brings into view; the frames of the glide after it only
+/// move them, and ask for none (they took 4× a still frame when they did).
 #[test]
 fn a_glide_asks_the_model_for_no_row_between_steps() {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitTableHarness::new().expect("the harness compiles");
     design_system::install(&harness);
     let asked = Rc::new(Cell::new(0));
+    let furthest = Rc::new(Cell::new(0));
     let columns = harness_columns();
     harness.set_rows(ModelRc::new(CountingRows {
         rows: FakeRows::new(KIT_ROWS, &columns),
         asked: asked.clone(),
+        furthest: furthest.clone(),
     }));
     wire_harness(&harness, &columns);
     harness.show().expect("the harness shows off screen");
     settle(&mut headless);
+    assert_eq!(
+        furthest.get(),
+        PAGE as usize - 1,
+        "only the rows in view are read"
+    );
 
     headless.wheel(NAME_X, row_y(5), -NOTCH);
     settle(&mut headless);
@@ -429,4 +482,54 @@ fn a_glide_asks_the_model_for_no_row_between_steps() {
     headless.wait(GLIDE_WATCH);
     assert!(harness.get_glide() > 0.0, "the rows are still gliding");
     assert_eq!(asked.get(), 0, "the glide's frames ask for no row");
+}
+
+/// § 5.10, accessibility: the table is a `table` named by its `label`; each row a `list-item` named by its first cell,
+/// with its index, the row count and whether it is selected.
+#[test]
+fn a_screen_reader_hears_a_table_of_rows() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitTableHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    let columns = harness_columns();
+    let rows = FakeRows::new(ROWS, &columns);
+    harness.set_rows(ModelRc::from(rows.clone()));
+    let selecting = rows.clone();
+    harness.on_select(move |row, gesture| selecting.select(row, gesture));
+    wire_harness(&harness, &columns);
+    harness.show().expect("the harness shows off screen");
+    settle(&mut headless);
+
+    let tables = ElementQuery::from_root(&harness)
+        .match_accessible_role(AccessibleRole::Table)
+        .match_accessible_label("Test rows")
+        .find_all();
+    assert!(!tables.is_empty(), "a table named by its label");
+
+    headless.click(NAME_X, row_y(2));
+    settle(&mut headless);
+    // Slint's test API may give several handles for one element; the row's own answers its place.
+    let row = |name: &str| {
+        ElementQuery::from_root(&harness)
+            .match_accessible_role(AccessibleRole::ListItem)
+            .match_accessible_label(name)
+            .match_predicate(|item| item.accessible_item_index().is_some())
+            .find_first()
+            .unwrap_or_else(|| panic!("a list item named {name}"))
+    };
+    let third = row("file-00000002.dat");
+    assert_eq!(
+        (
+            third.accessible_item_index(),
+            third.accessible_item_count(),
+            third.accessible_item_selected()
+        ),
+        (Some(2), Some(ROWS as usize), Some(true)),
+        "the clicked row: its place, the row count, selected"
+    );
+    assert_eq!(
+        row("file-00000003.dat").accessible_item_selected(),
+        Some(false),
+        "the next row is not selected"
+    );
 }

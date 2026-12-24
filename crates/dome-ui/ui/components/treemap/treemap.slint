@@ -2,7 +2,10 @@
 // the hover outline, the selection outlines and the names laid over it. It knows nothing of files or layouts: every
 // position it takes or reports is a pixel of the buffer, and the app finds the rectangle under a point in Rust, on its
 // layout. The buffer is drawn again only when the size reported by `resized` changes or the map itself does (zoom,
-// style, rescan); hover, selection, highlight and names never redraw it.
+// style, rescan); hover, selection, highlight and names never redraw it. One Tab stop, and no arrows: the selection is
+// moved in the table.
+//
+// Not done: the wheel, drags and Shift ranges.
 
 import { InputMode } from "../../input-mode.slint";
 import { Theme } from "../../tokens/theme.slint";

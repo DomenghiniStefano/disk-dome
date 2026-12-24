@@ -918,6 +918,28 @@ fn treemap(headless: &mut Headless, kit: &KitWindow) {
     let map = kit.get_map_at();
     let width = kit.get_map_width();
 
+    // A screen reader hears one image, named by the map's `label` and described by what it shows; its labels and
+    // outlines are not read one by one.
+    let images: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(kit, "Map")
+        .filter(|element| element.accessible_role() == Some(AccessibleRole::Image))
+        .collect();
+    assert!(!images.is_empty(), "the map is an image named «Map»");
+    let description = data.get_description();
+    assert!(!description.is_empty());
+    assert_eq!(
+        images[0].accessible_description(),
+        Some(description),
+        "described by what it shows"
+    );
+    let first_label = data.get_labels().row_data(0).expect("a label").text;
+    assert_eq!(
+        ElementHandle::find_by_accessible_label(kit, &first_label)
+            .filter(|element| element.accessible_role() == Some(AccessibleRole::Text))
+            .count(),
+        0,
+        "its labels are not read one by one"
+    );
+
     let from = at(map, 4.0, 4.0);
     let to = at(map, width - 4.0, MAP_HEIGHT - 4.0);
     let part = |index: u32| {

@@ -212,6 +212,17 @@ fn selected(rows: &VecModel<TableRow>) -> Vec<usize> {
         .collect()
 }
 
+/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
+const TOOLTIP_WAIT: std::time::Duration = std::time::Duration::from_millis(700);
+
+/// What the tooltip showing says, if one shows: `DomeWindow` draws its bubble.
+fn bubble(harness: &KitTableHarness) -> Option<String> {
+    ElementHandle::find_by_element_type_name(harness, "TooltipBubble")
+        .next()
+        .and_then(|bubble| bubble.accessible_label())
+        .map(|text| text.to_string())
+}
+
 /// The last action run: its row, its column and its id.
 fn acted(harness: &KitTableHarness) -> (i32, i32, String) {
     (
@@ -341,9 +352,15 @@ fn row_actions_show_run_and_take_the_keys() {
     );
     assert_eq!(harness.get_cursor_row(), -1, "nor moves the cursor");
     assert!(harness.get_focused(), "the table takes the focus");
+    let runs = harness.get_actions_run();
     headless.double_click(stop_x(1, 3), row_y(2));
     settle(&mut headless);
     assert_eq!(acted(&harness).2, "show", "the second button");
+    assert_eq!(
+        harness.get_actions_run(),
+        runs + 2,
+        "a double click on a button is two runs"
+    );
     assert_eq!(
         harness.get_opened_row(),
         -1,
@@ -359,10 +376,11 @@ fn row_actions_show_run_and_take_the_keys() {
         CELL_END,
         "the menu's right edge is the «…»'s, so it stays over the table"
     );
+    let more = button(&harness, "More actions, row-2");
     assert_eq!(
-        button(&harness, "More actions, row-2").accessible_expanded(),
-        Some(true),
-        "the «…» says its menu is open"
+        (more.accessible_expandable(), more.accessible_expanded()),
+        (Some(true), Some(true)),
+        "the «…» says it opens a menu, and that it is open"
     );
     headless.hover(NAME_X, row_y(8));
     settle(&mut headless);
@@ -385,6 +403,8 @@ fn row_actions_show_run_and_take_the_keys() {
     assert!(selected(&rows).is_empty(), "nothing selected");
 
     // A disabled action is drawn and says why, but never runs.
+    // The menu fades out first (`Motion.fast`): until then its popup takes the pointer.
+    headless.wait(MENU_SHOWN);
     headless.hover(NAME_X, row_y(DISABLED_ROW));
     settle(&mut headless);
     let disabled = button(&harness, &format!("Open, row-{DISABLED_ROW}"));
@@ -439,6 +459,21 @@ fn row_actions_show_run_and_take_the_keys() {
         1,
         "the selected, cursor row shows its actions"
     );
+    // Ctrl+↓ moves the cursor alone: the cursor's row shows its actions unselected, the selected row without the cursor.
+    headless.press_key_with(Key::Control, Key::DownArrow);
+    settle(&mut headless);
+    assert_eq!(
+        buttons(&harness, "Open, row-1"),
+        1,
+        "the cursor's row shows its actions"
+    );
+    assert_eq!(
+        buttons(&harness, "Open, row-0"),
+        1,
+        "a selected row shows its actions"
+    );
+    headless.press_key_with(Key::Control, Key::UpArrow);
+    settle(&mut headless);
 
     // The keys (WAI-ARIA grid): → on a file enters its actions, → moves on and stops at the last.
     headless.press_key(Key::RightArrow);
@@ -461,6 +496,12 @@ fn row_actions_show_run_and_take_the_keys() {
         "the first stop has the ring"
     );
     assert!(!near(ring(1), FOCUS, RING_EDGE), "the second has none");
+    headless.wait(TOOLTIP_WAIT);
+    assert_eq!(
+        bubble(&harness).as_deref(),
+        Some("Open"),
+        "the stop the keys are on says its tooltip"
+    );
     headless.press_key(Key::Return);
     settle(&mut headless);
     assert_eq!(
@@ -502,6 +543,14 @@ fn row_actions_show_run_and_take_the_keys() {
     settle(&mut headless);
     assert_eq!(harness.get_action_column(), -1, "Esc goes back to the row");
     assert_eq!(selected(&rows), [0], "and keeps the selection");
+    headless.press_key(Key::RightArrow);
+    headless.press_key(Key::LeftArrow);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_action_column(),
+        -1,
+        "← before the first stop goes back to the row"
+    );
 
     // Tab enters the actions too (it works on a folder, whose → opens it); Tab past the last stop reaches the header,
     // and Shift+Tab before the first goes back to the row.
@@ -590,7 +639,7 @@ fn row_actions_show_run_and_take_the_keys() {
     headless.press_key(Key::Escape);
 
     // Short of room the buttons give way from the end and the «…» takes them: two stops fit in 64 px, one in 50.
-    let narrow = |width: f32| {
+    let actions_column = |width: f32, inline_actions: i32| {
         harness.set_columns(ModelRc::new(VecModel::from(vec![
             TableColumn {
                 title: SharedString::from("Name"),
@@ -602,12 +651,15 @@ fn row_actions_show_run_and_take_the_keys() {
                 title: SharedString::from("Actions"),
                 width,
                 kind: TableColumnKind::Actions,
-                inline_actions: 2,
+                inline_actions,
                 ..Default::default()
             },
         ])));
     };
+    let narrow = |width: f32| actions_column(width, 2);
     narrow(TWO_STOPS);
+    // The menu closed by Esc fades out first (`Motion.fast`): until then its popup takes the click.
+    headless.wait(MENU_SHOWN);
     headless.click(NAME_X, row_y(2));
     headless.hover(NAME_X, row_y(TWO_ROW));
     settle(&mut headless);
@@ -638,6 +690,17 @@ fn row_actions_show_run_and_take_the_keys() {
         buttons(&harness, &format!("More actions, row-{TWO_ROW}")),
         1,
         "…only the «…», which lists them all"
+    );
+    // With `inline-actions` 0, the default, more than two actions are all in the «…»: row 2 has four.
+    actions_column(ACTIONS, 0);
+    settle(&mut headless);
+    assert_eq!(
+        (
+            buttons(&harness, "Open, row-2"),
+            buttons(&harness, "More actions, row-2")
+        ),
+        (0, 1),
+        "no inline actions: no button, only the «…»"
     );
 
     // In a table narrower than its columns, the keys entering an actions cell scroll it into view.

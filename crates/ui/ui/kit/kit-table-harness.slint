@@ -93,6 +93,8 @@ export component KitTableHarness inherits DomeWindow {
     out property <int> acted-row: -1;
     out property <int> acted-column: -1;
     out property <string> acted-id;
+    // How many actions the rows ran in all.
+    out property <int> actions-run;
     // Where the keys are in the cursor row's actions (-1 on the row), and whether the «…» menu is open.
     out property <int> action-column: table.action-column;
     out property <int> action-stop: table.action-stop;
@@ -190,6 +192,7 @@ export component KitTableHarness inherits DomeWindow {
                 root.acted-row = row;
                 root.acted-column = column;
                 root.acted-id = id;
+                root.actions-run += 1;
             }
             tree-requested(row, action) => {
                 root.tree-requested(row, action);

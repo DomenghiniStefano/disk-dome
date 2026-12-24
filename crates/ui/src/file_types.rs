@@ -705,6 +705,11 @@ mod tests {
         let video = types.row_data(0).expect("a row");
         assert!(video.expandable && !video.expanded);
         assert_eq!(
+            (video.swatch.red(), video.swatch.green()),
+            (FileCategory::Video as u8, 0),
+            "a category row carries its base colour"
+        );
+        assert_eq!(
             video.cells.row_data(1).expect("a size").text,
             "0.98",
             "1000 bytes"

@@ -7,6 +7,20 @@
 // The columns (order, widths, visibility) live in Rust too (`dome_ui::table_columns`): the header reports a resize, a
 // drag or a menu choice, and the app gives back the `columns` to draw. Name is pinned on the left; the others scroll
 // sideways under it when the table is narrower than them.
+//
+// Tree, File list and Clean-up are this one table with different columns. Rows are `row` tall, without stripes or lines
+// between them; a model with more cells than columns shows the first ones. A column declares its kind once, in its
+// `TableColumn` (its title, width and minimum are its own too), and a cell carries only its data; a width includes the
+// cell padding, and a header title takes its column's side (`TableLook.align`). The grip's pointer is ↔ (`ew-resize`).
+// The Columns… menu is the screen's (`columns-menu`): the table opens it and reports the choice. Dragging the scroll bar
+// moves the rows at once, without a glide. Row actions are `MenuEntry`s in an `actions` cell, never a component passed
+// in (rows with the same actions share one model): at most `TableLook.inline-max` (2) of them are buttons, which take no
+// focus (the table keeps it, and draws the keyboard's ring and tooltip on the stop the keys are on); the «…» stays
+// pressed while its menu is open.
+//
+// Not done: a `badge` or `toggle` cell kind (each a kind with its data, never a component passed in, when a screen needs
+// one). The real data, saving the columns per table, Ctrl+Shift+1…9 and the status bar's line on unreadable folders are
+// the app's.
 
 import { Size } from "../../tokens/size.slint";
 import { Motion } from "../../tokens/motion.slint";
