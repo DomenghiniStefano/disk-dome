@@ -187,12 +187,11 @@ fn recent_chosen(data: &KitDrivesData<'_>, _: &Closed, index: i32) {
 }
 
 /// Unplugged: its tab goes, or says it is gone while it is the current one (closable then, to be put away); plugged
-/// in again: the tab comes back to life, or the drive waits in the «+» menu.
+/// in again: the tab comes back to life, or a new one opens after the drives' tabs, the current tab unchanged.
 fn toggle_usb(data: &KitDrivesData<'_>, closed: &Closed, _: i32) {
     let plugged = !data.get_usb_plugged();
     data.set_usb_plugged(plugged);
     let mut tabs = rows(&data.get_tabs());
-    let mut picker = rows(&data.get_picker_drives());
     let tab = tabs.iter().position(|drive| drive.name == USB);
     if plugged {
         data.set_went("USB drive plugged in".into());
@@ -201,11 +200,20 @@ fn toggle_usb(data: &KitDrivesData<'_>, closed: &Closed, _: i32) {
                 tabs[at].problem = DriveProblem::None;
                 tabs[at].closable = false;
             }
-            None => picker.push(usb_drive()),
+            None => {
+                // Before the folders' and network paths' tabs, the closable ones.
+                let at = tabs
+                    .iter()
+                    .position(|drive| drive.closable)
+                    .unwrap_or(tabs.len());
+                tabs.insert(at, usb_drive());
+                if data.get_current_index() > to_int(at) {
+                    data.set_current_index(data.get_current_index() + 1);
+                }
+            }
         }
     } else {
         data.set_went("USB drive removed".into());
-        picker.retain(|drive| drive.name != USB);
         closed.borrow_mut().retain(|drive| drive.name != USB);
         if let Some(at) = tab {
             let index = to_int(at + 1);
@@ -219,7 +227,6 @@ fn toggle_usb(data: &KitDrivesData<'_>, closed: &Closed, _: i32) {
             }
         }
     }
-    data.set_picker_drives(model(picker));
     data.set_tabs(model(tabs));
 }
 

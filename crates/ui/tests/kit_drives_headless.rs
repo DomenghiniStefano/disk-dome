@@ -2,9 +2,9 @@
 //! Kit, `crates/ui/ui/components/drive-tabs.slint`, `crates/ui/ui/components/drive-picker.slint`, § 5.23), inside the
 //! Kit's scrolling page, over the fake PC of `src/kit_drives.rs`: the Kit's search brings the live tabs up; a click and
 //! the arrows choose; Ctrl+W leaves a drive's tab and closes a network path's, Ctrl+Shift+T brings it back; the USB
-//! drive is removed and plugged in again while its tab is open or not; Ctrl+T opens the «+» menu and Enter opens its
-//! drive in a tab; the scans advance to the end; the window narrows to 960 × 600 without the bar leaving it; a drive
-//! card's action answers.
+//! drive is removed and plugged in again, coming back with its tab, and removed while its tab is current; Ctrl+T opens
+//! the «+» menu and Enter opens its drive in a tab; the scans advance to the end; the window narrows to 960 × 600
+//! without the bar leaving it; a drive card's action answers.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the Kit's drives sections at both sizes, for a look.
 
@@ -178,43 +178,53 @@ fn drives() {
     ctrl(&mut headless, "w");
     assert_eq!(names(&kit).len(), 5, "a drive's tab never closes");
 
-    // The USB drive removed while its tab is not the current one: the tab goes. Plugged in again: it waits in «+».
+    // The USB drive removed while its tab is not the current one: the tab goes. Plugged in again: its tab is back after
+    // the drives', and the current tab is still the current one.
     click_button(&mut headless, kit.get_drives_usb_at());
     assert_eq!(names(&kit), ["C:", "D:", "emu-dome", "musica"]);
     assert_eq!(current(&kit), 1, "the current tab stays where it was");
+    focus_bar(&mut headless, &kit);
+    key(&mut headless, Key::End);
+    assert_eq!(current(&kit), 4);
     click_button(&mut headless, kit.get_drives_usb_at());
+    assert_eq!(names(&kit), ["C:", "D:", "F:", "emu-dome", "musica"]);
+    assert_eq!(current(&kit), 5, "musica is still the current tab");
     let picker: Vec<SharedString> = kit
         .global::<KitDrivesData>()
         .get_picker_drives()
         .iter()
         .map(|drive| drive.name)
         .collect();
-    assert_eq!(picker, ["E:", "Z:", "F:"]);
+    assert_eq!(picker, ["E:", "Z:"], "a plugged drive does not wait in «+»");
 
-    // Ctrl+T opens the «+» menu on its first item; ↓ ↓ Enter opens the USB drive in a tab, the current one.
+    // Ctrl+T opens the «+» menu on its first item; Enter opens E: in a tab, the current one.
     focus_bar(&mut headless, &kit);
     ctrl(&mut headless, "t");
     headless.wait(OPENED);
     save_shot(&headless, "picker-1280");
-    key(&mut headless, Key::DownArrow);
-    key(&mut headless, Key::DownArrow);
     key(&mut headless, Key::Return);
     headless.wait(OPENED);
-    assert_eq!(names(&kit), ["C:", "D:", "emu-dome", "musica", "F:"]);
-    assert_eq!(current(&kit), 5);
+    assert_eq!(names(&kit), ["C:", "D:", "F:", "emu-dome", "musica", "E:"]);
+    assert_eq!(current(&kit), 6);
 
     // Removed while it is the current tab: it stays, says it is gone, and closes.
+    focus_bar(&mut headless, &kit);
+    key(&mut headless, Key::Home);
+    for _ in 0..3 {
+        key(&mut headless, Key::RightArrow);
+    }
+    assert_eq!(current(&kit), 3);
     click_button(&mut headless, kit.get_drives_usb_at());
     let usb = kit
         .global::<KitDrivesData>()
         .get_tabs()
-        .row_data(4)
+        .row_data(2)
         .expect("the USB tab stays");
     assert_eq!((usb.problem, usb.closable), (DriveProblem::Gone, true));
     save_shot(&headless, "usb-gone-1280");
     focus_bar(&mut headless, &kit);
     ctrl(&mut headless, "w");
-    assert_eq!(names(&kit), ["C:", "D:", "emu-dome", "musica"]);
+    assert_eq!(names(&kit), ["C:", "D:", "emu-dome", "musica", "E:"]);
 
     // D:'s scan, at 35 %, ends after three steps.
     for _ in 0..3 {
