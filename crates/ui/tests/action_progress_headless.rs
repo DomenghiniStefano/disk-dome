@@ -1,10 +1,13 @@
-//! ActionProgress off screen (`docs/screens.md` § 5.29), on the test window `KitActionProgressHarness`: no room
-//! taken while nothing runs; one operation says what it does, several «{n} operations», the bar and percentage weighted
-//! by size and waiting while a whole is unknown; the tooltip lists each; a click, Enter or Space opens the popup 360
-//! wide, `popup-gap` above the status bar and on the item's right edge, with the focus on itself; Tab walks the «Stop»
-//! buttons, which say which operation; Esc and a click outside close it and give the focus back to the item; a row
-//! leaves with its operation and the popup with the last one; taller than the window, the rows scroll to the focused
-//! «Stop»; a narrow window cuts the label first; Italian words; a screen reader hears a button with its value.
+//! ActionProgress off screen (`crates/ui/ui/components/action-progress.slint`), on the test window
+//! `KitActionProgressHarness`: no room taken while nothing runs; one operation says what it does, several «{n}
+//! operations», the 48 × 4 bar and percentage weighted by size and waiting while a whole is unknown; the tooltip lists
+//! each; the item is one Tab stop; a click, Enter or Space opens the popup 360 wide, `popup-gap` above the status bar
+//! and on the item's right edge, with the focus on itself, the item staying pressed; its title, rows and closing
+//! sentence; Tab walks the «Stop» buttons, which say which operation; Esc and a click outside close it and give the
+//! focus back to the item; a row leaves with its operation and the popup with the last one; a whole not known shows the
+//! bytes done; the time left in seconds, minutes and hours; taller than the window, the rows scroll to the focused
+//! «Stop»; a narrow window cuts the label first; Italian words; a screen reader hears a button with its value and
+//! description, and each «Stop» described by what it stops.
 
 #![cfg(feature = "kit")]
 
@@ -25,14 +28,17 @@ const HEIGHT: u32 = 600;
 /// A window where the status bar's left text has given way down to its least and the item's label must too.
 const NARROW: u32 = 360;
 const GIB: f32 = (1u64 << 30) as f32;
-/// § 5.29: the popup is 360 wide and 4 px (`popup-gap`) above the status bar.
+/// The popup is 360 wide and 4 px (`popup-gap`) above the status bar.
 const POPUP_W: f32 = 360.0;
 const POPUP_GAP: f32 = 4.0;
+/// How much the popup's shadow may still darken the item under it, per channel; `control-hover` is 18 away.
+const SHADOW_TOLERANCE: u8 = 3;
 /// The popup's hairline edge: its fill starts one pixel in.
 const EDGE: f32 = 1.0;
-/// § 5.29: the item's bar is 48 × 4. Probes on its middle row, well inside its fill and its track.
+/// The item's bar is 48 × 4. Probes on its middle row, well inside its fill and its track.
 const BAR_W: f32 = 48.0;
 const BAR_MID: f32 = 2.0;
+const BAR_THICKNESS: f32 = 4.0;
 const BAR_PROBE: f32 = 6.0;
 /// Past `Motion.base`, the bar's ease to a new value.
 const AFTER_EASE: Duration = Duration::from_millis(400);
@@ -168,6 +174,23 @@ fn action_progress_shows_opens_stops_and_leaves() {
     let theme = harness.global::<Theme>();
     let bar = harness.get_bar_at();
     let bar_y = (bar.y + BAR_MID) as usize;
+    let fill_x = (bar.x + BAR_PROBE) as usize;
+    let accent = rgba(theme.get_accent());
+    let track = rgba(theme.get_bar_track());
+    assert_eq!(
+        (
+            headless.pixel(fill_x, (bar.y + BAR_THICKNESS - 1.0) as usize),
+            headless.pixel((bar.x + BAR_W - 1.0) as usize, bar_y)
+        ),
+        (accent, track),
+        "the bar's last row and last column"
+    );
+    assert!(
+        headless.pixel(fill_x, (bar.y + BAR_THICKNESS) as usize) != accent
+            && headless.pixel(fill_x, (bar.y - 1.0) as usize) != accent
+            && headless.pixel((bar.x + BAR_W) as usize, bar_y) != track,
+        "the bar is 48 × 4"
+    );
     assert_eq!(
         headless.pixel((bar.x + BAR_PROBE) as usize, bar_y),
         rgba(theme.get_accent()),
@@ -212,6 +235,20 @@ fn action_progress_shows_opens_stops_and_leaves() {
     assert_eq!(item[0].accessible_value().as_deref(), Some("23.1%"));
     assert_eq!(item[0].accessible_expandable(), Some(true));
     assert_eq!(item[0].accessible_expanded(), Some(false));
+    assert_eq!(
+        item[0].accessible_description().as_deref(),
+        Some(harness.get_tooltip().as_str()),
+        "its tooltip as description"
+    );
+
+    // One Tab stop: from the content Tab reaches the item, and the next Tab leaves it.
+    harness.invoke_focus_content();
+    headless.press_key(Key::Tab);
+    settle(&mut headless);
+    assert!(harness.get_item_focused(), "Tab reaches the item");
+    headless.press_key(Key::Tab);
+    settle(&mut headless);
+    assert!(!harness.get_item_focused(), "one Tab stop");
 
     // The tooltip on rest.
     let (item_x, item_y) = item_centre(&harness);
@@ -242,6 +279,27 @@ fn action_progress_shows_opens_stops_and_leaves() {
         "one row per operation"
     );
     assert_eq!(named(&harness, "Stop", AccessibleRole::Button).len(), 2);
+    assert_eq!(
+        named(&harness, "Stop", AccessibleRole::Button)[0]
+            .accessible_description()
+            .as_deref(),
+        Some("Moving 3 items to D:\\Archive"),
+        "«Stop» is described by what it stops"
+    );
+    assert_eq!(
+        ElementHandle::find_by_accessible_label(&harness, "Running").count(),
+        1,
+        "the popup's title"
+    );
+    assert_eq!(
+        ElementHandle::find_by_accessible_label(
+            &harness,
+            "When they end a notice appears in the bottom right. You can keep working."
+        )
+        .count(),
+        1,
+        "the closing sentence"
+    );
     let row_bar = named(
         &harness,
         "Moving 3 items to D:\\Archive",
@@ -294,6 +352,18 @@ fn action_progress_shows_opens_stops_and_leaves() {
     assert_ne!(
         headless.pixel((right - POPUP_W - 1.0) as usize, middle),
         raised
+    );
+    // Low in the item, under the popup's shadow, which darkens its top a little.
+    let held = headless.pixel(
+        (item_at.x + EDGE) as usize,
+        (item_at.y + harness.get_item_height() - 2.0 * EDGE) as usize,
+    );
+    let pressed = rgba(theme.get_control_pressed());
+    assert!(
+        held.iter()
+            .zip(pressed.iter())
+            .all(|(got, want)| got.abs_diff(*want) <= SHADOW_TOLERANCE),
+        "the item stays pressed while its popup is open ({held:?} against {pressed:?})"
     );
 
     // Esc closes and gives the focus back.
@@ -369,6 +439,32 @@ fn action_progress_shows_opens_stops_and_leaves() {
         .is_empty(),
         "the ended row left"
     );
+    // Above an hour, in whole hours rounded up.
+    running.set_row_data(
+        0,
+        Operation {
+            seconds_left: 3601,
+            ..deleting(2)
+        },
+    );
+    settle(&mut headless);
+    assert_eq!(
+        ElementHandle::find_by_accessible_label(&harness, "2 hours left").count(),
+        1,
+        "3601 s left, said in whole hours"
+    );
+    running.set_row_data(0, deleting(2));
+    settle(&mut headless);
+    // A whole not known yet: the row shows the bytes done so far, with no percentage.
+    running.push(scanning(3));
+    settle(&mut headless);
+    assert_eq!(
+        ElementHandle::find_by_accessible_label(&harness, "1.00 GB").count(),
+        1,
+        "the bytes done so far"
+    );
+    running.remove(1);
+    settle(&mut headless);
 
     // A scan that has just started knows nothing yet: its row has no empty line of numbers under its bar.
     running.push(Operation {

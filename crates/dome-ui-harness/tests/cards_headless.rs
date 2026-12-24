@@ -1,18 +1,20 @@
 //! EmptyState, Card and OptionCard off screen
 //! (`crates/dome-ui/ui/components/option-card-group/option-card-group.slint`,
-//! `crates/dome-ui/ui/components/empty-state/empty-state.slint`, `docs/screens.md` § 5.23), on their test window
+//! `crates/dome-ui/ui/components/empty-state/empty-state.slint`, `crates/dome-ui/ui/components/card/card.slint`), on
+//! their test window
 //! `KitCardsHarness`: option cards of the spec's height and gap, chosen by click, every arrow and Space (skipping the
 //! disabled one, going round the ends, one Tab stop, Enter doing nothing), the chosen one's `accent` edge, the disabled
 //! one saying why, a cut title said in the tooltip and put away by Esc, the badge kept whole beside it; two cards side
 //! by side sharing the row equally, ending together, the group no taller than they ask; an empty state's action centred
 //! in the whole area, its parts `empty-gap` apart, the action `section-gap` under the text, `inset` from the edges,
 //! each part left out when empty, a long text wrapping within `text-width`; a card's header and content at the spec's
-//! sizes, its action working, and cards of a row growing to the tallest.
+//! sizes, its action working, a cut title said in its tooltip, a summary never cut, and cards of a row growing to the
+//! tallest.
 
 use std::time::Duration;
 
 use dome_ui_harness::design_system;
-use dome_ui_harness::generated::KitCardsHarness;
+use dome_ui_harness::generated::{KitCardsHarness, Theme};
 use dome_ui_headless::Headless;
 use slint::ComponentHandle;
 use slint::platform::Key;
@@ -48,7 +50,7 @@ const SECTION_GAP: f32 = 16.0;
 const CONTROL_LG: f32 = 32.0;
 /// The texts run no wider than `text-width` (`empty-w`, `dialog-sm`, 400).
 const EMPTY_TEXT_W: f32 = 400.0;
-/// A card (§ 5.23): `card-pad` 10, the header as tall as its small action button (`control-sm` 24), `card-gap` 8
+/// A card: `card-pad` 10, the header as tall as its small action button (`control-sm` 24), `card-gap` 8
 /// (pending design), the content (`control-lg` 32), `card-pad` 10 = 84; it is `side-panel` (300) wide.
 const CARD: f32 = 10.0 + 24.0 + 8.0 + 32.0 + 10.0;
 const CARD_WIDTH: f32 = 300.0;
@@ -67,6 +69,8 @@ const BADGE_INSET: f32 = 2.0;
 /// The `accent-soft` badge fill (`#37c2bb` at 0x38 of 0xff, the dark theme) over `surface` (`#161719`), channel by
 /// channel: 22 + (55 − 22) × 56 / 255 = 29, 23 + (194 − 23) × 56 / 255 = 61, 25 + (187 − 25) × 56 / 255 = 61.
 const ACCENT_SOFT_ON_SURFACE: [u8; 4] = [29, 61, 61, 0xff];
+/// `label-gap` between a card's title and its summary.
+const LABEL_GAP: f32 = 6.0;
 /// Past `Motion.fast` (90 ms), so colours have arrived.
 const AFTER_FAST: Duration = Duration::from_millis(300);
 /// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
@@ -78,6 +82,15 @@ const AWAY: (f32, f32) = (900.0, 790.0);
 fn settle(headless: &mut Headless) {
     headless.frame();
     headless.frame();
+}
+
+/// How many pixels of the window are `raised`: a tooltip's bubble adds some.
+fn raised_pixels(headless: &Headless, raised: [u8; 4]) -> usize {
+    let (width, height) = headless.size();
+    (0..height)
+        .flat_map(|y| (0..width).map(move |x| (x, y)))
+        .filter(|&(x, y)| headless.pixel(x, y) == raised)
+        .count()
 }
 
 /// Moves the pointer away and lets the colours arrive, so a pixel shows the rest look.
@@ -358,6 +371,33 @@ fn option_cards_choose_cards_hold_content_and_empty_states_centre() {
     headless.click(CARD_WIDTH - 10.0 - 8.0, card_y + 10.0 + 12.0);
     settle(&mut headless);
     assert_eq!(harness.get_card_clicks(), 1, "the header's action works");
+
+    // A title too long for its card is cut and said whole in its tooltip.
+    rest(&mut headless);
+    let raised = {
+        let colour = harness.global::<Theme>().get_raised();
+        [colour.red(), colour.green(), colour.blue(), colour.alpha()]
+    };
+    let calm = raised_pixels(&headless, raised);
+    headless.hover(
+        harness.get_named_x() + CARD_PAD + 4.0,
+        card_y + CARD_PAD + 6.0,
+    );
+    settle(&mut headless);
+    headless.wait(AFTER_DELAY);
+    settle(&mut headless);
+    assert!(
+        raised_pixels(&headless, raised) > calm,
+        "a cut title is said whole in its tooltip"
+    );
+    rest(&mut headless);
+    // The summary is never cut: in a box too narrow for anything the card keeps it whole (its twin label's width), the
+    // title giving way to nothing.
+    assert_eq!(
+        harness.get_squeezed_width(),
+        2.0 * CARD_PAD + LABEL_GAP + harness.get_summary_twin_width(),
+        "the summary is never cut"
+    );
 
     // Cards of a row end together: the shorter content's card grows to the taller one's height.
     assert_eq!(harness.get_tall_height(), TALL);
