@@ -2,14 +2,14 @@
 //! `panel-header/`, `status-bar/`), on their test window `KitBarsHarness`: a 1 px `line` splitter, `ink-faint` hovered
 //! or dragged, dragged past both panes' limits and back, moved by the keyboard, restored by Enter and a double click
 //! inside its hit area, kept inside a shrinking total (the first pane keeping its minimum when both do not fit); a
-//! vertical one dragged along y within its first pane's limits, which a click does not focus, faded and deaf to the
-//! pointer when disabled; a toolbar whose separator is a centred `line`, whose last items fold into «⋯» as it narrows,
-//! a separator never ending the row, a folded toggle flipped and a folded button chosen from the menu by keyboard; a
-//! panel header whose options menu always shows, lines up on its button's right edge, and whose child leads; a status
-//! bar whose right group sits at its end, whose separator is a centred `line`, whose `first` texts shorten before the
-//! `later` one, the rest whole, whose tooltip opens above it, and whose button item has the hover and press fills, a
-//! click, Enter, Space and a Tab stop; and a toolbar whose children sit `group-gap` after its items, `tool-gap` apart
-//! and centred, give way before the item folds, and whose app menu follows the folded item.
+//! vertical one dragged along y within its first pane's limits, which a click does not focus, faded, deaf to the
+//! pointer and skipped by Tab when disabled; a toolbar whose separator is a centred `line`, whose last items fold
+//! into «⋯» as it narrows, a separator never ending the row, a folded toggle flipped and a folded button chosen from
+//! the menu by keyboard; a panel header whose options menu always shows, lines up on its button's right edge, and whose
+//! child leads; a status bar whose right group sits at its end, whose separator is a centred `line`, whose `first`
+//! texts shorten before the `later` one, the rest whole, whose tooltip opens above it, and whose button item has the
+//! hover and press fills, a click, Enter, Space and a Tab stop; and a toolbar whose children sit `group-gap` after its
+//! items, `tool-gap` apart and centred, give way before the item folds, and whose app menu follows the folded item.
 
 use std::time::Duration;
 
@@ -341,7 +341,10 @@ fn splitter_and_bars() {
     headless.release(on_v(2.0).0, on_v(2.0).1);
     settle(&mut headless);
 
-    // Disabled: faded, no pointer.
+    // Disabled: faded, no focus, no pointer. The focus goes back to the first splitter before the vertical one is
+    // disabled, so that the next Tab would reach it.
+    headless.press_key_with(Key::Shift, Key::Tab);
+    settle(&mut headless);
     let v_line = |headless: &Headless| headless.pixel(V_MID as usize, V_LOW as usize);
     headless.hover(V_MID, SPLIT_MID + 40.0);
     headless.wait(COLOUR);
@@ -352,6 +355,16 @@ fn splitter_and_bars() {
     assert!(
         faded != LINE_COLOUR && (0..3).all(|channel| faded[channel] < LINE_COLOUR[channel]),
         "a disabled splitter is faded: {faded:?}"
+    );
+    // Before the drag, which would hand the focus to a splitter that still took it.
+    headless.press_key(Key::Tab);
+    settle(&mut headless);
+    headless.press_key(Key::Return);
+    settle(&mut headless);
+    assert_eq!(
+        (harness.get_last_id().as_str(), harness.get_activations()),
+        ("alpha", 1),
+        "Tab goes past a disabled splitter, to the toolbar's Alpha"
     );
     headless.drag(on_v(V_LOW), on_v(V_LOW + 20.0), DRAG_STEPS);
     settle(&mut headless);
@@ -452,7 +465,7 @@ fn splitter_and_bars() {
     settle(&mut headless);
     assert_eq!(
         (harness.get_last_id().as_str(), harness.get_activations()),
-        ("beta", 1),
+        ("beta", 2),
         "a click on a button item"
     );
     headless.press_key(Key::Tab);
@@ -488,7 +501,7 @@ fn splitter_and_bars() {
     settle(&mut headless);
     assert_eq!(
         (harness.get_last_id().as_str(), harness.get_activations()),
-        ("delta", 2),
+        ("delta", 3),
         "a folded button is chosen from the «⋯» menu"
     );
 

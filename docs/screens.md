@@ -65,7 +65,7 @@ Window: default 1280 × 800, minimum 960 × 600, size and splitter positions rem
 | Splitter | 1 (6 to the pointer) | `line` | resizes table vs treemap |
 | Map header | 28 / 24 | `bg` | home / up, breadcrumb of the zoom root; on the right the hovered item (or the zoom root's summary), the «Free space» checkbox and the options menu (style, names, shape and colours, § 4.5) |
 | Map (treemap) | ≥ 120 | `bg` | the treemap, full width |
-| Status bar | 22 / 20 | `bg` | scan summary · selection · live state · scan mode · units. From the left: the drive's counts and when it was scanned (or the scan's progress), the selection; then, at the right, the running operations (§ 5.29), «Live», the scan mode, the unit. Nothing in it wraps: at narrow widths the left texts shorten first, then the operations' label (`docs/slint.md` › Layers and collisions) |
+| Status bar | 22 / 20 | `bg` | From the left: the drive's counts and when it was scanned (or the scan's progress), the selection; then, at the right, the running operations (§ 5.29), «Live», the scan mode, the unit. Nothing in it wraps: at narrow widths the left texts shorten first, then the operations' label (`docs/slint.md` › Layers and collisions) |
 
 The side panel (extensions / categories) sits on the right of the table, 300 px by default (220–480), with
 its own header at the tab bar's height. Both splitters are remembered; the side panel can be hidden from the

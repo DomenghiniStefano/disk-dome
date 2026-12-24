@@ -142,6 +142,16 @@ fn progress_and_usage_bars_fill_slide_and_warn() {
         0.0,
         "a maximum of 0 fills nothing"
     );
+    // A negative value over a negative maximum would fill a quarter if only 0 were refused.
+    harness.set_progress_value(-50.0);
+    harness.set_progress_maximum(-200.0);
+    headless.wait(AFTER_EASE);
+    assert_eq!(
+        harness.get_progress_fill(),
+        0.0,
+        "a maximum below 0 fills nothing"
+    );
+    harness.set_progress_value(50.0);
     harness.set_progress_maximum(200.0);
     headless.wait(AFTER_EASE);
     harness.set_progress_words("1.2 of 4.2 GB".into());
@@ -166,7 +176,8 @@ fn progress_and_usage_bars_fill_slide_and_warn() {
     settle(&mut headless);
 
     // Indeterminate: a segment 30 % of the track slides across it. Looked at by pixels over the frames, the lit
-    // columns change at every look and are never more than the segment; once wholly inside the track, they are it.
+    // columns change at every look and are never more than the segment; once wholly inside the track, they are it;
+    // partly off it, nothing shows past its ends.
     assert_eq!(harness.get_sweep_state(), ProgressBarState::Indeterminate);
     // 0.30 has no exact `f32`: 0.30 × 400 comes out a few millionths over 120.
     assert!(
@@ -184,6 +195,15 @@ fn progress_and_usage_bars_fill_slide_and_warn() {
         let row = lit(&headless, sweep_y, ground);
         let count = row.iter().filter(|on| **on).count() as f32;
         assert!(count <= SEGMENT + 1.0, "never more than the segment is lit");
+        // `lit` reads only the track's own columns, so the clipping is read just outside its ends.
+        if x < 0.0 || x + SEGMENT > BAR {
+            let beside = |column: f32| headless.pixel(column as usize, sweep_y as usize);
+            assert_eq!(
+                (beside(INSET - 2.0), beside(INSET + BAR + 1.0)),
+                (ground, ground),
+                "partly off the track, the segment is clipped by it (at {x})"
+            );
+        }
         if x >= 1.0 && x + SEGMENT <= BAR - 1.0 {
             assert!(
                 (count - SEGMENT).abs() <= 1.0,
