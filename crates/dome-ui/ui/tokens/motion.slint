@@ -22,8 +22,9 @@ export global Motion {
     // The search applies after the typing rests this long; Enter applies at once
     // (`crates/dome-ui/ui/components/search-field/search-field.slint`).
     out property <duration> search-rest: 150ms;
-    // Pending design: how long the scroll bar stays after the scrolling stops
-    // (`crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`; the design says only «while scrolling»).
+    // Pending design: how long the scroll bar stays after the scrolling stops, or keeps its hovered look after the
+    // pointer leaves it (`crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`; the design says only «while
+    // scrolling»).
     out property <duration> scrollbar-linger: 1000ms;
     // Pending design: a held scroll bar arrow or track starts repeating after this, then repeats every interval.
     out property <duration> repeat-delay: 400ms;

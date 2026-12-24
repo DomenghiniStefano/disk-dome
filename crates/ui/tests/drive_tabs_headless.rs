@@ -1,11 +1,12 @@
 //! The DriveTabs off screen (`crates/ui/ui/components/drive-tabs.slint`), on the test window `KitDriveTabsHarness`: the
 //! current tab takes `bg` and the others the bar's ground, a hovered one `control-pressed`; a drive's usage bar turns
-//! `ink-faint` while its live updates are paused; a click, ← → Home End (going round) choose; the current tab's tooltip
-//! shows at once from the keyboard and Esc puts it away; the bar is one Tab stop; Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn /
-//! PgUp work from the window's content; Ctrl+W, Ctrl+F4, the `x` and a middle click ask to close a folder or network
-//! tab and never a drive's or Start; Ctrl+Shift+T asks to reopen and Ctrl+T opens the «+» menu; a narrow bar shows the
-//! «⋯» menu and slides to keep the current tab whole; a screen reader hears a tab list of named, selectable tabs
-//! described by their tooltips, and a folder's `x` as a «Close …» button.
+//! `ink-faint` while its live updates are paused, and stays while it is scanned again, not in its first scan; a click,
+//! ← → Home End (going round) choose; the current tab's tooltip shows at once from the keyboard and Esc puts it away;
+//! the bar is one Tab stop; Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn / PgUp work from the window's content; Ctrl+W, Ctrl+F4,
+//! the `x` and a middle click ask to close a folder or network tab and never a drive's or Start; Ctrl+Shift+T asks to
+//! reopen and Ctrl+T opens the «+» menu; a narrow bar shows the «⋯» menu and slides to keep the current tab whole; a
+//! screen reader hears a tab list of named, selectable tabs described by their tooltips, and a folder's `x` as a
+//! «Close …» button.
 
 #![cfg(feature = "kit")]
 
@@ -195,6 +196,35 @@ fn drive_tabs_choose_close_and_overflow() {
         headless.pixel((c_bar + 3.0) as usize, MIDDLE_Y as usize),
         rgba(theme.get_bar_fill())
     );
+
+    // E: is in its first scan: no usage bar. Scanned before, the bar stays while it is scanned again.
+    harness.set_current_index(3);
+    settle(&mut headless);
+    let filled = (harness.get_current_x() as usize
+        ..(harness.get_current_x() + harness.get_current_width()) as usize)
+        .filter(|&x| headless.pixel(x, MIDDLE_Y as usize) == rgba(theme.get_bar_fill()))
+        .count();
+    assert_eq!(filled, 0, "no bar during a first scan");
+    let model = harness.get_tabs();
+    let e = model.row_data(2).expect("E:'s tab");
+    model.set_row_data(
+        2,
+        Drive {
+            has_scan: true,
+            used: 50.0,
+            ..e.clone()
+        },
+    );
+    settle(&mut headless);
+    let e_bar = bar_start(harness.get_current_x(), harness.get_current_width());
+    assert_eq!(
+        headless.pixel((e_bar + 3.0) as usize, MIDDLE_Y as usize),
+        rgba(theme.get_bar_fill()),
+        "scanned again, its bar stays"
+    );
+    model.set_row_data(2, e);
+    harness.set_current_index(1);
+    settle(&mut headless);
 
     // A click chooses Start and gives the bar the focus.
     headless.click(GROUND_DX, MIDDLE_Y);

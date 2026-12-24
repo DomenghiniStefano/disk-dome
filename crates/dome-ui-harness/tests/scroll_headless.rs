@@ -7,7 +7,10 @@
 //! `scroll-thumb-hover` under the pointer and while held, without moving; the track shows under the pointer and while
 //! held; a disabled bar is faded and does nothing; a very long content keeps the thumb at `thumb-min`; the default bar
 //! hides at rest, shows when the content moves or the pointer is over it, and fades only after its delay; `on-hover`
-//! arrows appear under the pointer; an `always` bar over content that fits shows its track and arrows and no thumb.
+//! arrows appear under the pointer; after the pointer leaves, or a drag ends off the bar, the whole hovered look (wide
+//! thumb, its colour, track, `on-hover` arrows) waits the delay, restarted by leaving again as by the content moving
+//! again; an `auto` bar over content that fits is not drawn; an `always` bar over content that fits shows its track and
+//! arrows and no thumb.
 
 use std::time::Duration;
 
@@ -57,6 +60,9 @@ const SHORT_OF_REPEAT: Duration = Duration::from_millis(350);
 const TO_FIVE_REPEATS: Duration = Duration::from_millis(275);
 /// Short of the default bar's `hide-delay` (3000 ms) after it showed.
 const SHORT_OF_LINGER: Duration = Duration::from_millis(2000);
+/// The other bars keep `hide-delay` at `scrollbar-linger` (1000 ms): half of it, then past it and the fade.
+const SHORT_OF_TOKEN_LINGER: Duration = Duration::from_millis(500);
+const AFTER_TOKEN_LINGER: Duration = Duration::from_millis(1600);
 /// `scroll-thumb` and `scroll-thumb-hover`: the thumb's thickness at rest and widened.
 const THUMB_REST: usize = 6;
 const THUMB_HOVER: usize = 8;
@@ -353,6 +359,13 @@ fn scroll_bar_arrows_track_drag_wheel_and_visibility() {
     assert_ne!(rest(&headless), ground, "it stays until `hide-delay`");
     wait(&mut headless, AFTER_LINGER);
     assert_eq!(rest(&headless), ground, "and fades after the delay");
+    // Content that moves again while the bar shows starts the wait afresh, past the first one's end.
+    harness.set_rest_value(-60.0);
+    wait(&mut headless, SHORT_OF_LINGER);
+    harness.set_rest_value(-50.0);
+    wait(&mut headless, SHORT_OF_LINGER);
+    assert_ne!(rest(&headless), ground, "moving again restarts the wait");
+    wait(&mut headless, AFTER_LINGER);
     // The pointer over it shows it too.
     headless.hover(MARGIN + BAR / 2.0, LOWER + LENGTH / 2.0);
     wait(&mut headless, AFTER_FADE);
@@ -361,6 +374,33 @@ fn scroll_bar_arrows_track_drag_wheel_and_visibility() {
         ground,
         "it shows while the pointer is over it"
     );
+    // Once the pointer has left, it waits `hide-delay` again, its thumb still as under the pointer.
+    let rest_thumb = |headless: &Headless| {
+        (
+            lit_across(headless, MARGIN, LOWER + 30.0, ground),
+            blended(rest(headless), ground, THUMB_INK, THUMB_HOVER_ALPHA),
+        )
+    };
+    headless.hover(MARGIN / 2.0, (HEIGHT - 10) as f32);
+    wait(&mut headless, SHORT_OF_LINGER);
+    assert_eq!(
+        rest_thumb(&headless),
+        (THUMB_HOVER, true),
+        "it stays `hide-delay` after the pointer leaves, wide and `scroll-thumb-hover`"
+    );
+    // The pointer back changes nothing; leaving again starts the wait afresh, past the first one's end.
+    headless.hover(MARGIN + BAR / 2.0, LOWER + LENGTH / 2.0);
+    wait(&mut headless, AFTER_FADE);
+    assert_eq!(rest_thumb(&headless), (THUMB_HOVER, true), "back over it");
+    headless.hover(MARGIN / 2.0, (HEIGHT - 10) as f32);
+    wait(&mut headless, SHORT_OF_LINGER);
+    assert_eq!(
+        rest_thumb(&headless),
+        (THUMB_HOVER, true),
+        "leaving again restarts the wait"
+    );
+    wait(&mut headless, AFTER_LINGER);
+    assert_eq!(rest(&headless), ground, "then it fades");
 
     // `on-hover` arrows are hidden at rest and appear under the pointer.
     let arrow = |headless: &Headless| {
@@ -389,6 +429,32 @@ fn scroll_bar_arrows_track_drag_wheel_and_visibility() {
         (true, true, true, true),
         "the thumb does not move when the arrows appear"
     );
+    // The pointer gone, the whole hover look waits `hide-delay`, then goes: arrows, thumb width and colour.
+    headless.hover(MARGIN / 2.0, (HEIGHT - 10) as f32);
+    wait(&mut headless, SHORT_OF_TOKEN_LINGER);
+    assert_ne!(arrow(&headless), ground, "lingering, the arrows stay");
+    assert_eq!(
+        lit_across(&headless, hover_x, thumb_row, ground),
+        THUMB_HOVER,
+        "lingering, the thumb stays wide"
+    );
+    let thumb_lingering = headless.pixel(hover_centre, thumb_row as usize);
+    assert!(
+        blended(thumb_lingering, ground, THUMB_INK, THUMB_HOVER_ALPHA),
+        "and `scroll-thumb-hover`: {thumb_lingering:?}"
+    );
+    wait(&mut headless, AFTER_TOKEN_LINGER);
+    assert_eq!(arrow(&headless), ground, "then the arrows go");
+    assert_eq!(
+        lit_across(&headless, hover_x, thumb_row, ground),
+        THUMB_REST,
+        "the thumb thins"
+    );
+    let thumb_left = headless.pixel(hover_centre, thumb_row as usize);
+    assert!(
+        blended(thumb_left, ground, THUMB_INK, THUMB_ALPHA),
+        "and is `scroll-thumb` again: {thumb_left:?}"
+    );
 
     // The track shows under the pointer, and while the thumb is held with the pointer gone off the bar.
     let track_spot =
@@ -415,12 +481,26 @@ fn scroll_bar_arrows_track_drag_wheel_and_visibility() {
     );
     assert_ne!(track_spot(&headless), ground, "and the track stays");
     headless.release(away.0, away.1);
-    wait(&mut headless, AFTER_FADE);
-    assert_eq!(
+    wait(&mut headless, SHORT_OF_TOKEN_LINGER);
+    assert_ne!(
         track_spot(&headless),
         ground,
-        "let go off the bar, the track goes"
+        "let go off the bar, the track lingers"
     );
+    wait(&mut headless, AFTER_TOKEN_LINGER);
+    assert_eq!(track_spot(&headless), ground, "then it goes");
+
+    // An `auto` bar over content that fits is not drawn, at rest or under the pointer, though it has arrows and a track.
+    let fits_x = MARGIN * 6.0;
+    let fits_drawn = |headless: &Headless| {
+        (0..LENGTH as usize)
+            .filter(|&along| lit_across(headless, fits_x, LOWER + along as f32, ground) > 0)
+            .count()
+    };
+    assert_eq!(fits_drawn(&headless), 0, "`auto` over content that fits");
+    headless.hover(fits_x + BAR / 2.0, LOWER + LENGTH / 2.0);
+    wait(&mut headless, AFTER_FADE);
+    assert_eq!(fits_drawn(&headless), 0, "nor under the pointer");
 
     // An `always` bar over content that fits: its track shows, with no thumb on it.
     let track = |along: f32| {

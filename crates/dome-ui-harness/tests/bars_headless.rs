@@ -3,7 +3,8 @@
 //! or dragged, dragged past both panes' limits and back, moved by the keyboard, restored by Enter and a double click
 //! inside its hit area, kept inside a shrinking total (the first pane keeping its minimum when both do not fit); a
 //! vertical one dragged along y within its first pane's limits, which a click does not focus, faded, deaf to the
-//! pointer and skipped by Tab when disabled; a toolbar whose separator is a centred `line`, whose last items fold
+//! pointer and skipped by Tab when disabled; a toolbar whose separator is a centred `line` with `group-gap` / 2 after it
+//! (the status bar's 1 px of `line` with `statusbar-gap` after it, both at the pixels), whose last items fold
 //! into «⋯» as it narrows, a separator never ending the row, a folded toggle flipped and a folded button chosen from
 //! the menu by keyboard; a panel header whose options menu always shows, lines up on its button's right edge, and whose
 //! child leads; a status bar whose right group sits at its end, whose separator is a centred `line`, whose `first`
@@ -448,6 +449,19 @@ fn splitter_and_bars() {
         "16 px tall, centred, 1 px wide"
     );
     assert_eq!(separator(0.0, SEPARATOR_TOP), LINE_COLOUR, "from its top");
+    // The room after the line: the hover fill of the toggle that follows starts `group-gap` / 2 past it.
+    let toggle_x = SEPARATOR_LINE_X + GROUP / 2.0 + LINE;
+    headless.hover(toggle_x + BUTTON / 2.0, bar_mid);
+    headless.wait(COLOUR);
+    let fill_start = (1..BUTTON as usize)
+        .find(|&dx| headless.pixel(SEPARATOR_LINE_X as usize + dx, bar_mid as usize) != bar_ground);
+    assert_eq!(
+        fill_start,
+        Some((LINE + GROUP / 2.0) as usize),
+        "`group-gap` / 2 of room after the toolbar's separator"
+    );
+    headless.hover(SEPARATOR_LINE_X, bar_y - 4.0);
+    headless.wait(COLOUR);
 
     // Narrower, the last ones fold; the separator does not end the row.
     harness.set_bar_width(BAR_TWO);
@@ -602,10 +616,18 @@ fn splitter_and_bars() {
     let status_y = harness.get_status_y();
     let line_x = (harness.get_separator_x() + STATUS_GAP + LINE / 2.0) as usize;
     let status_ground = headless.pixel(line_x, (status_y + 1.0) as usize);
-    assert_ne!(
+    assert_eq!(
         headless.pixel(line_x, status_mid as usize),
-        status_ground,
-        "the status separator's line"
+        LINE_COLOUR,
+        "the status separator's line is `line`"
+    );
+    assert_eq!(
+        (
+            headless.pixel(line_x - 1, status_mid as usize),
+            headless.pixel(line_x + 1, status_mid as usize),
+        ),
+        (status_ground, status_ground),
+        "1 px wide"
     );
     assert_eq!(
         (
@@ -675,9 +697,20 @@ fn splitter_and_bars() {
     let fill_at =
         |headless: &Headless| headless.pixel(live_x.ceil() as usize + 1, status_mid as usize);
     let rest = fill_at(&headless);
+    // The separator before the button: one line, and the hover fill starts `statusbar-gap` past it.
+    let row = |headless: &Headless, x: usize| headless.pixel(x, status_mid as usize);
+    let lines: Vec<usize> = ((live_x - SEPARATOR_STATUS - 1.0) as usize..live_x as usize)
+        .filter(|&x| row(&headless, x) == LINE_COLOUR)
+        .collect();
+    assert_eq!(lines.len(), 1, "one line before «Live»: {lines:?}");
     headless.hover(live_x + 10.0, status_mid);
     headless.wait(COLOUR);
     let hovered = fill_at(&headless);
+    assert_eq!(
+        (lines[0] + 1..live_x as usize + 10).find(|&x| row(&headless, x) != status_ground),
+        Some(lines[0] + (LINE + STATUS_GAP) as usize),
+        "`statusbar-gap` of room after the status separator"
+    );
     headless.press(live_x + 10.0, status_mid);
     headless.wait(COLOUR);
     let pressed = fill_at(&headless);
