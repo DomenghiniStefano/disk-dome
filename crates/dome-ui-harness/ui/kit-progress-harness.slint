@@ -24,12 +24,13 @@ export component KitProgressHarness inherits DomeWindow {
         Motion.reduced = self.reduced;
     }
 
-    // What the test drives: the determinate bar's value, maximum and words, and the first usage bar's value.
+    // What the test drives: the determinate bar's value, maximum and words, and the first usage bar's value and words.
     in property <float> progress-value: 25;
     in property <float> progress-maximum: 100;
     in property <string> progress-words;
     in property <ProgressBarMode> progress-mode: ProgressBarMode.determinate;
     in property <float> usage-value: 50;
+    in property <string> usage-words;
 
     out property <length> inset: Size.space-32;
     out property <length> bar-width: Size.dialog-sm;
@@ -84,6 +85,7 @@ export component KitProgressHarness inherits DomeWindow {
         y: root.inset * 3;
         width: root.bar-width;
         value: root.usage-value;
+        value-label: root.usage-words;
         label: "C: used";
     }
 

@@ -1,9 +1,13 @@
 //! The ScrollBar off screen (`docs/screens.md` § 5.24), on its test window `KitScrollHarness`: the arrows step
-//! and stop at the ends; a press on the track pages towards the pointer and, held, repeats until the thumb reaches it;
-//! Shift+click and `jump` put the thumb under the pointer; the thumb drags; the wheel over a bar scrolls along its
-//! axis; a change from the screen is not reported as the user's. The default bar hides at rest, shows when the content
-//! moves and fades after the delay; `on-hover` arrows appear under the pointer; a disabled bar does nothing; an
-//! `always` bar over content that fits shows its track and no thumb.
+//! and stop at the ends, and held repeat after `repeat-delay`, every `repeat-interval`; a press on the track pages
+//! towards the pointer and, held, repeats until the thumb reaches it; Shift+click and `jump` put the thumb under the
+//! pointer, ready to drag in the same press; the thumb drags; the wheel over a bar scrolls along its axis; a change
+//! from the screen is not reported as the user's. By pixels: an `auto` bar shows at rest, its thumb `scroll-thumb`
+//! thick and coloured, after the room of its hidden arrows, and widens to `scroll-thumb-hover` under the pointer and
+//! while held, without moving; the track shows under the pointer and while held; a disabled bar is faded and does
+//! nothing; a very long content keeps the thumb at `thumb-min`; the default bar hides at rest, shows when the content
+//! moves or the pointer is over it, and fades only after its delay; `on-hover` arrows appear under the pointer; an
+//! `always` bar over content that fits shows its track and arrows and no thumb.
 
 use std::time::Duration;
 
@@ -46,6 +50,24 @@ const REST_HIDE_DELAY: Duration = Duration::from_millis(3000);
 const AFTER_LINGER: Duration = Duration::from_millis(3600);
 /// A thumb drag as the real pointer sends it: a move every 6 px.
 const DRAG_STEPS: u32 = 6;
+/// A held arrow: still one step short of `repeat-delay` (400 ms); at 625 ms it has repeated at 400, 450, 500, 550 and
+/// 600 (`repeat-interval`, 50 ms), six steps in all.
+const SHORT_OF_REPEAT: Duration = Duration::from_millis(350);
+const TO_FIVE_REPEATS: Duration = Duration::from_millis(275);
+/// Short of the default bar's `hide-delay` (3000 ms) after it showed.
+const SHORT_OF_LINGER: Duration = Duration::from_millis(2000);
+/// `scroll-thumb` and `scroll-thumb-hover`: the thumb's thickness at rest and widened.
+const THUMB_REST: usize = 6;
+const THUMB_HOVER: usize = 8;
+/// `scroll-thumb-min`: the shortest thumb.
+const THUMB_MIN: f32 = 24.0;
+/// The dark theme's `scroll-thumb` (`#e8eaec3d`) and `scroll-thumb-hover` (`#e8eaec66`): one ink at two alphas.
+const THUMB_INK: [u8; 3] = [0xe8, 0xea, 0xec];
+const THUMB_ALPHA: u8 = 0x3d;
+const THUMB_HOVER_ALPHA: u8 = 0x66;
+/// The on-hover bar's thumb at offset 0: after its (hidden) arrow's room, `scrollbar`, and 180 × 200 / 1000 = 36 long.
+const HOVER_THUMB_START: f32 = BAR;
+const HOVER_THUMB_END: f32 = BAR + 36.0;
 
 /// Two turns of the loop: a timer or a change handler is seen in the next one.
 fn settle(headless: &mut Headless) {
@@ -57,6 +79,23 @@ fn settle(headless: &mut Headless) {
 fn wait(headless: &mut Headless, time: Duration) {
     headless.wait(time);
     settle(headless);
+}
+
+/// `ink` at `alpha` over `ground`, as the renderer blends it, within a rounding step or two.
+fn blended(pixel: [u8; 4], ground: [u8; 4], ink: [u8; 3], alpha: u8) -> bool {
+    let a = f32::from(alpha) / 255.0;
+    (0..3).all(|channel| {
+        let expected =
+            f32::from(ground[channel]) + (f32::from(ink[channel]) - f32::from(ground[channel])) * a;
+        (f32::from(pixel[channel]) - expected).abs() <= 2.0
+    })
+}
+
+/// How many columns across a vertical bar at `x` are not the ground, along the row `y`.
+fn lit_across(headless: &Headless, x: f32, y: f32, ground: [u8; 4]) -> usize {
+    (0..BAR as usize)
+        .filter(|column| headless.pixel(x as usize + column, y as usize) != ground)
+        .count()
 }
 
 /// The window's point at `along` from the top of the bar with arrows, on its centre line.
@@ -136,6 +175,27 @@ fn scroll_bar_arrows_track_drag_wheel_and_visibility() {
     headless.release(x, y);
     settle(&mut headless);
 
+    // A held arrow steps at once, again only after `repeat-delay`, then every `repeat-interval`.
+    harness.set_arrows_value(0.0);
+    settle(&mut headless);
+    let (x, y) = on_arrows_bar(LENGTH - BAR / 2.0);
+    headless.press(x, y);
+    settle(&mut headless);
+    headless.wait(SHORT_OF_REPEAT);
+    assert_eq!(
+        harness.get_arrows_value(),
+        -STEP,
+        "a held arrow waits `repeat-delay` before it repeats"
+    );
+    headless.wait(TO_FIVE_REPEATS);
+    assert_eq!(
+        harness.get_arrows_value(),
+        -6.0 * STEP,
+        "then it steps every `repeat-interval`"
+    );
+    headless.release(x, y);
+    settle(&mut headless);
+
     // Shift+click jumps: the thumb's centre comes under the pointer.
     harness.set_arrows_value(0.0);
     settle(&mut headless);
@@ -198,6 +258,24 @@ fn scroll_bar_arrows_track_drag_wheel_and_visibility() {
         -2.0 * WIDE + 60.0,
         "the wheel scrolls a horizontal bar"
     );
+    // `jump` leaves the thumb grabbed by its centre: the same press drags it on. A press at 150 brings the thumb to
+    // 100–200 (half its 200 px travel); 50 px further, without letting go, it is three quarters of the way.
+    let wide_y = MARGIN + BAR / 2.0;
+    headless.press(MARGIN * 2.0 + 150.0, wide_y);
+    settle(&mut headless);
+    assert_eq!(harness.get_wide_value(), -WIDE, "the press jumps half way");
+    headless.sweep(
+        (MARGIN * 2.0 + 150.0, wide_y),
+        (MARGIN * 2.0 + 200.0, wide_y),
+        DRAG_STEPS,
+    );
+    headless.release(MARGIN * 2.0 + 200.0, wide_y);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_wide_value(),
+        -1.5 * WIDE,
+        "the jumped thumb drags on in the same press"
+    );
 
     // A disabled bar takes no click.
     headless.click(MARGIN * 3.0 + BAR / 2.0, LOWER + 150.0);
@@ -213,16 +291,75 @@ fn scroll_bar_arrows_track_drag_wheel_and_visibility() {
     wait(&mut headless, AFTER_LINGER);
     let ground = headless.pixel(MARGIN as usize / 2, HEIGHT as usize - 10);
 
-    // The default bar is hidden at rest; it shows when the content moves, and fades its `hide-delay` later.
-    // Its thumb is 40 px (200 × 200 / 1000); 50 px down a 800 px range it starts at 10.
+    // The `on-hover` bar (`auto`) shows at rest while its content overflows: a thumb `scroll-thumb` thick in
+    // `scroll-thumb`, starting after the room its hidden arrow keeps.
+    let hover_x = MARGIN * 2.0;
+    let hover_centre = (hover_x + BAR / 2.0) as usize;
+    let thumb_row = LOWER + (HOVER_THUMB_START + HOVER_THUMB_END) / 2.0;
+    let thumb_ends = |headless: &Headless| {
+        (
+            headless.pixel(hover_centre, (LOWER + HOVER_THUMB_START - 2.0) as usize) == ground,
+            headless.pixel(hover_centre, (LOWER + HOVER_THUMB_START + 2.0) as usize) != ground,
+            headless.pixel(hover_centre, (LOWER + HOVER_THUMB_END - 2.0) as usize) != ground,
+            headless.pixel(hover_centre, (LOWER + HOVER_THUMB_END + 2.0) as usize) == ground,
+        )
+    };
+    assert_eq!(
+        lit_across(&headless, hover_x, thumb_row, ground),
+        THUMB_REST,
+        "an `auto` bar shows at rest, its thumb `scroll-thumb` thick"
+    );
+    let thumb_at_rest = headless.pixel(hover_centre, thumb_row as usize);
+    assert!(
+        blended(thumb_at_rest, ground, THUMB_INK, THUMB_ALPHA),
+        "the thumb at rest is `scroll-thumb`: {thumb_at_rest:?}"
+    );
+    assert_eq!(
+        thumb_ends(&headless),
+        (true, true, true, true),
+        "the hidden arrows keep their room: the thumb starts after it"
+    );
+
+    // A disabled bar is faded: its thumb lies between the ground and an enabled one's.
+    let faded = headless.pixel((MARGIN * 3.0 + BAR / 2.0) as usize, (LOWER + 20.0) as usize);
+    assert!(
+        faded != ground
+            && faded != thumb_at_rest
+            && (0..3).all(|channel| faded[channel] >= ground[channel]
+                && faded[channel] <= thumb_at_rest[channel]),
+        "a disabled bar is faded: {faded:?} between {ground:?} and {thumb_at_rest:?}"
+    );
+
+    // Over a content a hundred times as long the thumb would be 2 px; it is held at `thumb-min`.
+    let long_centre = (MARGIN * 5.0 + BAR / 2.0) as usize;
+    let long_thumb = (0..LENGTH as usize)
+        .filter(|along| headless.pixel(long_centre, LOWER as usize + along) != ground)
+        .count() as f32;
+    assert!(
+        (long_thumb - THUMB_MIN).abs() <= 1.0,
+        "the thumb is never shorter than `thumb-min`: {long_thumb}"
+    );
+
+    // The default bar is hidden at rest; it shows when the content moves, and fades its `hide-delay` later, not
+    // before. Its thumb is 40 px (200 × 200 / 1000); 50 px down a 800 px range it starts at 10.
     let rest =
         |headless: &Headless| headless.pixel((MARGIN + BAR / 2.0) as usize, LOWER as usize + 30);
     assert_eq!(rest(&headless), ground, "the default bar is hidden at rest");
     harness.set_rest_value(-50.0);
     wait(&mut headless, AFTER_FADE);
     assert_ne!(rest(&headless), ground, "it shows when the content moves");
+    wait(&mut headless, SHORT_OF_LINGER);
+    assert_ne!(rest(&headless), ground, "it stays until `hide-delay`");
     wait(&mut headless, AFTER_LINGER);
     assert_eq!(rest(&headless), ground, "and fades after the delay");
+    // The pointer over it shows it too.
+    headless.hover(MARGIN + BAR / 2.0, LOWER + LENGTH / 2.0);
+    wait(&mut headless, AFTER_FADE);
+    assert_ne!(
+        rest(&headless),
+        ground,
+        "it shows while the pointer is over it"
+    );
 
     // `on-hover` arrows are hidden at rest and appear under the pointer.
     let arrow = |headless: &Headless| {
@@ -235,6 +372,54 @@ fn scroll_bar_arrows_track_drag_wheel_and_visibility() {
     headless.hover(MARGIN * 2.0 + BAR / 2.0, LOWER + LENGTH / 2.0);
     wait(&mut headless, AFTER_FADE);
     assert_ne!(arrow(&headless), ground, "and appear under the pointer");
+    // Under the pointer the thumb widens to `scroll-thumb-hover` in `scroll-thumb-hover`, and stays where it was.
+    assert_eq!(
+        lit_across(&headless, hover_x, thumb_row, ground),
+        THUMB_HOVER,
+        "under the pointer the thumb is `scroll-thumb-hover` thick"
+    );
+    let thumb_hovered = headless.pixel(hover_centre, thumb_row as usize);
+    assert!(
+        blended(thumb_hovered, ground, THUMB_INK, THUMB_HOVER_ALPHA),
+        "the hovered thumb is `scroll-thumb-hover`: {thumb_hovered:?}"
+    );
+    assert_eq!(
+        thumb_ends(&headless),
+        (true, true, true, true),
+        "the thumb does not move when the arrows appear"
+    );
+
+    // The track shows under the pointer, and while the thumb is held with the pointer gone off the bar.
+    let track_spot =
+        |headless: &Headless| headless.pixel(MARGIN as usize + 1, (MARGIN + 150.0) as usize);
+    assert_eq!(track_spot(&headless), ground, "no track at rest");
+    headless.hover(MARGIN + BAR / 2.0, MARGIN + 150.0);
+    wait(&mut headless, AFTER_FADE);
+    assert_ne!(
+        track_spot(&headless),
+        ground,
+        "the track shows under the pointer"
+    );
+    let grip = (MARGIN + BAR / 2.0, MARGIN + 28.0);
+    headless.sweep((MARGIN + BAR / 2.0, MARGIN + 150.0), grip, DRAG_STEPS);
+    headless.press(grip.0, grip.1);
+    settle(&mut headless);
+    let away = (MARGIN + BAR * 4.0, grip.1);
+    headless.sweep(grip, away, DRAG_STEPS);
+    wait(&mut headless, AFTER_FADE);
+    assert_eq!(
+        lit_across(&headless, MARGIN, grip.1, track_spot(&headless)),
+        THUMB_HOVER,
+        "held, the thumb stays `scroll-thumb-hover` thick off the bar"
+    );
+    assert_ne!(track_spot(&headless), ground, "and the track stays");
+    headless.release(away.0, away.1);
+    wait(&mut headless, AFTER_FADE);
+    assert_eq!(
+        track_spot(&headless),
+        ground,
+        "let go off the bar, the track goes"
+    );
 
     // An `always` bar over content that fits: its track shows, with no thumb on it.
     let track = |along: f32| {
@@ -245,4 +430,9 @@ fn scroll_bar_arrows_track_drag_wheel_and_visibility() {
     };
     assert_ne!(track(LENGTH / 2.0), ground, "an always bar shows its track");
     assert_eq!(track(LENGTH / 2.0), track(BAR * 3.0), "and no thumb on it");
+    assert_ne!(
+        track(BAR / 2.0),
+        track(LENGTH / 2.0),
+        "and its arrows, though nothing scrolls"
+    );
 }

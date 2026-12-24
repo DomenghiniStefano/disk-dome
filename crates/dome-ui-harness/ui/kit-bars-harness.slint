@@ -1,8 +1,9 @@
 // The test window of the Splitter and the bars (`tests/bars_headless.rs`, § 5.24, § 5.25): a splitter between a table
-// and a side panel with both panes' limits, whose total the test shrinks; a toolbar of two buttons, a separator, a
-// toggle and a button, which the test narrows until they fold into «⋯»; a panel header with only an options menu; and
-// a status bar whose texts shorten in turn as the test narrows it. Each sits at a height the test computes from the
-// tokens. Tests only; texts are the test's own, not translated.
+// and a side panel with both panes' limits, whose total the test shrinks, and a vertical one beside it; a toolbar of
+// two buttons, a separator, a toggle and a button, which the test narrows until they fold into «⋯»; a panel header
+// with an options menu and a child; a status bar whose texts shorten in turn as the test narrows it; and a toolbar
+// with one item, an app menu and two children, which give way before the item folds. Each sits at a height the test
+// computes from the tokens. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -36,6 +37,12 @@ export component KitBarsHarness inherits DomeWindow {
     out property <int> resizes;
     out property <length> last-resize;
 
+    // A vertical splitter beside it, the panes stacked, with the first pane's own limits; the test disables it.
+    in property <bool> vsplit-enabled: true;
+    out property <length> vsplit-x: Size.dialog-lg + Size.space-8;
+    out property <length> vsplit-width: Size.side-panel-min;
+    out property <length> vsplit-actual: vsplit.actual-position;
+
     // ToolBar: the width the test gives it, and what it reports.
     in-out property <length> bar-width: Size.window-min-w;
     in-out property <[ToolBarItem]> items: [
@@ -61,6 +68,8 @@ export component KitBarsHarness inherits DomeWindow {
     out property <bool> header-overflowing: header.overflowing;
     out property <int> header-shown: header.shown-count;
     out property <string> header-chosen;
+    // The header's own child: it leads, before the items.
+    out property <length> header-child-x: header-child.absolute-position.x;
 
     // StatusBar: the width the test gives it, and what its items do.
     in-out property <length> status-width: Size.window-min-w;
@@ -75,6 +84,22 @@ export component KitBarsHarness inherits DomeWindow {
     out property <bool> never-cut: never-item.cut;
     out property <bool> first-tooltip: first-item.tooltip-shown;
     out property <int> live-clicks;
+    // Where the right group ends and the first separator starts.
+    out property <length> never-x: never-item.absolute-position.x;
+    out property <length> separator-x: first-separator.absolute-position.x;
+
+    // A toolbar with one item, an app menu and two children of the screen's own (a wide one that can shrink, a fixed
+    // one), at the width the test gives it.
+    in-out property <length> kids-width: Size.window-min-w;
+    out property <length> kids-y: root.status-y + Size.statusbar + Size.space-8;
+    out property <int> kids-shown: kids.shown-count;
+    out property <bool> kids-overflowing: kids.overflowing;
+    out property <string> kids-chosen;
+    out property <length> wide-child-x: wide-child.absolute-position.x;
+    out property <length> wide-child-y: wide-child.absolute-position.y - root.kids-y;
+    out property <length> wide-child-width: wide-child.width;
+    out property <length> fixed-child-x: fixed-child.absolute-position.x;
+    out property <length> fixed-child-y: fixed-child.absolute-position.y - root.kids-y;
 
     split-box := Rectangle {
         x: 0;
@@ -95,6 +120,25 @@ export component KitBarsHarness inherits DomeWindow {
                 root.resizes += 1;
                 root.last-resize = position;
             }
+        }
+    }
+
+    Rectangle {
+        x: root.vsplit-x;
+        y: 0;
+        width: root.vsplit-width;
+        height: root.split-height;
+
+        vsplit := Splitter {
+            orientation: Orientation.vertical;
+            y: self.actual-position;
+            width: parent.width;
+            total: root.split-height;
+            position: Size.space-32;
+            default-position: Size.space-48;
+            min-before: Size.space-24;
+            max-before: Size.bar-w;
+            enabled: root.vsplit-enabled;
         }
     }
 
@@ -124,6 +168,11 @@ export component KitBarsHarness inherits DomeWindow {
         more-activated(entry) => {
             root.header-chosen = entry.id;
         }
+
+        header-child := Rectangle {
+            min-width: Size.bar-w;
+            height: Size.control-sm;
+        }
     }
 
     status := StatusBar {
@@ -136,7 +185,7 @@ export component KitBarsHarness inherits DomeWindow {
             give-way: StatusBarGiveWay.first;
         }
 
-        BarSeparator {
+        first-separator := BarSeparator {
             variant: BarSeparatorVariant.statusbar;
         }
 
@@ -168,6 +217,29 @@ export component KitBarsHarness inherits DomeWindow {
 
         never-item := StatusBarItem {
             text: "GB";
+        }
+    }
+
+    kids := ToolBar {
+        x: 0;
+        y: root.kids-y;
+        width: root.kids-width;
+        items: [{ id: "one", text: "One" }];
+        more-entries: [{ id: "about", label: "About" }];
+        accessible-label: "Toolbar with children";
+        more-activated(entry) => {
+            root.kids-chosen = entry.id;
+        }
+
+        wide-child := Rectangle {
+            min-width: Size.bar-w;
+            preferred-width: Size.side-panel;
+            height: Size.control-sm;
+        }
+
+        fixed-child := Rectangle {
+            width: Size.bar-w;
+            height: Size.control;
         }
     }
 }

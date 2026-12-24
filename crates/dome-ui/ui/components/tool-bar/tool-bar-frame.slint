@@ -18,6 +18,7 @@ import {
 } from "tool-bar-row.slint";
 
 export component ToolBarFrame {
+    // A model that takes writes (a Slint array, a `VecModel`): the bar writes a toggle's `checked` in its row.
     in property <[ToolBarItem]> items;
     // Always in the «⋯» menu, after the folded items (the app menu, § 2.1); with any, the «⋯» always shows.
     in property <[MenuEntry]> more-entries;

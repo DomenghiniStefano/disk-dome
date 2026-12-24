@@ -2,8 +2,13 @@
 // shadcn's Resizable handle (react-resizable-panels) and WAI-ARIA's window splitter. Its hit area is `splitter-hit`
 // wide, centred on the line, with the `col-resize` / `row-resize` pointer; the line turns `ink-faint` while hovered or
 // dragged. It keeps both panes inside their minimums and maximums. The keyboard moves it too: one Tab stop, the arrows
-// along its axis by `step`, Home and End to either limit, Enter back to the default; a double click restores the
-// default as well.
+// along its axis by `step`, Home and End to either limit, Enter back to the default; a click does not take the focus;
+// a double click restores the default as well. Disabled, it is faded and takes no pointer and no focus.
+//
+// Slint 1.19 has no separator role: screen readers get a `slider` over the first pane's length in logical pixels,
+// with its limits and `step`, increment and decrement, named by the screen's `accessible-label` (default «Resize»).
+// Not done, none being in the design: collapsing a pane to zero (react-resizable-panels' `collapsible`, WAI-ARIA's
+// Enter), sizes in percent, one group of several panes.
 //
 // The screen lays the panes out from `actual-position` (the first pane that long, the line after it, the second pane
 // the rest of `total`) and places the splitter between them, after both or with `z: Size.z-splitter`, so its hit area

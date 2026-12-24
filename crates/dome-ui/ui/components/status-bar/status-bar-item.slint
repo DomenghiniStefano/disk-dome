@@ -2,7 +2,8 @@
 // state's colour when it has one («Live»). A `button` item (the live state, which opens its popup, § 2.2) has the ghost
 // button's hover and press fills, a Tab stop and Enter / Space. On a narrow window an item that may `give-way` shortens
 // down to `statusbar-item-min-w`, its text cut with «…» and said whole in its tooltip (`docs/slint.md` › Layers and
-// collisions).
+// collisions). `statusbar-pad-x` at its sides, `label-gap` from the dot to the text; disabled, it is faded. For screen
+// readers it is its text, or a button named by its text with its tooltip as the description.
 
 import { Size } from "../../tokens/size.slint";
 import { Theme } from "../../tokens/theme.slint";

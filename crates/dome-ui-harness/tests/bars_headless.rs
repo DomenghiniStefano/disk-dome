@@ -1,9 +1,15 @@
 //! The Splitter, ToolBar, PanelHeader and StatusBar off screen (`docs/screens.md` § 5.24, § 5.25), on their test
-//! window `KitBarsHarness`: a splitter dragged past both panes' limits and back, moved by the keyboard, restored by
-//! Enter and a double click, and kept inside a shrinking total; a toolbar whose last items fold into «⋯» as it
-//! narrows, a separator never ending the row, a folded toggle flipped and a folded button chosen from the menu by
-//! keyboard; a panel header whose options menu always shows; and a status bar whose `first` texts shorten before the
-//! `later` one, the rest whole.
+//! window `KitBarsHarness`: a 1 px `line` splitter, `ink-faint` hovered or dragged, dragged past both panes' limits
+//! and back, moved by the keyboard, restored by Enter and a double click inside its hit area, kept inside a shrinking
+//! total (the first pane keeping its minimum when both do not fit); a vertical one dragged along y within its first
+//! pane's limits, which a click does not focus, faded and deaf to the pointer when disabled; a toolbar whose separator
+//! is a centred `line`, whose last items fold into «⋯» as it narrows, a separator never ending the row, a folded toggle
+//! flipped and a folded button chosen from the menu by keyboard; a panel header whose options menu always shows, lines
+//! up on its button's right edge, and whose child leads; a status bar whose right group sits at its end, whose
+//! separator is a centred `line`, whose `first` texts shorten before the `later` one, the rest whole, whose tooltip
+//! opens above it, and whose button item has the hover and press fills, a click, Enter, Space and a Tab stop; and a
+//! toolbar whose children sit `group-gap` after its items, `tool-gap` apart and centred, give way before the item folds,
+//! and whose app menu follows the folded item.
 
 use std::time::Duration;
 
@@ -66,6 +72,46 @@ const AFTER_DELAY: Duration = Duration::from_millis(700);
 const FADE: Duration = Duration::from_millis(250);
 /// A splitter drag as the real pointer sends it: ten moves along each leg, a frame after each.
 const DRAG_STEPS: u32 = 10;
+/// Past `Motion.fast` (90 ms), the splitter line's colour change.
+const COLOUR: Duration = Duration::from_millis(200);
+/// The dark theme's `line` (a splitter at rest, a separator) and `ink-faint` (a splitter hovered or dragged).
+const LINE_COLOUR: [u8; 4] = [0x28, 0x2a, 0x2d, 0xff];
+const INK_FAINT: [u8; 4] = [0x7e, 0x82, 0x88, 0xff];
+/// A double click this far right of the line is inside the 6 px hit area (`splitter-hit`, from 2.5 px before the
+/// line to 3.5 px after its start), this far is outside it.
+const INSIDE_HIT: f32 = 3.0;
+const OUTSIDE_HIT: f32 = 5.0;
+/// The vertical splitter: `dialog-lg` + `space-8` from the left, `side-panel-min` wide, `treemap-min` tall; its first
+/// pane `space-32` at first, `space-48` by default, kept within `space-24` (`min-before`) and `bar-w` (`max-before`).
+const V_X: f32 = 688.0;
+const V_MID: f32 = V_X + 110.0;
+const V_START: f32 = 32.0;
+const V_LOW: f32 = 24.0;
+const V_HIGH: f32 = 56.0;
+/// Both minimums do not fit in 300 (120 + 1 + 220): the first pane keeps its own, `table-min`.
+const CRAMPED: f32 = 300.0;
+const TABLE_MIN: f32 = 120.0;
+/// The toolbar's separator line at the window's width: after Alpha and Beta and `group-gap` / 2; `toolbar-separator-h`
+/// (16) of the 36 px bar, from 10 to 26.
+const SEPARATOR_LINE_X: f32 = PAD + BUTTON + GAP + BUTTON + GROUP / 2.0;
+const SEPARATOR_TOP: f32 = 10.0;
+/// The status bar's separator line: `statusbar-gap` after its start; `statusbar-separator-h` (12) of the 22 px bar,
+/// from 5 to 17.
+const STATUS_GAP: f32 = 4.0;
+const STATUS_SEPARATOR_TOP: f32 = 5.0;
+/// The panel header's options menu, at least `menu-min` (200) wide: aligned on the «⋯»'s right edge (300 − 8 = 292) it
+/// covers 92–292, so 40 px left of that edge; aligned on its left edge it would cover 40 px right of it too.
+const HEADER_MORE_END: f32 = HEADER - PAD;
+const MENU_PROBE: f32 = 40.0;
+/// The toolbar with children: its row is One (64), `tool-gap` and the «⋯» (28), as the app menu keeps the «⋯»; its
+/// children a wide one (`bar-w` 56 to `side-panel` 300, `control-sm` tall) and a fixed one (`bar-w`, `control` tall).
+const KIDS_ROW: f32 = BUTTON + GAP + MORE;
+const CHILD_MIN: f32 = 56.0;
+/// 380: the children give way (the wide one 200), the item stays. 236: the wide one at its minimum, the item still
+/// there. 232: then the item folds.
+const KIDS_GIVING: f32 = 380.0;
+const KIDS_TIGHT: f32 = 2.0 * PAD + KIDS_ROW + GROUP + CHILD_MIN + GAP + CHILD_MIN;
+const KIDS_FOLDED: f32 = KIDS_TIGHT - 4.0;
 
 /// Two turns of the loop: a timer or a change handler is seen in the next one.
 fn settle(headless: &mut Headless) {
@@ -109,6 +155,13 @@ fn splitter_and_bars() {
         START,
         "the side panel at `side-panel`"
     );
+    let line_at = |headless: &Headless, x: f32| headless.pixel(x as usize, SPLIT_MID as usize);
+    assert_eq!(
+        line_at(&headless, START),
+        LINE_COLOUR,
+        "at rest the splitter is a 1 px `line`"
+    );
+    assert_ne!(line_at(&headless, START + LINE), LINE_COLOUR, "1 px wide");
 
     // A drag moves it with the pointer.
     headless.press(START + LINE / 2.0, SPLIT_MID);
@@ -144,11 +197,40 @@ fn splitter_and_bars() {
         START + 100.0,
         "back under the pointer after the limit"
     );
-    drag(&mut headless, START + 100.0, &[TOTAL - 20.0]);
+    // Held with the pointer gone past the limit, the line stays `ink-faint`; let go off it, it is `line` again, and
+    // `ink-faint` once more under the pointer.
+    headless.press(START + 100.0 + LINE / 2.0, SPLIT_MID);
+    settle(&mut headless);
+    headless.sweep(
+        (START + 100.0 + LINE / 2.0, SPLIT_MID),
+        (TOTAL - 20.0, SPLIT_MID),
+        DRAG_STEPS,
+    );
+    headless.wait(COLOUR);
+    assert_eq!(
+        line_at(&headless, HIGH),
+        INK_FAINT,
+        "dragged, the line is `ink-faint`"
+    );
+    headless.release(TOTAL - 20.0, SPLIT_MID);
+    settle(&mut headless);
     assert_eq!(
         harness.get_split_actual(),
         HIGH,
         "the side panel keeps `side-panel-min`"
+    );
+    headless.wait(COLOUR);
+    assert_eq!(
+        line_at(&headless, HIGH),
+        LINE_COLOUR,
+        "let go, it is `line` again"
+    );
+    headless.hover(HIGH + LINE / 2.0, SPLIT_MID);
+    headless.wait(COLOUR);
+    assert_eq!(
+        line_at(&headless, HIGH),
+        INK_FAINT,
+        "hovered, the line is `ink-faint`"
     );
     drag(&mut headless, HIGH, &[20.0]);
     assert_eq!(
@@ -188,14 +270,95 @@ fn splitter_and_bars() {
     );
 
     // A double click restores the default too.
+    // Only inside the hit area, `splitter-hit` around the line.
     headless.press_key(Key::Home);
     settle(&mut headless);
-    headless.double_click(LOW + LINE / 2.0, SPLIT_MID);
+    headless.double_click(LOW + OUTSIDE_HIT, SPLIT_MID);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_split_actual(),
+        LOW,
+        "outside the hit area a double click does nothing"
+    );
+    headless.double_click(LOW + INSIDE_HIT, SPLIT_MID);
     settle(&mut headless);
     assert_eq!(
         harness.get_split_actual(),
         DEFAULT,
         "a double click restores the default"
+    );
+
+    // A vertical splitter: a click does not take the focus (↓ still goes to the first splitter, which ignores it);
+    // Tab does, and ↓ ↑ move it by `splitter-step`; a drag moves it along y within the first pane's own limits.
+    headless.click(V_MID, V_START + LINE / 2.0);
+    settle(&mut headless);
+    headless.press_key(Key::DownArrow);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_vsplit_actual(),
+        V_START,
+        "a click does not take the focus"
+    );
+    headless.press_key(Key::Home);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_split_actual(),
+        LOW,
+        "the first splitter kept it"
+    );
+    headless.press_key(Key::Tab);
+    settle(&mut headless);
+    headless.press_key(Key::DownArrow);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_vsplit_actual(),
+        V_START + STEP,
+        "↓ moves a vertical splitter by `splitter-step`"
+    );
+    headless.press_key(Key::UpArrow);
+    settle(&mut headless);
+    assert_eq!(harness.get_vsplit_actual(), V_START, "↑ moves it back");
+    let on_v = |y: f32| (V_MID, y + LINE / 2.0);
+    headless.press(on_v(V_START).0, on_v(V_START).1);
+    settle(&mut headless);
+    headless.sweep(on_v(V_START), on_v(V_START + 12.0), DRAG_STEPS);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_vsplit_actual(),
+        V_START + 12.0,
+        "a vertical splitter follows the pointer along y"
+    );
+    headless.sweep(on_v(V_START + 12.0), on_v(110.0), DRAG_STEPS);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_vsplit_actual(),
+        V_HIGH,
+        "the first pane stops at `max-before`"
+    );
+    headless.sweep(on_v(110.0), on_v(2.0), DRAG_STEPS);
+    settle(&mut headless);
+    assert_eq!(harness.get_vsplit_actual(), V_LOW, "and at `min-before`");
+    headless.release(on_v(2.0).0, on_v(2.0).1);
+    settle(&mut headless);
+
+    // Disabled: faded, no pointer.
+    let v_line = |headless: &Headless| headless.pixel(V_MID as usize, V_LOW as usize);
+    headless.hover(V_MID, SPLIT_MID + 40.0);
+    headless.wait(COLOUR);
+    assert_eq!(v_line(&headless), LINE_COLOUR, "the enabled line at rest");
+    harness.set_vsplit_enabled(false);
+    settle(&mut headless);
+    let faded = v_line(&headless);
+    assert!(
+        faded != LINE_COLOUR && (0..3).all(|channel| faded[channel] < LINE_COLOUR[channel]),
+        "a disabled splitter is faded: {faded:?}"
+    );
+    headless.drag(on_v(V_LOW), on_v(V_LOW + 20.0), DRAG_STEPS);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_vsplit_actual(),
+        V_LOW,
+        "a disabled splitter takes no pointer"
     );
 
     // The screen sets it without `resized`; a smaller total keeps the side panel's minimum, and the position comes
@@ -227,6 +390,15 @@ fn splitter_and_bars() {
         START,
         "and comes back with the room"
     );
+    harness.set_split_total(CRAMPED);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_split_actual(),
+        TABLE_MIN,
+        "when both minimums do not fit, the first pane keeps its own"
+    );
+    harness.set_split_total(TOTAL);
+    settle(&mut headless);
     assert_eq!(
         harness.get_resizes(),
         before,
@@ -242,6 +414,27 @@ fn splitter_and_bars() {
     );
     assert_eq!(harness.get_bar_shown(), 5, "every item shows");
     assert!(!harness.get_bar_overflowing(), "no «⋯»");
+    // The separator item is a `BarSeparator`: a 1 × 16 `line` centred on the bar, `group-gap` / 2 after Beta.
+    let bar_y = harness.get_bar_y();
+    let separator =
+        |dx: f32, y: f32| headless.pixel((SEPARATOR_LINE_X + dx) as usize, (bar_y + y) as usize);
+    let bar_ground = separator(0.0, 2.0);
+    assert_eq!(
+        separator(0.0, TOOLBAR / 2.0),
+        LINE_COLOUR,
+        "the separator's line"
+    );
+    assert_eq!(
+        (
+            separator(0.0, SEPARATOR_TOP - 1.0),
+            separator(0.0, TOOLBAR - SEPARATOR_TOP),
+            separator(-1.0, TOOLBAR / 2.0),
+            separator(1.0, TOOLBAR / 2.0),
+        ),
+        (bar_ground, bar_ground, bar_ground, bar_ground),
+        "16 px tall, centred, 1 px wide"
+    );
+    assert_eq!(separator(0.0, SEPARATOR_TOP), LINE_COLOUR, "from its top");
 
     // Narrower, the last ones fold; the separator does not end the row.
     harness.set_bar_width(BAR_TWO);
@@ -331,10 +524,29 @@ fn splitter_and_bars() {
         "`more-entries` keep the «⋯»"
     );
     assert_eq!(harness.get_header_shown(), 0, "no items");
+    assert_eq!(
+        harness.get_header_child_x(),
+        PAD,
+        "a panel header's children lead, `panel-pad` from its start"
+    );
+    // Its options menu opens aligned on the «⋯»'s right edge.
+    let menu_y = (harness.get_header_y() + TABBAR + 14.0) as usize;
+    let probes = |headless: &Headless| {
+        (
+            headless.pixel((HEADER_MORE_END - MENU_PROBE) as usize, menu_y),
+            headless.pixel((HEADER_MORE_END + MENU_PROBE) as usize, menu_y),
+        )
+    };
+    let closed = probes(&headless);
     headless.click(HEADER - PAD - MORE_SM / 2.0, header_mid);
     settle(&mut headless);
     headless.wait(FADE);
     settle(&mut headless);
+    let open = probes(&headless);
+    assert!(
+        open.0 != closed.0 && open.1 == closed.1,
+        "a panel header's menu lines up on its button's right edge"
+    );
     headless.press_key(Key::DownArrow);
     settle(&mut headless);
     headless.press_key(Key::Return);
@@ -345,7 +557,8 @@ fn splitter_and_bars() {
         "`more-activated` for an option"
     );
 
-    // StatusBar: `statusbar` tall; at the window's width every text is whole.
+    // StatusBar: `statusbar` tall; at the window's width every text is whole. (The menu above has faded first.)
+    headless.wait(FADE);
     let status_mid = harness.get_status_y() + STATUSBAR / 2.0;
     assert_eq!(
         harness.get_status_height(),
@@ -363,6 +576,34 @@ fn splitter_and_bars() {
     assert!(
         first > ITEM_MIN + 50.0,
         "the first text is long enough to shorten: {first}"
+    );
+    // The stretching gap parts the groups: the right one ends `panel-pad` from the bar's end.
+    assert!(
+        near(
+            harness.get_never_x() + never,
+            harness.get_status_width() - PAD
+        ),
+        "the right group sits at the bar's end"
+    );
+    // A `statusbar` separator: a 1 × 12 `line` centred on the bar, `statusbar-gap` after the item before it.
+    let status_y = harness.get_status_y();
+    let line_x = (harness.get_separator_x() + STATUS_GAP + LINE / 2.0) as usize;
+    let status_ground = headless.pixel(line_x, (status_y + 1.0) as usize);
+    assert_ne!(
+        headless.pixel(line_x, status_mid as usize),
+        status_ground,
+        "the status separator's line"
+    );
+    assert_eq!(
+        (
+            headless.pixel(line_x, (status_y + STATUS_SEPARATOR_TOP - 1.0) as usize),
+            headless.pixel(
+                line_x,
+                (status_y + STATUSBAR - STATUS_SEPARATOR_TOP) as usize
+            ),
+        ),
+        (status_ground, status_ground),
+        "12 px tall, centred"
     );
 
     // A little short: only the `first` text gives way.
@@ -398,7 +639,11 @@ fn splitter_and_bars() {
         "a `never` item stays whole"
     );
 
-    // The cut text says itself whole in its tooltip.
+    // The cut text says itself whole in its tooltip, which opens above the bar.
+    let tip_x = (PAD + ITEM_MIN / 2.0) as usize;
+    let above = |headless: &Headless| headless.pixel(tip_x, (status_y - 6.0) as usize);
+    let below = |headless: &Headless| headless.pixel(tip_x, (status_y + STATUSBAR + 4.0) as usize);
+    let (above_before, below_before) = (above(&headless), below(&headless));
     headless.hover(PAD + ITEM_MIN / 2.0, status_mid);
     settle(&mut headless);
     headless.wait(AFTER_DELAY);
@@ -407,14 +652,100 @@ fn splitter_and_bars() {
         harness.get_first_tooltip(),
         "a cut status text says itself in the tooltip"
     );
+    assert!(
+        above(&headless) != above_before && below(&headless) == below_before,
+        "the status bar's tooltip opens above it"
+    );
 
-    // The live state is a button.
+    // The live state is a button: the ghost button's hover and press fills, a click, Enter, Space, a Tab stop.
     let live_x = PAD + ITEM_MIN + SEPARATOR_STATUS + (later - 30.0) + SEPARATOR_STATUS;
-    headless.click(live_x + 10.0, status_mid);
+    let fill_at =
+        |headless: &Headless| headless.pixel(live_x.ceil() as usize + 1, status_mid as usize);
+    let rest = fill_at(&headless);
+    headless.hover(live_x + 10.0, status_mid);
+    headless.wait(COLOUR);
+    let hovered = fill_at(&headless);
+    headless.press(live_x + 10.0, status_mid);
+    headless.wait(COLOUR);
+    let pressed = fill_at(&headless);
+    assert!(
+        hovered != rest && pressed != rest && pressed != hovered,
+        "a status button item has the hover and press fills: {rest:?} {hovered:?} {pressed:?}"
+    );
+    headless.release(live_x + 10.0, status_mid);
     settle(&mut headless);
     assert_eq!(
         harness.get_live_clicks(),
         1,
         "a click on a status button item"
+    );
+    headless.press_key(Key::Return);
+    settle(&mut headless);
+    assert_eq!(harness.get_live_clicks(), 2, "Enter on it");
+    headless.press_key(Key::Tab);
+    settle(&mut headless);
+    headless.press_key_with(Key::Shift, Key::Tab);
+    settle(&mut headless);
+    headless.press_key(Key::Space);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_live_clicks(),
+        3,
+        "Space on it, back by Shift+Tab: a Tab stop"
+    );
+
+    // A toolbar's own children: `group-gap` after the items, `tool-gap` apart, centred on the bar's height.
+    let kids_y = harness.get_kids_y();
+    harness.set_kids_width(KIDS_GIVING);
+    settle(&mut headless);
+    let wide_x = PAD + KIDS_ROW + GROUP;
+    assert!(
+        near(harness.get_wide_child_x(), wide_x),
+        "the children start `group-gap` after the items"
+    );
+    assert!(
+        near(
+            harness.get_wide_child_width(),
+            KIDS_GIVING - 2.0 * PAD - KIDS_ROW - GROUP - GAP - CHILD_MIN
+        ),
+        "short of room the children give way first"
+    );
+    assert!(
+        near(
+            harness.get_fixed_child_x(),
+            wide_x + harness.get_wide_child_width() + GAP
+        ),
+        "the children are `tool-gap` apart"
+    );
+    assert_eq!(
+        (harness.get_wide_child_y(), harness.get_fixed_child_y()),
+        ((TOOLBAR - MORE_SM) / 2.0, (TOOLBAR - MORE) / 2.0),
+        "centred on the bar's height"
+    );
+    assert_eq!(harness.get_kids_shown(), 1, "the item stays");
+    harness.set_kids_width(KIDS_TIGHT);
+    settle(&mut headless);
+    assert!(
+        near(harness.get_wide_child_width(), CHILD_MIN) && harness.get_kids_shown() == 1,
+        "down to their minimum, the item still shown"
+    );
+    harness.set_kids_width(KIDS_FOLDED);
+    settle(&mut headless);
+    assert_eq!(harness.get_kids_shown(), 0, "then the item folds");
+    // The app menu comes after the folded items: ↓ opens on One, ↓ goes past the separator to About.
+    headless.click(PAD + MORE / 2.0, kids_y + TOOLBAR / 2.0);
+    settle(&mut headless);
+    headless.wait(FADE);
+    settle(&mut headless);
+    headless.press_key(Key::DownArrow);
+    settle(&mut headless);
+    headless.press_key(Key::DownArrow);
+    settle(&mut headless);
+    headless.press_key(Key::Return);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_kids_chosen().as_str(),
+        "about",
+        "`more-entries` follow the folded items in the «⋯» menu"
     );
 }
