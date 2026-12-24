@@ -57,6 +57,8 @@ const MENU_LAST_ITEM: f32 = 3.5 * MENU_ITEM;
 const MENU_PROBE: f32 = 20.0;
 const DARKER: u32 = 24;
 const MENU_SHOWN: std::time::Duration = std::time::Duration::from_millis(400);
+/// Past the menu's exit fade (`Motion.fast`, 90 ms): a choice runs after it.
+const MENU_FADE: std::time::Duration = std::time::Duration::from_millis(150);
 /// A point on a row's name.
 const NAME_X: f32 = INSET + 40.0;
 /// The actions cell's end, where its last stop ends (`crates/dome-ui/ui/components/table/table.slint`: the actions sit
@@ -395,6 +397,7 @@ fn row_actions_show_run_and_take_the_keys() {
         headless.press_key(Key::DownArrow);
     }
     headless.press_key(Key::Return);
+    headless.wait(MENU_FADE);
     settle(&mut headless);
     assert_eq!(
         acted(&harness),
@@ -530,6 +533,7 @@ fn row_actions_show_run_and_take_the_keys() {
     );
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Return);
+    headless.wait(MENU_FADE);
     settle(&mut headless);
     assert_eq!(
         acted(&harness).2,

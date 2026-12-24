@@ -1107,6 +1107,7 @@ fn fit_the_column_widths_fits_every_column_and_only_with_resize() {
     headless.press_key(Key::End);
     headless.press_key(Key::UpArrow);
     headless.press_key(Key::Return);
+    headless.wait(MENU_FADE);
     settle(&mut headless);
     assert_eq!(
         shape(&harness),
@@ -1125,6 +1126,7 @@ fn fit_the_column_widths_fits_every_column_and_only_with_resize() {
     settle(&mut headless);
     headless.press_key(Key::End);
     headless.press_key(Key::Return);
+    headless.wait(MENU_FADE);
     settle(&mut headless);
     assert_eq!(
         width_of(&harness, "Size"),
@@ -1150,6 +1152,7 @@ fn fit_the_column_widths_fits_every_column_and_only_with_resize() {
     headless.press_key(Key::End);
     headless.press_key(Key::UpArrow);
     headless.press_key(Key::Return);
+    headless.wait(MENU_FADE);
     settle(&mut headless);
     assert_eq!(shape(&harness), before, "no fit without resize");
 }
@@ -1210,6 +1213,9 @@ fn the_header_keys_bring_their_column_into_view() {
 
 /// Past `Motion.fast` (90 ms): a closed menu has faded out and its popup no longer takes the pointer.
 const MENU_GONE: std::time::Duration = std::time::Duration::from_millis(200);
+
+/// Past the menu's exit fade (`Motion.fast`, 90 ms): a choice runs after it.
+const MENU_FADE: std::time::Duration = std::time::Duration::from_millis(150);
 
 /// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
 const TOOLTIP_WAIT: std::time::Duration = std::time::Duration::from_millis(700);
