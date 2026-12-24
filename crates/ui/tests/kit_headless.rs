@@ -1,6 +1,7 @@
 //! Drives the Kit window off screen (Slint's software renderer, no window opened): the components with the
-//! keyboard and the pointer, through the Kit's own theme and density switches (two SegmentedControls), and the
-//! review board's count.
+//! keyboard and the pointer, through the Kit's own theme and density switches (two SegmentedControls), the
+//! review board's count, and what a screen reader is told of Tabs
+//! (`crates/dome-ui/ui/components/tabs/tabs.slint`; here because the harness has no debug info).
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the Kit as BMP in dark / normal and light / compact, for a look.
 
@@ -8,9 +9,10 @@
 
 use std::path::PathBuf;
 
-use diskdome_ui::generated::{InputMode, KitReview, KitSearch, Size, Theme, ThemeMode};
+use diskdome_ui::generated::{InputMode, KitReview, KitSearch, KitWindow, Size, Theme, ThemeMode};
 use diskdome_ui::kit;
 use dome_ui_headless::Headless;
+use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -28,6 +30,53 @@ fn save_shot(headless: &Headless, name: &str) {
     };
     let path = PathBuf::from(folder).join(format!("kit-{name}.bmp"));
     std::fs::write(&path, headless.bmp()).expect("the shots folder is writable");
+}
+
+/// What a screen reader is told of Tabs, read on the Kit's «disabled tab» row, its only «Sections» bar of four: a
+/// tab list with its count; each tab named by its text, with its place, selected when current, its tooltip as its
+/// description.
+fn check_what_tabs_tell(kit: &KitWindow) {
+    // Slint's test API gives several handles for one element folded from its use and the component's root; only the
+    // first answers its label and count.
+    let lists = ElementQuery::from_root(kit)
+        .match_accessible_role(AccessibleRole::TabList)
+        .match_accessible_label("Sections")
+        .match_predicate(|list| list.accessible_item_count() == Some(4))
+        .find_all();
+    assert_eq!(lists.len(), 1, "a tab list that says its four tabs");
+    let tabs: Vec<ElementHandle> = lists[0]
+        .query_descendants()
+        .match_accessible_role(AccessibleRole::Tab)
+        .find_all()
+        .into_iter()
+        .filter(|tab| tab.accessible_label().is_some())
+        .collect();
+    let names: Vec<String> = tabs
+        .iter()
+        .filter_map(|tab| tab.accessible_label())
+        .map(|name| name.to_string())
+        .collect();
+    assert_eq!(
+        names,
+        ["Overview", "Explore", "Timeline", "Statistics"],
+        "each tab is named by its text"
+    );
+    let places: Vec<Option<usize>> = tabs.iter().map(|tab| tab.accessible_item_index()).collect();
+    assert_eq!(places, [Some(0), Some(1), Some(2), Some(3)], "and placed");
+    let selected: Vec<Option<bool>> = tabs
+        .iter()
+        .map(|tab| tab.accessible_item_selected())
+        .collect();
+    assert_eq!(
+        selected,
+        [Some(true), Some(false), Some(false), Some(false)],
+        "the current tab is the selected one"
+    );
+    assert_eq!(
+        tabs[2].accessible_description().as_deref(),
+        Some("The timeline starts from the second scan"),
+        "a tab's tooltip is its description"
+    );
 }
 
 /// One test: the headless platform is installed once per thread.
@@ -57,6 +106,7 @@ fn kit_run() {
     assert_eq!(review.get_proposed_count(), 3);
     headless.frame();
     save_shot(&headless, "dark-normal");
+    check_what_tabs_tell(&kit);
 
     // Tab reaches the theme switch and shows the keyboard focus; the arrow moves the choice.
     headless.press_key(Key::Tab);
@@ -66,7 +116,8 @@ fn kit_run() {
     );
     headless.press_key(Key::RightArrow);
     assert_eq!(kit.global::<Theme>().get_mode(), ThemeMode::Light);
-    // The arrow goes round the ends (`wrap`, on by default as in Radix, § 5.6), and back.
+    // The arrow goes round the ends (`wrap`, on by default as in Radix,
+    // `crates/dome-ui/ui/components/segmented-control/segmented-control.slint`), and back.
     headless.press_key(Key::RightArrow);
     assert_eq!(kit.global::<Theme>().get_mode(), ThemeMode::Dark);
     headless.press_key(Key::LeftArrow);

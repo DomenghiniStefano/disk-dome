@@ -466,7 +466,8 @@ fn spec_ref_reads_lists_and_ranges() {
     // `\u{a7}` is `§`, written so that `spec-ref` does not read these samples in this file.
     let refs = |text: &str| spec_refs(&Source::new("dome-ui/src/x.rs", text), &mut BTreeMap::new());
     assert!(refs("(\u{a7} 6.17 / 6.5 / 6.18, \u{a7} 6.11–6.14, \u{a7} 6.2, 6.3)").is_empty());
-    assert_eq!(refs("(\u{a7} 5.27 / 5.99)").len(), 1);
+    // A product section: the components' sections leave `docs/screens.md` as their behaviour moves to tests.
+    assert_eq!(refs("(\u{a7} 6.2 / 6.99)").len(), 1);
     assert_eq!(refs("(\u{a7} 6.2, 6.98, 6.99)").len(), 2);
     assert_eq!(refs("(\u{a7} 5.13–5.97)").len(), 1);
 }

@@ -314,7 +314,7 @@ meet.
   (§ 5.10) `folder-symlink`, `file-symlink`, `cloud`, `folder-lock`, `link-2`; for exporting (§ 6.18) `share`,
   `sheet` (CSV), `braces` (JSON), `file-text` (HTML report), `image` (the map as an image); for the app menu and the
   palette (§ 6.19) `command`, `keyboard`, `circle-help`, `bug`, `history`, `layers`, `bookmark`; for Explore's
-  layouts (§ 5.28) `list-tree` and `panel-bottom`.
+  layouts (`crates/ui/ui/components/view-switch.slint`) `list-tree` and `panel-bottom`.
 
 ## Components
 
@@ -412,17 +412,18 @@ meet.
   never a picture; states are shown with `kit-state`, which screens never set. Main screens' parts (a table with 30
   fake rows, a treemap from a fixed fake tree, the side panel, the status bar) are shown too, as their components are
   built.
-- The app's own drive components (`crates/ui/ui/components/drive-picker.slint`, § 5.23, § 5.27) in four sections after the treemap, over a fake PC in Rust
+- The app's own drive components (`crates/ui/ui/components/drive-tabs.slint`,
+  `crates/ui/ui/components/drive-picker.slint`, § 5.23) in four sections after the treemap, over a fake PC in Rust
   (`src/kit_drives.rs`): live tabs in a title bar and in a bar too narrow for them, wired to it (they choose, close,
   reopen and open the «+» menu's drives and recent folders), with «Remove / Plug in the USB drive» and «Advance the
   scans»; a bar with one tab per state and bars in the hover, pressed and focus states; the «+» full, empty and
   disabled; a drive card per state, which answer their actions.
-- «Views and operations» (§ 5.28, § 5.29), after the drives: the ViewSwitch in Explore's bar, wired to a label and
-  to Ctrl+Alt+1 / 2 / 3, and in the hover, pressed, focus and disabled states; ActionProgress in a status bar over a
-  fake queue in Rust (`src/kit_operations.rs`), with «Start a move / a delete / a scan», «Advance», «Finish one»,
-  «Fail one» and «Stop all»; each operation that ends raises its notice in a Toast above the status bar, as a screen
-  does; the same status bar narrow, and the item with one operation, several, a total not known yet, and in the
-  hover, pressed and focus states.
+- «Views and operations» (`crates/ui/ui/components/view-switch.slint`, § 5.29), after the drives: the ViewSwitch in
+  Explore's bar, wired to a label and to Ctrl+Alt+1 / 2 / 3, and in the hover, pressed, focus and disabled states;
+  ActionProgress in a status bar over a fake queue in Rust (`src/kit_operations.rs`), with «Start a move / a delete / a
+  scan», «Advance», «Finish one», «Fail one» and «Stop all»; each operation that ends raises its notice in a Toast above
+  the status bar, as a screen does; the same status bar narrow, and the item with one operation, several, a total not
+  known yet, and in the hover, pressed and focus states.
 - **Review board**, as in EmuDome: under a section, a `KitIssue` holds a problem with «Now» and «Proposal»
   rendered with the real components and a status (open / proposed / decided); the top bar counts the open ones.
   A decided issue is deleted once the component carries it.

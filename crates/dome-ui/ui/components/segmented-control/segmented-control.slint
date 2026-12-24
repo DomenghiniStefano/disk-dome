@@ -1,9 +1,14 @@
-// SegmentedControl (§ 5.6): 2–4 items in one frame, one Tab stop; the arrow keys, Home and End move the choice,
-// skipping disabled segments, and `wrap-around` goes round the ends (as Radix). A segment shows its text, an icon and
-// its text, or its icon only (its text is then its accessible name and its tooltip). The chosen segment is
-// `raised` with `ink`, the others `ink-muted`; a disabled one is faded and says why in its tooltip. It hugs its
-// segments, or fills its layout's width split equally (`SegmentedWidth.fill`); short of room, the segments give way
-// down to `segment-min-w` and cut their labels with «…», whose full text the tooltip then says.
+// SegmentedControl: 2–4 items in one frame, `control-sm` (small) or `control` tall, on a `control` fill with
+// radius `control`; one Tab stop. ← ↑ and → ↓ choose the previous and next segment, Home and End the first and last,
+// skipping disabled segments, and `wrap-around` goes round the ends (as Radix and the Menu). With `current-index` out
+// of range no segment is chosen, and an arrow chooses the first (→) or last (←) enabled one. A segment shows its text,
+// an icon and its text (the icon `icon`, `label-gap` from the text, its side padded `button-pad-x-icon`), or its icon
+// only, square (its text is then its accessible name and its tooltip). The chosen segment is `raised` with `ink`, the
+// others `ink-muted`; a disabled one is faded (`disabled`), not clickable, skipped by the keys, and says why in its
+// tooltip. The tooltip (a segment's `tooltip`, or the text of an icon-only or cut one, with its `tooltip-shortcut`)
+// shows on hover, and at once for the chosen segment under keyboard focus; Esc puts it away. It hugs its segments, or
+// fills its layout's width split equally (`SegmentedWidth.fill`); short of room, the segments give way down to
+// `segment-min-w` and cut their labels with «…», whose full text the tooltip then says.
 //
 // Slint functions have no loops, so skipping the disabled segments is answered by Rust through `SegmentedNav`
 // (`crates/dome-ui/src/segmented.rs`, wired by `segmented_nav!` on every window).
@@ -22,7 +27,7 @@ import { Tooltip } from "../tooltip/tooltip.slint";
 
 export enum SegmentedSize { small, normal }
 
-// How wide a segmented control is (§ 5.6): `hug` its segments (and, short of room, down to their minimum with the
+// How wide a segmented control is: `hug` its segments (and, short of room, down to their minimum with the
 // labels cut by «…»), or `fill` the width its layout gives it, split equally between the segments.
 export enum SegmentedWidth { hug, fill }
 

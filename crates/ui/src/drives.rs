@@ -1,7 +1,7 @@
 //! The answers DiskDome's drive components cannot compute in Slint (`ui/components/drive.slint`,
-//! `docs/screens.md` § 5.27, `crates/ui/ui/components/drive-picker.slint`): the DrivePicker's menu and what its
-//! entries stand for, the tabs' «⋯» menu, and where the current tab goes when one closes. Pure functions over the
-//! plain `Drive` rows; `install` wires them on a window.
+//! `crates/ui/ui/components/drive-tabs.slint`, `crates/ui/ui/components/drive-picker.slint`): the DrivePicker's menu
+//! and what its entries stand for, the tabs' «⋯» menu, and where the current tab goes when one closes. Pure functions
+//! over the plain `Drive` rows; `install` wires them on a window.
 
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
@@ -165,8 +165,8 @@ pub fn pick(id: &str) -> DrivePick {
     DrivePick { kind, index }
 }
 
-/// The tabs' «⋯» menu (§ 5.27): Start, then every tab as a radio item named as its tooltip names it, the current one
-/// checked; the id is the tab's place in the bar (Start is 0).
+/// The tabs' «⋯» menu (`crates/ui/ui/components/drive-tabs.slint`): Start, then every tab as a radio item named as its
+/// tooltip names it, the current one checked; the id is the tab's place in the bar (Start is 0).
 pub fn tab_entries(tabs: &[Drive], current: i32, texts: &DriveMenuTexts) -> Vec<MenuEntry> {
     let names = std::iter::once(texts.start.to_string()).chain(tabs.iter().map(title));
     names

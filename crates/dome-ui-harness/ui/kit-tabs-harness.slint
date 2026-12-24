@@ -1,6 +1,6 @@
-// The Tabs' test window (`tests/tabs_headless.rs`, § 5.7): text tabs with a disabled one the arrow keys skip; tabs
-// with `manual` activation whose first tab is disabled; long labels shrinking in a narrow box; and tabs that overflow
-// into the «⋯» menu. Tests only; texts are the test's own, not translated.
+// The Tabs' test window (`tests/tabs_headless.rs`, `crates/dome-ui/ui/components/tabs/tabs.slint`): text tabs with a
+// disabled one the arrow keys skip; tabs with `manual` activation whose first tab is disabled; long labels shrinking in
+// a narrow box; and tabs that overflow into the «⋯» menu. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -26,6 +26,7 @@ export component KitTabsHarness inherits DomeWindow {
     out property <int> manual-current-index: manual.current-index;
     out property <int> manual-focus-index: manual.focus-index;
     out property <length> manual-y: manual-row.y;
+    out property <int> manual-tooltip: manual.tooltip-index;
 
     // The narrow box the long labels must fit in.
     out property <length> narrow-box: Size.tab-min-w * 2;
