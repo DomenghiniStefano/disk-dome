@@ -1,12 +1,12 @@
-// What DiskDome's ActionProgress takes (§ 5.29): the running operations as plain data from Rust (what each does, on
-// how many items, its bytes done of the whole, the time left the engine estimates), their state as an enum. The
-// component holds no file logic: the figures come from Rust's formatting helpers through `OperationNav`
-// (`src/operations.rs`, `operations::install` on every window that shows it), and the words are here
-// (`OperationLook`): the engine sends data, never sentences (§ 6.9).
+// What DiskDome's ActionProgress takes (`crates/ui/ui/components/action-progress.slint`): the running operations as
+// plain data from Rust (what each does, on how many items, its bytes done of the whole, the time left the engine
+// estimates), their state as an enum. The component holds no file logic: the figures come from Rust's formatting
+// helpers through `OperationNav` (`src/operations.rs`, `operations::install` on every window that shows it), and the
+// words are here (`OperationLook`): the engine sends data, never sentences (§ 6.9).
 
 import { Icons } from "@dome-ui";
 
-// What an operation does; it chooses the icon and the words (§ 5.29).
+// What an operation does; it chooses the icon and the words (`crates/ui/ui/components/action-progress.slint`).
 export enum OperationKind {
     // Moving to the Recycle Bin (§ 6.4).
     recycle,
@@ -80,7 +80,7 @@ export global OperationLook {
             : Icons.hard-drive;
     }
 
-    // What it does (§ 5.29: «Moving 3 items to the Recycle Bin»).
+    // What it does (`crates/ui/ui/components/action-progress.slint`: «Moving 3 items to the Recycle Bin»).
     public pure function describe(operation: Operation) -> string {
         return operation.kind == OperationKind.recycle ? @tr("Moving {n} item to the Recycle Bin" | "Moving {n} items to the Recycle Bin" % operation.count)
             : operation.kind == OperationKind.delete ? @tr("Deleting {n} item permanently" | "Deleting {n} items permanently" % operation.count)

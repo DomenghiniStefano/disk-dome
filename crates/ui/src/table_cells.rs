@@ -80,8 +80,8 @@ pub fn size_text(bytes: f64) -> String {
     format!("{} {}", three_figures(value), UNITS[unit])
 }
 
-/// A part of a whole as «1.20 of 4.20 GB» writes them (§ 5.29): the whole as `size_text`, the part as a bare number in
-/// the whole's unit with as many decimals, so the two read together.
+/// A part of a whole as «1.20 of 4.20 GB» writes them (`crates/ui/ui/components/action-progress.slint`): the whole as
+/// `size_text`, the part as a bare number in the whole's unit with as many decimals, so the two read together.
 pub fn size_of_text(part: f64, whole: f64) -> (String, String) {
     let whole_text = size_text(whole);
     let (whole_value, unit) = in_unit(whole);
@@ -179,7 +179,8 @@ mod tests {
     };
     use crate::generated::InkTone;
 
-    /// § 5.29: «1.2 of 4.2 GB», the part in the whole's unit with the whole's decimals.
+    /// `crates/ui/ui/components/action-progress.slint`: «1.2 of 4.2 GB», the part in the whole's unit with the whole's
+    /// decimals.
     #[test]
     fn a_part_is_written_in_its_wholes_unit() {
         const GIB: f64 = (1u64 << 30) as f64;

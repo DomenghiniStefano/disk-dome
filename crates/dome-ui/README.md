@@ -88,15 +88,15 @@ without a § holds its behaviour in the component's header comment and its test.
 | --- | --- | --- | --- | --- |
 | `Badge` | a short state or count beside a name (behaviour: its header comment and its test) | `components/badge/badge.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
 | `BarSeparator` | the line between groups of a bar; behaviour: its header comment and its test | `components/bar-separator/bar-separator.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
-| `Breadcrumb` | a path whose segments fold into «…» when narrow (§ 5.13; fit in `src/breadcrumb.rs`) | `components/breadcrumb/breadcrumb.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
+| `Breadcrumb` | a path whose segments fold into «…» when narrow (fit in `src/breadcrumb.rs`; behaviour: its header comment and its test) | `components/breadcrumb/breadcrumb.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
 | `Button` | an action, in its variants and sizes (parts in `button-content.slint`; behaviour: its header comment and its test) | `components/button/button.slint` | `kit-button-section.slint` | `button_headless.rs` |
-| `Card` | a framed group of content (§ 5.23) | `components/card/card.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
-| `Chip` | a filter or a value that can be removed (§ 5.15) | `components/chip/chip.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
+| `Card` | a framed group of content (behaviour: its header comment and its test) | `components/card/card.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
+| `Chip` | a filter or a value that can be removed (behaviour: its header comment and its test) | `components/chip/chip.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
 | `Checkbox` | on, off or mixed, on the shared `choice-row.slint`; behaviour: its header comment and its test | `components/choice/checkbox.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
 | `RadioGroup` | one of several items from `[RadioItem]` (walk in `src/radio.rs`); behaviour: its header comment and its test | `components/choice/radio-group.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
 | `Switch` | a setting that applies at once; behaviour: its header comment and its test | `components/choice/switch.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
 | `Combobox` | a `Select` whose list has a search field on top; behaviour: its header comment and its test | `components/combobox/combobox.slint` | `kit-combobox-section.slint` | `combobox_headless.rs` |
-| `Dialog` | a modal window inside the window (§ 5.18) | `components/dialog/dialog.slint` | `kit-dialog-section.slint` | `dialog_headless.rs` |
+| `Dialog` | a modal window inside the window (behaviour: its header comment and its test) | `components/dialog/dialog.slint` | `kit-dialog-section.slint` | `dialog_headless.rs` |
 | `DomeWindow` | the window every screen inherits: tells the popups its size, draws the tooltip layer | `components/dome-window/dome-window.slint` | `kit.slint` (the Kit window itself) | `tooltip_headless.rs` |
 | `EmptyState` | what a view shows with nothing in it; behaviour: its header comment and its test | `components/empty-state/empty-state.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
 | `TextField` | a text input with its `FieldLabel` and `FieldMessage` (behaviour: its header comment and its test) | `components/field/text-field.slint` | `kit-textfield-section.slint` | `textfield_headless.rs` |

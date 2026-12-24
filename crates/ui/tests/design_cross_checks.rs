@@ -469,5 +469,5 @@ fn spec_ref_reads_lists_and_ranges() {
     // A product section: the components' sections leave `docs/screens.md` as their behaviour moves to tests.
     assert_eq!(refs("(\u{a7} 6.2 / 6.99)").len(), 1);
     assert_eq!(refs("(\u{a7} 6.2, 6.98, 6.99)").len(), 2);
-    assert_eq!(refs("(\u{a7} 5.13–5.97)").len(), 1);
+    assert_eq!(refs("(\u{a7} 6.2–6.97)").len(), 1);
 }
