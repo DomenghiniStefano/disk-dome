@@ -61,6 +61,7 @@ const SEARCH_W_MAX: f32 = 400.0;
 const DANGER: [u8; 4] = [0xf6, 0x6d, 0x67, 0xff];
 /// How much wider «iiii» reads in the mono step than in `body`, at least: Cascadia Mono's «i» is as wide as any
 /// letter, Segoe UI's is narrow. More than the caret, which one reading may show and the other not.
+#[cfg(windows)]
 const MONO_WIDER: usize = 8;
 
 /// The first and last inked column of the field at `top`, within `columns`.
