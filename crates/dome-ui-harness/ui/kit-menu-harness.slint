@@ -1,7 +1,7 @@
 // The Menu's test window (`tests/menu_headless.rs`): a MenuButton in the top-left corner and one in the
 // bottom-right corner, where the menu must flip and shift, an area with a context menu, a list with every kind of row,
 // a MenuButton whose tooltip says only its shortcut, one wider than the menu's minimum that the menu must match, one
-// with a menu of more than a page, and what was chosen.
+// narrower than its menu that also matches, one with a menu of more than a page, and what was chosen.
 // Tests only; texts are the test's own, not translated.
 
 import {
@@ -108,6 +108,10 @@ export component KitMenuHarness inherits DomeWindow {
     out property <length> wide-x: wide.x;
     out property <length> wide-y: wide.y;
     out property <length> wide-width: wide.width;
+    out property <bool> matched-open: matched.is-open;
+    out property <length> matched-x: matched.x;
+    out property <length> matched-y: matched.y;
+    out property <length> matched-width: matched.width;
     out property <length> paged-x: paged.x;
 
     // The keyboard reaches the context area the way a focused table inside it would.
@@ -203,13 +207,23 @@ export component KitMenuHarness inherits DomeWindow {
         }
     }
 
-    // Wider than `menu-min`, with `match-anchor-width`: its menu is never narrower than it.
+    // Wider than `menu-min`, with `match-anchor-width`: its menu is exactly as wide.
     // Away from the window's edge, so the popup's margin does not move the menu.
     wide := MenuButton {
         x: Size.toolbar;
         y: Size.toolbar * 8;
         width: Size.menu-max;
         text: "Wide";
+        variant: ButtonVariant.secondary;
+        entries: KitMenuProbe.sort;
+        match-anchor-width: true;
+    }
+
+    // Narrower than `menu-min`, with `match-anchor-width`: its menu still takes the width its entries need.
+    matched := MenuButton {
+        x: Size.toolbar * 12;
+        y: Size.toolbar * 8;
+        text: "Matched";
         variant: ButtonVariant.secondary;
         entries: KitMenuProbe.sort;
         match-anchor-width: true;

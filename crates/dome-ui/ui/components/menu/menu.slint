@@ -52,6 +52,11 @@ component MenuLevel {
 
     out property <bool> is-open: popup.is-open;
 
+    // `MenuFrame`'s padding and edge on both sides: with `match-anchor-width` they sit inside the anchor's width, so
+    // the menu is exactly as wide as its button and their edges line up (Radix: the trigger's width is the content's
+    // minimum).
+    property <length> frame-edges: 2 * (Size.menu-pad + Size.border-hairline);
+
     // Raised by the list as it opens, to put the focus in the search field. The field cannot take it in its own
     // `init`: a popup's conditional elements are built before the popup takes the window's focus, which then
     // drops theirs.
@@ -82,7 +87,7 @@ component MenuLevel {
         property <PopupSide> placed;
 
         init => {
-            self.wanted-width = root.match-anchor-width ? max(root.anchor.width, frame.preferred-width) : frame.preferred-width;
+            self.wanted-width = frame.preferred-width;
             self.placed = Placement.side(root.anchor, self.wanted-width, frame.preferred-height, root.side, root.gap, root.margin);
         }
 
@@ -146,8 +151,9 @@ component MenuLevel {
                 entries: root.entries;
                 wrap-around: root.wrap-around;
                 row-height: root.row-height;
-                list-min-width: root.match-anchor-width ? max(root.list-min-width, root.anchor.width) : root.list-min-width;
-                list-max-width: root.list-max-width;
+                list-min-width: root.match-anchor-width ? max(root.list-min-width, root.anchor.width - root.frame-edges) : root.list-min-width;
+                // An anchor wider than the maximum still sets the width.
+                list-max-width: max(root.list-max-width, self.list-min-width);
                 empty-text: root.empty-text;
                 submenu-index: root.submenu-index;
                 focus-request: root.focus-request;
@@ -198,7 +204,8 @@ export component Menu {
     in property <length> margin: Size.popup-margin;
     in property <length> list-min-width: Size.menu-min;
     in property <length> list-max-width: Size.menu-max;
-    // As wide as the anchor at least (a select list under its field).
+    // At least as wide as the anchor, its frame included (a select list under its field): edges lined up with the
+    // anchor's, wider only when the entries need it.
     in property <bool> match-anchor-width;
     in property <bool> wrap-around: true;
     in property <length> row-height: Size.menu-item;

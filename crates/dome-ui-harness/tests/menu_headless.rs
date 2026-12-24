@@ -388,9 +388,10 @@ fn menu_rows_and_button_take_their_sizes() {
     );
 }
 
-/// `match-anchor-width`: a menu under a button wider than `menu-min` is never narrower than the button.
+/// `match-anchor-width`: a menu under a button wider than `menu-min` is exactly as wide as the button, its frame
+/// inside the button's width so both edges line up; under a narrower button it still takes what its entries need.
 #[test]
-fn a_menu_matching_its_anchor_is_never_narrower_than_the_button() {
+fn a_menu_matching_its_anchor_is_exactly_as_wide_as_the_button() {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitMenuHarness::new().expect("the harness compiles");
     design_system::install(&harness);
@@ -402,22 +403,62 @@ fn a_menu_matching_its_anchor_is_never_narrower_than_the_button() {
         harness.get_wide_width(),
     );
     assert!(
-        width > MENU_MIN,
+        width > MENU_MIN + 2.0 * FRAME,
         "the button is wider than the menu's minimum"
     );
 
-    // Inside the first row, near the button's right edge: past the 200 px a list of these entries would take.
+    // In the first row: the frame's 1 px edge is the menu's first and last column. The left edge sits on the
+    // button's left edge (aligned on its start), so the right edge must sit on the button's last column, and the
+    // column after it is outside the menu.
     let row_y = y + CONTROL + FIRST_ROW + ROW / 2.0;
-    let near_end = x + width - 6.0;
-    let before = rgb(&headless, near_end, row_y);
     headless.click(x + width / 2.0, y + CONTROL / 2.0);
     headless.advance(FADE);
     headless.frame();
     assert!(harness.get_wide_open(), "a click opens the menu");
+    let edge = rgb(&headless, x, row_y);
+    assert_eq!(
+        rgb(&headless, x + width - 1.0, row_y),
+        edge,
+        "the menu's right edge is the button's last column"
+    );
     assert_ne!(
-        rgb(&headless, near_end, row_y),
+        rgb(&headless, x + width, row_y),
+        edge,
+        "the menu ends with the button: the frame is not added to its width"
+    );
+    headless.press_key(Key::Escape);
+    headless.advance(FADE);
+    headless.frame();
+
+    // A button narrower than `menu-min`: its menu keeps the list's minimum and runs past the button.
+    let (x, y, width) = (
+        harness.get_matched_x(),
+        harness.get_matched_y(),
+        harness.get_matched_width(),
+    );
+    assert!(width < MENU_MIN, "the button is narrower than a menu");
+    let row_y = y + CONTROL + FIRST_ROW + ROW / 2.0;
+    let ground_at_edge = rgb(&headless, x, row_y);
+    let past_button = x + MENU_MIN;
+    let before = rgb(&headless, past_button, row_y);
+    headless.click(x + width / 2.0, y + CONTROL / 2.0);
+    headless.advance(FADE);
+    headless.frame();
+    assert!(harness.get_matched_open(), "a click opens the menu");
+    let edge_open = rgb(&headless, x, row_y);
+    assert_ne!(
+        edge_open, ground_at_edge,
+        "the menu's left edge is on the button's"
+    );
+    assert_ne!(
+        rgb(&headless, past_button, row_y),
         before,
-        "the menu reaches the button's right edge, though its entries need only `menu-min`"
+        "the menu runs past the narrow button to `menu-min`"
+    );
+    assert_eq!(
+        rgb(&headless, x + MENU_MIN + 2.0 * FRAME - 1.0, row_y),
+        edge_open,
+        "the menu is `menu-min` and its frame wide"
     );
 }
 
