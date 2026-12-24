@@ -90,6 +90,8 @@ export component Button {
     // On a disabled button, the reason.
     in property <string> tooltip;
     in property <string> tooltip-shortcut;
+    // Who draws its tooltip (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
+    in property <int> tooltip-host;
 
     // Whether its tooltip is showing (the tests read it).
     out property <bool> tooltip-shown: tip.shown;
@@ -169,6 +171,7 @@ export component Button {
     tip := Tooltip {
         text: root.tooltip != "" ? root.tooltip : root.icon-only ? root.accessible-label : content.cut ? root.text : "";
         shortcut: root.tooltip-shortcut;
+        host: root.tooltip-host;
         hovered: root.kit-state == KitState.live && pressable.hovered;
         focused: root.kit-state == KitState.live && root.show-focus;
         pressed: pressable.pressed;

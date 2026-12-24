@@ -81,6 +81,9 @@ const BURST: u32 = 5;
 const STEPS: u32 = 15;
 /// The Kit's rows glide in `Motion.fast` (90 ms); past it with a margin for a busy machine.
 const GLIDE_DONE: Duration = Duration::from_millis(400);
+/// Past a closed menu's exit fade (`Motion.fast`, 90 ms), with a margin: its popup is gone and a choice made in it has
+/// arrived.
+const MENU_FADE: Duration = Duration::from_millis(150);
 /// Past the page bars' stay after a scroll (`scrollbar-linger`, 1 s) and their fade, three times over.
 const BARS_GONE: Duration = Duration::from_millis(3000);
 /// Past the double-click interval (500 ms), so the next click is a first click again.
@@ -493,7 +496,7 @@ fn tick_column(headless: &mut Headless, kit: &KitWindow, item: usize) {
     headless.press_key(Key::Escape);
     settle(headless);
     // The menu fades out (`Motion.fast`); until it is gone its popup takes the next click.
-    headless.wait(GLIDE_DONE);
+    headless.wait(MENU_FADE);
 }
 
 /// The middle of the shown column `title`, from the table's left edge.
@@ -836,7 +839,8 @@ fn actions_in_page(headless: &mut Headless, kit: &KitWindow, theme: &str) {
         headless.frame();
     }
     headless.press_key(Key::Return);
-    settle(headless);
+    // The action runs once the menu has faded out, on the row the menu was opened for.
+    headless.wait(MENU_FADE);
     assert_eq!(actions_said(kit), "properties on row 0, column 2");
 
     // The online-only file's Open is disabled, says why, and a click on it runs nothing.
@@ -1051,7 +1055,8 @@ fn menu(headless: &mut Headless, kit: &KitWindow) {
     headless.sweep(button, name, STEPS);
     save_shot(headless, "menu-open");
     headless.click(name.0, name.1);
-    settle(headless);
+    // The choice arrives once the menu has faded out.
+    headless.wait(MENU_FADE);
     assert_eq!(data.get_chosen(), "Name", "the item under the pointer");
     assert!(
         menu_checked(kit, "name") && !menu_checked(kit, "size"),
@@ -1064,7 +1069,7 @@ fn menu(headless: &mut Headless, kit: &KitWindow) {
         headless.frame();
     }
     headless.press_key(Key::Return);
-    settle(headless);
+    headless.wait(MENU_FADE);
     assert_eq!(
         data.get_chosen(),
         "Size",
@@ -1080,10 +1085,9 @@ fn menu(headless: &mut Headless, kit: &KitWindow) {
     headless.press_key(Key::DownArrow);
     headless.frame();
     headless.press_key(Key::Return);
-    settle(headless);
+    // The choice arrives once the menu has faded out; until then its popup also takes the next click.
+    headless.wait(MENU_FADE);
     assert_eq!(data.get_chosen(), "Open", "Esc closed the menu");
-    // The menu fades out (`Motion.fast`); until it is gone its popup takes the next click.
-    headless.wait(GLIDE_DONE);
 }
 
 /// The window's corner dragged to each of `sizes`: the map takes the width the side panel leaves of the window and is
@@ -1128,8 +1132,8 @@ fn columns_action(headless: &mut Headless, kit: &KitWindow, above_last: usize) {
     }
     headless.press_key(Key::Return);
     settle(headless);
-    // The menu fades out (`Motion.fast`); until it is gone its popup takes the next press.
-    headless.wait(GLIDE_DONE);
+    // The menu fades out (`Motion.fast`) and the choice arrives; until it is gone its popup takes the next press.
+    headless.wait(MENU_FADE);
 }
 
 /// Where column `at` of the default columns starts, from the table's left edge.

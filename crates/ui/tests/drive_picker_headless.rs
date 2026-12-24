@@ -28,6 +28,9 @@ const ROW: f32 = 24.0;
 const MENU_WIDTH: usize = 232;
 /// Past the menu's rise (`Motion.base`), with a margin.
 const OPENED: Duration = Duration::from_millis(300);
+/// Past a closed menu's exit fade (`Motion.fast`, 90 ms), with a margin: its popup is gone and a choice made in it has
+/// arrived.
+const MENU_FADE: Duration = Duration::from_millis(150);
 
 /// `DISKDOME_KIT_SHOTS=<folder>` saves the open menu, for a look.
 fn save_shot(headless: &Headless, name: &str) {
@@ -113,9 +116,10 @@ fn picker_lists_drives_with_their_bars_and_says_each_choice() {
     // A click on the second row chooses that drive and closes the menu.
     headless.click(INSET + 40.0, row_centre(1));
     headless.frame();
-    assert_eq!(harness.get_chosen(), "drive 1");
-    headless.wait(OPENED);
     assert!(!harness.get_open(), "a choice closes the menu");
+    // The choice arrives once the menu has faded out.
+    headless.wait(MENU_FADE);
+    assert_eq!(harness.get_chosen(), "drive 1");
 
     // From the keyboard (Ctrl+T in the tabs): on the first item; ↓ ↓ skip the separator and the section title.
     harness.invoke_open_from_keyboard();
@@ -123,7 +127,7 @@ fn picker_lists_drives_with_their_bars_and_says_each_choice() {
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Return);
-    headless.frame();
+    headless.wait(MENU_FADE);
     assert_eq!(
         harness.get_chosen(),
         "recent 0",
@@ -135,7 +139,7 @@ fn picker_lists_drives_with_their_bars_and_says_each_choice() {
     headless.wait(OPENED);
     headless.press_key(Key::End);
     headless.press_key(Key::Return);
-    headless.frame();
+    headless.wait(MENU_FADE);
     assert_eq!(harness.get_chosen(), "network");
 
     // The type-ahead reaches «Choose a folder…».
@@ -143,7 +147,7 @@ fn picker_lists_drives_with_their_bars_and_says_each_choice() {
     headless.wait(OPENED);
     headless.type_text("c");
     headless.press_key(Key::Return);
-    headless.frame();
+    headless.wait(MENU_FADE);
     assert_eq!(harness.get_chosen(), "folder");
 
     // Esc closes it without a choice.

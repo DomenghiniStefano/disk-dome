@@ -54,6 +54,9 @@ const TYPEAHEAD_RESET: Duration = Duration::from_millis(1300);
 const BUTTON_MIN: f32 = 64.0;
 /// Past the list's rise (`Motion.base`), with a margin.
 const OPENED: Duration = Duration::from_millis(300);
+/// Past a closed list's exit fade (`Motion.fast`, 90 ms), with a margin: its popup is gone and a choice made in it has
+/// arrived.
+const MENU_FADE: Duration = Duration::from_millis(150);
 /// Just inside the list's frame, from an edge of the select.
 const EDGE_IN: f32 = 2.0;
 /// Above the select, inside the list that opens there: past `popup-gap` (4) and the frame's edge.
@@ -187,6 +190,8 @@ fn select_works_by_pointer_and_keyboard() {
     assert!(harness.get_sort_open(), "a click opens the list");
     save_shot(&headless, "open");
     headless.click(ROW_X, row(1.0));
+    // The choice arrives once the list has faded out.
+    headless.wait(MENU_FADE);
     assert_eq!(harness.get_current(), NAME);
     assert_eq!(selections(&harness), 1);
     assert_eq!(harness.global::<KitSelectProbe>().get_last_selected(), NAME);
@@ -199,6 +204,7 @@ fn select_works_by_pointer_and_keyboard() {
     assert!(harness.get_sort_open(), "↓ opens the list");
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Return);
+    headless.wait(MENU_FADE);
     assert_eq!(
         harness.get_current(),
         LAST_MODIFIED,
@@ -219,6 +225,7 @@ fn select_works_by_pointer_and_keyboard() {
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Return);
+    headless.wait(MENU_FADE);
     assert_eq!(harness.get_current(), TYPE, "the arrows stop at the end");
     assert_eq!(selections(&harness), 3);
 
@@ -227,6 +234,7 @@ fn select_works_by_pointer_and_keyboard() {
     assert!(harness.get_sort_open(), "Enter opens the list");
     headless.press_key(Key::Return);
     assert!(!harness.get_sort_open());
+    headless.wait(MENU_FADE);
     assert_eq!(selections(&harness), 3, "choosing the same item again");
 
     // Esc closes the list without choosing and gives the focus back: typing on the closed select chooses.
@@ -292,7 +300,7 @@ fn select_works_by_pointer_and_keyboard() {
 
     // The list is never narrower than its select. The last list closed fades out first (`Motion.fast`): until then its
     // popup takes the click.
-    headless.wait(OPENED);
+    headless.wait(MENU_FADE);
     headless.click(
         harness.get_filled_x() + ROW_X,
         harness.get_filled_y() + CONTROL / 2.0,
@@ -308,7 +316,7 @@ fn select_works_by_pointer_and_keyboard() {
         "the list is as wide as the select"
     );
     headless.press_key(Key::Escape);
-    headless.wait(OPENED);
+    headless.wait(MENU_FADE);
 
     // Nothing chosen: the pointer opens the list on no item, so Enter chooses nothing; ↓, Enter and Space open it on
     // the first item, ↑ on the last; with `wrap-around`, ↑ from the first item goes round to the last.
@@ -336,12 +344,14 @@ fn select_works_by_pointer_and_keyboard() {
         headless.press_key(opening);
         assert!(harness.get_fresh_open());
         headless.press_key(Key::Return);
+        headless.wait(MENU_FADE);
         assert_eq!(harness.get_fresh_current(), chosen, "{says}");
     }
     harness.set_fresh_current(-1);
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::UpArrow);
     headless.press_key(Key::Return);
+    headless.wait(MENU_FADE);
     assert_eq!(
         harness.get_fresh_current(),
         TYPE,
@@ -349,25 +359,29 @@ fn select_works_by_pointer_and_keyboard() {
     );
 
     // The menu's keys in the list: End, Home, PgDn, PgUp, the type-ahead; Space chooses; Tab closes. The last list
-    // closed fades out first.
-    headless.wait(OPENED);
+    // closed fades out first; each choice arrives after the fade.
+    headless.wait(MENU_FADE);
     headless.click(ROW_X, CONTROL / 2.0);
     headless.frame();
     assert!(harness.get_sort_open());
     headless.press_key(Key::End);
     headless.press_key(Key::Return);
+    headless.wait(MENU_FADE);
     assert_eq!(harness.get_current(), TYPE, "End reaches the last item");
     headless.press_key(Key::Return);
     headless.press_key(Key::Home);
     headless.press_key(Key::Return);
+    headless.wait(MENU_FADE);
     assert_eq!(harness.get_current(), SIZE, "Home reaches the first item");
     headless.press_key(Key::Return);
     headless.press_key(Key::PageDown);
     headless.press_key(Key::Return);
+    headless.wait(MENU_FADE);
     assert_eq!(harness.get_current(), TYPE, "PgDn goes a page down");
     headless.press_key(Key::Return);
     headless.press_key(Key::PageUp);
     headless.press_key(Key::Space);
+    headless.wait(MENU_FADE);
     assert_eq!(
         harness.get_current(),
         SIZE,
@@ -377,6 +391,7 @@ fn select_works_by_pointer_and_keyboard() {
     headless.press_key(Key::Return);
     headless.type_text("n");
     headless.press_key(Key::Return);
+    headless.wait(MENU_FADE);
     assert_eq!(
         harness.get_current(),
         NAME,

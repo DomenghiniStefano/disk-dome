@@ -42,6 +42,9 @@ const TINY: f32 = 60.0;
 const AFTER_DELAY: Duration = Duration::from_millis(700);
 /// Longer than `Motion.base` (140 ms), the menu's fade.
 const FADE: Duration = Duration::from_millis(250);
+/// Past a closed menu's exit fade (`Motion.fast`, 90 ms), with a margin: its popup is gone and a choice made in it has
+/// arrived.
+const MENU_FADE: Duration = Duration::from_millis(150);
 
 /// Two turns of the loop: a timer or a change handler is seen in the next one.
 fn settle(headless: &mut Headless) {
@@ -210,7 +213,7 @@ fn badge_kbd_chip_and_breadcrumb() {
     headless.wait(FADE);
     settle(&mut headless);
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.wait(MENU_FADE);
     assert_eq!(
         (harness.get_crumb_index(), harness.get_crumb_count()),
         (1, 2),
@@ -228,8 +231,6 @@ fn badge_kbd_chip_and_breadcrumb() {
     assert!(harness.get_middle_last_cut(), "the last name is cut");
 
     // A long badge gives way to its box and says its whole text in the tooltip.
-    // The «…» menu closed above fades out first (`Motion.fast`): until then its popup takes the pointer.
-    headless.wait(FADE);
     assert_eq!(
         harness.get_badge_long_width(),
         harness.get_narrow_box(),

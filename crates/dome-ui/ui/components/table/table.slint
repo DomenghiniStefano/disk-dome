@@ -1138,6 +1138,8 @@ export component Table {
     property <int> menu-row: -1;
     property <int> menu-column: -1;
     property <[MenuEntry]> menu-actions;
+    // The row of the «…» menu that last closed, for its choice.
+    property <int> closed-row: -1;
 
     // The stops of an actions cell: its buttons and its «…»; 0 outside the rows or in another kind of column.
     pure function stops-at(row: int, column: int) -> int {
@@ -2104,10 +2106,12 @@ export component Table {
         actions-popup := Menu {
             align: PopupAlign.end;
             entries: root.menu-actions;
+            // A choice arrives after the menu's fade (`menu.slint`), once `closed` has cleared `menu-row`.
             activated(entry, index) => {
-                root.run-action(root.menu-row, root.menu-column, entry);
+                root.run-action(self.is-open ? root.menu-row : root.closed-row, root.menu-column, entry);
             }
             closed => {
+                root.closed-row = root.menu-row;
                 root.menu-row = -1;
                 scope.focus();
             }

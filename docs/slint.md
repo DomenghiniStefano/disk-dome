@@ -240,8 +240,8 @@ The durations and easings: `Motion` in `crates/dome-ui/ui/tokens/motion.slint`.
 
 - What moves: hover and press colours; menus, select lists and tooltips appear with a fade and a rise; dialogs fade
   and grow; the scan progress line eases to its new value; a pending row's progress ring turns at an even pace.
-  Leaving is a plain fade: a menu or select list fades out over `fast`, then its popup closes (`MenuLevel` in
-  `menu.slint`).
+  Leaving is a plain fade: a menu, a select list or the search suggestions fade out over `fast`, then their popup
+  closes (`MenuLevel` in `menu.slint`, the SearchField); a menu's choice runs after the fade.
 - What never moves: the data. Sorting, expanding, zooming the treemap, filtering and live updates are instant. No
   spring animations.
 - **Reduced motion**: when Windows' «Animation effects» is off, Rust sets `Motion.reduced` and every animation
@@ -628,15 +628,21 @@ The traps:
   the next pointer move goes to the popup layer: never put something that must not take the focus (a tooltip,
   a badge, a hint) on one; draw it in `DomeWindow`'s top layer (`TooltipLayer`, `TooltipHost`). Slint draws every
   popup over the window, so the tooltip of something inside a popup (a menu row's reason) is drawn by that popup's
-  own `TooltipHost`, named by the `Tooltip`'s `host` (`menu.slint`, the SearchField's suggestions). A list that must
+  own `TooltipHost`, named by the `Tooltip`'s `host` (`menu.slint`, the SearchField's suggestions; a control placed in
+  a popup takes it as its `tooltip-host`); ids come from `TooltipLayer.take-id()`, and the popup puts its bubble away
+  with `TooltipLayer.clear(host)` when it closes or its rows change (a row gone cannot clear it). A list that must
   leave the focus in a field (the SearchField's suggestions) calls the field's `focus()` right after `show()`: the
   keys then reach the field, and the list follows them through the field's own handlers. A click outside such a
   popup only closes it; the element under the pointer does not get it.
 - Slint closes a `PopupWindow` at once, `close-on-click-outside` included, so nothing on it can fade out. A menu's
   popup covers the whole window (`no-auto-close`) with the menu placed inside it, and a `TouchArea` behind the menu
-  takes the press outside; closing fades the menu and closes the popup `fast` later (`MenuLevel`). Until then the
-  popup takes every pointer event in the window: a test that clicks right after a menu closes first waits past
-  the fade.
+  takes the press outside; closing fades the menu and closes the popup `fast` later (`MenuLevel`, and the same in
+  the SearchField's suggestions). Until then the popup takes every pointer event in the window: a test that clicks
+  right after a menu closes first waits past the fade. Positions inside such a popup are window coordinates, so a
+  `Menu` (or a SearchField with suggestions) inside another `PopupWindow` is not supported. When the popup closes,
+  Slint gives the focus back to what had it when it opened (`window.rs`, close_popup_impl): a menu's choice runs
+  after the fade, so a dialog or field it opens keeps the focus, and a close that lets the focus move on (Tab out of
+  the suggestions) closes the popup at once. A test reads a choice's effect after the fade too.
 - Two components cannot import each other (`menu.slint` imports `search-field.slint` for the Combobox): the second
   builds from the parts of the first (`MenuFrame`, `MenuList`, `Placement`) and its own `PopupWindow`.
 - A `TextInput` in a `Flickable` brings its caret into view as it moves (`try_scroll_rect_into_visible`): a line of

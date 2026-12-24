@@ -18,9 +18,8 @@ slint-build.workspace = true
 
 [dev-dependencies]
 dome-ui-headless.workspace = true
-# Slint's own test API: the tests read what a screen reader is told (a tooltip's text), popups included. Slint's
-# licence (GPL-3.0-only OR Slint's own), already in the lock through Slint.
-i-slint-backend-testing = "1.19"
+# Slint's own test API: the tests read what a screen reader is told (a tooltip's text), popups included.
+i-slint-backend-testing.workspace = true
 
 [lints]
 workspace = true

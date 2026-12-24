@@ -37,6 +37,9 @@ const NOTCH: f32 = 60.0;
 const BURST: u32 = 5;
 /// Past the popup's fade-in (`Motion.base`), with room for a busy machine.
 const FADE: Duration = Duration::from_millis(300);
+/// Past a closed list's exit fade (`Motion.fast`, 90 ms), with a margin: its popup is gone and a choice made in it has
+/// arrived.
+const MENU_FADE: Duration = Duration::from_millis(150);
 /// The stack the Kit is built on, as in `tests/kit_headless.rs`: a debug build of the whole Kit outgrows a test
 /// thread's 2 MB.
 const KIT_STACK: usize = 8 << 20;
@@ -123,6 +126,8 @@ fn combobox() {
     save_shot(&headless, "filtered");
     key(&mut headless, Key::Return);
     assert!(!kit.get_combobox_open(), "Enter chooses and closes");
+    // The choice arrives once the list has faded out.
+    headless.wait(MENU_FADE);
     assert_eq!(chosen(&kit), ".mp4");
 
     // The focus is back on the combobox: typing opens it with the letters, Enter chooses the match.
@@ -130,12 +135,11 @@ fn combobox() {
     assert!(kit.get_combobox_open(), "a letter opens the list");
     type_keys(&mut headless, "ng");
     key(&mut headless, Key::Return);
+    headless.wait(MENU_FADE);
     assert_eq!(chosen(&kit), ".png");
 
     // A quick turn of the wheel over the open list scrolls the list, not the Kit's page; a click then chooses the row
-    // under the pointer, another extension. The list closed by Enter fades out first (`Motion.fast`): until then its
-    // popup takes the click.
-    headless.wait(FADE);
+    // under the pointer, another extension. The list closed by Enter has faded out above: its popup is gone.
     headless.click(button.0, button.1);
     headless.wait(FADE);
     let page = kit.get_page_y();
@@ -147,6 +151,7 @@ fn combobox() {
     headless.click(button.0, row);
     settle(&mut headless);
     assert!(!kit.get_combobox_open(), "a click chooses and closes");
+    headless.wait(MENU_FADE);
     let picked = chosen(&kit);
     assert!(
         picked.starts_with('.') && picked != ".png",
@@ -161,9 +166,12 @@ fn combobox() {
     assert!(!kit.get_combobox_open(), "Esc closes the list");
     assert_eq!(chosen(&kit), picked);
 
-    // Nothing matches: «No results», and Enter chooses nothing.
+    // Nothing matches: «No results», and Enter chooses nothing. The list closed by Esc fades out first: until then its
+    // popup takes the click.
+    headless.wait(MENU_FADE);
     headless.click(button.0, button.1);
     headless.wait(FADE);
+    assert!(kit.get_combobox_open(), "a click opens it again");
     type_keys(&mut headless, "zzz");
     headless.wait(FADE);
     save_shot(&headless, "empty");

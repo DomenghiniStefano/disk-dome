@@ -2,8 +2,9 @@
 //! its test window `KitMenuHarness`: opening and choosing with the pointer and the keyboard, the type-ahead, submenus
 //! three levels deep, disabled items, the keys going round and paging, the focus coming back to the button, the
 //! context menu, the rows' and the button's sizes, a long label cut, the shortcut in a MenuButton's tooltip, a menu
-//! matching its button's width, PgUp and PgDn on a menu longer than a page, the exit fade, a row's tooltip over the
-//! menu, and where popups go near the window's edges (`Placement`).
+//! matching its button's width, PgUp and PgDn on a menu longer than a page, the exit fade, a choice arriving after it
+//! (so a dialog it opens keeps the focus), a row's tooltip over the menu, and where popups go near the window's edges
+//! (`Placement`).
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the menus open near both corners, for a look.
 
@@ -121,12 +122,13 @@ fn menu_works_by_pointer_and_keyboard() {
     assert!(harness.get_corner_open(), "a click opens the menu");
     save_shot(&headless, "corner");
     headless.click(ROW_X, row(1.0));
-    assert_eq!(chosen(&harness), "cut");
     assert!(!harness.get_corner_open(), "choosing closes the menu");
     assert_eq!(harness.global::<KitMenuProbe>().get_closed(), 1);
+    // The choice arrives once the menu has faded out.
+    faded_out(&mut headless);
+    assert_eq!(chosen(&harness), "cut");
 
     // A disabled item does nothing and the menu stays open; Esc closes it.
-    faded_out(&mut headless);
     headless.click(ROW_X, button / 2.0);
     headless.frame();
     headless.click(ROW_X, row(4.0) + FIRST_ROW);
@@ -143,6 +145,7 @@ fn menu_works_by_pointer_and_keyboard() {
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Return);
+    faded_out(&mut headless);
     assert_eq!(chosen(&harness), "paste", "↓ twice from Copy reaches Paste");
 
     // ↑ opens on the last item, Delete; it is disabled, so Enter does nothing. ↑ goes to Sort, ↑ again skips the
@@ -157,17 +160,20 @@ fn menu_works_by_pointer_and_keyboard() {
     headless.press_key(Key::UpArrow);
     headless.press_key(Key::UpArrow);
     headless.press_key(Key::Return);
+    faded_out(&mut headless);
     assert_eq!(chosen(&harness), "paste", "↑ skips the separator");
 
     // Type-ahead. ↓ opens on Copy; «c» moves to the next item starting with c, Cut.
     headless.press_key(Key::DownArrow);
     headless.type_text("c");
     headless.press_key(Key::Return);
+    faded_out(&mut headless);
     assert_eq!(chosen(&harness), "cut");
     // «c» again moves on once more and goes round: Cut, then Copy.
     headless.press_key(Key::DownArrow);
     headless.type_text("cc");
     headless.press_key(Key::Return);
+    faded_out(&mut headless);
     assert_eq!(chosen(&harness), "copy");
 
     // Submenu: → opens it on its first item, ← closes only it, Enter in it chooses and closes everything.
@@ -190,6 +196,7 @@ fn menu_works_by_pointer_and_keyboard() {
     headless.press_key(Key::RightArrow);
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Return);
+    faded_out(&mut headless);
     assert_eq!(chosen(&harness), "by-name");
     assert!(
         !harness.get_corner_open(),
@@ -224,6 +231,7 @@ fn menu_works_by_pointer_and_keyboard() {
     );
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Return);
+    faded_out(&mut headless);
     assert_eq!(chosen(&harness), "copy");
 
     // With the focus inside the area, the Menu key and Shift+F10 open it too.
@@ -263,19 +271,22 @@ fn menu_keys_go_round_page_and_reach_the_third_level() {
         headless.press_key(Key::UpArrow);
     }
     headless.press_key(Key::Return);
+    faded_out(&mut headless);
     assert_eq!(chosen(&harness), "paste", "↑ on the first item goes round");
 
     // Space chooses: ↓ opens on Copy, ↓ is Cut.
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Space);
-    assert_eq!(chosen(&harness), "cut", "Space chooses");
     assert!(!open(&harness));
+    faded_out(&mut headless);
+    assert_eq!(chosen(&harness), "cut", "Space chooses");
 
     // ↑ opens on Delete, the last item; PgUp goes a page up, stopping on the first item, Copy.
     headless.press_key(Key::UpArrow);
     headless.press_key(Key::PageUp);
     headless.press_key(Key::Return);
+    faded_out(&mut headless);
     assert_eq!(chosen(&harness), "copy", "PgUp");
 
     // PgDn from Copy stops on the last item, Delete; ↑ ↑ from there is Paste.
@@ -284,6 +295,7 @@ fn menu_keys_go_round_page_and_reach_the_third_level() {
     headless.press_key(Key::UpArrow);
     headless.press_key(Key::UpArrow);
     headless.press_key(Key::Return);
+    faded_out(&mut headless);
     assert_eq!(chosen(&harness), "paste", "PgDn");
 
     // Esc in a submenu closes that level only; Esc again closes the menu.
@@ -304,8 +316,9 @@ fn menu_keys_go_round_page_and_reach_the_third_level() {
     headless.press_key(Key::RightArrow);
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Return);
-    assert_eq!(chosen(&harness), "by-name", "chosen in the third level");
     assert!(!open(&harness), "choosing there closes every level");
+    faded_out(&mut headless);
+    assert_eq!(chosen(&harness), "by-name", "chosen in the third level");
 
     // Shift+Tab closes the menu.
     headless.press_key(Key::DownArrow);
@@ -321,6 +334,7 @@ fn menu_keys_go_round_page_and_reach_the_third_level() {
     );
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Return);
+    // It stays open, so the choice arrives at once.
     assert_eq!(chosen(&harness), "by-size");
     assert!(
         harness.get_hinted_open(),
@@ -502,6 +516,7 @@ fn pgup_and_pgdn_move_a_page_in_a_menu_longer_than_one() {
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::PageDown);
     headless.press_key(Key::Return);
+    faded_out(&mut headless);
     let page = index(&harness);
     assert!(
         page > 1 && page < last,
@@ -512,6 +527,7 @@ fn pgup_and_pgdn_move_a_page_in_a_menu_longer_than_one() {
     headless.press_key(Key::UpArrow);
     headless.press_key(Key::PageUp);
     headless.press_key(Key::Return);
+    faded_out(&mut headless);
     assert_eq!(index(&harness), last - page, "PgUp goes up by a page");
 
     // A second PgDn would pass the end: it stops on the last item.
@@ -519,6 +535,7 @@ fn pgup_and_pgdn_move_a_page_in_a_menu_longer_than_one() {
     headless.press_key(Key::PageDown);
     headless.press_key(Key::PageDown);
     headless.press_key(Key::Return);
+    faded_out(&mut headless);
     assert_eq!(index(&harness), last, "PgDn stops on the last item");
 }
 
@@ -693,10 +710,9 @@ fn a_menu_fades_out_before_it_closes() {
         "the popup closes at the end of the fade"
     );
 
-    // A choice fades out too.
+    // A choice fades out too, and arrives once the fade has ended.
     open_by_click(&mut headless);
     headless.click(ROW_X, button + FIRST_ROW + ROW / 2.0 + ROW);
-    assert_eq!(chosen(&harness), "cut");
     assert!(
         !harness.get_corner_open(),
         "choosing closes the menu at once"
@@ -706,7 +722,9 @@ fn a_menu_fades_out_before_it_closes() {
         fading != menu && fading != ground,
         "a chosen menu fades out"
     );
+    assert_eq!(chosen(&harness), "", "the choice waits for the fade");
     faded_out(&mut headless);
+    assert_eq!(chosen(&harness), "cut", "the choice arrives after the fade");
 
     // A press outside fades it out, and does only that: the button pressed there does not open its own menu.
     open_by_click(&mut headless);
@@ -780,6 +798,70 @@ fn a_menu_fades_out_before_it_closes() {
     );
     headless.press_key(Key::Escape);
     harness.set_reduced(false);
+}
+
+/// A choice that closes the menu runs once its fade has ended and its popup has closed, as Windows runs a menu's
+/// command after its fade: Slint gives the focus back to what had it when a popup opened as that popup closes
+/// (`window.rs`, close_popup_impl), so a dialog opened earlier would lose it to the button behind it.
+#[test]
+fn a_dialog_opened_by_a_choice_keeps_the_focus() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitMenuHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    headless.frame();
+    let (x, y, button) = (
+        harness.get_opener_x(),
+        harness.get_opener_y(),
+        harness.get_button_height(),
+    );
+
+    // The pointer chooses «Ask…»: the menu is closed at once, the dialog opens once it has faded out.
+    headless.click(x + ROW_X, y + button / 2.0);
+    headless.advance(FADE);
+    headless.frame();
+    assert!(harness.get_opener_open(), "a click opens the menu");
+    headless.click(x + ROW_X, y + button + FIRST_ROW + ROW / 2.0);
+    assert!(
+        !harness.get_opener_open(),
+        "choosing closes the menu at once"
+    );
+    faded_out(&mut headless);
+    headless.frame();
+    assert!(harness.get_asking(), "the choice opened the dialog");
+
+    // Enter reaches the dialog's default action, not the button behind it, which would open its menu again.
+    headless.press_key(Key::Return);
+    headless.frame();
+    assert!(
+        !harness.get_opener_open(),
+        "Enter does not reach the button behind the dialog"
+    );
+    assert_eq!(
+        harness.get_answers(),
+        1,
+        "Enter chooses the dialog's default action"
+    );
+    assert!(
+        !harness.get_asking(),
+        "the default action closes the dialog"
+    );
+    faded_out(&mut headless);
+
+    // The keys choose «Ask…» (the dialog gave the focus back to the opener): Esc then reaches the dialog.
+    headless.press_key(Key::DownArrow);
+    assert!(harness.get_opener_open(), "↓ on the opener opens its menu");
+    headless.press_key(Key::Return);
+    faded_out(&mut headless);
+    headless.frame();
+    assert!(harness.get_asking(), "Enter in the menu opened the dialog");
+    headless.press_key(Key::Escape);
+    headless.frame();
+    assert!(
+        !harness.get_asking(),
+        "Esc reaches the dialog and closes it"
+    );
+    faded_out(&mut headless);
 }
 
 /// What the tooltip showing says, if one shows: wherever it is drawn, in the window or over a popup.

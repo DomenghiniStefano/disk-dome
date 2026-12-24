@@ -9,14 +9,19 @@
 // Every level fades out over `Motion.fast` before its popup closes, whatever closes it, and at once under reduced
 // motion. For the user it is closed at once: `is-open` turns false, `closed` runs (the focus goes back) and a new
 // request reopens it afresh; while it fades it takes no key and no pointer event, so a click in the window during
-// those 90 ms is lost, as a click outside an open menu is.
+// those 90 ms is lost, as a click outside an open menu is. A choice that closes the menu reaches `activated` once the
+// popups have closed, as Windows runs a menu's command after its fade: a closing popup gives the focus back to what
+// had it when it opened, so a dialog or a field the choice opens keeps it. For the same reason a Tab pressed during
+// the fade that follows Esc is undone when the popup closes.
 //
 // The menu never changes its entries: a screen keeps them with `entries = MenuNav.toggled(entries, entry.id)` in
 // `activated`. A disabled item's reason and a cut label's whole text show in a tooltip over the menu: each level's
 // popup draws its rows' tooltips itself (`TooltipHost`), as the window does for its content. Not done: a touch long
 // press.
 //
-// Place it inside the element it opens from, outside any layout: positions are in that element's coordinates.
+// Place it inside the element it opens from, outside any layout: positions are in that element's coordinates. Never
+// inside another `PopupWindow`: its popup covers the window from the window's corner (`docs/slint.md` › Slint 1.19
+// traps).
 // Decision 11 (2026-11-26): ours, since Slint's menu cannot take the tokens.
 
 import { Size } from "../../tokens/size.slint";
@@ -77,8 +82,12 @@ component MenuLevel {
     property <int> tooltip-host;
 
     init => {
-        TooltipLayer.last-id += 1;
-        root.tooltip-host = TooltipLayer.last-id;
+        root.tooltip-host = TooltipLayer.take-id();
+    }
+
+    // Rows gone under the pointer (a search narrowing the list) cannot put their tooltip away: the level does.
+    changed entries => {
+        TooltipLayer.clear(root.tooltip-host);
     }
 
     // Raised by the list as it opens, to put the focus in the search field. The field cannot take it in its own
@@ -92,6 +101,8 @@ component MenuLevel {
     callback unhandled-key(event: KeyEvent) -> EventResult;
     // A press outside the menu, which closes it.
     callback outside-pressed();
+    // The fade has run its time: the owner closes the popup with `finish()`.
+    callback faded();
 
     // Opens the level; one still fading out is closed first, so it opens afresh.
     public function open() {
@@ -105,10 +116,7 @@ component MenuLevel {
             return;
         }
         // A tooltip of its rows goes with it at once.
-        if (TooltipLayer.host == root.tooltip-host) {
-            TooltipLayer.owner = 0;
-            TooltipLayer.warm = false;
-        }
+        TooltipLayer.clear(root.tooltip-host);
         if (Motion.fast / Motion.unit <= 0) {
             popup.close();
             return;
@@ -117,7 +125,7 @@ component MenuLevel {
         fade.running = true;
     }
 
-    function finish() {
+    public function finish() {
         fade.running = false;
         popup.close();
         root.leaving = false;
@@ -130,7 +138,8 @@ component MenuLevel {
         interval: Motion.fast;
         running: false;
         triggered => {
-            root.finish();
+            self.running = false;
+            root.faded();
         }
     }
 
@@ -222,6 +231,8 @@ component MenuLevel {
                                 toggles: SearchFieldToggles.none;
                                 // Esc closes the list here, so the clear `x` does not offer it.
                                 escape-clears: false;
+                                // Its own tooltips (the clear `x`) are drawn over the menu too.
+                                tooltip-host: root.tooltip-host;
 
                                 // Every change shows the list from its top with its first match highlighted.
                                 changed text => {
@@ -327,7 +338,8 @@ export component Menu {
 
     // The entries of an item's submenu.
     pure callback submenu(entry: MenuEntry) -> [MenuEntry];
-    // An enabled item chosen, at any level; `index` is its place in its own level's entries.
+    // An enabled item chosen, at any level; `index` is its place in its own level's entries as they were when chosen.
+    // A choice that closes the menu arrives after its fade (`Motion.fast`), at once under reduced motion.
     callback activated(entry: MenuEntry, index: int);
     // The menu closed, chosen or dismissed: the screen may move the focus back.
     callback closed();
@@ -342,6 +354,9 @@ export component Menu {
     property <MenuStart> start;
     property <int> refocus-1;
     property <int> refocus-2;
+    // A choice waiting for the fade to end, -1 for none: its entry and its index in its level.
+    property <MenuEntry> chosen-entry;
+    property <int> chosen-index: -1;
 
     // Opens at a point in this element's coordinates: a right click.
     public function open-at(x: length, y: length) {
@@ -364,6 +379,7 @@ export component Menu {
 
     function show(anchor: PopupAnchor, start: MenuStart) {
         root.close-from(1);
+        root.end-fade();
         root.anchor-1 = anchor;
         root.start = start;
         level-1.open();
@@ -382,10 +398,31 @@ export component Menu {
         }
     }
 
+    // A choice that closes the menu runs once its popups have closed (`end-fade`), as Windows runs a menu's command
+    // after its fade: a popup closing gives the focus back to what had it when it opened, which would take it from a
+    // dialog or a field the choice opened. Under reduced motion, or when the menu stays open, it runs at once.
     function chosen(entry: MenuEntry, index: int) {
-        root.activated(entry, index);
-        if (!root.keep-open-on-check || (entry.kind != MenuEntryKind.checkbox && entry.kind != MenuEntryKind.radio)) {
+        let closes = !root.keep-open-on-check || (entry.kind != MenuEntryKind.checkbox && entry.kind != MenuEntryKind.radio);
+        if (!closes || Motion.fast / Motion.unit <= 0) {
+            root.activated(entry, index);
+        } else {
+            root.chosen-entry = entry;
+            root.chosen-index = index;
+        }
+        if (closes) {
             root.close-from(1);
+        }
+    }
+
+    // Closes every level still fading, submenus first, then runs the choice that waited for it.
+    function end-fade() {
+        level-3.finish();
+        level-2.finish();
+        level-1.finish();
+        if (root.chosen-index >= 0) {
+            let index = root.chosen-index;
+            root.chosen-index = -1;
+            root.activated(root.chosen-entry, index);
         }
     }
 
@@ -464,6 +501,9 @@ export component Menu {
         outside-pressed => {
             root.close-level(1);
         }
+        faded => {
+            root.end-fade();
+        }
     }
 
     // Submenus open to the right of their item, to the left at the window's right edge; their first item lines up
@@ -503,6 +543,9 @@ export component Menu {
         outside-pressed => {
             root.close-level(2);
         }
+        faded => {
+            self.finish();
+        }
     }
 
     level-3 := MenuLevel {
@@ -527,6 +570,9 @@ export component Menu {
         }
         outside-pressed => {
             root.close-level(3);
+        }
+        faded => {
+            self.finish();
         }
     }
 }

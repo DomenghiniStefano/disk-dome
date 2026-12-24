@@ -59,8 +59,7 @@ export component Tooltip {
     height: 100%;
 
     init => {
-        TooltipLayer.last-id += 1;
-        root.id = TooltipLayer.last-id;
+        root.id = TooltipLayer.take-id();
     }
 
     changed wanted => {
@@ -108,8 +107,7 @@ export component Tooltip {
     // component that an ancestor scrolled.
     function follow-anchor() {
         if (root.shown && (root.shown-x != TooltipLayer.anchor.x || root.shown-y != TooltipLayer.anchor.y)) {
-            TooltipLayer.owner = 0;
-            TooltipLayer.warm = false;
+            TooltipLayer.clear(root.host);
             cool.running = false;
         }
     }

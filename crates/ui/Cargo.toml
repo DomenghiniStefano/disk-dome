@@ -52,7 +52,7 @@ workspace = true
 # The off-screen platform of the tests and the measurements.
 dome-ui-headless.workspace = true
 # Slint's own test API: the tests read what a screen reader is told (an element's accessible role, label and
-# description). Slint's licence (GPL-3.0-only OR Slint's own), already in the lock through Slint.
-i-slint-backend-testing = "1.19"
+# description).
+i-slint-backend-testing.workspace = true
 # The design rules test reads the .slint sources (MIT OR Apache-2.0).
 regex = "1"

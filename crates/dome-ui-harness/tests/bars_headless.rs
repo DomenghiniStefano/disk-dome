@@ -70,6 +70,9 @@ const EPSILON: f32 = 0.5;
 const AFTER_DELAY: Duration = Duration::from_millis(700);
 /// Longer than `Motion.base` (140 ms), the menu's fade.
 const FADE: Duration = Duration::from_millis(250);
+/// Past a closed menu's exit fade (`Motion.fast`, 90 ms), with a margin: its popup is gone and a choice made in it has
+/// arrived.
+const MENU_FADE: Duration = Duration::from_millis(150);
 /// A splitter drag as the real pointer sends it: ten moves along each leg, a frame after each.
 const DRAG_STEPS: u32 = 10;
 /// Past `Motion.fast` (90 ms), the splitter line's colour change.
@@ -475,7 +478,7 @@ fn splitter_and_bars() {
     headless.wait(FADE);
     settle(&mut headless);
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.wait(MENU_FADE);
     assert_eq!(
         (
             harness.get_last_id().as_str(),
@@ -498,7 +501,7 @@ fn splitter_and_bars() {
     headless.press_key(Key::DownArrow);
     settle(&mut headless);
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.wait(MENU_FADE);
     assert_eq!(
         (harness.get_last_id().as_str(), harness.get_activations()),
         ("delta", 3),
@@ -563,7 +566,7 @@ fn splitter_and_bars() {
     headless.press_key(Key::DownArrow);
     settle(&mut headless);
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.wait(MENU_FADE);
     assert_eq!(
         harness.get_header_chosen().as_str(),
         "style",
@@ -755,7 +758,7 @@ fn splitter_and_bars() {
     headless.press_key(Key::DownArrow);
     settle(&mut headless);
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.wait(MENU_FADE);
     assert_eq!(
         harness.get_kids_chosen().as_str(),
         "about",

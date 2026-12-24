@@ -18,7 +18,13 @@
 // the highlight. The focus stays in the text: ↓ ↑ on the closed list open it on the first or last row; while it is
 // open ↑ ↓ (going round), Home, End, PgUp, PgDn move the highlight (closed, Home and End move the caret); Enter or a
 // click choose, Enter with nothing highlighted searches and closes the list; Esc closes the list before it clears;
-// Tab, Shift+Tab and a click outside close it.
+// Tab, Shift+Tab and a click outside close it. It fades out as a menu does (`Motion.fast`, at once under reduced
+// motion): closed at once for the user, while it fades it takes no pointer event. Tab and Shift+Tab close its popup at
+// once, before the focus moves on: a popup closing gives the focus back to what had it when it opened, the text (so a
+// screen that moves the focus elsewhere while the list is open loses it to the text). A disabled suggestion's reason
+// and a cut one's whole text show in a tooltip over the list (its own `TooltipHost`); `tooltip-host` names who draws
+// the field's own tooltips (the clear `x`, the toggles, the error) when the field sits in a popup (the Combobox's
+// list).
 //
 // Chips (§ 5.15 «Inside a field», § 6.6): the owner's `chips` lead the text on its line, left out of the Tab order.
 // Space after the text or Enter asks the owner to make a chip of a complete filter; Backspace in an empty text removes
@@ -31,8 +37,9 @@
 // number («2 filters»); expandable while it has suggestions, expanded while the list is open; the busy ring says
 // «Searching»; each chip is a button named by its text, its `x` «Remove filter».
 //
-// Not done: a click outside the open list only closes it (Slint's popup takes that click), so a click on the field's
-// text or `x` while the list shows needs a second click; the recent searches (no design for them); the arrows walking
+// Not done: a click outside the open list only closes it (the list's popup takes that click), so a click on the field's
+// text or `x` while the list shows needs a second click; the field inside another `PopupWindow` with suggestions (the
+// list's popup covers the window from the window's corner); the recent searches (no design for them); the arrows walking
 // over the chips (Backspace and the pointer reach them); a chip's `swatch` is a colour, so the owner builds its chips
 // again after a theme change.
 
@@ -46,7 +53,11 @@ import { PopupSide, PopupAlign } from "../../popup.slint";
 import { InputMode } from "../../input-mode.slint";
 import { TextEntry } from "../../primitives/text-entry.slint";
 import { FieldFrame } from "../../primitives/field-frame.slint";
-import { Placement, PopupAnchor } from "../../primitives/placement.slint";
+import {
+    Viewport,
+    Placement,
+    PopupAnchor,
+} from "../../primitives/placement.slint";
 import { ProgressRing } from "../../primitives/progress-ring.slint";
 import { Icon, IconSize } from "../icon/icon.slint";
 import { Label } from "../label/label.slint";
@@ -100,13 +111,16 @@ export component SearchField {
     // Esc clears the field; false leaves Esc to the control the field sits in (the Combobox's list,
     // which Esc closes).
     in property <bool> escape-clears: true;
+    // Who draws the field's own tooltips (`TooltipLayer.host`): 0, the window; inside a popup, that popup's
+    // `TooltipHost` (the Combobox's list).
+    in property <int> tooltip-host;
     // The Kit window only (`docs/slint.md` › The Kit): `focus` shows the focused edge and the ring.
     in property <KitState> kit-state: KitState.live;
 
     out property <bool> has-focus: entry.has-focus;
     // Whether the error's tooltip shows (the tests read it).
     out property <bool> error-shown: tip.shown;
-    out property <bool> suggestions-open: popup.is-open;
+    out property <bool> suggestions-open: root.list-open;
 
     // The search to apply: after the typing rests, on Enter, on a toggle, on clearing.
     callback search-requested(text: string);
@@ -135,13 +149,16 @@ export component SearchField {
     // The user typed (or asked with ↓ ↑) since the list was last closed.
     property <bool> list-asked;
     property <bool> list-wanted: root.enabled && entry.has-focus && root.list-asked && root.suggestions.length > 0;
-    property <bool> list-open: popup.is-open;
+    // Open as the user uses it: false as soon as it starts fading out.
+    property <bool> list-open: popup.is-open && !root.leaving;
+    // Fading out: the popup stays `Motion.fast` longer, taking no pointer event, then closes.
+    property <bool> leaving;
     // Where the list opened (taken when it opens), so the error's tooltip goes to the other side.
     property <PopupSide> list-side: PopupSide.bottom;
     // The rows PgUp and PgDn move by: as many as the list shows.
     property <int> list-page: 1;
     // The id of the list's `TooltipHost`, which draws its rows' tooltips over the list.
-    property <int> tooltip-host;
+    property <int> list-host;
     property <PopupAnchor> anchor: {
         x: root.absolute-position.x,
         y: root.absolute-position.y,
@@ -168,8 +185,7 @@ export component SearchField {
     accessible-expanded: root.list-open;
 
     init => {
-        TooltipLayer.last-id += 1;
-        root.tooltip-host = TooltipLayer.last-id;
+        root.list-host = TooltipLayer.take-id();
     }
 
     // Focuses the text with the caret after its last character (a search opened by the letter typed on a combobox).
@@ -179,25 +195,28 @@ export component SearchField {
     }
 
     // Slint's popup takes the keyboard focus as it shows: the text takes it straight back, caret and selection kept.
+    // One still fading out is closed first, so it opens afresh.
     changed list-wanted => {
         if (self.list-wanted) {
+            root.finish-list();
             popup.show();
             entry.focus();
         } else {
-            popup.close();
+            root.hide-list();
         }
     }
-    // Closed from outside too (a click outside it): the next edit opens it again.
+    // However it closed (the focus leaving, no suggestion left): the next edit opens it again.
     changed list-open => {
         if (!self.list-open) {
             root.list-asked = false;
             root.highlighted-index = -1;
             // A tooltip of its rows goes with it.
-            if (TooltipLayer.host == root.tooltip-host) {
-                TooltipLayer.owner = 0;
-                TooltipLayer.warm = false;
-            }
+            TooltipLayer.clear(root.list-host);
         }
+    }
+    // Rows gone under the pointer (typing narrowed the suggestions) cannot put their tooltip away: the field does.
+    changed suggestions => {
+        TooltipLayer.clear(root.list-host);
     }
 
     function apply() {
@@ -228,7 +247,26 @@ export component SearchField {
     function close-list() {
         root.list-asked = false;
         root.highlighted-index = -1;
+        root.hide-list();
+    }
+
+    // Fades the list out (`Motion.fast`, as a menu's), then closes its popup; at once under reduced motion.
+    function hide-list() {
+        if (!root.list-open) {
+            return;
+        }
+        if (Motion.fast / Motion.unit <= 0) {
+            root.finish-list();
+            return;
+        }
+        root.leaving = true;
+        fade.running = true;
+    }
+
+    function finish-list() {
+        fade.running = false;
         popup.close();
+        root.leaving = false;
     }
 
     // A disabled suggestion is highlighted but never chosen, as a menu's item.
@@ -250,6 +288,13 @@ export component SearchField {
         focus-on-tab-navigation: false;
         capture-key-pressed(event) => {
             if (!entry.has-focus) {
+                return reject;
+            }
+            // Tab and Shift+Tab move the focus on: the list closes now, one fading out too, or its popup closing would
+            // bring the focus back to the text.
+            if (event.text == Key.Tab || event.text == Key.Backtab) {
+                root.close-list();
+                root.finish-list();
                 return reject;
             }
             if (event.text == Key.Escape) {
@@ -291,9 +336,6 @@ export component SearchField {
                 if (event.text == Key.Return && root.highlighted-index >= 0) {
                     root.choose(root.highlighted-index);
                     return accept;
-                }
-                if (event.text == Key.Tab || event.text == Key.Backtab) {
-                    root.close-list();
                 }
                 return reject;
             }
@@ -437,6 +479,7 @@ export component SearchField {
                     size: ButtonSize.small;
                     accessible-label: @tr("Clear the search");
                     tooltip-shortcut: root.escape-clears ? @tr("Esc") : "";
+                    tooltip-host: root.tooltip-host;
                     clicked => {
                         root.clear();
                         entry.focus();
@@ -453,6 +496,7 @@ export component SearchField {
                     checked <=> root.match-case;
                     enabled: root.enabled;
                     accessible-label: @tr("Match case");
+                    tooltip-host: root.tooltip-host;
                     toggled => {
                         root.apply();
                     }
@@ -468,6 +512,7 @@ export component SearchField {
                     checked <=> root.regex;
                     enabled: root.enabled;
                     accessible-label: @tr("Regular expression");
+                    tooltip-host: root.tooltip-host;
                     toggled => {
                         root.apply();
                     }
@@ -480,6 +525,7 @@ export component SearchField {
     // suggestions are open, so both show.
     tip := Tooltip {
         text: root.error;
+        host: root.tooltip-host;
         side: root.list-open ? Placement.opposite(root.list-side) : PopupSide.bottom;
         align: PopupAlign.start;
         hovered: root.kit-state == KitState.live && pointer.has-hover;
@@ -494,10 +540,21 @@ export component SearchField {
         }
     }
 
+    fade := Timer {
+        interval: Motion.fast;
+        running: false;
+        triggered => {
+            root.finish-list();
+        }
+    }
+
     // The suggestions: under the field and at least as wide, lined up with its start; above it when the room below is
-    // short. The side and the width are taken when it opens and kept, as a menu's.
+    // short. The side and the width are taken when it opens and kept, as a menu's. As a menu's, the popup covers the
+    // window and the list sits in it where `Placement` puts it, so a press outside the list reaches the popup, which
+    // fades the list out; with Slint's `close-on-click-outside` it would close at once. It needs the window's size from
+    // `DomeWindow` (`Viewport`).
     popup := PopupWindow {
-        close-policy: PopupClosePolicy.close-on-click-outside;
+        close-policy: PopupClosePolicy.no-auto-close;
 
         property <length> wanted-width;
         property <PopupSide> placed;
@@ -508,15 +565,32 @@ export component SearchField {
             root.list-side = self.placed;
         }
 
-        width: Placement.fitted-width(root.anchor, self.wanted-width, self.placed, Size.popup-gap, Size.popup-margin);
-        height: Placement.fitted-height(root.anchor, frame.preferred-height, self.placed, Size.popup-gap, Size.popup-margin);
-        x: Placement.x(root.anchor, self.width, self.placed, PopupAlign.start, Size.popup-gap, Size.popup-margin) - root.absolute-position.x;
-        y: Placement.y(root.anchor, self.height, self.placed, PopupAlign.start, Size.popup-gap, Size.popup-margin) - root.absolute-position.y;
+        // At the window's top-left corner: inside, positions are window coordinates.
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: Viewport.width;
+        height: Viewport.height;
+
+        // A press outside the list only closes it: what is under the pointer does not get it; the wheel there scrolls
+        // nothing.
+        TouchArea {
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) {
+                    root.close-list();
+                }
+            }
+            scroll-event(event) => {
+                return accept;
+            }
+        }
 
         frame := MenuFrame {
-            width: parent.width;
-            height: parent.height;
+            x: Placement.x(root.anchor, self.width, popup.placed, PopupAlign.start, Size.popup-gap, Size.popup-margin);
+            y: Placement.y(root.anchor, self.height, popup.placed, PopupAlign.start, Size.popup-gap, Size.popup-margin);
+            width: Placement.fitted-width(root.anchor, popup.wanted-width, popup.placed, Size.popup-gap, Size.popup-margin);
+            height: Placement.fitted-height(root.anchor, self.preferred-height, popup.placed, Size.popup-gap, Size.popup-margin);
             side: popup.placed;
+            leaving: root.leaving;
 
             MenuList {
                 entries: root.suggestions;
@@ -524,7 +598,7 @@ export component SearchField {
                 // The pointer over the list highlights without taking the focus: typing always reaches the text.
                 takes-focus: false;
                 at-rest: frame.risen;
-                tooltip-host: root.tooltip-host;
+                tooltip-host: root.list-host;
 
                 init => {
                     root.list-page = self.page;
@@ -538,11 +612,16 @@ export component SearchField {
             }
         }
 
-        // Over the list: its rows' tooltips, placed against the window from where the popup sits in it.
+        // Over the list: its rows' tooltips.
         TooltipHost {
-            host: root.tooltip-host;
-            origin-x: root.absolute-position.x + popup.x;
-            origin-y: root.absolute-position.y + popup.y;
+            host: root.list-host;
+        }
+
+        // Fading out, the list takes no pointer event: a click in it does nothing.
+        if root.leaving: TouchArea {
+            scroll-event(event) => {
+                return accept;
+            }
         }
     }
 }

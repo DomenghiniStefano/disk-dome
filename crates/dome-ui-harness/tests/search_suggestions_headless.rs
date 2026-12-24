@@ -6,8 +6,9 @@
 //! item does nothing, on an item chooses it, with none highlighted applies the search; typing drops the highlight; the
 //! list stays open while the owner still has suggestions; the pointer highlights the row under it and a click chooses
 //! it; Esc closes the list before it clears; Tab, Shift+Tab and a click outside close it; low in the window it opens
-//! above; the error's tooltip goes to the other side of the list; a disabled suggestion's tooltip shows over the list;
-//! a busy field's ring turns, and stays still with reduced motion.
+//! above; the error's tooltip goes to the other side of the list; a disabled suggestion's tooltip shows over the list
+//! and goes when typing takes its row away; the list fades out, at once under reduced motion, and Tab closes it before
+//! the focus moves on; a busy field's ring turns, and stays still with reduced motion.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the list open under and above a field, with the error, and the busy ring.
 
@@ -49,6 +50,10 @@ const INDENT: f32 = 12.0;
 const EDGE_IN: f32 = 2.0;
 /// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
 const TOOLTIP_WAIT: Duration = Duration::from_millis(700);
+/// Into the list's exit fade (`Motion.fast`, 90 ms): well before its end.
+const INTO_EXIT: Duration = Duration::from_millis(30);
+/// Past a closed list's exit fade (`Motion.fast`, 90 ms), with a margin: its popup is gone.
+const MENU_FADE: Duration = Duration::from_millis(150);
 /// The far corner of the window, where nothing is drawn: the window's ground.
 const GROUND: (usize, usize) = (WIDTH as usize - 4, HEIGHT as usize - 4);
 
@@ -465,4 +470,79 @@ fn a_suggestions_tooltip_shows_over_the_list() {
         None,
         "the list opens again without the old tooltip"
     );
+
+    // Typing that takes «attr:» out from under the pointer takes its tooltip too: «ext» leaves «ext:» only.
+    headless.hover(x + TEXT_X, list_top + ROW + ROW / 2.0);
+    settle(&mut headless);
+    headless.hover(x + TEXT_X, list_top + ROW * 3.0 + ROW / 2.0);
+    headless.wait(TOOLTIP_WAIT);
+    assert_eq!(
+        bubble(&harness).as_deref(),
+        Some(reason.as_str()),
+        "«attr:» says why again"
+    );
+    type_keys(&mut headless, "t");
+    settle(&mut headless);
+    assert!(harness.get_field_open(), "the list stays open on «ext:»");
+    assert_eq!(bubble(&harness), None, "the tooltip goes with its row");
+}
+
+/// The list fades out as a menu does: closed for the user at once, still drawn mid-fade, gone after it, and at once
+/// under reduced motion. Tab closes the popup at once, before the focus moves on: a popup closing later would bring
+/// the focus back to the text.
+#[test]
+fn the_suggestions_fade_out_and_tab_leaves_the_focus_where_it_went() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitSearchSuggestionsHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    settle(&mut headless);
+    let (x, y) = (harness.get_field_x(), harness.get_field_y());
+    let inside = (x + INDENT, y + BOX + OUTSIDE);
+    let ground = headless.pixel(GROUND.0, GROUND.1);
+    let open = |headless: &mut Headless| {
+        type_keys(headless, "e");
+        headless.wait(FADE);
+        assert!(harness.get_field_open(), "typing opens the suggestions");
+    };
+    headless.click(x + TEXT_X, y + BOX / 2.0);
+    open(&mut headless);
+    let list = headless.pixel(inside.0 as usize, inside.1 as usize);
+    assert_ne!(list, ground, "the list is drawn");
+
+    // Esc: closed for the user at once, still drawn, fading, in the next frame; gone after the fade.
+    key(&mut headless, Key::Escape);
+    assert!(!harness.get_field_open(), "Esc closes the list at once");
+    headless.advance(INTO_EXIT);
+    headless.frame();
+    let fading = headless.pixel(inside.0 as usize, inside.1 as usize);
+    assert!(
+        fading != list && fading != ground,
+        "the list fades out: {list:?} → {fading:?} → {ground:?}"
+    );
+    headless.wait(MENU_FADE);
+    assert!(!drawn(&headless, inside.0, inside.1), "gone after the fade");
+    assert!(harness.get_field_focus(), "the text keeps the focus");
+
+    // Tab moves on, and the list closing does not bring the focus back.
+    type_keys(&mut headless, "x");
+    headless.wait(FADE);
+    assert!(harness.get_field_open());
+    key(&mut headless, Key::Tab);
+    headless.wait(MENU_FADE);
+    assert!(
+        !harness.get_field_focus(),
+        "Tab moved on, and the focus stays where it went"
+    );
+
+    // Reduced motion: gone at once.
+    harness.set_reduced(true);
+    headless.click(x + TEXT_X, y + BOX / 2.0);
+    open(&mut headless);
+    key(&mut headless, Key::Escape);
+    assert!(
+        !drawn(&headless, inside.0, inside.1),
+        "reduced motion: gone at once"
+    );
+    harness.set_reduced(false);
 }

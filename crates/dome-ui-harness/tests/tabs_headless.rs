@@ -30,6 +30,9 @@ const MORE: f32 = 24.0;
 const MORE_GAP: f32 = 4.0;
 /// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
 const AFTER_DELAY: Duration = Duration::from_millis(700);
+/// Past a closed menu's exit fade (`Motion.fast`, 90 ms), with a margin: its popup is gone and a choice made in it has
+/// arrived.
+const MENU_FADE: Duration = Duration::from_millis(150);
 
 /// Two turns of the loop: a timer or a change handler is seen in the next one.
 fn settle(headless: &mut Headless) {
@@ -220,7 +223,7 @@ fn tabs_keyboard_pointer_overflow_and_underline() {
     settle(&mut headless);
     headless.press_key(Key::End);
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.wait(MENU_FADE);
     assert_eq!(
         harness.get_menu_current_index(),
         5,
