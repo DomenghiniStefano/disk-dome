@@ -3,12 +3,12 @@
 // (`crates/ui/ui/components/drive-picker.slint`). A tab: its icon (`hard-drive`, `usb`, `network`, `folder`;
 // `Size.icon`, 16, 14 in compact; a 2 px progress ring in place of it while it scans), the letter (`body-strong`) or
 // the folder's name, Windows' label (`caption`, `ink-faint`; `ink-muted` on the current tab), a 24 × 4 usage bar
-// (`bar-fill`, `warning` above 90 %; none for a folder, a drive not scanned yet, or while it scans), and a 16 × 16 `x`
-// when it closes, its own pointer target with no Tab stop. The current tab takes `bg` and joins the toolbar under it;
-// the others leave the bar's ground, `ink-muted`, and take `control-pressed` on hover. A drive not scanned yet, or with
-// a problem, is faint (name and icon `ink-faint`); while its live updates are paused its bar is `ink-faint`. The bar
-// draws no ground of its own, so it sits in the title bar (decision of 2026-11-25, test 1) or in a toolbar row, as tall
-// as it is given (`titlebar`).
+// (`bar-fill`, `warning` above 90 %; none for a folder or a drive never scanned, and it stays while a drive is scanned
+// again), and a 16 × 16 `x` when it closes, its own pointer target with no Tab stop. The current tab takes `bg` and
+// joins the toolbar under it; the others leave the bar's ground, `ink-muted`, and take `control-pressed` on hover. A
+// drive not scanned yet, or with a problem, is faint (name and icon `ink-faint`); while its live updates are paused its
+// bar is `ink-faint`. The bar draws no ground of its own, so it sits in the title bar (decision of 2026-11-25, test 1)
+// or in a toolbar row, as tall as it is given (`titlebar`).
 //
 // The tooltip says the path or «label (letter)», then «file system · used of total», then the state (a `released`
 // model: «Scanned 10 minutes ago: read again when needed, to save memory») and the problem when there is one; it

@@ -79,7 +79,8 @@ export component Button {
     in property <TextHorizontalAlignment> align: TextHorizontalAlignment.left;
     in property <bool> enabled: true;
     // False leaves it out of the Tab order and a click does not take the focus: a button whose control keeps the
-    // focus for it (a table's row actions, § 5.10), and says with `focused` when the keys are on it.
+    // focus for it (a table's row actions, `crates/dome-ui/ui/components/table/table.slint`), and says with `focused`
+    // when the keys are on it.
     in property <bool> focusable: true;
     // Drawn as the keyboard's (the ring, the tooltip at once) while its control keeps the focus for it.
     in property <bool> focused;

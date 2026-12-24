@@ -1,7 +1,7 @@
 //! Drives the Kit window off screen (Slint's software renderer, no window opened): the components with the
 //! keyboard and the pointer, through the Kit's own theme and density switches (two SegmentedControls), the
-//! review board's count, and what a screen reader is told of Tabs
-//! (`crates/dome-ui/ui/components/tabs/tabs.slint`; here because the harness has no debug info).
+//! review board's count, and what a screen reader is told of Tabs, the Breadcrumb, the Chip, the Dialog and the Card
+//! (their component files; here because the harness has no debug info).
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the Kit as BMP in dark / normal and light / compact, for a look.
 
@@ -79,6 +79,107 @@ fn check_what_tabs_tell(kit: &KitWindow) {
     );
 }
 
+/// The Kit's elements a screen reader finds named `label` with `role`.
+fn kit_named(kit: &KitWindow, label: &str, role: AccessibleRole) -> Vec<ElementHandle> {
+    ElementQuery::from_root(kit)
+        .match_accessible_role(role)
+        .match_accessible_label(label)
+        .find_all()
+}
+
+/// What a screen reader is told of the Breadcrumb, the Chip, the Dialog and the Card
+/// (`crates/dome-ui/ui/components/breadcrumb/breadcrumb.slint`, `crates/dome-ui/ui/components/chip/chip.slint`,
+/// `crates/dome-ui/ui/components/dialog/dialog.slint`, `crates/dome-ui/ui/components/card/card.slint`), read on the
+/// Kit's samples.
+fn check_what_the_dialog_family_tells(kit: &KitWindow) {
+    // Breadcrumb: a navigation landmark named «Breadcrumb» (in the PC's language); a segment you can go to is a button
+    // named by its text and described by its tooltip («Utenti» on the «states» rows); where you are, the deepest
+    // path's last name, is a text and never a button.
+    let paths: Vec<ElementHandle> = ElementQuery::from_root(kit)
+        .match_accessible_role(AccessibleRole::Navigation)
+        .find_all()
+        .into_iter()
+        .filter(|path| {
+            path.accessible_label()
+                .is_some_and(|name| name == "Breadcrumb" || name == "Percorso")
+        })
+        .collect();
+    assert!(
+        !paths.is_empty(),
+        "a navigation landmark named «Breadcrumb»"
+    );
+    let in_paths = |label: &str, role: AccessibleRole| -> Vec<ElementHandle> {
+        paths
+            .iter()
+            .flat_map(|path| {
+                path.query_descendants()
+                    .match_accessible_role(role)
+                    .match_accessible_label(label)
+                    .find_all()
+            })
+            .collect()
+    };
+    assert!(
+        in_paths("Utenti", AccessibleRole::Button)
+            .iter()
+            .any(|segment| segment.accessible_description().as_deref() == Some("C:\\Utenti")),
+        "a segment is a button named by its text, described by its tooltip"
+    );
+    let here = "Fotografie delle vacanze in montagna";
+    assert!(
+        !in_paths(here, AccessibleRole::Text).is_empty()
+            && in_paths(here, AccessibleRole::Button).is_empty(),
+        "where you are is a text"
+    );
+
+    // Chip: a button named by its text, checkable (and checked when on) only as a toggle; its `x` a button named
+    // `remove-label`.
+    let filter = kit_named(kit, "Tipo: Video", AccessibleRole::Button);
+    assert!(
+        !filter.is_empty()
+            && filter
+                .iter()
+                .all(|chip| chip.accessible_checkable() != Some(true)),
+        "a filter chip is a button named by its text, not checkable"
+    );
+    assert!(
+        kit_named(kit, "On", AccessibleRole::Button)
+            .iter()
+            .any(|chip| chip.accessible_checkable() == Some(true)
+                && chip.accessible_checked() == Some(true)),
+        "a toggle chip is checkable, and checked when on"
+    );
+    assert!(
+        !kit_named(kit, "Remove filter", AccessibleRole::Button).is_empty(),
+        "the `x` is a button named `remove-label`"
+    );
+
+    // Dialog: a group named by its title, described by its description.
+    assert!(
+        !kit_named(kit, "Open 12 items?", AccessibleRole::Groupbox).is_empty(),
+        "a dialog is a group named by its title"
+    );
+    assert!(
+        kit_named(kit, "Open 12 items?", AccessibleRole::Groupbox)
+            .iter()
+            .any(|dialog| {
+                dialog.accessible_description().as_deref()
+                    == Some("Each one opens with its program: there may be 12 windows.")
+            }),
+        "described by its description"
+    );
+
+    // Card: a group named by its title; an icon-only action named by its tooltip.
+    assert!(
+        !kit_named(kit, "Largest files", AccessibleRole::Groupbox).is_empty(),
+        "a card is a group named by its title"
+    );
+    assert!(
+        !kit_named(kit, "Open Windows' tool", AccessibleRole::Button).is_empty(),
+        "an icon-only action is named by its tooltip"
+    );
+}
+
 /// One test: the headless platform is installed once per thread.
 /// The stack the Kit is built on: the app binary's main stack (`MAIN_STACK` in `crates/ui/build.rs`). A debug build of
 /// the whole Kit outgrows a test thread's 2 MB, and building it here on the binary's stack also proves the real
@@ -107,6 +208,7 @@ fn kit_run() {
     headless.frame();
     save_shot(&headless, "dark-normal");
     check_what_tabs_tell(&kit);
+    check_what_the_dialog_family_tells(&kit);
 
     // Tab reaches the theme switch and shows the keyboard focus; the arrow moves the choice.
     headless.press_key(Key::Tab);

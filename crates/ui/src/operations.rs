@@ -1,7 +1,8 @@
 //! The answers DiskDome's ActionProgress cannot compute in Slint (`ui/components/operation.slint`,
-//! `docs/screens.md` § 5.29): each running operation's figures and all of them together weighted by size, as the
-//! formatting helpers write them (`table_cells`), and the status bar item's tooltip, one line per operation worded by
-//! `OperationLook`. Pure functions over the plain `Operation` rows; `install` wires them on a window.
+//! `crates/ui/ui/components/action-progress.slint`): each running operation's figures and all of them together weighted
+//! by size, as the formatting helpers write them (`table_cells`), and the status bar item's tooltip, one line per
+//! operation worded by `OperationLook`. Pure functions over the plain `Operation` rows; `install` wires them on a
+//! window.
 //!
 //! The screen keeps one model of the operations and changes its rows: a new model at every change would build the
 //! popup's rows again and take the focus from a «Stop» (`docs/slint.md`, Slint 1.19 traps).
@@ -57,8 +58,9 @@ pub fn figures(done: f64, total: f64) -> OperationFigures {
     }
 }
 
-/// Every operation together, weighted by size (§ 5.29): their bytes done of their bytes in all. Not known while any one's
-/// whole is not: a percentage over the others would fall back when that whole arrives.
+/// Every operation together, weighted by size (`crates/ui/ui/components/action-progress.slint`): their bytes done of
+/// their bytes in all. Not known while any one's whole is not: a percentage over the others would fall back when that
+/// whole arrives.
 pub fn summary(operations: &[Operation]) -> OperationFigures {
     let done: f64 = operations
         .iter()

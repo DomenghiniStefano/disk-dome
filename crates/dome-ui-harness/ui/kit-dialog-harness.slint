@@ -1,12 +1,15 @@
-// The Dialog's test window (`tests/dialog_headless.rs`, § 5.18): a button in the top-left corner opens a delete
-// confirmation covering the whole window, with a check box in its body and two actions (the default first, «Cancel»
-// second); a button in the bottom-left corner, under the scrim, counts the clicks that reach it; a second dialog is
-// taller than the window, so its body must scroll. The dialog gives the focus back to the opening button when it
-// closes, as a screen does. Tests only; texts are the test's own, not translated.
+// The Dialog's test window (`tests/dialog_headless.rs`): a button in the top-left corner opens a delete confirmation
+// covering the whole window, with a check box in its body and two actions (the default first, «Cancel» second); a
+// button in the bottom-left corner, under the scrim, counts the clicks that reach it, and an area at the top right the
+// wheel turns; the whole window counts the keys that reach it, as a screen's shortcuts would. A second dialog is taller
+// than the window, so its body must scroll, and its first action keeps it open. Hidden dialogs that are never opened
+// say the heights they ask for: a title alone, with an action, with one block and with two. The dialog gives the focus
+// back to the opening button when it closes, as a screen does. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
     Dialog,
+    DialogFocus,
     DialogSize,
     Button,
     ButtonVariant,
@@ -14,6 +17,7 @@ import {
     CheckboxState,
     Label,
     LabelWrap,
+    Motion,
     Size,
 } from "@dome-ui";
 
@@ -26,6 +30,18 @@ export component KitDialogHarness inherits DomeWindow {
     in-out property <bool> tall-open;
     // The default action can be disabled, to see that Enter then does nothing.
     in property <bool> default-disabled;
+    // The confirmation's properties the test changes.
+    in property <string> description: "You can restore them from the Recycle Bin.";
+    in property <DialogFocus> focus-mode: DialogFocus.default-action;
+    in property <int> cancel-at: 1;
+    in property <bool> escape-closes: true;
+    in property <bool> scrim-closes;
+    in property <DialogSize> tall-size: DialogSize.small;
+    // Windows' «Animation effects» off: the test turns it on and off here, since `Motion` is not exported to Rust.
+    in property <bool> reduced;
+    changed reduced => {
+        Motion.reduced = self.reduced;
+    }
 
     out property <length> trigger-height: trigger.height;
     out property <length> behind-y: behind.y;
@@ -33,76 +49,159 @@ export component KitDialogHarness inherits DomeWindow {
     out property <length> panel-y: dialog.panel-y;
     out property <length> panel-width: dialog.panel-width;
     out property <length> panel-height: dialog.panel-height;
+    out property <length> tall-panel-x: tall.panel-x;
+    out property <length> tall-panel-y: tall.panel-y;
     out property <length> tall-panel-width: tall.panel-width;
     out property <length> tall-panel-height: tall.panel-height;
+    out property <length> title-only-height: title-only.panel-height;
+    out property <length> with-action-height: with-action.panel-height;
+    out property <length> one-block-height: one-block.panel-height;
+    out property <length> two-blocks-height: two-blocks.panel-height;
     out property <bool> box-checked: box.state == CheckboxState.checked;
     // How many times `activated` was called, and the last index it gave; how many times `closed` was.
     out property <int> activations;
     out property <int> last-index: -2;
     out property <int> closings;
-    // Clicks that reached the button under the scrim.
+    out property <int> tall-activations;
+    // Clicks that reached the button under the scrim, wheel turns that reached the area, keys that reached the window.
     out property <int> behind-clicks;
+    out property <int> wheels;
+    out property <int> leaked-keys;
+    // The wheel area, at the top right.
+    out property <length> wheel-x: wheel-area.x;
 
-    trigger := Button {
-        x: 0;
-        y: 0;
-        width: self.preferred-width;
-        text: "Delete…";
-        clicked => {
-            root.open = true;
-        }
+    // The window's Esc and close button, and a field that takes Enter itself.
+    public function cancel-dialog() {
+        dialog.cancel();
+    }
+    public function accept-dialog() {
+        dialog.activate-default();
     }
 
-    behind := Button {
-        x: 0;
-        y: root.height - self.height;
-        width: self.preferred-width;
-        text: "Behind";
-        clicked => {
-            root.behind-clicks += 1;
-        }
-    }
-
-    dialog := Dialog {
-        open <=> root.open;
-        title: "Move 3 items to the Recycle Bin?";
-        description: "You can restore them from the Recycle Bin.";
-        actions: [
-            {
-                text: "Move to Recycle Bin",
-                variant: ButtonVariant.primary,
-                disabled: root.default-disabled,
-                reason: "Only system items are selected",
-            },
-            { text: "Cancel", variant: ButtonVariant.secondary },
-        ];
-        default-index: 0;
-        cancel-index: 1;
-        activated(index) => {
-            root.activations += 1;
-            root.last-index = index;
-        }
-        closed => {
-            root.closings += 1;
-            trigger.focus();
+    // A screen's shortcuts: every key the controls leave lands here, except Tab and Shift+Tab, which move the focus.
+    FocusScope {
+        width: 100%;
+        height: 100%;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Tab || event.text == Key.Backtab) {
+                return reject;
+            }
+            root.leaked-keys += 1;
+            return accept;
         }
 
-        box := Checkbox {
-            text: "Include system items";
+        trigger := Button {
+            x: 0;
+            y: 0;
+            width: self.preferred-width;
+            text: "Delete…";
+            clicked => {
+                root.open = true;
+            }
         }
-    }
 
-    tall := Dialog {
-        open <=> root.tall-open;
-        size: DialogSize.small;
-        title: "Open 40 items?";
-        actions: [{ text: "Close", variant: ButtonVariant.secondary }];
-        default-index: 0;
-        cancel-index: 0;
+        behind := Button {
+            x: 0;
+            y: root.height - self.height;
+            width: self.preferred-width;
+            text: "Behind";
+            clicked => {
+                root.behind-clicks += 1;
+            }
+        }
 
-        for line in 40: Label {
-            text: "Line " + line;
-            wrap: LabelWrap.word;
+        wheel-area := TouchArea {
+            x: root.width - self.width;
+            y: 0;
+            width: Size.control-lg * 2;
+            height: Size.control-lg * 2;
+            scroll-event(event) => {
+                root.wheels += 1;
+                return accept;
+            }
+        }
+
+        dialog := Dialog {
+            open <=> root.open;
+            title: "Move 3 items to the Recycle Bin?";
+            description: root.description;
+            actions: [
+                {
+                    text: "Move to Recycle Bin",
+                    variant: ButtonVariant.primary,
+                    disabled: root.default-disabled,
+                    reason: "Only system items are selected",
+                },
+                { text: "Cancel", variant: ButtonVariant.secondary },
+            ];
+            default-index: 0;
+            cancel-index: root.cancel-at;
+            initial-focus: root.focus-mode;
+            close-on-escape: root.escape-closes;
+            close-on-scrim: root.scrim-closes;
+            activated(index) => {
+                root.activations += 1;
+                root.last-index = index;
+            }
+            closed => {
+                root.closings += 1;
+                trigger.focus();
+            }
+
+            box := Checkbox {
+                text: "Include system items";
+            }
+        }
+
+        tall := Dialog {
+            open <=> root.tall-open;
+            size: root.tall-size;
+            title: "Open 40 items?";
+            actions: [
+                { text: "Apply", variant: ButtonVariant.secondary, keep-open: true },
+                { text: "Close", variant: ButtonVariant.secondary },
+            ];
+            default-index: 0;
+            cancel-index: 1;
+            activated(index) => {
+                root.tall-activations += 1;
+            }
+
+            for line in 40: Label {
+                text: "Line " + line;
+                wrap: LabelWrap.word;
+            }
+        }
+
+        // Never opened: what each asks for. Their blocks are as tall as a large button, so no font moves the sizes.
+        title-only := Dialog {
+            title: "Open 12 items?";
+        }
+
+        with-action := Dialog {
+            title: "Open 12 items?";
+            actions: [{ text: "Open", variant: ButtonVariant.primary }];
+        }
+
+        one-block := Dialog {
+            title: "Open 12 items?";
+
+            Rectangle {
+                height: Size.control-lg;
+            }
+        }
+
+        two-blocks := Dialog {
+            title: "Open 12 items?";
+
+            Rectangle {
+                height: Size.control-lg;
+            }
+
+            Rectangle {
+                height: Size.control-lg;
+            }
         }
     }
 }

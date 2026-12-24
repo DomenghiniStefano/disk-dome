@@ -1,9 +1,9 @@
-//! The table's columns (`docs/screens.md` § 5.10): which are shown, their order, their widths and the rules that
-//! keep them. Pure Rust, so it is unit tested here; the app and the Kit keep one `TableColumns` and give the table what
-//! `displayed` says. Name is always first and never hidden; the stretch column (the last shown elastic one) takes the
-//! room left.
+//! The table's columns (`crates/dome-ui/ui/components/table/table.slint`): which are shown, their order, their widths
+//! and the rules that keep them. Pure Rust, so it is unit tested here; the app and the Kit keep one `TableColumns` and
+//! give the table what `displayed` says. Name is always first and never hidden; the stretch column (the last shown
+//! elastic one) takes the room left.
 
-/// What Shift+← and Shift+→ add or take from a column (§ 5.10, keyboard).
+/// What Shift+← and Shift+→ add or take from a column (`crates/dome-ui/ui/components/table/table.slint`, keyboard).
 pub const KEY_STEP: f32 = 8.0;
 
 /// One column: its identity, its own minimum width and its width as the user left it, and whether it is shown. What
@@ -115,8 +115,8 @@ impl TableColumns {
     }
 
     /// A row's cells as the table draws them: one per shown column, in display order, `cell` giving a column's cell
-    /// by its id. The table draws the cells by position (§ 5.10), so every model builds its rows through this and a
-    /// moved or hidden column takes its cells with it.
+    /// by its id. The table draws the cells by position (`crates/dome-ui/ui/components/table/table.slint`), so every
+    /// model builds its rows through this and a moved or hidden column takes its cells with it.
     pub fn shown_cells<T>(&self, cell: impl FnMut(&'static str) -> T) -> Vec<T> {
         self.visible().map(|column| column.id).map(cell).collect()
     }

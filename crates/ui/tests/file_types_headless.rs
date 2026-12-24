@@ -1,8 +1,9 @@
-//! The side panel's file types off screen (`docs/screens.md` § 5.12), on the test window `KitFileTypesHarness` over
-//! a small tree the test builds and totals with `diskdome_core::stats`: the rows by extension (name, size with its unit,
-//! share, files, the swatch of the data colour), the footer, a click or a key that highlights one row and the clear key
-//! and button that take it away, a double click or Enter that asks for a filter, the Categories mode with its rows that
-//! open onto their extensions by the chevron and by → ←, and the list of a scan with no files.
+//! The side panel's file types off screen (`crates/ui/ui/file-types-panel.slint`), on the test window
+//! `KitFileTypesHarness` over a small tree the test builds and totals with `diskdome_core::stats`: the rows by
+//! extension (name, size with its unit, share, files, the swatch of the data colour), the footer, a click or a key that
+//! highlights one row and the clear key and button that take it away, a double click or Enter that asks for a filter,
+//! the Categories mode with its rows that open onto their extensions by the chevron and by → ←, and the list of a scan
+//! with no files.
 
 #![cfg(feature = "kit")]
 
@@ -19,6 +20,7 @@ use diskdome_ui::generated::{
     TableRow,
 };
 use dome_ui_headless::Headless;
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
 
@@ -32,8 +34,9 @@ const TABBAR: f32 = 28.0;
 const HEADER: f32 = 24.0;
 const ROW: f32 = 22.0;
 const PAD: f32 = 8.0;
-/// § 5.12's column widths: Size at `column-min` (72, § 5.10), % and Files at `side-panel-figure-w` (56); the first
-/// takes what they leave of the panel's width (no scroll bar: the rows fit).
+/// `crates/ui/ui/file-types-panel.slint`'s column widths: Size at `column-min` (72,
+/// `crates/dome-ui/ui/components/table/table.slint`), % and Files at `side-panel-figure-w` (56); the first takes what
+/// they leave of the panel's width (no scroll bar: the rows fit).
 const COLUMN_MIN: f32 = 72.0;
 const FIGURE_W: f32 = 56.0;
 /// A point well inside the name of a row, and the middle of a top-level row's chevron (the Name's padding 6, half of
@@ -183,6 +186,13 @@ impl Window {
     }
 }
 
+/// How many buttons a screen reader finds named `label`.
+fn buttons(harness: &KitFileTypesHarness, label: &str) -> usize {
+    ElementHandle::find_by_accessible_label(harness, label)
+        .filter(|element| element.accessible_role() == Some(AccessibleRole::Button))
+        .count()
+}
+
 fn mkv() -> Highlight {
     Highlight::Extension(Extension::of("c.mkv"), FileCategory::Video)
 }
@@ -214,6 +224,11 @@ fn extensions_highlight_and_clear(window: &mut Window) {
         "the header and the cells follow one list; the first column takes the room left"
     );
     assert_eq!(window.api().get_columns_width(), PANEL_WIDTH);
+    assert_eq!(
+        buttons(&window.harness, "Size"),
+        0,
+        "the header is fixed: its titles are no buttons"
+    );
     assert_eq!(
         window.names(),
         [".mp4", ".txt", ".mkv", ".png", "(no extension)"]
@@ -270,6 +285,11 @@ fn extensions_highlight_and_clear(window: &mut Window) {
         window.header_end(),
         bare_header,
         "the clear button is drawn"
+    );
+    assert_eq!(
+        buttons(&window.harness, "Clear the highlight"),
+        1,
+        "the clear button is named «Clear the highlight»"
     );
     let selected: Vec<bool> = window.rows().iter().map(|row| row.selected).collect();
     assert_eq!(selected, [false, true, false, false, false]);

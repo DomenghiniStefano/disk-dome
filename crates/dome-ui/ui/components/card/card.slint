@@ -1,9 +1,16 @@
-// Card (§ 5.23, § 4.5): a block of content on `surface`, 1 px `line` edge, radius `card`, `card-pad` inside, as
-// shadcn's Card. An optional header: an `overline` title, on its right the card's key number (`caption-strong`) and
-// an optional small ghost action («All», «Open the map»). The content is the card's children, stacked `gap` apart
-// under the header; the card grows with what its layout gives it (a grid row ends together) and never has a height
-// of its own. A title that does not fit is cut with «…» and said whole in its tooltip; the key number is never cut.
-// The app's own cards are built on it (`DriveCard`: a card of the width it needs, with its content as children).
+// Card (§ 4.5): a block of content on `surface`, 1 px `line` edge, radius `card`, `inset` (`card-pad`) inside, as
+// shadcn's Card. A header shows when a `title`, `summary` or `action` is given: the title in `overline` `ink-muted`,
+// then at its end the card's key number (`caption-strong`) and an optional small ghost action («All», «Open the map»;
+// shadcn's CardAction; icon only, it is named by `action-tooltip`), `label-gap` apart. The content is the card's
+// children, stacked `gap` (`card-gap`) apart under the header; the card asks for its content, grows with what its
+// layout gives it (a grid row ends together) and never has a height of its own. A title that does not fit is cut with
+// «…» and said whole in its tooltip; the key number is never cut (`docs/slint.md` › Layers and collisions). The app
+// sets the width of its own cards, built on it (`DriveCard`: a card 240 wide, with its content as children).
+//
+// Accessibility: a `groupbox` named by its title.
+//
+// Not done: a clickable card (the map card's click is the screen's: a `Card` holding a button); shadcn's
+// CardDescription and CardFooter (the content lays them out).
 
 import { Size } from "../../tokens/size.slint";
 import { Theme } from "../../tokens/theme.slint";

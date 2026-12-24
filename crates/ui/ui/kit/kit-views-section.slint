@@ -1,9 +1,10 @@
-// The Kit's «Views and operations» sections (`crates/ui/ui/components/view-switch.slint`, § 5.29): the ViewSwitch in
-// Explore's bar, wired to a label and to Ctrl+Alt+1 / 2 / 3 while the focus is in the sample; ActionProgress in a
-// status bar over a fake queue of operations kept by Rust (`src/kit_operations.rs`): buttons start, advance, finish,
-// fail and stop them, «Stop» marks one stopping, and each that ends raises its notice in a Toast above the status bar,
-// as a screen does (`crates/dome-ui/ui/components/notice/toast.slint`). Then every state of both. The components are
-// the real ones; the texts of the samples are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
+// The Kit's «Views and operations» sections (`crates/ui/ui/components/view-switch.slint`,
+// `crates/ui/ui/components/action-progress.slint`): the ViewSwitch in Explore's bar, wired to a label and to Ctrl+Alt+1
+// / 2 / 3 while the focus is in the sample; ActionProgress in a status bar over a fake queue of operations kept by Rust
+// (`src/kit_operations.rs`): buttons start, advance, finish, fail and stop them, «Stop» marks one stopping, and each
+// that ends raises its notice in a Toast above the status bar, as a screen does
+// (`crates/dome-ui/ui/components/notice/toast.slint`). Then every state of both. The components are the real ones; the
+// texts of the samples are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
 
 import {
     BarSeparator,

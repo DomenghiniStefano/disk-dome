@@ -1,12 +1,14 @@
 // The test window of EmptyState, Card and OptionCard (`tests/cards_headless.rs`,
 // `crates/dome-ui/ui/components/option-card-group/option-card-group.slint`,
-// `crates/dome-ui/ui/components/empty-state/empty-state.slint`, § 5.23): a stacked group of three option cards on one
-// line each (the first with a title too long for it, the middle one disabled, with its reason), two cards side by side
-// whose descriptions differ in length, in a box taller than they ask, an empty state across the whole window width, a
-// card with a header and an action, and two cards in a row whose contents differ in height. Every block starts at x =
-// 0, so the test computes where each part is from the spec's sizes. Hidden empty states say the sizes they ask for:
-// with an icon only, an action only, both, a title only, a short and a long description only; a hidden title label says
-// its line's height in this font. Tests only; texts are the test's own, not translated.
+// `crates/dome-ui/ui/components/empty-state/empty-state.slint`, `crates/dome-ui/ui/components/card/card.slint`): a stacked
+// group of three option cards on one line each (the first with a title too long for it, the middle one disabled, with
+// its reason), two cards side by side whose descriptions differ in length, in a box taller than they ask, an empty state
+// across the whole window width, a card with a header and an action beside a narrower one whose title is cut, and two
+// cards in a row whose contents differ in height. Every block starts at x = 0, so the test computes where each part is
+// from the spec's sizes. Hidden empty states say the sizes they ask for: with an icon only, an action only, both, a
+// title only, a short and a long description only; a hidden title label says its line's height in this font. A hidden
+// card with a long title and a summary sits in a box too narrow for anything, beside a twin label of its summary. Tests
+// only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -59,6 +61,10 @@ export component KitCardsHarness inherits DomeWindow {
     out property <length> card-width: card.width;
     out property <length> card-height: card.height;
     out property <int> card-clicks;
+    // The narrower card beside it, whose title is cut; and the hidden cards' widths.
+    out property <length> named-x: named.x;
+    out property <length> summary-twin-width: summary-twin.width;
+    out property <length> squeezed-width: squeezed.width;
 
     out property <length> short-height: short.height;
     out property <length> tall-height: tall.height;
@@ -141,6 +147,12 @@ export component KitCardsHarness inherits DomeWindow {
                     background: Theme.control;
                 }
             }
+
+            named := Card {
+                width: Size.button-min-w * 2;
+                title: "Largest files of the drive";
+                summary: "38.2 GB";
+            }
         }
 
         HorizontalLayout {
@@ -211,6 +223,25 @@ export component KitCardsHarness inherits DomeWindow {
         HorizontalLayout {
             terse := EmptyState {
                 description: "Short";
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+
+            summary-twin := Label {
+                text: "38.2 GB";
+                step: TypeStep.caption-strong;
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            width: Size.space-8;
+
+            squeezed := Card {
+                title: "Largest files of the drive";
+                summary: "38.2 GB";
             }
         }
 

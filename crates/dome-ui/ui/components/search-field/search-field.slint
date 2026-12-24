@@ -26,12 +26,13 @@
 // the field's own tooltips (the clear `x`, the toggles, the error) when the field sits in a popup (the Combobox's
 // list).
 //
-// Chips (§ 5.15 «Inside a field», § 6.6): the owner's `chips` lead the text on its line, left out of the Tab order.
-// Space after the text or Enter asks the owner to make a chip of a complete filter; Backspace in an empty text removes
-// the last chip, a chip's `x` that chip; a click on a chip says so and leaves the caret at the text's end; the clear
-// `x` and Esc empty the text and the chips. The chips keep their whole width (a chip is cut only when wider than the
-// visible line, its text whole in its tooltip); short of room the line scrolls sideways with the caret in view,
-// clipped at the icon, and the field keeps its height. The placeholder shows only with no text and no chip.
+// Chips (`crates/dome-ui/ui/components/chip/chip.slint`, § 6.6): the owner's `chips` lead the text on its line, left
+// out of the Tab order. Space after the text or Enter asks the owner to make a chip of a complete filter; Backspace in
+// an empty text removes the last chip, a chip's `x` that chip; a click on a chip says so and leaves the caret at the
+// text's end; the clear `x` and Esc empty the text and the chips. The chips keep their whole width (a chip is cut only
+// when wider than the visible line, its text whole in its tooltip); short of room the line scrolls sideways with the
+// caret in view, clipped at the icon, and the field keeps its height. The placeholder shows only with no text and no
+// chip.
 //
 // Accessibility: a `search` named by `label` (or the placeholder); its description is the error, or else the chips'
 // number («2 filters»); expandable while it has suggestions, expanded while the list is open; the busy ring says

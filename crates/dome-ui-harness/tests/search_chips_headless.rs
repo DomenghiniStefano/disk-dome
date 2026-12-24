@@ -1,10 +1,11 @@
-//! The SearchField's chips off screen (`crates/dome-ui/ui/components/search-field/search-field.slint`, § 5.15 «Inside a
-//! field», § 6.6), on its test window `KitSearchChipsHarness`, with the test as the owner: a word `key:value` is a
-//! complete filter. The placeholder shows only with no text and no chip. Space after a complete filter makes a chip and
-//! types nothing, Space after another word or before the end types a space; Enter makes the chip and searches;
-//! Backspace in an empty text removes the last chip; a click on a chip says so and leaves the focus in the text, on its
-//! `x` removes it; Esc and the clear `x` empty the text and the chips. Many chips keep the field's height and scroll
-//! sideways so the typed text shows, clipped at the icon; fewer chips bring the line's start back.
+//! The SearchField's chips off screen (`crates/dome-ui/ui/components/search-field/search-field.slint`,
+//! `crates/dome-ui/ui/components/chip/chip.slint`, § 6.6), on its test window `KitSearchChipsHarness`, with the test as
+//! the owner: a word `key:value` is a complete filter. The placeholder shows only with no text and no chip. Space after
+//! a complete filter makes a chip and types nothing, Space after another word or before the end types a space; Enter
+//! makes the chip and searches; Backspace in an empty text removes the last chip; a click on a chip says so and leaves
+//! the focus in the text, on its `x` removes it; Esc and the clear `x` empty the text and the chips. Many chips keep
+//! the field's height and scroll sideways so the typed text shows, clipped at the icon; fewer chips bring the line's
+//! start back.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves a few chips and many, in both themes.
 
@@ -27,7 +28,8 @@ const BOX: f32 = 28.0;
 /// (`crates/dome-ui/ui/components/search-field/search-field.slint`).
 const STRIP_X: f32 = 6.0 + 16.0 + 4.0;
 /// A chip's `x` is centred `chip-remove` / 2 (8) plus the chip's own inset ((24 − 16) / 2) from its right end
-/// (§ 5.15); the clear `x`, a small button (24), sits `segment-inset` (2) from the field's end.
+/// (`crates/dome-ui/ui/components/chip/chip.slint`); the clear `x`, a small button (24), sits `segment-inset` (2) from
+/// the field's end.
 const CHIP_X_FROM_END: f32 = 4.0 + 8.0;
 const CLEAR_FROM_END: f32 = 2.0 + 12.0;
 /// Into a chip's label, and into the empty text after the chips.
@@ -40,7 +42,7 @@ const MANY: usize = 10;
 const FADE: Duration = Duration::from_millis(300);
 /// Past the typing's rest (`search-rest`, 150 ms) before a search applies.
 const PAST_REST: Duration = Duration::from_millis(200);
-/// `chip-min-w` (§ 5.15): how narrow a chip would give way to outside a field.
+/// `chip-min-w` (`crates/dome-ui/ui/components/chip/chip.slint`): how narrow a chip would give way to outside a field.
 const CHIP_MIN: f32 = 48.0;
 /// The icon's slot, from `field-pad-x` (6) to the chips' start less its gap `space-4` (4).
 const ICON_FROM: f32 = 6.0;

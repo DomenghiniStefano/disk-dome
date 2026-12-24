@@ -1,11 +1,11 @@
-//! The Table's header off screen (`docs/screens.md` § 5.10): on the test window `KitTableHarness` with the columns
-//! the Rust state gives (`src/table_columns.rs`). A grip drag resizes a column and never below its minimum; Tab from the
-//! rows reaches the header, ← → move the frame, Ctrl+← → moves a column (Name stays first), Shift+← → resizes it by
-//! 8 px, Enter sorts, Shift+F10 opens «Columns…» and Esc closes it; a header drag moves a column and Esc cancels it;
-//! a header drag cannot move Name; the columns wider than the table scroll sideways; a column's kind (or its own
-//! `min-width`) sets how narrow it goes and how its first click sorts; a grip's double click and «Fit the column widths»
-//! fit columns to their content in view; the header's keys scroll the column they reach into view; every cell says its
-//! tooltip on hover.
+//! The Table's header off screen (`crates/dome-ui/ui/components/table/table.slint`): on the test window
+//! `KitTableHarness` with the columns the Rust state gives (`src/table_columns.rs`). A grip drag resizes a column and
+//! never below its minimum; Tab from the rows reaches the header, ← → move the frame, Ctrl+← → moves a column (Name
+//! stays first), Shift+← → resizes it by 8 px, Enter sorts, Shift+F10 opens «Columns…» and Esc closes it; a header drag
+//! moves a column and Esc cancels it; a header drag cannot move Name; the columns wider than the table scroll sideways;
+//! a column's kind (or its own `min-width`) sets how narrow it goes and how its first click sorts; a grip's double
+//! click and «Fit the column widths» fit columns to their content in view; the header's keys scroll the column they
+//! reach into view; every cell says its tooltip on hover.
 
 #![cfg(feature = "kit")]
 
@@ -34,29 +34,30 @@ const ROW: f32 = 22.0;
 /// The middle of the header, and the row drawn first under it.
 const HEADER_Y: f32 = INSET + HEADER / 2.0;
 const FIRST_ROW_Y: f32 = INSET + HEADER + ROW / 2.0;
-/// § 5.10: a grip is a 6 px handle on the right edge; a press 3 px inside the edge is on it.
+/// `crates/dome-ui/ui/components/table/table.slint`: a grip is a 6 px handle on the right edge; a press 3 px inside the
+/// edge is on it.
 const GRIP_INSET: f32 = 3.0;
-/// § 5.10: numbers never narrower than 72.
+/// `crates/dome-ui/ui/components/table/table.slint`: numbers never narrower than 72.
 const NUMBER_MIN: f32 = 72.0;
-/// § 5.10: Shift+← and Shift+→ move a column by 8 px.
+/// `crates/dome-ui/ui/components/table/table.slint`: Shift+← and Shift+→ move a column by 8 px.
 const KEY_STEP: f32 = 8.0;
-/// The Name's width at the start (§ 5.10, the File list): the room less Size and Files.
+/// The Name's width at the start (§ 4.9, the File list): the room less Size and Files.
 const NAME: f32 = 300.0;
 /// The room the harness's three columns have (Name 300, Size 100, Files 80), and Files' width.
 const ROOM: f32 = 480.0;
 const COUNT: f32 = 80.0;
-/// § 5.10: the Name's minimum in the File list, and a table width that leaves the columns less than they need.
+/// § 4.9: the Name's minimum in the File list, and a table width that leaves the columns less than they need.
 const NAME_MIN: f32 = 160.0;
 const NARROW: f32 = 300.0;
-/// § 5.10: counts never narrower than 48 (the column declares it), dates 88; a percent 116 (its 56 px bar, the 4 px
-/// gap, the 44 px slot of «100,0 %» and the 6 px cell padding on each side), flags take a text's 72, which is a
-/// number's.
+/// `crates/dome-ui/ui/components/table/table.slint`: counts never narrower than 48 (the column declares it), dates 88;
+/// a percent 116 (its 56 px bar, the 4 px gap, the 44 px slot of «100,0 %» and the 6 px cell padding on each side),
+/// flags take a text's 72, which is a number's.
 const COUNT_MIN: f32 = 48.0;
 const DATE_MIN: f32 = 88.0;
 const PERCENT_MIN: f32 = 116.0;
 /// A table wide enough for the five columns of the last part, none scrolled.
 const KINDS_TABLE: f32 = 800.0;
-/// § 5.10: the Columns… button is 22 px; the vertical scroll bar 10.
+/// `crates/dome-ui/ui/components/table/table.slint`: the Columns… button is 22 px; the vertical scroll bar 10.
 const PICKER: f32 = 22.0;
 const SCROLL_BAR: f32 = 10.0;
 /// Where the test window's horizontal scroll bar is drawn: in its own 10 px band under the ten rows.
@@ -68,12 +69,13 @@ const BARE_HEADER: usize = 40;
 /// Every drag as the real pointer sends it: ten moves with a frame after each; the grip drag moves 2 px at a time.
 const DRAG_STEPS: u32 = 10;
 const DRAG_STEP: f32 = 2.0;
-/// The percent test's columns: a Name, and a percent at its default 120 (§ 5.10); § 4.2: the bar is 56 px.
+/// The percent test's columns: a Name, and a percent at its default 120
+/// (`crates/dome-ui/ui/components/table/table.slint`); § 4.2: the bar is 56 px.
 const PERCENT_NAME: f32 = 200.0;
 const PERCENT_WIDTH: f32 = 120.0;
 const BAR_W: f32 = 56.0;
-/// § 4.1, § 5.10: a size's unit sits in a 24 px slot inside the 6 px cell padding, 4 px after its number (pending
-/// design: a space in `body`).
+/// § 4.1, `crates/dome-ui/ui/components/table/table.slint`: a size's unit sits in a 24 px slot inside the 6 px cell
+/// padding, 4 px after its number (pending design: a space in `body`).
 const CELL_PAD: f32 = 6.0;
 const UNIT_SLOT: f32 = 24.0;
 const UNIT_GAP: f32 = 4.0;
@@ -124,7 +126,7 @@ fn open() -> (Headless, KitTableHarness) {
 fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
     let (mut headless, harness) = open();
 
-    // The columns as Rust gave them: Name 300, Size 100, Files 80 (§ 5.10 defaults).
+    // The columns as Rust gave them: Name 300, Size 100, Files 80 (§ 4.9 defaults).
     assert_eq!(
         shape(&harness),
         [
@@ -135,7 +137,7 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
     );
 
     // Resize by the grip: Size's right edge is at 32 + 300 + 100; a drag 70 px left would take it to 30, and it stops
-    // at its minimum of 72 (§ 5.10).
+    // at its minimum of 72 (`crates/dome-ui/ui/components/table/table.slint`).
     let grip = INSET + NAME + 100.0 - GRIP_INSET;
     headless.drag((grip, HEADER_Y), (grip - 70.0, HEADER_Y), DRAG_STEPS);
     settle(&mut headless);
@@ -160,7 +162,8 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
         "the grip follows the pointer"
     );
 
-    // Keys (§ 5.10): Tab from the rows reaches the header; ← → move the frame.
+    // Keys (`crates/dome-ui/ui/components/table/table.slint`): Tab from the rows reaches the header; ← → move the
+    // frame.
     headless.click(INSET + 40.0, FIRST_ROW_Y);
     settle(&mut headless);
     assert_eq!(
@@ -231,6 +234,17 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
         TableSortDirection::Ascending,
         "a second sort reverses it"
     );
+    // Space sorts too: with Size sorted smallest first, it asks for largest first.
+    harness.set_sort_direction(TableSortDirection::Ascending);
+    settle(&mut headless);
+    headless.press_key(Key::Space);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_sorted_direction(),
+        TableSortDirection::Descending,
+        "Space sorts the header's column too"
+    );
+    harness.set_sort_direction(TableSortDirection::Descending);
     headless.press_key(Key::Escape);
     settle(&mut headless);
     assert_eq!(
@@ -319,6 +333,44 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
     headless.press_key(Key::Escape);
     settle(&mut headless);
     assert!(!harness.get_columns_menu_open(), "Esc closes «Columns…»");
+    headless.press_key(Key::Menu);
+    settle(&mut headless);
+    assert!(
+        harness.get_columns_menu_open(),
+        "the Menu key on the header opens «Columns…»"
+    );
+    headless.press_key(Key::Escape);
+    settle(&mut headless);
+    headless.wait(MENU_GONE);
+
+    // A right click on a header opens it too; ticking a column (↓ past the disabled Name to Files, Enter) hides it and
+    // the menu stays open; a click outside closes it. Ticked again, Files comes back at the right end.
+    let tick_files = |headless: &mut Headless| {
+        headless.right_click(INSET + 40.0, HEADER_Y);
+        settle(headless);
+        headless.press_key(Key::DownArrow);
+        headless.press_key(Key::DownArrow);
+        headless.press_key(Key::Return);
+        settle(headless);
+    };
+    tick_files(&mut headless);
+    assert_eq!(titles(&harness), ["Name", "Size"], "the tick hides Files");
+    assert!(
+        harness.get_columns_menu_open(),
+        "«Columns…» stays open while columns are ticked"
+    );
+    headless.click(WIDTH as f32 - INSET, HEIGHT as f32 - INSET);
+    settle(&mut headless);
+    assert!(
+        !harness.get_columns_menu_open(),
+        "a click outside closes «Columns…»"
+    );
+    headless.wait(MENU_GONE);
+    tick_files(&mut headless);
+    headless.press_key(Key::Escape);
+    settle(&mut headless);
+    headless.wait(MENU_GONE);
+    assert_eq!(titles(&harness), ["Name", "Size", "Files"]);
 
     // Sideways: a table 300 wide leaves 278 for the columns, Name is down to its 160 and they are 340 wide, so the
     // table scrolls; the bar's thumb moves it.
@@ -339,8 +391,9 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
         "the columns scroll sideways when the table is narrower than them"
     );
 
-    // What a column's kind decides (§ 5.10), on columns the test gives: a count that declares its own 48, a date, flags
-    // and a percent. A grip dragged far to the left stops at the kind's minimum, or at the column's own.
+    // What a column's kind decides (`crates/dome-ui/ui/components/table/table.slint`), on columns the test gives: a
+    // count that declares its own 48, a date, flags and a percent. A grip dragged far to the left stops at the kind's
+    // minimum, or at the column's own.
     harness.set_table_width(KINDS_TABLE);
     settle(&mut headless);
 
@@ -371,6 +424,7 @@ fn the_header_resizes_reorders_and_scrolls_by_pointer_and_keys() {
     );
     headless.press_key(Key::Escape);
     settle(&mut headless);
+    headless.wait(MENU_GONE);
     harness.set_column_picker(false);
     settle(&mut headless);
     assert_eq!(harness.get_room(), KINDS_TABLE - SCROLL_BAR);
@@ -490,8 +544,8 @@ fn the_scrolling_header_draws_no_name_of_its_own() {
     }
 }
 
-/// § 5.10: the grip follows the pointer for the whole drag. The real pointer sends a move every pixel or two, with a
-/// frame between them; the column answers each one.
+/// `crates/dome-ui/ui/components/table/table.slint`: the grip follows the pointer for the whole drag. The real pointer
+/// sends a move every pixel or two, with a frame between them; the column answers each one.
 #[test]
 fn a_grip_drag_follows_the_pointer_move_after_move() {
     let (mut headless, harness) = open();
@@ -517,7 +571,8 @@ fn header_drag(headless: &mut Headless, x: f32, by: f32) {
     settle(headless);
 }
 
-/// The Tab stop of the header from the rows, on Size: the keys of § 5.10 act on it.
+/// The Tab stop of the header from the rows, on Size: the keys of `crates/dome-ui/ui/components/table/table.slint` act
+/// on it.
 fn header_keys_on_size(headless: &mut Headless) {
     headless.click(INSET + 40.0, FIRST_ROW_Y);
     headless.press_key(Key::Tab);
@@ -607,6 +662,16 @@ fn each_header_feature_turns_off_and_on() {
         bare,
         "sort off: no hover fill"
     );
+    let files_buttons = |harness: &KitTableHarness| {
+        ElementHandle::find_by_accessible_label(harness, "Files")
+            .filter(|element| element.accessible_role() == Some(AccessibleRole::Button))
+            .count()
+    };
+    assert_eq!(
+        files_buttons(&harness),
+        0,
+        "sort off: a screen reader hears the title, not a button"
+    );
     headless.click(files_middle, HEADER_Y);
     header_keys_on_size(&mut headless);
     headless.press_key(Key::Return);
@@ -625,6 +690,11 @@ fn each_header_feature_turns_off_and_on() {
         headless.pixel(fill_spot.0, fill_spot.1),
         bare,
         "sort on: the hover fill"
+    );
+    assert_eq!(
+        files_buttons(&harness),
+        1,
+        "sort on: the header is a button"
     );
     headless.click(files_middle, HEADER_Y);
     settle(&mut headless);
@@ -656,9 +726,10 @@ fn a_size_keeps_a_space_before_its_unit() {
     }
 }
 
-/// § 5.10: without the Columns… button the columns keep the vertical bar's 10 px whenever it shows, also when it shows
-/// only because the sideways bar's band took its height from the rows. Ten rows fill the table's ten-row height
-/// exactly; at 300 wide the columns overflow, the band leaves the rows nine rows' height, so they overflow too.
+/// `crates/dome-ui/ui/components/table/table.slint`: without the Columns… button the columns keep the vertical bar's 10
+/// px whenever it shows, also when it shows only because the sideways bar's band took its height from the rows. Ten
+/// rows fill the table's ten-row height exactly; at 300 wide the columns overflow, the band leaves the rows nine rows'
+/// height, so they overflow too.
 #[test]
 fn the_columns_stop_at_the_vertical_bar_the_sideways_band_brings() {
     let (mut headless, harness) = open();
@@ -739,7 +810,7 @@ fn file_row(name: &str, after_name: Vec<TableCell>) -> TableRow {
 const BAR_DISTANCE: u32 = 8;
 
 /// § 4.2: the bar keeps its place and its 56 px in every row, whatever the width of its number; the numbers end on
-/// the cell padding (§ 5.10, figures on the end).
+/// the cell padding (`crates/dome-ui/ui/components/table/table.slint`, figures on the end).
 #[test]
 fn a_percent_bar_keeps_its_place_whatever_its_number() {
     let (mut headless, harness) = open();
@@ -873,9 +944,10 @@ fn ink_between(headless: &Headless, left: f32, right: f32, rows: usize) -> Optio
         .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
 }
 
-/// § 5.10: a double click on a column's grip fits it to the widest of its header and its cells in view, measured as
-/// they are drawn: a text starts at the cell padding and ends at it, uncut; a size's widest number starts at the
-/// padding, its unit in its slot after it; a long title widens the column to the title and its sort arrow.
+/// `crates/dome-ui/ui/components/table/table.slint`: a double click on a column's grip fits it to the widest of its
+/// header and its cells in view, measured as they are drawn: a text starts at the cell padding and ends at it, uncut; a
+/// size's widest number starts at the padding, its unit in its slot after it; a long title widens the column to the
+/// title and its sort arrow.
 #[test]
 fn a_grip_double_click_fits_its_column_to_the_content_in_view() {
     let (mut headless, harness) = open();
@@ -1012,9 +1084,9 @@ fn a_grip_double_click_fits_its_column_to_the_content_in_view() {
     );
 }
 
-/// § 5.10: «Fit the column widths» fits every shown column: each content narrower than its column's minimum, Size
-/// stops at a number's 72 and Files at a count's 48, and the Name, the elastic column, takes the rest. A table whose
-/// columns do not resize has no such item and its grips fit nothing.
+/// `crates/dome-ui/ui/components/table/table.slint`: «Fit the column widths» fits every shown column: each content
+/// narrower than its column's minimum, Size stops at a number's 72 and Files at a count's 48, and the Name, the elastic
+/// column, takes the rest. A table whose columns do not resize has no such item and its grips fit nothing.
 #[test]
 fn fit_the_column_widths_fits_every_column_and_only_with_resize() {
     let (mut headless, harness) = open();
@@ -1048,6 +1120,7 @@ fn fit_the_column_widths_fits_every_column_and_only_with_resize() {
 
     let with_fit = harness.get_columns_menu();
     // «Restore the default columns», the last item, brings back widths a fit would change.
+    headless.wait(MENU_GONE);
     headless.click(picker.0, picker.1);
     settle(&mut headless);
     headless.press_key(Key::End);
@@ -1081,9 +1154,10 @@ fn fit_the_column_widths_fits_every_column_and_only_with_resize() {
     assert_eq!(shape(&harness), before, "no fit without resize");
 }
 
-/// § 5.10: the header's keys bring the column they reach into view, scrolled just enough to show it whole: in a table
-/// 300 wide the Name keeps its 160 and Size's 100 fit beside it, Files (80 after Size) does not; ← back to Size, and
-/// Ctrl+← moving Files before Size, scroll back to the start; Ctrl+→ taking it back to the end shows it again.
+/// `crates/dome-ui/ui/components/table/table.slint`: the header's keys bring the column they reach into view, scrolled
+/// just enough to show it whole: in a table 300 wide the Name keeps its 160 and Size's 100 fit beside it, Files (80
+/// after Size) does not; ← back to Size, and Ctrl+← moving Files before Size, scroll back to the start; Ctrl+→ taking
+/// it back to the end shows it again.
 #[test]
 fn the_header_keys_bring_their_column_into_view() {
     let (mut headless, harness) = open();
@@ -1134,6 +1208,9 @@ fn the_header_keys_bring_their_column_into_view() {
     );
 }
 
+/// Past `Motion.fast` (90 ms): a closed menu has faded out and its popup no longer takes the pointer.
+const MENU_GONE: std::time::Duration = std::time::Duration::from_millis(200);
+
 /// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
 const TOOLTIP_WAIT: std::time::Duration = std::time::Duration::from_millis(700);
 
@@ -1150,8 +1227,9 @@ fn cell_middle(left: f32, width: f32, slot: usize) -> (f32, f32) {
     (left + width / 2.0, FIRST_ROW_Y + slot as f32 * ROW)
 }
 
-/// § 5.10: every cell says its tooltip on hover, one mechanism for all: the screen's words when it gives some (a size's
-/// exact bytes), else the whole text of a cut cell (the Name's too), nothing for a whole one; a press puts it away.
+/// `crates/dome-ui/ui/components/table/table.slint`: every cell says its tooltip on hover, one mechanism for all: the
+/// screen's words when it gives some (a size's exact bytes), else the whole text of a cut cell (the Name's too),
+/// nothing for a whole one; a press puts it away.
 #[test]
 fn every_cell_says_its_tooltip() {
     let (mut headless, harness) = open();
@@ -1175,7 +1253,10 @@ fn every_cell_says_its_tooltip() {
         NAMES
             .iter()
             .zip(TYPES)
-            .map(|(name, kind)| file_row(name, vec![cell(kind, "", 0.0), cell("1", "KB", 0.0)]))
+            .zip(SIZES)
+            .map(|((name, kind), (size, unit))| {
+                file_row(name, vec![cell(kind, "", 0.0), cell(size, unit, 0.0)])
+            })
             .collect::<Vec<_>>(),
     )));
     // Type at 80 cuts its first two texts, not «PNG image»; the Name at 200 cuts the long name.
@@ -1206,4 +1287,197 @@ fn every_cell_says_its_tooltip() {
         Some(NAMES[1]),
         "a cut name says itself whole"
     );
+
+    // Size at a number's 72 cuts «1,234,567.89 GB»: its tooltip says the number with its unit.
+    set_fit_columns(&harness, "Type", [FIT_WIDTHS[0], type_width, NUMBER_MIN]);
+    headless.hover(INSET / 2.0, INSET / 2.0);
+    headless.wait(TOOLTIP_WAIT);
+    let (x, y) = cell_middle(type_left + type_width, NUMBER_MIN, 0);
+    headless.hover(x, y);
+    headless.wait(TOOLTIP_WAIT);
+    assert_eq!(
+        bubble(&harness).as_deref(),
+        Some("1,234,567.89 GB"),
+        "a cut size says itself whole, with its unit"
+    );
+}
+
+/// `crates/dome-ui/ui/components/table/table.slint`: a fit never takes more than the room the table shows a column in:
+/// a column after the Name all the room the Name leaves (778 less 200), the Name all of it but one column's 72 (778
+/// less 72), whatever its content's width.
+#[test]
+fn a_fit_never_takes_more_than_the_room_shows() {
+    let (mut headless, harness) = open();
+    harness.set_table_width(KINDS_TABLE);
+    settle(&mut headless);
+    let long = "a long name ".repeat(20);
+    harness.set_rows(ModelRc::new(VecModel::from(vec![file_row(
+        &long,
+        vec![cell(&long, "", 0.0), cell("1", "KB", 0.0)],
+    )])));
+    let asked = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let recorder = asked.clone();
+    harness.on_column_resized(move |column, width| recorder.borrow_mut().push((column, width)));
+    set_fit_columns(&harness, "Type", FIT_WIDTHS);
+    settle(&mut headless);
+    let room = KINDS_TABLE - PICKER;
+    let [name, wide_type, _] = FIT_WIDTHS;
+
+    headless.double_click(INSET + name + wide_type - GRIP_INSET, HEADER_Y);
+    settle(&mut headless);
+    headless.wait(std::time::Duration::from_millis(600));
+    headless.double_click(INSET + name - GRIP_INSET, HEADER_Y);
+    settle(&mut headless);
+    assert_eq!(
+        asked.borrow()[..],
+        [(1, room - name), (0, room - NUMBER_MIN)],
+        "a column after the Name at most the room it leaves, the Name at most the room less 72"
+    );
+}
+
+/// The kinds test's columns: a Name, then one column of each kind, at these widths (760 of the table's 778).
+const KINDS: [(&str, TableColumnKind, f32); 8] = [
+    ("Name", TableColumnKind::Text, 100.0),
+    ("Type", TableColumnKind::Text, 100.0),
+    ("Count", TableColumnKind::Number, 90.0),
+    ("Size", TableColumnKind::Size, 90.0),
+    ("Share", TableColumnKind::Percent, 120.0),
+    ("Date", TableColumnKind::Date, 100.0),
+    ("Flags", TableColumnKind::Flags, 80.0),
+    ("Actions", TableColumnKind::Actions, 80.0),
+];
+/// `crates/dome-ui/ui/components/table/table.slint`, column kinds: a text column never narrower than 72, nor an actions
+/// one.
+const TEXT_MIN: f32 = 72.0;
+const ACTIONS_MIN: f32 = 72.0;
+
+/// What a screen reader hears from the header titled `title`: a button named by its title, described by its sort state.
+fn header_description(harness: &KitTableHarness, title: &str) -> String {
+    let headers: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(harness, title)
+        .filter(|element| element.accessible_role() == Some(AccessibleRole::Button))
+        .collect();
+    assert_eq!(headers.len(), 1, "one header button is named {title}");
+    headers[0]
+        .accessible_description()
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// `crates/dome-ui/ui/components/table/table.slint`, column kinds: what a column's kind decides. Its side (text and
+/// flags at the start, figures and dates at the end, on the cell padding), its cells' type (flags in `caption`, smaller
+/// than a text's `body`), the way a first click sorts it (text ascending, figures and dates descending, flags and
+/// actions not at all) and what a screen reader then hears, and its narrowest width (a text's 72, an actions column's
+/// 72).
+#[test]
+fn a_columns_kind_decides_its_side_sort_words_and_narrowest() {
+    let (mut headless, harness) = open();
+    slint::select_bundled_translation("en").expect("English is bundled");
+    harness.set_table_width(KINDS_TABLE);
+    settle(&mut headless);
+    harness.set_rows(ModelRc::new(VecModel::from(vec![file_row(
+        "a",
+        vec![
+            cell("RHA", "", 0.0),
+            cell("12", "", 0.0),
+            cell("12", "KB", 0.0),
+            cell("12%", "", 0.12),
+            cell("12", "", 0.0),
+            cell("RHA", "", 0.0),
+            cell("", "", 0.0),
+        ],
+    )])));
+    harness.set_columns(ModelRc::new(VecModel::from(
+        KINDS
+            .iter()
+            .map(|&(title, kind, width)| TableColumn {
+                title: title.into(),
+                width,
+                kind,
+                min_width: 0.0,
+                inline_actions: 0,
+            })
+            .collect::<Vec<_>>(),
+    )));
+    harness.set_columns_width(KINDS.iter().map(|&(_, _, width)| width).sum());
+    let asked = Rc::new(Cell::new((-1, 0.0)));
+    let recorder = asked.clone();
+    harness.on_column_resized(move |column, width| recorder.set((column, width)));
+    harness.set_sort_column(-1);
+    settle(&mut headless);
+    let left = |column: usize| INSET + KINDS[..column].iter().map(|&(_, _, w)| w).sum::<f32>();
+    let right = |column: usize| left(column) + KINDS[column].2;
+    let ink = |headless: &Headless, column: usize| {
+        ink_between(headless, left(column), right(column), 1).expect("the cell has a text")
+    };
+
+    // The side: the start on the padding, the end on the padding.
+    for (column, what) in [(1, "a text"), (6, "flags")] {
+        let start = ink(&headless, column).0;
+        let padding = (left(column) + CELL_PAD) as usize;
+        assert!(
+            start >= padding && start - padding <= BEARING,
+            "{what} starts at the padding: {start}"
+        );
+    }
+    for (column, what) in [(2, "a number"), (5, "a date")] {
+        let end = ink(&headless, column).1;
+        let padding = (right(column) - CELL_PAD) as usize;
+        assert!(
+            end < padding && padding - end <= BEARING,
+            "{what} ends at the padding: {end}"
+        );
+    }
+    let width = |(start, end): (usize, usize)| end - start;
+    assert!(
+        width(ink(&headless, 6)) < width(ink(&headless, 1)),
+        "flags are `caption`, narrower than the same letters in a text's `body`"
+    );
+
+    // The first click on each header, nothing sorted before it, and what a screen reader then hears.
+    for (column, direction, said) in [
+        (1, TableSortDirection::Ascending, "sorted A to Z"),
+        (2, TableSortDirection::Descending, "sorted largest first"),
+        (3, TableSortDirection::Descending, "sorted largest first"),
+        (4, TableSortDirection::Descending, "sorted largest first"),
+        (5, TableSortDirection::Descending, "sorted largest first"),
+    ] {
+        harness.set_sort_column(-1);
+        harness.set_sort_direction(TableSortDirection::None);
+        settle(&mut headless);
+        headless.click((left(column) + right(column)) / 2.0, HEADER_Y);
+        settle(&mut headless);
+        let title = KINDS[column].0;
+        assert_eq!(
+            (harness.get_sorted_column(), harness.get_sorted_direction()),
+            (i32::try_from(column).expect("a small index"), direction),
+            "{title}: the first click's way"
+        );
+        harness.set_sort_column(i32::try_from(column).expect("a small index"));
+        harness.set_sort_direction(direction);
+        settle(&mut headless);
+        assert_eq!(header_description(&harness, title), said, "{title}");
+    }
+    for column in [6, 7] {
+        headless.click((left(column) + right(column)) / 2.0, HEADER_Y);
+        settle(&mut headless);
+        assert_eq!(
+            harness.get_sorted_column(),
+            5,
+            "{} does not sort",
+            KINDS[column].0
+        );
+    }
+
+    // The narrowest: a grip dragged far to the left.
+    for (column, minimum) in [(1, TEXT_MIN), (7, ACTIONS_MIN)] {
+        let edge = right(column) - GRIP_INSET;
+        headless.drag((edge, HEADER_Y), (edge - 150.0, HEADER_Y), DRAG_STEPS);
+        settle(&mut headless);
+        assert_eq!(
+            asked.get(),
+            (i32::try_from(column).expect("a small index"), minimum),
+            "{} stops at its minimum",
+            KINDS[column].0
+        );
+    }
 }

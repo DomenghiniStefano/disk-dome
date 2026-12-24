@@ -1,9 +1,17 @@
-// Chip (§ 5.15, § 6.6): a small `control-sm` piece of a filter, radius `control`, `caption` text. A `filter` chip
-// says an active filter («Type: Video»): a click, Enter or Space asks to open it (`clicked`), and its `x` (its own
-// 16 px hit area), Delete or Backspace remove it (`removed`), as MUI's deletable Chip. A `toggle` chip turns a choice
-// on and off (`toggled`), as Radix's Toggle: off `control` / `ink-muted`, on `accent-soft` / `accent-text`. Either may
-// lead with a colour swatch (a category, an age bucket) or a 12 px icon. It hugs its text; short of room it gives way
-// down to `chip-min-w` and cuts its text with «…», whose full text the tooltip then says.
+// Chip (§ 6.6): a small `control-sm` piece of a filter, radius `control`, `caption` text, filled with `control`
+// (`control-hover` under the pointer). A `filter` chip, the default, says an active filter («Type: Video») in `ink`: a
+// click, Enter or Space asks to open it (`clicked`), and its `x`, Delete or Backspace on the focused chip remove it
+// (`removed`; the screen takes it out of its list), as MUI's deletable Chip. A `toggle` chip turns a choice on and off
+// (`toggled` with the new state, on a click, Enter or Space), as Radix's Toggle: off `control` / `ink-muted`, on
+// `accent-soft` / `accent-text`; it is not removable by default. Either may lead with an 8 px colour swatch (a
+// category, an age bucket) or a 12 px icon.
+//
+// The `x`: a 12 px (`icon-sm`) icon in a hit area of its own (`chip-remove`, 16 px) centred on the chip's right end,
+// `ink-muted`, a stronger ink (`ink`) under the pointer; its tooltip and accessible name are `remove-label` («Remove»
+// by default; the filter bar says «Remove filter»). The chip hugs its content (`chip-pad-x` each side, `label-gap`
+// between swatch, icon, text and `x`); short of room it gives way down to `chip-min-w` and cuts its text with «…»,
+// whose full text the tooltip then says. Accessibility: a button (checkable for `toggle`) named by its text; the `x` a
+// button named `remove-label`.
 //
 // Inside a field (the Combobox's chips) it can be left out of the Tab order (`focusable: false`): the field keeps the
 // focus and removes the last chip with Backspace itself, and the `x` still works with the pointer.
@@ -22,7 +30,7 @@ import { Label } from "../label/label.slint";
 import { Icon, IconSize } from "../icon/icon.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
 
-// What a chip does (§ 5.15): a `filter` chip says an active filter, opens it on a click and removes it with its `x`,
+// What a chip does: a `filter` chip says an active filter, opens it on a click and removes it with its `x`,
 // Delete or Backspace; a `toggle` chip turns a choice on and off (`accent-soft` / `accent-text` when on).
 export enum ChipVariant { filter, toggle }
 
@@ -200,7 +208,7 @@ export component Chip {
             Icon {
                 source: Icons.x;
                 size: IconSize.small;
-                // Darker under the pointer, as MUI's delete icon: the sign that it is a target of its own.
+                // Stronger ink under the pointer, as MUI's delete icon: the sign that it is a target of its own.
                 tone: root.remove-hovered ? InkTone.normal : InkTone.muted;
             }
 

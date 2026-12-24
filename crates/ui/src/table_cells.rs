@@ -1,6 +1,7 @@
-//! Figures as the tables show them and the cells made of them (`docs/screens.md` § 4.1, § 5.10): a size with three
-//! figures and its unit, a percentage with one decimal, a count shortened when it is long, and what their tooltips say
-//! exactly (§ 5.10: the bytes, the share). English separators and words until the interface language reaches Rust.
+//! Figures as the tables show them and the cells made of them (`docs/screens.md` § 4.1,
+//! `crates/dome-ui/ui/components/table/table.slint`): a size with three figures and its unit, a percentage with one
+//! decimal, a count shortened when it is long, and what their tooltips say exactly (the bytes, the share). English
+//! separators and words until the interface language reaches Rust.
 
 use slint::{ModelRc, SharedString};
 
@@ -22,7 +23,7 @@ const GROUP: usize = 3;
 /// A percentage has one decimal: ten steps to the percent, a thousand to the whole.
 const STEPS_PER_PERCENT: f64 = 10.0;
 const STEPS_IN_WHOLE: f64 = 1000.0;
-/// A share's tooltip gives its percentage to four decimals, cut, never rounded up to the whole (§ 5.10).
+/// A share's tooltip gives its percentage to four decimals, cut, never rounded up to the whole.
 const PERCENT: f64 = 100.0;
 const EXACT_DECIMALS: i32 = 4;
 
@@ -38,7 +39,7 @@ pub fn cell(text: String, tone: InkTone) -> TableCell {
     }
 }
 
-/// A size's cell (§ 4.1): the number, and its unit in a slot of its own; its tooltip gives the exact bytes (§ 5.10).
+/// A size's cell (§ 4.1): the number, and its unit in a slot of its own; its tooltip gives the exact bytes.
 pub fn size_cell(bytes: u64, tone: InkTone) -> TableCell {
     let text = size_text(bytes as f64);
     let (number, unit) = text.rsplit_once(' ').unwrap_or((text.as_str(), ""));
@@ -80,8 +81,8 @@ pub fn size_text(bytes: f64) -> String {
     format!("{} {}", three_figures(value), UNITS[unit])
 }
 
-/// A part of a whole as «1.20 of 4.20 GB» writes them (§ 5.29): the whole as `size_text`, the part as a bare number in
-/// the whole's unit with as many decimals, so the two read together.
+/// A part of a whole as «1.20 of 4.20 GB» writes them (`crates/ui/ui/components/action-progress.slint`): the whole as
+/// `size_text`, the part as a bare number in the whole's unit with as many decimals, so the two read together.
 pub fn size_of_text(part: f64, whole: f64) -> (String, String) {
     let whole_text = size_text(whole);
     let (whole_value, unit) = in_unit(whole);
@@ -110,7 +111,7 @@ fn grouped(value: u64) -> String {
     out
 }
 
-/// A size's exact bytes, as its tooltip says them (§ 5.10): «1,234,567,890 bytes».
+/// A size's exact bytes, as its tooltip says them: «1,234,567,890 bytes».
 pub fn bytes_text(bytes: u64) -> String {
     if bytes == 1 {
         return "1 byte".to_owned();
@@ -153,8 +154,8 @@ pub fn percent_text(part: u64, whole: u64) -> String {
     )
 }
 
-/// `part` of `whole` as a share's tooltip gives it (§ 5.10): to four decimals, cut and not rounded, so less than the
-/// whole never reads «100%» and a share that is not zero never reads «0%» («<0.0001%»).
+/// `part` of `whole` as a share's tooltip gives it: to four decimals, cut and not rounded, so less than the whole never
+/// reads «100%» and a share that is not zero never reads «0%» («<0.0001%»).
 pub fn exact_percent_text(part: u64, whole: u64) -> String {
     if whole == 0 || part == 0 {
         return "0%".to_owned();
@@ -179,7 +180,8 @@ mod tests {
     };
     use crate::generated::InkTone;
 
-    /// § 5.29: «1.2 of 4.2 GB», the part in the whole's unit with the whole's decimals.
+    /// `crates/ui/ui/components/action-progress.slint`: «1.2 of 4.2 GB», the part in the whole's unit with the whole's
+    /// decimals.
     #[test]
     fn a_part_is_written_in_its_wholes_unit() {
         const GIB: f64 = (1u64 << 30) as f64;

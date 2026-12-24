@@ -1,9 +1,17 @@
-// Breadcrumb (§ 5.13): a path of segments, as shadcn's Breadcrumb. Each segment is a ghost button (`caption`,
-// `ink-muted`) that asks to go there (`activated`); the last one is where you are (`ink`, not a button, as shadcn's
-// BreadcrumbPage). A 12 px `chevron-right` in `ink-faint` separates them. When the path does not fit, segments fold
-// into «…», a menu of the folded ones: those in the middle, keeping the first and as many of the last as fit
-// (`BreadcrumbCollapse.middle`), or those from the start (`start`, the map header, `docs/slint.md` › Layers and
-// collisions). When even the last one does not fit alone, its name is cut with «…» and said whole in its tooltip.
+// Breadcrumb: a path of segments, as shadcn's Breadcrumb, `control-sm` tall. Each segment is a ghost button
+// (`caption`, `ink-muted`, `breadcrumb-pad-x` each side, its 12 px icon before the text) that asks to go there
+// (`activated`, on a click, Enter or Space); the last one is where you are (`ink`, a text: no hover, not a Tab stop, as
+// shadcn's BreadcrumbPage). A 12 px `chevron-right` in `ink-faint` separates them. Its preferred width is the whole
+// path, and it never asks for more. When the path does not fit, the fewest segments fold into «…», a small ghost
+// `MenuButton` with `ellipsis` whose menu lists the folded ones in order (choosing one says `activated` with its
+// index): those in the middle, keeping the first and as many of the last as fit (`BreadcrumbCollapse.middle`, the
+// default), or those from the start, keeping as many of the last as fit (`start`, the map header, `docs/slint.md` ›
+// Layers and collisions). The last one always stays; when even it does not fit alone, its name is cut with «…» down
+// to `breadcrumb-min-w` and said whole in its tooltip. A segment's tooltip shows on hover and keyboard focus.
+//
+// Keyboard: Tab goes through the segments and the «…»; Enter and Space go; ↓ / ↑ open the «…» menu; Esc puts a tooltip
+// away. Accessibility: a `navigation` landmark named «Breadcrumb»; the segments are buttons named by their text and
+// described by their tooltip, the last one a text.
 //
 // Slint functions have no loops, so the fold is answered by Rust through `BreadcrumbFit`
 // (`crates/dome-ui/src/breadcrumb.rs`, wired by `breadcrumb_fit!` on every window): each segment measures itself
@@ -25,7 +33,7 @@ import { Tooltip } from "../tooltip/tooltip.slint";
 import { MenuButton } from "../menu/menu-button.slint";
 import { MenuEntry } from "../menu/menu-list.slint";
 
-// Which segments a breadcrumb folds into «…» when it does not fit (§ 5.13): the `middle` ones, keeping the first and as
+// Which segments a breadcrumb folds into «…» when it does not fit: the `middle` ones, keeping the first and as
 // many of the last as fit, or the ones from its `start`, keeping only the last ones (the map header, `docs/slint.md` ›
 // Layers and collisions).
 export enum BreadcrumbCollapse { middle, start }
