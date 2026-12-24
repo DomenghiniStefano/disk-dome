@@ -1,10 +1,10 @@
-//! The Table's `actions` column off screen (`docs/screens.md` § 5.10), on the test window `KitTableHarness`: the
-//! actions show on the row under the pointer, the cursor's and the selected ones, as small icon buttons at the cell's
-//! end with a «…» that lists them all; up to two are buttons, more keep the column's `inline-actions` first ones and a
-//! destructive one is only in the menu; a click runs `cell-action` and never selects; a disabled action never runs;
-//! the keys reach a row's actions from the row (→ on a file, Tab), move between them, run them and come back (Esc,
-//! ← and Shift+Tab before the first), and ↑ ↓ keep the place on the rows above and below; a fitted actions column
-//! takes all its stops.
+//! The Table's `actions` column off screen (`crates/dome-ui/ui/components/table/table.slint`), on the test window
+//! `KitTableHarness`: the actions show on the row under the pointer, the cursor's and the selected ones, as small icon
+//! buttons at the cell's end with a «…» that lists them all; up to two are buttons, more keep the column's
+//! `inline-actions` first ones and a destructive one is only in the menu; a click runs `cell-action` and never selects;
+//! a disabled action never runs; the keys reach a row's actions from the row (→ on a file, Tab), move between them, run
+//! them and come back (Esc, ← and Shift+Tab before the first), and ↑ ↓ keep the place on the rows above and below; a
+//! fitted actions column takes all its stops.
 
 #![cfg(feature = "kit")]
 
@@ -39,7 +39,8 @@ const ONE_STOP: f32 = 50.0;
 const HIDDEN_ROOM: f32 = 40.0;
 const CELL_PAD: f32 = 6.0;
 const GAP: f32 = 4.0;
-/// § 5.10: a grip is a 6 px handle on the right edge; a press 3 px inside the edge is on it.
+/// `crates/dome-ui/ui/components/table/table.slint`: a grip is a 6 px handle on the right edge; a press 3 px inside the
+/// edge is on it.
 const GRIP_INSET: f32 = 3.0;
 /// The dark theme's `focus` (`docs/slint.md` › Colour); a pixel of the ring, this far under the button's bottom edge
 /// (its 1 px gap, then 2 px).
@@ -58,7 +59,8 @@ const DARKER: u32 = 24;
 const MENU_SHOWN: std::time::Duration = std::time::Duration::from_millis(400);
 /// A point on a row's name.
 const NAME_X: f32 = INSET + 40.0;
-/// The actions cell's end, where its last stop ends (§ 5.10: the actions sit at the cell's end).
+/// The actions cell's end, where its last stop ends (`crates/dome-ui/ui/components/table/table.slint`: the actions sit
+/// at the cell's end).
 const CELL_END: f32 = INSET + NAME + ACTIONS - CELL_PAD;
 const ROWS: usize = 10;
 /// The rows with their own actions: one whose Open is disabled, one with two actions only, one with none, one with

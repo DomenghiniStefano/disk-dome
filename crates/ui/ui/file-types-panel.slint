@@ -1,4 +1,4 @@
-// FileTypesPanel (§ 5.12): the side panel's list of file types, by extension or by category, built from Dome UI's
+// FileTypesPanel: the side panel's list of file types, by extension or by category, built from Dome UI's
 // components only: a `PanelHeader` (the overline, the mode switch, the «× Highlight» button), a `Table` of swatch rows
 // without its Columns… button, and a footer. The columns, the rows, the totals and what a click does come from Rust
 // (`src/file_types.rs`) through `FileTypesApi`, so the Kit shows the panel with fake data.
@@ -33,7 +33,7 @@ import {
     TypeStep,
 } from "@dome-ui";
 
-// How the list groups its rows (§ 5.12).
+// How the list groups its rows.
 export enum FileTypesMode { extensions, categories }
 
 // The panel's columns. Their order is Rust's (`COLUMNS` in `src/file_types.rs`), which builds the header and every row's
@@ -78,7 +78,7 @@ export global FileTypesTexts {
     out property <string> no-extension: @tr("(no extension)");
 
     // The first column takes the room left (Rust), never under `column-min`; Size at `column-min` and its kind's
-    // narrowest; % and Files are text, at `side-panel-figure-w` (§ 5.12).
+    // narrowest; % and Files are text, at `side-panel-figure-w`.
     public pure function column(column: FileTypesColumn) -> TableColumn {
         if column == FileTypesColumn.name {
             return {
@@ -164,7 +164,7 @@ export component FileTypesPanel inherits VerticalLayout {
         columns: FileTypesApi.columns;
         columns-width: FileTypesApi.columns-width;
         rows: FileTypesApi.rows;
-        // The panel's columns stay as § 5.12 sets them, in the order of size (card 94).
+        // The panel's columns stay as set here, in the order of size (card 94).
         column-resize: false;
         column-reorder: false;
         column-sort: false;

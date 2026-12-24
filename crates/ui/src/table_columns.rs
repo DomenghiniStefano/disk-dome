@@ -1,7 +1,7 @@
-//! The Table's columns for the Kit (`docs/screens.md` § 5.10): `dome_ui::table_columns` keeps their order, widths and
-//! visibility; this turns them into the `TableColumn`s the table draws and the Columns… menu's entries, and applies what
-//! the table reports (a resize, a drag, a menu tick). The Kit's titles are its own English, like its other texts.
-//! Moves into the app with the first screen that shows a table.
+//! The Table's columns for the Kit (`crates/dome-ui/ui/components/table/table.slint`): `dome_ui::table_columns` keeps
+//! their order, widths and visibility; this turns them into the `TableColumn`s the table draws and the Columns… menu's
+//! entries, and applies what the table reports (a resize, a drag, a menu tick). The Kit's titles are its own English,
+//! like its other texts. Moves into the app with the first screen that shows a table.
 
 use std::cell::{Ref, RefCell, RefMut};
 use std::rc::Rc;
@@ -22,11 +22,11 @@ pub const COLUMN_MODIFIED: &str = "modified";
 pub const COLUMN_ATTRIBUTES: &str = "attributes";
 pub const COLUMN_SHARE: &str = "share";
 
-/// The Name's minimum in the File list (§ 5.10: 160; the Tree's is 200): the elastic column keeps at least this.
+/// The Name's minimum in the File list (§ 4.9: 160; the Tree's is 200): the elastic column keeps at least this.
 const NAME_MIN: f32 = 160.0;
-/// A count's minimum (§ 5.10: counts 48), narrower than a number's.
+/// A count's minimum (§ 4.9: counts 48), narrower than a number's.
 const COUNT_MIN: f32 = 48.0;
-/// The Name's default width in the File list (§ 5.10: 300).
+/// The Name's default width in the File list (§ 4.9: 300).
 const NAME_WIDTH: f32 = 300.0;
 const SIZE_WIDTH: f32 = 100.0;
 const COUNT_WIDTH: f32 = 80.0;
@@ -148,8 +148,8 @@ impl ColumnsState {
         }
     }
 
-    /// A row's cells in the order the table draws them (§ 5.10): one per shown column, `cell` giving the cell of a
-    /// column by its id. Every Kit model builds its rows through this.
+    /// A row's cells in the order the table draws them (`crates/dome-ui/ui/components/table/table.slint`): one per
+    /// shown column, `cell` giving the cell of a column by its id. Every Kit model builds its rows through this.
     pub fn cells(&self, cell: impl FnMut(&'static str) -> TableCell) -> ModelRc<TableCell> {
         let cells = self.state().model.shown_cells(cell);
         ModelRc::new(VecModel::from(cells))
@@ -194,7 +194,8 @@ impl ColumnsState {
     }
 
     /// The Columns… menu: a section title, one checkable item per column (Name disabled, «always shown»), a separator,
-    /// then «Fit the column widths» when the table's columns `resize` (§ 5.10) and «Restore the default columns».
+    /// then «Fit the column widths» when the table's columns `resize`
+    /// (`crates/dome-ui/ui/components/table/table.slint`) and «Restore the default columns».
     pub fn menu(&self, resize: bool) -> ModelRc<MenuEntry> {
         let state = self.state();
         let mut entries = vec![MenuEntry {

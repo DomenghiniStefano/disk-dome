@@ -1,8 +1,8 @@
-// The test window of the Table (`tests/table_headless.rs`, `tests/table_columns_headless.rs`, § 5.10): one table at
-// x = y = `inset` in a page that can scroll, a Name and a Size column, exactly `page` rows tall, over the rows the test
-// gives (the Kit's fake rows, `src/kit_table.rs`). The columns, their menu and the drop slot come from Rust
-// (`src/table_columns.rs`). The table's state and the last thing each callback said are `out` properties the test
-// reads. Kit only; texts are the Kit's own, not translated.
+// The test window of the Table (`tests/table_headless.rs`, `tests/table_columns_headless.rs`,
+// `crates/dome-ui/ui/components/table/table.slint`): one table at x = y = `inset` in a page that can scroll, a Name and
+// a Size column, exactly `page` rows tall, over the rows the test gives (the Kit's fake rows, `src/kit_table.rs`). The
+// columns, their menu and the drop slot come from Rust (`src/table_columns.rs`). The table's state and the last thing
+// each callback said are `out` properties the test reads. Kit only; texts are the Kit's own, not translated.
 
 import {
     DomeWindow,
@@ -89,7 +89,8 @@ export component KitTableHarness inherits DomeWindow {
     out property <int> opened-row: -1;
     out property <int> menu-row: -1;
     out property <length> menu-y;
-    // The last action a row ran (§ 5.10, an `actions` column): its row, its column and its id.
+    // The last action a row ran (`crates/dome-ui/ui/components/table/table.slint`, an `actions` column): its row, its
+    // column and its id.
     out property <int> acted-row: -1;
     out property <int> acted-column: -1;
     out property <string> acted-id;

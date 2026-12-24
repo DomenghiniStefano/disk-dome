@@ -1,8 +1,9 @@
-//! The side panel's file types off screen (`docs/screens.md` § 5.12), on the test window `KitFileTypesHarness` over
-//! a small tree the test builds and totals with `diskdome_core::stats`: the rows by extension (name, size with its unit,
-//! share, files, the swatch of the data colour), the footer, a click or a key that highlights one row and the clear key
-//! and button that take it away, a double click or Enter that asks for a filter, the Categories mode with its rows that
-//! open onto their extensions by the chevron and by → ←, and the list of a scan with no files.
+//! The side panel's file types off screen (`crates/ui/ui/file-types-panel.slint`), on the test window
+//! `KitFileTypesHarness` over a small tree the test builds and totals with `diskdome_core::stats`: the rows by
+//! extension (name, size with its unit, share, files, the swatch of the data colour), the footer, a click or a key that
+//! highlights one row and the clear key and button that take it away, a double click or Enter that asks for a filter,
+//! the Categories mode with its rows that open onto their extensions by the chevron and by → ←, and the list of a scan
+//! with no files.
 
 #![cfg(feature = "kit")]
 
@@ -33,8 +34,9 @@ const TABBAR: f32 = 28.0;
 const HEADER: f32 = 24.0;
 const ROW: f32 = 22.0;
 const PAD: f32 = 8.0;
-/// § 5.12's column widths: Size at `column-min` (72, § 5.10), % and Files at `side-panel-figure-w` (56); the first
-/// takes what they leave of the panel's width (no scroll bar: the rows fit).
+/// `crates/ui/ui/file-types-panel.slint`'s column widths: Size at `column-min` (72,
+/// `crates/dome-ui/ui/components/table/table.slint`), % and Files at `side-panel-figure-w` (56); the first takes what
+/// they leave of the panel's width (no scroll bar: the rows fit).
 const COLUMN_MIN: f32 = 72.0;
 const FIGURE_W: f32 = 56.0;
 /// A point well inside the name of a row, and the middle of a top-level row's chevron (the Name's padding 6, half of

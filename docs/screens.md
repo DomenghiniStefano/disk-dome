@@ -96,6 +96,15 @@ header at the tab bar's height (the `SegmentedControl` «Extensions | Categories
 remembered; the side panel can be hidden from the toolbar and with Ctrl+Alt+P. The panel toggles and the search's `Aa` /
 `.*` are `ToggleButton`s.
 
+**File types panel** (`crates/ui/ui/file-types-panel.slint`): header at the tab bar's height, overline «FILE TYPES»
+and the `SegmentedControl` «Extensions | Categories». With the map coloured by age (§ 4.5) the overline is «FILE AGES»,
+the control is hidden and the rows are the six age buckets. While a highlight is active, a small ghost button, `x`
+alone (its name and tooltip «Clear the highlight»: with its text it leaves the control 110 of the 300 px), clears it.
+A table with: swatch (10 × 10, radius `swatch`, the exact shade), extension (`.js`, `body`) or category name, size,
+%, files. Category mode groups rows under the category with its total; a category row expands to its extensions. A
+click highlights in the treemap and the table (§ 4.4); a double-click adds it as a filter chip. The footer (row
+height, `bg`): «312 extensions · 931 GB».
+
 **Layouts of Explore** (owner, 2026-11-24: «give all the space to the squares, or only to the folders, so it is easy for
 anyone»): a `SegmentedControl` with icon and word in Explore's bar, remembered:
 
@@ -184,7 +193,7 @@ as «100.0%» in every row (`table-percent-slot`), so the bars line up whatever 
 Default: size, largest first. A click on a header sorts by that column (numbers and dates descending first,
 text ascending first, read «sorted A to Z» / «sorted Z to A» by a screen reader, numbers and dates «sorted largest
 first» / «sorted smallest first»), a second click reverses; Ctrl+Shift+1…9 does the same for the n-th visible column. The
-table takes the first way and the words from the column's kind (§ 5.10, Column kinds). The
+table takes the first way and the words from the column's kind (`crates/dome-ui/ui/components/table/table.slint`). The
 sorted header is `ink` with a 12 px arrow (`accent-text`): before the label in right-aligned (number) columns,
 after it in left-aligned ones, so the label stays aligned with the values; the others `ink-muted`.
 
@@ -194,7 +203,7 @@ after it in left-aligned ones, so the label stays aligned with the values; the o
   bottom of a size sort, which is what someone freeing space wants.
 - **Folder** (File list) sorts by the whole path; **Modified** and **Created** newest first.
 - Sorting is instant and keeps the selection and the cursor in view; the tree sorts every level the same way.
-- Each table (Tree, File list) keeps its own sort, saved with its columns (§ 5.10).
+- Each table (Tree, File list) keeps its own sort, saved with its columns (§ 4.9).
 
 ### 4.4 The map (treemap)
 
@@ -202,6 +211,11 @@ Drawn by the CPU into a pixel buffer (`diskdome-treemap`), shown by an `Image`; 
 what changes on top (hover, selection, labels). Redrawn only on resize, zoom, rescan, theme, style
 or option change. In the interface it is called **«Mappa» / «Map»**, a word anyone understands; «treemap» stays in
 the code and the docs.
+
+The map's header is the screen's, built from existing components: `house` and `corner-left-up` (ghost, small), the
+`Breadcrumb`, then on the right the hovered item (swatch, name, size, %, category; the zoom root's summary when nothing
+is hovered), the «Free space» `Checkbox` and an `ellipsis` menu with «Map style», «Names», «Shape» and «Colours»
+(§ 4.5).
 
 - **Layout**: squarified, files only. Rectangles under 2 px are merged into their folder's remainder, coloured
   with the folder's largest category.
@@ -517,43 +531,11 @@ The model stays at 61.5 bytes per entry; peak 0.89 GB on 14.3 million generated 
 Rare data (link targets, alternate streams, download sources, very fragmented files) goes in side tables sorted by
 entry index, never a hash map.
 
-## 5. Components
+### 4.9 Tree and File list
 
-Every component is one `.slint` file in its folder of `crates/dome-ui/ui/components/` (one folder per component, or
-per family sharing parts), exported through `index.slint`, the only file of the `@dome-ui` library an app can import.
-Variants and sizes are enums, declared in the component's file. Each one appears in the Kit window in every variant ×
-state × theme × density before a screen uses it. Screens never restyle a component: a missing look is a new
-variant, decided with the owner.
-
-Not every entry below belongs to Dome UI: the ones that know a drive, a scan or a view of DiskDome (`DrivePicker`,
-`DriveCard`, `DriveTabs`, `ViewSwitch`, `ActionProgress`, the map's header, § 5.11) live in the app, built from Dome UI's
-generic components (`docs/slint.md` › Names); the `Treemap` itself, the view of a pixel buffer, is Dome UI's.
-
-States, with the same meaning everywhere:
-
-| State | Look |
-| --- | --- |
-| rest | as specified per component |
-| hover | the next lighter fill (`control-hover`, `hover`); `fast` |
-| pressed | `control-pressed` / `accent-pressed`; no scaling (desktop, dense) |
-| focused (keyboard) | focus ring (`docs/slint.md` › Borders and focus) |
-| disabled | `disabled` opacity on the whole control, no hover, reason in the tooltip |
-| checked / active / selected | `accent-soft` fill or `accent-text`, per component |
-| busy | the control keeps its size; its icon becomes a 2 px progress arc in its text colour |
-
-
-### 5.10 Table (the virtual table)
-
-The heart of the app: Tree, File list and Clean-up are the same component with different columns. Built on Slint's
-`ListView` (dense rows, full keyboard), with our own virtual scrolling: the scrollbar maps to the row index, so
-14 million rows scroll precisely to the last one (owner, 2026-11-24, from test 3c). Columns, sorting, resizing,
-reordering and the special entries: owner, 2026-11-25 (card «Albero ed Elenco file»; artboard «Tabella», and working
-in «Main»).
-
-- **Rows** come from a Rust `Model` that serves only the visible rows (`docs/architecture.md`): 14 million
-  rows scroll as smoothly as 10. Row height `row`; no zebra stripes; no lines between rows.
-
-#### Columns
+The heart of the app: Tree, File list and Clean-up are the same component with different columns
+(`crates/dome-ui/ui/components/table/table.slint`). Columns, sorting, resizing, reordering and the special entries:
+owner, 2026-11-25 (card «Albero ed Elenco file»; artboard «Tabella», and working in «Main»).
 
 | Column | Tree | File list | Width (normal density) | Shows |
 | --- | --- | --- | --- | --- |
@@ -574,122 +556,19 @@ The defaults are the owner's of 2026-11-24 (Tree: Name, Size, %, Allocated, File
 cell padding; a column's header label fits its default width with the sort arrow. The File list holds every file
 of the tab, largest first, narrowed by search and filters; its menu adds «Show in the tree».
 
-#### Header
+Each column has a minimum: its kind's (numbers 72, dates 88, text 72) unless the column declares its own (counts 48,
+Folder 160, Name 200 in the Tree, 160 in the File list); the widest text column (Name in the Tree, Folder in the File
+list, Name if Folder is hidden) takes the space left. The Columns… menu is titled «Tree columns» / «File list
+columns». Saved per table (Tree, File list), for every tab: visible columns, order, widths, sort.
 
-- `header-row` tall, `bg`, sticky, a 1 px `line` under it. Labels `caption`: `ink-muted`, the sorted one `ink`
-  with its arrow (§ 4.3). Right-aligned columns have right-aligned labels. Hover: `hover` fill.
-- **Sort**: click (§ 4.3).
-- **Resize**: drag the 6 px handle on a header's right edge; a 1 px `line` shows when the header is hovered,
-  `line-strong` when the handle is, and the cursor becomes ↔. Double-click the handle: the column fits the widest of
-  its header (with the sort arrow) and its cells in the rows in view, as Explorer does (14 million rows cannot be
-  measured), never under its minimum nor wider than the room the table shows it in (a column after Name all the room
-  Name leaves; Name all of it but one column's 72); «Fit the column widths» fits every shown column, and the stretch
-  column still takes the space left. A table whose columns do not resize has neither. Each column
-  has a minimum: its kind's (numbers 72, dates 88, text 72) unless the column declares its own (counts 48, Folder
-  160, Name 200 in the Tree, 160 in the File list); the widest text column (Name in the Tree, Folder in the File list, Name if Folder is hidden) takes the
-  space left, and in a narrow window it shrinks to its minimum before the table scrolls sideways.
-- **Reorder**: drag a header; it follows the pointer on `control` with `shadow`, its slot dims to `ink-faint`, and
-  a 2 px `accent` line shows where it lands. Esc cancels. Name stays first (it carries the tree's indent).
-- **Columns…** (a table with `column-picker`; without it none of this exists and the columns have the whole width,
-  less the vertical scroll bar's own while the rows overflow): right-click on the header, or the 22 px ghost button
-  `columns-3` at its right end (above the scrollbar); the button keeps its 22 px at the header's right end, so the
-  columns never run under it. A menu titled «Tree columns» / «File list columns»: one checkable item per column (Name checked and
-  disabled, «always shown»), then «Fit the column widths» (only when the columns resize) and «Restore the default
-  columns». It stays open while
-  columns are ticked; Esc or a click outside closes it. A shown column is added at the right end.
-- **Narrow window**: the stretch column gives way first; when every column is at its minimum the table scrolls
-  sideways, header and rows together, and Name stays pinned on the left. The sideways scroll bar has a band of its
-  own under the rows, shown only while the columns overflow: the rows end above it.
-- **Saved** per table (Tree, File list), for every tab: visible columns, order, widths, sort.
-- **Keyboard**: Ctrl+Shift+1…9 sorts (§ 4.3); Tab from the rows reaches the header (one stop) with a 1 px `focus`
-  frame on a header cell: ← → move between columns, Enter or Space sorts, Ctrl+← → moves the column (the frame
-  follows it), and a column the frame reaches scrolls just into view when the columns scroll sideways; Shift+← →
-  narrows or widens it by 8 px, Shift+F10 or the Menu key opens «Columns…». Narrator reads «Size, column header,
-  sorted largest first» for numbers and dates («smallest first» reversed), «Name, column header, sorted A to Z» for
-  text («sorted Z to A» reversed).
-
-#### Column kinds
-
-A column declares what it holds, once, in its `TableColumn` (`kind` `TableColumnKind`); a cell carries only its
-data. The kind decides the rest:
-
-| Kind | Cells | Side | First click sorts | A screen reader says | Narrowest |
-| --- | --- | --- | --- | --- | --- |
-| `text` | the text, `body` | start | ascending | «sorted A to Z» / «sorted Z to A» | 72 |
-| `number` | the figure, `body` (a count, any number) | end | descending | «sorted largest first» / «sorted smallest first» | 72 |
-| `size` | the number, its unit in a 24 px slot of its own (§ 4.1) | end | descending | as `number` | 72 |
-| `percent` | the bar and its number (§ 4.2) | end | descending | as `number` | 116 |
-| `date` | the date, `body` | end | descending | as `number` | 88 |
-| `flags` | letters in `caption` (§ 4.1, attributes) | start | does not sort | — | 72 |
-| `actions` | the row's actions, small icon buttons and a «…» (Row actions, below) | end | does not sort | — | 72 |
-
-`min-width` on a column replaces the kind's narrowest (counts 48, the elastic Name, Folder 160). The column that takes
-the room left is the screen's choice (§ Header, Resize), not a kind: the last shown of the columns it makes elastic
-(`Column::elastic` in `dome_ui::table_columns`, which cannot be made without its minimum). The widths and the title
-are the column's own.
-
-#### Row actions
-
-An `actions` column puts a row's own commands in the row (Open, Show in folder…). The screen never gives the table a
-component: each `TableCell` carries its `actions` (`[MenuEntry]`: `id`, `icon`, `label`, `disabled` and its
-`reason`, `variant`), and rows with the same actions share one model, so a row costs no list of its own.
-
-- **Where they show**: on the row under the pointer, the focused table's cursor row and the selected rows, and while
-  their «…» menu is open; on the other rows the cell is empty and nothing is built.
-- **Buttons**: ghost `small` icon buttons, square at the row's height, `tool-gap` apart, at the cell's end inside
-  `cell-pad-x`. Up to two actions: each is a button. More: the column's `inline-actions` first ones (at most two, 0
-  by default) stay buttons and a «…» (`ellipsis`) opens the table's menu with **every** action, the buttons' too. A
-  `danger` action is never a button (`crates/dome-ui/ui/components/button/button.slint`: destructive actions are
-  never icon-only), only in the menu. Short of room the buttons give way from the end and the «…» takes their place.
-- **The menu** opens under the «…», its right edge on the «…»'s (`PopupAlign.end`), so it stays over the table; at
-  the window's edges it flips and shifts as every menu does (`crates/dome-ui/ui/components/menu/menu.slint`).
-- **Tooltip**: the action's `label`; a disabled one says its `reason` when it has one. Disabled actions are drawn
-  disabled and never run.
-- **Pointer**: a click runs the action, `cell-action(row, column, id)`; it never selects the row, moves the cursor or
-  opens the row (a double click on a button is two runs, not `activated`). The «…» stays pressed while its menu is
-  open; choosing an item runs it as a click would.
-- **Keyboard** (WAI-ARIA grid; the table stays one Tab stop and keeps the focus, the buttons take none): → on a row
-  that is not an open-able folder, or Tab from the rows, reaches the first action of the cursor row, its column
-  scrolled into view. There ← → move between the buttons and the «…», across `actions` columns; ← before the first
-  goes back to the row; Home End reach the first and the last; Enter or Space run the action or open the «…» menu on
-  its first item; Esc goes back to the row; Tab past the last reaches the header, Shift+Tab before the first the row.
-  ↑ ↓ move the cursor and stay on the same action. The action the keys are on has the keyboard's focus ring and
-  tooltip. The Menu key and Shift+F10 still open the row's menu. A row without actions keeps → and Enter for itself.
-- **Screen reader**: each button is a `button` named by its label and the row's name («Open, report.pdf»), described
-  by its tooltip; the «…» is «More actions, report.pdf», expandable, expanded while its menu is open.
-- **Other kinds of cell** (not built): a badge or a toggle in a cell is added the same way, as a kind with data and
-  never a component passed in. A `badge` kind would draw a pill like the Name's badges from a cell field (its text
-  and tone) and take no keyboard stop; a `toggle` kind would draw a `Switch` from a cell `checked` and report
-  `cell-toggled(row, column)`, one keyboard stop reached as the actions are, Space flipping it. Each gets its row in
-  Column kinds above, and its fields in `TableCell`, when a screen needs it.
-
-#### Cells
-
-`NameCell` (indent `indent` × depth, `chevron-right` / `chevron-down` 16 px for folders, icon, name `body`, then
-what follows the name), `SizeCell` (§ 4.1), `PercentCell` (§ 4.2), `CountCell`, `DateCell`, `AttrCell`,
-`PathCell` (middle-elided, `ink-muted`). Numbers right-aligned, text left. Side padding `cell-pad-x`; after the
-last column, the 22 px of the Columns… button's band (the vertical scroll bar lies over it).
-
-**Tooltip** of every cell, the Name's too: the screen's words when it gives some (a size's exact bytes, «1,234,567,890
-bytes»; a percent's exact share, «42.7183%», cut and never rounded to 0 or 100; a date's full date and time; a
-special entry's sentence, below), else the whole text of a cut cell (a size with its unit); nothing for a whole one.
-It shows while the pointer rests on the cell, and a press on the cell puts it away.
-
-#### Row states
+Row states and special entries, as the tables show them:
 
 | State | Look |
 | --- | --- |
-| rest | transparent on `surface` |
-| hover | `hover` fill |
-| selected (table focused) | `accent-soft` fill, text stays `ink` |
-| selected (focus elsewhere) | `selected-inactive` fill |
-| cursor (keyboard) | 1 px `focus` frame inside the row, over the fill |
 | pending (delete / move running) | `pending` opacity; a 16 px progress ring (2 px, `accent` on `line-strong`) instead of the icon, its arc as long as the progress and turning once every `spin` (pending design, 1 s; still from the top with reduced motion); not selectable until the file system confirms; the tooltip says the action and its percentage |
 | protected (system item) | `shield-alert` badge «system» in `warning` after the name; nothing else changes until an action touches it |
 | rebuildable (`node_modules`, `target`, caches) | `recycle` badge «rebuildable» in `ink-muted` |
 | filtered-out ancestor (search) | name in `ink-faint`, kept to show the path to a match |
-
-#### Special entries
 
 | Entry | Icon | After the name | Size · Allocated | Behaviour |
 | --- | --- | --- | --- | --- |
@@ -702,63 +581,31 @@ It shows while the pointer rests on the cell, and a press on the cell puts it aw
 | Sparse | normal | — | Allocated smaller | letter P; tooltip «Sparse file: declares 48.5 GB, uses 29.2» |
 | Unreadable folder (no-admin mode, network) | `folder-lock` | `warning` badge «unreadable» | `—` · `—` | no chevron; tooltip «Access denied: we don't know how much it holds. Scan as administrator to read it»; the status bar: «2 folders unreadable: the totals leave them out · Scan as administrator» |
 
-- **Empty table** (no match): an `EmptyState` in the table area.
 
-| Table | |
+## 5. Components
+
+Every component is one `.slint` file in its folder of `crates/dome-ui/ui/components/` (one folder per component, or
+per family sharing parts), exported through `index.slint`, the only file of the `@dome-ui` library an app can import.
+Variants and sizes are enums, declared in the component's file. Each one appears in the Kit window in every variant ×
+state × theme × density before a screen uses it. Screens never restyle a component: a missing look is a new
+variant, decided with the owner.
+
+Not every entry below belongs to Dome UI: the ones that know a drive, a scan or a view of DiskDome (`DrivePicker`,
+`DriveCard`, `DriveTabs`, `ViewSwitch`, `ActionProgress`, the map's header, § 4.4) live in the app, built from Dome UI's
+generic components (`docs/slint.md` › Names); the `Treemap` itself, the view of a pixel buffer, is Dome UI's.
+
+States, with the same meaning everywhere:
+
+| State | Look |
 | --- | --- |
-| Interface | `columns` (`[TableColumn]`: `title`, `width`, `kind` `TableColumnKind` (Column kinds: `text`, `number`, `size`, `percent`, `date`, `flags`, `actions`), `min-width` (0 for the kind's narrowest), `inline-actions` (an `actions` column's, Row actions)), `column-picker` (default `false`: the Columns… button, its menu and the 22 px band they take), `column-resize`, `column-reorder`, `column-sort` (default `true`; off: no grip, cursor or Shift+← →; no header drag or Ctrl+← →, a header drag is no click either; no sort on a click, Enter or Space, no hover on the header, which a screen reader hears as its title and not as a button), `rows` (`[TableRow]`: `cells` `[TableCell]` with `text` and `tone`, one per shown column in their order (`TableColumns::shown_cells`), so a moved or hidden column takes its cells, and `selected`), `first-row` and `cursor-row` (written by both the table and the screen), `sort-column`, `sort-direction`, `enabled`, `label`, `row-height` (default `row`), `header-height` (default `header-row`), `glide-duration` (default `fast`); `columns-menu` (`[MenuEntry]`: the Columns… menu, built by the screen: a section title, one checkable item per column with `id` the column's and Name disabled, a separator, then the items `fit` (only while `column-resize`) and `restore`), `columns-width` (the shown columns' width together, the sideways scroll's content), `drop-slot` (where a dragged column lands, a visible position, -1 for none); out `page-rows`, `has-focus`, `row-offset`, `glide` (how far the rows still are from their place, for anything laid over a row), `room` (the width the columns have: the table less the scroll bar when it shows), `columns-menu-open`, `header-cursor` (the header cell the keys are on, -1 for the rows), `scroll-x` (how far the columns after Name are scrolled); `reveal(row)`; `select(row, gesture)`, `activated(row)`, `sort-requested(column, direction)`, `context-menu-requested(row, x, y)`; `column-resized(column, width)` (a grip, Shift+← → or a fit: the table keeps `width` from the column's narrowest, the screen gives `columns` back), `column-dragged(x)` (the dragged column's centre, in the content's coordinates, answered with `drop-slot`), `column-moved(from, to)` (`to` the place after the move), `column-toggled(id)`, `columns-restore-requested()`, `room-changed(room)`. The columns (order, widths, visibility, the `min-width` a column declares) are the screen's, in Rust (`dome_ui::table_columns`), so one source of truth; the table only reports and draws. A column's kind is declared once, in the `TableColumn` the screen gives; Rust keeps no copy of it. The tree and the cells: `TableRow` also has `depth` (0 at the top), `parent` (the parent's row, -1 for none), `expandable` and `expanded` (the chevron), `kind` `TableEntryKind` (`folder`, `file`, `folder-link`, `file-link`, `online-file`, `unreadable-folder`: the icon, Special entries; `swatch`: a `swatch` × `swatch` square of the row's `swatch` colour with `radius-swatch` instead, for lists that are not files, § 5.12), `swatch` (that colour), `state` `TableRowState` (`normal`, `pending`: faded, a progress ring for the icon, not selectable, `ancestor`: name in `ink-faint`), `progress` (0 to 1, the ring), `after` (the text after the name), `badges` `[TableBadge]` (`system`, `rebuildable`, `hard-link`, `unreadable`, `online-content`, after the name); `TableCell` also has `tooltip` (what hovering the cell says; the screen's words, Cells), `unit` (a `size` column's, in its own slot), `share` (a `percent` column's, 0 to 1) and `actions` (an `actions` column's, `[MenuEntry]`); the row actions report `cell-action(row, column, id)`, and out `action-column` and `action-stop` say where the keys are in them (-1 on the row) and `actions-menu-open` whether their menu is; the global `TableNav` (pure Rust callbacks, `dome_ui::table_nav!`) finds the next `actions` column and where a column starts; how a cell is drawn is its column's kind. The screen gives the tree as a flat list: a child right after its parent, `depth` and `parent` said per row. `tree-requested(row, action)` `TableTreeAction` (`expand`, `collapse`, `expand-all`): the chevron, → ← and Num * ask it, and the screen rebuilds the rows; a press in the chevron's slot selects nothing; → on an open folder goes to the row below, ← to `parent`. `empty-title` (the EmptyState's title, «No matches»); out `cursor-tooltip` and `empty-shown`. |
-| Rows | only the rows in view are read (`rows[first-row + n]`), so a Rust `Model` builds one screenful of 14 million; a model with more cells than columns shows the first ones |
-| Scrolling | the place is a whole row, `first-row`, and the pixels of it scrolled out of view, `row-offset`; the wheel moves by the pixels it reports, so a touchpad follows the finger, and at the rows' end it goes on to the page around the table; inside a scrolling page a drag on the scroll bar or a grip stays with the table (its page's `Flickable` does not pan on a mouse drag, rule `flickable-drag`); the scroll bar is measured in rows, one unit each, so the last of 14 million rows is reached exactly. A move up to a page away (the wheel, PgUp / PgDn, the arrows) glides: the rows start where they were and slide there in `glide-duration`, easing out, a new step carrying on from where they are; Home / End, longer jumps and dragging the scroll bar move at once, and so does everything with reduced motion |
-| Selection `TableGesture` | kept by the screen in Rust (`dome_ui::table::TableSelection`, as row ranges); the table reports `only` (click, arrows), `toggle` (Ctrl+click, Ctrl+Space), `extend` (Shift+click, Shift+arrows, Shift+Space), `extend-add` (Ctrl+Shift+click), `all` (Ctrl+A), `clear` (Esc), and draws each row's `selected` |
-| Keyboard | one Tab stop; → or Tab reach the cursor row's actions (Row actions); ↑ ↓ Home End move the cursor; PgDn goes to the last row in view, then a page further (PgUp the same way up), as Windows; Ctrl with any of them moves the cursor alone; Space selects the cursor's row; Enter `activated`; the Menu key and Shift+F10 the cursor row's menu under it |
-| Pointer | a press selects (left) or selects an unselected row (right, whose release asks for the menu); a double click `activated`, except on a chevron, whose every press opens or closes its folder; a header click `sort-requested` with the way its kind sorts first, or the reverse on the sorted column; a `flags` or `actions` column does not sort; a press on a row action selects nothing |
-| Accessibility | role `table` named by `label`; each row a `list-item` with its index, the row count and `selected`, named by its first cell; each header cell a `button` named by its title, described by its sort state (Slint 1.19 has no column-header role); each row action a `button` named «action, row» (Row actions) |
-| Not done yet | the real data for the tree and the tables (the app); saving the columns per table (the app); Ctrl+Shift+1…9 (the app); the status bar's line on unreadable folders (the screen) |
+| rest | as specified per component |
+| hover | the next lighter fill (`control-hover`, `hover`); `fast` |
+| pressed | `control-pressed` / `accent-pressed`; no scaling (desktop, dense) |
+| focused (keyboard) | focus ring (`docs/slint.md` › Borders and focus) |
+| disabled | `disabled` opacity on the whole control, no hover, reason in the tooltip |
+| checked / active / selected | `accent-soft` fill or `accent-text`, per component |
+| busy | the control keeps its size; its icon becomes a 2 px progress arc in its text colour |
 
-### 5.11 Treemap
-
-The view of § 4.4: an `Image` of the pixel buffer plus overlays (hover outline, selection outlines, names). It is a
-Dome UI component that knows nothing of files or layouts: it takes the buffer and rectangles in pixels of the buffer and
-reports pixels. The app lays the map out and draws the buffer (`diskdome-treemap`), and finds the rectangle under a
-point in Rust on its layout, never in Slint. The map's header is the screen's, built from existing components:
-`house` and `corner-left-up` (ghost, small), the `Breadcrumb`, then on the right the hovered item (swatch, name, size,
-%, category; the zoom root's summary when nothing is hovered), the «Free space» `Checkbox` (§ 4.4) and an `ellipsis`
-menu with «Map style», «Names», «Shape» and «Colours» (§ 4.5).
-
-| Treemap | |
-| --- | --- |
-| Interface | `buffer: image`, `hover-rect: TreemapRect` (width or height 0 for none), `selected-rects: [TreemapRect]`, `labels: [TreemapLabel]`, `dimmed`, `highlight-rects: [TreemapRect]`, `enabled`, `label`, `description`; out `pixel-width`, `pixel-height`, `has-focus` |
-| Events | `resized(width, height)`, `pointer-moved(x, y)`, `pointer-left`, `clicked(x, y, modifiers)`, `double-clicked(x, y)`, `context-menu(x, y)`, `zoomed-in`, `zoomed-out`; every x, y is a pixel of the buffer |
-| Pixels | one buffer pixel for each physical pixel: `pixel-width` × `pixel-height` is the size the buffer must have, and `resized` says it again after every change, a new scale factor included (it may repeat the same size; a size known at creation is said before Rust wires a handler, so the screen also reads the two properties once wired). The buffer is drawn from the top left at its own size, never scaled; `bg` shows where it is smaller. Nothing but a new size or a new buffer asks the app to draw again |
-| Overlays | hover: a 1 px `data-hover` outline inside the rectangle; selection: a 2 px `data-selection` outline inside it with a 1 px `data-gap` halo outside, one per rectangle; names: `TreemapLabel` (`text`, `detail`, `tier`, `category`, `rect`), at the top left of `rect`, clipped to it, elided at the end, in the ink that reads on the category (`on-data`), `detail` the size line of the `name-size` tier; `dimmed`: the image blended toward `bg` (`dimmed` opacity), except `highlight-rects`, which show the buffer's own pixels again above the dim layer (a clipped copy of the same image, no second buffer, no redraw); with `dimmed` off the highlight rectangles change nothing |
-| Pointer | a left press `clicked` with the modifiers (the app selects, Ctrl adds or removes, § 6.1); a double click `double-clicked`; the right button's release `context-menu`; moving `pointer-moved`, leaving `pointer-left`; a press gives the map the focus. The wheel, drags and Shift ranges are not handled |
-| Keyboard | one Tab stop; Enter `zoomed-in`; Backspace and Alt+↑ `zoomed-out` (§ 6.2); the Menu key and Shift+F10 `context-menu` at the middle of the first selected rectangle, or of the map with none; other keys go on to the window. No arrows: the selection is moved in the table. The focus shows as a `border-focus` `focus` frame inside the edge, only after the keyboard |
-| Disabled | `enabled: false`: no pointer, no keys, `disabled` opacity |
-| Accessibility | role `image` named by `label` and described by `description` (what the map shows: the zoom root, the selected item); the names carry no role, so a screen reader does not read hundreds of them |
-
-### 5.12 Side panel: extensions and categories
-
-Header at the tab bar's height: overline «FILE TYPES» and the `SegmentedControl` «Extensions | Categories». With the map
-coloured by age (§ 4.5) the overline is «FILE AGES», the control is hidden and the rows are the six age buckets.
-While a highlight is active, a small ghost button, `x` alone (its name and tooltip «Clear the highlight»: with its text it
-leaves the control 110 of the 300 px), clears it. A table with:
-swatch (10 × 10, radius `swatch`, the exact shade), extension (`.js`, `body`) or category name, size, %, files.
-Category mode groups rows under the category with its total; a category row expands to its extensions. A
-click highlights in the treemap and the table (§ 4.4); a double-click adds it as a filter chip. The footer
-(row height, `bg`): «312 extensions · 931 GB».
-
-| File types panel | |
-| --- | --- |
-| Where | DiskDome's own (`crates/ui/ui/file-types-panel.slint`, `FileTypesPanel`), not Dome UI: a composition of `PanelHeader`, `SegmentedControl`, `Table` (`column-picker: false`) and `Label`, restyling none of them. Rust (`crates/ui/src/file_types.rs`) is a `Model` of `TableRow` over `diskdome_core::stats`: each row's texts and colours are built once, the rows again only when the mode or an open category changes, and a highlight tells the table only the rows whose selection changed; the screen gives it the stats once and callbacks for the highlight and the filter |
-| Interface | global `FileTypesApi`: `rows`, `columns` and `columns-width` (laid out by Rust), `room` (the table's, kept by the panel), `wired` (set last by Rust: the panel then says its room again), `mode` (`FileTypesMode`: `extensions` / `categories`), `highlighted` (a highlight is active), `extension-count`, `total-size` (the footer's figures), out `footer`; `mode-selected(mode)`, `select(row)`, `clear-requested()`, `activated(row)`, `tree-requested(row, action)`, `room-changed(room)`. `FileTypesTexts` holds the translated category names and «(no extension)», and `column(FileTypesColumn)`: each column's title (in the current mode), widths (tokens) and kind, read from Rust |
-| Columns | Extension or Category (takes the room left, at least `column-min`), Size (`size` kind, `column-min`), % (`number` kind, `side-panel-figure-w`), Files (`number` kind, `side-panel-figure-w`). Their order is written once, in Rust (`COLUMNS`, `src/file_types.rs`), which builds the header and every row's cells from it and lays the first column out with `dome_ui::table_columns` in the room the table reports. The % is text («12.3%», «<0.1%») and not the Table's `percent` bar: the bar's 104 px minimum would leave the name 76 px of the 300. Below 264 px the table scrolls sideways |
-| Rows | extensions largest first by logical size; a category lists only the extensions it holds; the swatch is `Data.colour(category, shade)` with the three largest extensions of a category on `base`, `lighter`, `darker` and the rest on `base`; a category row carries its base colour |
-| Figures | sizes as § 4.1 (three significant figures, the unit in its own slot), counts grouped («1,234») and from 100 000 up shortened to three figures («13.8 M»), shares with one decimal, «<0.1%» below it and «100%» only for the whole |
-| Highlight | one at a time, an extension or a category: a click or the cursor moving selects it and calls `on_highlight(Some(..))`; Esc or the header's clear button (an icon, `x`, named and tooltipped «Clear the highlight»; shown only while a highlight is active) calls it with `None`. The highlight is kept when the mode is switched; its row is selected where it is visible |
-| Filter | a double click or Enter calls `on_filter(..)` with the row's extension or category; the Kit says it in its status line (the filter chips do not exist yet) |
-| Footer | `Size.row` tall on `bg`, `caption` `ink-muted`: «{n} extensions · {size}» (plural, `@tr`); empty with no scan |
-| Header | fixed: the table's `column-resize`, `column-reorder` and `column-sort` are off, so no grip, no header drag, no sort and no hover on the header (owner, card 94) |
-| Not built | the age mode («FILE AGES», six buckets: the engine has no age buckets yet, it comes with the age colouring card); the main table's highlight; counts and shares use English separators (the engine sends no locale); the list is built once from the stats given (a rescan gives a new one) |
 
 ### 5.13 Breadcrumb
 
@@ -854,7 +701,7 @@ the window (owner, 2026-11-25, `docs/slint.md` › Layers and collisions):
 - **When one ends** its row leaves and a notice reports the result (`crates/dome-ui/ui/components/notice/toast.slint`:
   «3 items moved to the Recycle Bin · 4.2 GB freed», with «Undo»; a failure stays until closed, with «Show details»).
   The item leaves with the last one. The model and the parents' totals update when each item is done; the rows being
-  moved or deleted are `pending` in the table (§ 5.10).
+  moved or deleted are `pending` in the table (`crates/dome-ui/ui/components/table/table.slint`).
 
 The popup sits like a menu, on the menus' level-1 surface (`MenuFrame`, `docs/slint.md` › Elevation): level 2 is the dialogs'.
 
@@ -927,7 +774,7 @@ Owner, 2026-11-25 (card «Selezione multipla»; artboard «Selezione», and work
 | Ctrl+Z | undo the last file action (§ 6.5), up to 10 in the session |
 | Ctrl+A | select the items of the cursor's level (§ 6.1) |
 | Ctrl+Maiusc+1 … 9 / Ctrl+Shift+1 … 9 | sort the table by its n-th visible column; again reverses (§ 4.3) |
-| Tab (from the rows) | the table's header: ← → columns, Enter sorts, Ctrl+← → moves, Shift+← → resizes, Shift+F10 «Columns…» (§ 5.10) |
+| Tab (from the rows) | the table's header: ← → columns, Enter sorts, Ctrl+← → moves, Shift+← → resizes, Shift+F10 «Columns…» (`crates/dome-ui/ui/components/table/table.slint`) |
 | Esc | clear the selection; cancel a cut; close a menu or a dialog |
 | Alt+Invio / Alt+Enter | Windows Properties |
 | Ctrl+E | show in Explorer |
@@ -961,7 +808,7 @@ not the key's position, so Ctrl+\ works on other layouts too (above Enter on a U
 In Explorer's order, the verbs Windows uses (Italian on an Italian Windows):
 
 1. **Open** (Enter) · Show in Explorer (Ctrl+E) · Open terminal here · Windows Properties (Alt+Enter); for a link or
-   a junction, **Go to the target** (Enter) comes first (§ 5.10)
+   a junction, **Go to the target** (Enter) comes first (§ 4.9)
 2. Copy (Ctrl+C) · Copy full path (Ctrl+Shift+C) · Copy name · Copy parent folder · Copy the selection as a list ·
    Export the selection… (§ 6.18)
 3. Rescan this folder (F5) · Zoom here in the map · Show in the tree · Filter: this extension, this folder
@@ -1013,7 +860,7 @@ Nothing is deleted without a confirmation; the Recycle Bin is the default; syste
    - a second hard-link name: «"Montaggio vacanze 2025.mp4" is another name of "Videos\Montaggio vacanze 2025.mp4":
      the space is freed only by deleting that one too.»
    The buttons and the Recycle Bin rule do not change; the notice reports what was really freed («0 bytes freed»).
-6. While the file system works: the rows are `pending` (§ 5.10); then the model and every parent's totals update at once
+6. While the file system works: the rows are `pending` (`crates/dome-ui/ui/components/table/table.slint`); then the model and every parent's totals update at once
    (`docs/architecture.md`), and a toast reports the result («3 items moved to the Recycle Bin · 4.2 GB freed»)
    with «Undo» (§ 6.5).
    A failure for some items: a toast `danger` with «Show details», listing each item and the reason.
@@ -1213,7 +1060,7 @@ is the guided clean-up of § 4.8: one list in groups, the drive of the tab, noth
   (ghost) and «Move to the Recycle Bin…» (`primary`, disabled with nothing ticked). It opens the usual confirmation
   (§ 6.4) with the ticked items; for Temp the dialog adds «Temporary files in use and modified in the last 24 hours
   are skipped: they stay where they are.» Cancel keeps the ticks.
-- **While and after**: the rows are `pending` (§ 5.10); the notice says what was really freed and what was skipped:
+- **While and after**: the rows are `pending` (`crates/dome-ui/ui/components/table/table.slint`); the notice says what was really freed and what was skipped:
   «4 items moved to the Recycle Bin · 48.7 GB freed · 214 files in use skipped (420 MB): they stay in Temp». Temp
   then shows what is left, with «in use: they stay while a program keeps them open». Items too large for the Recycle
   Bin follow § 6.4.
@@ -1266,7 +1113,7 @@ theme, the density and the units are a `SegmentedControl`.
 | **Appearance** | Theme: «Like Windows» · Dark · Light (follows Windows even when it changes). Density: Normal · Compact, with a live preview of three table rows. Map style: the eight styles as 96 × 64 tiles, each a small live map of four rectangles in that style, the chosen one with a 1 px `accent` ring (Vignette the default). Map colours: Standard · Soft · Vivid. Map names: None · Few · Many · All (also in the map's menu). |
 | **Scan** | Mode: the three `OptionCard`s of § 6.7. With «never asks» chosen and no service yet: an InfoBar «The service is not installed yet. Windows asks for permission once.» with «Install the service» (`primary`, `shield-alert`: the UAC prompt); installed: «Service installed and running · it only reads the index: it does not write, delete or move.» with «Remove the service» (UAC again); it stays installed if another mode is chosen, and the line says so. One caption: «The interface never runs as administrator: the permission is only for the small index reader» (rule 4). Live updates: a switch (on; «from NTFS's journal; not on folder walks and network paths»). At launch: a switch «Rescan NTFS drives when you open DiskDome» (on; folders and network paths rescan only when asked). Drives: one checkbox per drive, «shown in Start and in the "+" menu»; unticked ones are only here. |
 | **Saved summaries** | «DiskDome keeps a summary of every scan, only on this PC: the last 30 and one per month. Timeline, History and "Since yesterday" use them.» One row per drive or folder: name, «31 summaries · 74.2 MB · since 24/10/2025», «Delete…». Delete asks in place: «Delete the 31 summaries of C:? Timeline, History and "Since yesterday" start again from the next scan.» with «Delete» (`danger`) and «Cancel» (default). Under the list the total and the folder («%LOCALAPPDATA%\DiskDome») with «Open the folder». |
-| **Columns** | The Tree's and the File list's columns as checkable lists (the same as «Columns…», § 5.10), each with «Restore»; order and widths are changed by dragging in the table. |
+| **Columns** | The Tree's and the File list's columns as checkable lists (the same as «Columns…», `crates/dome-ui/ui/components/table/table.slint`), each with «Restore»; order and widths are changed by dragging in the table. |
 | **File Explorer** | A switch «Show "Analyze with DiskDome" on folders and drives» (on; also on the background of an open folder; on Windows 11 it is under «Show more options»; a folder on a drive already scanned opens there without reading it again), and the command line `diskdome.exe <path>`, which does the same (§ 6.20). |
 
 - **Bottom bar**: «Restore the defaults…» (ghost) and «Changes apply at once: nothing to save.» on the left,

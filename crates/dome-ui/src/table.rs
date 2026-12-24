@@ -1,6 +1,6 @@
-//! The table's selection (`docs/screens.md` § 5.10, § 6.1): which rows are selected and the anchor a
-//! Shift gesture extends from. It lives in Rust because a table may hold millions of rows: the rows are kept as
-//! sorted, disjoint ranges, so Shift+click over ten million rows is one range, not ten million entries. The rows
+//! The table's selection (`crates/dome-ui/ui/components/table/table.slint`, § 6.1): which rows are selected and the
+//! anchor a Shift gesture extends from. It lives in Rust because a table may hold millions of rows: the rows are kept
+//! as sorted, disjoint ranges, so Shift+click over ten million rows is one range, not ten million entries. The rows
 //! are the table's current row indices; an app whose rows move (a sort, a folder opened) maps its selection
 //! through its own item ids and builds a new one.
 //!
@@ -153,7 +153,8 @@ fn span(a: u32, b: u32) -> Range<u32> {
 }
 
 /// The next of `marked` from `from` going `step` (1 forward, anything else back), `from` itself left out; -1 for none.
-/// The table's next `actions` column with an action in the cursor's row (§ 5.10, `TableNav.actions-column`).
+/// The table's next `actions` column with an action in the cursor's row
+/// (`crates/dome-ui/ui/components/table/table.slint`, `TableNav.actions-column`).
 pub fn next_marked(marked: &[bool], from: i32, step: i32) -> i32 {
     let found = if step > 0 {
         let after = usize::try_from(from.saturating_add(1)).unwrap_or(0);

@@ -1,4 +1,4 @@
-//! The Table inside a page that scrolls (`docs/screens.md` § 5.10,
+//! The Table inside a page that scrolls (`crates/dome-ui/ui/components/table/table.slint`,
 //! `crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`), as the Kit's sections sit in the Kit's page: the test
 //! window `KitTableHarness` with its page larger than the window both ways. A grip drag resizes the column and a scroll
 //! bar drag scrolls the rows, move after move, and the page stays where it is; the wheel over the rows or its scroll
@@ -29,7 +29,8 @@ const HEADER: f32 = 24.0;
 const ROW: f32 = 22.0;
 const PAGE_ROWS: f32 = 10.0;
 const HEADER_Y: f32 = INSET + HEADER / 2.0;
-/// § 5.10: Name 300, Size 100; a grip is the 6 px on a column's right edge, and a press 3 px inside it is on it.
+/// `crates/dome-ui/ui/components/table/table.slint`: Name 300, Size 100; a grip is the 6 px on a column's right edge,
+/// and a press 3 px inside it is on it.
 const NAME: f32 = 300.0;
 const SIZE: f32 = 100.0;
 const GRIP_INSET: f32 = 3.0;

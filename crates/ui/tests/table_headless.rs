@@ -1,9 +1,9 @@
-//! The Table off screen (`docs/screens.md` § 5.10, § 6.1, § 6.2), on its test window `KitTableHarness` over the
-//! Kit's fake rows: `row` tall rows under a `header-row` header; click, Ctrl+click and Shift+click select through
-//! `dome_ui::table`; the arrows, PgUp / PgDn, Home / End, Space, Ctrl+A, Esc and Enter act on the cursor (Ctrl moves
-//! it alone); the selected rows are `accent-soft` while the table has the focus and `selected-inactive` without it;
-//! the wheel moves by the pixels it reports and the rows glide there from where they were (at once with reduced
-//! motion); a right click selects the row and asks for the menu;
+//! The Table off screen (`crates/dome-ui/ui/components/table/table.slint`, § 6.1, § 6.2), on its test window
+//! `KitTableHarness` over the Kit's fake rows: `row` tall rows under a `header-row` header; click, Ctrl+click and
+//! Shift+click select through `dome_ui::table`; the arrows, PgUp / PgDn, Home / End, Space, Ctrl+A, Esc and Enter act
+//! on the cursor (Ctrl moves it alone); the selected rows are `accent-soft` while the table has the focus and
+//! `selected-inactive` without it; the wheel moves by the pixels it reports and the rows glide there from where they
+//! were (at once with reduced motion); a right click selects the row and asks for the menu;
 //! a header click asks for its column's sort; 14 million rows reach the last one exactly.
 
 #![cfg(feature = "kit")]
@@ -28,7 +28,7 @@ const INSET: f32 = 32.0;
 /// `docs/slint.md` › Sizes and density, normal density: rows 22, the header 24.
 const ROW: f32 = 22.0;
 const HEADER: f32 = 24.0;
-/// § 5.10: Name 300 in the File list, Size 100.
+/// § 4.9: Name 300 in the File list, Size 100.
 const NAME: f32 = 300.0;
 const SIZE: f32 = 100.0;
 /// `docs/slint.md` › Sizes and density: the scroll bar's thickness, the height of the sideways bar's band.
@@ -76,8 +76,8 @@ fn near(pixel: [u8; 4], colour: [u8; 3]) -> bool {
     pixel.iter().zip(colour).all(|(&a, b)| a.abs_diff(b) <= 2)
 }
 
-/// What a screen reader hears from the header titled `title` (§ 5.10: a button named by its title, described by its
-/// sort state), read from the window's accessibility tree.
+/// What a screen reader hears from the header titled `title` (`crates/dome-ui/ui/components/table/table.slint`: a
+/// button named by its title, described by its sort state), read from the window's accessibility tree.
 fn header_description(harness: &KitTableHarness, title: &str) -> String {
     let headers: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(harness, title)
         .filter(|element| element.accessible_role() == Some(AccessibleRole::Button))
@@ -388,9 +388,10 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
         );
     }
 
-    // The sideways bar has a band of its own under the rows while the columns overflow (§ 5.10), and gives it back
-    // when they fit: the three columns fit the window's table; at 300 wide Name is at its minimum and they overflow.
-    // The window is as tall as the rows plus the band while it shows, so the rows are the same height either way.
+    // The sideways bar has a band of its own under the rows while the columns overflow
+    // (`crates/dome-ui/ui/components/table/table.slint`), and gives it back when they fit: the three columns fit the
+    // window's table; at 300 wide Name is at its minimum and they overflow. The window is as tall as the rows plus the
+    // band while it shows, so the rows are the same height either way.
     assert!(!harness.get_scrolls_sideways());
     assert_eq!(harness.get_rows_height(), PAGE as f32 * ROW);
     harness.set_table_width(NARROW);
@@ -450,9 +451,9 @@ impl Model for CountingRows {
     }
 }
 
-/// § 5.10: 14 million rows scroll as smoothly as 10. Only the rows in view are read: of 14 million, the first page
-/// (rows 0 to 9). A wheel step asks the model for the rows it brings into view; the frames of the glide after it only
-/// move them, and ask for none (they took 4× a still frame when they did).
+/// `crates/dome-ui/ui/components/table/table.slint`: 14 million rows scroll as smoothly as 10. Only the rows in view
+/// are read: of 14 million, the first page (rows 0 to 9). A wheel step asks the model for the rows it brings into view;
+/// the frames of the glide after it only move them, and ask for none (they took 4× a still frame when they did).
 #[test]
 fn a_glide_asks_the_model_for_no_row_between_steps() {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
@@ -484,8 +485,8 @@ fn a_glide_asks_the_model_for_no_row_between_steps() {
     assert_eq!(asked.get(), 0, "the glide's frames ask for no row");
 }
 
-/// § 5.10, accessibility: the table is a `table` named by its `label`; each row a `list-item` named by its first cell,
-/// with its index, the row count and whether it is selected.
+/// `crates/dome-ui/ui/components/table/table.slint`, accessibility: the table is a `table` named by its `label`; each
+/// row a `list-item` named by its first cell, with its index, the row count and whether it is selected.
 #[test]
 fn a_screen_reader_hears_a_table_of_rows() {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");

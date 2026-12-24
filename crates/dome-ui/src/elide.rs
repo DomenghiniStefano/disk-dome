@@ -1,4 +1,4 @@
-//! Middle elision for a text that does not fit a cell (`docs/screens.md` § 4.1, § 5.10: a path keeps its start
+//! Middle elision for a text that does not fit a cell (`docs/screens.md` § 4.1, § 4.9: a path keeps its start
 //! and its end). Slint elides only at the end, so the text arrives already shortened from Rust; the screen says how
 //! many characters the cell has, the font's measure is not known here.
 

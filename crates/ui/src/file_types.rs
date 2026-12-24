@@ -1,9 +1,9 @@
-//! The side panel's list of file types (`docs/screens.md` § 5.12): the totals of `diskdome_core::stats` as the
-//! rows of the Table, by extension or by category with the categories opening onto their extensions, the highlight a
-//! click puts on one of them, the columns (their order here, laid out by `dome_ui::table_columns` in the table's room),
-//! and the wiring of `FileTypesApi`. The list is built once from the `Stats` it is given (a new scan builds a new one):
-//! every row's texts and colours then, the rows when the mode or an open category changes, and a highlight only marks
-//! the rows whose selection changes.
+//! The side panel's list of file types (`crates/ui/ui/file-types-panel.slint`): the totals of `diskdome_core::stats` as
+//! the rows of the Table, by extension or by category with the categories opening onto their extensions, the highlight
+//! a click puts on one of them, the columns (their order here, laid out by `dome_ui::table_columns` in the table's
+//! room), and the wiring of `FileTypesApi`. The list is built once from the `Stats` it is given (a new scan builds a
+//! new one): every row's texts and colours then, the rows when the mode or an open category changes, and a highlight
+//! only marks the rows whose selection changes.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -23,7 +23,8 @@ use crate::generated::{
 };
 use crate::table_cells::{cell, count_text, percent_text, size_cell, size_text};
 
-/// The panel's columns in order: the header and every row's cells are built from this one list (§ 5.12).
+/// The panel's columns in order: the header and every row's cells are built from this one list
+/// (`crates/ui/ui/file-types-panel.slint`).
 const COLUMNS: [FileTypesColumn; 4] = [
     FileTypesColumn::Name,
     FileTypesColumn::Size,

@@ -1,7 +1,7 @@
-//! The Kit's sample tree of the Table (`docs/screens.md` § 5.10, `docs/slint.md` › The Kit): a few folders and files,
-//! with the states the tree shows (a pending row, an ancestor kept for a search, the badges), and the special entries
-//! (links, online-only files, a hard link, an unreadable folder). Fake data, built in Rust like `kit_table`: the flat
-//! rows the table reads, and what the tree does when the table asks to open or close a folder.
+//! The Kit's sample tree of the Table (`crates/dome-ui/ui/components/table/table.slint`, `docs/slint.md` › The Kit): a
+//! few folders and files, with the states the tree shows (a pending row, an ancestor kept for a search, the badges),
+//! and the special entries (links, online-only files, a hard link, an unreadable folder). Fake data, built in Rust like
+//! `kit_table`: the flat rows the table reads, and what the tree does when the table asks to open or close a folder.
 
 use slint::{Color, ModelRc, SharedString, VecModel};
 
@@ -10,7 +10,7 @@ use crate::generated::{
 };
 use crate::table_columns::{COLUMN_NAME, COLUMN_SIZE, ColumnsState};
 
-/// What a special entry shows in place of a size it does not count (§ 5.10: `—`).
+/// What a special entry shows in place of a size it does not count (§ 4.9: `—`).
 const NOT_COUNTED: &str = "—";
 
 /// One entry of the sample: its parent by index, its kind and state, and what it shows after the name.
@@ -101,7 +101,7 @@ impl KitTree {
         Self { items }
     }
 
-    /// The special entries of § 5.10, one of each, with their icons, what follows their name and their tooltips (the
+    /// The special entries of § 4.9, one of each, with their icons, what follows their name and their tooltips (the
     /// screen's words: the Kit's own English).
     pub fn special() -> Self {
         let mut items = vec![

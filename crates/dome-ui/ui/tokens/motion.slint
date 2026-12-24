@@ -15,9 +15,9 @@ export global Motion {
     // `crates/dome-ui/ui/components/progress-bar/progress-bar.slint`); 0 with reduced motion, and the segment stays
     // still.
     out property <duration> progress-sweep: slow * 6;
-    // Pending design: one turn of the progress ring of a pending row (§ 5.10) or a busy search field
-    // (`crates/dome-ui/ui/components/search-field/search-field.slint`), which turns at an even pace while the work goes
-    // on; 0 with reduced motion, and the ring stays still.
+    // Pending design: one turn of the progress ring of a pending row (`crates/dome-ui/ui/components/table/table.slint`)
+    // or a busy search field (`crates/dome-ui/ui/components/search-field/search-field.slint`), which turns at an even
+    // pace while the work goes on; 0 with reduced motion, and the ring stays still.
     out property <duration> spin: reduced ? 0ms : 1000ms;
     // The search applies after the typing rests this long; Enter applies at once
     // (`crates/dome-ui/ui/components/search-field/search-field.slint`).
