@@ -1776,7 +1776,7 @@ Owner, 2026-11-25 (card «Analisi»; artboard «AnalisiPiu», and working in «M
   changes at once and the notice says the difference: «"Downloads" rescanned at 15:27: +1.2 GB since last time»
   or «no difference since last time».
 - **Another drive while you look at this one**: a scan runs in its tab while another tab is shown. The scanning
-  tab shows a 14 px progress ring instead of its icon (tooltip with the percentage); the status bar lists
+  tab shows a progress ring (`Size.ring`) instead of its icon (tooltip with the percentage); the status bar lists
   «Analysis of E:» among the running operations (§ 5.29), with «Folder by folder · 42% · you can keep looking at C:»
   and «Stop» in its popup. At the end a notice
   «Analysis of E: complete · 4,552 files, 32.2 GB · you'll find it in its tab» and, when DiskDome is not in front, a

@@ -127,16 +127,16 @@ fn drive_tabs_choose_close_and_overflow() {
 
     // What a screen reader hears: a tab list of six tabs, each named as This PC names it (Start: «Start»), the current
     // one selected, its tooltip as its description; a folder's `x` a button «Close …».
-    let lists = ElementQuery::from_root(&harness)
-        .match_descendants()
+    // Slint's test API gives several handles for one element folded from its use and the component's root, and only
+    // the first answers what it holds: a list that says a count is a real one, counted once.
+    let lists: Vec<ElementHandle> = ElementQuery::from_root(&harness)
         .match_accessible_role(AccessibleRole::TabList)
-        .find_all();
-    assert!(
-        lists
-            .iter()
-            .any(|list| list.accessible_item_count() == Some(6)),
-        "a tab list of six tabs"
-    );
+        .find_all()
+        .into_iter()
+        .filter(|list| list.accessible_item_count().is_some())
+        .collect();
+    assert_eq!(lists.len(), 1, "exactly one tab list");
+    assert_eq!(lists[0].accessible_item_count(), Some(6), "of six tabs");
     let tab = |label: &str| -> ElementHandle {
         let found: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(&harness, label)
             .filter(|element| element.accessible_role() == Some(AccessibleRole::Tab))

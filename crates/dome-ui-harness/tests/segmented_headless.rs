@@ -140,14 +140,16 @@ fn segmented_widths_keyboard_pointer_and_tooltips() {
     assert_eq!(harness.get_icons_current_index(), 0);
     assert_eq!(harness.get_icons_selections(), 0);
 
-    // Resting on the disabled segment says why.
+    // Resting on a disabled segment says why: «Both» is not icon-only and its label is whole, so only its `tooltip`
+    // can make one show.
+    headless.hover(
+        harness.get_text_both_x() + FILL_PROBE,
+        harness.get_text_y() + INSET + 4.0,
+    );
+    settle(&mut headless);
     headless.advance(AFTER_DELAY);
     settle(&mut headless);
-    assert_eq!(
-        harness.get_icons_tooltip(),
-        1,
-        "a disabled segment says why"
-    );
+    assert_eq!(harness.get_text_tooltip(), 1, "a disabled segment says why");
 
     // Resting on an icon-only segment shows its text.
     headless.hover(icon_segment(2), icons_y);

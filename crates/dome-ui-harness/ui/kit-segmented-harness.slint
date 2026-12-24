@@ -21,6 +21,8 @@ export component KitSegmentedHarness inherits DomeWindow {
     out property <length> text-y: text-row.y;
     out property <length> text-width: text.width;
     out property <int> text-tooltip: text.tooltip-index;
+    // Where the disabled «Both» starts: after the frame's inset and the first segment.
+    out property <length> text-both-x: text.x + first-only.preferred-width - Size.segment-inset;
     out property <int> icons-current-index: icons.current-index;
     out property <length> icons-y: icons-row.y;
     out property <length> icons-width: icons.width;
@@ -100,6 +102,13 @@ export component KitSegmentedHarness inherits DomeWindow {
                     accessible-label: "Side panel list";
                 }
             }
+        }
+
+        // The text control's first segment alone, never shown: a segment inside a control cannot be read from outside,
+        // and this twin's width says where the second starts.
+        first-only := SegmentedControl {
+            visible: false;
+            items: [{ text: "Table" }];
         }
     }
 }

@@ -10,7 +10,9 @@
 // shortcuts (Ctrl+1…) set `current-index` from its own key handler. With `current-index` out of range no tab is
 // underlined, and an arrow chooses the first (→) or last (←) enabled one. A disabled tab is faded (`disabled`), not
 // clickable, skipped by the keys, and says why in its tooltip. The tooltip (a tab's `tooltip`, or the text of a cut
-// label) shows on hover, and at once for the focused tab under keyboard focus; Esc puts it away.
+// label) shows on hover, and at once for the focused tab under keyboard focus; Esc puts it away. Screen readers hear a
+// tab list with its count, each tab a tab with its place, named by its `text`, selected when current, its `tooltip` as
+// its description (tested on the Kit, `crates/ui/tests/kit_headless.rs`).
 //
 // Short of room the tabs `shrink` down to `tab-min-w`, cutting their labels with «…» (the tooltip says the full
 // text), or keep them whole (`menu`): the bar then ends with a small ghost «⋯» `MenuButton` («More tabs», its own Tab
