@@ -461,6 +461,12 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   Table's test window stays in `crates/ui/ui/kit/`, exported from `dev-app.slint`: its tests drive it with the Kit's
   fake rows and columns (`src/kit_table.rs`, `src/table_columns.rs`), which are written against the app's generated
   types.
+- **The `.slint` sources are checked before any cargo build**, in seconds, with Slint's own compiler (`cargo install
+  slint-compiler --version 1.19.1 --locked`, the version the crates use): `slint-compiler crates/ui/ui/dev-app.slint
+  -L dome-ui=crates/dome-ui/ui/slint-project.json -f rust -o /dev/null` (Git Bash) covers the app, the Kit and the Table's window;
+  `crates/dome-ui-harness/ui/harness.slint` with the same `-L` covers the test windows. It exits non-zero and names
+  the line on any error; a cargo build is never the way to find a typo. A `diskdome-ui` test build costs minutes and
+  about 10 GB, a harness test round about 20 s: iterate on the harness, build the Kit once at the end.
 - Expected values come from the spec (the token files give the sizes), and a test that passes at once is
   proved by a mutation: both rules are in `CLAUDE.md` › Implementation rules.
 - **Time is simulated**: the headless platform gives Slint its own clock, which moves only by `Headless::wait`

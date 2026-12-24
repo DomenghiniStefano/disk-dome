@@ -84,6 +84,7 @@ cargo run -p diskdome-ui --features spikes -- --spike-titlebar   # the throwaway
 cargo test -p dome-ui-harness --test button_headless   # one component's off-screen test, without building the app
 ./scripts/check.ps1                 # format, clippy, tests, licences: what the CI runs
 ./scripts/slint-format.ps1          # format the .slint files (-Check: what the CI runs)
+slint-compiler crates/ui/ui/dev-app.slint -L dome-ui=crates/dome-ui/ui/slint-project.json -f rust -o /dev/null   # check every .slint in seconds, before any cargo build (docs/slint.md › Off-screen tests)
 ./scripts/translations.ps1          # add new @tr strings to the Italian .po (cargo install slint-tr-extractor)
 ./scripts/proof.ps1                 # step 3 go / no-go on this PC's C: (asks for admin once)
 cargo deny check                    # licences and advisories (cargo install cargo-deny --locked)
