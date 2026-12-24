@@ -451,9 +451,9 @@ fn splitter_and_bars() {
     assert_eq!(separator(0.0, SEPARATOR_TOP), LINE_COLOUR, "from its top");
     // The room after the line: the hover fill of the toggle that follows starts `group-gap` / 2 past it.
     let toggle_x = SEPARATOR_LINE_X + GROUP / 2.0 + LINE;
-    headless.hover(toggle_x + MORE / 2.0, bar_mid);
+    headless.hover(toggle_x + BUTTON / 2.0, bar_mid);
     headless.wait(COLOUR);
-    let fill_start = (1..MORE as usize)
+    let fill_start = (1..BUTTON as usize)
         .find(|&dx| headless.pixel(SEPARATOR_LINE_X as usize + dx, bar_mid as usize) != bar_ground);
     assert_eq!(
         fill_start,

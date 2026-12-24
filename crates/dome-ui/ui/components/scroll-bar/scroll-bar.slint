@@ -2,11 +2,12 @@
 // thumb is drawn, `scroll-thumb` thick; under the pointer or while pressed it widens to `scroll-thumb-hover` and shows
 // its track and, if asked, its arrows. When it shows, what a press on the track does, the arrows, and every size,
 // colour and delay are parameters whose defaults are the tokens. The thumb is rounded by half its thickness; by default
-// there are no arrows and no track (`scroll-track` is transparent). The `scroll` visibility fades the bar `hide-delay`
-// after the content last moved or the pointer left the bar, as Windows' overlay bars, so a pointer that slips out for a
-// moment does not make it blink; the thinner thumb and the hidden track and arrows come back at once. Disabled, it is
-// faded and takes no pointer. It has no accessibility of its own: Slint 1.19 has no scroll bar role, so screen readers
-// and the keyboard scroll the content itself, as with Radix.
+// there are no arrows and no track (`scroll-track` is transparent). When the pointer leaves the bar, or a drag ends off
+// it, the bar keeps the look it had under the pointer (wide thumb and its colour, track, `on-hover` arrows) for
+// `hide-delay`, then all of it goes together, as Windows' overlay bars, so a pointer that slips out for a moment does
+// not make it blink. The `scroll` visibility also fades the bar `hide-delay` after the content last moved or the
+// pointer left. Disabled, it is faded and takes no pointer. It has no accessibility of its own: Slint 1.19 has no
+// scroll bar role, so screen readers and the keyboard scroll the content itself, as with Radix.
 
 import { Size } from "../../tokens/size.slint";
 import { Theme } from "../../tokens/theme.slint";
@@ -65,7 +66,8 @@ export component ScrollBar {
     // How far the content moves for each pixel the wheel reports: 1 for a content measured in pixels, less for one
     // measured in coarser units (a table measured in rows gives one unit over its row height).
     in property <float> wheel-scale: 1;
-    // How long the bar stays after the content stops moving or the pointer leaves it (`scroll` visibility).
+    // How long the bar stays after the content stops moving (`scroll` visibility) or the pointer leaves it, and how long
+    // it keeps the hovered look after the pointer leaves.
     in property <duration> hide-delay: Motion.scrollbar-linger;
     // A held arrow or track repeats after `repeat-delay`, then every `repeat-interval`.
     in property <duration> repeat-delay: Motion.repeat-delay;
@@ -99,6 +101,9 @@ export component ScrollBar {
     property <bool> dragged: root.enabled
         && (root.kit-state == KitState.pressed || (root.live && root.press != ScrollBarPress.none));
     property <bool> widened: root.hovered || root.dragged;
+    // The pointer left a moment ago (`hide-delay`): the bar keeps the look it had under it.
+    property <bool> held;
+    property <bool> wide-look: root.widened || root.held;
     // The content moved, or the pointer left, a moment ago (`hide-delay`).
     property <bool> recent;
     property <bool> shown: root.visibility == ScrollBarVisibility.always
@@ -107,7 +112,7 @@ export component ScrollBar {
     // The arrows keep their room even while hidden, so the thumb does not move when they appear.
     property <bool> has-arrows: root.arrows != ScrollBarArrows.none;
     property <bool> arrows-shown: root.arrows == ScrollBarArrows.always
-        || (root.arrows == ScrollBarArrows.on-hover && root.widened);
+        || (root.arrows == ScrollBarArrows.on-hover && root.wide-look);
     property <length> arrow-room: root.has-arrows ? root.thickness : 0;
 
     property <length> track-length: max(0, root.extent - 2 * root.arrow-room);
@@ -117,7 +122,7 @@ export component ScrollBar {
     property <float> progress: root.needed ? clamp(-root.value / root.range, 0, 1) : 0;
     property <length> thumb-start: root.arrow-room + root.travel * root.progress;
     property <length> thumb-end: root.thumb-start + root.thumb-length;
-    property <length> thumb-cross: root.widened ? root.thumb-thickness-hover : root.thumb-thickness;
+    property <length> thumb-cross: root.wide-look ? root.thumb-thickness-hover : root.thumb-thickness;
 
     // The press being held, where the thumb was grabbed, and whether a held press has started repeating.
     property <ScrollBarPress> press: ScrollBarPress.none;
@@ -138,6 +143,7 @@ export component ScrollBar {
     // The pointer left the bar, or a drag ended off it.
     changed widened => {
         if (!root.widened) {
+            root.held = true;
             root.stay();
         }
     }
@@ -145,8 +151,10 @@ export component ScrollBar {
     // The bar shows, or goes on showing, and fades `hide-delay` after the last call.
     function stay() {
         root.recent = true;
-        linger.running = false;
+        // `running` starts a stopped timer; only `restart()` starts a running one's wait again (Slint reads `running`
+        // after the handler, so off and on again in one go is no change).
         linger.running = true;
+        linger.restart();
     }
 
     // Moves the content to an offset, kept within its range.
@@ -230,6 +238,7 @@ export component ScrollBar {
         triggered => {
             self.running = false;
             root.recent = false;
+            root.held = false;
         }
     }
 
@@ -256,7 +265,7 @@ export component ScrollBar {
             width: 100%;
             height: 100%;
             background: root.track-color;
-            opacity: root.widened || root.visibility == ScrollBarVisibility.always ? 1 : 0;
+            opacity: root.wide-look || root.visibility == ScrollBarVisibility.always ? 1 : 0;
             animate opacity {
                 duration: Motion.base;
                 easing: Motion.ease-out;
@@ -306,7 +315,7 @@ export component ScrollBar {
             height: root.vertical ? root.thumb-length : root.thumb-cross;
             visible: root.needed;
             border-radius: root.thumb-cross / 2;
-            background: root.widened ? root.thumb-hover-color : root.thumb-color;
+            background: root.wide-look ? root.thumb-hover-color : root.thumb-color;
             // The thickness eases as the bar widens; along the bar the thumb only changes with the content's length.
             animate width, height {
                 duration: Motion.base;
