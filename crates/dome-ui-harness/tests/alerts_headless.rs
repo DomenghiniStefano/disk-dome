@@ -1,11 +1,18 @@
-//! InfoBar and Toast off screen (`docs/screens.md` § 5.19, § 5.20, `docs/slint.md` › Layers and collisions), on their
-//! test window `KitAlertsHarness`: an info bar one line tall that grows when its text wraps and says its action and its
-//! `x`; a toast whose time follows the spec, placed in the corner above the bar under it, closed by its `x`, Esc and
-//! its actions, replaced by the next one, going by itself by the clock, stopping under the pointer and with the focus
-//! in it, and waiting hidden while a popup is open.
+//! InfoBar and Toast off screen (`crates/dome-ui/ui/components/notice/info-bar.slint`,
+//! `crates/dome-ui/ui/components/notice/toast.slint`, `docs/slint.md` › Layers and collisions), on their test window
+//! `KitAlertsHarness`: an info bar one line tall that grows when its text wraps, asks no more width than its minimum,
+//! is filled with its kind's `-soft` colour and shows its kind's icon in the kind's colour, keeps its icon, action and
+//! `x` on the first line, says its action and its `x` (as far from the right edge as from the top, and only when it can
+//! be dismissed); a toast whose time follows the spec (reduced motion leaves it whole), placed in the corner above the
+//! bar under it (narrower in a narrow area), fading in (at once under reduced motion), showing its kind's icon,
+//! stopping its text after three lines and saying it whole in the tooltip, lining its row of actions up with the text,
+//! closed by its `x`, Esc and its actions (each row action by its index), letting the clicks beside its card through,
+//! replaced by the next one, going by itself by the clock, stopping under the pointer and with the focus in it, and
+//! waiting hidden while a popup is open.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the window with a toast, for a look.
 
+use std::ops::Range;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -18,15 +25,15 @@ use slint::platform::Key;
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
 
-/// An info bar with one line of text (§ 5.19: 32 at normal density).
+/// An info bar with one line of text (`info-bar`: 32 at normal density).
 const INFO_BAR: f32 = 32.0;
 /// The `body` step's line (`docs/slint.md` › Typography): a wrapped info bar is at least half a line taller than one
 /// line.
 const BODY_LINE: f32 = 18.0;
 /// The status bar under the toast's area (`statusbar`, `docs/slint.md` › Sizes and density, normal density).
 const STATUS_BAR: f32 = 22.0;
-/// The toast's width and its distance from the right edge and from the bar under it (§ 5.20, `docs/slint.md` › Layers
-/// and collisions).
+/// The toast's width and its distance from the right edge and from the bar under it (`toast-w`, `notice-margin`,
+/// `docs/slint.md` › Layers and collisions).
 const TOAST_W: f32 = 360.0;
 const NOTICE_MARGIN: f32 = 16.0;
 /// Inside the card: its 1 px edge (`border-hairline`), `toast-pad-x` 10 and `toast-pad-y` 6 (pending design), and the
@@ -35,7 +42,7 @@ const EDGE: f32 = 1.0;
 const PAD_X: f32 = 10.0;
 const PAD_Y: f32 = 6.0;
 const LINE_BOX: f32 = 24.0;
-/// The close button (§ 5.20: 20 px), and the gap before it (`label-gap`, 6).
+/// The close button (`toast-close`, 20), and the gap before it (`label-gap`, 6).
 const CLOSE: f32 = 20.0;
 const GAP: f32 = 6.0;
 /// The row of actions under the text: `toast-gap` 2 (pending design) above it, `control-sm` tall; each action's word
@@ -45,7 +52,29 @@ const ROW_START: f32 = 16.0 + GAP - 4.0;
 /// A card with one line of text: its edges, its padding and the first line.
 const ONE_LINE_CARD: f32 = 2.0 * EDGE + 2.0 * PAD_Y + LINE_BOX;
 
-/// A notice of a few words: 2.5 s + 14 × 60 ms = 3.34 s, under the minimum, so it stays 4 s (§ 5.20).
+/// The kind's icon (`icon`, 16), after the info bar's side padding (`info-bar-pad-x`, `panel-pad` 8 at normal
+/// density), centred on the first line.
+const ICON: f32 = 16.0;
+const INFO_BAR_PAD: f32 = 8.0;
+/// The info bar's `x` (`control-sm`, 24) is as far from the right edge as from the top: (32 − 24) / 2.
+const BUTTON_INSET: f32 = 4.0;
+/// The toast's text sits in the middle of the first line's box: (24 − 18) / 2.
+const TEXT_PAD: f32 = 3.0;
+/// Its text stops after `toast-lines` (3) lines.
+const TOAST_LINES: f32 = 3.0;
+/// How far a drawn colour may be from the one computed, channel by channel (rounding of a blend).
+const TOLERANCE: u8 = 3;
+/// How far an icon's darkest-covered pixel may be from its colour: its 2 px strokes, scaled from Lucide's 24 grid to
+/// 16 px, cover no pixel whole, so the best one still shows some of the ground (measured: 11 at most on `success`).
+const ICON_TOLERANCE: u8 = 16;
+/// How far the first ink of the row's action may be from the text's: two letters' own side bearings.
+const BEARING: usize = 2;
+/// Past `Motion.fast` (90 ms), so a hover colour has arrived.
+const AFTER_FAST: Duration = Duration::from_millis(300);
+/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
+const AFTER_DELAY: Duration = Duration::from_millis(700);
+
+/// A notice of a few words: 2.5 s + 14 × 60 ms = 3.34 s, under the minimum, so it stays 4 s (`ToastClock`).
 const SHORT: &str = "Copied 3 items";
 const MIN_TIME: Duration = Duration::from_millis(4000);
 /// How far from the end of a notice's time the test looks: well inside it, and well past it, for a busy CI machine.
@@ -61,6 +90,53 @@ fn save_shot(headless: &Headless, name: &str) {
     };
     let path = PathBuf::from(folder).join(format!("alerts-{name}.bmp"));
     std::fs::write(&path, headless.bmp()).expect("the shots folder is writable");
+}
+
+fn rgb(colour: slint::Color) -> [u8; 4] {
+    [colour.red(), colour.green(), colour.blue(), 255]
+}
+
+/// A translucent `colour` laid over an opaque `ground`, as the renderer blends it.
+fn over(colour: slint::Color, ground: slint::Color) -> [u8; 4] {
+    let alpha = u32::from(colour.alpha());
+    let mix = |top: u8, under: u8| {
+        u8::try_from((u32::from(top) * alpha + u32::from(under) * (255 - alpha)) / 255)
+            .unwrap_or(u8::MAX)
+    };
+    [
+        mix(colour.red(), ground.red()),
+        mix(colour.green(), ground.green()),
+        mix(colour.blue(), ground.blue()),
+        255,
+    ]
+}
+
+fn near(got: [u8; 4], want: [u8; 4]) -> bool {
+    near_within(got, want, TOLERANCE)
+}
+
+fn near_within(got: [u8; 4], want: [u8; 4], tolerance: u8) -> bool {
+    got.iter()
+        .zip(want)
+        .all(|(&a, b)| a.abs_diff(b) <= tolerance)
+}
+
+/// Whether some pixel of the box is `colour`, within `ICON_TOLERANCE`: an icon's stroke.
+fn holds(headless: &Headless, columns: Range<f32>, rows: Range<f32>, colour: [u8; 4]) -> bool {
+    let rows = rows.start as usize..rows.end as usize;
+    (columns.start as usize..columns.end as usize).any(|x| {
+        rows.clone()
+            .any(|y| near_within(headless.pixel(x, y), colour, ICON_TOLERANCE))
+    })
+}
+
+/// Every pixel of a box, to see whether anything was drawn over it.
+fn band(headless: &Headless, columns: Range<f32>, rows: Range<f32>) -> Vec<[u8; 4]> {
+    let columns = columns.start as usize..columns.end as usize;
+    (rows.start as usize..rows.end as usize)
+        .flat_map(|y| columns.clone().map(move |x| (x, y)))
+        .map(|(x, y)| headless.pixel(x, y))
+        .collect()
 }
 
 /// Two turns of the loop: a timer or a change handler is seen in the next one.
@@ -95,13 +171,20 @@ fn info_bars_and_toasts() {
         "a long text wraps and makes the bar taller ({})",
         harness.get_long_bar_height()
     );
+    assert_eq!(harness.get_long_bar_y(), harness.get_bar_height());
     assert_eq!(
-        harness.get_area_y(),
-        harness.get_bar_height() + harness.get_long_bar_height()
+        harness.get_plain_bar_y(),
+        harness.get_long_bar_y() + harness.get_long_bar_height()
+    );
+    assert_eq!(harness.get_area_y(), harness.get_plain_bar_y() + INFO_BAR);
+    assert_eq!(
+        harness.get_bar_preferred_width(),
+        harness.get_bar_min_width(),
+        "its own preferred width is its minimum, so a long text wraps instead of widening what holds it"
     );
     assert_eq!(harness.get_status_y(), HEIGHT as f32 - STATUS_BAR);
 
-    // The toast's time (§ 5.20): 2.5 s + 60 ms a character, at least 4 s (8 s with an action), at most 10 s;
+    // The toast's time (`ToastClock`): 2.5 s + 60 ms a character, at least 4 s (8 s with an action), at most 10 s;
     // a sticky one stays until closed (0).
     let ten = "x".repeat(10);
     let hundred = "x".repeat(100);
@@ -163,9 +246,20 @@ fn info_bars_and_toasts() {
     // status bar.
     show(&harness, "Moved 3 items", "Undo", 0, false);
     settle(&mut headless);
-    headless.wait(FADE);
     let card_x = harness.get_card_x();
     let card_y = harness.get_card_y();
+    let raised = harness.global::<Theme>().get_raised();
+    let inside = (
+        (card_x + EDGE + PAD_X / 2.0) as usize,
+        (card_y + ONE_LINE_CARD / 2.0) as usize,
+    );
+    // It fades in (`animate-in`): its first frame is not the card yet.
+    assert_ne!(
+        headless.pixel(inside.0, inside.1),
+        rgb(raised),
+        "the card fades in"
+    );
+    headless.wait(FADE);
     assert_eq!(harness.get_card_width(), TOAST_W);
     assert_eq!(card_x, WIDTH as f32 - NOTICE_MARGIN - TOAST_W);
     assert_eq!(harness.get_card_height(), ONE_LINE_CARD);
@@ -174,15 +268,22 @@ fn info_bars_and_toasts() {
         harness.get_status_y() - NOTICE_MARGIN
     );
     // It is drawn: the level-1 fill inside its padding.
-    let raised = harness.global::<Theme>().get_raised();
-    let inside = headless.pixel(
-        (card_x + EDGE + PAD_X / 2.0) as usize,
-        (card_y + ONE_LINE_CARD / 2.0) as usize,
-    );
     assert_eq!(
-        inside,
-        [raised.red(), raised.green(), raised.blue(), 255],
+        headless.pixel(inside.0, inside.1),
+        rgb(raised),
         "the card is drawn in `raised`"
+    );
+    // The kind's icon in the kind's colour (the harness's notices are `success`), centred on the first line.
+    let icon_x = card_x + EDGE + PAD_X;
+    let icon_y = card_y + EDGE + PAD_Y + (LINE_BOX - ICON) / 2.0;
+    assert!(
+        holds(
+            &headless,
+            icon_x..icon_x + ICON,
+            icon_y..icon_y + ICON,
+            rgb(harness.global::<Theme>().get_success())
+        ),
+        "the card shows its kind's icon in its colour"
     );
     save_shot(&headless, "toast");
 
@@ -212,11 +313,52 @@ fn info_bars_and_toasts() {
         ONE_LINE_CARD + ROW_GAP + LINE_BOX
     );
     let row_y = harness.get_card_y() + EDGE + PAD_Y + LINE_BOX + ROW_GAP + LINE_BOX / 2.0;
+    // Each action's word lines up with the text above it.
+    headless.wait(FADE);
+    let inner = (card_x + EDGE + PAD_X) as usize;
+    let text_top = (harness.get_card_y() + EDGE + PAD_Y + TEXT_PAD) as usize;
+    let text_start = headless
+        .ink_columns(
+            inner + ICON as usize..inner + TOAST_W as usize / 2,
+            text_top..text_top + BODY_LINE as usize,
+            rgb(raised),
+        )
+        .expect("the text is drawn")
+        .0;
+    let row_start = headless
+        .ink_columns(
+            inner..inner + TOAST_W as usize / 2,
+            (row_y - BODY_LINE / 2.0) as usize..(row_y + BODY_LINE / 2.0) as usize,
+            rgb(raised),
+        )
+        .expect("the row is drawn")
+        .0;
+    assert!(
+        text_start.abs_diff(row_start) <= BEARING,
+        "the row's actions line up with the text ({row_start} against {text_start})"
+    );
     headless.click(card_x + EDGE + PAD_X + ROW_START + GAP, row_y);
     settle(&mut headless);
     assert_eq!(harness.get_row_clicks(), 1);
     assert_eq!(harness.get_last_row_index(), 0);
     assert_eq!(harness.get_actions(), 2);
+
+    // The row's second action, by the keyboard: the `x`, then the row's two actions are the next Tab stops.
+    show(&harness, "Exported C.csv", "", 2, false);
+    settle(&mut headless);
+    for _ in 0..3 {
+        headless.press_key(Key::Tab);
+        settle(&mut headless);
+    }
+    headless.press_key(Key::Return);
+    settle(&mut headless);
+    assert_eq!(harness.get_row_clicks(), 2);
+    assert_eq!(
+        harness.get_last_row_index(),
+        1,
+        "the row's second action says its index"
+    );
+    assert!(!harness.get_toast_open(), "a row action closes the notice");
 
     // One at a time: a new notice replaces the one shown.
     show(&harness, "First", "", 0, false);
@@ -227,6 +369,25 @@ fn info_bars_and_toasts() {
     assert!(harness.get_toast_shown());
     harness.invoke_close_notice();
     assert_eq!(harness.get_dismissals(), 6);
+
+    // Outside its card the toast takes no pointer event: a click beside it reaches the area under it.
+    show(&harness, SHORT, "", 0, false);
+    settle(&mut headless);
+    headless.click(NOWHERE_X, harness.get_area_y() + NOTICE_MARGIN);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_area_clicks(),
+        1,
+        "a click beside the card reaches what is under it"
+    );
+    assert!(harness.get_toast_shown(), "and leaves the notice");
+    harness.invoke_close_notice();
+    // In an area narrower than the card and its margins, the card is the area's width less the margins.
+    assert_eq!(
+        harness.get_narrow_card_width(),
+        TOAST_W - 2.0 * NOTICE_MARGIN,
+        "a narrow area gives the card its width less the margins"
+    );
 
     // By the clock: a notice of a few words stays its 4 s, then goes by itself.
     show(&harness, SHORT, "", 0, false);
@@ -266,7 +427,7 @@ fn info_bars_and_toasts() {
     );
     assert_eq!(harness.get_timeouts(), 2);
 
-    // Held by a popup it hides and its time stands still; it comes back with its whole time (§ 5.20): shown 2 s,
+    // Held by a popup it hides and its time stands still; it comes back with its whole time: shown 2 s,
     // held 1 s, then 4 s again.
     show(&harness, SHORT, "", 0, false);
     settle(&mut headless);
@@ -289,6 +450,70 @@ fn info_bars_and_toasts() {
     assert!(!harness.get_toast_open());
     assert_eq!(harness.get_timeouts(), 3);
 
+    // A long text stops after three lines, and the tooltip over it says it whole (drawn above the card: no room
+    // under it).
+    let long = "Moved 214 items from Downloads to the Archive folder on drive Z: ".repeat(6);
+    show(&harness, &long, "", 0, false);
+    settle(&mut headless);
+    headless.wait(FADE);
+    let card_height = harness.get_card_height();
+    assert!(
+        card_height > ONE_LINE_CARD + BODY_LINE,
+        "a long text wraps ({card_height})"
+    );
+    assert!(
+        card_height <= ONE_LINE_CARD - LINE_BOX + TOAST_LINES * BODY_LINE + 2.0 * TEXT_PAD,
+        "the text stops after `toast-lines` ({card_height})"
+    );
+    let card_x = harness.get_card_x();
+    let card_y = harness.get_card_y();
+    let above = |headless: &Headless| {
+        band(
+            headless,
+            card_x..card_x + TOAST_W,
+            card_y - NOTICE_MARGIN..card_y - BUTTON_INSET,
+        )
+    };
+    let before = above(&headless);
+    headless.hover(
+        card_x + EDGE + PAD_X + ICON + GAP + TOAST_W / 4.0,
+        card_y + card_height / 2.0,
+    );
+    settle(&mut headless);
+    headless.wait(AFTER_DELAY);
+    settle(&mut headless);
+    assert_ne!(
+        above(&headless),
+        before,
+        "a cut text is said whole in its tooltip"
+    );
+    harness.invoke_close_notice();
+    headless.hover(NOWHERE_X, away_y);
+    settle(&mut headless);
+
+    // Reduced motion leaves the reading time whole, and the card comes at once, without its fade.
+    harness.set_reduced(true);
+    settle(&mut headless);
+    assert_eq!(
+        time_of(&harness, &hundred, "", false),
+        8500,
+        "reduced motion does not shorten the time"
+    );
+    settle(&mut headless);
+    let card_x = harness.get_card_x();
+    let card_y = harness.get_card_y();
+    assert_eq!(
+        headless.pixel(
+            (card_x + EDGE + PAD_X / 2.0) as usize,
+            (card_y + harness.get_card_height() / 2.0) as usize
+        ),
+        rgb(raised),
+        "under reduced motion the card is there at once"
+    );
+    harness.invoke_close_notice();
+    harness.set_reduced(false);
+    settle(&mut headless);
+
     // The info bar's buttons, by the pointer: the `x` at the right end, the action just before it.
     let bar_middle = INFO_BAR / 2.0;
     // The `x`: `control-sm` (24) square, as far from the right edge as from the top ((32 − 24) / 2 = 4).
@@ -300,4 +525,101 @@ fn info_bars_and_toasts() {
     headless.click(bar_action_end - GAP, bar_middle);
     settle(&mut headless);
     assert_eq!(harness.get_bar_actions(), 1);
+
+    let theme = harness.global::<Theme>();
+    let ground = theme.get_bg();
+    // Each kind fills its bar with its `-soft` colour and shows its icon in its colour, on the first line.
+    let long_y = harness.get_long_bar_y();
+    let plain_y = harness.get_plain_bar_y();
+    for (kind, top, soft, ink) in [
+        (
+            "warning",
+            0.0,
+            theme.get_warning_soft(),
+            theme.get_warning(),
+        ),
+        (
+            "danger",
+            long_y,
+            theme.get_danger_soft(),
+            theme.get_danger(),
+        ),
+        (
+            "info",
+            plain_y,
+            theme.get_accent_soft(),
+            theme.get_accent_text(),
+        ),
+    ] {
+        assert!(
+            near(
+                headless.pixel(WIDTH as usize / 2, top as usize + 1),
+                over(soft, ground)
+            ),
+            "a {kind} bar is filled with its `-soft` colour"
+        );
+        let icon_y = top + (INFO_BAR - ICON) / 2.0;
+        assert!(
+            holds(
+                &headless,
+                INFO_BAR_PAD..INFO_BAR_PAD + ICON,
+                icon_y..icon_y + ICON,
+                rgb(ink)
+            ),
+            "a {kind} bar shows its icon in its colour on the first line"
+        );
+    }
+
+    // A bar whose text wraps keeps its action and its `x` on the first line.
+    let long_line = long_y + INFO_BAR / 2.0;
+    headless.click(bar_close_x, long_line);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_long_bar_closes(),
+        1,
+        "a wrapped bar's x is on its first line"
+    );
+    headless.click(bar_action_end - GAP, long_line);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_long_bar_actions(),
+        1,
+        "a wrapped bar's action is on its first line"
+    );
+
+    // A bar that cannot be dismissed has no `x`.
+    headless.click(bar_close_x, plain_y + INFO_BAR / 2.0);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_plain_bar_closes(),
+        0,
+        "no x on a bar that cannot be dismissed"
+    );
+
+    // The warning bar's `x` sits as far from the right edge as from the top: its hover fill ends `BUTTON_INSET` from
+    // both.
+    let warning_fill = over(theme.get_warning_soft(), ground);
+    headless.hover(bar_close_x, bar_middle);
+    settle(&mut headless);
+    headless.wait(AFTER_FAST);
+    let right = WIDTH as f32 - BUTTON_INSET;
+    let column = bar_close_x as usize;
+    assert!(
+        !near(
+            headless.pixel(right as usize - 1, bar_middle as usize),
+            warning_fill
+        ) && near(
+            headless.pixel(right as usize, bar_middle as usize),
+            warning_fill
+        ),
+        "the x ends as far from the right edge as from the top"
+    );
+    assert!(
+        !near(headless.pixel(column, BUTTON_INSET as usize), warning_fill)
+            && near(
+                headless.pixel(column, BUTTON_INSET as usize - 1),
+                warning_fill
+            ),
+        "the x starts as far from the top as from the right edge"
+    );
 }

@@ -1,8 +1,16 @@
-// InfoBar (§ 5.19): a full-width message in the bars (under the toolbar, in the filter bar's place), as shadcn's Alert:
-// the `-soft` fill of its kind, the kind's icon named by its word, an optional title, one sentence of `body` text that
-// wraps (`docs/slint.md` › Typography), an action as a ghost button and a close `x` when it can be put away. One line
-// is `info-bar` tall; icon and buttons stay on the first line while the text grows the bar. The screen shows it and
-// takes it away (`closed`); screen readers announce it when it appears or its text changes, at once for `danger`.
+// InfoBar: a full-width message in the bars (under the toolbar, in the filter bar's place), as shadcn's Alert. The
+// `-soft` fill of its kind (`NoticeLook.fill`: `accent-soft` for `info`), the kind's 16 px icon in the kind's colour
+// (`NoticeIcon`: `info` with `info` in `accent-text`, `warning` with `triangle-alert`, `danger` with `circle-alert`,
+// `success` with `check`), an optional title in `body-strong` before the text, never cut (shadcn's AlertTitle), one
+// sentence of `body` `ink` text that wraps between words (`docs/slint.md` › Typography), an action as a `small` ghost
+// button and, when `dismissible`, a close `x`: a `small` icon-only ghost button named `close-label`, as far from the
+// right edge as from the top. The kinds' look and icons are shared with `Toast`. Side padding `info-bar-pad-x`. One
+// line is `info-bar` tall (32 / 28); a longer text grows the bar, and the icon, the action and the `x` stay centred on
+// its first line. It takes the whole width its layout gives. The screen shows it and takes it away (`closed`).
+//
+// Accessibility: Slint 1.19 has no alert role, so it is a group named by its text («title: text» with a title) and a
+// live region (polite, assertive for `danger`): Narrator reads it when it appears and when its text changes, without
+// moving the focus. The icon is an image named by the kind's word («Warning», «Error», «Done», «Information»).
 
 import { Size } from "../../tokens/size.slint";
 import { Type, TypeStep } from "../../tokens/type.slint";

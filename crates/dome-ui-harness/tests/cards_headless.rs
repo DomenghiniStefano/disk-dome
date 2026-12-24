@@ -1,11 +1,13 @@
 //! EmptyState, Card and OptionCard off screen
-//! (`crates/dome-ui/ui/components/option-card-group/option-card-group.slint`, `docs/screens.md` § 5.22, § 5.23), on
-//! their test window `KitCardsHarness`: option cards of the spec's height and gap, chosen by click, every arrow and
-//! Space (skipping the disabled one, going round the ends, one Tab stop, Enter doing nothing), the chosen one's
-//! `accent` edge, the disabled one saying why, a cut title said in the tooltip and put away by Esc, the badge kept
-//! whole beside it; two cards side by side sharing the row equally, ending together, the group no taller than they ask;
-//! an empty state's action centred in the whole area; a card's header and content at the spec's sizes, its action
-//! working, and cards of a row growing to the tallest.
+//! (`crates/dome-ui/ui/components/option-card-group/option-card-group.slint`,
+//! `crates/dome-ui/ui/components/empty-state/empty-state.slint`, `docs/screens.md` § 5.23), on their test window
+//! `KitCardsHarness`: option cards of the spec's height and gap, chosen by click, every arrow and Space (skipping the
+//! disabled one, going round the ends, one Tab stop, Enter doing nothing), the chosen one's `accent` edge, the disabled
+//! one saying why, a cut title said in the tooltip and put away by Esc, the badge kept whole beside it; two cards side
+//! by side sharing the row equally, ending together, the group no taller than they ask; an empty state's action centred
+//! in the whole area, its parts `empty-gap` apart, the action `section-gap` under the text, `inset` from the edges,
+//! each part left out when empty, a long text wrapping within `text-width`; a card's header and content at the spec's
+//! sizes, its action working, and cards of a row growing to the tallest.
 
 use std::time::Duration;
 
@@ -27,14 +29,25 @@ const OPTION_GAP: f32 = 8.0;
 /// equally, so each is (520 − 8) / 2 = 256 wide, the second starting at 264.
 const PAIR_WIDTH: f32 = 520.0;
 const PAIR_CARD: f32 = (PAIR_WIDTH - OPTION_GAP) / 2.0;
-/// The empty state (§ 5.22): `control-lg` × 7 = 224 tall here, content = icon 32 + title 26 + description 18 + the
-/// large button 32, three `empty-gap`s of 8 and the extra 8 above the button (`section-gap` 16 in all) = 140,
-/// centred: the button's centre is (224 − 140) / 2 + 140 − 16 = 166 below the top. The labels wrap, so they step
-/// by the font's own line: a font a pixel off moves the button by half of it, far inside its 32 px.
+/// The empty state (`crates/dome-ui/ui/components/empty-state/empty-state.slint`): `control-lg` × 7 = 224 tall here,
+/// content = icon 32 + title 26 + description 18 + the large button 32, three `empty-gap`s of 8 and the extra 8 above
+/// the button (`section-gap` 16 in all) = 140, centred: the button's centre is (224 − 140) / 2 + 140 − 16 = 166 below
+/// the top. The labels wrap, so they step by the font's own line: a font a pixel off moves the button by half of it,
+/// far inside its 32 px.
 const EMPTY_BUTTON_Y: f32 = (224.0 - 140.0) / 2.0 + 140.0 - 16.0;
 /// Where a button aligned at the empty state's start would be: past its `section-gap` inset (16), inside the button's
 /// 64 px minimum.
 const EMPTY_START_X: f32 = 16.0 + 32.0;
+/// What the empty state asks for: its `inset` (`section-gap`, 16) above and below the 140 of content.
+const EMPTY_INSET: f32 = 16.0;
+const EMPTY_CONTENT: f32 = 140.0;
+/// The title's `display` line (26) and the description's `body` line (18).
+const DISPLAY_LINE: f32 = 26.0;
+const BODY_LINE: f32 = 18.0;
+/// The labels wrap, so they step by the font's own line: a font a few pixels off (the macOS CI's) moves the sum.
+const FONT_SLACK: f32 = 6.0;
+/// The texts run no wider than `text-width` (`empty-w`, `dialog-sm`, 400).
+const EMPTY_TEXT_W: f32 = 400.0;
 /// A card (§ 5.23): `card-pad` 10, the header as tall as its small action button (`control-sm` 24), `card-gap` 8
 /// (pending design), the content (`control-lg` 32), `card-pad` 10 = 84; it is `side-panel` (300) wide.
 const CARD: f32 = 10.0 + 24.0 + 8.0 + 32.0 + 10.0;
@@ -283,6 +296,28 @@ fn option_cards_choose_cards_hold_content_and_empty_states_centre() {
         harness.get_empty_clicks(),
         1,
         "the action is centred in the area"
+    );
+    // It asks for its parts, `empty-gap` apart, the action `section-gap` under the text, `inset` from the edges.
+    let asked = harness.get_empty_preferred_height();
+    assert!(
+        (asked - (2.0 * EMPTY_INSET + EMPTY_CONTENT)).abs() <= FONT_SLACK,
+        "the parts and their gaps ({asked})"
+    );
+    // A part left empty takes no room: a title alone is its line inside the inset.
+    let bare = harness.get_bare_preferred_height();
+    assert!(
+        (bare - (2.0 * EMPTY_INSET + DISPLAY_LINE)).abs() <= FONT_SLACK / 2.0,
+        "an empty part is left out ({bare})"
+    );
+    // A long text wraps between words within `text-width`.
+    assert_eq!(
+        harness.get_wordy_preferred_width(),
+        2.0 * EMPTY_INSET + EMPTY_TEXT_W,
+        "the text runs no wider than `text-width`"
+    );
+    assert!(
+        harness.get_wordy_preferred_height() > 2.0 * EMPTY_INSET + 1.5 * BODY_LINE,
+        "a long text wraps"
     );
 
     // The card: header and content at the spec's sizes, `line` edge, `surface` fill, the action at the header's end.

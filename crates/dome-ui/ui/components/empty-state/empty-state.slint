@@ -1,10 +1,16 @@
-// EmptyState (§ 5.22): what an area says when it has nothing to show («No matches», a view without its data, a
-// drive not scanned yet), as shadcn's Empty. Centred in the whole area it is given: a 32 px icon in `ink-faint`, a
-// `display` title, a `body` `ink-muted` description, one action, then the screen's own content (the drive cards, the
-// scan mode's line, § 6.7, § 6.16). Title and description are centred and wrap between words within `text-width`,
-// so a wide area keeps them a readable block; the content under them may be wider. The action is a large button;
-// the screen's call to action takes the `hero` size (`crates/dome-ui/ui/components/button/button.slint`: one per
-// screen).
+// EmptyState: what an area says when it has nothing to show («No matches», a view without its data, a drive not
+// scanned yet), as shadcn's Empty. It takes the whole area it is given and centres its content there, `inset` from the
+// edges: a 32 px (`empty-icon`) icon in `ink-faint`, a `display` title, a `body` `ink-muted` description, one action,
+// then the screen's own content (its children: the drive cards, the scan mode's line, § 6.7, § 6.16). Icon, title,
+// description and content are `empty-gap` apart, the action `section-gap` under the text; each part is left out when
+// empty. Title and description are centred and wrap between words within `text-width`, so a wide area keeps them a
+// readable block; the content under them may be wider. A short area asks for the content's height (the screen
+// scrolls). The action is a `secondary` large button; the screen's call to action takes the `hero` size
+// (`crates/dome-ui/ui/components/button/button.slint`: one per screen).
+//
+// Accessibility: a `groupbox` named by its title and described by its description, a polite live region (screen
+// readers say it when it replaces content that went). Not done: shadcn's `EmptyMedia` on a filled square (no design
+// for it).
 
 import { Size } from "../../tokens/size.slint";
 import { TypeStep } from "../../tokens/type.slint";
@@ -45,7 +51,7 @@ export component EmptyState {
     preferred-width: frame.preferred-width;
     min-height: frame.min-height;
     preferred-height: frame.preferred-height;
-    // It takes the whole area and centres its content there (§ 5.22: «centred in its area»).
+    // It takes the whole area and centres its content there.
     max-width: Size.unbounded;
     max-height: Size.unbounded;
     horizontal-stretch: 1;
