@@ -1,7 +1,7 @@
-//! The Kit's «ActionProgress» sections (`docs/slint.md` › The Kit, § 5.29): a fake queue of operations that answers the
-//! buttons and «Stop» as a screen would, so the owner drives ActionProgress in the Kit: operations start, advance,
-//! finish, fail and stop, and each that ends returns its notice for the Kit's Toast
-//! (`crates/dome-ui/ui/components/notice/toast.slint`). Only with the `kit` feature.
+//! The Kit's «ActionProgress» sections (`docs/slint.md` › The Kit, `crates/ui/ui/components/action-progress.slint`): a
+//! fake queue of operations that answers the buttons and «Stop» as a screen would, so the owner drives ActionProgress
+//! in the Kit: operations start, advance, finish, fail and stop, and each that ends returns its notice for the Kit's
+//! Toast (`crates/dome-ui/ui/components/notice/toast.slint`). Only with the `kit` feature.
 
 use std::cell::Cell;
 use std::rc::Rc;

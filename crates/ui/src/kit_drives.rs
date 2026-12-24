@@ -1,7 +1,8 @@
 //! The Kit's «Drives» sections (`docs/slint.md` › The Kit, `crates/ui/ui/components/drive-tabs.slint`,
-//! `crates/ui/ui/components/drive-picker.slint`, § 5.23): a fake PC that answers the drive tabs, the «+» menu and the
-//! drive cards as a screen would, so the owner drives them in the Kit: tabs open, close and reopen, the USB drive is
-//! plugged in and removed while the Kit is open, the scans advance. Only with the `kit` feature.
+//! `crates/ui/ui/components/drive-picker.slint`, `crates/ui/ui/components/drive-card.slint`): a fake PC that answers
+//! the drive tabs, the «+» menu and the drive cards as a screen would, so the owner drives them in the Kit: tabs open,
+//! close and reopen, the USB drive is plugged in and removed while the Kit is open, the scans advance. Only with the
+//! `kit` feature.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -414,7 +415,7 @@ fn state_tabs() -> Vec<Drive> {
     ]
 }
 
-/// One card per state of § 5.23, the first the recommended drive.
+/// One card per state of `crates/ui/ui/components/drive-card.slint`, the first the recommended drive.
 fn cards() -> Vec<Drive> {
     vec![
         Drive {

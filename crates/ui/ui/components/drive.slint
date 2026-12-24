@@ -1,8 +1,9 @@
 // What DiskDome's drive components take (`crates/ui/ui/components/drive-tabs.slint`,
-// `crates/ui/ui/components/drive-picker.slint`, § 5.23 DriveCard): a drive, a folder or a network path as plain data
-// from Rust, its scan's state and its problem as enums. The components hold no disk logic: numbers arrive as text
-// written by Rust's formatting helpers (`src/table_cells.rs`), and the components word the rest (`DriveLook`).
-// `DriveNav` answers what Slint cannot compute (`src/drives.rs`, `drives::install` on every window that shows them).
+// `crates/ui/ui/components/drive-picker.slint`, `crates/ui/ui/components/drive-card.slint`): a drive, a folder or a
+// network path as plain data from Rust, its scan's state and its problem as enums. The components hold no disk logic:
+// numbers arrive as text written by Rust's formatting helpers (`src/table_cells.rs`), and the components word the rest
+// (`DriveLook`). `DriveNav` answers what Slint cannot compute (`src/drives.rs`, `drives::install` on every window that
+// shows them).
 
 import { Icons, MenuEntry } from "@dome-ui";
 
@@ -167,7 +168,7 @@ export global DriveLook {
         return drive.total-text == "" ? drive.used-text : @tr("{0} of {1} used", drive.used-text, drive.total-text);
     }
 
-    // How it is read (§ 5.23): «NTFS · fast scan», «exFAT · folder by folder».
+    // How it is read (`crates/ui/ui/components/drive-card.slint`): «NTFS · fast scan», «exFAT · folder by folder».
     public pure function scan-mode(drive: Drive) -> string {
         return drive.fast ? @tr("{0} · fast scan", drive.file-system) : @tr("{0} · folder by folder", drive.file-system);
     }

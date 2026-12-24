@@ -65,7 +65,7 @@ Window: default 1280 × 800, minimum 960 × 600, size and splitter positions rem
 | Splitter | 1 (6 to the pointer) | `line` | resizes table vs treemap |
 | Map header | 28 / 24 | `bg` | home / up, breadcrumb of the zoom root; on the right the hovered item (or the zoom root's summary), the «Free space» checkbox and the options menu (style, names, shape and colours, § 4.5) |
 | Map (treemap) | ≥ 120 | `bg` | the treemap, full width |
-| Status bar | 22 / 20 | `bg` | From the left: the drive's counts and when it was scanned (or the scan's progress), the selection; then, at the right, the running operations (§ 5.29), «Live», the scan mode, the unit. Nothing in it wraps: at narrow widths the left texts shorten first, then the operations' label (`docs/slint.md` › Layers and collisions) |
+| Status bar | 22 / 20 | `bg` | From the left: the drive's counts and when it was scanned (or the scan's progress), the selection; then, at the right, the running operations (`crates/ui/ui/components/action-progress.slint`), «Live», the scan mode, the unit. Nothing in it wraps: at narrow widths the left texts shorten first, then the operations' label (`docs/slint.md` › Layers and collisions) |
 
 **Drive tabs**: one tab per **local drive, always present** (they are few and fixed; a USB drive appears when plugged in
 and leaves when removed, its scan kept until then), plus one **closable** tab per folder or network path the user
@@ -136,7 +136,7 @@ to 400 px. Nothing else changes with the size: the same regions, more rows and a
 | **Ready** | everything shown; the status bar says when the drive was scanned («scanned today at 21:14») |
 | **Live** | the status bar's dot is `success` with «Live»; an outside change updates rows in place, no animation |
 | **Live updates off or paused** | dot `ink-faint` with what applies: «Live updates paused» (by the user, or the journal overflowed), «Live updates off» (Settings), «No live updates» (not NTFS, network path, folder walk, a folder scanned apart); a click opens a popup with the reason and its one action (§ 6.17) |
-| **Scanning another drive** | the current tab stays usable; the scanning tab shows a progress ring instead of its icon and the status bar lists «Analysis of E:» among the running operations, with «Stop» (§ 5.29, § 6.17) |
+| **Scanning another drive** | the current tab stays usable; the scanning tab shows a progress ring instead of its icon and the status bar lists «Analysis of E:» among the running operations, with «Stop» (`crates/ui/ui/components/action-progress.slint`, § 6.17) |
 | **Scan stopped** | folder walk: what was read stays, with a `warning` info bar «Analysis of E: stopped at 42%: you see what was read, totals are lower than real.» and «Resume»; drive's index: the previous scan stays (§ 6.17) |
 | **Error** | an info bar (danger) under the toolbar with what happened and what to do; the previous scan stays visible if there is one |
 
@@ -376,7 +376,7 @@ library:
 
 - `StackedBar` (the File types bar), `BarChart` (vertical bars with a click filter, a baseline and a value
   tooltip), `Sparkline` (1.5 px line, no axes), `StatTile` (a number at `title` and a `caption` under it on `bg`).
-- The `Card` of § 5.23 with an optional right-hand header slot.
+- The `Card` (`crates/dome-ui/ui/components/card/card.slint`) with an optional right-hand header slot.
 - Tokens: the age ramp (`docs/slint.md` › Colour) and the two map name steps (`docs/slint.md` › Typography).
 
 ### 4.6 Statistics
@@ -760,117 +760,6 @@ click highlights in the treemap and the table (§ 4.4); a double-click adds it a
 | Header | fixed: the table's `column-resize`, `column-reorder` and `column-sort` are off, so no grip, no header drag, no sort and no hover on the header (owner, card 94) |
 | Not built | the age mode («FILE AGES», six buckets: the engine has no age buckets yet, it comes with the age colouring card); the main table's highlight; counts and shares use English separators (the engine sends no locale); the list is built once from the stats given (a rescan gives a new one) |
 
-### 5.13 Breadcrumb
-
-Segments `caption` `ink-muted`, the last `ink`, separated by `chevron-right` 12 px `ink-faint`; each segment
-is a ghost button; when it does not fit, the middle segments collapse into «…», a menu.
-
-| Breadcrumb | |
-| --- | --- |
-| Interface | `items: [BreadcrumbItem]`, `collapse`, `enabled`, `more-label` (the «…» button's name and tooltip, «Show the hidden levels»); `first-shown`, `collapsed`, `last-cut` out; `activated(index)` when a segment before the last is clicked or chosen in the «…» menu |
-| `BreadcrumbItem` | `text`, `icon` (12 px, before the text), `tooltip` |
-| Segments | `control-sm` tall, `breadcrumb-pad-x` each side; the last one is where you are: `ink`, not a button (no hover, not a Tab stop), as shadcn's BreadcrumbPage |
-| Fold `BreadcrumbCollapse` | `middle` (default): the first segment stays, then «…», then as many of the last as fit; `start`: «…» then as many of the last as fit (the map header, `docs/slint.md` › Layers and collisions). The fewest segments fold; the last one always stays, and when it does not fit alone its name is cut with «…» down to `breadcrumb-min-w` and said whole in its tooltip |
-| «…» | a small ghost `MenuButton` with `ellipsis`, its menu the folded segments in order; choosing one says `activated` with its index |
-| Width | preferred: the whole path; it never asks for more. Each segment measures itself and Rust (`BreadcrumbFit`, `dome_ui::breadcrumb`, wired by `breadcrumb_fit!`) says which is the first shown after the fold, since Slint functions have no loops |
-| Keyboard | Tab through the segments and the «…»; Enter and Space go; ↓ / ↑ open the «…» menu; Esc puts a tooltip away |
-| Accessibility | a `navigation` landmark named «Breadcrumb»; segments are buttons, the last a text |
-
-### 5.15 Chip (filters)
-
-`control-sm` tall, `control` fill (`control-hover` on hover), radius `control`, text `caption` «Extension: .mp4»,
-an `x` to remove (16 px, its own hit area, `label` «Remove filter»). Lives in the filter bar; a click opens the
-Filters panel at its group, Del or Backspace on a focused chip removes it. In the panel, toggle chips share the
-shape: off `control` / `ink-muted`, on `accent-soft` / `accent-text`, with an optional 8 px swatch (§ 6.6).
-
-| Chip | |
-| --- | --- |
-| Interface | `text`, `icon` (12 px), `swatch` (`transparent` for none), `variant`, `checked` (written by both the chip and the screen), `removable`, `focusable`, `enabled`, `remove-label` («Remove» by default; «Remove filter» in the filter bar), `tooltip`; `cut` and `tooltip-shown` out; `clicked()`, `toggled(checked)`, `removed()` |
-| Variants `ChipVariant` | `filter` (default: `ink` text, removable by default; a click, Enter or Space say `clicked`), `toggle` (a click, Enter or Space flip it and say `toggled`; not removable by default) |
-| Remove | the `x` (`icon-sm` in a `chip-remove` hit area centred on the chip's right end, darker under the pointer, its tooltip `remove-label`), Delete or Backspace on the focused chip say `removed`; the screen takes it out of its list |
-| Width | hugs its content (`chip-pad-x` each side, `label-gap` between swatch, icon, text and `x`); short of room it gives way down to `chip-min-w`, cuts its text with «…» and says it whole in its tooltip |
-| Inside a field | `focusable: false` leaves it out of the Tab order: the field keeps the focus and removes the last chip with Backspace itself; the `x` still works with the pointer. In the `SearchField` (`crates/dome-ui/ui/components/search-field/search-field.slint`) a chip keeps its whole width, never giving way to `chip-min-w`: the line scrolls instead, so the filters can be told apart |
-| Accessibility | a button (checkable for `toggle`) named by its text; the `x` a button named `remove-label` |
-
-### 5.18 Dialog
-
-Modal, centred: `raised`, `edge`, radius `panel`, level 2, `scrim` behind. Sizes `DialogSize`: `small` (400),
-`medium` (520), `large` (680). Parts: title (`title`), body (`body`, wraps), footer with the buttons
-right-aligned, **primary first** (Windows order: «Move to Recycle Bin» then «Cancel»). Buttons are `large`
-(32) in both densities: dialogs keep the normal sizes. Esc and the window's close = «Cancel». The default button (Enter) is declared per dialog; for an
-irreversible action it is «Cancel».
-
-| Dialog | |
-| --- | --- |
-| Interface | `open` (written by the screen to open it and by the dialog when it closes itself), `title`, `description` (the body's first text, wrapped), free content after it, `size`, `actions: [DialogAction]` (`text`, `icon`, `variant`, `disabled` with its `reason` in the tooltip, `keep-open`), `default-index` (Enter), `cancel-index` (Esc, `cancel()`), `initial-focus`, `close-on-escape`, `close-on-scrim`, `margin` (`dialog-margin`); `activated(index)` when an action is chosen (-1: closed without one), `closed()` whatever closed it; `cancel()` for the window's close button, `activate-default()` for a field that takes Enter itself |
-| Layer | drawn in the window at `z-dialog`, over the element it is placed in (the window's content, under the title bar), not on a `PopupWindow`: a popup keeps the place and size it opened with, swallows every click outside it (the title bar's buttons) and covers the window's tooltip. Menus opened inside it are popups, above it |
-| Size | `small`, `medium`, `large` wide, never closer than `margin` to the edges; as tall as its content, at most the room less `margin` above and below: the body then scrolls between the title and the buttons, its scroll bar over the right padding. `dialog-pad` between title, body and footer, only around the parts that are there; `dialog-gap` between the body's blocks |
-| Motion | fades in over `slow` while its surface grows from 98 % (the content stays put: the software renderer cannot scale, and a narrowing body would re-wrap); fades out over `fast` |
-| Modal | the scrim takes every click, hover and wheel; a click on it does nothing unless `close-on-scrim`. Every key the controls inside leave stops at the dialog (the screen's shortcuts never fire behind it), except Tab and Shift+Tab |
-| Keyboard | Enter from anywhere in the dialog chooses the default action (a focused button takes Enter itself; a check box leaves it); a disabled default leaves Enter without effect. Esc chooses the cancel action, or closes with `activated(-1)` when there is none. Tab and Shift+Tab go round inside: past the last action to the first control, before the first control to the last action |
-| Focus | on opening, the default action (`DialogFocus.default-action`, Windows) or the first control (`first`, Radix); a disabled default sends it to the first control. On closing, the screen moves it back in `closed` (Slint tells no component which element had it) |
-| Confirmations | § 6.4 is built from it: «Cancel» as the default of what cannot be undone, a disabled primary with its reason when only system items are selected; «asks twice» is a second dialog opened from the first one's `activated`, the first one closing |
-| Accessibility | a group named by its title, described by its description (Slint 1.19 has no dialog role) |
-
-### 5.23 Card and DriveCard
-
-`Card`: `surface`, 1 px `line`, radius `card`, `card-pad`. `DriveCard` (empty state): 240 wide, `hard-drive` 20 px,
-«C:» `title` + label `body`, «NTFS · fast scan» `caption`, `UsageBar` 6 px, «931 GB of 953 GB used» `caption`,
-the action button.
-
-| DriveCard (the app's, `crates/ui/ui/components/drive-card.slint`) | |
-| --- | --- |
-| Interface | `drive: Drive` (the struct of `crates/ui/ui/components/drive.slint`, from Rust: Windows' numbers already written by `size_text`), `primary` (the recommended drive, § 6.16: its action is the screen's only `primary` button; the others `secondary`); `scan-requested()`, `open-requested()` |
-| Content | the icon (`hero`; a progress ring while it scans), the letter in `title` and the label `body` `ink-muted`, «NTFS · fast scan» or «exFAT · folder by folder» `caption` `ink-muted`, the `UsageBar` (`warning` above 90 % full), «670 GB of 953 GB used» or «Scanning · 42.0%» `caption` `ink-muted`, the action filling the width |
-| States | not scanned: «Scan»; scanning and scanned: «Open» (the tab shows the progress); a problem (`DriveProblem`: not connected, locked by BitLocker, not answering, failed): its reason as an error `FieldMessage` in place of the numbers, and «Try again», which asks for a scan |
-| Size | 240 wide (`option-card-w`) whatever its label; in a row of cards the room past its content goes above the action, so the headings and the actions of a row stay in line |
-| Overflow | a long label is cut with «…» and said whole in its tooltip; the reason of a problem wraps |
-| Accessibility | a `groupbox` named «label (letter)»; the usage bar is named «… used» and says the space line |
-
-| Card | |
-| --- | --- |
-| Interface | `title`, `summary` (the key number), `action`, `action-icon`, `action-tooltip`, `inset` (default `card-pad`), `gap` (default `card-gap`); `action-clicked()`. Its children are the content |
-| Header | shown when a `title`, `summary` or `action` is given: the title in `overline` `ink-muted`, then at the end the summary in `caption-strong` and the action, a small `ghost` button (shadcn's CardAction; icon only, it is named by `action-tooltip`), `label-gap` apart |
-| Content | the children, stacked `gap` apart under the header |
-| Size | it asks for its content and grows with what its layout gives (the cards of a grid row end together); it never has a height of its own. The app sets the width of its own cards (`DriveCard` is a `Card` 240 wide with its content as children) |
-| Overflow | the title is cut with «…» and said whole in its tooltip; the summary is never cut (`docs/slint.md` › Layers and collisions) |
-| Accessibility | a `groupbox` named by its title |
-| Not done | a clickable card (the map card's click is the screen's: a `Card` holding a button), shadcn's CardDescription and CardFooter (the content lays them out) |
-
-### 5.29 ActionProgress
-
-Every running operation (owner, 2026-11-24: actions are never disabled; each shows its progress): moving, deleting,
-copying, comparing identical copies, scanning another drive. It lives **in the status bar**, never floating over
-the window (owner, 2026-11-25, `docs/slint.md` › Layers and collisions):
-
-- **The item**, at the right of the status bar before «Live»: an icon (`trash-2` deleting, `folder-input` moving or
-  copying, `hard-drive` scanning or comparing, `share` exporting, `layers` for several), what it does («Moving 3 items to the Recycle
-  Bin») or «3 operations», a 48 × 4 px bar and the percentage (several together: weighted by size). Its tooltip
-  lists each one with its percentage.
-- **A click** opens a popup upward (level 2, 360 px, 4 px above the status bar, aligned on the item's right
-  edge): «RUNNING», then one row per operation with its icon, what it does, «Stop», a 4 px bar, the numbers
-  («1.2 of 4.2 GB · 40%») and the time left; at the bottom «When they end a notice appears in the bottom right.
-  You can keep working.» Esc or a click outside closes it.
-- **When one ends** its row leaves and a notice reports the result (`crates/dome-ui/ui/components/notice/toast.slint`:
-  «3 items moved to the Recycle Bin · 4.2 GB freed», with «Undo»; a failure stays until closed, with «Show details»).
-  The item leaves with the last one. The model and the parents' totals update when each item is done; the rows being
-  moved or deleted are `pending` in the table (§ 5.10).
-
-The popup sits like a menu, on the menus' level-1 surface (`MenuFrame`, `docs/slint.md` › Elevation): level 2 is the dialogs'.
-
-| ActionProgress (the app's, `crates/ui/ui/components/action-progress.slint`) | |
-| --- | --- |
-| Data | `operations: [Operation]`, oldest first (`components/operation.slint`): `id`, `kind` (`OperationKind`: recycle, delete, move, copy, scan, compare, export), `state` (`OperationState`: running, stopping), `count`, `subject` (the drive scanned, the file exported), `target` (the folder moved or copied to), `done` of `total` bytes (`total` 0: not known yet), `seconds-left` (below 0: not known). The words are the interface's own (`OperationLook`, translated); the figures come from Rust (`src/operations.rs`) |
-| Interface | `stop-requested(id)`: the item only asks; the screen confirms when it must, marks the operation `stopping`, removes it when it ends and raises its notice (`crates/dome-ui/ui/components/notice/toast.slint`). `bar-width` 48, `bar-thickness` 4 and `popup-width` 360 default to their tokens |
-| Figures | sizes with three figures and the part in the whole's unit, «1.20 of 4.20 GB · 28.6%» (§ 4.1); several together are weighted by size (their bytes done of their bytes in all), not an average of percentages. A total not known yet makes the bar wait without a measure (the indeterminate `ProgressBar`) and hides the percentage, on its row and on the item while any one is not known; the row then shows the bytes done so far |
-| Time left | below a minute in seconds, then in minutes and hours rounded up («3 minutes left» for 125 s); nothing when not known; «Stopping…» while it stops |
-| Item | as above; its label gives way on a narrow window after the status bar's left texts, down to `statusbar-item-min-w`, while the icon, bar and percentage stay; it stays pressed while its popup is open. Nothing running: it takes no room |
-| Tooltip | one line per operation, «what it does · 28.6%»; not while the popup is open |
-| Popup | as above; placed by `Placement` (flipped, shifted and shortened at the window's edges); taller than the room, the rows scroll, the scroll bar over their right padding as in menus. A row leaves with its operation, the popup with the last one; while one stops its «Stop» goes and its place stays |
-| Keyboard | the item is one Tab stop; Enter or Space opens the popup, which takes the focus itself, so a second Enter never stops an operation; Tab walks the «Stop» buttons, the focused row scrolling into view; Esc closes and gives the focus back to the item |
-| Accessibility | the item a button named by its label, its percentage as value and its tooltip as description, expandable; the popup a group «Running operations», each row a group named by what it does, with its bar (a progress indicator, «1.20 of 4.20 GB») and «Stop», described by what it stops |
-| Not done | pause and resume, speed (not in the design) |
-
 ## 6. Patterns
 
 ### 6.1 Selection
@@ -978,7 +867,9 @@ notice says «12 rows copied». Paths over 260 characters are copied whole.
 
 ### 6.4 Deleting (rule 3)
 
-Nothing is deleted without a confirmation; the Recycle Bin is the default; system items ask twice.
+Nothing is deleted without a confirmation; the Recycle Bin is the default; system items ask twice. Every
+confirmation is a `Dialog` (`crates/dome-ui/ui/components/dialog/dialog.slint`); a disabled primary says its reason in
+its tooltip.
 
 1. **Move to the Recycle Bin** (Del): dialog `medium`. Title «Move 3 items to the Recycle Bin?». Body: up to 5
    rows (icon, name, size; «and 12 more»), the total «4.2 GB». If some items are too large for the Recycle Bin,
@@ -1013,9 +904,9 @@ Nothing is deleted without a confirmation; the Recycle Bin is the default; syste
    - a second hard-link name: «"Montaggio vacanze 2025.mp4" is another name of "Videos\Montaggio vacanze 2025.mp4":
      the space is freed only by deleting that one too.»
    The buttons and the Recycle Bin rule do not change; the notice reports what was really freed («0 bytes freed»).
-6. While the file system works: the rows are `pending` (§ 5.10); then the model and every parent's totals update at once
-   (`docs/architecture.md`), and a toast reports the result («3 items moved to the Recycle Bin · 4.2 GB freed»)
-   with «Undo» (§ 6.5).
+6. While the file system works: the rows are `pending` (§ 5.10); as each item is done, the model and every parent's
+   totals update at once (`docs/architecture.md`). A toast reports the result («3 items moved to the Recycle Bin ·
+   4.2 GB freed») with «Undo» (§ 6.5).
    A failure for some items: a toast `danger` with «Show details», listing each item and the reason.
 
 ### 6.5 Rename, move, copy, drag, undo
@@ -1035,7 +926,8 @@ rights.
   on what will happen: on the same drive the move is immediate; on another drive or a network folder DiskDome
   copies each file and then deletes the original, and if interrupted what is not yet copied stays where it is.
   When the destination has not enough space, a `danger` InfoBar says how much is free and how much is needed, and
-  «Move» is disabled. Progress in `ActionProgress` (§ 5.29) with «Stop».
+  «Move» is disabled. Progress in `ActionProgress` (`crates/ui/ui/components/action-progress.slint`) with «Stop».
+  Moves and copies too update the model and every parent's totals as each item is done.
 - **Conflicts**: «A file with the same name», with both files (size, modified, «newer»), and the choices «Keep
   both» (`primary`: adds « (2)»), «Replace» (the existing one goes to the Recycle Bin, and the dialog says so),
   «Skip», «Cancel all»; «Do the same for the other 6 conflicts». For folders «Merge» replaces «Replace» and the
@@ -1097,11 +989,11 @@ on C:» / «Clear search».
   1,739 of 3,803,268 files · 55.1 GB») and every section of the tab count only what passes (Overview, Explore,
   Clean-up, Timeline, Statistics, Activity). The free space stays Windows'. While a scan reads, filters apply to
   what was read.
-- **Filter bar** (§ 2.1, under the toolbar, only when a filter is active): a `filter` icon, one `Chip` per
-  filter («Type: Video», «Size: ≥ 1 GB», «Modified: more than 1 year ago», «Without system items», «Owner: stefa»,
-  «Path: Downloads», «Without: Windows»); a click opens the panel at that group, `x` removes it. On the right
-  «1,739 files · 55.1 GB of 668 GB» (`ink-muted`), «Save…» and «Clear filters» (ghost). The Filters button shows
-  the count as a `neutral` badge.
+- **Filter bar** (§ 2.1, under the toolbar, only when a filter is active): a `filter` icon, one `Chip` per filter
+  («Type: Video», «Size: ≥ 1 GB», «Modified: more than 1 year ago», «Without system items», «Owner: stefa», «Path:
+  Downloads», «Without: Windows»); a click opens the panel at that group, `x` («Remove filter») removes it. On the right
+  «1,739 files · 55.1 GB of 668 GB» (`ink-muted`), «Save…» and «Clear filters» (ghost). The Filters button shows the
+  count as a `neutral` badge.
 - **Selection**: selected items that a filter hides stay selected, shown apart in the Explore bar («+1 hidden by the
   filters»), and actions leave them out unless included when deleting (§ 6.1, § 6.4).
 - **Per tab**: each tab keeps its filters; Back restores them.
@@ -1527,12 +1419,12 @@ another section. A new control is added here before it is drawn; the Kit (`docs/
 
 ### 6.13 States of every control
 
-When each control of § 6.12 is enabled, disabled, hidden or asks first, in ten situations (artboard «Stati»). A
-disabled control **stays in place**, so nothing moves, and its tooltip says why («Select an item», «Needs the USN
-journal», «E: is not connected»); a hidden one has no meaning in that situation. **File actions are never disabled
-because another one is running** (owner, 2026-11-24: «disabling them looks slow; only a loading modal would
-justify it, and we have none»): they run in parallel, each listed in the status bar (§ 5.29);
-only closing the window asks while one runs.
+When each control of § 6.12 is enabled, disabled, hidden or asks first, in ten situations (artboard «Stati»). A disabled
+control **stays in place**, so nothing moves, and its tooltip says why («Select an item», «Needs the USN journal», «E:
+is not connected»); a hidden one has no meaning in that situation. **File actions are never disabled because another one
+is running** (owner, 2026-11-24: «disabling them looks slow; only a loading modal would justify it, and we have none»):
+they run in parallel, each listed in the status bar (`crates/ui/ui/components/action-progress.slint`); only closing the
+window asks while one runs.
 
 | Control | Never scanned | MFT scan | Folder walk | Ready, nothing selected | One item | Several items | System item | No-admin mode | File action running (in parallel) | Drive unavailable | Note |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1686,12 +1578,12 @@ Owner, 2026-11-25 (card «Analisi»; artboard «AnalisiPiu», and working in «M
   box is dimmed (`bg` at 40 %) with a 2 px `accent` line along its top edge that grows. At the end every total
   changes at once and the notice says the difference: «"Downloads" rescanned at 15:27: +1.2 GB since last time»
   or «no difference since last time».
-- **Another drive while you look at this one**: a scan runs in its tab while another tab is shown. The scanning
-  tab shows a progress ring (`Size.ring`) instead of its icon (tooltip with the percentage); the status bar lists
-  «Analysis of E:» among the running operations (§ 5.29), with «Folder by folder · 42% · you can keep looking at C:»
-  and «Stop» in its popup. At the end a notice
-  «Analysis of E: complete · 4,552 files, 32.2 GB · you'll find it in its tab» and, when DiskDome is not in front, a
-  Windows notification (Settings › General). Two drive's-index scans of the same drive never run together.
+- **Another drive while you look at this one**: a scan runs in its tab while another tab is shown. The scanning tab
+  shows a progress ring (`Size.ring`) instead of its icon (tooltip with the percentage); the status bar lists «Analysis
+  of E:» among the running operations (`crates/ui/ui/components/action-progress.slint`), with «Folder by folder · 42% ·
+  you can keep looking at C:» and «Stop» in its popup. At the end a notice «Analysis of E: complete · 4,552 files, 32.2
+  GB · you'll find it in its tab» and, when DiskDome is not in front, a Windows notification (Settings › General). Two
+  drive's-index scans of the same drive never run together.
 - **Stopped**: a folder walk keeps what it read: a `warning` info bar under the toolbar «Analysis of E: stopped at
   42%: you see what was read, totals are lower than real.» with «Resume» (reads again from the start, keeping the
   partial view until the new one is ready); the tab's tooltip adds «scan stopped». A drive's-index scan is all or
@@ -1756,13 +1648,14 @@ fewer levels, another program); it does not block. A name that exists: an InfoBa
 the old file goes to the Recycle Bin (rule 3) and the focus moves to «Cancel». A destination without permission, a
 full disk or a drive removed is found while writing (below).
 
-**While and after.** The dialog closes at once and the export is an operation in the status bar (§ 5.29), «Exporting
-C: to CSV», with «Stop»; work goes on and several can run. It reads a snapshot of the model taken when it starts, so
-changes from the journal do not mix into the file. It writes to `name.ext.part` beside the target and renames it at
-the end: stopping or failing leaves no half file and never touches a file with that name. At the end a notice «Exported
-"DiskDome C 2026-11-25.csv" · 544 MB · 4,075,050 rows» with «Show in File Explorer» and «Open» (Windows' default
-program). On failure a `danger` notice that stays until closed says why (space, permission, drive gone) and offers
-«Choose where to save…» and «Retry»; the full path and the OS error go to the log (§ 6.14).
+**While and after.** The dialog closes at once and the export is an operation in the status bar
+(`crates/ui/ui/components/action-progress.slint`), «Exporting C: to CSV», with «Stop»; work goes on and several can run.
+It reads a snapshot of the model taken when it starts, so changes from the journal do not mix into the file. It writes
+to `name.ext.part` beside the target and renames it at the end: stopping or failing leaves no half file and never
+touches a file with that name. At the end a notice «Exported "DiskDome C 2026-11-25.csv" · 544 MB · 4,075,050 rows» with
+«Show in File Explorer» and «Open» (Windows' default program). On failure a `danger` notice that stays until closed says
+why (space, permission, drive gone) and offers «Choose where to save…» and «Retry»; the full path and the OS error go to
+the log (§ 6.14).
 
 **The files.**
 
@@ -1871,7 +1764,8 @@ window use `diskdome-cli`, whose JSON is the export's (§ 6.18).
 - **DiskDome closed**: it opens straight on that tab, not on Start; the tabs of the last session reopen behind it.
 - **DiskDome open**: one window. A second launch hands its paths to the first and exits; the window comes to the front
   (restored if minimised); the tab shown before keeps its state (Alt+← goes back).
-- **A scan running**: the new one runs alongside in its tab, both listed in the status bar (§ 5.29).
+- **A scan running**: the new one runs alongside in its tab, both listed in the status bar
+  (`crates/ui/ui/components/action-progress.slint`).
 - **A dialog open** (Export, Settings): it stays; the new tab opens behind it and its notice waits (`docs/slint.md` › Layers and collisions); a network
   path waits and its dialog opens when the other closes.
 

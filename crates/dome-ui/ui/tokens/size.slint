@@ -173,7 +173,8 @@ export global Size {
     out property <length> choice-gap-x: 16px;
 
     // Badge, Kbd, Chip, Breadcrumb (`crates/dome-ui/ui/components/badge/badge.slint`,
-    // `crates/dome-ui/ui/components/kbd/kbd.slint`, § 5.13, § 5.15)
+    // `crates/dome-ui/ui/components/kbd/kbd.slint`, `crates/dome-ui/ui/components/chip/chip.slint`,
+    // `crates/dome-ui/ui/components/breadcrumb/breadcrumb.slint`)
     // A badge's height and side padding.
     out property <length> badge-h: 16px;
     out property <length> badge-pad-x: 4px;
@@ -186,11 +187,11 @@ export global Size {
     out property <length> kbd-h: 18px;
     // Pending design: the gap between the key caps of a shortcut (shadcn's KbdGroup, 4 px).
     out property <length> kbd-gap: 4px;
-    // The chip's `x`: its own hit area (§ 5.15), centred on the chip's right end.
+    // The chip's `x`: its own hit area, centred on the chip's right end (`crates/dome-ui/ui/components/chip/chip.slint`).
     out property <length> chip-remove: 16px;
-    // The colour swatch of a toggle chip (§ 5.15, § 6.6).
+    // The colour swatch of a toggle chip (`crates/dome-ui/ui/components/chip/chip.slint`, § 6.6).
     out property <length> chip-swatch: 8px;
-    // Pending design: a chip's side padding (§ 5.15 gives none).
+    // Pending design: a chip's side padding (the `chip.slint` header gives none).
     out property <length> chip-pad-x: 8px;
     // Pending design: how narrow a chip may get before its label is cut with «…».
     out property <length> chip-min-w: 48px;
@@ -210,7 +211,7 @@ export global Size {
     out property <float> usage-warning: 0.90;
 
     // OptionCard (`crates/dome-ui/ui/components/option-card-group/option-card-group.slint`), EmptyState, Card
-    // (`crates/dome-ui/ui/components/empty-state/empty-state.slint`, § 5.23)
+    // (`crates/dome-ui/ui/components/empty-state/empty-state.slint`, `crates/dome-ui/ui/components/card/card.slint`)
     // Pending design: the gap between option cards, stacked or side by side.
     out property <length> option-card-gap: 8px;
     // Pending design: the gap between an option card's title line and its description.
@@ -290,9 +291,10 @@ export global Size {
     out property <length> dialog-sm: 400px;
     out property <length> dialog-md: 520px;
     out property <length> dialog-lg: 680px;
-    // Pending design: how far a dialog stays inside the window's content; a taller body scrolls (§ 5.18 gives none).
+    // Pending design: how far a dialog stays inside the window's content; a taller body scrolls (the `dialog.slint`
+    // header gives none).
     out property <length> dialog-margin: 16px;
-    // Pending design: the gap between the buttons of a dialog's footer (§ 5.18 gives none).
+    // Pending design: the gap between the buttons of a dialog's footer (the `dialog.slint` header gives none).
     out property <length> dialog-button-gap: 8px;
     // A menu's minimum and maximum width.
     out property <length> menu-min: 200px;
