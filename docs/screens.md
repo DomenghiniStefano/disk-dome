@@ -824,49 +824,6 @@ irreversible action it is «Cancel».
 | Confirmations | § 6.4 is built from it: «Cancel» as the default of what cannot be undone, a disabled primary with its reason when only system items are selected; «asks twice» is a second dialog opened from the first one's `activated`, the first one closing |
 | Accessibility | a group named by its title, described by its description (Slint 1.19 has no dialog role) |
 
-### 5.19 InfoBar
-
-A full-width message under the toolbar (32 / 28): `*-soft` fill of its state, a 16 px state icon, text
-`body` `ink` (one sentence: what happened, what to do), an action as a `ghost` button, a close `x` when it can
-be dismissed. Kinds: `info` (accent-soft and `info`), `warning`, `danger`, `success`.
-
-| InfoBar | |
-| --- | --- |
-| Interface | `kind`, `title` (optional, `body-strong` before the text, never cut: shadcn's AlertTitle), `text`, `action-text` (empty for none), `dismissible`, `close-label` («Close»); `action-clicked`, `closed` (the `x`: the screen takes the bar away) |
-| Kinds `NoticeKind` | `info` (`accent-soft`, `info`, `accent-text`), `warning` (`triangle-alert`), `danger` (`circle-alert`), `success` (`check`); the icon in the state's colour on its `-soft` fill. The look of a kind (`NoticeLook`) and its icon (`NoticeIcon`) are shared with the toast |
-| Height | one line is `info-bar` tall (32 / 28); a longer text wraps between words and grows the bar; the icon, the action and the `x` stay centred on the first line |
-| Width | the whole width its layout gives; its own preferred width is its minimum, so a long text wraps instead of widening what holds it |
-| Buttons | the action a `small` `ghost` button, the `x` a `small` icon-only `ghost` button named `close-label`, as far from the right edge as from the top; side padding `info-bar-pad-x` (pending design) |
-| Accessibility | Slint 1.19 has no alert role: a group named by its text («title: text» with a title), a live region (`accessible-live-region`: polite, assertive for `danger`), so Narrator reads it when it appears and when its text changes, without moving the focus; the icon is an image named by the kind's word («Warning», «Error», «Done», «Information») |
-
-### 5.20 Toast
-
-The result of something you did or that ended by itself («3 items moved to the Recycle Bin · 4.2 GB freed»). In the
-bottom-right corner, 16 px from the right edge and 16 px above the bar under it (`docs/slint.md` › Layers and collisions), 360 wide, level 1: icon,
-up to three lines of `body` (the whole text in the tooltip), an optional action (`ghost`, «Undo», «Show details»)
-and a 20 px `x` to close it. «Undo» sits right of the text; other actions, at most two («Show in File Explorer»,
-«Open», «Choose where to save…», «Retry»), sit in a row under it in `accent-text`.
-
-- **One at a time.** A new one replaces the one shown; results that arrive together become one notice («2 actions
-  done · …»). Ctrl+Z still undoes an action whose notice has gone (§ 6.5).
-- **Time.** As long as it takes to read: 2.5 s plus 60 ms per character, at least 4 s (8 s with «Undo»), at most
-  10 s; it stays while hovered or focused. A failure («Show details») stays until closed.
-- **Waits.** While a popup or a dialog is open it is not shown and its time does not run; it appears with its full
-  time when they close. In Settings it appears inside the dialog, above the buttons.
-- **Covers.** Only content, and only for those seconds: never a bar, a popup or a dialog. Esc or `x` closes it.
-
-| Toast | |
-| --- | --- |
-| Interface | `show(ToastNotice)` (`text`, `kind: NoticeKind`, `action`: the one right of the text, `row-actions`: up to two under it, `sticky`), `close()`, `held`; `action-activated`, `row-action-activated(index)`, `closed(ToastEnd)` (`timeout`, `dismissed`, `action`, `replaced`); out `open`, `shown`, `notice`, `time` |
-| Where it is drawn | in the content, at `Size.z-notice`: the screen lays one `Toast` over the area between its bars (Settings, one inside its dialog above the buttons). Not a `PopupWindow`, which takes the keyboard focus when it shows; not `DomeWindow`'s top layer, which is drawn over everything with no pointer area and knows nothing of the bars, while the notice has buttons, stays under popups and dialogs and never covers a bar. Outside its card it takes no pointer event |
-| Placement | its card in the area's bottom-right corner, `notice-margin` (16) from the right edge and above the bar under it, `toast-w` (360) wide or the area's width less the margins; `margin-x`, `margin-y`, `notice-width` change them |
-| Card | level 1 (`raised`, `edge`, radius `panel`, shadow), `toast-pad-x` × `toast-pad-y` (pending design); the kind's icon, the text in `body` wrapping up to `toast-lines` (3) and cut with «…» (the whole text in its tooltip), the action a `small` `ghost` button, the `x` a 20 px (`toast-close`) `ghost` button named `close-label`; the row actions `accent-text` on no fill, lined up with the text, `toast-gap` under it (pending design). It fades and rises 4 px from below when it appears (`animate-in`) |
-| Time `ToastClock` | `read-time` (2.5 s) + `per-character` (60 ms) × the text's characters, at least `min-time` (4 s; `min-time-with-action`, 8 s, with an action), at most `max-time` (10 s), each a property whose default is its `Motion.notice-*` token; 0 for `sticky`, which stays until closed. Reduced motion does not shorten it |
-| Pauses | while the pointer is over the card or the keyboard focus is on one of its buttons the time stands still, and goes on from where it was (as Radix and Sonner); while `held` (the screen sets it while a popup or a dialog is open) the card is hidden and its time stands still, and it comes back with its whole time |
-| Ends | the `x`, Esc on its buttons, the screen's `close()` (the window's Esc when no popup or dialog is open): `dismissed`; an action: its event, then `action`; a new `show`: `replaced` for the one shown. The leaving fade is not drawn (the card goes at once), and the focus inside a closed toast goes back to the window, not to where it was |
-| Keyboard | its buttons are Tab stops where the screen placed it; no shortcut reaches it yet (Sonner's Alt+T) |
-| Accessibility | as the info bar's: a group named by its text, a live region (polite, assertive for `danger`), announced when the card appears (also when it comes back from `held`) and when a replacing notice changes the text; a notice replaced by the same text is not announced again. Slint 1.19 has no call to announce a text without an element, so a notice hidden under a popup is said when it appears |
-
 ### 5.21 ProgressBar and UsageBar
 
 - `ProgressBar`: the 2 px scan line under the toolbar (`accent` on transparent), determinate when the MFT size is
@@ -893,19 +850,6 @@ and a 20 px `x` to close it. «Undo» sits right of the text; other actions, at 
 | Values | as `ProgressBar`'s; a new value is drawn at once: it is data, and the data never moves (`docs/slint.md` › Motion) |
 | Pointer | none, and no focus: the drive row or card it sits on keeps its clicks |
 | Accessibility | a progress indicator (Slint has no meter role) named `label`, its value as `ProgressBar`'s |
-
-### 5.22 EmptyState
-
-Centred in its area: a 32 px icon `ink-faint`, `display` title, `body` `ink-muted` one-line explanation, one action.
-Examples: «No matches» / «Nothing matches “*.psd” on C:» / «Clear search».
-
-| EmptyState | |
-| --- | --- |
-| Interface | `icon`, `title`, `description`, `action` (no button when empty), `action-icon`, `action-variant` (`secondary` default), `action-size` (`large` default; `hero` for the screen's call to action, `crates/dome-ui/ui/components/button/button.slint`), `action-enabled`, `action-tooltip`, `text-width` (default `empty-w`), `inset` (default `section-gap`); `action-clicked()`. Its children are the screen's own content under the action (the drive cards, the scan mode's line, § 6.7, § 6.16) |
-| Layout | it takes the whole area its layout gives and centres its content there, `inset` from the edges; icon, title, description and content `empty-gap` apart, the action `section-gap` below the text. Each part is left out when empty |
-| Overflow | title and description are centred and wrap between words within `text-width`, so a wide area keeps them a readable block; the content under them may be wider. A short area asks for the content's height (the screen scrolls) |
-| Accessibility | a `groupbox` named by its title and described by its description, a polite live region (screen readers say it when it replaces content that went) |
-| Not done | shadcn's `EmptyMedia` on a filled square (no design for it) |
 
 ### 5.23 Card and DriveCard
 
@@ -1064,17 +1008,17 @@ the window (owner, 2026-11-25, `docs/slint.md` › Layers and collisions):
   edge): «RUNNING», then one row per operation with its icon, what it does, «Stop», a 4 px bar, the numbers
   («1.2 of 4.2 GB · 40%») and the time left; at the bottom «When they end a notice appears in the bottom right.
   You can keep working.» Esc or a click outside closes it.
-- **When one ends** its row leaves and a notice reports the result (§ 5.20: «3 items moved to the Recycle Bin ·
-  4.2 GB freed», with «Undo»; a failure stays until closed, with «Show details»). The item leaves with the last one.
-  The model and the parents' totals update when each item is done; the rows being moved or deleted are
-  `pending` in the table (§ 5.10).
+- **When one ends** its row leaves and a notice reports the result (`crates/dome-ui/ui/components/notice/toast.slint`:
+  «3 items moved to the Recycle Bin · 4.2 GB freed», with «Undo»; a failure stays until closed, with «Show details»).
+  The item leaves with the last one. The model and the parents' totals update when each item is done; the rows being
+  moved or deleted are `pending` in the table (§ 5.10).
 
 The popup sits like a menu, on the menus' level-1 surface (`MenuFrame`, `docs/slint.md` › Elevation): level 2 is the dialogs'.
 
 | ActionProgress (the app's, `crates/ui/ui/components/action-progress.slint`) | |
 | --- | --- |
 | Data | `operations: [Operation]`, oldest first (`components/operation.slint`): `id`, `kind` (`OperationKind`: recycle, delete, move, copy, scan, compare, export), `state` (`OperationState`: running, stopping), `count`, `subject` (the drive scanned, the file exported), `target` (the folder moved or copied to), `done` of `total` bytes (`total` 0: not known yet), `seconds-left` (below 0: not known). The words are the interface's own (`OperationLook`, translated); the figures come from Rust (`src/operations.rs`) |
-| Interface | `stop-requested(id)`: the item only asks; the screen confirms when it must, marks the operation `stopping`, removes it when it ends and raises its notice (§ 5.20). `bar-width` 48, `bar-thickness` 4 and `popup-width` 360 default to their tokens |
+| Interface | `stop-requested(id)`: the item only asks; the screen confirms when it must, marks the operation `stopping`, removes it when it ends and raises its notice (`crates/dome-ui/ui/components/notice/toast.slint`). `bar-width` 48, `bar-thickness` 4 and `popup-width` 360 default to their tokens |
 | Figures | sizes with three figures and the part in the whole's unit, «1.20 of 4.20 GB · 28.6%» (§ 4.1); several together are weighted by size (their bytes done of their bytes in all), not an average of percentages. A total not known yet makes the bar wait without a measure (the indeterminate `ProgressBar`) and hides the percentage, on its row and on the item while any one is not known; the row then shows the bytes done so far |
 | Time left | below a minute in seconds, then in minutes and hours rounded up («3 minutes left» for 125 s); nothing when not known; «Stopping…» while it stops |
 | Item | as above; its label gives way on a narrow window after the status bar's left texts, down to `statusbar-item-min-w`, while the icon, bar and percentage stay; it stays pressed while its popup is open. Nothing running: it takes no room |
@@ -1268,10 +1212,11 @@ rights.
 - **Partly done**: a `warning` toast «8 of 10 moved to Z:\Archive · 2 not», with «Show details»: a dialog listing
   each item with its reason in plain words and what to do («In use: OBS Studio is writing it. Close OBS and try
   again.»), «Retry» or «Show in File Explorer» per row, «Retry all». What failed stays selected and in place.
-- **Undo**: every file action's notice has «Undo» for at least 8 seconds (§ 5.20); Ctrl+Z undoes the last action, then the previous,
-  up to 10 in the session. Recycle Bin: restores to the original folder; Move, Cut and Paste: brings back; Rename:
-  the old name; Copy and Paste: the copy goes to the Recycle Bin. Delete permanently cannot be undone (that is why
-  its default button is «Cancel»). When the files changed in the meantime, Undo does nothing and says why.
+- **Undo**: every file action's notice has «Undo» for at least 8 seconds
+  (`crates/dome-ui/ui/components/notice/toast.slint`); Ctrl+Z undoes the last action, even once its notice has gone,
+  then the previous, up to 10 in the session. Recycle Bin: restores to the original folder; Move, Cut and Paste: brings
+  back; Rename: the old name; Copy and Paste: the copy goes to the Recycle Bin. Delete permanently cannot be undone
+  (that is why its default button is «Cancel»). When the files changed in the meantime, Undo does nothing and says why.
 
 ### 6.6 Search and filters
 
@@ -1280,7 +1225,8 @@ Owner, 2026-11-25 (card «Filtri»; artboard «Filtri», and working in «Main»
 **Search** filters every view to the items whose name matches; the tree keeps their ancestors (in `ink-faint`),
 expanded. The tab bar's summary says «1.204 matches · 96 GB». Wildcards, regex and case as in the `SearchField` (`crates/dome-ui/ui/components/search-field/search-field.slint`). A wildcard
 (`*`, `?`) pattern needs no toggle; an invalid regular expression turns the field's edge `danger` and says why in the
-tooltip, without a dialog.
+tooltip, without a dialog. A search that matches nothing shows an `EmptyState`: «No matches» / «Nothing matches “*.psd”
+on C:» / «Clear search».
 
 **Filters** narrow what every view shows, by the files' properties.
 
@@ -1451,7 +1397,8 @@ the Italian interface; Italian everywhere else.
 **Say what DiskDome does and what it found, not how well it does it** (owner, 2026-11-24). No timings or speed to
 show off in the interface: not «Scanned in 6.8 s», «a few seconds», «fast». While something works, a progress bar
 tells how it is going (percentage, what it is doing, numbers growing, time left); when it ends, a short notice says
-what was found or what changed («Analysis of C: complete · 3,789,066 files»). Scan modes are named by what they do
+what was found or what changed («Analysis of C: complete · 3,789,066 files»); results that arrive together become one
+notice («2 actions done · …»). Scan modes are named by what they do
 («Drive's index», «Folder by folder»), not by speed; the speed difference is said once, where the user chooses
 («it takes longer»). Timings belong in the log and in `diskdome-cli`. Each screen's purpose, and what it says first:
 artboard «Scopo».
@@ -1465,7 +1412,7 @@ column on `bg` with the overline «SETTINGS» and six sections (the current one 
 its left); on the right the section, scrolling; at the bottom a 48 px bar. **Changes apply at once**, the window
 behind changes with them: no OK, no Apply, no Save. Esc or «Close» closes it. It opens at General; «Change» next to
 the scan mode (Start, § 6.7), the scan mode and the units in the status bar, and «Change in Settings» in the map's
-menu open it at their section.
+menu open it at their section. A notice about what happens in Settings appears inside the dialog, above the buttons.
 
 Each setting is a row: the label (150 px) on the left, the control, then one `caption` line on what it does.
 
@@ -2084,8 +2031,8 @@ window use `diskdome-cli`, whose JSON is the export's (§ 6.18).
 - **A dialog open** (Export, Settings): it stays; the new tab opens behind it and its notice waits (`docs/slint.md` › Layers and collisions); a network
   path waits and its dialog opens when the other closes.
 
-**Errors** are `danger` notices that stay until closed (§ 5.20), with what to do; with DiskDome closed it opens anyway,
-on Start or the last tab, so the notice is seen:
+**Errors** are `danger` notices that stay until closed (`crates/dome-ui/ui/components/notice/toast.slint`), with what
+to do; with DiskDome closed it opens anyway, on Start or the last tab, so the notice is seen:
 
 - a drive that is not there: «F: is not connected. Reconnect it and try again.» with «Retry»;
 - a path that does not exist: «Can't find "C:\Progetti": it may have been moved or renamed.» with «Choose a folder…»;
