@@ -3,9 +3,10 @@
 // its track and, if asked, its arrows. When it shows, what a press on the track does, the arrows, and every size,
 // colour and delay are parameters whose defaults are the tokens. The thumb is rounded by half its thickness; by default
 // there are no arrows and no track (`scroll-track` is transparent). The `scroll` visibility fades the bar `hide-delay`
-// after the content last moved; once the pointer leaves the bar it fades at once (`base`). Disabled, it is faded and
-// takes no pointer. It has no accessibility of its own: Slint 1.19 has no scroll bar role, so screen readers and the
-// keyboard scroll the content itself, as with Radix.
+// after the content last moved or the pointer left the bar, as Windows' overlay bars, so a pointer that slips out for a
+// moment does not make it blink; the thinner thumb and the hidden track and arrows come back at once. Disabled, it is
+// faded and takes no pointer. It has no accessibility of its own: Slint 1.19 has no scroll bar role, so screen readers
+// and the keyboard scroll the content itself, as with Radix.
 
 import { Size } from "../../tokens/size.slint";
 import { Theme } from "../../tokens/theme.slint";
@@ -64,7 +65,7 @@ export component ScrollBar {
     // How far the content moves for each pixel the wheel reports: 1 for a content measured in pixels, less for one
     // measured in coarser units (a table measured in rows gives one unit over its row height).
     in property <float> wheel-scale: 1;
-    // How long the bar stays after the content stops moving (`scroll` visibility).
+    // How long the bar stays after the content stops moving or the pointer leaves it (`scroll` visibility).
     in property <duration> hide-delay: Motion.scrollbar-linger;
     // A held arrow or track repeats after `repeat-delay`, then every `repeat-interval`.
     in property <duration> repeat-delay: Motion.repeat-delay;
@@ -98,7 +99,7 @@ export component ScrollBar {
     property <bool> dragged: root.enabled
         && (root.kit-state == KitState.pressed || (root.live && root.press != ScrollBarPress.none));
     property <bool> widened: root.hovered || root.dragged;
-    // The content moved a moment ago (`hide-delay`).
+    // The content moved, or the pointer left, a moment ago (`hide-delay`).
     property <bool> recent;
     property <bool> shown: root.visibility == ScrollBarVisibility.always
         || (root.needed && (root.visibility == ScrollBarVisibility.auto || root.widened || root.recent || !root.live));
@@ -130,8 +131,19 @@ export component ScrollBar {
     // Slint has no scroll bar role: screen readers and the keyboard scroll the content itself, as with Radix.
     accessible-role: none;
 
-    // The content moved: the bar shows, then fades `hide-delay` after the last move.
     changed value => {
+        root.stay();
+    }
+
+    // The pointer left the bar, or a drag ended off it.
+    changed widened => {
+        if (!root.widened) {
+            root.stay();
+        }
+    }
+
+    // The bar shows, or goes on showing, and fades `hide-delay` after the last call.
+    function stay() {
         root.recent = true;
         linger.running = false;
         linger.running = true;

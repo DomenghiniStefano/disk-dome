@@ -7,7 +7,8 @@
 //! `scroll-thumb-hover` under the pointer and while held, without moving; the track shows under the pointer and while
 //! held; a disabled bar is faded and does nothing; a very long content keeps the thumb at `thumb-min`; the default bar
 //! hides at rest, shows when the content moves or the pointer is over it, and fades only after its delay; `on-hover`
-//! arrows appear under the pointer; an `always` bar over content that fits shows its track and arrows and no thumb.
+//! arrows appear under the pointer; the default bar waits its delay after the pointer leaves too; an `always` bar
+//! over content that fits shows its track and arrows and no thumb.
 
 use std::time::Duration;
 
@@ -361,6 +362,16 @@ fn scroll_bar_arrows_track_drag_wheel_and_visibility() {
         ground,
         "it shows while the pointer is over it"
     );
+    // Once the pointer has left, it waits `hide-delay` again.
+    headless.hover(MARGIN / 2.0, (HEIGHT - 10) as f32);
+    wait(&mut headless, SHORT_OF_LINGER);
+    assert_ne!(
+        rest(&headless),
+        ground,
+        "it stays `hide-delay` after the pointer leaves"
+    );
+    wait(&mut headless, AFTER_LINGER);
+    assert_eq!(rest(&headless), ground, "then it fades");
 
     // `on-hover` arrows are hidden at rest and appear under the pointer.
     let arrow = |headless: &Headless| {
