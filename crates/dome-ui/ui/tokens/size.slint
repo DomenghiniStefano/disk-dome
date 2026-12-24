@@ -76,34 +76,37 @@ export global Size {
     out property <length> indent: compact ? 14px : 16px;
     // A table cell's side padding.
     out property <length> cell-pad-x: compact ? 4px : 6px;
-    // The room a table leaves after its last column (§ 5.10).
+    // The room a table leaves after its last column (`crates/dome-ui/ui/components/table/table.slint`).
     out property <length> table-end-gap: 12px;
     // Pending design: the gap between a sorted header's label and its arrow (§ 4.3 gives the arrow only).
     out property <length> table-sort-gap: 4px;
-    // A table column's default width by what it holds, cell padding included (§ 5.10, normal density).
+    // A table column's default width by what it holds, cell padding included (`docs/screens.md` § 4.9, normal
+    // density).
     out property <length> column-name: 300px;
     out property <length> column-size: 100px;
     out property <length> column-count: 80px;
     out property <length> column-date: 128px;
     out property <length> column-attributes: 76px;
     out property <length> column-percent: 120px;
-    // The narrowest a column of each kind goes unless its `TableColumn.min-width` says otherwise (§ 5.10: numbers and
-    // text 72, dates 88, a percent 116: its bar 56, the gap 4, the number's slot 44 and the cell padding 6 + 6).
+    // The narrowest a column of each kind goes unless its `TableColumn.min-width` says otherwise
+    // (`crates/dome-ui/ui/components/table/table.slint`: numbers and text 72, dates 88, a percent 116: its bar 56, the
+    // gap 4, the number's slot 44 and the cell padding 6 + 6).
     out property <length> column-min: 72px;
     out property <length> column-min-date: 88px;
     out property <length> column-min-percent: 116px;
-    // The header's resize grip on a column's right edge (§ 5.10: a 6 px handle), and what Shift+← / Shift+→ move a
-    // column by (8 px).
+    // The header's resize grip on a column's right edge (`crates/dome-ui/ui/components/table/table.slint`: a 6 px
+    // handle), and what Shift+← / Shift+→ move a column by (8 px).
     out property <length> table-grip: 6px;
     out property <length> table-key-step: 8px;
-    // The Columns… button at the header's right end (§ 5.10: a 22 px ghost button).
+    // The Columns… button at the header's right end (`crates/dome-ui/ui/components/table/table.slint`: a 22 px ghost
+    // button).
     out property <length> table-columns-button: 22px;
-    // The 2 px accent line where a dragged column lands (§ 5.10).
+    // The 2 px accent line where a dragged column lands (`crates/dome-ui/ui/components/table/table.slint`).
     out property <length> table-drop-line: 2px;
     // Pending design: how far the pointer must move before a press on a header becomes a drag (the spec gives none).
     out property <length> table-drag-start: 4px;
-    // The progress ring in place of an icon (a pending row, § 5.10; a busy search field,
-    // `crates/dome-ui/ui/components/search-field/search-field.slint`): 16 px, a 2 px stroke.
+    // The progress ring in place of an icon (a pending row, `crates/dome-ui/ui/components/table/table.slint`; a busy
+    // search field, `crates/dome-ui/ui/components/search-field/search-field.slint`): 16 px, a 2 px stroke.
     out property <float> ring-px: 16;
     out property <float> ring-stroke-px: 2;
     out property <length> ring: ring-px * 1px;
@@ -115,7 +118,7 @@ export global Size {
     out property <length> table-unit-slot: 24px;
     // Pending design: the gap between a size's number and its unit slot, a space in `body` (§ 4.1 writes «512 B»).
     out property <length> table-unit-gap: 4px;
-    // Pending design: the gap between a name's chevron, its icon, its name and its badges (§ 5.10 gives none).
+    // Pending design: the gap between a name's chevron, its icon, its name and its badges (the design gives none).
     out property <length> table-name-gap: 4px;
     // Pending design: the gap between a percent bar and its number (§ 4.2 gives the bar and the number only).
     out property <length> table-bar-gap: 4px;
@@ -173,7 +176,8 @@ export global Size {
     out property <length> choice-gap-x: 16px;
 
     // Badge, Kbd, Chip, Breadcrumb (`crates/dome-ui/ui/components/badge/badge.slint`,
-    // `crates/dome-ui/ui/components/kbd/kbd.slint`, § 5.13, § 5.15)
+    // `crates/dome-ui/ui/components/kbd/kbd.slint`, `crates/dome-ui/ui/components/chip/chip.slint`,
+    // `crates/dome-ui/ui/components/breadcrumb/breadcrumb.slint`)
     // A badge's height and side padding.
     out property <length> badge-h: 16px;
     out property <length> badge-pad-x: 4px;
@@ -186,11 +190,11 @@ export global Size {
     out property <length> kbd-h: 18px;
     // Pending design: the gap between the key caps of a shortcut (shadcn's KbdGroup, 4 px).
     out property <length> kbd-gap: 4px;
-    // The chip's `x`: its own hit area (§ 5.15), centred on the chip's right end.
+    // The chip's `x`: its own hit area, centred on the chip's right end (`crates/dome-ui/ui/components/chip/chip.slint`).
     out property <length> chip-remove: 16px;
-    // The colour swatch of a toggle chip (§ 5.15, § 6.6).
+    // The colour swatch of a toggle chip (`crates/dome-ui/ui/components/chip/chip.slint`, § 6.6).
     out property <length> chip-swatch: 8px;
-    // Pending design: a chip's side padding (§ 5.15 gives none).
+    // Pending design: a chip's side padding (the `chip.slint` header gives none).
     out property <length> chip-pad-x: 8px;
     // Pending design: how narrow a chip may get before its label is cut with «…».
     out property <length> chip-min-w: 48px;
@@ -210,7 +214,7 @@ export global Size {
     out property <float> usage-warning: 0.90;
 
     // OptionCard (`crates/dome-ui/ui/components/option-card-group/option-card-group.slint`), EmptyState, Card
-    // (`crates/dome-ui/ui/components/empty-state/empty-state.slint`, § 5.23)
+    // (`crates/dome-ui/ui/components/empty-state/empty-state.slint`, `crates/dome-ui/ui/components/card/card.slint`)
     // Pending design: the gap between option cards, stacked or side by side.
     out property <length> option-card-gap: 8px;
     // Pending design: the gap between an option card's title line and its description.
@@ -251,8 +255,8 @@ export global Size {
     out property <length> side-panel: 300px;
     out property <length> side-panel-min: 220px;
     out property <length> side-panel-max: 480px;
-    // Pending design: the width of the side panel's % and Files columns (§ 5.12 names the columns, not their widths):
-    // «<0.1%» and «13.8 M» with the cell padding, so the extension keeps most of the 300.
+    // Pending design: the width of the side panel's % and Files columns (the design names the columns, not their
+    // widths): «<0.1%» and «13.8 M» with the cell padding, so the extension keeps most of the 300.
     out property <length> side-panel-figure-w: 56px;
     // The map's and the table area's minimum heights.
     out property <length> treemap-min: 120px;
@@ -290,9 +294,10 @@ export global Size {
     out property <length> dialog-sm: 400px;
     out property <length> dialog-md: 520px;
     out property <length> dialog-lg: 680px;
-    // Pending design: how far a dialog stays inside the window's content; a taller body scrolls (§ 5.18 gives none).
+    // Pending design: how far a dialog stays inside the window's content; a taller body scrolls (the `dialog.slint`
+    // header gives none).
     out property <length> dialog-margin: 16px;
-    // Pending design: the gap between the buttons of a dialog's footer (§ 5.18 gives none).
+    // Pending design: the gap between the buttons of a dialog's footer (the `dialog.slint` header gives none).
     out property <length> dialog-button-gap: 8px;
     // A menu's minimum and maximum width.
     out property <length> menu-min: 200px;
@@ -402,9 +407,9 @@ export global Size {
     out property <float> z-dialog: 10;
 }
 
-// One physical pixel (§ 4.4, § 5.11: the map is drawn and hit-tested in them, one buffer pixel each). A global cannot
-// hold it, because the scale factor is not known there, so it is a property of this component; the only `phx` of
-// the library.
+// One physical pixel (§ 4.4, `crates/dome-ui/ui/components/treemap/treemap.slint`: the map is drawn and hit-tested in
+// them, one buffer pixel each). A global cannot hold it, because the scale factor is not known there, so it is a
+// property of this component; the only `phx` of the library.
 export component PhysicalPixel {
     out property <length> value: 1phx;
 }

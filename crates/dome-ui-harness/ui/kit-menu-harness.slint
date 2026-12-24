@@ -1,7 +1,8 @@
 // The Menu's test window (`tests/menu_headless.rs`): a MenuButton in the top-left corner and one in the
 // bottom-right corner, where the menu must flip and shift, an area with a context menu, a list with every kind of row,
 // a MenuButton whose tooltip says only its shortcut, one wider than the menu's minimum that the menu must match, one
-// with a menu of more than a page, and what was chosen.
+// narrower than its menu that also matches, one whose rows have tooltips, one with a menu of more than a page, one
+// whose item opens a Dialog, and what was chosen.
 // Tests only; texts are the test's own, not translated.
 
 import {
@@ -14,6 +15,8 @@ import {
     MenuEntry,
     MenuEntryKind,
     ButtonVariant,
+    Dialog,
+    Motion,
     Size,
     Theme,
 } from "@dome-ui";
@@ -48,6 +51,17 @@ export global KitMenuProbe {
         { id: "last", label: "Last" },
         { kind: MenuEntryKind.separator },
     ];
+    // Tooltips in a menu: a disabled item with its reason, a label too long for the menu, one that fits.
+    out property <[MenuEntry]> tipped: [
+        { id: "gone", label: "Gone", disabled: true, reason: "Nothing selected" },
+        {
+            id: "cut",
+            label: "A label far longer than the widest menu lets a row be, so its row says it in a tooltip"
+        },
+        { id: "fits", label: "Fits" },
+    ];
+    // An item that opens a dialog, as «Delete…» opens its confirmation.
+    out property <[MenuEntry]> asking: [{ id: "ask", label: "Ask…" }];
     // Longer than the window has room for: the menu scrolls and PgUp / PgDn move by a page that is not the whole list.
     out property <[MenuEntry]> paged: [
         { id: "item-0", label: "Item 0" },
@@ -87,6 +101,12 @@ export component KitMenuHarness inherits DomeWindow {
     preferred-width: Size.window-min-w;
     preferred-height: Size.window-min-h;
 
+    // Windows' «Animation effects» off: the test turns it on and off here, since `Motion` is not exported to Rust.
+    in property <bool> reduced;
+    changed reduced => {
+        Motion.reduced = self.reduced;
+    }
+
     // For the test: where things are and whether the menus are open.
     out property <bool> corner-open: corner.is-open;
     out property <bool> far-open: far.is-open;
@@ -108,7 +128,20 @@ export component KitMenuHarness inherits DomeWindow {
     out property <length> wide-x: wide.x;
     out property <length> wide-y: wide.y;
     out property <length> wide-width: wide.width;
+    out property <bool> matched-open: matched.is-open;
+    out property <length> matched-x: matched.x;
+    out property <length> matched-y: matched.y;
+    out property <length> matched-width: matched.width;
     out property <length> paged-x: paged.x;
+    out property <bool> tipped-open: tipped.is-open;
+    out property <length> tipped-x: tipped.x;
+    out property <length> tipped-y: tipped.y;
+    out property <bool> opener-open: opener.is-open;
+    out property <length> opener-x: opener.x;
+    out property <length> opener-y: opener.y;
+    out property <bool> asking: confirm.open;
+    // How many times the dialog's actions were chosen.
+    out property <int> answers;
 
     // The keyboard reaches the context area the way a focused table inside it would.
     public function focus-area() {
@@ -203,7 +236,7 @@ export component KitMenuHarness inherits DomeWindow {
         }
     }
 
-    // Wider than `menu-min`, with `match-anchor-width`: its menu is never narrower than it.
+    // Wider than `menu-min`, with `match-anchor-width`: its menu is exactly as wide.
     // Away from the window's edge, so the popup's margin does not move the menu.
     wide := MenuButton {
         x: Size.toolbar;
@@ -215,6 +248,25 @@ export component KitMenuHarness inherits DomeWindow {
         match-anchor-width: true;
     }
 
+    // Narrower than `menu-min`, with `match-anchor-width`: its menu still takes the width its entries need.
+    matched := MenuButton {
+        x: Size.toolbar * 12;
+        y: Size.toolbar * 8;
+        text: "Matched";
+        variant: ButtonVariant.secondary;
+        entries: KitMenuProbe.sort;
+        match-anchor-width: true;
+    }
+
+    // Its menu's rows say a disabled item's reason and a cut label's whole text in a tooltip over the menu.
+    tipped := MenuButton {
+        x: Size.toolbar * 14;
+        y: Size.toolbar * 11;
+        text: "Tipped";
+        variant: ButtonVariant.secondary;
+        entries: KitMenuProbe.tipped;
+    }
+
     // A menu of 30 items: more than a page.
     paged := MenuButton {
         x: parent.width * 3 / 4;
@@ -224,6 +276,35 @@ export component KitMenuHarness inherits DomeWindow {
         entries: KitMenuProbe.paged;
         activated(entry) => {
             KitMenuProbe.chosen = entry.id;
+        }
+    }
+
+    // Its item opens the dialog, which must keep the focus once the menu has closed.
+    opener := MenuButton {
+        x: Size.toolbar;
+        y: Size.toolbar * 11;
+        text: "Opener";
+        variant: ButtonVariant.secondary;
+        entries: KitMenuProbe.asking;
+        activated(entry) => {
+            confirm.open = true;
+        }
+    }
+
+    // Last, over everything: the dialog the opener's item opens.
+    confirm := Dialog {
+        title: "Go ahead?";
+        actions: [
+            { text: "Go", variant: ButtonVariant.primary },
+            { text: "Cancel", variant: ButtonVariant.secondary },
+        ];
+        default-index: 0;
+        cancel-index: 1;
+        activated(index) => {
+            root.answers += 1;
+        }
+        closed => {
+            opener.focus();
         }
     }
 }

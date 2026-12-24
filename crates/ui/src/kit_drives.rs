@@ -1,7 +1,8 @@
 //! The Kit's «Drives» sections (`docs/slint.md` › The Kit, `crates/ui/ui/components/drive-tabs.slint`,
-//! `crates/ui/ui/components/drive-picker.slint`, § 5.23): a fake PC that answers the drive tabs, the «+» menu and the
-//! drive cards as a screen would, so the owner drives them in the Kit: tabs open, close and reopen, the USB drive is
-//! plugged in and removed while the Kit is open, the scans advance. Only with the `kit` feature.
+//! `crates/ui/ui/components/drive-picker.slint`, `crates/ui/ui/components/drive-card.slint`): a fake PC that answers
+//! the drive tabs, the «+» menu and the drive cards as a screen would, so the owner drives them in the Kit: tabs open,
+//! close and reopen, the USB drive is plugged in and removed while the Kit is open, the scans advance. Only with the
+//! `kit` feature.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -187,12 +188,11 @@ fn recent_chosen(data: &KitDrivesData<'_>, _: &Closed, index: i32) {
 }
 
 /// Unplugged: its tab goes, or says it is gone while it is the current one (closable then, to be put away); plugged
-/// in again: the tab comes back to life, or the drive waits in the «+» menu.
+/// in again: the tab comes back to life, or a new one opens after the drives' tabs, the current tab unchanged.
 fn toggle_usb(data: &KitDrivesData<'_>, closed: &Closed, _: i32) {
     let plugged = !data.get_usb_plugged();
     data.set_usb_plugged(plugged);
     let mut tabs = rows(&data.get_tabs());
-    let mut picker = rows(&data.get_picker_drives());
     let tab = tabs.iter().position(|drive| drive.name == USB);
     if plugged {
         data.set_went("USB drive plugged in".into());
@@ -201,11 +201,20 @@ fn toggle_usb(data: &KitDrivesData<'_>, closed: &Closed, _: i32) {
                 tabs[at].problem = DriveProblem::None;
                 tabs[at].closable = false;
             }
-            None => picker.push(usb_drive()),
+            None => {
+                // Before the folders' and network paths' tabs, the closable ones.
+                let at = tabs
+                    .iter()
+                    .position(|drive| drive.closable)
+                    .unwrap_or(tabs.len());
+                tabs.insert(at, usb_drive());
+                if data.get_current_index() > to_int(at) {
+                    data.set_current_index(data.get_current_index() + 1);
+                }
+            }
         }
     } else {
         data.set_went("USB drive removed".into());
-        picker.retain(|drive| drive.name != USB);
         closed.borrow_mut().retain(|drive| drive.name != USB);
         if let Some(at) = tab {
             let index = to_int(at + 1);
@@ -219,7 +228,6 @@ fn toggle_usb(data: &KitDrivesData<'_>, closed: &Closed, _: i32) {
             }
         }
     }
-    data.set_picker_drives(model(picker));
     data.set_tabs(model(tabs));
 }
 
@@ -272,6 +280,12 @@ fn card_open(data: &KitDrivesData<'_>, _: &Closed, index: i32) {
 
 fn scanning(drive: Drive, progress: f32) -> Drive {
     Drive {
+        // Every other state has a last scan; one already scanning keeps what it had.
+        has_scan: drive.has_scan
+            || !matches!(
+                drive.state,
+                DriveScanState::NotScanned | DriveScanState::Scanning
+            ),
         state: DriveScanState::Scanning,
         progress,
         progress_text: progress_text(progress),
@@ -384,6 +398,14 @@ fn state_tabs() -> Vec<Drive> {
     vec![
         c_drive(),
         scanning(d_drive(), 0.35),
+        // A first scan, beside D:'s new one: no usage bar yet.
+        scanning(
+            Drive {
+                state: DriveScanState::NotScanned,
+                ..volume(DriveKind::Fixed, "J:", "Foto", "NTFS", 210.0, 476.0)
+            },
+            0.1,
+        ),
         e_drive(),
         Drive {
             state: DriveScanState::LivePaused,
@@ -414,7 +436,7 @@ fn state_tabs() -> Vec<Drive> {
     ]
 }
 
-/// One card per state of § 5.23, the first the recommended drive.
+/// One card per state of `crates/ui/ui/components/drive-card.slint`, the first the recommended drive.
 fn cards() -> Vec<Drive> {
     vec![
         Drive {

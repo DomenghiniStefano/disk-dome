@@ -1,10 +1,10 @@
-// The Kit's section of the Table (§ 5.10, `docs/slint.md` › The Kit): 14 million fake rows from a lazy Rust model
-// (`src/kit_table.rs`), working: click, Ctrl+click, Shift+click and the keys of § 6.2 select through `dome_ui::table`,
-// the headers sort (the fake rows only flip), the wheel and the keys glide the rows (watch them slide), the scroll bar
-// reaches the last row exactly, and the line under the table says what it last asked for. The columns come from Rust
-// (`src/table_columns.rs`): drag a grip to resize, drag a header to move it, right click a header for «Columns…», and
-// narrow the section to scroll the columns sideways. Texts are the Kit's own, not translated (rule `untranslated`
-// exempts `kit/`).
+// The Kit's section of the Table (`crates/dome-ui/ui/components/table/table.slint`, `docs/slint.md` › The Kit): 14
+// million fake rows from a lazy Rust model (`src/kit_table.rs`), working: click, Ctrl+click, Shift+click and the keys
+// of § 6.2 select through `dome_ui::table`, the headers sort (the fake rows only flip), the wheel and the keys glide
+// the rows (watch them slide), the scroll bar reaches the last row exactly, and the line under the table says what it
+// last asked for. The columns come from Rust (`src/table_columns.rs`): drag a grip to resize, drag a header to move it,
+// right click a header for «Columns…», and narrow the section to scroll the columns sideways. Texts are the Kit's own,
+// not translated (rule `untranslated` exempts `kit/`).
 
 import {
     Size,
@@ -30,7 +30,7 @@ export global KitTableData {
     // The Kit's tree (`src/kit_tree.rs`): the flat rows, and the table asking to open, close or open all under a row.
     in property <[TableRow]> tree-rows;
     callback tree-requested(row: int, action: TableTreeAction);
-    // The special entries (§ 5.10, `src/kit_tree.rs`): one of each, with their icons and tooltips.
+    // The special entries (`docs/screens.md` § 4.9, `src/kit_tree.rs`): one of each, with their icons and tooltips.
     in property <[TableRow]> special-rows;
     in property <int> sort-column: 1;
     in property <TableSortDirection> sort-direction: TableSortDirection.descending;
@@ -56,8 +56,8 @@ export global KitTableData {
     callback columns-restore-requested();
     callback room-changed(room: length);
 
-    // The actions sample (§ 5.10, an `actions` column): its rows from Rust, whose cells share these lists of actions,
-    // and their selection; the line that says what the table last reported.
+    // The actions sample (`crates/dome-ui/ui/components/table/table.slint`, an `actions` column): its rows from Rust,
+    // whose cells share these lists of actions, and their selection; the line that says what the table last reported.
     in property <[TableRow]> action-rows;
     callback action-select(row: int, gesture: TableGesture);
     in-out property <string> action-said;
@@ -169,8 +169,9 @@ export component KitTableSection inherits VerticalLayout {
             }
         }
 
-        // The tree (§ 5.10): the chevrons, → ← and Num * (the table asks, the sample answers); a pending row with its
-        // ring, an ancestor in `ink-faint`, the badges. Its selection is not wired in the Kit: the rows are a sample.
+        // The tree (`crates/dome-ui/ui/components/table/table.slint`): the chevrons, → ← and Num * (the table asks, the
+        // sample answers); a pending row with its ring, an ancestor in `ink-faint`, the badges. Its selection is not
+        // wired in the Kit: the rows are a sample.
         KitRow {
             name: "tree";
 
@@ -186,8 +187,9 @@ export component KitTableSection inherits VerticalLayout {
             }
         }
 
-        // The special entries (§ 5.10): a junction and a file's symbolic link with «→ target», an online-only file, a
-        // folder holding online-only files, a hard link and an unreadable folder; hover a name for its tooltip.
+        // The special entries (`docs/screens.md` § 4.9): a junction and a file's symbolic link with «→ target», an
+        // online-only file, a folder holding online-only files, a hard link and an unreadable folder; hover a name for
+        // its tooltip.
         KitRow {
             name: "special";
 
@@ -218,7 +220,7 @@ export component KitTableSection inherits VerticalLayout {
             }
         }
 
-        // The empty state (§ 5.10): a table with no row shows its EmptyState.
+        // The empty state (`crates/dome-ui/ui/components/table/table.slint`): a table with no row shows its EmptyState.
         KitRow {
             name: "empty";
 
@@ -230,9 +232,10 @@ export component KitTableSection inherits VerticalLayout {
             }
         }
 
-        // An `actions` column (§ 5.10): hover a row, select one or move the cursor to it, and its actions show; Open
-        // and Show in folder are buttons, the «…» lists them all with Delete and Properties. The keys: → on a row (or
-        // Tab), ← → between the stops, Enter or Space, Esc. One row's Open is disabled, one row has two actions only.
+        // An `actions` column (`crates/dome-ui/ui/components/table/table.slint`): hover a row, select one or move the
+        // cursor to it, and its actions show; Open and Show in folder are buttons, the «…» lists them all with Delete
+        // and Properties. The keys: → on a row (or Tab), ← → between the stops, Enter or Space, Esc. One row's Open is
+        // disabled, one row has two actions only.
         KitRow {
             name: "actions";
 

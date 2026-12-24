@@ -1,5 +1,5 @@
-//! The Kit table's fake rows (`docs/screens.md` § 5.10, `docs/slint.md` › The Kit): millions of rows, each built only
-//! when the table asks for it, the selection kept by `dome_ui::table`. The table's test window
+//! The Kit table's fake rows (`crates/dome-ui/ui/components/table/table.slint`, `docs/slint.md` › The Kit): millions of
+//! rows, each built only when the table asks for it, the selection kept by `dome_ui::table`. The table's test window
 //! (`tests/table_headless.rs`) uses them too. Sorting only flips the order: the fake rows are already largest first on
 //! every column.
 
@@ -179,7 +179,8 @@ pub fn install(kit: &KitWindow) {
     crate::table_columns::wire_section(kit, &columns);
 }
 
-/// The actions sample's files (§ 5.10): name and size; the cells of a row share one of the Kit's lists of actions.
+/// The actions sample's files (`crates/dome-ui/ui/components/table/table.slint`): name and size; the cells of a row
+/// share one of the Kit's lists of actions.
 const ACTION_FILES: [(&str, u64); 6] = [
     ("report.pdf", 2_400_000),
     ("photos.zip", 810_000_000),
@@ -263,7 +264,7 @@ fn install_tree(kit: &KitWindow, columns: &ColumnsState) {
     });
 }
 
-/// The Kit's special entries (§ 5.10): a flat sample, its cells following the shared columns.
+/// The Kit's special entries (§ 4.9): a flat sample, its cells following the shared columns.
 fn install_special(kit: &KitWindow, columns: &ColumnsState) {
     let special = KitTree::special();
     let model = Rc::new(VecModel::from(special.rows(columns)));
@@ -323,7 +324,7 @@ fn fake_cell(item: u32, id: &str) -> TableCell {
 }
 
 /// A percent's cell (§ 4.2): the share of the parent as a number and as the bar's fill, its tooltip the exact share
-/// (§ 5.10).
+/// (`crates/dome-ui/ui/components/table/table.slint`).
 fn share_cell(item: u32) -> TableCell {
     let part = item % SHARE_STEPS;
     TableCell {
@@ -336,7 +337,8 @@ fn share_cell(item: u32) -> TableCell {
     }
 }
 
-/// A date's cell (§ 4.1): the day and the minute, its tooltip the full date and time down to the second (§ 5.10).
+/// A date's cell (§ 4.1): the day and the minute, its tooltip the full date and time down to the second
+/// (`crates/dome-ui/ui/components/table/table.slint`).
 fn modified_cell(item: u32) -> TableCell {
     let minute = format!(
         "2026-{:02}-{:02} {:02}:{:02}",

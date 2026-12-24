@@ -46,6 +46,8 @@ const BURST: u32 = 5;
 const DRAG_STEPS: u32 = 6;
 /// Past the popup's fade-in (`Motion.base`), with room for a busy machine.
 const FADE: Duration = Duration::from_millis(300);
+/// Past a closed list's exit fade (`Motion.fast`, 90 ms), with a margin: its popup is gone.
+const MENU_FADE: Duration = Duration::from_millis(150);
 /// The stack the Kit is built on, as in `tests/kit_headless.rs`: a debug build of the whole Kit outgrows a test
 /// thread's 2 MB.
 const KIT_STACK: usize = 8 << 20;
@@ -152,7 +154,9 @@ fn filters() {
     type_keys(&mut headless, "trip");
     assert_eq!(text(&kit), "trip", "the double click selected the word");
 
-    // A drag over the text from its end to its start selects it all, and the page stays.
+    // A drag over the text from its end to its start selects it all, and the page stays. «t» suggested «type:» and «tr»
+    // nothing: that list fades out first (`Motion.fast`), and until then its popup takes the press.
+    headless.wait(MENU_FADE);
     headless.drag((word.0 + INSIDE_X, word.1), (at.x, word.1), DRAG_STEPS);
     settle(&mut headless);
     assert_eq!(kit.get_page_y(), page, "the drag leaves the page");
@@ -218,7 +222,9 @@ fn filters() {
         "ext:mp4 · size:>1GB · type:video · \"holiday\""
     );
 
-    // A click on the first chip puts it back at the text's end, the caret after it: typing goes on there.
+    // A click on the first chip puts it back at the text's end, the caret after it: typing goes on there. The list
+    // closed by Esc fades out first (`Motion.fast`): until then its popup takes the click.
+    headless.wait(MENU_FADE);
     headless.click(word.0, word.1);
     settle(&mut headless);
     assert_eq!(chips(&kit), ["size:>1GB", "type:video"]);

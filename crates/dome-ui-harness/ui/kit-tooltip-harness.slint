@@ -1,7 +1,7 @@
 // The Tooltip's test window (`tests/tooltip_headless.rs`): two buttons side by side in the top-left corner
 // (an icon-only one that says its label, one with its own text), a disabled one in the bottom-right corner, where the
-// tooltip must flip and shift, and one after them with nothing to say. Tests only; texts are the test's own, not
-// translated.
+// tooltip must flip and shift, one after them with nothing to say, and one in a list that scrolls. Tests only; texts
+// are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -22,6 +22,10 @@ export component KitTooltipHarness inherits DomeWindow {
     out property <length> far-x: far.x;
     out property <length> far-y: far.y;
     out property <length> button-height: first.height;
+    out property <bool> scrolled-shown: scrolled.tooltip-shown;
+    // Where the scrolled button starts, before any scroll.
+    out property <length> scrolled-y: scroller.y + Size.toolbar;
+    out property <length> scroller-content-y: scroller.content-y;
 
     first := Button {
         x: 0;
@@ -53,5 +57,24 @@ export component KitTooltipHarness inherits DomeWindow {
         y: 0;
         text: "Plain";
         variant: ButtonVariant.secondary;
+    }
+
+    // Last in the Tab order: a button in a list that scrolls, as in the Kit's page; a scroll that moves it closes its
+    // tooltip.
+    scroller := Flickable {
+        x: 0;
+        y: Size.toolbar * 4;
+        width: Size.menu-min;
+        height: Size.toolbar * 3;
+        content-height: Size.toolbar * 12;
+        mouse-drag-pan-enabled: false;
+
+        scrolled := Button {
+            x: 0;
+            y: Size.toolbar;
+            text: "Scrolled";
+            variant: ButtonVariant.secondary;
+            tooltip: "Moves with the list";
+        }
     }
 }

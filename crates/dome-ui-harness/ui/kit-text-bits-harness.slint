@@ -1,9 +1,11 @@
-// The test window of Badge, Kbd, Chip and Breadcrumb (`tests/text_bits_headless.rs`, § 5.13, § 5.15,
-// `crates/dome-ui/ui/components/badge/badge.slint`, `crates/dome-ui/ui/components/kbd/kbd.slint`): a path the test
-// narrows until it folds (in the middle and from the start) and cuts its last name; badges with and without an icon;
-// key caps short and long and a shortcut of three; a filter chip, a toggle chip, a swatch and a long chip in a box too
-// narrow for it, counting what each one says; then a long badge and a long key cap in boxes too narrow for them, and a
-// badge laid over a button. Tests only; texts are the test's own, not translated.
+// The test window of Badge, Kbd, Chip and Breadcrumb (`tests/text_bits_headless.rs`,
+// `crates/dome-ui/ui/components/badge/badge.slint`, `crates/dome-ui/ui/components/kbd/kbd.slint`,
+// `crates/dome-ui/ui/components/chip/chip.slint`, `crates/dome-ui/ui/components/breadcrumb/breadcrumb.slint`): a path the
+// test narrows until it folds (in the middle and from the start) and cuts its last name, and the same path left to ask
+// its own width in a row wider than it, counting what it says; badges with and without an icon; key caps short and long
+// and a shortcut of three; a filter chip, a toggle chip, a swatch and a long chip in a box too narrow for it, counting
+// what each one says; then a long badge, a long key cap, a long chip and a long one-segment path in boxes too narrow for
+// them, and a badge laid over a button. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -31,7 +33,7 @@ export component KitTextBitsHarness inherits DomeWindow {
     // The path, and the width the test gives the two breadcrumbs.
     in property <[BreadcrumbItem]> path: [
         { text: "C:", icon: Icons.hard-drive },
-        { text: "Users" },
+        { text: "Users", tooltip: "C:\\Users" },
         { text: "stefa" },
         { text: "Documents" },
         { text: "Progetti" },
@@ -45,10 +47,19 @@ export component KitTextBitsHarness inherits DomeWindow {
     out property <bool> middle-last-cut: middle.last-cut;
     out property <int> start-first: start.first-shown;
     out property <bool> start-collapsed: start.collapsed;
-    out property <length> start-y: start.y;
+    out property <length> start-y: start-row.y;
     // The last segment `activated` said, and how many times.
     out property <int> crumb-index: -1;
     out property <int> crumb-count;
+    // The path in a row wider than it: where it is, how wide it asks to be, what it shows and says.
+    out property <length> free-y: free-row.y;
+    out property <length> free-width: free.width;
+    out property <int> free-first: free.first-shown;
+    out property <int> free-index: -1;
+    out property <int> free-count;
+    // A one-segment path too long for its box.
+    out property <length> lone-width: lone.width;
+    out property <bool> lone-cut: lone.last-cut;
 
     out property <length> badge-height: badge.height;
     out property <length> badge-width: badge.width;
@@ -79,6 +90,7 @@ export component KitTextBitsHarness inherits DomeWindow {
     out property <length> long-width: long.width;
     out property <bool> long-cut: long.cut;
     out property <bool> long-tooltip: long.tooltip-shown;
+    out property <length> tiny-chip-width: tiny-chip.width;
     out property <length> badge-long-y: badge-narrow.y;
     out property <length> badge-long-width: badge-long.width;
     out property <bool> badge-long-tooltip: badge-long.tooltip-shown;
@@ -109,13 +121,24 @@ export component KitTextBitsHarness inherits DomeWindow {
             }
         }
 
-        HorizontalLayout {
+        start-row := HorizontalLayout {
             alignment: LayoutAlignment.start;
 
             start := Breadcrumb {
                 width: root.crumb-width;
                 items: root.path;
                 collapse: BreadcrumbCollapse.start;
+            }
+        }
+
+        // No alignment: the row would stretch it, so its width is what it asks for.
+        free-row := HorizontalLayout {
+            free := Breadcrumb {
+                items: root.path;
+                activated(index) => {
+                    root.free-index = index;
+                    root.free-count += 1;
+                }
             }
         }
 
@@ -214,6 +237,24 @@ export component KitTextBitsHarness inherits DomeWindow {
 
             tiny-key := Kbd {
                 text: "Backspace";
+            }
+        }
+
+        HorizontalLayout {
+            alignment: LayoutAlignment.start;
+            width: root.tiny-box;
+
+            tiny-chip := Chip {
+                text: "Modificati più di un anno fa";
+            }
+        }
+
+        HorizontalLayout {
+            alignment: LayoutAlignment.start;
+            width: root.tiny-box;
+
+            lone := Breadcrumb {
+                items: [{ text: "Archivio fotografico di famiglia" }];
             }
         }
 

@@ -240,7 +240,8 @@ The durations and easings: `Motion` in `crates/dome-ui/ui/tokens/motion.slint`.
 
 - What moves: hover and press colours; menus, select lists and tooltips appear with a fade and a rise; dialogs fade
   and grow; the scan progress line eases to its new value; a pending row's progress ring turns at an even pace.
-  Leaving is a plain fade.
+  Leaving is a plain fade: a menu, a select list or the search suggestions fade out over `fast`, then their popup
+  closes (`MenuLevel` in `menu.slint`, the SearchField); a menu's choice runs after the fade.
 - What never moves: the data. Sorting, expanding, zooming the treemap, filtering and live updates are instant. No
   spring animations.
 - **Reduced motion**: when Windows' «Animation effects» is off, Rust sets `Motion.reduced` and every animation
@@ -265,8 +266,8 @@ Windows' own windows (UAC, credentials, file pickers, its notifications) are out
 says so (§ 6.17).
 
 - **Long operations do not float.** Moving, deleting, comparing and scanning another drive sit in the status bar
-  (§ 5.29), so the only thing that appears over content without being asked is the notice, which is short-lived,
-  closable and never on a bar.
+  (`crates/ui/ui/components/action-progress.slint`), so the only thing that appears over content without being asked is
+  the notice, which is short-lived, closable and never on a bar.
 - **Placement.** Every popup and the notice stay inside the window, 8 px from every edge, never over the title bar
   or the status bar.
   A menu opens down from its anchor (the pointer or the button), aligned on the anchor's left edge, or on its right
@@ -311,7 +312,7 @@ meet.
   `layout-dashboard`, `settings`, `external-link`, `folder-search`, `terminal`, `copy`, `clipboard-list`,
   `pencil`, `folder-input`, `trash-2`, `info`, `triangle-alert`, `circle-alert`, `shield-alert`, `recycle`
   (rebuildable), `link` (reparse point), `check`, `sun`, `moon`, `monitor`; for the table's special entries
-  (§ 5.10) `folder-symlink`, `file-symlink`, `cloud`, `folder-lock`, `link-2`; for exporting (§ 6.18) `share`,
+  (§ 4.9) `folder-symlink`, `file-symlink`, `cloud`, `folder-lock`, `link-2`; for exporting (§ 6.18) `share`,
   `sheet` (CSV), `braces` (JSON), `file-text` (HTML report), `image` (the map as an image); for the app menu and the
   palette (§ 6.19) `command`, `keyboard`, `circle-help`, `bug`, `history`, `layers`, `bookmark`; for Explore's
   layouts (`crates/ui/ui/components/view-switch.slint`) `list-tree` and `panel-bottom`.
@@ -329,8 +330,8 @@ meet.
   icon: the SVG from the pinned Lucide version, its property in `icons.slint`, its entry in the Kit
   (`tests/design_icons.rs` checks all three). A label that may be cut tells its control through `cut`; the control
   says the whole text in its tooltip.
-- **A value the spec does not give** becomes a token under `// Pending design`, listed on the card for the
-  owner. Never a literal, never a guess presented as decided.
+- **A value the spec does not give** becomes a token under `// Pending design`, listed in
+  `docs/design-questions.md`. Never a literal, never a guess presented as decided.
 - **Accessibility on every component**: `accessible-role`, `accessible-label`, `accessible-enabled`, and
   `accessible-checked` where it applies; an icon-only button always has its `accessible-label`. Where Slint has no
   role for the thing (a scroll bar), say so in the spec and let the content carry it.
@@ -414,17 +415,18 @@ meet.
   fake rows, a treemap from a fixed fake tree, the side panel, the status bar) are shown too, as their components are
   built.
 - The app's own drive components (`crates/ui/ui/components/drive-tabs.slint`,
-  `crates/ui/ui/components/drive-picker.slint`, § 5.23) in four sections after the treemap, over a fake PC in Rust
-  (`src/kit_drives.rs`): live tabs in a title bar and in a bar too narrow for them, wired to it (they choose, close,
-  reopen and open the «+» menu's drives and recent folders), with «Remove / Plug in the USB drive» and «Advance the
-  scans»; a bar with one tab per state and bars in the hover, pressed and focus states; the «+» full, empty and
-  disabled; a drive card per state, which answer their actions.
-- «Views and operations» (`crates/ui/ui/components/view-switch.slint`, § 5.29), after the drives: the ViewSwitch in
-  Explore's bar, wired to a label and to Ctrl+Alt+1 / 2 / 3, and in the hover, pressed, focus and disabled states;
-  ActionProgress in a status bar over a fake queue in Rust (`src/kit_operations.rs`), with «Start a move / a delete / a
-  scan», «Advance», «Finish one», «Fail one» and «Stop all»; each operation that ends raises its notice in a Toast above
-  the status bar, as a screen does; the same status bar narrow, and the item with one operation, several, a total not
-  known yet, and in the hover, pressed and focus states.
+  `crates/ui/ui/components/drive-picker.slint`, `crates/ui/ui/components/drive-card.slint`) in four sections after the
+  treemap, over a fake PC in Rust (`src/kit_drives.rs`): live tabs in a title bar and in a bar too narrow for them,
+  wired to it (they choose, close, reopen and open the «+» menu's drives and recent folders), with «Remove / Plug in the
+  USB drive» and «Advance the scans»; a bar with one tab per state and bars in the hover, pressed and focus states; the
+  «+» full, empty and disabled; a drive card per state, which answer their actions.
+- «Views and operations» (`crates/ui/ui/components/view-switch.slint`, `crates/ui/ui/components/action-progress.slint`),
+  after the drives: the ViewSwitch in Explore's bar, wired to a label and to Ctrl+Alt+1 / 2 / 3, and in the hover,
+  pressed, focus and disabled states; ActionProgress in a status bar over a fake queue in Rust
+  (`src/kit_operations.rs`), with «Start a move / a delete / a scan», «Advance», «Finish one», «Fail one» and «Stop
+  all»; each operation that ends raises its notice in a Toast above the status bar, as a screen does; the same status
+  bar narrow, and the item with one operation, several, a total not known yet, and in the hover, pressed and focus
+  states.
 - **Review board**, as in EmuDome: under a section, a `KitIssue` holds a problem with «Now» and «Proposal»
   rendered with the real components and a status (open / proposed / decided); the top bar counts the open ones.
   A decided issue is deleted once the component carries it.
@@ -486,8 +488,9 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   that do not under reduced motion** (`Motion.reduced`): one frame proves the end state, not the movement.
 - **What a screen reader is told is read from the accessibility tree**, never from an `out` property added for the
   test: `i_slint_backend_testing::ElementHandle` finds an element by its accessible label and role and reads its
-  description (the table's sorted header, `tests/table_headless.rs`). It needs the generated code's debug info, which
-  `crates/ui/build.rs` turns on for the development builds only (`kit`, `spikes`); `dome-ui-harness` has none yet.
+  description (the table's sorted header, `tests/table_headless.rs`), popups included. It needs the generated code's
+  debug info, which `crates/ui/build.rs` turns on for the development builds only (`kit`, `spikes`) and
+  `crates/dome-ui-harness/build.rs` always.
 
 ## Automatic checks
 
@@ -625,10 +628,23 @@ The traps:
   give it a named property.
 - A `PopupWindow` takes the keyboard focus when it shows and gives it back when it closes, and while it is open
   the next pointer move goes to the popup layer: never put something that must not take the focus (a tooltip,
-  a badge, a hint) on one; draw it in `DomeWindow`'s top layer (`TooltipLayer`). A list that must leave the focus
-  in a field (the SearchField's suggestions) calls the field's `focus()` right after `show()`: the keys then reach
-  the field, and the list follows them through the field's own handlers. A click outside such a popup only closes
-  it; the element under the pointer does not get it.
+  a badge, a hint) on one; draw it in `DomeWindow`'s top layer (`TooltipLayer`, `TooltipHost`). Slint draws every
+  popup over the window, so the tooltip of something inside a popup (a menu row's reason) is drawn by that popup's
+  own `TooltipHost`, named by the `Tooltip`'s `host` (`menu.slint`, the SearchField's suggestions; a control placed in
+  a popup takes it as its `tooltip-host`); ids come from `TooltipLayer.take-id()`, and the popup puts its bubble away
+  with `TooltipLayer.clear(host)` when it closes or its rows change (a row gone cannot clear it). A list that must
+  leave the focus in a field (the SearchField's suggestions) calls the field's `focus()` right after `show()`: the
+  keys then reach the field, and the list follows them through the field's own handlers. A click outside such a
+  popup only closes it; the element under the pointer does not get it.
+- Slint closes a `PopupWindow` at once, `close-on-click-outside` included, so nothing on it can fade out. A menu's
+  popup covers the whole window (`no-auto-close`) with the menu placed inside it, and a `TouchArea` behind the menu
+  takes the press outside; closing fades the menu and closes the popup `fast` later (`MenuLevel`, and the same in
+  the SearchField's suggestions). Until then the popup takes every pointer event in the window: a test that clicks
+  right after a menu closes first waits past the fade. Positions inside such a popup are window coordinates, so a
+  `Menu` (or a SearchField with suggestions) inside another `PopupWindow` is not supported. When the popup closes,
+  Slint gives the focus back to what had it when it opened (`window.rs`, close_popup_impl): a menu's choice runs
+  after the fade, so a dialog or field it opens keeps the focus, and a close that lets the focus move on (Tab out of
+  the suggestions) closes the popup at once. A test reads a choice's effect after the fade too.
 - Two components cannot import each other (`menu.slint` imports `search-field.slint` for the Combobox): the second
   builds from the parts of the first (`MenuFrame`, `MenuList`, `Placement`) and its own `PopupWindow`.
 - A `TextInput` in a `Flickable` brings its caret into view as it moves (`try_scroll_rect_into_visible`): a line of

@@ -1,6 +1,7 @@
-//! The breadcrumb's fit (`docs/screens.md` § 5.13): which segments fold into «…» when the path does not fit its
-//! width, which Slint cannot work out itself since its functions have no loops. Pure functions over the segments'
-//! natural widths, measured by the Slint half; `breadcrumb_fit!` wires them to an app's `BreadcrumbFit` global.
+//! The breadcrumb's fit (`crates/dome-ui/ui/components/breadcrumb/breadcrumb.slint`): which segments fold into «…» when
+//! the path does not fit its width, which Slint cannot work out itself since its functions have no loops. Pure
+//! functions over the segments' natural widths, measured by the Slint half; `breadcrumb_fit!` wires them to an app's
+//! `BreadcrumbFit` global.
 
 use std::ops::Range;
 
@@ -71,8 +72,8 @@ pub fn hidden(first_shown: i32, count: usize, keep_first: bool) -> Range<usize> 
 }
 
 /// Writes `pub fn install_breadcrumb_fit(window)` in the calling module: it wires a window's `BreadcrumbFit` global
-/// (§ 5.13) to [`crate::breadcrumb`], as [`crate::menu_nav!`] does for menus. The folded segments become the entries of the «…»
-/// menu, so the app names its `MenuEntry` too:
+/// (`crates/dome-ui/ui/components/breadcrumb/breadcrumb.slint`) to [`crate::breadcrumb`], as [`crate::menu_nav!`] does
+/// for menus. The folded segments become the entries of the «…» menu, so the app names its `MenuEntry` too:
 ///
 /// ```ignore
 /// use crate::generated::{BreadcrumbFit, BreadcrumbItem, MenuEntry};

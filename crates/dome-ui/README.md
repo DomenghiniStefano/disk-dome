@@ -7,7 +7,8 @@ https://trello.com/c/9yiz5cgx), and the name is provisional.
 Where each kind of fact lives: a value, with its use and reason, in its token file (`ui/tokens/`); the rules, the
 checks with their blind spots and the Slint traps in `docs/slint.md`; what a component does, until its behaviour moves
 to its tests, in `docs/screens.md` § 5; the look on the canvas «DiskDome — design system»
-(https://claude.ai/artifact/9uEkqjsB82zrQAAr9x97CD); the reasons in `docs/decisions.md`. This file is the map.
+(https://claude.ai/artifact/9uEkqjsB82zrQAAr9x97CD); the reasons in `docs/decisions.md`; open design questions for
+the designer in `docs/design-questions.md`. This file is the map.
 
 ## Using it from an app
 
@@ -59,8 +60,8 @@ The primitives (`ui/primitives/`): `FocusTarget` (one keyboard stop), `Pressable
 of § 5), `FocusRing`, `ProgressRing`, `TextEntry` (the one editable text, which like `Label` sets font properties),
 `placement.slint` (`Viewport` and `Placement`: where a popup goes, `docs/slint.md` › Layers and collisions),
 `PopupSurface` (the floating surface), `FieldFrame` (a field's box), and the globals `NoticeLook` (a notice's
-colours, icon and announcement), `BarValue` (how much of its track a bar fills) and `TooltipLayer` (the tooltip
-`DomeWindow` draws).
+colours, icon and announcement), `BarValue` (how much of its track a bar fills) and `TooltipLayer` (the window's one
+tooltip, drawn by `DomeWindow` or by the popup it is in).
 `index.slint` also exports `Pressable`, `FocusTarget`, `FocusRing` and `ProgressRing` for an app's own components;
 screens never use them.
 
@@ -88,16 +89,16 @@ without a § holds its behaviour in the component's header comment and its test.
 | --- | --- | --- | --- | --- |
 | `Badge` | a short state or count beside a name (behaviour: its header comment and its test) | `components/badge/badge.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
 | `BarSeparator` | the line between groups of a bar; behaviour: its header comment and its test | `components/bar-separator/bar-separator.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
-| `Breadcrumb` | a path whose segments fold into «…» when narrow (§ 5.13; fit in `src/breadcrumb.rs`) | `components/breadcrumb/breadcrumb.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
+| `Breadcrumb` | a path whose segments fold into «…» when narrow (fit in `src/breadcrumb.rs`; behaviour: its header comment and its test) | `components/breadcrumb/breadcrumb.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
 | `Button` | an action, in its variants and sizes (parts in `button-content.slint`; behaviour: its header comment and its test) | `components/button/button.slint` | `kit-button-section.slint` | `button_headless.rs` |
-| `Card` | a framed group of content (§ 5.23) | `components/card/card.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
-| `Chip` | a filter or a value that can be removed (§ 5.15) | `components/chip/chip.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
+| `Card` | a framed group of content (behaviour: its header comment and its test) | `components/card/card.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
+| `Chip` | a filter or a value that can be removed (behaviour: its header comment and its test) | `components/chip/chip.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
 | `Checkbox` | on, off or mixed, on the shared `choice-row.slint`; behaviour: its header comment and its test | `components/choice/checkbox.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
 | `RadioGroup` | one of several items from `[RadioItem]` (walk in `src/radio.rs`); behaviour: its header comment and its test | `components/choice/radio-group.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
 | `Switch` | a setting that applies at once; behaviour: its header comment and its test | `components/choice/switch.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
 | `Combobox` | a `Select` whose list has a search field on top; behaviour: its header comment and its test | `components/combobox/combobox.slint` | `kit-combobox-section.slint` | `combobox_headless.rs` |
-| `Dialog` | a modal window inside the window (§ 5.18) | `components/dialog/dialog.slint` | `kit-dialog-section.slint` | `dialog_headless.rs` |
-| `DomeWindow` | the window every screen inherits: tells the popups its size, draws the tooltip layer | `components/dome-window/dome-window.slint` | `kit.slint` (the Kit window itself) | `tooltip_headless.rs` |
+| `Dialog` | a modal window inside the window (behaviour: its header comment and its test) | `components/dialog/dialog.slint` | `kit-dialog-section.slint` | `dialog_headless.rs` |
+| `DomeWindow` | the window every screen inherits: tells the popups its size, draws the tooltip layer (`TooltipHost`) | `components/dome-window/dome-window.slint` | `kit.slint` (the Kit window itself) | `tooltip_headless.rs` |
 | `EmptyState` | what a view shows with nothing in it; behaviour: its header comment and its test | `components/empty-state/empty-state.slint` | `kit-cards-section.slint` | `cards_headless.rs`, `kit_notice_headless.rs` (`crates/ui`) |
 | `TextField` | a text input with its `FieldLabel` and `FieldMessage` (behaviour: its header comment and its test) | `components/field/text-field.slint` | `kit-textfield-section.slint` | `textfield_headless.rs` |
 | `Icon` | a Lucide icon at a size and tone, or a category's colour | `components/icon/icon.slint` | `kit-icon-section.slint` | `icon_headless.rs` |
@@ -119,12 +120,12 @@ without a § holds its behaviour in the component's header comment and its test.
 | `Select` | one item from a list (answers in `src/select.rs`; behaviour: its header comment and its test) | `components/select/select.slint` | `kit-select-section.slint` | `select_headless.rs` |
 | `Splitter` | the handle between two panels; behaviour: its header comment and its test | `components/splitter/splitter.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
 | `StatusBar`, `StatusBarItem` | the bar at the window's bottom and its items; behaviour: its header comment and its test | `components/status-bar/status-bar.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
-| `Table` | the virtual table (§ 5.10; selection in `src/table.rs`, columns in `src/table_columns.rs`) | `components/table/table.slint` | `kit-table-section.slint` | `crates/ui/tests/table_headless.rs` |
+| `Table` | the virtual table (selection in `src/table.rs`, columns in `src/table_columns.rs`; behaviour: its header comment and its tests, `crates/ui/tests/table_*_headless.rs`) | `components/table/table.slint` | `kit-table-section.slint` | `crates/ui/tests/table_headless.rs` |
 | `Tabs`, `TabPanel` | tabs and the content of one (walk in `src/roving.rs`; behaviour: its header comment and its test) | `components/tabs/tabs.slint` | `kit-tabs-section.slint` | `tabs_headless.rs` |
 | `ToggleButton` | a button that stays on or off (behaviour: its header comment and its test) | `components/toggle-button/toggle-button.slint` | `kit-toggle-section.slint` | `toggle_headless.rs` |
 | `ToolBar` | a bar of tools whose extra items fold into «⋯» (fit in `src/tool_bar.rs`; behaviour: its header comment and its test) | `components/tool-bar/tool-bar.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
-| `Tooltip`, `TooltipBubble` | the hint of a control, drawn by `DomeWindow` | `components/tooltip/tooltip.slint` | `kit-tooltip-section.slint` | `tooltip_headless.rs` |
-| `Treemap` | the map: an image of the buffer the app draws, with outlines and names (§ 5.11) | `components/treemap/treemap.slint` | `kit-treemap-section.slint` | `treemap_headless.rs` |
+| `Tooltip`, `TooltipBubble` | the hint of a control, drawn by `DomeWindow`, or over a popup by its `TooltipHost` (`tooltip-host.slint`) | `components/tooltip/tooltip.slint` | `kit-tooltip-section.slint` | `tooltip_headless.rs` |
+| `Treemap` | the map: an image of the buffer the app draws, with outlines and names (behaviour: its header comment and its test; what a screen reader hears: `crates/ui/tests/kit_gestures_headless.rs`) | `components/treemap/treemap.slint` | `kit-treemap-section.slint` | `treemap_headless.rs` |
 | `UsageBar` | used against free space; behaviour: its header comment and its test | `components/usage-bar/usage-bar.slint` | `kit-progress-section.slint` | `progress_headless.rs` |
 
 What a component asks Rust for (Slint has no loops, no recursion, no prefix test) is a global answered by a module of

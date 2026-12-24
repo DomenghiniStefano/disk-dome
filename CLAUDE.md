@@ -66,10 +66,10 @@ after test 8). The menu is built (`Menu`, `MenuList`, `MenuFrame`, `ContextMenu`
 `crates/dome-ui/ui/components/menu/menu.slint`) with `DomeWindow`, which every window inherits, and
 `design_system::install`, which every window calls; the tooltip too (`Tooltip`, drawn by `DomeWindow`,
 `crates/dome-ui/ui/components/tooltip/tooltip.slint`).
-The app's own drive components (`DriveTabs`, `DrivePicker`, `DriveCard`, § 5.23) are in `crates/ui/ui/components/`, fed
-by Rust structs (`src/drives.rs`) and shown in the Kit over a fake PC; so are Explore's `ViewSwitch` and the status
-bar's `ActionProgress` (`crates/ui/ui/components/view-switch.slint`, § 5.29, `src/operations.rs`), shown over a fake
-queue of operations.
+The app's own drive components, `DriveTabs`, `DrivePicker` and `DriveCard` (`crates/ui/ui/components/drive-card.slint`),
+are in `crates/ui/ui/components/`, fed by Rust structs (`src/drives.rs`) and shown in the Kit over a fake PC; so are
+Explore's `ViewSwitch` (`crates/ui/ui/components/view-switch.slint`) and the status bar's `ActionProgress`
+(`crates/ui/ui/components/action-progress.slint`, `src/operations.rs`), shown over a fake queue of operations.
 The engine also has the file categories and the totals per extension (`diskdome_core::stats`), a volume's free
 space and Windows' own tools (`diskdome-platform`). The plan and its status: https://claude.ai/artifact/6b7K1hVhjpupdAURw4CfFP
 and the Trello board: https://trello.com/b/BrdLKkTt/diskdome (personal account, workspace DomeHub).

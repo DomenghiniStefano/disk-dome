@@ -1,6 +1,7 @@
-//! The Kit's Treemap (`docs/screens.md` § 5.11, `docs/slint.md` › The Kit): a fake drive laid out and drawn by
-//! `diskdome-treemap` in the default style (Vignette) and shown by the component. What the component leaves to the app
-//! is here: the hit-test on the layout, the selection, the zoom and the placement of the names.
+//! The Kit's Treemap (`crates/dome-ui/ui/components/treemap/treemap.slint`, `docs/slint.md` › The Kit): a fake drive
+//! laid out and drawn by `diskdome-treemap` in the default style (Vignette) and shown by the component. What the
+//! component leaves to the app is here: the hit-test on the layout, the selection, the zoom and the placement of the
+//! names.
 
 use std::cell::RefCell;
 use std::rc::Rc;

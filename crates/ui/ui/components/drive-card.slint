@@ -1,9 +1,18 @@
-// DriveCard (§ 5.23, § 6.16): a drive on the Start tab before any scan, a `Card` 240 wide with its icon (a progress
-// ring while it scans), the letter in `title` and Windows' label, how it is read («NTFS · fast scan»), a 6 px usage
-// bar with «670 GB of 953 GB used» (Windows' numbers, from Rust), and one action: «Scan», «Open» once scanned or while
-// it scans (its tab shows the progress), «Try again» after a problem, which shows its reason in place of the numbers.
-// A label too long is cut with «…» and said whole in its tooltip. The screen makes the recommended drive's action its
-// only `primary` button.
+// DriveCard (§ 6.16): a drive on the Start tab before any scan, a `Card` 240 wide (`option-card-w`) whatever its
+// label, with its icon (`hero`; a progress ring while it scans), the letter in `title` and Windows' label (`body`
+// `ink-muted`), how it is read («NTFS · fast scan», «exFAT · folder by folder», `caption` `ink-muted`), a 6 px usage
+// bar (`warning` above 90 % full), «670 GB of 953 GB used» (Windows' numbers, already written by Rust's `size_text`)
+// or «Scanning · 42.0%» (`caption` `ink-muted`), and one action filling the width: «Scan» before a scan, «Open» once
+// scanned or while it scans (its tab shows the progress), «Try again» after a problem (`DriveProblem`: not connected,
+// locked by BitLocker, not answering, failed), whose reason shows as an error `FieldMessage` in place of the numbers,
+// wrapping. «Scan» and «Try again» say `scan-requested`, «Open» `open-requested`. In a row of cards the room past its
+// content goes above the action, so the headings and the actions of a row stay in line. A label too long is cut with
+// «…» and said whole in its tooltip. The screen makes the recommended drive's action (`primary`) its only `primary`
+// button; the others are `secondary`.
+//
+// Accessibility: a `groupbox` named «label (letter)»; the usage bar is named «… used» and says the space line.
+//
+// Not done: the design's first sketch drew the drive's icon 20 px; it is `hero` (`icon-hero`, 18 px).
 
 import {
     Button,
@@ -42,7 +51,7 @@ export component DriveCard inherits Card {
     property <bool> problem: root.drive.problem != DriveProblem.none;
     property <bool> scanning: root.drive.state == DriveScanState.scanning;
 
-    // § 5.23: 240 wide, whatever its row gives.
+    // 240 wide, whatever its row gives.
     min-width: Size.option-card-w;
     preferred-width: Size.option-card-w;
     max-width: Size.option-card-w;

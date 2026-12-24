@@ -6,7 +6,9 @@
 // The label is `body`; a hint and the shortcut are `caption` `ink-faint`, the shortcut at the row's end; a section
 // title is `overline`. The highlight, from the pointer or the keys, is `control-hover`, not the accent: a menu is not
 // a selection. A `danger` item has its text and icon in `danger`; a disabled one is faded by `disabled`, highlighted
-// by the keys but never chosen, as in Windows. A long label is cut at `list-max-width`.
+// by the keys but never chosen, as in Windows. A long label is cut at `list-max-width`. A disabled item's `reason`, or
+// else a cut label's whole text, shows in the row's tooltip: after the delay on hover, at once on the keys' highlight
+// once the list is `at-rest`; inside a popup, the popup's `TooltipHost` draws it over the popup (`tooltip-host`).
 //
 // Slint functions have no loops and strings no prefix test, so the walk over the entries and the type-ahead are
 // answered by Rust through `MenuNav` (`crates/dome-ui/src/menu.rs`, wired by `menu_nav!` on every window).
@@ -22,6 +24,7 @@ import { Label } from "../label/label.slint";
 import { Icon, IconSize } from "../icon/icon.slint";
 import { ScrollBar } from "../scroll-bar/scroll-bar.slint";
 import { UsageBar, UsageBarSize } from "../usage-bar/usage-bar.slint";
+import { Tooltip } from "../tooltip/tooltip.slint";
 
 // What a menu entry is: a plain item, an item with a check box or a radio dot (a group runs between
 // separators or section titles), a separator line, or a section's overline title.
@@ -46,7 +49,7 @@ export struct MenuEntry {
     shortcut: string,
     variant: MenuItemVariant,
     disabled: bool,
-    // Why it is disabled, read by screen readers (`accessible-description`); a menu row has no tooltip yet.
+    // Why it is disabled: said in the row's tooltip and read by screen readers (`accessible-description`).
     reason: string,
     // A check box or radio item's state; the screen owns it and changes it on `activated`.
     checked: bool,
@@ -120,6 +123,9 @@ component MenuRow {
     in property <length> row-height;
     // A separator that would not show (leading, trailing, repeated) takes no room.
     in property <bool> shown: true;
+    // As `MenuList`'s.
+    in property <bool> at-rest;
+    in property <int> tooltip-host;
 
     callback hovered();
     callback left();
@@ -191,7 +197,7 @@ component MenuRow {
             }
         }
 
-        Label {
+        label := Label {
             text: root.entry.label;
             tone: MenuLook.tone(root.entry.variant);
             accessible-role: none;
@@ -273,6 +279,15 @@ component MenuRow {
         clicked => {
             root.clicked();
         }
+
+        // A disabled item's reason, or else a cut label's whole text; the keys' highlight shows it as keyboard focus does.
+        Tooltip {
+            text: root.entry.disabled && root.entry.reason != "" ? root.entry.reason : label.cut ? root.entry.label : "";
+            hovered: parent.has-hover;
+            focused: root.highlighted && InputMode.keyboard && root.at-rest;
+            pressed: parent.pressed;
+            host: root.tooltip-host;
+        }
     }
 }
 
@@ -295,6 +310,11 @@ export component MenuList {
     // The pointer on an item or in the list moves the keyboard focus here; false leaves it where it is (a search
     // field that drives the list with `key`).
     in property <bool> takes-focus: true;
+    // Still, so the keys' highlight may show a row's tooltip at once: false while its popup rises into place, since a
+    // tooltip whose row moves closes.
+    in property <bool> at-rest: true;
+    // Who draws the rows' tooltips (`Tooltip.host`): 0, the window; inside a popup, the popup's `TooltipHost` id.
+    in property <int> tooltip-host;
 
     // An enabled item chosen by a click, Enter or Space; an item with a submenu asks for it instead.
     callback activated(entry: MenuEntry, index: int);
@@ -456,6 +476,8 @@ export component MenuList {
                 for entry[index] in root.entries: row := MenuRow {
                     entry: entry;
                     row-height: root.row-height;
+                    at-rest: root.at-rest;
+                    tooltip-host: root.tooltip-host;
                     shown: entry.kind != MenuEntryKind.separator || MenuNav.shown(root.entries, index);
                     highlighted: index == root.highlighted-index || index == root.submenu-index;
 

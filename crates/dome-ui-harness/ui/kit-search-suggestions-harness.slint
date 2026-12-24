@@ -2,7 +2,7 @@
 // `crates/dome-ui/ui/components/search-field/search-field.slint`, § 6.6): a field whose suggestions follow its text, as
 // a written-filters owner gives them, the same field low in the window, where its list opens above, and a busy field
 // whose ring the test watches turn. Choosing a suggestion writes its label in the field; «done» has no suggestions
-// after it. Tests only; texts are the test's own, not translated.
+// after it, «ext» fewer. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -25,6 +25,11 @@ export global KitSearchSuggestionsProbe {
         { kind: MenuEntryKind.separator },
         { label: "done" },
     ];
+    // What «ext» leaves: «attr:» is gone from under the pointer while the list stays open.
+    out property <[MenuEntry]> narrowed: [
+        { kind: MenuEntryKind.section, label: "Filters" },
+        { label: "ext:", hint: "ext:mp4", icon: Icons.filter },
+    ];
     // The choices and searches the fields reported.
     in-out property <int> chosen;
     in-out property <int> last-chosen: -1;
@@ -32,10 +37,10 @@ export global KitSearchSuggestionsProbe {
     in-out property <string> last-request;
 }
 
-// No suggestion for an empty text, nor after «done».
+// No suggestion for an empty text, nor after «done»; fewer for «ext».
 global KitSearchSuggestionsOwner {
     public pure function suggestions(text: string) -> [MenuEntry] {
-        return text == "" || text == "done" ? [] : KitSearchSuggestionsProbe.entries;
+        return text == "" || text == "done" ? [] : text == "ext" ? KitSearchSuggestionsProbe.narrowed : KitSearchSuggestionsProbe.entries;
     }
 }
 

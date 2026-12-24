@@ -1,8 +1,8 @@
-//! The Table's tree, its pending rows, its Name tooltip and its empty state off screen (`docs/screens.md`
-//! § 5.10), on the test window `KitTableHarness` over a small tree the test builds: → opens a closed folder and then
-//! goes to its first child, ← closes an open one and otherwise goes to the parent, Num * opens everything under the
-//! cursor's row; a chevron press opens its folder and selects nothing; a row being worked on is not selectable and its
-//! ring turns, still with reduced motion; the
+//! The Table's tree, its pending rows, its Name tooltip and its empty state off screen
+//! (`crates/dome-ui/ui/components/table/table.slint`), on the test window `KitTableHarness` over a small tree the test
+//! builds: → opens a closed folder and then goes to its first child, ← closes an open one and otherwise goes to the
+//! parent, Num * opens everything under the cursor's row; a chevron press opens its folder and selects nothing; a row
+//! being worked on is not selectable and its ring turns, still with reduced motion; the
 //! Name's tooltip is the one the screen gave; an empty table shows its EmptyState; each special entry has its icon.
 
 #![cfg(feature = "kit")]
@@ -27,12 +27,12 @@ const HEIGHT: u32 = 600;
 /// Where the harness puts the table: x = y = `space-32`.
 const INSET: f32 = 32.0;
 /// `docs/slint.md` › Sizes and density, normal density: rows 22, the header 24; the Name's padding 6 and its indent 16
-/// per level (§ 5.10).
+/// per level (`crates/dome-ui/ui/components/table/table.slint`).
 const ROW: f32 = 22.0;
 const HEADER: f32 = 24.0;
 const CELL_PAD: f32 = 6.0;
-/// § 5.10: the progress ring is 16 px, like the icon (and the chevron's slot) it replaces, 4 px after the chevron's
-/// slot (`table-name-gap`).
+/// `crates/dome-ui/ui/components/table/table.slint`: the progress ring is 16 px, like the icon (and the chevron's slot)
+/// it replaces, 4 px after the chevron's slot (`table-name-gap`).
 const RING: f32 = 16.0;
 const NAME_GAP: f32 = 4.0;
 /// A quarter of the ring's 1 s turn (`Motion.spin`).
@@ -386,8 +386,9 @@ fn a_chevron_press_opens_its_folder_and_selects_nothing() {
     );
 }
 
-/// § 5.10: a press on the chevron opens or closes its folder and nothing else, so a double click there opens the
-/// folder and closes it again, and opens no item. A double click on the name opens it.
+/// `crates/dome-ui/ui/components/table/table.slint`: a press on the chevron opens or closes its folder and nothing
+/// else, so a double click there opens the folder and closes it again, and opens no item. A double click on the name
+/// opens it.
 #[test]
 fn a_double_click_on_a_chevron_opens_no_item() {
     let tree = Rc::new(RefCell::new(Tree::sample()));
@@ -452,8 +453,8 @@ fn a_pending_row_is_not_selectable() {
     );
 }
 
-/// § 5.10: the ring of a pending row takes the icon's place, with the same gap before the name: the same name ends at
-/// the same x in a normal row and in a pending one.
+/// `crates/dome-ui/ui/components/table/table.slint`: the ring of a pending row takes the icon's place, with the same
+/// gap before the name: the same name ends at the same x in a normal row and in a pending one.
 #[test]
 fn a_pending_ring_keeps_the_gap_before_the_name() {
     let rows = vec![
@@ -483,8 +484,9 @@ fn a_pending_ring_keeps_the_gap_before_the_name() {
     );
 }
 
-/// § 5.10, `docs/slint.md` › Motion: a pending row's ring turns while it waits, one turn every `Motion.spin`, and stays
-/// still with reduced motion: its pixels differ between two frames a quarter turn apart, then do not.
+/// `crates/dome-ui/ui/components/table/table.slint`, `docs/slint.md` › Motion: a pending row's ring turns while it
+/// waits, one turn every `Motion.spin`, and stays still with reduced motion: its pixels differ between two frames a
+/// quarter turn apart, then do not.
 #[test]
 fn a_pending_ring_turns_unless_motion_is_reduced() {
     let rows = vec![flat_row("build.bin", TableRowState::Pending, 0.4, "")];
@@ -554,9 +556,9 @@ fn an_empty_table_shows_its_empty_state() {
     );
 }
 
-/// § 5.10, special entries: each kind of row draws its own icon in the icon's slot (a folder, a file, a junction's
-/// `folder-symlink`, a file link's `file-symlink`, an online-only file's `cloud`, an unreadable folder's
-/// `folder-lock`), every one of them ink and no two alike.
+/// `crates/dome-ui/ui/components/table/table.slint`, special entries: each kind of row draws its own icon in the icon's
+/// slot (a folder, a file, a junction's `folder-symlink`, a file link's `file-symlink`, an online-only file's `cloud`,
+/// an unreadable folder's `folder-lock`), every one of them ink and no two alike.
 #[test]
 fn each_special_entry_draws_its_own_icon() {
     let kinds = [
@@ -604,8 +606,8 @@ fn each_special_entry_draws_its_own_icon() {
     }
 }
 
-/// § 5.10, special entries: the hard link's badge carries `link-2`, and a folder holding online-only files a 12 px
-/// `cloud` a screen reader names.
+/// `crates/dome-ui/ui/components/table/table.slint`, special entries: the hard link's badge carries `link-2`, and a
+/// folder holding online-only files a 12 px `cloud` a screen reader names.
 #[test]
 fn the_special_badges_carry_their_icons() {
     let badged = |badge| TableRow {
@@ -650,14 +652,19 @@ fn the_special_badges_carry_their_icons() {
         "only the folder holding online-only files has the cloud"
     );
     assert_eq!(cloud[0].accessible_role(), Some(AccessibleRole::Image));
-    assert_eq!(cloud[0].size().width, ICON_SM, "a 12 px cloud (§ 5.10)");
+    assert_eq!(
+        cloud[0].size().width,
+        ICON_SM,
+        "a 12 px cloud (`crates/dome-ui/ui/components/table/table.slint`)"
+    );
 }
 
 /// `docs/slint.md` › Icons: `icon-sm`, the icon inside badges.
 const ICON_SM: f32 = 12.0;
 
-/// The swatch's colour in the test (a category shade), and the square's side and place in the Name (§ 5.12, § 5.10):
-/// after the Name's padding, the chevron's 16 px slot and the 4 px gap, centred on the row.
+/// The swatch's colour in the test (a category shade), and the square's side and place in the Name
+/// (`crates/ui/ui/file-types-panel.slint`, `crates/dome-ui/ui/components/table/table.slint`): after the Name's padding,
+/// the chevron's 16 px slot and the 4 px gap, centred on the row.
 const SWATCH: [u8; 3] = [0xe6, 0x8e, 0xbb];
 const SWATCH_SIDE: f32 = 10.0;
 const SWATCH_LEFT: f32 = INSET + CELL_PAD + 16.0 + 4.0;
@@ -716,3 +723,39 @@ fn a_swatch_row_draws_a_colour_square_in_place_of_an_icon() {
         "the icon's slot, not the name, holds that ink"
     );
 }
+
+/// `crates/dome-ui/ui/components/table/table.slint`, `TableNameView`: the Name is indented by `indent` (16) for each level
+/// of depth: the same file one level deeper starts its ink 16 px further right.
+#[test]
+fn each_level_indents_the_name() {
+    let at_depth = |depth: i32, parent: i32| TableRow {
+        depth,
+        parent,
+        ..flat_row("a.txt", TableRowState::Normal, 0.0, "")
+    };
+    let window = Window::open(vec![at_depth(0, -1), at_depth(1, 0), at_depth(2, 1)], None);
+    let ink_start = |slot: i32| {
+        let middle = row_y(slot);
+        let top = (middle - ROW / 2.0) as usize + 1;
+        let ground = window
+            .headless
+            .pixel((INSET + NAME_GROUND) as usize, middle as usize);
+        window
+            .headless
+            .ink_columns(
+                INSET as usize..(INSET + NAME_GROUND) as usize,
+                top..top + ROW as usize - 2,
+                ground,
+            )
+            .map_or(0, |(first, _)| first)
+    };
+    let starts = [ink_start(0), ink_start(1), ink_start(2)];
+    assert_eq!(
+        [starts[1] - starts[0], starts[2] - starts[1]],
+        [INDENT as usize; 2],
+        "each level starts {INDENT} px further: {starts:?}"
+    );
+}
+
+/// `docs/slint.md` › Sizes and density, normal density: a tree level's indent.
+const INDENT: f32 = 16.0;

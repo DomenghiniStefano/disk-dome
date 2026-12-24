@@ -1,9 +1,15 @@
-// ActionProgress (§ 5.29, `docs/slint.md` › Layers and collisions): every running operation (moving, deleting, copying,
+// ActionProgress (`docs/slint.md` › Layers and collisions): every running operation (moving, deleting, copying,
 // comparing, scanning another drive, exporting) in the status bar, never floating over the window. The item, at the
-// right of the status bar before «Live»: the operation's icon (`layers` for several), what it does or «{n} operations»,
-// a small bar and the percentage, all of them weighted by size (Rust, `OperationNav.summary`); its tooltip lists each
-// one with its percentage. On a narrow window its label gives way after the left texts (`docs/slint.md` › Layers and
-// collisions); the icon, bar and percentage stay.
+// right of the status bar before «Live»: the operation's icon (`trash-2` deleting, `folder-input` moving or copying,
+// `hard-drive` scanning or comparing, `share` exporting, `layers` for several), what it does or «{n} operations», a
+// 48 × 4 bar and the percentage, all of them weighted by size (Rust, `OperationNav.summary`); its tooltip lists each
+// one with its percentage, «what it does · 28.6%», and never shows while the popup is open. It is one Tab stop; it
+// stays pressed while its popup is open; with nothing running it takes no room. On a narrow window its label gives way
+// after the left texts (`docs/slint.md` › Layers and collisions), down to `statusbar-item-min-w`; the icon, bar and
+// percentage stay. The popup is 360 wide, on the menus' level-1 surface (`MenuFrame`); its rows' bars are 4 px, the
+// numbers have three figures with the part in the whole's unit, the time left is in seconds below a minute, then in
+// minutes and hours rounded up (nothing when not known, «Stopping…» while it stops); its scroll bar lies over the
+// rows' right padding, as in menus; while one stops its «Stop» goes and its place stays.
 //
 // A click, Enter or Space opens a popup upward, `popup-gap` above the status bar and aligned on the item's right edge
 // (flipped, shifted and shortened at the window's edges by `Placement`): «Running», one row per operation with its
@@ -16,7 +22,13 @@
 // operation that ended and raises its notice (`crates/dome-ui/ui/components/notice/toast.slint`). The row leaves with
 // its operation, the item and its popup with the last one. A whole not known yet makes the bar wait without a measure
 // (Dome UI's indeterminate `ProgressBar`, still with reduced motion) and hides the percentage; the item waits too while
-// any one is not known.
+// any one is not known; the row then shows the bytes done so far.
+//
+// Accessibility: the item is a button named by its label, its percentage as value and its tooltip as description,
+// expandable; the popup a group «Running operations», each row a group named by what it does, with its bar (a progress
+// indicator, «1.20 of 4.20 GB») and «Stop», described by what it stops.
+//
+// Not done: pause and resume, and the speed (not in the design).
 
 import {
     Button,
@@ -151,7 +163,7 @@ component ActionProgressRow {
 export component ActionProgress {
     // The running operations, oldest first. The screen removes one when it ends and raises its notice.
     in property <[Operation]> operations;
-    // The item's bar (§ 5.29: 48 × 4), the rows' bar (4) and the popup's width (360, as the widest menu).
+    // The item's bar (48 × 4), the rows' bar (4) and the popup's width (360, as the widest menu).
     in property <length> bar-width: Size.space-48;
     in property <length> bar-thickness: Size.space-4;
     in property <length> popup-width: Size.menu-max;

@@ -1,8 +1,10 @@
 // The Kit's sections of the small text components (`docs/slint.md` › The Kit): Badge
-// (`crates/dome-ui/ui/components/badge/badge.slint`), Kbd (`crates/dome-ui/ui/components/kbd/kbd.slint`), Chip (§ 5.15)
-// and Breadcrumb (§ 5.13), in every variant and state, working: chips go when removed and flip when toggled, the path
-// goes to the segment chosen and folds as its box narrows. Texts are the Kit's own, not translated (rule `untranslated`
-// exempts `kit/`); the long ones are Italian, ~25 % longer than English (`docs/slint.md` › Typography).
+// (`crates/dome-ui/ui/components/badge/badge.slint`), Kbd (`crates/dome-ui/ui/components/kbd/kbd.slint`), Chip
+// (`crates/dome-ui/ui/components/chip/chip.slint`) and Breadcrumb
+// (`crates/dome-ui/ui/components/breadcrumb/breadcrumb.slint`), in every variant and state, working: chips go when
+// removed and flip when toggled, the path goes to the segment chosen and folds as its box narrows. Texts are the Kit's
+// own, not translated (rule `untranslated` exempts `kit/`); the long ones are Italian, ~25 % longer than English
+// (`docs/slint.md` › Typography).
 
 import {
     Size,
@@ -91,7 +93,11 @@ global KitTextBitsData {
     public pure function path(depth: int) -> [BreadcrumbItem] {
         return depth <= 1 ? [{ text: "C:", icon: Icons.hard-drive }]
             : depth == 2 ? [{ text: "C:", icon: Icons.hard-drive }, { text: "Utenti" }]
-            : depth == 3 ? [{ text: "C:", icon: Icons.hard-drive }, { text: "Utenti" }, { text: "stefa" }]
+            : depth == 3 ? [
+            { text: "C:", icon: Icons.hard-drive },
+            { text: "Utenti", tooltip: "C:\\Utenti" },
+            { text: "stefa" }
+        ]
             : depth == 4 ? [
             { text: "C:", icon: Icons.hard-drive },
             { text: "Utenti" },
