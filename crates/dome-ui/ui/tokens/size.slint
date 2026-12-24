@@ -209,14 +209,14 @@ export global Size {
     out property <float> usage-warning: 0.90;
 
     // OptionCard (`crates/dome-ui/ui/components/option-card-group/option-card-group.slint`), EmptyState, Card
-    // (§ 5.22, § 5.23)
+    // (`crates/dome-ui/ui/components/empty-state/empty-state.slint`, § 5.23)
     // Pending design: the gap between option cards, stacked or side by side.
     out property <length> option-card-gap: 8px;
     // Pending design: the gap between an option card's title line and its description.
     out property <length> option-card-text-gap: 2px;
     // Pending design: the width an option card asks for; side by side the cards share the row equally from it.
     out property <length> option-card-w: 240px;
-    // The empty state's icon (§ 5.22).
+    // The empty state's icon (`crates/dome-ui/ui/components/empty-state/empty-state.slint`).
     out property <length> empty-icon: 32px;
     // Pending design: the gap between the empty state's icon, title, description and content.
     out property <length> empty-gap: 8px;
@@ -308,18 +308,19 @@ export global Size {
     // The toast's width.
     out property <length> toast-w: 360px;
 
-    // Notices (§ 5.19, § 5.20, `docs/slint.md` › Layers and collisions)
-    // The info bar's height for one line of text (§ 5.19: 32 / 28); a wrapped text makes it taller.
+    // Notices (`crates/dome-ui/ui/components/notice/info-bar.slint`, `crates/dome-ui/ui/components/notice/toast.slint`,
+    // `docs/slint.md` › Layers and collisions)
+    // The info bar's height for one line of text (32 / 28); a wrapped text makes it taller.
     out property <length> info-bar: compact ? 28px : 32px;
     // The toast sits this far from the right edge of the area it covers and above the bar under it (`docs/slint.md` › Layers and collisions).
     out property <length> notice-margin: 16px;
-    // The toast's close button (§ 5.20).
+    // The toast's close button.
     out property <length> toast-close: 20px;
-    // The toast's text stops after this many lines; the whole text is in its tooltip (§ 5.20).
+    // The toast's text stops after this many lines; the whole text is in its tooltip.
     out property <int> toast-lines: 3;
-    // Pending design: the info bar's side padding (§ 5.19 gives none; the panels' own).
+    // Pending design: the info bar's side padding (the design gives none; the panels' own).
     out property <length> info-bar-pad-x: panel-pad;
-    // Pending design: the toast's inner padding, on the sides and at the top and bottom (§ 5.20 gives none).
+    // Pending design: the toast's inner padding, on the sides and at the top and bottom (the design gives none).
     out property <length> toast-pad-x: 10px;
     out property <length> toast-pad-y: 6px;
     // Pending design: the gap between the toast's text and its row of actions under it.

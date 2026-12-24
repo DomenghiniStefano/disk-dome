@@ -55,6 +55,7 @@ export component KitTextFieldHarness inherits DomeWindow {
     out property <length> hidden-box-y: hidden.box-y;
     out property <length> wordy-width: wordy.width;
     out property <length> wordy-height: wordy.height;
+    out property <length> terse-height: terse.height;
     out property <length> long-label-width: long-label.width;
     out property <length> long-label-x: long-label.absolute-position.x;
     out property <length> long-label-y: long-label.absolute-position.y;
@@ -89,6 +90,16 @@ export component KitTextFieldHarness inherits DomeWindow {
 
             wordy := TextField {
                 help: "A help long enough to need more than one line at the width of the field it sits under";
+            }
+        }
+
+        // Its twin with a one-line help, in a row of its own (a row gives its children its height): the wrap is read
+        // against it, whatever the font's line height.
+        HorizontalLayout {
+            alignment: start;
+
+            terse := TextField {
+                help: "Short";
             }
         }
 
