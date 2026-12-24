@@ -8,8 +8,9 @@
 //! stopping its text after three lines and saying it whole in the tooltip, lining its row of actions up with the text,
 //! closed by its `x`, Esc and its actions (each row action by its index), fading out as it goes (under the next one when
 //! replaced, at once under reduced motion) while its buttons do nothing, letting the clicks beside its card through,
-//! replaced by the next one, going by itself by the clock, stopping under the pointer and with the focus in it, and
-//! waiting hidden while a popup is open.
+//! replaced by the next one, going by itself by the clock, stopping under the pointer and with the focus in it, giving
+//! the focus back to the screen's return target when it goes with the focus in it (and leaving it alone otherwise),
+//! and waiting hidden while a popup is open.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the window with a toast, for a look.
 
@@ -239,16 +240,37 @@ fn info_bars_and_toasts() {
         "Enter on the x closes the notice"
     );
     assert_eq!(harness.get_dismissals(), 3);
+    // It had the focus: the toast asks for it back, and the screen gives it to its return target.
+    assert_eq!(harness.get_focus_returns(), 1);
+    assert!(
+        harness.get_back_focused(),
+        "the focus goes back to the screen's return target"
+    );
 
-    // Esc from a button of the toast closes it.
+    // Esc from a button of the toast closes it, and the focus goes back. Tab goes round from «Back» to the toast.
     show(&harness, "Moved 3 items", "Undo", 0, false);
     settle(&mut headless);
     headless.press_key(Key::Tab);
     settle(&mut headless);
+    assert!(!harness.get_back_focused());
     headless.press_key(Key::Escape);
     settle(&mut headless);
     assert!(!harness.get_toast_open(), "Esc closes the notice");
     assert_eq!(harness.get_dismissals(), 4);
+    assert_eq!(harness.get_focus_returns(), 2);
+    assert!(harness.get_back_focused(), "Esc gives the focus back");
+
+    // A notice that never had the focus leaves it where it is.
+    show(&harness, SHORT, "", 0, false);
+    settle(&mut headless);
+    harness.invoke_close_notice();
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_focus_returns(),
+        2,
+        "a notice without the focus does not ask for it back"
+    );
+    assert!(harness.get_back_focused());
     // Its leaving fade ends before the next notice comes in its place.
     headless.wait(FADE);
 
@@ -313,7 +335,13 @@ fn info_bars_and_toasts() {
     headless.click(close_x, first_line);
     settle(&mut headless);
     assert!(!harness.get_toast_open(), "the x closes the notice");
-    assert_eq!(harness.get_dismissals(), 5);
+    assert_eq!(harness.get_dismissals(), 6);
+    // A click on Undo, then on the `x`, put the focus on them: both gave it back.
+    assert_eq!(
+        harness.get_focus_returns(),
+        4,
+        "a clicked button had the focus: it goes back"
+    );
 
     // It fades out (`Motion.fast`): still drawn as it goes, two frames apart it differs, then the ground. For the user
     // it went at once (closed above): meanwhile a click on its `x` does nothing, and one beside its buttons reaches
@@ -332,7 +360,7 @@ fn info_bars_and_toasts() {
     settle(&mut headless);
     assert_eq!(
         harness.get_dismissals(),
-        5,
+        6,
         "a fading card's x does nothing"
     );
     headless.click(inside.0 as f32, inside.1 as f32);
@@ -412,7 +440,7 @@ fn info_bars_and_toasts() {
     assert_eq!(harness.get_toast_text(), "Second");
     assert!(harness.get_toast_shown());
     harness.invoke_close_notice();
-    assert_eq!(harness.get_dismissals(), 6);
+    assert_eq!(harness.get_dismissals(), 7);
 
     // Outside its card the toast takes no pointer event: a click beside it reaches the area under it.
     show(&harness, SHORT, "", 0, false);

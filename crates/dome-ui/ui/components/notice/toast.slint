@@ -11,8 +11,8 @@
 // with the text. It fades and rises `Motion.rise` from below when it appears (`animate-in`). Whatever ends it (its
 // time, its `x`, an action, Esc, `close()`, a newer notice), it fades out over `Motion.fast`, at once under reduced
 // motion; for the user it is gone at once: `closed` is said, the next notice takes its place over it, and the fading
-// card answers no click (beside its buttons a click goes through), is no Tab stop and is not announced again. A notice that goes while another still
-// fades takes its place in that fade.
+// card answers no click (beside its buttons a click goes through), is no Tab stop and is not announced again. A
+// notice that goes while another still fades takes its place in that fade.
 //
 // Time (`ToastClock`): `read-time` plus `per-character` for each character of the text, at least `min-time`
 // (`min-time-with-action` with an action), at most `max-time`, each a property whose default is its `Motion.notice-*`
@@ -23,8 +23,13 @@
 //
 // Ends: its `x`, Esc on its buttons and the screen's `close()` (the window's Esc when no popup or dialog is open) say
 // `dismissed`; an action says its event, then `action`; the timer says `timeout`. Its buttons are Tab stops where the
-// screen placed it. Not done: the focus inside a closed toast goes back to the window, not to where it was; no shortcut
-// reaches it (Sonner's Alt+T).
+// screen placed it. Not done: no shortcut reaches it (Sonner's Alt+T).
+//
+// Focus: when a notice that holds the keyboard focus goes (whatever ends it, a click on one of its buttons included,
+// which puts the focus there), the toast asks for it back (`focus-return-requested`); one that never had the focus
+// leaves it where it is. Slint lets no component know which element had the focus before (as `Dialog`), so the screen
+// answers by focusing the control it names as its return target (its main zone, or the control that showed the
+// notice).
 //
 // Accessibility: as the info bar's, a group named by its text and a live region (polite, assertive for `danger`),
 // announced when the card appears (also when it comes back from `held`) and when a replacing notice changes the text;
@@ -335,6 +340,8 @@ export component Toast {
     // An action of the row under the text, by its index (0 or 1); the notice then goes.
     callback row-action-activated(index: int);
     callback closed(end: ToastEnd);
+    // The keyboard focus was in the notice that went: the screen gives it to its return target.
+    callback focus-return-requested;
 
     // Shows a notice, in place of the one shown (that one says `closed(ToastEnd.replaced)`).
     public function show(next: ToastNotice) {
@@ -356,7 +363,7 @@ export component Toast {
     // Puts the notice away, as its `x` does (the window's Esc, when no popup or dialog is open).
     public function close() {
         if (root.open) {
-            root.finish(ToastEnd.dismissed);
+            root.finish(ToastEnd.dismissed, root.focus-in);
         }
     }
 
@@ -397,20 +404,25 @@ export component Toast {
         }
     }
 
-    function finish(end: ToastEnd) {
+    // `had-focus`: the card's own ends (a button, Esc) always come from a focused button (a click focuses it first),
+    // which `focus-in`, copied a frame late, may not say yet.
+    function finish(end: ToastEnd, had-focus: bool) {
         root.leave();
         root.open = false;
         // The card goes, and with it what it said about the pointer and the focus.
         root.pointer-in = false;
         root.focus-in = false;
         root.closed(end);
+        if (had-focus) {
+            root.focus-return-requested();
+        }
     }
 
     clock := Timer {
         interval: root.left;
         running: root.running;
         triggered => {
-            root.finish(ToastEnd.timeout);
+            root.finish(ToastEnd.timeout, root.focus-in);
         }
     }
 
@@ -481,14 +493,14 @@ export component Toast {
         }
         action-activated => {
             root.action-activated();
-            root.finish(ToastEnd.action);
+            root.finish(ToastEnd.action, true);
         }
         row-action-activated(index) => {
             root.row-action-activated(index);
-            root.finish(ToastEnd.action);
+            root.finish(ToastEnd.action, true);
         }
         dismissed => {
-            root.finish(ToastEnd.dismissed);
+            root.finish(ToastEnd.dismissed, true);
         }
     }
 }
