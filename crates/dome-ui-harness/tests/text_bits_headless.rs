@@ -76,7 +76,9 @@ fn rgb(colour: slint::Color) -> [u8; 4] {
 /// `colour` laid over `ground` by its alpha, channel by channel.
 fn over(colour: slint::Color, ground: [u8; 4]) -> [u8; 4] {
     let alpha = f32::from(colour.alpha()) / 255.0;
-    let mix = |top: u8, under: u8| (f32::from(top) * alpha + f32::from(under) * (1.0 - alpha)).round() as u8;
+    let mix = |top: u8, under: u8| {
+        (f32::from(top) * alpha + f32::from(under) * (1.0 - alpha)).round() as u8
+    };
     [
         mix(colour.red(), ground[0]),
         mix(colour.green(), ground[1]),
@@ -102,7 +104,10 @@ fn ink_peak(headless: &Headless, x: f32, y: f32) -> u8 {
         .flat_map(|dy| (-half..=half).map(move |dx| (dx, dy)))
         .map(|(dx, dy)| {
             let pixel = headless.pixel((x as i32 + dx) as usize, (y as i32 + dy) as usize);
-            (0..3).map(|c| pixel[c].abs_diff(fill[c])).max().unwrap_or(0)
+            (0..3)
+                .map(|c| pixel[c].abs_diff(fill[c]))
+                .max()
+                .unwrap_or(0)
         })
         .max()
         .unwrap_or(0)
@@ -235,10 +240,15 @@ fn badge_kbd_chip_and_breadcrumb() {
         "`toggled` carries the new state"
     );
     headless.wait(AFTER_FAST);
-    let on = headless.pixel((harness.get_toggle_x() + CHIP_FILL_X) as usize, chip_y as usize);
+    let on = headless.pixel(
+        (harness.get_toggle_x() + CHIP_FILL_X) as usize,
+        chip_y as usize,
+    );
     let soft = over(theme.get_accent_soft(), ground);
     assert!(
-        on.iter().zip(soft.iter()).all(|(got, want)| got.abs_diff(*want) <= 2),
+        on.iter()
+            .zip(soft.iter())
+            .all(|(got, want)| got.abs_diff(*want) <= 2),
         "an on toggle chip is filled with `accent-soft` ({on:?} against {soft:?})"
     );
     headless.press_key(Key::Space);
@@ -295,10 +305,7 @@ fn badge_kbd_chip_and_breadcrumb() {
     let free_y = harness.get_free_y() + CONTROL_SM / 2.0;
     headless.click(4.0, free_y);
     settle(&mut headless);
-    assert_eq!(
-        (harness.get_free_index(), harness.get_free_count()),
-        (0, 1)
-    );
+    assert_eq!((harness.get_free_index(), harness.get_free_count()), (0, 1));
     let calm = raised_pixels(&headless, raised);
     headless.press_key(Key::Tab);
     settle(&mut headless);

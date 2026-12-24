@@ -1,7 +1,8 @@
-// The ActionProgress' test window (`tests/action_progress_headless.rs`, § 5.29): a content area that holds the focus as
-// a screen's would, and under it a status bar as `crates/dome-ui/ui/components/status-bar/status-bar.slint` lays it
-// out: a left text that gives way first, then the running operations, «Live» and the unit; and what the last event
-// said. Kit only; the texts are the test's own.
+// The ActionProgress' test window (`tests/action_progress_headless.rs`,
+// `crates/ui/ui/components/action-progress.slint`): a content area that holds the focus as a screen's would, and under
+// it a status bar as `crates/dome-ui/ui/components/status-bar/status-bar.slint` lays it out: a left text that gives way
+// first, then the running operations, «Live» and the unit; and what the last event said. Kit only; the texts are the
+// test's own.
 
 import {
     BarSeparator,
@@ -34,6 +35,7 @@ export component KitActionProgressHarness inherits DomeWindow {
     out property <bool> popup-open: progress.popup-open;
     out property <bool> tooltip-shown: progress.tooltip-shown;
     out property <bool> item-focused: progress.has-focus;
+    out property <bool> content-focused: content.has-focus;
     // «stop 3»: the last event.
     out property <string> said;
 

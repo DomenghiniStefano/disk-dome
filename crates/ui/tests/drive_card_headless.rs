@@ -19,7 +19,7 @@ use slint::ComponentHandle;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
-/// The card at x = y = `space-32`, 240 wide (§ 5.23); inside it `card-pad` (10); its action a `control` (28) button.
+/// The card at x = y = `space-32`, 240 wide; inside it `card-pad` (10); its action a `control` (28) button.
 const INSET: f32 = 32.0;
 const CARD_W: f32 = 240.0;
 const PAD: f32 = 10.0;
@@ -96,7 +96,11 @@ fn drive_card_says_its_action_for_every_state() {
         1,
         "a group named «label (letter)»"
     );
-    let bar = named(&harness, "Windows (C:) used", AccessibleRole::ProgressIndicator);
+    let bar = named(
+        &harness,
+        "Windows (C:) used",
+        AccessibleRole::ProgressIndicator,
+    );
     assert_eq!(bar.len(), 1, "the usage bar is named «… used»");
     assert_eq!(
         bar[0].accessible_value().as_deref(),

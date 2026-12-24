@@ -3,11 +3,11 @@
 //! screen's keys, fading in while its surface grows and fading out (at once under reduced motion); the focus goes to
 //! the default action, or to the first control, Tab and Shift+Tab go round inside it, Enter from the check box chooses
 //! the default action and a focused button takes it itself, Esc the cancel one (or closes with -1), a disabled default
-//! leaves Enter without effect and the focus on the first control, `cancel()`, `activate-default()`, `close-on-escape`,
-//! `close-on-scrim` and `keep-open` do what they say, the buttons sit at the bottom right in the order given, the focus
-//! goes back to the opening button when it closes; its parts are `dialog-pad` apart only when there, its blocks
-//! `dialog-gap`, its description wraps, and a body taller than the window scrolls inside a dialog kept `dialog-margin`
-//! from the edges, a scroll bar over its right padding.
+//! leaves Enter without effect and the focus on the first control and says its reason in its tooltip, `cancel()`,
+//! `activate-default()`, `close-on-escape`, `close-on-scrim` and `keep-open` do what they say, the buttons sit at the
+//! bottom right in the order given, the focus goes back to the opening button when it closes; its parts are
+//! `dialog-pad` apart only when there, its blocks `dialog-gap`, its description wraps, and a body taller than the
+//! window scrolls inside a dialog kept `dialog-margin` from the edges, a scroll bar over its right padding.
 
 use std::time::Duration;
 
@@ -55,6 +55,10 @@ const NOTCH: f32 = 60.0;
 const BURST: u32 = 5;
 /// Past `Motion.fast`, a hover's colour.
 const AFTER_FAST: Duration = Duration::from_millis(300);
+/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
+const AFTER_DELAY: Duration = Duration::from_millis(700);
+/// From the footer's inner right edge, past «Cancel» and the gap into the default action, whatever the font.
+const BEFORE_CANCEL: f32 = 130.0;
 /// A point of the window's ground away from every control: the top edge, mid-width.
 const GROUND: (usize, usize) = (480, 4);
 /// The default action and the cancel one (the harness's `actions`); -1 is a close without an action.
@@ -79,6 +83,14 @@ fn key(headless: &mut Headless, key: Key) {
 fn back_tab(headless: &mut Headless) {
     headless.press_key_with(Key::Shift, Key::Tab);
     settle(headless);
+}
+
+/// Every pixel of the window.
+fn frame(headless: &Headless) -> Vec<[u8; 4]> {
+    (0..HEIGHT as usize)
+        .flat_map(|y| (0..WIDTH as usize).map(move |x| (x, y)))
+        .map(|(x, y)| headless.pixel(x, y))
+        .collect()
 }
 
 fn rgb(colour: slint::Color) -> [u8; 4] {
@@ -157,11 +169,22 @@ fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
         "grown, the surface reaches its place's edge"
     );
 
-    // The pointer never reaches what is behind, and a click on the scrim does not close it (modal).
-    headless.click(
+    // The pointer never reaches what is behind: it does not light the button under the scrim, a click does not reach
+    // it, and a click on the scrim does not close the dialog (modal).
+    let behind = (
         10.0,
         harness.get_behind_y() + harness.get_trigger_height() / 2.0,
     );
+    let behind_before = headless.pixel(behind.0 as usize, behind.1 as usize);
+    headless.hover(behind.0, behind.1);
+    settle(&mut headless);
+    headless.wait(AFTER_FAST);
+    assert_eq!(
+        headless.pixel(behind.0 as usize, behind.1 as usize),
+        behind_before,
+        "the scrim takes the hover"
+    );
+    headless.click(behind.0, behind.1);
     settle(&mut headless);
     assert_eq!(
         harness.get_behind_clicks(),
@@ -192,10 +215,7 @@ fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
     assert_eq!(harness.get_closings(), 1, "`closed` says it closed");
     headless.wait(MID_CLOSING);
     let closing = headless.pixel(GROUND.0, GROUND.1);
-    assert!(
-        closing != scrim && closing != ground,
-        "the scrim fades out"
-    );
+    assert!(closing != scrim && closing != ground, "the scrim fades out");
     headless.wait(AFTER_FADE);
     settle(&mut headless);
     assert_eq!(
@@ -247,6 +267,20 @@ fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
         !harness.get_box_checked(),
         "the focus went to the first control: Space unticks the check box"
     );
+    // It says its reason in its tooltip: on the disabled default, left of «Cancel», only the tooltip changes a pixel.
+    let default_x = MEDIUM_X + MEDIUM - INSET - BEFORE_CANCEL;
+    let footer_y = harness.get_panel_y() + harness.get_panel_height() - INSET - CONTROL_LG / 2.0;
+    headless.hover(default_x, footer_y);
+    settle(&mut headless);
+    // Past any hover's fade, before the tooltip's delay.
+    headless.wait(AFTER_FAST);
+    let resting = frame(&headless);
+    headless.wait(AFTER_DELAY);
+    settle(&mut headless);
+    assert!(
+        frame(&headless) != resting,
+        "a disabled action says its reason in its tooltip"
+    );
     key(&mut headless, Key::Escape);
     assert!(!harness.get_open(), "Esc still closes it");
     assert_eq!(harness.get_closings(), 4, "every close says `closed`");
@@ -285,19 +319,6 @@ fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
     // Modal: no wheel turn and no key reaches the screen behind; Tab still moves the focus inside.
     reopen_by_keyboard(&mut headless, &harness);
     let wheel = (harness.get_wheel_x() + CONTROL_LG, CONTROL_LG);
-    let behind = (
-        10.0,
-        harness.get_behind_y() + harness.get_trigger_height() / 2.0,
-    );
-    let behind_before = headless.pixel(behind.0 as usize, behind.1 as usize);
-    headless.hover(behind.0, behind.1);
-    settle(&mut headless);
-    headless.wait(AFTER_FAST);
-    assert_eq!(
-        headless.pixel(behind.0 as usize, behind.1 as usize),
-        behind_before,
-        "the scrim takes the hover"
-    );
     headless.wheel_burst(wheel.0, wheel.1, -NOTCH, BURST);
     assert_eq!(harness.get_wheels(), 0, "the scrim takes the wheel");
     key(&mut headless, Key::Delete);
@@ -314,7 +335,10 @@ fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
     headless.wait(AFTER_FADE);
     settle(&mut headless);
     headless.wheel_burst(wheel.0, wheel.1, -NOTCH, BURST);
-    assert!(harness.get_wheels() > 0, "closed, the wheel reaches the area");
+    assert!(
+        harness.get_wheels() > 0,
+        "closed, the wheel reaches the area"
+    );
 
     // `activate-default()` chooses the default action, for a field that takes Enter itself.
     reopen_by_keyboard(&mut headless, &harness);

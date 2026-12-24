@@ -177,19 +177,20 @@ fn action_progress_shows_opens_stops_and_leaves() {
     let fill_x = (bar.x + BAR_PROBE) as usize;
     let accent = rgba(theme.get_accent());
     let track = rgba(theme.get_bar_track());
+    // Its rows of fill down its column, its columns of fill and track along its middle row.
     assert_eq!(
-        (
-            headless.pixel(fill_x, (bar.y + BAR_THICKNESS - 1.0) as usize),
-            headless.pixel((bar.x + BAR_W - 1.0) as usize, bar_y)
-        ),
-        (accent, track),
-        "the bar's last row and last column"
+        (0..HEIGHT as usize)
+            .filter(|&y| headless.pixel(fill_x, y) == accent)
+            .count(),
+        BAR_THICKNESS as usize,
+        "the bar is 4 thick"
     );
-    assert!(
-        headless.pixel(fill_x, (bar.y + BAR_THICKNESS) as usize) != accent
-            && headless.pixel(fill_x, (bar.y - 1.0) as usize) != accent
-            && headless.pixel((bar.x + BAR_W) as usize, bar_y) != track,
-        "the bar is 48 × 4"
+    assert_eq!(
+        (0..WIDTH as usize)
+            .filter(|&x| [accent, track].contains(&headless.pixel(x, bar_y)))
+            .count(),
+        BAR_W as usize,
+        "the bar is 48 long"
     );
     assert_eq!(
         headless.pixel((bar.x + BAR_PROBE) as usize, bar_y),
@@ -248,7 +249,10 @@ fn action_progress_shows_opens_stops_and_leaves() {
     assert!(harness.get_item_focused(), "Tab reaches the item");
     headless.press_key(Key::Tab);
     settle(&mut headless);
-    assert!(!harness.get_item_focused(), "one Tab stop");
+    assert!(
+        !harness.get_item_focused() && harness.get_content_focused(),
+        "one Tab stop: the next Tab goes round to the content"
+    );
 
     // The tooltip on rest.
     let (item_x, item_y) = item_centre(&harness);
