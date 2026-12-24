@@ -1,4 +1,4 @@
-// Table (§ 5.10): the virtual table. Only the rows in view exist: the table reads `rows[first-row + n]` for the few
+// Table: the virtual table. Only the rows in view exist: the table reads `rows[first-row + n]` for the few
 // rows that fit, so a Rust model over millions of rows builds one screenful. Its place is a whole row, `first-row`,
 // and the pixels of it scrolled out of view, `row-offset`, so 14 million rows reach the last one exactly (decision of
 // 2026-11-24, test 3c); the scroll bar is measured in rows, one unit each. A move up to a page away (the wheel, the
@@ -7,6 +7,20 @@
 // The columns (order, widths, visibility) live in Rust too (`dome_ui::table_columns`): the header reports a resize, a
 // drag or a menu choice, and the app gives back the `columns` to draw. Name is pinned on the left; the others scroll
 // sideways under it when the table is narrower than them.
+//
+// Tree, File list and Clean-up are this one table with different columns. Rows are `row` tall, without stripes or lines
+// between them; a model with more cells than columns shows the first ones. A column declares its kind once, in its
+// `TableColumn` (its title, width and minimum are its own too), and a cell carries only its data; a width includes the
+// cell padding, and a header title takes its column's side (`TableLook.align`). The grip's pointer is ↔ (`ew-resize`).
+// The Columns… menu is the screen's (`columns-menu`): the table opens it and reports the choice. Dragging the scroll bar
+// moves the rows at once, without a glide. Row actions are `MenuEntry`s in an `actions` cell, never a component passed
+// in (rows with the same actions share one model): at most `TableLook.inline-max` (2) of them are buttons, which take no
+// focus (the table keeps it, and draws the keyboard's ring and tooltip on the stop the keys are on); the «…» stays
+// pressed while its menu is open.
+//
+// Not done: a `badge` or `toggle` cell kind (each a kind with its data, never a component passed in, when a screen needs
+// one). The real data, saving the columns per table, Ctrl+Shift+1…9 and the status bar's line on unreadable folders are
+// the app's.
 
 import { Size } from "../../tokens/size.slint";
 import { Motion } from "../../tokens/motion.slint";
@@ -33,7 +47,7 @@ import {
     MenuStart,
 } from "../menu/menu-list.slint";
 
-// What a table column holds (§ 5.10), declared once in its `TableColumn`: the kind decides how its cells are drawn,
+// What a table column holds, declared once in its `TableColumn`: the kind decides how its cells are drawn,
 // the side of its header and cells, the way a first click sorts it, what a screen reader says of it and its narrowest
 // width. `text` (left, A to Z), `number` (a count or any figure), `size` (a number and its unit in a slot of its own),
 // `percent` (a share with its bar), `date`, `flags` (letters in `caption`, not sortable), `actions` (the row's actions:
@@ -48,25 +62,25 @@ export enum TableSortDirection { none, ascending, descending }
 // the selection (Ctrl+Shift+click), `all` rows (Ctrl+A), `clear` (Esc).
 export enum TableGesture { only, toggle, extend, extend-add, all, clear }
 
-// What a row is (§ 5.10): a folder, or anything else (a file); its icon follows. A `swatch` row has a coloured square
-// (`TableRow.swatch`) in place of an icon: a list of things that are not files, as the side panel's file types (§ 5.12).
-// The special entries have their own icons: `folder-link` a junction or a folder's symbolic link (`folder-symlink`),
-// `file-link` a file's symbolic link (`file-symlink`), `online-file` a file kept online only (`cloud`),
-// `unreadable-folder` a folder the scan could not read (`folder-lock`).
+// What a row is: a folder, or anything else (a file); its icon follows. A `swatch` row has a coloured square
+// (`TableRow.swatch`) in place of an icon: a list of things that are not files, as the side panel's file types
+// (`crates/ui/ui/file-types-panel.slint`). The special entries have their own icons: `folder-link` a junction or a
+// folder's symbolic link (`folder-symlink`), `file-link` a file's symbolic link (`file-symlink`), `online-file` a file
+// kept online only (`cloud`), `unreadable-folder` a folder the scan could not read (`folder-lock`).
 export enum TableEntryKind { folder, file, swatch, folder-link, file-link, online-file, unreadable-folder }
 
-// A row's state (§ 5.10): `pending` while the file system works on it (faded, a progress ring for its icon, not
+// A row's state: `pending` while the file system works on it (faded, a progress ring for its icon, not
 // selectable), `ancestor` kept only to show the path to a search match (its name in `ink-faint`).
 export enum TableRowState { normal, pending, ancestor }
 
-// The badges a name carries after it (§ 5.10): `system` (protected), `rebuildable`, `hard-link`, `unreadable`, and
+// The badges a name carries after it: `system` (protected), `rebuildable`, `hard-link`, `unreadable`, and
 // `online-content` (a folder holding files kept online only: a small `cloud`, not a pill).
 export enum TableBadge { system, rebuildable, hard-link, unreadable, online-content }
 
-// What the tree is asked (§ 5.10): open a folder, close it, or open everything under it (Num *).
+// What the tree is asked: open a folder, close it, or open everything under it (Num *).
 export enum TableTreeAction { expand, collapse, expand-all }
 
-// Which side a column's text and header sit on (§ 5.10): `start` for text, `end` for numbers and dates, so numbers
+// Which side a column's text and header sit on: `start` for text, `end` for numbers and dates, so numbers
 // line up on their last digit. Decided by the column's kind (`TableLook.align`), so only this file uses it.
 enum TableColumnAlign { start, end }
 
@@ -88,20 +102,20 @@ export struct TableColumn {
 export struct TableCell {
     text: string,
     tone: InkTone,
-    // What hovering the Name says (§ 5.10): the screen's words, empty for none.
+    // What hovering the Name says: the screen's words, empty for none.
     tooltip: string,
     // A `size` column takes its unit in `unit`, a `percent` one its share of the parent in `share`.
     unit: string,
     // A percent cell's share of its parent, 0 to 1: the bar's fill (§ 4.2).
     share: float,
-    // An `actions` cell's actions (§ 5.10): plain items with their `id`, `icon`, `label` (the tooltip, and with the
+    // An `actions` cell's actions: plain items with their `id`, `icon`, `label` (the tooltip, and with the
     // row's name what a screen reader says), `disabled` and its `reason`; a `danger` one is only in the «…» menu, which
     // lists them all. Rows with the same actions share one model, so a row costs no list of its own.
     actions: [MenuEntry],
 }
 
-// One row: a cell per column, in the columns' order, whether the selection holds it, and its place in the tree
-// (§ 5.10). The tree is a flat list: a child comes right after its parent, and `depth` says how deep it is.
+// One row: a cell per column, in the columns' order, whether the selection holds it, and its place in the tree.
+// The tree is a flat list: a child comes right after its parent, and `depth` says how deep it is.
 export struct TableRow {
     cells: [TableCell],
     selected: bool,
@@ -111,10 +125,10 @@ export struct TableRow {
     expandable: bool,
     expanded: bool,
     kind: TableEntryKind,
-    // The colour of a `swatch` row's square (§ 5.12); ignored by the other kinds.
+    // The colour of a `swatch` row's square (`crates/ui/ui/file-types-panel.slint`); ignored by the other kinds.
     swatch: color,
     state: TableRowState,
-    // A pending row's progress, 0 to 1: the ring's arc (§ 5.10).
+    // A pending row's progress, 0 to 1: the ring's arc.
     progress: float,
     // The text after the name («→ C:\Users»), `ink-faint`; it gives way first.
     after: string,
@@ -157,13 +171,13 @@ export global TableNav {
 
 // How the rows and the header look and sort, in one place.
 global TableLook {
-    // § 5.10, row states: selected rows are `accent-soft` while the table has the focus, `selected-inactive`
+    // Row states: selected rows are `accent-soft` while the table has the focus, `selected-inactive`
     // otherwise; hover is the `hover` fill.
     public pure function fill(selected: bool, focused: bool, hovered: bool) -> brush {
         return selected ? (focused ? Theme.accent-soft : Theme.selected-inactive) : hovered ? Theme.hover : transparent;
     }
 
-    // A row's icon by what it is (§ 5.10, special entries).
+    // A row's icon by what it is (special entries).
     public pure function icon(kind: TableEntryKind) -> image {
         return kind == TableEntryKind.folder ? Icons.folder
             : kind == TableEntryKind.folder-link ? Icons.folder-symlink
@@ -173,7 +187,7 @@ global TableLook {
             : Icons.file;
     }
 
-    // What a cell's tooltip says (§ 5.10): the screen's words (a size's bytes, a date's time, a special entry's
+    // What a cell's tooltip says: the screen's words (a size's bytes, a date's time, a special entry's
     // sentence), else the whole of a cut text, a size with its unit.
     public pure function tip(cell: TableCell, cut: bool) -> string {
         return cell.tooltip != "" ? cell.tooltip : !cut ? "" : cell.unit != "" ? cell.text + " " + cell.unit : cell.text;
@@ -188,7 +202,7 @@ global TableLook {
         return side == TableColumnAlign.end ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
     }
 
-    // What a column's kind decides (§ 5.10): its side (text and flags on the left, figures on the right, so they line
+    // What a column's kind decides: its side (text and flags on the left, figures on the right, so they line
     // up on their last digit, and the row actions at the end), the way a first click sorts it (§ 4.3: text ascending,
     // figures and dates descending, flags and actions not at all) and its narrowest width.
     public pure function align(kind: TableColumnKind) -> TableColumnAlign {
@@ -201,7 +215,7 @@ global TableLook {
             : TableSortDirection.descending;
     }
 
-    // An `actions` cell (§ 5.10): at most this many of its actions are buttons, the first ones; Slint has no loops, so
+    // An `actions` cell: at most this many of its actions are buttons, the first ones; Slint has no loops, so
     // the functions below look at those two by hand.
     out property <int> inline-max: 2;
 
@@ -283,7 +297,7 @@ global TableLook {
     }
 }
 
-// The width a cell's content takes, its padding included (§ 5.10): what its column fits to. The text is measured by a
+// The width a cell's content takes, its padding included: what its column fits to. The text is measured by a
 // `Label` in the cell's own step, never drawn; the parts `TableCellView` lays beside it are added (a size's unit slot,
 // a percent's bar and slot), and an actions cell takes all its stops (`TableLook.actions-width`).
 component TableCellFit {
@@ -369,7 +383,7 @@ component TableCellView {
             padding-left: Size.cell-pad-x;
             padding-right: Size.cell-pad-x;
             spacing: Size.table-bar-gap;
-            // A percent is a figure: on the end, like its header (§ 5.10, column kinds).
+            // A percent is a figure: on the end, like its header (column kinds).
             alignment: LayoutAlignment.end;
 
             VerticalLayout {
@@ -417,7 +431,7 @@ component TableCellView {
     }
 }
 
-// An `actions` cell (§ 5.10): the row's actions as small ghost icon buttons, square at the row's height, and when an
+// An `actions` cell: the row's actions as small ghost icon buttons, square at the row's height, and when an
 // action is left over a «…» that opens them all in the table's menu; at the cell's end. The table keeps the keyboard
 // focus and says which stop the keys are on (`focus-stop`); a button takes no focus of its own. Running an action
 // never selects the row: the buttons take the press.
@@ -498,7 +512,7 @@ component TableActionsCell {
     }
 }
 
-// One badge after a name (§ 5.10): `shield-alert` «system» in `warning`, `recycle` «rebuildable», `link-2` «hard link»,
+// One badge after a name: `shield-alert` «system» in `warning`, `recycle` «rebuildable», `link-2` «hard link»,
 // «unreadable» in `warning` (its folder has the `folder-lock` icon), and for a folder holding online-only files a 12 px
 // `cloud` in `ink-faint`, no pill.
 component TableBadgeView {
@@ -535,7 +549,7 @@ component TableBadgeView {
     }
 }
 
-// The Name (§ 5.10, `NameCell`): the indent of its depth, the chevron of a folder with children (in a slot every row
+// The Name's cell: the indent of its depth, the chevron of a folder with children (in a slot every row
 // has, so the icons line up), the icon (a colour swatch for a `swatch` row) or the progress ring of a pending row, the
 // name, its badges and the text after it. Its tooltip shows while the pointer is over the Name: the screen's words, else
 // the whole name when it is cut.
@@ -545,7 +559,7 @@ component TableNameView {
     in property <bool> hovered;
     in property <bool> pressed;
 
-    // The width all of it takes, its padding included: what the Name fits to (§ 5.10).
+    // The width all of it takes, its padding included: what the Name fits to.
     out property <length> content-width: parts.preferred-width;
 
     property <length> chevron-left: Size.indent * root.item.depth;
@@ -629,7 +643,7 @@ component TableNameView {
 
 // One header cell: the title, `caption`, `ink-muted` unless sorted; the sorted one `ink` with its 12 px arrow before
 // the title in an `end` column and after it in a `start` one, so the title stays in line with the values (§ 4.3). The
-// cell reports its pointer (a press, a drag, a right click) and its grip on the right edge (§ 5.10: a 6 px handle).
+// cell reports its pointer (a press, a drag, a right click) and its grip on the right edge (a 6 px handle).
 // The table decides what each report does; coordinates are the window's.
 component TableHeaderCell {
     in property <TableColumn> column;
@@ -638,7 +652,7 @@ component TableHeaderCell {
     in property <int> index;
     // The keyboard's frame (§ 6.2) on this cell.
     in property <bool> focused;
-    // The slot a dragged column came from, and the accent line where the drag would land (§ 5.10).
+    // The slot a dragged column came from, and the accent line where the drag would land.
     in property <bool> dimmed;
     in property <bool> drop-before;
     in property <bool> drop-after;
@@ -659,7 +673,7 @@ component TableHeaderCell {
     callback grip-released();
     callback grip-fitted(at: int);
 
-    // The width the title (and the sort arrow it has) takes, padding included: what a fitted column keeps (§ 5.10).
+    // The width the title (and the sort arrow it has) takes, padding included: what a fitted column keeps.
     out property <length> content-width: parts.preferred-width;
 
     property <bool> sorted: root.direction != TableSortDirection.none;
@@ -804,7 +818,7 @@ component TableHeaderCell {
     }
 }
 
-// Measures one column for a fit (§ 5.10): its header and its cells in the rows in view, each measured as it is drawn,
+// Measures one column for a fit: its header and its cells in the rows in view, each measured as it is drawn,
 // the widest taken by the layout. Slint has no loops: the measures exist only while a fit asks for this column, and the
 // window builds them after the click or key that asked; the width is told once they are built, never asked again until
 // a new request.
@@ -884,7 +898,7 @@ component TableRowView {
     in property <int> count;
     in property <bool> focused;
     in property <bool> cursor;
-    // The cursor's row of a focused table: its actions show (§ 5.10), with or without the keyboard.
+    // The cursor's row of a focused table: its actions show, with or without the keyboard.
     in property <bool> current;
     in property <bool> enabled;
     // The keys' place in this row's actions: the column and the stop in it, -1 for none.
@@ -902,7 +916,7 @@ component TableRowView {
     callback more(column: int, x: length, y: length, side: length);
 
     property <length> pinned-width: root.columns.length > 0 ? root.columns[0].width : 0px;
-    // § 5.10: the actions show on the row under the pointer, the cursor's row, the selected ones and while their menu
+    // The actions show on the row under the pointer, the cursor's row, the selected ones and while their menu
     // is open; elsewhere they are not built, so the other rows cost nothing.
     property <bool> actions-shown: touch.has-hover || root.item.selected || root.current || root.menu-column >= 0;
     // The room an action's focus ring takes above and below the row, inside the cells' clip.
@@ -944,7 +958,7 @@ component TableRowView {
             root.double-clicked(self.mouse-x);
         }
 
-        // The Name, pinned. A pending row fades as a whole (§ 5.10): one opacity on the group, not on its icon.
+        // The Name, pinned. A pending row fades as a whole: one opacity on the group, not on its icon.
         if root.columns.length > 0 && root.item.cells.length > 0: Rectangle {
             x: 0;
             y: 0;
@@ -1022,7 +1036,7 @@ component TableRowView {
         }
     }
 
-    // § 5.10: the keyboard cursor is a 1 px `focus` frame inside the row, over the fill.
+    // The keyboard cursor is a 1 px `focus` frame inside the row, over the fill.
     if root.cursor: Rectangle {
         width: 100%;
         height: 100%;
@@ -1055,11 +1069,11 @@ export component Table {
     in property <bool> column-picker: false;
     // Whether the user may resize a column (its grip, a double click on it to fit, Shift+← →), move one (a header drag,
     // Ctrl+← →) and sort by one (a header click, Enter or Space on it). On by default; a list whose columns stay as the
-    // screen set them (the side panel, § 5.12) turns them off.
+    // screen set them (the side panel, `crates/ui/ui/file-types-panel.slint`) turns them off.
     in property <bool> column-resize: true;
     in property <bool> column-reorder: true;
     in property <bool> column-sort: true;
-    // The Columns… menu (§ 5.10): a section title, one checkable item per column (the id is the column's, Name is
+    // The Columns… menu: a section title, one checkable item per column (the id is the column's, Name is
     // disabled), then the items `fit` (only while `column-resize`) and `restore`. The app builds it from its columns and
     // keeps it up to date.
     in property <[MenuEntry]> columns-menu;
@@ -1068,7 +1082,7 @@ export component Table {
     // Where a dragged column would land, a visible position (1 = right after Name); the app answers
     // `column-dragged` with it. -1 for none.
     in property <int> drop-slot: -1;
-    // What the EmptyState says when the table has no row (§ 5.10: an EmptyState in the table area).
+    // What the EmptyState says when the table has no row (an EmptyState in the table area).
     in property <string> empty-title: TableTexts.no-matches;
 
     // How many whole rows fit: a page for PgUp / PgDn.
@@ -1088,7 +1102,7 @@ export component Table {
     out property <length> rows-height: root.body-height;
     // Whether the columns are wider than the room: the sideways bar shows in its band.
     out property <bool> scrolls-sideways: root.scroll-max > 0;
-    // The Name's tooltip of the cursor's row (the tests read it: what the Name's tooltip shows, § 5.10).
+    // The Name's tooltip of the cursor's row (the tests read it: what the Name's tooltip shows).
     out property <string> cursor-tooltip: root.has-cursor-row && root.rows[root.cursor-row].cells.length > 0
         ? root.rows[root.cursor-row].cells[0].tooltip : "";
     // Whether the EmptyState shows (the tests read it).
@@ -1124,7 +1138,7 @@ export component Table {
 
     property <int> count: root.rows.length;
 
-    // The keys' place in the cursor row's actions (§ 5.10): the actions column and the stop in it, its buttons then its
+    // The keys' place in the cursor row's actions: the actions column and the stop in it, its buttons then its
     // «…»; -1 while the keys are on the row. It stays as the cursor moves up and down, as a grid keeps its column.
     out property <int> action-column: -1;
     out property <int> action-stop: -1;
@@ -1176,7 +1190,7 @@ export component Table {
     property <int> first-whole: root.row-offset > 0 ? root.first-row + 1 : root.first-row;
     property <int> last-whole: root.first-row + floor((root.row-offset + root.body-height) / root.row-height) - 1;
 
-    // The glide (§ 5.10): it starts from the distance the rows moved and eases out to 0 in `glide-duration`.
+    // The glide: it starts from the distance the rows moved and eases out to 0 in `glide-duration`.
     // `animation-tick()` keeps it moving frame by frame, only while `gliding`.
     property <bool> gliding;
     property <length> glide-from;
@@ -1194,7 +1208,7 @@ export component Table {
     // The scroll bar's offset, in rows (one `Size.unit` each), kept in step with the place.
     property <length> bar-value;
 
-    // The Name's width (the part that stays on the left), and how far the other columns are scrolled (§ 5.10).
+    // The Name's width (the part that stays on the left), and how far the other columns are scrolled.
     property <length> pinned-width: root.columns.length > 0 ? root.columns[0].width : 0px;
     property <length> scroll-max: max(0px, root.columns-width - root.room);
     out property <length> scroll-x;
@@ -1277,7 +1291,7 @@ export component Table {
         root.select-if-selectable(root.cursor-row, root.gesture(event.modifiers, false));
     }
 
-    // A row being worked on by the file system is not selectable (§ 5.10): the gesture is not asked of the app.
+    // A row being worked on by the file system is not selectable: the gesture is not asked of the app.
     function select-if-selectable(row: int, gesture: TableGesture) {
         if (row >= 0 && row < root.count && root.rows[row].state != TableRowState.pending) {
             root.select(row, gesture);
@@ -1285,7 +1299,7 @@ export component Table {
     }
 
     // The chevron of a folder with children sits in the 16 px slot after the indent (the Name's padding first); a press
-    // there opens or closes the folder instead of selecting the row (§ 5.10).
+    // there opens or closes the folder instead of selecting the row.
     function on-chevron(row: int, x: length) -> bool {
         let entry = root.rows[row];
         let left = Size.cell-pad-x + Size.indent * entry.depth;
@@ -1311,7 +1325,7 @@ export component Table {
         return true;
     }
 
-    // § 5.10, the keys in a row's actions, as WAI-ARIA's grid: → ← and Tab / Shift+Tab between the stops and on to the
+    // The keys in a row's actions, as WAI-ARIA's grid: → ← and Tab / Shift+Tab between the stops and on to the
     // next actions column, ← or Shift+Tab before the first back to the row, Tab after the last on to the header, Home
     // and End, Enter or Space run (the «…» opens its menu), Esc back to the row. Whether the key was taken: the others
     // (↑ ↓, PgUp, PgDn, Shift+F10…) act on the rows, and the keys stay in the same column.
@@ -1405,7 +1419,7 @@ export component Table {
         }
     }
 
-    // § 5.10, the tree's keys on the cursor's row: → opens a closed folder, or goes to its first child when it is open;
+    // The tree's keys on the cursor's row: → opens a closed folder, or goes to its first child when it is open;
     // ← closes an open folder, or goes to the parent; both are rejected where they do nothing. On a row with nothing to
     // open, → enters its actions.
     function tree-right(event: KeyEvent) -> EventResult {
@@ -1505,7 +1519,7 @@ export component Table {
             root.activated(root.cursor-row);
             return accept;
         }
-        // The tree (§ 5.10): → and ← on the cursor's row, Num * (the `*` text) opens everything under it.
+        // The tree: → and ← on the cursor's row, Num * (the `*` text) opens everything under it.
         if (root.has-cursor-row && root.rows[root.cursor-row].expandable && event.text == "*") {
             root.tree-requested(root.cursor-row, TableTreeAction.expand-all);
             return accept;
@@ -1518,7 +1532,7 @@ export component Table {
                 return root.tree-left(event);
             }
         }
-        // Tab from the rows reaches the cursor row's actions, then the header (§ 5.10): one stop, its first cell.
+        // Tab from the rows reaches the cursor row's actions, then the header: one stop, its first cell.
         if (event.text == Key.Tab && !event.modifiers.shift && root.columns.length > 0) {
             InputMode.keyboard = true;
             if (root.has-cursor-row && root.enter-actions()) {
@@ -1537,7 +1551,7 @@ export component Table {
         return reject;
     }
 
-    // § 5.10, the header's keys: ← → move between columns, Enter or Space sorts, Ctrl+← → moves the column, Shift+← →
+    // The header's keys: ← → move between columns, Enter or Space sorts, Ctrl+← → moves the column, Shift+← →
     // narrows or widens it by 8 px, Shift+F10 or the Menu key opens «Columns…»; Tab leaves the table.
     function header-key(event: KeyEvent) -> EventResult {
         InputMode.keyboard = true;
@@ -1589,7 +1603,7 @@ export component Table {
         root.focus-header(to);
     }
 
-    // Puts the keys' frame on the header of `column`, scrolled into view (§ 5.10).
+    // Puts the keys' frame on the header of `column`, scrolled into view.
     function focus-header(column: int) {
         root.header-cursor = column;
         root.reveal-column(column);
@@ -1606,7 +1620,7 @@ export component Table {
         root.column-resized(column, max(width, TableLook.min-width(root.columns[column])));
     }
 
-    // Fit to the content (§ 5.10): each request has the columns it asks for (`fit-column`, -1 for every shown one)
+    // Fit to the content: each request has the columns it asks for (`fit-column`, -1 for every shown one)
     // measure their header and their cells in view (`TableColumnFit`), and each says its width once measured.
     property <int> fit-request;
     property <int> fit-column: -1;
@@ -1725,7 +1739,7 @@ export component Table {
             scope.focus();
         }
         if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left && root.on-chevron(row, x)) {
-            // The chevron opens or closes the folder; the row keeps its selection (§ 5.10).
+            // The chevron opens or closes the folder; the row keeps its selection.
             root.tree-requested(row, root.rows[row].expanded ? TableTreeAction.collapse : TableTreeAction.expand);
             return;
         }
@@ -1813,7 +1827,7 @@ export component Table {
             return root.key(event);
         }
 
-        // The header stays on top while the rows scroll under it (§ 5.10: sticky, `bg`, a 1 px `line` under it). The
+        // The header stays on top while the rows scroll under it (sticky, `bg`, a 1 px `line` under it). The
         // Name is pinned on the left; the other columns scroll under it.
         Rectangle {
             y: 0;
@@ -1989,7 +2003,7 @@ export component Table {
                         root.press-row(root.start-row + slot, event, x, root.header-height + root.slot-y(slot) + y);
                     }
                     double-clicked(x) => {
-                        // Each press on the chevron already opened or closed the folder (§ 5.10).
+                        // Each press on the chevron already opened or closed the folder.
                         if (!root.on-chevron(root.start-row + slot, x)) {
                             root.activated(root.start-row + slot);
                         }
@@ -1998,7 +2012,7 @@ export component Table {
             }
         }
 
-        // § 5.10: an empty table says why in an EmptyState, in the rows' area under the header.
+        // An empty table says why in an EmptyState, in the rows' area under the header.
         empty-state := EmptyState {
             x: 0;
             y: root.header-height;
@@ -2024,7 +2038,7 @@ export component Table {
             }
         }
 
-        // The sideways scroll bar, along the bottom, when the columns are wider than the table (§ 5.10: the table
+        // The sideways scroll bar, along the bottom, when the columns are wider than the table (the table
         // scrolls, header and rows together, Name pinned).
         ScrollBar {
             orientation: Orientation.horizontal;
@@ -2042,7 +2056,7 @@ export component Table {
             }
         }
 
-        // The Columns… button at the header's right end (§ 5.10: a 22 px ghost button with `columns-3`).
+        // The Columns… button at the header's right end (a 22 px ghost button with `columns-3`).
         if root.column-picker: Button {
             x: root.width - self.width;
             y: 0;
@@ -2058,7 +2072,7 @@ export component Table {
             }
         }
 
-        // The column being dragged, over the header: the same cell, raised, with a shadow (§ 5.10).
+        // The column being dragged, over the header: the same cell, raised, with a shadow.
         if root.drag-from >= 0: Rectangle {
             x: root.drag-x;
             y: 0;
@@ -2079,7 +2093,7 @@ export component Table {
             }
         }
 
-        // The Columns… menu: it stays open while columns are ticked (§ 5.10), and Esc or a click outside closes it.
+        // The Columns… menu: it stays open while columns are ticked, and Esc or a click outside closes it.
         columns-popup := Menu {
             entries: root.columns-menu;
             keep-open-on-check: true;
@@ -2097,7 +2111,7 @@ export component Table {
             }
         }
 
-        // The row actions' menu (§ 5.10): one for the table, opened under the «…» of a row; it lists every action of
+        // The row actions' menu: one for the table, opened under the «…» of a row; it lists every action of
         // the cell, and a disabled one is never chosen.
         // Aligned on the «…»'s right edge, at the row's end: the menu stays over the table (it still flips and shifts at
         // the window's edges).

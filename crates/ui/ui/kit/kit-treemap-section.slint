@@ -1,10 +1,11 @@
-// The Kit's section of the Treemap (§ 5.11, `docs/slint.md` › The Kit): a fake tree laid out and drawn by
-// `diskdome-treemap` in Vignette (`src/kit_treemap.rs`), working: the pointer outlines the rectangle under it, a click
-// selects it (Ctrl+click adds or removes), a double click or Enter zooms to its folder, Backspace or Alt+↑ goes up, a
-// right click or the Menu key asks for a menu (the line under the map says what it was asked for), the names are placed
-// by `NamePlacer`, and a click on a file type in the side panel at its right (`src/file_types.rs`, § 5.12) dims the map
-// but for that extension or category. The map is drawn again only when its size, the zoom or the theme changes. The
-// map's texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`); the panel's are the app's.
+// The Kit's section of the Treemap (`crates/dome-ui/ui/components/treemap/treemap.slint`, `docs/slint.md` › The Kit): a
+// fake tree laid out and drawn by `diskdome-treemap` in Vignette (`src/kit_treemap.rs`), working: the pointer outlines
+// the rectangle under it, a click selects it (Ctrl+click adds or removes), a double click or Enter zooms to its folder,
+// Backspace or Alt+↑ goes up, a right click or the Menu key asks for a menu (the line under the map says what it was
+// asked for), the names are placed by `NamePlacer`, and a click on a file type in the side panel at its right
+// (`src/file_types.rs`, `crates/ui/ui/file-types-panel.slint`) dims the map but for that extension or category. The map
+// is drawn again only when its size, the zoom or the theme changes. The map's texts are the Kit's own, not translated
+// (rule `untranslated` exempts `kit/`); the panel's are the app's.
 
 import {
     Checkbox,

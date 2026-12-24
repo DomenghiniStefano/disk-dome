@@ -1,9 +1,9 @@
-//! The side panel's list of file types (`docs/screens.md` § 5.12): the totals of `diskdome_core::stats` as the
-//! rows of the Table, by extension or by category with the categories opening onto their extensions, the highlight a
-//! click puts on one of them, the columns (their order here, laid out by `dome_ui::table_columns` in the table's room),
-//! and the wiring of `FileTypesApi`. The list is built once from the `Stats` it is given (a new scan builds a new one):
-//! every row's texts and colours then, the rows when the mode or an open category changes, and a highlight only marks
-//! the rows whose selection changes.
+//! The side panel's list of file types (`crates/ui/ui/file-types-panel.slint`): the totals of `diskdome_core::stats` as
+//! the rows of the Table, by extension or by category with the categories opening onto their extensions, the highlight
+//! a click puts on one of them, the columns (their order here, laid out by `dome_ui::table_columns` in the table's
+//! room), and the wiring of `FileTypesApi`. The list is built once from the `Stats` it is given (a new scan builds a
+//! new one): every row's texts and colours then, the rows when the mode or an open category changes, and a highlight
+//! only marks the rows whose selection changes.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -23,7 +23,8 @@ use crate::generated::{
 };
 use crate::table_cells::{cell, count_text, percent_text, size_cell, size_text};
 
-/// The panel's columns in order: the header and every row's cells are built from this one list (§ 5.12).
+/// The panel's columns in order: the header and every row's cells are built from this one list
+/// (`crates/ui/ui/file-types-panel.slint`).
 const COLUMNS: [FileTypesColumn; 4] = [
     FileTypesColumn::Name,
     FileTypesColumn::Size,
@@ -705,6 +706,11 @@ mod tests {
         let video = types.row_data(0).expect("a row");
         assert!(video.expandable && !video.expanded);
         assert_eq!(
+            (video.swatch.red(), video.swatch.green()),
+            (FileCategory::Video as u8, 0),
+            "a category row carries its base colour"
+        );
+        assert_eq!(
             video.cells.row_data(1).expect("a size").text,
             "0.98",
             "1000 bytes"
@@ -762,6 +768,27 @@ mod tests {
             types.highlight(),
             Some(Highlight::Category(FileCategory::Video))
         );
+    }
+
+    #[test]
+    fn a_mode_switch_keeps_the_highlight_and_selects_its_row_where_visible() {
+        let types = types();
+        let mkv = types.select(2);
+
+        types.set_mode(FileTypesMode::Categories);
+        types.tree_requested(0, TableTreeAction::Expand);
+        assert_eq!(types.highlight(), mkv, "kept in the Categories mode");
+        assert_eq!(texts(&types)[2], ".mkv");
+        let selected: Vec<bool> = (0..types.row_count())
+            .map(|at| types.row_data(at).expect("a row").selected)
+            .collect();
+        assert_eq!(selected, [false, false, true, false, false, false, false]);
+
+        // A category has no row among the extensions, and is still highlighted there.
+        let video = types.select(0);
+        types.set_mode(FileTypesMode::Extensions);
+        assert_eq!(types.highlight(), video, "kept in the Extensions mode");
+        assert!((0..types.row_count()).all(|at| !types.row_data(at).expect("a row").selected));
     }
 
     #[test]

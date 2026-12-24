@@ -120,12 +120,12 @@ without a § holds its behaviour in the component's header comment and its test.
 | `Select` | one item from a list (answers in `src/select.rs`; behaviour: its header comment and its test) | `components/select/select.slint` | `kit-select-section.slint` | `select_headless.rs` |
 | `Splitter` | the handle between two panels; behaviour: its header comment and its test | `components/splitter/splitter.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
 | `StatusBar`, `StatusBarItem` | the bar at the window's bottom and its items; behaviour: its header comment and its test | `components/status-bar/status-bar.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
-| `Table` | the virtual table (§ 5.10; selection in `src/table.rs`, columns in `src/table_columns.rs`) | `components/table/table.slint` | `kit-table-section.slint` | `crates/ui/tests/table_headless.rs` |
+| `Table` | the virtual table (selection in `src/table.rs`, columns in `src/table_columns.rs`; behaviour: its header comment and its tests, `crates/ui/tests/table_*_headless.rs`) | `components/table/table.slint` | `kit-table-section.slint` | `crates/ui/tests/table_headless.rs` |
 | `Tabs`, `TabPanel` | tabs and the content of one (walk in `src/roving.rs`; behaviour: its header comment and its test) | `components/tabs/tabs.slint` | `kit-tabs-section.slint` | `tabs_headless.rs` |
 | `ToggleButton` | a button that stays on or off (behaviour: its header comment and its test) | `components/toggle-button/toggle-button.slint` | `kit-toggle-section.slint` | `toggle_headless.rs` |
 | `ToolBar` | a bar of tools whose extra items fold into «⋯» (fit in `src/tool_bar.rs`; behaviour: its header comment and its test) | `components/tool-bar/tool-bar.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
 | `Tooltip`, `TooltipBubble` | the hint of a control, drawn by `DomeWindow` | `components/tooltip/tooltip.slint` | `kit-tooltip-section.slint` | `tooltip_headless.rs` |
-| `Treemap` | the map: an image of the buffer the app draws, with outlines and names (§ 5.11) | `components/treemap/treemap.slint` | `kit-treemap-section.slint` | `treemap_headless.rs` |
+| `Treemap` | the map: an image of the buffer the app draws, with outlines and names (behaviour: its header comment and its test; what a screen reader hears: `crates/ui/tests/kit_gestures_headless.rs`) | `components/treemap/treemap.slint` | `kit-treemap-section.slint` | `treemap_headless.rs` |
 | `UsageBar` | used against free space; behaviour: its header comment and its test | `components/usage-bar/usage-bar.slint` | `kit-progress-section.slint` | `progress_headless.rs` |
 
 What a component asks Rust for (Slint has no loops, no recursion, no prefix test) is a global answered by a module of

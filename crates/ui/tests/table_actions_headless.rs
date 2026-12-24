@@ -1,10 +1,10 @@
-//! The Table's `actions` column off screen (`docs/screens.md` § 5.10), on the test window `KitTableHarness`: the
-//! actions show on the row under the pointer, the cursor's and the selected ones, as small icon buttons at the cell's
-//! end with a «…» that lists them all; up to two are buttons, more keep the column's `inline-actions` first ones and a
-//! destructive one is only in the menu; a click runs `cell-action` and never selects; a disabled action never runs;
-//! the keys reach a row's actions from the row (→ on a file, Tab), move between them, run them and come back (Esc,
-//! ← and Shift+Tab before the first), and ↑ ↓ keep the place on the rows above and below; a fitted actions column
-//! takes all its stops.
+//! The Table's `actions` column off screen (`crates/dome-ui/ui/components/table/table.slint`), on the test window
+//! `KitTableHarness`: the actions show on the row under the pointer, the cursor's and the selected ones, as small icon
+//! buttons at the cell's end with a «…» that lists them all; up to two are buttons, more keep the column's
+//! `inline-actions` first ones and a destructive one is only in the menu; a click runs `cell-action` and never selects;
+//! a disabled action never runs; the keys reach a row's actions from the row (→ on a file, Tab), move between them, run
+//! them and come back (Esc, ← and Shift+Tab before the first), and ↑ ↓ keep the place on the rows above and below; a
+//! fitted actions column takes all its stops.
 
 #![cfg(feature = "kit")]
 
@@ -39,7 +39,8 @@ const ONE_STOP: f32 = 50.0;
 const HIDDEN_ROOM: f32 = 40.0;
 const CELL_PAD: f32 = 6.0;
 const GAP: f32 = 4.0;
-/// § 5.10: a grip is a 6 px handle on the right edge; a press 3 px inside the edge is on it.
+/// `crates/dome-ui/ui/components/table/table.slint`: a grip is a 6 px handle on the right edge; a press 3 px inside the
+/// edge is on it.
 const GRIP_INSET: f32 = 3.0;
 /// The dark theme's `focus` (`docs/slint.md` › Colour); a pixel of the ring, this far under the button's bottom edge
 /// (its 1 px gap, then 2 px).
@@ -58,7 +59,8 @@ const DARKER: u32 = 24;
 const MENU_SHOWN: std::time::Duration = std::time::Duration::from_millis(400);
 /// A point on a row's name.
 const NAME_X: f32 = INSET + 40.0;
-/// The actions cell's end, where its last stop ends (§ 5.10: the actions sit at the cell's end).
+/// The actions cell's end, where its last stop ends (`crates/dome-ui/ui/components/table/table.slint`: the actions sit
+/// at the cell's end).
 const CELL_END: f32 = INSET + NAME + ACTIONS - CELL_PAD;
 const ROWS: usize = 10;
 /// The rows with their own actions: one whose Open is disabled, one with two actions only, one with none, one with
@@ -212,6 +214,17 @@ fn selected(rows: &VecModel<TableRow>) -> Vec<usize> {
         .collect()
 }
 
+/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
+const TOOLTIP_WAIT: std::time::Duration = std::time::Duration::from_millis(700);
+
+/// What the tooltip showing says, if one shows: `DomeWindow` draws its bubble.
+fn bubble(harness: &KitTableHarness) -> Option<String> {
+    ElementHandle::find_by_element_type_name(harness, "TooltipBubble")
+        .next()
+        .and_then(|bubble| bubble.accessible_label())
+        .map(|text| text.to_string())
+}
+
 /// The last action run: its row, its column and its id.
 fn acted(harness: &KitTableHarness) -> (i32, i32, String) {
     (
@@ -341,9 +354,15 @@ fn row_actions_show_run_and_take_the_keys() {
     );
     assert_eq!(harness.get_cursor_row(), -1, "nor moves the cursor");
     assert!(harness.get_focused(), "the table takes the focus");
+    let runs = harness.get_actions_run();
     headless.double_click(stop_x(1, 3), row_y(2));
     settle(&mut headless);
     assert_eq!(acted(&harness).2, "show", "the second button");
+    assert_eq!(
+        harness.get_actions_run(),
+        runs + 2,
+        "a double click on a button is two runs"
+    );
     assert_eq!(
         harness.get_opened_row(),
         -1,
@@ -359,10 +378,11 @@ fn row_actions_show_run_and_take_the_keys() {
         CELL_END,
         "the menu's right edge is the «…»'s, so it stays over the table"
     );
+    let more = button(&harness, "More actions, row-2");
     assert_eq!(
-        button(&harness, "More actions, row-2").accessible_expanded(),
-        Some(true),
-        "the «…» says its menu is open"
+        (more.accessible_expandable(), more.accessible_expanded()),
+        (Some(true), Some(true)),
+        "the «…» says it opens a menu, and that it is open"
     );
     headless.hover(NAME_X, row_y(8));
     settle(&mut headless);
@@ -385,6 +405,8 @@ fn row_actions_show_run_and_take_the_keys() {
     assert!(selected(&rows).is_empty(), "nothing selected");
 
     // A disabled action is drawn and says why, but never runs.
+    // The menu fades out first (`Motion.fast`): until then its popup takes the pointer.
+    headless.wait(MENU_SHOWN);
     headless.hover(NAME_X, row_y(DISABLED_ROW));
     settle(&mut headless);
     let disabled = button(&harness, &format!("Open, row-{DISABLED_ROW}"));
@@ -439,6 +461,21 @@ fn row_actions_show_run_and_take_the_keys() {
         1,
         "the selected, cursor row shows its actions"
     );
+    // Ctrl+↓ moves the cursor alone: the cursor's row shows its actions unselected, the selected row without the cursor.
+    headless.press_key_with(Key::Control, Key::DownArrow);
+    settle(&mut headless);
+    assert_eq!(
+        buttons(&harness, "Open, row-1"),
+        1,
+        "the cursor's row shows its actions"
+    );
+    assert_eq!(
+        buttons(&harness, "Open, row-0"),
+        1,
+        "a selected row shows its actions"
+    );
+    headless.press_key_with(Key::Control, Key::UpArrow);
+    settle(&mut headless);
 
     // The keys (WAI-ARIA grid): → on a file enters its actions, → moves on and stops at the last.
     headless.press_key(Key::RightArrow);
@@ -461,6 +498,12 @@ fn row_actions_show_run_and_take_the_keys() {
         "the first stop has the ring"
     );
     assert!(!near(ring(1), FOCUS, RING_EDGE), "the second has none");
+    headless.wait(TOOLTIP_WAIT);
+    assert_eq!(
+        bubble(&harness).as_deref(),
+        Some("Open"),
+        "the stop the keys are on says its tooltip"
+    );
     headless.press_key(Key::Return);
     settle(&mut headless);
     assert_eq!(
@@ -502,6 +545,14 @@ fn row_actions_show_run_and_take_the_keys() {
     settle(&mut headless);
     assert_eq!(harness.get_action_column(), -1, "Esc goes back to the row");
     assert_eq!(selected(&rows), [0], "and keeps the selection");
+    headless.press_key(Key::RightArrow);
+    headless.press_key(Key::LeftArrow);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_action_column(),
+        -1,
+        "← before the first stop goes back to the row"
+    );
 
     // Tab enters the actions too (it works on a folder, whose → opens it); Tab past the last stop reaches the header,
     // and Shift+Tab before the first goes back to the row.
@@ -590,7 +641,7 @@ fn row_actions_show_run_and_take_the_keys() {
     headless.press_key(Key::Escape);
 
     // Short of room the buttons give way from the end and the «…» takes them: two stops fit in 64 px, one in 50.
-    let narrow = |width: f32| {
+    let actions_column = |width: f32, inline_actions: i32| {
         harness.set_columns(ModelRc::new(VecModel::from(vec![
             TableColumn {
                 title: SharedString::from("Name"),
@@ -602,12 +653,15 @@ fn row_actions_show_run_and_take_the_keys() {
                 title: SharedString::from("Actions"),
                 width,
                 kind: TableColumnKind::Actions,
-                inline_actions: 2,
+                inline_actions,
                 ..Default::default()
             },
         ])));
     };
+    let narrow = |width: f32| actions_column(width, 2);
     narrow(TWO_STOPS);
+    // The menu closed by Esc fades out first (`Motion.fast`): until then its popup takes the click.
+    headless.wait(MENU_SHOWN);
     headless.click(NAME_X, row_y(2));
     headless.hover(NAME_X, row_y(TWO_ROW));
     settle(&mut headless);
@@ -638,6 +692,17 @@ fn row_actions_show_run_and_take_the_keys() {
         buttons(&harness, &format!("More actions, row-{TWO_ROW}")),
         1,
         "…only the «…», which lists them all"
+    );
+    // With `inline-actions` 0, the default, more than two actions are all in the «…»: row 2 has four.
+    actions_column(ACTIONS, 0);
+    settle(&mut headless);
+    assert_eq!(
+        (
+            buttons(&harness, "Open, row-2"),
+            buttons(&harness, "More actions, row-2")
+        ),
+        (0, 1),
+        "no inline actions: no button, only the «…»"
     );
 
     // In a table narrower than its columns, the keys entering an actions cell scroll it into view.

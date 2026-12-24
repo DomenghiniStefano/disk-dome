@@ -54,7 +54,7 @@ const MENU_ROW: f32 = 24.0;
 const KIT_PAD: f32 = 16.0;
 const MAP_GAP: f32 = 8.0;
 const SIDE_PANEL: f32 = 300.0;
-/// The live table's columns (§ 5.10, `src/table_columns.rs`): Name takes the room the others leave.
+/// The live table's columns (§ 4.9, `src/table_columns.rs`): Name takes the room the others leave.
 const COLUMNS: [(&str, f32); 6] = [
     ("Name", 300.0),
     ("Size", 100.0),
@@ -65,7 +65,8 @@ const COLUMNS: [(&str, f32); 6] = [
 ];
 /// The live table shows 12 rows (`kit-table-section.slint`).
 const PAGE: i32 = 12;
-/// § 5.10: a grip is a 6 px handle on a column's right edge; a press 3 px inside the edge is on it.
+/// `crates/dome-ui/ui/components/table/table.slint`: a grip is a 6 px handle on a column's right edge; a press 3 px
+/// inside the edge is on it.
 const GRIP_INSET: f32 = 3.0;
 /// How far the grip, the header and the scroll bar's thumb are dragged.
 const WIDEN: f32 = 30.0;
@@ -102,7 +103,8 @@ const NAME_ROW: f32 = 4.0 * MENU_ROW + SEPARATOR;
 const MENU_X: f32 = 40.0;
 /// A point inside the Name of a row, in the Table and in the side panel.
 const NAME_X: f32 = 60.0;
-/// § 5.10: a number column never narrower than 72, a count (Files) 48, a date 88, a percent 116.
+/// `crates/dome-ui/ui/components/table/table.slint`: a number column never narrower than 72, a count (Files) 48, a date
+/// 88, a percent 116.
 const NUMBER_MIN: f32 = 72.0;
 const COUNT_MIN: f32 = 48.0;
 const DATE_MIN: f32 = 88.0;
@@ -749,10 +751,10 @@ fn actions_selected(kit: &KitWindow) -> Vec<usize> {
         .collect()
 }
 
-/// The Table's actions column in the Kit's scrolling page (§ 5.10): the page scrolls to it under the wheel; a row's
-/// actions show under the pointer, a click runs one without selecting, the «…» opens the menu and the keys choose in
-/// it, a disabled action runs nothing; the keys reach the actions from a row and run them, and the row's own menu still
-/// opens. Then again in the light theme at compact density.
+/// The Table's actions column in the Kit's scrolling page (`crates/dome-ui/ui/components/table/table.slint`): the page
+/// scrolls to it under the wheel; a row's actions show under the pointer, a click runs one without selecting, the «…»
+/// opens the menu and the keys choose in it, a disabled action runs nothing; the keys reach the actions from a row and
+/// run them, and the row's own menu still opens. Then again in the light theme at compact density.
 fn row_actions(headless: &mut Headless, kit: &KitWindow) {
     // The names the test looks for are the table's English ones, whatever this PC's language.
     slint::select_bundled_translation("en").expect("English is the source");
@@ -917,6 +919,28 @@ fn treemap(headless: &mut Headless, kit: &KitWindow) {
     let data = kit.global::<KitTreemapData>();
     let map = kit.get_map_at();
     let width = kit.get_map_width();
+
+    // A screen reader hears one image, named by the map's `label` and described by what it shows; its labels and
+    // outlines are not read one by one.
+    let images: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(kit, "Map")
+        .filter(|element| element.accessible_role() == Some(AccessibleRole::Image))
+        .collect();
+    assert!(!images.is_empty(), "the map is an image named «Map»");
+    let description = data.get_description();
+    assert!(!description.is_empty());
+    assert_eq!(
+        images[0].accessible_description(),
+        Some(description),
+        "described by what it shows"
+    );
+    let first_label = data.get_labels().row_data(0).expect("a label").text;
+    assert_eq!(
+        ElementHandle::find_by_accessible_label(kit, &first_label)
+            .filter(|element| element.accessible_role() == Some(AccessibleRole::Text))
+            .count(),
+        0,
+        "its labels are not read one by one"
+    );
 
     let from = at(map, 4.0, 4.0);
     let to = at(map, width - 4.0, MAP_HEIGHT - 4.0);
@@ -1131,10 +1155,10 @@ fn default_left(at: usize) -> f32 {
     COLUMNS[..at].iter().map(|&(_, width)| width).sum()
 }
 
-/// § 5.10 in the live table, as the owner tries it: with the default columns back, hovering a size, a date and a share
-/// shows their tooltips (the bytes, the time to the second, the exact share), in both themes; a double click on Size's
-/// grip fits it, down to a number's 72; «Fit the column widths» fits every column; then, Size widened past the table,
-/// the header's → brings the last column into view, scrolled just enough.
+/// `crates/dome-ui/ui/components/table/table.slint` in the live table, as the owner tries it: with the default columns
+/// back, hovering a size, a date and a share shows their tooltips (the bytes, the time to the second, the exact share),
+/// in both themes; a double click on Size's grip fits it, down to a number's 72; «Fit the column widths» fits every
+/// column; then, Size widened past the table, the header's → brings the last column into view, scrolled just enough.
 fn tips_and_fits(headless: &mut Headless, kit: &KitWindow) {
     search(headless, kit, "14 million");
     columns_action(headless, kit, 0);
