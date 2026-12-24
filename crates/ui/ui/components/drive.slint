@@ -41,6 +41,8 @@ export struct Drive {
     progress-text: string,
     // How long ago the last scan ran, for a `released` model's words.
     scanned-minutes: int,
+    // A scan of it has completed: its usage bar stays while it is scanned again.
+    has-scan: bool,
     problem: DriveProblem,
     // A folder or a network path's tab closes; a drive's never does (`drive-tabs.slint`).
     closable: bool,
@@ -151,10 +153,10 @@ export global DriveLook {
     }
 
     // Whether its usage bar shows: a drive with numbers, once scanned (`drive-tabs.slint`: none for folders and for
-    // drives not scanned yet).
+    // drives never scanned; a new scan keeps it).
     public pure function has-bar(drive: Drive) -> bool {
         return drive.kind != DriveKind.folder && drive.total > 0 && drive.state != DriveScanState.not-scanned
-            && drive.state != DriveScanState.scanning;
+            && (drive.state != DriveScanState.scanning || drive.has-scan);
     }
 
     // Its name and icon are faint: not scanned yet, or not readable now (`drive-tabs.slint`).

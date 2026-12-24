@@ -272,6 +272,7 @@ fn card_open(data: &KitDrivesData<'_>, _: &Closed, index: i32) {
 
 fn scanning(drive: Drive, progress: f32) -> Drive {
     Drive {
+        has_scan: drive.has_scan || drive.state == DriveScanState::Scanned,
         state: DriveScanState::Scanning,
         progress,
         progress_text: progress_text(progress),

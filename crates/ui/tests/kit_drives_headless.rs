@@ -136,6 +136,15 @@ fn drives() {
     save_shot(&headless, "tabs-1280");
     assert_eq!(names(&kit), ["C:", "D:", "F:", "emu-dome", "musica"]);
     assert_eq!(current(&kit), 1);
+    let rescanned = kit
+        .global::<KitDrivesData>()
+        .get_tabs()
+        .row_data(1)
+        .expect("D:'s tab");
+    assert!(
+        rescanned.has_scan,
+        "D: is being scanned again: it keeps its bar"
+    );
 
     // A click on Start chooses it, and the arrows walk from there, going round.
     headless.click(at.x + INSIDE_X, at.y + BAR / 2.0);
