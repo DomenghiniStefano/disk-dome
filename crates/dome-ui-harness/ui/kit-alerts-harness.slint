@@ -1,10 +1,10 @@
 // The test window of InfoBar and Toast (`tests/alerts_headless.rs`): along the top a `warning` info
 // bar with an action and a close `x`, a `danger` one whose long text wraps, with an action and an `x` too, and an
-// `info` one with neither; under them the area a toast covers, with a pointer area under the toast that counts the
-// clicks reaching it, and a status bar under that, which the toast must never cover. The toast keeps the spec's times.
-// The area comes first in the tree, so the toast's buttons are the first Tab stops whatever happened to an earlier
-// notice. A hidden toast in an area only `toast-w` wide says how wide its card would be. Tests only; texts are the
-// test's own, not translated.
+// `info` and a `success` one with neither; under them the area a toast covers, with a pointer area under the toast that
+// counts the clicks reaching it, and a status bar under that, which the toast must never cover. The toast keeps the
+// spec's times. The area comes first in the tree, so the toast's buttons are the first Tab stops whatever happened to
+// an earlier notice. A hidden toast in an area only `toast-w` wide says how wide its card would be, and a hidden label
+// how tall a line of its text is in this font. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -12,6 +12,8 @@ import {
     Toast,
     ToastEnd,
     NoticeKind,
+    Label,
+    LabelWrap,
     Motion,
     Size,
     Theme,
@@ -41,6 +43,9 @@ export component KitAlertsHarness inherits DomeWindow {
     out property <int> long-bar-closes;
     out property <length> plain-bar-y: plain-bar.y;
     out property <int> plain-bar-closes;
+    out property <length> success-bar-y: success-bar.y;
+    // One line of the toast's `body` text in this font.
+    out property <length> text-line-height: text-line.preferred-height;
 
     // The toast's area and the status bar under it, and where the card is, in window coordinates.
     out property <length> area-y: area.y;
@@ -131,6 +136,14 @@ export component KitAlertsHarness inherits DomeWindow {
         narrow := Toast { }
     }
 
+    text-line := Label {
+        x: 0;
+        y: 0;
+        visible: false;
+        wrap: LabelWrap.word;
+        text: "Line";
+    }
+
     status := Rectangle {
         x: 0;
         y: root.height - self.height;
@@ -177,6 +190,11 @@ export component KitAlertsHarness inherits DomeWindow {
             closed => {
                 root.plain-bar-closes += 1;
             }
+        }
+
+        success-bar := InfoBar {
+            kind: NoticeKind.success;
+            text: "3 items copied to E:.";
         }
     }
 }

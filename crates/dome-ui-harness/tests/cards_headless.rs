@@ -38,14 +38,14 @@ const EMPTY_BUTTON_Y: f32 = (224.0 - 140.0) / 2.0 + 140.0 - 16.0;
 /// Where a button aligned at the empty state's start would be: past its `section-gap` inset (16), inside the button's
 /// 64 px minimum.
 const EMPTY_START_X: f32 = 16.0 + 32.0;
-/// What the empty state asks for: its `inset` (`section-gap`, 16) above and below the 140 of content.
+/// What the empty state's parts measure where no text is involved: `inset` (`section-gap`, 16) around the content,
+/// the `empty-icon` (32), `empty-gap` (8) between parts, `section-gap` (16) in all above the action, and the `large`
+/// button (`control-lg`, 32 at normal density).
 const EMPTY_INSET: f32 = 16.0;
-const EMPTY_CONTENT: f32 = 140.0;
-/// The title's `display` line (26) and the description's `body` line (18).
-const DISPLAY_LINE: f32 = 26.0;
-const BODY_LINE: f32 = 18.0;
-/// The labels wrap, so they step by the font's own line: a font a few pixels off (the macOS CI's) moves the sum.
-const FONT_SLACK: f32 = 6.0;
+const EMPTY_ICON: f32 = 32.0;
+const EMPTY_GAP: f32 = 8.0;
+const SECTION_GAP: f32 = 16.0;
+const CONTROL_LG: f32 = 32.0;
 /// The texts run no wider than `text-width` (`empty-w`, `dialog-sm`, 400).
 const EMPTY_TEXT_W: f32 = 400.0;
 /// A card (§ 5.23): `card-pad` 10, the header as tall as its small action button (`control-sm` 24), `card-gap` 8
@@ -297,17 +297,32 @@ fn option_cards_choose_cards_hold_content_and_empty_states_centre() {
         1,
         "the action is centred in the area"
     );
-    // It asks for its parts, `empty-gap` apart, the action `section-gap` under the text, `inset` from the edges.
-    let asked = harness.get_empty_preferred_height();
-    assert!(
-        (asked - (2.0 * EMPTY_INSET + EMPTY_CONTENT)).abs() <= FONT_SLACK,
-        "the parts and their gaps ({asked})"
+    // It asks for its parts, `empty-gap` apart, the action `section-gap` under what precedes it, `inset` from the
+    // edges, and a part left empty takes no room. Read from variants without text, so no font moves the sizes.
+    let iconed = harness.get_iconed_preferred_height();
+    let acting = harness.get_acting_preferred_height();
+    let both = harness.get_both_preferred_height();
+    assert_eq!(
+        iconed,
+        2.0 * EMPTY_INSET + EMPTY_ICON,
+        "an icon alone, inside the inset: every empty part is left out"
     );
-    // A part left empty takes no room: a title alone is its line inside the inset.
+    assert_eq!(
+        both - acting,
+        EMPTY_ICON + EMPTY_GAP,
+        "the icon and the gap under it"
+    );
+    assert_eq!(
+        both - iconed,
+        SECTION_GAP + CONTROL_LG,
+        "the action `section-gap` below, in all"
+    );
+    // A title alone is its line inside the inset, the line read from a twin label.
     let bare = harness.get_bare_preferred_height();
+    let title_line = harness.get_title_line_height();
     assert!(
-        (bare - (2.0 * EMPTY_INSET + DISPLAY_LINE)).abs() <= FONT_SLACK / 2.0,
-        "an empty part is left out ({bare})"
+        (bare - (2.0 * EMPTY_INSET + title_line)).abs() < 0.5,
+        "a title alone ({bare}, its line {title_line})"
     );
     // A long text wraps between words within `text-width`.
     assert_eq!(
@@ -316,7 +331,7 @@ fn option_cards_choose_cards_hold_content_and_empty_states_centre() {
         "the text runs no wider than `text-width`"
     );
     assert!(
-        harness.get_wordy_preferred_height() > 2.0 * EMPTY_INSET + 1.5 * BODY_LINE,
+        harness.get_wordy_preferred_height() > harness.get_terse_preferred_height(),
         "a long text wraps"
     );
 

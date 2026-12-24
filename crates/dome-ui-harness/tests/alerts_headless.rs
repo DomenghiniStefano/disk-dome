@@ -176,7 +176,11 @@ fn info_bars_and_toasts() {
         harness.get_plain_bar_y(),
         harness.get_long_bar_y() + harness.get_long_bar_height()
     );
-    assert_eq!(harness.get_area_y(), harness.get_plain_bar_y() + INFO_BAR);
+    assert_eq!(
+        harness.get_success_bar_y(),
+        harness.get_plain_bar_y() + INFO_BAR
+    );
+    assert_eq!(harness.get_area_y(), harness.get_success_bar_y() + INFO_BAR);
     assert_eq!(
         harness.get_bar_preferred_width(),
         harness.get_bar_min_width(),
@@ -432,11 +436,22 @@ fn info_bars_and_toasts() {
     show(&harness, SHORT, "", 0, false);
     settle(&mut headless);
     headless.wait(half);
+    // Inside the card's left padding.
+    let covered = (
+        (harness.get_card_x() + EDGE + PAD_X / 2.0) as usize,
+        (harness.get_card_y() + harness.get_card_height() / 2.0) as usize,
+    );
+    assert_eq!(headless.pixel(covered.0, covered.1), rgb(raised));
     harness.set_held(true);
     settle(&mut headless);
     assert!(
         harness.get_toast_open() && !harness.get_toast_shown(),
         "held, the notice waits hidden"
+    );
+    assert_eq!(
+        headless.pixel(covered.0, covered.1),
+        rgb(harness.global::<Theme>().get_surface()),
+        "held, the card is not drawn"
     );
     headless.wait(Duration::from_millis(1000));
     harness.set_held(false);
@@ -458,12 +473,15 @@ fn info_bars_and_toasts() {
     headless.wait(FADE);
     let card_height = harness.get_card_height();
     assert!(
-        card_height > ONE_LINE_CARD + BODY_LINE,
+        card_height > ONE_LINE_CARD,
         "a long text wraps ({card_height})"
     );
+    // `toast-lines` of the font's own lines, read from a one-line twin, in place of the first line's box.
+    let line = harness.get_text_line_height();
     assert!(
-        card_height <= ONE_LINE_CARD - LINE_BOX + TOAST_LINES * BODY_LINE + 2.0 * TEXT_PAD,
-        "the text stops after `toast-lines` ({card_height})"
+        (card_height - (ONE_LINE_CARD - LINE_BOX + TOAST_LINES * line + 2.0 * TEXT_PAD)).abs()
+            < 0.5,
+        "the text stops after `toast-lines` ({card_height}, a line {line})"
     );
     let card_x = harness.get_card_x();
     let card_y = harness.get_card_y();
@@ -531,6 +549,7 @@ fn info_bars_and_toasts() {
     // Each kind fills its bar with its `-soft` colour and shows its icon in its colour, on the first line.
     let long_y = harness.get_long_bar_y();
     let plain_y = harness.get_plain_bar_y();
+    let success_y = harness.get_success_bar_y();
     for (kind, top, soft, ink) in [
         (
             "warning",
@@ -550,6 +569,12 @@ fn info_bars_and_toasts() {
             theme.get_accent_soft(),
             theme.get_accent_text(),
         ),
+        (
+            "success",
+            success_y,
+            theme.get_success_soft(),
+            theme.get_success(),
+        ),
     ] {
         assert!(
             near(
@@ -567,6 +592,18 @@ fn info_bars_and_toasts() {
                 rgb(ink)
             ),
             "a {kind} bar shows its icon in its colour on the first line"
+        );
+        // Lucide leaves a margin inside its 16 px box: the first ink is past the padding, in the box's first half.
+        let ink_start = headless
+            .ink_columns(
+                0..(INFO_BAR_PAD + ICON) as usize,
+                icon_y as usize..(icon_y + ICON) as usize,
+                headless.pixel(WIDTH as usize / 2, top as usize + 1),
+            )
+            .map(|(first, _)| first as f32);
+        assert!(
+            ink_start.is_some_and(|x| (INFO_BAR_PAD..INFO_BAR_PAD + ICON / 2.0).contains(&x)),
+            "a {kind} bar keeps `info-bar-pad-x` before its icon ({ink_start:?})"
         );
     }
 
