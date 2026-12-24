@@ -1,7 +1,7 @@
 //! The Tooltip off screen (`crates/dome-ui/ui/components/tooltip/tooltip.slint`), on its test window
 //! `KitTooltipHarness`: the rest delay, an icon-only button saying its label, the pointer leaving closing it, the
 //! skip delay from one tooltip to the next, keyboard focus showing it at once and the focus leaving closing it, Esc
-//! and a press putting it away, and a disabled button saying why.
+//! and a press putting it away, a disabled button saying why, and a scroll closing the open tooltip.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the tooltips near both corners, for a look.
 
@@ -139,4 +139,64 @@ fn tooltips_open_after_the_delay_and_close_as_they_should() {
         "a disabled button's tooltip shows its reason"
     );
     save_shot(&headless, "disabled-far-corner");
+}
+
+/// A small turn of the wheel: the list moves under the resting pointer, which stays on the button.
+const NOTCH: f32 = 3.0;
+const BURST: u32 = 3;
+
+/// A scroll that moves the control closes its open tooltip at once (decision for card 123); resting there brings it
+/// back only after the pointer leaves and returns, and then after the full delay.
+#[test]
+fn a_scroll_closes_the_open_tooltip() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitTooltipHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    headless.frame();
+    let point = (
+        INSET,
+        harness.get_scrolled_y() + harness.get_button_height() / 2.0,
+    );
+
+    headless.hover(point.0, point.1);
+    after(&mut headless, AFTER_DELAY);
+    assert!(
+        harness.get_scrolled_shown(),
+        "the tooltip shows after the delay"
+    );
+
+    // The first notch of the wheel moves the list, and the tooltip goes with that very notch.
+    headless.wheel_burst(point.0, point.1, -NOTCH, 1);
+    settle(&mut headless);
+    assert!(
+        harness.get_scroller_content_y() < 0.0,
+        "the wheel scrolls the list"
+    );
+    assert!(
+        !harness.get_scrolled_shown(),
+        "a scroll that moves the control closes its tooltip"
+    );
+    // The rest of the burst, then a rest with the pointer still on the button: it does not come back.
+    headless.wheel_burst(point.0, point.1, -NOTCH, BURST - 1);
+    after(&mut headless, AFTER_DELAY);
+    assert!(
+        !harness.get_scrolled_shown(),
+        "resting after a scroll does not bring the tooltip back"
+    );
+
+    // The pointer leaves and returns: the full delay again, not the skip delay of a tooltip just closed.
+    headless.hover(NOWHERE.0, NOWHERE.1);
+    settle(&mut headless);
+    headless.hover(point.0, point.1);
+    after(&mut headless, BEFORE_DELAY);
+    assert!(
+        !harness.get_scrolled_shown(),
+        "after a scroll the next tooltip waits the full delay"
+    );
+    after(&mut headless, AFTER_DELAY);
+    assert!(
+        harness.get_scrolled_shown(),
+        "back on the button, the tooltip shows after the delay"
+    );
 }

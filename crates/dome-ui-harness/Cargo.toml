@@ -18,6 +18,8 @@ slint-build.workspace = true
 
 [dev-dependencies]
 dome-ui-headless.workspace = true
+# Slint's own test API: the tests read what a screen reader is told (a tooltip's text), popups included.
+i-slint-backend-testing.workspace = true
 
 [lints]
 workspace = true

@@ -129,6 +129,9 @@ export component Select {
     property <string> typed;
     // The search field's text while the list is open; empty when it closes, so it opens on the whole list.
     property <string> query;
+    // The text the list closed with: a choice reaches `activated` after the list's fade, its index a place in the
+    // rows that text showed.
+    property <string> closed-query;
 
     function choose(index: int) {
         if (index < 0 || index == root.current-index) {
@@ -263,9 +266,10 @@ export component Select {
         match-anchor-width: true;
         wrap-around: root.wrap-around;
         activated(entry, index) => {
-            root.choose(SelectNav.source-index(root.entries, root.query, index));
+            root.choose(SelectNav.source-index(root.entries, self.is-open ? root.query : root.closed-query, index));
         }
         closed => {
+            root.closed-query = root.query;
             root.query = "";
             button.focus();
         }

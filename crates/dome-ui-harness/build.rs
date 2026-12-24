@@ -47,6 +47,8 @@ fn main() {
     copy_translations(manifest, &lang);
     let config = slint_build::CompilerConfiguration::new()
         .with_bundled_translations(lang)
+        // Slint's test API (`ElementHandle`) needs it to find elements; this crate only holds test windows.
+        .with_debug_info(true)
         .with_library_paths(std::collections::HashMap::from([(
             "dome-ui".to_owned(),
             manifest.join(DOME_UI),

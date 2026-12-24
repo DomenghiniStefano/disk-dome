@@ -45,6 +45,10 @@ slint = { version = "1.19", default-features = false, features = [
 # The window handle the platform crate needs for the title bar (MIT OR Apache-2.0 OR Zlib).
 raw-window-handle = "0.6"
 slint-build = "1.19"
+# Slint's own test API, for the off-screen tests of `diskdome-ui` and `dome-ui-harness`: it reads what a screen
+# reader is told, popups included. Its `i-slint-*` crates must match Slint's version, so it is bumped with `slint`.
+# Slint's licence (GPL-3.0-only OR Slint's own), already in the lock through Slint.
+i-slint-backend-testing = "1.19"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

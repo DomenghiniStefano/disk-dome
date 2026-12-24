@@ -4,7 +4,9 @@
 //! list included), Space typing too; ↑ ↓ (stopping at the end), Home, End, PgUp, PgDn and Enter driving the list; a
 //! disabled item never chosen; «No results»; Esc, Tab and Shift+Tab closing with the search dropped; typing on the
 //! closed combobox opening it with that text; a disabled combobox; and a long list low in the window opening above,
-//! showing a search's first match at its top, and staying above, attached to its button, while the search shortens it.
+//! showing a search's first match at its top, and staying above, attached to its button, while the search shortens it;
+//! a row's tooltip going when typing takes the row out of the list, and the field's clear «x» saying what it does over
+//! the list.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the combobox closed, open, filtered, empty and opened above, in both
 //! themes, for a look.
@@ -15,8 +17,9 @@ use std::time::Duration;
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitComboboxHarness, KitComboboxProbe, Theme, ThemeMode};
 use dome_ui_headless::Headless;
-use slint::ComponentHandle;
+use i_slint_backend_testing::ElementHandle;
 use slint::platform::Key;
+use slint::{ComponentHandle, Model};
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -38,8 +41,16 @@ const MARGIN: f32 = 8.0;
 const ROW_X: f32 = 40.0;
 /// Past the popup's fade-in (`Motion.base`), with room for a busy machine.
 const FADE: Duration = Duration::from_millis(300);
+/// Past a closed list's exit fade (`Motion.fast`, 90 ms), with a margin: its popup is gone and a choice made in it has
+/// arrived.
+const MENU_FADE: Duration = Duration::from_millis(150);
 /// How many moves the pointer's sweep over the list takes.
 const STEPS: u32 = 10;
+/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
+const AFTER_DELAY: Duration = Duration::from_millis(700);
+/// How far into a tooltip's bubble its pixels are read, from its top and either side of its middle: well inside even
+/// the smallest bubble (`tooltip-bubble.slint`).
+const BUBBLE_IN: f32 = 6.0;
 
 // The harness's entries: 0 «Video», 1 .mp4, 2 .mkv, 3 .mov, 4 —, 5 «Image», 6 .png, 7 .jpg, 8 .jpeg, 9 .psd
 // (disabled), 10 .gif.
@@ -49,6 +60,8 @@ const MOV: i32 = 3;
 const JPG: i32 = 7;
 const JPEG: i32 = 8;
 const GIF: i32 = 10;
+/// .psd, disabled with a reason.
+const PSD: usize = 9;
 /// The long list's «Item 0», «Item 15», and «Item 21»: the last of the twelve items holding «1».
 const ITEM_0: i32 = 0;
 const ITEM_15: i32 = 15;
@@ -96,8 +109,16 @@ fn key(headless: &mut Headless, key: Key) {
     headless.frame();
 }
 
-/// The top combobox opened by a click, its fade run.
+/// Enter on the highlighted row: the list closes at once, and the choice arrives after its exit fade.
+fn choose(headless: &mut Headless) {
+    key(headless, Key::Return);
+    headless.wait(MENU_FADE);
+}
+
+/// The top combobox opened by a click, its fade run. A list closed just before fades out first (`Motion.fast`): until
+/// then its popup takes the click.
 fn open_by_click(headless: &mut Headless, harness: &KitComboboxHarness) {
+    headless.wait(MENU_FADE);
     headless.click(ROW_X, CONTROL / 2.0);
     headless.wait(FADE);
     assert!(harness.get_pick_open(), "a click opens the list");
@@ -154,7 +175,7 @@ fn combobox_searches_by_keyboard_and_pointer() {
     save_shot(&headless, "filtered");
     key(&mut headless, Key::End);
     key(&mut headless, Key::DownArrow);
-    key(&mut headless, Key::Return);
+    choose(&mut headless);
     assert_eq!(
         harness.get_current(),
         JPEG,
@@ -189,7 +210,7 @@ fn combobox_searches_by_keyboard_and_pointer() {
         "a letter on the closed combobox opens it"
     );
     type_keys(&mut headless, "o");
-    key(&mut headless, Key::Return);
+    choose(&mut headless);
     assert_eq!(
         harness.get_current(),
         MOV,
@@ -201,7 +222,7 @@ fn combobox_searches_by_keyboard_and_pointer() {
     open_by_click(&mut headless, &harness);
     headless.sweep((ROW_X, CONTROL / 2.0), (ROW_X, row(2.0)), STEPS);
     type_keys(&mut headless, "gi");
-    key(&mut headless, Key::Return);
+    choose(&mut headless);
     assert_eq!(
         harness.get_current(),
         GIF,
@@ -214,7 +235,7 @@ fn combobox_searches_by_keyboard_and_pointer() {
     type_keys(&mut headless, "p");
     key(&mut headless, Key::End);
     key(&mut headless, Key::Home);
-    key(&mut headless, Key::Return);
+    choose(&mut headless);
     assert_eq!(
         harness.get_current(),
         MP4,
@@ -228,7 +249,7 @@ fn combobox_searches_by_keyboard_and_pointer() {
     type_keys(&mut headless, "p");
     key(&mut headless, Key::End);
     key(&mut headless, Key::PageUp);
-    key(&mut headless, Key::Return);
+    choose(&mut headless);
     assert!(!harness.get_pick_open(), "PgUp went up to an enabled item");
     assert_eq!(harness.get_current(), MP4);
 
@@ -257,7 +278,7 @@ fn combobox_searches_by_keyboard_and_pointer() {
     // Esc dropped the search: ↓ opens on the whole list, on .mp4, and ↓ is .mkv.
     key(&mut headless, Key::DownArrow);
     key(&mut headless, Key::DownArrow);
-    key(&mut headless, Key::Return);
+    choose(&mut headless);
     assert_eq!(harness.get_current(), MKV, "the list opens whole again");
     assert_eq!(selections(&harness), 5);
 
@@ -281,7 +302,7 @@ fn combobox_searches_by_keyboard_and_pointer() {
     // Without the stray Space, the first match of «jp» is what Enter chooses.
     open_by_click(&mut headless, &harness);
     type_keys(&mut headless, "jp");
-    key(&mut headless, Key::Return);
+    choose(&mut headless);
     assert_eq!(harness.get_current(), JPG, "the first match of «jp»");
     assert_eq!(selections(&harness), 6);
 
@@ -308,7 +329,9 @@ fn combobox_searches_by_keyboard_and_pointer() {
     // window's margin, and scrolls.
     let long_x = harness.get_long_x() + ROW_X;
     let long_y = harness.get_long_y();
+    // Each open follows a list that closed: it fades out first (`Motion.fast`), and until then its popup takes the click.
     let open_long = |headless: &mut Headless| {
+        headless.wait(MENU_FADE);
         headless.click(long_x, long_y + CONTROL / 2.0);
         headless.wait(FADE);
         assert!(harness.get_long_open());
@@ -363,7 +386,7 @@ fn combobox_searches_by_keyboard_and_pointer() {
         at_row(&headless, 2.0),
         "only the first match is highlighted"
     );
-    key(&mut headless, Key::Return);
+    choose(&mut headless);
     assert_eq!(
         harness.get_long_current(),
         ITEM_0,
@@ -385,7 +408,7 @@ fn combobox_searches_by_keyboard_and_pointer() {
         "shorter, from the top"
     );
     key(&mut headless, Key::PageDown);
-    key(&mut headless, Key::Return);
+    choose(&mut headless);
     assert_eq!(
         harness.get_long_current(),
         ITEM_21,
@@ -405,7 +428,7 @@ fn combobox_searches_by_keyboard_and_pointer() {
         on_ground(headless.pixel(just_below.0, just_below.1), ground),
         "not moved below"
     );
-    key(&mut headless, Key::Return);
+    choose(&mut headless);
     assert_eq!(harness.get_long_current(), ITEM_15, "the one match");
 
     // The light theme, for a look.
@@ -417,4 +440,95 @@ fn combobox_searches_by_keyboard_and_pointer() {
     headless.wait(FADE);
     save_shot(&headless, "light-filtered");
     key(&mut headless, Key::Escape);
+}
+
+/// What the tooltip showing says, if one shows: wherever it is drawn, in the window or over a popup.
+fn bubble(harness: &KitComboboxHarness) -> Option<String> {
+    ElementHandle::find_by_element_type_name(harness, "TooltipBubble")
+        .next()
+        .and_then(|bubble| bubble.accessible_label())
+        .map(|text| text.to_string())
+}
+
+/// Typing that takes the row under the pointer out of the list takes its tooltip away too: the row is gone and cannot
+/// put it away itself.
+#[test]
+fn typing_that_removes_a_row_takes_its_tooltip_away() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitComboboxHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    headless.frame();
+    let row = |index: f32| CONTROL + FIELD_TOP + CONTROL + FIELD_GAP + ROW * index + ROW / 2.0;
+    let reason = harness
+        .global::<KitComboboxProbe>()
+        .get_entries()
+        .row_data(PSD)
+        .expect("the disabled entry")
+        .reason
+        .to_string();
+
+    // «p» leaves 0 «Video», 1 .mp4, 2 «Image», 3 .png, 4 .jpg, 5 .jpeg, 6 .psd: the pointer rests on .psd.
+    open_by_click(&mut headless, &harness);
+    type_keys(&mut headless, "p");
+    headless.sweep((ROW_X, CONTROL / 2.0), (ROW_X, row(6.0)), STEPS);
+    headless.wait(AFTER_DELAY);
+    assert_eq!(
+        bubble(&harness).as_deref(),
+        Some(reason.as_str()),
+        "the disabled item says why"
+    );
+
+    // «pg» leaves «Image» and .jpg: the list stays open, and .psd's tooltip has gone with its row.
+    type_keys(&mut headless, "g");
+    headless.frame();
+    assert!(harness.get_pick_open(), "the list stays open");
+    assert_eq!(bubble(&harness), None, "the tooltip goes with its row");
+}
+
+/// The search field's own tooltips are drawn over the list as its rows' are: the clear «x»'s, under it, after the delay.
+#[test]
+fn the_search_fields_clear_tooltip_shows_over_the_list() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitComboboxHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    headless.frame();
+    let row = |index: f32| CONTROL + FIELD_TOP + CONTROL + FIELD_GAP + ROW * index + ROW / 2.0;
+    open_by_click(&mut headless, &harness);
+    type_keys(&mut headless, "p");
+    headless.wait(FADE);
+
+    // The one button in the popup, left of the other comboboxes: the field's clear «x».
+    let clear = ElementHandle::find_by_element_type_name(&harness, "Button")
+        .find(|button| {
+            let at = button.absolute_position();
+            at.y > CONTROL && at.x < WIDTH as f32 / 2.0
+        })
+        .expect("the field's clear x");
+    let (at, size) = (clear.absolute_position(), clear.size());
+    let centre = (at.x + size.width / 2.0, at.y + size.height / 2.0);
+    // Just under the «x», where its bubble starts: the list's rows.
+    let below = |headless: &Headless| -> Vec<[u8; 4]> {
+        let top = at.y + size.height + POPUP_GAP + BUBBLE_IN;
+        let rows = top as usize..(top + BUBBLE_IN) as usize;
+        let columns = (centre.0 - BUBBLE_IN) as usize..(centre.0 + BUBBLE_IN) as usize;
+        rows.flat_map(|row| columns.clone().map(move |column| (column, row)))
+            .map(|(column, row)| headless.pixel(column, row))
+            .collect()
+    };
+    headless.sweep((ROW_X, row(1.0)), centre, STEPS);
+    headless.frame();
+    let list_only = below(&headless);
+    assert_eq!(bubble(&harness), None, "no tooltip before the delay");
+    headless.wait(AFTER_DELAY);
+    assert!(
+        bubble(&harness).is_some(),
+        "the clear «x» says what it does"
+    );
+    assert_ne!(
+        below(&headless),
+        list_only,
+        "its bubble is drawn over the list, not under it"
+    );
 }

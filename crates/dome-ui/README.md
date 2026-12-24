@@ -60,8 +60,8 @@ The primitives (`ui/primitives/`): `FocusTarget` (one keyboard stop), `Pressable
 of § 5), `FocusRing`, `ProgressRing`, `TextEntry` (the one editable text, which like `Label` sets font properties),
 `placement.slint` (`Viewport` and `Placement`: where a popup goes, `docs/slint.md` › Layers and collisions),
 `PopupSurface` (the floating surface), `FieldFrame` (a field's box), and the globals `NoticeLook` (a notice's
-colours, icon and announcement), `BarValue` (how much of its track a bar fills) and `TooltipLayer` (the tooltip
-`DomeWindow` draws).
+colours, icon and announcement), `BarValue` (how much of its track a bar fills) and `TooltipLayer` (the window's one
+tooltip, drawn by `DomeWindow` or by the popup it is in).
 `index.slint` also exports `Pressable`, `FocusTarget`, `FocusRing` and `ProgressRing` for an app's own components;
 screens never use them.
 
@@ -98,7 +98,7 @@ without a § holds its behaviour in the component's header comment and its test.
 | `Switch` | a setting that applies at once; behaviour: its header comment and its test | `components/choice/switch.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
 | `Combobox` | a `Select` whose list has a search field on top; behaviour: its header comment and its test | `components/combobox/combobox.slint` | `kit-combobox-section.slint` | `combobox_headless.rs` |
 | `Dialog` | a modal window inside the window (behaviour: its header comment and its test) | `components/dialog/dialog.slint` | `kit-dialog-section.slint` | `dialog_headless.rs` |
-| `DomeWindow` | the window every screen inherits: tells the popups its size, draws the tooltip layer | `components/dome-window/dome-window.slint` | `kit.slint` (the Kit window itself) | `tooltip_headless.rs` |
+| `DomeWindow` | the window every screen inherits: tells the popups its size, draws the tooltip layer (`TooltipHost`) | `components/dome-window/dome-window.slint` | `kit.slint` (the Kit window itself) | `tooltip_headless.rs` |
 | `EmptyState` | what a view shows with nothing in it; behaviour: its header comment and its test | `components/empty-state/empty-state.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
 | `TextField` | a text input with its `FieldLabel` and `FieldMessage` (behaviour: its header comment and its test) | `components/field/text-field.slint` | `kit-textfield-section.slint` | `textfield_headless.rs` |
 | `Icon` | a Lucide icon at a size and tone, or a category's colour | `components/icon/icon.slint` | `kit-icon-section.slint` | `icon_headless.rs` |
@@ -124,7 +124,7 @@ without a § holds its behaviour in the component's header comment and its test.
 | `Tabs`, `TabPanel` | tabs and the content of one (walk in `src/roving.rs`; behaviour: its header comment and its test) | `components/tabs/tabs.slint` | `kit-tabs-section.slint` | `tabs_headless.rs` |
 | `ToggleButton` | a button that stays on or off (behaviour: its header comment and its test) | `components/toggle-button/toggle-button.slint` | `kit-toggle-section.slint` | `toggle_headless.rs` |
 | `ToolBar` | a bar of tools whose extra items fold into «⋯» (fit in `src/tool_bar.rs`; behaviour: its header comment and its test) | `components/tool-bar/tool-bar.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
-| `Tooltip`, `TooltipBubble` | the hint of a control, drawn by `DomeWindow` | `components/tooltip/tooltip.slint` | `kit-tooltip-section.slint` | `tooltip_headless.rs` |
+| `Tooltip`, `TooltipBubble` | the hint of a control, drawn by `DomeWindow`, or over a popup by its `TooltipHost` (`tooltip-host.slint`) | `components/tooltip/tooltip.slint` | `kit-tooltip-section.slint` | `tooltip_headless.rs` |
 | `Treemap` | the map: an image of the buffer the app draws, with outlines and names (behaviour: its header comment and its test; what a screen reader hears: `crates/ui/tests/kit_gestures_headless.rs`) | `components/treemap/treemap.slint` | `kit-treemap-section.slint` | `treemap_headless.rs` |
 | `UsageBar` | used against free space; behaviour: its header comment and its test | `components/usage-bar/usage-bar.slint` | `kit-progress-section.slint` | `progress_headless.rs` |
 

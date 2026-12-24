@@ -53,6 +53,8 @@ export component ToggleButton {
     // its `accessible-label` when this is empty, a cut one its text. On a disabled button, the reason.
     in property <string> tooltip;
     in property <string> tooltip-shortcut;
+    // Who draws its tooltip (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
+    in property <int> tooltip-host;
 
     // Whether its tooltip is showing (the tests read it).
     out property <bool> tooltip-shown: tip.shown;
@@ -125,6 +127,7 @@ export component ToggleButton {
     tip := Tooltip {
         text: root.tooltip != "" ? root.tooltip : root.icon-only ? root.accessible-label : content.cut ? root.text : "";
         shortcut: root.tooltip-shortcut;
+        host: root.tooltip-host;
         hovered: root.kit-state == KitState.live && pressable.hovered;
         focused: root.kit-state == KitState.live && pressable.show-focus;
         pressed: pressable.pressed;

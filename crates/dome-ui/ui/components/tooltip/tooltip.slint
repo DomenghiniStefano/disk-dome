@@ -1,15 +1,16 @@
 // Tooltip (`docs/slint.md` › Layers and collisions): what a control says on hover and keyboard focus. It opens
 // after `delay` with the pointer resting on the control, at once on keyboard focus, and at once again when another
 // tooltip has just closed (`skip-delay`, as Radix); it closes when the pointer leaves and the focus goes, on a press,
-// and with Esc (the control calls `dismiss`). Placed like every popup: the preferred side, flipped when there is no
-// room, kept `margin` inside the window, never over the control. It works on a disabled control, to say why.
+// with Esc (the control calls `dismiss`), and at once when a scroll moves the control. Placed like every popup: the
+// preferred side, flipped when there is no room, kept `margin` inside the window, never over the control. It works on
+// a disabled control, to say why.
 //
 // It sits inside the control, covering it, and is told the control's state; `Button` and `ToggleButton` have it
 // through their `tooltip` and `tooltip-shortcut` properties: an icon-only one says its `accessible-label` when
 // `tooltip` is empty, and its `tooltip` is also its `accessible-description`. The bubble itself is drawn by
-// `DomeWindow` (`TooltipLayer`), over every content and with no pointer area, so there is one at a time and it never
-// takes the focus. Decision 11 (2026-11-26): ours, since Slint's opens on hover only. Not done: a tooltip inside a
-// popup (a menu item's reason) is drawn under the popup; scrolling does not close it.
+// `DomeWindow` (`TooltipLayer`, `TooltipHost`), over every content and with no pointer area, so there is one at a time
+// and it never takes the focus; inside a popup (a menu item's reason) `host` names the popup's own `TooltipHost`,
+// which draws it over the popup. Decision 11 (2026-11-26): ours, since Slint's opens on hover only.
 
 import { Size } from "../../tokens/size.slint";
 import { Motion } from "../../tokens/motion.slint";
@@ -33,6 +34,8 @@ export component Tooltip {
     in property <length> max-bubble-width: Size.tooltip-max;
     in property <duration> delay: Motion.tooltip-delay;
     in property <duration> skip-delay: Motion.tooltip-skip;
+    // Who draws the bubble (`TooltipLayer.host`): 0, the window; inside a popup, the popup's `TooltipHost` id.
+    in property <int> host;
 
     out property <bool> shown: root.id > 0 && TooltipLayer.owner == root.id;
 
@@ -46,6 +49,9 @@ export component Tooltip {
     property <bool> pointer: root.hovered || (root.watch-pointer && area.has-hover);
     property <bool> asked: root.pointer || root.focused;
     property <bool> wanted: root.enabled && (root.text != "" || root.shortcut != "") && root.asked && !root.dismissed;
+    // Where the control is while its tooltip shows, read only then: a scroll that moves it closes the tooltip.
+    property <length> shown-x: root.shown ? root.absolute-position.x : 0;
+    property <length> shown-y: root.shown ? root.absolute-position.y : 0;
 
     // It covers the control it sits in; it takes no pointer event unless it watches the pointer for a disabled
     // control.
@@ -53,8 +59,7 @@ export component Tooltip {
     height: 100%;
 
     init => {
-        TooltipLayer.last-id += 1;
-        root.id = TooltipLayer.last-id;
+        root.id = TooltipLayer.take-id();
     }
 
     changed wanted => {
@@ -89,6 +94,23 @@ export component Tooltip {
             TooltipLayer.side = self.side;
         }
     }
+    changed shown-x => {
+        root.follow-anchor();
+    }
+    changed shown-y => {
+        root.follow-anchor();
+    }
+
+    // The control moved under its tooltip (a page or a list scrolled, by the wheel, a scroll bar or the keys): the
+    // tooltip goes at once, as Windows and Radix do, and comes back only once the pointer and the focus have left and
+    // returned, after the full delay. Watched here, once for every scrolling container, since Slint tells no
+    // component that an ancestor scrolled.
+    function follow-anchor() {
+        if (root.shown && (root.shown-x != TooltipLayer.anchor.x || root.shown-y != TooltipLayer.anchor.y)) {
+            TooltipLayer.clear(root.host);
+            cool.running = false;
+        }
+    }
 
     function show() {
         TooltipLayer.text = root.text;
@@ -104,6 +126,7 @@ export component Tooltip {
         TooltipLayer.gap = root.gap;
         TooltipLayer.margin = root.margin;
         TooltipLayer.max-width = root.max-bubble-width;
+        TooltipLayer.host = root.host;
         TooltipLayer.owner = root.id;
         TooltipLayer.warm = true;
         cool.running = false;
