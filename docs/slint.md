@@ -240,7 +240,8 @@ The durations and easings: `Motion` in `crates/dome-ui/ui/tokens/motion.slint`.
 
 - What moves: hover and press colours; menus, select lists and tooltips appear with a fade and a rise; dialogs fade
   and grow; the scan progress line eases to its new value; a pending row's progress ring turns at an even pace.
-  Leaving is a plain fade.
+  Leaving is a plain fade: a menu or select list fades out over `fast`, then its popup closes (`MenuLevel` in
+  `menu.slint`).
 - What never moves: the data. Sorting, expanding, zooming the treemap, filtering and live updates are instant. No
   spring animations.
 - **Reduced motion**: when Windows' «Animation effects» is off, Rust sets `Motion.reduced` and every animation
@@ -485,8 +486,9 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   that do not under reduced motion** (`Motion.reduced`): one frame proves the end state, not the movement.
 - **What a screen reader is told is read from the accessibility tree**, never from an `out` property added for the
   test: `i_slint_backend_testing::ElementHandle` finds an element by its accessible label and role and reads its
-  description (the table's sorted header, `tests/table_headless.rs`). It needs the generated code's debug info, which
-  `crates/ui/build.rs` turns on for the development builds only (`kit`, `spikes`); `dome-ui-harness` has none yet.
+  description (the table's sorted header, `tests/table_headless.rs`), popups included. It needs the generated code's
+  debug info, which `crates/ui/build.rs` turns on for the development builds only (`kit`, `spikes`) and
+  `crates/dome-ui-harness/build.rs` always.
 
 ## Automatic checks
 
@@ -624,10 +626,17 @@ The traps:
   give it a named property.
 - A `PopupWindow` takes the keyboard focus when it shows and gives it back when it closes, and while it is open
   the next pointer move goes to the popup layer: never put something that must not take the focus (a tooltip,
-  a badge, a hint) on one; draw it in `DomeWindow`'s top layer (`TooltipLayer`). A list that must leave the focus
-  in a field (the SearchField's suggestions) calls the field's `focus()` right after `show()`: the keys then reach
-  the field, and the list follows them through the field's own handlers. A click outside such a popup only closes
-  it; the element under the pointer does not get it.
+  a badge, a hint) on one; draw it in `DomeWindow`'s top layer (`TooltipLayer`, `TooltipHost`). Slint draws every
+  popup over the window, so the tooltip of something inside a popup (a menu row's reason) is drawn by that popup's
+  own `TooltipHost`, named by the `Tooltip`'s `host` (`menu.slint`, the SearchField's suggestions). A list that must
+  leave the focus in a field (the SearchField's suggestions) calls the field's `focus()` right after `show()`: the
+  keys then reach the field, and the list follows them through the field's own handlers. A click outside such a
+  popup only closes it; the element under the pointer does not get it.
+- Slint closes a `PopupWindow` at once, `close-on-click-outside` included, so nothing on it can fade out. A menu's
+  popup covers the whole window (`no-auto-close`) with the menu placed inside it, and a `TouchArea` behind the menu
+  takes the press outside; closing fades the menu and closes the popup `fast` later (`MenuLevel`). Until then the
+  popup takes every pointer event in the window: a test that clicks right after a menu closes first waits past
+  the fade.
 - Two components cannot import each other (`menu.slint` imports `search-field.slint` for the Combobox): the second
   builds from the parts of the first (`MenuFrame`, `MenuList`, `Placement`) and its own `PopupWindow`.
 - A `TextInput` in a `Flickable` brings its caret into view as it moves (`try_scroll_rect_into_visible`): a line of
