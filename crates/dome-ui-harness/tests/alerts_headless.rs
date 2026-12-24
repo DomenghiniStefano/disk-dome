@@ -10,7 +10,7 @@
 //! replaced, at once under reduced motion) while its buttons do nothing, letting the clicks beside its card through,
 //! replaced by the next one, going by itself by the clock, stopping under the pointer and with the focus in it, giving
 //! the focus back to the screen's return target when it goes with the focus in it (and leaving it alone otherwise),
-//! reached by F6 and left by F6 again or Esc, and waiting hidden while a popup is open.
+//! reached by F6 (from a text field too) and left by F6 again or Esc, and waiting hidden while a popup is open.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the window with a toast, for a look.
 
@@ -814,4 +814,19 @@ fn info_bars_and_toasts() {
     );
     assert!(harness.get_back_focused());
     assert_eq!(harness.get_focus_returns(), returns + 3);
+    // From a text field being typed in, F6 is not typed: it reaches the screen's handler and the notice.
+    headless.click(harness.get_field_centre_x(), harness.get_field_centre_y());
+    settle(&mut headless);
+    assert!(harness.get_field_focused(), "a click focuses the field");
+    show(&harness, "Moved 3 items", "Undo", 0, false);
+    settle(&mut headless);
+    headless.press_key(Key::F6);
+    settle(&mut headless);
+    headless.press_key(Key::Return);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_action_clicks(),
+        action_clicks + 2,
+        "F6 from a text field moves the focus to the notice"
+    );
 }

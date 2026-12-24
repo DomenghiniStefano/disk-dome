@@ -949,7 +949,7 @@ Owner, 2026-11-25 (card «Selezione multipla»; artboard «Selezione», and work
 | Ctrl+Alt+P | show or hide the side panel |
 | Ctrl+, | settings |
 | Menu key, Maiusc+F10 | context menu |
-| F6 | move the focus between toolbar, table, side panel, treemap |
+| F6 | with a notice shown, move the focus to its first button; F6 again or Esc there gives it back (Esc also closes it). With none, move the focus between toolbar, table, side panel, treemap |
 
 Shortcuts are declared with Slint's `KeyBinding` (1.16) and shown in menus with the menu item's `shortcut`. They use
 keys that need no Shift on the Italian keyboard (owner, 2026-11-25): «/», «?» and «=» are Shift+7, Shift+' and
@@ -1524,6 +1524,7 @@ another section. A new control is added here before it is drawn; the Kit (`docs/
 | --- | --- | --- |
 | Show in the Recycle Bin |  | opens Windows' Recycle Bin |
 | Show details |  | list of the failed items with the reason |
+| The notice | F6, Esc | F6 moves the focus to its first button and back; Esc there closes it; the focus goes back to the screen's main zone |
 
 ### 6.13 States of every control
 

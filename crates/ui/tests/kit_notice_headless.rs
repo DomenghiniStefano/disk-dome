@@ -1,11 +1,12 @@
 //! What a screen reader is told of the notices and the empty state, read from the Kit window's accessibility tree
-//! (here because the harness has no debug info, `docs/slint.md` › Off-screen tests): InfoBar
-//! (`crates/dome-ui/ui/components/notice/info-bar.slint`) and Toast (`crates/dome-ui/ui/components/notice/toast.slint`)
-//! are groups named by their text and live regions, polite and assertive for `danger`, their icon named by the kind's
-//! word; a toast's buttons are named; a toast that is fading out is no longer live; EmptyState
-//! (`crates/dome-ui/ui/components/empty-state/empty-state.slint`) is a group named by its title, described by its
-//! description, and a polite live region. Slint 1.19 exposes the live region as a property and no announcement event,
-//! so whether Narrator speaks is not tested here.
+//! (`docs/slint.md` › Off-screen tests): InfoBar (`crates/dome-ui/ui/components/notice/info-bar.slint`) and Toast
+//! (`crates/dome-ui/ui/components/notice/toast.slint`) are groups named by their text and live regions, polite and
+//! assertive for `danger`, their icon named by the kind's word; a toast's buttons are named; a toast that is fading out
+//! is no longer live; EmptyState (`crates/dome-ui/ui/components/empty-state/empty-state.slint`) is a group named by its
+//! title, described by its description, and a polite live region. Slint 1.19 exposes the live region as a property and
+//! no announcement event, so whether Narrator speaks is not tested here. And the Kit's «Toast · working» row works as a
+//! screen does: a screen reader closing its notice leaves the focus where it was, F6 reaches the notice and F6 again or
+//! Esc gives the focus back to the row's return target (each focus read by the key that follows it).
 
 #![cfg(feature = "kit")]
 
@@ -16,6 +17,7 @@ use diskdome_ui::kit;
 use dome_ui_headless::Headless;
 use i_slint_backend_testing::{AccessibleLiveness, AccessibleRole, ElementHandle};
 use slint::ComponentHandle;
+use slint::platform::{Key, PointerEventButton};
 
 const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 800;
@@ -74,6 +76,31 @@ fn group(
         .map(|text| text.to_string())
         .filter(|text| !text.is_empty());
     (live, description)
+}
+
+/// The live regions of the groups of that name, in the tree's order: the card fading out and the one replacing it
+/// can share a name.
+fn lives(root: &impl i_slint_backend_testing::ElementRoot, label: &str) -> Vec<AccessibleLiveness> {
+    named(root, AccessibleRole::Groupbox, label)
+        .iter()
+        .filter_map(ElementHandle::accessible_live_region)
+        .collect()
+}
+
+/// A click on the only button a screen reader finds named `label`, where the pointer would land: it takes the focus.
+fn press(headless: &mut Headless, kit: &KitWindow, label: &str) {
+    let found: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(kit, label)
+        .filter(|element| element.accessible_role() == Some(AccessibleRole::Button))
+        .collect();
+    assert_eq!(found.len(), 1, "one button is named {label}");
+    found[0].mock_single_click(PointerEventButton::Left);
+    settle(headless);
+}
+
+/// A key, and the frames for what it changed.
+fn key(headless: &mut Headless, key: Key) {
+    headless.press_key(key);
+    settle(headless);
 }
 
 /// The names of the images inside the one group of that name: a notice's icon says its kind.
@@ -181,13 +208,11 @@ fn notices() {
     assert_eq!(images(&kit, failure), ["Error"], "a toast says its kind");
 
     show(&mut headless, &kit, "Toast · working");
-    // Toast · working: a notice shown is live; once closed its card fades out without being live, then goes.
+    // Toast · working: a notice shown is live; once closed its card fades out without being live, then goes. The
+    // click on «With Undo» that shows it leaves the focus on that button.
     let shown = "«Vecchie foto» rinominata in «Foto 2019»";
-    let with_undo = ElementHandle::find_by_accessible_label(&kit, "With Undo")
-        .find(|button| button.accessible_role() == Some(AccessibleRole::Button))
-        .expect("the demo's «With Undo» button");
-    with_undo.invoke_accessible_default_action();
-    settle(&mut headless);
+    let result = "3 elementi spostati nel Cestino · 4,2 GB liberati";
+    press(&mut headless, &kit, "With Undo");
     assert_eq!(
         group(&kit, shown),
         (AccessibleLiveness::Polite, None),
@@ -210,6 +235,58 @@ fn notices() {
     assert!(
         named(&kit, AccessibleRole::Groupbox, shown).is_empty(),
         "then it is gone"
+    );
+    // A screen reader's invoke does not focus the x, so the notice did not hold the focus and leaves it on «With
+    // Undo»: Enter shows that notice again, not «Result»'s (the row's return target).
+    key(&mut headless, Key::Return);
+    assert_eq!(
+        (lives(&kit, shown), lives(&kit, result)),
+        (vec![AccessibleLiveness::Polite], vec![]),
+        "a screen reader closing the notice leaves the focus where it was"
+    );
+    // F6 (the row's key handler hands it to the toast) moves the focus to the notice's first button, «Annulla»: Enter
+    // chooses it and the notice goes.
+    key(&mut headless, Key::F6);
+    key(&mut headless, Key::Return);
+    assert_eq!(
+        lives(&kit, shown),
+        [AccessibleLiveness::Off],
+        "F6 moves the focus to the notice's first button"
+    );
+    // The focus it held comes back to «Result»: Enter there shows its notice.
+    headless.wait(FADE);
+    key(&mut headless, Key::Return);
+    assert_eq!(
+        lives(&kit, result),
+        [AccessibleLiveness::Polite],
+        "the focus comes back to the row's return target"
+    );
+    // F6 into the notice, F6 again gives the focus back and leaves the notice: Enter on «Result» shows it anew (the
+    // one it replaces fades out under it); on the notice's x it would close it.
+    key(&mut headless, Key::F6);
+    key(&mut headless, Key::F6);
+    key(&mut headless, Key::Return);
+    assert!(
+        lives(&kit, result).contains(&AccessibleLiveness::Polite),
+        "F6 again gives the focus back ({:?})",
+        lives(&kit, result)
+    );
+    // Esc in the notice F6 reached closes it and gives the focus back too. On a notice with an action, where F6 lands
+    // on the action: on the x, whose tooltip shows with the keyboard focus, the first Esc puts the tooltip away.
+    press(&mut headless, &kit, "With Undo");
+    key(&mut headless, Key::F6);
+    key(&mut headless, Key::Escape);
+    assert_eq!(
+        lives(&kit, shown),
+        [AccessibleLiveness::Off],
+        "Esc closes the notice F6 reached"
+    );
+    headless.wait(FADE);
+    key(&mut headless, Key::Return);
+    assert_eq!(
+        lives(&kit, result),
+        [AccessibleLiveness::Polite],
+        "Esc gives the focus back to the row's return target"
     );
 
     show(&mut headless, &kit, "EmptyState");

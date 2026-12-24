@@ -4,14 +4,15 @@
 // counts the clicks reaching it, and a status bar under that, which the toast must never cover. The toast keeps the
 // spec's times. The area comes first in the tree, so the toast's buttons are the first Tab stops whatever happened to
 // an earlier notice. «Back», in the status bar and last in the tree (Tab goes round from it to the toast), is the
-// return target the toast gives the focus back to; a key handler around everything hands F6 to the toast, as a
-// screen's does. A hidden toast in an area only `toast-w` wide says how wide its card would be, and a hidden label how
-// tall a line of its text is in this font. Tests only; texts are the test's own, not translated.
+// return target the toast gives the focus back to, and a text field beside it; a key handler around everything hands F6
+// to the toast, as a screen's does. A hidden toast in an area only `toast-w` wide says how wide its card would be, and
+// a hidden label how tall a line of its text is in this font. Tests only; texts are the test's own, not translated.
 
 import {
     Button,
     ButtonSize,
     DomeWindow,
+    FieldLabelPosition,
     InfoBar,
     Toast,
     ToastEnd,
@@ -20,6 +21,7 @@ import {
     LabelWrap,
     Motion,
     Size,
+    TextField,
     Theme,
 } from "@dome-ui";
 
@@ -81,6 +83,10 @@ export component KitAlertsHarness inherits DomeWindow {
     out property <bool> back-focused: back.has-focus;
     // The F6 presses the toast left to the screen.
     out property <int> f6-passed-on;
+    // The middle of the text field, where a click puts the caret.
+    out property <length> field-centre-x: field.x + field.width / 2;
+    out property <length> field-centre-y: field.y + field.height / 2;
+    out property <bool> field-focused: field.has-focus;
 
     // A notice with an action right of the text (empty for none), 0, 1 or 2 actions under it, sticky or not.
     public function show-notice(text: string, action: string, rows: int, sticky: bool) {
@@ -223,6 +229,14 @@ export component KitAlertsHarness inherits DomeWindow {
                 kind: NoticeKind.success;
                 text: "3 items copied to E:.";
             }
+        }
+
+        // A text field the user types in: F6 from it still reaches the screen's key handler.
+        field := TextField {
+            x: back.width + Size.space-8;
+            y: root.height - self.height;
+            label-position: FieldLabelPosition.hidden;
+            placeholder: "Find";
         }
 
         back := Button {

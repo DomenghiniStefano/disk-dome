@@ -351,7 +351,8 @@ meet.
 - Every custom component sets Slint's `accessible-role`, `accessible-label` (icon-only buttons: their `label`),
   `accessible-checked`, `accessible-value` (progress, usage), so Narrator reads them.
 - Everything by keyboard (§ 6.2), focus always visible while navigating by keyboard. **Tab order** (Tab moves
-  between zones, arrows inside a zone, F6 jumps between the big zones):
+  between zones, arrows inside a zone, F6 jumps between the big zones, or first to the notice when one is shown, and
+  F6 again or Esc there gives the focus back to the screen's main zone):
 
   1. **Drive tabs**: one stop; ← → between tabs, Enter opens, Ctrl+W closes a folder tab (not Del: too close to deleting)
   2. **Toolbar**: Back, Scan, F5, Search (Aa and .* inside with Tab), Filters, layout (one stop, ← →), Panel, Settings, More

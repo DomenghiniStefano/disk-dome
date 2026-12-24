@@ -32,9 +32,12 @@
 //
 // Focus: when a notice that holds the keyboard focus goes (whatever ends it, a click on one of its buttons included,
 // which puts the focus there), the toast asks for it back (`focus-return-requested`); one that never had the focus
-// leaves it where it is. Slint lets no component know which element had the focus before (as `Dialog`), so the screen
-// answers by focusing the control it names as its return target (its main zone, or the control that showed the
-// notice).
+// leaves it where it is, also when a screen reader invokes one of its buttons (that does not focus it). Slint lets no
+// component know which element had the focus before (as `Dialog`), so the screen answers by focusing the control it
+// names as its return target: one that always exists (its main zone), not the control that showed the notice, which
+// may be gone by then (a closed menu, a deleted row). The request comes last, after the action's callback and
+// `closed`: an action that moves the focus itself («Show details» focusing a row) must leave it unanswered, or the
+// screen takes that focus away.
 //
 // Accessibility: as the info bar's, a group named by its text and a live region (polite, assertive for `danger`),
 // announced when the card appears (also when it comes back from `held`) and when a replacing notice changes the text;
@@ -158,9 +161,11 @@ component ToastCard inherits TouchArea {
     out property <bool> focus-in: close.has-focus || (root.has-action && root.action-focus)
         || (root.row-count > 0 && root.first-row-focus) || (root.row-count > 1 && root.second-row-focus);
 
-    callback action-activated;
-    callback row-action-activated(index: int);
-    callback dismissed;
+    // `had-focus`: the button chosen held the keyboard focus (a click or a key; a screen reader's invoke does not
+    // focus it), read at once, since `focus-in` is copied out a frame late.
+    callback action-activated(had-focus: bool);
+    callback row-action-activated(index: int, had-focus: bool);
+    callback dismissed(had-focus: bool);
 
     property <bool> has-action: root.notice.action != "";
     property <int> row-count: root.notice.row-actions.length;
@@ -194,7 +199,8 @@ component ToastCard inherits TouchArea {
         focus-on-tab-navigation: false;
         key-pressed(event) => {
             if (event.text == Key.Escape) {
-                root.dismissed();
+                // Esc reaches it only from a focused button inside.
+                root.dismissed(true);
                 return accept;
             }
             return reject;
@@ -265,7 +271,7 @@ component ToastCard inherits TouchArea {
                         size: ButtonSize.small;
                         focusable: !root.leaving;
                         clicked => {
-                            root.action-activated();
+                            root.action-activated(self.has-focus);
                         }
                         changed has-focus => {
                             root.action-focus = self.has-focus;
@@ -285,7 +291,7 @@ component ToastCard inherits TouchArea {
                         focusable: !root.leaving;
                         accessible-label: root.close-label;
                         clicked => {
-                            root.dismissed();
+                            root.dismissed(self.has-focus);
                         }
                     }
                 }
@@ -302,7 +308,7 @@ component ToastCard inherits TouchArea {
                     text: root.notice.row-actions[0];
                     focusable: !root.leaving;
                     activated => {
-                        root.row-action-activated(0);
+                        root.row-action-activated(0, self.has-focus);
                     }
                     changed has-focus => {
                         root.first-row-focus = self.has-focus;
@@ -313,7 +319,7 @@ component ToastCard inherits TouchArea {
                     text: root.notice.row-actions[1];
                     focusable: !root.leaving;
                     activated => {
-                        root.row-action-activated(1);
+                        root.row-action-activated(1, self.has-focus);
                     }
                     changed has-focus => {
                         root.second-row-focus = self.has-focus;
@@ -447,8 +453,8 @@ export component Toast {
         }
     }
 
-    // `had-focus`: the card's own ends (a button, Esc) always come from a focused button (a click focuses it first),
-    // which `focus-in`, copied a frame late, may not say yet.
+    // `had-focus`: for the card's own ends (a button, Esc), whether that button held the focus (a click focuses it
+    // first), which `focus-in`, copied a frame late, may not say yet; for the timer and `close()`, `focus-in`.
     function finish(end: ToastEnd, had-focus: bool) {
         root.leave();
         root.open = false;
@@ -535,16 +541,16 @@ export component Toast {
         changed height => {
             root.card-height = self.height;
         }
-        action-activated => {
+        action-activated(had-focus) => {
             root.action-activated();
-            root.finish(ToastEnd.action, true);
+            root.finish(ToastEnd.action, had-focus);
         }
-        row-action-activated(index) => {
+        row-action-activated(index, had-focus) => {
             root.row-action-activated(index);
-            root.finish(ToastEnd.action, true);
+            root.finish(ToastEnd.action, had-focus);
         }
-        dismissed => {
-            root.finish(ToastEnd.dismissed, true);
+        dismissed(had-focus) => {
+            root.finish(ToastEnd.dismissed, had-focus);
         }
     }
 }

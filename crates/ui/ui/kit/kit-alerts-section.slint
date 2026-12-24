@@ -1,9 +1,10 @@
 // The Kit's sections of the notices (`docs/slint.md` › The Kit): InfoBar
 // (`crates/dome-ui/ui/components/notice/info-bar.slint`) and Toast (`crates/dome-ui/ui/components/notice/toast.slint`)
 // in every kind and with every part, working: a bar closes and comes back and counts its action; the toasts close; the
-// demo shows real notices over an area with a bar under it, which go by themselves, stop under the pointer and wait
-// while «Popup open» is on. Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`); they are
-// Italian, ~25 % longer than English (`docs/slint.md` › Typography).
+// demo shows real notices over an area with a bar under it, which go by themselves, stop under the pointer, wait while
+// «Popup open» is on, fade out as they go, take the focus on F6 (from a control of the row) and give it back to
+// «Result» on F6 again, Esc, or a click or Enter on one of their buttons. Texts are the Kit's own, not translated (rule
+// `untranslated` exempts `kit/`); they are Italian, ~25 % longer than English (`docs/slint.md` › Typography).
 
 import {
     Theme,
@@ -275,115 +276,128 @@ export component KitAlertsSection inherits VerticalLayout {
         title: "Toast · working";
 
         KitRow {
-            name: "show, wait, hover";
+            name: "show, wait, hover, F6";
 
-            VerticalLayout {
-                spacing: Size.space-8;
+            // The screen's key handler: it hands F6 to the toast (not a Tab stop, not focused by a click).
+            FocusScope {
+                focus-on-click: false;
+                focus-on-tab-navigation: false;
+                key-pressed(event) => {
+                    return demo.shortcut(event);
+                }
 
-                HorizontalLayout {
+                VerticalLayout {
                     spacing: Size.space-8;
-                    alignment: start;
 
-                    Button {
-                        text: "Result";
-                        clicked => {
-                            demo.show({
-                                text: "3 elementi spostati nel Cestino · 4,2 GB liberati",
-                                kind: NoticeKind.success
-                            });
+                    HorizontalLayout {
+                        spacing: Size.space-8;
+                        alignment: start;
+
+                        // The row's return target: the focus comes back here when a notice that held it goes.
+                        result := Button {
+                            text: "Result";
+                            clicked => {
+                                demo.show({
+                                    text: "3 elementi spostati nel Cestino · 4,2 GB liberati",
+                                    kind: NoticeKind.success
+                                });
+                            }
+                        }
+
+                        Button {
+                            text: "With Undo";
+                            clicked => {
+                                demo.show({
+                                    text: "«Vecchie foto» rinominata in «Foto 2019»",
+                                    kind: NoticeKind.success,
+                                    action: "Annulla",
+                                });
+                            }
+                        }
+
+                        Button {
+                            text: "Two actions";
+                            clicked => {
+                                demo.show({
+                                    text: "Esportazione completata: C_2026-11-28.csv",
+                                    kind: NoticeKind.success,
+                                    row-actions: ["Mostra in Esplora file", "Apri"],
+                                });
+                            }
+                        }
+
+                        Button {
+                            text: "Failure";
+                            clicked => {
+                                demo.show({
+                                    text: "Impossibile spostare 2 elementi: accesso negato.",
+                                    kind: NoticeKind.danger,
+                                    action: "Mostra dettagli",
+                                    sticky: true,
+                                });
+                            }
+                        }
+
+                        Button {
+                            text: "Long text";
+                            clicked => {
+                                demo.show(KitAlertsData.toasts[5].notice);
+                            }
+                        }
+
+                        ToggleButton {
+                            text: "Popup open";
+                            variant: ToggleVariant.outline;
+                            checked <=> root.popup-open;
                         }
                     }
 
-                    Button {
-                        text: "With Undo";
-                        clicked => {
-                            demo.show({
-                                text: "«Vecchie foto» rinominata in «Foto 2019»",
-                                kind: NoticeKind.success,
-                                action: "Annulla",
-                            });
-                        }
-                    }
-
-                    Button {
-                        text: "Two actions";
-                        clicked => {
-                            demo.show({
-                                text: "Esportazione completata: C_2026-11-28.csv",
-                                kind: NoticeKind.success,
-                                row-actions: ["Mostra in Esplora file", "Apri"],
-                            });
-                        }
-                    }
-
-                    Button {
-                        text: "Failure";
-                        clicked => {
-                            demo.show({
-                                text: "Impossibile spostare 2 elementi: accesso negato.",
-                                kind: NoticeKind.danger,
-                                action: "Mostra dettagli",
-                                sticky: true,
-                            });
-                        }
-                    }
-
-                    Button {
-                        text: "Long text";
-                        clicked => {
-                            demo.show(KitAlertsData.toasts[5].notice);
-                        }
-                    }
-
-                    ToggleButton {
-                        text: "Popup open";
-                        variant: ToggleVariant.outline;
-                        checked <=> root.popup-open;
-                    }
-                }
-
-                // The area the toast may cover, and the bar under it, which it never covers.
+                    // The area the toast may cover, and the bar under it, which it never covers.
                 Rectangle {
-                    width: Size.dialog-lg;
-                    height: Size.treemap-min * 2;
-                    border-width: Size.border-hairline;
-                    border-color: Theme.line;
-                    border-radius: Size.radius-panel;
-                    clip: true;
+                        width: Size.dialog-lg;
+                        height: Size.treemap-min * 2;
+                        border-width: Size.border-hairline;
+                        border-color: Theme.line;
+                        border-radius: Size.radius-panel;
+                        clip: true;
 
-                    VerticalLayout {
-                        Rectangle {
-                            background: Theme.surface;
+                        VerticalLayout {
+                            Rectangle {
+                                background: Theme.surface;
 
-                            demo := Toast {
-                                held: root.popup-open;
-                                closed(end) => {
-                                    root.last-end = KitAlertsData.end-name(end);
+                                demo := Toast {
+                                    held: root.popup-open;
+                                    closed(end) => {
+                                        root.last-end = KitAlertsData.end-name(end);
+                                    }
+                                    focus-return-requested => {
+                                        result.focus();
+                                    }
                                 }
                             }
-                        }
 
-                        Rectangle {
-                            height: Size.statusbar;
-                            background: Theme.bg;
+                            Rectangle {
+                                height: Size.statusbar;
+                                background: Theme.bg;
 
-                            HorizontalLayout {
-                                padding-left: Size.panel-pad;
+                                HorizontalLayout {
+                                    padding-left: Size.panel-pad;
 
-                                Label {
-                                    text: "status bar";
-                                    step: TypeStep.caption;
-                                    tone: InkTone.muted;
+                                    Label {
+                                        text: "status bar";
+                                        step: TypeStep.caption;
+                                        tone: InkTone.muted;
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                Label {
-                    text: "shown: " + (demo.shown ? "yes" : demo.open ? "waiting" : "no") + " · time: " + (demo.time / Motion.unit) + " ms · last end: " + root.last-end;
-                    step: TypeStep.caption;
-                    tone: InkTone.faint;
+                    Label {
+                        text: "shown: " + (demo.shown ? "yes" : demo.open ? "waiting" : "no") + " · time: " + (demo.time / Motion.unit) + " ms · last end: " + root.last-end;
+                        step: TypeStep.caption;
+                        tone: InkTone.faint;
+                    }
                 }
             }
         }
