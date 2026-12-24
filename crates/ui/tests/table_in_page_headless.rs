@@ -29,8 +29,8 @@ const HEADER: f32 = 24.0;
 const ROW: f32 = 22.0;
 const PAGE_ROWS: f32 = 10.0;
 const HEADER_Y: f32 = INSET + HEADER / 2.0;
-/// `crates/dome-ui/ui/components/table/table.slint`: Name 300, Size 100; a grip is the 6 px on a column's right edge,
-/// and a press 3 px inside it is on it.
+/// § 4.9: Name 300 in the File list, Size 100. `crates/dome-ui/ui/components/table/table.slint`: a grip is the 6 px on
+/// a column's right edge, and a press 3 px inside it is on it.
 const NAME: f32 = 300.0;
 const SIZE: f32 = 100.0;
 const GRIP_INSET: f32 = 3.0;

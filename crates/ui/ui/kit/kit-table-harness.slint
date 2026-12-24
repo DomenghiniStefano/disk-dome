@@ -89,6 +89,8 @@ export component KitTableHarness inherits DomeWindow {
     out property <int> opened-row: -1;
     out property <int> menu-row: -1;
     out property <length> menu-y;
+    // How many times the table asked for a row's menu.
+    out property <int> menu-requests;
     // The last action a row ran (`crates/dome-ui/ui/components/table/table.slint`, an `actions` column): its row, its
     // column and its id.
     out property <int> acted-row: -1;
@@ -170,6 +172,7 @@ export component KitTableHarness inherits DomeWindow {
             context-menu-requested(row, x, y) => {
                 root.menu-row = row;
                 root.menu-y = y;
+                root.menu-requests += 1;
             }
             column-resized(column, width) => {
                 root.column-resized(column, width);

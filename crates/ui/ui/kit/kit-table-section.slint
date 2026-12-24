@@ -30,8 +30,7 @@ export global KitTableData {
     // The Kit's tree (`src/kit_tree.rs`): the flat rows, and the table asking to open, close or open all under a row.
     in property <[TableRow]> tree-rows;
     callback tree-requested(row: int, action: TableTreeAction);
-    // The special entries (`crates/dome-ui/ui/components/table/table.slint`, `src/kit_tree.rs`): one of each, with
-    // their icons and tooltips.
+    // The special entries (`docs/screens.md` § 4.9, `src/kit_tree.rs`): one of each, with their icons and tooltips.
     in property <[TableRow]> special-rows;
     in property <int> sort-column: 1;
     in property <TableSortDirection> sort-direction: TableSortDirection.descending;
@@ -188,9 +187,9 @@ export component KitTableSection inherits VerticalLayout {
             }
         }
 
-        // The special entries (`crates/dome-ui/ui/components/table/table.slint`): a junction and a file's symbolic link
-        // with «→ target», an online-only file, a folder holding online-only files, a hard link and an unreadable
-        // folder; hover a name for its tooltip.
+        // The special entries (`docs/screens.md` § 4.9): a junction and a file's symbolic link with «→ target», an
+        // online-only file, a folder holding online-only files, a hard link and an unreadable folder; hover a name for
+        // its tooltip.
         KitRow {
             name: "special";
 

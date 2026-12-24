@@ -54,8 +54,7 @@ const MENU_ROW: f32 = 24.0;
 const KIT_PAD: f32 = 16.0;
 const MAP_GAP: f32 = 8.0;
 const SIDE_PANEL: f32 = 300.0;
-/// The live table's columns (`crates/dome-ui/ui/components/table/table.slint`, `src/table_columns.rs`): Name takes the
-/// room the others leave.
+/// The live table's columns (§ 4.9, `src/table_columns.rs`): Name takes the room the others leave.
 const COLUMNS: [(&str, f32); 6] = [
     ("Name", 300.0),
     ("Size", 100.0),

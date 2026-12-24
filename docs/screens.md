@@ -91,15 +91,15 @@ tab not scanned yet shows the «not scanned yet» state of § 2.2.
   shows it as a state, `released`, whose tooltip says § 6.14's «Scanned 10 minutes ago: read again when needed, to
   save memory».
 
-The side panel (extensions / categories) sits on the right of the table, 300 px by default (220–480), with its own
-header at the tab bar's height (the `SegmentedControl` «Extensions | Categories», filling its width). Both splitters are
-remembered; the side panel can be hidden from the toolbar and with Ctrl+Alt+P. The panel toggles and the search's `Aa` /
-`.*` are `ToggleButton`s.
+The side panel (extensions / categories) sits on the right of the table, 300 px by default (220–480). Both splitters
+are remembered; the side panel can be hidden from the toolbar and with Ctrl+Alt+P. The panel toggles and the search's
+`Aa` / `.*` are `ToggleButton`s.
 
-**File types panel** (`crates/ui/ui/file-types-panel.slint`): header at the tab bar's height, overline «FILE TYPES»
-and the `SegmentedControl` «Extensions | Categories». With the map coloured by age (§ 4.5) the overline is «FILE AGES»,
-the control is hidden and the rows are the six age buckets. While a highlight is active, a small ghost button, `x`
-alone (its name and tooltip «Clear the highlight»: with its text it leaves the control 110 of the 300 px), clears it.
+**File types panel** (`crates/ui/ui/file-types-panel.slint`): its own header at the tab bar's height, with the overline
+«FILE TYPES» and the `SegmentedControl` «Extensions | Categories», filling the rest of the header. With the map
+coloured by age (§ 4.5) the overline is «FILE AGES», the control is hidden and the rows are the six age buckets. While
+a highlight is active, a small ghost button, `x` alone (its name and tooltip «Clear the highlight»: with its text it
+leaves the control 110 of the 300 px), clears it.
 A table with: swatch (10 × 10, radius `swatch`, the exact shade), extension (`.js`, `body`) or category name, size,
 %, files. Category mode groups rows under the category with its total; a category row expands to its extensions. A
 click highlights in the treemap and the table (§ 4.4); a double-click adds it as a filter chip. The footer (row
@@ -539,17 +539,17 @@ owner, 2026-11-25 (card «Albero ed Elenco file»; artboard «Tabella», and wor
 
 | Column | Tree | File list | Width (normal density) | Shows |
 | --- | --- | --- | --- | --- |
-| Name | always, first | always, first | Tree: the rest, ≥ 200 · File list: 300 | `NameCell` |
-| Size | yes | yes | 100 | `SizeCell` (§ 4.1); `ink-faint` when not counted |
-| % of the folder | yes | — | 120 | `PercentCell` (§ 4.2) |
+| Name | always, first | always, first | Tree: the rest, ≥ 200 · File list: 300 | `text` |
+| Size | yes | yes | 100 | `size` (§ 4.1); `ink-faint` when not counted |
+| % of the folder | yes | — | 120 | `percent` (§ 4.2) |
 | Allocated («Spazio occupato») | yes | yes | 112 | the clusters really used: less when compressed or sparse, 0 when online only |
 | Files | yes | — | 80 | files inside, at every level |
-| Modified | yes | yes | 128 | `DateCell` |
-| Folder | — | yes | the rest, ≥ 160 | `PathCell`, the containing folder, middle-elided, whole in the tooltip |
+| Modified | yes | yes | 128 | `date` |
+| Folder | — | yes | the rest, ≥ 160 | `text`, the containing folder, middle-elided, whole in the tooltip |
 | Folders | hidden | — | 72 | folders inside |
 | Type | — | hidden | 72 | the extension |
-| Created | hidden | hidden | 128 | `DateCell`; needs the created time in the model (`u32`, 4 bytes per entry, measured with `./scripts/proof.ps1`) |
-| Attributes | hidden | hidden | 76 | `AttrCell` (§ 4.1) |
+| Created | hidden | hidden | 128 | `date`; needs the created time in the model (`u32`, 4 bytes per entry, measured with `./scripts/proof.ps1`) |
+| Attributes | hidden | hidden | 76 | `flags` (§ 4.1) |
 | Owner | hidden | hidden | 120 | the account name («stefa»); the full one («DELLDOMENGHINI\stefa») in the tooltip |
 
 The defaults are the owner's of 2026-11-24 (Tree: Name, Size, %, Allocated, Files, Modified). Widths include the

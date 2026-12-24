@@ -771,6 +771,27 @@ mod tests {
     }
 
     #[test]
+    fn a_mode_switch_keeps_the_highlight_and_selects_its_row_where_visible() {
+        let types = types();
+        let mkv = types.select(2);
+
+        types.set_mode(FileTypesMode::Categories);
+        types.tree_requested(0, TableTreeAction::Expand);
+        assert_eq!(types.highlight(), mkv, "kept in the Categories mode");
+        assert_eq!(texts(&types)[2], ".mkv");
+        let selected: Vec<bool> = (0..types.row_count())
+            .map(|at| types.row_data(at).expect("a row").selected)
+            .collect();
+        assert_eq!(selected, [false, false, true, false, false, false, false]);
+
+        // A category has no row among the extensions, and is still highlighted there.
+        let video = types.select(0);
+        types.set_mode(FileTypesMode::Extensions);
+        assert_eq!(types.highlight(), video, "kept in the Extensions mode");
+        assert!((0..types.row_count()).all(|at| !types.row_data(at).expect("a row").selected));
+    }
+
+    #[test]
     fn rows_are_built_once_and_a_highlight_changes_only_their_selection() {
         let asked = Rc::new(std::cell::Cell::new(0));
         let types = FileTypes::new(&stats(), Box::new(Counting(asked.clone())));

@@ -215,6 +215,15 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
         2,
         "Shift+Space extends from the anchor to the cursor"
     );
+    // Space alone on a third row, with two selected: that row only.
+    headless.press_key_with(Key::Control, Key::DownArrow);
+    headless.press_key(Key::Space);
+    settle(&mut headless);
+    assert_eq!(rows.selected(), 1, "Space replaces the selection");
+    assert!(
+        rows.row_data(12).is_some_and(|row| row.selected),
+        "… with the cursor's row"
+    );
 
     headless.press_key(Key::End);
     settle(&mut headless);
@@ -283,12 +292,18 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
     assert_eq!(harness.get_cursor_row(), 12);
     // On a row already selected it keeps the selection: row 13 added, a right click on row 12 leaves both.
     headless.click_with(Key::Control, NAME_X, row_y(4));
+    let asked = harness.get_menu_requests();
     headless.right_click(NAME_X, row_y(3));
     settle(&mut headless);
     assert_eq!(
         rows.selected(),
         2,
         "a right click on a selected row keeps the selection"
+    );
+    assert_eq!(
+        harness.get_menu_requests(),
+        asked + 1,
+        "… and its release asks for the menu"
     );
     assert_eq!(harness.get_menu_row(), 12);
 

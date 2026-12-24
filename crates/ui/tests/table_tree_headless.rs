@@ -1,5 +1,5 @@
-//! The Table's tree, its pending rows, its Name tooltip and its empty state off screen (`docs/screens.md`
-//! `crates/dome-ui/ui/components/table/table.slint`), on the test window `KitTableHarness` over a small tree the test
+//! The Table's tree, its pending rows, its Name tooltip and its empty state off screen
+//! (`crates/dome-ui/ui/components/table/table.slint`), on the test window `KitTableHarness` over a small tree the test
 //! builds: → opens a closed folder and then goes to its first child, ← closes an open one and otherwise goes to the
 //! parent, Num * opens everything under the cursor's row; a chevron press opens its folder and selects nothing; a row
 //! being worked on is not selectable and its ring turns, still with reduced motion; the
@@ -724,7 +724,7 @@ fn a_swatch_row_draws_a_colour_square_in_place_of_an_icon() {
     );
 }
 
-/// `crates/dome-ui/ui/components/table/table.slint`, `NameCell`: the Name is indented by `indent` (16) for each level
+/// `crates/dome-ui/ui/components/table/table.slint`, `TableNameView`: the Name is indented by `indent` (16) for each level
 /// of depth: the same file one level deeper starts its ink 16 px further right.
 #[test]
 fn each_level_indents_the_name() {
