@@ -8,7 +8,11 @@
 // tooltip), the action right of the text as a `small` ghost button («Undo», «Show details»), and the close `x`, a
 // `toast-close` ghost button named `close-label`. Up to two actions sit in a row under the text, `toast-gap` below it
 // («Show in File Explorer», «Open», «Choose where to save…», «Retry»): `accent-text` on no fill, their words lined up
-// with the text. It fades and rises `Motion.rise` from below when it appears (`animate-in`).
+// with the text. It fades and rises `Motion.rise` from below when it appears (`animate-in`). Whatever ends it (its
+// time, its `x`, an action, Esc, `close()`, a newer notice), it fades out over `Motion.fast`, at once under reduced
+// motion; for the user it is gone at once: `closed` is said, the next notice takes its place over it, and the fading
+// card answers no click (beside its buttons a click goes through), is no Tab stop and is not announced again. A notice that goes while another still
+// fades takes its place in that fade.
 //
 // Time (`ToastClock`): `read-time` plus `per-character` for each character of the text, at least `min-time`
 // (`min-time-with-action` with an action), at most `max-time`, each a property whose default is its `Motion.notice-*`
@@ -19,8 +23,8 @@
 //
 // Ends: its `x`, Esc on its buttons and the screen's `close()` (the window's Esc when no popup or dialog is open) say
 // `dismissed`; an action says its event, then `action`; the timer says `timeout`. Its buttons are Tab stops where the
-// screen placed it. Not done: the leaving fade is not drawn (the card goes at once); the focus inside a closed toast
-// goes back to the window, not to where it was; no shortcut reaches it (Sonner's Alt+T).
+// screen placed it. Not done: the focus inside a closed toast goes back to the window, not to where it was; no shortcut
+// reaches it (Sonner's Alt+T).
 //
 // Accessibility: as the info bar's, a group named by its text and a live region (polite, assertive for `danger`),
 // announced when the card appears (also when it comes back from `held`) and when a replacing notice changes the text;
@@ -78,6 +82,8 @@ global ToastClock {
 // An action of the row under the text: `accent-text` on no fill, the ghost button's hover and press.
 component ToastRowAction {
     in property <string> text;
+    // False on a card that is fading out: not a Tab stop.
+    in property <bool> focusable: true;
 
     out property <bool> has-focus: press.has-focus;
 
@@ -117,6 +123,7 @@ component ToastRowAction {
     }
 
     press := Pressable {
+        focusable: root.focusable;
         activated => {
             root.activated();
         }
@@ -129,6 +136,9 @@ component ToastCard inherits TouchArea {
     in property <int> max-lines;
     in property <string> close-label;
     in property <bool> animate-in;
+    // The card of a notice that went, drawn while it fades out: its buttons are no Tab stops (the toast wires none of
+    // its events, so a click on them does nothing), a click beside them goes through, and it is not announced again.
+    in property <bool> leaving;
 
     out property <bool> pointer-in: root.has-hover;
     out property <bool> focus-in: close.has-focus || (root.has-action && root.action-focus)
@@ -151,12 +161,14 @@ component ToastCard inherits TouchArea {
 
     min-height: surface.preferred-height;
     preferred-height: surface.preferred-height;
+    // A fading card lets a click beside its buttons through to what is under it.
+    enabled: !root.leaving;
 
     // Slint 1.19 has no alert or status role: a named group, live, so Narrator reads the text when it appears or
     // changes, at once for an error (`docs/slint.md` › Accessibility and languages).
     accessible-role: groupbox;
     accessible-label: root.notice.text;
-    accessible-live-region: NoticeLook.liveness(root.notice.kind);
+    accessible-live-region: root.leaving ? AccessibleLiveness.off : NoticeLook.liveness(root.notice.kind);
 
     keys := FocusScope {
         // Not a Tab stop and not focused by a click: it only hears Esc from the buttons inside.
@@ -224,6 +236,7 @@ component ToastCard inherits TouchArea {
                         text: root.notice.action;
                         variant: ButtonVariant.ghost;
                         size: ButtonSize.small;
+                        focusable: !root.leaving;
                         clicked => {
                             root.action-activated();
                         }
@@ -242,6 +255,7 @@ component ToastCard inherits TouchArea {
                         icon: Icons.x;
                         variant: ButtonVariant.ghost;
                         size: ButtonSize.small;
+                        focusable: !root.leaving;
                         accessible-label: root.close-label;
                         clicked => {
                             root.dismissed();
@@ -259,6 +273,7 @@ component ToastCard inherits TouchArea {
 
                 ToastRowAction {
                     text: root.notice.row-actions[0];
+                    focusable: !root.leaving;
                     activated => {
                         root.row-action-activated(0);
                     }
@@ -269,6 +284,7 @@ component ToastCard inherits TouchArea {
 
                 if root.row-count > 1: ToastRowAction {
                     text: root.notice.row-actions[1];
+                    focusable: !root.leaving;
                     activated => {
                         root.row-action-activated(1);
                     }
@@ -323,6 +339,7 @@ export component Toast {
     // Shows a notice, in place of the one shown (that one says `closed(ToastEnd.replaced)`).
     public function show(next: ToastNotice) {
         if (root.open) {
+            root.leave();
             root.open = false;
             root.closed(ToastEnd.replaced);
         }
@@ -350,6 +367,9 @@ export component Toast {
     property <bool> pointer-in;
     property <bool> focus-in;
     property <bool> running: root.shown && root.time > 0 && !root.pointer-in && !root.focus-in;
+    // The notice that went, fading out under the next one.
+    property <ToastNotice> leaving-notice;
+    property <bool> leaving;
 
     // Laid over the area it may cover; the card sits in its corner.
     width: 100%;
@@ -369,7 +389,16 @@ export component Toast {
         }
     }
 
+    // A card on screen fades out as its notice goes; a hidden one (`held`) has nothing to fade.
+    function leave() {
+        if (root.shown && Motion.fast > 0) {
+            root.leaving-notice = root.notice;
+            root.leaving = true;
+        }
+    }
+
     function finish(end: ToastEnd) {
+        root.leave();
         root.open = false;
         // The card goes, and with it what it said about the pointer and the focus.
         root.pointer-in = false;
@@ -382,6 +411,47 @@ export component Toast {
         running: root.running;
         triggered => {
             root.finish(ToastEnd.timeout);
+        }
+    }
+
+    // Set again while a fade runs, it keeps running: the fade ends `Motion.fast` after it began.
+    Timer {
+        interval: Motion.fast;
+        running: root.leaving;
+        triggered => {
+            root.leaving = false;
+        }
+    }
+
+    // Before the card, so the next notice is drawn over it and takes the pointer.
+    if root.leaving: Rectangle {
+        // Slint animates a change only from a value it has already read (`PopupSurface`).
+        property <float> start-opacity;
+        property <bool> faded;
+
+        x: root.card-x;
+        y: root.height - root.margin-y - self.height;
+        width: root.card-width;
+        height: gone.preferred-height;
+        opacity: self.faded ? 0 : 1;
+        animate opacity {
+            duration: Motion.fast;
+            easing: Motion.ease-out;
+        }
+
+        init => {
+            self.start-opacity = self.opacity;
+            self.faded = true;
+        }
+
+        gone := ToastCard {
+            width: 100%;
+            height: 100%;
+            notice: root.leaving-notice;
+            max-lines: root.max-lines;
+            close-label: root.close-label;
+            animate-in: false;
+            leaving: true;
         }
     }
 

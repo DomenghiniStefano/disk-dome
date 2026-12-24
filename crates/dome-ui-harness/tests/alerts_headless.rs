@@ -6,7 +6,8 @@
 //! be dismissed); a toast whose time follows the spec (reduced motion leaves it whole), placed in the corner above the
 //! bar under it (narrower in a narrow area), fading in (at once under reduced motion), showing its kind's icon,
 //! stopping its text after three lines and saying it whole in the tooltip, lining its row of actions up with the text,
-//! closed by its `x`, Esc and its actions (each row action by its index), letting the clicks beside its card through,
+//! closed by its `x`, Esc and its actions (each row action by its index), fading out as it goes (under the next one when
+//! replaced, at once under reduced motion) while its buttons do nothing, letting the clicks beside its card through,
 //! replaced by the next one, going by itself by the clock, stopping under the pointer and with the focus in it, and
 //! waiting hidden while a popup is open.
 //!
@@ -81,6 +82,8 @@ const MIN_TIME: Duration = Duration::from_millis(4000);
 const MARGIN: Duration = Duration::from_millis(600);
 /// Longer than `Motion.base` (140 ms), the card's fade and rise.
 const FADE: Duration = Duration::from_millis(300);
+/// Well inside `Motion.fast` (90 ms), the leaving fade.
+const FADE_STEP: Duration = Duration::from_millis(30);
 /// A point of the toast's area away from the card.
 const NOWHERE_X: f32 = 100.0;
 
@@ -217,8 +220,9 @@ fn info_bars_and_toasts() {
     harness.invoke_close_notice();
     assert_eq!(harness.get_dismissals(), 2);
 
-    // The keyboard focus in the toast stops its time: Tab reaches its `x` (the toast's buttons are the first stops),
-    // and the notice stays past its time; Enter on the `x` closes it.
+    // The keyboard focus in the toast stops its time: Tab reaches its `x` (the toast's buttons are the first stops; the
+    // card of the notice just closed, still fading under it, is none), and the notice stays past its time; Enter on the
+    // `x` closes it.
     show(&harness, SHORT, "", 0, false);
     settle(&mut headless);
     headless.press_key(Key::Tab);
@@ -245,6 +249,8 @@ fn info_bars_and_toasts() {
     settle(&mut headless);
     assert!(!harness.get_toast_open(), "Esc closes the notice");
     assert_eq!(harness.get_dismissals(), 4);
+    // Its leaving fade ends before the next notice comes in its place.
+    headless.wait(FADE);
 
     // Placement (`docs/slint.md` › Layers and collisions): 360 wide, 16 px from the right edge and 16 px above the
     // status bar.
@@ -308,6 +314,40 @@ fn info_bars_and_toasts() {
     settle(&mut headless);
     assert!(!harness.get_toast_open(), "the x closes the notice");
     assert_eq!(harness.get_dismissals(), 5);
+
+    // It fades out (`Motion.fast`): still drawn as it goes, two frames apart it differs, then the ground. For the user
+    // it went at once (closed above): meanwhile a click on its `x` does nothing, and one beside its buttons reaches
+    // what is under it.
+    let surface = rgb(harness.global::<Theme>().get_surface());
+    let leaving = headless.pixel(inside.0, inside.1);
+    assert_ne!(leaving, surface, "the card is still drawn as it goes");
+    headless.advance(FADE_STEP);
+    headless.frame();
+    let fading = headless.pixel(inside.0, inside.1);
+    assert!(
+        fading != leaving && fading != surface,
+        "the card fades out ({leaving:?}, then {fading:?})"
+    );
+    headless.click(close_x, first_line);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_dismissals(),
+        5,
+        "a fading card's x does nothing"
+    );
+    headless.click(inside.0 as f32, inside.1 as f32);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_area_clicks(),
+        1,
+        "a click on a fading card reaches what is under it"
+    );
+    headless.wait(FADE);
+    assert_eq!(
+        headless.pixel(inside.0, inside.1),
+        surface,
+        "the card has gone"
+    );
 
     // The row under the text: its first action, by the pointer.
     show(&harness, "Exported C.csv", "", 2, false);
@@ -381,7 +421,7 @@ fn info_bars_and_toasts() {
     settle(&mut headless);
     assert_eq!(
         harness.get_area_clicks(),
-        1,
+        2,
         "a click beside the card reaches what is under it"
     );
     assert!(harness.get_toast_shown(), "and leaves the notice");
@@ -505,11 +545,34 @@ fn info_bars_and_toasts() {
         before,
         "a cut text is said whole in its tooltip"
     );
-    harness.invoke_close_notice();
     headless.hover(NOWHERE_X, away_y);
     settle(&mut headless);
+    headless.wait(AFTER_FAST);
 
-    // Reduced motion leaves the reading time whole, and the card comes at once, without its fade.
+    // A newer notice takes its place at once, drawn over it, while it fades out: above the shorter card the long one
+    // still shows, then goes.
+    show(&harness, SHORT, "", 0, false);
+    settle(&mut headless);
+    let long_top = (
+        (card_x + EDGE + PAD_X / 2.0) as usize,
+        (card_y + EDGE + PAD_Y / 2.0) as usize,
+    );
+    assert!(
+        harness.get_card_y() > card_y + PAD_Y,
+        "the newer card is shorter"
+    );
+    assert_ne!(
+        headless.pixel(long_top.0, long_top.1),
+        surface,
+        "a replaced notice fades out under the newer one"
+    );
+    headless.wait(FADE);
+    assert_eq!(headless.pixel(long_top.0, long_top.1), surface, "and goes");
+    harness.invoke_close_notice();
+    settle(&mut headless);
+    headless.wait(FADE);
+
+    // Reduced motion leaves the reading time whole, and the card comes and goes at once, without its fades.
     harness.set_reduced(true);
     settle(&mut headless);
     assert_eq!(
@@ -520,15 +583,22 @@ fn info_bars_and_toasts() {
     settle(&mut headless);
     let card_x = harness.get_card_x();
     let card_y = harness.get_card_y();
+    let reduced_inside = (
+        (card_x + EDGE + PAD_X / 2.0) as usize,
+        (card_y + harness.get_card_height() / 2.0) as usize,
+    );
     assert_eq!(
-        headless.pixel(
-            (card_x + EDGE + PAD_X / 2.0) as usize,
-            (card_y + harness.get_card_height() / 2.0) as usize
-        ),
+        headless.pixel(reduced_inside.0, reduced_inside.1),
         rgb(raised),
         "under reduced motion the card is there at once"
     );
     harness.invoke_close_notice();
+    settle(&mut headless);
+    assert_eq!(
+        headless.pixel(reduced_inside.0, reduced_inside.1),
+        surface,
+        "under reduced motion the card goes at once"
+    );
     harness.set_reduced(false);
     settle(&mut headless);
 
