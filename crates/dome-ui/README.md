@@ -7,7 +7,8 @@ https://trello.com/c/9yiz5cgx), and the name is provisional.
 Where each kind of fact lives: a value, with its use and reason, in its token file (`ui/tokens/`); the rules, the
 checks with their blind spots and the Slint traps in `docs/slint.md`; what a component does, until its behaviour moves
 to its tests, in `docs/screens.md` § 5; the look on the canvas «DiskDome — design system»
-(https://claude.ai/artifact/9uEkqjsB82zrQAAr9x97CD); the reasons in `docs/decisions.md`. This file is the map.
+(https://claude.ai/artifact/9uEkqjsB82zrQAAr9x97CD); the reasons in `docs/decisions.md`; open design questions for
+the designer in `docs/design-questions.md`. This file is the map.
 
 ## Using it from an app
 

@@ -329,8 +329,8 @@ meet.
   icon: the SVG from the pinned Lucide version, its property in `icons.slint`, its entry in the Kit
   (`tests/design_icons.rs` checks all three). A label that may be cut tells its control through `cut`; the control
   says the whole text in its tooltip.
-- **A value the spec does not give** becomes a token under `// Pending design`, listed on the card for the
-  owner. Never a literal, never a guess presented as decided.
+- **A value the spec does not give** becomes a token under `// Pending design`, listed in
+  `docs/design-questions.md`. Never a literal, never a guess presented as decided.
 - **Accessibility on every component**: `accessible-role`, `accessible-label`, `accessible-enabled`, and
   `accessible-checked` where it applies; an icon-only button always has its `accessible-label`. Where Slint has no
   role for the thing (a scroll bar), say so in the spec and let the content carry it.
