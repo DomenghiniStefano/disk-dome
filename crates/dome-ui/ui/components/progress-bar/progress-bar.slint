@@ -1,17 +1,19 @@
-// ProgressBar (§ 5.21): the scan line under the toolbar, as Radix's Progress. `progress-h` tall, `accent` on a
-// transparent track, as wide as its layout gives it. Determinate (the MFT size known), it fills `value` of `maximum`
-// from the start and eases to each new value (`base`, `docs/slint.md` › Motion); indeterminate, a segment
+// ProgressBar: the scan line under the toolbar, as Radix's Progress. `progress-h` tall, `accent` on a transparent
+// track, as wide as its layout gives it. Determinate (the MFT size known), it fills `value` of `maximum` from the start
+// and eases to each new value (`base`, `ease-out`, `docs/slint.md` › Motion); indeterminate, a segment
 // `progress-segment` of the track slides across it from just off the start to just off the end, at an even pace, every
-// `progress-sweep` (`slow` × 6), and with reduced motion it stays still over the start. The software renderer draws no
-// scale: the fill changes its width and the segment its `x`, clipped by the track. It shows, it takes no pointer and no
-// focus.
+// `progress-sweep` (`slow` × 6), and starts over; with reduced motion it stays still over the start. Outside
+// 0…`maximum` it shows empty or full; a `maximum` of 0 or less fills nothing. The software renderer draws no scale: the
+// fill changes its width and the segment its `x`, clipped by the track. It shows, it takes no pointer and no focus. For
+// screen readers it is a progress indicator named `label`, its value the number (kept within 0…`maximum`) or
+// `value-label`, none while indeterminate; minimum 0, maximum `maximum`.
 
 import { Size } from "../../tokens/size.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { BarValue } from "../../primitives/bar-value.slint";
 
-// Whether a progress bar knows how far along it is (§ 5.21): `determinate`, it fills `value` of `maximum`, or
+// Whether a progress bar knows how far along it is: `determinate` (the default), it fills `value` of `maximum`, or
 // `indeterminate` (Radix's `value={null}`: the total is not known yet, the MFT size before it is read), a segment
 // slides across it.
 export enum ProgressBarMode { determinate, indeterminate }

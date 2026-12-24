@@ -1,8 +1,8 @@
-// The items of a toolbar or a panel header (§ 5.25), shared by `ToolBar` and `PanelHeader` through `ToolBarFrame`:
-// buttons, toggles and separators from data, `tool-gap` apart and `group-gap` around a separator. When they do not fit
-// the width their bar gives them, the last ones fold into a «⋯» `MenuButton` at the row's end, as WinUI's CommandBar:
-// a button becomes an item, a toggle a check box item, a separator a separator, each with its icon, its shortcut and,
-// disabled, its reason. `more-entries` (an app menu) always sit in that menu after the folded items, and keep it shown.
+// The items of a toolbar or a panel header, shared by `ToolBar` and `PanelHeader` through `ToolBarFrame`: buttons,
+// toggles and separators from data, `tool-gap` apart and `group-gap` around a separator. When they do not fit the width
+// their bar gives them, the last ones fold into a «⋯» `MenuButton` at the row's end, as WinUI's CommandBar: a button
+// becomes an item, a toggle a check box item, a separator a separator, each with its icon, its shortcut and, disabled,
+// its reason. `more-entries` (an app menu) always sit in that menu after the folded items, and keep it shown.
 //
 // Slint functions have no loops, so the fold is answered by Rust through `ToolBarFit` (`crates/dome-ui/src/tool_bar.rs`,
 // wired by `tool_bar_fit!` on every window): each item measures itself and hands its width over, and Rust says how
@@ -20,16 +20,16 @@ import { MenuButton } from "../menu/menu-button.slint";
 import { MenuEntry } from "../menu/menu-list.slint";
 import { BarSeparator } from "../bar-separator/bar-separator.slint";
 
-// What a toolbar item is (§ 5.25): a `button` that reports `activated`, a `toggle` that stays on, or a `separator`
-// between groups. Folded into the «⋯» menu they become an item, a check box item and a separator.
+// What a toolbar item is: a `button` that reports `activated`, a `toggle` that stays on, or a `separator` between
+// groups. Folded into the «⋯» menu they become an item, a check box item and a separator.
 export enum ToolBarItemKind { button, toggle, separator }
 
-// A toolbar button's look (§ 5.25): `ghost` (the default, as every tool) or `secondary` (the bar's main action, as
-// «Scan again», § 2.1).
+// A toolbar button's look: `ghost` (the default, as every tool) or `secondary` (the bar's main action, as «Scan again»,
+// § 2.1).
 export enum ToolBarButtonVariant { ghost, secondary }
 
-// Which end of a toolbar or panel header its items sit at (§ 5.25): the `start` (the main toolbar, its children after
-// them) or the `end` (a panel header's actions, its children before them). Either way the last item folds first.
+// Which end of a toolbar or panel header its items sit at: the `start` (the main toolbar, its children after them) or
+// the `end` (a panel header's actions, its children before them). Either way the last item folds first.
 export enum ToolBarItemsSide { start, end }
 
 // One item of a toolbar. Only `kind` and, for a button or a toggle, `text` are needed.

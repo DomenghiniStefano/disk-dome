@@ -1,6 +1,7 @@
-// The ScrollBar's test window (`tests/scroll_headless.rs`, § 5.24): bars placed at known points, each with other
-// options: arrows and paging through the track, a horizontal bar that jumps, the default bar that hides at rest,
-// arrows that appear under the pointer, a disabled bar, and a bar always shown over content that fits. Tests only.
+// The ScrollBar's test window (`tests/scroll_headless.rs`, `crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`):
+// bars placed at known points, each with other options: arrows and paging through the track, a horizontal bar that
+// jumps, the default bar that hides at rest, arrows that appear under the pointer, a disabled bar, a bar always shown
+// over content that fits, and one over a content so long that its thumb is held at its shortest. Tests only.
 
 import {
     DomeWindow,
@@ -105,5 +106,15 @@ export component KitScrollHarness inherits DomeWindow {
         arrows: ScrollBarArrows.always;
         visibility: ScrollBarVisibility.always;
         track-color: Theme.control;
+    }
+
+    // A hundred times the visible length: the thumb would be 2 px, `thumb-min` holds it longer.
+    ScrollBar {
+        x: root.margin * 5;
+        y: root.lower;
+        height: root.vertical-length;
+        content-length: root.vertical-length * 100;
+        visible-length: root.vertical-length;
+        visibility: ScrollBarVisibility.auto;
     }
 }

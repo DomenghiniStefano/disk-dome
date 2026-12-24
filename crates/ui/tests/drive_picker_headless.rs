@@ -70,7 +70,8 @@ fn picker_lists_drives_with_their_bars_and_says_each_choice() {
     slint::select_bundled_translation("en").expect("English is the source");
     design_system::install(&harness);
     drives::install(&harness);
-    // Z: 82 % full, Y: 95 % full (above § 5.21's 90 %), and one recent folder.
+    // Z: 82 % full, Y: 95 % full (above the 90 % of `crates/dome-ui/ui/components/usage-bar/usage-bar.slint`), and one
+    // recent folder.
     harness.set_drives(ModelRc::new(VecModel::from(vec![
         drive(DriveKind::Network, "Z:", "Photos", 82.0, 100.0),
         drive(DriveKind::Removable, "Y:", "Backup", 95.0, 100.0),

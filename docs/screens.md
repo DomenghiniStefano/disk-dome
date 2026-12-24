@@ -65,7 +65,7 @@ Window: default 1280 × 800, minimum 960 × 600, size and splitter positions rem
 | Splitter | 1 (6 to the pointer) | `line` | resizes table vs treemap |
 | Map header | 28 / 24 | `bg` | home / up, breadcrumb of the zoom root; on the right the hovered item (or the zoom root's summary), the «Free space» checkbox and the options menu (style, names, shape and colours, § 4.5) |
 | Map (treemap) | ≥ 120 | `bg` | the treemap, full width |
-| Status bar | 22 / 20 | `bg` | scan summary · selection · live state · scan mode · units |
+| Status bar | 22 / 20 | `bg` | From the left: the drive's counts and when it was scanned (or the scan's progress), the selection; then, at the right, the running operations (§ 5.29), «Live», the scan mode, the unit. Nothing in it wraps: at narrow widths the left texts shorten first, then the operations' label (`docs/slint.md` › Layers and collisions) |
 
 The side panel (extensions / categories) sits on the right of the table, 300 px by default (220–480), with
 its own header at the tab bar's height. Both splitters are remembered; the side panel can be hidden from the
@@ -107,7 +107,7 @@ to 400 px. Nothing else changes with the size: the same regions, more rows and a
 | **Drive not scanned yet** (its tab is open) | **one call to action**, centred, 560 px wide: drive icon 32, «Find out what takes up space on E:» (`display`), label · file system · used of total (from Windows, no scan) and a 6 px usage bar; the **hero** button «Scan E:» (`primary`, 40 px, `crates/dome-ui/ui/components/button/button.slint`), the only primary on screen, with «It only reads: nothing is changed.» beside it; one line on the scan mode with «Change» (§ 6.7); then «Other drives» (one row each, «Scan» or «Open» secondary) and «Scan a folder…» with the drop target. No section bar; the toolbar shows only Settings and «⋯». The scan shows its progress in place, with «Stop» |
 | **Empty** (no scan yet) | the **Start** tab (§ 6.16): «What do you want to analyze?», every drive of this PC as a card with Windows' numbers, the recommended one with the only primary button, «Choose a folder…», «Network path…», the drop target, the scan mode line and «How it works» in three steps (artboard «Inizio») |
 | **First launch** | the empty state above, no dialog (§ 6.7, proposal) |
-| **Scanning** | a drive never scanned: the content becomes the **progress view** (artboard «Analisi»): «Analysis of Windows (C:)» and the percentage, an 8 px bar, what it is doing now («Reading the drive's index: 8.2 of 13.7 GB») with the time left on the right, three counters growing (files found, folders, space counted), the phases each with its state and its own bar, «You can keep using the PC. At the end C:'s Overview opens.», «Stop». A drive already scanned: its last scan stays on screen, a 2 px progress line under the toolbar and the same words in the status bar. With a folder walk Explore fills while it reads |
+| **Scanning** | a drive never scanned: the content becomes the **progress view** (artboard «Analisi»): «Analysis of Windows (C:)» and the percentage, an 8 px bar, what it is doing now («Reading the drive's index: 8.2 of 13.7 GB») with the time left on the right, three counters growing (files found, folders, space counted), the phases each with its state and its own bar, «You can keep using the PC. At the end C:'s Overview opens.», «Stop». A drive already scanned: its last scan stays on screen, a 2 px progress line under the toolbar (determinate when the MFT size is known, else an indeterminate segment sliding) and the same words in the status bar. With a folder walk Explore fills while it reads |
 | **Ready** | everything shown; the status bar says when the drive was scanned («scanned today at 21:14») |
 | **Live** | the status bar's dot is `success` with «Live»; an outside change updates rows in place, no animation |
 | **Live updates off or paused** | dot `ink-faint` with what applies: «Live updates paused» (by the user, or the journal overflowed), «Live updates off» (Settings), «No live updates» (not NTFS, network path, folder walk, a folder scanned apart); a click opens a popup with the reason and its one action (§ 6.17) |
@@ -824,33 +824,6 @@ irreversible action it is «Cancel».
 | Confirmations | § 6.4 is built from it: «Cancel» as the default of what cannot be undone, a disabled primary with its reason when only system items are selected; «asks twice» is a second dialog opened from the first one's `activated`, the first one closing |
 | Accessibility | a group named by its title, described by its description (Slint 1.19 has no dialog role) |
 
-### 5.21 ProgressBar and UsageBar
-
-- `ProgressBar`: the 2 px scan line under the toolbar (`accent` on transparent), determinate when the MFT size is
-  known, else an indeterminate 30 % segment sliding (`slow` × 6, linear; static at 30 % with reduced motion).
-- `UsageBar`: drive usage, 4 px (picker) or 6 px (drive cards), radius `bar`, `bar-track` / `bar-fill`, `warning`
-  fill above 90 %.
-
-| ProgressBar | |
-| --- | --- |
-| Interface | `value` of `maximum` (100 by default, as Radix), `mode`, `label` and `value-label` (for screen readers), `thickness` (`progress-h`), `fill-color` (`accent`), `track-color` (`transparent`), `segment` (`progress-segment`), `sweep` (`progress-sweep`), `ease-duration` (`base`); `state`, `said-value`, `fill-width`, `segment-x`, `segment-width` out |
-| Modes `ProgressBarMode` | `determinate` (default: fills `value` of `maximum` from the start, easing to each new value with `ease-out`), `indeterminate` (Radix's `value={null}`: a segment `progress-segment` of the track crosses it from just off the start to just off the end every `progress-sweep`, linear, and starts over; still over the start with reduced motion) |
-| State `ProgressBarState` | `indeterminate`, `loading` (short of the maximum), `complete`, as Radix's `data-state` |
-| Values | outside 0…`maximum` the bar shows empty or full; a `maximum` of 0 or less fills nothing |
-| Size | `thickness` tall, as wide as its layout gives it |
-| Motion | the fill changes its width and the segment its `x`, clipped by the track: the software renderer draws no scale |
-| Pointer | none, and no focus |
-| Accessibility | a progress indicator named `label`; its value the number (kept within 0…`maximum`) or `value-label` («1.2 of 4.2 GB», Radix's `getValueLabel`), none while indeterminate; minimum 0, maximum `maximum` |
-
-| UsageBar | |
-| --- | --- |
-| Interface | `value` (used) of `maximum` (the drive's size; 100 by default), `size`, `label` and `value-label` (for screen readers), `warning-above` (`usage-warning`, 0.90), `track-color` (`bar-track`), `fill-color` (`bar-fill`), `warning-color` (`warning`); `warning`, `said-value`, `fill-width` out |
-| Sizes `UsageBarSize` | `small` (`usage-h-sm`, 4: the drive picker), `normal` (default, `usage-h`, 6: the drive cards), the same in both densities |
-| Warning | the fill turns `warning-color` when the share used is strictly above `warning-above`; exactly at it, it does not. The screen writes the numbers beside the bar, so the colour is never the only sign (`docs/slint.md` › Colour) |
-| Values | as `ProgressBar`'s; a new value is drawn at once: it is data, and the data never moves (`docs/slint.md` › Motion) |
-| Pointer | none, and no focus: the drive row or card it sits on keeps its clicks |
-| Accessibility | a progress indicator (Slint has no meter role) named `label`, its value as `ProgressBar`'s |
-
 ### 5.23 Card and DriveCard
 
 `Card`: `surface`, 1 px `line`, radius `card`, `card-pad`. `DriveCard` (empty state): 240 wide, `hard-drive` 20 px,
@@ -875,68 +848,6 @@ the action button.
 | Overflow | the title is cut with «…» and said whole in its tooltip; the summary is never cut (`docs/slint.md` › Layers and collisions) |
 | Accessibility | a `groupbox` named by its title |
 | Not done | a clickable card (the map card's click is the screen's: a `Card` holding a button), shadcn's CardDescription and CardFooter (the content lays them out) |
-
-### 5.24 Splitter and ScrollBar
-
-- `Splitter`: 1 px `line`, 6 px hit area, `col-resize` / `row-resize` cursor, `ink-faint` line while hovered or
-  dragged; double-click restores the default position.
-- `ScrollBar`: 10 px area over the content's edge, thumb 6 px (8 while hovered) radius 3, `scroll-thumb` /
-  `scroll-thumb-hover`, no arrows, no track. Shows while scrolling and while the pointer is over the area.
-
-| ScrollBar | |
-| --- | --- |
-| Interface | `orientation` (Slint's `Orientation`, vertical by default), `value` (the content's offset, as Flickable's `content-y` / `content-x`: written by both the bar and the content), `content-length`, `visible-length`, `enabled`, `wheel-scale` (how far the content moves per pixel the wheel reports: 1, or less for a content measured in coarser units, as the table's rows); `scrolled()` when the user moves the content with the bar, never for a change made by the screen |
-| Placement | laid over one edge of the scrolled area; its thickness is `thickness` (default `scrollbar`), its length is given where it is placed |
-| Thumb | as long as the track × visible / content, never shorter than `thumb-min` (24, pending design); `thumb-thickness` at rest, `thumb-thickness-hover` while the bar is under the pointer or pressed; `thumb-color`, `thumb-hover-color` |
-| Visibility `ScrollBarVisibility` | `scroll` (default): while the content moves and while the pointer is over the bar, then it fades `hide-delay` later (default `scrollbar-linger`, 1 s, pending design); `auto`: always while the content overflows; `always`: always, the track and arrows even when the content fits (no thumb then) |
-| Track | drawn while the bar is under the pointer or pressed, and always with `always`; `track-color` (default `scroll-track`: transparent, so no track) |
-| Arrows `ScrollBarArrows` | `none` (default), `on-hover` (shown while the bar is under the pointer or pressed, as on Windows 11), `always`. Each is a square of the bar's thickness at an end, a filled triangle of `arrow-size` (`scroll-arrow`, 6, pending design) in the thumb's colour; the arrows keep their room while hidden, so the thumb does not move when they appear. A press moves `step` (`scroll-step`: one `row`, pending design) |
-| Track press `ScrollBarTrackClick` | `page` (default, as Windows): one visible length towards the pointer; `jump` (as Radix and macOS): the thumb's centre comes under the pointer, ready to drag. Shift+click always jumps |
-| Holding | a held arrow or page repeats after `repeat-delay` (400 ms), every `repeat-interval` (50 ms), both pending design; paging stops once the thumb has reached the pointer |
-| Pointer | dragging the thumb moves the content with it; the wheel over the bar scrolls along its axis, and a vertical wheel over a horizontal bar scrolls it too (Windows); a wheel that cannot move the content any further goes on to the page around it |
-| Disabled | faded (`disabled` opacity), takes no pointer |
-| Accessibility | none of its own: Slint 1.19 has no scroll bar role, so screen readers and the keyboard scroll the content itself (as with Radix) |
-
-| Splitter | |
-| --- | --- |
-| Interface | `orientation` (Slint's `Orientation`: `horizontal`, the default, panes side by side and an upright line; `vertical`, panes stacked), `position` (the first pane's length: written by both the splitter and the screen, which restores a remembered one), `default-position`, `total` (both panes and the line), `min-before`, `max-before`, `min-after`, `max-after` (each pane's limits; no maximum by default), `step` (default `splitter-step`, 16, pending design), `enabled`; out `actual-position`, `dragging`; `resized(position)` when the user moves it, never for a change made by the screen |
-| Placement | the screen lays the first pane `actual-position` long, the line after it, the second pane the rest of `total`, and places the splitter after both panes (or with `z: Size.z-splitter`) so its hit area takes the pointer over their edges; its length along the line is given where it is placed |
-| Limits | `actual-position` is `position` kept inside both panes' limits; when both minimums do not fit, the first pane keeps its own. A smaller `total` (the window narrowed) moves the line, not `position`, which comes back with the room |
-| Pointer | dragging moves the line with the pointer, stopping at the limits and following the pointer again from where it was held once it comes back; a double click restores `default-position` |
-| Keyboard | one Tab stop (a click does not take the focus); the arrows along its axis move it by `step`, Home and End to the first pane's limits, Enter restores `default-position` |
-| Disabled | faded (`disabled` opacity), takes no pointer and no focus |
-| Accessibility | Slint 1.19 has no separator role: a `slider` over the first pane's length in logical pixels, with its limits and `step`, increment and decrement; its name is the screen's `accessible-label` (default «Resize») |
-| Not done | collapsing a pane to zero (react-resizable-panels' `collapsible`, WAI-ARIA's Enter), sizes in percent, one group of several panes: none is in the design |
-
-### 5.25 ToolBar, StatusBar, PanelHeader
-
-Structure components that only lay out others with the right height, ground and padding; `BarSeparator` (`toolbar`, the default) is
-1 × 16 px `line` with `group-gap` / 2 on each side. Status bar items: `caption` `ink-muted`, separated by 1 × 12
-`line`; the live dot is 6 px round. From the left: the drive's counts and when it was scanned (or the scan's
-progress), the selection; then, at the right, the running operations (§ 5.29), «Live», the scan mode, the unit.
-Nothing in it wraps: at narrow widths the left texts shorten first, then the operations' label (`docs/slint.md` › Layers and collisions).
-
-| ToolBar and PanelHeader | |
-| --- | --- |
-| Interface | `items` (`[ToolBarItem]`), `more-entries` (`[MenuEntry]`), `items-side`, `more-label` (the «⋯» button's accessible name and tooltip, default «More»); out `shown-count`, `overflowing`; `activated(id)` for a button item, `toggled(id, checked)` for a toggle item, `more-activated(entry)` for one of `more-entries`. The children are the screen's own controls |
-| Bar | `ToolBar`: `toolbar` tall, `normal` controls, items at the start; `PanelHeader`: `tabbar` tall, `small` controls (`control-sm`), items at the end. Both on `bg`, `panel-pad` at the ends; the children `tool-gap` apart, centred on the bar's height, `group-gap` from the items |
-| `ToolBarItem` | `id`, `kind` (`ToolBarItemKind`: `button`, `toggle`, `separator`), `text` (always the accessible name and the label in the menu), `icon`, `icon-only`, `variant` (`ToolBarButtonVariant`: `ghost`, the default, or `secondary` for the bar's main action), `tooltip`, `tooltip-shortcut`, `checked`, `disabled` (its `tooltip` says why). The items are `tool-gap` apart, a separator is a `BarSeparator` |
-| Toggles | the bar writes `checked` in the toggle's row of `items` (a click in the bar or its item in the menu) and says `toggled`; the screen may set it too, so `items` must be a model that takes writes (a Slint array, a `VecModel`) |
-| Overflow | short of room the children give way to their minimum first, then the last items fold into a ghost «⋯» `MenuButton` at the items' end (as WinUI's CommandBar): a button becomes an item, a toggle a check box item, a separator a separator, with its icon, its shortcut and, disabled, its reason. A separator never ends the row. A folded item is hidden and no Tab stop |
-| `more-entries` | always in the «⋯» menu after the folded items, behind a separator (the app menu of § 2.1); with any, the «⋯» always shows. Their ids must differ from the items' |
-| Side `ToolBarItemsSide` | `start` (`ToolBar`'s default: the items, then the children) or `end` (`PanelHeader`'s default: the children, then the items, the «⋯» menu aligned on its button's right edge) |
-| Keyboard | every control is its own Tab stop, as the children are; the «⋯» opens with ↓ as every `MenuButton` |
-| Accessibility | Slint 1.19 has no toolbar role: a named `groupbox` (the screen's `accessible-label`), its controls read in turn |
-| Not done | Radix Toolbar's roving focus (one Tab stop, arrows between the controls): Slint cannot walk the focus over a screen's children; vertical bars; links and toggle groups as items (a `SegmentedControl` goes in the children) |
-
-| StatusBar | |
-| --- | --- |
-| Bar | `statusbar` tall on `bg`, `panel-pad` at the ends; it lays out the screen's `StatusBarItem`s and `BarSeparator`s (`statusbar`) in one row centred on its height; an empty `Rectangle` with `horizontal-stretch: 1` parts the left group from the right one |
-| `StatusBarItem` | `text`, `tooltip`, `dot` (`StatusBarDot`: `none`, `success`, `warning`, `danger`, `faint`: 6 px round, `label-gap` before the text), `kind`, `give-way`, `enabled`; out `cut`, `tooltip-shown`; `clicked()` for a button item. `statusbar-pad-x` (4, pending design) at its sides |
-| Kind `StatusBarItemKind` | `text` (default) or `button` (the live state, which opens its popup, § 2.2): the ghost button's hover and press fills, a Tab stop, Enter and Space |
-| Give way `StatusBarGiveWay` | `never` (default: the live state, the scan mode, the unit stay whole), `first` (the left texts shorten first), `later` (the operations' label, once every `first` one is at its minimum); a shortened text goes down to `statusbar-item-min-w` (48, pending design), cut with «…» and said whole in its tooltip, which opens above the bar |
-| `BarSeparator` | `variant` (`BarSeparatorVariant`): `toolbar` (default) as above, or `statusbar`: 1 × `statusbar-separator-h` `line`, `statusbar-gap` (4, pending design) on each side |
-| Accessibility | the bar is the `content-info` landmark; an item is a text, or a button with its tooltip as description |
 
 ### 5.27 DriveTabs
 
