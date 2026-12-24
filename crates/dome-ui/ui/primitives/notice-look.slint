@@ -1,7 +1,8 @@
-// What a notice's kind looks like and how it is announced (§ 5.19, § 5.20, `docs/slint.md` › Accessibility and
-// languages): the `-soft` fill of an info bar, the state's icon and colour, and polite or assertive. `InfoBar` and
-// `Toast` share it (with `NoticeIcon`), so the two can never disagree. A state colour always comes with its icon and
-// its word (`docs/slint.md` › Colour).
+// What a notice's kind looks like and how it is announced (`crates/dome-ui/ui/components/notice/info-bar.slint`,
+// `crates/dome-ui/ui/components/notice/toast.slint`, `docs/slint.md` › Accessibility and languages): the `-soft` fill
+// of an info bar, the state's icon and colour, and polite or assertive. `InfoBar` and `Toast` share it (with
+// `NoticeIcon`), so the two can never disagree. A state colour always comes with its icon and its word
+// (`docs/slint.md` › Colour).
 //
 // Not a component of the design system: screens never use it (it is not exported from `index.slint`).
 
@@ -11,7 +12,8 @@ import { InkTone } from "../tones.slint";
 import { NoticeKind } from "../notice.slint";
 
 export global NoticeLook {
-    // An info bar's ground (§ 5.19): the state at 14 %, the accent's own soft fill for `info`.
+    // An info bar's ground (`crates/dome-ui/ui/components/notice/info-bar.slint`): the state at 14 %, the accent's own
+    // soft fill for `info`.
     public pure function fill(kind: NoticeKind) -> color {
         return kind == NoticeKind.warning ? Theme.warning-soft
             : kind == NoticeKind.danger ? Theme.danger-soft

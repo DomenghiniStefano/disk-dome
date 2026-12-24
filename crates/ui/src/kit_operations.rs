@@ -1,7 +1,7 @@
-//! The Kit's «ActionProgress» sections (`docs/slint.md` › The Kit, § 5.29): a fake queue of operations that answers
-//! the buttons and «Stop» as a screen would, so the owner drives ActionProgress in the Kit: operations start, advance,
-//! finish, fail and stop, and each that ends returns its notice for the Kit's Toast (§ 5.20). Only with the `kit`
-//! feature.
+//! The Kit's «ActionProgress» sections (`docs/slint.md` › The Kit, § 5.29): a fake queue of operations that answers the
+//! buttons and «Stop» as a screen would, so the owner drives ActionProgress in the Kit: operations start, advance,
+//! finish, fail and stop, and each that ends returns its notice for the Kit's Toast
+//! (`crates/dome-ui/ui/components/notice/toast.slint`). Only with the `kit` feature.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -151,7 +151,7 @@ fn stepped(operation: &Operation) -> Operation {
     }
 }
 
-/// The notice a screen raises when an operation ends well (§ 5.20).
+/// The notice a screen raises when an operation ends well (`crates/dome-ui/ui/components/notice/toast.slint`).
 fn finished(operation: &Operation) -> ToastNotice {
     let text = match operation.kind {
         OperationKind::Recycle => "3 items moved to the Recycle Bin · 1.20 GB freed",
@@ -169,7 +169,7 @@ fn finished(operation: &Operation) -> ToastNotice {
     }
 }
 
-/// A failure stays until closed and offers its details (§ 5.20).
+/// A failure stays until closed and offers its details (`crates/dome-ui/ui/components/notice/toast.slint`).
 fn failed() -> ToastNotice {
     ToastNotice {
         text: "Could not move 2 items: access denied.".into(),

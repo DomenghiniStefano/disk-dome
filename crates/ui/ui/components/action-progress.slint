@@ -13,9 +13,10 @@
 // Slint itself scrolls the focused row into view and gives the focus back when the popup closes.
 //
 // The item only asks: «Stop» says `stop-requested(id)` (confirming is the screen's), and the screen removes an
-// operation that ended and raises its notice (§ 5.20). The row leaves with its operation, the item and its popup with
-// the last one. A whole not known yet makes the bar wait without a measure (Dome UI's indeterminate `ProgressBar`,
-// still with reduced motion) and hides the percentage; the item waits too while any one is not known.
+// operation that ended and raises its notice (`crates/dome-ui/ui/components/notice/toast.slint`). The row leaves with
+// its operation, the item and its popup with the last one. A whole not known yet makes the bar wait without a measure
+// (Dome UI's indeterminate `ProgressBar`, still with reduced motion) and hides the percentage; the item waits too while
+// any one is not known.
 
 import {
     Button,
