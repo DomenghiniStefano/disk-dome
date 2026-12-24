@@ -1,10 +1,11 @@
-//! The DriveTabs off screen (`docs/screens.md` § 5.27), on the test window `KitDriveTabsHarness`: the current
-//! tab takes `bg` and the others the bar's ground, a hovered one `control-pressed`; a drive's usage bar turns
-//! `ink-faint` while its live updates are paused; a click, ← → Home End (going round) choose; the current tab's
-//! tooltip shows at once from the keyboard and Esc puts it away; Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn / PgUp work from
-//! the window's content; Ctrl+W, Ctrl+F4, the `x` and a middle click ask to close a folder or network tab and never a
-//! drive's; Ctrl+Shift+T asks to reopen and Ctrl+T opens the «+» menu; a narrow bar shows the «⋯» menu and slides to
-//! keep the current tab whole.
+//! The DriveTabs off screen (`crates/ui/ui/components/drive-tabs.slint`), on the test window `KitDriveTabsHarness`: the
+//! current tab takes `bg` and the others the bar's ground, a hovered one `control-pressed`; a drive's usage bar turns
+//! `ink-faint` while its live updates are paused; a click, ← → Home End (going round) choose; the current tab's tooltip
+//! shows at once from the keyboard and Esc puts it away; the bar is one Tab stop; Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn /
+//! PgUp work from the window's content; Ctrl+W, Ctrl+F4, the `x` and a middle click ask to close a folder or network
+//! tab and never a drive's or Start; Ctrl+Shift+T asks to reopen and Ctrl+T opens the «+» menu; a narrow bar shows the
+//! «⋯» menu and slides to keep the current tab whole; a screen reader hears a tab list of named, selectable tabs
+//! described by their tooltips, and a folder's `x` as a «Close …» button.
 
 #![cfg(feature = "kit")]
 
@@ -15,6 +16,7 @@ use diskdome_ui::generated::{
 };
 use diskdome_ui::{design_system, drives};
 use dome_ui_headless::Headless;
+use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
 use slint::platform::Key;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -28,11 +30,11 @@ const GROUND_DX: f32 = 6.0;
 const GROUND_Y: f32 = INSET + 5.0;
 /// A tab's middle line, where its usage bar is.
 const MIDDLE_Y: f32 = INSET + BAR / 2.0;
-/// A tab's end: `tab-pad-x` (10), or `space-4` (4) before a closable tab's 16 px `x` (§ 5.27).
+/// A tab's end: `tab-pad-x` (10), or `space-4` (4) before a closable tab's 16 px `x` (`chip-remove`).
 const PAD_X: f32 = 10.0;
 const CLOSE_PAD: f32 = 4.0;
 const CLOSE: f32 = 16.0;
-/// The usage bar is 24 wide (§ 5.27).
+/// The usage bar is 24 wide (`space-24`).
 const USAGE_W: f32 = 24.0;
 /// The «+» and the «⋯» are small square buttons, `control-sm` (24), each `space-2` after what precedes it.
 const BUTTON_ROOM: f32 = 24.0 + 2.0;
@@ -116,10 +118,51 @@ fn drive_tabs_choose_close_and_overflow() {
     design_system::install(&harness);
     drives::install(&harness);
     harness.set_tabs(ModelRc::new(VecModel::from(tabs())));
+    // The words are checked in English whatever the PC's language is.
+    slint::select_bundled_translation("en").expect("English is the source");
     harness.show().expect("the harness shows off screen");
     settle(&mut headless);
     let theme = harness.global::<Theme>();
     let ground = |headless: &Headless, x: f32| headless.pixel(x as usize, GROUND_Y as usize);
+
+    // What a screen reader hears: a tab list of six tabs, each named as This PC names it (Start: «Start»), the current
+    // one selected, its tooltip as its description; a folder's `x` a button «Close …».
+    let lists = ElementQuery::from_root(&harness)
+        .match_descendants()
+        .match_accessible_role(AccessibleRole::TabList)
+        .find_all();
+    assert!(
+        lists
+            .iter()
+            .any(|list| list.accessible_item_count() == Some(6)),
+        "a tab list of six tabs"
+    );
+    let tab = |label: &str| -> ElementHandle {
+        let found: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(&harness, label)
+            .filter(|element| element.accessible_role() == Some(AccessibleRole::Tab))
+            .collect();
+        assert_eq!(found.len(), 1, "one tab «{label}»");
+        found[0].clone()
+    };
+    let c = tab("Windows (C:)");
+    assert_eq!(c.accessible_item_selected(), Some(true), "C: is selected");
+    assert!(
+        c.accessible_description()
+            .is_some_and(|said| said.contains("NTFS")),
+        "its tooltip is its description"
+    );
+    assert_eq!(
+        tab("Start").accessible_item_selected(),
+        Some(false),
+        "Start is not"
+    );
+    assert_eq!(
+        ElementHandle::find_by_accessible_label(&harness, "Close emu-dome")
+            .filter(|element| element.accessible_role() == Some(AccessibleRole::Button))
+            .count(),
+        1,
+        "the folder's `x` is a button «Close emu-dome»"
+    );
 
     // C: is current: it takes `bg`; Start, before it, keeps the bar's ground.
     assert_eq!(harness.get_current_index(), 1);
@@ -159,6 +202,11 @@ fn drive_tabs_choose_close_and_overflow() {
     assert_eq!(harness.get_current_index(), 0);
     assert_eq!(harness.get_said(), "selected 0");
     assert!(harness.get_tabs_focused());
+
+    // Start never closes: Ctrl+W and a middle click on it ask nothing.
+    headless.press_text_with(Key::Control, "w");
+    headless.middle_click(GROUND_DX, MIDDLE_Y);
+    assert_eq!(harness.get_said(), "selected 0", "Start never closes");
 
     // ← → Home End, going round.
     headless.press_key(Key::LeftArrow);
@@ -211,6 +259,17 @@ fn drive_tabs_choose_close_and_overflow() {
     headless.press_key(Key::Escape);
     settle(&mut headless);
     assert_eq!(harness.get_tooltip_index(), -1, "Esc puts it away");
+
+    // One Tab stop: Tab leaves the tabs for the «+», whose ↓ opens its menu.
+    headless.press_key(Key::Tab);
+    headless.press_key(Key::DownArrow);
+    headless.wait(OPENED);
+    assert!(
+        harness.get_picker_open(),
+        "one Tab leaves the tabs for the «+»"
+    );
+    headless.press_key(Key::Escape);
+    headless.wait(OPENED);
 
     // The window's keys, from its content.
     harness.invoke_focus_content();
@@ -280,7 +339,7 @@ fn drive_tabs_choose_close_and_overflow() {
     let bare: f32 =
         sizes.iter().map(|size| size.bare).sum::<f32>() + GAP * (sizes.len() - 1) as f32;
     assert!(bare < full, "the drives' labels take room");
-    // Room for every tab but the widest one's label: C:, «Windows» (§ 5.27: labels are Windows' own).
+    // Room for every tab but the widest one's label: C:, «Windows» (labels are Windows' own).
     let widest = (1..sizes.len())
         .filter(|&at| sizes[at].full > sizes[at].bare)
         .max_by(|&a, &b| sizes[a].full.total_cmp(&sizes[b].full))

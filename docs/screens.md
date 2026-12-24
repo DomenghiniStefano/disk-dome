@@ -55,7 +55,7 @@ Window: default 1280 × 800, minimum 960 × 600, size and splitter positions rem
 
 | Region | Height normal / compact | Ground | Content |
 | --- | --- | --- | --- |
-| Title bar | 32 | `frame` (a step deeper than `bg`) | app mark, **drive tabs** (§ 5.27) and «+», drag area, caption buttons; the active tab takes `bg` and joins the toolbar. the tabs sit in the title bar (owner, 2026-11-24), if the custom title bar spike passes (§ 12, test 1); otherwise in the toolbar |
+| Title bar | 32 | `frame` (a step deeper than `bg`) | app mark, **drive tabs** (below, `crates/ui/ui/components/drive-tabs.slint`) and «+», drag area, caption buttons; the active tab takes `bg` and joins the toolbar. the tabs sit in the title bar (owner, 2026-11-24), if the custom title bar spike passes (§ 12, test 1); otherwise in the toolbar |
 | Toolbar | 36 / 32 | `bg` | only what works everywhere: Back; «Scan again» (secondary; before the first scan the call to action is in the middle, § 2.2) or «Stop»; search («Search for a file or folder», case and regex toggles) and Filters once the drive is scanned; Settings; «⋯», the app menu (Export…, Command palette, Keyboard shortcuts, Settings, Help, Report a problem, About DiskDome; § 6.19) |
 | Filter bar | 28 / 24, only when a filter is active | `bg` | filter chips, «Clear filters» |
 | Info bar | 32 / 28, only when there is a message | state soft fill | one message with its action (scan mode, errors) |
@@ -67,9 +67,34 @@ Window: default 1280 × 800, minimum 960 × 600, size and splitter positions rem
 | Map (treemap) | ≥ 120 | `bg` | the treemap, full width |
 | Status bar | 22 / 20 | `bg` | scan summary · selection · live state · scan mode · units |
 
-The side panel (extensions / categories) sits on the right of the table, 300 px by default (220–480), with
-its own header at the tab bar's height. Both splitters are remembered; the side panel can be hidden from the
-toolbar and with Ctrl+Alt+P. The panel toggles and the search's `Aa` / `.*` are `ToggleButton`s.
+**Drive tabs**: one tab per **local drive, always present** (they are few and fixed; a USB drive appears when plugged in
+and leaves when removed, its scan kept until then), plus one **closable** tab per folder or network path the user
+opened. Switching tab is instant: each scanned tab keeps its model, selection, expanded folders and zoom. Selecting a
+tab not scanned yet shows the «not scanned yet» state of § 2.2.
+
+- **Start** (owner, 2026-11-24; called «Start» in Italian too): a tab before the drive tabs, never closed: every drive
+  and recent folder at a glance and the ways to choose what to analyze (§ 6.16). The app opens there the first time;
+  afterwards it opens where the user left it. Once a drive has been scanned, the drive cards become the All drives
+  chart (§ 4.7; artboard «StartDopo»): one row per drive on a shared scale, with «Open» or «Scan», then the recent
+  folders.
+- **Unplugged**: a USB drive removed while its tab is not current leaves at once; the current one stays, says «Not
+  connected…» and closes like a folder tab.
+- **Placement** (owner, 2026-11-24): the title bar, if test 1 passes; otherwise the toolbar. The three options stay in
+  the mockup («schede» in the Tweaks):
+  - **title bar** (proposal): as Explorer, Terminal and browsers on Windows 11. No extra height. Needs DiskDome's
+    own title bar (§ 12, test 1). The window title «DiskDome — C:» stays the window's name for the taskbar.
+  - **toolbar**: at its left, letters only (labels in the tooltip), search narrows to 220 px. No custom title
+    bar; tight at 960 px.
+  - **own row**: a 30 px strip under the native title bar. Simplest; costs one table row.
+- **Memory**: every scanned tab keeps its model (C: is ~0.9 GB, `docs/architecture.md`). If the total passes a limit
+  (to be set after test 2, § 12), the least recently used tab releases its model (an MFT rescan takes seconds) and
+  shows it as a state, `released`, whose tooltip says § 6.14's «Scanned 10 minutes ago: read again when needed, to
+  save memory».
+
+The side panel (extensions / categories) sits on the right of the table, 300 px by default (220–480), with its own
+header at the tab bar's height (the `SegmentedControl` «Extensions | Categories», filling its width). Both splitters are
+remembered; the side panel can be hidden from the toolbar and with Ctrl+Alt+P. The panel toggles and the search's `Aa` /
+`.*` are `ToggleButton`s.
 
 **Layouts of Explore** (owner, 2026-11-24: «give all the space to the squares, or only to the folders, so it is easy for
 anyone»): a `SegmentedControl` with icon and word in Explore's bar, remembered:
@@ -201,13 +226,13 @@ the code and the docs.
 | **Folders** (Cartelle), a setting like the others at every window size (owner, 2026-11-24) | every folder down to 4 levels that is at least 96 × 60 gets a frame: an 18 px header with its name (`caption-strong`) and size (`caption`, `ink-muted`) on `bg` mixed 6 % toward `ink` (+2.5 % per level), its children 2 px inside; smaller folders are drawn flat with 1 px gaps. Names of files never cover a header. In a small map only the folders that fit get a header; the rest are drawn as in Vignette | SpaceSniffer-like: folders named everywhere. Dropped at 1280 × 800 (too many small frames); at 1920 × 1032 the Map view gets 34 headers and still 184 names (artboard «MappaCartelle») |
 
 - **Options menu** (owner, 2026-11-25, decision 32): the `ellipsis` button at the right of the map header opens a `Menu`
-  (`crates/dome-ui/ui/components/menu/menu.slint`) holding three `SegmentedControl` rows (§ 5.6), labelled with an
-  overline: **Shape** Rectangles · Rings · Layers
-  (§ 4.5, § 4.7), **Colours** File type · Age (§ 4.5), **Names** None · Few · Many · All; then one line «Style:
-  Vignette» with «Change in Settings». Rings and Layers have no style and no free space: the line says so and the
-  «Free space» checkbox is disabled with that reason. Under a separator: «Save as image…» (the export dialog on
-  «Map image», § 6.18) and «Copy as image» (to the clipboard at the size on screen, with a notice). The choices are
-  kept per window, like the layout.
+  (`crates/dome-ui/ui/components/menu/menu.slint`) holding three `SegmentedControl` rows
+  (`crates/dome-ui/ui/components/segmented-control/segmented-control.slint`), labelled with an overline: **Shape**
+  Rectangles · Rings · Layers (§ 4.5, § 4.7), **Colours** File type · Age (§ 4.5), **Names** None · Few · Many · All;
+  then one line «Style: Vignette» with «Change in Settings». Rings and Layers have no style and no free space: the line
+  says so and the «Free space» checkbox is disabled with that reason. Under a separator: «Save as image…» (the export
+  dialog on «Map image», § 6.18) and «Copy as image» (to the clipboard at the size on screen, with a notice). The
+  choices are kept per window, like the layout.
 - **Names** (owner, 2026-11-24: «as many names as possible, even small ones»): option «Names» in the map
   header's menu: **None**, **Few**, **Many** (default), **All**. Placed greedily, never overlapping:
   first the folders whose files are drawn as one piece, then every file, largest rectangle first. A name needs
@@ -516,43 +541,6 @@ States, with the same meaning everywhere:
 | checked / active / selected | `accent-soft` fill or `accent-text`, per component |
 | busy | the control keeps its size; its icon becomes a 2 px progress arc in its text colour |
 
-
-### 5.6 SegmentedControl
-
-2–4 options in one `control-sm` / `control` frame, `control` fill, radius `control`; the chosen segment
-`raised` fill with `ink`, the others `ink-muted`. Arrow keys move the choice. Used for «Extensions | Categories»,
-and in the settings (theme, density, units).
-
-| | |
-| --- | --- |
-| Interface | `items: [SegmentedItem]`, `current-index` (written by both the control and the screen), `selected(index)` when the user chooses |
-| `SegmentedItem` | `text` (always the accessible name), `icon`, `icon-only`, `tooltip`, `tooltip-shortcut` (the keys that choose it, as key caps in its tooltip; the owner handles them), `disabled` |
-| Content | text; icon + text (icon 16, `label-gap`, the icon's side padded `button-pad-x-icon`); icon only (square, its text said by the tooltip and screen readers) |
-| Width | `SegmentedWidth.hug` (default): hugs its segments; short of room they give way down to `segment-min-w` (40, pending design) and cut their labels with «…», and the tooltip says the full text. `SegmentedWidth.fill`: the whole width its layout gives, split equally between the segments («Extensions \| Categories» in the side panel) |
-| Disabled segment | faded (`disabled` opacity), not clickable, skipped by the keyboard; its `tooltip` says why |
-| Keyboard | one Tab stop; ← ↑ / → ↓ choose the previous / next enabled segment, Home / End the first / last; `wrap-around` (default on, as Radix and the Menu) goes round the ends; Esc puts the tooltip away |
-| Tooltip | a segment's `tooltip`, or the text of an icon-only or cut one, with its `tooltip-shortcut`; on hover, and at once for the chosen segment under keyboard focus |
-| Nothing chosen | `current-index` out of range: no segment is chosen; an arrow chooses the first (→) or last (←) enabled one |
-
-### 5.7 Tabs
-
-Text tabs (`body`, `ink-muted`) in the tab bar; the active one `ink` with a 2 px `accent` underline drawn
-inside the bar's bottom. Ctrl+1 / 2 / 3 switch them (Ctrl+Tab belongs to the drive tabs, § 5.27). No icons.
-
-| | |
-| --- | --- |
-| Interface | `items: [TabItem]`, `current-index` (written by both the tabs and the screen), `selected(index)` when the user chooses; `activation`, `overflow-mode`, `wrap-around`, `enabled`; out: `focus-index`, `tooltip-index`, `overflowing`, `shift` |
-| `TabItem` | `text` (always the accessible name), `tooltip`, `disabled` |
-| Bar | `tabbar` tall; each tab its label with `tab-pad-x` on both sides, the underline as wide as the label (pending design); hover `hover` fill, pressed `control-pressed`; the tabs hug their labels and the screen places them (the section bar's summary sits right) |
-| Keyboard | one Tab stop, on the current tab; ← / → the previous / next enabled tab, Home / End the first / last, ↑ ↓ left to the screen (a horizontal list, as Radix); `wrap-around` (default on) goes round the ends; Esc puts the tooltip away. `TabActivation.automatic` (default, as Radix): the arrows choose; `manual`: they move the focus ring and Enter / Space choose, and leaving the tabs puts the focus back on the current one |
-| Shortcuts | Ctrl+1 … belong to the screen, which sets `current-index` from its own key handling: the tabs hear keys only while focused |
-| Disabled tab | faded (`disabled` opacity), not clickable, skipped by the keyboard; its `tooltip` says why |
-| Tooltip | a tab's `tooltip`, or the text of a cut label; on hover, and at once for the focused tab under keyboard focus |
-| Overflow | `TabOverflow.shrink` (default): the tabs give way down to `tab-min-w` (40, pending design) and cut their labels with «…», and the tooltip says the full text. `TabOverflow.menu`: the labels stay whole; when they do not fit, the bar ends with a small ghost «⋯» `MenuButton` («More tabs», its own Tab stop) listing every tab as a radio item (the current one checked, a disabled one with its reason), and the tabs slide so the focused one is whole in view |
-| Nothing current | `current-index` out of range: no tab is underlined; an arrow chooses the first (→) or last (←) enabled one |
-| `TabPanel` | the content the screen shows for the current tab (`if tabs.current-index == 1: TabPanel { … }`): a column with the `tab-panel` role, named by its `accessible-label` |
-| Accessibility | the bar is a `tab-list` with its item count; each tab a `tab` with its index, selected when current, its tooltip as description |
-| Not done | vertical tabs (no vertical tab bar in the design), closable tabs and icons (the drive tabs, § 5.27, are their own component on the same keyboard walk), a link from a panel to its tab for screen readers (Slint 1.19 has no relation property), scroll buttons |
 
 ### 5.10 Table (the virtual table)
 
@@ -915,7 +903,7 @@ the action button.
 
 | DriveCard (the app's, `crates/ui/ui/components/drive-card.slint`) | |
 | --- | --- |
-| Interface | `drive: Drive` (the struct of § 5.27, from Rust: Windows' numbers already written by `size_text`), `primary` (the recommended drive, § 6.16: its action is the screen's only `primary` button; the others `secondary`); `scan-requested()`, `open-requested()` |
+| Interface | `drive: Drive` (the struct of `crates/ui/ui/components/drive.slint`, from Rust: Windows' numbers already written by `size_text`), `primary` (the recommended drive, § 6.16: its action is the screen's only `primary` button; the others `secondary`); `scan-requested()`, `open-requested()` |
 | Content | the icon (`hero`; a progress ring while it scans), the letter in `title` and the label `body` `ink-muted`, «NTFS · fast scan» or «exFAT · folder by folder» `caption` `ink-muted`, the `UsageBar` (`warning` above 90 % full), «670 GB of 953 GB used» or «Scanning · 42.0%» `caption` `ink-muted`, the action filling the width |
 | States | not scanned: «Scan»; scanning and scanned: «Open» (the tab shows the progress); a problem (`DriveProblem`: not connected, locked by BitLocker, not answering, failed): its reason as an error `FieldMessage` in place of the numbers, and «Try again», which asks for a scan |
 | Size | 240 wide (`option-card-w`) whatever its label; in a row of cards the room past its content goes above the action, so the headings and the actions of a row stay in line |
@@ -993,62 +981,6 @@ Nothing in it wraps: at narrow widths the left texts shorten first, then the ope
 | Give way `StatusBarGiveWay` | `never` (default: the live state, the scan mode, the unit stay whole), `first` (the left texts shorten first), `later` (the operations' label, once every `first` one is at its minimum); a shortened text goes down to `statusbar-item-min-w` (48, pending design), cut with «…» and said whole in its tooltip, which opens above the bar |
 | `BarSeparator` | `variant` (`BarSeparatorVariant`): `toolbar` (default) as above, or `statusbar`: 1 × `statusbar-separator-h` `line`, `statusbar-gap` (4, pending design) on each side |
 | Accessibility | the bar is the `content-info` landmark; an item is a text, or a button with its tooltip as description |
-
-### 5.27 DriveTabs
-
-One tab per **local drive, always present** (they are few and fixed; a USB drive appears when plugged in and
-leaves when removed, its scan kept until then), plus one **closable** tab per folder or network path the user
-opened. Switching tab is instant: each scanned tab keeps its model, selection, expanded folders and zoom.
-
-- **Content**: icon 14 (`hard-drive`, `folder` for a folder tab, `network` for a network path), the letter (`body-strong`, or the folder's name),
-  the label (`caption`, `ink-faint`; `ink-muted` when active), a 24 × 4 usage bar (`bar-fill`, `warning` above 90 %
-  full; none for folders and for drives not scanned yet), and for a closable tab an `x` (16 × 16).
-- **States**: active (joins the toolbar: `bg` fill), rest (`ink-muted` on the frame), hover (`control-pressed`
-  fill), not scanned (letter and icon `ink-faint`; selecting it shows the «not scanned yet» state of § 2.2),
-  scanning (a 2 px progress arc instead of the icon), live updates paused (the bar in `ink-faint`). The tooltip
-  says letter, label, file system, used of total.
-- **Start** (owner, 2026-11-24; called «Start» in Italian too): a tab (`house` and the word) before the drive tabs, never closed: every drive and recent folder at a glance and the ways to choose what to analyze (§ 6.16). The app opens there the first time; afterwards it opens where the user left it. Once a drive has been scanned, the drive cards become the All drives chart (§ 4.7; artboard «StartDopo»): one row per drive on a shared scale, with «Open» or «Scan», then the recent folders.
-- **«+»**: a small ghost icon button after the tabs; opens the `DrivePicker` menu (`crates/ui/ui/components/drive-picker.slint`). Ctrl+T opens it.
-- **Keyboard**: Ctrl+Tab / Ctrl+Shift+Tab next / previous tab, Ctrl+W closes a folder tab (drive tabs do not
-  close), Ctrl+Shift+T reopens the last closed one.
-- **Placement** (owner, 2026-11-24): the title bar, if test 1 passes; otherwise the toolbar. The three options stay in
-  the mockup («schede» in the Tweaks):
-  - **title bar** (proposal): as Explorer, Terminal and browsers on Windows 11. No extra height. Needs DiskDome's
-    own title bar (§ 12, test 1). The window title «DiskDome — C:» stays the window's name for the taskbar.
-  - **toolbar**: at its left, letters only (labels in the tooltip), search narrows to 220 px. No custom title
-    bar; tight at 960 px.
-  - **own row**: a 30 px strip under the native title bar. Simplest; costs one table row.
-- **Memory**: every scanned tab keeps its model (C: is ~0.9 GB, `docs/architecture.md`). If the total passes a limit
-  (to be set after test 2, § 12), the least recently used tab releases its model (an MFT rescan takes seconds) and
-  shows it as a state, `released`, whose tooltip says § 6.14's «Scanned 10 minutes ago: read again when needed, to
-  save memory».
-
-| DriveTabs (the app's, `crates/ui/ui/components/drive-tabs.slint`) | |
-| --- | --- |
-| Data | `tabs: [Drive]` after Start; `Drive` (`components/drive.slint`): `kind` (`DriveKind`: fixed, removable (`usb`), network, folder), `name`, `label`, `path`, `file-system`, `fast`, `used` of `total` and their texts, `state` (`DriveScanState`: not-scanned, scanning with `progress` and its text, scanned, live-paused, stopped, released with `scanned-minutes`), `problem` (`DriveProblem`), `closable`. A place in the bar is an index, 0 being Start |
-| Interface | `current-index` (both sides write it), `picker-drives` and `recent` for the «+»; `selected(index)`, `close-requested(index)`, `reopen-requested()`, and the DrivePicker's four events. The bar only asks: the screen closes, reopens and keeps the list (`drives::after_close`: the next tab takes a closed one's place, the one before when it was the last, as in Windows) |
-| Look | the content and states above; a tab with a problem is faint; the bar draws no ground, so it sits on the title bar's `frame` or in a toolbar row, as tall as it is given (`titlebar`) |
-| Tooltip | the path or «label (letter)», then «file system · used of total», then the state and the problem when there is one; at once on keyboard focus, Esc puts it away |
-| Keyboard | one Tab stop on the current tab: ← → the previous and next tab going round, Home End the first and last. From the whole window, through `shortcut(event)` that the screen's key handler calls: Ctrl+Tab / Ctrl+Shift+Tab and Ctrl+PgDn / Ctrl+PgUp, Ctrl+W and Ctrl+F4 (a closable tab only; on a drive's they pass on), Ctrl+Shift+T, Ctrl+T (the «+» menu on its first item) |
-| Pointer | a click chooses; the `x` (16 × 16, its own target, no Tab stop) and a middle click ask to close a closable tab |
-| Overflow | a tab is shown whole or not at all, and the bar shrinks evenly (as Edge and Terminal): short of room the labels give way whole, the widest tab's first (a label that would make its tab wider than `drive-picker-w` never shows; the tooltip has it), then folder and network names are cut with «…» down to `tab-min-w` (a letter never is); past that the tabs that do not fit leave the bar, the current one always shown with Start and the tabs that fit after it, and a «⋯» `MenuButton` («All tabs», its own Tab stop) lists every tab as a radio item, Start first, as `Tabs` with `TabOverflow.menu`. Each tab measures itself and Rust lays them out (`src/drive_fit.rs`). The «+» stays right after the last tab shown |
-| Unplugged | a USB drive removed while its tab is not current leaves at once; the current one stays, says «Not connected…» and closes like a folder tab |
-| Accessibility | a tab list; each tab a selectable tab named «label (letter)» (Start: «Start»), its tooltip as the description; the `x` a button «Close …» |
-| Not done | reordering by drag, a tab's context menu, dragging a tab out to a window (not in the design) |
-
-### 5.28 ViewSwitch
-
-The `SegmentedControl` of the three layouts in Explore's bar (§ 2.1), 22 px tall there: `list-tree`
-«Table», `panel-bottom` «Both», `layout-dashboard` «Map». Words, not icons alone: the views must be obvious to
-anyone. Ctrl+Alt+1 / 2 / 3.
-
-| ViewSwitch (the app's, `crates/ui/ui/components/view-switch.slint`) | |
-| --- | --- |
-| Data | `current` (`ExploreView`: `table`, `both`, `map`; both sides write it, «Both» by default), `enabled`; `selected(view)` when the user chooses |
-| Look | Dome UI's `SegmentedControl` at its small size, `bar-control` tall (22; 20 in compact, pending design); every state is the SegmentedControl's |
-| Tooltip | what each layout shows («Only the table», «The table, with the map under it», «Only the map») with its shortcut as key caps (`SegmentedItem.tooltip-shortcut`) |
-| Keyboard | one Tab stop; ← → going round, Home End, as a SegmentedControl. From the whole window, through `shortcut(event)` that the screen's key handler calls: Ctrl+Alt+1 / 2 / 3; any other modifier passes on, and nothing is chosen while it is disabled |
-| Accessibility | a radio group «Layout» of three radio buttons, the chosen one checked |
 
 ### 5.29 ActionProgress
 
@@ -1467,7 +1399,8 @@ behind changes with them: no OK, no Apply, no Save. Esc or «Close» closes it. 
 the scan mode (Start, § 6.7), the scan mode and the units in the status bar, and «Change in Settings» in the map's
 menu open it at their section.
 
-Each setting is a row: the label (150 px) on the left, the control, then one `caption` line on what it does.
+Each setting is a row: the label (150 px) on the left, the control, then one `caption` line on what it does. The
+theme, the density and the units are a `SegmentedControl`.
 
 | Section | Settings |
 | --- | --- |
@@ -2106,7 +2039,7 @@ the rest is checked in the Kit as the components are built.
 | # | Test | How | Passes if |
 | --- | --- | --- | --- |
 | 1 | **Own title bar with tabs** in Slint on Windows 10 and 11 | a spike window with `no-frame`, our caption buttons, tabs, drag area; resize edges; `crates/platform` handles `WM_NCHITTEST` (Snap Layouts on the maximize button) | drag and double-click to maximize, Snap Layouts flyout on Windows 11, Aero Snap, resize from every edge, Alt+Space menu, no flicker at 100–200 % DPI and across two monitors, dark / light |
-| 2 | **Memory with several drives** | step 3's engine: C: + D: + a USB drive scanned together, peak and steady memory with `diskdome-cli` | the total of the open models stays within the limit we set (proposal: 2.5 GB), or the release policy of § 5.27 is needed |
+| 2 | **Memory with several drives** | step 3's engine: C: + D: + a USB drive scanned together, peak and steady memory with `diskdome-cli` | the total of the open models stays within the limit we set (proposal: 2.5 GB), or the release policy of § 2.1 (Drive tabs › Memory) is needed |
 | 3 | **Live updates on several drives** | USN journal readers on 2–3 volumes, idle for 10 min, then a burst of 100 000 file changes (`npm install`) | idle CPU ≈ 0 %, the burst applied within 1 s, no missed change |
 | 4 | **Map styles in the CPU renderer** (done 2026-11-24: redraw 0.4–1.9 ms, Cushion the slowest) | each style at 1920 × 1080 with 50 000 rectangles, release build | redraw ≤ 16 ms per style (gradients per rectangle are the costliest) |
 | 5 | **Free space values** | `GetDiskFreeSpaceExW` on NTFS, exFAT, a network share with quotas | used + free = capacity within 1 %, the quota case explained in the tooltip |

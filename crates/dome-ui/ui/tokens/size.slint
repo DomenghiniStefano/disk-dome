@@ -66,7 +66,8 @@ export global Size {
     out property <length> statusbar: compact ? 20px : 22px;
     // A menu or select list item.
     out property <length> menu-item: compact ? 22px : 24px;
-    // A control inside a bar's `tabbar` row (Explore's layouts, § 5.28: 22 px); pending design: compact.
+    // A control inside a bar's `tabbar` row (Explore's layouts, `crates/ui/ui/components/view-switch.slint`: 22 px);
+    // pending design: compact.
     out property <length> bar-control: compact ? 20px : 22px;
     // An icon in controls and rows. Lucide's 2 px stroke at 24 px renders 1.33 px at 16, matching Segoe UI's stems
     // at 13 px.
@@ -140,15 +141,15 @@ export global Size {
     out property <length> icon-hero: 18px;
     out property <length> button-pad-x-hero: 20px;
     out property <length> button-hero-min-w: 160px;
-    // Pending design: the gap between a segmented control's frame and its chosen segment (§ 5.6).
+    // Pending design: the gap between a segmented control's frame and its chosen segment (`segmented-control.slint`).
     out property <length> segment-inset: 2px;
-    // Pending design: how narrow a text segment may get before its label is cut with «…» (§ 5.6).
+    // Pending design: how narrow a text segment may get before its label is cut with «…» (`segmented-control.slint`).
     out property <length> segment-min-w: 40px;
-    // The active tab's underline, drawn inside the bar's bottom (§ 5.7).
+    // The active tab's underline, drawn inside the bar's bottom (`tabs.slint`).
     out property <length> tab-indicator: 2px;
-    // Pending design: a tab's side padding around its label (§ 5.7 gives the text, not the room around it).
+    // Pending design: a tab's side padding around its label (only the text was decided, not the room around it).
     out property <length> tab-pad-x: 10px;
-    // Pending design: how narrow a tab may get before its label is cut with «…» (§ 5.7).
+    // Pending design: how narrow a tab may get before its label is cut with «…» (`tabs.slint`).
     out property <length> tab-min-w: 40px;
 
     // Choice controls (`crates/dome-ui/ui/components/choice/`): the check box, the radio button, the switch.

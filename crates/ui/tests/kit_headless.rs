@@ -66,7 +66,8 @@ fn kit_run() {
     );
     headless.press_key(Key::RightArrow);
     assert_eq!(kit.global::<Theme>().get_mode(), ThemeMode::Light);
-    // The arrow goes round the ends (`wrap`, on by default as in Radix, § 5.6), and back.
+    // The arrow goes round the ends (`wrap`, on by default as in Radix,
+    // `crates/dome-ui/ui/components/segmented-control/segmented-control.slint`), and back.
     headless.press_key(Key::RightArrow);
     assert_eq!(kit.global::<Theme>().get_mode(), ThemeMode::Dark);
     headless.press_key(Key::LeftArrow);

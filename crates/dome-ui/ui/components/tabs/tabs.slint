@@ -1,10 +1,25 @@
-// Tabs (§ 5.7): a row of text tabs that chooses which panel shows (the section bar, a dialog's tabs). Text `body`
-// `ink-muted`, the current tab `ink` with a `tab-indicator` `accent` underline inside the bar's bottom; no icons. One
-// Tab stop: ← → move between the tabs, Home and End go to the first and last, skipping disabled tabs, and
-// `wrap-around` goes round the ends (as Radix). `activation` chooses as the arrows arrive (automatic) or only on
-// Enter / Space (manual). A disabled tab is faded and says why in its tooltip. Short of room the tabs `shrink`,
-// cutting their labels with «…» (the tooltip says the full text), or keep them whole and end with a «⋯» `menu` of
-// every tab. `TabPanel` is the content a screen shows for the current tab.
+// Tabs: a row of text tabs that chooses which panel shows (the section bar, a dialog's tabs), `tabbar` tall.
+// Text `body` `ink-muted`, each tab its label with `tab-pad-x` on both sides; the current tab `ink` with a
+// `tab-indicator` `accent` underline inside the bar's bottom, as wide as the label (pending design); hover `hover`,
+// pressed `control-pressed`; no icons. The tabs hug their labels and the screen places them.
+//
+// One Tab stop, on the current tab: ← → move between the tabs, Home and End go to the first and last, skipping
+// disabled tabs, and `wrap-around` goes round the ends (as Radix); ↑ ↓ are left to the screen (a horizontal list, as
+// Radix). `activation` chooses as the arrows arrive (automatic) or only on Enter / Space (manual: the arrows move the
+// focus ring, and leaving the tabs puts it back on the current one). The tabs hear keys only while focused: a screen's
+// shortcuts (Ctrl+1…) set `current-index` from its own key handler. With `current-index` out of range no tab is
+// underlined, and an arrow chooses the first (→) or last (←) enabled one. A disabled tab is faded (`disabled`), not
+// clickable, skipped by the keys, and says why in its tooltip. The tooltip (a tab's `tooltip`, or the text of a cut
+// label) shows on hover, and at once for the focused tab under keyboard focus; Esc puts it away.
+//
+// Short of room the tabs `shrink` down to `tab-min-w`, cutting their labels with «…» (the tooltip says the full
+// text), or keep them whole (`menu`): the bar then ends with a small ghost «⋯» `MenuButton` («More tabs», its own Tab
+// stop) listing every tab as a radio item, the current one checked and a disabled one with its reason, and the tabs
+// slide so the focused one is whole in view. `TabPanel` is the content a screen shows for the current tab.
+//
+// Not done: vertical tabs (no vertical tab bar in the design); closable tabs and icons (`DriveTabs` is its own
+// component on the same keyboard walk); a link from a panel to its tab for screen readers (Slint 1.19 has no relation
+// property); scroll buttons.
 //
 // Slint functions have no loops, so skipping the disabled tabs and listing them in the menu are answered by Rust
 // through `TabNav` (`crates/dome-ui/src/roving.rs`, wired by `tab_nav!` on every window).
@@ -26,11 +41,11 @@ import { Tooltip } from "../tooltip/tooltip.slint";
 import { MenuButton } from "../menu/menu-button.slint";
 import { MenuEntry } from "../menu/menu-list.slint";
 
-// When a tab is chosen from the keyboard (§ 5.7): `automatic`, as soon as the arrow keys reach it (Radix's default),
+// When a tab is chosen from the keyboard: `automatic`, as soon as the arrow keys reach it (Radix's default),
 // or `manual`, the arrows only move the focus and Enter or Space choose (a tab whose panel is slow to show).
 export enum TabActivation { automatic, manual }
 
-// What the tabs do when they do not fit (§ 5.7): `shrink` down to `tab-min-w`, cutting their labels with «…» (the
+// What the tabs do when they do not fit: `shrink` down to `tab-min-w`, cutting their labels with «…» (the
 // tooltip says the full text), or keep their labels whole and end the bar with a «⋯» `menu` of every tab, sliding so
 // the focused tab stays in view.
 export enum TabOverflow { shrink, menu }

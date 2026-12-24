@@ -115,12 +115,12 @@ without a § holds its behaviour in the component's header comment and its test.
 | `ProgressBar` | progress, measured or not (§ 5.21) | `components/progress-bar/progress-bar.slint` | `kit-progress-section.slint` | `progress_headless.rs` |
 | `ScrollBar` | vertical or horizontal scrolling (§ 5.24) | `components/scroll-bar/scroll-bar.slint` | `kit-scrollbar-section.slint` | `scroll_headless.rs` |
 | `SearchField` | search with its toggles, chips and suggestions (behaviour: its header comment and its tests, `search_headless.rs`, `search_suggestions_headless.rs`, `search_chips_headless.rs`) | `components/search-field/search-field.slint` | `kit-search-section.slint` | `search_headless.rs` |
-| `SegmentedControl` | one of a few options side by side (§ 5.6; walk in `src/segmented.rs`) | `components/segmented-control/segmented-control.slint` | `kit-segmented-section.slint` | `segmented_headless.rs` |
+| `SegmentedControl` | one of a few options side by side (walk in `src/segmented.rs`; behaviour: its header comment and its test) | `components/segmented-control/segmented-control.slint` | `kit-segmented-section.slint` | `segmented_headless.rs` |
 | `Select` | one item from a list (answers in `src/select.rs`; behaviour: its header comment and its test) | `components/select/select.slint` | `kit-select-section.slint` | `select_headless.rs` |
 | `Splitter` | the handle between two panels (§ 5.24) | `components/splitter/splitter.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
 | `StatusBar`, `StatusBarItem` | the bar at the window's bottom and its items (§ 5.25) | `components/status-bar/status-bar.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
 | `Table` | the virtual table (§ 5.10; selection in `src/table.rs`, columns in `src/table_columns.rs`) | `components/table/table.slint` | `kit-table-section.slint` | `crates/ui/tests/table_headless.rs` |
-| `Tabs`, `TabPanel` | tabs and the content of one (§ 5.7; walk in `src/roving.rs`) | `components/tabs/tabs.slint` | `kit-tabs-section.slint` | `tabs_headless.rs` |
+| `Tabs`, `TabPanel` | tabs and the content of one (walk in `src/roving.rs`; behaviour: its header comment and its test) | `components/tabs/tabs.slint` | `kit-tabs-section.slint` | `tabs_headless.rs` |
 | `ToggleButton` | a button that stays on or off (behaviour: its header comment and its test) | `components/toggle-button/toggle-button.slint` | `kit-toggle-section.slint` | `toggle_headless.rs` |
 | `ToolBar` | a bar of tools whose extra items fold into «⋯» (§ 5.25; fit in `src/tool_bar.rs`) | `components/tool-bar/tool-bar.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
 | `Tooltip`, `TooltipBubble` | the hint of a control, drawn by `DomeWindow` | `components/tooltip/tooltip.slint` | `kit-tooltip-section.slint` | `tooltip_headless.rs` |
