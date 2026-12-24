@@ -228,6 +228,8 @@ fn badge_kbd_chip_and_breadcrumb() {
     assert!(harness.get_middle_last_cut(), "the last name is cut");
 
     // A long badge gives way to its box and says its whole text in the tooltip.
+    // The «…» menu closed above fades out first (`Motion.fast`): until then its popup takes the pointer.
+    headless.wait(FADE);
     assert_eq!(
         harness.get_badge_long_width(),
         harness.get_narrow_box(),

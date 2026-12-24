@@ -96,8 +96,10 @@ fn key(headless: &mut Headless, key: Key) {
     headless.frame();
 }
 
-/// The top combobox opened by a click, its fade run.
+/// The top combobox opened by a click, its fade run. A list closed just before fades out first (`Motion.fast`): until
+/// then its popup takes the click.
 fn open_by_click(headless: &mut Headless, harness: &KitComboboxHarness) {
+    headless.wait(FADE);
     headless.click(ROW_X, CONTROL / 2.0);
     headless.wait(FADE);
     assert!(harness.get_pick_open(), "a click opens the list");
@@ -308,7 +310,9 @@ fn combobox_searches_by_keyboard_and_pointer() {
     // window's margin, and scrolls.
     let long_x = harness.get_long_x() + ROW_X;
     let long_y = harness.get_long_y();
+    // Each open follows a list that closed: it fades out first (`Motion.fast`), and until then its popup takes the click.
     let open_long = |headless: &mut Headless| {
+        headless.wait(FADE);
         headless.click(long_x, long_y + CONTROL / 2.0);
         headless.wait(FADE);
         assert!(harness.get_long_open());

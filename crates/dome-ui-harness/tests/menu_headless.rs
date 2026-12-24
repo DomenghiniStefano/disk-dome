@@ -2,8 +2,8 @@
 //! its test window `KitMenuHarness`: opening and choosing with the pointer and the keyboard, the type-ahead, submenus
 //! three levels deep, disabled items, the keys going round and paging, the focus coming back to the button, the
 //! context menu, the rows' and the button's sizes, a long label cut, the shortcut in a MenuButton's tooltip, a menu
-//! matching its button's width, PgUp and PgDn on a menu longer than a page, and where popups go near the window's
-//! edges (`Placement`).
+//! matching its button's width, PgUp and PgDn on a menu longer than a page, the exit fade, and where popups go near
+//! the window's edges (`Placement`).
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the menus open near both corners, for a look.
 
@@ -32,6 +32,8 @@ const GAP: f32 = 4.0;
 const FADE: std::time::Duration = std::time::Duration::from_millis(250);
 /// A part of the menu's fade (`Motion.base`, 140 ms, in `PopupSurface`): the menu shows, not yet at its final colour.
 const INTO_FADE: std::time::Duration = std::time::Duration::from_millis(30);
+/// A part of the exit fade (`Motion.fast`, 90 ms): the menu still shows, fading.
+const INTO_EXIT: std::time::Duration = std::time::Duration::from_millis(30);
 /// A normal `secondary` button: `Size.control`.
 const CONTROL: f32 = 28.0;
 /// `Size.menu-min`: a list is never narrower.
@@ -57,6 +59,13 @@ fn save_shot(headless: &Headless, name: &str) {
     };
     let path = PathBuf::from(folder).join(format!("menu-{name}.bmp"));
     std::fs::write(&path, headless.bmp()).expect("the shots folder is writable");
+}
+
+/// Lets a closing menu finish its exit fade (`Motion.fast`): until then its popup is still shown and takes the
+/// pointer, as a click in the window would reach it.
+fn faded_out(headless: &mut Headless) {
+    headless.advance(FADE);
+    headless.frame();
 }
 
 fn chosen(harness: &KitMenuHarness) -> String {
@@ -116,6 +125,7 @@ fn menu_works_by_pointer_and_keyboard() {
     assert_eq!(harness.global::<KitMenuProbe>().get_closed(), 1);
 
     // A disabled item does nothing and the menu stays open; Esc closes it.
+    faded_out(&mut headless);
     headless.click(ROW_X, button / 2.0);
     headless.frame();
     headless.click(ROW_X, row(4.0) + FIRST_ROW);
@@ -189,6 +199,7 @@ fn menu_works_by_pointer_and_keyboard() {
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Tab);
     assert!(!harness.get_corner_open(), "Tab closes the menu");
+    faded_out(&mut headless);
 
     // The far corner: the menu opens above the button and inside the window.
     let far = (
@@ -200,6 +211,7 @@ fn menu_works_by_pointer_and_keyboard() {
     assert!(harness.get_far_open());
     save_shot(&headless, "far-corner");
     headless.press_key(Key::Escape);
+    faded_out(&mut headless);
 
     // The context menu: a right click opens it at the pointer.
     let area_y = harness.get_area_y() + ROW;
@@ -299,6 +311,7 @@ fn menu_keys_go_round_page_and_reach_the_third_level() {
     assert!(open(&harness));
     headless.press_key(Key::Backtab);
     assert!(!open(&harness), "Shift+Tab closes the menu");
+    faded_out(&mut headless);
 
     // With `keep-open-on-check`, choosing a radio item leaves the menu open: a click opens it, ↓ is By size.
     headless.click(
@@ -609,4 +622,161 @@ fn popups_flip_and_stay_inside_the_window() {
         place.invoke_x(item, 220.0, side, PopupAlign::Start, -4.0, MARGIN),
         384.0
     );
+}
+
+/// The exit fade: a menu fades out over `Motion.fast` before its popup closes, whatever closes it (Esc, a choice, a
+/// click outside, a submenu's ←). For the user it is closed at once: `is-open`, `closed` and the focus have left it,
+/// a click in it does nothing, and ↓ on the button reopens it afresh. Under reduced motion it closes at once.
+#[test]
+fn a_menu_fades_out_before_it_closes() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitMenuHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    headless.frame();
+    let button = harness.get_button_height();
+    // Inside Paste's row, which nothing highlights here.
+    let inside = (ROW_X, button + FIRST_ROW + ROW * 2.0 + ROW / 2.0);
+    let ground = rgb(&headless, inside.0, inside.1);
+    let open_by_click = |headless: &mut Headless| {
+        headless.click(ROW_X, button / 2.0);
+        headless.advance(FADE);
+        headless.frame();
+    };
+    let mid_exit = |headless: &mut Headless| {
+        headless.advance(INTO_EXIT);
+        headless.frame();
+        rgb(headless, inside.0, inside.1)
+    };
+    open_by_click(&mut headless);
+    let menu = rgb(&headless, inside.0, inside.1);
+    assert_ne!(menu, ground, "the menu is drawn");
+
+    // Esc: closed for the user at once, still drawn, fading, in the next frame.
+    headless.press_key(Key::Escape);
+    assert!(!harness.get_corner_open(), "Esc closes the menu at once");
+    assert_eq!(harness.global::<KitMenuProbe>().get_closed(), 1);
+    let fading = mid_exit(&mut headless);
+    assert!(
+        fading != menu && fading != ground,
+        "the menu fades out: {menu:?} → {fading:?} → {ground:?}"
+    );
+    // The focus came back to the button at once: ↓ during the fade reopens the menu afresh, fully drawn after its
+    // fade in.
+    headless.press_key(Key::DownArrow);
+    assert!(
+        harness.get_corner_open(),
+        "↓ during the fade reopens the menu"
+    );
+    headless.advance(FADE);
+    headless.frame();
+    assert_eq!(
+        rgb(&headless, inside.0, inside.1),
+        menu,
+        "the reopened menu is whole"
+    );
+
+    // A click in a fading menu does nothing; once the fade ends, the popup is gone.
+    headless.press_key(Key::Escape);
+    let _ = mid_exit(&mut headless);
+    headless.click(inside.0, inside.1);
+    assert_eq!(
+        chosen(&harness),
+        "",
+        "a click in a fading menu does nothing"
+    );
+    faded_out(&mut headless);
+    assert_eq!(
+        rgb(&headless, inside.0, inside.1),
+        ground,
+        "the popup closes at the end of the fade"
+    );
+
+    // A choice fades out too.
+    open_by_click(&mut headless);
+    headless.click(ROW_X, button + FIRST_ROW + ROW / 2.0 + ROW);
+    assert_eq!(chosen(&harness), "cut");
+    assert!(
+        !harness.get_corner_open(),
+        "choosing closes the menu at once"
+    );
+    let fading = mid_exit(&mut headless);
+    assert!(
+        fading != menu && fading != ground,
+        "a chosen menu fades out"
+    );
+    faded_out(&mut headless);
+
+    // A press outside fades it out, and does only that: the button pressed there does not open its own menu.
+    open_by_click(&mut headless);
+    headless.click(
+        harness.get_hinted_x() + ROW_X,
+        harness.get_button_height() / 2.0,
+    );
+    assert!(
+        !harness.get_corner_open(),
+        "a press outside closes the menu at once"
+    );
+    assert!(
+        !harness.get_hinted_open(),
+        "a press outside only closes the menu"
+    );
+    let fading = mid_exit(&mut headless);
+    assert!(
+        fading != menu && fading != ground,
+        "a menu closed by a press outside fades out"
+    );
+    faded_out(&mut headless);
+
+    // A submenu closed with ← fades out too, the top level staying.
+    let sort_row = button + FIRST_ROW + ROW * 4.0 + SEPARATOR + ROW / 2.0;
+    let in_submenu = (ROW_X + MENU_MIN + 2.0 * FRAME + ROW_X, sort_row);
+    let submenu_ground = rgb(&headless, in_submenu.0, in_submenu.1);
+    headless.click(ROW_X, button / 2.0);
+    headless.press_key(Key::DownArrow);
+    headless.type_text("s");
+    headless.press_key(Key::RightArrow);
+    headless.advance(FADE);
+    headless.frame();
+    let submenu = rgb(&headless, in_submenu.0, in_submenu.1);
+    assert_ne!(submenu, submenu_ground, "the submenu is drawn");
+    headless.press_key(Key::LeftArrow);
+    headless.advance(INTO_EXIT);
+    headless.frame();
+    let fading = rgb(&headless, in_submenu.0, in_submenu.1);
+    assert!(
+        fading != submenu && fading != submenu_ground,
+        "a submenu fades out: {submenu:?} → {fading:?} → {submenu_ground:?}"
+    );
+    assert!(harness.get_corner_open(), "← closes the submenu only");
+    headless.press_key(Key::Escape);
+    faded_out(&mut headless);
+
+    // Reduced motion: no fade, the popup is gone in the very next frame.
+    harness.set_reduced(true);
+    headless.frame();
+    headless.click(ROW_X, button / 2.0);
+    headless.frame();
+    assert_eq!(
+        rgb(&headless, inside.0, inside.1),
+        menu,
+        "under reduced motion the menu is whole at once"
+    );
+    headless.press_key(Key::Escape);
+    headless.frame();
+    assert_eq!(
+        rgb(&headless, inside.0, inside.1),
+        ground,
+        "under reduced motion the menu closes at once"
+    );
+    // Its popup is gone too: open, Esc, then at once a click on the button, which reaches it and opens the menu again.
+    headless.click(ROW_X, button / 2.0);
+    headless.press_key(Key::Escape);
+    headless.click(ROW_X, button / 2.0);
+    assert!(
+        harness.get_corner_open(),
+        "under reduced motion the next click reaches the window at once"
+    );
+    headless.press_key(Key::Escape);
+    harness.set_reduced(false);
 }

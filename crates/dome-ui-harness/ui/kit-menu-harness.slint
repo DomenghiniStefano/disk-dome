@@ -14,6 +14,7 @@ import {
     MenuEntry,
     MenuEntryKind,
     ButtonVariant,
+    Motion,
     Size,
     Theme,
 } from "@dome-ui";
@@ -86,6 +87,12 @@ export global KitMenuProbe {
 export component KitMenuHarness inherits DomeWindow {
     preferred-width: Size.window-min-w;
     preferred-height: Size.window-min-h;
+
+    // Windows' «Animation effects» off: the test turns it on and off here, since `Motion` is not exported to Rust.
+    in property <bool> reduced;
+    changed reduced => {
+        Motion.reduced = self.reduced;
+    }
 
     // For the test: where things are and whether the menus are open.
     out property <bool> corner-open: corner.is-open;

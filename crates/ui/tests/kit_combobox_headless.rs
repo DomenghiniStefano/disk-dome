@@ -133,7 +133,9 @@ fn combobox() {
     assert_eq!(chosen(&kit), ".png");
 
     // A quick turn of the wheel over the open list scrolls the list, not the Kit's page; a click then chooses the row
-    // under the pointer, another extension.
+    // under the pointer, another extension. The list closed by Enter fades out first (`Motion.fast`): until then its
+    // popup takes the click.
+    headless.wait(FADE);
     headless.click(button.0, button.1);
     headless.wait(FADE);
     let page = kit.get_page_y();

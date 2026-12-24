@@ -492,6 +492,8 @@ fn tick_column(headless: &mut Headless, kit: &KitWindow, item: usize) {
     settle(headless);
     headless.press_key(Key::Escape);
     settle(headless);
+    // The menu fades out (`Motion.fast`); until it is gone its popup takes the next click.
+    headless.wait(GLIDE_DONE);
 }
 
 /// The middle of the shown column `title`, from the table's left edge.
@@ -1080,6 +1082,8 @@ fn menu(headless: &mut Headless, kit: &KitWindow) {
     headless.press_key(Key::Return);
     settle(headless);
     assert_eq!(data.get_chosen(), "Open", "Esc closed the menu");
+    // The menu fades out (`Motion.fast`); until it is gone its popup takes the next click.
+    headless.wait(GLIDE_DONE);
 }
 
 /// The window's corner dragged to each of `sizes`: the map takes the width the side panel leaves of the window and is
@@ -1124,6 +1128,8 @@ fn columns_action(headless: &mut Headless, kit: &KitWindow, above_last: usize) {
     }
     headless.press_key(Key::Return);
     settle(headless);
+    // The menu fades out (`Motion.fast`); until it is gone its popup takes the next press.
+    headless.wait(GLIDE_DONE);
 }
 
 /// Where column `at` of the default columns starts, from the table's left edge.

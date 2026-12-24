@@ -290,7 +290,9 @@ fn select_works_by_pointer_and_keyboard() {
         "a letter repeated goes to the next item with it"
     );
 
-    // The list is never narrower than its select.
+    // The list is never narrower than its select. The last list closed fades out first (`Motion.fast`): until then its
+    // popup takes the click.
+    headless.wait(OPENED);
     headless.click(
         harness.get_filled_x() + ROW_X,
         harness.get_filled_y() + CONTROL / 2.0,
@@ -306,6 +308,7 @@ fn select_works_by_pointer_and_keyboard() {
         "the list is as wide as the select"
     );
     headless.press_key(Key::Escape);
+    headless.wait(OPENED);
 
     // Nothing chosen: the pointer opens the list on no item, so Enter chooses nothing; ↓, Enter and Space open it on
     // the first item, ↑ on the last; with `wrap-around`, ↑ from the first item goes round to the last.
@@ -345,7 +348,9 @@ fn select_works_by_pointer_and_keyboard() {
         "`wrap-around` goes round"
     );
 
-    // The menu's keys in the list: End, Home, PgDn, PgUp, the type-ahead; Space chooses; Tab closes.
+    // The menu's keys in the list: End, Home, PgDn, PgUp, the type-ahead; Space chooses; Tab closes. The last list
+    // closed fades out first.
+    headless.wait(OPENED);
     headless.click(ROW_X, CONTROL / 2.0);
     headless.frame();
     assert!(harness.get_sort_open());

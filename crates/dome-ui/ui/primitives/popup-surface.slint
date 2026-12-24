@@ -1,7 +1,7 @@
 // The level-1 floating surface (`docs/slint.md` › Elevation): `raised`, a 1 px `edge`, radius `panel`, the level-1
-// shadow, an inner padding, free content. It appears with a fade and a rise from the side its popup opened on
-// (`docs/slint.md` › Motion). Menus (`MenuFrame`) and tooltips (`TooltipBubble`) are this surface with their own
-// padding.
+// shadow, an inner padding, free content. It appears with a fade and a rise from the side its popup opened on, and
+// leaves with a plain fade when told (`docs/slint.md` › Motion). Menus (`MenuFrame`) and tooltips (`TooltipBubble`)
+// are this surface with their own padding.
 //
 // Not a component of the design system: screens never use it (it is not exported from `index.slint`).
 
@@ -18,6 +18,8 @@ export component PopupSurface {
     in property <PopupSide> side: PopupSide.bottom;
     // False draws it at once, as the Kit does.
     in property <bool> animate-in: true;
+    // Fading out before its popup closes: a plain fade over `Motion.fast`, no movement (`docs/slint.md` › Motion).
+    in property <bool> leaving;
 
     // Set once the surface exists, so the fade and the rise run from their start values.
     property <bool> entered: !root.animate-in;
@@ -43,7 +45,7 @@ export component PopupSurface {
         y: root.side == PopupSide.bottom ? -root.rise : root.side == PopupSide.top ? root.rise : 0;
         width: root.width;
         height: root.height;
-        opacity: root.entered ? 1 : 0;
+        opacity: root.entered && !root.leaving ? 1 : 0;
         background: Theme.raised;
         border-width: Size.border-hairline;
         border-color: Theme.edge;
@@ -52,7 +54,7 @@ export component PopupSurface {
         drop-shadow-offset-y: Size.shadow-1-y;
         drop-shadow-blur: Size.shadow-1-blur;
         animate opacity {
-            duration: Motion.base;
+            duration: root.leaving ? Motion.fast : Motion.base;
             easing: Motion.ease-out;
         }
         // The software renderer puts things on whole pixels: eased, the 4 px of rise would come in two jumps in the
