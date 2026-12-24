@@ -7,8 +7,8 @@
 //! `scroll-thumb-hover` under the pointer and while held, without moving; the track shows under the pointer and while
 //! held; a disabled bar is faded and does nothing; a very long content keeps the thumb at `thumb-min`; the default bar
 //! hides at rest, shows when the content moves or the pointer is over it, and fades only after its delay; `on-hover`
-//! arrows appear under the pointer; the default bar waits its delay after the pointer leaves too; an `always` bar
-//! over content that fits shows its track and arrows and no thumb.
+//! arrows appear under the pointer; the default bar waits its delay after the pointer leaves too; an `auto` bar over
+//! content that fits is not drawn; an `always` bar over content that fits shows its track and arrows and no thumb.
 
 use std::time::Duration;
 
@@ -432,6 +432,18 @@ fn scroll_bar_arrows_track_drag_wheel_and_visibility() {
         ground,
         "let go off the bar, the track goes"
     );
+
+    // An `auto` bar over content that fits is not drawn, at rest or under the pointer, though it has arrows and a track.
+    let fits_x = MARGIN * 6.0;
+    let fits_drawn = |headless: &Headless| {
+        (0..LENGTH as usize)
+            .filter(|&along| lit_across(headless, fits_x, LOWER + along as f32, ground) > 0)
+            .count()
+    };
+    assert_eq!(fits_drawn(&headless), 0, "`auto` over content that fits");
+    headless.hover(fits_x + BAR / 2.0, LOWER + LENGTH / 2.0);
+    wait(&mut headless, AFTER_FADE);
+    assert_eq!(fits_drawn(&headless), 0, "nor under the pointer");
 
     // An `always` bar over content that fits: its track shows, with no thumb on it.
     let track = |along: f32| {
