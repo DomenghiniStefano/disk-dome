@@ -1,9 +1,9 @@
-// Splitter (§ 5.24): the 1 px `line` between two panes that the user drags to share the room between them, as
-// shadcn's Resizable handle (react-resizable-panels) and WAI-ARIA's window splitter. Its hit area is `splitter-hit`
-// wide, centred on the line, with the `col-resize` / `row-resize` pointer; the line turns `ink-faint` while hovered or
-// dragged. It keeps both panes inside their minimums and maximums. The keyboard moves it too: one Tab stop, the arrows
-// along its axis by `step`, Home and End to either limit, Enter back to the default; a click does not take the focus;
-// a double click restores the default as well. Disabled, it is faded and takes no pointer and no focus.
+// Splitter: the 1 px `line` between two panes that the user drags to share the room between them, as shadcn's Resizable
+// handle (react-resizable-panels) and WAI-ARIA's window splitter. Its hit area is `splitter-hit` wide, centred on the
+// line, with the `col-resize` / `row-resize` pointer; the line turns `ink-faint` while hovered or dragged. It keeps
+// both panes inside their minimums and maximums. The keyboard moves it too: one Tab stop, the arrows along its axis by
+// `step`, Home and End to either limit, Enter back to the default; a click does not take the focus; a double click
+// restores the default as well. Disabled, it is faded and takes no pointer and no focus.
 //
 // Slint 1.19 has no separator role: screen readers get a `slider` over the first pane's length in logical pixels,
 // with its limits and `step`, increment and decrement, named by the screen's `accessible-label` (default «Resize»).
@@ -132,7 +132,8 @@ export component Splitter {
         focus := FocusTarget {
             enabled: root.enabled;
             kit-state: root.kit-state;
-            // Space does nothing; Enter restores the default (WAI-ARIA's Enter collapses: § 5.24, owner question).
+            // Space does nothing; Enter restores the default (WAI-ARIA's Enter collapses a pane: not done, see the
+            // header).
             enter-activates: false;
             key-pressed(event) => {
                 if (event.text == root.back-key) {

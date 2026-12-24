@@ -1,7 +1,8 @@
-//! The toolbar's fit (`docs/screens.md` § 5.25): how many of a `ToolBar`'s or `PanelHeader`'s items show before
-//! the rest fold into its «⋯» menu, which Slint cannot work out itself since its functions have no loops. Pure
-//! functions over the items' natural widths, measured by the Slint half; `tool_bar_fit!` wires them to an app's
-//! `ToolBarFit` global, with [`crate::breadcrumb::with_width`] and [`crate::breadcrumb::total`] for the widths.
+//! The toolbar's fit (`crates/dome-ui/ui/components/tool-bar/tool-bar.slint`): how many of a `ToolBar`'s or
+//! `PanelHeader`'s items show before the rest fold into its «⋯» menu, which Slint cannot work out itself since its
+//! functions have no loops. Pure functions over the items' natural widths, measured by the Slint half; `tool_bar_fit!`
+//! wires them to an app's `ToolBarFit` global, with [`crate::breadcrumb::with_width`] and [`crate::breadcrumb::total`]
+//! for the widths.
 
 use std::ops::Range;
 
@@ -64,9 +65,10 @@ fn to_index(value: usize) -> i32 {
     i32::try_from(value).unwrap_or(i32::MAX)
 }
 
-/// Writes `pub fn install_tool_bar_fit(window)` in the calling module: it wires a window's `ToolBarFit` global (§ 5.25)
-/// to [`crate::tool_bar`], with the breadcrumb's [`crate::breadcrumb::with_width`] and [`crate::breadcrumb::total`] for the items' widths.
-/// The folded items become entries of the «⋯» menu, so the app names its `MenuEntry` and `MenuEntryKind` too:
+/// Writes `pub fn install_tool_bar_fit(window)` in the calling module: it wires a window's `ToolBarFit` global to
+/// [`crate::tool_bar`], with the breadcrumb's [`crate::breadcrumb::with_width`] and [`crate::breadcrumb::total`] for
+/// the items' widths. The folded items become entries of the «⋯» menu, so the app names its `MenuEntry` and
+/// `MenuEntryKind` too:
 ///
 /// ```ignore
 /// use crate::generated::{MenuEntry, MenuEntryKind, ToolBarFit, ToolBarItem, ToolBarItemKind};

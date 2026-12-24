@@ -1,13 +1,13 @@
-// BarSeparator (§ 5.25): the line between two groups of a bar, 1 px wide in `line`, centred on the bar's height. A
-// `toolbar` one (a toolbar or a panel header) is `toolbar-separator-h` tall with `group-gap` / 2 of room on each side;
-// a `statusbar` one is `statusbar-separator-h` tall with `statusbar-gap` on each side. A `ToolBar` draws it for its
-// separator items; a screen places it between its own children.
+// BarSeparator: the line between two groups of a bar, 1 px wide in `line`, centred on the bar's height. A `toolbar` one
+// (a toolbar or a panel header) is `toolbar-separator-h` tall with `group-gap` / 2 of room on each side; a `statusbar`
+// one is `statusbar-separator-h` tall with `statusbar-gap` on each side. A `ToolBar` draws it for its separator items;
+// a screen places it between its own children.
 
 import { Size } from "../../tokens/size.slint";
 import { Theme } from "../../tokens/theme.slint";
 
-// Which bar a `BarSeparator` sits in (§ 5.25): a `toolbar` (or a panel header) or the `statusbar`; each takes its
-// bar's height and room.
+// Which bar a `BarSeparator` sits in: a `toolbar` (or a panel header) or the `statusbar`; each takes its bar's height
+// and room.
 export enum BarSeparatorVariant { toolbar, statusbar }
 
 global BarSeparatorLook {

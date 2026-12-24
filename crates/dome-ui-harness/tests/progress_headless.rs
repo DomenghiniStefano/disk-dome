@@ -1,9 +1,10 @@
-//! ProgressBar and UsageBar off screen (`docs/screens.md` § 5.21), on their test window `KitProgressHarness`: a
-//! 2 px determinate scan line that fills `value` of `maximum`, eases to a new value (at once with reduced motion),
-//! keeps inside its track and says its value; an indeterminate one whose 30 % segment slides across the track over
-//! the frames (by pixels) at an even pace, from just off the start to just off the end, and stays still over the start
-//! with reduced motion; usage bars 6 px and 4 px tall in both densities, drawn at once, `bar-fill` on `bar-track`,
-//! `warning` only above 90 %, saying their value or the screen's words.
+//! ProgressBar and UsageBar off screen (`crates/dome-ui/ui/components/progress-bar/progress-bar.slint`,
+//! `crates/dome-ui/ui/components/usage-bar/usage-bar.slint`), on their test window `KitProgressHarness`: a 2 px
+//! determinate scan line that fills `value` of `maximum`, eases to a new value (at once with reduced motion), keeps
+//! inside its track and says its value; an indeterminate one whose 30 % segment slides across the track over the frames
+//! (by pixels) at an even pace, from just off the start to just off the end, and stays still over the start with
+//! reduced motion; usage bars 6 px and 4 px tall in both densities, drawn at once, `bar-fill` on `bar-track`, `warning`
+//! only above 90 %, saying their value or the screen's words.
 
 use std::time::Duration;
 
@@ -17,11 +18,14 @@ const HEIGHT: u32 = 600;
 /// Where the harness puts the bars: x = `space-32`, one `space-32` below the other, `dialog-sm` (400) wide.
 const INSET: f32 = 32.0;
 const BAR: f32 = 400.0;
-/// § 5.21: the scan line is 2 px; usage bars 6 px on the drive cards, 4 px in the picker.
+/// `crates/dome-ui/ui/components/progress-bar/progress-bar.slint`,
+/// `crates/dome-ui/ui/components/usage-bar/usage-bar.slint`: the scan line is 2 px; usage bars 6 px on the drive cards,
+/// 4 px in the picker.
 const LINE: f32 = 2.0;
 const USAGE: f32 = 6.0;
 const USAGE_SMALL: f32 = 4.0;
-/// § 5.21: the indeterminate segment covers 30 % of the track: 0.30 × 400 = 120.
+/// `crates/dome-ui/ui/components/progress-bar/progress-bar.slint`: the indeterminate segment covers 30 % of the track:
+/// 0.30 × 400 = 120.
 const SEGMENT: f32 = 120.0;
 /// The dark theme's colours (`docs/slint.md` › Colour): `bar-fill`, `bar-track`, `warning`, `accent`.
 const BAR_FILL: [u8; 4] = [0x6e, 0x70, 0x72, 0xff];

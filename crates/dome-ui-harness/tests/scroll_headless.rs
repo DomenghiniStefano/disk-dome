@@ -1,13 +1,13 @@
-//! The ScrollBar off screen (`docs/screens.md` § 5.24), on its test window `KitScrollHarness`: the arrows step
-//! and stop at the ends, and held repeat after `repeat-delay`, every `repeat-interval`; a press on the track pages
-//! towards the pointer and, held, repeats until the thumb reaches it; Shift+click and `jump` put the thumb under the
-//! pointer, ready to drag in the same press; the thumb drags; the wheel over a bar scrolls along its axis; a change
-//! from the screen is not reported as the user's. By pixels: an `auto` bar shows at rest, its thumb `scroll-thumb`
-//! thick and coloured, after the room of its hidden arrows, and widens to `scroll-thumb-hover` under the pointer and
-//! while held, without moving; the track shows under the pointer and while held; a disabled bar is faded and does
-//! nothing; a very long content keeps the thumb at `thumb-min`; the default bar hides at rest, shows when the content
-//! moves or the pointer is over it, and fades only after its delay; `on-hover` arrows appear under the pointer; an
-//! `always` bar over content that fits shows its track and arrows and no thumb.
+//! The ScrollBar off screen (`crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`), on its test window
+//! `KitScrollHarness`: the arrows step and stop at the ends, and held repeat after `repeat-delay`, every
+//! `repeat-interval`; a press on the track pages towards the pointer and, held, repeats until the thumb reaches it;
+//! Shift+click and `jump` put the thumb under the pointer, ready to drag in the same press; the thumb drags; the wheel
+//! over a bar scrolls along its axis; a change from the screen is not reported as the user's. By pixels: an `auto` bar
+//! shows at rest, its thumb `scroll-thumb` thick and coloured, after the room of its hidden arrows, and widens to
+//! `scroll-thumb-hover` under the pointer and while held, without moving; the track shows under the pointer and while
+//! held; a disabled bar is faded and does nothing; a very long content keeps the thumb at `thumb-min`; the default bar
+//! hides at rest, shows when the content moves or the pointer is over it, and fades only after its delay; `on-hover`
+//! arrows appear under the pointer; an `always` bar over content that fits shows its track and arrows and no thumb.
 
 use std::time::Duration;
 
@@ -34,7 +34,8 @@ const BAR: f32 = 10.0;
 /// `scroll-step`: one `row`.
 const STEP: f32 = 22.0;
 
-// The bar with arrows (§ 5.24): its track is the length less two arrows, its thumb the track × visible / content.
+// The bar with arrows (`crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`): its track is the length less two
+// arrows, its thumb the track × visible / content.
 const TRACK: f32 = LENGTH - 2.0 * BAR;
 const THUMB: f32 = TRACK * LENGTH / (LENGTH * 5.0);
 const TRAVEL: f32 = TRACK - THUMB;

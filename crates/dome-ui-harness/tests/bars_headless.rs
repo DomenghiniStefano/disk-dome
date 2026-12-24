@@ -1,15 +1,15 @@
-//! The Splitter, ToolBar, PanelHeader and StatusBar off screen (`docs/screens.md` § 5.24, § 5.25), on their test
-//! window `KitBarsHarness`: a 1 px `line` splitter, `ink-faint` hovered or dragged, dragged past both panes' limits
-//! and back, moved by the keyboard, restored by Enter and a double click inside its hit area, kept inside a shrinking
-//! total (the first pane keeping its minimum when both do not fit); a vertical one dragged along y within its first
-//! pane's limits, which a click does not focus, faded and deaf to the pointer when disabled; a toolbar whose separator
-//! is a centred `line`, whose last items fold into «⋯» as it narrows, a separator never ending the row, a folded toggle
-//! flipped and a folded button chosen from the menu by keyboard; a panel header whose options menu always shows, lines
-//! up on its button's right edge, and whose child leads; a status bar whose right group sits at its end, whose
-//! separator is a centred `line`, whose `first` texts shorten before the `later` one, the rest whole, whose tooltip
-//! opens above it, and whose button item has the hover and press fills, a click, Enter, Space and a Tab stop; and a
-//! toolbar whose children sit `group-gap` after its items, `tool-gap` apart and centred, give way before the item folds,
-//! and whose app menu follows the folded item.
+//! The Splitter, ToolBar, PanelHeader and StatusBar off screen (`crates/dome-ui/ui/components/splitter/`, `tool-bar/`,
+//! `panel-header/`, `status-bar/`), on their test window `KitBarsHarness`: a 1 px `line` splitter, `ink-faint` hovered
+//! or dragged, dragged past both panes' limits and back, moved by the keyboard, restored by Enter and a double click
+//! inside its hit area, kept inside a shrinking total (the first pane keeping its minimum when both do not fit); a
+//! vertical one dragged along y within its first pane's limits, which a click does not focus, faded and deaf to the
+//! pointer when disabled; a toolbar whose separator is a centred `line`, whose last items fold into «⋯» as it narrows,
+//! a separator never ending the row, a folded toggle flipped and a folded button chosen from the menu by keyboard; a
+//! panel header whose options menu always shows, lines up on its button's right edge, and whose child leads; a status
+//! bar whose right group sits at its end, whose separator is a centred `line`, whose `first` texts shorten before the
+//! `later` one, the rest whole, whose tooltip opens above it, and whose button item has the hover and press fills, a
+//! click, Enter, Space and a Tab stop; and a toolbar whose children sit `group-gap` after its items, `tool-gap` apart
+//! and centred, give way before the item folds, and whose app menu follows the folded item.
 
 use std::time::Duration;
 

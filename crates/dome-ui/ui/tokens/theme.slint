@@ -92,7 +92,8 @@ export global Theme {
     // The scroll bar's thumb, `ink` at 24 % / 22 %; then hovered or dragged.
     out property <color> scroll-thumb: dark ? #e8eaec3d : #191c2038;
     out property <color> scroll-thumb-hover: dark ? #e8eaec66 : #191c205c;
-    // Pending design: the scroll bar's track while it is widened; none, since § 5.24 draws no track.
+    // Pending design: the scroll bar's track while it is widened; none, since the design draws no track
+    // (`crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`).
     out property <color> scroll-track: transparent;
     // Over the window behind a dialog.
     out property <color> scrim: dark ? #0000008c : #1a1c2059;

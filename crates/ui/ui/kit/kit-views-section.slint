@@ -48,7 +48,8 @@ export global KitOperationsData {
     callback stop-requested(id: int);
 }
 
-// A status bar as § 5.25 lays it out, with ActionProgress before «Live»; above it the area a toast may cover.
+// A status bar as `crates/dome-ui/ui/components/status-bar/status-bar.slint` lays it out, with ActionProgress before
+// «Live»; above it the area a toast may cover.
 component KitOperationsBar inherits Rectangle {
     in property <[Operation]> operations;
     in property <KitState> kit-state: KitState.live;
