@@ -1,6 +1,7 @@
-//! The SegmentedControl off screen (`docs/screens.md` § 5.6), on its test window `KitSegmentedHarness`: the
-//! arrow keys, Home and End skip a disabled segment and go round the ends; a click on a disabled segment chooses
-//! nothing; a segment's shortcut shows in its tooltip; an icon-only segment says its text in the tooltip, at once on
+//! The SegmentedControl off screen (`crates/dome-ui/ui/components/segmented-control/segmented-control.slint`), on its
+//! test window `KitSegmentedHarness`: the arrow keys (↑ ↓ as ← →), Home and End skip a disabled segment and go round
+//! the ends; each control is one Tab stop; a click on a disabled segment chooses nothing and resting on it says why; a
+//! segment's shortcut shows in its tooltip; icon-only segments are square and say their text in the tooltip, at once on
 //! keyboard focus, and Esc puts it away. Long labels in a narrow box give way and say their full text in the tooltip;
 //! the control hugs its segments, or fills its layout's width split equally.
 
@@ -125,12 +126,30 @@ fn segmented_widths_keyboard_pointer_and_tooltips() {
     headless.press_key(Key::Home);
     assert_eq!(harness.get_text_current_index(), 0);
 
+    // Icon-only segments are square: three of them in the frame.
+    assert_eq!(
+        harness.get_icons_width(),
+        3.0 * ICON_SEGMENT + 2.0 * INSET,
+        "icon-only segments are square"
+    );
+
     // A click on the disabled icon segment chooses nothing.
     let icons_y = harness.get_icons_y() + INSET + 4.0;
     headless.click(icon_segment(1), icons_y);
     settle(&mut headless);
     assert_eq!(harness.get_icons_current_index(), 0);
     assert_eq!(harness.get_icons_selections(), 0);
+
+    // Resting on a disabled segment says why: «Both» is not icon-only and its label is whole, so only its `tooltip`
+    // can make one show.
+    headless.hover(
+        harness.get_text_both_x() + FILL_PROBE,
+        harness.get_text_y() + INSET + 4.0,
+    );
+    settle(&mut headless);
+    headless.advance(AFTER_DELAY);
+    settle(&mut headless);
+    assert_eq!(harness.get_text_tooltip(), 1, "a disabled segment says why");
 
     // Resting on an icon-only segment shows its text.
     headless.hover(icon_segment(2), icons_y);
@@ -164,4 +183,26 @@ fn segmented_widths_keyboard_pointer_and_tooltips() {
     headless.press_key(Key::Escape);
     settle(&mut headless);
     assert_eq!(harness.get_icons_tooltip(), -1, "Esc puts it away");
+
+    // One Tab stop per control: Shift+Tab goes back to the text segments, whose arrows then answer; ↑ and ↓ choose as
+    // ← and →.
+    headless.press_key_with(Key::Shift, Key::Tab);
+    headless.press_key(Key::RightArrow);
+    assert_eq!(
+        harness.get_text_current_index(),
+        2,
+        "Shift+Tab reaches the control before: one Tab stop each"
+    );
+    headless.press_key(Key::UpArrow);
+    assert_eq!(
+        harness.get_text_current_index(),
+        0,
+        "↑ chooses the previous segment"
+    );
+    headless.press_key(Key::DownArrow);
+    assert_eq!(
+        harness.get_text_current_index(),
+        2,
+        "↓ chooses the next segment"
+    );
 }

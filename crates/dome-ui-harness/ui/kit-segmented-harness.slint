@@ -1,7 +1,8 @@
-// The SegmentedControl's test window (`tests/segmented_headless.rs`, § 5.6): text segments with a disabled one the
+// The SegmentedControl's test window (`tests/segmented_headless.rs`,
+// `crates/dome-ui/ui/components/segmented-control/segmented-control.slint`): text segments with a disabled one the
 // arrow keys skip and one with a shortcut, icon-only segments (square, their text in the tooltip) with a disabled one,
-// long labels in a box too narrow for them, and the same control hugging and filling a panel's width. Tests only;
-// texts are the test's own, not translated.
+// long labels in a box too narrow for them, and the same control hugging and filling a panel's width. Tests only; texts
+// are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -20,8 +21,11 @@ export component KitSegmentedHarness inherits DomeWindow {
     out property <length> text-y: text-row.y;
     out property <length> text-width: text.width;
     out property <int> text-tooltip: text.tooltip-index;
+    // Where the disabled «Both» starts: after the frame's inset and the first segment.
+    out property <length> text-both-x: text.x + first-only.preferred-width - Size.segment-inset;
     out property <int> icons-current-index: icons.current-index;
     out property <length> icons-y: icons-row.y;
+    out property <length> icons-width: icons.width;
     out property <int> icons-tooltip: icons.tooltip-index;
     // How many times `selected` was called on the icon-only control.
     out property <int> icons-selections;
@@ -98,6 +102,13 @@ export component KitSegmentedHarness inherits DomeWindow {
                     accessible-label: "Side panel list";
                 }
             }
+        }
+
+        // The text control's first segment alone, never shown: a segment inside a control cannot be read from outside,
+        // and this twin's width says where the second starts.
+        first-only := SegmentedControl {
+            visible: false;
+            items: [{ text: "Table" }];
         }
     }
 }

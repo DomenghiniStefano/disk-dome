@@ -11,8 +11,9 @@ export global Motion {
     out property <duration> base: reduced ? 0ms : 140ms;
     // Dialogs appearing.
     out property <duration> slow: reduced ? 0ms : 200ms;
-    // The indeterminate progress segment crosses the whole track in this time, at an even pace (§ 5.21: `slow` × 6);
-    // 0 with reduced motion, and the segment stays still.
+    // The indeterminate progress segment crosses the whole track in this time, at an even pace (`slow` × 6,
+    // `crates/dome-ui/ui/components/progress-bar/progress-bar.slint`); 0 with reduced motion, and the segment stays
+    // still.
     out property <duration> progress-sweep: slow * 6;
     // Pending design: one turn of the progress ring of a pending row (§ 5.10) or a busy search field
     // (`crates/dome-ui/ui/components/search-field/search-field.slint`), which turns at an even pace while the work goes
@@ -21,7 +22,8 @@ export global Motion {
     // The search applies after the typing rests this long; Enter applies at once
     // (`crates/dome-ui/ui/components/search-field/search-field.slint`).
     out property <duration> search-rest: 150ms;
-    // Pending design: how long the scroll bar stays after the scrolling stops (§ 5.24 says only «while scrolling»).
+    // Pending design: how long the scroll bar stays after the scrolling stops
+    // (`crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`; the design says only «while scrolling»).
     out property <duration> scrollbar-linger: 1000ms;
     // Pending design: a held scroll bar arrow or track starts repeating after this, then repeats every interval.
     out property <duration> repeat-delay: 400ms;

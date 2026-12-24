@@ -1,7 +1,8 @@
-//! The Table inside a page that scrolls (`docs/screens.md` § 5.10, § 5.24), as the Kit's sections sit in the
-//! Kit's page: the test window `KitTableHarness` with its page larger than the window both ways. A grip drag resizes
-//! the column and a scroll bar drag scrolls the rows, move after move, and the page stays where it is; the wheel over
-//! the rows or its scroll bar scrolls the table, and the page only once the table is at its end.
+//! The Table inside a page that scrolls (`docs/screens.md` § 5.10,
+//! `crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`), as the Kit's sections sit in the Kit's page: the test
+//! window `KitTableHarness` with its page larger than the window both ways. A grip drag resizes the column and a scroll
+//! bar drag scrolls the rows, move after move, and the page stays where it is; the wheel over the rows or its scroll
+//! bar scrolls the table, and the page only once the table is at its end.
 
 #![cfg(feature = "kit")]
 
@@ -32,14 +33,16 @@ const HEADER_Y: f32 = INSET + HEADER / 2.0;
 const NAME: f32 = 300.0;
 const SIZE: f32 = 100.0;
 const GRIP_INSET: f32 = 3.0;
-/// The harness's table is Name, Size and Files (80) and the 22 px of the Columns… button: the vertical bar (§ 5.24,
-/// `scrollbar` 10) is its last 10 px, under the header, as tall as the ten rows.
+/// The harness's table is Name, Size and Files (80) and the 22 px of the Columns… button: the vertical bar
+/// (`crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`, `scrollbar` 10) is its last 10 px, under the header, as
+/// tall as the ten rows.
 const TABLE_WIDTH: f32 = NAME + SIZE + 80.0 + 22.0;
 const SCROLL_BAR: f32 = 10.0;
 const BAR_X: f32 = INSET + TABLE_WIDTH - SCROLL_BAR / 2.0;
 const BAR_TOP: f32 = INSET + HEADER;
 const BAR_LENGTH: f32 = PAGE_ROWS * ROW;
-/// § 5.24: on 1000 rows the thumb is at its shortest, `scroll-thumb-min` (24), so it travels the bar less that.
+/// `crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`: on 1000 rows the thumb is at its shortest,
+/// `scroll-thumb-min` (24), so it travels the bar less that.
 const THUMB: f32 = 24.0;
 const TRAVEL: f32 = BAR_LENGTH - THUMB;
 /// A drag as the real pointer sends it: a move every 2 px with a frame between them. The page takes a drag over

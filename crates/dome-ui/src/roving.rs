@@ -1,7 +1,8 @@
-//! The walk over a row of items with one Tab stop (roving focus), shared by the segmented control (§ 5.6) and the
-//! tabs (§ 5.7): the arrow keys, Home and End skip the disabled items, which Slint cannot do itself since its functions
-//! have no loops. Pure functions over the items' `disabled` flags; `segmented_nav!` and `tab_nav!` wire them to an
-//! app's `SegmentedNav` and `TabNav` globals.
+//! The walk over a row of items with one Tab stop (roving focus), shared by the segmented control
+//! (`crates/dome-ui/ui/components/segmented-control/segmented-control.slint`) and the tabs
+//! (`crates/dome-ui/ui/components/tabs/tabs.slint`): the arrow keys, Home and End skip the disabled items, which Slint
+//! cannot do itself since its functions have no loops. Pure functions over the items' `disabled` flags;
+//! `segmented_nav!` and `tab_nav!` wire them to an app's `SegmentedNav` and `TabNav` globals.
 
 /// The indices of the items the keyboard can choose, in order.
 fn enabled(disabled: &[bool]) -> Vec<i32> {
@@ -52,9 +53,9 @@ pub fn step(disabled: &[bool], from: i32, forward: bool, wrap: bool) -> i32 {
     }
 }
 
-/// Writes `pub fn install_tab_nav(window)` in the calling module: it wires a window's `TabNav` global (§ 5.7) to
-/// [`crate::roving`], and builds the overflow menu's entries (one radio item per tab, the current one checked, its index as
-/// the entry's `id`) with the app's own `MenuEntry`:
+/// Writes `pub fn install_tab_nav(window)` in the calling module: it wires a window's `TabNav` global
+/// (`crates/dome-ui/ui/components/tabs/tabs.slint`) to [`crate::roving`], and builds the overflow menu's entries (one
+/// radio item per tab, the current one checked, its index as the entry's `id`) with the app's own `MenuEntry`:
 ///
 /// ```ignore
 /// use crate::generated::{MenuEntry, MenuEntryKind, TabItem, TabNav};
@@ -97,7 +98,8 @@ macro_rules! tab_nav {
 }
 
 /// Writes `pub fn $install(window)`: it wires the `step` and `edge` callbacks of a row with one Tab stop (a
-/// `SegmentedNav`, a `TabNav`) to [`crate::roving`]. Shared by [`crate::segmented_nav!`] and [`tab_nav!`]; not for apps.
+/// `SegmentedNav`, a `TabNav`) to [`crate::roving`]. Shared by [`crate::segmented_nav!`] and [`tab_nav!`]; not for
+/// apps.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! roving_nav {

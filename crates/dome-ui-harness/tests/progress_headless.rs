@@ -1,8 +1,10 @@
-//! ProgressBar and UsageBar off screen (`docs/screens.md` § 5.21), on their test window `KitProgressHarness`: a
-//! 2 px determinate scan line that fills `value` of `maximum`, eases to a new value (at once with reduced motion),
-//! keeps inside its track and says its value; an indeterminate one whose 30 % segment slides across the track over
-//! the frames (by pixels) and stays still over the start with reduced motion; usage bars 6 px and 4 px tall in both
-//! densities, drawn at once, `bar-fill` on `bar-track`, and `warning` only above 90 %.
+//! ProgressBar and UsageBar off screen (`crates/dome-ui/ui/components/progress-bar/progress-bar.slint`,
+//! `crates/dome-ui/ui/components/usage-bar/usage-bar.slint`), on their test window `KitProgressHarness`: a 2 px
+//! determinate scan line that fills `value` of `maximum`, eases to a new value (at once with reduced motion), keeps
+//! inside its track and says its value; an indeterminate one whose 30 % segment slides across the track over the frames
+//! (by pixels) at an even pace, from just off the start to just off the end, and stays still over the start with
+//! reduced motion; usage bars 6 px and 4 px tall in both densities, drawn at once, `bar-fill` on `bar-track`, `warning`
+//! only above 90 %, saying their value or the screen's words.
 
 use std::time::Duration;
 
@@ -16,11 +18,14 @@ const HEIGHT: u32 = 600;
 /// Where the harness puts the bars: x = `space-32`, one `space-32` below the other, `dialog-sm` (400) wide.
 const INSET: f32 = 32.0;
 const BAR: f32 = 400.0;
-/// § 5.21: the scan line is 2 px; usage bars 6 px on the drive cards, 4 px in the picker.
+/// `crates/dome-ui/ui/components/progress-bar/progress-bar.slint`,
+/// `crates/dome-ui/ui/components/usage-bar/usage-bar.slint`: the scan line is 2 px; usage bars 6 px on the drive cards,
+/// 4 px in the picker.
 const LINE: f32 = 2.0;
 const USAGE: f32 = 6.0;
 const USAGE_SMALL: f32 = 4.0;
-/// § 5.21: the indeterminate segment covers 30 % of the track: 0.30 × 400 = 120.
+/// `crates/dome-ui/ui/components/progress-bar/progress-bar.slint`: the indeterminate segment covers 30 % of the track:
+/// 0.30 × 400 = 120.
 const SEGMENT: f32 = 120.0;
 /// The dark theme's colours (`docs/slint.md` › Colour): `bar-fill`, `bar-track`, `warning`, `accent`.
 const BAR_FILL: [u8; 4] = [0x6e, 0x70, 0x72, 0xff];
@@ -29,9 +34,14 @@ const WARNING: [u8; 4] = [0xf6, 0xb8, 0x4d, 0xff];
 const ACCENT: [u8; 4] = [0x37, 0xc2, 0xbb, 0xff];
 /// Past `Motion.base` (140 ms), the fill's ease, with a margin for a busy CI machine.
 const AFTER_EASE: Duration = Duration::from_millis(400);
-/// Between two looks at the sliding segment: it crosses 400 + 120 px in `slow` × 6 = 1200 ms, so ~43 px.
+/// Half of `Motion.base`: with `ease-out` the fill is past half its way by then (~95 % of it), linear it would be at
+/// half.
+const HALF_EASE: Duration = Duration::from_millis(70);
+/// Between two looks at the sliding segment: it crosses 400 + 120 px in `slow` × 6 = 1200 ms, linear, so 43.3 px a
+/// look, and starts over 520 px back. Thirteen looks span the whole sweep, so one of them sees it start over.
 const STEP: Duration = Duration::from_millis(100);
-const LOOKS: usize = 12;
+const LOOKS: usize = 13;
+const SWEEP_STEP: f32 = (BAR + SEGMENT) * 100.0 / 1200.0;
 
 /// Two turns of the loop: a timer or a change handler is seen in the next one.
 fn settle(headless: &mut Headless) {
@@ -98,6 +108,12 @@ fn progress_and_usage_bars_fill_slide_and_warn() {
         harness.get_progress_fill() < 300.0,
         "the fill eases to a new value, it does not jump"
     );
+    headless.wait(HALF_EASE);
+    let half = harness.get_progress_fill();
+    assert!(
+        half > 250.0 && half < 300.0,
+        "`ease-out`: at half the ease the fill is well past half its way (200), at {half}"
+    );
     headless.wait(AFTER_EASE);
     assert_eq!(harness.get_progress_fill(), 300.0, "75 % of 400 px");
 
@@ -119,6 +135,25 @@ fn progress_and_usage_bars_fill_slide_and_warn() {
     harness.set_progress_value(50.0);
     headless.wait(AFTER_EASE);
     assert_eq!(harness.get_progress_fill(), 100.0, "50 of 200 is a quarter");
+    harness.set_progress_maximum(0.0);
+    headless.wait(AFTER_EASE);
+    assert_eq!(
+        harness.get_progress_fill(),
+        0.0,
+        "a maximum of 0 fills nothing"
+    );
+    // A negative value over a negative maximum would fill a quarter if only 0 were refused.
+    harness.set_progress_value(-50.0);
+    harness.set_progress_maximum(-200.0);
+    headless.wait(AFTER_EASE);
+    assert_eq!(
+        harness.get_progress_fill(),
+        0.0,
+        "a maximum below 0 fills nothing"
+    );
+    harness.set_progress_value(50.0);
+    harness.set_progress_maximum(200.0);
+    headless.wait(AFTER_EASE);
     harness.set_progress_words("1.2 of 4.2 GB".into());
     settle(&mut headless);
     assert_eq!(
@@ -141,7 +176,8 @@ fn progress_and_usage_bars_fill_slide_and_warn() {
     settle(&mut headless);
 
     // Indeterminate: a segment 30 % of the track slides across it. Looked at by pixels over the frames, the lit
-    // columns change at every look and are never more than the segment; once wholly inside the track, they are it.
+    // columns change at every look and are never more than the segment; once wholly inside the track, they are it;
+    // partly off it, nothing shows past its ends.
     assert_eq!(harness.get_sweep_state(), ProgressBarState::Indeterminate);
     // 0.30 has no exact `f32`: 0.30 × 400 comes out a few millionths over 120.
     assert!(
@@ -150,13 +186,24 @@ fn progress_and_usage_bars_fill_slide_and_warn() {
     );
     let sweep_y = harness.get_sweep_y();
     let mut looks = Vec::new();
+    let mut places = Vec::new();
     let mut whole = 0;
     for _ in 0..LOOKS {
         headless.wait(STEP);
         let x = harness.get_sweep_x();
+        places.push(x);
         let row = lit(&headless, sweep_y, ground);
         let count = row.iter().filter(|on| **on).count() as f32;
         assert!(count <= SEGMENT + 1.0, "never more than the segment is lit");
+        // `lit` reads only the track's own columns, so the clipping is read just outside its ends.
+        if x < 0.0 || x + SEGMENT > BAR {
+            let beside = |column: f32| headless.pixel(column as usize, sweep_y as usize);
+            assert_eq!(
+                (beside(INSET - 2.0), beside(INSET + BAR + 1.0)),
+                (ground, ground),
+                "partly off the track, the segment is clipped by it (at {x})"
+            );
+        }
         if x >= 1.0 && x + SEGMENT <= BAR - 1.0 {
             assert!(
                 (count - SEGMENT).abs() <= 1.0,
@@ -166,6 +213,27 @@ fn progress_and_usage_bars_fill_slide_and_warn() {
         }
         looks.push(row);
     }
+    // Linear, crossing in `progress-sweep`: the same step at every look, or the same step less the whole crossing
+    // where it starts over, which it does once in the sweep.
+    let moves: Vec<f32> = places.windows(2).map(|pair| pair[1] - pair[0]).collect();
+    assert!(
+        moves.iter().all(|step| (step - SWEEP_STEP).abs() < 0.5
+            || (step - (SWEEP_STEP - BAR - SEGMENT)).abs() < 0.5),
+        "it moves at an even pace and crosses in `progress-sweep`: {moves:?}"
+    );
+    assert_eq!(
+        moves.iter().filter(|step| **step < 0.0).count(),
+        1,
+        "it starts over once a sweep"
+    );
+    let first = places.iter().copied().fold(f32::MAX, f32::min);
+    let last = places.iter().copied().fold(f32::MIN, f32::max);
+    // Looks one step apart over a whole sweep: one of them is within a step of each end of the crossing, the
+    // segment wholly before the start (−120) and wholly past the end (400).
+    assert!(
+        first <= SWEEP_STEP - SEGMENT + 0.5 && last >= BAR - SWEEP_STEP - 0.5,
+        "it enters from just off the start and leaves just off the end: {first} … {last}"
+    );
     assert!(
         looks.windows(2).all(|pair| pair[0] != pair[1]),
         "the segment moves at every look"
@@ -237,6 +305,24 @@ fn progress_and_usage_bars_fill_slide_and_warn() {
         BAR_TRACK,
         "the track"
     );
+    harness.set_usage_words("931 GB of 953 GB".into());
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_used_said(),
+        "931 GB of 953 GB",
+        "a usage bar says the screen's own words"
+    );
+    // Its values are read as the progress bar's: past the maximum full, below 0 empty.
+    harness.set_usage_value(150.0);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_used_fill(),
+        BAR,
+        "past the drive's size it is full"
+    );
+    harness.set_usage_value(-10.0);
+    settle(&mut headless);
+    assert_eq!(harness.get_used_fill(), 0.0, "below 0 it is empty");
     harness.set_usage_value(25.0);
     settle(&mut headless);
     assert_eq!(harness.get_used_fill(), BAR / 4.0, "drawn at once");

@@ -1,8 +1,8 @@
-//! The ViewSwitch off screen (`docs/screens.md` § 5.28), on the test window `KitViewSwitchHarness`: 22 px tall
-//! in Explore's 28 px bar (20 in compact); «Both» chosen first; a click chooses, the arrows, Home and End choose going
-//! round; Ctrl+Alt+1 / 2 / 3 choose from the window's content and the other chords pass on; a layout the screen sets
-//! shows; a segment's tooltip shows on rest and at once from the keyboard; a screen reader hears
-//! a radio group «Layout» of three radio buttons, the chosen one checked.
+//! The ViewSwitch off screen (`crates/ui/ui/components/view-switch.slint`), on the test window `KitViewSwitchHarness`:
+//! 22 px tall in Explore's 28 px bar (20 in compact); «Both» chosen first; a click chooses, the arrows, Home and End
+//! choose going round; Ctrl+Alt+1 / 2 / 3 choose from the window's content and the other chords pass on; a layout the
+//! screen sets shows; a segment's tooltip shows on rest and at once from the keyboard; a screen reader hears a radio
+//! group «Layout» of three radio buttons, the chosen one checked.
 
 #![cfg(feature = "kit")]
 
@@ -17,7 +17,7 @@ use slint::platform::Key;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
-/// § 5.28: 22 px in Explore's bar; `bar-control` is 20 in compact (pending design).
+/// 22 px in Explore's bar (`bar-control`), 20 in compact (pending design).
 const SWITCH_H: f32 = 22.0;
 const SWITCH_H_COMPACT: f32 = 20.0;
 /// `Size.segment-inset`: the frame around the segments.

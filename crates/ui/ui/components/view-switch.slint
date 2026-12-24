@@ -1,8 +1,10 @@
-// ViewSwitch (§ 5.28, § 2.1): Explore's three layouts in Explore's bar, «Table · Both · Map», Dome UI's
-// `SegmentedControl` with an icon and a word on each segment (words, not icons alone: the views must be obvious to
-// anyone), `bar-control` tall. Inside it, the SegmentedControl's own keys (one Tab stop, the arrows, Home and End,
-// going round); from the whole window Ctrl+Alt+1 / 2 / 3 through `shortcut(event)`, which the screen's key handler
-// calls. Each segment's tooltip says what it shows and its shortcut.
+// ViewSwitch (§ 2.1): Explore's three layouts in Explore's bar, «Table · Both · Map» («Both» by default), Dome
+// UI's `SegmentedControl` at its small size with an icon and a word on each segment (words, not icons alone: the views
+// must be obvious to anyone), `bar-control` tall; every state is the SegmentedControl's. Inside it, the
+// SegmentedControl's own keys (one Tab stop, the arrows, Home and End, going round); from the whole window Ctrl+Alt+1
+// / 2 / 3 through `shortcut(event)`, which the screen's key handler calls: any other modifier passes on, and nothing
+// is chosen while it is disabled. Each segment's tooltip says what it shows and its shortcut as key caps. Screen
+// readers hear a radio group «Layout» of three radio buttons, the chosen one checked.
 
 import {
     Icons,

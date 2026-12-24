@@ -1,9 +1,9 @@
 //! The Kit's «Views and operations» sections driven off screen as the owner drives them in the real Kit window
-//! (`docs/slint.md` › The Kit, § 5.28, § 5.29), inside the Kit's scrolling page, over the fake queue of
-//! `src/kit_operations.rs`: the Kit's search brings each live section up; a click, Ctrl+Alt+1 and the arrows choose a
-//! layout; the queue's buttons start, advance, finish, fail and stop operations; the item opens its popup by click
-//! and keyboard, Esc closes it, «Stop» marks one stopping; each that ends raises its notice above the status bar; the
-//! item leaves with the last one; at 960 × 600 the popup still opens and answers.
+//! (`docs/slint.md` › The Kit, `crates/ui/ui/components/view-switch.slint`, § 5.29), inside the Kit's scrolling page,
+//! over the fake queue of `src/kit_operations.rs`: the Kit's search brings each live section up; a click, Ctrl+Alt+1
+//! and the arrows choose a layout; the queue's buttons start, advance, finish, fail and stop operations; the item opens
+//! its popup by click and keyboard, Esc closes it, «Stop» marks one stopping; each that ends raises its notice above
+//! the status bar; the item leaves with the last one; at 960 × 600 the popup still opens and answers.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the sections, the popup open, in both themes and densities at both sizes.
 
@@ -27,7 +27,7 @@ const NARROW: (u32, u32) = (960, 600);
 /// padding.
 const CONTROL: f32 = 28.0;
 const INSIDE_X: f32 = 12.0;
-/// The ViewSwitch's height in Explore's bar (§ 5.28) and its three equal segments.
+/// The ViewSwitch's height in Explore's bar (`crates/ui/ui/components/view-switch.slint`) and its three equal segments.
 const SWITCH_H: f32 = 22.0;
 const SEGMENTS: f32 = 3.0;
 /// The status bar's height (`docs/slint.md` › Sizes and density).

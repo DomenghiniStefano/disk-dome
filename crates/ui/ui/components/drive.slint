@@ -1,16 +1,16 @@
-// What DiskDome's drive components take (§ 5.27 DriveTabs, `crates/ui/ui/components/drive-picker.slint`, § 5.23
-// DriveCard): a drive, a folder or a network path as plain data from Rust, its scan's state and its problem as enums.
-// The components hold no disk logic: numbers arrive as text written by Rust's formatting helpers
-// (`src/table_cells.rs`), and the components word the rest (`DriveLook`). `DriveNav` answers what Slint cannot compute
-// (`src/drives.rs`, `drives::install` on every window that shows them).
+// What DiskDome's drive components take (`crates/ui/ui/components/drive-tabs.slint`,
+// `crates/ui/ui/components/drive-picker.slint`, § 5.23 DriveCard): a drive, a folder or a network path as plain data
+// from Rust, its scan's state and its problem as enums. The components hold no disk logic: numbers arrive as text
+// written by Rust's formatting helpers (`src/table_cells.rs`), and the components word the rest (`DriveLook`).
+// `DriveNav` answers what Slint cannot compute (`src/drives.rs`, `drives::install` on every window that shows them).
 
 import { Icons, MenuEntry } from "@dome-ui";
 
 // What is analyzed; it chooses the icon.
 export enum DriveKind { fixed, removable, network, folder }
 
-// Where its scan is (§ 2.2, § 5.27, § 6.17): `released` is a scan whose model was let go to save memory (§ 5.27
-// Memory), re-read when needed.
+// Where its scan is (§ 2.2, `drive-tabs.slint`, § 6.17): `released` is a scan whose model was let go to save memory
+// (`docs/screens.md` § 2.1 › Drive tabs, Memory), re-read when needed.
 export enum DriveScanState { not-scanned, scanning, scanned, live-paused, stopped, released }
 
 // What keeps it from being scanned or read (§ 6.14): the engine's code, worded here.
@@ -42,7 +42,7 @@ export struct Drive {
     // How long ago the last scan ran, for a `released` model's words.
     scanned-minutes: int,
     problem: DriveProblem,
-    // A folder or a network path's tab closes; a drive's never does (§ 5.27).
+    // A folder or a network path's tab closes; a drive's never does (`drive-tabs.slint`).
     closable: bool,
 }
 
@@ -71,8 +71,8 @@ export struct DrivePick {
     index: int,
 }
 
-// A tab's widths as it measures them (§ 5.27): with its label, without it, and at its narrowest (a folder's or a
-// network path's name cut down to `tab-min-w`; a drive's letter is never cut).
+// A tab's widths as it measures them (`drive-tabs.slint`): with its label, without it, and at its narrowest (a folder's
+// or a network path's name cut down to `tab-min-w`; a drive's letter is never cut).
 export struct TabSize {
     full: length,
     bare: length,
@@ -109,7 +109,7 @@ export global DriveNav {
     pure callback slots(count: int) -> [TabSize];
     // The room the tabs ask for, `gap` apart, with the «⋯» `more` wide.
     pure callback room(sizes: [TabSize], gap: length, more: length) -> TabRoom;
-    // The tabs in `room` (`docs/screens.md` § 5.27 › Overflow): every one whole when they fit; else labels give
+    // The tabs in `room` (`drive-tabs.slint`, its header): every one whole when they fit; else labels give
     // way whole from the widest tab, then folder names down to their narrowest, and past that the tabs that do not fit
     // leave the bar for the «⋯» (`more` wide), the current one always shown.
     pure callback fit(sizes: [TabSize], room: length, current-index: int, gap: length, more: length) -> TabFit;
@@ -150,14 +150,14 @@ export global DriveLook {
         return drive.label != "" ? drive.label + " (" + drive.name + ")" : drive.name;
     }
 
-    // Whether its usage bar shows: a drive with numbers, once scanned (§ 5.27: none for folders and for drives not
-    // scanned yet).
+    // Whether its usage bar shows: a drive with numbers, once scanned (`drive-tabs.slint`: none for folders and for
+    // drives not scanned yet).
     public pure function has-bar(drive: Drive) -> bool {
         return drive.kind != DriveKind.folder && drive.total > 0 && drive.state != DriveScanState.not-scanned
             && drive.state != DriveScanState.scanning;
     }
 
-    // Its name and icon are faint: not scanned yet, or not readable now (§ 5.27).
+    // Its name and icon are faint: not scanned yet, or not readable now (`drive-tabs.slint`).
     public pure function faint(drive: Drive) -> bool {
         return drive.state == DriveScanState.not-scanned || drive.problem != DriveProblem.none;
     }
@@ -191,7 +191,8 @@ export global DriveLook {
             : "";
     }
 
-    // A tab's tooltip (§ 5.27): the name or the path, the file system with the space, the state, the problem.
+    // A tab's tooltip (`drive-tabs.slint`): the name or the path, the file system with the space, the state, the
+    // problem.
     public pure function tooltip(drive: Drive) -> string {
         return DriveLook.lines(
             DriveLook.lines(drive.path != "" ? drive.path : DriveLook.title(drive), DriveLook.details(drive)),

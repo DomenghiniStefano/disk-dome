@@ -1,9 +1,10 @@
-//! The Tabs off screen (`docs/screens.md` § 5.7), on its test window `KitTabsHarness`: the bar is `tabbar` tall
-//! and the current tab carries the 2 px `accent` underline at the bar's bottom; ← → skip a disabled tab and go round
-//! the ends, Home and End reach them, ↑ ↓ are not the tabs'; with `manual` activation the arrows move the focus and
-//! Enter chooses; a click on a disabled tab chooses nothing; long labels in a narrow box give way and say their full
-//! text in the tooltip; tabs that do not fit slide to keep the focused one whole in view and list every tab in the
-//! «⋯» menu.
+//! The Tabs off screen (`crates/dome-ui/ui/components/tabs/tabs.slint`), on its test window `KitTabsHarness`: the bar
+//! is `tabbar` tall and the current tab carries the 2 px `accent` underline at the bar's bottom; ← → skip a disabled
+//! tab and go round the ends, Home and End reach them, ↑ ↓ are not the tabs'; each bar is one Tab stop, on its current
+//! tab; with `manual` activation the arrows move the focus, Space and Enter choose, and leaving puts the keyboard back
+//! on the current tab; a click on a disabled tab chooses nothing and resting on it says why; long labels in a narrow
+//! box give way and say their full text in the tooltip, at once from the keyboard, and Esc puts it away; tabs that do
+//! not fit slide to keep the focused one whole in view and list every tab in the «⋯» menu.
 
 use std::time::Duration;
 
@@ -17,7 +18,7 @@ const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
 /// `Size.tabbar` at normal density (`docs/slint.md` › Sizes and density).
 const TABBAR: f32 = 28.0;
-/// The underline's height (§ 5.7).
+/// The underline's height, `Size.tab-indicator`.
 const INDICATOR: f32 = 2.0;
 /// `Size.tab-pad-x`: the underline starts after it.
 const PAD_X: f32 = 10.0;
@@ -125,6 +126,10 @@ fn tabs_keyboard_pointer_overflow_and_underline() {
         1,
         "a disabled tab is not chosen"
     );
+    // Resting on it says why.
+    headless.advance(AFTER_DELAY);
+    settle(&mut headless);
+    assert_eq!(harness.get_manual_tooltip(), 0, "a disabled tab says why");
     headless.press_key(Key::Tab);
     settle(&mut headless);
     // Tab from the text tabs lands on these, on the current tab.
@@ -143,8 +148,35 @@ fn tabs_keyboard_pointer_overflow_and_underline() {
         "round the end, skipping the disabled first tab"
     );
     headless.press_key(Key::End);
+    headless.press_key(Key::Space);
+    assert_eq!(harness.get_manual_current_index(), 2, "Space chooses");
+    headless.press_key(Key::Home);
     headless.press_key(Key::Return);
-    assert_eq!(harness.get_manual_current_index(), 2, "Enter chooses");
+    assert_eq!(harness.get_manual_current_index(), 1, "Enter chooses");
+
+    // Leaving the tabs with the focus on another tab puts the keyboard back on the current one.
+    headless.press_key(Key::RightArrow);
+    assert_eq!(harness.get_manual_focus_index(), 2);
+    headless.press_key(Key::Tab);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_manual_focus_index(),
+        1,
+        "leaving the tabs puts the keyboard back on the current tab"
+    );
+
+    // Tab reached the long labels: the current tab's cut label shows its tooltip at once; Esc puts it away. One more
+    // Tab moves on, so the pointer alone asks for these tooltips below.
+    assert_eq!(
+        harness.get_long_tooltip(),
+        0,
+        "keyboard focus shows the tooltip at once"
+    );
+    headless.press_key(Key::Escape);
+    settle(&mut headless);
+    assert_eq!(harness.get_long_tooltip(), -1, "Esc puts it away");
+    headless.press_key(Key::Tab);
+    settle(&mut headless);
 
     // Long labels give way to their box, and a cut one says its full text.
     assert_eq!(

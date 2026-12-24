@@ -87,7 +87,7 @@ without a § holds its behaviour in the component's header comment and its test.
 | Component | What for | File | Kit section | Test |
 | --- | --- | --- | --- | --- |
 | `Badge` | a short state or count beside a name (behaviour: its header comment and its test) | `components/badge/badge.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
-| `BarSeparator` | the line between groups of a bar | `components/bar-separator/bar-separator.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
+| `BarSeparator` | the line between groups of a bar; behaviour: its header comment and its test | `components/bar-separator/bar-separator.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
 | `Breadcrumb` | a path whose segments fold into «…» when narrow (§ 5.13; fit in `src/breadcrumb.rs`) | `components/breadcrumb/breadcrumb.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
 | `Button` | an action, in its variants and sizes (parts in `button-content.slint`; behaviour: its header comment and its test) | `components/button/button.slint` | `kit-button-section.slint` | `button_headless.rs` |
 | `Card` | a framed group of content (§ 5.23) | `components/card/card.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
@@ -111,21 +111,21 @@ without a § holds its behaviour in the component's header comment and its test.
 | `InfoBar` | a message in the bars, with `NoticeIcon` and `primitives/notice-look.slint`; behaviour: its header comment and its test | `components/notice/info-bar.slint` | `kit-alerts-section.slint` | `alerts_headless.rs` |
 | `Toast` | a notice over the content, timed by `ToastClock`; behaviour: its header comment and its test | `components/notice/toast.slint` | `kit-alerts-section.slint` | `alerts_headless.rs` |
 | `OptionCardGroup` | a choice among cards; behaviour: its header comment and its test | `components/option-card-group/option-card-group.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
-| `PanelHeader` | a panel's title and its tools (§ 5.25) | `components/panel-header/panel-header.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
-| `ProgressBar` | progress, measured or not (§ 5.21) | `components/progress-bar/progress-bar.slint` | `kit-progress-section.slint` | `progress_headless.rs` |
-| `ScrollBar` | vertical or horizontal scrolling (§ 5.24) | `components/scroll-bar/scroll-bar.slint` | `kit-scrollbar-section.slint` | `scroll_headless.rs` |
+| `PanelHeader` | a panel's title and its tools; behaviour: its header comment and its test | `components/panel-header/panel-header.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
+| `ProgressBar` | progress, measured or not; behaviour: its header comment and its test | `components/progress-bar/progress-bar.slint` | `kit-progress-section.slint` | `progress_headless.rs` |
+| `ScrollBar` | vertical or horizontal scrolling; behaviour: its header comment and its test | `components/scroll-bar/scroll-bar.slint` | `kit-scrollbar-section.slint` | `scroll_headless.rs` |
 | `SearchField` | search with its toggles, chips and suggestions (behaviour: its header comment and its tests, `search_headless.rs`, `search_suggestions_headless.rs`, `search_chips_headless.rs`) | `components/search-field/search-field.slint` | `kit-search-section.slint` | `search_headless.rs` |
-| `SegmentedControl` | one of a few options side by side (§ 5.6; walk in `src/segmented.rs`) | `components/segmented-control/segmented-control.slint` | `kit-segmented-section.slint` | `segmented_headless.rs` |
+| `SegmentedControl` | one of a few options side by side (walk in `src/segmented.rs`; behaviour: its header comment and its test) | `components/segmented-control/segmented-control.slint` | `kit-segmented-section.slint` | `segmented_headless.rs` |
 | `Select` | one item from a list (answers in `src/select.rs`; behaviour: its header comment and its test) | `components/select/select.slint` | `kit-select-section.slint` | `select_headless.rs` |
-| `Splitter` | the handle between two panels (§ 5.24) | `components/splitter/splitter.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
-| `StatusBar`, `StatusBarItem` | the bar at the window's bottom and its items (§ 5.25) | `components/status-bar/status-bar.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
+| `Splitter` | the handle between two panels; behaviour: its header comment and its test | `components/splitter/splitter.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
+| `StatusBar`, `StatusBarItem` | the bar at the window's bottom and its items; behaviour: its header comment and its test | `components/status-bar/status-bar.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
 | `Table` | the virtual table (§ 5.10; selection in `src/table.rs`, columns in `src/table_columns.rs`) | `components/table/table.slint` | `kit-table-section.slint` | `crates/ui/tests/table_headless.rs` |
-| `Tabs`, `TabPanel` | tabs and the content of one (§ 5.7; walk in `src/roving.rs`) | `components/tabs/tabs.slint` | `kit-tabs-section.slint` | `tabs_headless.rs` |
+| `Tabs`, `TabPanel` | tabs and the content of one (walk in `src/roving.rs`; behaviour: its header comment and its test) | `components/tabs/tabs.slint` | `kit-tabs-section.slint` | `tabs_headless.rs` |
 | `ToggleButton` | a button that stays on or off (behaviour: its header comment and its test) | `components/toggle-button/toggle-button.slint` | `kit-toggle-section.slint` | `toggle_headless.rs` |
-| `ToolBar` | a bar of tools whose extra items fold into «⋯» (§ 5.25; fit in `src/tool_bar.rs`) | `components/tool-bar/tool-bar.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
+| `ToolBar` | a bar of tools whose extra items fold into «⋯» (fit in `src/tool_bar.rs`; behaviour: its header comment and its test) | `components/tool-bar/tool-bar.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
 | `Tooltip`, `TooltipBubble` | the hint of a control, drawn by `DomeWindow` | `components/tooltip/tooltip.slint` | `kit-tooltip-section.slint` | `tooltip_headless.rs` |
 | `Treemap` | the map: an image of the buffer the app draws, with outlines and names (§ 5.11) | `components/treemap/treemap.slint` | `kit-treemap-section.slint` | `treemap_headless.rs` |
-| `UsageBar` | used against free space (§ 5.21) | `components/usage-bar/usage-bar.slint` | `kit-progress-section.slint` | `progress_headless.rs` |
+| `UsageBar` | used against free space; behaviour: its header comment and its test | `components/usage-bar/usage-bar.slint` | `kit-progress-section.slint` | `progress_headless.rs` |
 
 What a component asks Rust for (Slint has no loops, no recursion, no prefix test) is a global answered by a module of
 `src/` and wired by its macro, all listed in `install!`: `BreadcrumbFit` (`breadcrumb.rs`, `breadcrumb_fit!`),

@@ -1,7 +1,9 @@
-// The test window of ProgressBar and UsageBar (`tests/progress_headless.rs`, § 5.21): a determinate progress bar the
-// test drives, an indeterminate one it watches slide, and usage bars below, at, and above the warning share, normal
-// and small. Every bar is `bar-width` wide at x = `inset`, one `inset` below the other, so the test computes where
-// each one is. Tests only; texts are the test's own, not translated.
+// The test window of ProgressBar and UsageBar (`tests/progress_headless.rs`,
+// `crates/dome-ui/ui/components/progress-bar/progress-bar.slint`,
+// `crates/dome-ui/ui/components/usage-bar/usage-bar.slint`): a determinate progress bar the test drives, an
+// indeterminate one it watches slide, and usage bars below, at, and above the warning share, normal and small. Every
+// bar is `bar-width` wide at x = `inset`, one `inset` below the other, so the test computes where each one is. Tests
+// only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -24,12 +26,13 @@ export component KitProgressHarness inherits DomeWindow {
         Motion.reduced = self.reduced;
     }
 
-    // What the test drives: the determinate bar's value, maximum and words, and the first usage bar's value.
+    // What the test drives: the determinate bar's value, maximum and words, and the first usage bar's value and words.
     in property <float> progress-value: 25;
     in property <float> progress-maximum: 100;
     in property <string> progress-words;
     in property <ProgressBarMode> progress-mode: ProgressBarMode.determinate;
     in property <float> usage-value: 50;
+    in property <string> usage-words;
 
     out property <length> inset: Size.space-32;
     out property <length> bar-width: Size.dialog-sm;
@@ -84,6 +87,7 @@ export component KitProgressHarness inherits DomeWindow {
         y: root.inset * 3;
         width: root.bar-width;
         value: root.usage-value;
+        value-label: root.usage-words;
         label: "C: used";
     }
 

@@ -157,9 +157,10 @@ export component KitPane inherits Rectangle {
     }
 }
 
-// A pane whose content scrolls under a working ScrollBar with the given options (§ 5.24): numbered lines down a
-// vertical bar, numbered cells along a horizontal one, each line led by the option it shows (`name`). Few enough
-// `lines` to fit show a bar over content that fits.
+// A pane whose content scrolls under a working ScrollBar with the given options
+// (`crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`): numbered lines down a vertical bar, numbered cells
+// along a horizontal one, each line led by the option it shows (`name`). Few enough `lines` to fit show a bar over
+// content that fits.
 export component KitScrollDemo inherits Rectangle {
     in property <Orientation> orientation: Orientation.vertical;
     in property <ScrollBarArrows> arrows: ScrollBarArrows.none;
