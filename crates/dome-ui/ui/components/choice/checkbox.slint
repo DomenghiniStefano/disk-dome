@@ -101,28 +101,23 @@ export component Checkbox {
     }
 
     pressable := Pressable {
+        tooltip-shown: tip.shown;
         enabled: root.enabled;
         kit-state: root.kit-state;
         enter-activates: false;
         activated => {
             root.flip();
         }
-        // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); other keys are not the
-        // box's.
-        key-pressed(event) => {
-            if (event.text == Key.Escape && tip.shown) {
-                tip.dismiss();
-                return accept;
-            }
-            return reject;
-        }
     }
 
     // After the pointer area, so over a disabled box it can watch the pointer itself.
     tip := Tooltip {
-        text: root.tooltip != "" ? root.tooltip : row.cut ? root.text : "";
-        hovered: root.kit-state == KitState.live && pressable.hovered;
-        focused: root.kit-state == KitState.live && pressable.show-focus;
+        text: root.tooltip;
+        full-text: root.text;
+        cut: row.cut;
+        kit-state: root.kit-state;
+        hovered: pressable.hovered;
+        focused: pressable.show-focus;
         pressed: pressable.pressed;
         watch-pointer: !root.enabled;
     }

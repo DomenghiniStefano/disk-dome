@@ -58,6 +58,7 @@ import { Type, TypeStep } from "../../tokens/type.slint";
 import { NoticeKind } from "../../notice.slint";
 import { InputMode } from "../../input-mode.slint";
 import { PopupSide } from "../../popup.slint";
+import { FocusSentinel } from "../../primitives/focus-sentinel.slint";
 import { NoticeLook } from "../../primitives/notice-look.slint";
 import { PopupSurface } from "../../primitives/popup-surface.slint";
 import { Wait } from "../../primitives/wait.slint";
@@ -154,11 +155,7 @@ component ToastCard inherits TouchArea {
         }
 
         // Never takes the focus: focusing it hands the focus to the first button after it (`Dialog`'s first stop).
-        first-stop := FocusScope {
-            x: 0;
-            y: 0;
-            width: 0;
-            height: 0;
+        first-stop := FocusSentinel {
             enabled: false;
         }
 

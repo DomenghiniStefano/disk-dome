@@ -161,30 +161,25 @@ export component Button {
     }
 
     pressable := Pressable {
+        tooltip-shown: tip.shown;
         enabled: root.enabled;
         focusable: root.focusable;
         kit-state: root.kit-state;
         activated => {
             root.clicked();
         }
-        // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); other keys are not the
-        // button's.
-        key-pressed(event) => {
-            if (event.text == Key.Escape && tip.shown) {
-                tip.dismiss();
-                return accept;
-            }
-            return reject;
-        }
     }
 
     // After the pointer area, so over a disabled button it can watch the pointer itself.
     tip := Tooltip {
-        text: root.tooltip != "" ? root.tooltip : root.icon-only ? root.accessible-label : content.cut ? root.text : "";
+        text: root.tooltip;
+        full-text: root.icon-only ? root.accessible-label : root.text;
+        cut: root.icon-only || content.cut;
         shortcut: root.tooltip-shortcut;
         host: root.tooltip-host;
-        hovered: root.kit-state == KitState.live && pressable.hovered;
-        focused: root.kit-state == KitState.live && root.show-focus;
+        kit-state: root.kit-state;
+        hovered: pressable.hovered;
+        focused: root.show-focus;
         pressed: pressable.pressed;
         watch-pointer: !root.enabled;
     }

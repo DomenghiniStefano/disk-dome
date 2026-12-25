@@ -60,16 +60,18 @@ crates/ui/ui/kit/                the Kit window (in the app, behind the `kit` fe
 crates/ui/ui/components/         DiskDome's own components, built only from `@dome-ui`
 ```
 
-The primitives (`ui/primitives/`): `FocusTarget` (one keyboard stop), `Pressable` (pointer + keyboard, the states
-of § 5), `FocusRing`, `ProgressRing`, `StateLook` (the one hover and press veil of a control with no fill at rest),
-`TabMark` (the current tab's `accent` mark), `TextEntry` (the one editable text, which like `Label` sets font
-properties), `placement.slint` (`Viewport` and `Placement`: where a popup goes, `docs/slint.md` › Layers and
+The primitives (`ui/primitives/`): `FocusTarget` (one keyboard stop, and Esc on its control's showing tooltip),
+`Pressable` (pointer + keyboard, the states of § 5), `RovingGroup` (a group with one Tab stop: its arrows, Home / End,
+choice and tooltip index), `FocusSentinel` (a zero-size focus stop: a focus trap's ends, a first stop), `FocusRing`,
+`ProgressRing`, `StateLook` (the one hover and press veil of a control with no fill at rest), `TabMark` (the current
+tab's `accent` mark), `TextEntry` (the one editable text, which like `Label` sets font properties), `placement.slint` (`Viewport` and `Placement`: where a popup goes, `docs/slint.md` › Layers and
 collisions), `PopupSurface` (the floating surface), `FieldFrame` (a field's box), `Wait` (a one-shot wait, the one
 `Timer` of Dome UI), `Typeahead` (a type-ahead's letters), and the globals `NoticeLook` (a notice's colours, icon and
 announcement), `BarValue` (how much of its track a bar fills) and `TooltipLayer` (the window's one tooltip, drawn by
-`DomeWindow` or by the popup it is in).
-`index.slint` also exports `Pressable`, `FocusTarget`, `FocusRing`, `ProgressRing`, `StateLook` and `TabMark` for an
-app's own components; screens never use them.
+`DomeWindow` or by the popup it is in, and put away by `dismiss()`). `KitItem` (in `kit-state.slint`) is a group's
+forced Kit item.
+`index.slint` also exports `Pressable`, `FocusTarget`, `RovingGroup`, `FocusRing`, `ProgressRing`, `StateLook` and
+`TabMark` for an app's own components; screens never use them.
 
 ## Run-time switches
 

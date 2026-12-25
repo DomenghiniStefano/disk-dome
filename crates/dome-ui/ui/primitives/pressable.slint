@@ -16,6 +16,8 @@ export component Pressable {
     in property <KitState> kit-state: KitState.live;
     // False where only Space activates (a check box): see `FocusTarget`.
     in property <bool> enter-activates: true;
+    // The control's own tooltip is showing: Esc puts it away (see `FocusTarget`).
+    in property <bool> tooltip-shown;
 
     out property <bool> hovered: enabled && (kit-state == KitState.hover || (live && touch.has-hover));
     out property <bool> pressed: enabled && (kit-state == KitState.pressed || (live && touch.pressed));
@@ -48,6 +50,7 @@ export component Pressable {
         enabled: root.enabled && root.focusable;
         kit-state: root.kit-state;
         enter-activates: root.enter-activates;
+        tooltip-shown: root.tooltip-shown;
         activated => {
             root.activated();
         }

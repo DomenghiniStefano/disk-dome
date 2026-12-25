@@ -41,6 +41,7 @@ import { Motion } from "../../tokens/motion.slint";
 import { TypeStep } from "../../tokens/type.slint";
 import { KitState } from "../../kit-state.slint";
 import { InputMode } from "../../input-mode.slint";
+import { FocusSentinel } from "../../primitives/focus-sentinel.slint";
 import { Label, LabelWrap } from "../label/label.slint";
 import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
 import { ScrollBarVisibility } from "../scroll-bar/scroll-bar.slint";
@@ -304,14 +305,9 @@ export component Dialog {
                 }
 
                 // Reached by Shift+Tab from the first control: the focus goes round to the last action.
-                FocusScope {
-                    x: 0;
-                    y: 0;
-                    width: 0;
-                    height: 0;
+                FocusSentinel {
                     enabled: root.live;
-                    focus-on-click: false;
-                    focus-gained(reason) => {
+                    reached => {
                         InputMode.keyboard = true;
                         if (root.actions.length > 0) {
                             root.focus-action(root.actions.length - 1);
@@ -322,11 +318,7 @@ export component Dialog {
                 }
 
                 // Never takes the focus: focusing it hands the focus to the first control after it.
-                first-stop := FocusScope {
-                    x: 0;
-                    y: 0;
-                    width: 0;
-                    height: 0;
+                first-stop := FocusSentinel {
                     enabled: false;
                 }
 
@@ -406,14 +398,9 @@ export component Dialog {
                 }
 
                 // Reached by Tab from the last action: the focus goes round to the first control.
-                FocusScope {
-                    x: 0;
-                    y: 0;
-                    width: 0;
-                    height: 0;
+                FocusSentinel {
                     enabled: root.live;
-                    focus-on-click: false;
-                    focus-gained(reason) => {
+                    reached => {
                         InputMode.keyboard = true;
                         root.focus-first();
                     }

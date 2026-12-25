@@ -63,8 +63,8 @@ that cannot follow the design is replaced by ours, without waiting for the owner
   file private). Dome UI holds nothing specific to DiskDome: it is the design system of every Dome app.
 - **The app's own components** (those that know a drive, a scan or a view: `DriveTabs`, `DrivePicker`, `DriveCard`)
   are in `crates/ui/ui/components/`, built only from `@dome-ui`. For them `index.slint` also exports the primitives
-  that give a control its behaviour (`Pressable`, `FocusTarget`, `FocusRing`, `ProgressRing`), the hover and press
-  veil (`StateLook`) and the current tab's mark (`TabMark`); screens never use them. Their data and their Rust
+  that give a control its behaviour (`Pressable`, `FocusTarget`, `RovingGroup`, `FocusRing`, `ProgressRing`), the
+  hover and press veil (`StateLook`) and the current tab's mark (`TabMark`); screens never use them. Their data and their Rust
   answers (`Drive`, `DriveNav`) are in one file of theirs (`drive.slint`), exported by `app.slint` for Rust.
 - **Components**: one folder per component in `crates/dome-ui/ui/components/`, the main file named like it
   (`button/button.slint`); a part only one component uses sits in its folder (`button/button-content.slint`), and a
@@ -337,8 +337,23 @@ meet.
   interface is a private `property` (no direction).
 - **Behaviour is never rewritten**: clicks, hover, press, Enter / Space and the focus ring come from
   `primitives/` (`Pressable`, `FocusTarget`, `FocusRing`; `Pressable` also says a middle click, which closes a tab);
-  the ring shows only when `InputMode.keyboard` is set.
-  Disabled is one `opacity: Size.disabled` on the component's root.
+  the ring shows only when `InputMode.keyboard` is set. The same goes for:
+  - **Esc on a tooltip**: `FocusTarget` hands Esc to its control first, and one the control leaves puts the control's
+    own showing tooltip away (`tooltip-shown`, then `TooltipLayer.dismiss()`); no control handles it. Another
+    control's tooltip (one under the pointer) stays, and Esc goes on (a dialog closes).
+  - **A tooltip's text and the Kit's guard**: `Tooltip` says its `text`, or `full-text` when `cut`, and hears neither
+    hover nor focus in a forced `kit-state`; a control passes its own values, never a ternary.
+  - **A group with one Tab stop** (radio group, option cards, segmented control, tabs, the app's drive tabs):
+    `RovingGroup` holds its `FocusTarget`, the arrows (`axes`), Home / End (`has-edges`), the choice (`choose`) and
+    which item's tooltip shows (`report-tooltip`); the component answers `step` and `edge` with its Rust walk (`*Nav`).
+  - **The Kit's forced item** of such a group: `KitItem.index` and `KitItem.state` (`kit-state.slint`).
+  - **An area that is one focus stop with its own keys** (the Table, the Treemap): a `FocusTarget` holding the content
+    as children, with `enter-activates` and `space-activates` off; it reads `show-focus`, never `has-focus` and
+    `InputMode.keyboard` again.
+  - **A zero-size focus stop** (a focus trap's ends, a first stop): `FocusSentinel`.
+
+  A component that needs a variant of one of these adds a parameter there, never a copy. Disabled is one
+  `opacity: Size.disabled` on the component's root.
 - **A content that scrolls goes in a `ScrollArea`** (our bars, one axis or both, never a mouse-drag pan), **a
   popup beside an anchor on an `AnchoredPopup`** (its placement, its press outside and its fade out): in Dome UI only
   they place a `Flickable` and a `PopupWindow` (`FLICKABLE_OWNERS`, `POPUP_OWNERS`; the SearchField's chips line
@@ -572,6 +587,7 @@ lists only shrink.
 | `test-coverage` | every component Dome UI exports and every component of the app's `components/` is named outside the comments of a `*_headless.rs`, or placed (not only imported) in a `*-harness.slint` test window that one names | what the test checks; a component drawn only inside another one (`UNTESTED`) |
 | `token-kit-coverage` | every `out` token of Dome UI's `tokens/` is named in `kit/kit-tokens.slint` as `Global.token`, with no exceptions; the `in-out` switches are set, not shown | a token named but not drawn |
 | `test-sleep` | no `sleep(` in the `*_headless.rs` tests, `dome-ui-harness/src` and `dome-ui-headless` | a wait by other means; a helper outside those folders |
+| `dup-block` | in the `.slint` files of Dome UI and the app (the test windows aside), no block of 6 code lines appears twice: lines trimmed, blank lines, comments, lines of brackets alone and the `import` / `export { … }` lists not counted; a pair of files kept on purpose is in `ALLOWED_DUPLICATES` with its reason | a copy with renamed identifiers or lines in another order; a new copy between two files already listed |
 | `spec-ref` | in the `.slint`, `.rs` and `.md` files of `crates/` and the `.md` files at the root, in `docs/` and `.claude/`, comments included: every numbered `§` reference (a range's end and a list's numbers too: `§ 6.17 / 6.5`, `§ 6.2, 6.3`) names a numbered heading of `docs/screens.md`, or of the `.md` path written just before it (beside the file's crate, at the root, or in `docs/`); every `<path>.md › <Heading>` (`«` allowed, the heading free to run on to the next line) names the exact text of a heading of that doc, case included | a `§` by title (`§ Performance targets`) and a `›` with no doc's path; a wrong but existing heading; a `›` heading followed by more words reads as that heading; a list item without a dot; after a doc's path, a later `§` of the sentence is read against `docs/screens.md` |
 
 The screens, for these rules: `screens/`, the app's `components/` and the `.slint` files at the root of

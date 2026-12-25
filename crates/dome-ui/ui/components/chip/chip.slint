@@ -144,6 +144,7 @@ export component Chip {
     }
 
     pressable := Pressable {
+        tooltip-shown: tip.shown;
         enabled: root.enabled;
         focusable: root.focusable;
         kit-state: root.kit-state;
@@ -156,20 +157,18 @@ export component Chip {
                 root.remove();
                 return accept;
             }
-            // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`).
-            if (event.text == Key.Escape && tip.shown) {
-                tip.dismiss();
-                return accept;
-            }
             return reject;
         }
     }
 
     // After the chip's pointer area, so its tooltip watches the pointer over a disabled chip.
     tip := Tooltip {
-        text: root.tooltip != "" ? root.tooltip : label.cut ? root.text : "";
-        hovered: root.kit-state == KitState.live && pressable.hovered && !root.remove-hovered;
-        focused: root.kit-state == KitState.live && pressable.show-focus;
+        text: root.tooltip;
+        full-text: root.text;
+        cut: label.cut;
+        kit-state: root.kit-state;
+        hovered: pressable.hovered && !root.remove-hovered;
+        focused: pressable.show-focus;
         pressed: pressable.pressed;
         watch-pointer: !root.enabled;
     }

@@ -1,13 +1,15 @@
 // Tooltip (`docs/slint.md` › Layers and collisions): what a control says on hover and keyboard focus. It opens
 // after `delay` with the pointer resting on the control, at once on keyboard focus, and at once again when another
 // tooltip has just closed (`skip-delay`, as Radix); it closes when the pointer leaves and the focus goes, on a press,
-// with Esc (the control calls `dismiss`), and at once when a scroll moves the control. Placed like every popup: the
-// preferred side, flipped when there is no room, kept `margin` inside the window, never over the control. It works on
-// a disabled control, to say why.
+// with Esc (`TooltipLayer.dismiss`, asked by `FocusTarget` for an Esc its control leaves while the control says this
+// tooltip shows, `tooltip-shown`), and at once when a scroll moves the control. Placed like every popup: the preferred
+// side, flipped when there is no room, kept `margin` inside the window, never over the control. It works on a disabled control, to say why.
 //
 // It sits inside the control, covering it, and is told the control's state; `Button` and `ToggleButton` have it
 // through their `tooltip` and `tooltip-shortcut` properties: an icon-only one says its `accessible-label` when
-// `tooltip` is empty, and its `tooltip` is also its `accessible-description`. The bubble itself is drawn by
+// `tooltip` is empty, and its `tooltip` is also its `accessible-description`. A control's own `text` wins; without
+// one it says `full-text` when `cut` (a label cut with «…», an icon-only control's name). In the Kit a control drawn
+// in a forced state (`kit-state`) asks for no tooltip by hover or focus. The bubble itself is drawn by
 // `DomeWindow` (`TooltipLayer`, `TooltipHost`), over every content and with no pointer area, so there is one at a time
 // and it never takes the focus; inside a popup (a menu item's reason) `host` names the popup's own `TooltipHost`,
 // which draws it over the popup. Decision 11 (2026-11-26): ours, since Slint's opens on hover only.
@@ -17,15 +19,21 @@ import { Motion } from "../../tokens/motion.slint";
 import { PopupSide, PopupAlign } from "../../popup.slint";
 import { TooltipLayer } from "../../primitives/tooltip-layer.slint";
 import { Wait } from "../../primitives/wait.slint";
+import { KitState } from "../../kit-state.slint";
 
 export component Tooltip {
+    // Said when set; empty, `full-text` is said when `cut`.
     in property <string> text;
+    in property <string> full-text;
+    in property <bool> cut;
     in property <string> shortcut;
     in property <bool> enabled: true;
     // The control's state: the pointer over it, its keyboard focus (shown with the ring), a press on it.
     in property <bool> hovered;
     in property <bool> focused;
     in property <bool> pressed;
+    // The control's Kit state: a forced one (`docs/slint.md` › The Kit) hears neither `hovered` nor `focused`.
+    in property <KitState> kit-state: KitState.live;
     // A disabled control's own pointer area is off: the tooltip then watches the pointer itself.
     in property <bool> watch-pointer;
     in property <PopupSide> side: PopupSide.bottom;
@@ -40,16 +48,15 @@ export component Tooltip {
 
     out property <bool> shown: root.id > 0 && TooltipLayer.owner == root.id;
 
-    // Esc, or anything that should put it away until the pointer and the focus have left.
-    public function dismiss() {
-        root.dismissed = true;
-    }
-
     property <int> id;
+    // A press or Esc put it away until the pointer and the focus have left.
     property <bool> dismissed;
-    property <bool> pointer: root.hovered || (root.watch-pointer && area.has-hover);
-    property <bool> asked: root.pointer || root.focused;
-    property <bool> wanted: root.enabled && (root.text != "" || root.shortcut != "") && root.asked && !root.dismissed;
+    property <bool> live: root.kit-state == KitState.live;
+    property <string> said: root.text != "" ? root.text : root.cut ? root.full-text : "";
+    property <bool> pointer: (root.live && root.hovered) || (root.watch-pointer && area.has-hover);
+    property <bool> asked: root.pointer || (root.live && root.focused);
+    property <bool> wanted: root.enabled && (root.said != "" || root.shortcut != "") && root.asked && !root.dismissed
+        && TooltipLayer.dismissed-id != root.id;
     // Where the control is while its tooltip shows, read only then: a scroll that moves it closes the tooltip.
     property <length> shown-x: root.shown ? root.absolute-position.x : 0;
     property <length> shown-y: root.shown ? root.absolute-position.y : 0;
@@ -65,9 +72,14 @@ export component Tooltip {
 
     changed wanted => {
         if (!self.wanted) {
+            // Esc reached it through `TooltipLayer.dismiss`: kept here, so the layer is free for the next Esc.
+            if (TooltipLayer.dismissed-id == root.id) {
+                root.dismissed = true;
+                TooltipLayer.dismissed-id = 0;
+            }
             wait.stop();
             root.hide();
-        } else if (root.focused || TooltipLayer.warm) {
+        } else if ((root.live && root.focused) || TooltipLayer.warm) {
             root.show();
         } else {
             wait.start();
@@ -75,7 +87,7 @@ export component Tooltip {
     }
     changed pressed => {
         if (self.pressed) {
-            root.dismiss();
+            root.dismissed = true;
         }
     }
     changed asked => {
@@ -85,9 +97,9 @@ export component Tooltip {
     }
     // The text can change while it shows (a reason that changes), and the side (a field's error moves out of the way of
     // its suggestions).
-    changed text => {
+    changed said => {
         if (root.shown) {
-            TooltipLayer.text = self.text;
+            TooltipLayer.text = self.said;
         }
     }
     changed side => {
@@ -114,7 +126,7 @@ export component Tooltip {
     }
 
     function show() {
-        TooltipLayer.text = root.text;
+        TooltipLayer.text = root.said;
         TooltipLayer.shortcut = root.shortcut;
         TooltipLayer.anchor = {
             x: root.absolute-position.x,

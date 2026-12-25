@@ -182,26 +182,22 @@ export component StatusBarItem {
 
     // Only a button item takes the pointer and the focus.
     press := Pressable {
+        tooltip-shown: tip.shown;
         enabled: root.enabled && root.is-button;
         kit-state: root.is-button ? root.kit-state : KitState.live;
         activated => {
             root.clicked();
         }
-        // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`).
-        key-pressed(event) => {
-            if (event.text == Key.Escape && tip.shown) {
-                tip.dismiss();
-                return accept;
-            }
-            return reject;
-        }
     }
 
     // After the pointer area; on a text item, which has none, it watches the pointer itself.
     tip := Tooltip {
-        text: root.tooltip != "" ? root.tooltip : name.cut ? root.text : "";
-        hovered: root.kit-state == KitState.live && press.hovered && !root.held;
-        focused: root.kit-state == KitState.live && press.show-focus && !root.held;
+        text: root.tooltip;
+        full-text: root.text;
+        cut: name.cut;
+        kit-state: root.kit-state;
+        hovered: press.hovered && !root.held;
+        focused: press.show-focus && !root.held;
         pressed: press.pressed;
         watch-pointer: !root.is-button || !root.enabled;
         // The status bar is at the window's bottom: its tooltips open above it.

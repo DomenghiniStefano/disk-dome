@@ -211,24 +211,20 @@ export component Breadcrumb {
                     // Where you are is not a button: no hover, no focus stop.
                     enabled: root.enabled && shown && !is-last;
                     kit-state: index == 0 ? root.kit-state : KitState.live;
+                    tooltip-shown: tip.shown;
                     activated => {
                         root.activated(index);
-                    }
-                    // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`).
-                    key-pressed(event) => {
-                        if (event.text == Key.Escape && tip.shown) {
-                            tip.dismiss();
-                            return accept;
-                        }
-                        return reject;
                     }
                 }
 
                 // After the pointer area: on where you are, which has none, it watches the pointer itself.
                 tip := Tooltip {
-                    text: item.tooltip != "" ? item.tooltip : name.cut ? item.text : "";
-                    hovered: root.kit-state == KitState.live && press.hovered;
-                    focused: root.kit-state == KitState.live && press.show-focus;
+                    text: item.tooltip;
+                    full-text: item.text;
+                    cut: name.cut;
+                    kit-state: root.kit-state;
+                    hovered: press.hovered;
+                    focused: press.show-focus;
                     pressed: press.pressed;
                     watch-pointer: is-last && shown;
                 }

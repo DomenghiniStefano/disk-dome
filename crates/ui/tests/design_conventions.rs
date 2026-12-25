@@ -1,11 +1,13 @@
 //! The design system's rules on the `.slint` sources (`docs/slint.md` › Automatic checks), read as text, one file at a
-//! time, and `kit-coverage`; the rules that also read the tests, the tokens' use or the spec are in
-//! `design_cross_checks.rs`.
+//! time, `kit-coverage`, and `dup-block` (no block of code written twice across them); the rules that also read the
+//! tests, the tokens' use or the spec are in `design_cross_checks.rs`.
 //!
 //! Every rule runs on the real sources and on its fixtures in `tests/fixtures/conventions/`: each `bad_<rule>.slint`
 //! must break that rule, `good.slint` must break none. Each rule's blind spots are written beside it.
 
 mod conventions;
+
+use std::collections::{BTreeMap, HashMap};
 
 use regex::Regex;
 
@@ -53,8 +55,9 @@ const POINTER_OWNERS: &[&str] = &[
     "dome-ui/primitives/pressable.slint",
 ];
 
-/// The files that place a `FocusScope`: `FocusTarget` gives a control its focus and keys; the others hold the keys
-/// of a whole popup, list or field.
+/// The files that place a `FocusScope`: `FocusTarget` gives a control or an area (the table, the map) its focus and
+/// keys, `FocusSentinel` is a zero-size stop at a focus trap's ends; the others hold the keys of a whole popup, list or
+/// field.
 const FOCUS_OWNERS: &[&str] = &[
     "dome-ui/components/dialog/dialog.slint",
     "dome-ui/components/field/text-field.slint",
@@ -65,9 +68,8 @@ const FOCUS_OWNERS: &[&str] = &[
     "dome-ui/components/menu/menu.slint",
     "dome-ui/components/notice/toast.slint",
     "dome-ui/components/search-field/search-field.slint",
-    "dome-ui/components/table/table.slint",
     "dome-ui/components/tool-bar/tool-bar-row.slint",
-    "dome-ui/components/treemap/treemap.slint",
+    "dome-ui/primitives/focus-sentinel.slint",
     "dome-ui/primitives/focus-target.slint",
 ];
 
@@ -130,6 +132,151 @@ const ALLOWED: &[Allowed] = &[
         count: 1,
         reason: "the running operations' popup is its own `PopupWindow`: Dome UI has no popup panel to build it from yet",
     },
+];
+
+/// `dup-block`: how many code lines make a copy.
+const DUP_BLOCK: usize = 6;
+
+/// Why the wiring of a control's primitives repeats: each line sets one input of `Pressable`, `Tooltip` or
+/// `RovingGroup` to the control's own property; nothing behavioural is left to extract.
+const WIRING: &str = "the same inputs given to the shared primitives (Pressable, Tooltip, RovingGroup), no behaviour";
+
+/// Copies found by `dup-block` outside this check's first card, left for a later one.
+const LATER: &str = "card 171 / later";
+
+/// The pairs of files (in byte order; a file with itself for a repeat inside it) whose shared blocks the tree keeps,
+/// with why. A pair that no longer shares a block fails, so the list only shrinks. Sorted.
+const ALLOWED_DUPLICATES: &[(&str, &str, &str)] = &[
+    (
+        "components/drive-tabs.slint",
+        "kit/kit-drives-section.slint",
+        LATER,
+    ),
+    (
+        "dome-ui/components/button/button.slint",
+        "dome-ui/components/chip/chip.slint",
+        WIRING,
+    ),
+    (
+        "dome-ui/components/button/button.slint",
+        "dome-ui/components/dismiss-button/dismiss-button.slint",
+        WIRING,
+    ),
+    (
+        "dome-ui/components/button/button.slint",
+        "dome-ui/components/toggle-button/toggle-button.slint",
+        WIRING,
+    ),
+    (
+        "dome-ui/components/choice/checkbox.slint",
+        "dome-ui/components/choice/radio-group.slint",
+        "the size a choice takes from its ChoiceRow, forwarded property by property",
+    ),
+    (
+        "dome-ui/components/choice/checkbox.slint",
+        "dome-ui/components/choice/switch.slint",
+        "two controls on one ChoiceRow: its size, accessibility and primitives' inputs, no behaviour",
+    ),
+    (
+        "dome-ui/components/choice/radio-group.slint",
+        "dome-ui/components/option-card-group/option-card-group.slint",
+        "two looks of one radio group: the grid's size and the RovingGroup's and Pressable's inputs, no behaviour",
+    ),
+    (
+        "dome-ui/components/choice/radio-group.slint",
+        "dome-ui/components/segmented-control/segmented-control.slint",
+        WIRING,
+    ),
+    (
+        "dome-ui/components/choice/switch.slint",
+        "dome-ui/components/toggle-button/toggle-button.slint",
+        "two toggles: the same accessible properties and Tooltip inputs, no behaviour",
+    ),
+    (
+        "dome-ui/components/dismiss-button/dismiss-button.slint",
+        "dome-ui/components/toggle-button/toggle-button.slint",
+        WIRING,
+    ),
+    (
+        "dome-ui/components/field/text-field.slint",
+        "dome-ui/components/search-field/search-field.slint",
+        LATER,
+    ),
+    (
+        "dome-ui/components/label/label.slint",
+        "dome-ui/components/label/selectable-label.slint",
+        LATER,
+    ),
+    (
+        "dome-ui/components/menu/menu-button.slint",
+        "dome-ui/components/select/select.slint",
+        LATER,
+    ),
+    (
+        "dome-ui/components/menu/menu.slint",
+        "dome-ui/components/menu/menu.slint",
+        LATER,
+    ),
+    (
+        "dome-ui/components/progress-bar/progress-bar.slint",
+        "dome-ui/components/usage-bar/usage-bar.slint",
+        LATER,
+    ),
+    (
+        "dome-ui/components/status-bar/status-bar-item.slint",
+        "dome-ui/components/status-bar/status-bar-item.slint",
+        LATER,
+    ),
+    (
+        "dome-ui/components/table/table.slint",
+        "kit/kit-table-harness.slint",
+        LATER,
+    ),
+    (
+        "dome-ui/components/table/table.slint",
+        "kit/kit-table-section.slint",
+        LATER,
+    ),
+    (
+        "dome-ui/components/tool-bar/tool-bar-row.slint",
+        "dome-ui/components/tool-bar/tool-bar-row.slint",
+        LATER,
+    ),
+    (
+        "kit/kit-action-progress-harness.slint",
+        "kit/kit-views-section.slint",
+        LATER,
+    ),
+    (
+        "kit/kit-alerts-section.slint",
+        "kit/kit-views-section.slint",
+        LATER,
+    ),
+    (
+        "kit/kit-bars-section.slint",
+        "kit/kit-bars-section.slint",
+        LATER,
+    ),
+    (
+        "kit/kit-choice-section.slint",
+        "kit/kit-choice-section.slint",
+        LATER,
+    ),
+    (
+        "kit/kit-dialog-section.slint",
+        "kit/kit-dialog-section.slint",
+        LATER,
+    ),
+    (
+        "kit/kit-drives-section.slint",
+        "kit/kit-drives-section.slint",
+        LATER,
+    ),
+    (
+        "kit/kit-menu-section.slint",
+        "kit/kit-menu-section.slint",
+        LATER,
+    ),
 ];
 
 /// The registries every component adds one line to (rule `sorted-lists`), with the folder their listed files sit in.
@@ -654,6 +801,7 @@ fn every_listed_path_exists() {
         .copied()
         .chain(SORTED_FILE_LISTS.iter().map(|(path, _)| *path))
         .chain(ALLOWED.iter().map(|a| a.path))
+        .chain(ALLOWED_DUPLICATES.iter().flat_map(|(a, b, _)| [*a, *b]))
         .collect();
     let missing: Vec<&&str> = paths
         .iter()
@@ -1056,4 +1204,116 @@ fn library_components_fail_when_the_index_exports_none() {
         ),
         Source::new("dome-ui/moved/menu.slint", "export component Menu {}"),
     ]);
+}
+
+/// `dup-block`: the lines a copy is made of in `source`, trimmed. Not counted: blank lines, comments, lines of brackets
+/// alone and the `import` / `export { … }` lists (what a file uses or re-exports is not a copy of behaviour).
+fn block_lines(source: &Source) -> Vec<&str> {
+    let mut lines = vec![];
+    let mut in_list = false;
+    for line in source.code.lines().map(str::trim) {
+        if in_list || line.starts_with("import ") || line.starts_with("export {") {
+            in_list = !line.ends_with(';');
+            continue;
+        }
+        if !line.chars().all(|c| "{}()[];,".contains(c)) {
+            lines.push(line);
+        }
+    }
+    lines
+}
+
+/// `dup-block`: every pair of files (`first | second`, in byte order; a file with itself for a repeat inside it) whose
+/// code shares a block of `DUP_BLOCK` lines (`block_lines`), with the first such block. A block is paired with the
+/// first file holding it in byte order, so the pairs do not depend on the order the files are read in. Blind spots: a
+/// copy with renamed identifiers or lines in another order; a new copy between two files already listed.
+fn duplicate_blocks(sources: &[Source]) -> BTreeMap<String, String> {
+    let mut sorted: Vec<&Source> = sources.iter().collect();
+    sorted.sort_by(|a, b| a.path.cmp(&b.path));
+    let mut first_holder: HashMap<String, &str> = HashMap::new();
+    let mut pairs = BTreeMap::new();
+    for source in sorted {
+        for window in block_lines(source).windows(DUP_BLOCK) {
+            let block = window.join("\n");
+            match first_holder.get(&block) {
+                Some(first) => {
+                    pairs
+                        .entry(format!("{first} | {}", source.path))
+                        .or_insert(block);
+                }
+                None => {
+                    first_holder.insert(block, &source.path);
+                }
+            }
+        }
+    }
+    pairs
+}
+
+/// One allowed pair, as `duplicate_blocks` names it.
+fn allowed_pair((first, second, _): &(&str, &str, &str)) -> String {
+    format!("{first} | {second}")
+}
+
+#[test]
+fn slint_blocks_are_written_once() {
+    // Dome UI and the app; the test windows place one component each and are left out.
+    let sources: Vec<Source> = slint_sources()
+        .into_iter()
+        .filter(|s| !s.path.starts_with(HARNESS))
+        .collect();
+    let found = duplicate_blocks(&sources);
+    let pairs: Vec<String> = found.keys().cloned().collect();
+    let allowed: Vec<String> = ALLOWED_DUPLICATES.iter().map(allowed_pair).collect();
+    let differ: Vec<String> = against_allowed(&pairs, &allowed)
+        .into_iter()
+        .map(|pair| match found.get(&pair) {
+            Some(block) => format!("{pair}:\n{block}"),
+            None => pair,
+        })
+        .collect();
+    assert!(
+        differ.is_empty(),
+        "dup-block: code written twice (extract it, or list the pair in ALLOWED_DUPLICATES with why):\n\n{}",
+        differ.join("\n\n")
+    );
+    assert_eq!(out_of_order(&allowed), Vec::<String>::new());
+    for (first, second, reason) in ALLOWED_DUPLICATES {
+        assert!(first <= second && !reason.is_empty(), "{first} | {second}");
+    }
+}
+
+#[test]
+fn dup_block_reads_code_lines_only() {
+    let block = "a: 1;\nb: 2;\nc: 3;\nd: 4;\ne: 5;\n";
+    let sixth = "f: 6;\n";
+    // Imports, a comment, a blank line and brackets alone between the lines do not hide the copy.
+    let first = Source::new(
+        "components/one.slint",
+        &format!("import {{ X }} from \"x.slint\";\nA {{\n{block}// why\n\n{sixth}}}\n"),
+    );
+    let second = Source::new(
+        "components/two.slint",
+        &format!("B {{\n    {block}    }}\n    {sixth}"),
+    );
+    let pairs: Vec<String> = duplicate_blocks(&[second, first]).into_keys().collect();
+    assert_eq!(pairs, ["components/one.slint | components/two.slint"]);
+    // Five lines are no copy.
+    let five = |path: &str| Source::new(path, block);
+    assert!(
+        duplicate_blocks(&[five("components/one.slint"), five("components/two.slint")]).is_empty()
+    );
+    // A repeat inside one file pairs the file with itself.
+    let twice = Source::new(
+        "components/one.slint",
+        &format!("{block}{sixth}g: 7;\n{block}{sixth}"),
+    );
+    let pairs: Vec<String> = duplicate_blocks(&[twice]).into_keys().collect();
+    assert_eq!(pairs, ["components/one.slint | components/one.slint"]);
+    // A multi-line import list is skipped whole.
+    let listed = Source::new(
+        "components/one.slint",
+        "import {\n    Button,\n    Label,\n} from \"@dome-ui\";\nx: 1;\n",
+    );
+    assert_eq!(block_lines(&listed), ["x: 1;"]);
 }

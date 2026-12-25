@@ -1,0 +1,91 @@
+// A group with one Tab stop and the arrows moving inside it (Radix's roving focus): the radio group, the option cards,
+// the segmented control, the tabs, an app's own tab bar. It holds the group's `FocusTarget`, its arrow, Home and End
+// keys, the choice (`choose`: in range, not the current one, not disabled, then `selected`) and which item's tooltip
+// shows. Which item an arrow reaches is the component's (`step`, `edge`), answered in Rust by its `*Nav` global
+// (`crates/dome-ui/src/roving.rs`): a callback is typed by its item struct, so the walk cannot be called from here.
+//
+// Not a component of the design system: screens never use it. `index.slint` exports it only for an app's own
+// components built from Dome UI's (DiskDome's drive tabs, `docs/slint.md` › Layers and files).
+
+import { InputMode } from "../input-mode.slint";
+import { KitState } from "../kit-state.slint";
+import { FocusTarget } from "focus-target.slint";
+
+// Which arrows move inside the group: all four (items stacked or in a row, as Radix's RadioGroup), or ← → only (a tab
+// list, as Radix's Tabs: ↑ ↓ are left to the screen).
+export enum RovingAxes { both, horizontal }
+
+export component RovingGroup {
+    in property <bool> enabled: true;
+    in property <KitState> kit-state: KitState.live;
+    // False where only Space activates (a radio group): see `FocusTarget`.
+    in property <bool> enter-activates: true;
+    in property <RovingAxes> axes: RovingAxes.both;
+    // Home and End reach the first and last item (`edge`).
+    in property <bool> has-edges;
+    in property <int> count;
+    // Written by `choose` and by the component, which binds its own `current-index` to it: both sides write.
+    in-out property <int> current-index;
+
+    out property <bool> show-focus: target.show-focus;
+    out property <bool> has-focus: target.has-focus;
+    // The item whose tooltip shows, -1 with none (the tests read it): each item reports it (`report-tooltip`).
+    out property <int> tooltip-index: -1;
+
+    // Enter or Space.
+    callback activated;
+    // An arrow: the item before (`forward` false) or after the keyboard's; the component chooses it.
+    callback step(forward: bool);
+    // Home or End: the first or the last item.
+    callback edge(last: bool);
+    // The user chose another item.
+    callback selected(index: int);
+    // Every other key: return `accept` to take it.
+    callback key-pressed(event: KeyEvent) -> EventResult;
+
+    // Chooses item `index` when it is in range, not the current one and not `disabled`.
+    public function choose(index: int, disabled: bool) {
+        if (index >= 0 && index < root.count && index != root.current-index && !disabled) {
+            root.current-index = index;
+            root.selected(index);
+        }
+    }
+
+    // Item `index`'s tooltip showed or went.
+    public function report-tooltip(index: int, shown: bool) {
+        if (shown) {
+            root.tooltip-index = index;
+        } else if (root.tooltip-index == index) {
+            root.tooltip-index = -1;
+        }
+    }
+
+    // Laid over the group, at its size.
+    width: 100%;
+    height: 100%;
+
+    forward-focus: target;
+
+    target := FocusTarget {
+        enabled: root.enabled;
+        kit-state: root.kit-state;
+        enter-activates: root.enter-activates;
+        tooltip-shown: root.tooltip-index >= 0;
+        activated => {
+            root.activated();
+        }
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow || (root.axes == RovingAxes.both && event.text == Key.UpArrow)) {
+                root.step(false);
+            } else if (event.text == Key.RightArrow || (root.axes == RovingAxes.both && event.text == Key.DownArrow)) {
+                root.step(true);
+            } else if (root.has-edges && (event.text == Key.Home || event.text == Key.End)) {
+                root.edge(event.text == Key.End);
+            } else {
+                return root.key-pressed(event);
+            }
+            InputMode.keyboard = true;
+            return accept;
+        }
+    }
+}
