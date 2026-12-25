@@ -5,7 +5,8 @@
 //! and on the item's right edge, with the focus on itself, the item staying pressed and no tooltip while it is open;
 //! its title, rows and closing sentence; Tab walks the «Stop» buttons, which say which operation; Esc and a click
 //! outside close it and give the focus back to the item; a row leaves with its operation and the popup with the last
-//! one; a whole not known shows the bytes done; the time left in seconds, minutes and hours; taller than the window,
+//! one, a stopping one's «Stop» disabled; a whole not known shows the bytes done; the time left in seconds, minutes, and
+//! past an hour hours and minutes; taller than the window,
 //! the rows scroll to the focused «Stop»; a narrow window cuts the label first; Italian words; a screen reader hears a
 //! button with its value and description, and each «Stop» described by what it stops.
 
@@ -576,22 +577,53 @@ fn a_row_leaves_with_its_operation_and_the_popup_stays() {
     );
 }
 
+/// Its «Stop» is disabled too, so a screen reader and the keyboard never reach it, even from the focus it held.
 #[test]
-fn a_time_left_above_an_hour_is_said_in_whole_hours() {
-    let (mut headless, harness, running) = deletion_in_popup();
-    running.set_row_data(
-        0,
-        Operation {
-            seconds_left: 3601,
-            ..deleting(2)
-        },
-    );
+fn a_stopping_operations_stop_is_disabled() {
+    let (mut headless, harness, running) = popup_open();
+    let enabled_stops = |harness: &KitActionProgressHarness| {
+        named(harness, "Stop", AccessibleRole::Button)
+            .iter()
+            .filter(|stop| stop.accessible_enabled() == Some(true))
+            .count()
+    };
+    assert_eq!(enabled_stops(&harness), 2);
+    headless.press_key(Key::Tab);
+    headless.settle();
+    let mut first = moving(1);
+    first.state = OperationState::Stopping;
+    running.set_row_data(0, first);
     headless.settle();
     assert_eq!(
-        ElementHandle::find_by_accessible_label(&harness, "2 hours left").count(),
+        enabled_stops(&harness),
         1,
-        "3601 s left, said in whole hours"
+        "the stopping one's «Stop» is disabled"
     );
+}
+
+/// Past an hour, in hours and minutes rounded up (PM pick, as Windows' copy dialog); whole hours alone.
+#[test]
+fn a_time_left_above_an_hour_is_said_in_hours_and_minutes() {
+    let (mut headless, harness, running) = deletion_in_popup();
+    for (seconds, said) in [
+        (3601, "1 h 1 min left"),
+        (5399, "1 h 30 min left"),
+        (7200, "2 hours left"),
+    ] {
+        running.set_row_data(
+            0,
+            Operation {
+                seconds_left: seconds,
+                ..deleting(2)
+            },
+        );
+        headless.settle();
+        assert_eq!(
+            ElementHandle::find_by_accessible_label(&harness, said).count(),
+            1,
+            "{seconds} s left, said «{said}»"
+        );
+    }
 }
 
 #[test]

@@ -77,6 +77,7 @@ export global OperationLook {
         return kind == OperationKind.recycle || kind == OperationKind.delete ? Icons.trash-2
             : kind == OperationKind.move || kind == OperationKind.copy ? Icons.folder-input
             : kind == OperationKind.export ? Icons.share
+            : kind == OperationKind.compare ? Icons.copy
             : Icons.hard-drive;
     }
 
@@ -111,17 +112,30 @@ export global OperationLook {
         return figures.known ? @tr("{0} of {1}", figures.done-text, figures.total-text) : figures.done-text;
     }
 
-    // The time left, rounded up to the unit it is said in (§ 6.9: a progress bar tells the time left); «Stopping…»
-    // once asked to stop; nothing while the engine cannot tell.
+    // The time left, rounded up to the unit it is said in (§ 6.9: a progress bar tells the time left), past an hour in
+    // hours and minutes, as Windows' copy dialog («1 h 5 min left»); «Stopping…» once asked to stop; nothing while the
+    // engine cannot tell.
     public pure function time-left(operation: Operation) -> string {
-        return operation.state == OperationState.stopping ? @tr("Stopping…")
-            : operation.seconds-left < 0 ? ""
-            : operation.seconds-left < OperationLook.minute ? @tr("{n} second left" | "{n} seconds left" % max(1, operation.seconds-left))
-            : operation.seconds-left < OperationLook.hour ? @tr("{n} minute left" | "{n} minutes left" % ceil(operation.seconds-left / OperationLook.minute))
-            : @tr("{n} hour left" | "{n} hours left" % ceil(operation.seconds-left / OperationLook.hour));
+        if (operation.state == OperationState.stopping) {
+            return @tr("Stopping…");
+        }
+        if (operation.seconds-left < 0) {
+            return "";
+        }
+        if (operation.seconds-left < OperationLook.minute) {
+            return @tr("{n} second left" | "{n} seconds left" % max(1, operation.seconds-left));
+        }
+        let minutes = ceil(operation.seconds-left / OperationLook.minute);
+        if (operation.seconds-left < OperationLook.hour) {
+            return @tr("{n} minute left" | "{n} minutes left" % minutes);
+        }
+        let hours = floor(minutes / OperationLook.minutes-per-hour);
+        let rest = minutes - hours * OperationLook.minutes-per-hour;
+        return rest == 0 ? @tr("{n} hour left" | "{n} hours left" % hours) : @tr("{0} h {1} min left", hours, rest);
     }
 
-    // Seconds in a minute and in an hour.
+    // Seconds in a minute and in an hour; minutes in an hour.
     out property <int> minute: 60;
     out property <int> hour: 3600;
+    out property <int> minutes-per-hour: root.hour / root.minute;
 }
