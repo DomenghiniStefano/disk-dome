@@ -55,7 +55,7 @@ Window: default 1280 × 800, minimum 960 × 600, size and splitter positions rem
 
 | Region | Height normal / compact | Ground | Content |
 | --- | --- | --- | --- |
-| Title bar | 32 | `frame` (a step deeper than `bg`) | app mark, **drive tabs** (below, `crates/ui/ui/components/drive-tabs.slint`) and «+», drag area, caption buttons; the active tab takes `bg` and joins the toolbar, with a 2 px `accent` mark under its content |
+| Title bar | 32 | `frame` (a step deeper than `bg`) | app mark, **drive tabs** (below, `crates/ui/ui/components/drive-tabs.slint`) and «+», drag area, caption buttons (Dome UI's `CaptionButtons`: 46 × 32 cells, Windows' 10 px glyphs, a red Close under the pointer); the active tab takes `bg` and joins the toolbar, with a 2 px `accent` mark under its content |
 | Toolbar | 36 / 32 | `bg` | only what works everywhere: Back; «Scan again» (secondary; before the first scan the call to action is in the middle, § 2.2) or «Stop»; search («Search for a file or folder», case and regex toggles) and Filters once the drive is scanned; Settings; «⋯», the app menu (Export…, Command palette, Keyboard shortcuts, Settings, Help, Report a problem, About DiskDome; § 6.19) |
 | Filter bar | 28 / 24, only when a filter is active | `bg` | filter chips, «Clear filters» |
 | Info bar | 32 / 28, only when there is a message | state soft fill; `control` when neutral | one message with its action (scan mode, errors) |

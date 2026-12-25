@@ -34,11 +34,16 @@ Open design questions for the designer: the app does today (or, for a screen not
 
 ## Tabs
 
-- **Q22. Tabs: what happens to tabs that do not fit?** Now: they shrink down to `tab-min-w` 40 and their labels are cut with «…». Other option: keep labels whole and scroll, with a «⋯» menu of every tab (already possible where a screen asks).
+- **Q22. Tabs: what happens to tabs that do not fit?** Now: labels stay whole; the strip slides to keep the current tab in view, a fade marks the hidden side, and a «⋯» menu lists every tab (`TabOverflow.menu`). Other option: shrink down to `tab-min-w` 40 and cut the labels with «…» (`shrink`, still available where a screen asks).
+  PM pick: a label cut to one letter and «…» says nothing (the Italian sections); Windows keeps tab labels whole and sends the rest to a menu.
 - **Q23. Tabs: how wide is the underline of the current tab?** Now: as wide as the text, `tab-indicator` 2 thick, in `accent`, inside the bar's bottom. Other option: as wide as the whole tab.
+  PM pick: as WinUI top navigation, and it matches the text it marks.
 - **Q24. Tabs: what shows on hover?** Now: a `hover` fill. Other option: only darker text.
-- **Q25. Tabs: where is the focus ring?** Now: outside the tab, reaching 3 past its edge. Other option: inside.
+  PM pick: a fill is easier to see under the pointer than darker text alone.
+- **Q25. Tabs: where is the focus ring?** Now: inside the tab, `focus-gap` + `border-focus` in from its edges. Other option: outside, reaching 3 past its edge.
+  PM pick: a tab is as tall as its bar, so a ring outside reaches into the content below, which covers it; the drive tabs draw it inside too.
 - **Q26. Tabs: how much room on each side of a label?** Now: `tab-pad-x` 10.
+  PM pick: a button's padding, so a tab and a button beside it line up their words.
 
 ## Badge, Chip, Breadcrumb, Key caps, Segmented control
 
@@ -48,9 +53,13 @@ Open design questions for the designer: the app does today (or, for a screen not
 - **Q30. Chip: how much room on each side?** Now: `chip-pad-x` 8.
 - **Q31. Chip: how narrow before the label is cut with «…»?** Now: `chip-min-w` 48.
 - **Q32. Breadcrumb: can the last level be clicked?** Now: no, it is where you are. Other option: clickable.
+  PM pick: where you are is not a link, as shadcn's BreadcrumbPage and Explorer.
 - **Q33. Breadcrumb: which levels fold into «…» when the path does not fit?** Now: the middle ones; in the map header, those from the start. Other option: always fold from the start.
+  PM pick: the middle keeps both ends readable; the map header folds from the start to keep the deepest levels; too narrow for the first segment, the middle fold gives it up too.
 - **Q34. Breadcrumb: how much room on each side of a segment?** Now: `breadcrumb-pad-x` 4.
+  PM pick: compact and data-dense, room enough for the hover fill.
 - **Q35. Breadcrumb: how narrow can the last segment get before it is cut?** Now: `breadcrumb-min-w` 48.
+  PM pick: 48 still shows a short name; the breadcrumb asks at least «…», a separator and 48, so it never draws past its box.
 - **Q36. Key caps: how tall is a key?** Now: `kbd-h` 18, at least as wide as tall.
 - **Q37. Key caps: what gap between the keys of a shortcut?** Now: `kbd-gap` 4.
 - **Q38. Segmented control: what gap between its frame and the chosen segment?** Now: `segment-inset` 2.
@@ -102,10 +111,15 @@ Open design questions for the designer: the app does today (or, for a screen not
 - **Q68. Splitter: what does Enter do?** Now: puts it back at its starting position. Other option: close a panel (the web accessibility pattern).
 - **Q69. Splitter: how far does an arrow key move it?** Now: `splitter-step` 16.
 - **Q70. ToolBar: where is the app menu?** Now: in the same «⋯» as the items that do not fit. Other option: two separate buttons.
+  PM pick: one «⋯» as WinUI CommandBar's «More», now the bar's last button.
 - **Q71. ToolBar, StatusBar, panel header: do the bars draw their own border?** Now: no, the screen does. Other option: yes.
+  PM pick: the screen draws the line, so stacked bars never draw a double one.
 - **Q72. StatusBar: how much room on each side of a separator?** Now: `statusbar-gap` 4.
+  PM pick: compact and data-dense, as the toolbar's half group gap.
 - **Q73. StatusBar: how much room on each side of an item, for its hover fill?** Now: `statusbar-pad-x` 4.
+  PM pick: room for the hover fill and no more.
 - **Q74. StatusBar: how narrow can a text get before it is cut with «…»?** Now: `statusbar-item-min-w` 48.
+  PM pick: 48 still shows a word.
 - **Q75. Side panel: how wide are the «%» and «Files» columns?** Now: `side-panel-figure-w` 56.
 
 ## Menus and popups
@@ -118,6 +132,7 @@ Open design questions for the designer: the app does today (or, for a screen not
 
 - **Q79. Table: what gap between a sorted column's label and its arrow?** Now: `table-sort-gap` 4.
 - **Q80. Table: how far must the pointer move before a press on a header (or a drive tab) becomes a drag?** Now: `drag-start` 4.
+  PM pick: Windows' own drag threshold (`SM_CXDRAG`).
 - **Q81. Table: what gap between a size's number and its unit?** Now: `table-unit-gap` 4.
 - **Q82. Table: what gap between chevron, icon, name and badges?** Now: `table-name-gap` 4.
 - **Q83. Table: what gap between a percent bar and its number?** Now: `table-bar-gap` 4.
@@ -131,8 +146,10 @@ Open design questions for the designer: the app does today (or, for a screen not
 ## Size
 
 - **Q87. Controls inside a tab bar: how tall in compact density?** Now: `bar-control` 22 / 20.
+  PM pick: the tab bar's controls fit its height in both densities.
 - **Q88. Waiting ring: how much of the circle is its arc when progress is unknown?** Now: `ring-busy-sweep` 0.25 (a quarter).
 - **Q89. Title bar: how wide are the window buttons and their glyphs?** Now: `caption-button-w` 46 (as Windows), `caption-glyph` 10.
+  PM pick: Windows 11's own caption buttons (`CaptionButtons`).
 
 ## Motion
 
@@ -146,7 +163,9 @@ Open design questions for the designer: the app does today (or, for a screen not
 ## Theme
 
 - **Q96. Title bar: what colour is its ground?** Now: `frame` `#0a0b0d` / `#d3d5d8`, a step deeper than the background.
+  PM pick: a step deeper than the background, so the bar reads as the window's frame around the tabs.
 - **Q97. Title bar: what colour is the close button on hover?** Now: `caption-close` `#c42b1c` (Windows' red) with a white glyph.
+  PM pick: Windows' own red; users read it as Close.
 - **Q98. Danger button: what are the hover and pressed fills?** Now: `danger-hover` `#f8837e` / `#9f1f1e`, `danger-pressed` `#e85a54` / `#8c1b1a`.
 - **Q99. Scroll bar: does a track appear when it widens?** Now: no, `scroll-track` is transparent.
 
@@ -162,3 +181,4 @@ Open design questions for the designer: the app does today (or, for a screen not
 ## Chosen, tell us if you disagree
 
 - **Q103. Drive tabs: how does the current tab stand out?** Its fill and the hover fill barely differ (1.04:1 dark, 1.11:1 light). Chosen: a 2 px `accent` line under the current tab only (9.00:1 dark, 3.43:1 light), over its `bg` fill. Other options: a lighter fill for the current tab; a `line` border on three sides.
+  PM pick: the mark reads clearly in both themes, the fills alone do not.
