@@ -1,5 +1,6 @@
 //! Colours as the frame holds them, for the pixel tests (`docs/slint.md` › Off-screen tests): a token's colour as a
-//! pixel, and a translucent one laid over a ground with the software renderer's own arithmetic.
+//! pixel, a translucent one laid over a ground with the software renderer's own arithmetic, and a pixel compared with
+//! a colour give or take that rounding.
 
 /// `colour` as red, green, blue and alpha: what the frame holds where it is drawn opaque (premultiplied is plain then).
 pub fn rgba(colour: slint::Color) -> [u8; 4] {
@@ -23,6 +24,17 @@ pub fn over(colour: [u8; 4], ground: [u8; 4]) -> [u8; 4] {
         mix(colour[2], ground[2]),
         u8::MAX,
     ]
+}
+
+/// How far a blended pixel may be from its computed value, per channel: the renderer's rounding.
+const BLEND_TOLERANCE: u8 = 2;
+
+/// Whether a pixel is `want`, give or take the renderer's rounding (`BLEND_TOLERANCE` per channel): a translucent fill
+/// read over its ground.
+pub fn near(got: [u8; 4], want: [u8; 4]) -> bool {
+    got.iter()
+        .zip(want)
+        .all(|(&a, b)| a.abs_diff(b) <= BLEND_TOLERANCE)
 }
 
 #[cfg(test)]
