@@ -61,9 +61,10 @@ The primitives (`ui/primitives/`): `FocusTarget` (one keyboard stop), `Pressable
 of § 5), `FocusRing`, `ProgressRing`, `StateLook` (the one hover and press veil of a control with no fill at rest),
 `TabMark` (the current tab's `accent` mark), `TextEntry` (the one editable text, which like `Label` sets font
 properties), `placement.slint` (`Viewport` and `Placement`: where a popup goes, `docs/slint.md` › Layers and
-collisions), `PopupSurface` (the floating surface), `FieldFrame` (a field's box), and the globals `NoticeLook` (a
-notice's colours, icon and announcement), `BarValue` (how much of its track a bar fills) and `TooltipLayer` (the
-window's one tooltip, drawn by `DomeWindow` or by the popup it is in).
+collisions), `PopupSurface` (the floating surface), `FieldFrame` (a field's box), `Wait` (a one-shot wait, the one
+`Timer` of Dome UI), `Typeahead` (a type-ahead's letters), and the globals `NoticeLook` (a notice's colours, icon and
+announcement), `BarValue` (how much of its track a bar fills) and `TooltipLayer` (the window's one tooltip, drawn by
+`DomeWindow` or by the popup it is in).
 `index.slint` also exports `Pressable`, `FocusTarget`, `FocusRing`, `ProgressRing`, `StateLook` and `TabMark` for an
 app's own components; screens never use them.
 

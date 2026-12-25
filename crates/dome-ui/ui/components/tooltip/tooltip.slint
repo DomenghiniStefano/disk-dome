@@ -16,6 +16,7 @@ import { Size } from "../../tokens/size.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { PopupSide, PopupAlign } from "../../popup.slint";
 import { TooltipLayer } from "../../primitives/tooltip-layer.slint";
+import { Wait } from "../../primitives/wait.slint";
 
 export component Tooltip {
     in property <string> text;
@@ -64,12 +65,12 @@ export component Tooltip {
 
     changed wanted => {
         if (!self.wanted) {
-            wait.running = false;
+            wait.stop();
             root.hide();
         } else if (root.focused || TooltipLayer.warm) {
             root.show();
         } else {
-            wait.running = true;
+            wait.start();
         }
     }
     changed pressed => {
@@ -108,7 +109,7 @@ export component Tooltip {
     function follow-anchor() {
         if (root.shown && (root.shown-x != TooltipLayer.anchor.x || root.shown-y != TooltipLayer.anchor.y)) {
             TooltipLayer.clear(root.host);
-            cool.running = false;
+            cool.stop();
         }
     }
 
@@ -129,32 +130,28 @@ export component Tooltip {
         TooltipLayer.host = root.host;
         TooltipLayer.owner = root.id;
         TooltipLayer.warm = true;
-        cool.running = false;
+        cool.stop();
     }
 
     function hide() {
         if (root.shown) {
             TooltipLayer.owner = 0;
-            cool.running = true;
+            cool.start();
         }
     }
 
-    wait := Timer {
+    wait := Wait {
         interval: root.delay;
-        running: false;
-        triggered => {
-            self.running = false;
+        elapsed => {
             if (root.wanted) {
                 root.show();
             }
         }
     }
 
-    cool := Timer {
+    cool := Wait {
         interval: root.skip-delay;
-        running: false;
-        triggered => {
-            self.running = false;
+        elapsed => {
             if (TooltipLayer.owner == 0) {
                 TooltipLayer.warm = false;
             }

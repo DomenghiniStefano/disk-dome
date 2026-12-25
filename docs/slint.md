@@ -533,7 +533,7 @@ lists only shrink.
 | `in-out-reason` | in a component of Dome UI or the screens, an `in-out` property, or one declared with `<=>`, has a comment on its line, just above it, or above the declarations it is grouped with | what the comment says; a `<=>` on a child element; globals (Rust and Slint both write them); the Kit and the test windows |
 | `token-comment` | every `out` property of a global in Dome UI's `tokens/` has a comment on its line, just above it, or above the declarations it is grouped with | what the comment says; one comment above a group covers every token of the group |
 | `no-transform` | no `transform-rotation`, `transform-scale`, `rotation-angle`, everywhere: the software renderer draws neither («Slint 1.19 traps» below) | – |
-| `timer-restart` | no `<timer>.running = false;` followed at once by `<timer>.running = true` on the same timer, everywhere: it does not restart the wait («Slint 1.19 traps» below) | anything written between the stop and the start; a stop and a start in two functions one handler calls |
+| `raw-timer` | no `Timer` outside `primitives/wait.slint` (`TIMER_OWNERS`), everywhere: a wait is a `Wait`, which starts a running one again («Slint 1.19 traps» below) | – |
 | `flickable-viewport` | no `viewport-x`, `-y`, `-width`, `-height`, everywhere | – |
 | `no-fill-hover` | no `control-hover` or `control-pressed` in the same statement as `transparent`, everywhere: a control with no fill at rest takes the veil (`StateLook.veil`) | a rest colour held in a property, or `transparent` returned by another statement; a veil written by hand |
 | `accessible-role` | a file of Dome UI's `components/` or a screen that places `Pressable` or `FocusTarget` sets `accessible-role` | one role covers the whole file; a control on a raw `TouchArea` or `FocusScope`; the primitives |
@@ -698,8 +698,12 @@ The traps:
 - A `Timer`'s `running` is read once the handler has run, so `running = false; running = true` in one handler is no
   change and a running timer keeps its first wait: a wait meant to count from the last event (a search's rest, a
   type-ahead's reset, a submenu's delay, a glide's end) fires after the first one instead. `running = true;
-  restart()` starts a stopped timer and starts a running one's wait again (rule `timer-restart`). A change of
-  `interval` on a running timer starts its wait again too.
+  restart()` starts a stopped timer and starts a running one's wait again: that is `Wait.start()`
+  (`primitives/wait.slint`), the one `Timer` of Dome UI (rule `raw-timer`); a timer that fires again and again (a held
+  scroll-bar arrow) starts its `Wait` again from `elapsed`, and a type-ahead's letters are `Typeahead`
+  (`primitives/typeahead.slint`). A change of `interval` on a running timer starts its wait again too. `restart()`
+  takes the interval the timer last ran with: a new `interval` reaches the timer at the end of the frame, so a wait
+  started right after its interval changed runs the old one until then.
 - Off-screen shots do not advance time: animations and `Timer`s stay where they started, so a colour caught
   mid-animation in a shot is not a bug.
 - `Text` has no `selectable` in 1.19: only `StyledText` has it, without font weight, letter spacing, wrap modes or

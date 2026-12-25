@@ -13,6 +13,7 @@ import { Size } from "../../tokens/size.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { KitState } from "../../kit-state.slint";
+import { Wait } from "../../primitives/wait.slint";
 
 // What a scroll bar draws at its ends: no arrows (the default), arrows that appear while the bar is widened under the
 // pointer (as Windows 11), or arrows always.
@@ -151,10 +152,7 @@ export component ScrollBar {
     // The bar shows, or goes on showing, and fades `hide-delay` after the last call.
     function stay() {
         root.recent = true;
-        // `running` starts a stopped timer; only `restart()` starts a running one's wait again (Slint reads `running`
-        // after the handler, so off and on again in one go is no change).
-        linger.running = true;
-        linger.restart();
+        linger.start();
     }
 
     // Moves the content to an offset, kept within its range.
@@ -201,8 +199,7 @@ export component ScrollBar {
         root.press = press;
         root.repeating = false;
         root.act();
-        repeat.running = true;
-        repeat.restart();
+        repeat.start();
     }
 
     // One step of a held press. A page stops once the thumb has reached the pointer, as on Windows.
@@ -221,7 +218,7 @@ export component ScrollBar {
     function release() {
         root.press = ScrollBarPress.none;
         root.repeating = false;
-        repeat.running = false;
+        repeat.stop();
     }
 
     // The wheel moves along the bar's axis; over a horizontal bar, a plain vertical wheel scrolls it too (Windows).
@@ -232,22 +229,21 @@ export component ScrollBar {
         return event.delta-x != 0 ? event.delta-x : event.delta-y;
     }
 
-    linger := Timer {
+    linger := Wait {
         interval: root.hide-delay;
-        running: false;
-        triggered => {
-            self.running = false;
+        elapsed => {
             root.recent = false;
             root.held = false;
         }
     }
 
-    repeat := Timer {
+    // Fires again and again while the press is held: each wait starts the next.
+    repeat := Wait {
         interval: root.repeating ? root.repeat-interval : root.repeat-delay;
-        running: false;
-        triggered => {
+        elapsed => {
             root.repeating = true;
             root.act();
+            self.start();
         }
     }
 
