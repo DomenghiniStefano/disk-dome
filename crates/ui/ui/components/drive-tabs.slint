@@ -13,7 +13,8 @@
 //
 // The tooltip says the path or «label (letter)», then «file system · used of total», then the state (a `released`
 // model: «Scanned 10 minutes ago: read again when needed, to save memory») and the problem when there is one; it
-// shows at once on keyboard focus, and Esc puts it away. Screen readers hear a tab list; each tab a selectable tab
+// shows at once on keyboard focus, and Esc puts it away. Screen readers hear a tab list named `label` («Drives and
+// folders» by default); each tab a selectable tab
 // named «label (letter)» (Start: «Start»), its tooltip as its description; the `x` a button «Close …».
 //
 // One Tab stop on the current tab: ← → choose the previous and next tab going round, Home and End the first and last.
@@ -66,6 +67,7 @@ import {
     Border,
     Layers,
     StateLook,
+    TabKeys,
     TabMark,
     Theme,
     Tooltip,
@@ -144,7 +146,7 @@ component DriveTab {
     // Only a folder's or a network path's name is cut; a letter and «Start» never are.
     property <bool> cuttable: !root.start && (root.drive.kind == DriveKind.folder || root.drive.kind == DriveKind.network);
     // Everything but the name and the label, as `content` lays it out.
-    property <length> parts: Size.tab-pad-x + icon-box.preferred-width + Spacing.label-gap + (root.has-bar ? Spacing.label-gap + Spacing.space-24 : 0) + (root.closable ? Spacing.label-gap + Size.dismiss-sm : 0) + root.end-pad;
+    property <length> parts: Size.tab-pad-x + icon-box.preferred-width + Spacing.label-gap + (root.has-bar ? Spacing.label-gap + Size.tab-meter-w : 0) + (root.closable ? Spacing.label-gap + Size.dismiss-sm : 0) + root.end-pad;
     // Without its label: as wide as its name, up to `drive-picker-w` for a name that can be cut.
     property <length> bare: root.cuttable ? min(root.parts + name.preferred-width, Size.drive-picker-w) : root.parts + name.preferred-width;
     property <length> label-room: Spacing.label-gap + label-measure.preferred-width;
@@ -252,7 +254,7 @@ component DriveTab {
             alignment: center;
 
             UsageBar {
-                width: Spacing.space-24;
+                width: Size.tab-meter-w;
                 horizontal-stretch: 0;
                 size: UsageBarSize.small;
                 value: root.drive.used;
@@ -306,6 +308,8 @@ export component DriveTabs {
     // The Kit window only (`docs/slint.md` › The Kit): hover and pressed are shown on the tab after the current one,
     // focus on the bar.
     in property <KitState> kit-state: KitState.live;
+    // What a screen reader calls the tab list.
+    in property <string> label: @tr("Drives and folders");
 
     // Where each tab goes (`src/drive_fit.rs`); the tests read it.
     out property <TabFit> fit: DriveNav.fit(root.sizes, root.width - root.plus-room, root.current-index, Spacing.space-2, root.more-w);
@@ -336,21 +340,18 @@ export component DriveTabs {
 
     // The window's tab keys, wherever the focus is: the screen's key handler calls it and returns what it answers.
     public function shortcut(event: KeyEvent) -> EventResult {
+        let by = TabKeys.step(event);
+        if (by != 0) {
+            root.step(by);
+            return accept;
+        }
         if (!event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
             return reject;
         }
-        if (event.text == Key.Tab || event.text == Key.Backtab) {
-            root.step(event.text == Key.Backtab || event.modifiers.shift ? -1 : 1);
-            return accept;
-        }
+        // Ctrl+Shift+PgUp / PgDn: `TabKeys` leaves them to the bar, which moves its tab.
         if (event.text == Key.PageDown || event.text == Key.PageUp) {
-            let by = event.text == Key.PageUp ? -1 : 1;
-            if (event.modifiers.shift) {
-                InputMode.keyboard = true;
-                root.move-tab(root.current-index, root.current-index + by);
-            } else {
-                root.step(by);
-            }
+            InputMode.keyboard = true;
+            root.move-tab(root.current-index, root.current-index + (event.text == Key.PageUp ? -1 : 1));
             return accept;
         }
         if (event.text == Key.F4 || event.text == "w" || event.text == "W") {
@@ -484,6 +485,7 @@ export component DriveTabs {
 
     forward-focus: group;
     accessible-role: tab-list;
+    accessible-label: root.label;
     accessible-item-count: root.count;
 
     group := RovingGroup {
