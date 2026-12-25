@@ -1,0 +1,69 @@
+// The Start tab (§ 6.16, § 2.2 «Empty» and «First launch»): «What do you want to analyze?», what DiskDome does in one
+// sentence, every drive of this PC as a card with Windows' numbers (the recommended one holds the only primary button),
+// «Choose a folder…» and «Network path…», and the scan mode's line. A card's «Scan» asks Rust (`DrivesApi`).
+//
+// Not done: «How it works» in three steps (its words are only on the canvas, artboard «Inizio»), the drop target
+// (dropping a folder is not built), and scrolling when the cards are taller than the window (screens place no
+// `Flickable` and Dome UI has no scrolling area yet).
+
+import { Button, EmptyState, Icons, Size } from "@dome-ui";
+import { DriveCard } from "../components/drive-card.slint";
+import { DrivesApi } from "drives-api.slint";
+import { ScanModeLine } from "scan-mode-line.slint";
+
+export component StartScreen inherits EmptyState {
+    title: @tr("What do you want to analyze?");
+    description: @tr("See what takes up space on this PC. DiskDome only reads: nothing is changed.");
+
+    // The cards wrap onto more rows in a narrow window.
+    FlexboxLayout {
+        alignment: center;
+        spacing: Size.card-gap;
+        // As wide as the window lets it: the cards wrap only where the room ends.
+        preferred-width: Size.unbounded;
+
+        for drive[index] in DrivesApi.tabs: DriveCard {
+            drive: drive;
+            primary: drive.name == DrivesApi.recommended;
+            scan-requested => {
+                DrivesApi.scan-requested(drive);
+            }
+            open-requested => {
+                DrivesApi.current-index = index + 1;
+            }
+        }
+
+        for drive[index] in DrivesApi.picker-drives: DriveCard {
+            drive: drive;
+            scan-requested => {
+                DrivesApi.scan-requested(drive);
+            }
+            open-requested => {
+                DrivesApi.drive-chosen(index);
+            }
+        }
+    }
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: Size.group-gap;
+
+        Button {
+            text: @tr("Choose a folder…");
+            icon: Icons.folder-open;
+            clicked => {
+                DrivesApi.choose-folder-requested();
+            }
+        }
+
+        Button {
+            text: @tr("Network path…");
+            icon: Icons.network;
+            clicked => {
+                DrivesApi.network-path-requested();
+            }
+        }
+    }
+
+    ScanModeLine { }
+}

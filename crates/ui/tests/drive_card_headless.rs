@@ -194,13 +194,22 @@ fn drive_card_says_its_action_for_every_state() {
         AccessibleRole::Text,
     );
     assert_eq!(reason.len(), 1, "the problem's reason");
-    let line = named(&harness, "NTFS · fast scan", AccessibleRole::Text)[0]
-        .size()
-        .height;
     assert!(
-        reason[0].size().height >= 2.0 * line - 1.0,
-        "the reason wraps onto a second line inside the 240"
+        reason[0].size().width <= CARD_W - 2.0 * PAD,
+        "the reason stays inside the 240"
     );
+    // Windows only: with Segoe UI the reason is wider than the card and wraps; the macOS CI has no Segoe UI and its
+    // narrower fallback fits the reason on one line.
+    #[cfg(windows)]
+    {
+        let line = named(&harness, "NTFS · fast scan", AccessibleRole::Text)[0]
+            .size()
+            .height;
+        assert!(
+            reason[0].size().height >= 2.0 * line - 1.0,
+            "the reason wraps onto a second line inside the 240"
+        );
+    }
     headless.click(INSET + CARD_W / 2.0, button_y(&harness));
     assert_eq!(
         (harness.get_asked().as_str(), harness.get_asks()),

@@ -1,0 +1,256 @@
+//! The main window (`ui/app.slint`, `docs/screens.md` § 2.1, § 2.2): this PC's drives in the tabs, on Start and in the
+//! call to action, read from Windows on a worker thread; the own title bar; and the answers to what the screens ask
+//! (`DrivesApi`, `WindowApi`). The scan itself arrives with App 2: «Scan» only says so in the log.
+
+use diskdome_platform::titlebar::{Event, Regions};
+use diskdome_platform::volumes::{Volume, VolumeKind};
+use slint::{ComponentHandle, Weak};
+
+use crate::drives::{self, close_tab, drives_model, from_volume, item_at, rows};
+use crate::generated::{Drive, DrivesApi, MainWindow, WindowApi};
+use crate::{design_system, operations, title_bar};
+
+/// A drive fuller than this is recommended before the system drive (§ 6.16); the same share turns its usage bar
+/// `warning` (`Size.usage-warning`).
+const ALMOST_FULL: f64 = 0.9;
+
+/// Opens the main window on this PC's drives and runs it until it closes.
+pub fn run() -> Result<(), slint::PlatformError> {
+    let window = MainWindow::new()?;
+    install(&window);
+    let weak = window.as_weak();
+    // Windows can take seconds to answer for a drive that is slow or offline: never on the interface's thread.
+    std::thread::spawn(move || {
+        let volumes = diskdome_platform::volumes::volumes();
+        if let Err(error) =
+            weak.upgrade_in_event_loop(move |window| show_volumes(&window, &volumes))
+        {
+            eprintln!("drives: not shown, the event loop has ended: {error}");
+        }
+    });
+    window.show()?;
+    title_bar::take_over(window.as_weak(), regions, on_title_bar_event);
+    slint::run_event_loop()
+}
+
+/// Wires the window: Dome UI's answers, the drive components', the operations', and the screens' requests.
+pub fn install(window: &MainWindow) {
+    design_system::install(window);
+    drives::install(window);
+    operations::install(window);
+
+    let api = window.global::<DrivesApi>();
+    api.on_scan_requested(|drive| {
+        eprintln!(
+            "scan requested for {}: the scan is not built yet",
+            drive.name
+        );
+    });
+    api.on_choose_folder_requested(|| {
+        eprintln!("choose a folder requested: folder scans are not built yet");
+    });
+    api.on_network_path_requested(|| {
+        eprintln!("network path requested: network paths are not built yet");
+    });
+    api.on_drive_chosen(with_api(window.as_weak(), open_picked));
+    api.on_close_requested(with_api(window.as_weak(), close_picked));
+
+    let caption = window.global::<WindowApi>();
+    caption.on_minimize_requested(with_window(window.as_weak(), |window| {
+        window.window().set_minimized(true);
+    }));
+    caption.on_maximize_requested(with_window(window.as_weak(), |window| {
+        let maximized = !window.window().is_maximized();
+        window.window().set_maximized(maximized);
+        window.global::<WindowApi>().set_maximized(maximized);
+    }));
+    caption.on_close_requested(with_window(window.as_weak(), |window| {
+        if let Err(error) = window.hide() {
+            eprintln!("window: could not close: {error}");
+        }
+    }));
+    caption.on_regions_placed(with_window(window.as_weak(), |window| {
+        diskdome_platform::titlebar::set_regions(regions(window));
+    }));
+}
+
+fn with_window(weak: Weak<MainWindow>, answer: fn(&MainWindow)) -> impl Fn() {
+    move || {
+        if let Some(window) = weak.upgrade() {
+            answer(&window);
+        }
+    }
+}
+
+fn with_api(weak: Weak<MainWindow>, answer: fn(&DrivesApi<'_>, i32)) -> impl Fn(i32) {
+    move |index| {
+        if let Some(window) = weak.upgrade() {
+            answer(&window.global::<DrivesApi>(), index);
+        }
+    }
+}
+
+/// This PC's volumes in the window: the local drives as tabs, the network drives in the «+» menu, and the recommended
+/// drive's tab current (Start when there is none).
+pub fn show_volumes(window: &MainWindow, volumes: &[Volume]) {
+    let (local, network): (Vec<&Volume>, Vec<&Volume>) = volumes
+        .iter()
+        .partition(|volume| volume.kind != VolumeKind::Network);
+    let api = window.global::<DrivesApi>();
+    let recommended = recommended(&local);
+    let current = recommended
+        .and_then(|chosen| local.iter().position(|volume| volume.name == chosen.name))
+        .map_or(0, |at| drives::to_int(at + 1));
+    api.set_tabs(drives_model(
+        local.iter().map(|volume| from_volume(volume)).collect(),
+    ));
+    api.set_picker_drives(drives_model(
+        network.iter().map(|volume| from_volume(volume)).collect(),
+    ));
+    api.set_recommended(
+        recommended.map_or_else(Default::default, |volume| volume.name.as_str().into()),
+    );
+    api.set_current_index(current);
+}
+
+/// The drive DiskDome recommends (§ 6.16, source «DiskDome»): the fullest one past `ALMOST_FULL`, else the system
+/// drive, else the first.
+pub fn recommended<'a>(volumes: &[&'a Volume]) -> Option<&'a Volume> {
+    volumes
+        .iter()
+        .copied()
+        .filter(|volume| fill(volume) > ALMOST_FULL)
+        .max_by(|a, b| fill(a).total_cmp(&fill(b)))
+        .or_else(|| volumes.iter().copied().find(|volume| volume.system))
+        .or_else(|| volumes.first().copied())
+}
+
+/// How full a volume is, 0 when Windows does not say.
+fn fill(volume: &Volume) -> f64 {
+    volume.space.map_or(0.0, |space| {
+        if space.capacity == 0 {
+            0.0
+        } else {
+            space.capacity.saturating_sub(space.free) as f64 / space.capacity as f64
+        }
+    })
+}
+
+/// A drive of the «+» menu chosen: it leaves the menu for a tab of its own, closable, and becomes the current one.
+fn open_picked(api: &DrivesApi<'_>, index: i32) {
+    let mut picker = rows(&api.get_picker_drives());
+    let Some(at) = item_at(&picker, index) else {
+        return;
+    };
+    let drive = Drive {
+        closable: true,
+        ..picker.remove(at)
+    };
+    let mut tabs = rows(&api.get_tabs());
+    let current = drives::open_tab(&mut tabs, drive);
+    api.set_picker_drives(drives_model(picker));
+    api.set_tabs(drives_model(tabs));
+    api.set_current_index(current);
+}
+
+/// A tab opened from the «+» menu closed: its drive goes back to the menu, in the letters' order.
+fn close_picked(api: &DrivesApi<'_>, index: i32) {
+    let mut tabs = rows(&api.get_tabs());
+    let Some((drive, current)) = close_tab(&mut tabs, api.get_current_index(), index) else {
+        return;
+    };
+    let mut picker = rows(&api.get_picker_drives());
+    picker.push(Drive {
+        closable: false,
+        ..drive
+    });
+    picker.sort_by(|a, b| a.name.cmp(&b.name));
+    api.set_tabs(drives_model(tabs));
+    api.set_picker_drives(drives_model(picker));
+    api.set_current_index(current);
+}
+
+/// The title bar's own controls for Windows' hit test, from where the bar placed them (`WindowApi`).
+fn regions(window: &MainWindow) -> Regions {
+    let caption = window.global::<WindowApi>();
+    let width = window
+        .window()
+        .size()
+        .to_logical(window.window().scale_factor())
+        .width;
+    Regions {
+        height: caption.get_bar_height(),
+        interactive: vec![
+            (caption.get_tabs_start(), caption.get_tabs_end()),
+            (caption.get_captions_start(), width),
+        ],
+        // Every caption button is the bar's own: its hover and press show (Windows kept the maximise button's events
+        // and never opened Snap Layouts on hovering it, decision of 2026-11-25).
+        maximize: (0.0, 0.0),
+    }
+}
+
+fn on_title_bar_event(window: &MainWindow, event: Event) {
+    match event {
+        Event::Maximized(on) => window.global::<WindowApi>().set_maximized(on),
+        // Windows keeps no caption button of ours.
+        Event::MaximizeHover(_) | Event::MaximizePressed(_) => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use diskdome_platform::VolumeSpace;
+    use diskdome_platform::volumes::{Volume, VolumeKind};
+
+    use super::recommended;
+
+    fn volume(name: &str, used: u64, system: bool) -> Volume {
+        Volume {
+            kind: VolumeKind::Fixed,
+            name: name.to_owned(),
+            label: String::new(),
+            file_system: "NTFS".to_owned(),
+            space: Some(VolumeSpace {
+                capacity: 100,
+                free: 100 - used,
+                free_to_user: 100 - used,
+            }),
+            system,
+        }
+    }
+
+    fn pick(volumes: &[Volume]) -> Option<&str> {
+        let all: Vec<&Volume> = volumes.iter().collect();
+        recommended(&all).map(|volume| volume.name.as_str())
+    }
+
+    #[test]
+    fn the_system_drive_is_recommended_unless_another_is_almost_full() {
+        assert_eq!(
+            pick(&[volume("C:", 50, true), volume("D:", 80, false)]),
+            Some("C:"),
+            "nothing past 90 %: the system drive"
+        );
+        assert_eq!(
+            pick(&[
+                volume("C:", 50, true),
+                volume("D:", 92, false),
+                volume("E:", 97, false)
+            ]),
+            Some("E:"),
+            "the fullest past 90 %"
+        );
+        assert_eq!(
+            pick(&[volume("C:", 50, true), volume("D:", 90, false)]),
+            Some("C:"),
+            "exactly 90 % is not past it"
+        );
+        assert_eq!(
+            pick(&[volume("D:", 10, false), volume("E:", 80, false)]),
+            Some("D:"),
+            "with no system drive and none almost full, the first"
+        );
+        assert_eq!(pick(&[]), None);
+    }
+}

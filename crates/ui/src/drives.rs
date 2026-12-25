@@ -1,15 +1,23 @@
 //! The answers DiskDome's drive components cannot compute in Slint (`ui/components/drive.slint`,
 //! `crates/ui/ui/components/drive-tabs.slint`, `crates/ui/ui/components/drive-picker.slint`): the DrivePicker's menu
-//! and what its entries stand for, the tabs' «⋯» menu, and where the current tab goes when one closes. Pure functions
-//! over the plain `Drive` rows; `install` wires them on a window.
+//! and what its entries stand for, the tabs' «⋯» menu, and where the current tab goes when one closes; and the plain
+//! `Drive` rows themselves: a volume of this PC as a row, a tab opened or closed. Pure functions over the rows;
+//! `install` wires them on a window. The main window (`main_window.rs`) and the Kit's fake PC (`kit_drives.rs`) both
+//! build on them.
 
+use diskdome_platform::volumes::{Volume, VolumeKind};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::drive_fit;
+use crate::table_cells::size_text;
 
 use crate::generated::{
-    Drive, DriveKind, DriveMenuTexts, DriveNav, DrivePick, DrivePickKind, MenuEntry, MenuEntryKind,
+    Drive, DriveKind, DriveMenuTexts, DriveNav, DrivePick, DrivePickKind, DriveScanState,
+    MenuEntry, MenuEntryKind,
 };
+
+/// The file system whose index DiskDome reads (the fast scan, § 6.7).
+const INDEX_FILE_SYSTEM: &str = "NTFS";
 
 /// The ids of the picker's entries: a drive's and a recent path's carry their place after the prefix.
 const DRIVE_ID: &str = "drive:";
@@ -40,12 +48,80 @@ where
     nav.set_wired(true);
 }
 
-fn rows(model: &ModelRc<Drive>) -> Vec<Drive> {
+/// The rows of a drives model, to change and give back with `drives_model`.
+pub fn rows(model: &ModelRc<Drive>) -> Vec<Drive> {
     model.iter().collect()
+}
+
+pub fn drives_model(drives: Vec<Drive>) -> ModelRc<Drive> {
+    ModelRc::new(VecModel::from(drives))
 }
 
 fn model(entries: Vec<MenuEntry>) -> ModelRc<MenuEntry> {
     ModelRc::new(VecModel::from(entries))
+}
+
+/// A count as Slint's `int`.
+pub fn to_int(count: usize) -> i32 {
+    i32::try_from(count).unwrap_or(i32::MAX)
+}
+
+/// A place in `items` (a picker's drives, Start's cards) as an index, if it is one.
+pub fn item_at(items: &[Drive], index: i32) -> Option<usize> {
+    usize::try_from(index).ok().filter(|&at| at < items.len())
+}
+
+/// A tab's place in the bar (Start is 0) as an index into the tabs, if it is one.
+pub fn tab_at(tabs: &[Drive], index: i32) -> Option<usize> {
+    item_at(tabs, index - 1)
+}
+
+/// A volume of this PC as a row (§ 6.16: Windows' name, type and space), not scanned yet: the space as
+/// `size_text` writes it, and the fast scan for NTFS on a local drive.
+pub fn from_volume(volume: &Volume) -> Drive {
+    let space = volume.space.unwrap_or_default();
+    let used = space.capacity.saturating_sub(space.free);
+    let text = |bytes: u64| -> SharedString {
+        if space.capacity > 0 {
+            size_text(bytes as f64).into()
+        } else {
+            SharedString::new()
+        }
+    };
+    let kind = match volume.kind {
+        VolumeKind::Fixed => DriveKind::Fixed,
+        VolumeKind::Removable => DriveKind::Removable,
+        VolumeKind::Network => DriveKind::Network,
+    };
+    Drive {
+        kind,
+        name: volume.name.as_str().into(),
+        label: volume.label.as_str().into(),
+        path: format!("{}\\", volume.name).into(),
+        file_system: volume.file_system.as_str().into(),
+        fast: volume.file_system == INDEX_FILE_SYSTEM && kind != DriveKind::Network,
+        used: used as f32,
+        total: space.capacity as f32,
+        used_text: text(used),
+        total_text: text(space.capacity),
+        state: DriveScanState::NotScanned,
+        ..Default::default()
+    }
+}
+
+/// Opens `drive` in a new tab after the others: the new tab's place, to make it the current one.
+pub fn open_tab(tabs: &mut Vec<Drive>, drive: Drive) -> i32 {
+    tabs.push(drive);
+    to_int(tabs.len())
+}
+
+/// Closes the tab at `index` (a place in the bar, Start is 0) of the bar whose current tab is `current`: the drive it
+/// held and the current tab after it (`after_close`); nothing for Start, a drive's tab (only a folder's or a network
+/// drive's closes, § 2.1) or a place past the tabs.
+pub fn close_tab(tabs: &mut Vec<Drive>, current: i32, index: i32) -> Option<(Drive, i32)> {
+    let at = tab_at(tabs, index).filter(|&at| tabs[at].closable)?;
+    let count = to_int(tabs.len() + 1);
+    Some((tabs.remove(at), after_close(current, index, count)))
 }
 
 /// The name as This PC writes it, «Windows (C:)»; a folder or a network path by its name. The same rule as
@@ -197,10 +273,84 @@ pub fn after_close(current: i32, closed: i32, count: i32) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{after_close, pick, picker_entries, tab_entries, title};
-    use crate::generated::{
-        Drive, DriveKind, DriveMenuTexts, DrivePickKind, MenuEntry, MenuEntryKind,
+    use diskdome_platform::VolumeSpace;
+    use diskdome_platform::volumes::{Volume, VolumeKind};
+
+    use super::{
+        after_close, close_tab, from_volume, open_tab, pick, picker_entries, tab_entries, title,
     };
+    use crate::generated::{
+        Drive, DriveKind, DriveMenuTexts, DrivePickKind, DriveScanState, MenuEntry, MenuEntryKind,
+    };
+
+    const GIB: u64 = 1 << 30;
+
+    fn volume(kind: VolumeKind, file_system: &str) -> Volume {
+        Volume {
+            kind,
+            name: "C:".to_owned(),
+            label: "Windows".to_owned(),
+            file_system: file_system.to_owned(),
+            space: Some(VolumeSpace {
+                capacity: 953 * GIB,
+                free: 283 * GIB,
+                free_to_user: 283 * GIB,
+            }),
+            system: true,
+        }
+    }
+
+    #[test]
+    fn a_volume_becomes_a_drive_not_scanned_yet() {
+        let drive = from_volume(&volume(VolumeKind::Fixed, "NTFS"));
+        assert_eq!(drive.kind, DriveKind::Fixed);
+        assert_eq!(title(&drive), "Windows (C:)");
+        assert_eq!(drive.path, "C:\\");
+        assert_eq!(drive.state, DriveScanState::NotScanned);
+        assert!(drive.fast, "a local NTFS drive's index can be read");
+        assert_eq!(
+            (drive.used_text.as_str(), drive.total_text.as_str()),
+            ("670 GB", "953 GB")
+        );
+        assert_eq!(drive.used / drive.total, 670.0 / 953.0, "the bar's share");
+        assert!(!drive.closable, "a drive's tab never closes");
+        assert!(!from_volume(&volume(VolumeKind::Fixed, "exFAT")).fast);
+        let network = from_volume(&volume(VolumeKind::Network, "NTFS"));
+        assert_eq!(network.kind, DriveKind::Network);
+        assert!(!network.fast, "a network drive is read folder by folder");
+        let removable = from_volume(&volume(VolumeKind::Removable, "NTFS"));
+        assert_eq!(removable.kind, DriveKind::Removable);
+        let unknown = from_volume(&Volume {
+            space: None,
+            ..volume(VolumeKind::Removable, "FAT32")
+        });
+        assert_eq!(
+            (unknown.used_text.as_str(), unknown.total, unknown.used),
+            ("", 0.0, 0.0),
+            "no space known: no numbers and no bar"
+        );
+    }
+
+    #[test]
+    fn a_tab_opens_last_and_closes_as_windows_does() {
+        let mut tabs = vec![drive("C:", "Windows"), drive("D:", "Data")];
+        let network = Drive {
+            closable: true,
+            ..drive("Z:", "foto")
+        };
+        assert_eq!(open_tab(&mut tabs, network), 3, "the new tab's place");
+        let (closed, current) = close_tab(&mut tabs, 3, 3).expect("a tab");
+        assert_eq!(closed.name, "Z:");
+        assert_eq!(current, 2, "the last one closed: the one before it");
+        assert_eq!(tabs.len(), 2);
+        assert!(close_tab(&mut tabs, 1, 0).is_none(), "Start never closes");
+        assert!(
+            close_tab(&mut tabs, 1, 1).is_none(),
+            "a drive's tab never closes"
+        );
+        assert!(close_tab(&mut tabs, 1, 3).is_none(), "no tab there");
+        assert_eq!(tabs.len(), 2);
+    }
 
     fn texts() -> DriveMenuTexts {
         DriveMenuTexts {
