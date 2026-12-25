@@ -232,12 +232,11 @@ mod tests {
             [3, 4],
             "Modified, by a keyword, case ignored"
         );
-        assert_eq!(
-            matches(&entries, "ified"),
-            [3, 4],
-            "the label still counts"
+        assert_eq!(matches(&entries, "ified"), [3, 4], "the label still counts");
+        assert!(
+            matches(&select(), "writ").is_empty(),
+            "no keyword, no match"
         );
-        assert!(matches(&select(), "writ").is_empty(), "no keyword, no match");
     }
 
     #[test]

@@ -2,9 +2,9 @@
 //! `KitComboboxHarness`: the closed button drawn exactly as a Select's; the popup with its search field, at least as
 //! wide as the list's minimum; typing in the field narrowing the list while the focus stays there (the pointer over the
 //! list included), Space typing too; ↑ ↓ (stopping at the end), Home, End, PgUp, PgDn and Enter driving the list; a
-//! disabled item never chosen; «No results»; Esc clearing the search first, then closing; Esc, Tab and Shift+Tab
-//! closing with the search dropped; typing on the
-//! closed combobox opening it with that text; a disabled combobox; and a long list low in the window opening above,
+//! disabled item never chosen; an item found by a hidden keyword; «No results»; Esc clearing the search first, then
+//! closing; Esc, Tab and Shift+Tab closing with the search dropped; typing on the closed combobox opening it with that
+//! text; a disabled combobox; and a long list low in the window opening above,
 //! showing a search's first match at its top, and staying above, attached to its button, while the search shortens it;
 //! a row's tooltip going when typing takes the row out of the list, and the field's clear «x» saying what it does over
 //! the list.
@@ -61,6 +61,8 @@ const BUBBLE_IN: f32 = 6.0;
 const MP4: i32 = 1;
 const MKV: i32 = 2;
 const MOV: i32 = 3;
+/// .png, found by its keyword «screenshot» too.
+const PNG: i32 = 6;
 const JPG: i32 = 7;
 const JPEG: i32 = 8;
 const GIF: i32 = 10;
@@ -474,6 +476,26 @@ fn the_first_esc_clears_the_search_and_the_second_closes() {
     headless.wait(MENU_FADE);
     assert_eq!(harness.get_current(), MP4, "nothing chosen");
     assert_eq!(selections(&harness), 1);
+}
+
+/// The search finds an item by a hidden keyword (cmdk's `keywords`): «shot» is in no label, only in .png's
+/// «screenshot», so .png is the first and only match Enter chooses.
+#[test]
+fn the_search_finds_an_item_by_its_keywords() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitComboboxHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    headless.frame();
+
+    open_by_click(&mut headless, &harness);
+    type_keys(&mut headless, "SHOT");
+    choose(&mut headless);
+    assert_eq!(
+        harness.get_current(),
+        PNG,
+        "found by its keyword, case ignored"
+    );
 }
 
 /// Typing that takes the row under the pointer out of the list takes its tooltip away too: the row is gone and cannot
