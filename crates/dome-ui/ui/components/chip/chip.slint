@@ -1,9 +1,14 @@
 // Chip (§ 6.6): a small `control-sm` piece of a filter, radius `control`, `caption` text, filled with `control`
 // (`control-hover` under the pointer). A `filter` chip, the default, says an active filter («Type: Video») in `ink`: a
 // click, Enter or Space asks to open it (`clicked`), and its `x`, Delete or Backspace on the focused chip remove it
-// (`removed`; the screen takes it out of its list), as MUI's deletable Chip. A `toggle` chip turns a choice on and off
+// (`removed`; the screen takes it out of its list, then focuses the next chip, the previous one or the field, so the
+// keyboard is never lost), as MUI's deletable Chip. An `active` filter chip (a saved filter in use) is `accent-soft` /
+// `accent-text`; an `editable` one adds a `pencil` before the `x` (`edited`, F2 on the focused chip: the screen renames
+// it), and `actions-on-hover` shows the `pencil` and the `x` only under the pointer or the keyboard focus, their room
+// kept so the chips around do not move. A `toggle` chip turns a choice on and off
 // (`toggled` with the new state, on a click, Enter or Space), as Radix's Toggle: off `control` / `ink-muted`, on
-// `accent-soft` / `accent-text`; it is not removable by default. Either may lead with an 8 px colour swatch (a
+// `accent-soft` / `accent-text`, the `state-hover` / `state-press` veil over it under the pointer; it is not removable
+// by default. Either may lead with an 8 px colour swatch (a
 // category's or an age bucket's, from `Data`: the chip takes the category or the bucket, not a colour) or a 12 px icon.
 //
 // The `x`: a small `DismissButton` (16 px) centred on the chip's right end; its tooltip and accessible name are
@@ -30,6 +35,7 @@ import {
 import { InkTone } from "../../tones.slint";
 import { KitState } from "../../kit-state.slint";
 import { InputMode } from "../../input-mode.slint";
+import { Icons } from "../../icons/icons.slint";
 import { Pressable } from "../../primitives/pressable.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
 import { StateLook } from "../../primitives/state-look.slint";
@@ -74,6 +80,8 @@ export component Chip {
     in property <ChipVariant> variant: ChipVariant.filter;
     // A toggle chip's state. Written by the chip when the user flips it, and by the screen to set it: both sides write.
     in-out property <bool> checked;
+    // A filter chip that is applied (a saved filter in use): `accent-soft` / `accent-text`, as a toggle chip on.
+    in property <bool> active;
     // The `x`, Delete and Backspace remove the chip; by default only a filter chip has them.
     in property <bool> removable: root.variant == ChipVariant.filter;
     // False leaves it out of the Tab order (a chip inside a field, whose focus stays in the field).
@@ -81,11 +89,20 @@ export component Chip {
     in property <bool> enabled: true;
     // The `x`'s accessible name and tooltip: what removing does («Remove filter»).
     in property <string> remove-label: @tr("Remove");
+    // A `pencil` before the `x`, and F2 on the focused chip: the screen renames it (a saved filter).
+    in property <bool> editable;
+    // The `pencil`'s accessible name and tooltip.
+    in property <string> edit-label: @tr("Rename");
+    // The `pencil` and the `x` show only under the pointer or the keyboard focus (a saved filter); their room is kept.
+    in property <bool> actions-on-hover;
     // Said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); a cut text is said
     // whole. On a disabled chip, the reason.
     in property <string> tooltip;
     // The Kit window only (`docs/slint.md` › The Kit).
     in property <KitState> kit-state: KitState.live;
+    // Who draws its tooltips (`TooltipLayer.host`): 0, the window; inside a popup (the Filters panel), that popup's
+    // `TooltipHost`.
+    in property <int> tooltip-host;
 
     // Whether its tooltip is showing (the tests read it).
     out property <bool> tooltip-shown: tip.shown;
@@ -98,8 +115,10 @@ export component Chip {
     callback toggled(checked: bool);
     // The `x`, Delete or Backspace: the screen removes the chip from its list.
     callback removed();
+    // The `pencil` or F2 on an editable chip: the screen renames it.
+    callback edited();
 
-    property <bool> on: root.variant == ChipVariant.toggle && root.checked;
+    property <bool> on: root.variant == ChipVariant.toggle ? root.checked : root.active;
     property <bool> has-icon: root.icon.width > 0;
     property <bool> has-swatch: root.swatch != ChipSwatch.none;
     property <InkTone> tone: ChipLook.tone(root.variant, root.on);
@@ -107,8 +126,16 @@ export component Chip {
     property <length> remove-inset: (root.height - Size.dismiss-sm) / 2;
     // The pointer is over the `x` (it sits inside an `if`, so its state is copied here).
     property <bool> remove-hovered;
+    // The pointer is over the `pencil`.
+    property <bool> edit-hovered;
+    property <bool> has-actions: root.removable || root.editable;
+    property <bool> actions-shown: !root.actions-on-hover || pressable.hovered || pressable.show-focus
+        || root.remove-hovered || root.edit-hovered;
 
     function activate() {
+        if (!root.enabled) {
+            return;
+        }
         if (root.variant == ChipVariant.toggle) {
             root.checked = !root.checked;
             root.toggled(root.checked);
@@ -120,6 +147,12 @@ export component Chip {
     function remove() {
         if (root.enabled && root.removable) {
             root.removed();
+        }
+    }
+
+    function edit() {
+        if (root.enabled && root.editable) {
+            root.edited();
         }
     }
 
@@ -146,6 +179,13 @@ export component Chip {
         animate background { duration: Motion.fast; }
     }
 
+    // On, the veil over the `accent-soft` under the pointer, as a checked ToggleButton.
+    Rectangle {
+        border-radius: Radius.radius-control;
+        background: StateLook.chosen-veil(root.on, pressable.hovered, pressable.pressed);
+        animate background { duration: Motion.fast; }
+    }
+
     if pressable.show-focus: FocusRing {
         radius: Radius.radius-control;
     }
@@ -164,6 +204,11 @@ export component Chip {
                 root.remove();
                 return accept;
             }
+            if (root.editable && event.text == Key.F2) {
+                InputMode.keyboard = true;
+                root.edit();
+                return accept;
+            }
             return reject;
         }
     }
@@ -173,6 +218,7 @@ export component Chip {
         text: root.tooltip;
         full-text: root.text;
         cut: label.cut;
+        host: root.tooltip-host;
         kit-state: root.kit-state;
         hovered: pressable.hovered && !root.remove-hovered;
         focused: pressable.show-focus;
@@ -182,7 +228,7 @@ export component Chip {
 
     row := HorizontalLayout {
         padding-left: Size.chip-pad-x;
-        padding-right: root.removable ? root.remove-inset : Size.chip-pad-x;
+        padding-right: root.has-actions ? root.remove-inset : Size.chip-pad-x;
         spacing: Spacing.label-gap;
 
         if root.has-swatch: VerticalLayout {
@@ -213,6 +259,29 @@ export component Chip {
             accessible-role: none;
         }
 
+        // The `pencil`, as the `x` below: its own hit area, not a Tab stop (F2 on the chip does the same).
+        if root.editable: VerticalLayout {
+            alignment: center;
+
+            DismissButton {
+                size: DismissSize.small;
+                icon: Icons.pencil;
+                label: root.edit-label;
+                tooltip-shortcut: "F2";
+                tooltip-host: root.tooltip-host;
+                enabled: root.enabled;
+                visible: root.actions-shown;
+                opacity: 1;
+                focusable: false;
+                clicked => {
+                    root.edit();
+                }
+                changed hovered => {
+                    root.edit-hovered = self.hovered;
+                }
+            }
+        }
+
         // The `x`: its own hit area over the chip's, so a press on it removes and does not open the filter. Not a Tab
         // stop (Delete and Backspace on the chip do the same), but a button for screen readers.
         if root.removable: VerticalLayout {
@@ -221,6 +290,8 @@ export component Chip {
             DismissButton {
                 size: DismissSize.small;
                 label: root.remove-label;
+                tooltip-host: root.tooltip-host;
+                visible: root.actions-shown;
                 enabled: root.enabled;
                 // A disabled chip fades as a whole: its `x` does not fade again.
                 opacity: 1;

@@ -44,6 +44,8 @@ export component Badge {
     // Said on hover (`crates/dome-ui/ui/components/tooltip/tooltip.slint`): what the badge means, when the word alone
     // does not say it. A cut text is said whole.
     in property <string> tooltip;
+    // Who draws its tooltip (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
+    in property <int> tooltip-host;
 
     // Whether its tooltip is showing (the tests read it).
     out property <bool> tooltip-shown: tip.shown;
@@ -105,6 +107,7 @@ export component Badge {
         text: root.tooltip;
         full-text: root.text;
         cut: root.label-cut;
+        host: root.tooltip-host;
         watch-pointer: root.tooltip != "" || root.label-cut;
     }
 }

@@ -194,10 +194,12 @@ export component KitTextBitsSection inherits VerticalLayout {
 
             KbdGroup {
                 keys: ["Ctrl", "Maiusc", "F"];
+                label: "Ctrl+Maiusc+F";
             }
 
             KbdGroup {
                 keys: ["Ctrl", "K"];
+                label: "Ctrl+K";
             }
         }
     }
@@ -255,6 +257,19 @@ export component KitTextBitsSection inherits VerticalLayout {
             Chip {
                 text: "Salvato: File grandi";
                 icon: Icons.bookmark;
+                editable: true;
+                actions-on-hover: true;
+                kit-state: state.state;
+                enabled: state.enabled;
+            }
+
+            // The saved filter in use; its `pencil` and `x` show under the pointer.
+            Chip {
+                text: "Salvato: Video vecchi";
+                icon: Icons.bookmark;
+                active: true;
+                editable: true;
+                actions-on-hover: true;
                 kit-state: state.state;
                 enabled: state.enabled;
             }
