@@ -94,5 +94,17 @@ export component KitToggleSection inherits VerticalLayout {
                 }
             }
         }
+
+        KitRow {
+            name: "count, panel";
+
+            // Its `checked` is the panel's open state: a screen reader hears it expanded.
+            ToggleButton {
+                text: "Filters";
+                icon: Icons.filter;
+                badge: "2";
+                expandable: true;
+            }
+        }
     }
 }
