@@ -24,6 +24,8 @@ export component Good inherits Rectangle {
     Label { text: @tr("See https://example.org"); }
     IconButton { icon: Icons.refresh; accessible-label: @tr("Rescan"); }
     Pressable { accessible-role: button; }
+    // A content that scrolls is a `ScrollArea`, never a `Flickable` of the screen's own.
+    ScrollArea { Label { text: @tr("Scan"); } }
     // A wait is a `Wait`; a name that ends in «Timer» is not one.
     wait := Wait { interval: Motion.fast; }
     SessionTimer { }
