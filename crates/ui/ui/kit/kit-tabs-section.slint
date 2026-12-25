@@ -107,6 +107,7 @@ export component KitTabsSection inherits VerticalLayout {
 
                 Tabs {
                     items: KitTabsData.italian;
+                    overflow-mode: TabOverflow.shrink;
                     accessible-label: "Sections";
                 }
             }
@@ -140,10 +141,18 @@ export component KitTabsSection inherits VerticalLayout {
                 TabPanel {
                     accessible-label: KitTabsData.about[about.current-index].text;
 
-                    Label {
-                        text: "The panel of «" + KitTabsData.about[about.current-index].text + "»";
-                        step: TypeStep.body;
-                        tone: InkTone.muted;
+                    // A click here gives the panel the focus: Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn and Ctrl+PgUp then
+                    // step the tabs, as from a dialog's page.
+                    FocusScope {
+                        key-pressed(event) => {
+                            return about.shortcut(event);
+                        }
+
+                        Label {
+                            text: "The panel of «" + KitTabsData.about[about.current-index].text + "» (click, then Ctrl+Tab)";
+                            step: TypeStep.body;
+                            tone: InkTone.muted;
+                        }
                     }
                 }
             }

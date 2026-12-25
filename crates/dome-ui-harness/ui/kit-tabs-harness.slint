@@ -1,6 +1,7 @@
 // The Tabs' test window (`tests/tabs_headless.rs`, `crates/dome-ui/ui/components/tabs/tabs.slint`): text tabs with a
 // disabled one the arrow keys skip; tabs with `manual` activation whose first tab is disabled; long labels shrinking in
-// a narrow box; and tabs that overflow into the «⋯» menu. Tests only; texts are the test's own, not translated.
+// a narrow box; tabs that overflow into the «⋯» menu (the default); and an area below that holds the focus as a
+// dialog's content would and sends its keys to the text tabs. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -17,6 +18,9 @@ export component KitTabsHarness inherits DomeWindow {
     preferred-height: Size.window-min-h;
 
     out property <color> accent: Theme.accent;
+    out property <color> ring: Theme.focus;
+    // The window's ground, which the slid tabs' edge fades into.
+    out property <color> ground: Theme.bg;
 
     out property <int> text-current-index: text.current-index;
     out property <length> text-y: text-row.y;
@@ -43,6 +47,11 @@ export component KitTabsHarness inherits DomeWindow {
     out property <bool> menu-overflowing: menu.overflowing;
     out property <length> menu-shift: menu.shift;
     out property <int> menu-current-index: menu.current-index;
+
+    // The focus in the content, as after a click in a dialog's page.
+    public function focus-content() {
+        content.focus();
+    }
 
     VerticalLayout {
         alignment: start;
@@ -86,6 +95,7 @@ export component KitTabsHarness inherits DomeWindow {
 
             long := Tabs {
                 items: [{ text: "Panoramica dell'unità" }, { text: "Esplora le cartelle" }];
+                overflow-mode: TabOverflow.shrink;
                 accessible-label: "Sections";
             }
         }
@@ -103,8 +113,14 @@ export component KitTabsHarness inherits DomeWindow {
                     { text: "Statistics" },
                     { text: "Activity" },
                 ];
-                overflow-mode: TabOverflow.menu;
                 accessible-label: "Sections";
+            }
+        }
+
+        content := FocusScope {
+            height: Size.toolbar;
+            key-pressed(event) => {
+                return text.shortcut(event);
             }
         }
     }
