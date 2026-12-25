@@ -52,12 +52,12 @@ identical (`docs/decisions.md`). The engine and the CLI are in place. Step 4, th
 (2026-11-25): every v1 feature is specified in `docs/screens.md` and drawn on the canvas
 (https://claude.ai/artifact/9uEkqjsB82zrQAAr9x97CD), and the logos and icons are in `crates/ui/ui/assets/brand/`.
 The design system is its own crate, Dome UI (`crates/dome-ui`, imported by the app as the Slint library `@dome-ui`,
-name provisional, card https://trello.com/c/9yiz5cgx; its map: `crates/dome-ui/README.md`). Its tokens
+name provisional; its map: `crates/dome-ui/README.md`). Its tokens
 (`crates/dome-ui/ui/tokens/`) and the source checks of `docs/slint.md` › Automatic checks are in place
 (`crates/ui/tests/design_conventions.rs`, `design_cross_checks.rs`, `design_tokens.rs`). The first components,
 reviewed to library grade (Label,
 SelectableLabel, Icon with the Lucide set, Button, ToggleButton, SegmentedControl, SearchField, ScrollBar), are in
-`crates/dome-ui/ui/components/`; every other component of § 5 has its own card on top of the Trello Backlog («Dome UI
+`crates/dome-ui/ui/components/`; every other component of § 5 has its own card on top of the board's Backlog («Dome UI
 1–12», then DiskDome's own). The Kit window shows every token,
 every component and the review board (cards 4.2, 4.3), and checks text and digits (card 4.T7). Slint draws with
 its software renderer only (decision 9); Segoe UI at 400 and 700 only (decision 8). Menus and tooltips are ours (decision 11,
@@ -75,8 +75,7 @@ The app's main window (`crates/ui/ui/app.slint`, its screens in `crates/ui/ui/sc
 this PC's drives: the own title bar with the drive tabs, the toolbar with the app menu (its entries disabled until
 their cards), the Start tab and a drive's call to action; «Scan» only logs until the scan arrives (App 2).
 The engine also has the file categories and the totals per extension (`diskdome_core::stats`), this PC's volumes, a
-volume's free space and Windows' own tools (`diskdome-platform`). The plan and its status: https://claude.ai/artifact/6b7K1hVhjpupdAURw4CfFP
-and the Trello board: https://trello.com/b/BrdLKkTt/diskdome (personal account, workspace DomeHub).
+volume's free space and Windows' own tools (`diskdome-platform`). The plan and its status: https://claude.ai/artifact/6b7K1hVhjpupdAURw4CfFP.
 
 ## Commands
 
@@ -207,7 +206,7 @@ file, a test window or a headless test.** The project skill `/slint` (`.claude/s
   `docs/screens.md`.
 - **Design is decided with the owner, in dedicated sessions.** Do not invent or restyle interface on your own:
   until a design exists, a screen stays a functional placeholder (correct, translated, keyboard-usable). A
-  visual problem you notice goes on Trello for the owner, not into the code.
+  visual problem you notice goes on a card for the owner, not into the code.
 - Every visual value is a token; no `px` and no colour written by hand outside Dome UI's `tokens/`; a new
   component or variant appears in the Kit window first; screens never restyle a component (how: `docs/slint.md`).
 
@@ -245,7 +244,7 @@ mapping and its deviations.
 
 ## Workflow
 
-- Work comes from the Trello board, card by card, in priority order. Say on the card what was done, what was
+- Work comes from the board, card by card, in priority order. Say on the card what was done, what was
   measured, and what could not be done.
 - Git: `develop` is the development branch, `main` holds releases only. Work happens on branches named
   `<type>/<name>` (one per card, in worktrees under `C:\Projects\disk-dome.wt\<name>` on the desktop,

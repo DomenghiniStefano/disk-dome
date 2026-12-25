@@ -1,8 +1,8 @@
 # Dome UI
 
 The design system of the Dome apps: a Slint library (`ui/`, imported as `@dome-ui`) and its Rust half (`src/`).
-Nothing in it is specific to DiskDome; it moves to its own repository with the second Dome app (card
-https://trello.com/c/9yiz5cgx), and the name is provisional.
+Nothing in it is specific to DiskDome; it moves to its own repository with the second Dome app,
+and the name is provisional.
 
 Where each kind of fact lives: a value, with its use and reason, in its token file (`ui/tokens/`); the rules, the
 checks with their blind spots and the Slint traps in `docs/slint.md`; what a component does in its tests and the
