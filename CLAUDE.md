@@ -158,7 +158,21 @@ Clean code, small components, one source of truth. They apply to Rust and Slint 
 - **No magic values.** A number, string or colour with a meaning gets a name: a Rust `const`, a Slint token
   or a named property. Bare literals only for `0`, `1`, `100%` and the like.
 - **Written once.** The second copy of a piece of logic is extracted (a function, a Slint primitive, a
-  pure-function global), never pasted.
+  pure-function global), never pasted. Two components that do the same thing (a timer that waits, a type-ahead, a
+  hover fill, a roving focus, a fade, a Kit feeder's mapping, a test helper) share one primitive, one Look or Nav
+  global, or one Rust function. Before writing a handler, helper or constant, grep for its key line
+  (`Key.Escape && tip.shown`, `fn settle`, `const GIB`): a hit elsewhere means the copy is extracted in the same
+  commit. Where a rule can read it from the source, a check in `crates/ui/tests/design_conventions.rs` keeps the copy
+  from coming back.
+- **Test helpers have one home.** Pointer, keys, frames, pixels, shots and the waits derived from Motion tokens live
+  in `crates/dome-ui-headless`; fixtures shared by several test files of one crate in its `tests/support/`. A
+  `*_headless.rs` defines only what is specific to its component. A wait is named after its token, not the gesture.
+  One behaviour per `#[test]`: each test installs the headless platform on its own thread.
+- **One fact, one language.** A rule both Rust and Slint need (a title, an icon, a unit) is computed on one side and
+  called from the other (`invoke_*`, a `Nav` callback); the Kit's fake data goes through the app's real builders and
+  formatters. A comment «the same rule as …» is the sign of a copy.
+- **The smallest complete change** (skill `ponytail`): reuse before adding, no option, wrapper or «for later» code
+  nobody asked for, deletion beats addition; never fewer features, never a skipped test, accessibility or rule.
 - **States and variants are enums**, never strings or loose bools; Rust `match` is exhaustive.
 - **Comments say why**, not what the next line does. Every file opens with one line on its role and, when a doc
   section describes it, that section (`§ 6.2`).
@@ -228,8 +242,6 @@ mapping and its deviations.
   - **motion durations** 90 · 140 · 200 ms (desktop speed);
   - **no glass or backdrop blur**: the software renderer (decision 9);
   - **layers**: popups are Slint `PopupWindow`s, not a z-index scale;
-  - **docs**: per-component behaviour still in `docs/screens.md` § 5 until it moves to tests (cards «Ristrutturazione
-    Dome UI · 5»).
 
 ## Workflow
 

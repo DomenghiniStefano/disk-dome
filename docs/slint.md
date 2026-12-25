@@ -725,8 +725,9 @@ The traps:
 
 1. The behaviour was listed against Radix / shadcn on the card, and every open design value is a `Pending design`
    token named on the card.
-2. The spec (`docs/screens.md` § 5) has the component's interface table; `crates/dome-ui/README.md` (its row in the
-   component table) and `docs/decisions.md` follow any change of fact or decision.
+2. The component's header comment holds its interface and what it does not do yet, its tests hold the behaviour;
+   `crates/dome-ui/README.md` (its row in the component table) and `docs/decisions.md` follow any change of fact or
+   decision.
 3. The Kit shows every variant and state, working; `HEIGHT` covers it; the shots were looked at in dark / normal
    and light / compact.
 4. A test window and a headless test prove each behaviour, with expectations from the spec, waits by the clock,
