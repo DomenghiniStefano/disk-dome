@@ -22,9 +22,9 @@ export global Theme {
     out property <color> field: dark ? #1c1e20 : #f1f2f4;
     // Secondary button, segmented control, chips (12.7 / 12.1).
     out property <color> control: dark ? #232528 : #d7d9dc;
-    // Hover of controls and menu items (11.3 / 11.0).
+    // Hover of controls filled at rest: a secondary button, a chip, a switch (11.3 / 11.0).
     out property <color> control-hover: dark ? #2c2e31 : #cdd0d3;
-    // Pressed controls (14.2 / 10.0).
+    // Pressed controls filled at rest (14.2 / 10.0).
     out property <color> control-pressed: dark ? #1a1c1f : #c3c6ca;
     // 1 px separators between panels, field edges.
     out property <color> line: dark ? #282a2d : #cbced1;
@@ -60,8 +60,10 @@ export global Theme {
     out property <color> accent-text: dark ? #37c2bb : #006663;
     // The fill of selected rows and of the chosen segment.
     out property <color> accent-soft: dark ? #37c2bb38 : #007c7929;
-    // The focus ring.
-    out property <color> focus: dark ? #37c2bb : #006663;
+    // The focus ring: neutral `ink`, as Windows 11's focus visual, so it never reads as «chosen» and stands apart from
+    // an accent fill beside it (15.7 / 12.9 on `bg`; the accent ring was 1.0:1 against a primary button). A focused
+    // field's edge stays the accent (`accent-text`).
+    out property <color> focus: ink;
 
     // States: a state colour always comes with an icon or a word, never colour alone. The `*-soft` fills are the state
     // at 14 % (`24` alpha). Ratios on `bg`, dark / light.
@@ -82,6 +84,12 @@ export global Theme {
     // The fill of success info bars and badges.
     out property <color> success-soft: dark ? #5fcf8324 : #10703a24;
 
+    // Under the pointer and pressed, for everything with no fill at rest (a ghost button, a toggle that is off, a tab,
+    // a menu item, a breadcrumb segment, a status bar item): `ink` at 8 % / 12 % (EmuDome's values), translucent, so
+    // the step is the same on `frame`, `bg`, `surface` and `raised`. Filled controls keep `control-hover` /
+    // `control-pressed`; table rows keep `hover`.
+    out property <color> state-hover: dark ? #e8eaec14 : #191c2014;
+    out property <color> state-press: dark ? #e8eaec1f : #191c201f;
     // Row hover: `ink` at 5.5 % / 4.8 % over `surface`.
     out property <color> hover: dark ? #222325 : #e0e1e3;
     // Selected rows while the table has no focus: `ink` at 10 % / 9 % over `surface`.

@@ -2,8 +2,9 @@
 //! Automatic checks (card 4.T9), in the dark and the light theme, read from the compiled `Theme` and `Data` globals
 //! (WCAG 2.1 contrast, OKLab distance): text ≥ 4.5:1 on `bg`, `surface` and `raised`, and on a selected row
 //! (`accent-soft` over `surface`, with the ratios the spec quotes); `ink-faint` ≥ 4.0:1; the focus ring and the
-//! checkbox edge ≥ 3:1 on every ground at rest; `on-accent` on `accent`, `on-data` on every category and the age labels
-//! ≥ 4.5:1; the chart marks ≥ 3:1 on their grounds; two categories at least ΔE OK 0.09 apart.
+//! checkbox edge ≥ 3:1 on every ground at rest, the focus ring also on `frame` and on a selected row; `on-accent` on
+//! `accent`, `on-data` on every category and the age labels ≥ 4.5:1; the chart marks ≥ 3:1 on their grounds; two
+//! categories at least ΔE OK 0.09 apart.
 //!
 //! Blind spot: the Soft and Vivid palettes (`docs/slint.md` › Colour) are not computed yet (`Data.palette` shows the
 //! standard colours); they join this test with their transform.
@@ -185,6 +186,17 @@ fn colour_tokens_meet_the_contrast_rules() {
 
         // A selected row: `accent-soft` laid over `surface`.
         let selected = over(theme.get_accent_soft(), theme.get_surface());
+
+        // Only a focus ring sits on these: the title bar's tabs (`frame`) and the table's cursor frame, drawn over a
+        // selected row.
+        for (ground, g) in [("frame", theme.get_frame()), ("a selected row", selected)] {
+            report.at_least(
+                &format!("{name}: focus on {ground}"),
+                theme.get_focus(),
+                g,
+                GRAPHIC,
+            );
+        }
         for (text, t, quoted) in [
             ("ink", theme.get_ink(), ink_on_selected),
             ("ink-muted", theme.get_ink_muted(), muted_on_selected),
