@@ -1,0 +1,14 @@
+// The widths a row's children hand over, added up by Rust (`crates/dome-ui/src/child_widths.rs`, wired by
+// `child_widths!` on every window): one global for every row that folds what does not fit, the breadcrumb's segments
+// and the toolbar's items (`docs/slint.md` › Screens and Rust).
+
+export global ChildWidths {
+    // `widths` with the one at `index` set to `width`: each child hands its natural width over.
+    pure callback with-width(widths: [length], index: int, width: length) -> [length];
+    // The width of the first `count` children, every one shown.
+    pure callback total(widths: [length], count: int) -> length;
+    // Set last by `child_widths!`, once the window's other globals answer. A window measures its children as it is
+    // created, before Rust can wire anything, and an unwired `with-width` answers an empty list: the children hand
+    // their widths over again when this turns true, or a row built with its window would never fold.
+    in property <bool> wired;
+}

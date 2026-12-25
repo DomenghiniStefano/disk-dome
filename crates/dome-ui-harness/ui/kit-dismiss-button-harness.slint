@@ -1,0 +1,88 @@
+// The DismissButton's test window (`tests/dismiss_button_headless.rs`,
+// `crates/dome-ui/ui/components/dismiss-button/dismiss-button.slint`): a button for Tab to start from, then a `normal`
+// and a `small` one, a disabled one and one out of the Tab order, in a row, each counting its `clicked`. Tests only;
+// texts are the test's own, not translated.
+
+import {
+    Button,
+    ButtonSize,
+    DismissButton,
+    DismissSize,
+    DomeWindow,
+    Size,
+} from "@dome-ui";
+
+export component KitDismissButtonHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // Where the row is, from the window's corner.
+    out property <length> margin: Size.space-48;
+    out property <length> row-height: Size.control-sm;
+    out property <length> normal-x: row.x + normal.x;
+    out property <length> normal-width: normal.width;
+    out property <length> normal-height: normal.height;
+    out property <length> small-x: row.x + small-box.x;
+    out property <length> small-width: small.width;
+    out property <length> small-height: small.height;
+    out property <length> disabled-x: row.x + disabled.x;
+    out property <length> loose-x: row.x + loose.x;
+    out property <bool> normal-tooltip: normal.tooltip-shown;
+    out property <bool> disabled-tooltip: disabled.tooltip-shown;
+    out property <bool> normal-focus: normal.has-focus;
+    out property <bool> loose-focus: loose.has-focus;
+    out property <bool> first-focus: first.has-focus;
+    // How many times each said `clicked`.
+    out property <int> normal-clicks;
+    out property <int> small-clicks;
+    out property <int> disabled-clicks;
+    out property <int> loose-clicks;
+
+    row := HorizontalLayout {
+        x: root.margin;
+        y: root.margin;
+        height: root.row-height;
+        spacing: Size.group-gap;
+        alignment: start;
+
+        first := Button {
+            text: "Start";
+            size: ButtonSize.small;
+        }
+
+        normal := DismissButton {
+            label: "Close notice";
+            clicked => {
+                root.normal-clicks += 1;
+            }
+        }
+
+        small-box := VerticalLayout {
+            alignment: center;
+
+            small := DismissButton {
+                size: DismissSize.small;
+                label: "Remove filter";
+                clicked => {
+                    root.small-clicks += 1;
+                }
+            }
+        }
+
+        disabled := DismissButton {
+            label: "Disabled";
+            enabled: false;
+            clicked => {
+                root.disabled-clicks += 1;
+            }
+        }
+
+        loose := DismissButton {
+            label: "Close tab";
+            focusable: false;
+            clicked => {
+                root.loose-clicks += 1;
+            }
+        }
+    }
+}

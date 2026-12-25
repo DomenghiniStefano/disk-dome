@@ -27,6 +27,10 @@ const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
 /// A window where the status bar's left text has given way down to its least and the item's label must too.
 const NARROW: u32 = 360;
+/// Narrower than the status bar's least: the item stops at its own least.
+const TIGHT: u32 = 160;
+/// `statusbar-item-min-w`: the item never gets shorter than this with its bar beside it.
+const ITEM_MIN: f32 = 48.0;
 /// `table_cells::GIB` as an operation's `f32` bytes.
 const GIB: f32 = diskdome_ui::table_cells::GIB as f32;
 /// The popup is 360 wide and 4 px (`popup-gap`) above the status bar.
@@ -577,6 +581,14 @@ fn action_progress_shows_opens_stops_and_leaves() {
     assert!(
         harness.get_bar_at().x + BAR_W <= NARROW as f32,
         "the bar stays in the window"
+    );
+    // Narrower still: the label stops giving way, and the icon, bar and percentage stay whole beside it.
+    headless.resize(TIGHT, HEIGHT);
+    settle(&mut headless);
+    assert!(
+        harness.get_item_width() >= ITEM_MIN + BAR_W,
+        "the item keeps its bar beside the shortest label: {}",
+        harness.get_item_width()
     );
     headless.resize(WIDTH, HEIGHT);
     settle(&mut headless);

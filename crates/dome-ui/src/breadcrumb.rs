@@ -1,37 +1,14 @@
 //! The breadcrumb's fit (`crates/dome-ui/ui/components/breadcrumb/breadcrumb.slint`): which segments fold into «…» when
 //! the path does not fit its width, which Slint cannot work out itself since its functions have no loops. Pure
-//! functions over the segments' natural widths, measured by the Slint half; `breadcrumb_fit!` wires them to an app's
-//! `BreadcrumbFit` global.
+//! functions over the segments' natural widths, measured by the Slint half and kept by [`crate::child_widths`];
+//! `breadcrumb_fit!` wires them to an app's `BreadcrumbFit` global.
 
 use std::ops::Range;
 
+use crate::child_widths::padded;
+
 /// Lengths from Slint's layout are floats: a path this close to its width still fits.
 const FIT_TOLERANCE: f32 = 0.01;
-
-/// The first `count` widths, those missing (not yet measured) as 0.
-fn padded(widths: &[f32], count: usize) -> Vec<f32> {
-    (0..count)
-        .map(|index| widths.get(index).copied().unwrap_or(0.0))
-        .collect()
-}
-
-/// `widths` with the one at `index` set to `width`, grown with zeros to reach it. The Slint half keeps its widths with
-/// it, one segment at a time, as each one is measured.
-pub fn with_width(widths: &[f32], index: i32, width: f32) -> Vec<f32> {
-    let mut out = widths.to_vec();
-    if let Ok(index) = usize::try_from(index) {
-        if out.len() <= index {
-            out.resize(index + 1, 0.0);
-        }
-        out[index] = width;
-    }
-    out
-}
-
-/// The whole path's width, every segment shown: the breadcrumb's preferred width.
-pub fn total(widths: &[f32], count: usize) -> f32 {
-    padded(widths, count).iter().sum()
-}
 
 /// The first segment shown after the fold. 0 when the whole path fits. Otherwise the fold takes the fewest segments
 /// so that `ellipsis` (the «…» with its separator) and the segments from the returned one to the end fit in
@@ -89,13 +66,6 @@ macro_rules! breadcrumb_fit {
             $fit<'a>: slint::Global<'a, T>,
         {
             let fit = window.global::<$fit>();
-            fit.on_with_width(|widths, index, width| {
-                let widths = $crate::breadcrumb::with_width(&dome_ui_widths(&widths), index, width);
-                slint::ModelRc::new(slint::VecModel::from(widths))
-            });
-            fit.on_total(|widths, count| {
-                $crate::breadcrumb::total(&dome_ui_widths(&widths), dome_ui_count(count))
-            });
             fit.on_first_shown(|widths, count, available, ellipsis, keep_first| {
                 $crate::breadcrumb::first_shown(
                     &dome_ui_widths(&widths),
@@ -120,8 +90,6 @@ macro_rules! breadcrumb_fit {
                     .collect();
                 slint::ModelRc::new(slint::VecModel::from(entries))
             });
-            // Last: the segments built before this call hand their widths over again.
-            fit.set_wired(true);
         }
 
         /// The widths Slint measured, as plain numbers.
@@ -138,7 +106,7 @@ macro_rules! breadcrumb_fit {
 
 #[cfg(test)]
 mod tests {
-    use super::{first_shown, hidden, total, with_width};
+    use super::{first_shown, hidden};
 
     /// Five segments: «C:» 30, then four folders 60 wide each with its separator.
     const PATH: [f32; 5] = [30.0, 60.0, 60.0, 60.0, 60.0];
@@ -147,7 +115,6 @@ mod tests {
 
     #[test]
     fn a_path_that_fits_folds_nothing() {
-        assert_eq!(total(&PATH, 5), 270.0);
         assert_eq!(first_shown(&PATH, 5, 270.0, ELLIPSIS, true), 0);
         assert_eq!(first_shown(&PATH, 5, 400.0, ELLIPSIS, false), 0);
         assert!(hidden(0, 5, true).is_empty());
@@ -186,14 +153,6 @@ mod tests {
 
     #[test]
     fn widths_not_yet_measured_count_as_nothing() {
-        assert_eq!(total(&PATH[..2], 5), 90.0);
         assert_eq!(first_shown(&PATH[..2], 5, 90.0, ELLIPSIS, true), 0);
-    }
-
-    #[test]
-    fn a_width_is_kept_at_its_index() {
-        assert_eq!(with_width(&[], 2, 5.0), vec![0.0, 0.0, 5.0]);
-        assert_eq!(with_width(&[1.0, 2.0], 0, 7.0), vec![7.0, 2.0]);
-        assert_eq!(with_width(&[1.0], -1, 7.0), vec![1.0]);
     }
 }

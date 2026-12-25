@@ -1,0 +1,14 @@
+// The size of a control that comes small, normal or large (`docs/slint.md` › Sizes and density), and its height: one
+// ladder for the ToggleButton, the SegmentedControl and the Select. The Button keeps its own `ButtonSize`, which adds
+// `hero`.
+
+import { Size } from "tokens/size.slint";
+
+// `small` inside a field or a dense header, `normal` in a toolbar or a form, `large` beside a large button.
+export enum ControlSize { small, normal, large }
+
+export global ControlLook {
+    public pure function height(size: ControlSize) -> length {
+        return size == ControlSize.small ? Size.control-sm : size == ControlSize.large ? Size.control-lg : Size.control;
+    }
+}

@@ -1,7 +1,8 @@
 // The Button's test window (`tests/button_headless.rs`, `crates/dome-ui/ui/components/button/button.slint`): a button
 // out of the Tab order before the others, a short label that keeps the minimum width, a long one in a box too narrow
 // for it and in one narrower than the minimum, a full-width one, the same label plain, with a leading and with a
-// trailing icon, an icon-only one, a hero one, and one whose control keeps the focus for it. Tests only; texts are the test's own,
+// trailing icon, the same label and a short one as links, an icon-only one, a hero one, and one whose control keeps the
+// focus for it. Tests only; texts are the test's own,
 // not translated.
 
 import {
@@ -51,6 +52,8 @@ export component KitButtonHarness inherits DomeWindow {
     out property <int> skip-clicks;
     out property <length> plain-width: plain.width;
     out property <length> end-width: end.width;
+    out property <length> link-width: link.width;
+    out property <length> short-link-width: short-link.width;
 
     VerticalLayout {
         alignment: start;
@@ -117,6 +120,16 @@ export component KitButtonHarness inherits DomeWindow {
 
             plain := Button {
                 text: "Columns";
+            }
+
+            link := Button {
+                text: "Columns";
+                variant: ButtonVariant.link;
+            }
+
+            short-link := Button {
+                text: "OK";
+                variant: ButtonVariant.link;
             }
 
             end := Button {

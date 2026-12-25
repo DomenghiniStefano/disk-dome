@@ -64,7 +64,9 @@ its software renderer only (decision 9); Segoe UI at 400 and 700 only (decision 
 after test 8). The menu is built (`Menu`, `MenuList`, `MenuFrame`, `ContextMenu`, `MenuButton`,
 `crates/dome-ui/ui/components/menu/menu.slint`) with `DomeWindow`, which every window inherits, and
 `design_system::install`, which every window calls; the tooltip too (`Tooltip`, drawn by `DomeWindow`,
-`crates/dome-ui/ui/components/tooltip/tooltip.slint`).
+`crates/dome-ui/ui/components/tooltip/tooltip.slint`). Menus and the search field's suggestions open through one
+private `AnchoredPopup` (`components/menu/anchored-popup.slint`), and every scrolled content goes through `ScrollArea`
+(`components/scroll-area/`); the Table lives in `components/table/`, one file per part.
 The app's own drive components, `DriveTabs`, `DrivePicker` and `DriveCard` (`crates/ui/ui/components/drive-card.slint`),
 are in `crates/ui/ui/components/`, fed by Rust structs (`src/drives.rs`) and shown in the Kit over a fake PC; so are
 Explore's `ViewSwitch` (`crates/ui/ui/components/view-switch.slint`) and the status bar's `ActionProgress`

@@ -1,8 +1,8 @@
 //! The toolbar's fit (`crates/dome-ui/ui/components/tool-bar/tool-bar.slint`): how many of a `ToolBar`'s or
 //! `PanelHeader`'s items show before the rest fold into its «⋯» menu, which Slint cannot work out itself since its
-//! functions have no loops. Pure functions over the items' natural widths, measured by the Slint half; `tool_bar_fit!`
-//! wires them to an app's `ToolBarFit` global, with [`crate::breadcrumb::with_width`] and [`crate::breadcrumb::total`]
-//! for the widths. Its keyboard walk (one Tab stop) is [`crate::roving`]'s, over the places [`skipped`] lists.
+//! functions have no loops. Pure functions over the items' natural widths, measured by the Slint half and kept by
+//! [`crate::child_widths`]; `tool_bar_fit!` wires them to an app's `ToolBarFit` global. Its keyboard walk (one Tab
+//! stop) is [`crate::roving`]'s, over the places [`skipped`] lists.
 
 use std::ops::Range;
 
@@ -80,8 +80,7 @@ fn to_index(value: usize) -> i32 {
 }
 
 /// Writes `pub fn install_tool_bar_fit(window)` in the calling module: it wires a window's `ToolBarFit` global to
-/// [`crate::tool_bar`], with the breadcrumb's [`crate::breadcrumb::with_width`] and [`crate::breadcrumb::total`] for
-/// the items' widths. The folded items become entries of the «⋯» menu, so the app names its `MenuEntry` and
+/// [`crate::tool_bar`]. The folded items become entries of the «⋯» menu, so the app names its `MenuEntry` and
 /// `MenuEntryKind` too:
 ///
 /// ```ignore
@@ -139,13 +138,6 @@ macro_rules! tool_bar_fit {
             }
 
             let fit = window.global::<$fit>();
-            fit.on_with_width(|widths, index, width| {
-                let widths = $crate::breadcrumb::with_width(&widths_of(&widths), index, width);
-                slint::ModelRc::new(slint::VecModel::from(widths))
-            });
-            fit.on_total(|widths, count| {
-                $crate::breadcrumb::total(&widths_of(&widths), usize::try_from(count).unwrap_or(0))
-            });
             fit.on_shown_count(|items, widths, available, gap, more, keep_more| {
                 $crate::tool_bar::shown_count(
                     &widths_of(&widths),
@@ -193,8 +185,6 @@ macro_rules! tool_bar_fit {
             fit.on_edge(|items, shown_count, more, last| {
                 $crate::roving::edge(&skipped(&items, shown_count, more), last)
             });
-            // Last: the items measured as the window was created hand their widths over again, now answered.
-            fit.set_wired(true);
         }
     };
 }

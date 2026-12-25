@@ -6,8 +6,8 @@
 // disabled, its reason. `more-entries` (an app menu) always sit in that menu after the folded items, and keep it shown.
 //
 // Slint functions have no loops, so the fold is answered by Rust through `ToolBarFit` (`crates/dome-ui/src/tool_bar.rs`,
-// wired by `tool_bar_fit!` on every window): each item measures its length along the bar and hands it over, and Rust
-// says how many fit and builds the menu.
+// wired by `tool_bar_fit!` on every window): each item measures its length along the bar and hands it over
+// (`ChildWidths`, as the breadcrumb's segments), and Rust says how many fit and builds the menu.
 //
 // The row is one Tab stop, as Radix's Toolbar: Tab enters on the control the keyboard was last on (at first the first
 // one), ← → (↑ ↓ in a vertical bar) move between the shown controls and the «⋯», skipping separators and disabled
@@ -23,7 +23,9 @@ import { Icons } from "../../icons/icons.slint";
 import { PopupSide, PopupAlign } from "../../popup.slint";
 import { InputMode } from "../../input-mode.slint";
 import { Button, ButtonSize, ButtonVariant } from "../button/button.slint";
-import { ToggleButton, ToggleSize } from "../toggle-button/toggle-button.slint";
+import { ToggleButton } from "../toggle-button/toggle-button.slint";
+import { ControlSize, ControlLook } from "../../control-size.slint";
+import { ChildWidths } from "../../primitives/child-widths.slint";
 import { MenuButton } from "../menu/menu-button.slint";
 import { MenuEntry } from "../menu/menu-list.slint";
 import { BarSeparator } from "../bar-separator/bar-separator.slint";
@@ -68,12 +70,8 @@ export struct ToolBarItem {
     disabled: bool,
 }
 
-// The answers Slint cannot compute (`crates/dome-ui/src/tool_bar.rs`).
+// The answers Slint cannot compute (`crates/dome-ui/src/tool_bar.rs`); the items' widths are `ChildWidths`'.
 export global ToolBarFit {
-    // `widths` with the one at `index` set to `width`: each item hands its natural width over.
-    pure callback with-width(widths: [length], index: int, width: length) -> [length];
-    // The width of the first `count` items, every one shown.
-    pure callback total(widths: [length], count: int) -> length;
     // How many items show, from the first: all of them when they fit `available` (with the «⋯» button when
     // `keep-more`), otherwise as many as fit before `gap` and the `more` button; a separator never ends the row.
     pure callback shown-count(items: [ToolBarItem], widths: [length], available: length, gap: length, more: length, keep-more: bool) -> int;
@@ -87,10 +85,6 @@ export global ToolBarFit {
     // and the first or the last one; -1 with none.
     pure callback step(items: [ToolBarItem], shown-count: int, more: bool, from: int, forward: bool, wrap: bool) -> int;
     pure callback edge(items: [ToolBarItem], shown-count: int, more: bool, last: bool) -> int;
-    // Set by `tool_bar_fit!` once the callbacks above are wired. A window measures its items as it is created, before
-    // Rust can wire anything, and an unwired `with-width` answers an empty list: the items hand their widths over
-    // again when this turns true, or a bar built with its window would never fold.
-    in property <bool> wired;
 }
 
 // How long the items get along the bar: whole when the room allows, otherwise what the children leave them at their own
@@ -134,7 +128,7 @@ export component ToolBarRow {
     out property <bool> overflowing: root.shown-count < root.items.length || root.keep-more;
     // The row's length along the bar: short of room every item can fold, leaving the «⋯» alone; whole, every item.
     out property <length> min-length: root.items.length > 0 || root.keep-more ? root.more-side : 0;
-    out property <length> preferred-length: ToolBarFit.total(root.widths, root.items.length) + (root.keep-more ? root.more-lead + root.more-side : 0);
+    out property <length> preferred-length: ChildWidths.total(root.widths, root.items.length) + (root.keep-more ? root.more-lead + root.more-side : 0);
 
     callback activated(id: string);
     callback toggled(id: string, checked: bool);
@@ -150,7 +144,9 @@ export component ToolBarRow {
     property <length> axis-length: root.horizontal ? root.width : root.height;
     property <bool> keep-more: root.more-entries.length > 0;
     // The «⋯» is a square icon button of the items' size.
-    property <length> more-side: root.size == ButtonSize.small ? Size.control-sm : Size.control;
+    property <length> more-side: ControlLook.height(root.toggle-size);
+    // A bar's sizes are `small` or `normal`.
+    property <ControlSize> toggle-size: root.size == ButtonSize.small ? ControlSize.small : ControlSize.normal;
     property <length> more-lead: root.items.length > 0 ? Size.tool-gap : 0;
     // A toggle chosen in the «⋯» menu: its index, and a count each such choice raises, which the items watch (only an
     // item can write its own row of the model).
@@ -267,16 +263,16 @@ export component ToolBarRow {
                 property <bool> stop: index == root.stop-index;
                 property <int> flips: root.flip-count;
                 property <int> group-turns: root.group-count;
-                property <bool> wired: ToolBarFit.wired;
+                property <bool> wired: ChildWidths.wired;
 
                 init => {
-                    root.widths = ToolBarFit.with-width(root.widths, index, self.natural);
+                    root.widths = ChildWidths.with-width(root.widths, index, self.natural);
                 }
                 changed natural => {
-                    root.widths = ToolBarFit.with-width(root.widths, index, self.natural);
+                    root.widths = ChildWidths.with-width(root.widths, index, self.natural);
                 }
                 changed wired => {
-                    root.widths = ToolBarFit.with-width(root.widths, index, self.natural);
+                    root.widths = ChildWidths.with-width(root.widths, index, self.natural);
                 }
                 changed flips => {
                     if (root.flip-index == index) {
@@ -356,7 +352,7 @@ export component ToolBarRow {
                     visible: shown;
                     text: item.icon-only ? "" : item.text;
                     icon: item.icon;
-                    size: root.size == ButtonSize.small ? ToggleSize.small : ToggleSize.normal;
+                    size: root.toggle-size;
                     enabled: shown && !item.disabled;
                     focusable: parent.stop;
                     tooltip: item.tooltip;

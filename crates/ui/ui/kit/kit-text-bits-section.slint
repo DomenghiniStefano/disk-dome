@@ -11,7 +11,6 @@ import {
     FileCategory,
     AgeBucket,
     Icons,
-    KitState,
     Badge,
     BadgeVariant,
     Kbd,
@@ -26,15 +25,15 @@ import {
     ButtonSize,
     SegmentedControl,
     SegmentedItem,
-    SegmentedSize,
+    ControlSize,
     Label,
     TypeStep,
     InkTone,
 } from "@dome-ui";
 import { KitSection, KitRow } from "kit-parts.slint";
+import { KitData } from "kit-data.slint";
 
 struct KitBadge { name: string, variant: BadgeVariant }
-struct KitChipState { name: string, state: KitState, enabled: bool }
 struct KitFilter { text: string, gone: bool }
 struct KitCategory { name: string, category: FileCategory }
 struct KitAge { name: string, age: AgeBucket }
@@ -46,13 +45,6 @@ global KitTextBitsData {
         { name: "warning", variant: BadgeVariant.warning },
         { name: "danger", variant: BadgeVariant.danger },
         { name: "success", variant: BadgeVariant.success },
-    ];
-    out property <[KitChipState]> states: [
-        { name: "rest", state: KitState.live, enabled: true },
-        { name: "hover", state: KitState.hover, enabled: true },
-        { name: "pressed", state: KitState.pressed, enabled: true },
-        { name: "focus", state: KitState.focus, enabled: true },
-        { name: "disabled", state: KitState.live, enabled: false },
     ];
     // Windows' own Italian key names (`crates/dome-ui/ui/components/kbd/kbd.slint`), and the English ones.
     out property <[string]> keys-it: ["Ctrl", "Maiusc", "Alt", "Canc", "Invio", "Esc", "Tab", "Backspace"];
@@ -250,7 +242,7 @@ export component KitTextBitsSection inherits VerticalLayout {
             }
         }
 
-        for state in KitTextBitsData.states: KitRow {
+        for state in KitData.states: KitRow {
             name: state.name;
 
             Chip {
@@ -290,7 +282,7 @@ export component KitTextBitsSection inherits VerticalLayout {
     KitSection {
         title: "Chip · toggle";
 
-        for state in KitTextBitsData.states: KitRow {
+        for state in KitData.states: KitRow {
             name: state.name;
 
             Chip {
@@ -347,7 +339,7 @@ export component KitTextBitsSection inherits VerticalLayout {
             name: "box, then click";
 
             SegmentedControl {
-                size: SegmentedSize.small;
+                size: ControlSize.small;
                 items: KitTextBitsData.widths;
                 current-index <=> root.width-index;
             }
@@ -398,7 +390,7 @@ export component KitTextBitsSection inherits VerticalLayout {
 
     KitSection {
         title: "Breadcrumb · states";
-        for state in KitTextBitsData.states: KitRow {
+        for state in KitData.states: KitRow {
             name: state.name;
 
             Breadcrumb {

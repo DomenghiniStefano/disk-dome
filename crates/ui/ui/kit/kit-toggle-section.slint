@@ -2,12 +2,18 @@
 // The Kit): sizes in every state, content and width. Texts are the Kit's own, not translated (rule `untranslated`
 // exempts `kit/`).
 
-import { Size, Icons, ToggleButton, ToggleSize, ToggleVariant } from "@dome-ui";
+import {
+    Size,
+    Icons,
+    ToggleButton,
+    ControlSize,
+    ToggleVariant,
+} from "@dome-ui";
 import { KitSection, KitRow } from "kit-parts.slint";
 import { KitData } from "kit-data.slint";
 
 global KitToggleData {
-    out property <[ToggleSize]> toggle-sizes: [ToggleSize.small, ToggleSize.normal, ToggleSize.large];
+    out property <[ControlSize]> toggle-sizes: [ControlSize.small, ControlSize.normal, ControlSize.large];
     out property <[ToggleVariant]> toggle-variants: [ToggleVariant.ghost, ToggleVariant.outline];
 }
 
@@ -74,7 +80,7 @@ export component KitToggleSection inherits VerticalLayout {
 
             ToggleButton {
                 text: "Large";
-                size: ToggleSize.large;
+                size: ControlSize.large;
                 variant: variant;
             }
 

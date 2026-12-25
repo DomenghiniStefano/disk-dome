@@ -87,9 +87,10 @@ A name says what a thing holds or does, and the same idea has the same name in e
 
 - **Components** are nouns in PascalCase, with every word capitalised: `ScrollBar`, `StatusBar`, `ToolBar`,
   `ProgressBar` (`Checkbox` stays one word, as in shadcn and WinUI). The base window is `DomeWindow`.
-- **A component's own types carry its name**: its enums (`ButtonVariant`, `ButtonWidth`, `SegmentedSize`,
-  `SegmentedWidth`), its row struct (`MenuEntry`, `SegmentedItem`), the global Rust answers for it (`MenuNav`,
-  `SegmentedNav`), and, in Rust, its module and wiring macro (`menu`, `menu_nav!`; `segmented`, `segmented_nav!`).
+- **A component's own types carry its name**: its enums (`ButtonVariant`, `ButtonWidth`, `SegmentedWidth`), its row
+  struct (`MenuEntry`, `SegmentedItem`), the global Rust answers for it (`MenuNav`, `SegmentedNav`), and, in Rust,
+  its module and wiring macro (`menu`, `menu_nav!`; `segmented`, `segmented_nav!`). A type several components share
+  has its own root file and a plain name: `ControlSize`, `KitState`, `PopupSide`.
 - **Item or entry.** An *item* is something the user chooses; an *entry* is any row of a list that also holds
   separators and section titles (`MenuEntry` with its `kind`). The property is named after its rows: `items`,
   `entries`.
@@ -205,6 +206,10 @@ The grid and the spacing roles: `Size` in `crates/dome-ui/ui/tokens/size.slint`.
 The sizes, normal and compact: `Size` in `crates/dome-ui/ui/tokens/size.slint`. One scale, two densities; dialogs
 and their controls keep the normal sizes in both densities (they are read, not scanned). Table cells are `body` in
 normal density and `caption` in compact.
+
+A control that comes in sizes takes one `ControlSize` (`small` `control-sm`, `normal` `control`, `large` `control-lg`;
+`crates/dome-ui/ui/control-size.slint`), its height from `ControlLook.height`: the ToggleButton, the SegmentedControl,
+the Select. The Button keeps its `ButtonSize`, the same three steps plus `hero`.
 
 ### Radii
 
@@ -409,7 +414,10 @@ meet.
 - **What Slint cannot compute** (no loops, no recursion, no substring or regex) is answered in Rust by a
   `pure callback` on a global, wired on every window (`MenuNav`: `dome_ui::menu`, wired by `menu_nav!`;
   `SegmentedNav`, `RadioNav`, `TabNav`: `dome_ui::roving`, by `segmented_nav!`, `radio_nav!`, `tab_nav!`) and unit
-  tested in Rust.
+  tested in Rust. A callback two components need is declared once, on a global of its own that both read, never
+  copied into each one's global: the breadcrumb's segments and the toolbar's items hand their widths to
+  `ChildWidths` (`crates/dome-ui/ui/primitives/child-widths.slint`), and only the fold stays in `BreadcrumbFit` and
+  `ToolBarFit`.
 
 ## The Kit
 
@@ -551,6 +559,7 @@ lists only shrink.
 | `no-fill-hover` | no `control-hover` or `control-pressed` in the same statement as `transparent`, everywhere: a control with no fill at rest takes the veil (`StateLook.veil`) | a rest colour held in a property, or `transparent` returned by another statement; a veil written by hand |
 | `accessible-role` | a file of Dome UI's `components/` or a screen that places `Pressable` or `FocusTarget` sets `accessible-role` | one role covers the whole file; a control on a raw `TouchArea` or `FocusScope`; the primitives |
 | `sorted-lists` | the files listed by `index.slint` and `harness.slint`, and the names in the multi-line exports of `app.slint` and `harness.slint`, in byte order, each once; a list it expects and does not find fails | the names one file exports in `index.slint`; the Rust lists |
+| `kit-states` | a file of `kit/` other than `kit-data.slint` declares no struct of the same fields as `KitData`'s (`name, state: KitState, enabled`; `name, tone: InkTone`): a section reads `KitData.states` and `KitData.tones` | the same fields in another order, under other names or with one more; a list of bare `KitState` values; the values written out again in a list of another type |
 | `test-coverage` | every component Dome UI exports and every component of the app's `components/` is named outside the comments of a `*_headless.rs`, or placed (not only imported) in a `*-harness.slint` test window that one names | what the test checks; a component drawn only inside another one (`UNTESTED`) |
 | `token-kit-coverage` | every `out` token of Dome UI's `tokens/` is named in `kit/kit-tokens.slint` as `Global.token`, with no exceptions; the `in-out` switches are set, not shown | a token named but not drawn |
 | `test-sleep` | no `sleep(` in the `*_headless.rs` tests, `dome-ui-harness/src` and `dome-ui-headless` | a wait by other means; a helper outside those folders |
@@ -613,8 +622,8 @@ The traps:
 - A window builds and measures its elements as it is created (a component reading its `width` in `init` or
   `changed width` lays it out then), before `design_system::install` wires the globals: a `pure callback` called
   from an `init` or an early `changed` answers its type's default (an empty list, 0). What it hands over is lost
-  unless the element hands it over again once the global says it is wired (`BreadcrumbFit.wired`,
-  `ToolBarFit.wired`, set last by their `install` macros).
+  unless the element hands it over again once the global says it is wired (`ChildWidths.wired`, set by the last
+  call of `install!`).
 - A layout puts a child shorter than its row at the top, not in the middle: a small icon beside a label is wrapped in
   a `VerticalLayout { alignment: center; }` (the table's sort arrow).
 - `Flickable` takes `content-height` and `content-y`, not the deprecated `viewport-*`.

@@ -63,7 +63,8 @@ import { Wait } from "../../primitives/wait.slint";
 import { Icon, IconSize } from "../icon/icon.slint";
 import { Label } from "../label/label.slint";
 import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
-import { ToggleButton, ToggleSize } from "../toggle-button/toggle-button.slint";
+import { ToggleButton } from "../toggle-button/toggle-button.slint";
+import { ControlSize } from "../../control-size.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
 import { TooltipLayer } from "../../primitives/tooltip-layer.slint";
 import { AnchoredPopup } from "../menu/anchored-popup.slint";
@@ -517,7 +518,7 @@ export component SearchField {
 
                 ToggleButton {
                     icon: Icons.case-sensitive;
-                    size: ToggleSize.small;
+                    size: ControlSize.small;
                     checked <=> root.match-case;
                     enabled: root.enabled;
                     accessible-label: @tr("Match case");
@@ -533,7 +534,7 @@ export component SearchField {
 
                 ToggleButton {
                     icon: Icons.regex;
-                    size: ToggleSize.small;
+                    size: ControlSize.small;
                     checked <=> root.regex;
                     enabled: root.enabled;
                     accessible-label: @tr("Regular expression");

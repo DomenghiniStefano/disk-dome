@@ -3,8 +3,8 @@
 // (`NoticeIcon`: `info` with `info` in `accent-text`, `warning` with `triangle-alert`, `danger` with `circle-alert`,
 // `success` with `check`), an optional title in `body-strong` before the text, never cut (shadcn's AlertTitle), one
 // sentence of `body` `ink` text that wraps between words (`docs/slint.md` › Typography), an action as a `small` ghost
-// button and, when `dismissible`, a close `x`: a `small` icon-only ghost button named `close-label`, as far from the
-// right edge as from the top. The kinds' look and icons are shared with `Toast`. Side padding `info-bar-pad-x`. One
+// button and, when `dismissible`, a close `x`: a `DismissButton` named `close-label`, as far from the right edge as
+// from the top. The kinds' look and icons are shared with `Toast`. Side padding `info-bar-pad-x`. One
 // line is `info-bar` tall (32 / 28); a longer text grows the bar, and the icon, the action and the `x` stay centred on
 // its first line. It takes the whole width its layout gives. The screen shows it and takes it away (`closed`).
 //
@@ -16,11 +16,11 @@
 
 import { Size } from "../../tokens/size.slint";
 import { Type, TypeStep } from "../../tokens/type.slint";
-import { Icons } from "../../icons/icons.slint";
 import { NoticeKind } from "../../notice.slint";
 import { NoticeLook } from "../../primitives/notice-look.slint";
 import { Label, LabelWrap } from "../label/label.slint";
 import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
+import { DismissButton } from "../dismiss-button/dismiss-button.slint";
 import { NoticeIcon } from "notice-icon.slint";
 
 export component InfoBar {
@@ -122,11 +122,8 @@ export component InfoBar {
             alignment: start;
             padding-top: root.button-pad;
 
-            Button {
-                icon: Icons.x;
-                variant: ButtonVariant.ghost;
-                size: ButtonSize.small;
-                accessible-label: root.close-label;
+            DismissButton {
+                label: root.close-label;
                 clicked => {
                     root.closed();
                 }
