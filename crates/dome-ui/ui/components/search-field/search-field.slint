@@ -71,8 +71,8 @@ import { Placement, PopupAnchor } from "../../primitives/placement.slint";
 import { ProgressRing } from "../../primitives/progress-ring.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
 import { Wait } from "../../primitives/wait.slint";
-import { Icon, IconSize } from "../icon/icon.slint";
 import { Label } from "../label/label.slint";
+import { FieldIcon } from "../field/field-icon.slint";
 import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
 import { ToggleButton } from "../toggle-button/toggle-button.slint";
 import { ControlSize } from "../../control-size.slint";
@@ -451,14 +451,8 @@ export component SearchField {
                     padding-left: Spacing.field-pad-x;
                     spacing: Spacing.space-4;
 
-                    if root.has-icon && !root.busy: VerticalLayout {
-                        alignment: center;
-
-                        Icon {
-                            source: root.icon;
-                            size: IconSize.normal;
-                            tone: InkTone.faint;
-                        }
+                    if root.has-icon && !root.busy: FieldIcon {
+                        source: root.icon;
                     }
 
                     // In the icon's place, or where it would be: the field is working.
