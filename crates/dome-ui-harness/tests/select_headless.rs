@@ -9,7 +9,9 @@
 //! text in line, kept inside the window at its edges, scrolled to the chosen row when taller; opened under a still
 //! pointer it keeps the chosen row highlighted until the pointer moves), a disabled select, the
 //! `popper` list never narrower than the select and opening above near the window's bottom, and Tab landing on the
-//! select itself.
+//! select itself; in the open list F4, Alt+↓ and Alt+↑ closing it on the highlighted item; a click on another control
+//! over the open list keeping the focus there; what a screen reader hears: the name (the label, else the placeholder),
+//! the value (the shown text) and whether the list is expanded.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the select open, the long list open on its chosen item, and the
 //! item-aligned lists, for a look.
@@ -20,7 +22,9 @@ use std::time::Duration;
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitSelectHarness, KitSelectProbe};
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::only;
 use dome_ui_headless::waits::{PAST_BASE, PAST_FAST};
+use i_slint_backend_testing::AccessibleRole;
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -60,6 +64,8 @@ const TYPEAHEAD_RESET: Duration = Duration::from_millis(1300);
 const SHORT_OF_TYPEAHEAD_RESET: Duration = Duration::from_millis(700);
 /// `button-min-w`: the narrowest a button with text goes (`crates/dome-ui/ui/components/button/button.slint`).
 const BUTTON_MIN: f32 = 64.0;
+/// `Size.menu-min`, the floor of a menu's width, which a select's list does not have.
+const MENU_MIN: f32 = 200.0;
 /// Just inside the list's frame, from an edge of the select.
 const EDGE_IN: f32 = 2.0;
 /// Above the select, inside the list that opens there: past `popup-gap` (4) and the frame's edge.
@@ -1001,5 +1007,108 @@ fn tab_lands_on_the_visible_select() {
     assert!(
         harness.get_sort_open(),
         "one Tab reaches the select, and Enter opens it"
+    );
+}
+
+/// In the open list F4, Alt+↓ and Alt+↑ close it choosing the highlighted item, as Windows' combo box; on a disabled
+/// item they close it choosing nothing.
+#[test]
+fn f4_and_alt_arrows_close_the_open_list_on_the_highlighted_item() {
+    let (mut headless, harness) = start_on_sort();
+    headless.press_key(Key::F4);
+    headless.press_key(Key::DownArrow);
+    headless.press_key(Key::F4);
+    assert!(!harness.get_sort_open(), "F4 closes the list");
+    headless.wait(PAST_FAST);
+    assert_eq!(harness.get_current(), NAME, "F4 chose the highlighted item");
+
+    headless.press_key_with(Key::Alt, Key::DownArrow);
+    headless.press_key(Key::DownArrow);
+    headless.press_key_with(Key::Alt, Key::UpArrow);
+    assert!(!harness.get_sort_open(), "Alt+↑ closes the list");
+    headless.wait(PAST_FAST);
+    assert_eq!(harness.get_current(), LAST_MODIFIED, "Alt+↑ chose it");
+
+    // Down to Allocated, disabled.
+    headless.press_key_with(Key::Alt, Key::UpArrow);
+    headless.press_key(Key::DownArrow);
+    headless.press_key_with(Key::Alt, Key::DownArrow);
+    assert!(!harness.get_sort_open(), "Alt+↓ closes the list");
+    headless.wait(PAST_FAST);
+    assert_eq!(
+        harness.get_current(),
+        LAST_MODIFIED,
+        "a disabled item is never chosen"
+    );
+    assert_eq!(selections(&harness), 2);
+}
+
+/// A click on another control while the list is open closes the list and leaves the focus there: the select's
+/// `closed` gives the focus back to its button only before that click lands.
+#[test]
+fn a_click_on_another_control_over_an_open_list_keeps_the_focus_there() {
+    let (mut headless, harness) = start();
+    headless.click(ROW_X, CONTROL / 2.0);
+    headless.wait(PAST_BASE);
+    assert!(harness.get_sort_open());
+    let (x, y) = (
+        harness.get_elsewhere_x() + ROW_X,
+        harness.get_elsewhere_y() + CONTROL / 2.0,
+    );
+    headless.press(x, y);
+    headless.frame();
+    headless.release(x, y);
+    headless.wait(PAST_BASE);
+    assert!(!harness.get_sort_open(), "the list closed");
+    assert!(
+        harness.get_elsewhere_focus(),
+        "the other control keeps the focus"
+    );
+}
+
+/// A screen reader hears a combo box named by its label (else its placeholder), its value the shown text, expanded
+/// while the list is open.
+#[test]
+fn a_screen_reader_hears_the_combobox_its_name_value_and_state() {
+    let (mut headless, harness) = start();
+    let sort = || only(&harness, "Order", AccessibleRole::Combobox);
+    only(&harness, "Fresh", AccessibleRole::Combobox);
+    assert_eq!(
+        sort().accessible_value().as_deref(),
+        Some("Sort by"),
+        "nothing chosen: the placeholder"
+    );
+    assert_eq!(sort().accessible_expanded(), Some(false));
+    headless.click(ROW_X, CONTROL / 2.0);
+    headless.wait(PAST_BASE);
+    assert_eq!(sort().accessible_expanded(), Some(true), "the list is open");
+    headless.press_key(Key::Escape);
+    headless.wait(PAST_FAST);
+    assert_eq!(sort().accessible_expanded(), Some(false));
+    // The focus is back on the select: ↓ chooses the first item.
+    headless.press_key(Key::DownArrow);
+    headless.frame();
+    assert_eq!(sort().accessible_value().as_deref(), Some("Size"));
+}
+
+/// A select's list has no floor of its own (Q20): never narrower than the select, then as wide as its rows, so it ends
+/// well before `menu-min`, the menus' floor.
+#[test]
+fn the_list_is_as_wide_as_its_rows_with_no_floor() {
+    let (mut headless, harness) = start();
+    let ground = headless.pixel(WIDTH as usize - 2, HEIGHT as usize / 2);
+    headless.click(ROW_X, CONTROL / 2.0);
+    headless.wait(PAST_BASE);
+    assert!(harness.get_sort_open());
+    let first_row = row(0.0) as usize;
+    assert_ne!(
+        headless.pixel((harness.get_sort_width() - EDGE_IN) as usize, first_row),
+        ground,
+        "at least as wide as the select"
+    );
+    assert_eq!(
+        headless.pixel((MENU_MIN - EDGE_IN) as usize, first_row),
+        ground,
+        "no `menu-min` floor: the rows are narrower"
     );
 }

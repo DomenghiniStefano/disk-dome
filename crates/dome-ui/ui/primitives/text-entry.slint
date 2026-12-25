@@ -2,7 +2,9 @@
 // selection (`docs/slint.md` › Typography; the fields using it: `crates/dome-ui/ui/components/field/text-field.slint`,
 // `crates/dome-ui/ui/components/search-field/search-field.slint`). Like `Label`, it is allowed to set font properties
 // (rule `font-literal`, `docs/slint.md` › Automatic checks). Tab out of the text turns the keyboard flag on, for every
-// field.
+// field. A text longer than the entry is clipped at its edges and slides sideways to keep the caret in view, as
+// Windows' text box (Slint's `TextInput` does neither on its own); an entry as wide as its text (the SearchField's,
+// whose line scrolls instead) never slides.
 //
 // Not a component of the design system: screens never use it (it is not exported from `index.slint`).
 
@@ -56,6 +58,17 @@ export component TextEntry {
         return input.anchor-position-byte-offset == 0 && input.cursor-position-byte-offset == 0;
     }
 
+    // Selects the whole text, the caret after it (Ctrl+F on a search, a field that opens to be replaced).
+    public function select-all() {
+        input.select-all();
+    }
+
+    // Selects from `anchor` to `caret`, byte offsets in the UTF-8 text, the caret at `caret` (a file's name without its
+    // extension, for a rename).
+    public function select-range(anchor: int, caret: int) {
+        input.set-selection-offsets(anchor, caret);
+    }
+
     min-height: Type.line(root.step);
     forward-focus: input;
 
@@ -73,26 +86,47 @@ export component TextEntry {
             return reject;
         }
 
-        input := TextInput {
-            width: root.width;
-            height: root.height;
-            vertical-alignment: center;
-            single-line: true;
-            accessible-label: root.label;
-            accessible-placeholder-text: root.placeholder;
-            accessible-description: root.description;
-            color: Theme.ink;
-            selection-background-color: Theme.accent-soft;
-            selection-foreground-color: Theme.ink;
-            font-family: Type.family-of(root.step);
-            font-size: Type.size(root.step);
-            font-weight: Type.weight(root.step);
-            letter-spacing: Type.tracking(root.step);
-            edited => {
-                root.edited();
-            }
-            accepted => {
-                root.accepted();
+        // The text's edges: a text longer than the entry slides under them.
+        Rectangle {
+            width: 100%;
+            height: 100%;
+            clip: true;
+
+            input := TextInput {
+                // How far the text has slid left to keep the caret in view; 0 while it fits.
+                property <length> slide;
+
+                // Never narrower than its text, so the input itself neither wraps nor cuts it; the caret's room stays
+                // inside the entry at the text's end.
+                x: min(0, max(root.width - self.width - self.text-cursor-width, self.slide));
+                width: max(root.width - self.text-cursor-width, self.preferred-width);
+                height: root.height;
+                vertical-alignment: center;
+                single-line: true;
+                accessible-label: root.label;
+                accessible-placeholder-text: root.placeholder;
+                accessible-description: root.description;
+                color: Theme.ink;
+                selection-background-color: Theme.accent-soft;
+                selection-foreground-color: Theme.ink;
+                font-family: Type.family-of(root.step);
+                font-size: Type.size(root.step);
+                font-weight: Type.weight(root.step);
+                letter-spacing: Type.tracking(root.step);
+                // Slides by the least that brings the caret back inside the entry, as Slint's own `LineEdit`.
+                cursor-position-changed(position) => {
+                    if (position.x + self.slide < 0) {
+                        self.slide = -position.x;
+                    } else if (position.x + self.slide > root.width - self.text-cursor-width) {
+                        self.slide = root.width - self.text-cursor-width - position.x;
+                    }
+                }
+                edited => {
+                    root.edited();
+                }
+                accepted => {
+                    root.accepted();
+                }
             }
         }
     }

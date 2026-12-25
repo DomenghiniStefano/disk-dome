@@ -1,5 +1,6 @@
 // The frame every text field shares (`crates/dome-ui/ui/components/field/text-field.slint`,
 // `crates/dome-ui/ui/components/search-field/search-field.slint`): the `field` ground, a 1 px edge in `line`,
+// `line-strong` under the pointer (the hint that the box is editable, as Windows' text box answers hover),
 // `accent-text` while focused and `danger` while the value is invalid, radius `control`, and the keyboard ring
 // (`docs/slint.md` › Borders and focus, in `focus`) outside it when the keyboard brought the focus. `TextField` and
 // `SearchField` draw it; the content goes on top.
@@ -13,22 +14,27 @@ import { InputMode } from "../input-mode.slint";
 import { KitState } from "../kit-state.slint";
 import { FocusRing } from "focus-ring.slint";
 
-// The edge's colour: an invalid value wins over the focus, so the error stays visible while typing.
+// The edge's colour: an invalid value wins over the focus, so the error stays visible while typing, and the focus over
+// the pointer.
 export global FieldLook {
-    public pure function edge(invalid: bool, focused: bool) -> color {
-        return invalid ? Theme.danger : focused ? Theme.accent-text : Theme.line;
+    public pure function edge(invalid: bool, focused: bool, hovered: bool) -> color {
+        return invalid ? Theme.danger : focused ? Theme.accent-text : hovered ? Theme.line-strong : Theme.line;
     }
 }
 
 export component FieldFrame {
     // The field's text has the keyboard focus.
     in property <bool> has-focus;
+    // The pointer is over the field's text.
+    in property <bool> has-hover;
     in property <bool> invalid;
-    // The Kit window only (`docs/slint.md` › The Kit): `focus` shows the focused edge and the ring.
+    // The Kit window only (`docs/slint.md` › The Kit): `focus` shows the focused edge and the ring, `hover` the
+    // pointer's edge.
     in property <KitState> kit-state: KitState.live;
 
     out property <bool> focused: root.kit-state == KitState.focus
         || (root.kit-state == KitState.live && root.has-focus);
+    property <bool> hovered: root.kit-state == KitState.hover || (root.kit-state == KitState.live && root.has-hover);
 
     // Laid under the field's content, at its size.
     width: 100%;
@@ -37,7 +43,7 @@ export component FieldFrame {
     Rectangle {
         background: Theme.field;
         border-width: Border.border-hairline;
-        border-color: FieldLook.edge(root.invalid, root.focused);
+        border-color: FieldLook.edge(root.invalid, root.focused, root.hovered);
         border-radius: Radius.radius-control;
     }
 

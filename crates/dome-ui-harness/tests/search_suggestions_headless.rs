@@ -18,10 +18,11 @@ use std::time::Duration;
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitSearchSuggestionsHarness, KitSearchSuggestionsProbe};
 use dome_ui_headless::Headless;
-use dome_ui_headless::access::bubble;
+use dome_ui_headless::access::{bubble, named, only};
 use dome_ui_headless::waits::{
     PAST_BASE, PAST_FAST, PAST_SEARCH_REST, PAST_TOOLTIP_DELAY, QUARTER_SPIN,
 };
+use i_slint_backend_testing::AccessibleRole;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
 
@@ -43,7 +44,7 @@ const RING: usize = 16;
 /// The tooltip's bubble and the list are looked for this far from the field's edge, at this indent from its start.
 const OUTSIDE: f32 = 14.0;
 const INDENT: f32 = 12.0;
-/// The clear `x`, a small button (24), sits `segment-inset` (2) from the field's end: its centre.
+/// The clear `x`, a small button (24), sits `field-pad-end` (2) from the field's end: its centre.
 const CLEAR_FROM_END: f32 = 2.0 + 12.0;
 /// Just inside the field's right edge.
 const EDGE_IN: f32 = 2.0;
@@ -872,4 +873,41 @@ fn with_reduced_motion_the_suggestions_go_at_once() {
         "reduced motion: gone at once"
     );
     harness.set_reduced(false);
+}
+
+/// A field with suggestions can open: expandable, and expanded while its list is open.
+#[test]
+fn the_search_says_it_is_expanded_while_its_list_is_open() {
+    let (mut headless, harness) = start();
+    let field = || only(&harness, "Names", AccessibleRole::Search);
+    assert_eq!(
+        field().accessible_expandable(),
+        Some(false),
+        "no suggestion for an empty text: nothing to open"
+    );
+    open_list(&mut headless, &harness);
+    assert_eq!(field().accessible_expandable(), Some(true));
+    assert_eq!(
+        field().accessible_expanded(),
+        Some(true),
+        "the list is open"
+    );
+    headless.key(Key::Escape);
+    headless.wait(PAST_FAST);
+    assert_eq!(
+        field().accessible_expanded(),
+        Some(false),
+        "the list closed"
+    );
+}
+
+/// The ring in the icon's place says what the field is doing.
+#[test]
+fn a_busy_field_says_searching() {
+    let (_headless, harness) = start();
+    assert_eq!(
+        named(&harness, "Searching", AccessibleRole::ProgressIndicator).len(),
+        1,
+        "the busy field's ring says «Searching»"
+    );
 }

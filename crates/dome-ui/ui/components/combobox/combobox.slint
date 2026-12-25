@@ -1,14 +1,18 @@
 // Combobox: a Select whose list has a search field on top, as shadcn's Combobox (a Popover with a Command
-// in it). Closed it is the Select's button; its interface, sizes, widths and opening are the Select's. Open, the list
+// in it). Closed it is the Select's button; its interface, sizes and opening are the Select's. Its width by default is
+// `fill`, the width its layout gives it: the component of long lists (a drive's thousands of extensions) does not
+// measure every item for `longest`, which stays one `width-mode` away; its list keeps `menu-min` as a floor, room for
+// the search. Open, the list
 // is the Select's `Menu` (`MenuFrame`: `raised`, edge, level-1 shadow) with a `SearchField` on top (its `field`
 // ground, `line` edge, `focus` edge and ring, the `search` icon, the clear `x`, no toggle), `menu-pad` between the
 // field and the rows, its placeholder `search-placeholder` («Search» by default).
 //
 // The field takes the focus when the list opens and keeps it: the pointer over the list highlights a row without
 // taking it, so typing always reaches the field. Typing narrows the list to the items whose label or hidden
-// `keywords` (a `MenuEntry`'s, space-separated: synonyms, extensions, as cmdk's) hold the text (case ignored, the spaces around it trimmed; filtered in Rust, `SelectNav.matches`, so `current-index` and
-// `selected` stay places in the whole `entries`); a section title stays only above a shown item, separators go, and
-// with no match the list says «No results» (`ink-faint`, one row). The chosen item keeps its `check` whatever the
+// `keywords` (a `MenuEntry`'s, space-separated: synonyms, extensions, as cmdk's) hold the text (case and accents
+// ignored, the spaces around it trimmed; filtered in Rust, `SelectNav.matches`, so `current-index` and `selected` stay
+// places in the whole `entries`); a section title stays only above a shown item, separators go, and with no match the
+// list says «No results» (`ink-faint`, one row, a polite live region). The chosen item keeps its `check` whatever the
 // search leaves. ↑ ↓ (stopping at the ends unless `wrap-around`), Home, End, PgUp, PgDn move in the list, the caret
 // staying; Enter chooses the highlighted item (nothing on a disabled item or with no match); Space and every other key
 // edit the text, and each change highlights the first match at the top of the list; Esc with text clears it and keeps
@@ -24,8 +28,11 @@
 //
 // Not done: fuzzy matching (cmdk's): the label and the keywords are searched as substrings.
 
-import { Select } from "../select/select.slint";
+import { Size } from "../../tokens/size.slint";
+import { Select, SelectWidth } from "../select/select.slint";
 
 export component Combobox inherits Select {
     searchable: true;
+    width-mode: SelectWidth.fill;
+    list-min-width: Size.menu-min;
 }

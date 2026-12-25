@@ -7,15 +7,18 @@
 //! `activate-default()`, `close-on-escape`, `close-on-scrim` and `keep-open` do what they say, the buttons sit at the
 //! bottom right in the order given, the focus goes back to the opening button when it closes; its parts are
 //! `dialog-pad` apart only when there, its blocks `dialog-gap`, its description wraps, and a body taller than the
-//! window scrolls inside a dialog kept `dialog-margin` from the edges, a scroll bar over its right padding.
+//! window scrolls inside a dialog kept `dialog-margin` from the edges, a scroll bar over its right padding; three long
+//! actions in a small dialog stay inside it; opening says the title and the description.
 
 use std::time::Duration;
 
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{DialogFocus, DialogSize, KitDialogHarness, Size, Theme};
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::{named, only};
 use dome_ui_headless::pixels::rgba;
 use dome_ui_headless::waits::{PAST_FAST, PAST_TOOLTIP_DELAY};
+use i_slint_backend_testing::{AccessibleLiveness, AccessibleRole};
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -783,4 +786,42 @@ fn dialog_buttons_keep_their_height_in_compact_density() {
         normal,
         "the footer's buttons are as tall in compact as in normal density"
     );
+}
+
+/// Three long Italian actions in a small dialog stay inside its panel: they give way down to the buttons' minimum,
+/// their labels cut, rather than running past its edge.
+#[test]
+fn long_actions_in_a_small_dialog_stay_inside_it() {
+    let (mut headless, harness) = shown();
+    harness.set_wordy_open(true);
+    past_the_fade(&mut headless);
+    let left = harness.get_wordy_panel_x();
+    let right = left + harness.get_wordy_panel_width();
+    for action in ["Elimina definitivamente", "Sposta nel Cestino", "Annulla"] {
+        let button = only(&harness, action, AccessibleRole::Button);
+        let (x, width) = (button.absolute_position().x, button.size().width);
+        assert!(
+            x >= left && x + width <= right,
+            "«{action}» is inside the panel"
+        );
+    }
+}
+
+/// As it opens, Narrator says the question, not only the focused button: the title and the description are polite
+/// live regions while it is open.
+#[test]
+fn opening_says_the_title_and_the_description() {
+    let (mut headless, harness) = shown();
+    let said = |text: &str| {
+        named(&harness, text, AccessibleRole::Text)
+            .iter()
+            .any(|element| element.accessible_live_region() == Some(AccessibleLiveness::Polite))
+    };
+    const TITLE: &str = "Move 3 items to the Recycle Bin?";
+    const DESCRIPTION: &str = "You can restore them from the Recycle Bin.";
+    assert!(!said(TITLE), "nothing is said while it is closed");
+    harness.set_open(true);
+    past_the_fade(&mut headless);
+    assert!(said(TITLE), "the title");
+    assert!(said(DESCRIPTION), "the description");
 }

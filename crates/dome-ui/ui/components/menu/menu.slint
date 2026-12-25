@@ -28,8 +28,6 @@
 import { Size } from "../../tokens/size.slint";
 import { Spacing } from "../../tokens/spacing.slint";
 import { Border } from "../../tokens/border.slint";
-import { Spacing } from "../../tokens/spacing.slint";
-import { Border } from "../../tokens/border.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { PopupSide, PopupAlign } from "../../popup.slint";
 import { PopupAnchor } from "../../primitives/placement.slint";
@@ -66,6 +64,8 @@ component MenuLevel inherits AnchoredPopup {
     in property <int> focus-request;
     // A search field over the list, as `Menu`'s.
     in property <bool> searchable;
+    // A combo box's list, as `Menu`'s.
+    in property <bool> combo-keys;
     in-out property <string> query;
     in property <string> search-placeholder;
 
@@ -93,7 +93,7 @@ component MenuLevel inherits AnchoredPopup {
         padding-bottom: Spacing.menu-pad;
 
         // The field keeps the focus: the keys that move in a list go to it before the text takes them.
-                    FocusScope {
+        FocusScope {
             property <int> focus-request: root.search-focus-request;
 
             changed focus-request => {
@@ -103,7 +103,7 @@ component MenuLevel inherits AnchoredPopup {
             focus-on-click: false;
             focus-on-tab-navigation: false;
             capture-key-pressed(event) => {
-                if (MenuKeys.moves(event.text) || event.text == Key.Return) {
+                if (MenuKeys.moves(event.text) || MenuKeys.toggles-combo(event) || event.text == Key.Return) {
                     return list.key(event);
                 }
                 // Esc in two steps, as Windows and Radix: the field clears its text first (its own Esc), then the list
@@ -119,18 +119,18 @@ component MenuLevel inherits AnchoredPopup {
 
             HorizontalLayout {
                 field := SearchField {
-                                // As wide as the list, which sets the popup's width; the field's own widths would.
-                                min-width: 0;
+                    // As wide as the list, which sets the popup's width; the field's own widths would.
+                    min-width: 0;
                     preferred-width: 0;
                     max-width: Size.unbounded;
                     text <=> root.query;
                     placeholder: root.search-placeholder;
                     toggles: SearchFieldToggles.none;
-                                // Its own tooltips (the clear `x`) are drawn over the menu too.
-                                tooltip-host: root.tooltip-host;
+                    // Its own tooltips (the clear `x`) are drawn over the menu too.
+                    tooltip-host: root.tooltip-host;
 
                     // Every change shows the list from its top with its first match highlighted.
-                                changed text => {
+                    changed text => {
                         list.highlight-edge(false);
                     }
                 }
@@ -143,12 +143,13 @@ component MenuLevel inherits AnchoredPopup {
         wrap-around: root.wrap-around;
         row-height: root.row-height;
         list-min-width: root.match-anchor-width ? max(root.list-min-width, root.anchor.width - root.frame-edges) : root.list-min-width;
-                    // An anchor wider than the maximum still sets the width.
-                    list-max-width: max(root.list-max-width, self.list-min-width);
+        // An anchor wider than the maximum still sets the width.
+        list-max-width: max(root.list-max-width, self.list-min-width);
         empty-text: root.empty-text;
         submenu-index: root.submenu-index;
         focus-request: root.focus-request;
         takes-focus: !root.searchable;
+        combo-keys: root.combo-keys;
         at-rest: root.risen;
         tooltip-host: root.tooltip-host;
 
@@ -167,8 +168,8 @@ component MenuLevel inherits AnchoredPopup {
         activated(entry, index) => {
             root.activated(entry, index);
         }
-                    // Inside a popup, `absolute-position` is the popup's own, which sits at the window's corner.
-                    submenu-requested(entry, index, row-y) => {
+        // Inside a popup, `absolute-position` is the popup's own, which sits at the window's corner.
+        submenu-requested(entry, index, row-y) => {
             root.submenu-requested(entry, index, {
                 x: root.frame-x,
                 y: self.absolute-position.y + row-y - Spacing.menu-pad - Border.border-hairline,
@@ -227,6 +228,9 @@ export component Menu {
     // A press outside closes the menu and also reaches what it falls on, as a combo box's list (`AnchoredPopup`);
     // false keeps Windows' menu behaviour, where that press only closes the menu.
     in property <bool> passes-outside-click;
+    // A combo box's list (the Select's), as Windows': F4, Alt+↓ and Alt+↑ close the list, choosing the highlighted item
+    // when there is one to choose. A menu's own keys leave them alone.
+    in property <bool> combo-keys;
     // The field's text: written by the user typing and by the owner (a first letter to start with, cleared on close).
     in-out property <string> query;
     in property <string> search-placeholder;
@@ -323,9 +327,11 @@ export component Menu {
         }
     }
 
-    // Esc, Tab and Shift+Tab close the menu; at a submenu, Esc and ← close that level only.
+    // Esc, Tab and Shift+Tab close the menu, and a combo box's F4, Alt+↓ and Alt+↑ with nothing to choose; at a
+    // submenu, Esc and ← close that level only.
     function unused-key(level: int, event: KeyEvent) -> EventResult {
-        if (event.text == Key.Tab || event.text == Key.Backtab || (level == 1 && event.text == Key.Escape)) {
+        let closes-combo = level == 1 && root.combo-keys && MenuKeys.toggles-combo(event);
+        if (event.text == Key.Tab || event.text == Key.Backtab || (level == 1 && event.text == Key.Escape) || closes-combo) {
             root.close-from(1);
             return accept;
         }
@@ -376,6 +382,7 @@ export component Menu {
         start-index: root.start-index;
         focus-request: root.refocus-1;
         searchable: root.searchable;
+        combo-keys: root.combo-keys;
         passes-outside-click: root.passes-outside-click;
         query <=> root.query;
         search-placeholder: root.search-placeholder;

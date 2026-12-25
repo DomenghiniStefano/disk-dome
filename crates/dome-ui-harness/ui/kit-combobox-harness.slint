@@ -1,12 +1,14 @@
 // The Combobox's test window (`tests/combobox_headless.rs`, `crates/dome-ui/ui/components/combobox/combobox.slint`): a
 // combobox in the top-left corner the test drives by pointer and keyboard, counting `selected`; a Select and a Combobox
 // with the same items, whose closed buttons must look the same; a disabled one; and a long list low in the window,
-// which opens above and stays there while the search narrows it. Tests only; texts are the test's own, not translated.
+// which opens above and stays there while the search narrows it; a bare focus target a click outside a list lands on.
+// Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
     Combobox,
     Select,
+    SelectWidth,
     MenuEntry,
     MenuEntryKind,
     Size,
@@ -83,6 +85,9 @@ export component KitComboboxHarness inherits DomeWindow {
     out property <length> disabled-y: disabled.y;
     out property <length> long-x: long.x;
     out property <length> long-y: long.y;
+    out property <length> elsewhere-x: elsewhere.x;
+    out property <length> elsewhere-y: elsewhere.y;
+    out property <bool> elsewhere-focus: elsewhere.has-focus;
 
     pick := Combobox {
         x: 0;
@@ -107,6 +112,7 @@ export component KitComboboxHarness inherits DomeWindow {
         current-index: 8;
     }
 
+    // The Select's width, for the comparison (a combobox fills its layout by default).
     twin-combobox := Combobox {
         x: parent.width / 2;
         y: Size.toolbar;
@@ -114,6 +120,7 @@ export component KitComboboxHarness inherits DomeWindow {
         height: self.preferred-height;
         entries: KitComboboxProbe.entries;
         current-index: 8;
+        width-mode: SelectWidth.longest;
     }
 
     disabled := Combobox {
@@ -134,5 +141,15 @@ export component KitComboboxHarness inherits DomeWindow {
         height: self.preferred-height;
         entries: KitComboboxProbe.long;
         current-index: 25;
+    }
+
+    // Another control, which takes the focus on a click: a click outside an open list lands here.
+    elsewhere := FocusScope {
+        x: parent.width / 2;
+        y: Size.toolbar * 3;
+        width: Size.menu-min;
+        height: Size.control;
+        // Off the Tab order, which the tests walk.
+        focus-on-tab-navigation: false;
     }
 }

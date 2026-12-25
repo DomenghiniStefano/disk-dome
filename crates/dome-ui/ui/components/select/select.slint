@@ -4,13 +4,14 @@
 // the chosen row on it (the first row with nothing chosen), the row's text where the select's is, reaching at least
 // to the select's right edge; near the window's edges it moves to stay `popup-margin` inside it (at the left or right
 // edge the texts then no longer line up), and a list taller than the window keeps the top margin and scrolls to the
-// chosen row. `popper` opens it under the select,
-// flipping above near the window's bottom, `side` and `align` as a menu's, never narrower than the select. A click,
-// Enter, Space, Alt+↓, Alt+↑ or F4 opens it on the chosen item, highlighted; with nothing chosen on the first item
-// (the keys) or none (the pointer). In the list the keys are a menu's: ↑ ↓ (stopping at the ends unless
-// `wrap-around`), Home, End, PgUp, PgDn, the type-ahead, Enter and Space choose, Esc and Tab close; a disabled item is
-// highlighted, never chosen; closing gives the focus back to the select; a click outside closes the list and lands
-// where it falls (`passes-outside-click`). `selected` only when the choice changes:
+// chosen row. `popper` opens it under the select, flipping above near the window's bottom, `side` and `align` as a
+// menu's, never narrower than the select and otherwise as wide as its rows. A click, Enter, Space, Alt+↓, Alt+↑ or F4
+// opens it on the chosen item, highlighted; with nothing chosen on the first item (the keys) or none (the pointer). In
+// the list the keys are a menu's: ↑ ↓ (stopping at the ends unless `wrap-around`), Home, End, PgUp, PgDn, the
+// type-ahead, Enter and Space choose, Esc and Tab close; F4, Alt+↓ and Alt+↑ close it choosing the highlighted item
+// (Windows' combo box); a disabled item is highlighted, never chosen; closing gives the focus back to the select; a
+// click outside closes the list and lands where it falls (`passes-outside-click`). `selected` only when the choice
+// changes:
 // choosing the chosen item again just closes the list. Closed, as Windows' combo box, ↓ and ↑ choose the next and
 // the previous enabled item without opening the list, stopping at the ends (with nothing chosen, the first and the
 // last), Home and End the first and the last; typing chooses the next enabled item starting with the letters, one
@@ -23,7 +24,7 @@
 // holding the text, and typing on the closed select opens it with that text; there ↓ and ↑ open the list too, and the
 // list is always `popper`, its field on top.
 //
-// Accessible as a `combobox`: its value the shown text, its name the placeholder unless one is given, expandable and
+// Accessible as a `combobox`: its value the shown text, its name the `label`, else the placeholder, expandable and
 // expanded while the list is open.
 //
 // Slint strings have no prefix test and its functions no loops, so the marked list, the closed type-ahead and arrows,
@@ -52,6 +53,7 @@ import {
     MenuEntryKind,
     MenuLook,
     MenuStart,
+    MenuKeys,
 } from "../menu/menu-list.slint";
 import { Viewport } from "../../primitives/placement.slint";
 import { MenuTrigger } from "../menu/menu-trigger.slint";
@@ -111,8 +113,10 @@ export component Select {
     // The chosen entry, -1 for none (the placeholder shows). Both sides write it: the user's choice here, and the
     // screen that sets the value.
     in-out property <int> current-index: -1;
-    // Shown, in the same ink, while nothing is chosen; also the accessible name unless one is given.
+    // Shown, in the same ink, while nothing is chosen; also the accessible name when there is no `label`.
     in property <string> placeholder;
+    // What the select is for, read as its accessible name (a form's label beside it, Settings › Language); not drawn.
+    in property <string> label;
     // `small` sits in a toolbar beside small controls, `normal` in a toolbar or a form, `large` beside a large button.
     in property <ControlSize> size: ControlSize.normal;
     in property <SelectWidth> width-mode: SelectWidth.longest;
@@ -128,10 +132,11 @@ export component Select {
 
     // Where the list opens: over the select (`item-aligned`) or beside it (`popper`); a `searchable` list is `popper`.
     in property <SelectPosition> position: SelectPosition.item-aligned;
-    // The `popper` list, as `Menu`'s own properties. It is never narrower than the button.
+    // The `popper` list, as `Menu`'s own properties. It is never narrower than the button, then as wide as its rows
+    // need: no floor of its own (Windows and Radix), so a narrow select's list is its own size.
     in property <PopupSide> side: PopupSide.bottom;
     in property <PopupAlign> align: PopupAlign.start;
-    in property <length> list-min-width: Size.menu-min;
+    in property <length> list-min-width: 0;
     in property <length> list-max-width: Size.menu-max;
     // The arrows stop at the ends, as Radix's Select; true goes round as menus do.
     in property <bool> wrap-around;
@@ -196,7 +201,7 @@ export component Select {
     // The closed select's own keys, read before its button (Space) and the shell (↑ ↓) take them: Windows' closed
     // combo box. The Combobox keeps the shell's: its arrows open the list.
     function closed-key(event: KeyEvent) -> EventResult {
-        if (event.text == Key.F4 || (event.modifiers.alt && (event.text == Key.DownArrow || event.text == Key.UpArrow))) {
+        if (MenuKeys.toggles-combo(event)) {
             InputMode.keyboard = true;
             root.open(MenuStart.first);
             return accept;
@@ -231,7 +236,7 @@ export component Select {
     // The button takes the focus; `trigger` only hears what it leaves.
     forward-focus: button;
     accessible-role: combobox;
-    accessible-label: root.placeholder;
+    accessible-label: root.label != "" ? root.label : root.placeholder;
     accessible-value: root.shown;
     accessible-description: root.tooltip;
     accessible-enabled: root.enabled;
@@ -244,13 +249,14 @@ export component Select {
         root.open(MenuStart.first);
     }
 
-    // The button's content for every item and the placeholder, never drawn: the widest gives the `longest` width.
+    // The button's content for every item and the placeholder, never drawn: the widest gives the `longest` width. Built
+    // for `longest` only: another width needs none of them, and a long list (a combobox's thousands) would pay for each.
     widest := VerticalLayout {
         visible: false;
         width: 0;
         height: 0;
 
-        for entry in root.entries: ButtonContent {
+        for entry in root.width-mode == SelectWidth.longest ? root.entries : []: ButtonContent {
             text: entry.kind == MenuEntryKind.section ? "" : entry.label;
             icon: root.icon;
             icon-end: Icons.chevron-down;
@@ -321,8 +327,10 @@ export component Select {
         // Opened by a letter, the list starts on its first match instead.
         start-index: root.chosen && root.query == "" ? root.current-index : -1;
         searchable: root.searchable;
-        // A combo box's list, as Windows': a click outside closes it and lands where it falls.
+        // A combo box's list, as Windows': a click outside closes it and lands where it falls; F4, Alt+↓ and Alt+↑
+        // close it on the highlighted item.
         passes-outside-click: true;
+        combo-keys: true;
         query <=> root.query;
         search-placeholder: root.search-placeholder;
         empty-text: root.searchable ? @tr("No results") : "";

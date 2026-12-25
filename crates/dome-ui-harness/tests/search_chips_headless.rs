@@ -32,7 +32,7 @@ const BOX: f32 = 28.0;
 /// (`crates/dome-ui/ui/components/search-field/search-field.slint`).
 const STRIP_X: f32 = 6.0 + 16.0 + 4.0;
 /// A chip's `x` is centred `dismiss-sm` / 2 (8) plus the chip's own inset ((24 − 16) / 2) from its right end
-/// (`crates/dome-ui/ui/components/chip/chip.slint`); the clear `x`, a small button (24), sits `segment-inset` (2) from
+/// (`crates/dome-ui/ui/components/chip/chip.slint`); the clear `x`, a small button (24), sits `field-pad-end` (2) from
 /// the field's end.
 const CHIP_X_FROM_END: f32 = 4.0 + 8.0;
 const CLEAR_FROM_END: f32 = 2.0 + 12.0;
@@ -729,4 +729,25 @@ fn a_complete_filter_is_a_key_and_a_value() {
     );
     assert_eq!(complete_filter("ext:"), None);
     assert_eq!(complete_filter("holiday"), None);
+}
+
+/// With no chip chosen, a screen reader hears how many filters the field holds; with none, nothing.
+#[test]
+fn the_field_says_how_many_filters_it_holds() {
+    let Owner {
+        headless: _headless,
+        harness,
+        ..
+    } = open(&["ext:mp4", "size:>1GB"]);
+    let said = || {
+        ElementHandle::find_by_accessible_label(&harness, PLACEHOLDER)
+            .find(|element| element.accessible_role() == Some(AccessibleRole::Search))
+            .and_then(|field| field.accessible_description())
+            .map(|description| description.to_string())
+    };
+    assert_eq!(said().as_deref(), Some("2 filters"));
+    harness.set_chips(ModelRc::from(Rc::new(
+        VecModel::<SearchFieldChip>::default(),
+    )));
+    assert_eq!(said().unwrap_or_default(), "", "no chip, no count");
 }

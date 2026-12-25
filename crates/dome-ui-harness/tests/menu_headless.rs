@@ -5,7 +5,8 @@
 //! rows' and the button's sizes, a long label cut, the shortcut in a MenuButton's tooltip, a menu matching its
 //! button's width, PgUp and PgDn on a menu longer than a page, the exit fade, a choice arriving after it (so a dialog
 //! it opens keeps the focus), a row's tooltip over the menu, and where popups go near the window's edges
-//! (`Placement`).
+//! (`Placement`); a MenuButton passing the chosen item's index; and what a screen reader hears: one expandable
+//! MenuButton, the rows as list items, a disabled one with its reason, a radio row checked.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the menus open near both corners, for a look.
 
@@ -14,8 +15,9 @@ use dome_ui_harness::generated::{
     KitMenuHarness, KitMenuProbe, Placement, PopupAlign, PopupAnchor, PopupSide, Viewport,
 };
 use dome_ui_headless::Headless;
-use dome_ui_headless::access::bubble;
+use dome_ui_headless::access::{bubble, description, only};
 use dome_ui_headless::waits::{PAST_BASE, PAST_TOOLTIP_DELAY};
+use i_slint_backend_testing::AccessibleRole;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
 
@@ -1432,4 +1434,62 @@ fn a_long_mouse_press_opens_nothing() {
         "a held mouse button opens no context menu"
     );
     headless.release(x, y);
+}
+
+/// A MenuButton passes on the chosen item's place, as `Menu.activated` does.
+#[test]
+fn a_menu_button_says_the_chosen_items_index() {
+    let (mut headless, harness) = open();
+    open_by_click(&mut headless, &harness);
+    headless.click(ROW_X, corner_row(&harness, 2.0));
+    faded_out(&mut headless);
+    assert_eq!(chosen(&harness), "paste");
+    assert_eq!(harness.global::<KitMenuProbe>().get_chosen_index(), 2);
+}
+
+/// Narrator meets one button, expandable, expanded while its menu is open: not a button inside a button.
+#[test]
+fn a_menu_button_is_one_expandable_button() {
+    let (mut headless, harness) = open();
+    let corner = || only(&harness, "Corner", AccessibleRole::Button);
+    assert_eq!(corner().accessible_expandable(), Some(true));
+    assert_eq!(corner().accessible_expanded(), Some(false));
+    open_by_click(&mut headless, &harness);
+    assert_eq!(
+        corner().accessible_expanded(),
+        Some(true),
+        "its menu is open"
+    );
+}
+
+/// Each row is a list item named by its label; a disabled one says why, as its description.
+#[test]
+fn the_rows_are_list_items_a_disabled_one_says_why() {
+    let (mut headless, harness) = open();
+    open_by_click(&mut headless, &harness);
+    let copy = only(&harness, "Copy", AccessibleRole::ListItem);
+    assert_eq!(copy.accessible_enabled(), Some(true));
+    let delete = only(&harness, "Delete", AccessibleRole::ListItem);
+    assert_eq!(delete.accessible_enabled(), Some(false));
+    assert_eq!(
+        description(&harness, "Delete", AccessibleRole::ListItem),
+        "Nothing selected"
+    );
+}
+
+/// A radio item is checkable, checked on the chosen one.
+#[test]
+fn a_radio_row_says_whether_it_is_checked() {
+    let (mut headless, harness) = open();
+    headless.click(
+        harness.get_hinted_x() + ROW_X,
+        harness.get_button_height() / 2.0,
+    );
+    headless.advance(PAST_BASE);
+    headless.frame();
+    assert!(harness.get_hinted_open());
+    let row = |label: &str| only(&harness, label, AccessibleRole::ListItem);
+    assert_eq!(row("By size").accessible_checkable(), Some(true));
+    assert_eq!(row("By size").accessible_checked(), Some(true));
+    assert_eq!(row("By name").accessible_checked(), Some(false));
 }

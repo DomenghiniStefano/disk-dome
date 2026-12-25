@@ -37,7 +37,8 @@ export component MenuButton {
     out property <bool> is-open: menu.is-open;
 
     pure callback submenu(entry: MenuEntry) -> [MenuEntry];
-    callback activated(entry: MenuEntry);
+    // An enabled item chosen, as `Menu.activated`: `index` is its place in its own level's entries.
+    callback activated(entry: MenuEntry, index: int);
     callback closed();
 
     // Opens the menu under the button, highlighting `start`.
@@ -83,6 +84,8 @@ export component MenuButton {
             kit-state: trigger.button-state;
             tooltip-shortcut: root.tooltip-shortcut;
             accessible-label: root.accessible-label;
+            // The menu button itself is the button screen readers see, expandable: not a button in a button.
+            accessible-role: none;
             clicked => {
                 root.open(trigger.click-start);
             }
@@ -102,8 +105,8 @@ export component MenuButton {
         submenu(entry) => {
             return root.submenu(entry);
         }
-        activated(entry) => {
-            root.activated(entry);
+        activated(entry, index) => {
+            root.activated(entry, index);
         }
         closed => {
             button.focus();

@@ -17,20 +17,31 @@ Open design questions for the designer: the app does today (or, for a screen not
 
 ## TextField
 
-- **Q11. TextField: does hovering change it?** Now: no. Other option: a lighter fill.
+- **Q11. TextField: does hovering change it?** Now: the edge turns `line-strong`, the fill stays. Other option: a lighter fill.
+  PM pick: Windows' text box answers hover, and on a dense dark screen it says the box is editable; the edge alone keeps it subtle and moves nothing. The SearchField does the same.
 - **Q12. TextField: with an error, is the help text still shown?** Now: yes, help first and the error under it. Other option: the error replaces the help.
+  PM pick: keep; the help still says what to type while the error says what is wrong (shadcn's order).
 - **Q13. TextField: is room kept for the error line?** Now: no, the line appears and moves what is below. Other option: reserve the space.
+  PM pick: keep; a reserved line leaves an empty band under every valid field, and errors come from the user's own action.
 - **Q14. TextField: should it have a required mark and a built-in clear «x»?** Now: neither. Other option: add them.
+  PM pick: keep; DiskDome's forms have one or two fields, all needed, and clearing is the SearchField's job.
 - **Q15. TextField: how wide is a field when the layout sets no width, and how narrow can it get?** Now: `field-w` 240, `field-w-min` 80; in a dialog it fills its column.
+  PM pick: keep; 240 holds the start of a Windows path or a 30 % longer Italian name, 80 still shows «2048 MB».
 - **Q16. TextField: what gap between label, box and help or error message?** Now: `field-gap` 4.
+  PM pick: keep; the label is `body` and the help `caption`, so the three read as one group.
 
 ## Select
 
 - **Q17. Select: what colour is the placeholder?** Now: the same as a chosen value. Other option: muted.
+  PM pick: change to `ink-muted` (Windows and shadcn draw it secondary: a placeholder like a value reads as a choice made); not done yet, it needs a text tone on `Button`.
 - **Q18. Select: how wide is it by default?** Now: as wide as its longest item, so it never moves. Other option: as wide as the chosen item.
+  PM pick: keep; nothing jumps when the value changes, as Windows. The Combobox fills its column instead.
 - **Q19. Select: do the arrow keys stop at the ends of the list?** Now: yes (as Radix). Other option: wrap around, as menus.
-- **Q20. Select: how wide is the open list?** Now: never narrower than the Select, and at least 200 (`menu-min`). Other option: exactly as wide as the Select.
-- **Q21. Select: do up and down on a closed Select change the value?** Now: yes, as Windows (Alt+↓, Alt+↑, F4, Enter and Space open the list). Other option: open the list, as Radix.
+  PM pick: keep; Windows' combo box and Radix both stop.
+- **Q20. Select: how wide is the open list?** Now: never narrower than the Select, then as wide as its rows need, with no floor. Other option: exactly as wide as the Select.
+  PM pick: Windows and Radix take the trigger's width as the minimum; a narrow «GB / GiB» select gets a list its own size, not a 200 px slab. Menus keep `menu-min`.
+- **Q21. Select: do up and down on a closed Select change the value?** Now: yes, as Windows (Alt+↓, Alt+↑, F4, Enter and Space open the list; F4, Alt+↓ and Alt+↑ in the open list close it on the highlighted item). Other option: open the list, as Radix.
+  PM pick: keep; it is Windows' combo box.
 
 ## Tabs
 
@@ -59,11 +70,17 @@ Open design questions for the designer: the app does today (or, for a screen not
 ## Dialog
 
 - **Q40. Dialog: is there a close «x» in the corner?** Now: no (as Windows). Other option: yes (as Radix).
+  PM pick: keep; Windows' dialogs and message boxes have none, and Esc and «Cancel» are always there.
 - **Q41. Dialog: what has the focus when it opens?** Now: the default button (as Windows). Other option: the first control.
+  PM pick: keep for confirmations («Cancel» is the default of every irreversible one, so Enter is safe); forms use `DialogFocus.first`.
 - **Q42. Dialog: what colour is the description?** Now: `ink`. Other option: muted.
+  PM pick: keep; it carries the consequence («You won't be able to recover them»), which must not look secondary.
 - **Q43. Dialog: is the title bar locked while a dialog is open?** Now: no, it stays active. Other option: locked.
+  PM pick: change: lock the title bar's own content (drive tabs, menus) and keep the caption buttons, as Windows disables the owner of a modal; a click on another drive would change the screen behind a delete question. Not done yet: it needs a flag the window's title bar reads.
 - **Q44. Dialog: how far does it stay inside the window?** Now: `dialog-margin` 16; a taller body scrolls.
+  PM pick: keep; at 960 × 600 a large dialog keeps clear room on both sides.
 - **Q45. Dialog: what gap between the footer buttons?** Now: `dialog-button-gap` 8.
+  PM pick: keep; Windows' dialogs use 8.
 
 ## InfoBar and Toast
 
@@ -111,8 +128,11 @@ Open design questions for the designer: the app does today (or, for a screen not
 ## Menus and popups
 
 - **Q76. Menus and popups: what gap between a popup and the button that opened it?** Now: `popup-gap` 4.
+  PM pick: keep; Windows' flyouts sit a few pixels off, and 4 separates without detaching.
 - **Q77. Menu: what are the corners of the highlighted item?** Now: `radius-item` 2.
+  PM pick: keep; square radii are the system's, and 2 inside the frame's 4 reads concentric.
 - **Q78. Menu: how large is the dot of a radio item?** Now: `radio-dot` 6.
+  PM pick: keep; Windows 11 menus draw a bullet about 6 across, and it matches the Radio's.
 
 ## Table
 
@@ -140,8 +160,11 @@ Open design questions for the designer: the app does today (or, for a screen not
 - **Q91. Scroll bar: how long does it stay after scrolling stops?** Now: `scrollbar-linger` 1000 ms.
 - **Q92. Scroll bar: when does a held arrow or track start repeating, and how fast?** Now: `repeat-delay` 400 ms, `repeat-interval` 50 ms.
 - **Q93. Tooltip: within what time after one closes does the next open without waiting?** Now: `tooltip-skip` 300 ms.
+  PM pick: keep; Radix's value, and it keeps tooltips from flickering across a toolbar.
 - **Q94. Menu: how long does the pointer rest on an item before its submenu opens?** Now: `submenu-delay` 400 ms (Windows' default).
+  PM pick: keep; Windows' own menu delay.
 - **Q95. Menu, Select: after what pause does typing start a new search?** Now: `typeahead-reset` 1000 ms.
+  PM pick: keep; Windows' and Radix's value.
 
 ## Theme
 

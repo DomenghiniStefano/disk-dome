@@ -1,7 +1,7 @@
 // The Tooltip's test window (`tests/tooltip_headless.rs`): two buttons side by side in the top-left corner
 // (an icon-only one that says its label, one with its own text), a disabled one in the bottom-right corner, where the
-// tooltip must flip and shift, one after them with nothing to say, and one in a list that scrolls. Tests only; texts
-// are the test's own, not translated.
+// tooltip must flip and shift, one after them with nothing to say, one in a list that scrolls, and one in the top-right
+// corner with a long Italian reason. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -27,6 +27,7 @@ export component KitTooltipHarness inherits DomeWindow {
     // Where the scrolled button starts, before any scroll.
     out property <length> scrolled-y: scroller.y + Size.toolbar;
     out property <length> scroller-content-y: scroller.content-y;
+    out property <length> wordy-x: wordy.x;
 
     first := Button {
         x: 0;
@@ -77,5 +78,16 @@ export component KitTooltipHarness inherits DomeWindow {
             variant: ButtonVariant.secondary;
             tooltip: "Moves with the list";
         }
+    }
+
+    // In the top-right corner, a reason longer than `tooltip-max` in Italian: it wraps and stays inside the window.
+    // Out of the Tab order the tests walk.
+    wordy := Button {
+        x: parent.width - self.width;
+        y: 0;
+        text: "Rinomina";
+        variant: ButtonVariant.secondary;
+        focusable: false;
+        tooltip: "Seleziona un solo elemento per rinominarlo: con più elementi selezionati la rinomina non è disponibile";
     }
 }

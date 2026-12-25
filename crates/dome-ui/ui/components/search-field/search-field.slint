@@ -1,14 +1,19 @@
-// SearchField (§ 6.6): the `search` icon (another, or none; `ink-faint`, `space-4` from the text), the text, a
-// clear `x` when not empty, and up to two ToggleButtons inside on the right, match case (`case-sensitive`) and regular
-// expression (`regex`); while regex is on the text is in the `mono` step. Typing applies after `rest-delay` of quiet,
-// Enter at once, a toggle and clearing too; Esc clears, a second Esc leaves the field. A click on the icon or the text
-// focuses the text (a text cursor over both). An invalid pattern turns the edge `danger` and its reason shows in a
+// SearchField (§ 6.6): the `search` icon (another, or none; `ink-faint`, `field-icon-gap` from the text, as the text
+// field's), the text, a clear `x` when not empty, and up to two ToggleButtons inside on the right, match case
+// (`case-sensitive`) and regular expression (`regex`); while regex is on the text is in the `mono` step. The edge turns
+// `line-strong` under the pointer (`FieldFrame`). Typing applies after `rest-delay` of quiet, Enter at once, a toggle
+// and clearing too; Esc clears, and Esc on an empty field is handed on to the owner (a dialog closes, the toolbar sends
+// the focus back to the table, as Explorer's search box): the field never drops the focus to nothing. A click on the
+// icon or the text focuses the text (a text cursor over both); `focus-and-select-all()` focuses it with the query
+// selected, so typing replaces it (Ctrl+F). An invalid pattern turns the edge `danger` and its reason shows in a
 // tooltip under the field, aligned to its start: at once while the field has the focus, after the delay on hover over
-// the text. While its owner works, `busy` turns the leading icon into the turning ring of the table's pending rows
-// (`ProgressRing`, `ring` 16, a quarter arc, one turn per `Motion.spin`), still with reduced motion.
+// the text; Narrator says it as it appears (a polite live region). While its owner works, `busy` turns the leading icon
+// into the turning ring of the table's pending rows (`ProgressRing`, `ring` 16, a quarter arc, one turn per
+// `Motion.spin`), still with reduced motion.
 //
 // The clear `x` shows with text or chips on an enabled field and empties both (`chips-cleared`, then
-// `search-requested`); its tooltip says «Clear the search» with the key «Esc».
+// `search-requested`); its tooltip says «Clear the search» with the key «Esc». It is no Tab stop (§ 2: Tab reaches the
+// toggles only; Esc clears from the text). Its tooltip goes with it when the field empties under the pointer.
 //
 // Suggestions (§ 6.6): while the user types, the owner's `suggestions` for the text show in a list under the field (a
 // `MenuList` on a menu's popup, `AnchoredPopup`: `raised`, level-1 shadow), at least as wide as the field, above it when
@@ -216,6 +221,17 @@ export component SearchField {
         entry.caret-to-end();
     }
 
+    // Focuses the text with the whole query selected, so typing replaces it (Ctrl+F, as Windows and browsers).
+    public function focus-and-select-all() {
+        entry.focus();
+        entry.select-all();
+    }
+
+    // The clear `x` goes as the field empties: its tooltip, which never heard the pointer leave, goes with it.
+    changed empty => {
+        TooltipLayer.clear(root.tooltip-host);
+    }
+
     // Slint's popup takes the keyboard focus as it shows: the text takes it straight back, caret and selection kept.
     // One still fading out is closed first, so it opens afresh.
     changed list-wanted => {
@@ -379,11 +395,11 @@ export component SearchField {
                     root.close-list();
                     return accept;
                 }
-                if (!root.empty) {
-                    root.clear();
-                } else {
-                    entry.clear-focus();
+                // Empty, the key is the owner's: a dialog closes, the toolbar sends the focus back to the table.
+                if (root.empty) {
+                    return reject;
                 }
+                root.clear();
                 return accept;
             }
             if (event.text == Key.Backspace && root.text == "" && root.has-chips) {
@@ -428,12 +444,13 @@ export component SearchField {
 
         FieldFrame {
             has-focus: entry.has-focus;
+            has-hover: pointer.has-hover;
             invalid: root.error != "";
             kit-state: root.kit-state;
         }
 
         HorizontalLayout {
-            padding-right: Size.segment-inset;
+            padding-right: Spacing.field-pad-end;
             spacing: Spacing.space-4;
 
             // The icon and the text: a click anywhere here, the icon too, puts the focus in the text; the pointer
@@ -449,7 +466,7 @@ export component SearchField {
 
                 HorizontalLayout {
                     padding-left: Spacing.field-pad-x;
-                    spacing: Spacing.space-4;
+                    spacing: Spacing.field-icon-gap;
 
                     if root.has-icon && !root.busy: FieldIcon {
                         source: root.icon;
@@ -538,14 +555,14 @@ export component SearchField {
                                     preferred-width: self.min-width;
                                     horizontal-stretch: 1;
                                     text <=> root.text;
-                            // A regular expression is read in the mono step.
-                            step: root.has-regex && root.regex ? TypeStep.mono : TypeStep.body;
+                                    // A regular expression is read in the mono step.
+                                    step: root.has-regex && root.regex ? TypeStep.mono : TypeStep.body;
                                     enabled: root.enabled;
                                     label: root.accessible-label;
                                     edited => {
                                         root.wait-for-rest();
-                                // Each change shows the owner's suggestions for the new text, none highlighted.
-                                root.highlighted-index = -1;
+                                        // Each change shows the owner's suggestions for the new text, none highlighted.
+                                        root.highlighted-index = -1;
                                         root.list-asked = true;
                                     }
                                     accepted => {
@@ -566,6 +583,8 @@ export component SearchField {
                     icon: Icons.x;
                     variant: ButtonVariant.ghost;
                     size: ButtonSize.small;
+                    // Esc clears from the text: § 2's Tab order stops at the toggles only.
+                    focusable: false;
                     accessible-label: @tr("Clear the search");
                     tooltip-shortcut: @tr("Esc");
                     tooltip-host: root.tooltip-host;
@@ -620,6 +639,16 @@ export component SearchField {
         kit-state: root.kit-state;
         hovered: pointer.has-hover;
         focused: entry.has-focus;
+    }
+
+    // Narrator says an invalid pattern's reason as it appears: the tooltip shows it only on focus or hover, and the
+    // field's description is read only when asked. Nothing drawn.
+    if root.error != "": Rectangle {
+        width: 0;
+        height: 0;
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.error;
+        accessible-live-region: AccessibleLiveness.polite;
     }
 
     rest := Wait {
