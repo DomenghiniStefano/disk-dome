@@ -1,9 +1,9 @@
 // The items of a toolbar or a panel header, shared by `ToolBar` and `PanelHeader` through `ToolBarFrame`: buttons,
-// toggles and separators from data, in a row or, in a vertical bar, a column, `tool-gap` apart and `group-gap` around a
-// separator. When they do not fit the length their bar gives them, the last ones fold into a «⋯» `MenuButton` at the
-// row's end, as WinUI's CommandBar: a button becomes an item, a toggle a check box item, a separator a separator, each
-// with its icon, its shortcut and, disabled, its reason. `more-entries` (an app menu) always sit in that menu after the
-// folded items, and keep it shown.
+// toggles (alone or in single-choice groups), links and separators from data, in a row or, in a vertical bar, a column,
+// `tool-gap` apart and `group-gap` around a separator. When they do not fit the length their bar gives them, the last
+// ones fold into a «⋯» `MenuButton` at the row's end, as WinUI's CommandBar: a button or a link becomes an item, a
+// toggle a check box item (a radio item in a group), a separator a separator, each with its icon, its shortcut and,
+// disabled, its reason. `more-entries` (an app menu) always sit in that menu after the folded items, and keep it shown.
 //
 // Slint functions have no loops, so the fold is answered by Rust through `ToolBarFit` (`crates/dome-ui/src/tool_bar.rs`,
 // wired by `tool_bar_fit!` on every window): each item measures its length along the bar and hands it over, and Rust
@@ -28,9 +28,11 @@ import { MenuButton } from "../menu/menu-button.slint";
 import { MenuEntry } from "../menu/menu-list.slint";
 import { BarSeparator } from "../bar-separator/bar-separator.slint";
 
-// What a toolbar item is: a `button` that reports `activated`, a `toggle` that stays on, or a `separator` between
-// groups. Folded into the «⋯» menu they become an item, a check box item and a separator.
-export enum ToolBarItemKind { button, toggle, separator }
+// What a toolbar item is: a `button` that reports `activated`, a `toggle` that stays on, a `separator` between groups,
+// or a `link` that reports `link-opened` (a place to go, as Radix's Toolbar.Link: help, a web page; drawn as a ghost
+// button). Folded into the «⋯» menu they become an item, a check box item (a radio item in a toggle `group`), a
+// separator and an item.
+export enum ToolBarItemKind { button, toggle, separator, link }
 
 // A toolbar button's look: `ghost` (the default, as every tool) or `secondary` (the bar's main action, as «Scan again»,
 // § 2.1).
@@ -59,6 +61,10 @@ export struct ToolBarItem {
     // A toggle's state. The bar flips it in its row of the model (a click on the toggle, or its item in the «⋯» menu)
     // and says `toggled`; the screen may set it too.
     checked: bool,
+    // Toggles with the same `group` are a single choice, as Radix's ToggleGroup `single`: turning one on turns the
+    // others off (each says `toggled`), and the one on can be turned off. Toggles without one are independent, as
+    // Radix's `multiple`.
+    group: string,
     disabled: bool,
 }
 
@@ -132,6 +138,7 @@ export component ToolBarRow {
 
     callback activated(id: string);
     callback toggled(id: string, checked: bool);
+    callback link-opened(id: string);
     callback more-activated(entry: MenuEntry);
 
     property <bool> horizontal: root.orientation == Orientation.horizontal;
@@ -150,6 +157,10 @@ export component ToolBarRow {
     property <int> flip-index: -1;
     property <int> flip-count;
     property <int> folded: -1;
+    // A grouped toggle turned on: its index, and a count each such turn raises, which the other toggles of its group
+    // watch to turn off.
+    property <int> group-index: -1;
+    property <int> group-count;
     // Roving focus: the control the keyboard was last on (an item's index, `items.length` for the «⋯»); the one Tab
     // stop, that control while it can take the focus, else the first that can; and a count each move raises, which the
     // controls watch (an element inside an `if` cannot be focused from outside).
@@ -171,7 +182,25 @@ export component ToolBarRow {
         root.focus-requests += 1;
     }
 
-    // A choice in the «⋯» menu: a folded button or toggle, or one of `more-entries`.
+    // A button or a link chosen, in the bar or in the «⋯» menu.
+    function activate(index: int) {
+        if (root.items[index].kind == ToolBarItemKind.link) {
+            root.link-opened(root.items[index].id);
+        } else {
+            root.activated(root.items[index].id);
+        }
+    }
+
+    // A toggle flipped, in the bar or in the «⋯» menu (its row of the model already holds `checked`).
+    function flipped(index: int) {
+        root.toggled(root.items[index].id, root.items[index].checked);
+        if (root.items[index].checked && root.items[index].group != "") {
+            root.group-index = index;
+            root.group-count += 1;
+        }
+    }
+
+    // A choice in the «⋯» menu: a folded button, toggle or link, or one of `more-entries`.
     function choose(entry: MenuEntry) {
         root.folded = ToolBarFit.folded-index(root.items, root.shown-count, entry.id);
         if (root.folded < 0) {
@@ -180,7 +209,7 @@ export component ToolBarRow {
             root.flip-index = root.folded;
             root.flip-count += 1;
         } else {
-            root.activated(entry.id);
+            root.activate(root.folded);
         }
     }
 
@@ -216,8 +245,8 @@ export component ToolBarRow {
             return accept;
         }
 
-    // One flow for both orientations: a flexbox's direction can change at run time, a box layout's cannot.
-    FlexboxLayout {
+        // One flow for both orientations: a flexbox's direction can change at run time, a box layout's cannot.
+        FlexboxLayout {
             width: root.width;
             height: root.height;
             flex-direction: root.horizontal ? FlexboxLayoutDirection.row : FlexboxLayoutDirection.column;
@@ -227,16 +256,17 @@ export component ToolBarRow {
             for item[index] in root.items: ToolBarCell {
                 property <bool> separator: item.kind == ToolBarItemKind.separator;
                 property <bool> after-separator: index > 0 && root.items[index - 1].kind == ToolBarItemKind.separator;
-            // `tool-gap` between two controls; a separator brings its own `group-gap`.
-            property <length> lead: index > 0 && !self.separator && !self.after-separator ? Size.tool-gap : 0;
-            // The control's own length along the bar, copied from inside its `if` (an element there cannot be read
-            // from outside).
-            property <length> control-length;
+                // `tool-gap` between two controls; a separator brings its own `group-gap`.
+                property <length> lead: index > 0 && !self.separator && !self.after-separator ? Size.tool-gap : 0;
+                // The control's own length along the bar, copied from inside its `if` (an element there cannot be
+                // read from outside).
+                property <length> control-length;
                 property <length> natural: self.lead + (self.separator ? Size.group-gap + Size.border-hairline : self.control-length);
                 property <bool> shown: index < root.shown-count;
-            // The one Tab stop of the bar (roving focus).
-            property <bool> stop: index == root.stop-index;
+                // The one Tab stop of the bar (roving focus).
+                property <bool> stop: index == root.stop-index;
                 property <int> flips: root.flip-count;
+                property <int> group-turns: root.group-count;
                 property <bool> wired: ToolBarFit.wired;
 
                 init => {
@@ -251,12 +281,18 @@ export component ToolBarRow {
                 changed flips => {
                     if (root.flip-index == index) {
                         item.checked = !item.checked;
-                        root.toggled(item.id, item.checked);
+                        root.flipped(index);
+                    }
+                }
+                changed group-turns => {
+                    if (index != root.group-index && item.checked && item.group == root.items[root.group-index].group) {
+                        item.checked = false;
+                        root.toggled(item.id, false);
                     }
                 }
 
-            // A folded item takes no room; it stays measured, so it comes back when the bar widens.
-            horizontal: root.horizontal;
+                // A folded item takes no room; it stays measured, so it comes back when the bar widens.
+                horizontal: root.horizontal;
                 length: self.shown ? self.natural : 0;
 
                 if separator && shown: BarSeparator {
@@ -267,9 +303,9 @@ export component ToolBarRow {
                     orientation: root.orientation;
                 }
 
-                // A folded control is hidden and off, so Tab skips it. Each control takes the focus when a move or a click
-            // makes it the stop.
-            if item.kind == ToolBarItemKind.button: Button {
+                // A folded control is hidden and off, so Tab skips it. Each control takes the focus when a move or a
+                // click makes it the stop. A link is a ghost button that reports `link-opened`.
+                if item.kind == ToolBarItemKind.button || item.kind == ToolBarItemKind.link: Button {
                     property <length> natural-length: root.horizontal ? self.preferred-width : self.height;
                     property <int> requests: root.focus-requests;
 
@@ -285,7 +321,7 @@ export component ToolBarRow {
                     visible: shown;
                     text: item.icon-only ? "" : item.text;
                     icon: item.icon;
-                    variant: item.variant == ToolBarButtonVariant.secondary ? ButtonVariant.secondary : ButtonVariant.ghost;
+                    variant: item.kind == ToolBarItemKind.button && item.variant == ToolBarButtonVariant.secondary ? ButtonVariant.secondary : ButtonVariant.ghost;
                     size: root.size;
                     enabled: shown && !item.disabled;
                     focusable: parent.stop;
@@ -294,7 +330,7 @@ export component ToolBarRow {
                     accessible-label: item.text;
                     clicked => {
                         root.rove(index);
-                        root.activated(item.id);
+                        root.activate(index);
                     }
                     init => {
                         parent.control-length = self.natural-length;
@@ -326,11 +362,11 @@ export component ToolBarRow {
                     tooltip: item.tooltip;
                     tooltip-shortcut: item.tooltip-shortcut;
                     accessible-label: item.text;
-                // The toggle and the screen both write the state: the row of the model holds it.
-                checked <=> item.checked;
-                    toggled(checked) => {
+                    // The toggle and the screen both write the state: the row of the model holds it.
+                    checked <=> item.checked;
+                    toggled => {
                         root.rove(index);
-                        root.toggled(item.id, checked);
+                        root.flipped(index);
                     }
                     init => {
                         parent.control-length = self.natural-length;
@@ -355,8 +391,8 @@ export component ToolBarRow {
                             self.focus();
                         }
                     }
-                // Opened by a click, it becomes the stop, so the focus can come back to it when the menu closes.
-                changed is-open => {
+                    // Opened by a click, it becomes the stop, so the focus can come back to it when the menu closes.
+                    changed is-open => {
                         if (self.is-open) {
                             root.current-index = root.items.length;
                         }
@@ -367,9 +403,9 @@ export component ToolBarRow {
                     width: root.more-side;
                     icon: Icons.ellipsis;
                     size: root.size;
-                // A vertical bar's menu opens beside it. At a bar's end the menu lines up on the button's far edge
-                // (`docs/slint.md` › Layers and collisions).
-                side: root.horizontal ? PopupSide.bottom : PopupSide.right;
+                    // A vertical bar's menu opens beside it. At a bar's end the menu lines up on the button's far edge
+                    // (`docs/slint.md` › Layers and collisions).
+                    side: root.horizontal ? PopupSide.bottom : PopupSide.right;
                     align: root.side == ToolBarItemsSide.end ? PopupAlign.end : PopupAlign.start;
                     entries: ToolBarFit.entries(root.items, root.shown-count, root.more-entries);
                     focusable: root.stop-index == root.items.length;

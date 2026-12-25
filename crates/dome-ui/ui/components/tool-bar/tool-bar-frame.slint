@@ -44,8 +44,11 @@ export component ToolBarFrame {
 
     // A button item was clicked, or chosen in the «⋯» menu.
     callback activated(id: string);
-    // A toggle item was flipped, in the bar or in the «⋯» menu; its row of `items` already holds `checked`.
+    // A toggle item was flipped, in the bar or in the «⋯» menu; its row of `items` already holds `checked`. Turning on
+    // a toggle of a `group` also turns the one on before off, each saying it.
     callback toggled(id: string, checked: bool);
+    // A link item was clicked, or chosen in the «⋯» menu: the screen opens where it leads.
+    callback link-opened(id: string);
     // One of `more-entries` was chosen.
     callback more-activated(entry: MenuEntry);
 
@@ -92,6 +95,9 @@ export component ToolBarFrame {
         }
         toggled(id, checked) => {
             root.toggled(id, checked);
+        }
+        link-opened(id) => {
+            root.link-opened(id);
         }
         more-activated(entry) => {
             root.more-activated(entry);

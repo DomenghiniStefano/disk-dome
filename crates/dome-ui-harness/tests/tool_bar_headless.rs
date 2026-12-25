@@ -2,7 +2,8 @@
 //! `KitToolBarHarness`: a vertical bar `toolbar` wide whose icon-only items stack from `panel-pad`, centred on its
 //! width, `tool-gap` apart, with a separator lying across it; shorter, its last items fold into «⋯» (a separator never
 //! ending the column), whose menu opens beside the bar and chooses a folded item. A bar is one Tab stop: the arrows
-//! along it (↑ ↓ when vertical), Home and End walk its controls and the «⋯», and it remembers the last one.
+//! along it (↑ ↓ when vertical), Home and End walk its controls and the «⋯», and it remembers the last one. Toggles of a
+//! `group` are a single choice, others independent, and a link item reports `link-opened`, in the bar and folded.
 
 use std::time::Duration;
 
@@ -330,5 +331,116 @@ fn a_vertical_bar_walks_down() {
         chosen(&mut headless, &harness, Key::Return),
         "up",
         "↑ moves up"
+    );
+}
+
+/// The toggle group's bar: under `After`, three `toolbar`s down. Its items' middles: Tree, Map, then after the
+/// separator (`group-gap` and the line, no `tool-gap`) Hidden, System and the Help link.
+const GROUP_Y: f32 = 3.0 * TOOLBAR + TOOLBAR / 2.0;
+const TREE_X: f32 = ROW_X + PAD + CONTROL / 2.0;
+const MAP_X: f32 = TREE_X + CONTROL + GAP;
+const HIDDEN_X: f32 = MAP_X + CONTROL / 2.0 + GROUP + LINE + CONTROL / 2.0;
+const SYSTEM_X: f32 = HIDDEN_X + CONTROL + GAP;
+const HELP_X: f32 = SYSTEM_X + CONTROL + GAP;
+/// 84 wide: 60 for the items (less `panel-pad` at both ends and the `group-gap` before the children); Tree (28) with
+/// the «⋯» (4 + 28) fits, Tree and Map (60) with it do not.
+const ONE_SHOWN: f32 = 84.0;
+
+#[test]
+fn toggle_groups_and_links_are_items() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitToolBarHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    settle(&mut headless);
+
+    // A single-choice group: Tree on, then Map turns it off; Map again turns itself off.
+    headless.click(TREE_X, GROUP_Y);
+    settle(&mut headless);
+    headless.click(MAP_X, GROUP_Y);
+    settle(&mut headless);
+    let on = |index| {
+        slint::Model::row_data(&harness.get_group_items(), index).is_some_and(|item| item.checked)
+    };
+    assert!(!on(0) && on(1), "Map on turns Tree off in the model");
+    headless.click(MAP_X, GROUP_Y);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_group_log().as_str(),
+        "tree+ map+ tree- map- ",
+        "one of a group on at a time, and none possible"
+    );
+
+    // Toggles without a group are independent.
+    headless.click(HIDDEN_X, GROUP_Y);
+    settle(&mut headless);
+    headless.click(SYSTEM_X, GROUP_Y);
+    settle(&mut headless);
+    assert_eq!(
+        harness.get_group_log().as_str(),
+        "tree+ map+ tree- map- hidden+ system+ ",
+        "independent toggles stay on together"
+    );
+
+    // A link reports `link-opened`, not `activated`.
+    let activations = harness.get_activations();
+    headless.click(HELP_X, GROUP_Y);
+    settle(&mut headless);
+    assert_eq!(
+        (harness.get_last_link().as_str(), harness.get_activations()),
+        ("help", activations),
+        "a link opens"
+    );
+
+    // Both are in the walk: from Help, Home reaches Tree, → Map, Space turns it on; End and Enter open the link.
+    harness.set_last_link(slint::SharedString::default());
+    key(&mut headless, Key::Home);
+    key(&mut headless, Key::Space);
+    key(&mut headless, Key::RightArrow);
+    key(&mut headless, Key::Space);
+    assert!(
+        harness.get_group_log().ends_with("tree+ map+ tree- "),
+        "the arrows walk a group, which Space flips: {}",
+        harness.get_group_log()
+    );
+    key(&mut headless, Key::End);
+    key(&mut headless, Key::Return);
+    assert_eq!(
+        harness.get_last_link().as_str(),
+        "help",
+        "End, Enter on the link"
+    );
+
+    // Folded, the group's Map is a radio item: with Tree turned on (Map off), choosing Map turns Tree off as in the
+    // bar; the link opens from the menu.
+    harness.set_group_width(ONE_SHOWN);
+    settle(&mut headless);
+    assert_eq!(harness.get_group_shown(), 1, "only Tree shows");
+    // The focused link folded away with the focus: a click on Tree gives it back.
+    headless.click(TREE_X, GROUP_Y);
+    settle(&mut headless);
+    key(&mut headless, Key::End);
+    key(&mut headless, Key::Return);
+    headless.wait(FADE);
+    settle(&mut headless);
+    key(&mut headless, Key::Return);
+    headless.wait(MENU_FADE);
+    settle(&mut headless);
+    assert!(
+        harness.get_group_log().ends_with("tree+ map- map+ tree- "),
+        "a folded group toggle turns the others off: {}",
+        harness.get_group_log()
+    );
+    harness.set_last_link(slint::SharedString::default());
+    key(&mut headless, Key::Return);
+    headless.wait(FADE);
+    settle(&mut headless);
+    key(&mut headless, Key::UpArrow);
+    key(&mut headless, Key::Return);
+    headless.wait(MENU_FADE);
+    assert_eq!(
+        harness.get_last_link().as_str(),
+        "help",
+        "a folded link opens from the menu"
     );
 }

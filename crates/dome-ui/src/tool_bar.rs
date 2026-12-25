@@ -107,17 +107,19 @@ macro_rules! tool_bar_fit {
                 slint::Model::iter(items)
                     .map(|item| match item.kind {
                         $kind::Separator => true,
-                        $kind::Button | $kind::Toggle => false,
+                        $kind::Button | $kind::Toggle | $kind::Link => false,
                     })
                     .collect()
             }
 
-            /// A folded item as an entry of the «⋯» menu: a button an item, a toggle a check box item.
+            /// A folded item as an entry of the «⋯» menu: a button or a link an item, a toggle a check box item, or a
+            /// radio item in a single-choice group.
             fn entry(item: $item) -> $entry {
                 $entry {
                     kind: match item.kind {
-                        $kind::Button => $entry_kind::Item,
-                        $kind::Toggle => $entry_kind::Checkbox,
+                        $kind::Button | $kind::Link => $entry_kind::Item,
+                        $kind::Toggle if item.group.is_empty() => $entry_kind::Checkbox,
+                        $kind::Toggle => $entry_kind::Radio,
                         $kind::Separator => $entry_kind::Separator,
                     },
                     id: item.id,
