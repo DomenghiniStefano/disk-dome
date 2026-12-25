@@ -75,8 +75,8 @@ switching redraws without restarting, and no component reads them to pick a look
 | --- | --- | --- |
 | `Theme.mode` | `dark` (default), `light`; «System» follows Windows | every colour of `Theme` |
 | `Size.compact` | `false` (normal), `true` | the sizes that have a compact value |
-| `Data.palette` | `standard`, `soft`, `vivid` | the category colours (`DataPalette`'s transform) |
-| `Data.style` | `vignette` (default) … `folders` | the map's style (`docs/screens.md` § 4.4) |
+| `Data.palette` | `standard`, `soft`, `vivid` | the category colours (`DataPalette`'s transform); not wired yet: every palette shows the standard colours |
+| `Data.style` | `vignette` (default) … `folders` | the map's style (`docs/screens.md` § 4.4); not wired yet: nothing reads it, the map is drawn in Vignette |
 | `Motion.reduced` | `true` when Windows' «Animation effects» is off | the animations (`fast`, `base`, `slow`, `progress-sweep`, `spin`) become 0; the waits stay |
 | `InputMode.keyboard` | set by a navigation key, cleared by a pointer press | whether focus rings show |
 
