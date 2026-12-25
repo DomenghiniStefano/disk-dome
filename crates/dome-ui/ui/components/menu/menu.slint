@@ -4,7 +4,8 @@
 // when it is taller than the room. Esc and ← close a submenu, Esc, Tab and Shift+Tab the menu; a click outside closes
 // it. `searchable` puts a search field over the list (a combobox,
 // `crates/dome-ui/ui/components/combobox/combobox.slint`): the field keeps the focus, the arrows, Home, End, the pages
-// and Enter drive the list, and its owner gives the entries that match `query`.
+// and Enter drive the list, Esc clears the field before it closes the menu, and its owner gives the entries that match
+// `query`.
 //
 // Every level fades out over `Motion.fast` before its popup closes (`AnchoredPopup`), whatever closes it, and at once
 // under reduced motion. For the user it is closed at once: `is-open` turns false, `closed` runs (the focus goes back)
@@ -101,6 +102,11 @@ component MenuLevel inherits AnchoredPopup {
                 if (MenuKeys.moves(event.text) || event.text == Key.Return) {
                     return list.key(event);
                 }
+                // Esc in two steps, as Windows and Radix: the field clears its text first (its own Esc), then the list
+                // closes.
+                if (event.text == Key.Escape && root.query != "") {
+                    return reject;
+                }
                 if (event.text == Key.Escape || event.text == Key.Tab || event.text == Key.Backtab) {
                     return root.unhandled-key(event);
                 }
@@ -116,8 +122,6 @@ component MenuLevel inherits AnchoredPopup {
                     text <=> root.query;
                     placeholder: root.search-placeholder;
                     toggles: SearchFieldToggles.none;
-                                // Esc closes the list here, so the clear `x` does not offer it.
-                                escape-clears: false;
                                 // Its own tooltips (the clear `x`) are drawn over the menu too.
                                 tooltip-host: root.tooltip-host;
 

@@ -69,6 +69,7 @@ export component KitSearchSuggestionsHarness inherits DomeWindow {
 
     out property <length> busy-x: busy.x;
     out property <length> busy-y: busy.y;
+    out property <bool> busy-focus: busy.has-focus;
 
     // Room above it for the error's tooltip while the list is open under it.
     field := SearchField {

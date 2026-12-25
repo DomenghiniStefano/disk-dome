@@ -134,7 +134,8 @@ header comment and its test.
 
 What a component asks Rust for (Slint has no loops, no recursion, no prefix test) is a global answered by a module of
 `src/` and wired by its macro, all listed in `install!`: `BreadcrumbFit` (`breadcrumb.rs`, `breadcrumb_fit!`),
-`MenuNav` (`menu.rs`, `menu_nav!`), `OptionCardNav` and `RadioNav` (`radio.rs`, `option_card_nav!`, `radio_nav!`),
+`MenuNav` (`menu.rs`, `menu_nav!`), `PopupPress` (`popup.rs`, `popup_press!`: a click outside a combo box's list
+sent again to the window), `OptionCardNav` and `RadioNav` (`radio.rs`, `option_card_nav!`, `radio_nav!`),
 `SegmentedNav` (`segmented.rs`, `segmented_nav!`), `SelectNav` (`select.rs`, `select_nav!`), `TableNav` (`table.rs`,
 `table_nav!`), `TabNav` (`roving.rs`, `tab_nav!`, which also builds the tabs' «⋯» menu) and `ToolBarFit`
 (`tool_bar.rs`, `tool_bar_fit!`). `roving.rs` is the walk the segmented control, the radios, the tabs and the toolbar

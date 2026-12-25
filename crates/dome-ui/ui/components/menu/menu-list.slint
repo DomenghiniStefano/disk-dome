@@ -49,6 +49,9 @@ export struct MenuEntry {
     label: string,
     // A second text in `ink-faint` after the label (a path and a size in the command palette).
     hint: string,
+    // Never shown: other words a combobox's search finds the item by (cmdk's `keywords`: synonyms, extensions),
+    // space-separated.
+    keywords: string,
     icon: image,
     shortcut: string,
     variant: MenuItemVariant,

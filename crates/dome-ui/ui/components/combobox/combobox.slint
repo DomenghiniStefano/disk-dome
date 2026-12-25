@@ -11,8 +11,8 @@
 // with no match the list says «No results» (`ink-faint`, one row). The chosen item keeps its `check` whatever the
 // search leaves. ↑ ↓ (stopping at the ends unless `wrap-around`), Home, End, PgUp, PgDn move in the list, the caret
 // staying; Enter chooses the highlighted item (nothing on a disabled item or with no match); Space and every other key
-// edit the text, and each change highlights the first match at the top of the list; Esc, Tab and Shift+Tab close the
-// list. Closing drops the text, so the list opens whole the next time, and gives the focus back to the combobox. A
+// edit the text, and each change highlights the first match at the top of the list; Esc with text clears it and keeps
+// the list open, Esc on an empty field closes it (Windows, Radix); Tab and Shift+Tab close the list. Closing drops the text, so the list opens whole the next time, and gives the focus back to the combobox. A
 // letter or digit typed on the closed, focused combobox opens it with that character in the field, the caret after
 // it, the first match highlighted. The list's side and width are taken when it opens and kept, so a list that
 // narrows shortens toward its combobox without moving to the other side or changing width under the pointer.
@@ -22,8 +22,7 @@
 // active-descendant to point at it from the field).
 //
 // Not done: fuzzy matching and matching on hidden keywords (cmdk's `value` and `keywords`): only the label is searched,
-// as a substring; Esc in two steps (clear, then close): one Esc closes, so the field's clear `x` names no key
-// (`escape-clears: false`).
+// as a substring.
 
 import { Select } from "../select/select.slint";
 

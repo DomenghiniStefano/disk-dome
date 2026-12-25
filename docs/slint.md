@@ -658,8 +658,12 @@ The traps:
   a popup takes it as its `tooltip-host`); ids come from `TooltipLayer.take-id()`, and the popup puts its bubble away
   with `TooltipLayer.clear(host)` when it closes or its rows change (a row gone cannot clear it). A list that must
   leave the focus in a field (the SearchField's suggestions) calls the field's `focus()` right after `show()`: the
-  keys then reach the field, and the list follows them through the field's own handlers. A click outside such a
-  popup only closes it; the element under the pointer does not get it.
+  keys then reach the field, and the list follows them through the field's own handlers. A press outside a
+  `PopupWindow` never reaches the element under the pointer (`window.rs`, `process_mouse_input`: past a popup that is
+  not one of Slint's own menus, no item gets it), and an event sent from inside the window's handling of another is
+  undone by it (the pointer's state is taken at its start and put back at its end): a list whose outside click must
+  land where it falls (`AnchoredPopup`'s `passes-outside-click`, the SearchField's suggestions) closes on the release
+  and has Rust send the press and the release again on the next turn of the loop (`PopupPress`).
 - Slint closes a `PopupWindow` at once, `close-on-click-outside` included, so nothing on it can fade out. A menu's
   popup covers the whole window (`no-auto-close`) with the menu placed inside it, and a `TouchArea` behind the menu
   takes the press outside; closing fades the menu and closes the popup `fast` later (`AnchoredPopup`, the popup of
