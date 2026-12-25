@@ -1,11 +1,12 @@
 //! The colour tokens against the contrast rules of `docs/slint.md` › Accessibility and languages and `docs/slint.md` ›
 //! Automatic checks (card 4.T9), in the dark and the light theme, read from the compiled `Theme` and `Data` globals
-//! (WCAG 2.1 contrast, OKLab distance): text ≥ 4.5:1 on `bg`, `surface` and `raised`, and on a selected row
-//! (`accent-soft` over `surface`, with the ratios the spec quotes); a chosen segment's `accent-text` on `accent-soft`
-//! over `bg`, `frame` and `control` ≥ 4.5:1; `ink-faint` ≥ 4.0:1; the focus ring and the checkbox edge ≥ 3:1 on
-//! every ground at rest, the focus ring also on `frame` and on a selected row; `on-accent` on `accent`, `on-data` on
-//! every category and the age labels ≥ 4.5:1; the chart marks ≥ 3:1 on their grounds; two categories at least ΔE OK
-//! 0.09 apart.
+//! (WCAG 2.1 contrast, OKLab distance): `ink`, `ink-muted` and `accent-text` ≥ 4.5:1 and `ink-faint` ≥ 4.0:1 on `bg`,
+//! `surface`, `raised`, `frame` and `control`; the state colours ≥ 4.5:1 on the first three; text on a selected row
+//! (`accent-soft` over `surface`, with the ratios the spec quotes) and a chosen segment's `accent-text` on
+//! `accent-soft` over `bg`, `frame` and `control` ≥ 4.5:1; the focus ring and the checkbox edge ≥ 3:1 on every ground
+//! at rest, the focus ring also on `frame` and on a selected row; `bar-fill` on `bar-track` ≥ 3:1; `on-accent` on
+//! `accent`, `on-data` on every category and the age labels ≥ 4.5:1; the chart marks ≥ 3:1 on their grounds; two
+//! categories at least ΔE OK 0.09 apart.
 //!
 //! Blind spot: the Soft and Vivid palettes (`docs/slint.md` › Colour) are not computed yet (`Data.palette` shows the
 //! standard colours); they join this test with their transform.
@@ -20,10 +21,10 @@ use slint::{Color, ComponentHandle};
 
 /// `docs/slint.md` › Accessibility and languages: text on its ground.
 const TEXT: f64 = 4.5;
-/// `docs/slint.md` › Accessibility and languages: `ink-faint`, only for disabled text, placeholders and the dash of
-/// missing values.
+/// `docs/slint.md` › Accessibility and languages: `ink-faint`, the quietest text.
 const FAINT: f64 = 4.0;
-/// `docs/slint.md` › Accessibility and languages: the focus ring, checkbox and radio boxes; § 4.7: chart marks.
+/// `docs/slint.md` › Accessibility and languages: the focus ring, checkbox and radio boxes, bar fills; § 4.7: chart
+/// marks.
 const GRAPHIC: f64 = 3.0;
 /// `docs/slint.md` › Automatic checks: the smallest ΔE OK between two categories.
 const CATEGORY_DISTANCE: f64 = 0.09;
@@ -135,30 +136,35 @@ fn colour_tokens_meet_the_contrast_rules() {
         (ThemeMode::Light, "light", 11.6, 5.8),
     ] {
         theme.set_mode(mode);
+        // The state colours are not text on the last two grounds (light `success` is 4.2:1 on `frame`).
         let grounds = [
             ("bg", theme.get_bg()),
             ("surface", theme.get_surface()),
             ("raised", theme.get_raised()),
+            ("frame", theme.get_frame()),
+            ("control", theme.get_control()),
         ];
-        let texts = [
-            ("ink", theme.get_ink()),
-            ("ink-muted", theme.get_ink_muted()),
-            ("accent-text", theme.get_accent_text()),
-            ("danger", theme.get_danger()),
-            ("warning", theme.get_warning()),
-            ("success", theme.get_success()),
-        ];
-        for (ground, g) in grounds {
-            for (text, t) in texts {
-                report.at_least(&format!("{name}: {text} on {ground}"), t, g, TEXT);
+        let (every, panels) = (&grounds[..], &grounds[..3]);
+        for (text, t, threshold, under) in [
+            ("ink", theme.get_ink(), TEXT, every),
+            ("ink-muted", theme.get_ink_muted(), TEXT, every),
+            ("accent-text", theme.get_accent_text(), TEXT, every),
+            ("ink-faint", theme.get_ink_faint(), FAINT, every),
+            ("danger", theme.get_danger(), TEXT, panels),
+            ("warning", theme.get_warning(), TEXT, panels),
+            ("success", theme.get_success(), TEXT, panels),
+        ] {
+            for &(ground, g) in under {
+                report.at_least(&format!("{name}: {text} on {ground}"), t, g, threshold);
             }
-            report.at_least(
-                &format!("{name}: ink-faint on {ground}"),
-                theme.get_ink_faint(),
-                g,
-                FAINT,
-            );
         }
+
+        report.at_least(
+            &format!("{name}: bar-fill on bar-track"),
+            theme.get_bar_fill(),
+            theme.get_bar_track(),
+            GRAPHIC,
+        );
 
         // A focus ring or a checkbox also sits in a field, on a control and on a row under the pointer: every ground
         // at rest (`line-strong` failed on `raised` at 2.93:1 before 2026-11-28).

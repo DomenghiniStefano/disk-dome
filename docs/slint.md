@@ -346,9 +346,10 @@ meet.
 - Contrast (WCAG 2.1, checked by a test on the token values, «Automatic checks» below): text ≥ 4.5:1 on its ground
   (`ink`, `ink-muted`, `accent-text`, the state colours on `bg`, `surface`, `raised`; on a selected row,
   `accent-soft` over `surface`, `ink` is 9.7:1 / 11.6:1 and `ink-muted` 5.3:1 / 5.8:1, dark / light; a chosen
-  segment's `accent-text` on `accent-soft` over `bg`, `frame` and `control`); `ink-faint`
-  only for disabled text, placeholders and the dash of missing values (≥ 4.0:1 nonetheless); focus ring and
-  checkbox / radio boxes ≥ 3:1; `on-accent` on `accent` ≥ 4.5:1; `on-data` on every category ≥ 4.5:1.
+  segment's `accent-text` on `accent-soft` over `bg`, `frame` and `control`; `ink`, `ink-muted` and `accent-text` also
+  on `frame` and `control`); `ink-faint`, the quietest text (disabled, placeholders, the dash of missing values), ≥
+  4.0:1 on those five grounds; focus ring, checkbox / radio boxes and `bar-fill` on `bar-track` ≥ 3:1; `on-accent` on
+  `accent` ≥ 4.5:1; `on-data` on every category ≥ 4.5:1.
 - Never colour alone: categories also have a name (side panel, treemap header), states an icon and a word, the sorted
   column an arrow.
 - Every custom component sets Slint's `accessible-role`, `accessible-label` (icon-only buttons: their `label`),
