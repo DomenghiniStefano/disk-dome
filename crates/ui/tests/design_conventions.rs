@@ -139,6 +139,13 @@ const SORTED_FILE_LISTS: &[(&str, &str)] = &[
 /// The files whose multi-line exports name what Rust wires, one name per line (rule `sorted-lists`).
 const SORTED_EXPORTS: &[&str] = &["app.slint", "dome-ui-harness/harness.slint"];
 
+/// The Kit's shared data (rule `kit-states`), and the fields of its types as patterns: `KitStateItem`, `KitTone`.
+const KIT_DATA: &str = "kit/kit-data.slint";
+const KIT_DATA_TYPES: &[&str] = &[
+    r"name\s*:\s*string\s*,\s*state\s*:\s*KitState\s*,\s*enabled\s*:\s*bool",
+    r"name\s*:\s*string\s*,\s*tone\s*:\s*InkTone",
+];
+
 struct Rule {
     name: &'static str,
     check: fn(&Source) -> Vec<String>,
@@ -512,6 +519,24 @@ const RULES: &[Rule] = &[
             found
         },
     },
+    Rule {
+        name: "kit-states",
+        check: |s| {
+            // A Kit section reads the states and tones `KitData` holds, never a type of its own with the same fields.
+            // Blind spots: the same fields in another order, under other names or with one more; a list of bare
+            // `KitState` values; the values written out again in a list of another type.
+            if !s.path.starts_with(KIT) || s.path == KIT_DATA {
+                return vec![];
+            }
+            hits(
+                &format!(
+                    r"\bstruct\s+[\w-]+\s*\{{\s*(?:{})\s*,?\s*\}}",
+                    KIT_DATA_TYPES.join("|")
+                ),
+                &s.bare,
+            )
+        },
+    },
 ];
 
 /// The pattern of a raw element among `elements` (`Text|Image`), placed or inherited.
@@ -623,6 +648,7 @@ fn every_listed_path_exists() {
         .chain(TIMER_OWNERS)
         .chain(MENU_KEY_OWNERS)
         .chain(SORTED_EXPORTS)
+        .chain(&[KIT_DATA])
         .copied()
         .chain(SORTED_FILE_LISTS.iter().map(|(path, _)| *path))
         .chain(ALLOWED.iter().map(|a| a.path))
@@ -930,6 +956,22 @@ fn the_rules_own_lists_are_sorted() {
         .map(|a| format!("{} {} {}", a.rule, a.path, a.hit))
         .collect();
     assert_eq!(out_of_order(&allowed), Vec::<String>::new());
+}
+
+#[test]
+fn kit_states_lets_a_section_read_kit_data() {
+    let rule = rule("kit-states");
+    let count = |path: &str, code: &str| (rule.check)(&Source::new(path, code)).len();
+    // A section that reads `KitData`, and a struct with one more field: no break.
+    let section = r#"import { KitData } from "kit-data.slint";
+struct KitRowState { name: string, state: KitState, enabled: bool, wide: bool }
+export component S { for state in KitData.states: Rectangle {} }"#;
+    assert_eq!(count("kit/kit-sample-section.slint", section), 0);
+    // `KitData`'s own declarations, and the same struct outside the Kit, are not checked.
+    let own = "struct KitTone { name: string, tone: InkTone }";
+    assert_eq!(count(KIT_DATA, own), 0);
+    assert_eq!(count("screens/main/main.slint", own), 0);
+    assert_eq!(count("kit/kit-sample-section.slint", own), 1);
 }
 
 #[test]

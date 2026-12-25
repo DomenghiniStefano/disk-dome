@@ -8,7 +8,6 @@ import {
     TypeStep,
     Label,
     InkTone,
-    KitState,
     Tabs,
     TabItem,
     TabPanel,
@@ -16,17 +15,9 @@ import {
     TabOverflow,
 } from "@dome-ui";
 import { KitSection, KitRow } from "kit-parts.slint";
-
-struct KitTabState { name: string, state: KitState, enabled: bool }
+import { KitData } from "kit-data.slint";
 
 global KitTabsData {
-    out property <[KitTabState]> states: [
-        { name: "rest", state: KitState.live, enabled: true },
-        { name: "hover", state: KitState.hover, enabled: true },
-        { name: "pressed", state: KitState.pressed, enabled: true },
-        { name: "focus", state: KitState.focus, enabled: true },
-        { name: "disabled", state: KitState.live, enabled: false },
-    ];
     // The section bar's six sections (§ 6.11).
     out property <[TabItem]> sections: [
         { text: "Overview" },
@@ -63,7 +54,7 @@ global KitTabsData {
 export component KitTabsSection inherits VerticalLayout {
     KitSection {
         title: "Tabs · states";
-        for state in KitTabsData.states: KitRow {
+        for state in KitData.states: KitRow {
             name: state.name;
 
             Tabs {

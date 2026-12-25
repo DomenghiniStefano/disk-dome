@@ -13,7 +13,6 @@ import {
     TypeStep,
     Label,
     InkTone,
-    KitState,
     Button,
     ButtonSize,
     ButtonVariant,
@@ -42,18 +41,10 @@ import {
     StatusBarItemKind,
 } from "@dome-ui";
 import { KitSection, KitRow, KitCaption, KitSideScroll } from "kit-parts.slint";
-
-struct KitBarState { name: string, state: KitState, enabled: bool }
+import { KitData } from "kit-data.slint";
 
 // The bars' items and the samples' state; the gesture test reads the splitters' (`tests/kit_gestures_headless.rs`).
 export global KitBarsData {
-    out property <[KitBarState]> states: [
-        { name: "rest", state: KitState.live, enabled: true },
-        { name: "hover", state: KitState.hover, enabled: true },
-        { name: "pressed", state: KitState.pressed, enabled: true },
-        { name: "focus", state: KitState.focus, enabled: true },
-        { name: "disabled", state: KitState.live, enabled: false },
-    ];
     // The main toolbar's items (§ 2.1); written by its toggle, so every sample shares one state.
     in-out property <[ToolBarItem]> toolbar: [
         {
@@ -518,7 +509,7 @@ export component KitBarsSection inherits VerticalLayout {
             }
         }
 
-        for state in KitBarsData.states: KitRow {
+        for state in KitData.states: KitRow {
             name: "button · " + state.name;
 
             StatusBarItem {
@@ -752,7 +743,7 @@ export component KitBarsSection inherits VerticalLayout {
             }
         }
 
-        for state in KitBarsData.states: KitRow {
+        for state in KitData.states: KitRow {
             name: state.name;
 
             Rectangle {
