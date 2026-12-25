@@ -36,7 +36,7 @@ const MIDDLE_Y: f32 = INSET + BAR / 2.0;
 const MARK_Y: f32 = INSET + BAR - 2.0;
 /// How far a translucent fill's pixel may be from its computed blend, per channel (the renderer rounds).
 const BLEND_TOLERANCE: u8 = 2;
-/// A tab's end: `tab-pad-x` (10), or `space-4` (4) before a closable tab's 16 px `x` (`chip-remove`).
+/// A tab's end: `tab-pad-x` (10), or `space-4` (4) before a closable tab's 16 px `x` (`dismiss-sm`).
 const PAD_X: f32 = 10.0;
 const CLOSE_PAD: f32 = 4.0;
 const CLOSE: f32 = 16.0;

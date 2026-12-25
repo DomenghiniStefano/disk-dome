@@ -101,6 +101,7 @@ header comment and its test.
 | `Switch` | a setting that applies at once; behaviour: its header comment and its test | `components/choice/switch.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
 | `Combobox` | a `Select` whose list has a search field on top; behaviour: its header comment and its test | `components/combobox/combobox.slint` | `kit-combobox-section.slint` | `combobox_headless.rs` |
 | `Dialog` | a modal window inside the window (behaviour: its header comment and its test) | `components/dialog/dialog.slint` | `kit-dialog-section.slint` | `dialog_headless.rs` |
+| `DismissButton` | the close `x` of a chip, a tab or a notice, `small` or `normal`; behaviour: its header comment and its test | `components/dismiss-button/dismiss-button.slint` | `kit-dismiss-button-section.slint` | `dismiss_button_headless.rs` |
 | `DomeWindow` | the window every screen inherits: tells the popups its size, draws the tooltip layer (`TooltipHost`) | `components/dome-window/dome-window.slint` | `kit.slint` (the Kit window itself) | `tooltip_headless.rs` |
 | `EmptyState` | what a view shows with nothing in it; behaviour: its header comment and its test | `components/empty-state/empty-state.slint` | `kit-cards-section.slint` | `cards_headless.rs`, `kit_notice_headless.rs` (`crates/ui`) |
 | `TextField` | a text input with its `FieldLabel` and `FieldMessage` (behaviour: its header comment and its test) | `components/field/text-field.slint` | `kit-textfield-section.slint` | `textfield_headless.rs` |

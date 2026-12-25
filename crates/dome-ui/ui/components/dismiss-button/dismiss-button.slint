@@ -1,0 +1,122 @@
+// DismissButton: the one close `x` of Dome UI, which removes a chip, closes a tab or puts a notice away. A square with
+// Lucide's `x` in `ink-muted`, no fill at rest; under the pointer the `state-hover` veil (`state-press` pressed,
+// `StateLook`) and the icon in `ink`. Two sizes: `small` (`dismiss-sm`, 16, the 12 px icon, radius `control`) inside a
+// chip or a tab, `normal` (`control-sm`, the 16 / 14 px icon, radius `button`) in a notice. Its `label` is its
+// accessible name and its tooltip («Close» by default; «Remove filter», «Close C:»).
+//
+// Behaviour, against Radix's close buttons (Dialog.Close, Toast.Close, an icon-only `button` with an `aria-label`):
+// - a click, Enter or Space says `clicked`; disabled, it says nothing and fades (one `opacity`), and its tooltip still
+//   shows on hover;
+// - a Tab stop, with the focus ring while the keyboard moves (`InputMode.keyboard`); `focusable: false` leaves it out
+//   of the Tab order where its control removes from the keyboard itself (Delete on a chip, Ctrl+W on a tab), and then
+//   a click does not take the focus;
+// - its tooltip says `label` after the delay, at once on keyboard focus, and Esc puts it away;
+// - a screen reader hears a button named `label`, and can invoke it.
+// What it does not do: a text beside the icon (a closing action with words is a `Button`), a size between the two.
+
+import { Size } from "../../tokens/size.slint";
+import { Motion } from "../../tokens/motion.slint";
+import { Icons } from "../../icons/icons.slint";
+import { InkTone } from "../../tones.slint";
+import { KitState } from "../../kit-state.slint";
+import { Pressable } from "../../primitives/pressable.slint";
+import { FocusRing } from "../../primitives/focus-ring.slint";
+import { StateLook } from "../../primitives/state-look.slint";
+import { Icon, IconSize } from "../icon/icon.slint";
+import { Tooltip } from "../tooltip/tooltip.slint";
+
+// `small`: inside a chip or a tab (`dismiss-sm`). `normal`: in a notice (`control-sm`).
+export enum DismissSize { small, normal }
+
+// Size → look, in one place.
+global DismissLook {
+    public pure function side(size: DismissSize) -> length {
+        return size == DismissSize.small ? Size.dismiss-sm : Size.control-sm;
+    }
+
+    public pure function radius(size: DismissSize) -> length {
+        return size == DismissSize.small ? Size.radius-control : Size.radius-button;
+    }
+
+    public pure function icon(size: DismissSize) -> IconSize {
+        return size == DismissSize.small ? IconSize.small : IconSize.normal;
+    }
+}
+
+export component DismissButton {
+    // Its accessible name and its tooltip: what closing does.
+    in property <string> label: @tr("Close");
+    in property <DismissSize> size: DismissSize.normal;
+    in property <bool> enabled: true;
+    // False leaves it out of the Tab order (its control removes from the keyboard itself).
+    in property <bool> focusable: true;
+    // Who draws its tooltip (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
+    in property <int> tooltip-host;
+    // The Kit window only (`docs/slint.md` › The Kit).
+    in property <KitState> kit-state: KitState.live;
+
+    // The pointer is over it (its control's own tooltip then stays quiet).
+    out property <bool> hovered: pressable.hovered;
+    // The keyboard focus is on it, shown with the ring or not (a notice stays while it is).
+    out property <bool> has-focus: pressable.has-focus;
+    // Whether its tooltip is showing (the tests read it).
+    out property <bool> tooltip-shown: tip.shown;
+
+    callback clicked;
+
+    width: DismissLook.side(root.size);
+    height: self.width;
+    opacity: root.enabled ? 1 : Size.disabled;
+
+    forward-focus: pressable;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    Rectangle {
+        border-radius: DismissLook.radius(root.size);
+        background: StateLook.veil(pressable.hovered, pressable.pressed);
+        animate background { duration: Motion.fast; }
+    }
+
+    if pressable.show-focus: FocusRing {
+        radius: DismissLook.radius(root.size);
+    }
+
+    Icon {
+        source: Icons.x;
+        size: DismissLook.icon(root.size);
+        // A stronger ink under the pointer: the sign that it is a target of its own inside its control.
+        tone: pressable.hovered ? InkTone.normal : InkTone.muted;
+    }
+
+    pressable := Pressable {
+        enabled: root.enabled;
+        focusable: root.focusable;
+        kit-state: root.kit-state;
+        activated => {
+            root.clicked();
+        }
+        // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); other keys go on.
+        key-pressed(event) => {
+            if (event.text == Key.Escape && tip.shown) {
+                tip.dismiss();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    // After the pointer area, so over a disabled button it can watch the pointer itself.
+    tip := Tooltip {
+        text: root.label;
+        host: root.tooltip-host;
+        hovered: root.kit-state == KitState.live && pressable.hovered;
+        focused: root.kit-state == KitState.live && pressable.show-focus;
+        pressed: pressable.pressed;
+        watch-pointer: !root.enabled;
+    }
+}

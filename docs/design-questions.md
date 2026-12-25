@@ -75,7 +75,7 @@ Open design questions for the designer: the app does today (or, for a screen not
 - **Q51. Toast: is it fine that its shadow reaches 4 into the status bar?** Now: yes. Other option: raise the toast.
 - **Q52. Toast: how much inner padding?** Now: `toast-pad-x` 10, `toast-pad-y` 6.
 - **Q53. Toast: what gap between the text and the row of actions under it?** Now: `toast-gap` 2.
-- **Q54. Toast: how much room on each side of those actions?** Now: `toast-action-pad-x` 4, tighter than a button so their words line up with the text.
+- **Q54. Toast: how much room on each side of those actions?** Now: `link` buttons with `button-pad-x-link` 4, tighter than a button so their words line up with the text.
 
 ## ProgressBar and UsageBar
 

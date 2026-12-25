@@ -1,0 +1,31 @@
+// The Kit's DismissButton section (`crates/dome-ui/ui/components/dismiss-button/dismiss-button.slint`,
+// `docs/slint.md` › The Kit): both sizes in every state; it also shows inside the Chip, the drive tabs, the InfoBar and
+// the Toast. Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
+
+import { DismissButton, DismissSize } from "@dome-ui";
+import { KitSection, KitRow } from "kit-parts.slint";
+import { KitData } from "kit-data.slint";
+
+global KitDismissButtonData {
+    out property <[DismissSize]> sizes: [DismissSize.small, DismissSize.normal];
+}
+
+export component KitDismissButtonSection inherits VerticalLayout {
+    KitSection {
+        title: "DismissButton · sizes × states";
+        for state in KitData.states: KitRow {
+            name: state.name;
+            // The small one sits in the middle of the row, as in a chip or a tab.
+            for size in KitDismissButtonData.sizes: VerticalLayout {
+                alignment: center;
+
+                DismissButton {
+                    size: size;
+                    label: "Close";
+                    kit-state: state.state;
+                    enabled: state.enabled;
+                }
+            }
+        }
+    }
+}

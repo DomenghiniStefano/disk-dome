@@ -27,7 +27,7 @@ const BOX: f32 = 28.0;
 /// Where the chips start: `field-pad-x` 6, the `search` icon 16 and its gap `space-4` 4
 /// (`crates/dome-ui/ui/components/search-field/search-field.slint`).
 const STRIP_X: f32 = 6.0 + 16.0 + 4.0;
-/// A chip's `x` is centred `chip-remove` / 2 (8) plus the chip's own inset ((24 − 16) / 2) from its right end
+/// A chip's `x` is centred `dismiss-sm` / 2 (8) plus the chip's own inset ((24 − 16) / 2) from its right end
 /// (`crates/dome-ui/ui/components/chip/chip.slint`); the clear `x`, a small button (24), sits `segment-inset` (2) from
 /// the field's end.
 const CHIP_X_FROM_END: f32 = 4.0 + 8.0;

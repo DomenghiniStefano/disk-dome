@@ -48,11 +48,12 @@ const EDGE: f32 = 1.0;
 const PAD_X: f32 = 10.0;
 const PAD_Y: f32 = 6.0;
 const LINE_BOX: f32 = 24.0;
-/// The close button (`toast-close`, 20), and the gap before it (`label-gap`, 6).
-const CLOSE: f32 = 20.0;
+/// The close button (a `normal` `DismissButton`, `control-sm`, 24), and the gap before it (`label-gap`, 6).
+const CLOSE: f32 = 24.0;
 const GAP: f32 = 6.0;
 /// The row of actions under the text: `toast-gap` 2 (pending design) above it, `control-sm` tall; each action's word
-/// lines up with the text, which starts after the 16 px icon and the gap (`toast-action-pad-x` 4 of padding in front).
+/// lines up with the text, which starts after the 16 px icon and the gap (a `link` button's `button-pad-x-link`, 4, in
+/// front).
 const ROW_GAP: f32 = 2.0;
 const ROW_START: f32 = 16.0 + GAP - 4.0;
 /// A card with one line of text: its edges, its padding and the first line.

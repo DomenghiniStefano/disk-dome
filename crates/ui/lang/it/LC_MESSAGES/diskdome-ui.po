@@ -35,6 +35,10 @@ msgctxt "Chip"
 msgid "Remove"
 msgstr "Rimuovi"
 
+msgctxt "DismissButton"
+msgid "Close"
+msgstr "Chiudi"
+
 msgctxt "DriveCall"
 msgid "Find out what takes up space on {0}"
 msgstr "Scopri cosa occupa spazio su {0}"

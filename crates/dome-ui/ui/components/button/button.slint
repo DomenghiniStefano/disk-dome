@@ -1,4 +1,4 @@
-// Button: five variants, four sizes; text, icon + text, text + trailing icon, or icon only (square,
+// Button: six variants, four sizes; text, icon + text, text + trailing icon, or icon only (square,
 // `accessible-label` mandatory: rule `icon-label`). It hugs its content with a minimum width, so Italian labels grow
 // it; short of room it shrinks to that minimum and cuts the label with «…», whose full text the tooltip then says.
 // `ButtonWidth.fill` takes the whole width its layout gives. Enter and Space activate it.
@@ -20,8 +20,10 @@ import { Tooltip } from "../tooltip/tooltip.slint";
 
 // `primary`: `accent` fill, `on-accent` text, `body-strong`. `secondary`: `control` fill, normal ink. `ghost`: no fill
 // at rest, `ink-muted` text. `danger`: `danger` fill, `bg` text, `body-strong`. `danger-ghost`: no fill, `danger` text,
-// a destructive item outside dialogs. The hover and press fills are `ButtonLook`'s below.
-export enum ButtonVariant { primary, secondary, ghost, danger, danger-ghost }
+// a destructive item outside dialogs. `link`: no fill, `accent-text`, tight padding (`button-pad-x-link`) and no
+// minimum width, so its word lines up with a text beside it (a toast's row of actions). The hover and press fills are
+// `ButtonLook`'s below.
+export enum ButtonVariant { primary, secondary, ghost, danger, danger-ghost, link }
 
 // How wide a button is: `hug` its content (and, short of room, down to its minimum with the label cut by
 // «…»), or `fill` the width its layout gives it (a dialog's or a panel's full-width button).
@@ -42,7 +44,7 @@ global ButtonLook {
         if (variant == ButtonVariant.secondary) {
             return pressed ? Theme.control-pressed : hovered ? Theme.control-hover : Theme.control;
         }
-        // ghost, danger-ghost: no fill at rest.
+        // ghost, danger-ghost, link: no fill at rest.
         return StateLook.veil(hovered, pressed);
     }
 
@@ -51,6 +53,7 @@ global ButtonLook {
             : variant == ButtonVariant.danger ? InkTone.on-danger
             : variant == ButtonVariant.ghost ? InkTone.muted
             : variant == ButtonVariant.danger-ghost ? InkTone.danger
+            : variant == ButtonVariant.link ? InkTone.accent
             : InkTone.normal;
     }
 
@@ -110,7 +113,9 @@ export component Button {
     property <bool> has-icon: root.icon.width > 0;
     property <bool> icon-only: root.has-icon && !root.has-text;
     property <bool> hero: root.size == ButtonSize.hero;
-    property <length> min-w: root.hero ? Size.button-hero-min-w : Size.button-min-w;
+    property <bool> link: root.variant == ButtonVariant.link;
+    // A link hugs its word.
+    property <length> min-w: root.link ? 0 : root.hero ? Size.button-hero-min-w : Size.button-min-w;
 
     height: ButtonLook.height(root.size);
     // Icon only: square. With text: the content, never below the minimum; short of room it gives way down to the
@@ -144,9 +149,9 @@ export component Button {
         icon-size: root.hero ? IconSize.hero : IconSize.normal;
         step: ButtonLook.step(root.variant, root.size);
         tone: ButtonLook.tone(root.variant);
-        pad-x: root.hero ? Size.button-pad-x-hero : Size.button-pad-x;
-        // The side with an icon is a little tighter (`docs/slint.md` › Spacing), except on the hero button.
-        pad-x-icon: root.hero ? Size.button-pad-x-hero : Size.button-pad-x-icon;
+        pad-x: root.hero ? Size.button-pad-x-hero : root.link ? Size.button-pad-x-link : Size.button-pad-x;
+        // The side with an icon is a little tighter (`docs/slint.md` › Spacing), except on the hero button and a link.
+        pad-x-icon: root.hero ? Size.button-pad-x-hero : root.link ? Size.button-pad-x-link : Size.button-pad-x-icon;
     }
 
     if root.show-focus: FocusRing {
