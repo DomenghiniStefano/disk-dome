@@ -50,7 +50,7 @@ import {
     Pressable,
     ProgressBar,
     ProgressBarMode,
-    ScrollBar,
+    ScrollArea,
     Size,
     StateLook,
     Theme,
@@ -387,41 +387,20 @@ export component ActionProgress {
                         }
                     }
 
-                    Rectangle {
+                    // The bar lies over the rows' right padding, as in a menu.
+                    ScrollArea {
                         vertical-stretch: 1;
-                        min-height: 0;
-                        preferred-height: rows.preferred-height;
 
-                        flick := Flickable {
-                            width: parent.width;
-                            height: parent.height;
-                            content-height: rows.preferred-height;
-                            // A mouse drag stays with the scroll bar and the buttons under it (`docs/slint.md`).
-                            mouse-drag-pan-enabled: false;
+                        VerticalLayout {
+                            spacing: Size.group-gap;
 
-                            rows := VerticalLayout {
-                                width: flick.width;
-                                spacing: Size.group-gap;
-
-                                for operation in root.operations: ActionProgressRow {
-                                    operation: operation;
-                                    bar-thickness: root.bar-thickness;
-                                    stop-requested => {
-                                        root.stop-requested(operation.id);
-                                    }
+                            for operation in root.operations: ActionProgressRow {
+                                operation: operation;
+                                bar-thickness: root.bar-thickness;
+                                stop-requested => {
+                                    root.stop-requested(operation.id);
                                 }
                             }
-                        }
-
-                        // Over the rows' right padding, as in a menu.
-                        ScrollBar {
-                            x: parent.width - self.width;
-                            y: 0;
-                            height: parent.height;
-                            visible: flick.content-height > flick.height;
-                            value <=> flick.content-y;
-                            content-length: flick.content-height;
-                            visible-length: flick.height;
                         }
                     }
 

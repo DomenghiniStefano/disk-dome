@@ -20,6 +20,9 @@ use dome_ui_headless::Headless;
 use i_slint_backend_testing::ElementHandle;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
+use support::bubble;
+
+mod support;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -440,14 +443,6 @@ fn combobox_searches_by_keyboard_and_pointer() {
     headless.wait(FADE);
     save_shot(&headless, "light-filtered");
     key(&mut headless, Key::Escape);
-}
-
-/// What the tooltip showing says, if one shows: wherever it is drawn, in the window or over a popup.
-fn bubble(harness: &KitComboboxHarness) -> Option<String> {
-    ElementHandle::find_by_element_type_name(harness, "TooltipBubble")
-        .next()
-        .and_then(|bubble| bubble.accessible_label())
-        .map(|text| text.to_string())
 }
 
 /// Typing that takes the row under the pointer out of the list takes its tooltip away too: the row is gone and cannot

@@ -6,10 +6,10 @@
 import { Size } from "../../tokens/size.slint";
 import { KitState } from "../../kit-state.slint";
 import { PopupSide, PopupAlign } from "../../popup.slint";
-import { InputMode } from "../../input-mode.slint";
 import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
 import { Menu } from "menu.slint";
 import { MenuEntry, MenuStart } from "menu-list.slint";
+import { MenuTrigger } from "menu-trigger.slint";
 
 export component MenuButton {
     in property <string> text;
@@ -51,7 +51,7 @@ export component MenuButton {
     // As tall as its button, which sets its own height: the menu opens `popup-gap` under what the user sees.
     height: button.height;
 
-    // The button takes the focus; `keys` only hears what it leaves.
+    // The button takes the focus; `trigger` only hears what it leaves.
     forward-focus: button;
     accessible-role: AccessibleRole.button;
     accessible-label: root.text;
@@ -65,23 +65,12 @@ export component MenuButton {
         root.open(MenuStart.first);
     }
 
-    keys := FocusScope {
+    trigger := MenuTrigger {
         enabled: root.enabled;
-        // Not a Tab stop of its own: the button is.
-        focus-on-tab-navigation: false;
-        // ↓ and ↑ arrive here unused from the button.
-        key-pressed(event) => {
-            if (event.text == Key.DownArrow) {
-                InputMode.keyboard = true;
-                root.open(MenuStart.first);
-                return accept;
-            }
-            if (event.text == Key.UpArrow) {
-                InputMode.keyboard = true;
-                root.open(MenuStart.last);
-                return accept;
-            }
-            return reject;
+        is-open: root.is-open;
+        kit-state: root.kit-state;
+        open-requested(start) => {
+            root.open(start);
         }
 
         button := Button {
@@ -91,11 +80,11 @@ export component MenuButton {
             size: root.size;
             enabled: root.enabled;
             focusable: root.focusable;
-            kit-state: root.is-open ? KitState.pressed : root.kit-state;
+            kit-state: trigger.button-state;
             tooltip-shortcut: root.tooltip-shortcut;
             accessible-label: root.accessible-label;
             clicked => {
-                root.open(InputMode.keyboard ? MenuStart.first : MenuStart.none);
+                root.open(trigger.click-start);
             }
         }
     }

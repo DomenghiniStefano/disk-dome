@@ -242,8 +242,9 @@ The durations and easings: `Motion` in `crates/dome-ui/ui/tokens/motion.slint`.
 
 - What moves: hover and press colours; menus, select lists and tooltips appear with a fade and a rise; dialogs fade
   and grow; the scan progress line eases to its new value; a pending row's progress ring turns at an even pace.
-  Leaving is a plain fade: a menu, a select list or the search suggestions fade out over `fast`, then their popup
-  closes (`MenuLevel` in `menu.slint`, the SearchField); a menu's choice runs after the fade.
+  Leaving is a plain fade, one for all (`PopupSurface`'s `leaving`): a menu, a select list or the search suggestions
+  fade out over `fast`, then their popup closes (`AnchoredPopup`, `components/menu/anchored-popup.slint`); a toast's
+  card fades the same way under the next one; a menu's choice runs after the fade.
 - What never moves: the data. Sorting, expanding, zooming the treemap, filtering and live updates are instant. No
   spring animations.
 - **Reduced motion**: when Windows' «Animation effects» is off, Rust sets `Motion.reduced` and every animation
@@ -328,6 +329,10 @@ meet.
   `primitives/` (`Pressable`, `FocusTarget`, `FocusRing`; `Pressable` also says a middle click, which closes a tab);
   the ring shows only when `InputMode.keyboard` is set.
   Disabled is one `opacity: Size.disabled` on the component's root.
+- **A content that scrolls goes in a `ScrollArea`** (our bars, one axis or both, never a mouse-drag pan), **a
+  popup beside an anchor on an `AnchoredPopup`** (its placement, its press outside and its fade out): in Dome UI only
+  they place a `Flickable` and a `PopupWindow` (`FLICKABLE_OWNERS`, `POPUP_OWNERS`; the SearchField's chips line
+  scrolls under its caret, with no bar).
 - **Text only through `Label`, icons only through `Icon`** with `Icons.*`; colours through `InkTone`. A new
   icon: the SVG from the pinned Lucide version, its property in `icons.slint`, its entry in the Kit
   (`tests/design_icons.rs` checks all three). A label that may be cut tells its control through `cut`; the control
@@ -492,7 +497,7 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   every row at each frame. `tests/kit_gestures_headless.rs` drives the whole Kit that way and checks the state after
   each gesture; `tests/table_frame_time_headless.rs` limits the time of a glide frame.
 - **A component's interaction is also tested inside a scrolling parent**, as it sits in the Kit under the page's
-  `Flickable`, not only in its own test window: a parent that scrolls can take a drag from its child (the table's
+  `ScrollArea`, not only in its own test window: a parent that scrolls can take a drag from its child (the table's
   grip and scroll bar in the Kit), which a test window with nothing around the component never shows.
 - **Anything that animates is tested as two frames that differ**, read some milliseconds apart, **and as two frames
   that do not under reduced motion** (`Motion.reduced`): one frame proves the end state, not the movement.
@@ -521,7 +526,7 @@ lists only shrink.
 | `std-widgets` | no `import … from "std-widgets.slint"` outside Dome UI's `components/` | – |
 | `boundary` | in the screens, no import of a Dome UI file other than the library itself (`@dome-ui/…`, or a path into `dome-ui`); the compiler refuses it too | – |
 | `raw-element` | in the screens, no `Text`, `TextInput`, `TouchArea`, `FocusScope`, `Image`, `PopupWindow`, `Flickable` | the Kit and the test windows |
-| `raw-element` (Dome UI) | in Dome UI, `Text` / `TextInput` only in `TEXT_OWNERS`, `Image` in `IMAGE_OWNERS`, `TouchArea` in `POINTER_OWNERS`, `FocusScope` in `FOCUS_OWNERS` | `PopupWindow`, `Flickable` and `Path` have no owners list |
+| `raw-element` (Dome UI) | in Dome UI, `Text` / `TextInput` only in `TEXT_OWNERS`, `Image` in `IMAGE_OWNERS`, `TouchArea` in `POINTER_OWNERS`, `FocusScope` in `FOCUS_OWNERS`, `PopupWindow` in `POPUP_OWNERS` (`AnchoredPopup`), `Flickable` in `FLICKABLE_OWNERS` (`ScrollArea`, the SearchField's chips line) | `Path` has no owners list |
 | `flickable-drag` | no `Flickable` without `mouse-drag-pan-enabled: false`, everywhere: it would take a drag from the scroll bar, grip or header inside it («Slint 1.19 traps» below) | – |
 | `untranslated` | no `text: "…"` with a non-empty literal not in `@tr()`, outside `kit/` and the test windows (`dome-ui-harness/`) | a literal given through another property (`title: "…"`) |
 | `kit-coverage` | every exported component of Dome UI's `components/` is in `kit.slint` or a `kit-<component>-section.slint` file it places | a section file the Kit window does not place still counts |
@@ -536,6 +541,7 @@ lists only shrink.
 | `token-comment` | every `out` property of a global in Dome UI's `tokens/` has a comment on its line, just above it, or above the declarations it is grouped with | what the comment says; one comment above a group covers every token of the group |
 | `no-transform` | no `transform-rotation`, `transform-scale`, `rotation-angle`, everywhere: the software renderer draws neither («Slint 1.19 traps» below) | – |
 | `raw-timer` | no `Timer` outside `primitives/wait.slint` (`TIMER_OWNERS`), everywhere: a wait is a `Wait`, which starts a running one again («Slint 1.19 traps» below) | – |
+| `context-key` | no `Key.Menu` outside `components/menu/menu-list.slint` (`MENU_KEY_OWNERS`), everywhere: an area that opens a context menu asks `MenuKeys.opens-context(event)` (the Menu key and Shift+F10) | Shift+F10 tested alone, without the Menu key |
 | `flickable-viewport` | no `viewport-x`, `-y`, `-width`, `-height`, everywhere | – |
 | `no-fill-hover` | no `control-hover` or `control-pressed` in the same statement as `transparent`, everywhere: a control with no fill at rest takes the veil (`StateLook.veil`) | a rest colour held in a property, or `transparent` returned by another statement; a veil written by hand |
 | `accessible-role` | a file of Dome UI's `components/` or a screen that places `Pressable` or `FocusTarget` sets `accessible-role` | one role covers the whole file; a control on a raw `TouchArea` or `FocusScope`; the primitives |
@@ -613,7 +619,8 @@ The traps:
   `i-slint-core-1.19.1/items/flickable.rs`; the element gets an `Exit` and loses its grab). Inside a scrolling
   page, a scroll bar's thumb, a column's grip or a header drag then moves the page instead. No child can keep the
   grab, so every `Flickable` sets `mouse-drag-pan-enabled: false`, as Slint's own desktop `ScrollView` does (rule
-  `flickable-drag`): the wheel and a touch still scroll it, a mouse drag never does (Windows).
+  `flickable-drag`; `ScrollArea` sets it for every content it scrolls): the wheel and a touch still scroll it, a mouse
+  drag never does (Windows).
 - The wheel goes to the element under the pointer first, then to the scrolling page around it if the element rejects
   it: an element that scrolls (the Table, the ScrollBar) rejects a wheel that cannot move it any further, so the page
   scrolls on past its end.
@@ -650,15 +657,21 @@ The traps:
   popup only closes it; the element under the pointer does not get it.
 - Slint closes a `PopupWindow` at once, `close-on-click-outside` included, so nothing on it can fade out. A menu's
   popup covers the whole window (`no-auto-close`) with the menu placed inside it, and a `TouchArea` behind the menu
-  takes the press outside; closing fades the menu and closes the popup `fast` later (`MenuLevel`, and the same in
-  the SearchField's suggestions). Until then the popup takes every pointer event in the window: a test that clicks
-  right after a menu closes first waits past the fade. Positions inside such a popup are window coordinates, so a
-  `Menu` (or a SearchField with suggestions) inside another `PopupWindow` is not supported. When the popup closes,
-  Slint gives the focus back to what had it when it opened (`window.rs`, close_popup_impl): a menu's choice runs
-  after the fade, so a dialog or field it opens keeps the focus, and a close that lets the focus move on (Tab out of
-  the suggestions) closes the popup at once. A test reads a choice's effect after the fade too.
+  takes the press outside; closing fades the menu and closes the popup `fast` later (`AnchoredPopup`, the popup of
+  each menu level and of the SearchField's suggestions). Until then the popup takes every pointer event in the
+  window: a test that clicks right after a menu closes first waits past the fade. Positions inside such a popup are
+  window coordinates, so a `Menu` (or a SearchField with suggestions) inside another `PopupWindow` is not supported.
+  When the popup closes, Slint gives the focus back to what had it when it opened (`window.rs`, close_popup_impl): a
+  menu's choice runs after the fade, so a dialog or field it opens keeps the focus, and a close that lets the focus
+  move on (Tab out of the suggestions) closes the popup at once. A test reads a choice's effect after the fade too.
 - Two components cannot import each other (`menu.slint` imports `search-field.slint` for the Combobox): the second
-  builds from the parts of the first (`MenuFrame`, `MenuList`, `Placement`) and its own `PopupWindow`.
+  builds from the parts of the first (`AnchoredPopup`, `MenuList`).
+- `@children` works inside a component's `PopupWindow` (`AnchoredPopup`), with two limits. Nothing outside the popup
+  can reach an element placed there, not even that element itself from its own `init` («Access to property … inlined
+  into a PopupWindow via @children is forbidden»): the child's own component raises a callback from its `init`
+  (`MenuList.opened`), and handlers and `changed` on the child work. And the popup's component cannot bind to an
+  element inside its own popup: it copies the value out with `init` and `changed` (`AnchoredPopup.risen`, a frame
+  late).
 - A `TextInput` in a `Flickable` brings its caret into view as it moves (`try_scroll_rect_into_visible`): a line of
   chips and text that scrolls sideways needs no scroll code of its own (the SearchField's chips). Any element that
   takes the focus is brought into view the same way (`try_scroll_into_visible`): Tab through the rows of a scrolling

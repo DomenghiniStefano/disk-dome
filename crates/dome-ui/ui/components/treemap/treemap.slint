@@ -14,6 +14,7 @@ import { Type, TypeStep } from "../../tokens/type.slint";
 import { FileCategory } from "../../tokens/data.slint";
 import { InkTone } from "../../tones.slint";
 import { Label } from "../label/label.slint";
+import { MenuKeys } from "../menu/menu-list.slint";
 
 // How a name in the map is drawn (§ 4.4 «Names»), the same three tiers as `diskdome_treemap::Tier`: the name over the
 // size (`caption-strong` over `caption`), the name alone (`map-name`), the small name alone (`map-name-xs`).
@@ -255,7 +256,7 @@ export component Treemap {
                 root.zoomed-out();
                 return accept;
             }
-            if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
+            if MenuKeys.opens-context(event) {
                 InputMode.keyboard = true;
                 root.key-menu();
                 return accept;

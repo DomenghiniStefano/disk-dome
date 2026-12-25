@@ -1,0 +1,109 @@
+// ScrollArea (`docs/slint.md` › Components): content that scrolls under our `ScrollBar`s, as Radix's ScrollArea. The
+// content is laid out top to bottom at the area's width (`vertical`), at its own width with the area's height
+// (`horizontal`), or both, at least the area's size; it scrolls by the wheel, the bars and the keyboard focus moving
+// into it (Slint brings a focused element into view), never by a mouse drag, which stays with what is under it. A bar
+// is drawn only where the content overflows (or always, with `ScrollBarVisibility.always`), laid over the content's
+// edge; where both overflow each stops short of the other. The bars' options (`arrows`, `track-click`, `visibility`,
+// `track-color`) pass through, with their defaults. Disabled, its bars are faded and take no pointer, and a touch drag
+// does not pan it; the wheel still scrolls it, as a disabled Slint `Flickable`.
+//
+// Every place in Dome UI and the app that scrolls a content of its own goes through it (`FLICKABLE_OWNERS` in
+// `crates/ui/tests/design_conventions.rs`); a component whose rows are drawn by its model (the table) drives its bars
+// itself.
+
+import { Size } from "../../tokens/size.slint";
+import { Theme } from "../../tokens/theme.slint";
+import {
+    ScrollBar,
+    ScrollBarArrows,
+    ScrollBarTrackClick,
+    ScrollBarVisibility,
+} from "../scroll-bar/scroll-bar.slint";
+
+// The directions a `ScrollArea` scrolls in.
+export enum ScrollAxis { vertical, horizontal, both }
+
+export component ScrollArea {
+    in property <ScrollAxis> axis: ScrollAxis.vertical;
+    in property <bool> enabled: true;
+    in property <ScrollBarVisibility> visibility: ScrollBarVisibility.scroll;
+    in property <ScrollBarArrows> arrows: ScrollBarArrows.none;
+    in property <ScrollBarTrackClick> track-click: ScrollBarTrackClick.page;
+    in property <color> track-color: Theme.scroll-track;
+    // How far the vertical bar's right edge sits outside the area: 0 lays it over the content's right edge (a menu's
+    // rows keep their padding there); a dialog puts it in the middle of its padding.
+    in property <length> bar-overhang;
+
+    // The content's offset, 0 at its start and negative further on. Both sides write it: the area as it scrolls, its
+    // owner to bring a part into view (a menu's highlighted row) or back to the start (the Kit's search).
+    in-out property <length> content-x;
+    in-out property <length> content-y;
+    // How long the content is, and how much of it shows: the area's own size.
+    out property <length> content-width: flick.content-width;
+    out property <length> content-height: flick.content-height;
+
+    property <bool> scrolls-x: root.axis != ScrollAxis.vertical;
+    property <bool> scrolls-y: root.axis != ScrollAxis.horizontal;
+    property <bool> shows-x: root.scrolls-x && (flick.content-width > flick.width || root.visibility == ScrollBarVisibility.always);
+    property <bool> shows-y: root.scrolls-y && (flick.content-height > flick.height || root.visibility == ScrollBarVisibility.always);
+
+    // It grows to its content, and shrinks to nothing: what does not fit scrolls, or is cut on an axis that does not
+    // scroll.
+    min-width: 0;
+    min-height: 0;
+    preferred-width: content.preferred-width;
+    preferred-height: content.preferred-height;
+
+    flick := Flickable {
+        width: root.width;
+        height: root.height;
+        interactive: root.enabled;
+        // A mouse drag stays with what is under it: a row picked, a splitter, a bar (`docs/slint.md`).
+        mouse-drag-pan-enabled: false;
+        content-x <=> root.content-x;
+        content-y <=> root.content-y;
+        content-width: root.scrolls-x ? max(self.width, content.min-width) : self.width;
+        content-height: root.scrolls-y ? content.preferred-height : self.height;
+
+        content := VerticalLayout {
+            width: flick.content-width;
+            height: flick.content-height;
+
+            @children
+        }
+    }
+
+    // Each bar is placed at its start (`y: 0`, `x: 0`): an element without a place is centred, and a shortened bar
+    // would then stop short at both ends. Hidden rather than removed, so a bar keeps its linger and fade when the
+    // content stops overflowing under it.
+    ScrollBar {
+        x: root.width + root.bar-overhang - self.width;
+        y: 0;
+        height: root.height - (root.shows-x ? Size.scrollbar : 0);
+        visible: root.shows-y;
+        value <=> root.content-y;
+        content-length: flick.content-height;
+        visible-length: flick.height;
+        enabled: root.enabled;
+        visibility: root.visibility;
+        arrows: root.arrows;
+        track-click: root.track-click;
+        track-color: root.track-color;
+    }
+
+    ScrollBar {
+        orientation: Orientation.horizontal;
+        x: 0;
+        y: root.height - self.height;
+        width: root.width - (root.shows-y ? Size.scrollbar : 0);
+        visible: root.shows-x;
+        value <=> root.content-x;
+        content-length: flick.content-width;
+        visible-length: flick.width;
+        enabled: root.enabled;
+        visibility: root.visibility;
+        arrows: root.arrows;
+        track-click: root.track-click;
+        track-color: root.track-color;
+    }
+}
