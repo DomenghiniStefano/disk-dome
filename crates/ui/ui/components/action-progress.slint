@@ -52,6 +52,7 @@ import {
     ProgressBarMode,
     ScrollBar,
     Size,
+    StateLook,
     Theme,
     Tooltip,
     TypeStep,
@@ -228,7 +229,7 @@ export component ActionProgress {
     Rectangle {
         border-radius: Size.radius-button;
         // The item stays pressed while its popup is open, as a menu button does.
-        background: press.pressed || popup.is-open ? Theme.control-pressed : press.hovered ? Theme.control-hover : transparent;
+        background: StateLook.veil(press.hovered, press.pressed || popup.is-open);
         animate background { duration: Motion.fast; }
     }
 

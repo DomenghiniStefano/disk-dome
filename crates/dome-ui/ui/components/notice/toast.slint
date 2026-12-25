@@ -65,6 +65,7 @@ import { NoticeLook } from "../../primitives/notice-look.slint";
 import { PopupSurface } from "../../primitives/popup-surface.slint";
 import { Pressable } from "../../primitives/pressable.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
+import { StateLook } from "../../primitives/state-look.slint";
 import { Label, LabelWrap } from "../label/label.slint";
 import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
@@ -118,7 +119,7 @@ component ToastRowAction {
 
     Rectangle {
         border-radius: Size.radius-button;
-        background: press.pressed ? Theme.control-pressed : press.hovered ? Theme.control-hover : transparent;
+        background: StateLook.veil(press.hovered, press.pressed);
         animate background { duration: Motion.fast; }
     }
 

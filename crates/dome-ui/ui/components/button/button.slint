@@ -14,6 +14,7 @@ import { InkTone } from "../../tones.slint";
 import { KitState } from "../../kit-state.slint";
 import { Pressable } from "../../primitives/pressable.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
+import { StateLook } from "../../primitives/state-look.slint";
 import { ButtonContent } from "button-content.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
 
@@ -38,9 +39,11 @@ global ButtonLook {
         if (variant == ButtonVariant.danger) {
             return pressed ? Theme.danger-pressed : hovered ? Theme.danger-hover : Theme.danger;
         }
-        // secondary, ghost, danger-ghost: neutral hover and press; only secondary has a fill at rest.
-        return pressed ? Theme.control-pressed : hovered ? Theme.control-hover
-            : variant == ButtonVariant.secondary ? Theme.control : transparent;
+        if (variant == ButtonVariant.secondary) {
+            return pressed ? Theme.control-pressed : hovered ? Theme.control-hover : Theme.control;
+        }
+        // ghost, danger-ghost: no fill at rest.
+        return StateLook.veil(hovered, pressed);
     }
 
     public pure function tone(variant: ButtonVariant) -> InkTone {
