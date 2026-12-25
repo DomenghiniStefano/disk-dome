@@ -1,0 +1,31 @@
+// A one-shot wait: `elapsed` runs `interval` after the last `start()`, once, unless `stop()` came first. Every timer of
+// Dome UI is one (`docs/slint.md` › Slint 1.19 traps); a timer that fires again and again starts itself again from
+// `elapsed`.
+//
+// Not a component of the design system: screens never use it.
+
+export component Wait {
+    in property <duration> interval;
+    callback elapsed();
+
+    // Starts the wait, or starts it again from now if it is running. `running` alone starts only a stopped timer:
+    // Slint reads it once the handler has run, so a stop and a start in one go is no change; `restart()` starts a
+    // running one's wait again.
+    public function start() {
+        timer.running = true;
+        timer.restart();
+    }
+
+    public function stop() {
+        timer.running = false;
+    }
+
+    timer := Timer {
+        interval: root.interval;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.elapsed();
+        }
+    }
+}

@@ -1,0 +1,24 @@
+// The letters of a type-ahead (a menu's, a select's): `typed` holds the letters typed in a row, cleared
+// `Motion.typeahead-reset` after the last one. Which entry they reach is Rust's (`crates/dome-ui/src/menu.rs`).
+//
+// Not a component of the design system: screens never use it.
+
+import { Motion } from "../tokens/motion.slint";
+import { Wait } from "wait.slint";
+
+export component Typeahead {
+    out property <string> typed;
+
+    // Adds a letter, and the letters are kept another `Motion.typeahead-reset`.
+    public function type(text: string) {
+        root.typed += text;
+        reset.start();
+    }
+
+    reset := Wait {
+        interval: Motion.typeahead-reset;
+        elapsed => {
+            root.typed = "";
+        }
+    }
+}

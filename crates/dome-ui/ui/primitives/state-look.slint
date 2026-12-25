@@ -1,0 +1,15 @@
+// The one fill under the pointer and pressed for everything with no fill at rest (`docs/screens.md` § 5, the states
+// table): a ghost button, a toggle that is off, a tab, a segment, a menu item, a breadcrumb segment, a status bar item.
+// Every such control reads it here, so the rule is written once.
+//
+// Not a component of the design system: screens never use it. `index.slint` exports it only for an app's own
+// components built from Dome UI's (DiskDome's drive tabs and operations item, `docs/slint.md` › Layers and files).
+
+import { Theme } from "../tokens/theme.slint";
+
+export global StateLook {
+    // The translucent veil over whatever ground the control sits on: `state-press`, `state-hover`, or none.
+    public pure function veil(hovered: bool, pressed: bool) -> color {
+        return pressed ? Theme.state-press : hovered ? Theme.state-hover : transparent;
+    }
+}

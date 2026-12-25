@@ -1,0 +1,34 @@
+// The scan mode in one line (§ 6.7), under Start's drives and under a drive's call to action: the recommended mode,
+// already chosen, and «Change». «Change» opens the three options in place once Settings exist: disabled until then.
+
+import {
+    Button,
+    ButtonSize,
+    ButtonVariant,
+    InkTone,
+    Label,
+    Size,
+    TypeStep,
+} from "@dome-ui";
+
+export component ScanModeLine inherits HorizontalLayout {
+    alignment: center;
+    spacing: Size.label-gap;
+
+    VerticalLayout {
+        alignment: center;
+
+        Label {
+            text: @tr("DiskDome reads the drive's index: Windows will ask for permission");
+            step: TypeStep.caption;
+            tone: InkTone.muted;
+        }
+    }
+
+    Button {
+        text: @tr("Change");
+        variant: ButtonVariant.ghost;
+        size: ButtonSize.small;
+        enabled: false;
+    }
+}

@@ -63,9 +63,9 @@ that cannot follow the design is replaced by ours, without waiting for the owner
   file private). Dome UI holds nothing specific to DiskDome: it is the design system of every Dome app.
 - **The app's own components** (those that know a drive, a scan or a view: `DriveTabs`, `DrivePicker`, `DriveCard`)
   are in `crates/ui/ui/components/`, built only from `@dome-ui`. For them `index.slint` also exports the primitives
-  that give a control its behaviour (`Pressable`, `FocusTarget`, `FocusRing`, `ProgressRing`); screens never use
-  them. Their data and their Rust answers (`Drive`, `DriveNav`) are in one file of theirs (`drive.slint`), exported
-  by `app.slint` for Rust.
+  that give a control its behaviour (`Pressable`, `FocusTarget`, `FocusRing`, `ProgressRing`), the hover and press
+  veil (`StateLook`) and the current tab's mark (`TabMark`); screens never use them. Their data and their Rust
+  answers (`Drive`, `DriveNav`) are in one file of theirs (`drive.slint`), exported by `app.slint` for Rust.
 - **Components**: one folder per component in `crates/dome-ui/ui/components/`, the main file named like it
   (`button/button.slint`); a part only one component uses sits in its folder (`button/button-content.slint`), and a
   family sharing parts shares one folder (`menu/`, `choice/`, `field/`, `notice/`, `tool-bar/`). Each file is exported
@@ -213,8 +213,9 @@ round by nature: the live-state dot, the switch's knob and track.
 `Size.border-*` and `Size.focus-gap` in `crates/dome-ui/ui/tokens/size.slint`.
 
 - **Focus ring**: `border-focus` of `focus`, `focus-gap` outside the control's edge, following its radius plus the
-  gap. In a table the focus is the **cursor row**: a `border-cursor` frame of `focus` drawn inside the row, on top of
-  the selection fill.
+  gap. `focus` is the neutral `ink`, never the accent: the ring shows beside an accent fill and never reads as
+  «chosen» or «where you are»; a focused field's edge stays `accent-text` (`FieldLook`). In a table the focus is the
+  **cursor row**: a `border-cursor` frame of `focus` drawn inside the row, on top of the selection fill.
 - The ring shows only while the user moves with the keyboard (Windows' own rule): a `InputMode.keyboard` flag, set by
   any navigation key and cleared by a pointer press, decides it.
 - Edges are `border-hairline` of `line` between panels and around fields (`line-strong` for checkbox and radio
@@ -344,7 +345,8 @@ meet.
 
 - Contrast (WCAG 2.1, checked by a test on the token values, «Automatic checks» below): text ≥ 4.5:1 on its ground
   (`ink`, `ink-muted`, `accent-text`, the state colours on `bg`, `surface`, `raised`; on a selected row,
-  `accent-soft` over `surface`, `ink` is 9.7:1 / 11.6:1 and `ink-muted` 5.3:1 / 5.8:1, dark / light); `ink-faint`
+  `accent-soft` over `surface`, `ink` is 9.7:1 / 11.6:1 and `ink-muted` 5.3:1 / 5.8:1, dark / light; a chosen
+  segment's `accent-text` on `accent-soft` over `bg`, `frame` and `control`); `ink-faint`
   only for disabled text, placeholders and the dash of missing values (≥ 4.0:1 nonetheless); focus ring and
   checkbox / radio boxes ≥ 3:1; `on-accent` on `accent` ≥ 4.5:1; `on-data` on every category ≥ 4.5:1.
 - Never colour alone: categories also have a name (side panel, treemap header), states an icon and a word, the sorted
@@ -531,7 +533,9 @@ lists only shrink.
 | `in-out-reason` | in a component of Dome UI or the screens, an `in-out` property, or one declared with `<=>`, has a comment on its line, just above it, or above the declarations it is grouped with | what the comment says; a `<=>` on a child element; globals (Rust and Slint both write them); the Kit and the test windows |
 | `token-comment` | every `out` property of a global in Dome UI's `tokens/` has a comment on its line, just above it, or above the declarations it is grouped with | what the comment says; one comment above a group covers every token of the group |
 | `no-transform` | no `transform-rotation`, `transform-scale`, `rotation-angle`, everywhere: the software renderer draws neither («Slint 1.19 traps» below) | – |
+| `raw-timer` | no `Timer` outside `primitives/wait.slint` (`TIMER_OWNERS`), everywhere: a wait is a `Wait`, which starts a running one again («Slint 1.19 traps» below) | – |
 | `flickable-viewport` | no `viewport-x`, `-y`, `-width`, `-height`, everywhere | – |
+| `no-fill-hover` | no `control-hover` or `control-pressed` in the same statement as `transparent`, everywhere: a control with no fill at rest takes the veil (`StateLook.veil`) | a rest colour held in a property, or `transparent` returned by another statement; a veil written by hand |
 | `accessible-role` | a file of Dome UI's `components/` or a screen that places `Pressable` or `FocusTarget` sets `accessible-role` | one role covers the whole file; a control on a raw `TouchArea` or `FocusScope`; the primitives |
 | `sorted-lists` | the files listed by `index.slint` and `harness.slint`, and the names in the multi-line exports of `app.slint` and `harness.slint`, in byte order, each once; a list it expects and does not find fails | the names one file exports in `index.slint`; the Rust lists |
 | `test-coverage` | every component Dome UI exports and every component of the app's `components/` is named outside the comments of a `*_headless.rs`, or placed (not only imported) in a `*-harness.slint` test window that one names | what the test checks; a component drawn only inside another one (`UNTESTED`) |
@@ -691,6 +695,15 @@ The traps:
 - The software renderer draws no rotation and no scale (`rotate` and `scale` are empty, `// TODO (#6068)` in
   `i-slint-renderer-software`): `transform-rotation` and `transform-scale-*` do nothing on screen. A chevron that
   turns is two icons; a growing element changes its size.
+- A `Timer`'s `running` is read once the handler has run, so `running = false; running = true` in one handler is no
+  change and a running timer keeps its first wait: a wait meant to count from the last event (a search's rest, a
+  type-ahead's reset, a submenu's delay, a glide's end) fires after the first one instead. `running = true;
+  restart()` starts a stopped timer and starts a running one's wait again: that is `Wait.start()`
+  (`primitives/wait.slint`), the one `Timer` of Dome UI (rule `raw-timer`); a timer that fires again and again (a held
+  scroll-bar arrow) starts its `Wait` again from `elapsed`, and a type-ahead's letters are `Typeahead`
+  (`primitives/typeahead.slint`). A change of `interval` on a running timer starts its wait again too. `restart()`
+  takes the interval the timer last ran with: a new `interval` reaches the timer at the end of the frame, so a wait
+  started right after its interval changed runs the old one until then.
 - Off-screen shots do not advance time: animations and `Timer`s stay where they started, so a colour caught
   mid-animation in a shot is not a bug.
 - `Text` has no `selectable` in 1.19: only `StyledText` has it, without font weight, letter spacing, wrap modes or
@@ -719,8 +732,9 @@ The traps:
 
 1. The behaviour was listed against Radix / shadcn on the card, and every open design value is a `Pending design`
    token named on the card.
-2. The spec (`docs/screens.md` § 5) has the component's interface table; `crates/dome-ui/README.md` (its row in the
-   component table) and `docs/decisions.md` follow any change of fact or decision.
+2. The component's header comment holds its interface and what it does not do yet, its tests hold the behaviour;
+   `crates/dome-ui/README.md` (its row in the component table) and `docs/decisions.md` follow any change of fact or
+   decision.
 3. The Kit shows every variant and state, working; `HEIGHT` covers it; the shots were looked at in dark / normal
    and light / compact.
 4. A test window and a headless test prove each behaviour, with expectations from the spec, waits by the clock,

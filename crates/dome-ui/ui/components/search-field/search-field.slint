@@ -60,6 +60,7 @@ import {
     PopupAnchor,
 } from "../../primitives/placement.slint";
 import { ProgressRing } from "../../primitives/progress-ring.slint";
+import { Wait } from "../../primitives/wait.slint";
 import { Icon, IconSize } from "../icon/icon.slint";
 import { Label } from "../label/label.slint";
 import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
@@ -221,8 +222,13 @@ export component SearchField {
     }
 
     function apply() {
-        rest.running = false;
+        rest.stop();
         root.search-requested(root.text);
+    }
+
+    // The search applies `rest-delay` after the last call.
+    function wait-for-rest() {
+        rest.start();
     }
 
     // Empties the field, chips included.
@@ -261,11 +267,11 @@ export component SearchField {
             return;
         }
         root.leaving = true;
-        fade.running = true;
+        fade.start();
     }
 
     function finish-list() {
-        fade.running = false;
+        fade.stop();
         popup.close();
         root.leaving = false;
     }
@@ -279,8 +285,7 @@ export component SearchField {
         root.highlighted-index = -1;
         entry.caret-to-end();
         // The text changed as if typed: the search applies once it rests.
-        rest.running = false;
-        rest.running = true;
+        root.wait-for-rest();
     }
 
     // The keys around the text: Esc, and the list's keys while it is open (↓ ↑ also open it).
@@ -319,8 +324,7 @@ export component SearchField {
             }
             // A complete filter followed by Space at the end of the text becomes a chip; elsewhere Space types.
             if (event.text == Key.Space && entry.caret-at-end() && root.request-chip()) {
-                rest.running = false;
-                rest.running = true;
+                root.wait-for-rest();
                 return accept;
             }
             // Enter with no suggestion highlighted makes its chip too, then searches as always.
@@ -454,8 +458,7 @@ export component SearchField {
                                     enabled: root.enabled;
                                     label: root.accessible-label;
                                     edited => {
-                                        rest.running = false;
-                                        rest.running = true;
+                                        root.wait-for-rest();
                                 // Each change shows the owner's suggestions for the new text, none highlighted.
                                 root.highlighted-index = -1;
                                         root.list-asked = true;
@@ -533,18 +536,16 @@ export component SearchField {
         focused: root.kit-state == KitState.live && entry.has-focus;
     }
 
-    rest := Timer {
+    rest := Wait {
         interval: root.rest-delay;
-        running: false;
-        triggered => {
+        elapsed => {
             root.apply();
         }
     }
 
-    fade := Timer {
+    fade := Wait {
         interval: Motion.fast;
-        running: false;
-        triggered => {
+        elapsed => {
             root.finish-list();
         }
     }

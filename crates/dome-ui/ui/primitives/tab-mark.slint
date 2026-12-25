@@ -1,0 +1,22 @@
+// The mark of the current tab, «where you are»: `tab-indicator` of `accent` inside the tab's bottom edge, `tab-pad-x`
+// in from either side, under its content (`Tabs`; DiskDome's drive tabs). Placed inside the tab at the tab's size.
+//
+// Not a component of the design system: screens never use it. `index.slint` exports it only for an app's own
+// components built from Dome UI's (DiskDome's drive tabs, `docs/slint.md` › Layers and files).
+
+import { Size } from "../tokens/size.slint";
+import { Theme } from "../tokens/theme.slint";
+
+export component TabMark {
+    // Laid over the tab that holds it, at its size.
+    width: 100%;
+    height: 100%;
+
+    Rectangle {
+        x: Size.tab-pad-x;
+        y: root.height - self.height;
+        width: max(0, root.width - 2 * Size.tab-pad-x);
+        height: Size.tab-indicator;
+        background: Theme.accent;
+    }
+}

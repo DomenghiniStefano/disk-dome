@@ -1,0 +1,84 @@
+// The main toolbar (§ 2.1, § 6.11): Back at the start; Settings and «⋯», the app menu (§ 6.19), at the end. Before the
+// first scan there is nothing else (no Scan again, search or Filters, § 6.11's table). Back waits for a history to go
+// back to; Settings and every entry of the app menu wait for their own cards, so they are disabled.
+//
+// Not done here, waiting for Dome UI (design cards): Back has no arrow (Lucide's `arrow-left` is not in the set), and a
+// menu row has no trailing `external-link` for «Help» and «Report a problem».
+
+import {
+    Button,
+    ButtonVariant,
+    Icons,
+    MenuEntryKind,
+    ToolBar,
+    ToolBarItemsSide,
+} from "@dome-ui";
+
+export component MainToolBar inherits ToolBar {
+    items-side: ToolBarItemsSide.end;
+    items: [
+        {
+            id: "settings",
+            text: @tr("Settings"),
+            icon: Icons.settings,
+            icon-only: true,
+            tooltip-shortcut: @tr("Ctrl+,"),
+            disabled: true
+        },
+    ];
+    more-entries: [
+        {
+            id: "export",
+            label: @tr("Export…"),
+            icon: Icons.share,
+            shortcut: @tr("Ctrl+Shift+E"),
+            disabled: true
+        },
+        {
+            id: "palette",
+            label: @tr("Command palette"),
+            icon: Icons.command,
+            shortcut: @tr("Ctrl+K"),
+            disabled: true
+        },
+        {
+            id: "shortcuts",
+            label: @tr("Keyboard shortcuts"),
+            icon: Icons.keyboard,
+            shortcut: @tr("Ctrl+\\"),
+            disabled: true
+        },
+        { kind: MenuEntryKind.separator },
+        {
+            // The bar's Settings keeps `settings`: ids are unique in the bar and its menu.
+            id: "menu-settings",
+            label: @tr("Settings"),
+            icon: Icons.settings,
+            shortcut: @tr("Ctrl+,"),
+            disabled: true
+        },
+        { kind: MenuEntryKind.separator },
+        {
+            id: "help",
+            label: @tr("Help"),
+            icon: Icons.circle-help,
+            shortcut: @tr("F1"),
+            disabled: true
+        },
+        { id: "report", label: @tr("Report a problem"), icon: Icons.bug, disabled: true },
+        { kind: MenuEntryKind.separator },
+        { id: "about", label: @tr("About DiskDome"), icon: Icons.info, disabled: true },
+    ];
+    accessible-label: @tr("Toolbar");
+
+    Button {
+        text: @tr("Back");
+        variant: ButtonVariant.ghost;
+        enabled: false;
+        tooltip-shortcut: @tr("Alt+←");
+    }
+
+    Rectangle {
+        horizontal-stretch: 1;
+    }
+}

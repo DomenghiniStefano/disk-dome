@@ -3,10 +3,10 @@
 //! long help wraps, a long label is cut at the field's edge and does not widen it; the field keeps `field-w-min`
 //! squeezed and fills a column that stretches it; a child sits at the box's end, centred in it; hover changes nothing,
 //! a disabled field is faded, a read-only one keeps the look; typing reports each edit and Enter, Esc does nothing; the
-//! edge turns `focus` with the focus and `danger` with an error, whose message adds a red line under the grey help; a
-//! click on the label or the icon focuses the text; Tab out turns the keyboard flag on and the next field shows its
-//! ring; a disabled or read-only field takes no typing, a read-only text can be selected (its `accent-soft` fill); the
-//! text starts at the padding, or after the leading icon.
+//! edge turns `accent-text` with the focus and `danger` with an error, whose message adds a red line under the grey
+//! help; a click on the label or the icon focuses the text; Tab out turns the keyboard flag on and the next field shows
+//! its ring, in `focus` (`ink`); a disabled or read-only field takes no typing, a read-only text can be selected (its
+//! `accent-soft` fill); the text starts at the padding, or after the leading icon.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the window with the error and the ring, for a look.
 
@@ -33,11 +33,13 @@ const BOX: f32 = 28.0;
 const MESSAGE: f32 = 16.0;
 /// `field-w` (Pending design, 240): the field's width in a row that does not stretch it.
 const FIELD_W: f32 = 240.0;
-/// `line`, `focus` and `danger` in the dark theme (`docs/slint.md` › Colour, `docs/slint.md` › Borders and focus), as
-/// the edge pixel reads them (opaque).
+/// `line`, `accent-text` (a focused edge) and `danger` in the dark theme (`docs/slint.md` › Colour, `docs/slint.md` ›
+/// Borders and focus), as the edge pixel reads them (opaque).
 const LINE: [u8; 4] = [0x28, 0x2a, 0x2d, 0xff];
-const FOCUS: [u8; 4] = [0x37, 0xc2, 0xbb, 0xff];
+const ACCENT_TEXT: [u8; 4] = [0x37, 0xc2, 0xbb, 0xff];
 const DANGER: [u8; 4] = [0xf6, 0x6d, 0x67, 0xff];
+/// The keyboard ring, `focus` (= `ink`) in the dark theme: not the edge's accent.
+const RING: [u8; 4] = [0xe8, 0xea, 0xec, 0xff];
 /// The window's ground, `bg` in the dark theme.
 const BG: [u8; 4] = [0x0f, 0x11, 0x13, 0xff];
 /// A selection's fill as the pixel reads it: `accent-soft` (#37c2bb at 0x38) blended over the field's own ground
@@ -241,14 +243,18 @@ fn textfield_typing_errors_focus_and_disabled() {
         "a read-only field keeps the look"
     );
 
-    // A click focuses the text: the edge turns `focus`, with no ring (the pointer brought the focus).
+    // A click focuses the text: the edge turns `accent-text`, with no ring (the pointer brought the focus).
     headless.click(TEXT_X, box_middle);
     settle(&mut headless);
     assert!(
         harness.get_field_focus(),
         "a click puts the focus in the text"
     );
-    assert_eq!(edge(&headless), FOCUS, "a focused edge is `focus`");
+    assert_eq!(
+        edge(&headless),
+        ACCENT_TEXT,
+        "a focused edge is `accent-text`"
+    );
     assert_eq!(ring(&headless, box_middle), BG, "no ring after a click");
 
     // Each edit is reported with the text so far; Enter reports the whole text.
@@ -286,7 +292,11 @@ fn textfield_typing_errors_focus_and_disabled() {
     save_shot(&headless, "error");
     harness.set_error_text("".into());
     settle(&mut headless);
-    assert_eq!(edge(&headless), FOCUS, "no error, the focus edge again");
+    assert_eq!(
+        edge(&headless),
+        ACCENT_TEXT,
+        "no error, the focus edge again"
+    );
 
     // Tab out turns the keyboard flag on: the next field shows its ring.
     headless.press_key(Key::Tab);
@@ -299,7 +309,7 @@ fn textfield_typing_errors_focus_and_disabled() {
     let other_middle = harness.get_other_y() + BOX / 2.0;
     assert_eq!(
         ring(&headless, other_middle),
-        FOCUS,
+        RING,
         "the keyboard ring shows"
     );
     save_shot(&headless, "ring");

@@ -1,0 +1,31 @@
+// The section bar (§ 6.11), `tabbar` tall on `bg`, under the toolbar and only once the drive is scanned: the six
+// sections, ordered by use. The sections themselves and their Ctrl+1…6 arrive with them (App 3), and so does the
+// drive's summary on the right.
+
+import { Size, Tabs, Theme } from "@dome-ui";
+
+export component SectionBar inherits Rectangle {
+    height: Size.tabbar;
+    background: Theme.bg;
+
+    HorizontalLayout {
+        padding-left: Size.panel-pad;
+        padding-right: Size.panel-pad;
+
+        Tabs {
+            items: [
+                { text: @tr("Overview") },
+                { text: @tr("Explore") },
+                { text: @tr("Clean-up") },
+                { text: @tr("Timeline") },
+                { text: @tr("Statistics") },
+                { text: @tr("Activity") },
+            ];
+            accessible-label: @tr("Sections");
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+}

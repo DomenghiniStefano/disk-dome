@@ -22,9 +22,9 @@ export global Theme {
     out property <color> field: dark ? #1c1e20 : #f1f2f4;
     // Secondary button, segmented control, chips (12.7 / 12.1).
     out property <color> control: dark ? #232528 : #d7d9dc;
-    // Hover of controls and menu items (11.3 / 11.0).
+    // Hover of controls filled at rest: a secondary button, a chip, a switch (11.3 / 11.0).
     out property <color> control-hover: dark ? #2c2e31 : #cdd0d3;
-    // Pressed controls (14.2 / 10.0).
+    // Pressed controls filled at rest (14.2 / 10.0).
     out property <color> control-pressed: dark ? #1a1c1f : #c3c6ca;
     // 1 px separators between panels, field edges.
     out property <color> line: dark ? #282a2d : #cbced1;
@@ -48,7 +48,7 @@ export global Theme {
 
     // Accent: Laguna, a cyan-teal at OKLCH hue 190°, the widest gap among the Dome apps' hues (`docs/decisions.md`);
     // dark at L 0.74, C 0.115. DiskDome's own: no user accent setting. Text on it and the accent as text pass WCAG AA:
-    // `on-accent` on `accent` 8.6 / 5.0, `accent-text` on `surface` 8.2 / 5.7 (dark / light).
+    // `on-accent` on `accent` 8.6 / 5.0, `accent-text` on `surface` 8.2 / 6.8 (dark / light).
     // The fill of the primary button, a switch that is on, progress.
     out property <color> accent: dark ? #37c2bb : #007c79;
     // The fill hovered and pressed.
@@ -56,12 +56,15 @@ export global Theme {
     out property <color> accent-pressed: dark ? #12aea8 : #006360;
     // Text and icons on the accent's fill.
     out property <color> on-accent: dark ? #0f1113 : #ffffff;
-    // The accent as text or icon on a surface: links, the active tab's text, the sort arrow.
-    out property <color> accent-text: dark ? #37c2bb : #006663;
+    // The accent as text or icon on a surface: links, the active tab's text, the sort arrow. Light is deep enough for
+    // the chosen segment's text on `accent-soft` over any ground (4.6 on `frame`, 5.0 on `bg`, 4.7 on `control`).
+    out property <color> accent-text: dark ? #37c2bb : #005a57;
     // The fill of selected rows and of the chosen segment.
     out property <color> accent-soft: dark ? #37c2bb38 : #007c7929;
-    // The focus ring.
-    out property <color> focus: dark ? #37c2bb : #006663;
+    // The focus ring: neutral `ink`, as Windows 11's focus visual, so it never reads as «chosen» and stands apart from
+    // an accent fill beside it (15.7 / 12.9 on `bg`; the accent ring was 1.0:1 against a primary button). A focused
+    // field's edge stays the accent (`accent-text`).
+    out property <color> focus: ink;
 
     // States: a state colour always comes with an icon or a word, never colour alone. The `*-soft` fills are the state
     // at 14 % (`24` alpha). Ratios on `bg`, dark / light.
@@ -82,6 +85,12 @@ export global Theme {
     // The fill of success info bars and badges.
     out property <color> success-soft: dark ? #5fcf8324 : #10703a24;
 
+    // Under the pointer and pressed, for everything with no fill at rest (a ghost button, a toggle that is off, a tab,
+    // a menu item, a breadcrumb segment, a status bar item, an empty check box, a sortable column header): `ink` at
+    // 8 % / 12 % (EmuDome's values), translucent, so the step is the same on `frame`, `bg`, `surface` and `raised`.
+    // Filled controls keep `control-hover` / `control-pressed` (rule `no-fill-hover`); table rows keep `hover`.
+    out property <color> state-hover: dark ? #e8eaec14 : #191c2014;
+    out property <color> state-press: dark ? #e8eaec1f : #191c201f;
     // Row hover: `ink` at 5.5 % / 4.8 % over `surface`.
     out property <color> hover: dark ? #222325 : #e0e1e3;
     // Selected rows while the table has no focus: `ink` at 10 % / 9 % over `surface`.
