@@ -1,22 +1,24 @@
-// The main toolbar (§ 2.1, § 6.11): Back at the start; Settings and «⋯», the app menu (§ 6.19), at the end. Before the
-// first scan there is nothing else (no Scan again, search or Filters, § 6.11's table). Back waits for a history to go
-// back to; Settings and every entry of the app menu wait for their own cards, so they are disabled.
+// The main toolbar (§ 2.1, § 6.11): Back at the start (`items`); Settings (`end-items`) and «⋯», the app menu (§ 6.19),
+// at the end, all in one arrows' walk. Before the first scan there is nothing else (no Scan again, search or Filters,
+// § 6.11's table): they arrive as the bar's children, between the two groups. Back waits for a history to go back to;
+// Settings and every entry of the app menu wait for their own cards, so they are disabled.
 //
-// Not done here, waiting for Dome UI (design cards): Back has no arrow (Lucide's `arrow-left` is not in the set), and a
-// menu row has no trailing `external-link` for «Help» and «Report a problem».
+// Not done here, waiting for Dome UI (design cards): a menu row has no trailing `external-link` for «Help» and «Report a
+// problem».
 
-import {
-    Button,
-    ButtonVariant,
-    Icons,
-    MenuEntryKind,
-    ToolBar,
-    ToolBarItemsSide,
-} from "@dome-ui";
+import { Icons, MenuEntryKind, ToolBar } from "@dome-ui";
 
 export component MainToolBar inherits ToolBar {
-    items-side: ToolBarItemsSide.end;
     items: [
+        {
+            id: "back",
+            text: @tr("Back"),
+            icon: Icons.arrow-left,
+            tooltip-shortcut: @tr("Alt+←"),
+            disabled: true
+        },
+    ];
+    end-items: [
         {
             id: "settings",
             text: @tr("Settings"),
@@ -70,15 +72,4 @@ export component MainToolBar inherits ToolBar {
         { id: "about", label: @tr("About DiskDome"), icon: Icons.info, disabled: true },
     ];
     accessible-label: @tr("Toolbar");
-
-    Button {
-        text: @tr("Back");
-        variant: ButtonVariant.ghost;
-        enabled: false;
-        tooltip-shortcut: @tr("Alt+←");
-    }
-
-    Rectangle {
-        horizontal-stretch: 1;
-    }
 }

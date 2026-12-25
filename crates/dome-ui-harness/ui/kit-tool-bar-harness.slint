@@ -1,8 +1,8 @@
 // The ToolBar's test window (`tests/tool_bar_headless.rs`; `crates/dome-ui/ui/components/tool-bar/`): a vertical
 // toolbar of icon-only items (a button, a toggle, a separator, two buttons) at the window's left edge, as tall as the
 // test makes it, so its last items fold into «⋯»; a horizontal one between two buttons, for its one Tab stop and its
-// arrows; and one of a toggle group, independent toggles and a link. Tests only; texts are the test's own, not
-// translated.
+// arrows; one of a toggle group, independent toggles and a link; and one of two groups (Back and Scan at the start, a
+// child between, Settings at the end, then «⋯» with an app menu). Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -161,6 +161,39 @@ export component KitToolBarHarness inherits DomeWindow {
     out property <string> group-log;
     in-out property <string> last-link;
     out property <int> group-shown: group-bar.shown-count;
+
+    // The bar of two groups, as wide as the test makes it, under the toggle group's bar.
+    in-out property <length> split-width: Size.dialog-sm;
+    out property <int> split-shown: split.shown-count;
+    out property <int> split-end-shown: split.end-shown-count;
+    out property <length> split-child-x: split-child.absolute-position.x;
+    out property <length> split-child-width: split-child.width;
+
+    split := ToolBar {
+        x: Size.dialog-sm;
+        y: 4 * Size.toolbar;
+        width: root.split-width;
+        items: [
+            { id: "split-back", text: "Back", icon: Icons.arrow-left, icon-only: true },
+            { id: "split-scan", text: "Scan", icon: Icons.refresh-cw, icon-only: true },
+        ];
+        end-items: [{ id: "split-settings", text: "Settings", icon: Icons.settings, icon-only: true }];
+        more-entries: [{ id: "about", label: "About" }];
+        more-label: "Split more";
+        accessible-label: "Split";
+        activated(id) => {
+            root.last-id = id;
+            root.activations += 1;
+        }
+        more-activated(entry) => {
+            root.last-id = "more " + entry.id;
+        }
+
+        split-child := Rectangle {
+            min-width: Size.bar-w;
+            height: Size.control;
+        }
+    }
 
     group-bar := ToolBar {
         x: Size.dialog-sm;

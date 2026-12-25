@@ -3,7 +3,9 @@
 //! width, `tool-gap` apart, with a separator lying across it; shorter, its last items fold into «⋯» (a separator never
 //! ending the column), whose menu opens beside the bar and chooses a folded item. A bar is one Tab stop: the arrows
 //! along it (↑ ↓ when vertical), Home and End walk its controls and the «⋯», and it remembers the last one. Toggles of a
-//! `group` are a single choice, others independent, and a link item reports `link-opened`, in the bar and folded.
+//! `group` are a single choice, others independent, and a link item reports `link-opened`, in the bar and folded. A bar
+//! of two groups keeps its `end-items` at its end with the «⋯» last and its children between, folds its start group
+//! first, walks both groups then the «⋯», and chooses a folded end item from the menu.
 
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::KitToolBarHarness;
@@ -554,4 +556,124 @@ fn a_folded_link_opens_from_the_menu() {
         "help",
         "a folded link opens from the menu"
     );
+}
+
+/// The bar of two groups: four `toolbar`s down, `dialog-sm` (400) wide from `ROW_X`. Its controls' middles: Back and
+/// Scan from the start, the «⋯» at the end less `panel-pad`, Settings `tool-gap` before it.
+const SPLIT_Y: f32 = 4.0 * TOOLBAR + TOOLBAR / 2.0;
+const SPLIT_W: f32 = 400.0;
+const SPLIT_BACK_X: f32 = ROW_X + PAD + CONTROL / 2.0;
+const SPLIT_MORE_X: f32 = ROW_X + SPLIT_W - PAD - CONTROL / 2.0;
+const SPLIT_SETTINGS_X: f32 = SPLIT_MORE_X - CONTROL - GAP;
+/// The child between the groups: `group-gap` after Scan, `group-gap` before Settings.
+const SPLIT_CHILD_X: f32 = ROW_X + PAD + CONTROL + GAP + CONTROL + GROUP;
+const SPLIT_CHILD_END: f32 = SPLIT_SETTINGS_X - CONTROL / 2.0 - GROUP;
+/// Widths that fold: the items get the bar less `panel-pad` twice, a `group-gap` on each side of the child and its
+/// minimum (`bar-w`, 56), so 186 leaves them 98: Settings (28) whole and 70 for the start group, Back with the «⋯»
+/// (28 + 4 + 28 = 60) but not Scan too. 158 leaves 70: 42 for the start group, none of it; Settings with the «⋯» (60)
+/// still fits. 138 leaves 50: Settings folds too.
+const SPLIT_ONE_START: f32 = 186.0;
+const SPLIT_NO_START: f32 = 158.0;
+const SPLIT_NOTHING: f32 = 138.0;
+
+/// A click on the split bar's «⋯», wherever the bar's width puts it, and its menu settles.
+fn click_split_more(headless: &mut Headless, harness: &KitToolBarHarness) {
+    let more_x = ROW_X + harness.get_split_width() - PAD - CONTROL / 2.0;
+    headless.click(more_x, SPLIT_Y);
+    headless.wait(PAST_BASE);
+    headless.settle();
+}
+
+#[test]
+fn end_items_sit_at_the_bars_end_with_the_more_button_last() {
+    let (mut headless, harness) = open();
+    headless.click(SPLIT_SETTINGS_X, SPLIT_Y);
+    headless.settle();
+    assert_eq!(
+        harness.get_last_id().as_str(),
+        "split-settings",
+        "Settings sits `tool-gap` before the «⋯»"
+    );
+    click_split_more(&mut headless, &harness);
+    headless.key(Key::DownArrow);
+    headless.key(Key::Return);
+    headless.wait(PAST_FAST);
+    assert_eq!(
+        harness.get_last_id().as_str(),
+        "more about",
+        "the «⋯» is last, at the bar's end"
+    );
+}
+
+#[test]
+fn the_children_sit_between_the_two_groups() {
+    let (_headless, harness) = open();
+    assert_eq!(harness.get_split_child_x(), SPLIT_CHILD_X);
+    assert_eq!(
+        harness.get_split_child_x() + harness.get_split_child_width(),
+        SPLIT_CHILD_END
+    );
+}
+
+#[test]
+fn the_start_items_fold_before_the_end_items() {
+    let (mut headless, harness) = open();
+    harness.set_split_width(SPLIT_ONE_START);
+    headless.settle();
+    assert_eq!(
+        (harness.get_split_shown(), harness.get_split_end_shown()),
+        (1, 1),
+        "the start group's last item folds first"
+    );
+    harness.set_split_width(SPLIT_NO_START);
+    headless.settle();
+    assert_eq!(
+        (harness.get_split_shown(), harness.get_split_end_shown()),
+        (0, 1),
+        "the end group stays while the start group folds whole"
+    );
+    harness.set_split_width(SPLIT_NOTHING);
+    headless.settle();
+    assert_eq!(
+        (harness.get_split_shown(), harness.get_split_end_shown()),
+        (0, 0),
+        "then the end group folds"
+    );
+}
+
+/// Back, Scan, Settings, the «⋯», round to Back.
+#[test]
+fn the_arrows_walk_the_start_items_then_the_end_items_then_the_more_button() {
+    let (mut headless, harness) = open();
+    headless.click(SPLIT_BACK_X, SPLIT_Y);
+    headless.settle();
+    headless.key(Key::RightArrow);
+    headless.key(Key::RightArrow);
+    assert_eq!(
+        chosen(&mut headless, &harness, Key::Return),
+        "split-settings",
+        "past the children to the end group"
+    );
+    headless.key(Key::RightArrow);
+    headless.key(Key::RightArrow);
+    assert_eq!(
+        chosen(&mut headless, &harness, Key::Return),
+        "split-back",
+        "the «⋯» is the walk's last stop"
+    );
+}
+
+/// Every item folded: Back, Scan, then past the separator Settings.
+#[test]
+fn a_folded_end_item_is_chosen_from_the_more_menu() {
+    let (mut headless, harness) = open();
+    harness.set_split_width(SPLIT_NOTHING);
+    headless.settle();
+    click_split_more(&mut headless, &harness);
+    for _ in 0..3 {
+        headless.key(Key::DownArrow);
+    }
+    headless.key(Key::Return);
+    headless.wait(PAST_FAST);
+    assert_eq!(harness.get_last_id().as_str(), "split-settings");
 }

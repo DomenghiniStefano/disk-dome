@@ -2,7 +2,7 @@
 //! `PanelHeader`'s items show before the rest fold into its «⋯» menu, which Slint cannot work out itself since its
 //! functions have no loops. Pure functions over the items' natural widths, measured by the Slint half and kept by
 //! [`crate::child_widths`]; `tool_bar_fit!` wires them to an app's `ToolBarFit` global. Its keyboard walk (one Tab
-//! stop) is [`crate::roving`]'s, over the places [`skipped`] lists.
+//! stop) is [`crate::roving`]'s, over the places [`skipped`] lists for each group of items, [`joined`] into one.
 
 use std::ops::Range;
 
@@ -74,6 +74,14 @@ pub fn skipped(separators: &[bool], disabled: &[bool], shown_count: i32, more: b
         .map(|(index, (&separator, &off))| separator || off || folded.contains(&index))
         .chain(std::iter::once(!more))
         .collect()
+}
+
+/// The walk over a bar's two groups of items: the start group's places, then the end group's with the «⋯» after them,
+/// each as [`skipped`] lists them. The start group's own «⋯» place is dropped: the button comes after the end group.
+pub fn joined(mut start: Vec<bool>, end: Vec<bool>) -> Vec<bool> {
+    start.pop();
+    start.extend(end);
+    start
 }
 
 /// Writes `pub fn install_tool_bar_fit(window)` in the calling module: it wires a window's `ToolBarFit` global to
@@ -152,14 +160,17 @@ macro_rules! tool_bar_fit {
                     .filter(|(index, _)| range.contains(index))
                     .map(|(_, item)| entry(item))
                     .collect();
-                if slint::Model::row_count(&more_entries) > 0 {
-                    // The menu draws no separator at its start, so an app menu alone starts clean.
+                // The menu draws no separator at its start, so an app menu alone starts clean; entries that already
+                // start with one (another group's, chained) get no second.
+                let needs_separator = slint::Model::row_data(&more_entries, 0)
+                    .is_some_and(|first| !matches!(first.kind, $entry_kind::Separator));
+                if needs_separator {
                     entries.push($entry {
                         kind: $entry_kind::Separator,
                         ..Default::default()
                     });
-                    entries.extend(slint::Model::iter(&more_entries));
                 }
+                entries.extend(slint::Model::iter(&more_entries));
                 slint::ModelRc::new(slint::VecModel::from(entries))
             });
             fit.on_folded_index(|items, shown_count, id| {
@@ -176,19 +187,38 @@ macro_rules! tool_bar_fit {
                     .collect();
                 $crate::tool_bar::skipped(&separators(items), &disabled, shown_count, more)
             }
-            fit.on_step(|items, shown_count, more, from, forward, wrap| {
-                $crate::roving::step(&skipped(&items, shown_count, more), from, forward, wrap)
-            });
-            fit.on_edge(|items, shown_count, more, last| {
-                $crate::roving::edge(&skipped(&items, shown_count, more), last)
-            });
+            /// Both groups' places in one walk, the «⋯» last.
+            fn walk(
+                items: &slint::ModelRc<$item>,
+                shown_count: i32,
+                end_items: &slint::ModelRc<$item>,
+                end_shown_count: i32,
+                more: bool,
+            ) -> Vec<bool> {
+                $crate::tool_bar::joined(
+                    skipped(items, shown_count, false),
+                    skipped(end_items, end_shown_count, more),
+                )
+            }
+            fit.on_step(
+                |items, shown_count, end_items, end_shown_count, more, from, forward, wrap| {
+                    let places = walk(&items, shown_count, &end_items, end_shown_count, more);
+                    $crate::roving::step(&places, from, forward, wrap)
+                },
+            );
+            fit.on_edge(
+                |items, shown_count, end_items, end_shown_count, more, last| {
+                    let places = walk(&items, shown_count, &end_items, end_shown_count, more);
+                    $crate::roving::edge(&places, last)
+                },
+            );
         }
     };
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{folded, folded_index, shown_count, skipped};
+    use super::{folded, folded_index, joined, shown_count, skipped};
 
     /// Four buttons 60 wide (40 for the first, which has no gap before it), then a separator (9) and a button.
     const WIDTHS: [f32; 6] = [40.0, 60.0, 60.0, 60.0, 9.0, 40.0];
@@ -282,6 +312,18 @@ mod tests {
             skipped(&separators, &disabled, 5, false),
             [false, true, true, false, false, true],
             "everything shows, no «⋯»"
+        );
+    }
+
+    #[test]
+    fn the_walk_runs_through_the_start_group_then_the_end_group_then_the_more_button() {
+        // Start: a button and a folded one; end: a disabled button and a shown one; the «⋯» shows.
+        let start = skipped(&[false, false], &[false, false], 1, false);
+        let end = skipped(&[false, false], &[true, false], 2, true);
+        assert_eq!(
+            joined(start, end),
+            [false, true, true, false, false],
+            "the start group's own «⋯» place is dropped, the button comes last"
         );
     }
 }
