@@ -25,6 +25,9 @@ export { Pressable } from "primitives/pressable.slint";
 export { ProgressRing } from "primitives/progress-ring.slint";
 export { StateLook } from "primitives/state-look.slint";
 export { TabMark } from "primitives/tab-mark.slint";
+// The children's widths a folding row hands to Rust (the breadcrumb, the toolbar): wired by `install!`, so the app
+// exports it with the other globals Rust answers.
+export { ChildWidths } from "primitives/child-widths.slint";
 
 // The enums several components or a primitive need, which therefore live outside the components: the controls' size,
 // the Kit's forced state, the notice kinds, the popup sides and the ink roles (with their colours). Every other enum

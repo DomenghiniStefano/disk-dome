@@ -137,11 +137,12 @@ header comment and its test.
 
 What a component asks Rust for (Slint has no loops, no recursion, no prefix test) is a global answered by a module of
 `src/` and wired by its macro, all listed in `install!`: `BreadcrumbFit` (`breadcrumb.rs`, `breadcrumb_fit!`),
-`MenuNav` (`menu.rs`, `menu_nav!`), `OptionCardNav` and `RadioNav` (`radio.rs`, `option_card_nav!`, `radio_nav!`),
-`SegmentedNav` (`segmented.rs`, `segmented_nav!`), `SelectNav` (`select.rs`, `select_nav!`), `TableNav` (`table.rs`,
-`table_nav!`), `TabNav` (`roving.rs`, `tab_nav!`, which also builds the tabs' «⋯» menu) and `ToolBarFit`
-(`tool_bar.rs`, `tool_bar_fit!`). `roving.rs` is the walk the segmented control, the radios, the tabs and the toolbar
-share; `elide.rs` shortens a path in the middle, which Slint cannot.
+`ChildWidths` (`child_widths.rs`, `child_widths!`: the widths the breadcrumb's segments and the toolbar's items hand
+over, `primitives/child-widths.slint`), `MenuNav` (`menu.rs`, `menu_nav!`), `OptionCardNav` and `RadioNav`
+(`radio.rs`, `option_card_nav!`, `radio_nav!`), `SegmentedNav` (`segmented.rs`, `segmented_nav!`), `SelectNav`
+(`select.rs`, `select_nav!`), `TableNav` (`table.rs`, `table_nav!`), `TabNav` (`roving.rs`, `tab_nav!`, which also
+builds the tabs' «⋯» menu) and `ToolBarFit` (`tool_bar.rs`, `tool_bar_fit!`). `roving.rs` is the walk the segmented
+control, the radios, the tabs and the toolbar share; `elide.rs` shortens a path in the middle, which Slint cannot.
 
 DiskDome's own components, in `crates/ui/ui/components/` with their tests in `crates/ui/tests/`: `DriveTabs`,
 `DrivePicker`, `DriveCard` (`kit-drives-section.slint`; `drive_tabs_headless.rs`, `drive_picker_headless.rs`,

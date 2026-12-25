@@ -15,7 +15,8 @@
 //
 // Slint functions have no loops, so the fold is answered by Rust through `BreadcrumbFit`
 // (`crates/dome-ui/src/breadcrumb.rs`, wired by `breadcrumb_fit!` on every window): each segment measures itself
-// and hands its width over, and Rust says which is the first shown after the fold.
+// and hands its width over (`ChildWidths`, as the toolbar's items), and Rust says which is the first shown after the
+// fold.
 
 import { Size } from "../../tokens/size.slint";
 import { Theme } from "../../tokens/theme.slint";
@@ -28,6 +29,7 @@ import { KitState } from "../../kit-state.slint";
 import { Pressable } from "../../primitives/pressable.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
 import { StateLook } from "../../primitives/state-look.slint";
+import { ChildWidths } from "../../primitives/child-widths.slint";
 import { Label } from "../label/label.slint";
 import { Icon, IconSize } from "../icon/icon.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
@@ -49,20 +51,13 @@ export struct BreadcrumbItem {
     tooltip: string,
 }
 
-// The answers Slint cannot compute (`crates/dome-ui/src/breadcrumb.rs`).
+// The answers Slint cannot compute (`crates/dome-ui/src/breadcrumb.rs`); the segments' widths are `ChildWidths`'.
 export global BreadcrumbFit {
-    // `widths` with the one at `index` set to `width`: each segment hands its natural width over.
-    pure callback with-width(widths: [length], index: int, width: length) -> [length];
-    // The whole path's width with every segment shown (the first `count` widths).
-    pure callback total(widths: [length], count: int) -> length;
     // The first segment shown after the fold; 0 when the whole path fits in `available`. `ellipsis` is the width of the
     // «…» with its separator; `keep-first` folds the middle, otherwise the start.
     pure callback first-shown(widths: [length], count: int, available: length, ellipsis: length, keep-first: bool) -> int;
     // The folded segments as the «…» menu's entries, in order; each entry's `id` is the segment's index.
     pure callback hidden(items: [BreadcrumbItem], first-shown: int, keep-first: bool) -> [MenuEntry];
-    // Set by `breadcrumb_fit!` once the callbacks above answer. Reading `width` in `init` lays a window out while it is
-    // built, before `install` wires this global, so a segment built then hands its width over again once it is set.
-    in property <bool> wired;
 }
 
 export component Breadcrumb {
@@ -105,7 +100,7 @@ export component Breadcrumb {
     height: Size.control-sm;
     // The whole path; short of room it folds, so it gives way down to the last segment's minimum.
     min-width: Size.breadcrumb-min-w;
-    preferred-width: BreadcrumbFit.total(root.widths, root.items.length);
+    preferred-width: ChildWidths.total(root.widths, root.items.length);
     // Set, so it is not taken from the row inside, whose width follows the fold, which follows this width.
     max-width: self.preferred-width;
     opacity: root.enabled ? 1 : Size.disabled;
@@ -123,19 +118,19 @@ export component Breadcrumb {
             property <length> lead: index > 0 ? root.separator : 0;
             // The segment with the separator before it, measured whether shown or not.
             property <length> natural: self.lead + content.preferred-width;
-            // The width handed over: none until Rust answers (`BreadcrumbFit.wired`), so it changes, and is handed
+            // The width handed over: none until Rust answers (`ChildWidths.wired`), so it changes, and is handed
             // again, when the global is wired after the segment was built.
-            property <length> handed: BreadcrumbFit.wired ? self.natural : 0;
+            property <length> handed: ChildWidths.wired ? self.natural : 0;
             // The first segment carries the «…» after it.
             property <bool> has-more: index == 0 && root.collapsed;
             property <length> own: self.shown ? self.natural : 0;
             property <length> more: self.has-more ? root.ellipsis-width : 0;
 
             init => {
-                root.widths = BreadcrumbFit.with-width(root.widths, index, self.handed);
+                root.widths = ChildWidths.with-width(root.widths, index, self.handed);
             }
             changed handed => {
-                root.widths = BreadcrumbFit.with-width(root.widths, index, self.handed);
+                root.widths = ChildWidths.with-width(root.widths, index, self.handed);
             }
 
             // Only the last segment gives way (its name cut); the others fold instead.

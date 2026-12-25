@@ -409,7 +409,10 @@ meet.
 - **What Slint cannot compute** (no loops, no recursion, no substring or regex) is answered in Rust by a
   `pure callback` on a global, wired on every window (`MenuNav`: `dome_ui::menu`, wired by `menu_nav!`;
   `SegmentedNav`, `RadioNav`, `TabNav`: `dome_ui::roving`, by `segmented_nav!`, `radio_nav!`, `tab_nav!`) and unit
-  tested in Rust.
+  tested in Rust. A callback two components need is declared once, on a global of its own that both read, never
+  copied into each one's global: the breadcrumb's segments and the toolbar's items hand their widths to
+  `ChildWidths` (`crates/dome-ui/ui/primitives/child-widths.slint`), and only the fold stays in `BreadcrumbFit` and
+  `ToolBarFit`.
 
 ## The Kit
 
@@ -613,8 +616,8 @@ The traps:
 - A window builds and measures its elements as it is created (a component reading its `width` in `init` or
   `changed width` lays it out then), before `design_system::install` wires the globals: a `pure callback` called
   from an `init` or an early `changed` answers its type's default (an empty list, 0). What it hands over is lost
-  unless the element hands it over again once the global says it is wired (`BreadcrumbFit.wired`,
-  `ToolBarFit.wired`, set last by their `install` macros).
+  unless the element hands it over again once the global says it is wired (`ChildWidths.wired`, set by the last
+  call of `install!`).
 - A layout puts a child shorter than its row at the top, not in the middle: a small icon beside a label is wrapped in
   a `VerticalLayout { alignment: center; }` (the table's sort arrow).
 - `Flickable` takes `content-height` and `content-y`, not the deprecated `viewport-*`.
