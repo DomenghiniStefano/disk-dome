@@ -80,7 +80,7 @@ const DRAG_STEPS: u32 = 10;
 const COLOUR: Duration = Duration::from_millis(200);
 /// The dark theme's `line` (a splitter at rest, a separator) and `ink-faint` (a splitter hovered or dragged).
 const LINE_COLOUR: [u8; 4] = [0x28, 0x2a, 0x2d, 0xff];
-const INK_FAINT: [u8; 4] = [0x7e, 0x82, 0x88, 0xff];
+const INK_FAINT: [u8; 4] = [0x84, 0x88, 0x8e, 0xff];
 /// A double click this far right of the line is inside the 6 px hit area (`splitter-hit`, from 2.5 px before the
 /// line to 3.5 px after its start), this far is outside it.
 const INSIDE_HIT: f32 = 3.0;
