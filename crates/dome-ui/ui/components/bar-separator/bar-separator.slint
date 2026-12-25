@@ -1,7 +1,8 @@
 // BarSeparator: the line between two groups of a bar, 1 px wide in `line`, centred on the bar's height. A `toolbar` one
 // (a toolbar or a panel header) is `toolbar-separator-h` tall with `group-gap` / 2 of room on each side; a `statusbar`
-// one is `statusbar-separator-h` tall with `statusbar-gap` on each side. A `ToolBar` draws it for its separator items;
-// a screen places it between its own children.
+// one is `statusbar-separator-h` tall with `statusbar-gap` on each side. In a vertical bar (`orientation`) the line
+// lies across it, centred on its width, with the same room above and below. A `ToolBar` draws it for its separator
+// items; a screen places it between its own children.
 
 import { Size } from "../../tokens/size.slint";
 import { Theme } from "../../tokens/theme.slint";
@@ -23,19 +24,29 @@ global BarSeparatorLook {
 
 export component BarSeparator {
     in property <BarSeparatorVariant> variant: BarSeparatorVariant.toolbar;
+    // The bar's: `horizontal`, the line stands upright between its neighbours; `vertical`, it lies across the bar.
+    in property <Orientation> orientation: Orientation.horizontal;
 
-    width: 2 * BarSeparatorLook.side(root.variant) + Size.border-hairline;
-    min-height: BarSeparatorLook.line-height(root.variant);
-    preferred-height: BarSeparatorLook.line-height(root.variant);
+    property <bool> horizontal: root.orientation == Orientation.horizontal;
+    // Along the bar: the line and its room; across it: the line's length.
+    property <length> thickness: 2 * BarSeparatorLook.side(root.variant) + Size.border-hairline;
+    property <length> line-length: BarSeparatorLook.line-height(root.variant);
+
+    min-width: root.horizontal ? root.thickness : root.line-length;
+    preferred-width: root.horizontal ? root.thickness : root.line-length;
+    max-width: root.horizontal ? root.thickness : Size.unbounded;
+    min-height: root.horizontal ? root.line-length : root.thickness;
+    preferred-height: root.horizontal ? root.line-length : root.thickness;
+    max-height: root.horizontal ? Size.unbounded : root.thickness;
 
     // Only a mark between groups: the controls and texts around it carry the meaning.
     accessible-role: none;
 
     Rectangle {
-        x: BarSeparatorLook.side(root.variant);
-        y: (parent.height - self.height) / 2;
-        width: Size.border-hairline;
-        height: BarSeparatorLook.line-height(root.variant);
+        x: root.horizontal ? BarSeparatorLook.side(root.variant) : (parent.width - self.width) / 2;
+        y: root.horizontal ? (parent.height - self.height) / 2 : BarSeparatorLook.side(root.variant);
+        width: root.horizontal ? Size.border-hairline : root.line-length;
+        height: root.horizontal ? root.line-length : Size.border-hairline;
         background: Theme.line;
     }
 }

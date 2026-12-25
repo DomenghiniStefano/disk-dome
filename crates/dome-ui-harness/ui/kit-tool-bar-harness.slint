@@ -1,0 +1,57 @@
+// The ToolBar's test window for its vertical bars (`tests/tool_bar_headless.rs`;
+// `crates/dome-ui/ui/components/tool-bar/`): a vertical toolbar of icon-only items (a button, a toggle, a separator,
+// two buttons) at the window's left edge, as tall as the test makes it, so its last items fold into «⋯». Tests only;
+// texts are the test's own, not translated.
+
+import {
+    DomeWindow,
+    Size,
+    Icons,
+    ToolBar,
+    ToolBarItem,
+    ToolBarItemKind,
+} from "@dome-ui";
+
+export component KitToolBarHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // The vertical bar: as tall as the test makes it, and what it reports.
+    in-out property <length> column-height: Size.window-min-h;
+    out property <length> column-width: column.width;
+    out property <int> column-shown: column.shown-count;
+    out property <bool> column-overflowing: column.overflowing;
+    in-out property <[ToolBarItem]> column-items: [
+        { id: "up", text: "Up", icon: Icons.corner-left-up, icon-only: true },
+        {
+            id: "panel",
+            kind: ToolBarItemKind.toggle,
+            text: "Panel",
+            icon: Icons.panel-right,
+            icon-only: true
+        },
+        { kind: ToolBarItemKind.separator },
+        { id: "filters", text: "Filters", icon: Icons.filter, icon-only: true },
+        { id: "export", text: "Export", icon: Icons.share, icon-only: true },
+    ];
+    out property <string> last-id;
+    out property <bool> last-checked;
+    out property <int> activations;
+
+    column := ToolBar {
+        x: 0;
+        y: 0;
+        height: root.column-height;
+        orientation: Orientation.vertical;
+        items: root.column-items;
+        accessible-label: "Tools";
+        activated(id) => {
+            root.last-id = id;
+            root.activations += 1;
+        }
+        toggled(id, checked) => {
+            root.last-id = id;
+            root.last-checked = checked;
+        }
+    }
+}

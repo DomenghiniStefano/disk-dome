@@ -1,7 +1,10 @@
 // The frame `ToolBar` and `PanelHeader` share: a bar of a fixed height on `bg`, `panel-pad` at its ends, its items
 // (`ToolBarRow`, folding into «⋯») at one end and the screen's own children (a search field, a breadcrumb, a segmented
 // control, a stretching gap) in the rest, centred on the bar's height, `tool-gap` apart, `group-gap` from the items.
-// Short of room the children give way to their minimum first, then the items fold.
+// Short of room the children give way to their minimum first, then the items fold. A vertical bar (`orientation`) is
+// `bar-height` wide and holds only its items, in a column from the top (or from the bottom with `items-side: end`),
+// folding as the bar gets shorter: Slint places the screen's children in one layout, whose direction cannot change at
+// run time, so a vertical bar shows none.
 //
 // Not a component of the design system: screens use `ToolBar` and `PanelHeader`, which inherit it (it is not exported
 // from `index.slint`).
@@ -23,10 +26,12 @@ export component ToolBarFrame {
     // Always in the «⋯» menu, after the folded items (the app menu, § 2.1); with any, the «⋯» always shows.
     in property <[MenuEntry]> more-entries;
     in property <ToolBarItemsSide> items-side: ToolBarItemsSide.start;
+    // `horizontal`: a row, as the window's toolbar; `vertical`: a column of items, as a tool palette.
+    in property <Orientation> orientation: Orientation.horizontal;
     // The «⋯» button's accessible name and tooltip.
     in property <string> more-label;
-    // Set by `ToolBar` and `PanelHeader`: the bar's height and its controls' size (`docs/slint.md` › Sizes and
-    // density).
+    // Set by `ToolBar` and `PanelHeader`: the bar's height (a vertical bar's width) and its controls' size
+    // (`docs/slint.md` › Sizes and density).
     in property <length> bar-height;
     in property <ButtonSize> control-size: ButtonSize.normal;
 
@@ -42,31 +47,42 @@ export component ToolBarFrame {
     // One of `more-entries` was chosen.
     callback more-activated(entry: MenuEntry);
 
+    property <bool> horizontal: root.orientation == Orientation.horizontal;
     property <bool> at-end: root.items-side == ToolBarItemsSide.end;
     property <bool> has-items: root.items.length > 0 || root.more-entries.length > 0;
-    property <length> gap: root.has-items ? Size.group-gap : 0;
-    property <length> inner: root.width - 2 * Size.panel-pad;
-    property <length> row-width: ToolBarLayout.row-width(row.min-width, row.preferred-width, root.inner - root.gap - slot.min-width);
+    // The room between the items and the children; a vertical bar has no children.
+    property <length> gap: root.has-items && root.horizontal ? Size.group-gap : 0;
+    property <length> slot-min: root.horizontal ? slot.min-width : 0;
+    property <length> inner: (root.horizontal ? root.width : root.height) - 2 * Size.panel-pad;
+    property <length> row-length: ToolBarLayout.row-length(row.min-length, row.preferred-length, root.inner - root.gap - root.slot-min);
+    property <length> min-length: 2 * Size.panel-pad + row.min-length + root.gap + root.slot-min;
+    property <length> preferred-length: 2 * Size.panel-pad + row.preferred-length + root.gap + (root.horizontal ? slot.preferred-width : 0);
 
-    height: root.bar-height;
-    min-width: 2 * Size.panel-pad + row.min-width + root.gap + slot.min-width;
-    preferred-width: 2 * Size.panel-pad + row.preferred-width + root.gap + slot.preferred-width;
+    min-width: root.horizontal ? root.min-length : root.bar-height;
+    preferred-width: root.horizontal ? root.preferred-length : root.bar-height;
+    max-width: root.horizontal ? Size.unbounded : root.bar-height;
+    min-height: root.horizontal ? root.bar-height : root.min-length;
+    preferred-height: root.horizontal ? root.bar-height : root.preferred-length;
+    max-height: root.horizontal ? root.bar-height : Size.unbounded;
 
     // Slint 1.19 has no toolbar role: a named group, its controls each read in turn.
     accessible-role: groupbox;
+    accessible-orientation: root.orientation;
 
     Rectangle {
         background: Theme.bg;
     }
 
     row := ToolBarRow {
-        x: root.at-end ? root.width - Size.panel-pad - self.width : Size.panel-pad;
-        width: root.row-width;
-        height: root.height;
+        x: !root.horizontal ? 0 : root.at-end ? root.width - Size.panel-pad - self.width : Size.panel-pad;
+        y: root.horizontal ? 0 : root.at-end ? root.height - Size.panel-pad - self.height : Size.panel-pad;
+        width: root.horizontal ? root.row-length : root.width;
+        height: root.horizontal ? root.height : root.row-length;
         items: root.items;
         more-entries: root.more-entries;
         size: root.control-size;
         side: root.items-side;
+        orientation: root.orientation;
         more-label: root.more-label;
         activated(id) => {
             root.activated(id);
@@ -80,9 +96,10 @@ export component ToolBarFrame {
     }
 
     slot := HorizontalLayout {
-        x: root.at-end ? Size.panel-pad : Size.panel-pad + root.row-width + root.gap;
-        width: max(0, root.inner - root.row-width - root.gap);
+        x: root.at-end ? Size.panel-pad : Size.panel-pad + root.row-length + root.gap;
+        width: max(0, root.inner - root.row-length - root.gap);
         height: root.height;
+        visible: root.horizontal;
         spacing: Size.tool-gap;
         cross-axis-alignment: center;
 

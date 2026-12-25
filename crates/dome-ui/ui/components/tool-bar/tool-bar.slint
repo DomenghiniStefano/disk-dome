@@ -7,9 +7,15 @@
 //
 // Every control is its own Tab stop, as the children are; the «⋯» opens with ↓ as every `MenuButton`, and `more-label`
 // is its accessible name and tooltip («More»). Slint 1.19 has no toolbar role: the bar is a `groupbox` named by the
-// screen's `accessible-label`, its controls read in turn. Not done: Radix Toolbar's roving focus (one Tab stop, arrows
-// between the controls), since Slint cannot walk the focus over a screen's children; vertical bars; links and toggle
-// groups as items (a `SegmentedControl` goes in the children).
+// screen's `accessible-label`, its controls read in turn.
+//
+// With `orientation: vertical` it is a column `toolbar` wide, as Radix's vertical Toolbar: its items stack from the
+// top, separators lie across it, the last items fold into «⋯» as it gets shorter, and the menu opens beside it. It
+// holds only its items, icon-only ones being the ones that fit its width; the screen's children are not shown
+// (`tool-bar-frame.slint`).
+//
+// Not done: Radix Toolbar's roving focus (one Tab stop, arrows between the controls), since Slint cannot walk the
+// focus over a screen's children; links and toggle groups as items (a `SegmentedControl` goes in the children).
 
 import { Size } from "../../tokens/size.slint";
 import { ButtonSize } from "../button/button.slint";
