@@ -63,6 +63,13 @@ export global BreadcrumbFit {
     pure callback hidden(items: [BreadcrumbItem], first-shown: int, keep-first: bool) -> [MenuEntry];
 }
 
+// The 12 px chevron between two segments, and before the «…».
+component BreadcrumbSeparator inherits Icon {
+    source: Icons.chevron-right;
+    size: IconSize.small;
+    tone: InkTone.faint;
+}
+
 export component Breadcrumb {
     in property <[BreadcrumbItem]> items;
     in property <BreadcrumbCollapse> collapse: BreadcrumbCollapse.middle;
@@ -117,6 +124,8 @@ export component Breadcrumb {
 
         for item[index] in root.items: Rectangle {
             property <bool> is-last: index == root.items.length - 1;
+            // Where you are reads in `ink`; the segments you can go to in `ink-muted`.
+            property <InkTone> ink: self.is-last ? InkTone.normal : InkTone.muted;
             property <bool> shown: index >= root.first-shown || (index == 0 && root.keep-first);
             property <length> lead: index > 0 ? root.separator : 0;
             // The segment with the separator before it, measured whether shown or not.
@@ -141,11 +150,8 @@ export component Breadcrumb {
             preferred-width: self.own + self.more;
             max-width: self.own + self.more;
 
-            if index > 0 && shown: Icon {
+            if index > 0 && shown: BreadcrumbSeparator {
                 x: 0;
-                source: Icons.chevron-right;
-                size: IconSize.small;
-                tone: InkTone.faint;
             }
 
             segment := Rectangle {
@@ -167,14 +173,14 @@ export component Breadcrumb {
                         Icon {
                             source: item.icon;
                             size: IconSize.small;
-                            tone: is-last ? InkTone.normal : InkTone.muted;
+                            tone: ink;
                         }
                     }
 
                     name := Label {
                         text: item.text;
                         step: TypeStep.caption;
-                        tone: is-last ? InkTone.normal : InkTone.muted;
+                        tone: ink;
                         accessible-role: none;
 
                         changed cut => {
@@ -237,11 +243,7 @@ export component Breadcrumb {
                 x: parent.own;
                 width: root.ellipsis-width;
 
-                if root.keep-first: Icon {
-                    source: Icons.chevron-right;
-                    size: IconSize.small;
-                    tone: InkTone.faint;
-                }
+                if root.keep-first: BreadcrumbSeparator { }
 
                 MenuButton {
                     icon: Icons.ellipsis;
