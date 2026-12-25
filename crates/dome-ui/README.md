@@ -59,7 +59,8 @@ crates/ui/ui/components/         DiskDome's own components, built only from `@do
 The primitives (`ui/primitives/`): `FocusTarget` (one keyboard stop), `Pressable` (pointer + keyboard, the states
 of § 5), `FocusRing`, `ProgressRing`, `TextEntry` (the one editable text, which like `Label` sets font properties),
 `placement.slint` (`Viewport` and `Placement`: where a popup goes, `docs/slint.md` › Layers and collisions),
-`PopupSurface` (the floating surface), `FieldFrame` (a field's box), and the globals `NoticeLook` (a notice's
+`PopupSurface` (the floating surface), `FieldFrame` (a field's box), `Wait` (a one-shot wait, the one `Timer` of Dome
+UI), `Typeahead` (a type-ahead's letters), and the globals `NoticeLook` (a notice's
 colours, icon and announcement), `BarValue` (how much of its track a bar fills) and `TooltipLayer` (the window's one
 tooltip, drawn by `DomeWindow` or by the popup it is in).
 `index.slint` also exports `Pressable`, `FocusTarget`, `FocusRing` and `ProgressRing` for an app's own components;
