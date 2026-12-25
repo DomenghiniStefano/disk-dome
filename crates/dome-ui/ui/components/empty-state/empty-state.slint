@@ -1,28 +1,49 @@
 // EmptyState: what an area says when it has nothing to show («No matches», a view without its data, a drive not
 // scanned yet), as shadcn's Empty. It takes the whole area it is given and centres its content there, `inset` from the
-// edges: a 32 px (`empty-icon`) icon in `ink-faint`, a `display` title, a `body` `ink-muted` description, one action,
-// then the screen's own content (its children: the drive cards, the scan mode's line, § 6.7, § 6.16). Icon, title,
-// description and content are `empty-gap` apart, the action `section-gap` under the text; each part is left out when
-// empty. Title and description are centred and wrap between words within `text-width`, so a wide area keeps them a
-// readable block; the content under them may be wider. A short area asks for the content's height (the screen
-// scrolls). The action is a `secondary` large button; the screen's call to action takes the `hero` size
-// (`crates/dome-ui/ui/components/button/button.slint`: one per screen).
+// edges: a 32 px (`empty-icon`) icon (alone or on a filled square, its `media`), a `display` title, a `body`
+// `ink-muted` description, one action, then the screen's own content (its children: the drive cards, the scan mode's
+// line, § 6.7, § 6.16). Icon, title, description and content are `empty-gap` apart, the action `section-gap` under
+// the text; each part is left out when empty. Title and description are centred and wrap between words within
+// `text-width`, so a wide area keeps them a readable block; the content under them may be wider. A short area asks for
+// the content's height (the screen scrolls). The action is a `secondary` large button; the screen's call to action
+// takes the `hero` size (`crates/dome-ui/ui/components/button/button.slint`: one per screen).
 //
 // Accessibility: a `groupbox` named by its title and described by its description, a polite live region (screen
 // readers say it when it replaces content that went), tested on the Kit (`crates/ui/tests/kit_notice_headless.rs`;
-// Slint 1.19 exposes the live region as a property and no announcement). Not done: shadcn's `EmptyMedia` on a filled
-// square (no design for it).
+// Slint 1.19 exposes the live region as a property and no announcement).
 
 import { Size } from "../../tokens/size.slint";
+import { Theme } from "../../tokens/theme.slint";
 import { TypeStep } from "../../tokens/type.slint";
 import { InkTone } from "../../tones.slint";
 import { Label, LabelWrap } from "../label/label.slint";
 import { Icon } from "../icon/icon.slint";
 import { Button, ButtonSize, ButtonVariant } from "../button/button.slint";
 
+// How the icon is drawn, as shadcn's `EmptyMedia` variants: `plain`, the icon alone in `ink-faint`; `icon`, the icon in
+// `ink-muted` centred on a `control` square (`radius-card`), `empty-media-pad` around it.
+export enum EmptyStateMedia { plain, icon }
+
+// Media → look. One place, so the Kit and the screens can never disagree.
+global EmptyStateLook {
+    public pure function fill(media: EmptyStateMedia) -> color {
+        return media == EmptyStateMedia.icon ? Theme.control : transparent;
+    }
+
+    public pure function pad(media: EmptyStateMedia) -> length {
+        return media == EmptyStateMedia.icon ? Size.empty-media-pad : 0;
+    }
+
+    public pure function tone(media: EmptyStateMedia) -> InkTone {
+        return media == EmptyStateMedia.icon ? InkTone.muted : InkTone.faint;
+    }
+}
+
 export component EmptyState {
     // One of `Icons`; none when empty.
     in property <image> icon;
+    // How the icon is drawn: alone (`plain`) or on a filled square (`icon`).
+    in property <EmptyStateMedia> media: EmptyStateMedia.plain;
     in property <string> title;
     // What happened and what to do, in one sentence (§ 6.9).
     in property <string> description;
@@ -77,10 +98,19 @@ export component EmptyState {
                 if root.has-icon: HorizontalLayout {
                     alignment: center;
 
-                    Icon {
-                        source: root.icon;
-                        side: Size.empty-icon;
-                        tone: InkTone.faint;
+                    Rectangle {
+                        background: EmptyStateLook.fill(root.media);
+                        border-radius: Size.radius-card;
+
+                        HorizontalLayout {
+                            padding: EmptyStateLook.pad(root.media);
+
+                            Icon {
+                                source: root.icon;
+                                side: Size.empty-icon;
+                                tone: EmptyStateLook.tone(root.media);
+                            }
+                        }
                     }
                 }
 
