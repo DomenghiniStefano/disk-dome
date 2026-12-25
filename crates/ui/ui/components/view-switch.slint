@@ -23,7 +23,6 @@ export component ViewSwitch {
     // shortcut from another section): both sides write.
     in-out property <ExploreView> current: ExploreView.both;
     in property <bool> enabled: true;
-    in property <length> control-height: Size.bar-control;
     // The Kit window only (`docs/slint.md` › The Kit): hover and pressed on the segment after the chosen one, focus on
     // the switch.
     in property <KitState> kit-state: KitState.live;
@@ -42,7 +41,7 @@ export component ViewSwitch {
             return reject;
         }
         if (event.text == "1" || event.text == "2" || event.text == "3") {
-            root.choose(event.text == "1" ? ExploreView.table : event.text == "2" ? ExploreView.both : ExploreView.map);
+            root.choose(root.view-at(event.text.to-float() - 1));
             return accept;
         }
         return reject;
@@ -57,6 +56,11 @@ export component ViewSwitch {
 
     pure function index-of(view: ExploreView) -> int {
         return view == ExploreView.table ? 0 : view == ExploreView.both ? 1 : 2;
+    }
+
+    // The segment's order and the shortcut's digit (less one) name the same layouts.
+    pure function view-at(index: int) -> ExploreView {
+        return index == 0 ? ExploreView.table : index == 1 ? ExploreView.both : ExploreView.map;
     }
 
     property <[SegmentedItem]> items: [
@@ -83,7 +87,7 @@ export component ViewSwitch {
     min-width: control.min-width;
     preferred-width: control.preferred-width;
     max-width: control.max-width;
-    height: root.control-height;
+    height: Size.bar-control;
 
     // The screen's choice reaches the control even after the user's own choice replaced its first binding.
     changed current => {
@@ -102,7 +106,7 @@ export component ViewSwitch {
         kit-state: root.kit-state;
         accessible-label: @tr("Layout");
         selected(index) => {
-            root.choose(index == 0 ? ExploreView.table : index == 1 ? ExploreView.both : ExploreView.map);
+            root.choose(root.view-at(index));
         }
     }
 }
