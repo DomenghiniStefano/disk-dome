@@ -1,7 +1,8 @@
 //! The Tooltip off screen (`crates/dome-ui/ui/components/tooltip/tooltip.slint`), on its test window
 //! `KitTooltipHarness`: the rest delay, an icon-only button saying its label, the pointer leaving closing it, the
 //! skip delay from one tooltip to the next, keyboard focus showing it at once and the focus leaving closing it, Esc
-//! and a press putting it away, a disabled button saying why, and a scroll closing the open tooltip.
+//! and a press putting it away, a disabled button saying why, a scroll closing the open tooltip, and a long reason
+//! wrapping inside the window at its far right.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the tooltips near both corners, for a look.
 
@@ -11,6 +12,7 @@ use dome_ui_harness::design_system;
 use dome_ui_harness::generated::KitTooltipHarness;
 use dome_ui_headless::Headless;
 use dome_ui_headless::waits::PAST_TOOLTIP_DELAY;
+use i_slint_backend_testing::ElementHandle;
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -24,6 +26,9 @@ const COOLED: Duration = Duration::from_millis(500);
 const INSET: f32 = 6.0;
 /// A point over the background, where nothing reacts.
 const NOWHERE: (f32, f32) = (480.0, 300.0);
+/// `Size.tooltip-max` and `Size.popup-margin` (normal density): a bubble's widest, and how far it stays inside the window.
+const TOOLTIP_MAX: f32 = 320.0;
+const POPUP_MARGIN: f32 = 8.0;
 
 /// The prefix of this test's shots (`Headless::save_shot`).
 const SHOTS: &str = "tooltip";
@@ -268,4 +273,36 @@ fn a_scroll_closes_the_open_tooltip() {
         harness.get_scrolled_shown(),
         "back on the button, the tooltip shows after the delay"
     );
+}
+
+/// The bubble the window draws, as its element: where it is and how big.
+fn bubble_box(harness: &KitTooltipHarness) -> (f32, f32, f32) {
+    let bubble = ElementHandle::find_by_element_type_name(harness, "TooltipBubble")
+        .next()
+        .expect("a bubble shows");
+    let (at, size) = (bubble.absolute_position(), bubble.size());
+    (at.x, size.width, size.height)
+}
+
+/// A reason longer than `tooltip-max` (Italian, in the top-right corner) wraps on more lines than a short one, is no
+/// wider than `tooltip-max`, and keeps `popup-margin` from the window's right edge.
+#[test]
+fn a_long_reason_wraps_and_stays_inside_at_the_far_right() {
+    let (mut headless, harness) = open();
+    headless.hover(second(&harness), middle(&harness));
+    after(&mut headless, PAST_TOOLTIP_DELAY);
+    let (_, _, one_line) = bubble_box(&harness);
+    headless.hover(NOWHERE.0, NOWHERE.1);
+    after(&mut headless, COOLED);
+
+    headless.hover(harness.get_wordy_x() + INSET, middle(&harness));
+    after(&mut headless, PAST_TOOLTIP_DELAY);
+    let (x, width, height) = bubble_box(&harness);
+    assert!(height > one_line, "the long reason wraps");
+    assert!(width <= TOOLTIP_MAX, "no wider than `tooltip-max`");
+    assert!(
+        x + width <= WIDTH as f32 - POPUP_MARGIN,
+        "`popup-margin` inside the window's right edge"
+    );
+    headless.save_shot(SHOTS, "long-reason");
 }
