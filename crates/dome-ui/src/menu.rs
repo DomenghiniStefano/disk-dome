@@ -19,6 +19,8 @@ pub struct MenuEntry {
     pub kind: MenuEntryKind,
     pub id: String,
     pub label: String,
+    /// Space-separated words a search finds the item by besides its label (`select::matches`).
+    pub keywords: String,
     pub disabled: bool,
     pub checked: bool,
 }
@@ -277,6 +279,7 @@ macro_rules! menu_nav {
                     },
                     id: entry.id.to_string(),
                     label: entry.label.to_string(),
+                    keywords: entry.keywords.to_string(),
                     disabled: entry.disabled,
                     checked: entry.checked,
                 })

@@ -9,7 +9,8 @@
 // Enter, Space, Alt+↓, Alt+↑ or F4 opens it on the chosen item, highlighted; with nothing chosen on the first item
 // (the keys) or none (the pointer). In the list the keys are a menu's: ↑ ↓ (stopping at the ends unless
 // `wrap-around`), Home, End, PgUp, PgDn, the type-ahead, Enter and Space choose, Esc and Tab close; a disabled item is
-// highlighted, never chosen; closing gives the focus back to the select. `selected` only when the choice changes:
+// highlighted, never chosen; closing gives the focus back to the select; a click outside closes the list and lands
+// where it falls (`passes-outside-click`). `selected` only when the choice changes:
 // choosing the chosen item again just closes the list. Closed, as Windows' combo box, ↓ and ↑ choose the next and
 // the previous enabled item without opening the list, stopping at the ends (with nothing chosen, the first and the
 // last), Home and End the first and the last; typing chooses the next enabled item starting with the letters, one
@@ -318,6 +319,8 @@ export component Select {
         // Opened by a letter, the list starts on its first match instead.
         start-index: root.chosen && root.query == "" ? root.current-index : -1;
         searchable: root.searchable;
+        // A combo box's list, as Windows': a click outside closes it and lands where it falls.
+        passes-outside-click: true;
         query <=> root.query;
         search-placeholder: root.search-placeholder;
         empty-text: root.searchable ? @tr("No results") : "";

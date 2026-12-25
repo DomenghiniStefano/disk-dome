@@ -1,8 +1,8 @@
 # Dome UI
 
 The design system of the Dome apps: a Slint library (`ui/`, imported as `@dome-ui`) and its Rust half (`src/`).
-Nothing in it is specific to DiskDome; it moves to its own repository with the second Dome app (card
-https://trello.com/c/9yiz5cgx), and the name is provisional.
+Nothing in it is specific to DiskDome; it moves to its own repository with the second Dome app,
+and the name is provisional.
 
 Where each kind of fact lives: a value, with its use and reason, in its token file (`ui/tokens/`); the rules, the
 checks with their blind spots and the Slint traps in `docs/slint.md`; what a component does in its tests and the
@@ -138,7 +138,8 @@ header comment and its test.
 What a component asks Rust for (Slint has no loops, no recursion, no prefix test) is a global answered by a module of
 `src/` and wired by its macro, all listed in `install!`: `BreadcrumbFit` (`breadcrumb.rs`, `breadcrumb_fit!`),
 `ChildWidths` (`child_widths.rs`, `child_widths!`: the widths the breadcrumb's segments and the toolbar's items hand
-over, `primitives/child-widths.slint`), `MenuNav` (`menu.rs`, `menu_nav!`), `OptionCardNav` and `RadioNav`
+over, `primitives/child-widths.slint`), `MenuNav` (`menu.rs`, `menu_nav!`), `PopupPress` (`popup.rs`,
+`popup_press!`: a click outside a combo box's list sent again to the window), `OptionCardNav` and `RadioNav`
 (`radio.rs`, `option_card_nav!`, `radio_nav!`), `SegmentedNav` (`segmented.rs`, `segmented_nav!`), `SelectNav`
 (`select.rs`, `select_nav!`), `TableNav` (`table.rs`, `table_nav!`), `TabNav` (`roving.rs`, `tab_nav!`, which also
 builds the tabs' «⋯» menu) and `ToolBarFit` (`tool_bar.rs`, `tool_bar_fit!`). `roving.rs` is the walk the segmented

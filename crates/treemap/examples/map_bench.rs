@@ -1,4 +1,4 @@
-//! Headless benchmark of the map (Trello cards 4.T4 and 4.T10, `docs/screens.md` § 12
+//! Headless benchmark of the map (cards 4.T4 and 4.T10, `docs/screens.md` § 12
 //! tests 4 and 10): layout, every style's redraw and the name placement at 1920 × 1080 on a
 //! generated tree of about 50 000 visible rectangles. Opens no window.
 //!

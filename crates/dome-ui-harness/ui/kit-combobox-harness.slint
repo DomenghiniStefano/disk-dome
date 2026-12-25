@@ -13,7 +13,8 @@ import {
 } from "@dome-ui";
 
 export global KitComboboxProbe {
-    // 0 «Video», 1 .mp4, 2 .mkv, 3 .mov, 4 —, 5 «Image», 6 .png, 7 .jpg, 8 .jpeg, 9 .psd (disabled), 10 .gif
+    // 0 «Video», 1 .mp4, 2 .mkv, 3 .mov, 4 —, 5 «Image», 6 .png (found by «screenshot» too), 7 .jpg, 8 .jpeg, 9 .psd
+    // (disabled), 10 .gif
     out property <[MenuEntry]> entries: [
         { kind: MenuEntryKind.section, label: "Video" },
         { label: ".mp4" },
@@ -21,7 +22,7 @@ export global KitComboboxProbe {
         { label: ".mov" },
         { kind: MenuEntryKind.separator },
         { kind: MenuEntryKind.section, label: "Image" },
-        { label: ".png" },
+        { label: ".png", keywords: "screenshot" },
         { label: ".jpg" },
         { label: ".jpeg" },
         { label: ".psd", disabled: true, reason: "Not scanned" },

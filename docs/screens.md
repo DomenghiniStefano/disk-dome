@@ -1634,7 +1634,7 @@ The full path and Windows' message go to the log, never into the sentence (§ 6.
 
 ## 12. Tests before the code relies on them
 
-Spikes and measurements, each a Trello card, each with a clear «passes if». The design waits on 1, 2 and 6;
+Spikes and measurements, each a card, each with a clear «passes if». The design waits on 1, 2 and 6;
 the rest is checked in the Kit as the components are built.
 
 | # | Test | How | Passes if |

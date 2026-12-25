@@ -49,6 +49,11 @@ export component TextEntry {
         return anchor == caret && caret == end;
     }
 
+    // Whether the caret is before the first character with nothing selected (← there leaves the text for the chips).
+    public function caret-at-start() -> bool {
+        return input.anchor-position-byte-offset == 0 && input.cursor-position-byte-offset == 0;
+    }
+
     min-height: Type.line(root.step);
     forward-focus: input;
 

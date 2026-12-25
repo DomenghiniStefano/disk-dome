@@ -138,6 +138,12 @@ fn combobox() {
     headless.wait(MENU_FADE);
     assert_eq!(chosen(&kit), ".png");
 
+    // A hidden keyword: «document» is in no label, only in the Documents' extensions, the first of which is .csv.
+    type_keys(&mut headless, "document");
+    key(&mut headless, Key::Return);
+    headless.wait(MENU_FADE);
+    assert_eq!(chosen(&kit), ".csv", "found by its category's name");
+
     // A quick turn of the wheel over the open list scrolls the list, not the Kit's page; a click then chooses the row
     // under the pointer, another extension. The list closed by Enter has faded out above: its popup is gone.
     headless.click(button.0, button.1);

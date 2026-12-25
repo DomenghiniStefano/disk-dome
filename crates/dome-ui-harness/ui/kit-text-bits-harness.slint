@@ -3,9 +3,9 @@
 // `crates/dome-ui/ui/components/chip/chip.slint`, `crates/dome-ui/ui/components/breadcrumb/breadcrumb.slint`): a path the
 // test narrows until it folds (in the middle and from the start) and cuts its last name, and the same path left to ask
 // its own width in a row wider than it, counting what it says; badges with and without an icon; key caps short and long
-// and a shortcut of three; a filter chip, a toggle chip, a swatch and a long chip in a box too narrow for it, counting
-// what each one says; then a long badge, a long key cap, a long chip and a long one-segment path in boxes too narrow for
-// them, and a badge laid over a button. Tests only; texts are the test's own, not translated.
+// and a shortcut of three; a filter chip, a toggle chip, a category's and an age's swatch, a long chip in a box too
+// narrow for it, counting what each one says; then a long badge, a long key cap, a long chip and a long one-segment path
+// in boxes too narrow for them, and a badge laid over a button. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -19,9 +19,9 @@ import {
     Button,
     BreadcrumbItem,
     BreadcrumbCollapse,
-    Data,
-    DataShade,
+    ChipSwatch,
     FileCategory,
+    AgeBucket,
     Icons,
     Size,
 } from "@dome-ui";
@@ -79,6 +79,8 @@ export component KitTextBitsHarness inherits DomeWindow {
     out property <length> toggle-x: toggle.x;
     out property <length> toggle-width: toggle.width;
     out property <length> swatch-width: swatch.width;
+    out property <length> swatch-x: swatch.x;
+    out property <length> age-x: age.x;
     out property <bool> toggle-checked: toggle.checked;
     out property <int> clicks;
     out property <int> removals;
@@ -209,7 +211,15 @@ export component KitTextBitsHarness inherits DomeWindow {
             swatch := Chip {
                 text: "Video";
                 variant: ChipVariant.toggle;
-                swatch: Data.colour(FileCategory.video, DataShade.base);
+                swatch: ChipSwatch.category;
+                category: FileCategory.video;
+            }
+
+            age := Chip {
+                text: "1 anno";
+                variant: ChipVariant.toggle;
+                swatch: ChipSwatch.age;
+                age: AgeBucket.y1;
             }
         }
 

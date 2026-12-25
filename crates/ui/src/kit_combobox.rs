@@ -34,7 +34,8 @@ pub fn install(kit: &KitWindow) {
         .set_extensions(ModelRc::new(VecModel::from(entries())));
 }
 
-/// Each category that has extensions: its title, then its extensions in alphabetical order, written `.ext`.
+/// Each category that has extensions: its title, then its extensions in alphabetical order, written `.ext`, each found
+/// by its category's name too (a hidden keyword: «document» finds .pdf).
 fn entries() -> Vec<MenuEntry> {
     let mut sorted = EXTENSIONS;
     sorted.sort_unstable();
@@ -47,6 +48,7 @@ fn entries() -> Vec<MenuEntry> {
                 .map(|extension| MenuEntry {
                     id: SharedString::from(*extension),
                     label: SharedString::from(format!(".{extension}")),
+                    keywords: SharedString::from(category.name()),
                     ..Default::default()
                 })
                 .collect();
