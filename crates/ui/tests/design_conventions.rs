@@ -415,6 +415,23 @@ const RULES: &[Rule] = &[
         },
     },
     Rule {
+        name: "no-fill-hover",
+        check: |s| {
+            // A control with no fill at rest takes the veil (`StateLook.veil`) under the pointer, never the filled
+            // controls' `control-hover` / `control-pressed`: caught when one of them and `transparent` share a statement.
+            // Blind spots: a rest colour held in a property, or `transparent` returned by another statement; a veil
+            // written by hand with `state-hover` / `state-press` is not seen.
+            let step =
+                Regex::new(r"(?:^|[^\w-])control-(?:hover|pressed)\b").expect("test data is valid");
+            let rest = Regex::new(r"(?:^|[^\w-])transparent\b").expect("test data is valid");
+            s.bare
+                .split([';', '{', '}'])
+                .filter(|statement| step.is_match(statement) && rest.is_match(statement))
+                .map(|statement| statement.split_whitespace().collect::<Vec<_>>().join(" "))
+                .collect()
+        },
+    },
+    Rule {
         name: "flickable-viewport",
         check: |s| {
             // `Flickable` takes `content-*`; `viewport-*` is deprecated (`docs/slint.md`, Slint 1.19 traps).
