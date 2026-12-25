@@ -2,7 +2,8 @@
 // suggestions and chips): a live SearchField over a fake parser of `key:value` words (`src/kit_search_filters.rs`). It
 // suggests the keys, then a key's values; a complete filter becomes a chip (Space, Enter or a chosen value), a click on
 // a chip puts it back in the text; an unknown key is the field's error. Then the busy ring (still with reduced motion),
-// and chips with an icon and a swatch. Kit only; texts are the Kit's own, not translated.
+// a field with recent searches (focus it empty; Rust drops the one removed), and chips with an icon and a swatch. Kit
+// only; texts are the Kit's own, not translated.
 
 import {
     ChipSwatch,
@@ -28,6 +29,9 @@ export global KitSearchFiltersData {
     // What the last search asked for, said under the field.
     in-out property <string> searched;
     in-out property <bool> busy;
+    // The recent searches' field: its list, set by Rust when the Kit opens, and the last search it ran.
+    in-out property <[string]> recent;
+    in-out property <string> recent-searched;
     pure callback suggestions(text: string) -> [MenuEntry];
     pure callback problem(text: string) -> string;
     // A suggestion chosen, by its id: the key or the whole filter it writes.
@@ -37,6 +41,8 @@ export global KitSearchFiltersData {
     callback chip-clicked(index: int);
     callback chips-cleared();
     callback search(text: string);
+    // Rust takes the recent search out of `recent`.
+    callback recent-removed(index: int);
 }
 
 export component KitSearchFiltersSection inherits VerticalLayout {
@@ -112,6 +118,34 @@ export component KitSearchFiltersSection inherits VerticalLayout {
                 tone: InkTone.muted;
                 wrap: LabelWrap.word;
                 horizontal-stretch: 1;
+            }
+        }
+
+        KitRow {
+            name: "recent searches";
+
+            SearchField {
+                width: Size.search-w;
+                placeholder: "Search names";
+                toggles: SearchFieldToggles.none;
+                recent-searches: KitSearchFiltersData.recent;
+                recent-search-removed(index) => {
+                    KitSearchFiltersData.recent-removed(index);
+                }
+                search-requested(text) => {
+                    KitSearchFiltersData.recent-searched = text;
+                }
+            }
+
+            // Centred on the field: a layout puts a shorter child at the top.
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+
+                Label {
+                    text: KitSearchFiltersData.recent-searched != "" ? "searched: " + KitSearchFiltersData.recent-searched : "focus the empty field";
+                    tone: InkTone.muted;
+                }
             }
         }
 
