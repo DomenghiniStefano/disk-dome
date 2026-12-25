@@ -62,7 +62,8 @@ crates/dome-ui/                  the design system (package `dome-ui`)
 crates/dome-ui-harness/          the components' test windows (`ui/kit-<name>-harness.slint`, exported by
                                  `ui/harness.slint`) and their off-screen tests (`tests/<name>_headless.rs`), built
                                  without the app or the Kit
-crates/dome-ui-headless/         the off-screen Slint platform of every UI test: the software renderer into a buffer
+crates/dome-ui-headless/         the off-screen Slint platform of every UI test: the software renderer into a buffer,
+                                 and the tests' helpers (gestures, pixels, `waits`, `access` behind `testing`)
 crates/ui/ui/kit/                the Kit window (in the app, behind the `kit` feature)
 crates/ui/ui/components/         DiskDome's own components, built only from `@dome-ui`
 ```
