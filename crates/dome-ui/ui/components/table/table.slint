@@ -1260,8 +1260,9 @@ export component Table {
             root.glide-from = root.glide + (row - root.first-row) * root.row-height + offset - root.row-offset;
             root.glide-start = animation-tick();
             root.gliding = true;
-            glide-end.running = false;
+            // `restart()` starts a running wait again, `running` a stopped one (`docs/slint.md` › Slint 1.19 traps).
             glide-end.running = true;
+            glide-end.restart();
         } else {
             root.gliding = false;
         }

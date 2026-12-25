@@ -143,8 +143,9 @@ export component Select {
 
     function type(text: string) {
         root.typed += text;
-        typeahead-reset.running = false;
+        // `restart()` starts a running wait again, `running` a stopped one (`docs/slint.md` › Slint 1.19 traps).
         typeahead-reset.running = true;
+        typeahead-reset.restart();
         root.choose(SelectNav.typeahead(root.entries, root.current-index, root.typed));
     }
 

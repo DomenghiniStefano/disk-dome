@@ -1,0 +1,7 @@
+// as: dome-ui/components/select/select.slint
+// A wait meant to start again on each key: stopped and started in one handler, it keeps its first wait.
+export component Bad inherits Rectangle {
+    wait := Timer { interval: 1s; running: false; }
+    function typed() { wait.running = false;
+        wait.running = true; }
+}

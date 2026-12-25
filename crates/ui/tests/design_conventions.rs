@@ -399,6 +399,22 @@ const RULES: &[Rule] = &[
         },
     },
     Rule {
+        name: "timer-restart",
+        check: |s| {
+            // Slint reads `running` after the handler, so a timer stopped and started again in one go keeps its first
+            // wait; `running = true; restart()` starts it again (`docs/slint.md`, Slint 1.19 traps). Blind spots:
+            // anything written between the stop and the start; a stop and a start in two functions one handler calls.
+            Regex::new(
+                r"(?:^|[^\w-])([\w-]+)\.running\s*=\s*false\s*;\s*([\w-]+)\.running\s*=\s*true\b",
+            )
+            .expect("test data is valid")
+            .captures_iter(&s.bare)
+            .filter(|c| c[1] == c[2])
+            .map(|c| c[0].trim_start().to_owned())
+            .collect()
+        },
+    },
+    Rule {
         name: "flickable-viewport",
         check: |s| {
             // `Flickable` takes `content-*`; `viewport-*` is deprecated (`docs/slint.md`, Slint 1.19 traps).
