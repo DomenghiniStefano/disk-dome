@@ -1,0 +1,47 @@
+// The Splitter's test window for its sizes in percent (`tests/splitter_headless.rs`;
+// `crates/dome-ui/ui/components/splitter/`): a splitter across the whole window, whose first pane keeps 42 % of it as
+// the test resizes the window, with a limit in percent and one in pixels, at a height the test computes from the
+// tokens. Tests only.
+
+import {
+    DomeWindow,
+    Size,
+    Splitter,
+    SplitterUnit,
+} from "@dome-ui";
+
+export component KitSplitterHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // In percent: the first pane 42 % of the total by default, at most 75 % of it, the second pane at least
+    // `treemap-min`.
+    out property <length> percent-total: root.width;
+    in-out property <float> percent-share: 42%;
+    out property <length> percent-height: Size.treemap-min;
+    out property <length> percent-actual: percent.actual-position;
+    out property <int> percent-resizes;
+    out property <length> percent-last-resize;
+
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.percent-total;
+        height: root.percent-height;
+
+        percent := Splitter {
+            x: self.actual-position;
+            height: parent.height;
+            unit: SplitterUnit.percent;
+            total: root.percent-total;
+            share <=> root.percent-share;
+            default-position: self.total * 42%;
+            max-before: self.total * 75%;
+            min-after: Size.treemap-min;
+            resized(position) => {
+                root.percent-resizes += 1;
+                root.percent-last-resize = position;
+            }
+        }
+    }
+}

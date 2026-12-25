@@ -5,10 +5,14 @@
 // `step`, Home and End to either limit, Enter back to the default; a click does not take the focus; a double click
 // restores the default as well. Disabled, it is faded and takes no pointer and no focus.
 //
+// Sizes in pixels or in percent, as react-resizable-panels': with `unit: percent` the first pane keeps its `share` of
+// `total`, so it follows the window as it is resized; a limit or a default in percent is a binding on `total`
+// (`default-position: self.total * 42%`), so it follows too.
+//
 // Slint 1.19 has no separator role: screen readers get a `slider` over the first pane's length in logical pixels,
 // with its limits and `step`, increment and decrement, named by the screen's `accessible-label` (default «Resize»).
 // Not done, none being in the design: collapsing a pane to zero (react-resizable-panels' `collapsible`, WAI-ARIA's
-// Enter), sizes in percent, one group of several panes.
+// Enter), one group of several panes.
 //
 // The screen lays the panes out from `actual-position` (the first pane that long, the line after it, the second pane
 // the rest of `total`) and places the splitter between them, after both or with `z: Size.z-splitter`, so its hit area
@@ -22,6 +26,10 @@ import { InputMode } from "../../input-mode.slint";
 import { FocusTarget } from "../../primitives/focus-target.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
 
+// How the first pane's length is held when `total` changes (a window resized): `pixels` keeps `position`, `percent`
+// keeps `share`, its part of `total`.
+export enum SplitterUnit { pixels, percent }
+
 export component Splitter {
     // `horizontal`: the panes sit side by side and the line stands upright (`col-resize`), as react-resizable-panels'
     // `direction`; `vertical`: one above the other (the table over the map).
@@ -30,6 +38,11 @@ export component Splitter {
     // remembered one: both sides write. It may sit outside the limits (a window made smaller): `actual-position` is
     // what is shown, and the position comes back when the room does.
     in-out property <length> position;
+    // `pixels`: `position` holds the first pane's length; `percent`: `share` does.
+    in property <SplitterUnit> unit: SplitterUnit.pixels;
+    // With `unit: percent`, the first pane's part of `total`, from 0 to 1 (`42%` is 0.42). Both sides write it, as
+    // `position`.
+    in-out property <float> share;
     // Where a double click and Enter put it.
     in property <length> default-position;
     // The whole length being split: both panes and the line.
@@ -46,8 +59,8 @@ export component Splitter {
     // The Kit window only (`docs/slint.md` › The Kit).
     in property <KitState> kit-state: KitState.live;
 
-    // `position` kept inside both panes' limits: the first pane's length on screen.
-    out property <length> actual-position: root.limited(root.position);
+    // `position` (or `share` of `total`) kept inside both panes' limits: the first pane's length on screen.
+    out property <length> actual-position: root.limited(root.percent ? root.total * root.share : root.position);
     // The pointer holds it (the tests read it).
     out property <bool> dragging: root.enabled && (root.kit-state == KitState.pressed || (root.kit-state == KitState.live && touch.pressed));
 
@@ -55,6 +68,7 @@ export component Splitter {
     callback resized(position: length);
 
     property <bool> horizontal: root.orientation == Orientation.horizontal;
+    property <bool> percent: root.unit == SplitterUnit.percent;
     property <bool> hovered: root.enabled && (root.kit-state == KitState.hover || (root.kit-state == KitState.live && touch.has-hover));
     property <length> line: Size.border-hairline;
     // The first pane's limits, from both panes' own.
@@ -76,10 +90,15 @@ export component Splitter {
     }
 
     function move-to(wanted: length) {
-        if (root.limited(wanted) != root.actual-position) {
-            root.position = root.limited(wanted);
-            root.resized(root.position);
+        if (root.limited(wanted) == root.actual-position) {
+            return;
         }
+        if (!root.percent) {
+            root.position = root.limited(wanted);
+        } else if (root.total > 0) {
+            root.share = root.limited(wanted) / root.total;
+        }
+        root.resized(root.actual-position);
     }
 
     // Upright for side-by-side panes, lying for stacked ones; the length along the line is given where it is placed.
