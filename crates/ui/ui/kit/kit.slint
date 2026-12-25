@@ -12,7 +12,8 @@ import {
     Size,
     TypeStep,
     Label,
-    ScrollBar,
+    ScrollArea,
+    ScrollAxis,
     SearchField,
     SegmentedControl,
     DomeWindow,
@@ -172,95 +173,67 @@ export component KitWindow inherits DomeWindow {
             }
         }
 
-        Rectangle {
-            flick := Flickable {
-                width: parent.width;
-                height: parent.height;
-                content-height: sections.preferred-height;
-                // A mouse drag stays with the scroll bar, grip or header under it (`docs/slint.md`).
-                mouse-drag-pan-enabled: false;
+        // The page follows the window down to the shown sections' minimum, and scrolls sideways below it.
+        flick := ScrollArea {
+            axis: ScrollAxis.both;
 
-                sections := VerticalLayout {
-                    padding: Size.space-16;
-                    alignment: start;
+            sections := VerticalLayout {
+                padding: Size.space-16;
+                alignment: start;
 
-                    text := KitText { }
+                text := KitText { }
 
-                    KitTokens { }
+                KitTokens { }
 
-                    KitLabelSection { }
+                KitLabelSection { }
 
-                    KitIconSection { }
+                KitIconSection { }
 
-                    KitButtonSection { }
+                KitButtonSection { }
 
-                    KitSegmentedSection { }
+                KitSegmentedSection { }
 
-                    KitTabsSection { }
+                KitTabsSection { }
 
-                    KitToggleSection { }
+                KitToggleSection { }
 
-                    KitChoiceSection { }
+                KitChoiceSection { }
 
-                    KitSearchSection { }
+                KitSearchSection { }
 
-                    search-filters-section := KitSearchFiltersSection { }
+                search-filters-section := KitSearchFiltersSection { }
 
-                    KitTextFieldSection { }
+                KitTextFieldSection { }
 
-                    menu-section := KitMenuSection { }
+                menu-section := KitMenuSection { }
 
-                    KitSelectSection { }
+                KitSelectSection { }
 
-                    combobox-section := KitComboboxSection { }
+                combobox-section := KitComboboxSection { }
 
-                    KitBarsSection { }
+                KitBarsSection { }
 
-                    KitTooltipSection { }
+                KitTooltipSection { }
 
-                    KitTextBitsSection { }
+                KitTextBitsSection { }
 
-                    KitDialogSection { }
+                KitDialogSection { }
 
-                    KitAlertsSection { }
+                KitAlertsSection { }
 
-                    cards-section := KitCardsSection { }
+                cards-section := KitCardsSection { }
 
-                    KitScrollBarSection { }
+                KitScrollBarSection { }
 
-                    KitProgressSection { }
+                KitProgressSection { }
 
-                    table-section := KitTableSection { }
+                table-section := KitTableSection { }
 
-                    treemap-section := KitTreemapSection { }
+                treemap-section := KitTreemapSection { }
 
-                    drives-section := KitDrivesSection { }
+                drives-section := KitDrivesSection { }
 
-                    views-section := KitViewsSection { }
-                }
-            }
-
-            // Where the page scrolls both ways, each bar stops short of the other, as the table's do. Each bar is placed
-            // at its start (`y: 0`, `x: 0`): an element without a place is centred, and a shortened bar would then
-            // stop short at both ends.
-            ScrollBar {
-                x: parent.width - self.width;
-                y: 0;
-                height: parent.height - (flick.content-width > flick.width ? Size.scrollbar : 0);
-                value <=> flick.content-y;
-                content-length: flick.content-height;
-                visible-length: flick.height;
-            }
-
-            // The page follows the window down to the shown sections' minimum, and scrolls sideways below it.
-            ScrollBar {
-                orientation: Orientation.horizontal;
-                x: 0;
-                y: parent.height - self.height;
-                width: parent.width - (flick.content-height > flick.height ? Size.scrollbar : 0);
-                value <=> flick.content-x;
-                content-length: flick.content-width;
-                visible-length: flick.width;
+                views-section := KitViewsSection { }
             }
         }
     }

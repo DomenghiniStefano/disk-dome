@@ -199,9 +199,10 @@ component ToastCard inherits TouchArea {
         // Not a Tab stop and not focused by a click: it only hears Esc from the buttons inside.
         focus-on-click: false;
         focus-on-tab-navigation: false;
-        key-pressed(event) => {
+        // Esc reaches it only from a focused button inside, and before that button: a button whose tooltip shows
+        // would take the first Esc for the tooltip, and the notice would need a second.
+        capture-key-pressed(event) => {
             if (event.text == Key.Escape) {
-                // Esc reaches it only from a focused button inside.
                 root.dismissed(true);
                 return accept;
             }
@@ -225,6 +226,8 @@ component ToastCard inherits TouchArea {
             // It rises from below, from the bar under it.
             side: PopupSide.top;
             animate-in: root.animate-in;
+            // The card of a notice that went fades out as a menu does (`Motion.fast`).
+            leaving: root.leaving;
 
             HorizontalLayout {
                 spacing: Size.label-gap;
@@ -500,36 +503,18 @@ export component Toast {
         }
     }
 
-    // Before the card, so the next notice is drawn over it and takes the pointer.
-    if root.leaving: Rectangle {
-        // Slint animates a change only from a value it has already read (`PopupSurface`).
-        property <float> start-opacity;
-        property <bool> faded;
-
+    // Before the card, so the next notice is drawn over it and takes the pointer. Its surface fades it out
+    // (`PopupSurface`'s `leaving`).
+    if root.leaving: ToastCard {
         x: root.card-x;
         y: root.height - root.margin-y - self.height;
         width: root.card-width;
-        height: gone.preferred-height;
-        opacity: self.faded ? 0 : 1;
-        animate opacity {
-            duration: Motion.fast;
-            easing: Motion.ease-out;
-        }
-
-        init => {
-            self.start-opacity = self.opacity;
-            self.faded = true;
-        }
-
-        gone := ToastCard {
-            width: 100%;
-            height: 100%;
-            notice: root.leaving-notice;
-            max-lines: root.max-lines;
-            close-label: root.close-label;
-            animate-in: false;
-            leaving: true;
-        }
+        height: self.preferred-height;
+        notice: root.leaving-notice;
+        max-lines: root.max-lines;
+        close-label: root.close-label;
+        animate-in: false;
+        leaving: true;
     }
 
     if root.shown: ToastCard {

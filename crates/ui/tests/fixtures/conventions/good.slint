@@ -24,10 +24,14 @@ export component Good inherits Rectangle {
     Label { text: @tr("See https://example.org"); }
     IconButton { icon: Icons.refresh; accessible-label: @tr("Rescan"); }
     Pressable { accessible-role: button; }
+    // A content that scrolls is a `ScrollArea`, never a `Flickable` of the screen's own.
+    ScrollArea { Label { text: @tr("Scan"); } }
     // A wait is a `Wait`; a name that ends in «Timer» is not one.
     wait := Wait { interval: Motion.fast; }
     SessionTimer { }
     function typed() { wait.start(); }
+    // The context-menu keys are asked of `MenuKeys`, never tested by hand.
+    function opens(event: KeyEvent) -> bool { return MenuKeys.opens-context(event); }
     // A filled control steps its fill; a control with no fill at rest takes the veil, `transparent` at rest.
     function filled(hovered: bool) -> color { return hovered ? Theme.control-hover : Theme.control; }
     function bare(hovered: bool) -> color { return hovered ? Theme.state-hover : transparent; }

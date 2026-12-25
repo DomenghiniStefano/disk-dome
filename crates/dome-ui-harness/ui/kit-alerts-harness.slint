@@ -31,6 +31,8 @@ export component KitAlertsHarness inherits DomeWindow {
 
     // A popup or a dialog is open: the toast waits.
     in property <bool> held;
+    // The toast's `x` name, which its tooltip says: empty (no tooltip) unless a test names it.
+    in property <string> close-label;
     // Windows' «Animation effects» off: the test turns it on and off here, since `Motion` is not exported to Rust.
     in property <bool> reduced;
     changed reduced => {
@@ -134,6 +136,7 @@ export component KitAlertsHarness inherits DomeWindow {
 
             toast := Toast {
                 held: root.held;
+                close-label: root.close-label;
                 action-activated => {
                     root.action-clicks += 1;
                 }

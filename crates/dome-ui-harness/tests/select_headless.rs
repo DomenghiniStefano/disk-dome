@@ -4,7 +4,8 @@
 //! or, with none, on the first, the last or no item; choosing, disabled items, the arrows stopping at the ends or going
 //! round, End, Home, PgDn, PgUp, the type-ahead and Space in the list, Esc and Tab closing it, Esc giving the focus
 //! back, the type-ahead on the closed select (its reset counted from the last letter, one letter repeated walking its
-//! items), a disabled select, and the list never narrower than the select, opening above near the window's bottom.
+//! items), a disabled select, the list never narrower than the select, opening above near the window's bottom, and Tab
+//! landing on the select itself.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the select open and the long list open on its chosen item, for a look.
 
@@ -418,4 +419,25 @@ fn select_works_by_pointer_and_keyboard() {
     headless.press_key(Key::Tab);
     assert!(!harness.get_sort_open(), "Tab closes the list");
     assert_eq!(harness.get_current(), NAME);
+}
+
+/// Tab lands on the select the user sees, and Enter opens its list: the key shell around its button is no Tab stop of
+/// its own (it was one, invisible before the button, and took Tab and Enter).
+#[test]
+fn tab_lands_on_the_visible_select() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitSelectHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    headless.frame();
+
+    // `sort`, the first select of the window, is its first Tab stop.
+    headless.press_key(Key::Tab);
+    headless.frame();
+    headless.press_key(Key::Return);
+    headless.wait(OPENED);
+    assert!(
+        harness.get_sort_open(),
+        "one Tab reaches the select, and Enter opens it"
+    );
 }

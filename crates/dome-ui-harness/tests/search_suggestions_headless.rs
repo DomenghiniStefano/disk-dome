@@ -18,9 +18,11 @@ use std::time::Duration;
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitSearchSuggestionsHarness, KitSearchSuggestionsProbe};
 use dome_ui_headless::Headless;
-use i_slint_backend_testing::ElementHandle;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
+use support::bubble;
+
+mod support;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -401,14 +403,6 @@ fn search_suggestions_keys_pointer_placement_and_busy() {
         "not busy: the icon is back"
     );
     harness.set_reduced(false);
-}
-
-/// What the tooltip showing says, if one shows: wherever it is drawn, in the window or over a popup.
-fn bubble(harness: &KitSearchSuggestionsHarness) -> Option<String> {
-    ElementHandle::find_by_element_type_name(harness, "TooltipBubble")
-        .next()
-        .and_then(|bubble| bubble.accessible_label())
-        .map(|text| text.to_string())
 }
 
 /// A suggestion's tooltip is drawn over the list: the disabled «attr:» says why after the delay, over the rows under
