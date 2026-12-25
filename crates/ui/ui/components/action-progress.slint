@@ -1,12 +1,12 @@
 // ActionProgress (`docs/slint.md` › Layers and collisions): every running operation (moving, deleting, copying,
-// comparing, scanning another drive, exporting) in the status bar, never floating over the window. The item, at the
-// right of the status bar before «Live»: the operation's icon (`trash-2` deleting, `folder-input` moving or copying,
-// `hard-drive` scanning or comparing, `share` exporting, `layers` for several), what it does or «{n} operations», a
-// 48 × 4 bar and the percentage, all of them weighted by size (Rust, `OperationNav.summary`); its tooltip lists each
-// one with its percentage, «what it does · 28.6%», and never shows while the popup is open. It is one Tab stop; it
-// stays pressed while its popup is open; with nothing running it takes no room. On a narrow window its label gives way
-// after the left texts (`docs/slint.md` › Layers and collisions), down to `statusbar-item-min-w`; the icon, bar and
-// percentage stay. The popup is 360 wide, on the menus' level-1 surface (`MenuFrame`); its rows' bars are 4 px, the
+// comparing, scanning another drive, exporting) in the status bar, never floating over the window. The item, a
+// `button` `StatusBarItem` at the right of the status bar before «Live»: the operation's icon (`trash-2` deleting,
+// `folder-input` moving or copying, `hard-drive` scanning or comparing, `share` exporting, `layers` for several), what
+// it does or «{n} operations», a 48 × 4 bar and the percentage, all of them weighted by size (Rust,
+// `OperationNav.summary`); its tooltip lists each one with its percentage, «what it does · 28.6%», and never shows
+// while the popup is open. It is one Tab stop; it stays pressed (`held`) while its popup is open; with nothing running
+// it takes no room. On a narrow window its label gives way after the left texts (`docs/slint.md` › Layers and
+// collisions), down to `statusbar-item-min-w` beside the icon, bar and percentage, which stay. The popup is 360 wide, on the menus' level-1 surface (`MenuFrame`); its rows' bars are 4 px, the
 // numbers have three figures with the part in the whole's unit, the time left is in seconds below a minute, then in
 // minutes and hours rounded up (nothing when not known, «Stopping…» while it stops); its scroll bar lies over the
 // rows' right padding, as in menus; while one stops its «Stop» goes and its place stays.
@@ -34,7 +34,6 @@ import {
     Button,
     ButtonSize,
     ButtonVariant,
-    FocusRing,
     Icon,
     Icons,
     InkTone,
@@ -42,19 +41,18 @@ import {
     Label,
     LabelWrap,
     MenuFrame,
-    Motion,
     Placement,
     PopupAlign,
     PopupAnchor,
     PopupSide,
-    Pressable,
     ProgressBar,
     ProgressBarMode,
     ScrollArea,
     Size,
-    StateLook,
+    StatusBarGiveWay,
+    StatusBarItem,
+    StatusBarItemKind,
     Theme,
-    Tooltip,
     TypeStep,
 } from "@dome-ui";
 import {
@@ -177,10 +175,10 @@ export component ActionProgress {
     out property <string> label: root.shown ? OperationLook.label(root.operations) : "";
     out property <string> tooltip: OperationNav.wired ? OperationNav.tooltip(root.operations) : "";
     out property <bool> popup-open: popup.is-open;
-    out property <bool> tooltip-shown: tip.shown;
-    out property <bool> has-focus: press.has-focus;
+    out property <bool> tooltip-shown: item.tooltip-shown;
+    out property <bool> has-focus: item.has-focus;
     // The label gave way to a narrow window (the tests read it).
-    out property <bool> label-cut: name.cut;
+    out property <bool> label-cut: item.cut;
     // Where the item's bar is drawn, in window coordinates (the tests read its pixels).
     out property <Point> bar-at: bar.absolute-position;
 
@@ -200,7 +198,6 @@ export component ActionProgress {
 
     property <OperationFigures> unknown;
     property <bool> shown: root.operations.length > 0;
-    property <bool> live: root.kit-state == KitState.live;
     // The item in window coordinates: the popup's anchor.
     property <PopupAnchor> anchor: {
         x: root.absolute-position.x,
@@ -218,47 +215,31 @@ export component ActionProgress {
 
     height: Size.statusbar;
     // Nothing running: no room taken. Short of room, the label gives way down to `statusbar-item-min-w`.
-    min-width: root.shown ? content.min-width : 0;
-    preferred-width: root.shown ? content.preferred-width : 0;
+    min-width: root.shown ? item.min-width : 0;
+    preferred-width: root.shown ? item.preferred-width : 0;
     max-width: self.preferred-width;
     horizontal-stretch: 0;
     visible: root.shown;
 
-    forward-focus: press;
+    forward-focus: item;
 
-    Rectangle {
-        border-radius: Size.radius-button;
-        // The item stays pressed while its popup is open, as a menu button does.
-        background: StateLook.veil(press.hovered, press.pressed || popup.is-open);
-        animate background { duration: Motion.fast; }
-    }
-
-    content := HorizontalLayout {
+    item := StatusBarItem {
         width: root.width;
         height: root.height;
-        padding-left: Size.statusbar-pad-x;
-        padding-right: Size.statusbar-pad-x;
-        spacing: Size.label-gap;
-
-        VerticalLayout {
-            alignment: center;
-
-            Icon {
-                source: root.operations.length == 1 ? OperationLook.icon(root.operations[0].kind) : Icons.layers;
-            }
-        }
-
-        VerticalLayout {
-            alignment: center;
-            min-width: min(self.preferred-width, Size.statusbar-item-min-w);
-            horizontal-stretch: 1;
-
-            name := Label {
-                text: root.label;
-                step: TypeStep.caption;
-                tone: InkTone.muted;
-                accessible-role: none;
-            }
+        text: root.label;
+        icon: root.operations.length == 1 ? OperationLook.icon(root.operations[0].kind) : Icons.layers;
+        tooltip: root.tooltip;
+        kind: StatusBarItemKind.button;
+        give-way: StatusBarGiveWay.later;
+        enabled: root.shown;
+        // The item stays pressed while its popup is open, as a menu button does, and its tooltip keeps quiet: the
+        // popup shows what it would say.
+        held: popup.is-open;
+        expandable: true;
+        value: root.summary.percent-text;
+        kit-state: root.kit-state;
+        clicked => {
+            root.open();
         }
 
         VerticalLayout {
@@ -286,54 +267,6 @@ export component ActionProgress {
                 accessible-role: none;
             }
         }
-    }
-
-    // A button: Slint wants a constant role, and the item is always one.
-    Rectangle {
-        width: root.width;
-        height: root.height;
-        accessible-role: AccessibleRole.button;
-        accessible-label: root.label;
-        accessible-value: root.summary.percent-text;
-        accessible-description: root.tooltip;
-        accessible-expandable: true;
-        accessible-expanded: popup.is-open;
-        accessible-action-default => {
-            root.open();
-        }
-        accessible-action-expand => {
-            root.open();
-        }
-    }
-
-    if press.show-focus: FocusRing {
-        radius: Size.radius-button;
-    }
-
-    press := Pressable {
-        enabled: root.shown;
-        kit-state: root.kit-state;
-        activated => {
-            root.open();
-        }
-        // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`).
-        key-pressed(event) => {
-            if (event.text == Key.Escape && tip.shown) {
-                tip.dismiss();
-                return accept;
-            }
-            return reject;
-        }
-    }
-
-    // After the pointer area; not while the popup shows what it would say.
-    tip := Tooltip {
-        text: root.tooltip;
-        hovered: root.live && press.hovered && !popup.is-open;
-        focused: root.live && press.show-focus && !popup.is-open;
-        pressed: press.pressed;
-        // The status bar is at the window's bottom: its tooltips open above it.
-        side: PopupSide.top;
     }
 
     popup := PopupWindow {
