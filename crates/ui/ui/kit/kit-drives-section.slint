@@ -1,10 +1,10 @@
 // The Kit's «Drives» sections (`crates/ui/ui/components/drive-tabs.slint`,
 // `crates/ui/ui/components/drive-picker.slint`, `crates/ui/ui/components/drive-card.slint`): DiskDome's own drive tabs,
-// «+» menu and drive cards, working over a fake PC in Rust (`src/kit_drives.rs`): the tabs choose, close and reopen,
-// the USB drive can be plugged in and removed while the Kit is open, the scans advance, the cards ask to scan and open,
-// and every state of a tab and a card is shown, in a title bar and in a bar too narrow for its tabs. The bars and cards
-// are the real components; the texts of the samples are the Kit's own, not translated (rule `untranslated` exempts
-// `kit/`).
+// «+» menu and drive cards, working over a fake PC in Rust (`src/kit_drives.rs`): the tabs choose, close, reopen and
+// move (drag, Ctrl+Shift+PgUp / PgDn), the USB drive can be plugged in and removed while the Kit is open, the scans
+// advance, the cards ask to scan and open, and every state of a tab and a card is shown, in a title bar and in a bar
+// too narrow for its tabs. The bars and cards are the real components; the texts of the samples are the Kit's own, not
+// translated (rule `untranslated` exempts `kit/`).
 
 import {
     Button,
@@ -39,6 +39,7 @@ export global KitDrivesData {
     callback selected(index: int);
     callback close-requested(index: int);
     callback reopen-requested();
+    callback moved(from: int, to: int);
     callback drive-chosen(index: int);
     callback recent-chosen(index: int);
     callback choose-folder-requested();
@@ -98,6 +99,11 @@ component KitDriveBar {
                         reopen-requested => {
                             if (root.live) {
                                 KitDrivesData.reopen-requested();
+                            }
+                        }
+                        moved(from, to) => {
+                            if (root.live) {
+                                KitDrivesData.moved(from, to);
                             }
                         }
                         drive-chosen(index) => {

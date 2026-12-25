@@ -13,21 +13,25 @@ import { NoticeKind } from "../notice.slint";
 
 export global NoticeLook {
     // An info bar's ground (`crates/dome-ui/ui/components/notice/info-bar.slint`): the state at 14 %, the accent's own
-    // soft fill for `info`.
+    // soft fill for `info`, the plain `control` for `neutral` (no state to say).
     public pure function fill(kind: NoticeKind) -> color {
         return kind == NoticeKind.warning ? Theme.warning-soft
             : kind == NoticeKind.danger ? Theme.danger-soft
             : kind == NoticeKind.success ? Theme.success-soft
+            : kind == NoticeKind.neutral ? Theme.control
             : Theme.accent-soft;
     }
 
+    // `neutral`'s icon is `ink-muted`, as any icon beside a text that says it (`docs/slint.md` › Icons): no accent.
     public pure function tone(kind: NoticeKind) -> InkTone {
         return kind == NoticeKind.warning ? InkTone.warning
             : kind == NoticeKind.danger ? InkTone.danger
             : kind == NoticeKind.success ? InkTone.success
+            : kind == NoticeKind.neutral ? InkTone.muted
             : InkTone.accent;
     }
 
+    // `info` and `neutral` share `info`.
     public pure function icon(kind: NoticeKind) -> image {
         return kind == NoticeKind.warning ? Icons.triangle-alert
             : kind == NoticeKind.danger ? Icons.circle-alert

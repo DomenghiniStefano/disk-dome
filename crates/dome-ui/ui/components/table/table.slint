@@ -716,7 +716,7 @@ export component Table {
             return;
         }
         if (root.drag-from < 0) {
-            if (max(x - root.press-x, root.press-x - x) < Size.table-drag-start) {
+            if (max(x - root.press-x, root.press-x - x) < Size.drag-start) {
                 return;
             }
             if (!root.column-reorder) {

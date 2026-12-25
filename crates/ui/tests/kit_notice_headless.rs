@@ -159,6 +159,17 @@ fn notices() {
             AccessibleLiveness::Polite,
             "Done",
         ),
+        (
+            "E: non è collegata: mostro la scansione delle 14:02. Le azioni sui file sono spente.",
+            AccessibleLiveness::Polite,
+            "Information",
+        ),
+        // A given icon keeps the kind's word.
+        (
+            "«docker_data.vhdx» (48,5 GB) è nascosto dai filtri ed è escluso.",
+            AccessibleLiveness::Polite,
+            "Information",
+        ),
     ] {
         assert_eq!(group(&kit, text), (live, None), "the info bar «{text}»");
         assert_eq!(

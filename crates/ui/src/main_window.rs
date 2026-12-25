@@ -54,6 +54,16 @@ pub fn install(window: &MainWindow) {
     });
     api.on_drive_chosen(with_api(window.as_weak(), open_picked));
     api.on_close_requested(with_api(window.as_weak(), close_picked));
+    let weak = window.as_weak();
+    api.on_moved(move |from, to| {
+        if let Some(window) = weak.upgrade() {
+            let api = window.global::<DrivesApi>();
+            let mut tabs = rows(&api.get_tabs());
+            if drives::move_tab(&mut tabs, from, to) {
+                api.set_tabs(model(tabs));
+            }
+        }
+    });
 
     let caption = window.global::<WindowApi>();
     caption.on_minimize_requested(with_window(window.as_weak(), |window| {

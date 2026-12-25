@@ -58,7 +58,7 @@ Window: default 1280 × 800, minimum 960 × 600, size and splitter positions rem
 | Title bar | 32 | `frame` (a step deeper than `bg`) | app mark, **drive tabs** (below, `crates/ui/ui/components/drive-tabs.slint`) and «+», drag area, caption buttons; the active tab takes `bg` and joins the toolbar, with a 2 px `accent` mark under its content |
 | Toolbar | 36 / 32 | `bg` | only what works everywhere: Back; «Scan again» (secondary; before the first scan the call to action is in the middle, § 2.2) or «Stop»; search («Search for a file or folder», case and regex toggles) and Filters once the drive is scanned; Settings; «⋯», the app menu (Export…, Command palette, Keyboard shortcuts, Settings, Help, Report a problem, About DiskDome; § 6.19) |
 | Filter bar | 28 / 24, only when a filter is active | `bg` | filter chips, «Clear filters» |
-| Info bar | 32 / 28, only when there is a message | state soft fill | one message with its action (scan mode, errors) |
+| Info bar | 32 / 28, only when there is a message | state soft fill; `control` when neutral | one message with its action (scan mode, errors) |
 | Section bar | 28 / 24, once the drive is scanned | `bg` | the six sections (§ 6.11) left; the drive's summary right, a link to Statistics |
 | Explore bar | 28 / 24, Explore only, full width | `bg` | «Tree · File list», the layout «Table · Both · Map», the File types panel toggle; on the right the **selection**: swatch, name, size and «Show», «Move to the Recycle Bin», «⋯» (the right-click menu), or with nothing selected «Select a file or folder to see what you can do with it» in `ink-faint` |
 | Content | rest | `surface` | the current section; in Explore the table and the side panel |
@@ -681,6 +681,7 @@ Owner, 2026-11-25 (card «Selezione multipla»; artboard «Selezione», and work
 | Ctrl+Shift+F | the Filters panel (§ 6.6) |
 | Ctrl+Tab, Ctrl+Shift+Tab | next / previous drive tab |
 | Ctrl+T, Ctrl+W, Ctrl+Shift+T | «+» menu, close a folder tab, reopen the last closed one |
+| Ctrl+Shift+PgUp / PgDn | move the current drive tab one place left / right (Edge, Windows Terminal) |
 | Backspace, Alt+↑ | treemap: up one level |
 | Ctrl+Alt+P | show or hide the side panel |
 | Ctrl+, | settings |
@@ -1078,7 +1079,7 @@ another section. A new control is added here before it is drawn; the Kit (`docs/
 | Control | Keys | Does |
 | --- | --- | --- |
 | DiskDome mark | Alt+Space | opens Windows' window menu (move, size, close) |
-| Drive tab | Ctrl+Tab, Ctrl+Shift+Tab | shows that drive with its selection, zoom and section as they were; drag to reorder |
+| Drive tab | Ctrl+Tab, Ctrl+Shift+Tab | shows that drive with its selection, zoom and section as they were; drag to reorder (Ctrl+Shift+PgUp / PgDn from the keyboard; Esc during the drag puts it back) |
 | Drive tab, right-click |  | menu: Scan again · Open in File Explorer · Drive properties · Close (folders only) · Close the others |
 | Tab × (folders and network only) | Ctrl+W, middle-click | closes the tab and frees its memory; Ctrl+Shift+T reopens it |
 | «+» | Ctrl+T | menu: drives not open · Scan a folder… · Network path… · recent folders |

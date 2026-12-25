@@ -2,8 +2,8 @@
 //! `crates/ui/ui/components/drive-tabs.slint`, `crates/ui/ui/components/drive-picker.slint`): the DrivePicker's menu
 //! and what its entries stand for, the tabs' «⋯» menu, and where the current tab goes when one closes; a drive's name,
 //! written here once for these menus and for Slint (`DriveLook.title`); and the plain `Drive` rows themselves: a volume
-//! of this PC as a row, a tab opened or closed. Pure functions over the rows; `install` wires them on a window. The
-//! main window (`main_window.rs`) and the Kit's fake PC (`kit_drives.rs`) both build on them.
+//! of this PC as a row, a tab opened, closed or moved. Pure functions over the rows; `install` wires them on a window.
+//! The main window (`main_window.rs`) and the Kit's fake PC (`kit_drives.rs`) both build on them.
 
 use diskdome_platform::volumes::{Volume, VolumeKind};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString};
@@ -53,6 +53,9 @@ where
     nav.on_room(|sizes, gap, more| drive_fit::room(&drive_fit::tracked(&sizes), gap, more));
     nav.on_fit(|sizes, room, current, gap, more| {
         drive_fit::fit(&drive_fit::tracked(&sizes), room, current, gap, more)
+    });
+    nav.on_drop_index(|fit, from, centre| {
+        drive_fit::drop_index(&fit.places.iter().collect::<Vec<_>>(), from, centre)
     });
     // Last: the bindings that read an answer before it was wired read it again now.
     nav.set_wired(true);
@@ -119,6 +122,17 @@ pub fn close_tab(tabs: &mut Vec<Drive>, current: i32, index: i32) -> Option<(Dri
     let at = tab_at(tabs, index).filter(|&at| tabs[at].closable)?;
     let count = to_int(tabs.len() + 1);
     Some((tabs.remove(at), after_close(current, index, count)))
+}
+
+/// Moves the tab at `from` to `to` (places in the bar, Start is 0 and never moves), the others closing up behind it:
+/// whether it moved.
+pub fn move_tab(tabs: &mut Vec<Drive>, from: i32, to: i32) -> bool {
+    let (Some(from), Some(to)) = (tab_at(tabs, from), tab_at(tabs, to)) else {
+        return false;
+    };
+    let drive = tabs.remove(from);
+    tabs.insert(to, drive);
+    from != to
 }
 
 /// The name as This PC writes it, «Windows (C:)»; a folder or a network path by its name. The tabs and cards show it
@@ -269,7 +283,8 @@ mod tests {
     use slint::{Image, SharedPixelBuffer};
 
     use super::{
-        after_close, close_tab, from_volume, open_tab, pick, picker_entries, tab_entries, title,
+        after_close, close_tab, from_volume, move_tab, open_tab, pick, picker_entries, tab_entries,
+        title,
     };
     use crate::generated::{
         Drive, DriveKind, DriveMenuTexts, DrivePickKind, DriveScanState, MenuEntry, MenuEntryKind,
@@ -355,6 +370,23 @@ mod tests {
         );
         assert!(close_tab(&mut tabs, 1, 3).is_none(), "no tab there");
         assert_eq!(tabs.len(), 2);
+    }
+
+    #[test]
+    fn a_tab_moves_and_the_others_close_up_behind_it() {
+        let names = |tabs: &[Drive]| -> Vec<String> {
+            tabs.iter().map(|tab| tab.name.to_string()).collect()
+        };
+        let mut tabs = vec![drive("C:", ""), drive("D:", ""), drive("E:", "")];
+        assert!(move_tab(&mut tabs, 1, 3));
+        assert_eq!(names(&tabs), ["D:", "E:", "C:"]);
+        assert!(move_tab(&mut tabs, 3, 2));
+        assert_eq!(names(&tabs), ["D:", "C:", "E:"]);
+        assert!(!move_tab(&mut tabs, 2, 0), "never before Start");
+        assert!(!move_tab(&mut tabs, 0, 2), "Start never moves");
+        assert!(!move_tab(&mut tabs, 2, 4), "no place there");
+        assert!(!move_tab(&mut tabs, 2, 2), "in its own place");
+        assert_eq!(names(&tabs), ["D:", "C:", "E:"]);
     }
 
     fn texts() -> DriveMenuTexts {

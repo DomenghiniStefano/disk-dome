@@ -16,6 +16,7 @@ import {
     Button,
     ToggleButton,
     ToggleVariant,
+    Icons,
     InfoBar,
     Toast,
     ToastNotice,
@@ -24,7 +25,8 @@ import {
 } from "@dome-ui";
 import { KitSection, KitRow } from "kit-parts.slint";
 
-struct KitNoticeKind { name: string, kind: NoticeKind, text: string, action: string }
+// `icon` empty: the kind's own.
+struct KitNoticeKind { name: string, kind: NoticeKind, icon: image, text: string, action: string }
 struct KitToast { name: string, notice: ToastNotice }
 
 global KitAlertsData {
@@ -52,6 +54,19 @@ global KitAlertsData {
             kind: NoticeKind.success,
             text: "Scansione di C: completata: 3.789.066 file.",
             action: ""
+        },
+        {
+            name: "neutral",
+            kind: NoticeKind.neutral,
+            text: "E: non è collegata: mostro la scansione delle 14:02. Le azioni sui file sono spente.",
+            action: ""
+        },
+        {
+            name: "neutral · filter",
+            kind: NoticeKind.neutral,
+            icon: Icons.filter,
+            text: "«docker_data.vhdx» (48,5 GB) è nascosto dai filtri ed è escluso.",
+            action: "Includi"
         },
     ];
     // Sticky, so the samples stay to be looked at.
@@ -153,6 +168,7 @@ export component KitAlertsSection inherits VerticalLayout {
             InfoBar {
                 width: Size.dialog-lg;
                 kind: bar.kind;
+                icon: bar.icon;
                 text: bar.text;
                 action-text: bar.action;
                 dismissible: true;

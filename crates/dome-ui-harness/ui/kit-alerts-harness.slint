@@ -1,6 +1,7 @@
 // The test window of InfoBar and Toast (`tests/alerts_headless.rs`): along the top a `warning` info
 // bar with an action and a close `x`, a `danger` one whose long text wraps, with an action and an `x` too, and an
-// `info` and a `success` one with neither; under them the area a toast covers, with a pointer area under the toast that
+// `info` and a `success` one with neither, then a `neutral` one with the `filter` icon and its twin with the kind's own;
+// under them the area a toast covers, with a pointer area under the toast that
 // counts the clicks reaching it, and a status bar under that, which the toast must never cover. The toast keeps the
 // spec's times. The area comes first in the tree, so the toast's buttons are the first Tab stops whatever happened to
 // an earlier notice. «Back», in the status bar and last in the tree (Tab goes round from it to the toast), is the
@@ -13,6 +14,7 @@ import {
     ButtonSize,
     DomeWindow,
     FieldLabelPosition,
+    Icons,
     InfoBar,
     Toast,
     ToastEnd,
@@ -52,6 +54,8 @@ export component KitAlertsHarness inherits DomeWindow {
     out property <length> plain-bar-y: plain-bar.y;
     out property <int> plain-bar-closes;
     out property <length> success-bar-y: success-bar.y;
+    out property <length> neutral-bar-y: neutral-bar.y;
+    out property <length> neutral-twin-y: neutral-twin.y;
     // One line of the toast's `body` text in this font.
     out property <length> text-line-height: text-line.preferred-height;
 
@@ -231,6 +235,18 @@ export component KitAlertsHarness inherits DomeWindow {
             success-bar := InfoBar {
                 kind: NoticeKind.success;
                 text: "3 items copied to E:.";
+            }
+
+            neutral-bar := InfoBar {
+                kind: NoticeKind.neutral;
+                icon: Icons.filter;
+                text: "One item is hidden by the filters.";
+            }
+
+            // The same bar with the kind's own icon, to tell the given one apart.
+            neutral-twin := InfoBar {
+                kind: NoticeKind.neutral;
+                text: "One item is hidden by the filters.";
             }
         }
 

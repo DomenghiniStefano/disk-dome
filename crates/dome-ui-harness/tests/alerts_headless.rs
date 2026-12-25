@@ -1,7 +1,8 @@
 //! InfoBar and Toast off screen (`crates/dome-ui/ui/components/notice/info-bar.slint`,
 //! `crates/dome-ui/ui/components/notice/toast.slint`, `docs/slint.md` › Layers and collisions), on their test window
 //! `KitAlertsHarness`: an info bar one line tall that grows when its text wraps, asks no more width than its minimum,
-//! is filled with its kind's `-soft` colour and shows its kind's icon in the kind's colour, keeps its icon, action and
+//! is filled with its kind's `-soft` colour (`control` when neutral) and shows its kind's icon in the kind's colour, or
+//! the icon it is given, keeps its icon, action and
 //! `x` on the first line, says its action and its `x` (as far from the right edge as from the top, and only when it can
 //! be dismissed); a toast whose time follows the spec (reduced motion leaves it whole), placed in the corner above the
 //! bar under it (narrower in a narrow area), fading in (at once under reduced motion), showing its kind's icon,
@@ -191,7 +192,18 @@ fn info_bars_and_toasts() {
         harness.get_success_bar_y(),
         harness.get_plain_bar_y() + INFO_BAR
     );
-    assert_eq!(harness.get_area_y(), harness.get_success_bar_y() + INFO_BAR);
+    assert_eq!(
+        harness.get_neutral_bar_y(),
+        harness.get_success_bar_y() + INFO_BAR
+    );
+    assert_eq!(
+        harness.get_neutral_twin_y(),
+        harness.get_neutral_bar_y() + INFO_BAR
+    );
+    assert_eq!(
+        harness.get_area_y(),
+        harness.get_neutral_twin_y() + INFO_BAR
+    );
     assert_eq!(
         harness.get_bar_preferred_width(),
         harness.get_bar_min_width(),
@@ -865,4 +877,63 @@ fn esc_closes_a_toast_while_its_x_says_its_tooltip() {
     assert!(!harness.get_toast_open(), "one Esc closes the notice");
     assert_eq!(bubble(&harness), None, "the tooltip goes with it");
     assert!(harness.get_back_focused(), "the focus goes back");
+}
+
+/// The alerts' test window shown off screen.
+fn alerts() -> (Headless, KitAlertsHarness) {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitAlertsHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    settle(&mut headless);
+    (headless, harness)
+}
+
+/// The rows of a bar's icon, centred on its first line.
+fn icon_rows(top: f32) -> Range<f32> {
+    let icon_y = top + (INFO_BAR - ICON) / 2.0;
+    icon_y..icon_y + ICON
+}
+
+/// A neutral bar is filled with `control`: plain context, no state colour.
+#[test]
+fn a_neutral_bar_is_filled_with_control() {
+    let (headless, harness) = alerts();
+    let theme = harness.global::<Theme>();
+    let top = harness.get_neutral_bar_y();
+    assert!(
+        near(
+            headless.pixel(WIDTH as usize / 2, top as usize + 1),
+            rgb(theme.get_control())
+        ),
+        "a neutral bar is filled with `control`"
+    );
+}
+
+/// A neutral bar's icon is `ink-muted`, never the accent.
+#[test]
+fn a_neutral_bar_draws_its_icon_in_ink_muted() {
+    let (headless, harness) = alerts();
+    let theme = harness.global::<Theme>();
+    assert!(
+        holds(
+            &headless,
+            INFO_BAR_PAD..INFO_BAR_PAD + ICON,
+            icon_rows(harness.get_neutral_bar_y()),
+            rgb(theme.get_ink_muted())
+        ),
+        "a neutral bar draws its icon in `ink-muted`"
+    );
+}
+
+/// Given `filter`, a bar draws that icon, not the kind's own `info` its twin draws.
+#[test]
+fn a_bar_draws_the_icon_it_is_given() {
+    let (headless, harness) = alerts();
+    let icon = |top: f32| band(&headless, INFO_BAR_PAD..INFO_BAR_PAD + ICON, icon_rows(top));
+    assert_ne!(
+        icon(harness.get_neutral_bar_y()),
+        icon(harness.get_neutral_twin_y()),
+        "the given icon replaces the kind's own"
+    );
 }

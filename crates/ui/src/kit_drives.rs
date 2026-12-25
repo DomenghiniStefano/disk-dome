@@ -1,8 +1,8 @@
 //! The Kit's «Drives» sections (`docs/slint.md` › The Kit, `crates/ui/ui/components/drive-tabs.slint`,
 //! `crates/ui/ui/components/drive-picker.slint`, `crates/ui/ui/components/drive-card.slint`): a fake PC that answers
 //! the drive tabs, the «+» menu and the drive cards as a screen would, so the owner drives them in the Kit: tabs open,
-//! close and reopen, the USB drive is plugged in and removed while the Kit is open, the scans advance. Only with the
-//! `kit` feature.
+//! close, reopen and move, the USB drive is plugged in and removed while the Kit is open, the scans advance. Only with
+//! the `kit` feature.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -76,6 +76,14 @@ fn wire(kit: &KitWindow, closed: &Closed) {
     };
     data.on_selected(with(selected));
     data.on_close_requested(with(close));
+    data.on_moved({
+        let weak = kit.as_weak();
+        move |from, to| {
+            if let Some(kit) = weak.upgrade() {
+                moved(&kit.global::<KitDrivesData>(), from, to);
+            }
+        }
+    });
     data.on_drive_chosen(with(drive_chosen));
     data.on_recent_chosen(with(recent_chosen));
     data.on_card_scan_requested(with(card_scan));
@@ -130,6 +138,15 @@ fn close(data: &KitDrivesData<'_>, closed: &Closed, index: i32) {
     }
     data.set_tabs(model(tabs));
     data.set_current_index(current);
+}
+
+fn moved(data: &KitDrivesData<'_>, from: i32, to: i32) {
+    let mut tabs = rows(&data.get_tabs());
+    if drives::move_tab(&mut tabs, from, to) {
+        let name = tab_at(&tabs, to).map_or_else(String::new, |at| title(&tabs[at]));
+        data.set_went(format!("Moved {name} to place {to}").into());
+        data.set_tabs(model(tabs));
+    }
 }
 
 fn open_tab(data: &KitDrivesData<'_>, drive: Drive) {

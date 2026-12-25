@@ -23,13 +23,22 @@
 // chooses; a middle click closes a tab, as the `x` does. The bar only asks: the screen closes, reopens and keeps the
 // list in Rust (`drives::after_close`).
 //
+// A tab is moved as in Edge and Windows Terminal: pressed and moved past `drag-start` it becomes the current one and
+// follows the pointer along the strip, held between Start (which never moves) and the last tab shown, over its
+// neighbours (`z-drag-ghost`), which glide `Motion.fast` out of its way once it passes their middle; let go, it lands
+// there; Esc, or a press taken away, puts it back; a press that stays under `drag-start` is a click. Ctrl+Shift+PgUp /
+// PgDn move the current tab one place left / right. Both say `moved(from, to)` and keep the tab current; the screen
+// moves it in its list (`drives::move_tab`), so a screen reader hears the tab at its new place. The «+», the «⋯» and the
+// title bar's drag area stay where they are: the window does not move with a tab.
+//
 // Each tab measures itself (`TabSize`) and Rust lays them out (`src/drive_fit.rs`): a tab is shown whole or not at
 // all. Short of room the labels give way whole, the widest tab's first (a label that would make its tab wider than
 // `drive-picker-w` never shows; the tooltip has it), then folder and network names are cut down to `tab-min-w` (a
 // letter never is); past that the tabs that do not fit leave the bar, the current one always shown with Start, and a
 // «⋯» menu («All tabs», its own Tab stop) lists every tab, Start first, as Dome UI's `Tabs` with `TabOverflow.menu`.
 //
-// Not done: reordering by drag, a tab's context menu, dragging a tab out to a window (not in the design).
+// Not done: a tab's context menu; tearing a tab off into a window of its own (not in the design: a drag past the strip's
+// ends stops there).
 
 import {
     ButtonSize,
@@ -65,6 +74,7 @@ import {
     DriveNav,
     DriveScanState,
     TabFit,
+    TabPlace,
     TabRoom,
     TabSize,
 } from "drive.slint";
@@ -103,6 +113,11 @@ component DriveTab {
 
     callback clicked();
     callback close-requested();
+    // For a drag (`DriveTabs`): the left button pressed on the tab, the pointer moved while it is held, and the press
+    // ended, let go (`dropped`) or taken away; `x` in the bar's coordinates.
+    callback drag-pressed(x: length);
+    callback drag-moved(x: length);
+    callback drag-ended(dropped: bool);
 
     property <bool> closable: !root.start && root.drive.closable;
     property <bool> scanning: !root.start && root.drive.state == DriveScanState.scanning;
@@ -160,6 +175,18 @@ component DriveTab {
             if (root.closable) {
                 root.close-requested();
             }
+        }
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                root.drag-pressed(root.x + self.mouse-x);
+            } else if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up) {
+                root.drag-ended(true);
+            } else if (event.kind == PointerEventKind.cancel) {
+                root.drag-ended(false);
+            }
+        }
+        moved => {
+            root.drag-moved(root.x + self.mouse-x);
         }
     }
 
@@ -284,6 +311,9 @@ export component DriveTabs {
     callback close-requested(index: int);
     // Ctrl+Shift+T: the screen reopens the last tab closed, if any.
     callback reopen-requested();
+    // A tab dragged to another place, or moved by Ctrl+Shift+PgUp / PgDn (places in the bar, never Start's): the screen
+    // moves it in `tabs` (`drives::move_tab`); the bar keeps it the current one.
+    callback moved(from: int, to: int);
     // The «+» menu's choices (`DrivePicker`).
     callback drive-chosen(index: int);
     callback recent-chosen(index: int);
@@ -300,7 +330,13 @@ export component DriveTabs {
             return accept;
         }
         if (event.text == Key.PageDown || event.text == Key.PageUp) {
-            root.step(event.text == Key.PageUp ? -1 : 1);
+            let by = event.text == Key.PageUp ? -1 : 1;
+            if (event.modifiers.shift) {
+                InputMode.keyboard = true;
+                root.move-tab(root.current-index, root.current-index + by);
+            } else {
+                root.step(by);
+            }
             return accept;
         }
         if (event.text == Key.F4 || event.text == "w" || event.text == "W") {
@@ -345,6 +381,67 @@ export component DriveTabs {
         root.choose(Math.mod(root.current-index + by + root.count, root.count));
     }
 
+    // The tab pressed (-1 none), where, and where the pointer is now, in the bar's coordinates.
+    property <int> press-index: -1;
+    property <length> press-x;
+    property <length> pointer-x;
+    // The tab dragged (-1 none): its press moved past `drag-start`.
+    property <int> drag-from: -1;
+    // The press became a drag, even one Esc put back: its release is no click.
+    property <bool> dragged;
+    // The drop has moved the tabs in the model: the others take their places at once instead of gliding back.
+    property <bool> dropped;
+    property <TabPlace> drag-place: root.fit.places[max(root.drag-from, 0)];
+    // The dragged tab follows the pointer, from right after Start to the end of the last tab shown.
+    property <length> drag-x: clamp(
+        root.drag-place.x + root.pointer-x - root.press-x,
+        root.fit.places[0].x + root.fit.places[0].width + Size.space-2,
+        root.fit.end - root.drag-place.width);
+    property <int> drop-to: root.drag-from < 0 ? -1 : DriveNav.drop-index(root.fit, root.drag-from, root.drag-x + root.drag-place.width / 2);
+    // How far each tab it passes steps aside: its width and the gap.
+    property <length> drag-room: root.drag-place.width + Size.space-2;
+
+    function drag-press(index: int, x: length) {
+        root.press-index = index;
+        root.press-x = x;
+        root.pointer-x = x;
+        root.dropped = false;
+    }
+
+    // Past `drag-start` a press on a tab other than Start is a drag: the tab becomes the current one and follows the
+    // pointer, as in Edge and Windows Terminal.
+    function drag-move(x: length) {
+        root.pointer-x = x;
+        if (root.drag-from < 0 && root.press-index >= 1 && abs(x - root.press-x) >= Size.drag-start) {
+            root.drag-from = root.press-index;
+            root.dragged = true;
+            group.focus();
+            root.choose(root.press-index);
+        }
+    }
+
+    // Let go, the dragged tab lands where it is; a press taken away puts it back, as Esc does.
+    function drag-end(dropped: bool) {
+        if (root.drag-from >= 0 && dropped) {
+            let from = root.drag-from;
+            let to = root.drop-to;
+            root.dropped = true;
+            root.drag-from = -1;
+            root.move-tab(from, to);
+        }
+        root.drag-from = -1;
+        root.press-index = -1;
+        // After the click a release says first: that one was swallowed.
+        root.dragged = false;
+    }
+
+    function move-tab(from: int, to: int) {
+        if (from >= 1 && from < root.count && to >= 1 && to < root.count && from != to) {
+            root.moved(from, to);
+            root.current-index = to;
+        }
+    }
+
     // Asks to close the tab at `index` if it closes; whether it did.
     function close(index: int) -> bool {
         if (index >= 1 && index < root.count && root.tabs[index - 1].closable) {
@@ -382,6 +479,12 @@ export component DriveTabs {
     group := FocusTarget {
         kit-state: root.kit-state == KitState.focus ? KitState.focus : KitState.live;
         key-pressed(event) => {
+            if (event.text == Key.Escape && root.drag-from >= 0) {
+                // The dragged tab goes back; the press stays no click.
+                root.drag-from = -1;
+                root.press-index = -1;
+                return accept;
+            }
             if (event.text == Key.LeftArrow || event.text == Key.RightArrow) {
                 root.step(event.text == Key.LeftArrow ? -1 : 1);
                 return accept;
@@ -405,8 +508,16 @@ export component DriveTabs {
         property <bool> here: index == root.current-index;
         // Measured again into each new set of places.
         property <int> slots: root.generation;
+        property <bool> lifted: index == root.drag-from;
+        // Out of the dragged tab's way: toward the place it came from, once it has passed this tab's middle.
+        property <length> shift: root.drag-from < 0 || self.lifted ? 0
+            : index > root.drag-from && index <= root.drop-to ? -root.drag-room
+            : index < root.drag-from && index >= root.drop-to ? root.drag-room : 0;
+        animate shift { duration: root.dropped ? 0 * Motion.fast : Motion.fast; }
 
-        x: root.fit.places[index].x;
+        x: self.lifted ? root.drag-x : root.fit.places[index].x + self.shift;
+        // Over its neighbours while it passes them.
+        z: self.lifted ? Size.z-drag-ghost : 0;
         y: 0;
         width: root.fit.places[index].width;
         height: root.height;
@@ -443,11 +554,22 @@ export component DriveTabs {
         }
 
         clicked => {
-            group.focus();
-            root.choose(index);
+            if (!root.dragged) {
+                group.focus();
+                root.choose(index);
+            }
         }
         close-requested => {
             root.close(index);
+        }
+        drag-pressed(x) => {
+            root.drag-press(index, x);
+        }
+        drag-moved(x) => {
+            root.drag-move(x);
+        }
+        drag-ended(dropped) => {
+            root.drag-end(dropped);
         }
     }
 

@@ -116,7 +116,7 @@ Open design questions for the designer: the app does today (or, for a screen not
 ## Table
 
 - **Q79. Table: what gap between a sorted column's label and its arrow?** Now: `table-sort-gap` 4.
-- **Q80. Table: how far must the pointer move before a press on a header becomes a drag?** Now: `table-drag-start` 4.
+- **Q80. Table: how far must the pointer move before a press on a header (or a drive tab) becomes a drag?** Now: `drag-start` 4.
 - **Q81. Table: what gap between a size's number and its unit?** Now: `table-unit-gap` 4.
 - **Q82. Table: what gap between chevron, icon, name and badges?** Now: `table-name-gap` 4.
 - **Q83. Table: what gap between a percent bar and its number?** Now: `table-bar-gap` 4.

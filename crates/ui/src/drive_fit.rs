@@ -1,12 +1,13 @@
 //! Where the drive tabs go in their bar (`crates/ui/ui/components/drive-tabs.slint`, its header), from the widths each
 //! tab measures (`TabSize`): every tab whole when they fit; else the labels give way whole, the widest tab's first,
 //! then folder and network names down to their narrowest, so the bar shrinks evenly as Edge's and Terminal's do; past
-//! that the tabs that do not fit leave the bar for its «⋯» menu, the current one always shown. Slint has no loops:
-//! `DriveNav.fit` answers here.
+//! that the tabs that do not fit leave the bar for its «⋯» menu, the current one always shown; and where a dragged tab
+//! lands. Slint has no loops: `DriveNav.fit` and `DriveNav.drop-index` answer here.
 
 use slint::{Model, ModelExt, ModelRc, VecModel};
 
 use crate::generated::{TabFit, TabPlace, TabRoom, TabSize};
+use crate::to_int;
 
 /// The halvings of the search for the widest cap: far below a pixel for any bar.
 const SEARCH_STEPS: u32 = 32;
@@ -140,9 +141,30 @@ pub fn fit(sizes: &[TabSize], room: f32, current: i32, gap: f32, more: f32) -> T
     }
 }
 
+/// Where the tab dragged from `from` lands, its middle at `centre`: the farthest shown tab whose middle it has passed,
+/// on either side, Start (0) never; `from` itself when it has passed none.
+pub fn drop_index(places: &[TabPlace], from: i32, centre: f32) -> i32 {
+    let middle = |place: &TabPlace| place.x + place.width / 2.0;
+    places
+        .iter()
+        .enumerate()
+        .skip(1)
+        .filter(|(_, place)| place.shown)
+        .map(|(at, place)| (to_int(at), middle(place)))
+        .fold(from, |to, (at, mid)| {
+            if at < from && centre < mid {
+                to.min(at)
+            } else if at > from && centre > mid {
+                to.max(at)
+            } else {
+                to
+            }
+        })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{fit, room};
+    use super::{drop_index, fit, room};
     use crate::generated::{TabPlace, TabSize};
     use slint::Model;
 
@@ -256,5 +278,30 @@ mod tests {
         let asked = room(&bar(), GAP, MORE);
         assert_eq!(asked.least, 70.0 + GAP + 80.0 + GAP + MORE);
         assert_eq!(asked.full, 738.0);
+    }
+
+    #[test]
+    fn a_dragged_tab_lands_past_the_middles_it_crosses_and_never_before_start() {
+        // Start 0..70, C: 72..202 (middle 137), D: 204..314 (259), E: 316..616 (466), the folder 618..738 (678).
+        let places = places(&bar(), 1000.0, 1);
+        assert_eq!(drop_index(&places, 1, 137.0), 1, "in its own place");
+        assert_eq!(drop_index(&places, 1, 258.0), 1, "short of D:'s middle");
+        assert_eq!(drop_index(&places, 1, 260.0), 2, "past D:'s middle");
+        assert_eq!(drop_index(&places, 1, 700.0), 4, "past every middle");
+        assert_eq!(drop_index(&places, 4, 260.0), 3, "back past E:'s middle");
+        assert_eq!(drop_index(&places, 4, 0.0), 1, "never before Start");
+        let hidden: Vec<TabPlace> = places
+            .iter()
+            .enumerate()
+            .map(|(at, place)| TabPlace {
+                shown: at != 2,
+                ..place.clone()
+            })
+            .collect();
+        assert_eq!(
+            drop_index(&hidden, 1, 300.0),
+            1,
+            "a hidden tab is not crossed"
+        );
     }
 }
