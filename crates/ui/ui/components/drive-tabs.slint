@@ -45,11 +45,11 @@ import {
     DismissButton,
     DismissSize,
     FocusRing,
-    FocusTarget,
     Icon,
     Icons,
     InkTone,
     InputMode,
+    KitItem,
     KitState,
     Label,
     MenuButton,
@@ -58,6 +58,8 @@ import {
     PopupAlign,
     Pressable,
     ProgressRing,
+    RovingAxes,
+    RovingGroup,
     Size,
     StateLook,
     TabMark,
@@ -95,14 +97,10 @@ component DriveTab {
     in property <KitState> kit-state;
     // The keyboard focus is on the bar and this is its tab: the tooltip shows at once.
     in property <bool> keyboard-here;
-    // Esc put its tooltip away.
-    in property <bool> hushed;
     // The bar gives it the room for its label (`TabPlace.labelled`): the label shows whole or not at all.
     in property <bool> labelled;
 
     out property <bool> tooltip-shown: tip.shown;
-    // The pointer or the keyboard asks for its tooltip (Esc's hush ends once neither does).
-    out property <bool> asked: root.hovered || root.keyboard-here;
     // Its widths, for the bar to lay it out: whole (its label shows only if the whole tab is at most
     // `drive-picker-w`), without its label, and at its narrowest.
     out property <TabSize> size: {
@@ -272,9 +270,10 @@ component DriveTab {
     // After the pointer areas: it takes no pointer, and a cut label says the whole name.
     tip := Tooltip {
         text: root.start ? (name.cut ? name.text : "") : DriveLook.tooltip(root.drive);
+        kit-state: root.kit-state;
         // Over the `x`, the `x` says its own tooltip.
-        hovered: root.kit-state == KitState.live && root.hovered && !root.close-hovered && !root.hushed;
-        focused: root.kit-state == KitState.live && root.keyboard-here && !root.hushed;
+        hovered: root.hovered && !root.close-hovered;
+        focused: root.keyboard-here;
         pressed: pressable.pressed;
     }
 }
@@ -301,7 +300,7 @@ export component DriveTabs {
     out property <length> current-x: root.fit.places[root.current-index].x;
     out property <length> current-width: root.fit.places[root.current-index].width;
     // The tab whose tooltip shows, -1 with none (the tests read it).
-    out property <int> tooltip-index: -1;
+    out property <int> tooltip-index: group.tooltip-index;
     out property <bool> picker-open: picker.is-open;
     out property <bool> has-focus: group.has-focus;
 
@@ -364,15 +363,11 @@ export component DriveTabs {
     property <TabRoom> asked: DriveNav.room(root.sizes, Size.space-2, root.more-w);
     // How far the focus ring reaches outside what it rings.
     property <length> ring-inset: Size.focus-gap + Size.border-focus;
-    property <int> kit-tab: Math.mod(root.current-index + 1, root.count);
-    // The tab whose tooltip Esc put away, until the pointer and the focus leave it.
-    property <int> hushed: -1;
+    property <int> kit-tab: KitItem.index(root.current-index, root.count);
 
+    // No tab is disabled.
     function choose(index: int) {
-        if (index >= 0 && index < root.count && index != root.current-index) {
-            root.current-index = index;
-            root.selected(index);
-        }
+        group.choose(index, false);
     }
 
     // The tab `by` places away from the current one, going round.
@@ -476,27 +471,26 @@ export component DriveTabs {
     accessible-role: tab-list;
     accessible-item-count: root.count;
 
-    group := FocusTarget {
+    group := RovingGroup {
         kit-state: root.kit-state == KitState.focus ? KitState.focus : KitState.live;
+        axes: RovingAxes.horizontal;
+        has-edges: true;
+        count: root.count;
+        current-index <=> root.current-index;
+        step(forward) => {
+            root.step(forward ? 1 : -1);
+        }
+        edge(last) => {
+            root.choose(last ? root.count - 1 : 0);
+        }
+        selected(index) => {
+            root.selected(index);
+        }
         key-pressed(event) => {
             if (event.text == Key.Escape && root.drag-from >= 0) {
                 // The dragged tab goes back; the press stays no click.
                 root.drag-from = -1;
                 root.press-index = -1;
-                return accept;
-            }
-            if (event.text == Key.LeftArrow || event.text == Key.RightArrow) {
-                root.step(event.text == Key.LeftArrow ? -1 : 1);
-                return accept;
-            }
-            if (event.text == Key.Home || event.text == Key.End) {
-                InputMode.keyboard = true;
-                root.choose(event.text == Key.Home ? 0 : root.count - 1);
-                return accept;
-            }
-            if (event.text == Key.Escape && root.tooltip-index >= 0) {
-                // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`).
-                root.hushed = root.tooltip-index;
                 return accept;
             }
             return root.shortcut(event);
@@ -526,9 +520,8 @@ export component DriveTabs {
         start: index == 0;
         drive: root.tabs[index - 1];
         chosen: self.here;
-        kit-state: index == root.kit-tab && root.kit-state != KitState.focus ? root.kit-state : KitState.live;
+        kit-state: KitItem.state(root.kit-state, index, root.kit-tab);
         keyboard-here: self.here && group.show-focus;
-        hushed: root.hushed == index;
         accessible-item-index: index;
 
         init => {
@@ -540,17 +533,8 @@ export component DriveTabs {
         changed slots => {
             root.measured(index, self.size);
         }
-        changed asked => {
-            if (!self.asked && root.hushed == index) {
-                root.hushed = -1;
-            }
-        }
         changed tooltip-shown => {
-            if (self.tooltip-shown) {
-                root.tooltip-index = index;
-            } else if (root.tooltip-index == index) {
-                root.tooltip-index = -1;
-            }
+            group.report-tooltip(index, self.tooltip-shown);
         }
 
         clicked => {

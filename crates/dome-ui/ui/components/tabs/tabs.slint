@@ -31,12 +31,11 @@ import { Theme } from "../../tokens/theme.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { ButtonSize } from "../button/button.slint";
 import { InkTone } from "../../tones.slint";
-import { KitState } from "../../kit-state.slint";
+import { KitState, KitItem } from "../../kit-state.slint";
 import { PopupAlign } from "../../popup.slint";
-import { InputMode } from "../../input-mode.slint";
 import { Icons } from "../../icons/icons.slint";
 import { Pressable } from "../../primitives/pressable.slint";
-import { FocusTarget } from "../../primitives/focus-target.slint";
+import { RovingGroup, RovingAxes } from "../../primitives/roving-group.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
 import { StateLook } from "../../primitives/state-look.slint";
 import { TabMark } from "../../primitives/tab-mark.slint";
@@ -90,7 +89,7 @@ export component Tabs {
     // The tab the keyboard is on: the current one, or with `manual` activation the one the arrows reached.
     out property <int> focus-index;
     // The tab whose tooltip shows, -1 with none (the tests read it).
-    out property <int> tooltip-index: -1;
+    out property <int> tooltip-index: group.tooltip-index;
     // The tabs do not fit and the «⋯» menu shows (`TabOverflow.menu` only).
     out property <bool> overflowing: root.menu-mode && row.preferred-width > root.width;
     // How far the tabs slide left to keep the focused one in view (`TabOverflow.menu` only).
@@ -101,18 +100,13 @@ export component Tabs {
 
     property <bool> menu-mode: root.overflow-mode == TabOverflow.menu;
     property <bool> has-focus: group.has-focus;
-    property <int> kit-tab: Math.mod(root.current-index + 1, max(1, root.items.length));
-    // The tab whose tooltip Esc put away, until the pointer and the focus leave it.
-    property <int> hushed: -1;
+    property <int> kit-tab: KitItem.index(root.current-index, root.items.length);
     // Where the focused tab is in the row, copied from it (an element in a `for` cannot be read from outside).
     property <length> focus-x;
     property <length> focus-w;
 
     function choose(index: int) {
-        if (index >= 0 && index < root.items.length && index != root.current-index && !root.items[index].disabled) {
-            root.current-index = index;
-            root.selected(index);
-        }
+        group.choose(index, root.items[index].disabled);
     }
 
     // Where the arrows, Home or End arrived.
@@ -174,30 +168,25 @@ export component Tabs {
     accessible-enabled: root.enabled;
     accessible-item-count: root.items.length;
 
-    group := FocusTarget {
+    group := RovingGroup {
         enabled: root.enabled;
         kit-state: root.kit-state;
+        axes: RovingAxes.horizontal;
+        has-edges: true;
+        count: root.items.length;
+        current-index <=> root.current-index;
         // Enter or Space: with `manual` activation, the focused tab becomes the current one.
         activated => {
             root.choose(root.focus-index);
         }
-        key-pressed(event) => {
-            if (event.text == Key.LeftArrow) {
-                root.move-to(TabNav.step(root.items, root.focus-index, false, root.wrap-around));
-            } else if (event.text == Key.RightArrow) {
-                root.move-to(TabNav.step(root.items, root.focus-index, true, root.wrap-around));
-            } else if (event.text == Key.Home) {
-                root.move-to(TabNav.edge(root.items, false));
-            } else if (event.text == Key.End) {
-                root.move-to(TabNav.edge(root.items, true));
-            } else if (event.text == Key.Escape && root.tooltip-index >= 0) {
-                // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`).
-                root.hushed = root.tooltip-index;
-            } else {
-                return reject;
-            }
-            InputMode.keyboard = true;
-            return accept;
+        step(forward) => {
+            root.move-to(TabNav.step(root.items, root.focus-index, forward, root.wrap-around));
+        }
+        edge(last) => {
+            root.move-to(TabNav.edge(root.items, last));
+        }
+        selected(index) => {
+            root.selected(index);
         }
     }
 
@@ -221,14 +210,7 @@ export component Tabs {
                 property <bool> chosen: index == root.current-index;
                 property <bool> focus-here: index == root.focus-index;
                 property <bool> live: root.enabled && !item.disabled;
-                // The pointer or the keyboard asks for its tooltip, before Esc is heard.
-                property <bool> asked: root.kit-state == KitState.live && (tab.hovered || (self.focus-here && group.show-focus));
 
-                changed asked => {
-                    if (!self.asked && root.hushed == index) {
-                        root.hushed = -1;
-                    }
-                }
                 changed focus-here => {
                     if (self.focus-here) {
                         root.report(self.x, self.width);
@@ -285,7 +267,7 @@ export component Tabs {
                 tab := Pressable {
                     enabled: live;
                     focusable: false;
-                    kit-state: index == root.kit-tab && root.kit-state != KitState.focus ? root.kit-state : KitState.live;
+                    kit-state: KitItem.state(root.kit-state, index, root.kit-tab);
                     activated => {
                         group.focus();
                         root.focus-index = index;
@@ -295,18 +277,17 @@ export component Tabs {
 
                 // After the pointer area, so over a disabled tab it can watch the pointer itself.
                 Tooltip {
-                    text: item.tooltip != "" ? item.tooltip : content.cut ? item.text : "";
-                    hovered: asked && tab.hovered && root.hushed != index;
-                    focused: asked && focus-here && group.show-focus && root.hushed != index;
+                    text: item.tooltip;
+                    full-text: item.text;
+                    cut: content.cut;
+                    kit-state: root.kit-state;
+                    hovered: tab.hovered;
+                    focused: focus-here && group.show-focus;
                     pressed: tab.pressed;
                     watch-pointer: !live;
 
                     changed shown => {
-                        if (self.shown) {
-                            root.tooltip-index = index;
-                        } else if (root.tooltip-index == index) {
-                            root.tooltip-index = -1;
-                        }
+                        group.report-tooltip(index, self.shown);
                     }
                 }
             }

@@ -16,13 +16,14 @@ export { Icons } from "icons/icons.slint";
 // Keyboard navigation state and popup placement, for components built on top of these ones.
 export { InputMode } from "input-mode.slint";
 export { Viewport, Placement, PopupAnchor } from "primitives/placement.slint";
-// The behaviour every control shares, the progress ring, the veil under the pointer and the current tab's mark, for
-// an app's own components built from these ones (DiskDome's drive tabs and cards, `docs/slint.md` › Layers and files);
-// screens never use them.
+// The behaviour every control shares, a group with one Tab stop, the progress ring, the veil under the pointer and the
+// current tab's mark, for an app's own components built from these ones (DiskDome's drive tabs and cards,
+// `docs/slint.md` › Layers and files); screens never use them.
 export { FocusRing } from "primitives/focus-ring.slint";
 export { FocusTarget } from "primitives/focus-target.slint";
 export { Pressable } from "primitives/pressable.slint";
 export { ProgressRing } from "primitives/progress-ring.slint";
+export { RovingGroup, RovingAxes } from "primitives/roving-group.slint";
 export { StateLook } from "primitives/state-look.slint";
 export { TabMark } from "primitives/tab-mark.slint";
 // The children's widths a folding row hands to Rust (the breadcrumb, the toolbar): wired by `install!`, so the app
@@ -30,10 +31,10 @@ export { TabMark } from "primitives/tab-mark.slint";
 export { ChildWidths } from "primitives/child-widths.slint";
 
 // The enums several components or a primitive need, which therefore live outside the components: the controls' size,
-// the Kit's forced state, the notice kinds, the popup sides and the ink roles (with their colours). Every other enum
-// comes with its component below.
+// the Kit's forced state (and a group's forced item, `KitItem`), the notice kinds, the popup sides and the ink roles
+// (with their colours). Every other enum comes with its component below.
 export { ControlSize } from "control-size.slint";
-export { KitState } from "kit-state.slint";
+export { KitState, KitItem } from "kit-state.slint";
 export { NoticeKind } from "notice.slint";
 export { PopupSide, PopupAlign } from "popup.slint";
 export { InkTone } from "tones.slint";

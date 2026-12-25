@@ -18,10 +18,9 @@ import { Size } from "../../tokens/size.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { InkTone } from "../../tones.slint";
-import { KitState } from "../../kit-state.slint";
-import { InputMode } from "../../input-mode.slint";
+import { KitState, KitItem } from "../../kit-state.slint";
 import { Pressable } from "../../primitives/pressable.slint";
-import { FocusTarget } from "../../primitives/focus-target.slint";
+import { RovingGroup } from "../../primitives/roving-group.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
 import { StateLook } from "../../primitives/state-look.slint";
 import { ButtonContent } from "../button/button-content.slint";
@@ -83,22 +82,17 @@ export component SegmentedControl {
     in property <KitState> kit-state: KitState.live;
 
     // The segment whose tooltip shows, -1 with none (the tests read it).
-    out property <int> tooltip-index: -1;
+    out property <int> tooltip-index: group.tooltip-index;
 
     // The user chose another item.
     callback selected(index: int);
 
-    property <int> kit-segment: Math.mod(root.current-index + 1, max(1, root.items.length));
-    // The segment whose tooltip Esc put away, until the pointer and the focus leave it.
-    property <int> hushed: -1;
+    property <int> kit-segment: KitItem.index(root.current-index, root.items.length);
     // Nested corners: the frame's radius is the segment's plus the inset between them.
     property <length> frame-radius: Size.radius-control + Size.segment-inset;
 
     function choose(index: int) {
-        if (index >= 0 && index < root.items.length && index != root.current-index && !root.items[index].disabled) {
-            root.current-index = index;
-            root.selected(index);
-        }
+        group.choose(index, root.items[index].disabled);
     }
 
     height: ControlLook.height(root.size);
@@ -111,26 +105,20 @@ export component SegmentedControl {
     accessible-role: radio-group;
     accessible-enabled: root.enabled;
 
-    group := FocusTarget {
+    group := RovingGroup {
         enabled: root.enabled;
         kit-state: root.kit-state;
-        key-pressed(event) => {
-            if (event.text == Key.LeftArrow || event.text == Key.UpArrow) {
-                root.choose(SegmentedNav.step(root.items, root.current-index, false, root.wrap-around));
-            } else if (event.text == Key.RightArrow || event.text == Key.DownArrow) {
-                root.choose(SegmentedNav.step(root.items, root.current-index, true, root.wrap-around));
-            } else if (event.text == Key.Home) {
-                root.choose(SegmentedNav.edge(root.items, false));
-            } else if (event.text == Key.End) {
-                root.choose(SegmentedNav.edge(root.items, true));
-            } else if (event.text == Key.Escape && root.tooltip-index >= 0) {
-                // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`).
-                root.hushed = root.tooltip-index;
-            } else {
-                return reject;
-            }
-            InputMode.keyboard = true;
-            return accept;
+        has-edges: true;
+        count: root.items.length;
+        current-index <=> root.current-index;
+        step(forward) => {
+            root.choose(SegmentedNav.step(root.items, root.current-index, forward, root.wrap-around));
+        }
+        edge(last) => {
+            root.choose(SegmentedNav.edge(root.items, last));
+        }
+        selected(index) => {
+            root.selected(index);
         }
     }
 
@@ -147,14 +135,6 @@ export component SegmentedControl {
             property <bool> live: root.enabled && !item.disabled;
             property <bool> has-icon: item.icon.width > 0;
             property <bool> icon-only: item.icon-only && self.has-icon;
-            // The pointer or the keyboard asks for its tooltip, before Esc is heard.
-            property <bool> asked: root.kit-state == KitState.live && (segment.hovered || (self.chosen && group.show-focus));
-
-            changed asked => {
-                if (!self.asked && root.hushed == index) {
-                    root.hushed = -1;
-                }
-            }
 
             // Icon only: square. With text: the content, giving way down to the minimum (or the content, when that is
             // smaller). Filling, every segment starts from nothing and takes an equal share.
@@ -187,7 +167,7 @@ export component SegmentedControl {
             segment := Pressable {
                 enabled: live;
                 focusable: false;
-                kit-state: index == root.kit-segment && root.kit-state != KitState.focus ? root.kit-state : KitState.live;
+                kit-state: KitItem.state(root.kit-state, index, root.kit-segment);
                 activated => {
                     group.focus();
                     root.choose(index);
@@ -196,19 +176,18 @@ export component SegmentedControl {
 
             // After the pointer area, so over a disabled segment it can watch the pointer itself.
             Tooltip {
-                text: item.tooltip != "" ? item.tooltip : icon-only || content.cut ? item.text : "";
+                text: item.tooltip;
+                full-text: item.text;
+                cut: icon-only || content.cut;
                 shortcut: item.tooltip-shortcut;
-                hovered: asked && segment.hovered && root.hushed != index;
-                focused: asked && chosen && group.show-focus && root.hushed != index;
+                kit-state: root.kit-state;
+                hovered: segment.hovered;
+                focused: chosen && group.show-focus;
                 pressed: segment.pressed;
                 watch-pointer: !live;
 
                 changed shown => {
-                    if (self.shown) {
-                        root.tooltip-index = index;
-                    } else if (root.tooltip-index == index) {
-                        root.tooltip-index = -1;
-                    }
+                    group.report-tooltip(index, self.shown);
                 }
             }
         }

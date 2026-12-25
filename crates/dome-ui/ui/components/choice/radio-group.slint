@@ -10,11 +10,10 @@
 // (`crates/dome-ui/src/radio.rs`, wired by `radio_nav!` on every window).
 
 import { Size } from "../../tokens/size.slint";
-import { KitState } from "../../kit-state.slint";
+import { KitState, KitItem } from "../../kit-state.slint";
 import { LabelWrap } from "../label/label.slint";
-import { InputMode } from "../../input-mode.slint";
 import { Pressable } from "../../primitives/pressable.slint";
-import { FocusTarget } from "../../primitives/focus-target.slint";
+import { RovingGroup } from "../../primitives/roving-group.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
 import { ChoiceRow } from "choice-row.slint";
 import { RadioMark } from "radio-mark.slint";
@@ -47,11 +46,7 @@ component RadioGroupItem {
     in property <bool> group-enabled;
     in property <LabelWrap> wrap;
     in property <KitState> kit-state;
-    // Esc put this item's tooltip away.
-    in property <bool> hushed;
 
-    // The pointer or the keyboard asks for its tooltip, before Esc is heard.
-    out property <bool> asked: root.kit-state == KitState.live && (press.hovered || root.focused);
     out property <bool> tooltip-shown: tip.shown;
 
     callback clicked;
@@ -106,9 +101,12 @@ component RadioGroupItem {
 
     // After the pointer area, so over a disabled item it can watch the pointer itself.
     tip := Tooltip {
-        text: root.item.tooltip != "" ? root.item.tooltip : row.cut ? root.item.text : "";
-        hovered: root.asked && press.hovered && !root.hushed;
-        focused: root.asked && root.focused && !root.hushed;
+        text: root.item.tooltip;
+        full-text: root.item.text;
+        cut: row.cut;
+        kit-state: root.kit-state;
+        hovered: press.hovered;
+        focused: root.focused;
         pressed: press.pressed;
         watch-pointer: !root.live;
     }
@@ -132,21 +130,16 @@ export component RadioGroup {
     out property <int> focus-index: root.current-index >= 0 && root.current-index < root.items.length
         ? root.current-index : RadioNav.edge(root.items, false);
     // The item whose tooltip shows, -1 with none (the tests read it).
-    out property <int> tooltip-index: -1;
+    out property <int> tooltip-index: group.tooltip-index;
 
     // The user chose another item.
     callback selected(index: int);
 
     property <bool> vertical: root.orientation == Orientation.vertical;
-    property <int> kit-item: Math.mod(root.focus-index + 1, max(1, root.items.length));
-    // The item whose tooltip Esc put away, until the pointer and the focus leave it.
-    property <int> hushed: -1;
+    property <int> kit-item: KitItem.index(root.focus-index, root.items.length);
 
     function choose(index: int) {
-        if (index >= 0 && index < root.items.length && index != root.current-index && !root.items[index].disabled) {
-            root.current-index = index;
-            root.selected(index);
-        }
+        group.choose(index, root.items[index].disabled);
     }
 
     min-width: grid.min-width;
@@ -161,26 +154,20 @@ export component RadioGroup {
     accessible-role: radio-group;
     accessible-enabled: root.enabled;
 
-    group := FocusTarget {
+    group := RovingGroup {
         enabled: root.enabled;
         kit-state: root.kit-state;
         enter-activates: false;
+        count: root.items.length;
+        current-index <=> root.current-index;
         activated => {
             root.choose(root.focus-index);
         }
-        key-pressed(event) => {
-            if (event.text == Key.LeftArrow || event.text == Key.UpArrow) {
-                root.choose(RadioNav.step(root.items, root.focus-index, false, root.wrap-around));
-            } else if (event.text == Key.RightArrow || event.text == Key.DownArrow) {
-                root.choose(RadioNav.step(root.items, root.focus-index, true, root.wrap-around));
-            } else if (event.text == Key.Escape && root.tooltip-index >= 0) {
-                // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`).
-                root.hushed = root.tooltip-index;
-            } else {
-                return reject;
-            }
-            InputMode.keyboard = true;
-            return accept;
+        step(forward) => {
+            root.choose(RadioNav.step(root.items, root.focus-index, forward, root.wrap-around));
+        }
+        selected(index) => {
+            root.selected(index);
         }
     }
 
@@ -196,24 +183,14 @@ export component RadioGroup {
             focused: index == root.focus-index && group.show-focus;
             group-enabled: root.enabled;
             wrap: root.wrap;
-            kit-state: index == root.kit-item && root.kit-state != KitState.focus ? root.kit-state : KitState.live;
-            hushed: root.hushed == index;
+            kit-state: KitItem.state(root.kit-state, index, root.kit-item);
             clicked => {
                 group.focus();
                 root.choose(index);
             }
 
-            changed asked => {
-                if (!self.asked && root.hushed == index) {
-                    root.hushed = -1;
-                }
-            }
             changed tooltip-shown => {
-                if (self.tooltip-shown) {
-                    root.tooltip-index = index;
-                } else if (root.tooltip-index == index) {
-                    root.tooltip-index = -1;
-                }
+                group.report-tooltip(index, self.tooltip-shown);
             }
         }
     }

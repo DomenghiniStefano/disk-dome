@@ -3,3 +3,17 @@
 // The Kit window shows every state side by side (`docs/slint.md` › The Kit): a component shows the forced state instead
 // of the pointer's and the keyboard's. Screens never set it; `live` is the real behaviour.
 export enum KitState { live, hover, pressed, focus }
+
+// A group with one Tab stop (`RovingGroup`) shows a forced hover or press on one item, the one after the keyboard's;
+// a forced focus belongs to the group, so no item takes it.
+export global KitItem {
+    // The item after `from`, going round; 0 in an empty group.
+    public pure function index(from: int, count: int) -> int {
+        return Math.mod(from + 1, max(1, count));
+    }
+
+    // The state item `index` draws when the group is forced into `kit-state` and `kit-index` is the forced item.
+    public pure function state(kit-state: KitState, index: int, kit-index: int) -> KitState {
+        return index == kit-index && kit-state != KitState.focus ? kit-state : KitState.live;
+    }
+}
