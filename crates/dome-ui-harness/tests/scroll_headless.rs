@@ -740,3 +740,46 @@ fn an_always_bar_over_content_that_fits_shows_its_track_and_arrows_and_no_thumb(
         "and its arrows, though nothing scrolls"
     );
 }
+
+/// Q99: under the pointer a bar with the default track shows it, faint, as Windows 11's widened overlay bar: the
+/// horizontal bar's track, well past its thumb (100 of 300 px, at the start).
+#[test]
+fn a_widened_bar_shows_its_default_track() {
+    let (mut headless, _harness) = open();
+    let ground = rested_ground(&mut headless);
+    let past_thumb = (MARGIN * 2.0 + WIDE * 5.0 / 6.0, MARGIN + BAR / 2.0);
+    let spot = |headless: &Headless| headless.pixel(past_thumb.0 as usize, past_thumb.1 as usize);
+
+    assert_eq!(spot(&headless), ground, "no track at rest");
+    headless.hover(past_thumb.0, past_thumb.1);
+    wait(&mut headless, PAST_BASE);
+    assert_ne!(spot(&headless), ground, "a faint track while widened");
+}
+
+/// The thumb's length follows the content at once (its start jumps with it), only its thickness eases: twice the
+/// visible length makes the thumb half the track in the next frame.
+#[test]
+fn the_thumbs_length_follows_the_content_at_once() {
+    let (mut headless, harness) = open();
+    let track = track_spot(&headless);
+    let thumb_rows = |headless: &Headless| {
+        (BAR as usize..(LENGTH - BAR) as usize)
+            .filter(|along| {
+                headless.pixel((MARGIN + BAR / 2.0) as usize, MARGIN as usize + along) != track
+            })
+            .count() as f32
+    };
+    assert!(
+        (thumb_rows(&headless) - THUMB).abs() <= 2.0,
+        "a fifth of the track"
+    );
+
+    harness.set_arrows_content(LENGTH * 2.0);
+    headless.settle();
+    let half = TRACK / 2.0;
+    assert!(
+        (thumb_rows(&headless) - half).abs() <= 2.0,
+        "half the track in the next frame: {}",
+        thumb_rows(&headless)
+    );
+}
