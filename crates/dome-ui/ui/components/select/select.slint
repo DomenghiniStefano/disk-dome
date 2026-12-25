@@ -1,26 +1,29 @@
 // Select: a `secondary` button showing the chosen item (or the placeholder, in the button's own ink) with a
 // `chevron-down`, which opens a level-1 list (`Menu`, `menu-item` rows) under it, flipping above near the window's
 // bottom, never narrower than the select, every item drawn as a check box item checked on the chosen one. A click,
-// Enter, Space, ↓ or ↑ opens it on the chosen item, highlighted; with nothing chosen on the first item (↓, Enter,
-// Space), the last (↑) or none (the pointer). In the list the keys are a menu's: ↑ ↓ (stopping at the ends unless
+// Enter, Space, Alt+↓, Alt+↑ or F4 opens it on the chosen item, highlighted; with nothing chosen on the first item
+// (the keys) or none (the pointer). In the list the keys are a menu's: ↑ ↓ (stopping at the ends unless
 // `wrap-around`), Home, End, PgUp, PgDn, the type-ahead, Enter and Space choose, Esc and Tab close; a disabled item is
 // highlighted, never chosen; closing gives the focus back to the select. `selected` only when the choice changes:
-// choosing the chosen item again just closes the list. Closed, typing chooses the next enabled item starting with the
-// letters without opening the list, one letter repeated goes through the items starting with it, and the letters
-// reset after `typeahead-reset`, as Radix and Windows do. An optional icon leads the text and counts in the `longest`
-// width, as the placeholder does; the text sits at the start or in the centre of its room. Short of room it gives way
-// down to the button's minimum, cuts the text with «…» and says it whole in the tooltip (the button's own).
+// choosing the chosen item again just closes the list. Closed, as Windows' combo box, ↓ and ↑ choose the next and
+// the previous enabled item without opening the list, stopping at the ends (with nothing chosen, the first and the
+// last), Home and End the first and the last; typing chooses the next enabled item starting with the letters, one
+// letter repeated goes through the items starting with it, and the letters reset after `typeahead-reset`, as Radix and
+// Windows do. Within a type-ahead, open or closed, Space is a letter of the search. An optional icon leads the text
+// and counts in the `longest` width, as the placeholder does; the text sits at the start or in the centre of its room.
+// Short of room it gives way down to the button's minimum, cuts the text with «…» and says it whole in the tooltip
+// (the button's own).
 // `searchable` (the Combobox) puts a search field on top of the list: typing there narrows the list to the items
-// holding the text, and typing on the closed select opens it with that text.
+// holding the text, and typing on the closed select opens it with that text; there ↓ and ↑ open the list too.
 //
 // Accessible as a `combobox`: its value the shown text, its name the placeholder unless one is given, expandable and
 // expanded while the list is open.
 //
 // Not done: Radix's `item-aligned` position (the list laid over the select with the chosen item on it, as Windows'
-// combo box): the list always opens under or above it; ↑ ↓ on the closed select changing the choice without opening
-// (Windows); Space typed during a type-ahead counting as a letter (Radix): here it opens the list.
+// combo box): the list always opens under or above it.
 //
-// Slint strings have no prefix test, so the marked list, the closed type-ahead and the search are answered by Rust
+// Slint strings have no prefix test and its functions no loops, so the marked list, the closed type-ahead and arrows
+// and the search are answered by Rust
 // through `SelectNav` (`crates/dome-ui/src/select.rs`, wired by `select_nav!` on every window).
 
 import { Size } from "../../tokens/size.slint";
@@ -64,6 +67,8 @@ export global SelectNav {
     pure callback marked(entries: [MenuEntry], chosen-index: int) -> [MenuEntry];
     // The next enabled item after `from` whose label starts with `typed`, as `MenuNav.typeahead`; -1 if none.
     pure callback typeahead(entries: [MenuEntry], from: int, typed: string) -> int;
+    // The enabled item `by` (1: ↓, -1: ↑) from `from`, stopping at the ends; from -1, the first (1) or the last (-1).
+    pure callback step(entries: [MenuEntry], from: int, by: int) -> int;
     // The entries the searchable list shows for `query`: the items whose label holds it (case ignored), the section
     // titles above them, no separator; all of them for an empty query.
     pure callback matches(entries: [MenuEntry], query: string) -> [MenuEntry];
@@ -145,6 +150,32 @@ export component Select {
         root.choose(SelectNav.typeahead(root.entries, root.current-index, letters.typed));
     }
 
+    // The closed select's own keys, read before its button (Space) and the shell (↑ ↓) take them: Windows' closed
+    // combo box. The Combobox keeps the shell's: its arrows open the list.
+    function closed-key(event: KeyEvent) -> EventResult {
+        if (event.text == Key.F4 || (event.modifiers.alt && (event.text == Key.DownArrow || event.text == Key.UpArrow))) {
+            InputMode.keyboard = true;
+            root.open(MenuStart.first);
+            return accept;
+        }
+        if (root.searchable || event.modifiers.control || event.modifiers.alt) {
+            return reject;
+        }
+        if (event.text == Key.DownArrow || event.text == Key.UpArrow || event.text == Key.Home || event.text == Key.End) {
+            InputMode.keyboard = true;
+            root.choose(event.text == Key.Home ? SelectNav.step(root.entries, -1, 1)
+                : event.text == Key.End ? SelectNav.step(root.entries, -1, -1)
+                : SelectNav.step(root.entries, root.current-index, event.text == Key.DownArrow ? 1 : -1));
+            return accept;
+        }
+        // Within a type-ahead, Space is a letter of the search (Radix); otherwise the button opens the list.
+        if (event.text == Key.Space && letters.typed != "") {
+            root.type(event.text);
+            return accept;
+        }
+        return reject;
+    }
+
     min-width: button.min-width;
     // `longest`: as wide as the widest of the items and the placeholder would make the button, so it never jumps.
     preferred-width: root.width-mode == SelectWidth.chosen ? button.preferred-width : max(button.preferred-width, widest.preferred-width);
@@ -191,11 +222,15 @@ export component Select {
     // Letters typed on the closed select.
     letters := Typeahead { }
 
-    // ↓, ↑ and typed letters arrive here unused from the button; Enter and Space are its own (a click).
+    // Typed letters arrive here unused from the button, as ↓ and ↑ in the Combobox; Enter and Space are its own (a
+    // click).
     trigger := MenuTrigger {
         enabled: root.enabled;
         is-open: root.is-open;
         kit-state: root.kit-state;
+        capture-key-pressed(event) => {
+            return root.closed-key(event);
+        }
         open-requested(start) => {
             root.open(start);
         }

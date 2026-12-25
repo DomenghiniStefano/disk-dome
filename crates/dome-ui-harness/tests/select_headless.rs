@@ -4,7 +4,8 @@
 //! or, with none, on the first, the last or no item; choosing, disabled items, the arrows stopping at the ends or going
 //! round, End, Home, PgDn, PgUp, the type-ahead and Space in the list, Esc and Tab closing it, Esc giving the focus
 //! back, the type-ahead on the closed select (its reset counted from the last letter, one letter repeated walking its
-//! items), a disabled select, the list never narrower than the select, opening above near the window's bottom, and Tab
+//! items), Space within a type-ahead as a letter, open or closed, the closed select's arrows, Home and End choosing
+//! without opening, Alt+↓, Alt+↑ and F4 opening, a disabled select, the list never narrower than the select, opening above near the window's bottom, and Tab
 //! landing on the select itself.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the select open and the long list open on its chosen item, for a look.
@@ -202,9 +203,10 @@ fn select_works_by_pointer_and_keyboard() {
     headless.frame();
     assert_eq!(harness.get_sort_width(), longest, "the width never jumps");
 
-    // Keyboard: the focus came back to the select. ↓ opens on the chosen item, Name, so ↓ then Enter is the next one.
-    headless.press_key(Key::DownArrow);
-    assert!(harness.get_sort_open(), "↓ opens the list");
+    // Keyboard: the focus came back to the select. Alt+↓ opens on the chosen item, Name, so ↓ then Enter is the next
+    // one.
+    headless.press_key_with(Key::Alt, Key::DownArrow);
+    assert!(harness.get_sort_open(), "Alt+↓ opens the list");
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Return);
     headless.wait(MENU_FADE);
@@ -241,8 +243,8 @@ fn select_works_by_pointer_and_keyboard() {
     assert_eq!(selections(&harness), 3, "choosing the same item again");
 
     // Esc closes the list without choosing and gives the focus back: typing on the closed select chooses.
-    headless.press_key(Key::UpArrow);
-    assert!(harness.get_sort_open(), "↑ opens the list");
+    headless.press_key_with(Key::Alt, Key::UpArrow);
+    assert!(harness.get_sort_open(), "Alt+↑ opens the list");
     headless.press_key(Key::Escape);
     assert!(!harness.get_sort_open(), "Esc closes the list");
     assert_eq!(harness.get_current(), TYPE);
@@ -335,8 +337,8 @@ fn select_works_by_pointer_and_keyboard() {
     headless.press_key(Key::Escape);
     headless.wait(MENU_FADE);
 
-    // Nothing chosen: the pointer opens the list on no item, so Enter chooses nothing; ↓, Enter and Space open it on
-    // the first item, ↑ on the last; with `wrap-around`, ↑ from the first item goes round to the last.
+    // Nothing chosen: the pointer opens the list on no item, so Enter chooses nothing; Enter, Space and F4 open it on
+    // the first item; with `wrap-around`, ↑ from the first item goes round to the last.
     let fresh = (
         harness.get_fresh_x() + ROW_X,
         harness.get_fresh_y() + CONTROL / 2.0,
@@ -351,21 +353,20 @@ fn select_works_by_pointer_and_keyboard() {
         "the pointer opens it on no item"
     );
     headless.press_key(Key::Escape);
-    for (opening, chosen, says) in [
-        (Key::DownArrow, 0, "↓ opens it on the first item"),
-        (Key::UpArrow, TYPE, "↑ opens it on the last item"),
-        (Key::Return, 0, "Enter opens it on the first item"),
-        (Key::Space, 0, "Space opens it on the first item"),
+    for (opening, says) in [
+        (Key::Return, "Enter opens it on the first item"),
+        (Key::Space, "Space opens it on the first item"),
+        (Key::F4, "F4 opens it on the first item"),
     ] {
         harness.set_fresh_current(-1);
         headless.press_key(opening);
         assert!(harness.get_fresh_open());
         headless.press_key(Key::Return);
         headless.wait(MENU_FADE);
-        assert_eq!(harness.get_fresh_current(), chosen, "{says}");
+        assert_eq!(harness.get_fresh_current(), SIZE, "{says}");
     }
     harness.set_fresh_current(-1);
-    headless.press_key(Key::DownArrow);
+    headless.press_key(Key::F4);
     headless.press_key(Key::UpArrow);
     headless.press_key(Key::Return);
     headless.wait(MENU_FADE);
@@ -421,15 +422,125 @@ fn select_works_by_pointer_and_keyboard() {
     assert_eq!(harness.get_current(), NAME);
 }
 
-/// Tab lands on the select the user sees, and Enter opens its list: the key shell around its button is no Tab stop of
-/// its own (it was one, invisible before the button, and took Tab and Enter).
-#[test]
-fn tab_lands_on_the_visible_select() {
+/// The harness shown off screen, on this test's thread.
+fn start() -> (Headless, KitSelectHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitSelectHarness::new().expect("the harness compiles");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
     headless.frame();
+    (headless, harness)
+}
+
+/// `sort` focused from the keyboard: the first Tab stop of the window, nothing chosen yet.
+fn start_on_sort() -> (Headless, KitSelectHarness) {
+    let (mut headless, harness) = start();
+    headless.press_key(Key::Tab);
+    headless.frame();
+    assert_eq!(harness.get_current(), -1);
+    (headless, harness)
+}
+
+/// On the closed select ↓ and ↑ choose the next and the previous enabled item without opening the list, stopping at
+/// the ends; with nothing chosen ↑ is the last; Home and End the first and the last (Windows' closed combo box).
+#[test]
+fn the_closed_arrows_choose_without_opening() {
+    let (mut headless, harness) = start_on_sort();
+    let mut press = |key: Key| {
+        headless.press_key(key);
+        headless.frame();
+        assert!(!harness.get_sort_open(), "the list stays closed");
+        harness.get_current()
+    };
+    assert_eq!(
+        press(Key::UpArrow),
+        TYPE,
+        "nothing chosen: ↑ is the last item"
+    );
+    assert_eq!(
+        press(Key::UpArrow),
+        LAST_MODIFIED,
+        "past Allocated (disabled) and the separator"
+    );
+    assert_eq!(press(Key::Home), SIZE, "Home: the first item");
+    assert_eq!(press(Key::UpArrow), SIZE, "no wrap at the start");
+    assert_eq!(press(Key::DownArrow), NAME);
+    assert_eq!(press(Key::End), TYPE, "End: the last item");
+    assert_eq!(press(Key::DownArrow), TYPE, "no wrap at the end");
+    // Each change said once, as a pick from the list; the ends change nothing.
+    assert_eq!(selections(&harness), 5);
+    assert_eq!(harness.global::<KitSelectProbe>().get_last_selected(), TYPE);
+}
+
+/// Alt+↓, Alt+↑ and F4 open the closed select's list (Windows).
+#[test]
+fn alt_arrows_and_f4_open_the_list() {
+    let (mut headless, harness) = start_on_sort();
+    headless.press_key_with(Key::Alt, Key::DownArrow);
+    assert!(harness.get_sort_open(), "Alt+↓ opens the list");
+    headless.press_key(Key::Escape);
+    headless.wait(MENU_FADE);
+    headless.press_key_with(Key::Alt, Key::UpArrow);
+    assert!(harness.get_sort_open(), "Alt+↑ opens the list");
+    headless.press_key(Key::Escape);
+    headless.wait(MENU_FADE);
+    headless.press_key(Key::F4);
+    assert!(harness.get_sort_open(), "F4 opens the list");
+    assert_eq!(harness.get_current(), -1, "opening chooses nothing");
+}
+
+/// On the closed select, Space typed within a type-ahead is a letter of the search, as Radix; once the letters have
+/// reset it opens the list.
+#[test]
+fn space_in_a_closed_typeahead_is_a_letter() {
+    let (mut headless, harness) = start_on_sort();
+    headless.type_text("last");
+    headless.press_key(Key::Space);
+    headless.type_text("m");
+    headless.frame();
+    assert!(
+        !harness.get_sort_open(),
+        "Space within the search does not open"
+    );
+    assert_eq!(
+        harness.get_current(),
+        LAST_MODIFIED,
+        "«last m» is Last modified"
+    );
+    headless.wait(TYPEAHEAD_RESET);
+    headless.press_key(Key::Space);
+    assert!(harness.get_sort_open(), "after the reset Space opens");
+}
+
+/// In the open list, Space typed within a type-ahead is a letter of the search too: it does not choose.
+#[test]
+fn space_in_an_open_typeahead_is_a_letter() {
+    let (mut headless, harness) = start_on_sort();
+    headless.press_key(Key::Return);
+    assert!(harness.get_sort_open());
+    headless.type_text("last");
+    headless.press_key(Key::Space);
+    headless.type_text("m");
+    headless.wait(MENU_FADE);
+    assert!(
+        harness.get_sort_open(),
+        "Space within the search does not choose"
+    );
+    assert_eq!(harness.get_current(), -1);
+    headless.press_key(Key::Return);
+    headless.wait(MENU_FADE);
+    assert_eq!(
+        harness.get_current(),
+        LAST_MODIFIED,
+        "«last m» highlighted Last modified"
+    );
+}
+
+/// Tab lands on the select the user sees, and Enter opens its list: the key shell around its button is no Tab stop of
+/// its own (it was one, invisible before the button, and took Tab and Enter).
+#[test]
+fn tab_lands_on_the_visible_select() {
+    let (mut headless, harness) = start();
 
     // `sort`, the first select of the window, is its first Tab stop.
     headless.press_key(Key::Tab);

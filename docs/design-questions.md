@@ -30,7 +30,7 @@ Open design questions for the designer: the app does today (or, for a screen not
 - **Q18. Select: how wide is it by default?** Now: as wide as its longest item, so it never moves. Other option: as wide as the chosen item.
 - **Q19. Select: do the arrow keys stop at the ends of the list?** Now: yes (as Radix). Other option: wrap around, as menus.
 - **Q20. Select: how wide is the open list?** Now: never narrower than the Select, and at least 200 (`menu-min`). Other option: exactly as wide as the Select.
-- **Q21. Select: do up and down on a closed Select change the value?** Now: no, they open the list. Other option: change the value, as Windows.
+- **Q21. Select: do up and down on a closed Select change the value?** Now: yes, as Windows (Alt+↓, Alt+↑, F4, Enter and Space open the list). Other option: open the list, as Radix.
 
 ## Tabs
 

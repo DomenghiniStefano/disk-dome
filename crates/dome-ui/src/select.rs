@@ -1,9 +1,9 @@
 //! The Select's answers (`crates/dome-ui/ui/components/select/select.slint`, and its searchable form, the Combobox)
-//! that Slint cannot compute: its list with the chosen item marked, the type-ahead on the closed control, and the list
-//! filtered by what is typed in its search field. Pure functions over the menu's plain entries; `select_nav!` wires
+//! that Slint cannot compute: its list with the chosen item marked, the type-ahead and the arrows on the closed
+//! control, and the list filtered by what is typed in its search field. Pure functions over the menu's plain entries; `select_nav!` wires
 //! them to an app's `SelectNav` global.
 
-use crate::menu::{MenuEntry, MenuEntryKind, is_item, typeahead_among};
+use crate::menu::{MenuEntry, MenuEntryKind, is_item, step_among, typeahead_among};
 
 /// The entries as the Select's list draws them: every item becomes a check box item, checked only at `chosen`, so
 /// the chosen one carries the `check` and screen readers hear which one it is. Separators and titles stay as they
@@ -30,6 +30,13 @@ pub fn marked(entries: &[MenuEntry], chosen: i32) -> Vec<MenuEntry> {
 /// enabled items only: a disabled item can be highlighted in the open list, never chosen. -1 if none matches.
 pub fn typeahead(entries: &[MenuEntry], from: i32, typed: &str) -> i32 {
     typeahead_among(entries, from, typed, |entry| !entry.disabled)
+}
+
+/// The item the closed Select's ↓ (`by` 1) or ↑ (`by` -1) chooses: the next or previous enabled item from `from`,
+/// stopping at the ends, as Windows' closed combo box. With nothing chosen (`from` -1), ↓ is the first enabled item
+/// and ↑ the last, which is also what Home and End choose. -1 if no item is enabled.
+pub fn step(entries: &[MenuEntry], from: i32, by: i32) -> i32 {
+    step_among(entries, from, by, false, |entry| !entry.disabled)
 }
 
 /// The places of the entries the searchable Select's list shows for `query`, in order: the items whose label holds
@@ -106,6 +113,9 @@ macro_rules! select_nav {
             nav.on_typeahead(|entries, from, typed| {
                 $crate::select::typeahead(&dome_ui_entries(&entries), from, &typed)
             });
+            nav.on_step(|entries, from, by| {
+                $crate::select::step(&dome_ui_entries(&entries), from, by)
+            });
             nav.on_matches(|entries, query| {
                 let rows: Vec<$entry> = $crate::select::matches(&dome_ui_entries(&entries), &query)
                     .into_iter()
@@ -122,7 +132,7 @@ macro_rules! select_nav {
 
 #[cfg(test)]
 mod tests {
-    use super::{MenuEntry, MenuEntryKind, marked, matches, source_index, typeahead};
+    use super::{MenuEntry, MenuEntryKind, marked, matches, source_index, step, typeahead};
 
     fn entry(kind: MenuEntryKind, label: &str, disabled: bool) -> MenuEntry {
         MenuEntry {
@@ -184,6 +194,25 @@ mod tests {
         assert_eq!(typeahead(&s, 1, "n"), 1, "the only match stays");
         assert_eq!(typeahead(&s, 0, "mo"), 4);
         assert_eq!(typeahead(&s, 0, "x"), -1);
+    }
+
+    #[test]
+    fn the_closed_arrows_skip_disabled_items_and_titles_and_stop_at_the_ends() {
+        let s = select();
+        assert_eq!(step(&s, 1, 1), 4, "past the separator and the title");
+        assert_eq!(step(&s, 4, 1), 6, "Allocated is disabled: Accessed");
+        assert_eq!(step(&s, 6, -1), 4, "back over Allocated");
+        assert_eq!(step(&s, 6, 1), 6, "no wrap at the end");
+        assert_eq!(step(&s, 0, -1), 0, "no wrap at the start");
+        assert_eq!(step(&s, -1, 1), 0, "nothing chosen: ↓ and Home, the first");
+        assert_eq!(step(&s, -1, -1), 6, "nothing chosen: ↑ and End, the last");
+        assert_eq!(
+            step(&s, 5, 1),
+            6,
+            "from a disabled item chosen by the screen"
+        );
+        let none = [entry(MenuEntryKind::Item, "Allocated", true)];
+        assert_eq!(step(&none, -1, 1), -1, "no enabled item");
     }
 
     #[test]
