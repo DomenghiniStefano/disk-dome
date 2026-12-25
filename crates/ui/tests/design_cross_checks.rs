@@ -1,7 +1,8 @@
 //! The design rules that read across files (`docs/slint.md` › Automatic checks): every exported component has an
 //! off-screen test (`test-coverage`), every token is shown in the Kit (`token-kit-coverage`), the UI tests never sleep
-//! (`test-sleep`) and every `§` or `›` reference in the code and the docs names a heading (`spec-ref`). Each rule's
-//! blind spots are written beside it; a fixture of `tests/fixtures/conventions/` or a unit test proves it fires.
+//! (`test-sleep`), every `§` or `›` reference in the code and the docs names a heading (`spec-ref`), and the tests' helpers
+//! and waits have one home and their code is written once (`test-helper-home`, `test-waits`, `dup-block` over the
+//! tests). Each rule's blind spots are written beside it; a fixture of `tests/fixtures/conventions/` or a unit test proves it fires.
 
 mod conventions;
 
@@ -11,7 +12,7 @@ use std::path::{Path, PathBuf};
 use regex::Regex;
 
 use conventions::{
-    APP_COMPONENTS, Source, against_allowed, block_after, crate_path, crates_dir,
+    APP_COMPONENTS, Source, against_allowed, block_after, crate_path, crates_dir, duplicate_blocks,
     exported_components, files, fixture, hits, library_components, names, out_of_order, read_file,
     slint_sources,
 };
@@ -481,4 +482,207 @@ fn spec_ref_reads_lists_and_ranges() {
     assert_eq!(refs("(\u{a7} 6.2 / 6.99)").len(), 1);
     assert_eq!(refs("(\u{a7} 6.2, 6.98, 6.99)").len(), 2);
     assert_eq!(refs("(\u{a7} 6.2–6.97)").len(), 1);
+}
+
+// The test helpers' own rules (`CLAUDE.md` › Implementation rules: test helpers have one home): a helper the shared
+// crates hold is not written again in a test, a wait is named after its token in `dome_ui_headless::waits`, and the
+// code of the tests is written once (`dup-block` over the tests, gestures aside).
+
+/// The helpers that live in `dome-ui-headless` (`Headless`, `access`, `pixels`) or in `tests/support/`: a test file
+/// calls them and never writes its own. One per line, in byte order.
+const HOMED_HELPERS: &[&str] = &[
+    "bubble",
+    "count_pixels",
+    "description",
+    "key",
+    "named",
+    "on_kit_thread",
+    "only",
+    "over",
+    "pixels_in",
+    "press_button",
+    "raised_pixels",
+    "rgb",
+    "rgba",
+    "save_shot",
+    "settle",
+    "show_sections",
+    "type_keys",
+    "value",
+];
+
+/// The names a wait of the tests takes when it is written again instead of read from `dome_ui_headless::waits`:
+/// its own names, and those the waits replaced (named after a gesture, not a token). One per line, in byte order.
+const WAIT_NAMES: &[&str] = &[
+    "AFTER_CLICKS",
+    "AFTER_DELAY",
+    "AFTER_EASE",
+    "AFTER_FADE",
+    "AFTER_FAST",
+    "AFTER_TOOLTIP_DELAY",
+    "COLOUR",
+    "FADE",
+    "MENU_FADE",
+    "MENU_GONE",
+    "OPENED",
+    "PAST_BASE",
+    "PAST_DOUBLE_CLICK",
+    "PAST_FAST",
+    "PAST_REST",
+    "PAST_SEARCH_REST",
+    "PAST_TOOLTIP_DELAY",
+    "QUARTER_SPIN",
+    "QUARTER_TURN",
+    "TOOLTIP_WAIT",
+];
+
+/// The pairs of test files (in byte order; a file with itself for a repeat inside it) whose shared blocks stay, with
+/// why. A pair that no longer shares a block fails, so the list only shrinks. Sorted.
+const ALLOWED_TEST_DUPLICATES: &[(&str, &str, &str)] = &[
+    (
+        "dome-ui-harness/tests/combobox_headless.rs",
+        "dome-ui-harness/tests/combobox_headless.rs",
+        "two tests of the long list read the same probes before checking different things",
+    ),
+    (
+        "dome-ui-harness/tests/search_chips_headless.rs",
+        "dome-ui-harness/tests/search_chips_headless.rs",
+        "the opener's result taken apart, one name a line, as rustfmt lays it out",
+    ),
+    (
+        "dome-ui-harness/tests/segmented_headless.rs",
+        "dome-ui-harness/tests/tabs_headless.rs",
+        "the same check on two components, whose test windows name their parts alike",
+    ),
+];
+
+/// The tests' code: the off-screen tests and `tests/support/`, with their path under `crates/`.
+fn test_sources() -> Vec<Source> {
+    let mut support = vec![];
+    files(&crates_dir().join("ui/tests/support"), "rs", &mut support);
+    let mut sources = headless_tests();
+    sources.extend(support.iter().map(|path| read(path)));
+    sources
+}
+
+/// `test-helper-home`: a test file that writes a helper of `HOMED_HELPERS` at its top level. Blind spots: the same
+/// helper under another name; a closure doing its job.
+fn test_helper_home(source: &Source) -> Vec<String> {
+    hits(
+        &format!(r"(?m)^fn ({})\b", HOMED_HELPERS.join("|")),
+        &source.code,
+    )
+}
+
+/// `test-waits`: a test file that declares a wait of `WAIT_NAMES`. Blind spots: a wait under a new name; a duration
+/// written inline at the call.
+fn test_waits(source: &Source) -> Vec<String> {
+    hits(
+        &format!(r"(?m)^const ({}): Duration\b", WAIT_NAMES.join("|")),
+        &source.code,
+    )
+}
+
+/// One allowed pair of `ALLOWED_TEST_DUPLICATES`, as `duplicate_blocks` names it.
+fn allowed_test_pair((first, second, _): &(&str, &str, &str)) -> String {
+    format!("{first} | {second}")
+}
+
+#[test]
+fn test_helpers_live_in_their_home() {
+    let found: Vec<String> = headless_tests()
+        .iter()
+        .flat_map(|s| {
+            test_helper_home(s)
+                .into_iter()
+                .map(move |hit| format!("{}: test-helper-home `{hit}`", s.path))
+        })
+        .collect();
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+#[test]
+fn test_waits_come_from_their_tokens() {
+    let found: Vec<String> = headless_tests()
+        .iter()
+        .flat_map(|s| {
+            test_waits(s)
+                .into_iter()
+                .map(move |hit| format!("{}: test-waits `{hit}`", s.path))
+        })
+        .collect();
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+#[test]
+fn test_code_is_written_once() {
+    let found = duplicate_blocks(&test_sources());
+    let pairs: Vec<String> = found.keys().cloned().collect();
+    let allowed: Vec<String> = ALLOWED_TEST_DUPLICATES
+        .iter()
+        .map(allowed_test_pair)
+        .collect();
+    let differ: Vec<String> = against_allowed(&pairs, &allowed)
+        .into_iter()
+        .map(|pair| match found.get(&pair) {
+            Some(block) => format!("{pair}:\n{block}"),
+            None => pair,
+        })
+        .collect();
+    assert!(
+        differ.is_empty(),
+        "dup-block: test code written twice (extract it into the file, `tests/support/` or `dome-ui-headless`, or \
+         list the pair in ALLOWED_TEST_DUPLICATES with why):\n\n{}",
+        differ.join("\n\n")
+    );
+}
+
+#[test]
+fn the_test_lists_are_sorted() {
+    let names = |list: &[&str]| list.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+    assert_eq!(out_of_order(&names(HOMED_HELPERS)), Vec::<String>::new());
+    assert_eq!(out_of_order(&names(WAIT_NAMES)), Vec::<String>::new());
+    let allowed: Vec<String> = ALLOWED_TEST_DUPLICATES
+        .iter()
+        .map(allowed_test_pair)
+        .collect();
+    assert_eq!(out_of_order(&allowed), Vec::<String>::new());
+    for (first, second, reason) in ALLOWED_TEST_DUPLICATES {
+        assert!(first <= second && !reason.is_empty(), "{first} | {second}");
+    }
+}
+
+#[test]
+fn the_test_rules_catch_their_bad_fixtures() {
+    assert_eq!(
+        test_helper_home(&fixture("bad_test-helper-home.rs")),
+        ["fn settle"]
+    );
+    assert_eq!(
+        test_waits(&fixture("bad_test-waits.rs")),
+        ["const AFTER_FADE: Duration"]
+    );
+    let copies: Vec<String> = duplicate_blocks(&[fixture("bad_dup-block-test.rs")])
+        .into_keys()
+        .collect();
+    assert_eq!(
+        copies,
+        ["dome-ui-harness/tests/chip_headless.rs | dome-ui-harness/tests/chip_headless.rs"]
+    );
+}
+
+#[test]
+fn dup_block_leaves_a_tests_gestures_out() {
+    // Six gestures and the opener, twice: a script of gestures, no copy.
+    let script = "let (mut headless, harness) = open();\nheadless.key(Key::Tab);\nheadless.key(Key::Tab);\n\
+                  headless.key(Key::Down);\nheadless.key(Key::Down);\nheadless.key(Key::Return);\n\
+                  headless.settle();\n";
+    let twice = Source::new(
+        "dome-ui-harness/tests/chip_headless.rs",
+        &format!("#[test]\nfn one() {{\n{script}}}\n#[test]\nfn two() {{\n{script}}}\n"),
+    );
+    assert!(duplicate_blocks(&[twice]).is_empty());
+    // A `.slint` file keeps every line: the same lines there are a copy.
+    let slint = Source::new("components/one.slint", &format!("{script}x: 1;\n{script}"));
+    assert_eq!(duplicate_blocks(&[slint]).len(), 1);
 }

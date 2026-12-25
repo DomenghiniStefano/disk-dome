@@ -17,6 +17,7 @@ use diskdome_ui::generated::{
     AgeBucket, Data, DataShade, FileCategory, MainWindow, Theme, ThemeMode,
 };
 use dome_ui_headless::Headless;
+use dome_ui_headless::pixels::{over, rgba};
 use slint::{Color, ComponentHandle};
 
 /// `docs/slint.md` › Accessibility and languages: text on its ground.
@@ -73,15 +74,10 @@ fn contrast(a: Color, b: Color) -> f64 {
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
-/// A translucent colour laid over an opaque one, as the renderer composites it.
-fn over(top: Color, ground: Color) -> Color {
-    let alpha = f64::from(top.alpha()) / 255.0;
-    let mix = |t: u8, g: u8| (f64::from(t) * alpha + f64::from(g) * (1.0 - alpha)).round() as u8;
-    Color::from_rgb_u8(
-        mix(top.red(), ground.red()),
-        mix(top.green(), ground.green()),
-        mix(top.blue(), ground.blue()),
-    )
+/// A translucent colour laid over an opaque one, as the renderer composites it (`dome_ui_headless::pixels::over`).
+fn laid_over(top: Color, ground: Color) -> Color {
+    let [red, green, blue, _] = over(rgba(top), rgba(ground));
+    Color::from_rgb_u8(red, green, blue)
 }
 
 /// OKLab coordinates of an opaque colour (Björn Ottosson's matrices).
@@ -120,7 +116,6 @@ fn one_decimal(ratio: f64) -> f64 {
     (ratio * 10.0).round() / 10.0
 }
 
-/// One test: the headless platform is installed once per thread.
 #[test]
 fn colour_tokens_meet_the_contrast_rules() {
     let _headless = Headless::install(64, 64).expect("headless platform");
@@ -192,7 +187,7 @@ fn colour_tokens_meet_the_contrast_rules() {
         }
 
         // A selected row: `accent-soft` laid over `surface`.
-        let selected = over(theme.get_accent_soft(), theme.get_surface());
+        let selected = laid_over(theme.get_accent_soft(), theme.get_surface());
 
         // Only a focus ring sits on these: the title bar's tabs (`frame`) and the table's cursor frame, drawn over a
         // selected row.
@@ -214,7 +209,7 @@ fn colour_tokens_meet_the_contrast_rules() {
             report.at_least(
                 &format!("{name}: accent-text on accent-soft over {ground}"),
                 theme.get_accent_text(),
-                over(theme.get_accent_soft(), g),
+                laid_over(theme.get_accent_soft(), g),
                 TEXT,
             );
         }

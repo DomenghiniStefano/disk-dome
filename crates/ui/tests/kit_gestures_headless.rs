@@ -12,9 +12,9 @@
 
 #![cfg(feature = "kit")]
 
+mod support;
+
 use std::collections::BTreeSet;
-use std::ops::Range;
-use std::path::PathBuf;
 use std::time::Duration;
 
 use diskdome_ui::generated::{
@@ -24,9 +24,12 @@ use diskdome_ui::generated::{
 use diskdome_ui::kit_table::{KIT_ROWS, ONLINE_FILE};
 use diskdome_ui::{kit, table_cells};
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::{bubble, named, only};
+use dome_ui_headless::waits::{PAST_DOUBLE_CLICK, PAST_FAST, PAST_TOOLTIP_DELAY};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::Key;
 use slint::{ComponentHandle, LogicalPosition, Model, ModelRc};
+use support::kit::on_kit_thread;
 
 /// The window at its preferred size, its minimum and a larger one (`docs/slint.md` › Sizes and density: `window-w` ×
 /// `window-h`, `window-min-w` × `window-min-h`).
@@ -83,13 +86,8 @@ const BURST: u32 = 5;
 const STEPS: u32 = 15;
 /// The Kit's rows glide in `Motion.fast` (90 ms); past it with a margin for a busy machine.
 const GLIDE_DONE: Duration = Duration::from_millis(400);
-/// Past a closed menu's exit fade (`Motion.fast`, 90 ms), with a margin: its popup is gone and a choice made in it has
-/// arrived.
-const MENU_FADE: Duration = Duration::from_millis(150);
 /// Past the page bars' stay after a scroll (`scrollbar-linger`, 1 s) and their fade, three times over.
 const BARS_GONE: Duration = Duration::from_millis(3000);
-/// Past the double-click interval (500 ms), so the next click is a first click again.
-const AFTER_CLICKS: Duration = Duration::from_millis(600);
 /// How many wheel bursts the page may take to bring the actions sample into the window.
 const PAGE_TURNS: u32 = 10;
 /// The map's height (`dialog-sm`).
@@ -113,36 +111,11 @@ const NUMBER_MIN: f32 = 72.0;
 const COUNT_MIN: f32 = 48.0;
 const DATE_MIN: f32 = 88.0;
 const PERCENT_MIN: f32 = 116.0;
-/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy machine.
-const TOOLTIP_WAIT: Duration = Duration::from_millis(700);
 /// How far Size is widened so the live table's columns scroll sideways.
 const PAST_THE_TABLE: f32 = 300.0;
 
-/// The stack the Kit is built on, as in `tests/kit_headless.rs`: a debug build of the whole Kit outgrows a test
-/// thread's 2 MB.
-const KIT_STACK: usize = 8 << 20;
-
-fn save_shot(headless: &Headless, name: &str) {
-    let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
-        return;
-    };
-    let path = PathBuf::from(folder).join(format!("gestures-{name}.bmp"));
-    std::fs::write(&path, headless.bmp()).expect("the shots folder is writable");
-}
-
-/// Two turns of the loop: a timer or a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
-
-/// Types text key after key, a frame after each, as a user types.
-fn type_keys(headless: &mut Headless, text: &str) {
-    for c in text.chars() {
-        headless.type_text(&c.to_string());
-        headless.frame();
-    }
-}
+/// The prefix of this test's shots (`Headless::save_shot`).
+const SHOTS: &str = "gestures";
 
 fn at(point: LogicalPosition, dx: f32, dy: f32) -> (f32, f32) {
     (point.x + dx, point.y + dy)
@@ -159,7 +132,7 @@ fn drag_corner(headless: &mut Headless, to: (u32, u32)) {
         headless.resize(lerp(width, to.0, step), lerp(height, to.1, step));
         headless.frame();
     }
-    settle(headless);
+    headless.settle();
 }
 
 /// Replaces the Kit's search with `query` by the keys: Ctrl+A selects the field's text, Backspace clears it, typing
@@ -173,8 +146,8 @@ fn search(headless: &mut Headless, kit: &KitWindow, query: &str) {
     headless.press_text_with(Key::Control, "a");
     headless.press_key(Key::Backspace);
     headless.frame();
-    type_keys(headless, query);
-    settle(headless);
+    headless.type_keys(query);
+    headless.settle();
     assert_eq!(kit.global::<KitSearch>().get_query(), query);
 }
 
@@ -199,17 +172,6 @@ fn menu_checked(kit: &KitWindow, id: &str) -> bool {
         .get_menu()
         .iter()
         .any(|entry| entry.id == id && entry.checked)
-}
-
-/// Runs `checks` on a thread with the Kit's stack.
-fn on_kit_thread(checks: fn()) {
-    std::thread::Builder::new()
-        .name("kit".into())
-        .stack_size(KIT_STACK)
-        .spawn(checks)
-        .expect("the Kit's thread starts")
-        .join()
-        .expect("the Kit's checks pass");
 }
 
 #[test]
@@ -271,7 +233,7 @@ fn rows_use_the_room(headless: &mut Headless, kit: &KitWindow, wide: bool) {
     );
     for (query, name) in [("written filters", "filters"), ("Card", "cards")] {
         search(headless, kit, query);
-        save_shot(headless, &format!("wraps-{name}-{size}"));
+        headless.save_shot(SHOTS, &format!("wraps-{name}-{size}"));
     }
 }
 
@@ -284,7 +246,7 @@ fn open_kit() -> (Headless, KitWindow) {
     slint::select_bundled_translation("en").expect("English is the source");
     table_cells::follow_language(&kit);
     kit.show().expect("the Kit shows off screen");
-    settle(&mut headless);
+    headless.settle();
     let size = kit.global::<Size>();
     assert_eq!(
         (size.get_window_w(), size.get_window_h()),
@@ -314,32 +276,32 @@ fn open_kit() -> (Headless, KitWindow) {
 fn kit_page(headless: &mut Headless, kit: &KitWindow) {
     let middle = (WIDTH as f32 / 2.0, HEIGHT as f32 / 2.0);
     headless.wheel_burst(middle.0, middle.1, -NOTCH, BURST);
-    settle(headless);
+    headless.settle();
     assert_eq!(
         kit.get_page_y(),
         -NOTCH * BURST as f32,
         "the wheel scrolls the Kit by its pixels"
     );
     headless.wheel_burst(middle.0, middle.1, NOTCH, BURST);
-    settle(headless);
+    headless.settle();
     assert_eq!(kit.get_page_y(), 0.0, "and back to the top");
 
     let field = at(kit.get_search_at(), NAME_X, CONTROL / 2.0);
     headless.click(field.0, field.1);
     headless.frame();
-    type_keys(headless, "14 milion");
+    headless.type_keys("14 milion");
     for _ in 0..3 {
         headless.press_key(Key::Backspace);
         headless.frame();
     }
-    type_keys(headless, "lion");
-    settle(headless);
+    headless.type_keys("lion");
+    headless.settle();
     assert_eq!(kit.global::<KitSearch>().get_query(), "14 million");
     assert!(
         kit.get_table_at().y < HEIGHT as f32 / 2.0,
         "only the Table's section is left, at the top"
     );
-    save_shot(headless, "search");
+    headless.save_shot(SHOTS, "search");
 }
 
 fn row_y(slot: i32) -> f32 {
@@ -368,7 +330,7 @@ fn column_drags(headless: &mut Headless, kit: &KitWindow) {
         at(table, grip + WIDEN, header_y),
         STEPS,
     );
-    settle(headless);
+    headless.settle();
     let widths: Vec<f32> = columns(kit).iter().map(|&(_, width)| width).collect();
     assert_eq!(
         widths[..2],
@@ -384,7 +346,7 @@ fn column_drags(headless: &mut Headless, kit: &KitWindow) {
         at(table, files_x + HEADER_MOVE, header_y),
         STEPS,
     );
-    settle(headless);
+    headless.settle();
     assert_eq!(
         titles(kit),
         [
@@ -398,7 +360,7 @@ fn column_drags(headless: &mut Headless, kit: &KitWindow) {
         "the dragged header lands where it was let go"
     );
     assert_eq!(data.get_drop_slot(), -1, "and the drop line is gone");
-    save_shot(headless, "table-columns");
+    headless.save_shot(SHOTS, "table-columns");
 }
 
 /// The texts of the first row's cells, as the table draws them under its headers, one per shown column.
@@ -481,7 +443,7 @@ fn cells_follow_columns(headless: &mut Headless, kit: &KitWindow) {
         ["Projects", "", "", "", ""],
         "the tree's cells follow the same columns"
     );
-    save_shot(headless, "table-cells");
+    headless.save_shot(SHOTS, "table-cells");
 }
 
 /// The shown columns' titles, in order.
@@ -494,17 +456,17 @@ fn titles(kit: &KitWindow) -> Vec<String> {
 fn tick_column(headless: &mut Headless, kit: &KitWindow, item: usize) {
     let header = at(kit.get_table_at(), NAME_X, HEADER / 2.0);
     headless.right_click(header.0, header.1);
-    settle(headless);
+    headless.settle();
     for _ in 0..item {
         headless.press_key(Key::DownArrow);
         headless.frame();
     }
     headless.press_key(Key::Return);
-    settle(headless);
+    headless.settle();
     headless.press_key(Key::Escape);
-    settle(headless);
+    headless.settle();
     // The menu fades out (`Motion.fast`); until it is gone its popup takes the next click.
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
 }
 
 /// The middle of the shown column `title`, from the table's left edge.
@@ -555,14 +517,14 @@ fn sort_follows_its_column(headless: &mut Headless, kit: &KitWindow) {
         at(table, to, HEADER / 2.0),
         STEPS,
     );
-    settle(headless);
+    headless.settle();
     assert_eq!(
         titles(kit),
         ["Name", "Files", "Size", "Attributes", "% of the folder"],
         "the dragged header lands after Files"
     );
     assert_eq!(data.get_sort_column(), 2, "the arrow moves with Size");
-    save_shot(headless, "table-sort");
+    headless.save_shot(SHOTS, "table-sort");
 }
 
 /// The live table's scroll bar thumb, at the top of the bar under the header, dragged down move after move: the rows
@@ -587,7 +549,7 @@ fn thumb_drag(headless: &mut Headless, kit: &KitWindow) {
         kit.get_table_first_row()
     );
     assert_eq!(kit.get_page_y(), page, "the Kit stays where it was");
-    save_shot(headless, "table-thumb");
+    headless.save_shot(SHOTS, "table-thumb");
 }
 
 /// The page's sideways bar, along the window's bottom edge, dragged right move after move: the page scrolls to its
@@ -597,21 +559,14 @@ fn page_sideways(headless: &mut Headless, kit: &KitWindow) {
     let page_y = kit.get_page_y();
     let bar_y = height as f32 - SCROLL_BAR / 2.0;
     headless.drag((NAME_X, bar_y), (NAME_X + HEADER_MOVE, bar_y), STEPS);
-    settle(headless);
+    headless.settle();
     assert_eq!(
         kit.get_page_x(),
         width as f32 - DIALOG_PAGE,
         "the sideways bar scrolls the page to its end"
     );
     assert_eq!(kit.get_page_y(), page_y, "and not up or down");
-    save_shot(headless, "page-sideways");
-}
-
-/// The pixels of a patch of the last frame, row after row.
-fn patch(headless: &Headless, columns: Range<usize>, rows: Range<usize>) -> Vec<[u8; 4]> {
-    rows.flat_map(|y| columns.clone().map(move |x| (x, y)))
-        .map(|(x, y)| headless.pixel(x, y))
-        .collect()
+    headless.save_shot(SHOTS, "page-sideways");
 }
 
 /// After `page_sideways` the page scrolls both ways: a wheel notch shows the down bar too. Each bar stops short of the
@@ -623,28 +578,28 @@ fn page_corner(headless: &mut Headless, kit: &KitWindow) {
     // The caption column: the page's own ground, no sample under the pointer.
     let ground = (KIT_PAD, height as f32 / 2.0);
     headless.wheel(ground.0, ground.1, -NOTCH);
-    settle(headless);
+    headless.settle();
     assert!(kit.get_page_y() < page_y, "the wheel scrolls the page down");
     // The pointer on the sideways bar keeps it shown; the down bar shows for a while after the wheel. The thumbs ease
     // to their size (`Motion.base`) before the corner is read.
     headless.hover(NAME_X, height as f32 - SCROLL_BAR / 2.0);
     headless.wait(GLIDE_DONE);
-    save_shot(headless, "page-corner");
+    headless.save_shot(SHOTS, "page-corner");
 
     let bar = SCROLL_BAR as usize;
     let corner = || (width - bar..width, height - bar..height);
     let bar_end = || (width - 3 * bar..width - bar, height - bar..height);
-    let shown_corner = patch(headless, corner().0, corner().1);
-    let shown_end = patch(headless, bar_end().0, bar_end().1);
+    let shown_corner = headless.pixels_in(corner().0, corner().1);
+    let shown_end = headless.pixels_in(bar_end().0, bar_end().1);
     headless.hover(ground.0, ground.1);
     headless.wait(BARS_GONE);
     assert_ne!(
-        patch(headless, bar_end().0, bar_end().1),
+        headless.pixels_in(bar_end().0, bar_end().1),
         shown_end,
         "the sideways bar showed, then faded"
     );
     assert_eq!(
-        patch(headless, corner().0, corner().1),
+        headless.pixels_in(corner().0, corner().1),
         shown_corner,
         "neither bar runs into the corner"
     );
@@ -659,7 +614,7 @@ fn whole_kit_fits(headless: &mut Headless, kit: &KitWindow) {
     assert_eq!((width, height), (MIN_WIDTH as usize, MIN_HEIGHT as usize));
     let bar_y = height as f32 - SCROLL_BAR / 2.0;
     headless.drag((NAME_X, bar_y), (NAME_X + HEADER_MOVE, bar_y), STEPS);
-    settle(headless);
+    headless.settle();
     assert_eq!(
         kit.get_page_x(),
         0.0,
@@ -673,7 +628,7 @@ fn whole_kit_fits(headless: &mut Headless, kit: &KitWindow) {
         ("14 million", "min-table"),
     ] {
         search(headless, kit, query);
-        save_shot(headless, name);
+        headless.save_shot(SHOTS, name);
     }
 }
 
@@ -695,7 +650,7 @@ fn table(headless: &mut Headless, kit: &KitWindow) {
         "the burst moves the rows by all of its pixels"
     );
     assert_eq!(kit.get_page_y(), page, "the Kit stays where it was");
-    save_shot(headless, "table-wheel");
+    headless.save_shot(SHOTS, "table-wheel");
     headless.wheel_burst(rows_at.0, rows_at.1, NOTCH, BURST);
     headless.wait(GLIDE_DONE);
     assert_eq!(kit.get_table_first_row(), 0, "and back up");
@@ -703,12 +658,12 @@ fn table(headless: &mut Headless, kit: &KitWindow) {
     // A click selects one row; a double click on another selects it and opens it.
     let click = at(table, NAME_X, row_y(2));
     headless.click(click.0, click.1);
-    settle(headless);
+    headless.settle();
     assert_eq!(table_said(kit), "Only on row 2: 1 selected");
-    headless.wait(AFTER_CLICKS);
+    headless.wait(PAST_DOUBLE_CLICK);
     let double = at(table, NAME_X, row_y(4));
     headless.double_click(double.0, double.1);
-    settle(headless);
+    headless.settle();
     assert_eq!(table_said(kit), "opened row 4");
     let rows = data.get_rows();
     let selected = |row: usize| rows.row_data(row).is_some_and(|row| row.selected);
@@ -733,7 +688,7 @@ fn table(headless: &mut Headless, kit: &KitWindow) {
     let last = i32::try_from(KIT_ROWS).expect("the Kit's rows fit an i32") - 1;
     assert_eq!(table_said(kit), format!("Only on row {last}: 1 selected"));
     assert_eq!(kit.get_table_first_row(), last + 1 - PAGE);
-    save_shot(headless, "table-end");
+    headless.save_shot(SHOTS, "table-end");
     headless.press_key(Key::Home);
     headless.wait(GLIDE_DONE);
     assert_eq!(kit.get_table_first_row(), 0);
@@ -741,13 +696,10 @@ fn table(headless: &mut Headless, kit: &KitWindow) {
 
 /// The button named `label` in the Kit, which must be the only one, and its middle.
 fn kit_button(kit: &KitWindow, label: &str) -> (ElementHandle, (f32, f32)) {
-    let found: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(kit, label)
-        .filter(|element| element.accessible_role() == Some(AccessibleRole::Button))
-        .collect();
-    assert_eq!(found.len(), 1, "one button is named {label}");
-    let (at, size) = (found[0].absolute_position(), found[0].size());
+    let found = only(kit, label, AccessibleRole::Button);
+    let (at, size) = (found.absolute_position(), found.size());
     let middle = (at.x + size.width / 2.0, at.y + size.height / 2.0);
-    (found[0].clone(), middle)
+    (found, middle)
 }
 
 fn actions_said(kit: &KitWindow) -> String {
@@ -796,7 +748,7 @@ fn row_actions(headless: &mut Headless, kit: &KitWindow) {
     }
     kit.global::<Theme>().set_mode(ThemeMode::Dark);
     kit.global::<Size>().set_compact(false);
-    settle(headless);
+    headless.settle();
 }
 
 fn actions_in_page(headless: &mut Headless, kit: &KitWindow, theme: &str) {
@@ -816,12 +768,12 @@ fn actions_in_page(headless: &mut Headless, kit: &KitWindow, theme: &str) {
     // The pointer on a row shows its actions; a click on one runs it, and the selection stays as it was.
     let report = name(0);
     headless.sweep(beside(0), report, STEPS);
-    settle(headless);
-    save_shot(headless, &format!("actions-hover-{theme}"));
+    headless.settle();
+    headless.save_shot(SHOTS, &format!("actions-hover-{theme}"));
     let (_, open) = kit_button(kit, "Open, report.pdf");
     headless.sweep(report, open, STEPS);
     headless.click(open.0, open.1);
-    settle(headless);
+    headless.settle();
     assert_eq!(actions_said(kit), "open on row 0, column 2");
     assert_eq!(
         actions_selected(kit),
@@ -830,32 +782,32 @@ fn actions_in_page(headless: &mut Headless, kit: &KitWindow, theme: &str) {
     );
 
     // The «…» opens the menu with every action; the keys walk it and Enter runs one.
-    headless.wait(AFTER_CLICKS);
+    headless.wait(PAST_DOUBLE_CLICK);
     let (more, at_more) = kit_button(kit, "More actions, report.pdf");
     headless.sweep(open, at_more, STEPS);
     headless.click(at_more.0, at_more.1);
-    settle(headless);
+    headless.settle();
     assert_eq!(
         more.accessible_expanded(),
         Some(true),
         "the «…» says its menu is open"
     );
     headless.wait(GLIDE_DONE);
-    save_shot(headless, &format!("actions-menu-{theme}"));
+    headless.save_shot(SHOTS, &format!("actions-menu-{theme}"));
     for _ in 0..4 {
         headless.press_key(Key::DownArrow);
         headless.frame();
     }
     headless.press_key(Key::Return);
     // The action runs once the menu has faded out, on the row the menu was opened for.
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(actions_said(kit), "properties on row 0, column 2");
 
     // The online-only file's Open is disabled, says why, and a click on it runs nothing.
-    headless.wait(AFTER_CLICKS);
+    headless.wait(PAST_DOUBLE_CLICK);
     let movie = name(ONLINE_FILE);
     headless.sweep(at_more, movie, STEPS);
-    settle(headless);
+    headless.settle();
     let (open_movie, at_open) = kit_button(kit, "Open, movie.mkv");
     assert_eq!(open_movie.accessible_enabled(), Some(false));
     assert_eq!(
@@ -864,8 +816,8 @@ fn actions_in_page(headless: &mut Headless, kit: &KitWindow, theme: &str) {
     );
     headless.sweep(movie, at_open, STEPS);
     headless.click(at_open.0, at_open.1);
-    settle(headless);
-    save_shot(headless, &format!("actions-disabled-{theme}"));
+    headless.settle();
+    headless.save_shot(SHOTS, &format!("actions-disabled-{theme}"));
     assert_eq!(
         actions_said(kit),
         "properties on row 0, column 2",
@@ -874,19 +826,19 @@ fn actions_in_page(headless: &mut Headless, kit: &KitWindow, theme: &str) {
 
     // The keys: a click selects a row, → reaches its actions, Enter runs the first, → → the «…», Space opens its
     // menu, Esc closes it and Esc again leaves the actions; Shift+F10 still asks for the row's own menu.
-    headless.wait(AFTER_CLICKS);
+    headless.wait(PAST_DOUBLE_CLICK);
     let photos = name(1);
     headless.sweep(at_open, photos, STEPS);
     headless.click(photos.0, photos.1);
-    settle(headless);
+    headless.settle();
     assert_eq!(actions_selected(kit), [1]);
     let away = beside(1);
     headless.sweep(photos, away, STEPS);
     headless.press_key(Key::RightArrow);
-    settle(headless);
-    save_shot(headless, &format!("actions-cursor-{theme}"));
+    headless.settle();
+    headless.save_shot(SHOTS, &format!("actions-cursor-{theme}"));
     headless.press_key(Key::Return);
-    settle(headless);
+    headless.settle();
     assert_eq!(
         actions_said(kit),
         "open on row 1, column 2",
@@ -897,7 +849,7 @@ fn actions_in_page(headless: &mut Headless, kit: &KitWindow, theme: &str) {
         headless.frame();
     }
     headless.press_key(Key::Space);
-    settle(headless);
+    headless.settle();
     let (more, _) = kit_button(kit, "More actions, photos.zip");
     assert_eq!(
         more.accessible_expanded(),
@@ -905,12 +857,12 @@ fn actions_in_page(headless: &mut Headless, kit: &KitWindow, theme: &str) {
         "Space on the «…» opens its menu"
     );
     headless.press_key(Key::Escape);
-    settle(headless);
+    headless.settle();
     assert_eq!(more.accessible_expanded(), Some(false), "Esc closes it");
     headless.press_key(Key::Escape);
     headless.frame();
     headless.press_key_with(Key::Shift, Key::F10);
-    settle(headless);
+    headless.settle();
     assert_eq!(
         actions_said(kit),
         "menu on row 1",
@@ -921,7 +873,7 @@ fn actions_in_page(headless: &mut Headless, kit: &KitWindow, theme: &str) {
         [1],
         "the actions left the selection alone"
     );
-    headless.wait(AFTER_CLICKS);
+    headless.wait(PAST_DOUBLE_CLICK);
 }
 
 /// The map: a sweep of the pointer across it names what it passes over and nothing once it leaves; a click selects,
@@ -934,9 +886,7 @@ fn treemap(headless: &mut Headless, kit: &KitWindow) {
 
     // A screen reader hears one image, named by the map's `label` and described by what it shows; its labels and
     // outlines are not read one by one.
-    let images: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(kit, "Map")
-        .filter(|element| element.accessible_role() == Some(AccessibleRole::Image))
-        .collect();
+    let images: Vec<ElementHandle> = named(kit, "Map", AccessibleRole::Image);
     assert!(!images.is_empty(), "the map is an image named «Map»");
     let description = data.get_description();
     assert!(!description.is_empty());
@@ -947,9 +897,7 @@ fn treemap(headless: &mut Headless, kit: &KitWindow) {
     );
     let first_label = data.get_labels().row_data(0).expect("a label").text;
     assert_eq!(
-        ElementHandle::find_by_accessible_label(kit, &first_label)
-            .filter(|element| element.accessible_role() == Some(AccessibleRole::Text))
-            .count(),
+        named(kit, &first_label, AccessibleRole::Text).len(),
         0,
         "its labels are not read one by one"
     );
@@ -975,28 +923,28 @@ fn treemap(headless: &mut Headless, kit: &KitWindow) {
         named.len() > 2,
         "the sweep names what it passes over: {named:?}"
     );
-    save_shot(headless, "map-sweep");
+    headless.save_shot(SHOTS, "map-sweep");
     let gap = at(map, width + MAP_GAP / 2.0, MAP_HEIGHT / 2.0);
     headless.sweep(to, gap, STEPS);
-    settle(headless);
+    headless.settle();
     assert_eq!(data.get_hovered(), "", "nothing is named once it leaves");
 
     let middle = at(map, width / 2.0, MAP_HEIGHT / 2.0);
     headless.click(middle.0, middle.1);
-    settle(headless);
+    headless.settle();
     assert_eq!(map_said(kit), "1 selected");
     assert_eq!(data.get_selected_rects().row_count(), 1);
-    headless.wait(AFTER_CLICKS);
+    headless.wait(PAST_DOUBLE_CLICK);
     headless.double_click(middle.0, middle.1);
-    settle(headless);
+    headless.settle();
     assert!(
         map_said(kit).starts_with("zoomed to "),
         "a double click zooms to the folder: {}",
         map_said(kit)
     );
-    save_shot(headless, "map-zoomed");
+    headless.save_shot(SHOTS, "map-zoomed");
     headless.press_key(Key::Backspace);
-    settle(headless);
+    headless.settle();
     assert!(
         map_said(kit).starts_with("up to "),
         "Backspace goes back up: {}",
@@ -1005,7 +953,7 @@ fn treemap(headless: &mut Headless, kit: &KitWindow) {
 
     // Ctrl+wheel zooms in at the pointer and back out, and the page around the map stays.
     headless.wheel_with(Key::Control, middle.0, middle.1, NOTCH);
-    settle(headless);
+    headless.settle();
     assert!(
         map_said(kit).starts_with("zoomed to "),
         "Ctrl+wheel forward zooms in: {}",
@@ -1013,7 +961,7 @@ fn treemap(headless: &mut Headless, kit: &KitWindow) {
     );
     assert_eq!(kit.get_map_at(), map, "the page did not scroll");
     headless.wheel_with(Key::Control, middle.0, middle.1, -NOTCH);
-    settle(headless);
+    headless.settle();
     assert!(
         map_said(kit).starts_with("up to "),
         "Ctrl+wheel back goes up: {}",
@@ -1021,27 +969,24 @@ fn treemap(headless: &mut Headless, kit: &KitWindow) {
     );
 
     // Shift+click selects from the anchor to the item clicked, in the map's order.
-    headless.wait(AFTER_CLICKS);
+    headless.wait(PAST_DOUBLE_CLICK);
     headless.click(middle.0, middle.1);
-    settle(headless);
-    headless.wait(AFTER_CLICKS);
+    headless.settle();
+    headless.wait(PAST_DOUBLE_CLICK);
     headless.click_with(Key::Shift, from.0, from.1);
-    settle(headless);
+    headless.settle();
     assert!(
         data.get_selected_rects().row_count() > 1,
         "Shift+click selects the range: {}",
         map_said(kit)
     );
-    headless.wait(AFTER_CLICKS);
+    headless.wait(PAST_DOUBLE_CLICK);
 }
 
 /// The middle of the one splitter named `label` in the Kit.
 fn kit_splitter(kit: &KitWindow, label: &str) -> (f32, f32) {
-    let found: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(kit, label)
-        .filter(|element| element.accessible_role() == Some(AccessibleRole::Slider))
-        .collect();
-    assert_eq!(found.len(), 1, "one splitter is named {label}");
-    let (at, size) = (found[0].absolute_position(), found[0].size());
+    let found = only(kit, label, AccessibleRole::Slider);
+    let (at, size) = (found.absolute_position(), found.size());
     (at.x + size.width / 2.0, at.y + size.height / 2.0)
 }
 
@@ -1062,14 +1007,14 @@ fn bar_splitters(headless: &mut Headless, kit: &KitWindow) {
 
     let line = kit_splitter(kit, "Resize the side panel that closes");
     headless.drag(line, (line.0 + SIDE_PANEL, line.1), STEPS);
-    settle(headless);
+    headless.settle();
     assert!(
         data.get_panel_closed(),
         "dragged past half its minimum, the side panel closes"
     );
     let (_, open) = kit_button(kit, "Open the panel");
     headless.click(open.0, open.1);
-    settle(headless);
+    headless.settle();
     assert!(!data.get_panel_closed(), "«Open the panel» opens it");
 }
 
@@ -1087,7 +1032,7 @@ fn side_panel(headless: &mut Headless, kit: &KitWindow) {
 
     let first = at(panel, NAME_X, row_y(0));
     headless.click(first.0, first.1);
-    settle(headless);
+    headless.settle();
     assert!(api.get_highlighted(), "a click highlights its row");
     let top = highlighted(kit).expect("the map says what it highlights");
     assert!(
@@ -1098,19 +1043,19 @@ fn side_panel(headless: &mut Headless, kit: &KitWindow) {
         "the map keeps that extension's files undimmed"
     );
     headless.press_key(Key::DownArrow);
-    settle(headless);
+    headless.settle();
     let second = highlighted(kit).expect("↓ highlights the next row");
     assert_ne!(second, top);
-    save_shot(headless, "panel-highlight");
+    headless.save_shot(SHOTS, "panel-highlight");
     headless.press_key(Key::Escape);
-    settle(headless);
+    headless.settle();
     assert!(!api.get_highlighted(), "Esc clears the highlight");
     assert_eq!(map_said(kit), "highlight cleared");
 
-    headless.wait(AFTER_CLICKS);
+    headless.wait(PAST_DOUBLE_CLICK);
     let next = at(panel, NAME_X, row_y(1));
     headless.double_click(next.0, next.1);
-    settle(headless);
+    headless.settle();
     assert_eq!(
         map_said(kit),
         format!("filter on {second}"),
@@ -1120,20 +1065,20 @@ fn side_panel(headless: &mut Headless, kit: &KitWindow) {
     let filters = |kit: &KitWindow| kit.global::<KitTreemapData>().get_filters().row_count();
     let (_, chip) = kit_button(kit, &format!("Extension: {second}"));
     assert_eq!(filters(kit), 1);
-    headless.wait(AFTER_CLICKS);
+    headless.wait(PAST_DOUBLE_CLICK);
     headless.double_click(next.0, next.1);
-    settle(headless);
+    headless.settle();
     assert_eq!(filters(kit), 1, "the same filter adds no second chip");
-    headless.wait(AFTER_CLICKS);
+    headless.wait(PAST_DOUBLE_CLICK);
     headless.click(chip.0, chip.1);
-    settle(headless);
+    headless.settle();
     assert_eq!(
         map_said(kit),
         "would open the Filters panel at chip 0",
         "a click on the chip opens its filter"
     );
     headless.press_key(Key::Delete);
-    settle(headless);
+    headless.settle();
     assert_eq!(filters(kit), 0, "Delete on the chip removes it");
 
     // The fake drive's extensions all fit the panel (its height less its header, the table's header and the footer
@@ -1144,15 +1089,15 @@ fn side_panel(headless: &mut Headless, kit: &KitWindow) {
         "the fake drive's rows fit the panel: {} rows, {shown} shown",
         api.get_rows().row_count()
     );
-    headless.wait(AFTER_CLICKS);
+    headless.wait(PAST_DOUBLE_CLICK);
     let rows_at = at(panel, NAME_X, row_y(3));
     headless.wheel_burst(rows_at.0, rows_at.1, -NOTCH, BURST);
     headless.wait(GLIDE_DONE);
     headless.click(first.0, first.1);
-    settle(headless);
+    headless.settle();
     assert_eq!(highlighted(kit), Some(top), "rows that fit do not scroll");
     headless.press_key(Key::Escape);
-    settle(headless);
+    headless.settle();
 }
 
 /// A MenuButton: a click opens it, a sweep down to an item and a click choose it; ↓ opens it again from the button and
@@ -1171,10 +1116,10 @@ fn menu(headless: &mut Headless, kit: &KitWindow) {
     headless.click(button.0, button.1);
     headless.frame();
     headless.sweep(button, name, STEPS);
-    save_shot(headless, "menu-open");
+    headless.save_shot(SHOTS, "menu-open");
     headless.click(name.0, name.1);
     // The choice arrives once the menu has faded out.
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(data.get_chosen(), "Name", "the item under the pointer");
     assert!(
         menu_checked(kit, "name") && !menu_checked(kit, "size"),
@@ -1187,7 +1132,7 @@ fn menu(headless: &mut Headless, kit: &KitWindow) {
         headless.frame();
     }
     headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(
         data.get_chosen(),
         "Size",
@@ -1204,7 +1149,7 @@ fn menu(headless: &mut Headless, kit: &KitWindow) {
     headless.frame();
     headless.press_key(Key::Return);
     // The choice arrives once the menu has faded out; until then its popup also takes the next click.
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(data.get_chosen(), "Open", "Esc closed the menu");
 }
 
@@ -1226,16 +1171,8 @@ fn window_resized(headless: &mut Headless, kit: &KitWindow, sizes: &[((u32, u32)
             (width, MAP_HEIGHT),
             "the map is drawn again at its new size, {name}"
         );
-        save_shot(headless, &format!("window-{name}"));
+        headless.save_shot(SHOTS, &format!("window-{name}"));
     }
-}
-
-/// What the tooltip showing says, if one shows: `DomeWindow` draws its bubble.
-fn bubble(kit: &KitWindow) -> Option<String> {
-    ElementHandle::find_by_element_type_name(kit, "TooltipBubble")
-        .next()
-        .and_then(|bubble| bubble.accessible_label())
-        .map(|text| text.to_string())
 }
 
 /// Picks an action of the live table's «Columns…» as a user does: a right click on the Name's header, End to its last
@@ -1243,15 +1180,15 @@ fn bubble(kit: &KitWindow) -> Option<String> {
 fn columns_action(headless: &mut Headless, kit: &KitWindow, above_last: usize) {
     let header = at(kit.get_table_at(), NAME_X, HEADER / 2.0);
     headless.right_click(header.0, header.1);
-    settle(headless);
+    headless.settle();
     headless.press_key(Key::End);
     for _ in 0..above_last {
         headless.press_key(Key::UpArrow);
     }
     headless.press_key(Key::Return);
-    settle(headless);
+    headless.settle();
     // The menu fades out (`Motion.fast`) and the choice arrives; until it is gone its popup takes the next press.
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
 }
 
 /// Where column `at` of the default columns starts, from the table's left edge.
@@ -1297,27 +1234,27 @@ fn tips_and_fits(headless: &mut Headless, kit: &KitWindow) {
                 row_y(row),
             );
             headless.hover(cell.0, cell.1);
-            headless.wait(TOOLTIP_WAIT);
+            headless.wait(PAST_TOOLTIP_DELAY);
             assert_eq!(
                 bubble(kit).as_deref(),
                 Some(expected),
                 "the {name} cell's tooltip"
             );
-            save_shot(headless, &format!("tip-{name}-{theme}"));
+            headless.save_shot(SHOTS, &format!("tip-{name}-{theme}"));
         }
     }
     kit.global::<Theme>().set_mode(ThemeMode::Dark);
     headless.hover(NAME_X, KIT_PAD);
-    settle(headless);
+    headless.settle();
 
     // A double click on Size's grip: its numbers and «↓ Size» need less than a number's minimum.
     let grip = at(table, default_left(2) - GRIP_INSET, HEADER / 2.0);
     headless.double_click(grip.0, grip.1);
-    settle(headless);
+    headless.settle();
     let widths =
         |kit: &KitWindow| -> Vec<f32> { columns(kit).iter().map(|&(_, width)| width).collect() };
     assert_eq!(widths(kit)[1], NUMBER_MIN, "Size fitted to its minimum");
-    save_shot(headless, "table-fit-size");
+    headless.save_shot(SHOTS, "table-fit-size");
     columns_action(headless, kit, 1);
     let fitted = widths(kit);
     assert_eq!(
@@ -1330,13 +1267,13 @@ fn tips_and_fits(headless: &mut Headless, kit: &KitWindow) {
         "Modified fitted to its dates: {}",
         fitted[3]
     );
-    save_shot(headless, "table-fit-all");
+    headless.save_shot(SHOTS, "table-fit-all");
 
     // Size widened past the table: the last column is out of view until the header's → reaches it.
     columns_action(headless, kit, 0);
     let grip = at(table, default_left(2) - GRIP_INSET, HEADER / 2.0);
     headless.drag(grip, (grip.0 + PAST_THE_TABLE, grip.1), STEPS);
-    settle(headless);
+    headless.settle();
     let data = kit.global::<KitTableData>();
     assert!(
         data.get_columns_width() > data.get_sample_room(),
@@ -1347,13 +1284,13 @@ fn tips_and_fits(headless: &mut Headless, kit: &KitWindow) {
     for _ in 1..COLUMNS.len() {
         headless.press_key(Key::RightArrow);
     }
-    settle(headless);
+    headless.settle();
     assert_eq!(
         kit.get_table_scroll_x(),
         data.get_columns_width() - data.get_sample_room(),
         "→ to the last column scrolls it just into view"
     );
-    save_shot(headless, "table-header-keys");
+    headless.save_shot(SHOTS, "table-header-keys");
     headless.press_key(Key::Escape);
     columns_action(headless, kit, 0);
 }

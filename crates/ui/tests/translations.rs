@@ -1,10 +1,11 @@
 //! The Italian translation (`lang/it/LC_MESSAGES/diskdome-ui.po`, bundled by `build.rs`) holds exactly the
 //! `@tr` strings of the `.slint` sources, every one translated. `./scripts/translations.ps1` adds new strings.
 
-use std::collections::BTreeSet;
-use std::fs;
-use std::path::{Path, PathBuf};
+mod conventions;
 
+use std::collections::BTreeSet;
+
+use conventions::{crates_dir, files, read_file};
 use diskdome_ui::generated::MainWindow;
 use dome_ui_headless::Headless;
 use regex::Regex;
@@ -12,26 +13,6 @@ use slint::SelectBundledTranslationError;
 
 /// One translatable string: the context (the enclosing component unless `@tr("context" => …)`) and the text.
 type Key = (String, String);
-
-fn manifest() -> &'static Path {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-}
-
-fn slint_files(dir: &Path) -> Vec<PathBuf> {
-    fs::read_dir(dir)
-        .expect("test data is valid")
-        .map(|entry| entry.expect("test data is valid").path())
-        .flat_map(|path| {
-            if path.is_dir() {
-                slint_files(&path)
-            } else if path.extension().is_some_and(|e| e == "slint") {
-                vec![path]
-            } else {
-                Vec::new()
-            }
-        })
-        .collect()
-}
 
 /// The `@tr` keys of one source. A string without a context takes the nearest `component` or `global` above
 /// it, as the Slint compiler does.
@@ -63,15 +44,14 @@ fn unescape(text: &str) -> String {
 /// The app's sources and the design system's (`@dome-ui`): both are compiled into the app, with its translation. The
 /// components' test windows (`crates/dome-ui-harness`) are compiled with it too.
 fn sources() -> BTreeSet<Key> {
-    [
-        manifest().join("ui"),
-        manifest().join("../dome-ui/ui"),
-        manifest().join("../dome-ui-harness/ui"),
-    ]
-    .iter()
-    .flat_map(|dir| slint_files(dir))
-    .flat_map(|path| source_keys(&fs::read_to_string(path).expect("test data is valid")))
-    .collect()
+    let mut paths = vec![];
+    for dir in ["ui/ui", "dome-ui/ui", "dome-ui-harness/ui"] {
+        files(&crates_dir().join(dir), "slint", &mut paths);
+    }
+    paths
+        .iter()
+        .flat_map(|path| source_keys(&read_file(path)))
+        .collect()
 }
 
 /// One `.po` entry: its key, its translations (one, or one per plural form) and whether it is marked fuzzy.
@@ -125,10 +105,8 @@ fn po_entries(po: &str) -> Vec<Entry> {
 }
 
 fn italian() -> Vec<Entry> {
-    let path = manifest().join("lang/it/LC_MESSAGES/diskdome-ui.po");
     po_entries(
-        &fs::read_to_string(path)
-            .expect("test data is valid")
+        &read_file(&crates_dir().join("ui/lang/it/LC_MESSAGES/diskdome-ui.po"))
             .replace("\r\n", "\n"),
     )
 }

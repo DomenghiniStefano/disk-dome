@@ -39,8 +39,8 @@ export component DriveCard inherits Card {
     // The recommended drive (§ 6.16): its action is the screen's one `primary` button.
     in property <bool> primary;
 
-    // What its action says (the tests read it).
-    out property <string> action-text: root.problem ? @tr("Try again")
+    // What its action says.
+    property <string> action-text: root.problem ? @tr("Try again")
         : root.drive.state == DriveScanState.not-scanned ? @tr("Scan")
         : @tr("Open");
 

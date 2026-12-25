@@ -173,8 +173,8 @@ export component ActionProgress {
     // All of them together, weighted by size (the tests read it).
     out property <OperationFigures> summary: OperationNav.wired ? OperationNav.summary(root.operations) : root.unknown;
     // What the item says, and what its tooltip lists.
-    out property <string> label: root.shown ? OperationLook.label(root.operations) : "";
-    out property <string> tooltip: OperationNav.wired ? OperationNav.tooltip(root.operations) : "";
+    property <string> label: root.shown ? OperationLook.label(root.operations) : "";
+    property <string> tooltip: OperationNav.wired ? OperationNav.tooltip(root.operations) : "";
     out property <bool> popup-open: popup.is-open;
     out property <bool> tooltip-shown: item.tooltip-shown;
     out property <bool> has-focus: item.has-focus;

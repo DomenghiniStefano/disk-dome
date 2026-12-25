@@ -7,14 +7,15 @@
 
 #![cfg(feature = "kit")]
 
-use std::time::Duration;
-
 use diskdome_ui::generated::{
     Drive, DriveKind, DriveProblem, DriveScanState, KitDriveCardHarness, Theme,
 };
 use diskdome_ui::{design_system, drives};
 use dome_ui_headless::Headless;
-use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+use dome_ui_headless::access::named;
+use dome_ui_headless::pixels::rgba;
+use dome_ui_headless::waits::{PAST_FAST, PAST_TOOLTIP_DELAY};
+use i_slint_backend_testing::{AccessibleRole, ElementQuery};
 use slint::ComponentHandle;
 
 const WIDTH: u32 = 960;
@@ -24,16 +25,20 @@ const INSET: f32 = 32.0;
 const CARD_W: f32 = 240.0;
 const PAD: f32 = 10.0;
 const BUTTON: f32 = 28.0;
-/// Past `Motion.fast` (90 ms), a button's fill fade.
-const AFTER_FADE: Duration = Duration::from_millis(150);
-/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
-const AFTER_DELAY: Duration = Duration::from_millis(700);
 /// The header's first line: the `hero` icon's row, a point inside the label's room at the card's inner right end.
 const HEADER_MID: f32 = 9.0;
 const LABEL_END: f32 = 10.0;
 
-fn rgba(colour: slint::Color) -> [u8; 4] {
-    [colour.red(), colour.green(), colour.blue(), colour.alpha()]
+/// What the card's action says, as a screen reader hears it: the window's first button is the card's one (a second
+/// card, when shown, comes after it).
+fn action_text(harness: &KitDriveCardHarness) -> String {
+    ElementQuery::from_root(harness)
+        .match_descendants()
+        .match_accessible_role(AccessibleRole::Button)
+        .find_first()
+        .and_then(|button| button.accessible_label())
+        .unwrap_or_default()
+        .to_string()
 }
 
 fn c_drive(state: DriveScanState) -> Drive {
@@ -52,25 +57,17 @@ fn c_drive(state: DriveScanState) -> Drive {
     }
 }
 
-/// The elements a screen reader finds named `label` with `role`.
-fn named(harness: &KitDriveCardHarness, label: &str, role: AccessibleRole) -> Vec<ElementHandle> {
-    ElementHandle::find_by_accessible_label(harness, label)
-        .filter(|element| element.accessible_role() == Some(role))
-        .collect()
+/// C: almost full (over 90 %), under a label longer than the card.
+fn long_labelled_full_drive() -> Drive {
+    Drive {
+        used: 931.0,
+        label: "Archivio fotografico di famiglia e backup dei telefoni".into(),
+        ..c_drive(DriveScanState::NotScanned)
+    }
 }
 
-/// How many pixels of the window are `raised`: a tooltip's bubble adds some.
-fn raised_pixels(headless: &Headless, raised: [u8; 4]) -> usize {
-    let (width, height) = headless.size();
-    (0..height)
-        .flat_map(|y| (0..width).map(move |x| (x, y)))
-        .filter(|&(x, y)| headless.pixel(x, y) == raised)
-        .count()
-}
-
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn drive_card_says_its_action_for_every_state() {
+/// The test window over C:, not scanned and recommended, in English.
+fn open() -> (Headless, KitDriveCardHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitDriveCardHarness::new().expect("the harness compiles");
     // The words are checked in English whatever the PC's language is; the selection belongs to this test's thread.
@@ -81,16 +78,35 @@ fn drive_card_says_its_action_for_every_state() {
     harness.set_primary(true);
     harness.show().expect("the harness shows off screen");
     headless.frame();
-    let theme = harness.global::<Theme>();
-    let button_y =
-        |harness: &KitDriveCardHarness| INSET + harness.get_card_height() - PAD - BUTTON / 2.0;
-    let button_fill = |headless: &Headless, harness: &KitDriveCardHarness| {
-        headless.pixel((INSET + PAD + 3.0) as usize, button_y(harness) as usize)
-    };
+    (headless, harness)
+}
 
+/// The middle row of the card's action.
+fn button_y(harness: &KitDriveCardHarness) -> f32 {
+    INSET + harness.get_card_height() - PAD - BUTTON / 2.0
+}
+
+fn button_fill(headless: &Headless, harness: &KitDriveCardHarness) -> [u8; 4] {
+    headless.pixel((INSET + PAD + 3.0) as usize, button_y(harness) as usize)
+}
+
+/// Earlier actions replayed: «Scan» clicked on the recommended card, then the card secondary and C: scanned.
+fn scan_asked_then_scanned(headless: &mut Headless, harness: &KitDriveCardHarness) {
+    headless.click(INSET + CARD_W / 2.0, button_y(harness));
+    harness.set_primary(false);
+    harness.set_drive(c_drive(DriveScanState::Scanned));
+    headless.frame();
+}
+
+#[test]
+fn a_drive_card_is_240_wide() {
+    let (_headless, harness) = open();
     assert_eq!(harness.get_card_width(), CARD_W, "a drive card is 240 wide");
+}
 
-    // A screen reader hears a group named «label (letter)», how it is read, its space line and the usage bar.
+#[test]
+fn a_screen_reader_hears_a_group_how_it_is_read_its_space_and_its_usage_bar() {
+    let (_headless, harness) = open();
     assert_eq!(
         named(&harness, "Windows (C:)", AccessibleRole::Groupbox).len(),
         1,
@@ -116,9 +132,13 @@ fn drive_card_says_its_action_for_every_state() {
         1,
         "the space line"
     );
+}
 
-    // Not scanned: «Scan», the recommended one in `primary`.
-    assert_eq!(harness.get_action_text(), "Scan");
+#[test]
+fn the_recommended_cards_action_is_a_primary_scan_as_wide_as_the_card() {
+    let (mut headless, harness) = open();
+    let theme = harness.global::<Theme>();
+    assert_eq!(action_text(&harness), "Scan");
     assert_eq!(
         button_fill(&headless, &harness),
         rgba(theme.get_accent()),
@@ -137,8 +157,11 @@ fn drive_card_says_its_action_for_every_state() {
         (harness.get_asked().as_str(), harness.get_asks()),
         ("scan", 1)
     );
+}
 
-    // Scanning and scanned: «Open», which shows the drive's tab; a card that is not recommended is `secondary`.
+#[test]
+fn while_it_scans_the_card_offers_open_and_says_how_far() {
+    let (mut headless, harness) = open();
     harness.set_primary(false);
     harness.set_drive(Drive {
         progress: 0.42,
@@ -147,7 +170,7 @@ fn drive_card_says_its_action_for_every_state() {
     });
     headless.frame();
     assert_eq!(
-        harness.get_action_text(),
+        action_text(&harness),
         "Open",
         "while it scans, its tab shows the progress"
     );
@@ -156,11 +179,17 @@ fn drive_card_says_its_action_for_every_state() {
         1,
         "while it scans, how far in place of the space line"
     );
-    harness.set_drive(c_drive(DriveScanState::Scanned));
+}
+
+#[test]
+fn a_scanned_card_not_recommended_offers_a_secondary_open() {
+    let (mut headless, harness) = open();
+    let theme = harness.global::<Theme>();
+    scan_asked_then_scanned(&mut headless, &harness);
     // Away from the button, past its fill's fade (`Motion.fast`).
     headless.hover(0.0, 0.0);
-    headless.wait(AFTER_FADE);
-    assert_eq!(harness.get_action_text(), "Open");
+    headless.wait(PAST_FAST);
+    assert_eq!(action_text(&harness), "Open");
     assert_eq!(
         button_fill(&headless, &harness),
         rgba(theme.get_control()),
@@ -171,15 +200,17 @@ fn drive_card_says_its_action_for_every_state() {
         (harness.get_asked().as_str(), harness.get_asks()),
         ("open", 2)
     );
+}
 
-    // A problem: its reason in place of the numbers, and «Try again» asks for a scan.
+#[test]
+fn a_problems_reason_replaces_the_numbers_inside_the_card() {
+    let (mut headless, harness) = open();
     let plain_height = harness.get_card_height();
     harness.set_drive(Drive {
         problem: DriveProblem::Locked,
         ..c_drive(DriveScanState::NotScanned)
     });
     headless.frame();
-    assert_eq!(harness.get_action_text(), "Try again");
     assert!(
         harness.get_card_height() >= plain_height,
         "the reason takes at least the numbers' line"
@@ -210,38 +241,57 @@ fn drive_card_says_its_action_for_every_state() {
             "the reason wraps onto a second line inside the 240"
         );
     }
+}
+
+#[test]
+fn after_a_problem_try_again_asks_for_a_scan() {
+    let (mut headless, harness) = open();
+    scan_asked_then_scanned(&mut headless, &harness);
+    // «Open» clicked too, as the count of asks below includes it.
+    headless.click(INSET + CARD_W / 2.0, button_y(&harness));
+    harness.set_drive(Drive {
+        problem: DriveProblem::Locked,
+        ..c_drive(DriveScanState::NotScanned)
+    });
+    headless.frame();
+    assert_eq!(action_text(&harness), "Try again");
     headless.click(INSET + CARD_W / 2.0, button_y(&harness));
     assert_eq!(
         (harness.get_asked().as_str(), harness.get_asks()),
         ("scan", 3)
     );
+}
 
-    // Over 90 % full the bar warns; a label of any length leaves the card 240 wide.
-    harness.set_drive(Drive {
-        used: 931.0,
-        label: "Archivio fotografico di famiglia e backup dei telefoni".into(),
-        ..c_drive(DriveScanState::NotScanned)
-    });
+#[test]
+fn a_long_label_is_cut_and_said_whole_in_its_tooltip() {
+    let (mut headless, harness) = open();
+    let theme = harness.global::<Theme>();
+    harness.set_drive(long_labelled_full_drive());
     headless.frame();
     assert_eq!(
         harness.get_card_width(),
         CARD_W,
         "a long label is cut, the card keeps its width"
     );
-    // The long label is cut and said whole in its tooltip.
     let raised = rgba(theme.get_raised());
     headless.hover(0.0, 0.0);
-    headless.wait(AFTER_DELAY);
-    let calm = raised_pixels(&headless, raised);
+    headless.wait(PAST_TOOLTIP_DELAY);
+    let calm = headless.count_pixels(raised);
     headless.hover(INSET + CARD_W - PAD - LABEL_END, INSET + PAD + HEADER_MID);
     headless.frame();
-    headless.wait(AFTER_DELAY);
+    headless.wait(PAST_TOOLTIP_DELAY);
     assert!(
-        raised_pixels(&headless, raised) > calm,
+        headless.count_pixels(raised) > calm,
         "a cut label is said whole in its tooltip"
     );
-    headless.hover(0.0, 0.0);
-    headless.wait(AFTER_DELAY);
+}
+
+#[test]
+fn a_drive_over_90_percent_full_warns() {
+    let (mut headless, harness) = open();
+    let theme = harness.global::<Theme>();
+    harness.set_drive(long_labelled_full_drive());
+    headless.frame();
     let warning = rgba(theme.get_warning());
     let bar_x = (INSET + PAD + 3.0) as usize;
     assert!(
@@ -249,8 +299,11 @@ fn drive_card_says_its_action_for_every_state() {
             .any(|y| headless.pixel(bar_x, y) == warning),
         "a drive over 90 % full warns"
     );
+}
 
-    // Read folder by folder.
+#[test]
+fn a_drive_read_folder_by_folder_says_so() {
+    let (mut headless, harness) = open();
     harness.set_drive(Drive {
         file_system: "exFAT".into(),
         fast: false,
@@ -261,10 +314,14 @@ fn drive_card_says_its_action_for_every_state() {
         named(&harness, "exFAT · folder by folder", AccessibleRole::Text).len(),
         1
     );
+}
 
-    // In a row beside a taller card (a problem's reason), the room past its content goes above the action: the usage
-    // bars and the actions of the row stay in line.
-    harness.set_drive(c_drive(DriveScanState::NotScanned));
+/// Beside a taller card (a problem's reason), the room past a card's content goes above the action: the usage bars and
+/// the actions of the row stay in line.
+#[test]
+fn in_a_row_the_headings_and_the_actions_stay_in_line() {
+    let (mut headless, harness) = open();
+    let plain_height = harness.get_card_height();
     harness.set_twin_drive(Drive {
         name: "D:".into(),
         label: "Dati".into(),
@@ -299,20 +356,21 @@ fn drive_card_says_its_action_for_every_state() {
         (asks + 1, 1),
         "the actions stay in line, at the bottom"
     );
-    harness.set_twin_shown(false);
-    headless.frame();
+}
 
-    // In Italian: its words, and the longer reason of a problem wraps inside the same 240.
+#[test]
+fn in_italian_the_actions_are_italian_and_the_card_stays_240_wide() {
+    let (mut headless, harness) = open();
     slint::select_bundled_translation("it").expect("Italian is bundled");
     harness.set_drive(Drive {
         problem: DriveProblem::Locked,
         ..c_drive(DriveScanState::NotScanned)
     });
     headless.frame();
-    assert_eq!(harness.get_action_text(), "Riprova");
+    assert_eq!(action_text(&harness), "Riprova");
     assert_eq!(harness.get_card_width(), CARD_W);
     harness.set_drive(c_drive(DriveScanState::NotScanned));
     headless.frame();
-    assert_eq!(harness.get_action_text(), "Analizza");
+    assert_eq!(action_text(&harness), "Analizza");
     slint::select_bundled_translation("en").expect("English is the source");
 }

@@ -21,34 +21,60 @@ const BODY_LINE: f32 = 18.0;
 /// Longer than a double click's interval: the next click counts as a first one.
 const CLICK_PAUSE: Duration = Duration::from_secs(1);
 
-/// Two turns of the loop: a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
-
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn label_cuts_wraps_and_holds_to_lines() {
+fn open() -> (Headless, KitLabelHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitLabelHarness::new().expect("the harness compiles");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    headless.settle();
+    (headless, harness)
+}
 
-    // One line: a short text fits, a long one in the narrow box is cut, and both are one body line tall.
+/// The selectable label's left edge, the middle of its line and its width.
+fn pick(harness: &KitLabelHarness) -> (f32, f32, f32) {
+    (
+        harness.get_pick_x(),
+        harness.get_pick_y() + BODY_LINE / 2.0,
+        harness.get_pick_width(),
+    )
+}
+
+/// Selects the selectable label's text by dragging across it.
+fn drag_across(headless: &mut Headless, harness: &KitLabelHarness) {
+    let (x, y, width) = pick(harness);
+    headless.press(x + 1.0, y);
+    headless.hover(x + width - 1.0, y);
+    headless.release(x + width - 1.0, y);
+    headless.settle();
+}
+
+#[test]
+fn a_one_line_label_is_cut_only_in_a_narrow_box() {
+    let (_headless, harness) = open();
+
+    // A short text fits, a long one in the narrow box is cut, and both are one body line tall.
     assert!(!harness.get_short_cut(), "a text that fits is not cut");
     assert!(harness.get_long_cut(), "a long text in a narrow box is cut");
     assert_eq!(harness.get_single_height(), BODY_LINE);
+}
 
-    // Wrapped between words: several lines, nothing cut.
+#[test]
+fn a_sentence_wraps_between_words_without_being_cut() {
+    let (_headless, harness) = open();
+
     assert!(!harness.get_sentence_cut(), "a wrapped sentence is not cut");
     assert!(
         harness.get_sentence_height() > 3.0 * BODY_LINE,
         "it takes several lines: {}",
         harness.get_sentence_height()
     );
-    // A path has no spaces: it wraps anywhere, nothing cut.
+}
+
+#[test]
+fn a_path_wraps_anywhere_without_being_cut() {
+    let (_headless, harness) = open();
+
+    // A path has no spaces.
     assert!(
         !harness.get_path_cut(),
         "a path wrapped anywhere is not cut"
@@ -58,6 +84,11 @@ fn label_cuts_wraps_and_holds_to_lines() {
         "it takes more than one line: {}",
         harness.get_path_height()
     );
+}
+
+#[test]
+fn max_lines_holds_a_text_to_that_many_lines_and_cuts_it() {
+    let (_headless, harness) = open();
 
     // Held to two and to three lines: each is that many lines of the font (2 : 3), shorter than the whole text,
     // and cut.
@@ -72,8 +103,14 @@ fn label_cuts_wraps_and_holds_to_lines() {
         "held shorter than the whole text"
     );
     assert!(harness.get_two_cut(), "a text held to two lines is cut");
+}
 
-    // Nothing is drawn under the second line: the band of one more line under it is the window's ground.
+#[test]
+fn nothing_is_drawn_under_the_last_held_line() {
+    let (headless, harness) = open();
+
+    // The band of one more line under the second is the window's ground.
+    let two = harness.get_two_height();
     let x0 = harness.get_two_x() as usize;
     let top = (harness.get_two_y() + two).ceil() as usize + 1;
     let ground = headless.pixel(WIDTH as usize - 4, HEIGHT as usize - 4);
@@ -82,20 +119,27 @@ fn label_cuts_wraps_and_holds_to_lines() {
         .filter(|&(x, y)| headless.pixel(x, y) != ground)
         .count();
     assert_eq!(drawn, 0, "nothing drawn under the second line");
+}
 
-    // Selectable: nothing is selected at rest; a drag across the text selects it.
-    let y = harness.get_pick_y() + BODY_LINE / 2.0;
-    let (x, width) = (harness.get_pick_x(), harness.get_pick_width());
+#[test]
+fn a_drag_selects_a_selectable_labels_text() {
+    let (mut headless, harness) = open();
+
     assert!(!harness.get_pick_selected(), "nothing selected at rest");
-    headless.press(x + 1.0, y);
-    headless.hover(x + width - 1.0, y);
-    headless.release(x + width - 1.0, y);
-    settle(&mut headless);
+    drag_across(&mut headless, &harness);
     assert!(harness.get_pick_selected(), "a drag selects the text");
+}
 
-    // A right click on it still reaches the area that asks for a context menu, and keeps the selection for «Copy».
+#[test]
+fn a_right_click_asks_for_the_menu_and_keeps_the_selection() {
+    let (mut headless, harness) = open();
+    let (x, y, _) = pick(&harness);
+    // A selection for «Copy» to work on.
+    drag_across(&mut headless, &harness);
+
+    // The right click still reaches the area that asks for a context menu.
     headless.right_click(x + 4.0, y);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_menu_requests(),
         1,
@@ -105,21 +149,49 @@ fn label_cuts_wraps_and_holds_to_lines() {
         harness.get_pick_selected(),
         "the selection stays for the menu"
     );
+}
 
-    // A click elsewhere in the text clears it; Ctrl+A selects it all again.
+#[test]
+fn a_click_clears_the_selection() {
+    let (mut headless, harness) = open();
+    let (x, y, _) = pick(&harness);
+    // A selection to clear, left as the right click's test leaves it.
+    drag_across(&mut headless, &harness);
+    headless.right_click(x + 4.0, y);
+    headless.settle();
+
     headless.click(x + 4.0, y);
-    settle(&mut headless);
+    headless.settle();
     assert!(!harness.get_pick_selected(), "a click clears the selection");
-    headless.press_text_with(Key::Control, "a");
-    settle(&mut headless);
-    assert!(harness.get_pick_selected(), "Ctrl+A selects the whole text");
+}
 
-    // A double click selects the word under it, a third click the whole line: the selection's fill covers more of the
-    // label. Counted as the pixels that differ from the label with nothing selected.
+#[test]
+fn ctrl_a_selects_the_whole_text() {
+    let (mut headless, harness) = open();
+    let (x, y, _) = pick(&harness);
+    // The focus on the label with nothing selected: a selection, a right click, then the click that clears it.
+    drag_across(&mut headless, &harness);
+    headless.right_click(x + 4.0, y);
+    headless.settle();
+    headless.click(x + 4.0, y);
+    headless.settle();
+
+    headless.press_text_with(Key::Control, "a");
+    headless.settle();
+    assert!(harness.get_pick_selected(), "Ctrl+A selects the whole text");
+}
+
+#[test]
+fn a_double_click_selects_a_word_and_a_third_click_the_line() {
+    let (mut headless, harness) = open();
+    let (x, y, width) = pick(&harness);
+
+    // The selection's fill covers more of the label: counted as the pixels that differ from the label with nothing
+    // selected.
     headless.wait(CLICK_PAUSE);
     headless.click(x + 4.0, y);
     headless.wait(CLICK_PAUSE);
-    settle(&mut headless);
+    headless.settle();
     let band = |headless: &Headless| {
         let top = harness.get_pick_y() as usize;
         let left = x as usize;
@@ -137,30 +209,46 @@ fn label_cuts_wraps_and_holds_to_lines() {
             .count()
     };
     headless.double_click(x + 4.0, y);
-    settle(&mut headless);
+    headless.settle();
     let word = selected(&headless);
     assert!(word > 0, "a double click selects a word");
     headless.click(x + 4.0, y);
-    settle(&mut headless);
+    headless.settle();
     let line = selected(&headless);
     assert!(
         line > 3 * word,
         "a triple click selects the line, not the word: {line} against {word}"
     );
+}
 
-    // Tab reaches it: Shift+Tab takes the focus away (Ctrl+A then selects nothing), Tab brings it back.
-    headless.press_key_with(Key::Shift, Key::Tab);
-    settle(&mut headless);
+#[test]
+fn tab_reaches_a_selectable_label() {
+    let (mut headless, harness) = open();
+    let (x, y, _) = pick(&harness);
+    // The focus on the label with its text selected, so leaving it is seen.
+    headless.click(x + 4.0, y);
+    headless.settle();
     headless.press_text_with(Key::Control, "a");
-    settle(&mut headless);
+    headless.settle();
+
+    // Shift+Tab takes the focus away (Ctrl+A then selects nothing), Tab brings it back.
+    headless.press_key_with(Key::Shift, Key::Tab);
+    headless.settle();
+    headless.press_text_with(Key::Control, "a");
+    headless.settle();
     assert!(!harness.get_pick_selected(), "the focus left the label");
     headless.press_key(Key::Tab);
-    settle(&mut headless);
+    headless.settle();
     headless.press_text_with(Key::Control, "a");
-    settle(&mut headless);
+    headless.settle();
     assert!(harness.get_pick_selected(), "Tab reaches the label");
+}
 
-    // A wrapped text starts at the top of a taller box: ink on its first line, none under it.
+#[test]
+fn a_wrapped_text_starts_at_the_top_of_a_taller_box() {
+    let (headless, harness) = open();
+
+    // Ink on its first line, none under it.
     let (left, right) = (
         harness.get_tall_x() as usize,
         (harness.get_tall_x() + harness.get_narrow()) as usize,

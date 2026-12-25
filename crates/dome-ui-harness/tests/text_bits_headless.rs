@@ -11,11 +11,11 @@
 //! long badge that gives way and says its text, a key name never cut, and a badge on a button that leaves the click to
 //! the button.
 
-use std::time::Duration;
-
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitTextBitsHarness, Theme};
 use dome_ui_headless::Headless;
+use dome_ui_headless::pixels::{over, rgba};
+use dome_ui_headless::waits::{PAST_BASE, PAST_FAST, PAST_TOOLTIP_DELAY};
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -56,48 +56,6 @@ const LAST_END: f32 = 2.0;
 /// With the fold from the start, the «…» (`control-sm`, 24) comes first, then the last segment's 12 px separator and
 /// its `breadcrumb-pad-x` (4): a point inside its name.
 const START_LAST_X: f32 = 24.0 + 12.0 + 4.0 + 4.0;
-/// Past `Motion.fast` (90 ms), a fill's fade.
-const AFTER_FAST: Duration = Duration::from_millis(200);
-/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
-const AFTER_DELAY: Duration = Duration::from_millis(700);
-/// Longer than `Motion.base` (140 ms), the menu's fade.
-const FADE: Duration = Duration::from_millis(250);
-/// Past a closed menu's exit fade (`Motion.fast`, 90 ms), with a margin: its popup is gone and a choice made in it has
-/// arrived.
-const MENU_FADE: Duration = Duration::from_millis(150);
-
-/// Two turns of the loop: a timer or a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
-
-fn rgb(colour: slint::Color) -> [u8; 4] {
-    [colour.red(), colour.green(), colour.blue(), colour.alpha()]
-}
-
-/// `colour` laid over `ground` by its alpha, channel by channel.
-fn over(colour: slint::Color, ground: [u8; 4]) -> [u8; 4] {
-    let alpha = f32::from(colour.alpha()) / 255.0;
-    let mix = |top: u8, under: u8| {
-        (f32::from(top) * alpha + f32::from(under) * (1.0 - alpha)).round() as u8
-    };
-    [
-        mix(colour.red(), ground[0]),
-        mix(colour.green(), ground[1]),
-        mix(colour.blue(), ground[2]),
-        0xff,
-    ]
-}
-
-/// How many pixels of the window are `raised`: a tooltip's bubble adds some.
-fn raised_pixels(headless: &Headless, raised: [u8; 4]) -> usize {
-    let (width, height) = headless.size();
-    (0..height)
-        .flat_map(|y| (0..width).map(move |x| (x, y)))
-        .filter(|&(x, y)| headless.pixel(x, y) == raised)
-        .count()
-}
 
 /// The strongest ink in a square around `(x, y)`: the largest channel distance from the square's corner, its fill.
 fn ink_peak(headless: &Headless, x: f32, y: f32) -> u8 {
@@ -122,15 +80,91 @@ const SWATCH_MIDDLE: f32 = 8.0 + 4.0;
 const VIDEO_BASE: [u8; 4] = [0xd9, 0x70, 0x4f, 0xff];
 const AGE_Y1: [u8; 4] = [0x8e, 0x64, 0x45, 0xff];
 
-/// A chip given a category or an age bucket draws that one's data colour in its swatch.
-#[test]
-fn a_chips_swatch_is_its_categorys_or_its_ages_colour() {
+/// The test window shown and settled.
+fn open() -> (Headless, KitTextBitsHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitTextBitsHarness::new().expect("the harness compiles");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
-    let middle = (harness.get_chips_y() + CONTROL_SM / 2.0) as usize;
+    headless.settle();
+    (headless, harness)
+}
+
+/// The theme's `raised`, a tooltip's bubble among others.
+fn raised(harness: &KitTextBitsHarness) -> [u8; 4] {
+    rgba(harness.global::<Theme>().get_raised())
+}
+
+/// The middle height of the chips' row.
+fn chip_y(harness: &KitTextBitsHarness) -> f32 {
+    harness.get_chips_y() + CONTROL_SM / 2.0
+}
+
+/// The centre of the filter chip's `x`.
+fn x_centre(harness: &KitTextBitsHarness) -> f32 {
+    harness.get_filter_x() + harness.get_filter_width() - REMOVE_CENTRE
+}
+
+/// The middle height of the path in the wide row.
+fn free_y(harness: &KitTextBitsHarness) -> f32 {
+    harness.get_free_y() + CONTROL_SM / 2.0
+}
+
+/// The pointer onto the filter chip's fill, left of its text, until the hover colour has arrived.
+fn hover_filter_fill(headless: &mut Headless, harness: &KitTextBitsHarness) {
+    headless.hover(harness.get_filter_x() + CHIP_FILL_X, chip_y(harness));
+    headless.settle();
+    headless.wait(PAST_FAST);
+}
+
+/// A click on the filter chip's body, which also gives it the focus.
+fn click_filter_chip(headless: &mut Headless, harness: &KitTextBitsHarness) {
+    headless.click(harness.get_filter_x() + 4.0, chip_y(harness));
+    headless.settle();
+}
+
+/// A click on the filter chip's `x`.
+fn click_filter_x(headless: &mut Headless, harness: &KitTextBitsHarness) {
+    headless.click(x_centre(harness), chip_y(harness));
+    headless.settle();
+}
+
+/// A click on the toggle chip.
+fn click_toggle_chip(headless: &mut Headless, harness: &KitTextBitsHarness) {
+    headless.click(harness.get_toggle_x() + 4.0, chip_y(harness));
+    headless.settle();
+}
+
+/// Four activations of the path in the wide row, by pointer and keys: a click on the first segment, Tab and Enter,
+/// Space, then Tab on to the second-to-last segment and Enter.
+fn walk_to_the_segment_before_last(headless: &mut Headless, harness: &KitTextBitsHarness) {
+    headless.click(4.0, free_y(harness));
+    headless.settle();
+    for key in [Key::Tab, Key::Return, Key::Space] {
+        headless.press_key(key);
+        headless.settle();
+    }
+    for _ in 2..SEGMENTS - 1 {
+        headless.press_key(Key::Tab);
+        headless.settle();
+    }
+    headless.press_key(Key::Return);
+    headless.settle();
+}
+
+/// Narrows the two paths until they fold, then until only the last segment stays.
+fn narrow_to_tiny(headless: &mut Headless, harness: &KitTextBitsHarness) {
+    harness.set_crumb_width(NARROW);
+    headless.settle();
+    harness.set_crumb_width(TINY);
+    headless.settle();
+}
+
+/// A chip given a category or an age bucket draws that one's data colour in its swatch.
+#[test]
+fn a_chips_swatch_is_its_categorys_or_its_ages_colour() {
+    let (headless, harness) = open();
+    let middle = chip_y(&harness) as usize;
     assert_eq!(
         headless.pixel((harness.get_swatch_x() + SWATCH_MIDDLE) as usize, middle),
         VIDEO_BASE,
@@ -143,53 +177,68 @@ fn a_chips_swatch_is_its_categorys_or_its_ages_colour() {
     );
 }
 
-/// One test: the headless platform is installed once per thread.
 #[test]
-fn badge_kbd_chip_and_breadcrumb() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitTextBitsHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
-    let theme = harness.global::<Theme>();
-    let raised = rgb(theme.get_raised());
-    let (width, height) = headless.size();
-    let ground = headless.pixel(width - 2, height - 2);
-
-    // Badge: its height, and a leading icon.
+fn a_badge_is_badge_h_tall() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_badge_height(),
         BADGE,
         "a badge is `badge-h` tall"
     );
+}
+
+#[test]
+fn a_badges_leading_icon_widens_it() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_badge_icon_width() - harness.get_badge_width(),
         BADGE_ICON_LEAD,
         "a badge's icon"
     );
+}
 
-    // Kbd: one letter is square, a long name widens the cap, a shortcut's caps sit `kbd-gap` apart.
+#[test]
+fn a_one_letter_key_cap_is_square() {
+    let (_headless, harness) = open();
     assert_eq!(
         (harness.get_key_width(), harness.get_key_height()),
         (KEY, KEY),
         "a one-letter key cap is square"
     );
+}
+
+#[test]
+fn a_long_key_name_widens_its_cap() {
+    let (_headless, harness) = open();
     assert!(
         harness.get_long_key_width() > KEY,
         "a long key name widens its cap"
     );
+}
+
+#[test]
+fn a_shortcuts_caps_sit_kbd_gap_apart() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_group_width(),
         harness.get_ctrl_width() + harness.get_shift_width() + KEY + 2.0 * KEY_GAP,
         "a shortcut's caps"
     );
+}
 
-    // Chip: the `x` and the swatch, then what each part does.
+#[test]
+fn a_chip_is_control_sm_tall() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_filter_height(),
         CONTROL_SM,
         "a chip is `control-sm` tall"
     );
+}
+
+#[test]
+fn a_filter_chips_x_and_a_swatch_widen_a_chip() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_filter_width() - harness.get_toggle_width(),
         REMOVE_LEAD,
@@ -200,67 +249,110 @@ fn badge_kbd_chip_and_breadcrumb() {
         SWATCH_LEAD,
         "a toggle chip's swatch"
     );
-    let chip_y = harness.get_chips_y() + CONTROL_SM / 2.0;
+}
+
+#[test]
+fn a_chip_is_filled_control_and_control_hover_under_the_pointer() {
+    let (mut headless, harness) = open();
+    let theme = harness.global::<Theme>();
+    let chip_y = chip_y(&harness);
     let fill_x = harness.get_filter_x() + CHIP_FILL_X;
     assert_eq!(
         headless.pixel(fill_x as usize, chip_y as usize),
-        rgb(theme.get_control()),
+        rgba(theme.get_control()),
         "a chip is filled with `control`"
     );
-    let x_centre = harness.get_filter_x() + harness.get_filter_width() - REMOVE_CENTRE;
-    let calm_ink = ink_peak(&headless, x_centre, chip_y);
-    headless.hover(fill_x, chip_y);
-    settle(&mut headless);
-    headless.wait(AFTER_FAST);
+    hover_filter_fill(&mut headless, &harness);
     assert_eq!(
         headless.pixel(fill_x as usize, chip_y as usize),
-        rgb(theme.get_control_hover()),
+        rgba(theme.get_control_hover()),
         "`control-hover` under the pointer"
     );
-    let calm_tooltips = raised_pixels(&headless, raised);
+}
+
+#[test]
+fn the_xs_ink_grows_stronger_under_the_pointer() {
+    let (mut headless, harness) = open();
+    let (x_centre, chip_y) = (x_centre(&harness), chip_y(&harness));
+    let calm_ink = ink_peak(&headless, x_centre, chip_y);
+    hover_filter_fill(&mut headless, &harness);
     headless.hover(x_centre, chip_y);
-    settle(&mut headless);
-    headless.wait(AFTER_FAST);
+    headless.settle();
+    headless.wait(PAST_FAST);
     assert!(
         ink_peak(&headless, x_centre, chip_y) > calm_ink,
         "the `x`'s ink grows stronger under the pointer"
     );
-    headless.wait(AFTER_DELAY);
-    settle(&mut headless);
+}
+
+#[test]
+fn the_x_says_its_name_in_a_tooltip() {
+    let (mut headless, harness) = open();
+    let raised = raised(&harness);
+    hover_filter_fill(&mut headless, &harness);
+    let calm_tooltips = headless.count_pixels(raised);
+    headless.hover(x_centre(&harness), chip_y(&harness));
+    headless.settle();
+    headless.wait(PAST_FAST);
+    headless.wait(PAST_TOOLTIP_DELAY);
+    headless.settle();
     assert!(
-        raised_pixels(&headless, raised) > calm_tooltips,
+        headless.count_pixels(raised) > calm_tooltips,
         "the `x` says its name in a tooltip"
     );
-    headless.click(harness.get_filter_x() + 4.0, chip_y);
-    settle(&mut headless);
+}
+
+#[test]
+fn a_click_opens_a_filter_chip() {
+    let (mut headless, harness) = open();
+    click_filter_chip(&mut headless, &harness);
     assert_eq!(harness.get_clicks(), 1, "a click on a filter chip opens it");
-    headless.click(
-        harness.get_filter_x() + harness.get_filter_width() - REMOVE_CENTRE,
-        chip_y,
-    );
-    settle(&mut headless);
+}
+
+#[test]
+fn the_x_removes_a_filter_chip_without_opening_it() {
+    let (mut headless, harness) = open();
+    // Opened once first, so the count shows the `x` adds nothing to it.
+    click_filter_chip(&mut headless, &harness);
+    click_filter_x(&mut headless, &harness);
     assert_eq!(harness.get_removals(), 1, "the `x` removes the chip");
     assert_eq!(harness.get_clicks(), 1, "the `x` does not open the filter");
-    // The click gave the chip the focus; the `x` did not take it.
+}
+
+/// The click gave the chip the focus; the `x` did not take it.
+#[test]
+fn delete_and_backspace_remove_a_focused_chip() {
+    let (mut headless, harness) = open();
+    click_filter_chip(&mut headless, &harness);
+    click_filter_x(&mut headless, &harness);
     headless.press_key(Key::Delete);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_removals(), 2, "Delete removes a focused chip");
     headless.press_key(Key::Backspace);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_removals(),
         3,
         "Backspace removes a focused chip"
     );
+}
+
+#[test]
+fn enter_and_space_open_a_focused_filter_chip() {
+    let (mut headless, harness) = open();
+    click_filter_chip(&mut headless, &harness);
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_clicks(), 2, "Enter opens a focused filter chip");
     headless.press_key(Key::Space);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_clicks(), 3, "Space opens a focused filter chip");
+}
 
-    headless.click(harness.get_toggle_x() + 4.0, chip_y);
-    settle(&mut headless);
+#[test]
+fn a_click_turns_a_toggle_chip_on() {
+    let (mut headless, harness) = open();
+    click_toggle_chip(&mut headless, &harness);
     assert!(
         harness.get_toggle_checked(),
         "a click turns a toggle chip on"
@@ -269,51 +361,97 @@ fn badge_kbd_chip_and_breadcrumb() {
         harness.get_last_toggled(),
         "`toggled` carries the new state"
     );
-    headless.wait(AFTER_FAST);
+}
+
+#[test]
+fn an_on_toggle_chip_is_filled_accent_soft() {
+    let (mut headless, harness) = open();
+    let (width, height) = headless.size();
+    let ground = headless.pixel(width - 2, height - 2);
+    click_toggle_chip(&mut headless, &harness);
+    headless.wait(PAST_FAST);
     let on = headless.pixel(
         (harness.get_toggle_x() + CHIP_FILL_X) as usize,
-        chip_y as usize,
+        chip_y(&harness) as usize,
     );
-    let soft = over(theme.get_accent_soft(), ground);
+    let soft = over(rgba(harness.global::<Theme>().get_accent_soft()), ground);
     assert!(
         on.iter()
             .zip(soft.iter())
             .all(|(got, want)| got.abs_diff(*want) <= 2),
         "an on toggle chip is filled with `accent-soft` ({on:?} against {soft:?})"
     );
+}
+
+#[test]
+fn space_and_enter_flip_a_toggle_chip() {
+    let (mut headless, harness) = open();
+    click_toggle_chip(&mut headless, &harness);
     headless.press_key(Key::Space);
-    settle(&mut headless);
+    headless.settle();
     assert!(!harness.get_toggle_checked(), "Space turns it off");
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert!(harness.get_toggle_checked(), "Enter turns it on");
+    // Delete flips nothing.
     headless.press_key(Key::Delete);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_flips(), 3, "every flip says `toggled` once");
-    assert_eq!(harness.get_removals(), 3, "a toggle chip is not removable");
+}
 
-    // A long chip gives way to its box, cuts its text and says it whole in the tooltip.
+#[test]
+fn delete_does_not_remove_a_toggle_chip() {
+    let (mut headless, harness) = open();
+    // The filter chip removed three times first (`x`, Delete, Backspace), so the count shows the toggle adds nothing.
+    click_filter_chip(&mut headless, &harness);
+    click_filter_x(&mut headless, &harness);
+    for key in [Key::Delete, Key::Backspace] {
+        headless.press_key(key);
+        headless.settle();
+    }
+    click_toggle_chip(&mut headless, &harness);
+    headless.press_key(Key::Delete);
+    headless.settle();
+    assert_eq!(harness.get_removals(), 3, "a toggle chip is not removable");
+}
+
+#[test]
+fn a_long_chip_gives_way_to_its_box_and_cuts_its_text() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_long_width(),
         harness.get_narrow_box(),
         "a long chip gives way to its box"
     );
     assert!(harness.get_long_cut(), "its text is cut");
+}
+
+#[test]
+fn a_cut_chip_says_its_text_in_the_tooltip() {
+    let (mut headless, harness) = open();
     headless.hover(4.0, harness.get_long_y() + CONTROL_SM / 2.0);
-    settle(&mut headless);
-    headless.wait(AFTER_DELAY);
-    settle(&mut headless);
+    headless.settle();
+    headless.wait(PAST_TOOLTIP_DELAY);
+    headless.settle();
     assert!(
         harness.get_long_tooltip(),
         "a cut chip says its text in the tooltip"
     );
+}
+
+#[test]
+fn a_long_chip_gives_way_down_to_chip_min_w() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_tiny_chip_width(),
         CHIP_MIN_W,
         "a long chip gives way down to `chip-min-w`, and no further"
     );
+}
 
-    // Breadcrumb: the whole path fits the window's width.
+#[test]
+fn a_breadcrumb_shows_the_whole_path_where_it_fits() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_crumb_height(),
         CONTROL_SM,
@@ -322,90 +460,123 @@ fn badge_kbd_chip_and_breadcrumb() {
     assert_eq!(harness.get_middle_first(), 0, "the whole path shows");
     assert!(!harness.get_middle_collapsed(), "nothing is folded");
     assert!(!harness.get_start_collapsed(), "nothing is folded");
+}
 
-    // In a wider row the path asks for its whole width and no more.
+#[test]
+fn a_breadcrumb_in_a_wider_row_asks_for_its_whole_width_and_no_more() {
+    let (_headless, harness) = open();
     assert_eq!(harness.get_free_first(), 0, "the whole path shows");
     let free_width = harness.get_free_width();
     assert!(
         free_width < WIDTH as f32,
         "it never asks for more than the whole path ({free_width})"
     );
-    // A click goes to a segment; Tab reaches the next one, whose tooltip shows on keyboard focus and Esc puts away;
-    // Enter and Space go there; where you are is not a button.
-    let free_y = harness.get_free_y() + CONTROL_SM / 2.0;
-    headless.click(4.0, free_y);
-    settle(&mut headless);
+}
+
+#[test]
+fn a_click_goes_to_a_segment() {
+    let (mut headless, harness) = open();
+    headless.click(4.0, free_y(&harness));
+    headless.settle();
     assert_eq!((harness.get_free_index(), harness.get_free_count()), (0, 1));
+}
+
+#[test]
+fn a_segments_tooltip_shows_on_keyboard_focus_and_esc_puts_it_away() {
+    let (mut headless, harness) = open();
+    let raised = raised(&harness);
+    // A click on the first segment puts the focus in the path.
+    headless.click(4.0, free_y(&harness));
+    headless.settle();
     // The segment's hover fill settled first: `state-hover` over the dark `bg` blends to `raised`, so a fill mid-fade
     // would change the count.
-    headless.wait(AFTER_FAST);
-    settle(&mut headless);
-    let calm = raised_pixels(&headless, raised);
+    headless.wait(PAST_FAST);
+    headless.settle();
+    let calm = headless.count_pixels(raised);
     headless.press_key(Key::Tab);
-    settle(&mut headless);
-    headless.wait(AFTER_DELAY);
-    settle(&mut headless);
+    headless.settle();
+    headless.wait(PAST_TOOLTIP_DELAY);
+    headless.settle();
     assert!(
-        raised_pixels(&headless, raised) > calm,
+        headless.count_pixels(raised) > calm,
         "a segment's tooltip shows on keyboard focus"
     );
     headless.press_key(Key::Escape);
-    settle(&mut headless);
-    headless.wait(FADE);
-    settle(&mut headless);
+    headless.settle();
+    headless.wait(PAST_BASE);
+    headless.settle();
     assert_eq!(
-        raised_pixels(&headless, raised),
+        headless.count_pixels(raised),
         calm,
         "Esc puts the tooltip away"
     );
+}
+
+#[test]
+fn enter_and_space_go_to_the_focused_segment() {
+    let (mut headless, harness) = open();
+    // A click on the first segment, then Tab to the next.
+    headless.click(4.0, free_y(&harness));
+    headless.settle();
+    headless.press_key(Key::Tab);
+    headless.settle();
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         (harness.get_free_index(), harness.get_free_count()),
         (1, 2),
         "Tab goes through the segments, Enter goes"
     );
     headless.press_key(Key::Space);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         (harness.get_free_index(), harness.get_free_count()),
         (1, 3),
         "Space goes"
     );
-    // Tab on to the second-to-last segment, then once more: the focus is past the path, on the next control (the
-    // filter chip), not on the last segment.
-    for _ in 2..SEGMENTS - 1 {
-        headless.press_key(Key::Tab);
-        settle(&mut headless);
-    }
-    headless.press_key(Key::Return);
-    settle(&mut headless);
+}
+
+#[test]
+fn tab_reaches_the_segment_before_the_last() {
+    let (mut headless, harness) = open();
+    walk_to_the_segment_before_last(&mut headless, &harness);
     assert_eq!(
         (harness.get_free_index(), harness.get_free_count()),
         (SEGMENTS - 2, 4),
         "Tab reaches the segment before the last"
     );
+}
+
+/// The focus goes past the path to the next control (the filter chip), and a click on the last segment does nothing.
+#[test]
+fn where_you_are_is_neither_a_tab_stop_nor_a_button() {
+    let (mut headless, harness) = open();
+    walk_to_the_segment_before_last(&mut headless, &harness);
     let chip_clicks = harness.get_clicks();
     headless.press_key(Key::Tab);
-    settle(&mut headless);
+    headless.settle();
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_clicks(),
         chip_clicks + 1,
         "where you are, the last segment, is not a Tab stop"
     );
-    headless.click(free_width - LAST_END, free_y);
-    settle(&mut headless);
+    headless.click(harness.get_free_width() - LAST_END, free_y(&harness));
+    headless.settle();
     assert_eq!(
         harness.get_free_count(),
         4,
         "where you are, the last segment, is not a button"
     );
+}
 
-    // Narrower, it folds: in the middle after the first segment, or from the start; the last one stays.
+/// In the middle after the first segment, or from the start; the last one stays.
+#[test]
+fn a_narrow_path_folds_in_the_middle_or_from_the_start() {
+    let (mut headless, harness) = open();
     harness.set_crumb_width(NARROW);
-    settle(&mut headless);
+    headless.settle();
     let first = harness.get_middle_first();
     assert!(harness.get_middle_collapsed(), "a narrow path folds");
     assert!(
@@ -422,35 +593,50 @@ fn badge_kbd_chip_and_breadcrumb() {
         "without the first segment, as many or more of the last fit"
     );
     assert!(!harness.get_middle_last_cut(), "the last name fits");
+}
 
-    // A click on the first segment goes there.
+#[test]
+fn a_click_on_a_segment_of_a_folded_path_goes_there() {
+    let (mut headless, harness) = open();
+    harness.set_crumb_width(NARROW);
+    headless.settle();
     headless.click(4.0, CONTROL_SM / 2.0);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         (harness.get_crumb_index(), harness.get_crumb_count()),
         (0, 1),
         "a click on a segment goes there"
     );
+}
 
-    // The keyboard reaches the «…» after the first segment; ↓ opens its menu on the first folded segment, the
-    // second of the path, and Enter goes there.
+/// The keyboard reaches the «…» after the first segment; ↓ opens its menu on the first folded segment, the second of
+/// the path, and Enter goes there.
+#[test]
+fn the_more_menu_goes_to_a_folded_segment() {
+    let (mut headless, harness) = open();
+    harness.set_crumb_width(NARROW);
+    headless.settle();
+    headless.click(4.0, CONTROL_SM / 2.0);
+    headless.settle();
     headless.press_key(Key::Tab);
-    settle(&mut headless);
+    headless.settle();
     headless.press_key(Key::DownArrow);
-    settle(&mut headless);
-    headless.wait(FADE);
-    settle(&mut headless);
+    headless.settle();
+    headless.wait(PAST_BASE);
+    headless.settle();
     headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(
         (harness.get_crumb_index(), harness.get_crumb_count()),
         (1, 2),
         "the «…» menu goes to a folded segment"
     );
+}
 
-    // Tiny: only the last segment stays after the fold, and its name is cut.
-    harness.set_crumb_width(TINY);
-    settle(&mut headless);
+#[test]
+fn a_tiny_path_keeps_only_its_last_segment_and_cuts_its_name() {
+    let (mut headless, harness) = open();
+    narrow_to_tiny(&mut headless, &harness);
     assert_eq!(
         harness.get_middle_first(),
         SEGMENTS - 1,
@@ -458,55 +644,79 @@ fn badge_kbd_chip_and_breadcrumb() {
     );
     assert!(harness.get_middle_last_cut(), "the last name is cut");
     assert_eq!(harness.get_start_first(), SEGMENTS - 1);
-    // A click on the free path takes the focus and the keyboard mode from the «…», whose tooltip would show.
-    headless.click(4.0, free_y);
-    settle(&mut headless);
-    headless.wait(AFTER_DELAY);
-    let calm = raised_pixels(&headless, raised);
+}
+
+#[test]
+fn a_cut_last_name_is_said_whole_in_its_tooltip() {
+    let (mut headless, harness) = open();
+    let raised = raised(&harness);
+    narrow_to_tiny(&mut headless, &harness);
+    let calm = headless.count_pixels(raised);
     headless.hover(START_LAST_X, harness.get_start_y() + CONTROL_SM / 2.0);
-    settle(&mut headless);
-    headless.wait(AFTER_DELAY);
-    settle(&mut headless);
+    headless.settle();
+    headless.wait(PAST_TOOLTIP_DELAY);
+    headless.settle();
     assert!(
-        raised_pixels(&headless, raised) > calm,
+        headless.count_pixels(raised) > calm,
         "the cut last name is said whole in its tooltip"
     );
-    // Alone and long in a box too narrow for anything: it gives way down to `breadcrumb-min-w`, its name cut.
+}
+
+/// Alone and long in a box too narrow for anything.
+#[test]
+fn a_lone_segment_gives_way_down_to_breadcrumb_min_w() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_lone_width(),
         BREADCRUMB_MIN_W,
         "the last segment gives way down to `breadcrumb-min-w`"
     );
     assert!(harness.get_lone_cut(), "and its name is cut");
+}
 
-    // A long badge gives way to its box and says its whole text in the tooltip.
+#[test]
+fn a_long_badge_gives_way_to_its_box() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_badge_long_width(),
         harness.get_narrow_box(),
         "a long badge gives way to its box"
     );
+}
+
+#[test]
+fn a_cut_badge_says_its_text_in_the_tooltip() {
+    let (mut headless, harness) = open();
     headless.hover(4.0, harness.get_badge_long_y() + BADGE / 2.0);
-    settle(&mut headless);
-    headless.wait(AFTER_DELAY);
-    settle(&mut headless);
+    headless.settle();
+    headless.wait(PAST_TOOLTIP_DELAY);
+    headless.settle();
     assert!(
         harness.get_badge_long_tooltip(),
         "a cut badge says its text in the tooltip"
     );
+}
 
-    // A key name is never cut: in a box narrower than any cap, the cap keeps its name's width.
+/// In a box narrower than any cap, the cap keeps its name's width.
+#[test]
+fn a_key_name_is_never_cut() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_tiny_key_width(),
         harness.get_long_key_width(),
         "a key name is never cut"
     );
+}
 
-    // A badge with nothing to say takes no click: a click on it reaches the button under it.
+/// A badge with nothing to say takes no click.
+#[test]
+fn a_click_on_a_badge_reaches_the_button_under_it() {
+    let (mut headless, harness) = open();
     headless.click(
         harness.get_over_x() + harness.get_over_width() / 2.0,
         harness.get_over_y() + harness.get_over_height() / 2.0,
     );
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_button_clicks(),
         1,

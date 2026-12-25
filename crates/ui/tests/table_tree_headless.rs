@@ -7,29 +7,28 @@
 
 #![cfg(feature = "kit")]
 
+mod support;
+
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::Duration;
 
-use diskdome_ui::design_system;
 use diskdome_ui::generated::{
     InkTone, KitTableHarness, TableBadge, TableCell, TableEntryKind, TableRow, TableRowState,
     TableTreeAction,
 };
+use diskdome_ui::kit_table;
+use diskdome_ui::kit_tree::{FakeTree, TreeEntry};
+use diskdome_ui::table_cells::cell;
 use diskdome_ui::table_columns::{harness_columns, wire_harness};
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::bubble;
+use dome_ui_headless::waits::{PAST_TOOLTIP_DELAY, QUARTER_SPIN};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::Key;
-use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{Color, Model, ModelRc, SharedString, VecModel};
+use support::table::{INSET, ROW, harness, row_y, show};
 
-const WIDTH: u32 = 960;
-const HEIGHT: u32 = 600;
-/// Where the harness puts the table: x = y = `space-32`.
-const INSET: f32 = 32.0;
-/// `docs/slint.md` › Sizes and density, normal density: rows 22, the header 24; the Name's padding 6 and its indent 16
-/// per level (`crates/dome-ui/ui/components/table/table.slint`).
-const ROW: f32 = 22.0;
-const HEADER: f32 = 24.0;
+/// The Name's padding 6 and its indent 16 per level (`crates/dome-ui/ui/components/table/table.slint`).
 const CELL_PAD: f32 = 6.0;
 /// `crates/dome-ui/ui/components/table/table-name.slint`: the progress ring is 16 px, like the icon (and the chevron's
 /// slot) it replaces, 4 px after the chevron's slot (`space-4`); the name starts 6 px after the icon (`label-gap`, icon ↔
@@ -37,8 +36,6 @@ const CELL_PAD: f32 = 6.0;
 const RING: f32 = 16.0;
 const ICON_GAP: f32 = 4.0;
 const NAME_GAP: f32 = 6.0;
-/// A quarter of the ring's 1 s turn (`Motion.spin`).
-const QUARTER_TURN: Duration = Duration::from_millis(250);
 
 /// A point on the row's name, well inside the Name.
 const NAME_X: f32 = INSET + 60.0;
@@ -46,17 +43,6 @@ const NAME_X: f32 = INSET + 60.0;
 const CHEVRON_X: f32 = INSET + CELL_PAD + 8.0;
 /// A point in the Name (300 wide) right of any short name: the row's own ground.
 const NAME_GROUND: f32 = 200.0;
-
-/// The middle of the row drawn `slot` rows under the header.
-fn row_y(slot: i32) -> f32 {
-    INSET + HEADER + slot as f32 * ROW + ROW / 2.0
-}
-
-/// Two turns of the loop: a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
 
 /// One entry of the test tree: its parent by index, whether it is a folder, and whether it is open.
 struct Entry {
@@ -66,108 +52,51 @@ struct Entry {
     open: bool,
 }
 
-/// The test tree, in the order the screen lists it (a child after its parent, depth first).
-struct Tree {
-    entries: Vec<Entry>,
+impl TreeEntry for Entry {
+    fn parent(&self) -> Option<usize> {
+        self.parent
+    }
+    fn folder(&self) -> bool {
+        self.folder
+    }
+    fn open(&self) -> bool {
+        self.open
+    }
+    fn set_open(&mut self, open: bool) {
+        self.open = open;
+    }
 }
 
-impl Tree {
-    /// Projects / src / main.rs, target / debug, readme.md: the roots are Projects, target and readme.md.
-    fn sample() -> Self {
-        let entry = |name, parent, folder, open| Entry {
-            name,
-            parent,
-            folder,
-            open,
-        };
-        Self {
-            entries: vec![
-                entry("Projects", None, true, false),
-                entry("src", Some(0), true, false),
-                entry("main.rs", Some(1), false, false),
-                entry("target", None, true, false),
-                entry("debug", Some(3), true, false),
-                entry("readme.md", None, false, false),
-            ],
-        }
-    }
+/// The test tree, walked as the Kit's sample is (`FakeTree`).
+type Tree = FakeTree<Entry>;
 
-    fn shown(&self, index: usize) -> bool {
-        match self.entries[index].parent {
-            None => true,
-            Some(parent) => self.entries[parent].open && self.shown(parent),
-        }
+/// Projects / src / main.rs, target / debug, readme.md, in the order the screen lists them: the roots are Projects,
+/// target and readme.md.
+fn sample() -> Tree {
+    let entry = |name, parent, folder| Entry {
+        name,
+        parent,
+        folder,
+        open: false,
+    };
+    FakeTree {
+        entries: vec![
+            entry("Projects", None, true),
+            entry("src", Some(0), true),
+            entry("main.rs", Some(1), false),
+            entry("target", None, true),
+            entry("debug", Some(3), true),
+            entry("readme.md", None, false),
+        ],
     }
+}
 
-    fn depth(&self, index: usize) -> i32 {
-        match self.entries[index].parent {
-            None => 0,
-            Some(parent) => 1 + self.depth(parent),
-        }
-    }
-
-    fn has_children(&self, index: usize) -> bool {
-        self.entries.iter().any(|entry| entry.parent == Some(index))
-    }
-
-    /// The entries in view, in order.
-    fn visible(&self) -> Vec<usize> {
-        (0..self.entries.len())
-            .filter(|&index| self.shown(index))
-            .collect()
-    }
-
-    /// The rows as the screen gives them: the visible entries, each with its depth and its parent's row.
-    fn rows(&self) -> Vec<TableRow> {
-        let visible = self.visible();
-        visible
-            .iter()
-            .map(|&index| {
-                let entry = &self.entries[index];
-                let parent = entry
-                    .parent
-                    .and_then(|parent| visible.iter().position(|&shown| shown == parent))
-                    .map_or(-1, |row| row as i32);
-                TableRow {
-                    cells: name_cells(entry.name, ""),
-                    selected: false,
-                    depth: self.depth(index),
-                    parent,
-                    expandable: entry.folder && self.has_children(index),
-                    expanded: entry.open,
-                    kind: kind_of(entry.folder),
-                    swatch: Color::default(),
-                    state: TableRowState::Normal,
-                    progress: 0.0,
-                    after: SharedString::default(),
-                    badges: ModelRc::new(VecModel::from(Vec::new())),
-                }
-            })
-            .collect()
-    }
-
-    /// Does what the tree asks for the row `row` in view.
-    fn apply(&mut self, row: usize, action: TableTreeAction) {
-        let index = self.visible()[row];
-        match action {
-            TableTreeAction::Expand => self.entries[index].open = true,
-            TableTreeAction::Collapse => self.entries[index].open = false,
-            TableTreeAction::ExpandAll => self.open_under(index),
-        }
-    }
-
-    /// Opens `index` and every folder under it.
-    fn open_under(&mut self, index: usize) {
-        self.entries[index].open = true;
-        let children: Vec<usize> = (0..self.entries.len())
-            .filter(|&child| self.entries[child].parent == Some(index))
-            .collect();
-        for child in children {
-            if self.entries[child].folder {
-                self.open_under(child);
-            }
-        }
-    }
+/// The rows as the screen gives them: the visible entries, each with its depth and its parent's row.
+fn tree_rows(tree: &Tree) -> Vec<TableRow> {
+    tree.rows(|entry| TableRow {
+        kind: kind_of(entry.folder),
+        ..flat_row(entry.name, TableRowState::Normal, 0.0, "")
+    })
 }
 
 fn kind_of(folder: bool) -> TableEntryKind {
@@ -181,12 +110,8 @@ fn kind_of(folder: bool) -> TableEntryKind {
 /// A row's cells for the Name only: its text and its tooltip.
 fn name_cells(text: &str, tooltip: &str) -> ModelRc<TableCell> {
     let name = TableCell {
-        text: SharedString::from(text),
-        tone: InkTone::Normal,
         tooltip: SharedString::from(tooltip),
-        unit: SharedString::default(),
-        share: 0.0,
-        actions: ModelRc::default(),
+        ..cell(text.to_owned(), InkTone::Normal)
     };
     ModelRc::new(VecModel::from(vec![name]))
 }
@@ -194,18 +119,9 @@ fn name_cells(text: &str, tooltip: &str) -> ModelRc<TableCell> {
 /// A flat row, not in a tree, in the given state.
 fn flat_row(text: &str, state: TableRowState, progress: f32, tooltip: &str) -> TableRow {
     TableRow {
-        cells: name_cells(text, tooltip),
-        selected: false,
-        depth: 0,
-        parent: -1,
-        expandable: false,
-        expanded: false,
-        kind: TableEntryKind::File,
-        swatch: Color::default(),
         state,
         progress,
-        after: SharedString::default(),
-        badges: ModelRc::new(VecModel::from(Vec::new())),
+        ..kit_table::flat_row(name_cells(text, tooltip), false)
     }
 }
 
@@ -221,9 +137,7 @@ struct Window {
 
 impl Window {
     fn open(rows: Vec<TableRow>, tree: Option<Rc<RefCell<Tree>>>) -> Self {
-        let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-        let harness = KitTableHarness::new().expect("the harness compiles");
-        design_system::install(&harness);
+        let (mut headless, harness) = harness();
         let model = Rc::new(VecModel::from(rows));
         harness.set_rows(ModelRc::from(model.clone()));
         let selected = Rc::new(RefCell::new(Vec::new()));
@@ -237,12 +151,11 @@ impl Window {
             if let (Some(tree), Ok(row)) = (&tree, usize::try_from(row)) {
                 let mut tree = tree.borrow_mut();
                 tree.apply(row, action);
-                answer.set_vec(tree.rows());
+                answer.set_vec(tree_rows(&tree));
             }
         });
         wire_harness(&harness, &harness_columns());
-        harness.show().expect("the harness shows off screen");
-        settle(&mut headless);
+        show(&mut headless, &harness);
         Self {
             headless,
             harness,
@@ -251,16 +164,11 @@ impl Window {
             requested,
         }
     }
-
-    fn settle(&mut self) {
-        settle(&mut self.headless);
-    }
 }
 
-#[test]
-fn the_tree_opens_closes_and_moves_with_the_keys() {
-    let tree = Rc::new(RefCell::new(Tree::sample()));
-    let mut window = Window::open(tree.borrow().rows(), Some(tree.clone()));
+/// The test tree on screen, its requests answered, the cursor put on Projects by a click.
+fn on_projects() -> Window {
+    let mut window = open_tree();
     assert_eq!(
         window.harness.get_rows().row_count(),
         3,
@@ -268,16 +176,40 @@ fn the_tree_opens_closes_and_moves_with_the_keys() {
     );
 
     window.headless.click(NAME_X, row_y(0));
-    window.settle();
+    window.headless.settle();
     assert_eq!(
         window.harness.get_cursor_row(),
         0,
         "a click puts the cursor on Projects"
     );
+    window
+}
 
-    // → on a closed folder opens it: the screen answers, the cursor stays.
-    window.headless.press_key(Key::RightArrow);
-    window.settle();
+/// The test tree with its requests answered, nothing pressed.
+fn open_tree() -> Window {
+    let tree = Rc::new(RefCell::new(sample()));
+    Window::open(tree_rows(&tree.borrow()), Some(tree.clone()))
+}
+
+/// The first and last columns of ink in the Name cell of the row at `slot`, before the Name's ground ends.
+fn name_ink(window: &Window, slot: usize) -> Option<(usize, usize)> {
+    let middle = row_y(slot);
+    let top = (middle - ROW / 2.0) as usize + 1;
+    let ground = window
+        .headless
+        .pixel((INSET + NAME_GROUND) as usize, middle as usize);
+    window.headless.ink_columns(
+        INSET as usize..(INSET + NAME_GROUND) as usize,
+        top..top + ROW as usize - 2,
+        ground,
+    )
+}
+
+/// The screen answers; the cursor stays.
+#[test]
+fn right_arrow_on_a_closed_folder_opens_it() {
+    let mut window = on_projects();
+    window.headless.key(Key::RightArrow);
     assert_eq!(
         *window.requested.borrow().last().expect("a tree request"),
         (0, TableTreeAction::Expand),
@@ -293,28 +225,40 @@ fn the_tree_opens_closes_and_moves_with_the_keys() {
         0,
         "opening keeps the cursor"
     );
+}
 
-    // → on an open folder goes to its first child, the row below.
-    window.headless.press_key(Key::RightArrow);
-    window.settle();
+#[test]
+fn right_arrow_on_an_open_folder_goes_to_its_first_child() {
+    let mut window = on_projects();
+    window.headless.key(Key::RightArrow);
+    // The first child is the row below.
+    window.headless.key(Key::RightArrow);
     assert_eq!(
         window.harness.get_cursor_row(),
         1,
         "→ on an open folder goes to src"
     );
+}
 
-    // ← on a closed folder goes to its parent.
-    window.headless.press_key(Key::LeftArrow);
-    window.settle();
+#[test]
+fn left_arrow_on_a_closed_folder_goes_to_its_parent() {
+    let mut window = on_projects();
+    window.headless.key(Key::RightArrow);
+    window.headless.key(Key::RightArrow);
+    window.headless.key(Key::LeftArrow);
     assert_eq!(
         window.harness.get_cursor_row(),
         0,
         "← on a closed folder goes to Projects"
     );
+}
 
-    // ← on an open folder closes it: the screen answers, the cursor stays.
-    window.headless.press_key(Key::LeftArrow);
-    window.settle();
+/// The screen answers; the cursor stays.
+#[test]
+fn left_arrow_on_an_open_folder_closes_it() {
+    let mut window = on_projects();
+    window.headless.key(Key::RightArrow);
+    window.headless.key(Key::LeftArrow);
     assert_eq!(
         *window.requested.borrow().last().expect("a tree request"),
         (0, TableTreeAction::Collapse),
@@ -325,10 +269,13 @@ fn the_tree_opens_closes_and_moves_with_the_keys() {
         3,
         "closing hides src again"
     );
+}
 
-    // Num * opens everything under the cursor's row.
+#[test]
+fn num_star_opens_everything_under_the_cursors_row() {
+    let mut window = on_projects();
     window.headless.type_text("*");
-    window.settle();
+    window.headless.settle();
     assert_eq!(
         *window.requested.borrow().last().expect("a tree request"),
         (0, TableTreeAction::ExpandAll),
@@ -339,16 +286,18 @@ fn the_tree_opens_closes_and_moves_with_the_keys() {
         5,
         "src and its file show; target stays closed"
     );
+}
 
-    // ← on a file goes to its parent, src.
-    window.headless.press_key(Key::DownArrow);
-    window.settle();
+#[test]
+fn left_arrow_on_a_file_goes_to_its_parent() {
+    let mut window = on_projects();
+    window.headless.type_text("*");
+    window.headless.settle();
+    window.headless.key(Key::DownArrow);
     assert_eq!(window.harness.get_cursor_row(), 1, "↓ goes to src");
-    window.headless.press_key(Key::DownArrow);
-    window.settle();
+    window.headless.key(Key::DownArrow);
     assert_eq!(window.harness.get_cursor_row(), 2, "↓ goes to main.rs");
-    window.headless.press_key(Key::LeftArrow);
-    window.settle();
+    window.headless.key(Key::LeftArrow);
     assert_eq!(
         window.harness.get_cursor_row(),
         1,
@@ -356,13 +305,16 @@ fn the_tree_opens_closes_and_moves_with_the_keys() {
     );
 }
 
+/// A click on the chevron of Projects, the row at the top.
+fn click_chevron(window: &mut Window) {
+    window.headless.click(CHEVRON_X, row_y(0));
+    window.headless.settle();
+}
+
 #[test]
 fn a_chevron_press_opens_its_folder_and_selects_nothing() {
-    let tree = Rc::new(RefCell::new(Tree::sample()));
-    let mut window = Window::open(tree.borrow().rows(), Some(tree.clone()));
-
-    window.headless.click(CHEVRON_X, row_y(0));
-    window.settle();
+    let mut window = open_tree();
+    click_chevron(&mut window);
     assert_eq!(
         *window.requested.borrow(),
         [(0, TableTreeAction::Expand)],
@@ -377,10 +329,14 @@ fn a_chevron_press_opens_its_folder_and_selects_nothing() {
         4,
         "src shows under Projects"
     );
+}
 
-    // A press on the Name selects as before.
+#[test]
+fn a_press_on_the_name_selects_the_row() {
+    let mut window = open_tree();
+    click_chevron(&mut window);
     window.headless.click(NAME_X, row_y(0));
-    window.settle();
+    window.headless.settle();
     assert_eq!(
         *window.selected.borrow(),
         [0],
@@ -389,15 +345,12 @@ fn a_chevron_press_opens_its_folder_and_selects_nothing() {
 }
 
 /// `crates/dome-ui/ui/components/table/table.slint`: a press on the chevron opens or closes its folder and nothing
-/// else, so a double click there opens the folder and closes it again, and opens no item. A double click on the name
-/// opens it.
+/// else, so a double click there opens the folder and closes it again, and opens no item.
 #[test]
 fn a_double_click_on_a_chevron_opens_no_item() {
-    let tree = Rc::new(RefCell::new(Tree::sample()));
-    let mut window = Window::open(tree.borrow().rows(), Some(tree.clone()));
-
+    let mut window = open_tree();
     window.headless.double_click(CHEVRON_X, row_y(0));
-    window.settle();
+    window.headless.settle();
     assert_eq!(
         *window.requested.borrow(),
         [(0, TableTreeAction::Expand), (0, TableTreeAction::Collapse)],
@@ -408,9 +361,13 @@ fn a_double_click_on_a_chevron_opens_no_item() {
         -1,
         "a double click on the chevron opens no item"
     );
+}
 
+#[test]
+fn a_double_click_on_a_name_opens_its_item() {
+    let mut window = open_tree();
     window.headless.double_click(NAME_X, row_y(0));
-    window.settle();
+    window.headless.settle();
     assert_eq!(
         window.harness.get_opened_row(),
         0,
@@ -418,17 +375,25 @@ fn a_double_click_on_a_chevron_opens_no_item() {
     );
 }
 
-#[test]
-fn a_pending_row_is_not_selectable() {
+/// Three rows, the middle one being deleted.
+fn open_with_a_pending_row() -> Window {
     let rows = vec![
         flat_row("first.bin", TableRowState::Normal, 0.0, ""),
         flat_row("deleting.bin", TableRowState::Pending, 0.4, "Deleting: 40%"),
         flat_row("last.bin", TableRowState::Normal, 0.0, ""),
     ];
-    let mut window = Window::open(rows, None);
+    Window::open(rows, None)
+}
 
-    window.headless.click(NAME_X, row_y(1));
-    window.settle();
+fn click_name(window: &mut Window, slot: usize) {
+    window.headless.click(NAME_X, row_y(slot));
+    window.headless.settle();
+}
+
+#[test]
+fn a_click_on_a_pending_row_selects_nothing() {
+    let mut window = open_with_a_pending_row();
+    click_name(&mut window, 1);
     assert!(
         window.selected.borrow().is_empty(),
         "a click on a pending row selects nothing"
@@ -438,16 +403,25 @@ fn a_pending_row_is_not_selectable() {
         1,
         "the cursor may still stand on it"
     );
+}
 
-    window.headless.press_key(Key::Space);
-    window.settle();
+#[test]
+fn space_on_a_pending_row_selects_nothing() {
+    let mut window = open_with_a_pending_row();
+    click_name(&mut window, 1);
+    window.headless.key(Key::Space);
     assert!(
         window.selected.borrow().is_empty(),
         "Space on a pending row selects nothing"
     );
+}
 
-    window.headless.click(NAME_X, row_y(2));
-    window.settle();
+#[test]
+fn the_rows_beside_a_pending_one_select_as_before() {
+    let mut window = open_with_a_pending_row();
+    click_name(&mut window, 1);
+    window.headless.key(Key::Space);
+    click_name(&mut window, 2);
     assert_eq!(
         *window.selected.borrow(),
         [2],
@@ -464,21 +438,7 @@ fn a_pending_ring_keeps_the_gap_before_the_name() {
         flat_row("build.bin", TableRowState::Pending, 0.4, ""),
     ];
     let window = Window::open(rows, None);
-    let name_end = |slot: i32| {
-        let middle = row_y(slot);
-        let top = (middle - ROW / 2.0) as usize + 1;
-        let ground = window
-            .headless
-            .pixel((INSET + NAME_GROUND) as usize, middle as usize);
-        window
-            .headless
-            .ink_columns(
-                INSET as usize..(INSET + NAME_GROUND) as usize,
-                top..top + ROW as usize - 2,
-                ground,
-            )
-            .map_or(0, |(_, last)| last)
-    };
+    let name_end = |slot: usize| name_ink(&window, slot).map_or(0, |(_, last)| last);
     let (normal, pending) = (name_end(0), name_end(1));
     assert!(
         normal.abs_diff(pending) <= 1,
@@ -486,35 +446,49 @@ fn a_pending_ring_keeps_the_gap_before_the_name() {
     );
 }
 
-/// `crates/dome-ui/ui/components/table/table.slint`, `docs/slint.md` › Motion: a pending row's ring turns while it
-/// waits, one turn every `Motion.spin`, and stays still with reduced motion: its pixels differ between two frames a
-/// quarter turn apart, then do not.
-#[test]
-fn a_pending_ring_turns_unless_motion_is_reduced() {
+/// A window with one pending row, and its ring's pixels.
+fn open_with_a_pending_ring() -> Window {
     let rows = vec![flat_row("build.bin", TableRowState::Pending, 0.4, "")];
-    let mut window = Window::open(rows, None);
-    // The ring sits after the Name's padding, the chevron's 16 px slot and the 4 px gap: 16 px square.
+    Window::open(rows, None)
+}
+
+/// The ring sits after the Name's padding, the chevron's 16 px slot and the 4 px gap: 16 px square.
+fn ring_pixels(window: &mut Window) -> Vec<[u8; 4]> {
     let left = (INSET + CELL_PAD + RING + ICON_GAP) as usize;
     let top = (row_y(0) - RING / 2.0) as usize;
-    let ring = |window: &mut Window| {
-        window.headless.request_redraw();
-        window.headless.frame();
-        (top..top + RING as usize)
-            .flat_map(|y| (left..left + RING as usize).map(move |x| (x, y)))
-            .map(|(x, y)| window.headless.pixel(x, y))
-            .collect::<Vec<_>>()
-    };
-    let changed = |a: &[[u8; 4]], b: &[[u8; 4]]| a.iter().zip(b).filter(|(p, q)| p != q).count();
-    let before = ring(&mut window);
-    window.headless.wait(QUARTER_TURN);
-    let moved = changed(&ring(&mut window), &before);
-    assert!(moved > 0, "the ring turns: {moved} pixels changed");
+    window.headless.request_redraw();
+    window.headless.frame();
+    window
+        .headless
+        .pixels_in(left..left + RING as usize, top..top + RING as usize)
+}
 
+/// How many pixels differ between two looks at the ring.
+fn changed(a: &[[u8; 4]], b: &[[u8; 4]]) -> usize {
+    a.iter().zip(b).filter(|(p, q)| p != q).count()
+}
+
+/// `crates/dome-ui/ui/components/table/table.slint`, `docs/slint.md` › Motion: a pending row's ring turns while it
+/// waits, one turn every `Motion.spin`: its pixels differ between two frames a quarter turn apart.
+#[test]
+fn a_pending_ring_turns() {
+    let mut window = open_with_a_pending_ring();
+    let before = ring_pixels(&mut window);
+    window.headless.wait(QUARTER_SPIN);
+    let moved = changed(&ring_pixels(&mut window), &before);
+    assert!(moved > 0, "the ring turns: {moved} pixels changed");
+}
+
+#[test]
+fn a_pending_ring_stays_still_with_reduced_motion() {
+    let mut window = open_with_a_pending_ring();
+    // Reduced motion is turned on while the ring is part way round.
+    window.headless.wait(QUARTER_SPIN);
     window.harness.set_reduced(true);
-    settle(&mut window.headless);
-    let still = ring(&mut window);
-    window.headless.wait(QUARTER_TURN);
-    let moved = changed(&ring(&mut window), &still);
+    window.headless.settle();
+    let still = ring_pixels(&mut window);
+    window.headless.wait(QUARTER_SPIN);
+    let moved = changed(&ring_pixels(&mut window), &still);
     assert_eq!(moved, 0, "with reduced motion the ring stays");
 }
 
@@ -525,18 +499,21 @@ fn the_name_tooltip_is_the_one_the_screen_gave() {
         flat_row("deleting.bin", TableRowState::Pending, 0.4, "Deleting: 40%"),
     ];
     let mut window = Window::open(rows, None);
+    // Read as the bubble drawn, not as the string the table would hand over.
+    window.headless.hover(NAME_X, row_y(0));
+    window.headless.wait(PAST_TOOLTIP_DELAY);
     assert_eq!(
-        window.harness.get_cursor_tooltip(),
+        bubble(&window.harness).unwrap_or_default(),
         "",
-        "no cursor, no tooltip"
+        "a Name with no words of the screen and not cut says nothing"
     );
 
-    window.headless.click(NAME_X, row_y(1));
-    window.settle();
+    window.headless.hover(NAME_X, row_y(1));
+    window.headless.wait(PAST_TOOLTIP_DELAY);
     assert_eq!(
-        window.harness.get_cursor_tooltip(),
+        bubble(&window.harness).unwrap_or_default(),
         "Deleting: 40%",
-        "the cursor's Name hands its tooltip to the table"
+        "the Name shows the tooltip the screen gave"
     );
 }
 
@@ -551,7 +528,7 @@ fn an_empty_table_shows_its_empty_state() {
     window
         .rows
         .set_vec(vec![flat_row("only.bin", TableRowState::Normal, 0.0, "")]);
-    window.settle();
+    window.headless.settle();
     assert!(
         !window.harness.get_empty_shown(),
         "a row, the EmptyState is gone"
@@ -582,17 +559,16 @@ fn each_special_entry_draws_its_own_icon() {
     // The icon's 16 px square: after the Name's padding, the chevron's slot and the gap.
     let left = (INSET + CELL_PAD + RING + ICON_GAP) as usize;
     let icon = |slot: usize| {
-        let top = (row_y(slot as i32) - RING / 2.0) as usize;
-        (top..top + RING as usize)
-            .flat_map(|y| (left..left + RING as usize).map(move |x| (x, y)))
-            .map(|(x, y)| window.headless.pixel(x, y))
-            .collect::<Vec<_>>()
+        let top = (row_y(slot) - RING / 2.0) as usize;
+        window
+            .headless
+            .pixels_in(left..left + RING as usize, top..top + RING as usize)
     };
     let icons: Vec<_> = (0..kinds.len()).map(icon).collect();
     for (slot, pixels) in icons.iter().enumerate() {
         let ground = window
             .headless
-            .pixel((INSET + NAME_GROUND) as usize, row_y(slot as i32) as usize);
+            .pixel((INSET + NAME_GROUND) as usize, row_y(slot) as usize);
         assert!(
             pixels.iter().any(|&p| p != ground),
             "{:?} draws an icon",
@@ -608,10 +584,8 @@ fn each_special_entry_draws_its_own_icon() {
     }
 }
 
-/// `crates/dome-ui/ui/components/table/table.slint`, special entries: the hard link's badge carries `link-2`, and a
-/// folder holding online-only files a 12 px `cloud` a screen reader names.
-#[test]
-fn the_special_badges_carry_their_icons() {
+/// Three rows, each with one special badge.
+fn open_with_badges() -> Window {
     let badged = |badge| TableRow {
         badges: ModelRc::new(VecModel::from(vec![badge])),
         ..flat_row("a", TableRowState::Normal, 0.0, "")
@@ -626,25 +600,47 @@ fn the_special_badges_carry_their_icons() {
     );
     // The badges' words are found in the source language, whatever this machine's.
     slint::select_bundled_translation("en").expect("English is the source");
-    window.settle();
-    let icon_in = |label: &str| {
-        ElementHandle::find_by_accessible_label(&window.harness, label)
-            .next()
-            .unwrap_or_else(|| panic!("the «{label}» badge"))
-            .query_descendants()
-            .match_type_name("Icon")
-            .find_first()
-    };
+    window.headless.settle();
+    window
+}
+
+/// The icon inside the badge named `label`, if it has one.
+fn icon_in(window: &Window, label: &str) -> Option<ElementHandle> {
+    ElementHandle::find_by_accessible_label(&window.harness, label)
+        .next()
+        .unwrap_or_else(|| panic!("the «{label}» badge"))
+        .query_descendants()
+        .match_type_name("Icon")
+        .find_first()
+}
+
+/// `crates/dome-ui/ui/components/table/table.slint`, special entries: an unreadable folder's lock is its row's icon.
+#[test]
+fn the_unreadable_badge_is_text_alone() {
+    let window = open_with_badges();
     assert!(
-        icon_in("unreadable").is_none(),
+        icon_in(&window, "unreadable").is_none(),
         "the unreadable badge is text alone: its folder has the lock"
     );
-    let badge_icon = icon_in("hard link").expect("the hard link's badge has an icon");
+}
+
+/// `crates/dome-ui/ui/components/table/table.slint`, special entries: the hard link's badge carries `link-2`.
+#[test]
+fn the_hard_link_badge_carries_a_small_icon() {
+    let window = open_with_badges();
+    let badge_icon = icon_in(&window, "hard link").expect("the hard link's badge has an icon");
     assert_eq!(
         badge_icon.size().width,
         ICON_SM,
         "a 12 px icon, as a badge's"
     );
+}
+
+/// `crates/dome-ui/ui/components/table/table.slint`, special entries: a folder holding online-only files carries a
+/// 12 px `cloud` a screen reader names.
+#[test]
+fn a_folder_holding_online_only_files_has_a_named_cloud() {
+    let window = open_with_badges();
     let cloud: Vec<_> =
         ElementHandle::find_by_accessible_label(&window.harness, "holds online-only files")
             .collect();
@@ -677,20 +673,25 @@ fn is_swatch(window: &Window, x: f32, y: f32) -> bool {
     pixel.iter().zip(SWATCH).all(|(&a, b)| a.abs_diff(b) <= 2)
 }
 
-#[test]
-fn a_swatch_row_draws_a_colour_square_in_place_of_an_icon() {
+/// A swatch row over a file row.
+fn open_with_a_swatch() -> Window {
     let swatch_row = TableRow {
         kind: TableEntryKind::Swatch,
         swatch: Color::from_rgb_u8(SWATCH[0], SWATCH[1], SWATCH[2]),
         ..flat_row(".mp4", TableRowState::Normal, 0.0, "")
     };
-    let window = Window::open(
+    Window::open(
         vec![
             swatch_row,
             flat_row("movie.mp4", TableRowState::Normal, 0.0, ""),
         ],
         None,
-    );
+    )
+}
+
+#[test]
+fn a_swatch_row_draws_a_colour_square_in_place_of_an_icon() {
+    let window = open_with_a_swatch();
     let (middle, top) = (row_y(0), row_y(0) - SWATCH_SIDE / 2.0);
     let (x0, x1) = (SWATCH_LEFT, SWATCH_LEFT + SWATCH_SIDE);
     assert!(
@@ -702,8 +703,14 @@ fn a_swatch_row_draws_a_colour_square_in_place_of_an_icon() {
     assert!(!is_swatch(&window, x0 - 2.0, middle) && !is_swatch(&window, x1 + 1.0, middle));
     assert!(is_swatch(&window, x0 + 5.0, top + 1.0) && is_swatch(&window, x0 + 5.0, top + 9.0));
     assert!(!is_swatch(&window, x0 + 5.0, top - 1.0) && !is_swatch(&window, x0 + 5.0, top + 11.0));
-    // A file row beside it keeps its icon: no square, ink in the 16 px icon slot (as wide as the ring) where the square
-    // sits above, then the bare 6 px gap before its name. Without the icon the name would start in the slot.
+}
+
+#[test]
+fn a_file_row_beside_a_swatch_keeps_its_icon() {
+    let window = open_with_a_swatch();
+    let x0 = SWATCH_LEFT;
+    // No square, ink in the 16 px icon slot (as wide as the ring) where the square sits above, then the bare 6 px gap
+    // before its name. Without the icon the name would start in the slot.
     assert!(!is_swatch(&window, x0 + 5.0, row_y(1)));
     let ground = window
         .headless
@@ -736,21 +743,7 @@ fn each_level_indents_the_name() {
         ..flat_row("a.txt", TableRowState::Normal, 0.0, "")
     };
     let window = Window::open(vec![at_depth(0, -1), at_depth(1, 0), at_depth(2, 1)], None);
-    let ink_start = |slot: i32| {
-        let middle = row_y(slot);
-        let top = (middle - ROW / 2.0) as usize + 1;
-        let ground = window
-            .headless
-            .pixel((INSET + NAME_GROUND) as usize, middle as usize);
-        window
-            .headless
-            .ink_columns(
-                INSET as usize..(INSET + NAME_GROUND) as usize,
-                top..top + ROW as usize - 2,
-                ground,
-            )
-            .map_or(0, |(first, _)| first)
-    };
+    let ink_start = |slot: usize| name_ink(&window, slot).map_or(0, |(first, _)| first);
     let starts = [ink_start(0), ink_start(1), ink_start(2)];
     assert_eq!(
         [starts[1] - starts[0], starts[2] - starts[1]],

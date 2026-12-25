@@ -1,0 +1,54 @@
+//! The Table's test window as every table test sees it (`KitTableHarness`, `crates/ui/ui/kit/`): its size, where it
+//! puts the table, the middle of a row, and the harness opened over the Kit's fake rows (`diskdome_ui::kit_table`).
+
+// Each test file that includes this module uses only part of it.
+#![allow(dead_code)]
+
+use std::rc::Rc;
+
+use diskdome_ui::design_system;
+use diskdome_ui::generated::KitTableHarness;
+use diskdome_ui::kit_table::FakeRows;
+use diskdome_ui::table_columns::{harness_columns, wire_harness};
+use dome_ui_headless::Headless;
+use slint::{ComponentHandle, ModelRc};
+
+pub const WIDTH: u32 = 960;
+pub const HEIGHT: u32 = 600;
+/// The harness puts the table at x = y = `space-32`; its header is `header-row` (24) tall, its rows `row` (22)
+/// (`docs/slint.md` › Sizes and density, normal density).
+pub const INSET: f32 = 32.0;
+pub const HEADER: f32 = 24.0;
+pub const ROW: f32 = 22.0;
+
+/// The middle of the row drawn `slot` rows under the header.
+pub fn row_y(slot: usize) -> f32 {
+    INSET + HEADER + slot as f32 * ROW + ROW / 2.0
+}
+
+/// The headless platform and the harness with Dome UI's globals installed; nothing set, not shown.
+pub fn harness() -> (Headless, KitTableHarness) {
+    let headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitTableHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    (headless, harness)
+}
+
+/// The harness over `count` of the Kit's fake rows with the test window's columns, a click or a key selecting as the
+/// Kit does; not shown yet, so a test can size its page first (`show`).
+pub fn over_fake_rows(count: u32) -> (Headless, KitTableHarness, Rc<FakeRows>) {
+    let (headless, harness) = harness();
+    let columns = harness_columns();
+    let rows = FakeRows::new(count, &columns);
+    harness.set_rows(ModelRc::from(rows.clone()));
+    let selecting = rows.clone();
+    harness.on_select(move |row, gesture| selecting.select(row, gesture));
+    wire_harness(&harness, &columns);
+    (headless, harness, rows)
+}
+
+/// Shows the harness off screen and lets the loop settle.
+pub fn show(headless: &mut Headless, harness: &KitTableHarness) {
+    harness.show().expect("the harness shows off screen");
+    headless.settle();
+}

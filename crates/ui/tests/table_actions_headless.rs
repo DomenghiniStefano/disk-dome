@@ -8,27 +8,27 @@
 
 #![cfg(feature = "kit")]
 
+mod support;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use diskdome_ui::design_system;
 use diskdome_ui::generated::{
     InkTone, KitTableHarness, MenuEntry, MenuItemVariant, TableCell, TableColumn, TableColumnKind,
-    TableEntryKind, TableRow, TableRowState,
+    TableRow,
 };
+use diskdome_ui::kit_table::flat_row;
 use diskdome_ui::kit_table::plain_gesture;
+use diskdome_ui::table_cells::cell;
 use dome_ui::table::TableSelection;
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::{bubble, named, only};
+use dome_ui_headless::waits::{PAST_FAST, PAST_TOOLTIP_DELAY};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::Key;
-use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use support::table::{HEADER, INSET, ROW, WIDTH, harness, row_y};
 
-const WIDTH: u32 = 960;
-const HEIGHT: u32 = 600;
-/// The harness puts the table at x = y = `space-32`; its header is `header-row` (24) tall, its rows `row` (22).
-const INSET: f32 = 32.0;
-const HEADER: f32 = 24.0;
-const ROW: f32 = 22.0;
 /// The Name, and the actions column: three 22 px stops 4 px apart (`tool-gap`) inside the 6 px cell padding need 86.
 const NAME: f32 = 300.0;
 const ACTIONS: f32 = 90.0;
@@ -57,8 +57,6 @@ const MENU_LAST_ITEM: f32 = 3.5 * MENU_ITEM;
 const MENU_PROBE: f32 = 20.0;
 const DARKER: u32 = 24;
 const MENU_SHOWN: std::time::Duration = std::time::Duration::from_millis(400);
-/// Past the menu's exit fade (`Motion.fast`, 90 ms): a choice runs after it.
-const MENU_FADE: std::time::Duration = std::time::Duration::from_millis(150);
 /// A point on a row's name.
 const NAME_X: f32 = INSET + 40.0;
 /// The actions cell's end, where its last stop ends (`crates/dome-ui/ui/components/table/table.slint`: the actions sit
@@ -72,11 +70,6 @@ const TWO_ROW: usize = 5;
 const NONE_ROW: usize = 6;
 const DANGER_ROW: usize = 7;
 
-/// The middle of the row drawn `slot` rows under the header.
-fn row_y(slot: usize) -> f32 {
-    INSET + HEADER + slot as f32 * ROW + ROW / 2.0
-}
-
 /// The middle of stop `stop` of `stops` in a row's actions cell, counted from the cell's end.
 fn stop_x(stop: usize, stops: usize) -> f32 {
     let from_end = (stops - 1 - stop) as f32;
@@ -89,11 +82,6 @@ fn near(pixel: [u8; 4], colour: [u8; 3], tolerance: u8) -> bool {
         .iter()
         .zip(colour)
         .all(|(&a, b)| a.abs_diff(b) <= tolerance)
-}
-
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
 }
 
 fn action(id: &str, label: &str, danger: bool, disabled: bool) -> MenuEntry {
@@ -113,14 +101,6 @@ fn action(id: &str, label: &str, danger: bool, disabled: bool) -> MenuEntry {
 
 fn actions(list: Vec<MenuEntry>) -> ModelRc<MenuEntry> {
     ModelRc::new(VecModel::from(list))
-}
-
-fn text_cell(text: String) -> TableCell {
-    TableCell {
-        text: SharedString::from(text),
-        tone: InkTone::Normal,
-        ..Default::default()
-    }
 }
 
 /// The rows: most share one model of four actions (Open, Show in folder, Delete, Properties); the special rows have
@@ -149,44 +129,28 @@ fn rows() -> Rc<VecModel<TableRow>> {
             ]),
             _ => shared.clone(),
         };
-        TableRow {
-            cells: ModelRc::new(VecModel::from(vec![
-                text_cell(format!("row-{row}")),
+        flat_row(
+            ModelRc::new(VecModel::from(vec![
+                cell(format!("row-{row}"), InkTone::Normal),
                 TableCell {
                     actions: list,
                     ..Default::default()
                 },
             ])),
-            selected: false,
-            depth: 0,
-            parent: -1,
-            expandable: false,
-            expanded: false,
-            kind: TableEntryKind::File,
-            swatch: Color::default(),
-            state: TableRowState::Normal,
-            progress: 0.0,
-            after: SharedString::default(),
-            badges: ModelRc::default(),
-        }
+            false,
+        )
     });
     Rc::new(VecModel::from(rows.collect::<Vec<_>>()))
 }
 
 /// How many buttons a screen reader finds named `label`.
 fn buttons(harness: &KitTableHarness, label: &str) -> usize {
-    ElementHandle::find_by_accessible_label(harness, label)
-        .filter(|element| element.accessible_role() == Some(AccessibleRole::Button))
-        .count()
+    named(harness, label, AccessibleRole::Button).len()
 }
 
 /// The button named `label`, which must be the only one.
 fn button(harness: &KitTableHarness, label: &str) -> ElementHandle {
-    let found: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(harness, label)
-        .filter(|element| element.accessible_role() == Some(AccessibleRole::Button))
-        .collect();
-    assert_eq!(found.len(), 1, "one button is named {label}");
-    found[0].clone()
+    only(harness, label, AccessibleRole::Button)
 }
 
 /// The right edge of the menu open under row `slot`'s «…»: along its last item (Properties, never highlighted here), the
@@ -216,17 +180,6 @@ fn selected(rows: &VecModel<TableRow>) -> Vec<usize> {
         .collect()
 }
 
-/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
-const TOOLTIP_WAIT: std::time::Duration = std::time::Duration::from_millis(700);
-
-/// What the tooltip showing says, if one shows: `DomeWindow` draws its bubble.
-fn bubble(harness: &KitTableHarness) -> Option<String> {
-    ElementHandle::find_by_element_type_name(harness, "TooltipBubble")
-        .next()
-        .and_then(|bubble| bubble.accessible_label())
-        .map(|text| text.to_string())
-}
-
 /// The last action run: its row, its column and its id.
 fn acted(harness: &KitTableHarness) -> (i32, i32, String) {
     (
@@ -236,28 +189,12 @@ fn acted(harness: &KitTableHarness) -> (i32, i32, String) {
     )
 }
 
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn row_actions_show_run_and_take_the_keys() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitTableHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
+/// The test window over the rows: the Name and an actions column of two inline ones, the Columns… button off, the
+/// table's own words in English; shown off screen and settled.
+fn open() -> (Headless, KitTableHarness, Rc<VecModel<TableRow>>) {
+    let (mut headless, harness) = harness();
     harness.set_column_picker(false);
-    harness.set_columns(ModelRc::new(VecModel::from(vec![
-        TableColumn {
-            title: SharedString::from("Name"),
-            width: NAME,
-            kind: TableColumnKind::Text,
-            ..Default::default()
-        },
-        TableColumn {
-            title: SharedString::from("Actions"),
-            width: ACTIONS,
-            kind: TableColumnKind::Actions,
-            inline_actions: 2,
-            ..Default::default()
-        },
-    ])));
+    actions_column(&harness, ACTIONS, 2);
     harness.set_columns_width(NAME + ACTIONS);
     let rows = rows();
     harness.set_rows(ModelRc::from(rows.clone()));
@@ -278,21 +215,101 @@ fn row_actions_show_run_and_take_the_keys() {
     // The table's own words in English, whatever this PC's language.
     slint::select_bundled_translation("en").expect("English is the source");
     harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_inset(),
         INSET,
         "the harness's inset is `space-32`"
     );
     assert_eq!(harness.get_row_height(), ROW, "rows are `row` tall");
+    (headless, harness, rows)
+}
 
+/// The Name, and an actions column `width` wide with `inline_actions` of them as buttons.
+fn actions_column(harness: &KitTableHarness, width: f32, inline_actions: i32) {
+    harness.set_columns(ModelRc::new(VecModel::from(vec![
+        TableColumn {
+            title: SharedString::from("Name"),
+            width: NAME,
+            kind: TableColumnKind::Text,
+            ..Default::default()
+        },
+        TableColumn {
+            title: SharedString::from("Actions"),
+            width,
+            kind: TableColumnKind::Actions,
+            inline_actions,
+            ..Default::default()
+        },
+    ])));
+}
+
+/// The pointer on row `slot`'s name, so the row shows its actions.
+fn hover_row(headless: &mut Headless, slot: usize) {
+    headless.hover(NAME_X, row_y(slot));
+    headless.settle();
+}
+
+/// The menu of row 2's «…», opened by a click on it.
+fn open_row_menu(headless: &mut Headless) {
+    hover_row(headless, 2);
+    headless.click(stop_x(2, 3), row_y(2));
+    headless.settle();
+}
+
+/// Row 0 clicked, so the table has the focus, the cursor and the selection there; the pointer then on row 9.
+fn select_first_row(headless: &mut Headless) {
+    headless.click(NAME_X, row_y(0));
+    headless.hover(NAME_X, row_y(9));
+    headless.settle();
+}
+
+/// The keys on row 0's first action.
+fn keys_in_first_actions(headless: &mut Headless) {
+    select_first_row(headless);
+    headless.press_key(Key::RightArrow);
+    headless.settle();
+}
+
+/// The keys on row 0's «…», its last stop.
+fn keys_on_more(headless: &mut Headless) {
+    keys_in_first_actions(headless);
+    for _ in 0..3 {
+        headless.press_key(Key::RightArrow);
+    }
+    headless.settle();
+}
+
+/// The keys down the actions from row 0 to the disabled stop on `DISABLED_ROW`.
+fn keys_on_disabled_stop(headless: &mut Headless) {
+    keys_in_first_actions(headless);
+    for _ in 0..DISABLED_ROW {
+        headless.press_key(Key::DownArrow);
+    }
+    headless.settle();
+}
+
+/// The keys on the second and last button of `TWO_ROW`.
+fn keys_on_two_row_end(headless: &mut Headless) {
+    keys_on_disabled_stop(headless);
+    headless.press_key(Key::DownArrow);
+    headless.press_key(Key::DownArrow);
+    headless.press_key(Key::End);
+}
+
+#[test]
+fn no_row_shows_its_actions_at_rest() {
+    let (_headless, harness, _rows) = open();
     // At rest no row shows its actions: they are not even built.
     assert_eq!(buttons(&harness, "Open, row-2"), 0, "no actions at rest");
+}
 
-    // The row under the pointer shows them, named with the row for a screen reader; two buttons and the «…» at the
-    // cell's end; Delete, destructive, is no button.
-    headless.hover(NAME_X, row_y(2));
-    settle(&mut headless);
+/// Two buttons and the «…» at the cell's end, named with the row for a screen reader; Delete, destructive, is no
+/// button.
+#[test]
+fn the_row_under_the_pointer_shows_its_actions_at_the_cells_end() {
+    let (mut headless, harness, _rows) = open();
+    hover_row(&mut headless, 2);
     let open = button(&harness, "Open, row-2");
     assert_eq!(buttons(&harness, "Open, row-1"), 0, "only the hovered row");
     assert_eq!(
@@ -324,27 +341,36 @@ fn row_actions_show_run_and_take_the_keys() {
         "Open",
         "the tooltip says the action"
     );
+}
+
+#[test]
+fn the_more_button_is_named_in_the_interfaces_language() {
+    let (mut headless, harness, _rows) = open();
+    hover_row(&mut headless, 2);
     slint::select_bundled_translation("it").expect("Italian is bundled");
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         buttons(&harness, "Altre azioni, row-2"),
         1,
         "the «…» is named in the interface's language"
     );
-    slint::select_bundled_translation("en").expect("English is the source");
-    settle(&mut headless);
+}
 
-    // The pointer moves onto Open (the row keeps its hover, so the buttons stay) and clicks it: the action runs, the
-    // row is not selected, the cursor does not move, and the table takes the focus.
+/// The row keeps its hover while the pointer is on a button, the action runs, the row is not selected, the cursor does
+/// not move, and the table takes the focus.
+#[test]
+fn a_click_on_an_action_button_runs_it_and_selects_nothing() {
+    let (mut headless, harness, rows) = open();
+    hover_row(&mut headless, 2);
     headless.hover(stop_x(0, 3), row_y(2));
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         buttons(&harness, "Open, row-2"),
         1,
         "the buttons stay under the pointer"
     );
     headless.click(stop_x(0, 3), row_y(2));
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         acted(&harness),
         (2, 1, "open".to_owned()),
@@ -356,9 +382,15 @@ fn row_actions_show_run_and_take_the_keys() {
     );
     assert_eq!(harness.get_cursor_row(), -1, "nor moves the cursor");
     assert!(harness.get_focused(), "the table takes the focus");
+}
+
+#[test]
+fn a_double_click_on_a_button_runs_twice_and_opens_no_row() {
+    let (mut headless, harness, _rows) = open();
+    hover_row(&mut headless, 2);
     let runs = harness.get_actions_run();
     headless.double_click(stop_x(1, 3), row_y(2));
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(acted(&harness).2, "show", "the second button");
     assert_eq!(
         harness.get_actions_run(),
@@ -370,10 +402,12 @@ fn row_actions_show_run_and_take_the_keys() {
         -1,
         "a double click on a button does not open the row"
     );
+}
 
-    // The «…» opens the table's menu with every action; ↓ from nothing highlights the first, two more reach Delete.
-    headless.click(stop_x(2, 3), row_y(2));
-    settle(&mut headless);
+#[test]
+fn the_more_button_opens_a_menu_aligned_on_it() {
+    let (mut headless, harness, _rows) = open();
+    open_row_menu(&mut headless);
     assert!(harness.get_actions_menu_open(), "the «…» opens the menu");
     assert_eq!(
         menu_right(&mut headless, 2),
@@ -386,19 +420,34 @@ fn row_actions_show_run_and_take_the_keys() {
         (Some(true), Some(true)),
         "the «…» says it opens a menu, and that it is open"
     );
-    headless.hover(NAME_X, row_y(8));
-    settle(&mut headless);
+}
+
+#[test]
+fn the_actions_stay_while_their_menu_is_open() {
+    let (mut headless, harness, _rows) = open();
+    open_row_menu(&mut headless);
+    headless.wait(MENU_SHOWN);
+    hover_row(&mut headless, 8);
     assert_eq!(
         buttons(&harness, "More actions, row-2"),
         1,
         "the actions stay while their menu is open"
     );
+}
+
+/// ↓ from nothing highlights the first item, two more reach Delete.
+#[test]
+fn the_menu_runs_a_destructive_action_and_closes() {
+    let (mut headless, harness, rows) = open();
+    open_row_menu(&mut headless);
+    headless.wait(MENU_SHOWN);
+    hover_row(&mut headless, 8);
     for _ in 0..3 {
         headless.press_key(Key::DownArrow);
     }
     headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
-    settle(&mut headless);
+    headless.wait(PAST_FAST);
+    headless.settle();
     assert_eq!(
         acted(&harness),
         (2, 1, "delete".to_owned()),
@@ -406,12 +455,12 @@ fn row_actions_show_run_and_take_the_keys() {
     );
     assert!(!harness.get_actions_menu_open(), "and closes");
     assert!(selected(&rows).is_empty(), "nothing selected");
+}
 
-    // A disabled action is drawn and says why, but never runs.
-    // The menu fades out first (`Motion.fast`): until then its popup takes the pointer.
-    headless.wait(MENU_SHOWN);
-    headless.hover(NAME_X, row_y(DISABLED_ROW));
-    settle(&mut headless);
+#[test]
+fn a_disabled_action_says_why() {
+    let (mut headless, harness, _rows) = open();
+    hover_row(&mut headless, DISABLED_ROW);
     let disabled = button(&harness, &format!("Open, row-{DISABLED_ROW}"));
     assert_eq!(
         disabled.accessible_enabled(),
@@ -423,14 +472,26 @@ fn row_actions_show_run_and_take_the_keys() {
         "Online only",
         "its tooltip gives the reason"
     );
+}
+
+#[test]
+fn a_disabled_action_never_runs() {
+    let (mut headless, harness, _rows) = open();
+    // An action run on row 2 first, so the last one run is known.
+    hover_row(&mut headless, 2);
+    headless.click(stop_x(0, 3), row_y(2));
+    headless.settle();
+    hover_row(&mut headless, DISABLED_ROW);
     headless.hover(stop_x(0, 3), row_y(DISABLED_ROW));
     headless.click(stop_x(0, 3), row_y(DISABLED_ROW));
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(acted(&harness).0, 2, "a disabled action does not run");
+}
 
-    // Two actions are two buttons and no «…»; Open and a destructive Delete are Open and the «…».
-    headless.hover(NAME_X, row_y(TWO_ROW));
-    settle(&mut headless);
+#[test]
+fn two_actions_are_two_buttons_and_no_more_button() {
+    let (mut headless, harness, _rows) = open();
+    hover_row(&mut headless, TWO_ROW);
     assert_eq!(
         buttons(&harness, &format!("Show in folder, row-{TWO_ROW}")),
         1
@@ -440,8 +501,12 @@ fn row_actions_show_run_and_take_the_keys() {
         0,
         "two actions: no «…»"
     );
-    headless.hover(NAME_X, row_y(DANGER_ROW));
-    settle(&mut headless);
+}
+
+#[test]
+fn a_destructive_action_waits_in_the_more_menu() {
+    let (mut headless, harness, _rows) = open();
+    hover_row(&mut headless, DANGER_ROW);
     assert_eq!(buttons(&harness, &format!("Open, row-{DANGER_ROW}")), 1);
     assert_eq!(
         buttons(&harness, &format!("Delete, row-{DANGER_ROW}")),
@@ -453,11 +518,13 @@ fn row_actions_show_run_and_take_the_keys() {
         1,
         "Delete waits in the «…»"
     );
+}
 
-    // The selected rows and the cursor's row show their actions too.
-    headless.click(NAME_X, row_y(0));
-    headless.hover(NAME_X, row_y(9));
-    settle(&mut headless);
+/// The selected rows and the cursor's row show their actions too.
+#[test]
+fn the_selected_rows_and_the_cursors_row_show_their_actions() {
+    let (mut headless, harness, rows) = open();
+    select_first_row(&mut headless);
     assert_eq!(selected(&rows), [0]);
     assert_eq!(
         buttons(&harness, "Open, row-0"),
@@ -466,7 +533,7 @@ fn row_actions_show_run_and_take_the_keys() {
     );
     // Ctrl+↓ moves the cursor alone: the cursor's row shows its actions unselected, the selected row without the cursor.
     headless.press_key_with(Key::Control, Key::DownArrow);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         buttons(&harness, "Open, row-1"),
         1,
@@ -477,19 +544,25 @@ fn row_actions_show_run_and_take_the_keys() {
         1,
         "a selected row shows its actions"
     );
-    headless.press_key_with(Key::Control, Key::UpArrow);
-    settle(&mut headless);
+}
 
-    // The keys (WAI-ARIA grid): → on a file enters its actions, → moves on and stops at the last.
-    headless.press_key(Key::RightArrow);
-    settle(&mut headless);
+/// The keys (WAI-ARIA grid): → on a file enters its actions.
+#[test]
+fn right_arrow_on_a_file_enters_its_actions() {
+    let (mut headless, harness, _rows) = open();
+    keys_in_first_actions(&mut headless);
     assert_eq!(
         (harness.get_action_column(), harness.get_action_stop()),
         (1, 0),
         "→ enters the actions"
     );
-    // The stop the keys are on has the keyboard's ring (`border-focus` of `focus`, `focus-gap` outside the button); the
-    // next one has none.
+}
+
+/// The keyboard's ring (`border-focus` of `focus`, `focus-gap` outside the button) is on the stop the keys are on.
+#[test]
+fn the_stop_the_keys_are_on_has_the_keyboard_ring() {
+    let (mut headless, _harness, _rows) = open();
+    keys_in_first_actions(&mut headless);
     let ring = |stop: usize| {
         headless.pixel(
             stop_x(stop, 3) as usize,
@@ -501,27 +574,47 @@ fn row_actions_show_run_and_take_the_keys() {
         "the first stop has the ring"
     );
     assert!(!near(ring(1), FOCUS, RING_EDGE), "the second has none");
-    headless.wait(TOOLTIP_WAIT);
+}
+
+#[test]
+fn the_stop_the_keys_are_on_says_its_tooltip() {
+    let (mut headless, harness, _rows) = open();
+    keys_in_first_actions(&mut headless);
+    headless.wait(PAST_TOOLTIP_DELAY);
     assert_eq!(
         bubble(&harness).as_deref(),
         Some("Open"),
         "the stop the keys are on says its tooltip"
     );
+}
+
+#[test]
+fn enter_runs_the_stops_action_and_keeps_the_selection() {
+    let (mut headless, harness, rows) = open();
+    keys_in_first_actions(&mut headless);
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         acted(&harness),
         (0, 1, "open".to_owned()),
         "Enter runs the stop's action"
     );
     assert_eq!(selected(&rows), [0], "the selection stays");
-    for _ in 0..3 {
-        headless.press_key(Key::RightArrow);
-    }
-    settle(&mut headless);
+}
+
+#[test]
+fn right_arrow_stops_on_the_more_button() {
+    let (mut headless, harness, _rows) = open();
+    keys_on_more(&mut headless);
     assert_eq!(harness.get_action_stop(), 2, "→ stops on the «…», the last");
+}
+
+#[test]
+fn space_on_the_more_button_opens_a_menu_aligned_on_it() {
+    let (mut headless, harness, _rows) = open();
+    keys_on_more(&mut headless);
     headless.press_key(Key::Space);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         harness.get_actions_menu_open(),
         "Space on the «…» opens the menu"
@@ -531,10 +624,19 @@ fn row_actions_show_run_and_take_the_keys() {
         CELL_END,
         "opened by the keys, it is aligned on the «…» too"
     );
+}
+
+#[test]
+fn a_menu_opened_by_the_keys_starts_on_its_first_item_and_gives_them_back() {
+    let (mut headless, harness, _rows) = open();
+    keys_on_more(&mut headless);
+    headless.press_key(Key::Space);
+    headless.settle();
+    headless.wait(MENU_SHOWN);
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
-    settle(&mut headless);
+    headless.wait(PAST_FAST);
+    headless.settle();
     assert_eq!(
         acted(&harness).2,
         "show",
@@ -542,84 +644,139 @@ fn row_actions_show_run_and_take_the_keys() {
     );
     assert!(harness.get_focused(), "the focus is back on the table");
     assert_eq!(harness.get_action_stop(), 2, "and on the «…»");
+}
+
+#[test]
+fn home_goes_to_the_first_stop() {
+    let (mut headless, harness, _rows) = open();
+    keys_on_more(&mut headless);
     headless.press_key(Key::Home);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_action_stop(), 0, "Home: the first stop");
+}
+
+#[test]
+fn escape_goes_back_to_the_row_and_keeps_the_selection() {
+    let (mut headless, harness, rows) = open();
+    keys_in_first_actions(&mut headless);
     headless.press_key(Key::Escape);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_action_column(), -1, "Esc goes back to the row");
     assert_eq!(selected(&rows), [0], "and keeps the selection");
+}
+
+#[test]
+fn left_arrow_before_the_first_stop_goes_back_to_the_row() {
+    let (mut headless, harness, _rows) = open();
+    select_first_row(&mut headless);
     headless.press_key(Key::RightArrow);
     headless.press_key(Key::LeftArrow);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_action_column(),
         -1,
         "← before the first stop goes back to the row"
     );
+}
 
-    // Tab enters the actions too (it works on a folder, whose → opens it); Tab past the last stop reaches the header,
-    // and Shift+Tab before the first goes back to the row.
+/// Tab enters the actions too: it works on a folder, whose → opens it.
+#[test]
+fn tab_enters_the_actions() {
+    let (mut headless, harness, _rows) = open();
+    select_first_row(&mut headless);
     headless.press_key(Key::Tab);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_action_column(), 1, "Tab enters the actions");
+}
+
+#[test]
+fn shift_tab_before_the_first_stop_goes_back_to_the_row() {
+    let (mut headless, harness, _rows) = open();
+    select_first_row(&mut headless);
+    headless.press_key(Key::Tab);
+    headless.settle();
     headless.press_key_with(Key::Shift, Key::Tab);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_action_column(),
         -1,
         "Shift+Tab before the first: the row"
     );
+}
+
+#[test]
+fn tab_past_the_last_stop_reaches_the_header() {
+    let (mut headless, harness, _rows) = open();
+    select_first_row(&mut headless);
     for _ in 0..4 {
         headless.press_key(Key::Tab);
     }
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_header_cursor(),
         0,
         "Tab after the last stop: the header"
     );
     assert_eq!(harness.get_action_column(), -1);
-    headless.press_key(Key::Escape);
-    settle(&mut headless);
+}
 
-    // ↓ keeps the place on the rows below (a grid keeps its column); on a disabled stop Enter runs nothing; on a row
-    // with two actions End is the second; on a row without actions the keys act on the row.
-    headless.press_key(Key::RightArrow);
-    for _ in 0..DISABLED_ROW {
-        headless.press_key(Key::DownArrow);
-    }
-    settle(&mut headless);
+/// A grid keeps its column on the rows below.
+#[test]
+fn down_arrow_keeps_the_stop_on_the_rows_below() {
+    let (mut headless, harness, _rows) = open();
+    keys_on_disabled_stop(&mut headless);
     assert_eq!(harness.get_cursor_row(), DISABLED_ROW as i32);
     assert_eq!(
         (harness.get_action_column(), harness.get_action_stop()),
         (1, 0),
         "↓ keeps the stop"
     );
+}
+
+#[test]
+fn enter_on_a_disabled_stop_runs_nothing() {
+    let (mut headless, harness, _rows) = open();
+    keys_on_disabled_stop(&mut headless);
     let before = acted(&harness);
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(acted(&harness), before, "a disabled stop runs nothing");
-    headless.press_key(Key::DownArrow);
-    headless.press_key(Key::DownArrow);
-    headless.press_key(Key::End);
+}
+
+#[test]
+fn end_on_a_row_with_two_buttons_is_the_second() {
+    let (mut headless, harness, _rows) = open();
+    keys_on_two_row_end(&mut headless);
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         acted(&harness),
         (TWO_ROW as i32, 1, "show".to_owned()),
         "End on two buttons: the second"
     );
+}
+
+#[test]
+fn enter_on_a_row_without_actions_opens_it() {
+    let (mut headless, harness, _rows) = open();
+    keys_on_two_row_end(&mut headless);
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_opened_row(),
         NONE_ROW as i32,
         "a row without actions: Enter opens the row"
     );
+}
+
+#[test]
+fn the_stop_is_kept_across_a_row_without_actions() {
+    let (mut headless, harness, _rows) = open();
+    keys_on_two_row_end(&mut headless);
     headless.press_key(Key::DownArrow);
-    settle(&mut headless);
+    headless.press_key(Key::DownArrow);
+    headless.settle();
     assert_eq!(
         harness.get_action_stop(),
         1,
@@ -627,48 +784,43 @@ fn row_actions_show_run_and_take_the_keys() {
     );
     headless.press_key(Key::Home);
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         acted(&harness),
         (DANGER_ROW as i32, 1, "open".to_owned()),
         "back in the actions on the next row that has some"
     );
+}
 
-    // Shift+F10 keeps opening the row's own menu from its actions.
+#[test]
+fn shift_f10_in_the_actions_opens_the_rows_menu() {
+    let (mut headless, harness, _rows) = open();
+    keys_on_two_row_end(&mut headless);
+    headless.press_key(Key::DownArrow);
+    headless.press_key(Key::DownArrow);
+    headless.press_key(Key::Home);
+    headless.settle();
     headless.press_key_with(Key::Shift, Key::F10);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_menu_row(),
         DANGER_ROW as i32,
         "Shift+F10: the row's context menu"
     );
-    headless.press_key(Key::Escape);
+}
 
-    // Short of room the buttons give way from the end and the «…» takes them: two stops fit in 64 px, one in 50.
-    let actions_column = |width: f32, inline_actions: i32| {
-        harness.set_columns(ModelRc::new(VecModel::from(vec![
-            TableColumn {
-                title: SharedString::from("Name"),
-                width: NAME,
-                kind: TableColumnKind::Text,
-                ..Default::default()
-            },
-            TableColumn {
-                title: SharedString::from("Actions"),
-                width,
-                kind: TableColumnKind::Actions,
-                inline_actions,
-                ..Default::default()
-            },
-        ])));
-    };
-    let narrow = |width: f32| actions_column(width, 2);
-    narrow(TWO_STOPS);
-    // The menu closed by Esc fades out first (`Motion.fast`): until then its popup takes the click.
-    headless.wait(MENU_SHOWN);
+/// Row 2 selected, the pointer on `TWO_ROW`: both show their actions.
+fn show_two_rows_actions(headless: &mut Headless) {
     headless.click(NAME_X, row_y(2));
-    headless.hover(NAME_X, row_y(TWO_ROW));
-    settle(&mut headless);
+    hover_row(headless, TWO_ROW);
+}
+
+/// Short of room the buttons give way from the end and the «…» takes them: two stops fit in 64 px.
+#[test]
+fn two_stops_of_room_keep_one_button_and_the_more_button() {
+    let (mut headless, harness, _rows) = open();
+    actions_column(&harness, TWO_STOPS, 2);
+    show_two_rows_actions(&mut headless);
     assert_eq!(
         buttons(&harness, "Open, row-2"),
         1,
@@ -685,8 +837,14 @@ fn row_actions_show_run_and_take_the_keys() {
         1,
         "two actions in two stops: both buttons"
     );
-    narrow(ONE_STOP);
-    settle(&mut headless);
+}
+
+#[test]
+fn one_stop_of_room_keeps_only_the_more_button() {
+    let (mut headless, harness, _rows) = open();
+    show_two_rows_actions(&mut headless);
+    actions_column(&harness, ONE_STOP, 2);
+    headless.settle();
     assert_eq!(
         buttons(&harness, &format!("Open, row-{TWO_ROW}")),
         0,
@@ -697,9 +855,15 @@ fn row_actions_show_run_and_take_the_keys() {
         1,
         "…only the «…», which lists them all"
     );
-    // With `inline-actions` 0, the default, more than two actions are all in the «…»: row 2 has four.
-    actions_column(ACTIONS, 0);
-    settle(&mut headless);
+}
+
+/// With `inline-actions` 0, the default, more than two actions are all in the «…»: row 2 has four.
+#[test]
+fn with_no_inline_actions_all_of_them_are_in_the_more_menu() {
+    let (mut headless, harness, _rows) = open();
+    show_two_rows_actions(&mut headless);
+    actions_column(&harness, ACTIONS, 0);
+    headless.settle();
     assert_eq!(
         (
             buttons(&harness, "Open, row-2"),
@@ -708,34 +872,41 @@ fn row_actions_show_run_and_take_the_keys() {
         (0, 1),
         "no inline actions: no button, only the «…»"
     );
+}
 
-    // In a table narrower than its columns, the keys entering an actions cell scroll it into view.
-    narrow(ACTIONS);
+/// In a table narrower than its columns.
+#[test]
+fn the_keys_entering_an_actions_cell_scroll_it_into_view() {
+    let (mut headless, harness, _rows) = open();
     harness.set_table_width(NAME + HIDDEN_ROOM);
     headless.click(NAME_X, row_y(0));
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_scroll_x(),
         0.0,
         "the actions column starts out of view"
     );
     headless.press_key(Key::RightArrow);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_action_column(), 1);
     assert_eq!(
         harness.get_scroll_x(),
         ACTIONS - HIDDEN_ROOM,
         "scrolled just enough to show it whole"
     );
+}
 
-    // A double click on its grip fits the column to its widest cell in view: three stops (two buttons and the «…»).
+/// Its widest cell in view takes three stops: two buttons and the «…».
+#[test]
+fn a_grip_double_click_fits_the_actions_column_to_its_stops() {
+    let (mut headless, harness, _rows) = open();
     harness.set_table_width(WIDTH as f32 - 2.0 * INSET);
-    settle(&mut headless);
+    headless.settle();
     let fitted = Rc::new(RefCell::new(Vec::new()));
     let recorder = fitted.clone();
     harness.on_column_resized(move |column, width| recorder.borrow_mut().push((column, width)));
     headless.double_click(INSET + NAME + ACTIONS - GRIP_INSET, INSET + HEADER / 2.0);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         fitted.borrow()[..],
         [(1, 2.0 * CELL_PAD + 3.0 * ROW + 2.0 * GAP)],

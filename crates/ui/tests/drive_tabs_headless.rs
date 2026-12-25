@@ -20,6 +20,9 @@ use diskdome_ui::generated::{
 };
 use diskdome_ui::{design_system, drives};
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::{named, only};
+use dome_ui_headless::pixels::{over, rgba};
+use dome_ui_headless::waits::{PAST_BASE, PAST_FAST};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
 use slint::platform::Key;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -50,44 +53,9 @@ const BUTTON_ROOM: f32 = 24.0 + 2.0;
 const GAP: f32 = 2.0;
 /// A narrow bar: the tabs cannot all fit even at their narrowest.
 const NARROW: f32 = 300.0;
-/// Past `Motion.fast` (90 ms), the hover's fade.
-const AFTER_FADE: Duration = Duration::from_millis(150);
-/// Past a menu's rise.
-const OPENED: Duration = Duration::from_millis(300);
 
-/// `DISKDOME_KIT_SHOTS=<folder>` saves the bar, for a look.
-fn save_shot(headless: &Headless, name: &str) {
-    let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
-        return;
-    };
-    let path = std::path::PathBuf::from(folder).join(format!("drive-tabs-{name}.bmp"));
-    std::fs::write(&path, headless.bmp()).expect("the shots folder is writable");
-}
-
-/// Two turns of the loop: a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
-
-fn rgba(colour: slint::Color) -> [u8; 4] {
-    [colour.red(), colour.green(), colour.blue(), colour.alpha()]
-}
-
-/// A translucent `colour` laid over an opaque `ground`, as the renderer blends it.
-fn over(colour: slint::Color, ground: slint::Color) -> [u8; 4] {
-    let alpha = u32::from(colour.alpha());
-    let mix = |top: u8, under: u8| {
-        u8::try_from((u32::from(top) * alpha + u32::from(under) * (255 - alpha)) / 255)
-            .unwrap_or(u8::MAX)
-    };
-    [
-        mix(colour.red(), ground.red()),
-        mix(colour.green(), ground.green()),
-        mix(colour.blue(), ground.blue()),
-        255,
-    ]
-}
+/// The prefix of this test's shots (`Headless::save_shot`).
+const SHOTS: &str = "drive-tabs";
 
 /// Whether two pixels are the same colour, give or take the renderer's rounding of a blend.
 fn near(got: [u8; 4], want: [u8; 4]) -> bool {
@@ -158,19 +126,43 @@ fn open() -> (Headless, KitDriveTabsHarness) {
     // The words are checked in English whatever the PC's language is.
     slint::select_bundled_translation("en").expect("English is the source");
     harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    headless.settle();
     (headless, harness)
 }
 
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn drive_tabs_choose_close_and_overflow() {
-    let (mut headless, harness) = open();
-    let theme = harness.global::<Theme>();
-    let ground = |headless: &Headless, x: f32| headless.pixel(x as usize, GROUND_Y as usize);
+/// The pixel of a tab's ground at column `x`.
+fn ground(headless: &Headless, x: f32) -> [u8; 4] {
+    headless.pixel(x as usize, GROUND_Y as usize)
+}
 
-    // What a screen reader hears: a tab list of six tabs, each named as This PC names it (Start: «Start»), the current
-    // one selected, its tooltip as its description; a folder's `x` a button «Close …».
+fn at(headless: &Headless, x: f32, y: f32) -> [u8; 4] {
+    headless.pixel(x as usize, y as usize)
+}
+
+/// Where the usage bar of a tab at `x`, `width` wide, starts.
+fn bar_start(x: f32, width: f32) -> f32 {
+    x + width - PAD_X - USAGE_W
+}
+
+/// A click on Start (0), which gives the bar the focus.
+fn click_start(headless: &mut Headless) {
+    headless.click(GROUND_DX, MIDDLE_Y);
+    headless.settle();
+}
+
+/// The bar focused from the keyboard on D: (2): a click on Start, then → →.
+fn arrow_to_d(headless: &mut Headless) {
+    click_start(headless);
+    headless.press_key(Key::RightArrow);
+    headless.press_key(Key::RightArrow);
+    headless.settle();
+}
+
+/// Each tab is named as This PC names it (Start: «Start»), the current one selected, its tooltip as its description; a
+/// folder's `x` is a button «Close …».
+#[test]
+fn a_screen_reader_hears_a_tab_list_of_named_selectable_tabs() {
+    let (_headless, harness) = open();
     // Slint's test API gives several handles for one element folded from its use and the component's root, and only
     // the first answers what it holds: a list that says a count is a real one, counted once.
     let lists: Vec<ElementHandle> = ElementQuery::from_root(&harness)
@@ -181,13 +173,7 @@ fn drive_tabs_choose_close_and_overflow() {
         .collect();
     assert_eq!(lists.len(), 1, "exactly one tab list");
     assert_eq!(lists[0].accessible_item_count(), Some(6), "of six tabs");
-    let tab = |label: &str| -> ElementHandle {
-        let found: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(&harness, label)
-            .filter(|element| element.accessible_role() == Some(AccessibleRole::Tab))
-            .collect();
-        assert_eq!(found.len(), 1, "one tab «{label}»");
-        found[0].clone()
-    };
+    let tab = |label: &str| only(&harness, label, AccessibleRole::Tab);
     let c = tab("Windows (C:)");
     assert_eq!(c.accessible_item_selected(), Some(true), "C: is selected");
     assert!(
@@ -201,14 +187,17 @@ fn drive_tabs_choose_close_and_overflow() {
         "Start is not"
     );
     assert_eq!(
-        ElementHandle::find_by_accessible_label(&harness, "Close emu-dome")
-            .filter(|element| element.accessible_role() == Some(AccessibleRole::Button))
-            .count(),
+        named(&harness, "Close emu-dome", AccessibleRole::Button).len(),
         1,
         "the folder's `x` is a button «Close emu-dome»"
     );
+}
 
-    // C: is current: it takes `bg`; Start, before it, keeps the bar's ground.
+#[test]
+fn the_current_tab_takes_bg_and_the_others_keep_the_bars_ground() {
+    let (headless, harness) = open();
+    let theme = harness.global::<Theme>();
+    // C: is current; Start, before it, is not.
     assert_eq!(harness.get_current_index(), 1);
     let c_x = harness.get_current_x();
     assert!(c_x > 0.0, "Start comes first");
@@ -222,11 +211,15 @@ fn drive_tabs_choose_close_and_overflow() {
         rgba(theme.get_frame()),
         "a tab at rest has no fill"
     );
+}
 
-    // The current tab's mark: 2 px of `accent` in its bottom rows, `tab-pad-x` in from either side.
+#[test]
+fn the_current_tabs_mark_is_2px_of_accent_tab_pad_x_in_from_either_side() {
+    let (headless, harness) = open();
+    let theme = harness.global::<Theme>();
+    let c_x = harness.get_current_x();
     let accent = rgba(theme.get_accent());
     let c_end = c_x + harness.get_current_width();
-    let at = |headless: &Headless, x: f32, y: f32| headless.pixel(x as usize, y as usize);
     for y in [MARK_Y, MARK_Y + 1.0] {
         assert_eq!(
             at(&headless, c_x + PAD_X, y),
@@ -259,13 +252,19 @@ fn drive_tabs_choose_close_and_overflow() {
         rgba(theme.get_frame()),
         "no mark under a tab that is not current"
     );
+}
 
-    // A folder tab closes: its `x` sits `space-4` from the edge, and its mark still ends `tab-pad-x` before it, under
-    // the `x`, as far in as it starts.
+/// A folder tab closes: its `x` sits `space-4` from the edge, and its mark still ends `tab-pad-x` before it, under the
+/// `x`, as far in as it starts.
+#[test]
+fn a_closable_tabs_mark_ends_tab_pad_x_before_the_edge() {
+    let (mut headless, harness) = open();
+    let theme = harness.global::<Theme>();
+    let accent = rgba(theme.get_accent());
     harness.set_current_index(4);
-    settle(&mut headless);
+    headless.settle();
     // Past the fill's fade to `bg`.
-    headless.wait(AFTER_FADE);
+    headless.wait(PAST_FAST);
     let folder_end = harness.get_current_x() + harness.get_current_width();
     assert_eq!(
         at(&headless, folder_end - PAD_X - 1.0, MARK_Y),
@@ -277,38 +276,66 @@ fn drive_tabs_choose_close_and_overflow() {
         rgba(theme.get_bg()),
         "not on to the `x`'s end"
     );
-    harness.set_current_index(1);
-    settle(&mut headless);
+}
 
-    // A hovered tab takes `state-hover` over the bar's ground, and no mark: only the current tab has one. On `frame`
-    // the veil is within a step of the old `control-pressed`, so this check cannot tell them apart; the shared veil is
-    // proved by the tests whose grounds can (`bars`, `action_progress`, `view_switch`, `choice`).
+/// Only the current tab has a mark. On `frame` the veil is within a step of the old `control-pressed`, so this check
+/// cannot tell them apart; the shared veil is proved by the tests whose grounds can (`bars`, `action_progress`,
+/// `view_switch`, `choice`).
+#[test]
+fn a_hovered_tab_takes_state_hover_and_no_mark() {
+    let (mut headless, harness) = open();
+    let theme = harness.global::<Theme>();
     headless.hover(GROUND_DX, MIDDLE_Y);
-    headless.wait(AFTER_FADE);
-    let hovered = over(theme.get_state_hover(), theme.get_frame());
+    headless.wait(PAST_FAST);
+    let hovered = over(rgba(theme.get_state_hover()), rgba(theme.get_frame()));
     for (got, what) in [
         (ground(&headless, GROUND_DX), "hover"),
         (at(&headless, PAD_X, MARK_Y), "no mark on hover"),
     ] {
         assert!(near(got, hovered), "{what}: {got:?} against {hovered:?}");
     }
+}
 
+#[test]
+fn a_usage_bar_is_bar_fill_and_faint_while_live_updates_are_paused() {
+    let (mut headless, harness) = open();
+    let theme = harness.global::<Theme>();
     // C:'s bar: its first half `bar-fill`; D:'s, paused, `ink-faint`.
-    let bar_start = |x: f32, width: f32| x + width - PAD_X - USAGE_W;
-    let c_bar = bar_start(c_x, harness.get_current_width());
+    let c_bar = bar_start(harness.get_current_x(), harness.get_current_width());
     assert_eq!(
         headless.pixel((c_bar + 3.0) as usize, MIDDLE_Y as usize),
         rgba(theme.get_bar_fill())
     );
+    arrow_to_d(&mut headless);
+    let d_bar = bar_start(harness.get_current_x(), harness.get_current_width());
+    assert_eq!(
+        headless.pixel((d_bar + 3.0) as usize, MIDDLE_Y as usize),
+        rgba(theme.get_ink_faint()),
+        "live updates paused: the bar is faint"
+    );
+}
 
-    // E: is in its first scan: no usage bar. Scanned before, the bar stays while it is scanned again.
+/// E: is in its first scan.
+#[test]
+fn a_drive_in_its_first_scan_has_no_usage_bar() {
+    let (mut headless, harness) = open();
+    let theme = harness.global::<Theme>();
     harness.set_current_index(3);
-    settle(&mut headless);
+    headless.settle();
     let filled = (harness.get_current_x() as usize
         ..(harness.get_current_x() + harness.get_current_width()) as usize)
         .filter(|&x| headless.pixel(x, MIDDLE_Y as usize) == rgba(theme.get_bar_fill()))
         .count();
     assert_eq!(filled, 0, "no bar during a first scan");
+}
+
+/// Scanned before, the bar stays while the drive is scanned again.
+#[test]
+fn a_drive_scanned_again_keeps_its_usage_bar() {
+    let (mut headless, harness) = open();
+    let theme = harness.global::<Theme>();
+    harness.set_current_index(3);
+    headless.settle();
     let model = harness.get_tabs();
     let e = model.row_data(2).expect("E:'s tab");
     model.set_row_data(
@@ -316,33 +343,40 @@ fn drive_tabs_choose_close_and_overflow() {
         Drive {
             has_scan: true,
             used: 50.0,
-            ..e.clone()
+            ..e
         },
     );
-    settle(&mut headless);
+    headless.settle();
     let e_bar = bar_start(harness.get_current_x(), harness.get_current_width());
     assert_eq!(
         headless.pixel((e_bar + 3.0) as usize, MIDDLE_Y as usize),
         rgba(theme.get_bar_fill()),
         "scanned again, its bar stays"
     );
-    model.set_row_data(2, e);
-    harness.set_current_index(1);
-    settle(&mut headless);
+}
 
-    // A click chooses Start and gives the bar the focus.
-    headless.click(GROUND_DX, MIDDLE_Y);
-    settle(&mut headless);
+#[test]
+fn a_click_chooses_a_tab_and_gives_the_bar_the_focus() {
+    let (mut headless, harness) = open();
+    click_start(&mut headless);
     assert_eq!(harness.get_current_index(), 0);
     assert_eq!(harness.get_said(), "selected 0");
     assert!(harness.get_tabs_focused());
+}
 
-    // Start never closes: Ctrl+W and a middle click on it ask nothing.
+#[test]
+fn start_never_closes() {
+    let (mut headless, harness) = open();
+    click_start(&mut headless);
     headless.press_text_with(Key::Control, "w");
     headless.middle_click(GROUND_DX, MIDDLE_Y);
     assert_eq!(harness.get_said(), "selected 0", "Start never closes");
+}
 
-    // ← → Home End, going round.
+#[test]
+fn the_arrows_home_and_end_choose_going_round() {
+    let (mut headless, harness) = open();
+    click_start(&mut headless);
     headless.press_key(Key::LeftArrow);
     assert_eq!(
         harness.get_current_index(),
@@ -362,16 +396,14 @@ fn drive_tabs_choose_close_and_overflow() {
     headless.press_key(Key::RightArrow);
     headless.press_key(Key::RightArrow);
     assert_eq!(harness.get_current_index(), 2);
-    settle(&mut headless);
-    let d_bar = bar_start(harness.get_current_x(), harness.get_current_width());
-    assert_eq!(
-        headless.pixel((d_bar + 3.0) as usize, MIDDLE_Y as usize),
-        rgba(theme.get_ink_faint()),
-        "live updates paused: the bar is faint"
-    );
+}
 
-    // The keyboard's ring is drawn inside the tab: its bottom edge is above the toolbar under the bar, which would
-    // cover a ring drawn outside.
+/// Inside the tab: its bottom edge is above the toolbar under the bar, which would cover a ring drawn outside.
+#[test]
+fn the_keyboards_ring_is_drawn_inside_the_tab() {
+    let (mut headless, harness) = open();
+    let theme = harness.global::<Theme>();
+    arrow_to_d(&mut headless);
     let focus = rgba(theme.get_focus());
     let ring_bottom = (INSET + BAR - 1.0) as usize;
     let tab = harness.get_current_x() as usize
@@ -383,29 +415,43 @@ fn drive_tabs_choose_close_and_overflow() {
             > tab.len() / 2,
         "the focus ring's bottom edge shows"
     );
+}
 
-    // From the keyboard the current tab says its tooltip at once; Esc puts it away.
+#[test]
+fn from_the_keyboard_the_current_tab_says_its_tooltip_at_once_and_esc_puts_it_away() {
+    let (mut headless, harness) = open();
+    arrow_to_d(&mut headless);
     assert_eq!(
         harness.get_tooltip_index(),
         2,
         "the tooltip shows on keyboard focus"
     );
     headless.press_key(Key::Escape);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_tooltip_index(), -1, "Esc puts it away");
+}
 
-    // One Tab stop: Tab leaves the tabs for the «+», whose ↓ opens its menu.
+/// One Tab stop: Tab leaves the tabs for the «+», whose ↓ opens its menu.
+#[test]
+fn one_tab_leaves_the_tabs_for_the_plus() {
+    let (mut headless, harness) = open();
+    arrow_to_d(&mut headless);
+    // The tooltip the keyboard brought, put away.
+    headless.press_key(Key::Escape);
+    headless.settle();
     headless.press_key(Key::Tab);
     headless.press_key(Key::DownArrow);
-    headless.wait(OPENED);
+    headless.wait(PAST_BASE);
     assert!(
         harness.get_picker_open(),
         "one Tab leaves the tabs for the «+»"
     );
-    headless.press_key(Key::Escape);
-    headless.wait(OPENED);
+}
 
-    // The window's keys, from its content.
+#[test]
+fn ctrl_tab_and_ctrl_page_keys_change_tab_from_the_content() {
+    let (mut headless, harness) = open();
+    arrow_to_d(&mut headless);
     harness.invoke_focus_content();
     headless.press_key_with(Key::Control, Key::Tab);
     assert_eq!(harness.get_current_index(), 3, "Ctrl+Tab: the next tab");
@@ -420,8 +466,16 @@ fn drive_tabs_choose_close_and_overflow() {
     assert_eq!(harness.get_current_index(), 4, "Ctrl+PgDn");
     headless.press_key_with(Key::Control, Key::PageUp);
     assert_eq!(harness.get_current_index(), 3, "Ctrl+PgUp");
+}
 
-    // Ctrl+W on a drive's tab asks nothing; on the folder's it asks to close it, as Ctrl+F4 does.
+/// On a drive's tab Ctrl+W asks nothing; on a folder's or a network path's it asks to close it, as Ctrl+F4 does.
+#[test]
+fn ctrl_w_and_ctrl_f4_ask_to_close_a_folder_or_network_tab() {
+    let (mut headless, harness) = open();
+    // From the content, on D: (2): Ctrl+Tab goes to E: (3), a drive's tab.
+    arrow_to_d(&mut headless);
+    harness.invoke_focus_content();
+    headless.press_key_with(Key::Control, Key::Tab);
     headless.press_text_with(Key::Control, "w");
     assert_eq!(
         harness.get_said(),
@@ -434,19 +488,28 @@ fn drive_tabs_choose_close_and_overflow() {
     headless.press_key_with(Key::Control, Key::Tab);
     headless.press_key_with(Key::Control, Key::F4);
     assert_eq!(harness.get_said(), "close 5", "Ctrl+F4 closes too");
+}
 
-    // Ctrl+Shift+T asks to reopen; Ctrl+T opens the «+» menu, Esc closes it.
+#[test]
+fn ctrl_shift_t_asks_to_reopen_and_ctrl_t_opens_the_plus_menu() {
+    let (mut headless, harness) = open();
+    harness.invoke_focus_content();
     headless.chord(&[Key::Control, Key::Shift], "T");
     assert_eq!(harness.get_said(), "reopen");
     headless.press_text_with(Key::Control, "t");
-    headless.wait(OPENED);
+    headless.wait(PAST_BASE);
     assert!(harness.get_picker_open(), "Ctrl+T opens the «+» menu");
     headless.press_key(Key::Escape);
-    headless.wait(OPENED);
+    headless.wait(PAST_BASE);
     assert!(!harness.get_picker_open());
+}
 
-    // The pointer: the network path's `x`, then a middle click on the folder's tab; a drive's tab ignores both.
-    settle(&mut headless);
+#[test]
+fn a_tabs_x_asks_to_close_it() {
+    let (mut headless, harness) = open();
+    // The network path's tab.
+    harness.set_current_index(5);
+    headless.settle();
     let close_x = harness.get_current_x() + harness.get_current_width() - CLOSE_PAD - CLOSE / 2.0;
     headless.click(close_x, MIDDLE_Y);
     assert_eq!(
@@ -454,10 +517,24 @@ fn drive_tabs_choose_close_and_overflow() {
         "close 5",
         "the `x` asks to close its tab"
     );
+}
+
+#[test]
+fn a_middle_click_closes_a_folders_tab() {
+    let (mut headless, harness) = open();
     harness.set_current_index(4);
-    settle(&mut headless);
+    headless.settle();
     headless.middle_click(harness.get_current_x() + PAD_X + 4.0, MIDDLE_Y);
     assert_eq!(harness.get_said(), "close 4", "a middle click closes a tab");
+}
+
+#[test]
+fn a_middle_click_on_a_drives_tab_asks_nothing() {
+    let (mut headless, harness) = open();
+    let c_x = harness.get_current_x();
+    // On the folder's tab, so that the click on C: says it was chosen.
+    harness.set_current_index(4);
+    headless.settle();
     headless.click(c_x + PAD_X, MIDDLE_Y);
     headless.middle_click(c_x + PAD_X, MIDDLE_Y);
     assert_eq!(
@@ -465,7 +542,11 @@ fn drive_tabs_choose_close_and_overflow() {
         "selected 1",
         "a drive's tab does not close"
     );
+}
 
+#[test]
+fn short_of_room_the_widest_tab_gives_its_label_first() {
+    let (mut headless, harness) = open();
     // Short of room by less than the labels: the labels give way whole, the widest tab's first.
     let sizes: Vec<TabSize> = harness.get_sizes().iter().collect();
     let full: f32 =
@@ -479,7 +560,7 @@ fn drive_tabs_choose_close_and_overflow() {
         .max_by(|&a, &b| sizes[a].full.total_cmp(&sizes[b].full))
         .expect("a tab with a label");
     harness.set_bar_width(full - (sizes[widest].full - sizes[widest].bare) + BUTTON_ROOM);
-    settle(&mut headless);
+    headless.settle();
     let places: Vec<TabPlace> = harness.get_fit().places.iter().collect();
     for (at, (place, size)) in places.iter().zip(&sizes).enumerate() {
         assert!(place.shown, "every tab still shows");
@@ -502,10 +583,14 @@ fn drive_tabs_choose_close_and_overflow() {
             .all(|at| places[at].labelled),
         "the others keep theirs"
     );
+}
 
-    // Narrow: the tabs that do not fit leave the bar whole for the «⋯», the current one always shown.
+/// The tabs that do not fit leave the bar whole for the «⋯», the current one always shown.
+#[test]
+fn a_narrow_bar_shows_the_overflow_menu_and_keeps_the_current_tab_whole() {
+    let (mut headless, harness) = open();
     harness.set_bar_width(NARROW);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         harness.get_overflowing(),
         "the tabs do not fit: the «⋯» menu shows"
@@ -513,7 +598,7 @@ fn drive_tabs_choose_close_and_overflow() {
     harness.invoke_focus_content();
     headless.press_key_with(Key::Control, Key::PageUp);
     headless.press_key_with(Key::Control, Key::PageUp);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_current_index(), 5);
     let strip = harness.get_tabs_width() - 2.0 * BUTTON_ROOM;
     assert!(harness.get_tabs_width() <= NARROW);
@@ -543,7 +628,7 @@ fn drive_tabs_choose_close_and_overflow() {
     }
     // No sliver of a tab at the bar's start: Start is whole there.
     assert!(places[0].shown && places[0].x == 0.0);
-    save_shot(&headless, "narrow");
+    headless.save_shot(SHOTS, "narrow");
 }
 
 /// The order of the tabs after Start, by name.
@@ -584,7 +669,7 @@ fn a_tab_dragged_past_its_neighbours_lands_after_them() {
     let from = middle(&harness, 1);
     let to = middle(&harness, 3) + PAST;
     headless.drag((from, MIDDLE_Y), (to, MIDDLE_Y), DRAG_STEPS);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(names(&harness), ["D:", "E:", "C:", "emu-dome", "foto"]);
     assert_eq!(harness.get_said(), "moved 1 3");
     assert_eq!(harness.get_current_index(), 3, "it stays the current tab");
@@ -596,7 +681,7 @@ fn a_press_that_hardly_moves_chooses_and_moves_nothing() {
     let (mut headless, harness) = open();
     let at = middle(&harness, 2);
     headless.drag((at, MIDDLE_Y), (at + JITTER, MIDDLE_Y), DRAG_STEPS);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(names(&harness), ORDER);
     assert_eq!(harness.get_said(), "selected 2");
     assert_eq!(harness.get_current_index(), 2);
@@ -615,7 +700,7 @@ fn esc_puts_a_dragged_tab_back() {
     headless.press_key(Key::Escape);
     headless.frame();
     headless.release(to, MIDDLE_Y);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(names(&harness), ORDER, "nothing moved");
     assert_eq!(harness.get_said(), "", "nothing was said");
     assert_eq!(harness.get_current_index(), 1);
@@ -629,7 +714,7 @@ fn esc_puts_a_dragged_tab_back() {
 /// The tabs' middle line, the pointer away from the bar and every glide and fade over.
 fn strip_at_rest(headless: &mut Headless, harness: &KitDriveTabsHarness) -> Vec<[u8; 4]> {
     headless.hover(GROUND_DX, HEIGHT as f32 - 1.0);
-    headless.wait(AFTER_FADE);
+    headless.wait(PAST_FAST);
     strip(headless, harness)
 }
 
@@ -653,13 +738,11 @@ fn ctrl_shift_page_keys_move_the_current_tab() {
         &[Key::Control, Key::Shift],
         &SharedString::from(Key::PageDown),
     );
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(names(&harness), ["D:", "C:", "E:", "emu-dome", "foto"]);
     assert_eq!(harness.get_said(), "moved 1 2");
     assert_eq!(harness.get_current_index(), 2, "it stays the current tab");
-    let c: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(&harness, "Windows (C:)")
-        .filter(|element| element.accessible_role() == Some(AccessibleRole::Tab))
-        .collect();
+    let c: Vec<ElementHandle> = named(&harness, "Windows (C:)", AccessibleRole::Tab);
     assert_eq!(c.len(), 1, "one tab «Windows (C:)»");
     assert_eq!(
         c[0].accessible_item_index(),
@@ -672,14 +755,14 @@ fn ctrl_shift_page_keys_move_the_current_tab() {
         &[Key::Control, Key::Shift],
         &SharedString::from(Key::PageUp),
     );
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(names(&harness), ORDER, "from the bar too");
     assert_eq!(harness.get_current_index(), 1);
     headless.chord(
         &[Key::Control, Key::Shift],
         &SharedString::from(Key::PageUp),
     );
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(names(&harness), ORDER, "never before Start");
 }
 
@@ -687,7 +770,7 @@ fn ctrl_shift_page_keys_move_the_current_tab() {
 fn strip_while_gliding(reduced: bool) -> (Vec<[u8; 4]>, Vec<[u8; 4]>) {
     let (mut headless, harness) = open();
     harness.set_reduced(reduced);
-    settle(&mut headless);
+    headless.settle();
     let from = middle(&harness, 1);
     let short = middle(&harness, 2) - PAST;
     headless.press(from, MIDDLE_Y);

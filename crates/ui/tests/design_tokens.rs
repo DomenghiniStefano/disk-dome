@@ -4,19 +4,14 @@
 //!
 //! Blind spot: a density-dependent size written other than `compact ? <n>px : <n>px` is not compared.
 
-use std::fs;
-use std::path::Path;
+mod conventions;
 
+use conventions::{crates_dir, read_file};
 use regex::Regex;
 
 /// The text of `crates/dome-ui/ui/tokens/<file>`.
 fn tokens(file: &str) -> String {
-    fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../dome-ui/ui/tokens")
-            .join(file),
-    )
-    .expect("test data is valid")
+    read_file(&crates_dir().join("dome-ui/ui/tokens").join(file))
 }
 
 #[test]

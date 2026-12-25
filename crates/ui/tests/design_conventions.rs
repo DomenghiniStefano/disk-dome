@@ -7,13 +7,11 @@
 
 mod conventions;
 
-use std::collections::{BTreeMap, HashMap};
-
 use regex::Regex;
 
 use conventions::{
-    DOME_UI, DOME_UI_COMPONENTS, HARNESS, KIT, Source, against_allowed, block_after, fixture, hits,
-    library_components, names, out_of_order, slint_sources,
+    DOME_UI, DOME_UI_COMPONENTS, HARNESS, KIT, Source, against_allowed, block_after, block_lines,
+    duplicate_blocks, fixture, hits, library_components, names, out_of_order, slint_sources,
 };
 
 // The owners of the raw elements in Dome UI (rule `raw-element`), one path per line, in byte order. Every other Dome UI
@@ -133,9 +131,6 @@ const ALLOWED: &[Allowed] = &[
         reason: "the running operations' popup is its own `PopupWindow`: Dome UI has no popup panel to build it from yet",
     },
 ];
-
-/// `dup-block`: how many code lines make a copy.
-const DUP_BLOCK: usize = 6;
 
 /// Why the wiring of a control's primitives repeats: each line sets one input of `Pressable`, `Tooltip` or
 /// `RovingGroup` to the control's own property; nothing behavioural is left to extract.
@@ -1232,50 +1227,6 @@ fn library_components_fail_when_the_index_exports_none() {
         ),
         Source::new("dome-ui/moved/menu.slint", "export component Menu {}"),
     ]);
-}
-
-/// `dup-block`: the lines a copy is made of in `source`, trimmed. Not counted: blank lines, comments, lines of brackets
-/// alone and the `import` / `export { … }` lists (what a file uses or re-exports is not a copy of behaviour).
-fn block_lines(source: &Source) -> Vec<&str> {
-    let mut lines = vec![];
-    let mut in_list = false;
-    for line in source.code.lines().map(str::trim) {
-        if in_list || line.starts_with("import ") || line.starts_with("export {") {
-            in_list = !line.ends_with(';');
-            continue;
-        }
-        if !line.chars().all(|c| "{}()[];,".contains(c)) {
-            lines.push(line);
-        }
-    }
-    lines
-}
-
-/// `dup-block`: every pair of files (`first | second`, in byte order; a file with itself for a repeat inside it) whose
-/// code shares a block of `DUP_BLOCK` lines (`block_lines`), with the first such block. A block is paired with the
-/// first file holding it in byte order, so the pairs do not depend on the order the files are read in. Blind spots: a
-/// copy with renamed identifiers or lines in another order; a new copy between two files already listed.
-fn duplicate_blocks(sources: &[Source]) -> BTreeMap<String, String> {
-    let mut sorted: Vec<&Source> = sources.iter().collect();
-    sorted.sort_by(|a, b| a.path.cmp(&b.path));
-    let mut first_holder: HashMap<String, &str> = HashMap::new();
-    let mut pairs = BTreeMap::new();
-    for source in sorted {
-        for window in block_lines(source).windows(DUP_BLOCK) {
-            let block = window.join("\n");
-            match first_holder.get(&block) {
-                Some(first) => {
-                    pairs
-                        .entry(format!("{first} | {}", source.path))
-                        .or_insert(block);
-                }
-                None => {
-                    first_holder.insert(block, &source.path);
-                }
-            }
-        }
-    }
-    pairs
 }
 
 /// One allowed pair, as `duplicate_blocks` names it.

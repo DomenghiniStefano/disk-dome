@@ -5,19 +5,17 @@
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the tooltips near both corners, for a look.
 
-use std::path::PathBuf;
 use std::time::Duration;
 
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::KitTooltipHarness;
 use dome_ui_headless::Headless;
+use dome_ui_headless::waits::PAST_TOOLTIP_DELAY;
 use slint::ComponentHandle;
 use slint::platform::Key;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
-/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
-const AFTER_DELAY: Duration = Duration::from_millis(700);
 /// Well inside the delay: nothing may show yet.
 const BEFORE_DELAY: Duration = Duration::from_millis(150);
 /// Past `Motion.tooltip-skip` (300 ms): the next tooltip waits again.
@@ -27,118 +25,193 @@ const INSET: f32 = 6.0;
 /// A point over the background, where nothing reacts.
 const NOWHERE: (f32, f32) = (480.0, 300.0);
 
-fn save_shot(headless: &Headless, name: &str) {
-    let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
-        return;
-    };
-    let path = PathBuf::from(folder).join(format!("tooltip-{name}.bmp"));
-    std::fs::write(&path, headless.bmp()).expect("the shots folder is writable");
-}
+/// The prefix of this test's shots (`Headless::save_shot`).
+const SHOTS: &str = "tooltip";
 
 /// Waits, then lets the timers run and draws.
 fn after(headless: &mut Headless, wait: Duration) {
     headless.advance(wait);
-    settle(headless);
+    headless.settle();
 }
 
-/// Two turns of the loop, as a running event loop would give: a timer or a change handler opens the popup in one,
-/// its `is-open` is seen in the next.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
-
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn tooltips_open_after_the_delay_and_close_as_they_should() {
+/// The test window shown and drawn once.
+fn open() -> (Headless, KitTooltipHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitTooltipHarness::new().expect("the harness compiles");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
     headless.frame();
-    let middle = harness.get_button_height() / 2.0;
-    let second = harness.get_second_x() + INSET;
+    (headless, harness)
+}
 
-    // The pointer rests on the icon button, which has no `tooltip`: nothing at first, its label after the delay.
-    headless.hover(INSET, middle);
+/// The middle height of the buttons along the top.
+fn middle(harness: &KitTooltipHarness) -> f32 {
+    harness.get_button_height() / 2.0
+}
+
+/// A point inside Export, the second button.
+fn second(harness: &KitTooltipHarness) -> f32 {
+    harness.get_second_x() + INSET
+}
+
+/// The pointer rests on the icon button until its tooltip shows.
+fn rest_on_first(headless: &mut Headless, harness: &KitTooltipHarness) {
+    headless.hover(INSET, middle(harness));
+    after(headless, BEFORE_DELAY);
+    after(headless, PAST_TOOLTIP_DELAY);
+}
+
+/// From the icon button's tooltip, the pointer leaves and reaches Export within the skip delay.
+fn move_on_to_second(headless: &mut Headless, harness: &KitTooltipHarness) {
+    rest_on_first(headless, harness);
+    headless.hover(NOWHERE.0, NOWHERE.1);
+    headless.settle();
+    headless.hover(second(harness), middle(harness));
+    headless.settle();
+}
+
+/// A click gives Export the focus, then the pointer goes away long enough for the delay to apply again.
+fn focus_second_by_click(headless: &mut Headless, harness: &KitTooltipHarness) {
+    headless.click(second(harness), middle(harness));
+    headless.settle();
+    headless.hover(NOWHERE.0, NOWHERE.1);
+    after(headless, COOLED);
+}
+
+/// The icon button has no `tooltip`: nothing at first, its label after the delay.
+#[test]
+fn an_icon_only_button_says_its_label_after_the_delay() {
+    let (mut headless, harness) = open();
+    headless.hover(INSET, middle(&harness));
     after(&mut headless, BEFORE_DELAY);
     assert!(!harness.get_first_shown(), "no tooltip before the delay");
-    after(&mut headless, AFTER_DELAY);
+    after(&mut headless, PAST_TOOLTIP_DELAY);
     assert!(
         harness.get_first_shown(),
         "an icon-only button says its label after the delay"
     );
-    save_shot(&headless, "icon-button");
+    headless.save_shot(SHOTS, "icon-button");
+}
 
-    // The pointer leaves: it closes. Onto the next button within the skip delay: it opens without waiting.
+#[test]
+fn the_pointer_leaving_closes_the_tooltip() {
+    let (mut headless, harness) = open();
+    rest_on_first(&mut headless, &harness);
     headless.hover(NOWHERE.0, NOWHERE.1);
-    settle(&mut headless);
+    headless.settle();
     assert!(!harness.get_first_shown(), "leaving closes the tooltip");
-    headless.hover(second, middle);
-    settle(&mut headless);
+}
+
+#[test]
+fn the_next_tooltip_opens_without_the_delay() {
+    let (mut headless, harness) = open();
+    move_on_to_second(&mut headless, &harness);
     assert!(
         harness.get_second_shown(),
         "the next tooltip skips the delay"
     );
+}
 
-    // A press puts it away while the pointer stays.
-    headless.click(second, middle);
-    settle(&mut headless);
+#[test]
+fn a_press_closes_the_tooltip_while_the_pointer_stays() {
+    let (mut headless, harness) = open();
+    move_on_to_second(&mut headless, &harness);
+    headless.click(second(&harness), middle(&harness));
+    headless.settle();
     assert!(!harness.get_second_shown(), "a press closes the tooltip");
+}
 
-    // Away long enough, the delay applies again.
+#[test]
+fn after_a_pause_the_delay_applies_again() {
+    let (mut headless, harness) = open();
+    // A tooltip shown and put away, so there is a skip delay to run out.
+    move_on_to_second(&mut headless, &harness);
+    headless.click(second(&harness), middle(&harness));
+    headless.settle();
     headless.hover(NOWHERE.0, NOWHERE.1);
     after(&mut headless, COOLED);
-    headless.hover(second, middle);
+    headless.hover(second(&harness), middle(&harness));
     after(&mut headless, BEFORE_DELAY);
     assert!(
         !harness.get_second_shown(),
         "after a pause the delay applies again"
     );
-    headless.hover(NOWHERE.0, NOWHERE.1);
-    after(&mut headless, COOLED);
+}
 
-    // The click left the focus on Export. Keyboard focus shows a tooltip at once: Shift+Tab to the icon button.
+#[test]
+fn keyboard_focus_shows_the_tooltip_at_once() {
+    let (mut headless, harness) = open();
+    focus_second_by_click(&mut headless, &harness);
+    // Shift+Tab to the icon button.
     headless.press_key(Key::Backtab);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         harness.get_first_shown(),
         "keyboard focus shows the tooltip at once"
     );
-    // The focus moves on to Export, then to Plain, which has nothing to say: the focus leaving closes it.
+}
+
+/// From the icon button the focus moves on to Export, then to Plain, which has nothing to say.
+#[test]
+fn the_tooltip_follows_the_keyboard_focus_and_leaves_with_it() {
+    let (mut headless, harness) = open();
+    focus_second_by_click(&mut headless, &harness);
+    headless.key(Key::Backtab);
     headless.press_key(Key::Tab);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         !harness.get_first_shown() && harness.get_second_shown(),
         "the tooltip of the button the focus reached replaces the one it left"
     );
     headless.press_key(Key::Tab);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         !harness.get_second_shown(),
         "the focus leaving closes the tooltip"
     );
-    // Back on Export it shows again; Esc puts it away.
+}
+
+#[test]
+fn esc_puts_the_tooltip_away() {
+    let (mut headless, harness) = open();
+    focus_second_by_click(&mut headless, &harness);
+    // Back to the icon button, on to Export and Plain, then back on Export, where it shows again.
+    for key in [Key::Backtab, Key::Tab, Key::Tab] {
+        headless.key(key);
+    }
     headless.press_key(Key::Backtab);
-    settle(&mut headless);
+    headless.settle();
     assert!(harness.get_second_shown());
     headless.press_key(Key::Escape);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         !harness.get_first_shown() && !harness.get_second_shown(),
         "Esc puts the tooltip away"
     );
+}
 
-    // A disabled button in the far corner says why, above itself and inside the window.
-    headless.click(NOWHERE.0, NOWHERE.1);
-    after(&mut headless, COOLED);
-    headless.hover(harness.get_far_x() + INSET, harness.get_far_y() + middle);
-    after(&mut headless, AFTER_DELAY);
+/// The disabled button sits in the far corner: its reason shows above it, inside the window.
+#[test]
+fn a_disabled_button_says_why_in_the_far_corner() {
+    let (mut headless, harness) = open();
+    // The bubble is read as what it changes in the rows above the button, which sits on the window's bottom edge.
+    let top = harness.get_far_y() as usize;
+    let above = headless.pixels_in(0..WIDTH as usize, 0..top);
+    headless.hover(
+        harness.get_far_x() + INSET,
+        harness.get_far_y() + middle(&harness),
+    );
+    after(&mut headless, PAST_TOOLTIP_DELAY);
     assert!(
         harness.get_far_shown(),
         "a disabled button's tooltip shows its reason"
     );
-    save_shot(&headless, "disabled-far-corner");
+    assert_ne!(
+        headless.pixels_in(0..WIDTH as usize, 0..top),
+        above,
+        "the bubble is drawn above the button"
+    );
+    headless.save_shot(SHOTS, "disabled-far-corner");
 }
 
 /// A small turn of the wheel: the list moves under the resting pointer, which stays on the button.
@@ -149,18 +222,14 @@ const BURST: u32 = 3;
 /// back only after the pointer leaves and returns, and then after the full delay.
 #[test]
 fn a_scroll_closes_the_open_tooltip() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitTooltipHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    headless.frame();
+    let (mut headless, harness) = open();
     let point = (
         INSET,
         harness.get_scrolled_y() + harness.get_button_height() / 2.0,
     );
 
     headless.hover(point.0, point.1);
-    after(&mut headless, AFTER_DELAY);
+    after(&mut headless, PAST_TOOLTIP_DELAY);
     assert!(
         harness.get_scrolled_shown(),
         "the tooltip shows after the delay"
@@ -168,7 +237,7 @@ fn a_scroll_closes_the_open_tooltip() {
 
     // The first notch of the wheel moves the list, and the tooltip goes with that very notch.
     headless.wheel_burst(point.0, point.1, -NOTCH, 1);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         harness.get_scroller_content_y() < 0.0,
         "the wheel scrolls the list"
@@ -179,7 +248,7 @@ fn a_scroll_closes_the_open_tooltip() {
     );
     // The rest of the burst, then a rest with the pointer still on the button: it does not come back.
     headless.wheel_burst(point.0, point.1, -NOTCH, BURST - 1);
-    after(&mut headless, AFTER_DELAY);
+    after(&mut headless, PAST_TOOLTIP_DELAY);
     assert!(
         !harness.get_scrolled_shown(),
         "resting after a scroll does not bring the tooltip back"
@@ -187,14 +256,14 @@ fn a_scroll_closes_the_open_tooltip() {
 
     // The pointer leaves and returns: the full delay again, not the skip delay of a tooltip just closed.
     headless.hover(NOWHERE.0, NOWHERE.1);
-    settle(&mut headless);
+    headless.settle();
     headless.hover(point.0, point.1);
     after(&mut headless, BEFORE_DELAY);
     assert!(
         !harness.get_scrolled_shown(),
         "after a scroll the next tooltip waits the full delay"
     );
-    after(&mut headless, AFTER_DELAY);
+    after(&mut headless, PAST_TOOLTIP_DELAY);
     assert!(
         harness.get_scrolled_shown(),
         "back on the button, the tooltip shows after the delay"

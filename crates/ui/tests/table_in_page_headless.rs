@@ -6,27 +6,21 @@
 
 #![cfg(feature = "kit")]
 
+mod support;
+
 use std::time::Duration;
 
-use diskdome_ui::design_system;
 use diskdome_ui::generated::KitTableHarness;
-use diskdome_ui::kit_table::FakeRows;
-use diskdome_ui::table_columns::{harness_columns, wire_harness};
 use dome_ui_headless::Headless;
+use slint::Model;
 use slint::platform::Key;
-use slint::{ComponentHandle, Model, ModelRc};
+use support::table::{HEADER, INSET, ROW, over_fake_rows, show};
 
-const WIDTH: u32 = 960;
-const HEIGHT: u32 = 600;
 const ROWS: u32 = 1000;
 /// A page twice as large as the window both ways: it can scroll down and sideways, as the Kit's does when its window
 /// is narrower than its widest section.
 const PAGE: f32 = 2000.0;
-/// The harness puts the table at x = y = `space-32`; `docs/slint.md` › Sizes and density, normal density: header 24,
-/// rows 22, ten rows in view.
-const INSET: f32 = 32.0;
-const HEADER: f32 = 24.0;
-const ROW: f32 = 22.0;
+/// Ten rows in view (`support::table`: the table at x = y = `space-32`, header 24, rows 22).
 const PAGE_ROWS: f32 = 10.0;
 const HEADER_Y: f32 = INSET + HEADER / 2.0;
 /// § 4.9: Name 300 in the File list, Size 100. `crates/dome-ui/ui/components/table/table.slint`: a grip is the 6 px on
@@ -59,11 +53,8 @@ const REST: Duration = Duration::from_millis(150);
 /// One notch of a mouse wheel (Slint's winit backend: 60 px per line), and time for the page to scroll.
 const NOTCH: f32 = 60.0;
 const SETTLE: Duration = Duration::from_millis(500);
-
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
+/// A point over the rows: the sixth in view.
+const ROWS_Y: f32 = BAR_TOP + ROW * 5.5;
 
 fn width_of(harness: &KitTableHarness, title: &str) -> f32 {
     harness
@@ -83,28 +74,47 @@ fn drag(headless: &mut Headless, from: (f32, f32), step: (f32, f32), steps: u32)
         headless.frame();
     }
     headless.release(at(steps).0, at(steps).1);
-    settle(headless);
+    headless.settle();
 }
 
-#[test]
-fn drags_and_the_wheel_stay_with_the_table_inside_a_scrolling_page() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitTableHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    let columns = harness_columns();
-    let rows = FakeRows::new(ROWS, &columns);
-    harness.set_rows(ModelRc::from(rows.clone()));
-    let selecting = rows.clone();
-    harness.on_select(move |row, gesture| selecting.select(row, gesture));
-    wire_harness(&harness, &columns);
+/// The test window in a page larger than itself both ways, shown off screen.
+fn open() -> (Headless, KitTableHarness) {
+    let (mut headless, harness, _rows) = over_fake_rows(ROWS);
     harness.set_page_width(PAGE);
     harness.set_page_height(PAGE);
-    harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    show(&mut headless, &harness);
     assert_eq!(harness.get_table_width(), TABLE_WIDTH);
     assert_eq!(width_of(&harness, "Size"), SIZE);
+    (headless, harness)
+}
 
-    // The grip on Size's right edge, dragged 20 px to the right: Size follows to 120 and the page does not move.
+/// The thumb, grabbed in its middle and dragged down half its travel.
+fn drag_thumb_half_way(headless: &mut Headless) {
+    drag(
+        headless,
+        (BAR_X, BAR_TOP + THUMB / 2.0),
+        (0.0, STEP),
+        THUMB_STEPS,
+    );
+}
+
+/// A notch of the wheel down at `x` over the rows, and time for what it scrolls.
+fn wheel_down(headless: &mut Headless, x: f32) {
+    headless.wheel(x, ROWS_Y, -NOTCH);
+    headless.wait(SETTLE);
+}
+
+/// End on the rows, after a click there.
+fn go_to_the_end(headless: &mut Headless) {
+    headless.click(INSET + NAME / 2.0, ROWS_Y);
+    headless.press_key(Key::End);
+    headless.wait(SETTLE);
+}
+
+/// The grip on Size's right edge, dragged 20 px to the right: Size follows to 120.
+#[test]
+fn a_grip_drag_resizes_the_column_and_leaves_the_page() {
+    let (mut headless, harness) = open();
     let grip = INSET + NAME + SIZE - GRIP_INSET;
     drag(&mut headless, (grip, HEADER_Y), (STEP, 0.0), GRIP_STEPS);
     assert_eq!(
@@ -117,15 +127,14 @@ fn drags_and_the_wheel_stay_with_the_table_inside_a_scrolling_page() {
         (0.0, 0.0),
         "a grip drag leaves the page"
     );
+}
 
-    // The thumb, grabbed in its middle and dragged down half its travel: the rows go half way.
+/// The thumb dragged down half its travel: the rows go half way.
+#[test]
+fn a_thumb_drag_scrolls_the_rows_and_leaves_the_page() {
+    let (mut headless, harness) = open();
     assert_eq!(THUMB_STEPS as f32 * STEP, TRAVEL / 2.0);
-    drag(
-        &mut headless,
-        (BAR_X, BAR_TOP + THUMB / 2.0),
-        (0.0, STEP),
-        THUMB_STEPS,
-    );
+    drag_thumb_half_way(&mut headless);
     assert_eq!(
         (harness.get_first_row(), harness.get_row_offset()),
         (HALF_WAY, 0.0),
@@ -136,11 +145,14 @@ fn drags_and_the_wheel_stay_with_the_table_inside_a_scrolling_page() {
         (0.0, 0.0),
         "a thumb drag leaves the page"
     );
+}
 
-    // A notch of the wheel over the rows scrolls the table by its 60 px: two rows and 16 px of the third.
-    let rows_y = BAR_TOP + ROW * 5.5;
-    headless.wheel(INSET + NAME / 2.0, rows_y, -NOTCH);
-    headless.wait(SETTLE);
+/// A notch of the wheel scrolls the table by its 60 px: two rows and 16 px of the third.
+#[test]
+fn the_wheel_over_the_rows_scrolls_the_table_and_not_the_page() {
+    let (mut headless, harness) = open();
+    drag_thumb_half_way(&mut headless);
+    wheel_down(&mut headless, INSET + NAME / 2.0);
     assert_eq!(
         (harness.get_first_row(), harness.get_row_offset()),
         (HALF_WAY + 2, NOTCH - 2.0 * ROW),
@@ -151,25 +163,33 @@ fn drags_and_the_wheel_stay_with_the_table_inside_a_scrolling_page() {
         0.0,
         "the page stays while the table scrolls"
     );
+}
 
-    // At the table's end (End on its rows), the wheel goes on to the page.
-    headless.click(INSET + NAME / 2.0, rows_y);
-    headless.press_key(Key::End);
-    headless.wait(SETTLE);
+#[test]
+fn past_the_tables_end_the_wheel_scrolls_the_page() {
+    let (mut headless, harness) = open();
+    go_to_the_end(&mut headless);
     let end = (harness.get_first_row(), harness.get_row_offset());
     assert_eq!(end, (ROWS as i32 - PAGE_ROWS as i32, 0.0));
-    headless.wheel(INSET + NAME / 2.0, rows_y, -NOTCH);
-    headless.wait(SETTLE);
+    wheel_down(&mut headless, INSET + NAME / 2.0);
     assert_eq!((harness.get_first_row(), harness.get_row_offset()), end);
     assert!(
         harness.get_page_y() < 0.0,
         "past the table's end the wheel scrolls the page, at {}",
         harness.get_page_y()
     );
-    // Over the table's scroll bar too.
+}
+
+/// Over the table's scroll bar too.
+#[test]
+fn past_the_tables_end_the_wheel_over_its_bar_scrolls_the_page() {
+    let (mut headless, harness) = open();
+    // The page has already scrolled once over the rows, so the bar's notch must take it further.
+    go_to_the_end(&mut headless);
+    let end = (harness.get_first_row(), harness.get_row_offset());
+    wheel_down(&mut headless, INSET + NAME / 2.0);
     let page_y = harness.get_page_y();
-    headless.wheel(BAR_X, rows_y, -NOTCH);
-    headless.wait(SETTLE);
+    wheel_down(&mut headless, BAR_X);
     assert_eq!((harness.get_first_row(), harness.get_row_offset()), end);
     assert!(
         harness.get_page_y() < page_y,

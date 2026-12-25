@@ -9,26 +9,23 @@
 
 #![cfg(feature = "kit")]
 
+mod support;
+
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use diskdome_ui::design_system;
 use diskdome_ui::generated::{KitTableHarness, TableRow, TableSortDirection, Theme, ThemeMode};
 use diskdome_ui::kit_table::{FakeRows, KIT_ROWS};
 use diskdome_ui::table_columns::{harness_columns, wire_harness};
 use dome_ui_headless::Headless;
-use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
+use dome_ui_headless::access::description;
+use dome_ui_headless::pixels::over;
+use i_slint_backend_testing::{AccessibleRole, ElementQuery};
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, Model, ModelRc, ModelTracker, SharedString};
+use support::table::{HEADER, INSET, ROW, harness, over_fake_rows, row_y, show};
 
-const WIDTH: u32 = 960;
-const HEIGHT: u32 = 600;
-/// Where the harness puts the table: x = y = `space-32`.
-const INSET: f32 = 32.0;
-/// `docs/slint.md` › Sizes and density, normal density: rows 22, the header 24.
-const ROW: f32 = 22.0;
-const HEADER: f32 = 24.0;
 /// § 4.9: Name 300 in the File list, Size 100.
 const NAME: f32 = 300.0;
 const SIZE: f32 = 100.0;
@@ -47,7 +44,7 @@ const FILL_X: f32 = INSET + NAME + SIZE + 80.0 + 5.0;
 const NAME_X: f32 = INSET + 40.0;
 /// The dark theme's colours (`docs/slint.md` › Colour): `accent-soft` (translucent) and `selected-inactive`.
 const ACCENT_SOFT: [u8; 4] = [0x37, 0xc2, 0xbb, 0x38];
-const SELECTED_INACTIVE: [u8; 3] = [0x2b, 0x2c, 0x2e];
+const SELECTED_INACTIVE: [u8; 4] = [0x2b, 0x2c, 0x2e, 0xff];
 /// The light theme's `state-hover` veil, `ink` at 8 %.
 const STATE_HOVER_LIGHT: [u8; 4] = [0x19, 0x1c, 0x20, 0x14];
 /// A point of the Name header past its title and short of its resize grip.
@@ -62,62 +59,152 @@ const GLIDE_WATCH: Duration = Duration::from_millis(100);
 /// More than half of that glide: two of them run past its end.
 const GLIDE_PART: Duration = Duration::from_millis(500);
 
-/// The middle of the row drawn `slot` rows under the header.
-fn row_y(slot: i32) -> f32 {
-    INSET + HEADER + slot as f32 * ROW + ROW / 2.0
+/// Whether a pixel is a colour (red, green and blue), give or take the renderer's rounding.
+fn near(pixel: [u8; 4], colour: [u8; 4]) -> bool {
+    pixel
+        .iter()
+        .zip(colour)
+        .take(3)
+        .all(|(&a, b)| a.abs_diff(b) <= 2)
 }
 
-/// A translucent colour laid over the ground, as the renderer blends it.
-fn over(colour: [u8; 4], ground: [u8; 4]) -> [u8; 3] {
-    let alpha = f32::from(colour[3]) / 255.0;
-    let mix = |c: u8, g: u8| (f32::from(g) + (f32::from(c) - f32::from(g)) * alpha).round() as u8;
-    [
-        mix(colour[0], ground[0]),
-        mix(colour[1], ground[1]),
-        mix(colour[2], ground[2]),
-    ]
+/// The test window over the fake rows, shown off screen.
+fn open() -> (Headless, KitTableHarness, Rc<FakeRows>) {
+    let (mut headless, harness, rows) = over_fake_rows(ROWS);
+    show(&mut headless, &harness);
+    (headless, harness, rows)
 }
 
-/// Whether a pixel is a colour, give or take the renderer's rounding.
-fn near(pixel: [u8; 4], colour: [u8; 3]) -> bool {
-    pixel.iter().zip(colour).all(|(&a, b)| a.abs_diff(b) <= 2)
+/// The colour under a row, read where only its fill is drawn, before anything is selected.
+fn row_ground(headless: &Headless) -> [u8; 4] {
+    headless.pixel(FILL_X as usize, row_y(5) as usize)
 }
 
-/// What a screen reader hears from the header titled `title` (`crates/dome-ui/ui/components/table/table.slint`: a
-/// button named by its title, described by its sort state), read from the window's accessibility tree.
-fn header_description(harness: &KitTableHarness, title: &str) -> String {
-    let headers: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(harness, title)
-        .filter(|element| element.accessible_role() == Some(AccessibleRole::Button))
-        .collect();
-    assert_eq!(headers.len(), 1, "one header button is named {title}");
-    headers[0]
-        .accessible_description()
-        .unwrap_or_default()
-        .to_string()
+/// Row 2 clicked: one row selected, the table with the focus.
+fn click_third_row(headless: &mut Headless) {
+    headless.click(NAME_X, row_y(2));
+    headless.settle();
 }
 
-/// Two turns of the loop: a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
+/// Rows 4 to 6 selected from the anchor, row 4: a click, a Ctrl+click, a Shift+click.
+fn select_rows_four_to_six(headless: &mut Headless) {
+    click_third_row(headless);
+    headless.click_with(Key::Control, NAME_X, row_y(4));
+    headless.settle();
+    headless.click_with(Key::Shift, NAME_X, row_y(6));
+    headless.settle();
 }
 
-/// One test: the headless platform is installed once per thread.
+/// Ctrl+Shift+click on row 1, which adds the range from the anchor.
+fn ctrl_shift_click_second_row(headless: &mut Headless, harness: &KitTableHarness) {
+    let control = SharedString::from(Key::Control);
+    harness.window().dispatch_event(WindowEvent::KeyPressed {
+        text: control.clone(),
+    });
+    headless.click_with(Key::Shift, NAME_X, row_y(1));
+    harness
+        .window()
+        .dispatch_event(WindowEvent::KeyReleased { text: control });
+    headless.settle();
+}
+
+/// Row 6 clicked: it alone selected, the cursor and the anchor on it, the table with the focus.
+fn click_row_six(headless: &mut Headless) {
+    headless.click(NAME_X, row_y(6));
+    headless.settle();
+}
+
+/// From row 6, ↓ and twice Shift+↓: rows 7 to 9 selected.
+fn extend_to_row_nine(headless: &mut Headless) {
+    headless.press_key(Key::DownArrow);
+    headless.settle();
+    headless.press_key_with(Key::Shift, Key::DownArrow);
+    headless.press_key_with(Key::Shift, Key::DownArrow);
+    headless.settle();
+}
+
+/// Then Ctrl+↓ and Ctrl+Space: row 10 added to them.
+fn add_row_ten(headless: &mut Headless) {
+    extend_to_row_nine(headless);
+    headless.press_key_with(Key::Control, Key::DownArrow);
+    headless.settle();
+    headless.press_key_with(Key::Control, Key::Space);
+    headless.settle();
+}
+
+/// Then Ctrl+↓ and Shift+Space: rows 10 and 11 selected.
+fn extend_to_row_eleven(headless: &mut Headless) {
+    add_row_ten(headless);
+    headless.press_key_with(Key::Control, Key::DownArrow);
+    headless.press_key_with(Key::Shift, Key::Space);
+    headless.settle();
+}
+
+/// From row 6, End and Home: the cursor on row 0.
+fn go_to_the_first_row(headless: &mut Headless) {
+    click_row_six(headless);
+    headless.press_key(Key::End);
+    headless.settle();
+    headless.press_key(Key::Home);
+    headless.settle();
+}
+
+/// Then two PgDn and a PgUp: the cursor on row 9, the first in view, the last glide still to run.
+fn go_to_row_nine(headless: &mut Headless) {
+    go_to_the_first_row(headless);
+    headless.press_key(Key::PageDown);
+    headless.settle();
+    headless.press_key(Key::PageDown);
+    headless.settle();
+    headless.press_key(Key::PageUp);
+    headless.settle();
+}
+
+/// Every row selected and then none, the cursor on row 9.
+fn select_all_and_clear(headless: &mut Headless) {
+    headless.press_text_with(Key::Control, "a");
+    headless.settle();
+    headless.press_key(Key::Escape);
+    headless.settle();
+}
+
+/// Once the glide to row 9 is over, a right click on row 12, fourth in view: it selected and with the cursor.
+fn right_click_row_twelve(headless: &mut Headless) {
+    go_to_row_nine(headless);
+    headless.wait(GLIDE_DONE);
+    headless.right_click(NAME_X, row_y(3));
+    headless.settle();
+}
+
+/// Then row 13 added and a right click on row 12: both selected, the cursor on row 12, the first row in view 9.
+fn right_click_two_rows(headless: &mut Headless) {
+    right_click_row_twelve(headless);
+    headless.click_with(Key::Control, NAME_X, row_y(4));
+    headless.right_click(NAME_X, row_y(3));
+    headless.settle();
+}
+
+/// One notch of the wheel down over the rows.
+fn wheel_down(headless: &mut Headless) {
+    headless.wheel(NAME_X, row_y(5), -NOTCH);
+    headless.settle();
+}
+
+/// Three notches down, the last one during the second's glide, each glide then over.
+fn wheel_down_three_notches(headless: &mut Headless) {
+    wheel_down(headless);
+    headless.wait(GLIDE_DONE);
+    wheel_down(headless);
+    headless.wait(GLIDE_PART);
+    headless.wheel(NAME_X, row_y(5), -NOTCH);
+    headless.wait(GLIDE_PART);
+    headless.wait(GLIDE_DONE);
+}
+
+/// Where the harness put the table, from the tokens.
 #[test]
-fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitTableHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    let columns = harness_columns();
-    let rows = FakeRows::new(ROWS, &columns);
-    harness.set_rows(ModelRc::from(rows.clone()));
-    let selecting = rows.clone();
-    harness.on_select(move |row, gesture| selecting.select(row, gesture));
-    wire_harness(&harness, &columns);
-    harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
-
-    // Where the harness put the table, from the tokens.
+fn the_table_is_laid_out_by_the_tokens() {
+    let (_headless, harness, _rows) = open();
     assert_eq!(
         harness.get_inset(),
         INSET,
@@ -136,14 +223,23 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
         PAGE,
         "a page is the rows wholly in view"
     );
-    let ground = headless.pixel(FILL_X as usize, row_y(5) as usize);
+}
 
-    // The pointer (§ 6.1): a click selects one row and moves the cursor there, with the focus.
-    headless.click(NAME_X, row_y(2));
-    settle(&mut headless);
+/// The pointer (§ 6.1).
+#[test]
+fn a_click_selects_one_row_and_gives_the_table_the_focus() {
+    let (mut headless, harness, rows) = open();
+    click_third_row(&mut headless);
     assert_eq!(rows.selected(), 1, "a click selects one row");
     assert_eq!(harness.get_cursor_row(), 2, "the cursor follows the click");
     assert!(harness.get_focused(), "a click gives the table the focus");
+}
+
+#[test]
+fn a_selected_row_is_accent_soft_while_the_table_has_the_focus() {
+    let (mut headless, _harness, _rows) = open();
+    let ground = row_ground(&headless);
+    click_third_row(&mut headless);
     assert!(
         near(
             headless.pixel(FILL_X as usize, row_y(2) as usize),
@@ -151,35 +247,48 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
         ),
         "a selected row is `accent-soft` while the table has the focus"
     );
+}
+
+#[test]
+fn ctrl_click_adds_a_row() {
+    let (mut headless, _harness, rows) = open();
+    click_third_row(&mut headless);
     headless.click_with(Key::Control, NAME_X, row_y(4));
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(rows.selected(), 2, "Ctrl+click adds a row");
-    headless.click_with(Key::Shift, NAME_X, row_y(6));
-    settle(&mut headless);
+}
+
+#[test]
+fn shift_click_selects_from_the_anchor() {
+    let (mut headless, _harness, rows) = open();
+    select_rows_four_to_six(&mut headless);
     assert_eq!(
         rows.selected(),
         3,
         "Shift+click selects from the anchor (the Ctrl+clicked row 4) to row 6, instead"
     );
-    // Ctrl+Shift+click adds the range from the anchor (row 4) to row 1 to what is selected: rows 1 to 6.
-    let control = SharedString::from(Key::Control);
-    harness.window().dispatch_event(WindowEvent::KeyPressed {
-        text: control.clone(),
-    });
-    headless.click_with(Key::Shift, NAME_X, row_y(1));
-    harness
-        .window()
-        .dispatch_event(WindowEvent::KeyReleased { text: control });
-    settle(&mut headless);
+}
+
+/// The range from the anchor (row 4) to row 1 is added to what is selected: rows 1 to 6.
+#[test]
+fn ctrl_shift_click_adds_the_range_from_the_anchor() {
+    let (mut headless, harness, rows) = open();
+    select_rows_four_to_six(&mut headless);
+    ctrl_shift_click_second_row(&mut headless, &harness);
     assert_eq!(
         rows.selected(),
         6,
         "Ctrl+Shift+click adds the range from the anchor"
     );
+}
 
-    // Without the focus the selection stays, in `selected-inactive`.
+#[test]
+fn without_the_focus_a_selected_row_is_selected_inactive() {
+    let (mut headless, harness, _rows) = open();
+    select_rows_four_to_six(&mut headless);
+    ctrl_shift_click_second_row(&mut headless, &harness);
     harness.invoke_blur();
-    settle(&mut headless);
+    headless.settle();
     assert!(!harness.get_focused());
     assert!(
         near(
@@ -188,61 +297,115 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
         ),
         "a selected row is `selected-inactive` while the focus is elsewhere"
     );
-    headless.click(NAME_X, row_y(6));
-    settle(&mut headless);
+}
 
-    // The keys (§ 6.2): plain arrows select, Shift extends, Ctrl moves the cursor alone.
+/// The keys (§ 6.2): plain arrows select, Shift extends, Ctrl moves the cursor alone.
+#[test]
+fn an_arrow_selects_the_cursors_row_only() {
+    let (mut headless, harness, rows) = open();
+    click_row_six(&mut headless);
     headless.press_key(Key::DownArrow);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_cursor_row(), 7);
     assert_eq!(rows.selected(), 1, "an arrow selects the cursor's row only");
-    headless.press_key_with(Key::Shift, Key::DownArrow);
-    headless.press_key_with(Key::Shift, Key::DownArrow);
-    settle(&mut headless);
+}
+
+#[test]
+fn shift_arrows_extend_from_the_anchor() {
+    let (mut headless, harness, rows) = open();
+    click_row_six(&mut headless);
+    extend_to_row_nine(&mut headless);
     assert_eq!(harness.get_cursor_row(), 9);
     assert_eq!(rows.selected(), 3, "Shift+arrows extend from the anchor");
+}
+
+#[test]
+fn ctrl_arrow_moves_the_cursor_without_selecting() {
+    let (mut headless, harness, rows) = open();
+    click_row_six(&mut headless);
+    extend_to_row_nine(&mut headless);
     headless.press_key_with(Key::Control, Key::DownArrow);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_cursor_row(), 10, "Ctrl+arrow moves the cursor");
     assert_eq!(rows.selected(), 3, "… without selecting");
+}
+
+#[test]
+fn an_arrow_past_the_last_row_in_view_glides_the_cursor_into_view() {
+    let (mut headless, harness, _rows) = open();
+    click_row_six(&mut headless);
+    extend_to_row_nine(&mut headless);
+    headless.press_key_with(Key::Control, Key::DownArrow);
+    headless.settle();
     assert_eq!(harness.get_first_row(), 1, "the cursor is kept in view");
     assert!(
         harness.get_glide() > 0.0,
         "a row away, the arrow glides the rows there"
     );
-    headless.press_key_with(Key::Control, Key::Space);
-    settle(&mut headless);
+}
+
+#[test]
+fn ctrl_space_adds_the_cursors_row() {
+    let (mut headless, _harness, rows) = open();
+    click_row_six(&mut headless);
+    add_row_ten(&mut headless);
     assert_eq!(rows.selected(), 4, "Ctrl+Space adds the cursor's row");
-    // Shift+Space selects from the anchor (row 10, just toggled) to the cursor, one row further: rows 10 and 11.
-    headless.press_key_with(Key::Control, Key::DownArrow);
-    headless.press_key_with(Key::Shift, Key::Space);
-    settle(&mut headless);
+}
+
+/// From the anchor (row 10, just toggled) to the cursor, one row further: rows 10 and 11.
+#[test]
+fn shift_space_extends_from_the_anchor_to_the_cursor() {
+    let (mut headless, _harness, rows) = open();
+    click_row_six(&mut headless);
+    extend_to_row_eleven(&mut headless);
     assert_eq!(
         rows.selected(),
         2,
         "Shift+Space extends from the anchor to the cursor"
     );
-    // Space alone on a third row, with two selected: that row only.
+}
+
+/// Space alone on a third row, with two selected: that row only.
+#[test]
+fn space_replaces_the_selection_with_the_cursors_row() {
+    let (mut headless, _harness, rows) = open();
+    click_row_six(&mut headless);
+    extend_to_row_eleven(&mut headless);
     headless.press_key_with(Key::Control, Key::DownArrow);
     headless.press_key(Key::Space);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(rows.selected(), 1, "Space replaces the selection");
     assert!(
         rows.row_data(12).is_some_and(|row| row.selected),
         "… with the cursor's row"
     );
+}
 
+#[test]
+fn end_jumps_to_the_last_row_at_once() {
+    let (mut headless, harness, _rows) = open();
+    click_row_six(&mut headless);
     headless.press_key(Key::End);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_cursor_row(), 999);
     assert_eq!(harness.get_first_row(), 990, "End shows the last page");
     assert_eq!(harness.get_glide(), 0.0, "End jumps there at once");
-    headless.press_key(Key::Home);
-    settle(&mut headless);
+}
+
+#[test]
+fn home_goes_back_to_the_first_row() {
+    let (mut headless, harness, _rows) = open();
+    go_to_the_first_row(&mut headless);
     assert_eq!(harness.get_cursor_row(), 0);
     assert_eq!(harness.get_first_row(), 0);
+}
+
+#[test]
+fn page_down_goes_to_the_last_row_in_view_and_then_a_page_further() {
+    let (mut headless, harness, _rows) = open();
+    go_to_the_first_row(&mut headless);
     headless.press_key(Key::PageDown);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_cursor_row(),
         9,
@@ -250,32 +413,68 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
     );
     assert_eq!(harness.get_first_row(), 0);
     headless.press_key(Key::PageDown);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_cursor_row(), 18, "… then a page further");
     assert_eq!(harness.get_first_row(), 9);
     assert!(harness.get_glide() > 0.0, "a page away, PgDn glides");
-    headless.press_key(Key::PageUp);
-    settle(&mut headless);
+}
+
+#[test]
+fn page_up_first_goes_to_the_first_row_in_view() {
+    let (mut headless, harness, _rows) = open();
+    go_to_row_nine(&mut headless);
     assert_eq!(
         harness.get_cursor_row(),
         9,
         "PgUp first goes to the first row in view"
     );
+}
 
+#[test]
+fn ctrl_a_selects_every_row() {
+    let (mut headless, _harness, rows) = open();
+    go_to_row_nine(&mut headless);
     headless.press_text_with(Key::Control, "a");
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(rows.selected(), u64::from(ROWS), "Ctrl+A selects every row");
+}
+
+#[test]
+fn escape_clears_the_selection() {
+    let (mut headless, _harness, rows) = open();
+    go_to_row_nine(&mut headless);
+    headless.press_text_with(Key::Control, "a");
+    headless.settle();
     headless.press_key(Key::Escape);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(rows.selected(), 0, "Esc clears the selection");
+}
+
+#[test]
+fn space_selects_the_cursors_row() {
+    let (mut headless, _harness, rows) = open();
+    go_to_row_nine(&mut headless);
+    select_all_and_clear(&mut headless);
     headless.press_key(Key::Space);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(rows.selected(), 1, "Space selects the cursor's row");
+}
+
+#[test]
+fn enter_opens_the_cursors_row() {
+    let (mut headless, harness, _rows) = open();
+    go_to_row_nine(&mut headless);
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_opened_row(), 9, "Enter opens the cursor's row");
+}
+
+#[test]
+fn the_menu_key_asks_for_the_cursors_menu() {
+    let (mut headless, harness, _rows) = open();
+    go_to_row_nine(&mut headless);
     headless.press_key(Key::Menu);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_menu_row(),
         9,
@@ -286,22 +485,35 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
         HEADER + ROW,
         "… under the cursor's row (row 9 is the first in view)"
     );
+}
 
-    // The keys glided there; once the glide is over the rows are where the pointer expects them.
+/// The keys glide there; once the glide is over the rows are where the pointer expects them.
+#[test]
+fn a_glide_ends() {
+    let (mut headless, harness, _rows) = open();
+    go_to_row_nine(&mut headless);
     headless.wait(GLIDE_DONE);
     assert_eq!(harness.get_glide(), 0.0, "a glide ends");
+}
 
-    // A right click selects an unselected row and asks for its menu.
-    headless.right_click(NAME_X, row_y(3));
-    settle(&mut headless);
+#[test]
+fn a_right_click_on_an_unselected_row_selects_it_and_asks_for_its_menu() {
+    let (mut headless, harness, rows) = open();
+    right_click_row_twelve(&mut headless);
     assert_eq!(harness.get_menu_row(), 12);
     assert_eq!(rows.selected(), 1, "a right click selects the row it is on");
     assert_eq!(harness.get_cursor_row(), 12);
-    // On a row already selected it keeps the selection: row 13 added, a right click on row 12 leaves both.
+}
+
+/// Row 13 added, a right click on row 12 leaves both.
+#[test]
+fn a_right_click_on_a_selected_row_keeps_the_selection() {
+    let (mut headless, harness, rows) = open();
+    right_click_row_twelve(&mut headless);
     headless.click_with(Key::Control, NAME_X, row_y(4));
     let asked = harness.get_menu_requests();
     headless.right_click(NAME_X, row_y(3));
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         rows.selected(),
         2,
@@ -313,13 +525,29 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
         "… and its release asks for the menu"
     );
     assert_eq!(harness.get_menu_row(), 12);
+}
 
-    // The wheel moves by its pixels: 60 px is 2 rows of 22 and 16 px into the next one. The rows start from where
-    // they were (row 12, selected, still on the fourth line) and glide there.
-    headless.wheel(NAME_X, row_y(5), -NOTCH);
-    settle(&mut headless);
+/// 60 px is 2 rows of 22 and 16 px into the next one.
+#[test]
+fn the_wheel_moves_by_the_pixels_it_reports() {
+    let (mut headless, harness, _rows) = open();
+    right_click_two_rows(&mut headless);
+    wheel_down(&mut headless);
     assert_eq!(harness.get_first_row(), 9 + 2);
     assert_eq!(harness.get_row_offset(), 16.0, "the wheel moves by pixels");
+    headless.wait(GLIDE_DONE);
+    wheel_down(&mut headless);
+    assert_eq!(harness.get_first_row(), 9 + 5, "120 px is 5 rows and 10 px");
+    assert_eq!(harness.get_row_offset(), 10.0);
+}
+
+/// The rows start from where they were (row 12, selected, still on the fourth line) and glide there.
+#[test]
+fn a_wheel_step_glides_the_rows_from_where_they_were() {
+    let (mut headless, harness, _rows) = open();
+    let ground = row_ground(&headless);
+    right_click_two_rows(&mut headless);
+    wheel_down(&mut headless);
     let glide = harness.get_glide();
     assert!(
         glide > 0.0 && glide <= NOTCH,
@@ -345,11 +573,16 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
         ),
         "after the glide row 12 has moved up"
     );
-    headless.wheel(NAME_X, row_y(5), -NOTCH);
-    settle(&mut headless);
-    assert_eq!(harness.get_first_row(), 9 + 5, "120 px is 5 rows and 10 px");
-    assert_eq!(harness.get_row_offset(), 10.0);
-    // A step during a glide glides for its own whole duration, not for what was left of the first one's.
+}
+
+/// A step during a glide glides for its own whole duration, not for what was left of the first one's.
+#[test]
+fn a_wheel_step_mid_glide_glides_for_its_whole_duration() {
+    let (mut headless, harness, _rows) = open();
+    right_click_two_rows(&mut headless);
+    wheel_down(&mut headless);
+    headless.wait(GLIDE_DONE);
+    wheel_down(&mut headless);
     headless.wait(GLIDE_PART);
     headless.wheel(NAME_X, row_y(5), -NOTCH);
     headless.wait(GLIDE_PART);
@@ -359,27 +592,43 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
     );
     headless.wait(GLIDE_DONE);
     assert_eq!(harness.get_first_row(), 9 + 8, "180 px is 8 rows and 4 px");
+}
 
-    // With Windows' «Animation effects» off the rows move at once.
+/// With Windows' «Animation effects» off.
+#[test]
+fn with_reduced_motion_the_wheel_moves_the_rows_at_once() {
+    let (mut headless, harness, _rows) = open();
+    right_click_two_rows(&mut headless);
+    wheel_down_three_notches(&mut headless);
     harness.set_reduced(true);
-    settle(&mut headless);
+    headless.settle();
     headless.wheel(NAME_X, row_y(5), NOTCH);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_first_row(), 9 + 5, "60 px back up");
     assert_eq!(harness.get_row_offset(), 10.0);
     assert_eq!(harness.get_glide(), 0.0, "no glide with reduced motion");
-    harness.set_reduced(false);
-    assert_eq!(harness.get_cursor_row(), 12, "the wheel leaves the cursor");
+}
 
-    // A sortable header under the pointer takes the veil over its ground: the hover says a click sorts. In the light
-    // theme, where the veil and the rows' `hover` are far apart (dark, on `bg`, they are within the rounding).
+#[test]
+fn the_wheel_leaves_the_cursor() {
+    let (mut headless, harness, _rows) = open();
+    right_click_two_rows(&mut headless);
+    wheel_down_three_notches(&mut headless);
+    assert_eq!(harness.get_cursor_row(), 12, "the wheel leaves the cursor");
+}
+
+/// The hover says a click sorts. In the light theme, where the veil and the rows' `hover` are far apart (dark, on `bg`,
+/// they are within the rounding).
+#[test]
+fn a_hovered_sortable_header_takes_the_veil() {
+    let (mut headless, harness, _rows) = open();
     let theme = harness.global::<Theme>();
     theme.set_mode(ThemeMode::Light);
-    settle(&mut headless);
+    headless.settle();
     let header_blank = (HEADER_BLANK_X as usize, (INSET + 2.0) as usize);
     let header_ground = headless.pixel(header_blank.0, header_blank.1);
     headless.hover(NAME_X, INSET + HEADER / 2.0);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         near(
             headless.pixel(header_blank.0, header_blank.1),
@@ -387,27 +636,39 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
         ),
         "a hovered sortable header is `state-hover` over its ground"
     );
-    theme.set_mode(ThemeMode::Dark);
-    settle(&mut headless);
+}
 
-    // A header click asks for its column's sort (§ 4.3): Name ascending first; Size, sorted largest first, reverses.
+/// A header click asks for its column's sort (§ 4.3): Name ascending first.
+#[test]
+fn a_header_click_asks_for_its_columns_sort() {
+    let (mut headless, harness, _rows) = open();
     headless.click(NAME_X, INSET + HEADER / 2.0);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_sorted_column(), 0);
     assert_eq!(
         harness.get_sorted_direction(),
         TableSortDirection::Ascending
     );
+}
+
+/// Size is sorted largest first to begin with.
+#[test]
+fn a_click_on_the_sorted_column_reverses_it() {
+    let (mut headless, harness, _rows) = open();
     headless.click(INSET + NAME + SIZE / 2.0, INSET + HEADER / 2.0);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_sorted_column(), 1);
     assert_eq!(
         harness.get_sorted_direction(),
         TableSortDirection::Ascending,
         "a click on the sorted column reverses it"
     );
+}
 
-    // What a screen reader hears (§ 4.3): text reads A to Z, numbers largest first; the other header says no sort.
+/// What a screen reader hears (§ 4.3): text reads A to Z, numbers largest first; the other header says no sort.
+#[test]
+fn a_screen_reader_hears_which_column_is_sorted_and_how() {
+    let (mut headless, harness, _rows) = open();
     // English, whatever the OS says.
     slint::select_bundled_translation("en").expect("English is bundled");
     let (name, size) = (("Name", "Size"), ("Size", "Name"));
@@ -429,23 +690,27 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
     ] {
         harness.set_sort_column(column);
         harness.set_sort_direction(direction);
-        settle(&mut headless);
-        assert_eq!(header_description(&harness, sorted), said);
+        headless.settle();
+        assert_eq!(description(&harness, sorted, AccessibleRole::Button), said);
         assert_eq!(
-            header_description(&harness, other),
+            description(&harness, other, AccessibleRole::Button),
             "",
             "{other} is not sorted"
         );
     }
+}
 
-    // The sideways bar has a band of its own under the rows while the columns overflow
-    // (`crates/dome-ui/ui/components/table/table.slint`), and gives it back when they fit: the three columns fit the
-    // window's table; at 300 wide Name is at its minimum and they overflow. The window is as tall as the rows plus the
-    // band while it shows, so the rows are the same height either way.
+/// The sideways bar has a band of its own under the rows while the columns overflow
+/// (`crates/dome-ui/ui/components/table/table.slint`), and gives it back when they fit: the three columns fit the
+/// window's table; at 300 wide Name is at its minimum and they overflow. The window is as tall as the rows plus the
+/// band while it shows, so the rows are the same height either way.
+#[test]
+fn the_sideways_bar_has_a_band_of_its_own_while_the_columns_overflow() {
+    let (mut headless, harness, _rows) = open();
     assert!(!harness.get_scrolls_sideways());
     assert_eq!(harness.get_rows_height(), PAGE as f32 * ROW);
     harness.set_table_width(NARROW);
-    settle(&mut headless);
+    headless.settle();
     assert!(harness.get_scrolls_sideways());
     assert_eq!(
         harness.get_rows_height(),
@@ -463,20 +728,25 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
         "a page counts the rows above the band"
     );
     harness.set_table_width(FITS);
-    settle(&mut headless);
+    headless.settle();
+}
 
-    // Millions of rows: End shows the very last ones.
-    let many = FakeRows::new(KIT_ROWS, &columns);
+/// Millions of rows: End shows the very last ones.
+#[test]
+fn end_reaches_the_last_of_millions_of_rows() {
+    let (mut headless, harness, _rows) = open();
+    click_row_six(&mut headless);
+    let many = FakeRows::new(KIT_ROWS, &harness_columns());
     harness.set_rows(ModelRc::from(many));
-    settle(&mut headless);
+    headless.settle();
     headless.press_key(Key::End);
-    settle(&mut headless);
+    headless.settle();
     let last = i32::try_from(KIT_ROWS).expect("the Kit's rows fit an i32") - 1;
     assert_eq!(harness.get_cursor_row(), last);
     assert_eq!(harness.get_first_row(), last + 1 - PAGE);
 }
 
-/// The fake rows, counting how many times the table asks for a row, and the furthest row it asked for.
+// The fake rows, counting how many times the table asks for a row, and the furthest row it asked for.
 struct CountingRows {
     rows: Rc<FakeRows>,
     asked: Rc<Cell<usize>>,
@@ -506,9 +776,7 @@ impl Model for CountingRows {
 /// the frames of the glide after it only move them, and ask for none (they took 4× a still frame when they did).
 #[test]
 fn a_glide_asks_the_model_for_no_row_between_steps() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitTableHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
+    let (mut headless, harness) = harness();
     let asked = Rc::new(Cell::new(0));
     let furthest = Rc::new(Cell::new(0));
     let columns = harness_columns();
@@ -518,8 +786,7 @@ fn a_glide_asks_the_model_for_no_row_between_steps() {
         furthest: furthest.clone(),
     }));
     wire_harness(&harness, &columns);
-    harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    show(&mut headless, &harness);
     assert_eq!(
         furthest.get(),
         PAGE as usize - 1,
@@ -527,7 +794,7 @@ fn a_glide_asks_the_model_for_no_row_between_steps() {
     );
 
     headless.wheel(NAME_X, row_y(5), -NOTCH);
-    settle(&mut headless);
+    headless.settle();
     assert!(harness.get_glide() > 0.0, "the rows are gliding");
     asked.set(0);
     headless.wait(GLIDE_WATCH);
@@ -539,17 +806,8 @@ fn a_glide_asks_the_model_for_no_row_between_steps() {
 /// row a `list-item` named by its first cell, with its index, the row count and whether it is selected.
 #[test]
 fn a_screen_reader_hears_a_table_of_rows() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitTableHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    let columns = harness_columns();
-    let rows = FakeRows::new(ROWS, &columns);
-    harness.set_rows(ModelRc::from(rows.clone()));
-    let selecting = rows.clone();
-    harness.on_select(move |row, gesture| selecting.select(row, gesture));
-    wire_harness(&harness, &columns);
-    harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    let (mut headless, harness, _rows) = over_fake_rows(ROWS);
+    show(&mut headless, &harness);
 
     let tables = ElementQuery::from_root(&harness)
         .match_accessible_role(AccessibleRole::Table)
@@ -558,7 +816,7 @@ fn a_screen_reader_hears_a_table_of_rows() {
     assert!(!tables.is_empty(), "a table named by its label");
 
     headless.click(NAME_X, row_y(2));
-    settle(&mut headless);
+    headless.settle();
     // Slint's test API may give several handles for one element; the row's own answers its place.
     let row = |name: &str| {
         ElementQuery::from_root(&harness)

@@ -7,11 +7,12 @@
 
 #![cfg(feature = "kit")]
 
-use std::time::Duration;
-
 use diskdome_ui::design_system;
 use diskdome_ui::generated::{ExploreView, KitViewSwitchHarness, Size, Theme};
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::named;
+use dome_ui_headless::pixels::{over, rgba};
+use dome_ui_headless::waits::{PAST_FAST, PAST_TOOLTIP_DELAY};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::ComponentHandle;
 use slint::platform::Key;
@@ -27,35 +28,6 @@ const INSET: f32 = 2.0;
 const FILL_PROBE: f32 = 4.0;
 /// How far a translucent fill's pixel may be from its computed blend, per channel (the renderer rounds).
 const BLEND_TOLERANCE: u8 = 2;
-/// Past `Motion.fast` (90 ms), the segments' fade.
-const AFTER_FADE: Duration = Duration::from_millis(150);
-/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
-const AFTER_DELAY: Duration = Duration::from_millis(700);
-
-/// Two turns of the loop: a timer or a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
-
-fn rgba(colour: slint::Color) -> [u8; 4] {
-    [colour.red(), colour.green(), colour.blue(), colour.alpha()]
-}
-
-/// A translucent `colour` laid over an opaque `ground`, as the renderer blends it.
-fn over(colour: slint::Color, ground: slint::Color) -> [u8; 4] {
-    let alpha = u32::from(colour.alpha());
-    let mix = |top: u8, under: u8| {
-        u8::try_from((u32::from(top) * alpha + u32::from(under) * (255 - alpha)) / 255)
-            .unwrap_or(u8::MAX)
-    };
-    [
-        mix(colour.red(), ground.red()),
-        mix(colour.green(), ground.green()),
-        mix(colour.blue(), ground.blue()),
-        255,
-    ]
-}
 
 /// Whether two pixels are the same colour, give or take the renderer's rounding of a blend.
 fn near(got: [u8; 4], want: [u8; 4]) -> bool {
@@ -64,42 +36,79 @@ fn near(got: [u8; 4], want: [u8; 4]) -> bool {
         .all(|(got, want)| got.abs_diff(*want) <= BLEND_TOLERANCE)
 }
 
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn view_switch_chooses_by_pointer_keys_and_shortcuts() {
+/// The test window, shown in English.
+fn open() -> (Headless, KitViewSwitchHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitViewSwitchHarness::new().expect("the harness compiles");
     // The words are checked in English whatever the PC's language is.
     slint::select_bundled_translation("en").expect("English is the source");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    headless.settle();
+    (headless, harness)
+}
 
-    assert_eq!(
-        harness.get_switch_height(),
-        SWITCH_H,
-        "22 px in Explore's bar"
-    );
-    assert_eq!(
-        harness.get_current(),
-        ExploreView::Both,
-        "«Both» is the default"
-    );
+/// Where the pointer goes: the switch's middle row, and a column in the first and in the last segment's own fill.
+fn segment_points(harness: &KitViewSwitchHarness) -> (f32, f32, f32) {
     let at = harness.get_switch_at();
     let width = harness.get_switch_width();
     let middle_y = at.y + SWITCH_H / 2.0;
     let first_x = at.x + INSET + FILL_PROBE;
     let last_x = at.x + width - INSET - FILL_PROBE;
-    let theme = harness.global::<Theme>();
-    let frame = rgba(theme.get_control());
-    let chosen = over(theme.get_accent_soft(), theme.get_control());
-    let hovered = over(theme.get_state_hover(), theme.get_control());
-    let fill =
-        |headless: &Headless, x: f32| headless.pixel(x as usize, (at.y + INSET + 2.0) as usize);
+    (middle_y, first_x, last_x)
+}
 
-    // A click on «Map» chooses it: its segment takes `accent-soft` over the frame's `control`, under the pointer too.
+/// Reads a segment's own fill at a column, under the frame's top inset.
+fn segment_fill(harness: &KitViewSwitchHarness) -> impl Fn(&Headless, f32) -> [u8; 4] {
+    let y = (harness.get_switch_at().y + INSET + 2.0) as usize;
+    move |headless: &Headless, x: f32| headless.pixel(x as usize, y)
+}
+
+/// The chosen segment's pixel: `accent-soft` over the frame's `control`.
+fn chosen_fill(harness: &KitViewSwitchHarness) -> [u8; 4] {
+    let theme = harness.global::<Theme>();
+    over(rgba(theme.get_accent_soft()), rgba(theme.get_control()))
+}
+
+/// A click on «Map», the last segment: it is chosen and holds the keyboard focus.
+fn click_map(headless: &mut Headless, harness: &KitViewSwitchHarness) {
+    let (middle_y, _, last_x) = segment_points(harness);
     headless.click(last_x, middle_y);
-    headless.wait(AFTER_FADE);
+    headless.wait(PAST_FAST);
+}
+
+#[test]
+fn the_switch_is_22_px_tall_in_explores_bar_and_20_in_compact() {
+    let (mut headless, harness) = open();
+    assert_eq!(
+        harness.get_switch_height(),
+        SWITCH_H,
+        "22 px in Explore's bar"
+    );
+    harness.global::<Size>().set_compact(true);
+    headless.settle();
+    assert_eq!(harness.get_switch_height(), SWITCH_H_COMPACT, "compact");
+}
+
+#[test]
+fn both_is_the_layout_chosen_first() {
+    let (_headless, harness) = open();
+    assert_eq!(
+        harness.get_current(),
+        ExploreView::Both,
+        "«Both» is the default"
+    );
+}
+
+#[test]
+fn a_click_chooses_a_segment_which_takes_accent_soft() {
+    let (mut headless, harness) = open();
+    let (_, first_x, last_x) = segment_points(&harness);
+    let fill = segment_fill(&harness);
+    let frame = rgba(harness.global::<Theme>().get_control());
+    let chosen = chosen_fill(&harness);
+    // Under the pointer too.
+    click_map(&mut headless, &harness);
     assert_eq!(harness.get_current(), ExploreView::Map);
     assert_eq!(harness.get_said(), "selected map");
     let got = fill(&headless, last_x);
@@ -112,10 +121,18 @@ fn view_switch_chooses_by_pointer_keys_and_shortcuts() {
         frame,
         "the others have no fill of their own"
     );
+}
 
-    // Another segment under the pointer takes `state-hover`, which reads apart from the chosen one.
+#[test]
+fn a_hovered_segment_takes_state_hover_which_differs_from_the_chosen() {
+    let (mut headless, harness) = open();
+    let (middle_y, first_x, last_x) = segment_points(&harness);
+    let fill = segment_fill(&harness);
+    let theme = harness.global::<Theme>();
+    let hovered = over(rgba(theme.get_state_hover()), rgba(theme.get_control()));
+    click_map(&mut headless, &harness);
     headless.hover(first_x, middle_y);
-    headless.wait(AFTER_FADE);
+    headless.wait(PAST_FAST);
     let got = fill(&headless, first_x);
     assert!(
         near(got, hovered),
@@ -125,10 +142,12 @@ fn view_switch_chooses_by_pointer_keys_and_shortcuts() {
         !near(got, fill(&headless, last_x)),
         "hovered and chosen differ"
     );
-    headless.hover(last_x, middle_y);
-    headless.wait(AFTER_FADE);
+}
 
-    // The arrows, Home and End, going round.
+#[test]
+fn the_arrows_home_and_end_choose_going_round() {
+    let (mut headless, harness) = open();
+    click_map(&mut headless, &harness);
     headless.press_key(Key::RightArrow);
     assert_eq!(
         harness.get_current(),
@@ -148,16 +167,25 @@ fn view_switch_chooses_by_pointer_keys_and_shortcuts() {
     headless.press_key(Key::LeftArrow);
     assert_eq!(harness.get_current(), ExploreView::Both);
     assert_eq!(harness.get_said(), "selected both");
+}
 
-    // From the keyboard the chosen segment says its tooltip at once.
-    settle(&mut headless);
+#[test]
+fn from_the_keyboard_the_chosen_segment_says_its_tooltip_at_once() {
+    let (mut headless, harness) = open();
+    // The focus by a click on «Map», then ← to «Both».
+    click_map(&mut headless, &harness);
+    headless.press_key(Key::LeftArrow);
+    headless.settle();
     assert_eq!(
         harness.get_tooltip_index(),
         1,
         "the tooltip shows on keyboard focus"
     );
+}
 
-    // The window's keys, from its content: Ctrl+Alt+1 / 2 / 3; Ctrl+1, Ctrl+Alt+Shift+1 and Alt+1 pass on.
+#[test]
+fn ctrl_alt_digits_choose_from_the_content_and_other_chords_pass_on() {
+    let (mut headless, harness) = open();
     harness.invoke_focus_content();
     headless.chord(&[Key::Control, Key::Alt], "1");
     assert_eq!(
@@ -181,16 +209,29 @@ fn view_switch_chooses_by_pointer_keys_and_shortcuts() {
         ExploreView::Both,
         "other chords pass on"
     );
+}
 
-    // A layout the screen sets, after the user's own choices, shows.
+/// After the user's own choice too: the click does not cut the screen off from the layout.
+#[test]
+fn a_layout_the_screen_sets_shows_as_the_chosen_segment() {
+    let (mut headless, harness) = open();
+    let (_, first_x, _) = segment_points(&harness);
+    let fill = segment_fill(&harness);
+    let chosen = chosen_fill(&harness);
+    click_map(&mut headless, &harness);
+    harness.invoke_focus_content();
     harness.set_current(ExploreView::Table);
-    headless.wait(AFTER_FADE);
+    headless.wait(PAST_FAST);
     assert!(
         near(fill(&headless, first_x), chosen),
         "the layout the screen sets is the chosen segment"
     );
+}
 
-    // Disabled, the shortcuts pass on.
+#[test]
+fn disabled_the_shortcuts_pass_on() {
+    let (mut headless, harness) = open();
+    harness.set_current(ExploreView::Table);
     harness.set_enabled(false);
     harness.invoke_focus_content();
     headless.chord(&[Key::Control, Key::Alt], "3");
@@ -199,24 +240,28 @@ fn view_switch_chooses_by_pointer_keys_and_shortcuts() {
         ExploreView::Table,
         "disabled: no shortcut"
     );
-    harness.set_enabled(true);
+}
 
-    // Resting on a segment shows its tooltip.
+#[test]
+fn resting_on_a_segment_shows_its_tooltip() {
+    let (mut headless, harness) = open();
+    let (middle_y, _, last_x) = segment_points(&harness);
     headless.hover(last_x, middle_y);
-    settle(&mut headless);
-    headless.advance(AFTER_DELAY);
-    settle(&mut headless);
+    headless.settle();
+    headless.advance(PAST_TOOLTIP_DELAY);
+    headless.settle();
     assert_eq!(harness.get_tooltip_index(), 2, "the map's tooltip on rest");
+}
 
-    // What a screen reader hears: a radio group «Layout», three radio buttons, the chosen one checked.
-    let group: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(&harness, "Layout")
-        .filter(|element| element.accessible_role() == Some(AccessibleRole::RadioGroup))
-        .collect();
+#[test]
+fn a_screen_reader_hears_a_radio_group_with_the_chosen_button_checked() {
+    let (mut headless, harness) = open();
+    harness.set_current(ExploreView::Table);
+    headless.settle();
+    let group: Vec<ElementHandle> = named(&harness, "Layout", AccessibleRole::RadioGroup);
     assert_eq!(group.len(), 1, "one radio group named «Layout»");
     for (label, checked) in [("Table", true), ("Both", false), ("Map", false)] {
-        let radio: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(&harness, label)
-            .filter(|element| element.accessible_role() == Some(AccessibleRole::RadioButton))
-            .collect();
+        let radio: Vec<ElementHandle> = named(&harness, label, AccessibleRole::RadioButton);
         assert_eq!(radio.len(), 1, "one radio button «{label}»");
         assert_eq!(
             radio[0].accessible_checked(),
@@ -224,23 +269,20 @@ fn view_switch_chooses_by_pointer_keys_and_shortcuts() {
             "«{label}» checked"
         );
     }
+}
 
-    // In Italian the words are the spec's (§ 2.1).
+/// The words are the spec's (§ 2.1).
+#[test]
+fn in_italian_the_layouts_are_tabella_entrambi_and_mappa() {
+    let (mut headless, harness) = open();
     slint::select_bundled_translation("it").expect("Italian is bundled");
-    settle(&mut headless);
+    headless.settle();
     for label in ["Tabella", "Entrambi", "Mappa"] {
         assert_eq!(
-            ElementHandle::find_by_accessible_label(&harness, label)
-                .filter(|element| element.accessible_role() == Some(AccessibleRole::RadioButton))
-                .count(),
+            named(&harness, label, AccessibleRole::RadioButton).len(),
             1,
             "«{label}»"
         );
     }
     slint::select_bundled_translation("en").expect("English is the source");
-
-    // Compact: 20 px.
-    harness.global::<Size>().set_compact(true);
-    settle(&mut headless);
-    assert_eq!(harness.get_switch_height(), SWITCH_H_COMPACT, "compact");
 }

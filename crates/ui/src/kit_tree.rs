@@ -2,12 +2,14 @@
 //! few folders and files, with the states the tree shows (a pending row, an ancestor kept for a search, the badges),
 //! and the special entries (links, online-only files, a hard link, an unreadable folder). Fake data, built in Rust like
 //! `kit_table`: the flat rows the table reads, and what the tree does when the table asks to open or close a folder.
+//! The walk itself (`FakeTree`) is shared with the tree's off-screen test, which builds its own small sample.
 
-use slint::{Color, ModelRc, SharedString, VecModel};
+use slint::{ModelRc, SharedString, VecModel};
 
 use crate::generated::{
     InkTone, TableBadge, TableCell, TableEntryKind, TableRow, TableRowState, TableTreeAction,
 };
+use crate::kit_table::flat_row;
 use crate::table_columns::{COLUMN_NAME, COLUMN_SIZE, ColumnsState};
 
 /// What a special entry shows in place of a size it does not count (§ 4.9: `—`).
@@ -72,9 +74,24 @@ impl Item {
     }
 }
 
+impl TreeEntry for Item {
+    fn parent(&self) -> Option<usize> {
+        self.parent
+    }
+    fn folder(&self) -> bool {
+        self.kind == TableEntryKind::Folder
+    }
+    fn open(&self) -> bool {
+        self.open
+    }
+    fn set_open(&mut self, open: bool) {
+        self.open = open;
+    }
+}
+
 /// The sample tree, in the order the screen lists it: a child after its parent.
 pub struct KitTree {
-    items: Vec<Item>,
+    tree: FakeTree<Item>,
 }
 
 impl KitTree {
@@ -98,7 +115,9 @@ impl KitTree {
         items[5].tooltip = "Deleting: 40%";
         items[6].badges = vec![TableBadge::System];
         items[8].state = TableRowState::Ancestor;
-        Self { items }
+        Self {
+            tree: FakeTree { entries: items },
+        }
     }
 
     /// The special entries of § 4.9, one of each, with their icons, what follows their name and their tooltips (the
@@ -146,57 +165,90 @@ impl KitTree {
         items[3].badges = vec![TableBadge::OnlineContent];
         items[4].badges = vec![TableBadge::HardLink];
         items[5].badges = vec![TableBadge::Unreadable];
-        Self { items }
+        Self {
+            tree: FakeTree { entries: items },
+        }
     }
 
+    /// The rows the table reads: the visible entries, each with its depth and its parent's row, their cells in the
+    /// order of `columns`.
+    pub fn rows(&self, columns: &ColumnsState) -> Vec<TableRow> {
+        self.tree.rows(|item| TableRow {
+            kind: item.kind,
+            state: item.state,
+            progress: item.progress,
+            after: SharedString::from(item.after),
+            badges: ModelRc::new(VecModel::from(item.badges.clone())),
+            ..flat_row(columns.cells(|id| cell(item, id)), false)
+        })
+    }
+
+    /// Does what the table asks for the row `row` in view: a folder opens, closes, or opens everything under it.
+    pub fn apply(&mut self, row: usize, action: TableTreeAction) {
+        self.tree.apply(row, action);
+    }
+}
+
+/// One entry of a fake tree: its parent by index, whether it is a folder, and whether it is open.
+pub trait TreeEntry {
+    fn parent(&self) -> Option<usize>;
+    fn folder(&self) -> bool;
+    fn open(&self) -> bool;
+    fn set_open(&mut self, open: bool);
+}
+
+/// A fake tree's entries in the order the screen lists them (a child after its parent, depth first), with what a
+/// screen's tree does: the rows in view, and a folder opened, closed or opened whole when the table asks.
+pub struct FakeTree<T> {
+    pub entries: Vec<T>,
+}
+
+impl<T: TreeEntry> FakeTree<T> {
     fn shown(&self, index: usize) -> bool {
-        match self.items[index].parent {
+        match self.entries[index].parent() {
             None => true,
-            Some(parent) => self.items[parent].open && self.shown(parent),
+            Some(parent) => self.entries[parent].open() && self.shown(parent),
         }
     }
 
     fn depth(&self, index: usize) -> i32 {
-        match self.items[index].parent {
+        match self.entries[index].parent() {
             None => 0,
             Some(parent) => 1 + self.depth(parent),
         }
     }
 
     fn has_children(&self, index: usize) -> bool {
-        self.items.iter().any(|item| item.parent == Some(index))
+        self.entries
+            .iter()
+            .any(|entry| entry.parent() == Some(index))
     }
 
     /// The entries in view, in order.
-    fn visible(&self) -> Vec<usize> {
-        (0..self.items.len()).filter(|&i| self.shown(i)).collect()
+    pub fn visible(&self) -> Vec<usize> {
+        (0..self.entries.len())
+            .filter(|&index| self.shown(index))
+            .collect()
     }
 
-    /// The rows the table reads: the visible entries, each with its depth and its parent's row, their cells in the
-    /// order of `columns`.
-    pub fn rows(&self, columns: &ColumnsState) -> Vec<TableRow> {
+    /// The rows the table reads: `row` gives each visible entry's own row, the tree sets where it stands (its depth,
+    /// its parent's row, whether it opens and is open).
+    pub fn rows(&self, row: impl Fn(&T) -> TableRow) -> Vec<TableRow> {
         let visible = self.visible();
         visible
             .iter()
             .map(|&index| {
-                let item = &self.items[index];
-                let parent = item
-                    .parent
+                let entry = &self.entries[index];
+                let parent = entry
+                    .parent()
                     .and_then(|parent| visible.iter().position(|&shown| shown == parent))
                     .map_or(-1, |row| row as i32);
                 TableRow {
-                    cells: columns.cells(|id| cell(item, id)),
-                    selected: false,
                     depth: self.depth(index),
                     parent,
-                    expandable: item.kind == TableEntryKind::Folder && self.has_children(index),
-                    expanded: item.open,
-                    kind: item.kind,
-                    swatch: Color::default(),
-                    state: item.state,
-                    progress: item.progress,
-                    after: SharedString::from(item.after),
-                    badges: ModelRc::new(VecModel::from(item.badges.clone())),
+                    expandable: entry.folder() && self.has_children(index),
+                    expanded: entry.open(),
+                    ..row(entry)
                 }
             })
             .collect()
@@ -208,19 +260,20 @@ impl KitTree {
             return;
         };
         match action {
-            TableTreeAction::Expand => self.items[index].open = true,
-            TableTreeAction::Collapse => self.items[index].open = false,
+            TableTreeAction::Expand => self.entries[index].set_open(true),
+            TableTreeAction::Collapse => self.entries[index].set_open(false),
             TableTreeAction::ExpandAll => self.open_under(index),
         }
     }
 
+    /// Opens `index` and every folder under it.
     fn open_under(&mut self, index: usize) {
-        self.items[index].open = true;
-        let children: Vec<usize> = (0..self.items.len())
-            .filter(|&child| self.items[child].parent == Some(index))
+        self.entries[index].set_open(true);
+        let children: Vec<usize> = (0..self.entries.len())
+            .filter(|&child| self.entries[child].parent() == Some(index))
             .collect();
         for child in children {
-            if self.items[child].kind == TableEntryKind::Folder {
+            if self.entries[child].folder() {
                 self.open_under(child);
             }
         }

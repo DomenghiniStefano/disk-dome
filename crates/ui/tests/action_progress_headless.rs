@@ -19,7 +19,10 @@ use diskdome_ui::generated::{
 };
 use diskdome_ui::{design_system, operations};
 use dome_ui_headless::Headless;
-use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+use dome_ui_headless::access::named;
+use dome_ui_headless::pixels::{over, rgba};
+use dome_ui_headless::waits::{PAST_BASE, PAST_TOOLTIP_DELAY};
+use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
 use slint::platform::{Key, PointerEventButton};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
@@ -45,38 +48,34 @@ const BAR_W: f32 = 48.0;
 const BAR_MID: f32 = 2.0;
 const BAR_THICKNESS: f32 = 4.0;
 const BAR_PROBE: f32 = 6.0;
-/// Past `Motion.base`, the bar's ease to a new value.
-const AFTER_EASE: Duration = Duration::from_millis(400);
 /// Past the popup's fade and slide in (`Motion.fast`), as the table's menu tests wait.
 const POPUP_SHOWN: Duration = Duration::from_millis(400);
-/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
-const AFTER_DELAY: Duration = Duration::from_millis(700);
 /// Enough operations to be taller than the window.
 const MANY: i32 = 14;
 
-/// Two turns of the loop: a timer or a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
+/// The item as a screen reader finds it: the one button that opens a popup (none while nothing runs).
+fn item(harness: &KitActionProgressHarness) -> Option<ElementHandle> {
+    ElementQuery::from_root(harness)
+        .match_descendants()
+        .match_accessible_role(AccessibleRole::Button)
+        .match_predicate(|button| button.accessible_expandable() == Some(true))
+        .find_first()
 }
 
-fn rgba(colour: slint::Color) -> [u8; 4] {
-    [colour.red(), colour.green(), colour.blue(), colour.alpha()]
+/// What the item says: its name for a screen reader, the text it draws.
+fn label(harness: &KitActionProgressHarness) -> String {
+    item(harness)
+        .and_then(|item| item.accessible_label())
+        .unwrap_or_default()
+        .to_string()
 }
 
-/// A translucent `colour` laid over an opaque `ground`, as the renderer blends it.
-fn over(colour: slint::Color, ground: slint::Color) -> [u8; 4] {
-    let alpha = u32::from(colour.alpha());
-    let mix = |top: u8, under: u8| {
-        u8::try_from((u32::from(top) * alpha + u32::from(under) * (255 - alpha)) / 255)
-            .unwrap_or(u8::MAX)
-    };
-    [
-        mix(colour.red(), ground.red()),
-        mix(colour.green(), ground.green()),
-        mix(colour.blue(), ground.blue()),
-        255,
-    ]
+/// What the item's tooltip lists, as a screen reader hears it after the name.
+fn tooltip(harness: &KitActionProgressHarness) -> String {
+    item(harness)
+        .and_then(|item| item.accessible_description())
+        .unwrap_or_default()
+        .to_string()
 }
 
 fn moving(id: i32) -> Operation {
@@ -132,17 +131,6 @@ fn scanning(id: i32) -> Operation {
     }
 }
 
-/// The elements a screen reader finds named `label` with `role`.
-fn named(
-    harness: &KitActionProgressHarness,
-    label: &str,
-    role: AccessibleRole,
-) -> Vec<ElementHandle> {
-    ElementHandle::find_by_accessible_label(harness, label)
-        .filter(|element| element.accessible_role() == Some(role))
-        .collect()
-}
-
 /// The item's centre, where a click lands.
 fn item_centre(harness: &KitActionProgressHarness) -> (f32, f32) {
     let at = harness.get_item_at();
@@ -160,9 +148,8 @@ fn raised_rows(headless: &Headless, x: f32, raised: [u8; 4]) -> Option<(usize, u
     Some((*rows.first()?, *rows.last()?))
 }
 
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn action_progress_shows_opens_stops_and_leaves() {
+/// The test window, shown in English with nothing running, and its operations.
+fn open() -> (Headless, KitActionProgressHarness, Rc<VecModel<Operation>>) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitActionProgressHarness::new().expect("the harness compiles");
     // The words are checked in English whatever the PC's language is.
@@ -172,25 +159,70 @@ fn action_progress_shows_opens_stops_and_leaves() {
     let running = Rc::new(VecModel::<Operation>::default());
     harness.set_operations(ModelRc::from(running.clone()));
     harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    headless.settle();
+    (headless, harness, running)
+}
 
-    // Nothing running: no room taken, nothing to open.
+/// `open()` with a move and a deletion running.
+fn two_running() -> (Headless, KitActionProgressHarness, Rc<VecModel<Operation>>) {
+    let (mut headless, harness, running) = open();
+    running.push(moving(1));
+    running.push(deleting(2));
+    headless.wait(PAST_BASE);
+    (headless, harness, running)
+}
+
+/// `two_running()` with the keyboard on the item, reached by Tab from the content: where a closed popup leaves it.
+fn on_the_item() -> (Headless, KitActionProgressHarness, Rc<VecModel<Operation>>) {
+    let (mut headless, harness, running) = two_running();
+    harness.invoke_focus_content();
+    headless.press_key(Key::Tab);
+    headless.settle();
+    (headless, harness, running)
+}
+
+/// `on_the_item()` with the popup opened from the keyboard.
+fn popup_open() -> (Headless, KitActionProgressHarness, Rc<VecModel<Operation>>) {
+    let (mut headless, harness, running) = on_the_item();
+    headless.press_key(Key::Space);
+    headless.settle();
+    (headless, harness, running)
+}
+
+/// `popup_open()` after the move ended: the popup over the deletion alone.
+fn deletion_in_popup() -> (Headless, KitActionProgressHarness, Rc<VecModel<Operation>>) {
+    let (mut headless, harness, running) = popup_open();
+    running.remove(0);
+    headless.settle();
+    (headless, harness, running)
+}
+
+/// A click on the item, which opens its popup.
+fn click_item(headless: &mut Headless, harness: &KitActionProgressHarness) {
+    let (x, y) = item_centre(harness);
+    headless.click(x, y);
+    headless.settle();
+}
+
+#[test]
+fn nothing_running_takes_no_room_and_opens_nothing() {
+    let (mut headless, harness, _running) = open();
     assert_eq!(harness.get_item_width(), 0.0, "no room while nothing runs");
     headless.click(WIDTH as f32 - 200.0, HEIGHT as f32 - 10.0);
-    settle(&mut headless);
+    headless.settle();
     assert!(!harness.get_popup_open());
+}
 
-    // One operation: what it does, its percentage, its bar.
+#[test]
+fn one_operation_says_what_it_does_with_its_percentage_and_bar() {
+    let (mut headless, harness, running) = open();
     running.push(moving(1));
-    headless.wait(AFTER_EASE);
-    assert_eq!(harness.get_label(), "Moving 3 items to D:\\Archive");
+    headless.wait(PAST_BASE);
+    assert_eq!(label(&harness), "Moving 3 items to D:\\Archive");
     let summary = harness.get_summary();
     assert!(summary.known);
     assert_eq!(summary.percent_text, "28.6%", "1.2 of 4.2 GB");
-    assert_eq!(
-        harness.get_tooltip(),
-        "Moving 3 items to D:\\Archive · 28.6%"
-    );
+    assert_eq!(tooltip(&harness), "Moving 3 items to D:\\Archive · 28.6%");
     let theme = harness.global::<Theme>();
     let bar = harness.get_bar_at();
     let bar_y = (bar.y + BAR_MID) as usize;
@@ -222,35 +254,44 @@ fn action_progress_shows_opens_stops_and_leaves() {
         rgba(theme.get_bar_track()),
         "the bar's track past 28.6%"
     );
+}
 
-    // Several: «{n} operations», weighted by size; the tooltip lists each.
+#[test]
+fn several_operations_say_their_number_weighted_by_size_and_the_tooltip_lists_each() {
+    let (mut headless, harness, running) = open();
+    running.push(moving(1));
+    headless.wait(PAST_BASE);
     running.push(deleting(2));
-    settle(&mut headless);
-    assert_eq!(harness.get_label(), "2 operations");
+    headless.settle();
+    assert_eq!(label(&harness), "2 operations");
     assert_eq!(
         harness.get_summary().percent_text,
         "23.1%",
         "1.2 of 5.2 GB, not the average of 28.6% and 0%"
     );
     assert_eq!(
-        harness.get_tooltip(),
+        tooltip(&harness),
         "Moving 3 items to D:\\Archive · 28.6%\nDeleting 1 item permanently · 0.0%"
     );
+}
 
-    // A whole not known yet: the item waits without a percentage.
+#[test]
+fn a_whole_not_known_leaves_the_item_without_a_percentage() {
+    let (mut headless, harness, running) = two_running();
     running.push(scanning(3));
-    settle(&mut headless);
-    assert_eq!(harness.get_label(), "3 operations");
+    headless.settle();
+    assert_eq!(label(&harness), "3 operations");
     assert!(!harness.get_summary().known, "one whole is not known");
     assert_eq!(harness.get_summary().percent_text, "");
     assert_eq!(
-        harness.get_tooltip(),
+        tooltip(&harness),
         "Moving 3 items to D:\\Archive · 28.6%\nDeleting 1 item permanently · 0.0%\nAnalysis of E:"
     );
-    running.remove(2);
-    settle(&mut headless);
+}
 
-    // A screen reader hears a button with what runs and how far, which opens a popup.
+#[test]
+fn a_screen_reader_hears_a_button_that_opens_a_popup() {
+    let (_headless, harness, _running) = two_running();
     let item = named(&harness, "2 operations", AccessibleRole::Button);
     assert_eq!(item.len(), 1, "the item is one button");
     assert_eq!(item[0].accessible_value().as_deref(), Some("23.1%"));
@@ -258,27 +299,33 @@ fn action_progress_shows_opens_stops_and_leaves() {
     assert_eq!(item[0].accessible_expanded(), Some(false));
     assert_eq!(
         item[0].accessible_description().as_deref(),
-        Some(harness.get_tooltip().as_str()),
+        Some("Moving 3 items to D:\\Archive · 28.6%\nDeleting 1 item permanently · 0.0%"),
         "its tooltip as description"
     );
+}
 
-    // One Tab stop: from the content Tab reaches the item, and the next Tab leaves it.
+#[test]
+fn the_item_is_one_tab_stop() {
+    let (mut headless, harness, _running) = two_running();
     harness.invoke_focus_content();
     headless.press_key(Key::Tab);
-    settle(&mut headless);
+    headless.settle();
     assert!(harness.get_item_focused(), "Tab reaches the item");
     headless.press_key(Key::Tab);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         !harness.get_item_focused() && harness.get_content_focused(),
         "one Tab stop: the next Tab goes round to the content"
     );
+}
 
-    // The tooltip on rest.
+#[test]
+fn the_tooltip_shows_on_rest_and_keeps_quiet_while_the_popup_is_open() {
+    let (mut headless, harness, _running) = two_running();
     let (item_x, item_y) = item_centre(&harness);
     headless.hover(item_x, item_y);
-    settle(&mut headless);
-    headless.wait(AFTER_DELAY);
+    headless.settle();
+    headless.wait(PAST_TOOLTIP_DELAY);
     assert!(harness.get_tooltip_shown(), "the tooltip on rest");
 
     // Opened from the keyboard with the pointer resting on the item: no press puts the tooltip away, the popup does.
@@ -286,24 +333,31 @@ fn action_progress_shows_opens_stops_and_leaves() {
     harness.invoke_focus_content();
     headless.press_key(Key::Tab);
     headless.press_key(Key::Return);
-    settle(&mut headless);
-    headless.wait(AFTER_DELAY);
-    settle(&mut headless);
+    headless.settle();
+    headless.wait(PAST_TOOLTIP_DELAY);
+    headless.settle();
     assert!(harness.get_popup_open(), "Enter opens");
     assert!(
         !harness.get_tooltip_shown(),
         "no tooltip while the popup is open"
     );
-    headless.press_key(Key::Escape);
-    settle(&mut headless);
+}
 
-    // A click opens the popup: no tooltip over it, the focus on the popup itself, not on a «Stop».
-    headless.click(item_x, item_y);
-    settle(&mut headless);
+#[test]
+fn a_click_opens_the_popup_with_the_focus_on_itself() {
+    let (mut headless, harness, _running) = on_the_item();
+    let item = named(&harness, "2 operations", AccessibleRole::Button);
+    click_item(&mut headless, &harness);
     assert!(harness.get_popup_open(), "a click opens");
     assert!(!harness.get_tooltip_shown(), "no tooltip over the popup");
     assert!(!harness.get_item_focused(), "the popup holds the focus");
     assert_eq!(item[0].accessible_expanded(), Some(true));
+}
+
+#[test]
+fn the_popup_lists_each_operation_with_its_stop_bar_and_numbers() {
+    let (mut headless, harness, _running) = on_the_item();
+    click_item(&mut headless, &harness);
     assert_eq!(
         named(&harness, "Running operations", AccessibleRole::Groupbox).len(),
         1
@@ -364,9 +418,14 @@ fn action_progress_shows_opens_stops_and_leaves() {
         ElementHandle::find_by_accessible_label(&harness, "40 seconds left").count(),
         1
     );
+}
 
+#[test]
+fn the_popup_is_360_wide_above_the_status_bar_on_the_items_right_edge() {
+    let (mut headless, harness, _running) = on_the_item();
+    click_item(&mut headless, &harness);
     headless.wait(POPUP_SHOWN);
-    // Where: on the item's right edge, `popup-gap` above the status bar, 360 wide.
+    let theme = harness.global::<Theme>();
     let item_at = harness.get_item_at();
     let right = item_at.x + harness.get_item_width();
     let raised = rgba(theme.get_raised());
@@ -393,84 +452,119 @@ fn action_progress_shows_opens_stops_and_leaves() {
         headless.pixel((right - POPUP_W - 1.0) as usize, middle),
         raised
     );
+}
+
+#[test]
+fn the_item_stays_pressed_while_its_popup_is_open() {
+    let (mut headless, harness, _running) = on_the_item();
+    click_item(&mut headless, &harness);
+    headless.wait(POPUP_SHOWN);
+    let theme = harness.global::<Theme>();
+    let item_at = harness.get_item_at();
     // Low in the item, under the popup's shadow, which darkens its top a little.
     let held = headless.pixel(
         (item_at.x + EDGE) as usize,
         (item_at.y + harness.get_item_height() - 2.0 * EDGE) as usize,
     );
     // `state-press` over the status bar's `bg`.
-    let pressed = over(theme.get_state_press(), theme.get_bg());
+    let pressed = over(rgba(theme.get_state_press()), rgba(theme.get_bg()));
     assert!(
         held.iter()
             .zip(pressed.iter())
             .all(|(got, want)| got.abs_diff(*want) <= SHADOW_TOLERANCE),
         "the item stays pressed while its popup is open ({held:?} against {pressed:?})"
     );
+}
 
-    // Esc closes and gives the focus back.
+#[test]
+fn escape_closes_the_popup_and_gives_the_focus_back() {
+    let (mut headless, harness, _running) = on_the_item();
+    click_item(&mut headless, &harness);
     headless.press_key(Key::Escape);
-    settle(&mut headless);
+    headless.settle();
     assert!(!harness.get_popup_open(), "Esc closes");
     assert!(harness.get_item_focused(), "the focus is back on the item");
+}
 
-    // Enter opens; Tab walks the «Stop» buttons, each saying its operation.
+#[test]
+fn enter_opens_the_popup_and_tab_walks_its_stop_buttons() {
+    let (mut headless, harness, _running) = on_the_item();
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert!(harness.get_popup_open(), "Enter opens");
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_said(), "", "a second Enter stops nothing");
     headless.press_key(Key::Tab);
     headless.press_key(Key::Space);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_said(), "stop 1");
     headless.press_key(Key::Tab);
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_said(), "stop 2");
+}
 
-    // A click on a «Stop».
+#[test]
+fn a_click_on_stop_asks_and_leaves_the_popup_open() {
+    let (mut headless, harness, _running) = popup_open();
     let stops = named(&harness, "Stop", AccessibleRole::Button);
     stops[0].mock_single_click(PointerEventButton::Left);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_said(), "stop 1", "a click on the first «Stop»");
     assert!(
         harness.get_popup_open(),
         "«Stop» only asks: the popup stays"
     );
+}
 
-    // A click outside closes and gives the focus back.
+#[test]
+fn a_click_outside_closes_the_popup_and_gives_the_focus_back() {
+    let (mut headless, harness, _running) = popup_open();
     headless.click(WIDTH as f32 / 2.0, HEIGHT as f32 / 4.0);
-    settle(&mut headless);
+    headless.settle();
     assert!(!harness.get_popup_open(), "a click outside closes");
     assert!(harness.get_item_focused());
+}
 
-    // Space opens; the screen marks the first one stopping: its «Stop» goes, Tab reaches the second.
+#[test]
+fn space_opens_the_popup_and_a_stopping_operation_loses_its_stop() {
+    let (mut headless, harness, running) = on_the_item();
     headless.press_key(Key::Space);
-    settle(&mut headless);
+    headless.settle();
     assert!(harness.get_popup_open(), "Space opens");
     let mut first = moving(1);
     first.state = OperationState::Stopping;
     running.set_row_data(0, first);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         ElementHandle::find_by_accessible_label(&harness, "Stopping…").count(),
         1
     );
     headless.press_key(Key::Tab);
     headless.press_key(Key::Space);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_said(),
         "stop 2",
         "the stopping one has no «Stop»"
     );
+}
 
-    // The row leaves with its operation; the popup stays for the others.
+#[test]
+fn a_row_leaves_with_its_operation_and_the_popup_stays() {
+    let (mut headless, harness, running) = popup_open();
+    // As the screen ends an operation the user stopped: stopping first, the keyboard on the other's «Stop».
+    let mut first = moving(1);
+    first.state = OperationState::Stopping;
+    running.set_row_data(0, first);
+    headless.settle();
+    headless.press_key(Key::Tab);
+    headless.settle();
     running.remove(0);
-    settle(&mut headless);
+    headless.settle();
     assert!(harness.get_popup_open());
-    assert_eq!(harness.get_label(), "Deleting 1 item permanently");
+    assert_eq!(label(&harness), "Deleting 1 item permanently");
     assert!(
         named(
             &harness,
@@ -480,7 +574,11 @@ fn action_progress_shows_opens_stops_and_leaves() {
         .is_empty(),
         "the ended row left"
     );
-    // Above an hour, in whole hours rounded up.
+}
+
+#[test]
+fn a_time_left_above_an_hour_is_said_in_whole_hours() {
+    let (mut headless, harness, running) = deletion_in_popup();
     running.set_row_data(
         0,
         Operation {
@@ -488,31 +586,34 @@ fn action_progress_shows_opens_stops_and_leaves() {
             ..deleting(2)
         },
     );
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         ElementHandle::find_by_accessible_label(&harness, "2 hours left").count(),
         1,
         "3601 s left, said in whole hours"
     );
-    running.set_row_data(0, deleting(2));
-    settle(&mut headless);
-    // A whole not known yet: the row shows the bytes done so far, with no percentage.
+}
+
+#[test]
+fn a_row_with_a_whole_not_known_shows_the_bytes_done() {
+    let (mut headless, harness, running) = deletion_in_popup();
     running.push(scanning(3));
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         ElementHandle::find_by_accessible_label(&harness, "1.00 GB").count(),
         1,
         "the bytes done so far"
     );
-    running.remove(1);
-    settle(&mut headless);
+}
 
-    // A scan that has just started knows nothing yet: its row has no empty line of numbers under its bar.
+#[test]
+fn a_scan_that_knows_nothing_yet_has_no_line_of_numbers() {
+    let (mut headless, harness, running) = deletion_in_popup();
     running.push(Operation {
         done: 0.0,
         ..scanning(3)
     });
-    settle(&mut headless);
+    headless.settle();
     let height = |label: &str| {
         named(&harness, label, AccessibleRole::Groupbox)
             .first()
@@ -522,38 +623,40 @@ fn action_progress_shows_opens_stops_and_leaves() {
         height("Analysis of E:") < height("Deleting 1 item permanently"),
         "no numbers, no line"
     );
-    running.remove(1);
-    settle(&mut headless);
+}
 
-    // The item leaves with the last one, and its popup with it.
+#[test]
+fn the_item_and_its_popup_leave_with_the_last_operation() {
+    let (mut headless, harness, running) = deletion_in_popup();
     running.remove(0);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         !harness.get_popup_open(),
         "the popup leaves with the last one"
     );
     assert_eq!(harness.get_item_width(), 0.0);
+}
 
-    // Taller than the window: the popup stops at the window's margin and the rows scroll to the focused «Stop».
+#[test]
+fn a_popup_taller_than_the_window_scrolls_to_the_focused_stop() {
+    let (mut headless, harness, running) = open();
     running.set_vec((1..=MANY).map(|id| going_to(id).0).collect::<Vec<_>>());
-    settle(&mut headless);
+    headless.settle();
     harness.invoke_focus_content();
-    let (item_x, item_y) = item_centre(&harness);
-    headless.click(item_x, item_y);
-    settle(&mut headless);
+    click_item(&mut headless, &harness);
     let popup = named(&harness, "Running operations", AccessibleRole::Groupbox);
     let popup_h = popup[0].size().height;
     assert!(popup_h < HEIGHT as f32, "the popup fits the window");
     for _ in 0..MANY {
         headless.press_key(Key::Tab);
-        settle(&mut headless);
+        headless.settle();
     }
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_said(), format!("stop {MANY}"));
     // Slint scrolls smoothly: past its glide, the last row is in view and the first one out of it (a screen reader is
     // offered only the rows in view).
-    headless.wait(AFTER_EASE);
+    headless.wait(PAST_BASE);
     let row = |id: i32| named(&harness, &going_to(id).1, AccessibleRole::Groupbox);
     let last = row(MANY);
     assert_eq!(last.len(), 1, "the last row is in view");
@@ -568,15 +671,16 @@ fn action_progress_shows_opens_stops_and_leaves() {
             .all(|first| first.absolute_position().y + first.size().height <= 0.0),
         "the first row scrolled out"
     );
-    headless.press_key(Key::Escape);
-    settle(&mut headless);
+}
 
-    // A narrow window: the label gives way, the bar stays.
+#[test]
+fn a_narrow_window_cuts_the_label_and_keeps_the_bar() {
+    let (mut headless, harness, running) = open();
     running.set_vec(vec![moving(1)]);
-    settle(&mut headless);
+    headless.settle();
     assert!(!harness.get_label_cut(), "the whole label at 960");
     headless.resize(NARROW, HEIGHT);
-    settle(&mut headless);
+    headless.settle();
     assert!(harness.get_label_cut(), "cut at {NARROW}");
     assert!(
         harness.get_bar_at().x + BAR_W <= NARROW as f32,
@@ -584,31 +688,26 @@ fn action_progress_shows_opens_stops_and_leaves() {
     );
     // Narrower still: the label stops giving way, and the icon, bar and percentage stay whole beside it.
     headless.resize(TIGHT, HEIGHT);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         harness.get_item_width() >= ITEM_MIN + BAR_W,
         "the item keeps its bar beside the shortest label: {}",
         harness.get_item_width()
     );
-    headless.resize(WIDTH, HEIGHT);
-    settle(&mut headless);
+}
 
-    // Italian words.
+#[test]
+fn in_italian_the_item_and_its_popup_say_it_in_italian() {
+    let (mut headless, harness, running) = open();
+    running.push(moving(1));
+    headless.settle();
     slint::select_bundled_translation("it").expect("Italian is bundled");
-    settle(&mut headless);
-    assert_eq!(
-        harness.get_label(),
-        "Spostamento di 3 elementi in D:\\Archive"
-    );
+    headless.settle();
+    assert_eq!(label(&harness), "Spostamento di 3 elementi in D:\\Archive");
     running.push(deleting(2));
-    settle(&mut headless);
-    assert_eq!(harness.get_label(), "2 operazioni");
-    let open = |headless: &mut Headless| {
-        let (x, y) = item_centre(&harness);
-        headless.click(x, y);
-        settle(headless);
-    };
-    open(&mut headless);
+    headless.settle();
+    assert_eq!(label(&harness), "2 operazioni");
+    click_item(&mut headless, &harness);
     assert_eq!(named(&harness, "Ferma", AccessibleRole::Button).len(), 2);
     assert_eq!(
         ElementHandle::find_by_accessible_label(&harness, "Mancano 3 minuti").count(),
@@ -619,6 +718,6 @@ fn action_progress_shows_opens_stops_and_leaves() {
         1
     );
     headless.press_key(Key::Escape);
-    settle(&mut headless);
+    headless.settle();
     slint::select_bundled_translation("en").expect("English is the source");
 }

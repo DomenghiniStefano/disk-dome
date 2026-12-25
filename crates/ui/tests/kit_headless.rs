@@ -7,14 +7,18 @@
 
 #![cfg(feature = "kit")]
 
-use std::path::PathBuf;
+mod support;
 
-use diskdome_ui::generated::{InputMode, KitReview, KitSearch, KitWindow, Size, Theme, ThemeMode};
+use diskdome_ui::generated::{
+    InputMode, KitIssueStatus, KitReview, KitSearch, KitWindow, Size, Theme, ThemeMode,
+};
 use diskdome_ui::kit;
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::named;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
-use slint::ComponentHandle;
 use slint::platform::Key;
+use slint::{ComponentHandle, Model};
+use support::kit::on_kit_thread;
 
 const WIDTH: u32 = 1280;
 // Tall enough to show every section of the Kit, tokens included, in one shot, with a little room under the last row
@@ -24,13 +28,11 @@ const HEIGHT: u32 = 27000;
 /// The theme switch's «Dark» segment, in the Kit's top bar (logical pixels).
 const DARK_SEGMENT: (f32, f32) = (125.0, 18.0);
 
-fn save_shot(headless: &Headless, name: &str) {
-    let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
-        return;
-    };
-    let path = PathBuf::from(folder).join(format!("kit-{name}.bmp"));
-    std::fs::write(&path, headless.bmp()).expect("the shots folder is writable");
-}
+/// The title of the Kit's first section (`ui/kit/kit-text.slint`), which «scroll|toggle» does not match.
+const FIRST_SECTION: &str = "Text and digits · 12–13 px (test 7)";
+
+/// The prefix of this test's shots (`Headless::save_shot`).
+const SHOTS: &str = "kit";
 
 /// What a screen reader is told of Tabs, read on the Kit's «disabled tab» row, its only «Sections» bar of four: a
 /// tab list with its count; each tab named by its text, with its place, selected when current, its tooltip as its
@@ -77,14 +79,6 @@ fn check_what_tabs_tell(kit: &KitWindow) {
         Some("The timeline starts from the second scan"),
         "a tab's tooltip is its description"
     );
-}
-
-/// The Kit's elements a screen reader finds named `label` with `role`.
-fn kit_named(kit: &KitWindow, label: &str, role: AccessibleRole) -> Vec<ElementHandle> {
-    ElementQuery::from_root(kit)
-        .match_accessible_role(role)
-        .match_accessible_label(label)
-        .find_all()
 }
 
 /// What a screen reader is told of the Breadcrumb, the Chip, the Dialog and the Card
@@ -134,7 +128,7 @@ fn check_what_the_dialog_family_tells(kit: &KitWindow) {
 
     // Chip: a button named by its text, checkable (and checked when on) only as a toggle; its `x` a button named
     // `remove-label`.
-    let filter = kit_named(kit, "Tipo: Video", AccessibleRole::Button);
+    let filter = named(kit, "Tipo: Video", AccessibleRole::Button);
     assert!(
         !filter.is_empty()
             && filter
@@ -143,24 +137,24 @@ fn check_what_the_dialog_family_tells(kit: &KitWindow) {
         "a filter chip is a button named by its text, not checkable"
     );
     assert!(
-        kit_named(kit, "On", AccessibleRole::Button)
+        named(kit, "On", AccessibleRole::Button)
             .iter()
             .any(|chip| chip.accessible_checkable() == Some(true)
                 && chip.accessible_checked() == Some(true)),
         "a toggle chip is checkable, and checked when on"
     );
     assert!(
-        !kit_named(kit, "Remove filter", AccessibleRole::Button).is_empty(),
+        !named(kit, "Remove filter", AccessibleRole::Button).is_empty(),
         "the `x` is a button named `remove-label`"
     );
 
     // Dialog: a group named by its title, described by its description.
     assert!(
-        !kit_named(kit, "Open 12 items?", AccessibleRole::Groupbox).is_empty(),
+        !named(kit, "Open 12 items?", AccessibleRole::Groupbox).is_empty(),
         "a dialog is a group named by its title"
     );
     assert!(
-        kit_named(kit, "Open 12 items?", AccessibleRole::Groupbox)
+        named(kit, "Open 12 items?", AccessibleRole::Groupbox)
             .iter()
             .any(|dialog| {
                 dialog.accessible_description().as_deref()
@@ -171,43 +165,42 @@ fn check_what_the_dialog_family_tells(kit: &KitWindow) {
 
     // Card: a group named by its title; an icon-only action named by its tooltip.
     assert!(
-        !kit_named(kit, "Largest files", AccessibleRole::Groupbox).is_empty(),
+        !named(kit, "Largest files", AccessibleRole::Groupbox).is_empty(),
         "a card is a group named by its title"
     );
     assert!(
-        !kit_named(kit, "Open Windows' tool", AccessibleRole::Button).is_empty(),
+        !named(kit, "Open Windows' tool", AccessibleRole::Button).is_empty(),
         "an icon-only action is named by its tooltip"
     );
 }
 
-/// One test: the headless platform is installed once per thread.
-/// The stack the Kit is built on: the app binary's main stack (`MAIN_STACK` in `crates/ui/build.rs`). A debug build of
-/// the whole Kit outgrows a test thread's 2 MB, and building it here on the binary's stack also proves the real
-/// window fits in it.
-const KIT_STACK: usize = 8 << 20;
-
 #[test]
 fn kit_switches_work_by_keyboard_and_pointer() {
-    std::thread::Builder::new()
-        .name("kit".into())
-        .stack_size(KIT_STACK)
-        .spawn(kit_run)
-        .expect("the Kit's thread starts")
-        .join()
-        .expect("the Kit's checks pass");
+    on_kit_thread(kit_run);
 }
 
 fn kit_run() {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let kit = kit::open().expect("the Kit compiles");
     kit.show().expect("the Kit shows off screen");
-    // The review board's count in the top bar comes from Rust. The board is empty: its last three issues (danger fills,
-    // segment inset, title bar) were closed by the tokens (card 118).
+    // The review board's count in the top bar comes from Rust (Slint cannot count over an array): each number is the
+    // issues of its status, whatever the board holds.
     let review = kit.global::<KitReview>();
-    assert_eq!(review.get_open_count(), 0);
-    assert_eq!(review.get_proposed_count(), 0);
+    let issues = review.get_issues();
+    let with =
+        |status: KitIssueStatus| issues.iter().filter(|issue| issue.status == status).count();
+    assert_eq!(
+        review.get_open_count() as usize,
+        with(KitIssueStatus::Open),
+        "the open count"
+    );
+    assert_eq!(
+        review.get_proposed_count() as usize,
+        with(KitIssueStatus::Proposed),
+        "the proposed count"
+    );
     headless.frame();
-    save_shot(&headless, "dark-normal");
+    headless.save_shot(SHOTS, "dark-normal");
     check_what_tabs_tell(&kit);
     check_what_the_dialog_family_tells(&kit);
 
@@ -231,7 +224,7 @@ fn kit_run() {
     headless.press_key(Key::End);
     assert!(kit.global::<Size>().get_compact());
     headless.frame();
-    save_shot(&headless, "light-compact");
+    headless.save_shot(SHOTS, "light-compact");
 
     // A click chooses a segment and turns the focus ring off.
     headless.click(DARK_SEGMENT.0, DARK_SEGMENT.1);
@@ -249,12 +242,21 @@ fn kit_run() {
         assert!(kit.get_strong_tabular(), "Segoe UI 700 has tabular digits");
     }
 
-    // The search keeps only the sections whose title matches; Rust answers the match.
+    // The search keeps only the sections whose title matches; Rust answers the match. The first section, shown
+    // before, is hidden by a query it does not match.
+    assert!(
+        !named(&kit, FIRST_SECTION, AccessibleRole::Text).is_empty(),
+        "the first section shows before the search"
+    );
     let search = kit.global::<KitSearch>();
     search.set_query("scroll|toggle".into());
     search.set_regex(true);
     headless.frame();
-    save_shot(&headless, "search");
+    headless.save_shot(SHOTS, "search");
+    assert!(
+        named(&kit, FIRST_SECTION, AccessibleRole::Text).is_empty(),
+        "a section whose title does not match is hidden"
+    );
     assert!(search.invoke_matches(
         "ScrollBar · states".into(),
         "scroll|toggle".into(),

@@ -6,19 +6,20 @@
 
 #![cfg(feature = "kit")]
 
+mod support;
+
 use std::path::PathBuf;
 
 use diskdome_ui::generated::{KitSearch, Size};
 use diskdome_ui::kit;
 use dome_ui_headless::Headless;
 use slint::ComponentHandle;
+use support::kit::on_kit_thread;
 
 /// The canvas frames are 1280 wide (`project/canvas.json` of the canvas).
 const WIDTH: u32 = 1280;
 /// Taller than the tallest pair's sections: a pair that reaches the bottom fails below, and this grows.
 const HEIGHT: u32 = 4200;
-/// The Kit's stack, as in `tests/kit_headless.rs`: the whole Kit window fits in it.
-const KIT_STACK: usize = 8 << 20;
 const MAP: &str = include_str!("../../../scripts/kit-compare.map");
 
 /// One pair of the map: its name and the Kit's search pattern (the canvas side is the script's).
@@ -45,13 +46,7 @@ fn content_bottom(headless: &Headless, top: usize) -> usize {
 
 #[test]
 fn every_pair_shows_kit_sections_that_fit_the_shot() {
-    std::thread::Builder::new()
-        .name("kit".into())
-        .stack_size(KIT_STACK)
-        .spawn(shoot_pairs)
-        .expect("the Kit's thread starts")
-        .join()
-        .expect("every pair shows sections that fit");
+    on_kit_thread(shoot_pairs);
 }
 
 fn shoot_pairs() {
