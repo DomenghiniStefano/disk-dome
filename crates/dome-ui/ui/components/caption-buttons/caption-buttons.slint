@@ -1,0 +1,143 @@
+// CaptionButtons (`docs/screens.md` § 2.1): a window's minimise, maximise / restore and close, drawn as Windows 11
+// draws its own for a window that takes its caption away. Three cells `caption-button-w` wide and as tall as the bar
+// that holds them (`titlebar` by default), each with Windows' 10 px glyph (`caption-glyph`, a 1 px `ink` line: a dash,
+// a square, two squares once maximised, a cross); under the pointer a cell takes the `state-hover` veil (`state-press`
+// pressed), Close takes `caption-close` with its cross in `on-caption-close`.
+//
+// Behaviour, as Windows' own caption buttons: a click says what is asked (`minimize-requested`, `maximize-requested`,
+// which also restores, `close-requested`); they are not Tab stops (Alt+Space opens Windows' window menu, Alt+F4 closes),
+// and a click takes no focus; each says its name in a tooltip after the delay; a screen reader hears three buttons named
+// «Minimize», «Maximize» or «Restore», «Close», and can invoke them. The window's own hit test is the app's: the bar
+// reads where the buttons start (`x`) and tells Windows that span belongs to the interface.
+// What it does not do: dim when the window is inactive (no activation event yet), Snap Layouts on hover (Windows shows
+// it only on its own maximise button, decision of 2026-11-25).
+
+import { Size } from "../../tokens/size.slint";
+import { Border } from "../../tokens/border.slint";
+import { Motion } from "../../tokens/motion.slint";
+import { Theme } from "../../tokens/theme.slint";
+import { KitState } from "../../kit-state.slint";
+import { Pressable } from "../../primitives/pressable.slint";
+import { StateLook } from "../../primitives/state-look.slint";
+import { Tooltip } from "../tooltip/tooltip.slint";
+
+// Which caption button a cell is.
+enum CaptionKind { minimize, maximize, close }
+
+// Kind and state → look, in one place. The glyphs are drawn on a 10 × 10 grid (`caption-glyph` at 1:1), their lines
+// on the half pixel so a 1 px stroke stays sharp.
+global CaptionLook {
+    public pure function glyph(kind: CaptionKind, maximized: bool) -> string {
+        return kind == CaptionKind.minimize ? "M 0 5.5 L 10 5.5"
+            : kind == CaptionKind.close ? "M 0 0 L 10 10 M 10 0 L 0 10"
+            : maximized ? "M 0.5 2.5 L 7.5 2.5 L 7.5 9.5 L 0.5 9.5 Z M 2.5 2.5 L 2.5 0.5 L 9.5 0.5 L 9.5 7.5 L 7.5 7.5"
+            : "M 0.5 0.5 L 9.5 0.5 L 9.5 9.5 L 0.5 9.5 Z";
+    }
+
+    // Close turns red under the pointer, as Windows'; the others take the veil.
+    public pure function fill(kind: CaptionKind, hovered: bool, pressed: bool) -> color {
+        return kind == CaptionKind.close && (hovered || pressed) ? Theme.caption-close : StateLook.veil(hovered, pressed);
+    }
+
+    public pure function ink(kind: CaptionKind, hovered: bool, pressed: bool) -> color {
+        return kind == CaptionKind.close && (hovered || pressed) ? Theme.on-caption-close : Theme.ink;
+    }
+}
+
+// One caption button: its fill, its glyph, its pointer area and its tooltip.
+component CaptionCell {
+    in property <CaptionKind> kind;
+    in property <bool> maximized;
+    // Its accessible name and tooltip.
+    in property <string> label;
+    in property <KitState> kit-state;
+
+    callback clicked;
+
+    // The glyph's grid (see `CaptionLook`).
+    property <float> grid: 10;
+
+    width: Size.caption-button-w;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    Rectangle {
+        background: CaptionLook.fill(root.kind, press.hovered, press.pressed);
+        animate background { duration: Motion.fast; }
+    }
+
+    Path {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: Size.caption-glyph;
+        height: Size.caption-glyph;
+        viewbox-width: root.grid;
+        viewbox-height: root.grid;
+        commands: CaptionLook.glyph(root.kind, root.maximized);
+        stroke: CaptionLook.ink(root.kind, press.hovered, press.pressed);
+        stroke-width: Border.border-hairline;
+        accessible-role: none;
+    }
+
+    press := Pressable {
+        focusable: false;
+        kit-state: root.kit-state;
+        tooltip-shown: tip.shown;
+        activated => {
+            root.clicked();
+        }
+    }
+
+    tip := Tooltip {
+        text: root.label;
+        kit-state: root.kit-state;
+        hovered: press.hovered;
+        pressed: press.pressed;
+    }
+}
+
+export component CaptionButtons {
+    // The window is maximised: the middle button restores it, with the restore glyph and name.
+    in property <bool> maximized;
+    // The Kit window only (`docs/slint.md` › The Kit): every button shows the state.
+    in property <KitState> kit-state: KitState.live;
+
+    callback minimize-requested;
+    callback maximize-requested;
+    callback close-requested;
+
+    preferred-height: Size.titlebar;
+
+    HorizontalLayout {
+        CaptionCell {
+            kind: CaptionKind.minimize;
+            label: @tr("Minimize");
+            kit-state: root.kit-state;
+            clicked => {
+                root.minimize-requested();
+            }
+        }
+
+        CaptionCell {
+            kind: CaptionKind.maximize;
+            maximized: root.maximized;
+            label: root.maximized ? @tr("Restore") : @tr("Maximize");
+            kit-state: root.kit-state;
+            clicked => {
+                root.maximize-requested();
+            }
+        }
+
+        CaptionCell {
+            kind: CaptionKind.close;
+            label: @tr("Close");
+            kit-state: root.kit-state;
+            clicked => {
+                root.close-requested();
+            }
+        }
+    }
+}

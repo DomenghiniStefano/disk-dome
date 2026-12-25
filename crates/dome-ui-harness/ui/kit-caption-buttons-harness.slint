@@ -1,0 +1,67 @@
+// The CaptionButtons' test window (`tests/caption_buttons_headless.rs`,
+// `crates/dome-ui/ui/components/caption-buttons/caption-buttons.slint`): a title bar of `titlebar` on `frame` with a
+// button for Tab to start from, the caption buttons at its end counting what each asks, and a button after them for
+// Tab to reach. Tests only; texts are the test's own, not translated.
+
+import {
+    Button,
+    ButtonSize,
+    CaptionButtons,
+    DomeWindow,
+    Size,
+    Theme,
+} from "@dome-ui";
+
+export component KitCaptionButtonsHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // The test sets it, as Windows' maximised state.
+    in property <bool> window-maximized;
+
+    out property <length> captions-x: captions.x;
+    out property <length> captions-width: captions.width;
+    out property <length> captions-height: captions.height;
+    out property <bool> first-focus: first.has-focus;
+    out property <bool> last-focus: last.has-focus;
+    // How many times each was asked.
+    out property <int> minimize-count;
+    out property <int> maximize-count;
+    out property <int> close-count;
+
+    VerticalLayout {
+        alignment: start;
+
+        Rectangle {
+            height: Size.titlebar;
+            background: Theme.frame;
+
+            HorizontalLayout {
+                alignment: end;
+
+                first := Button {
+                    text: "Start";
+                    size: ButtonSize.small;
+                }
+
+                captions := CaptionButtons {
+                    maximized: root.window-maximized;
+                    minimize-requested => {
+                        root.minimize-count += 1;
+                    }
+                    maximize-requested => {
+                        root.maximize-count += 1;
+                    }
+                    close-requested => {
+                        root.close-count += 1;
+                    }
+                }
+            }
+        }
+
+        last := Button {
+            text: "After";
+            size: ButtonSize.small;
+        }
+    }
+}

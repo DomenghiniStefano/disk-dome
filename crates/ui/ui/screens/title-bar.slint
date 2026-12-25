@@ -1,17 +1,14 @@
 // The title bar (§ 2.1, decision of 2026-11-25), `titlebar` tall on `frame`: the app mark, the drive tabs with their
-// «+», the drag area and the caption buttons. Windows takes the caption away and asks this bar where its controls are
-// (`WindowApi`, `src/title_bar.rs`): the rest drags the window, a double click maximises it, a right click opens
-// Windows' window menu. The caption buttons are not Tab stops, as Windows' own.
+// «+», the drag area and Dome UI's `CaptionButtons`. Windows takes the caption away and asks this bar where its
+// controls are (`WindowApi`, `src/title_bar.rs`): the rest drags the window, a double click maximises it, a right click
+// opens Windows' window menu.
 //
-// Not done here, waiting for Dome UI (design cards): Windows' caption buttons (46 wide, the bar's height, a red Close
-// on hover, Windows' glyphs) are ghost icon `Button`s, Minimize with `chevron-down` (Lucide's `minus` is not in the
-// set); the mark is the favicon drawn by `Icon`, tinted `accent` (no full-colour image component).
+// Not done here, waiting for Dome UI (design cards): the mark is the favicon drawn by `Icon`, tinted `accent` (no
+// full-colour image component).
 
 import {
-    Button,
-    ButtonVariant,
+    CaptionButtons,
     Icon,
-    Icons,
     InkTone,
     Size,
     Spacing,
@@ -38,26 +35,6 @@ export global WindowApi {
     callback regions-placed();
 }
 
-// One caption button, centred on the bar's height, out of the Tab order.
-component CaptionButton inherits VerticalLayout {
-    in property <image> icon;
-    // Its accessible name and tooltip.
-    in property <string> label;
-
-    callback clicked();
-
-    alignment: center;
-
-    Button {
-        icon: root.icon;
-        variant: ButtonVariant.ghost;
-        focusable: false;
-        accessible-label: root.label;
-        clicked => {
-            root.clicked();
-        }
-    }
-}
 
 export component TitleBar inherits Rectangle {
     property <length> tabs-start: tabs.x;
@@ -83,6 +60,11 @@ export component TitleBar inherits Rectangle {
     }
     changed captions-start => {
         root.place();
+    }
+
+    // The window's tab keys (Ctrl+Tab, Ctrl+W…), answered by the drive tabs wherever the focus is.
+    public function shortcut(event: KeyEvent) -> EventResult {
+        return tabs.shortcut(event);
     }
 
     height: Size.titlebar;
@@ -127,29 +109,16 @@ export component TitleBar inherits Rectangle {
             horizontal-stretch: 1;
         }
 
-        captions := HorizontalLayout {
-            CaptionButton {
-                icon: Icons.chevron-down;
-                label: @tr("Minimize");
-                clicked => {
-                    WindowApi.minimize-requested();
-                }
+        captions := CaptionButtons {
+            maximized: WindowApi.maximized;
+            minimize-requested => {
+                WindowApi.minimize-requested();
             }
-
-            CaptionButton {
-                icon: WindowApi.maximized ? Icons.copy : Icons.square;
-                label: WindowApi.maximized ? @tr("Restore") : @tr("Maximize");
-                clicked => {
-                    WindowApi.maximize-requested();
-                }
+            maximize-requested => {
+                WindowApi.maximize-requested();
             }
-
-            CaptionButton {
-                icon: Icons.x;
-                label: @tr("Close");
-                clicked => {
-                    WindowApi.close-requested();
-                }
+            close-requested => {
+                WindowApi.close-requested();
             }
         }
     }

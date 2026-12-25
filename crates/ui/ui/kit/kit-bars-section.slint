@@ -4,7 +4,9 @@
 // their texts shorten; a bar with a toggle group and a link; a vertical palette, whole and folded; the separators;
 // every state of a status bar button item and of the splitter; and four working splitters, side by side, stacked, in
 // percent of the Kit's width and with a side panel that closes, with their panes' limits. Every sample works: the last
-// command, toggle or menu choice shows under the bars. Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
+// command, toggle or menu choice shows under the bars; then the window's caption buttons on `frame`, at rest, under the
+// pointer, pressed and maximised, the live row working. Texts are the Kit's own, not translated (rule `untranslated`
+// exempts `kit/`).
 
 import {
     Theme,
@@ -34,6 +36,8 @@ import {
     ToolBarButtonVariant,
     BarSeparator,
     BarSeparatorVariant,
+    CaptionButtons,
+    KitState,
     PanelHeader,
     StatusBar,
     StatusBarItem,
@@ -48,6 +52,7 @@ import { KitData } from "kit-data.slint";
 export global KitBarsData {
     // The main toolbar's items (§ 2.1); written by its toggle, so every sample shares one state.
     in-out property <[ToolBarItem]> toolbar: [
+        { id: "back", text: "Back", icon: Icons.arrow-left, tooltip-shortcut: "Alt+←" },
         {
             id: "up",
             text: "Up one level",
@@ -78,6 +83,17 @@ export global KitBarsData {
             icon: Icons.share,
             disabled: true,
             tooltip: "Scan a drive first"
+        },
+    ];
+    // The main toolbar's end group (§ 2.1): Settings, after the search field, before «⋯»; it folds last.
+    in-out property <[ToolBarItem]> toolbar-end: [
+        {
+            // The app menu keeps `settings`: ids are unique in the bar and its menu.
+            id: "bar-settings",
+            text: "Settings",
+            icon: Icons.settings,
+            icon-only: true,
+            tooltip-shortcut: "Ctrl+,"
         },
     ];
     // The app menu, always in «⋯» after the folded items (§ 6.19).
@@ -180,9 +196,11 @@ export global KitBarsData {
     in-out property <bool> panel-closed;
 }
 
-// The main toolbar (§ 2.1): its items, then the search field, a gap and Settings; everything else in «⋯».
+// The main toolbar (§ 2.1): Back and its items, then the search field and a gap, Settings at the end and «⋯» last,
+// one arrows' walk; short of room the items fold first, then Settings.
 component KitMainToolBar inherits ToolBar {
     items: KitBarsData.toolbar;
+    end-items: KitBarsData.toolbar-end;
     more-entries: KitBarsData.app-menu;
     accessible-label: "Toolbar";
     activated(id) => {
@@ -758,6 +776,66 @@ export component KitBarsSection inherits VerticalLayout {
                     position: parent.width / 2;
                     kit-state: state.state;
                     enabled: state.enabled;
+                }
+            }
+        }
+    }
+
+    KitSection {
+        title: "CaptionButtons · rest, hover, pressed, maximised";
+
+        KitRow {
+            name: "rest (live: hover Close)";
+
+            Rectangle {
+                background: Theme.frame;
+
+                CaptionButtons {
+                    minimize-requested => {
+                        KitBarsData.last = "caption: minimize";
+                    }
+                    maximize-requested => {
+                        KitBarsData.last = "caption: maximize";
+                    }
+                    close-requested => {
+                        KitBarsData.last = "caption: close";
+                    }
+                }
+            }
+        }
+
+        KitRow {
+            name: "hover";
+
+            Rectangle {
+                background: Theme.frame;
+
+                CaptionButtons {
+                    kit-state: KitState.hover;
+                }
+            }
+        }
+
+        KitRow {
+            name: "pressed";
+
+            Rectangle {
+                background: Theme.frame;
+
+                CaptionButtons {
+                    kit-state: KitState.pressed;
+                }
+            }
+        }
+
+        KitRow {
+            name: "maximised";
+
+            Rectangle {
+                background: Theme.frame;
+
+                CaptionButtons {
+                    maximized: true;
                 }
             }
         }
