@@ -1,12 +1,18 @@
-// ButtonContent: the inside of a button-like control: a leading icon, a label and a trailing
-// icon, the side with an icon padded a little tighter (`docs/slint.md` › Spacing). Shared by Button, ToggleButton and
-// SegmentedControl so their content, padding and cut label cannot drift apart; not exported from the library.
+// ButtonContent: the inside of a button-like control: a leading icon, a label, a count badge and a trailing
+// icon, the side with an icon padded a little tighter (`docs/slint.md` › Spacing). Busy, the leading icon becomes the
+// progress ring in the text colour, in the icon's place so the control keeps its size; with no icon the label hides
+// (its room kept) under the ring the control draws at its centre. Shared by Button, ToggleButton and SegmentedControl
+// so their content, padding and cut label cannot drift apart; not exported from the library.
 
+import { Size } from "../../tokens/size.slint";
 import { Spacing } from "../../tokens/spacing.slint";
 import { TypeStep } from "../../tokens/type.slint";
-import { InkTone } from "../../tones.slint";
+import { FileCategory } from "../../tokens/data.slint";
+import { Tones, InkTone } from "../../tones.slint";
+import { ProgressRing } from "../../primitives/progress-ring.slint";
 import { Label } from "../label/label.slint";
 import { Icon, IconSize } from "../icon/icon.slint";
+import { Badge } from "../badge/badge.slint";
 
 export component ButtonContent inherits HorizontalLayout {
     // Empty: the icon alone, with no padding (the control is then square).
@@ -24,6 +30,10 @@ export component ButtonContent inherits HorizontalLayout {
     // The padding on a side with text only, and on a side with an icon.
     in property <length> pad-x: Spacing.button-pad-x;
     in property <length> pad-x-icon: Spacing.button-pad-x-icon;
+    // A count after the label (the Filters button's), as a `neutral` badge counted in the width; none when empty.
+    in property <string> badge;
+    // Working: the leading icon is the progress ring; with no icon the label hides and the control draws the ring.
+    in property <bool> busy;
 
     // The label does not fit: the control says it whole in its tooltip (`docs/slint.md` › Typography).
     out property <bool> cut: root.has-text && root.label-cut;
@@ -43,13 +53,28 @@ export component ButtonContent inherits HorizontalLayout {
     if root.has-icon: VerticalLayout {
         alignment: center;
 
-        Icon {
-            source: root.icon;
-            size: root.icon-size;
-            tone: root.tone;
+        // The ring takes the icon's place, centred on it, so the content keeps its width.
+        Rectangle {
+            width: lead.width;
+            height: lead.height;
+
+            lead := Icon {
+                source: root.icon;
+                size: root.icon-size;
+                tone: root.tone;
+                visible: !root.busy;
+            }
+
+            if root.busy: ProgressRing {
+                progress: Size.ring-busy-sweep;
+                arc: Tones.ink(root.tone, FileCategory.other);
+                track: transparent;
+            }
         }
     }
     if root.has-text: Label {
+        // Busy with no icon: the control's ring sits over it, and its room stays.
+        visible: !(root.busy && !root.has-icon);
         text: root.text;
         step: root.step;
         tone: root.tone;
@@ -62,6 +87,17 @@ export component ButtonContent inherits HorizontalLayout {
         }
         init => {
             root.label-cut = self.cut;
+        }
+    }
+    if root.badge != "": VerticalLayout {
+        alignment: center;
+
+        Badge {
+            // A count is never cut: the label gives way first.
+            min-width: self.preferred-width;
+            text: root.badge;
+            // The control says it (its `accessible-value`).
+            accessible-role: none;
         }
     }
     if root.has-icon-end: VerticalLayout {

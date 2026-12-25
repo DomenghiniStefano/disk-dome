@@ -2,8 +2,8 @@
 // out of the Tab order before the others, a short label that keeps the minimum width, a long one in a box too narrow
 // for it and in one narrower than the minimum, a full-width one, the same label plain, with a leading and with a
 // trailing icon, the same label and a short one as links, an icon-only one, a hero one, and one whose control keeps the
-// focus for it. Tests only; texts are the test's own,
-// not translated.
+// focus for it; a busy one the test sets working, a disabled one with its reason, one with a count badge that opens a
+// panel, and the four filled and ghost variants side by side. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -27,6 +27,9 @@ export component KitButtonHarness inherits DomeWindow {
     out property <length> tiny-box: Size.button-min-w / 2;
     // The test sets it: the control that keeps the focus has its keys on `held`.
     in property <bool> hold;
+    // The test sets them: the busy button works, the panel the counted button opens is open.
+    in property <bool> working;
+    in property <bool> panel-open;
 
     out property <length> short-width: short.width;
     out property <length> long-width: long.width;
@@ -55,6 +58,18 @@ export component KitButtonHarness inherits DomeWindow {
     out property <length> end-width: end.width;
     out property <length> link-width: link.width;
     out property <length> short-link-width: short-link.width;
+    out property <length> states-y: states-row.y;
+    out property <length> busy-width: busy.width;
+    out property <length> busy-x: busy.x;
+    out property <int> busy-clicks;
+    out property <length> off-x: off.x;
+    out property <int> off-clicks;
+    out property <length> count-width: count.width;
+    out property <length> fills-y: fills-row.y;
+    out property <length> primary-x: primary.x;
+    out property <length> secondary-x: secondary.x;
+    out property <length> ghost-x: ghost.x;
+    out property <length> danger-x: danger.x;
 
     VerticalLayout {
         alignment: start;
@@ -159,6 +174,60 @@ export component KitButtonHarness inherits DomeWindow {
                 focusable: false;
                 focused: root.hold;
                 tooltip: "Open the file";
+            }
+        }
+
+        states-row := HorizontalLayout {
+            alignment: start;
+            spacing: Spacing.group-gap;
+
+            busy := Button {
+                text: "Export the list";
+                busy: root.working;
+                clicked => {
+                    root.busy-clicks += 1;
+                }
+            }
+
+            off := Button {
+                text: "Delete";
+                enabled: false;
+                tooltip: "Nothing is selected";
+                clicked => {
+                    root.off-clicks += 1;
+                }
+            }
+
+            // The same label as `plain`, with a count.
+            count := Button {
+                text: "Columns";
+                badge: "3";
+                expandable: true;
+                expanded: root.panel-open;
+            }
+        }
+
+        fills-row := HorizontalLayout {
+            alignment: start;
+            spacing: Spacing.group-gap;
+
+            primary := Button {
+                text: "Fill";
+                variant: ButtonVariant.primary;
+            }
+
+            secondary := Button {
+                text: "Fill";
+            }
+
+            ghost := Button {
+                text: "Fill";
+                variant: ButtonVariant.ghost;
+            }
+
+            danger := Button {
+                text: "Fill";
+                variant: ButtonVariant.danger;
             }
         }
     }

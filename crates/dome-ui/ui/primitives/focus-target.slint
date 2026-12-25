@@ -1,8 +1,8 @@
-// One keyboard focus stop: Enter and Space, other keys handed to the control, an Esc the control leaves putting its
-// showing tooltip away (`TooltipLayer.dismiss`), the keyboard-focus flag of `docs/slint.md` › Borders and focus and the Kit's
-// forced focus. `Pressable` adds the pointer to it; a control that is one stop with several parts (SegmentedControl,
-// through `RovingGroup`) uses it directly, and an area that is one stop with its own keys for everything (the Table,
-// the Treemap) holds its content as children.
+// One keyboard focus stop: Enter and Space (once per press, never on the key's auto-repeat), other keys handed to the
+// control, an Esc the control leaves putting its showing tooltip away (`TooltipLayer.dismiss`), the keyboard-focus
+// flag of `docs/slint.md` › Borders and focus and the Kit's forced focus. `Pressable` adds the pointer to it; a control
+// that is one stop with several parts (SegmentedControl, through `RovingGroup`) uses it directly, and an area that is
+// one stop with its own keys for everything (the Table, the Treemap) holds its content as children.
 //
 // Not a component of the design system: screens never use it. `index.slint` exports it only for an app's own
 // components built from Dome UI's (DiskDome's drive tabs, `docs/slint.md` › Layers and files).
@@ -51,7 +51,12 @@ export component FocusTarget {
             }
         }
         key-pressed(event) => {
-            if ((event.text == Key.Space && root.space-activates) || (event.text == Key.Return && root.enter-activates)) {
+            let activates = (event.text == Key.Space && root.space-activates) || (event.text == Key.Return && root.enter-activates);
+            // A held key acts once per press, as Windows and Radix: its auto-repeat is taken and does nothing.
+            if (activates && event.repeat) {
+                return accept;
+            }
+            if (activates) {
                 InputMode.keyboard = true;
                 root.activated();
                 return accept;

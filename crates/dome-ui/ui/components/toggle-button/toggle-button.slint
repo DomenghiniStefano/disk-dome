@@ -1,7 +1,10 @@
 // ToggleButton: a button that stays on, as shadcn's Toggle. Text, icon + text or icon only (square,
 // `accessible-label` mandatory: rule `icon-label`); `ghost` or `outline` (a hairline `line` edge); three sizes.
-// Checked: `accent-soft` fill, icon and text in `accent-text`; unchecked, `ink-muted`. A screen reader hears a
-// checkable button (`accessible-checked`). It hugs its content; short of room it gives way down
+// Checked: `accent-soft` fill, icon and text in `accent-text`, the `state-hover` / `state-press` veil over it under the
+// pointer (a click turns it off); unchecked, `ink-muted`. A screen reader hears a checkable button
+// (`accessible-checked`); one that opens a panel (`expandable`, its `checked` bound to the panel) is heard expanded or
+// collapsed instead. `badge`: a count after the label (the Filters toggle), said as its value. Disabled, nothing flips
+// it, not even a screen reader's press. It hugs its content; short of room it gives way down
 // to a square and cuts the label with «…», whose full text the tooltip then says.
 
 import { Radius } from "../../tokens/radius.slint";
@@ -46,6 +49,10 @@ export component ToggleButton {
     in property <string> tooltip-shortcut;
     // Who draws its tooltip (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
     in property <int> tooltip-host;
+    // A count after the label, said as the toggle's value; none when empty.
+    in property <string> badge;
+    // It opens a panel and `checked` says the panel is open: a screen reader hears it expanded, not checked.
+    in property <bool> expandable;
 
     // Whether its tooltip is showing (the tests read it).
     out property <bool> tooltip-shown: tip.shown;
@@ -65,17 +72,22 @@ export component ToggleButton {
     forward-focus: pressable;
     accessible-role: button;
     accessible-label: root.text;
-    accessible-checkable: true;
+    accessible-checkable: !root.expandable;
     accessible-checked: root.checked;
+    accessible-expandable: root.expandable;
+    accessible-expanded: root.checked;
     accessible-enabled: root.enabled;
     accessible-description: root.tooltip;
+    accessible-value: root.badge;
     accessible-action-default => {
         root.flip();
     }
 
     function flip() {
-        root.checked = !root.checked;
-        root.toggled(root.checked);
+        if (root.enabled) {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
     }
 
     Rectangle {
@@ -86,11 +98,19 @@ export component ToggleButton {
         animate background { duration: Motion.fast; }
     }
 
+    // Checked, the veil over the `accent-soft` under the pointer: a click turns it off, so it answers as every control.
+    Rectangle {
+        border-radius: Radius.radius-button;
+        background: StateLook.chosen-veil(root.checked, pressable.hovered, pressable.pressed);
+        animate background { duration: Motion.fast; }
+    }
+
     content := ButtonContent {
         text: root.text;
         icon: root.icon;
         step: TypeStep.body;
         tone: StateLook.chosen-tone(root.checked);
+        badge: root.badge;
     }
 
     if pressable.show-focus: FocusRing {

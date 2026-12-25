@@ -11,13 +11,17 @@
 //! never drawing past its box nor asking less than the «…», a separator and `breadcrumb-min-w`, cuts its last name
 //! down to `breadcrumb-min-w` and says it in its tooltip. Then a
 //! long badge that gives way and says its text, a key name never cut, and a badge on a button that leaves the click to
-//! the button.
+//! the button. A toggle chip on and an active saved filter take the veil under the pointer; a saved filter's `pencil`
+//! and `x` show only under the pointer, the `pencil` and F2 ask to rename it; a disabled toggle chip ignores a screen
+//! reader's press; inside a popup a chip's and a badge's tooltips go to its host; a shortcut is said as one text.
 
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitTextBitsHarness, Theme};
 use dome_ui_headless::Headless;
-use dome_ui_headless::pixels::{over, rgba};
+use dome_ui_headless::access::{bubble, named, only};
+use dome_ui_headless::pixels::{near, over, rgba};
 use dome_ui_headless::waits::{PAST_BASE, PAST_FAST, PAST_TOOLTIP_DELAY};
+use i_slint_backend_testing::AccessibleRole;
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -85,6 +89,9 @@ const SWATCH_MIDDLE: f32 = 8.0 + 4.0;
 /// `Data.colour(video, base)` and `Data.age(y1)` (`crates/dome-ui/ui/tokens/data.slint`).
 const VIDEO_BASE: [u8; 4] = [0xd9, 0x70, 0x4f, 0xff];
 const AGE_Y1: [u8; 4] = [0x8e, 0x64, 0x45, 0xff];
+/// The centre of an editable chip's `pencil` from the chip's end: the `x`'s inset (4) and side (`dismiss-sm`, 16),
+/// `label-gap` (6), then half the pencil's 16.
+const EDIT_CENTRE: f32 = 4.0 + 16.0 + 6.0 + 8.0;
 
 /// The test window shown and settled.
 fn open() -> (Headless, KitTextBitsHarness) {
@@ -761,5 +768,146 @@ fn a_click_on_a_badge_reaches_the_button_under_it() {
         harness.get_button_clicks(),
         1,
         "a click on the badge reaches the button"
+    );
+}
+
+/// The middle height of the saved filters' row.
+fn saved_y(harness: &KitTextBitsHarness) -> f32 {
+    harness.get_saved_y() + CONTROL_SM / 2.0
+}
+
+/// The pointer onto the active saved filter's fill, left of its icon, until the hover has arrived.
+fn hover_active_fill(headless: &mut Headless, harness: &KitTextBitsHarness) {
+    headless.hover(harness.get_active_x() + CHIP_FILL_X, saved_y(harness));
+    headless.settle();
+    headless.wait(PAST_FAST);
+}
+
+/// On, a toggle chip still answers the pointer: the veil over its `accent-soft` (a click turns it off).
+#[test]
+fn a_toggle_chip_on_takes_the_veil_under_the_pointer() {
+    let (mut headless, harness) = open();
+    let theme = harness.global::<Theme>();
+    let (x, y) = (harness.get_toggle_x() + CHIP_FILL_X, chip_y(&harness));
+    click_toggle_chip(&mut headless, &harness);
+    // Off the chip, to the window's far corner: the fill at rest.
+    headless.hover(WIDTH as f32 - 2.0, HEIGHT as f32 - 2.0);
+    headless.settle();
+    headless.wait(PAST_FAST);
+    let on = headless.pixel(x as usize, y as usize);
+
+    headless.hover(x, y);
+    headless.settle();
+    headless.wait(PAST_FAST);
+    assert!(
+        near(
+            headless.pixel(x as usize, y as usize),
+            over(rgba(theme.get_state_hover()), on)
+        ),
+        "a hovered toggle chip that is on shows the veil"
+    );
+}
+
+/// An active saved filter is `accent-soft`, as a toggle chip on.
+#[test]
+fn an_active_saved_filter_is_filled_accent_soft() {
+    let (headless, harness) = open();
+    let (width, height) = headless.size();
+    let ground = headless.pixel(width - 2, height - 2);
+
+    let fill = headless.pixel(
+        (harness.get_active_x() + CHIP_FILL_X) as usize,
+        saved_y(&harness) as usize,
+    );
+    let soft = over(rgba(harness.global::<Theme>().get_accent_soft()), ground);
+    assert!(near(fill, soft), "{fill:?} is not `accent-soft` {soft:?}");
+}
+
+/// A saved filter's `pencil` and `x` show only under the pointer (or the keyboard focus).
+#[test]
+fn a_saved_filters_actions_show_only_under_the_pointer() {
+    let (mut headless, harness) = open();
+    let x = harness.get_active_x() + harness.get_active_width() - REMOVE_CENTRE;
+    let y = saved_y(&harness);
+    let at_rest = ink_peak(&headless, x, y);
+
+    hover_active_fill(&mut headless, &harness);
+    assert!(
+        ink_peak(&headless, x, y) > at_rest,
+        "the `x` shows under the pointer"
+    );
+}
+
+/// The `pencil` asks to rename a saved filter, and so does F2 on the focused chip.
+#[test]
+fn the_pencil_and_f2_ask_to_rename_a_saved_filter() {
+    let (mut headless, harness) = open();
+    let y = saved_y(&harness);
+    hover_active_fill(&mut headless, &harness);
+
+    headless.click(
+        harness.get_active_x() + harness.get_active_width() - EDIT_CENTRE,
+        y,
+    );
+    headless.settle();
+    assert_eq!(harness.get_edits(), 1, "the pencil asks to rename");
+    headless.click(harness.get_active_x() + CHIP_FILL_X, y);
+    headless.settle();
+    headless.press_key(Key::F2);
+    headless.settle();
+    assert_eq!(harness.get_edits(), 2, "F2 asks to rename");
+}
+
+/// A disabled toggle chip ignores a screen reader's press.
+#[test]
+fn a_disabled_toggle_chip_ignores_a_screen_readers_press() {
+    let (mut headless, harness) = open();
+
+    only(&harness, "Audio", AccessibleRole::Button).invoke_accessible_default_action();
+    headless.settle();
+    assert!(!harness.get_off_chip_checked(), "a disabled chip stays off");
+}
+
+/// Inside a popup a chip's and a badge's tooltips go to the popup's host: each shows, and the window draws no bubble
+/// under the popup.
+#[test]
+fn inside_a_popup_the_tooltips_go_to_its_host() {
+    let (mut headless, harness) = open();
+    let y = harness.get_hosted_y() + BADGE / 2.0;
+    let hosted: [(&str, f32, fn(&KitTextBitsHarness) -> bool); 2] = [
+        (
+            "chip",
+            CHIP_FILL_X,
+            KitTextBitsHarness::get_hosted_chip_tooltip,
+        ),
+        (
+            "badge",
+            harness.get_hosted_badge_x() + CHIP_FILL_X,
+            KitTextBitsHarness::get_hosted_badge_tooltip,
+        ),
+    ];
+    for (name, x, tooltip_shown) in hosted {
+        headless.hover(x, y);
+        headless.settle();
+        headless.wait(PAST_TOOLTIP_DELAY);
+        headless.settle();
+        assert!(tooltip_shown(&harness), "the {name}'s tooltip shows");
+        assert_eq!(
+            bubble(&harness),
+            None,
+            "the window does not draw the {name}'s"
+        );
+    }
+}
+
+/// A shortcut is said as one text, its `label`, not cap by cap.
+#[test]
+fn a_shortcut_is_said_as_one_text() {
+    let (_headless, harness) = open();
+
+    only(&harness, "Ctrl+Maiusc+F", AccessibleRole::Text);
+    assert!(
+        named(&harness, "Maiusc", AccessibleRole::Text).len() == 1,
+        "only the lone «Maiusc» cap is said; the shortcut's caps are not"
     );
 }

@@ -1,0 +1,91 @@
+// The OptionCardGroup's test window for its fills, its indicator, its tiles and its tooltips in a popup
+// (`tests/option_card_headless.rs`, `crates/dome-ui/ui/components/option-card-group/option-card-group.slint`; its
+// keys and sizes are in `kit-cards-harness.slint`): three stacked cards with none chosen, the middle one disabled; a
+// card without its circle; three tiles two to a row; a card whose tooltip goes to a popup's host. Every block starts at
+// x = 0. Tests only; texts are the test's own, not translated.
+
+import {
+    DomeWindow,
+    OptionCardGroup,
+    OptionCardIndicator,
+    OptionCardLayout,
+    LabelWrap,
+    Icons,
+    Size,
+    Spacing,
+} from "@dome-ui";
+
+export component KitOptionCardHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-h;
+
+    out property <length> rows-y: rows.y;
+    out property <length> bare-y: bare-row.y;
+    out property <length> tiles-y: tiles-row.y;
+    out property <length> tiles-width: tiles.width;
+    out property <length> tiles-height: tiles.height;
+    out property <int> tiles-index: tiles.current-index;
+    out property <length> hosted-y: hosted-row.y;
+    out property <int> hosted-tooltip: hosted.tooltip-index;
+
+    VerticalLayout {
+        alignment: start;
+        spacing: Spacing.group-gap;
+
+        HorizontalLayout {
+            alignment: start;
+
+            rows := OptionCardGroup {
+                width: Size.dialog-sm;
+                wrap: LabelWrap.none;
+                items: [
+                    { title: "Drive's index", description: "Asks each time." },
+                    {
+                        title: "Service",
+                        description: "Never asks.",
+                        disabled: true,
+                        tooltip: "Needs an administrator"
+                    },
+                    { title: "Folder by folder", description: "No permissions." },
+                ];
+            }
+        }
+
+        bare-row := HorizontalLayout {
+            alignment: start;
+
+            OptionCardGroup {
+                width: Size.dialog-sm;
+                indicator: OptionCardIndicator.none;
+                wrap: LabelWrap.none;
+                items: [{ title: "No circle", description: "The edge and the fill say the choice." }];
+            }
+        }
+
+        tiles-row := HorizontalLayout {
+            alignment: start;
+
+            tiles := OptionCardGroup {
+                layout: OptionCardLayout.tile;
+                columns: 2;
+                items: [
+                    { title: "Classic", image: Icons.layout-dashboard },
+                    { title: "Soft", image: Icons.layout-dashboard },
+                    { title: "Vivid", image: Icons.layout-dashboard },
+                ];
+            }
+        }
+
+        // As in a popup: its tooltips go to the popup's host (1), which this window does not have.
+        hosted-row := HorizontalLayout {
+            alignment: start;
+
+            hosted := OptionCardGroup {
+                width: Size.dialog-sm;
+                wrap: LabelWrap.none;
+                tooltip-host: 1;
+                items: [{ title: "Hosted", description: "In a popup.", tooltip: "Said in its popup" }];
+            }
+        }
+    }
+}

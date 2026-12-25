@@ -1,20 +1,27 @@
 //! The choice controls off screen (`crates/dome-ui/ui/components/choice/`), on their test window
 //! `KitChoiceHarness`: a check box's row and its `line-strong` edge, the veil when it is hovered or pressed empty, a
-//! click and Space flipping it (Enter does not), the indeterminate box ticked by a click and by Space and `toggled`
-//! never saying `indeterminate`, a long label cut and said whole in the tooltip (on hover, on keyboard focus, put away
-//! by Esc) or wrapped onto more lines beside the box, a disabled box that does not flip and says why; a radio group of
-//! one Tab stop, chosen by Space, click and every arrow, skipping its disabled item (which says why) and going round
-//! the ends, Enter doing nothing; a switch flipped by click, Space and Enter with its knob sliding, a radio item and
-//! the switch saying their tooltip on keyboard focus and putting it away on Esc, and a switch whose label on the left
-//! puts it at the end of its row.
+//! click and Space flipping it (Enter does not; a held Space flips it once), the indeterminate box ticked by a click
+//! and by Space and `toggled` never saying `indeterminate`, a long label cut and said whole in the tooltip (on hover,
+//! on keyboard focus, put away by Esc) or wrapped onto more lines beside the box, a disabled box that does not flip
+//! and says why; a radio group of one Tab stop, chosen by Space, click and every arrow, skipping its disabled item
+//! (which says why) and going round the ends, Enter doing nothing; a switch flipped by click, Space and Enter with its
+//! knob sliding, a radio item and the switch saying their tooltip on keyboard focus and putting it away on Esc, and a
+//! switch whose label on the left puts it at the end of its row. The Kit's nesting: a wrapped box beside a one-line one
+//! grows its row, a long label under a short one keeps its width; a click beside a label does nothing; a box without
+//! text fits a table row; an off switch's track has a `line-strong` edge; a disabled switch does not flip (nor does a
+//! screen reader's press on a disabled box) and says why; a screen reader hears each control's role, name, state,
+//! tooltip, an indeterminate box as «Partly checked» and a radio item's place; inside a popup the tooltips go to its
+//! host.
 
 use std::time::Duration;
 
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{CheckboxState, KitChoiceHarness, Theme};
 use dome_ui_headless::Headless;
-use dome_ui_headless::pixels::{over, rgba};
+use dome_ui_headless::access::{bubble, named, only};
+use dome_ui_headless::pixels::{near, over, rgba};
 use dome_ui_headless::waits::{PAST_FAST, PAST_TOOLTIP_DELAY};
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -38,17 +45,14 @@ const ACCENT: [u8; 4] = [0x37, 0xc2, 0xbb, 0xff];
 const CONTROL: [u8; 4] = [0x23, 0x25, 0x28, 0xff];
 /// About half of `Motion.fast`: a slide at an even pace is halfway.
 const HALF_FAST: Duration = Duration::from_millis(45);
-/// How far a translucent fill's pixel may be from its computed blend, per channel (the renderer rounds).
-const BLEND_TOLERANCE: u8 = 2;
+/// How many times the keyboard repeats a held key in the tests: about a sixth of a second at Windows' pace.
+const KEY_REPEATS: u32 = 5;
 /// A point far from every control, where the pointer rests to leave no hover.
 const AWAY: (f32, f32) = (900.0, 580.0);
-
-/// Whether a pixel is a blend, give or take the renderer's rounding (`BLEND_TOLERANCE` per channel).
-fn near(got: [u8; 4], want: [u8; 4]) -> bool {
-    got.iter()
-        .zip(want)
-        .all(|(&a, b)| a.abs_diff(b) <= BLEND_TOLERANCE)
-}
+/// `Size.row`: a table row, which a box without text must fit.
+const TABLE_ROW: f32 = 22.0;
+/// Right of every label of the stacked rows, inside the row a layout stretched to the window's width.
+const BESIDE: f32 = 600.0;
 
 /// Moves the pointer away and lets the colours arrive, so a pixel shows the rest look.
 fn rest(headless: &mut Headless) {
@@ -61,6 +65,8 @@ fn rest(headless: &mut Headless) {
 fn shown() -> (Headless, KitChoiceHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitChoiceHarness::new().expect("the harness compiles");
+    // The words are checked in English whatever the PC's language is.
+    slint::select_bundled_translation("en").expect("English is the source");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
     headless.settle();
@@ -124,7 +130,7 @@ fn an_unchecked_box_is_a_row_with_a_line_strong_edge() {
     );
 }
 
-/// A click on the label (the whole row is clickable) checks it; the box fills with `accent`.
+/// A click on the label (part of the target) checks it; the box fills with `accent`.
 #[test]
 fn a_click_on_the_label_checks_the_box() {
     let (mut headless, harness) = shown();
@@ -163,6 +169,23 @@ fn space_flips_a_check_box_and_enter_does_not() {
         "Enter does not flip a check box"
     );
     assert_eq!(harness.get_check_flips(), 2);
+}
+
+/// Space held down flips the box once, as Windows and Radix: the key's auto-repeat does nothing.
+#[test]
+fn holding_space_flips_a_check_box_once() {
+    let (mut headless, harness) = shown();
+    // Checked by a click first: the box has the focus and one flip.
+    headless.click(BOX + 20.0, harness.get_check_y() + MID);
+    headless.settle();
+
+    headless.hold_key(Key::Space, KEY_REPEATS);
+    assert_eq!(
+        harness.get_check_flips(),
+        2,
+        "a held Space flips the box once"
+    );
+    assert_eq!(harness.get_check_state(), CheckboxState::Unchecked);
 }
 
 /// Hovered and pressed, an empty box takes the veil over its ground, as every control with no fill at rest; let go away
@@ -520,4 +543,227 @@ fn a_switch_with_its_label_on_the_left_sits_at_the_rows_end() {
         CONTROL,
         "the switch sits at the row's end"
     );
+}
+
+/// The Kit's nesting: a wrapped box beside a one-line one in a row grows the row to its lines, it is not cut to the
+/// one-line box's height (a layout merges its items' maxima across by the smallest).
+#[test]
+fn a_wrapped_box_beside_a_one_line_one_grows_its_row() {
+    let (_headless, harness) = shown();
+
+    assert!(
+        harness.get_nested_height() > ROW,
+        "the wrapped box beside a one-line one has {} for its lines",
+        harness.get_nested_height()
+    );
+}
+
+/// Stacked, a long label under a short one keeps its whole width: the column is not narrowed to the short label.
+#[test]
+fn a_long_label_under_a_short_one_keeps_its_width() {
+    let (_headless, harness) = shown();
+
+    assert_eq!(
+        harness.get_column_long_width(),
+        harness.get_column_long_preferred(),
+        "the long label is not cut to the short one's width"
+    );
+}
+
+/// A row a layout stretched past its label is not a target there: a click beside the label does nothing.
+#[test]
+fn a_click_beside_the_label_does_nothing() {
+    let (mut headless, harness) = shown();
+
+    headless.click(BESIDE, harness.get_check_y() + MID);
+    headless.settle();
+    assert_eq!(harness.get_check_flips(), 0, "a click beside the label");
+    assert_eq!(harness.get_check_state(), CheckboxState::Unchecked);
+}
+
+/// A box without text is the box alone: a table row sets its height.
+#[test]
+fn a_box_without_text_fits_a_table_row() {
+    let (_headless, harness) = shown();
+
+    assert_eq!(harness.get_bare_height(), TABLE_ROW, "as tall as the row");
+}
+
+/// Off, the switch's track has a `line-strong` edge: its `control` fill alone is under 3:1 on the ground.
+#[test]
+fn an_off_switch_has_a_line_strong_edge() {
+    let (mut headless, harness) = shown();
+    rest(&mut headless);
+
+    assert_eq!(
+        headless.pixel(0, (harness.get_switch_y() + MID) as usize),
+        LINE_STRONG,
+        "the off track's edge"
+    );
+}
+
+/// A disabled switch flips neither by a click nor by a screen reader's press, and says why on hover.
+#[test]
+fn a_disabled_switch_does_not_flip_and_says_why() {
+    let (mut headless, harness) = shown();
+    let y = harness.get_off_switch_y() + MID;
+
+    headless.click(SWITCH_W / 2.0, y);
+    headless.settle();
+    only(&harness, "Follow changes", AccessibleRole::Switch).invoke_accessible_default_action();
+    headless.settle();
+    assert!(!harness.get_off_switch_on(), "a disabled switch stays off");
+    assert_eq!(harness.get_off_switch_flips(), 0);
+    headless.hover(SWITCH_W / 2.0, y);
+    headless.settle();
+    headless.wait(PAST_TOOLTIP_DELAY);
+    headless.settle();
+    assert!(
+        harness.get_off_switch_tooltip(),
+        "a disabled switch says why"
+    );
+}
+
+/// A screen reader's press on a disabled box does nothing either.
+#[test]
+fn a_screen_readers_press_on_a_disabled_box_does_nothing() {
+    let (mut headless, harness) = shown();
+
+    only(&harness, "Free space", AccessibleRole::Checkbox).invoke_accessible_default_action();
+    headless.settle();
+    assert_eq!(harness.get_off_state(), CheckboxState::Unchecked);
+}
+
+/// A screen reader hears a check box by its label, whether it is checked, and its tooltip as its description.
+#[test]
+fn a_screen_reader_hears_a_check_box() {
+    let (mut headless, harness) = shown();
+    let check = || only(&harness, "Show hidden files", AccessibleRole::Checkbox);
+    assert_eq!(check().accessible_checkable(), Some(true));
+    assert_eq!(check().accessible_checked(), Some(false));
+
+    headless.click(BOX / 2.0, harness.get_check_y() + MID);
+    headless.settle();
+    assert_eq!(
+        check().accessible_checked(),
+        Some(true),
+        "checked, it says so"
+    );
+    assert_eq!(
+        only(&harness, "Free space", AccessibleRole::Checkbox)
+            .accessible_description()
+            .as_deref(),
+        Some("The free space shows on a whole drive only"),
+        "the tooltip is the description"
+    );
+}
+
+/// An indeterminate box is not checked, and says «Partly checked» as its value (Slint has no mixed state).
+#[test]
+fn a_screen_reader_hears_an_indeterminate_box_as_partly_checked() {
+    let (_headless, harness) = shown();
+
+    let mixed = only(&harness, "All copies", AccessibleRole::Checkbox);
+    assert_eq!(mixed.accessible_checked(), Some(false));
+    assert_eq!(mixed.accessible_value().as_deref(), Some("Partly checked"));
+}
+
+/// A screen reader hears a radio group and how many it holds, each item's place, whether it is chosen and why a
+/// disabled one is off.
+#[test]
+fn a_screen_reader_hears_a_radio_group_and_its_items() {
+    let (mut headless, harness) = shown();
+    let group = ElementHandle::find_by_element_type_name(&harness, "RadioGroup")
+        .next()
+        .expect("the radio group");
+    assert_eq!(group.accessible_role(), Some(AccessibleRole::RadioGroup));
+    assert_eq!(
+        group.accessible_item_count(),
+        Some(3),
+        "the group says how many"
+    );
+
+    let off = only(
+        &harness,
+        "The folder open in the map",
+        AccessibleRole::RadioButton,
+    );
+    assert_eq!(
+        off.accessible_item_index(),
+        Some(1),
+        "each item says its place"
+    );
+    assert_eq!(off.accessible_enabled(), Some(false));
+    assert_eq!(
+        off.accessible_description().as_deref(),
+        Some("Zoom the map into a folder first")
+    );
+    headless.click(BOX / 2.0, item_y(&harness, 2.0));
+    headless.settle();
+    let last = only(&harness, "The selection", AccessibleRole::RadioButton);
+    assert_eq!(
+        last.accessible_checked(),
+        Some(true),
+        "the chosen one is checked"
+    );
+}
+
+/// A screen reader hears a switch by its label, on or off, and its tooltip as its description.
+#[test]
+fn a_screen_reader_hears_a_switch() {
+    let (mut headless, harness) = shown();
+    let switch = || {
+        named(&harness, "Live updates", AccessibleRole::Switch)
+            .into_iter()
+            .find(|switch| {
+                switch
+                    .accessible_description()
+                    .is_some_and(|said| !said.is_empty())
+            })
+            .expect("the switch with a tooltip")
+    };
+    assert_eq!(switch().accessible_checked(), Some(false));
+    assert_eq!(
+        switch().accessible_description().as_deref(),
+        Some("The list follows the disk as it changes")
+    );
+
+    headless.click(SWITCH_W / 2.0, harness.get_switch_y() + MID);
+    headless.settle();
+    assert_eq!(switch().accessible_checked(), Some(true), "on, it says so");
+}
+
+/// Inside a popup their tooltips go to the popup's host: each shows, and the window draws no bubble under the popup.
+#[test]
+fn inside_a_popup_the_tooltips_go_to_its_host() {
+    let (mut headless, harness) = shown();
+    let y = harness.get_hosted_y() + MID;
+
+    let hosted: [(&str, f32, fn(&KitChoiceHarness) -> bool); 3] = [
+        ("box", BOX / 2.0, KitChoiceHarness::get_hosted_check_tooltip),
+        (
+            "radio item",
+            harness.get_hosted_radio_x() + BOX / 2.0,
+            |harness| harness.get_hosted_radio_tooltip() == 0,
+        ),
+        (
+            "switch",
+            harness.get_hosted_switch_x() + SWITCH_W / 2.0,
+            KitChoiceHarness::get_hosted_switch_tooltip,
+        ),
+    ];
+    for (name, x, tooltip_shown) in hosted {
+        rest(&mut headless);
+        headless.hover(x, y);
+        headless.settle();
+        headless.wait(PAST_TOOLTIP_DELAY);
+        headless.settle();
+        let shown = tooltip_shown(&harness);
+        assert!(shown, "the {name}'s tooltip shows");
+        assert_eq!(
+            bubble(&harness),
+            None,
+            "the window does not draw the {name}'s"
+        );
+    }
 }

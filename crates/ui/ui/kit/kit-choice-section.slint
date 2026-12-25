@@ -93,6 +93,7 @@ export component KitChoiceSection inherits VerticalLayout {
 
                 Checkbox {
                     text: KitChoiceData.long-label;
+                    wrap: LabelWrap.none;
                 }
             }
 
@@ -103,6 +104,21 @@ export component KitChoiceSection inherits VerticalLayout {
                 Checkbox {
                     text: KitChoiceData.long-label;
                     wrap: LabelWrap.word;
+                }
+            }
+        }
+
+        // A table's checkbox column: the box alone, as tall as a row.
+        KitRow {
+            name: "no text, table row";
+
+            for value in KitChoiceData.checkbox-states: HorizontalLayout {
+                alignment: start;
+                height: Size.row;
+
+                Checkbox {
+                    state: value;
+                    accessible-label: "Select the row";
                 }
             }
         }
@@ -258,6 +274,7 @@ export component KitChoiceSection inherits VerticalLayout {
 
                 Switch {
                     text: "Mostra «Analizza con DiskDome» su cartelle e unità";
+                    wrap: LabelWrap.none;
                 }
             }
 

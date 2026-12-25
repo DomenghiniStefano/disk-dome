@@ -41,8 +41,8 @@ export struct SegmentedItem {
     // Said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); on a disabled segment,
     // why.
     tooltip: string,
-    // The keys that choose it from the whole window («Ctrl+Alt+1»), shown in its tooltip as key caps; the owner
-    // handles the keys.
+    // The keys that choose it from the whole window («Ctrl+Alt+1»), shown after the text in its tooltip as plain
+    // caption text, as menus and Windows show it; the owner handles the keys.
     tooltip-shortcut: string,
     disabled: bool,
 }
@@ -68,6 +68,9 @@ export component SegmentedControl {
     in property <bool> wrap-around: true;
     // The Kit window only (`docs/slint.md` › The Kit): hover and pressed are shown on the segment after the chosen one.
     in property <KitState> kit-state: KitState.live;
+    // Who draws its tooltips (`TooltipLayer.host`): 0, the window; inside a popup (the Filters panel), that popup's
+    // `TooltipHost`.
+    in property <int> tooltip-host;
 
     // The segment whose tooltip shows, -1 with none (the tests read it).
     out property <int> tooltip-index: group.tooltip-index;
@@ -91,6 +94,7 @@ export component SegmentedControl {
 
     forward-focus: group;
     accessible-role: radio-group;
+    accessible-item-count: root.items.length;
     accessible-enabled: root.enabled;
 
     group := RovingGroup {
@@ -134,6 +138,7 @@ export component SegmentedControl {
             animate background { duration: Motion.fast; }
 
             accessible-role: radio-button;
+            accessible-item-index: index;
             accessible-label: item.text;
             accessible-description: item.tooltip;
             accessible-enabled: self.live;
@@ -168,6 +173,7 @@ export component SegmentedControl {
                 full-text: item.text;
                 cut: icon-only || content.cut;
                 shortcut: item.tooltip-shortcut;
+                host: root.tooltip-host;
                 kit-state: root.kit-state;
                 hovered: segment.hovered;
                 focused: chosen && group.show-focus;

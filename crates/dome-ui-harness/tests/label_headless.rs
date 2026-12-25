@@ -4,13 +4,14 @@
 //! nothing drawn under them; a wrapped text starts at the top of a taller box. A
 //! `SelectableLabel` is selected by a drag and by Ctrl+A, cleared by a click, a right click on it reaches the context
 //! menu's area and keeps the selection for «Copy», a double click selects a word and a triple click the line, and Tab
-//! reaches it.
+//! reaches it and shows the focus ring, which a click does not.
 
 use dome_ui_harness::design_system;
-use dome_ui_harness::generated::KitLabelHarness;
+use dome_ui_harness::generated::{KitLabelHarness, Theme};
 use std::time::Duration;
 
 use dome_ui_headless::Headless;
+use dome_ui_headless::pixels::rgba;
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -20,6 +21,8 @@ const HEIGHT: u32 = 600;
 const BODY_LINE: f32 = 18.0;
 /// Longer than a double click's interval: the next click counts as a first one.
 const CLICK_PAUSE: Duration = Duration::from_secs(1);
+/// Where the focus ring is drawn, left of the label: past `focus-gap` (1), inside the `border-focus` (2) line.
+const RING_OUT: f32 = 2.0;
 
 fn open() -> (Headless, KitLabelHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
@@ -270,5 +273,27 @@ fn a_wrapped_text_starts_at_the_top_of_a_taller_box() {
         ),
         None,
         "nothing under the first line"
+    );
+}
+
+/// Reached by Tab, the selectable label shows the focus ring; focused by a click, it does not.
+#[test]
+fn tab_shows_the_focus_ring_on_a_selectable_label() {
+    let (mut headless, harness) = open();
+    let (x, y, _) = pick(&harness);
+    let focus = rgba(harness.global::<Theme>().get_focus());
+    let (ring, middle) = ((x - RING_OUT) as usize, y as usize);
+
+    headless.click(x + 4.0, y);
+    headless.settle();
+    assert_ne!(headless.pixel(ring, middle), focus, "a click shows no ring");
+    headless.press_key_with(Key::Shift, Key::Tab);
+    headless.settle();
+    headless.press_key(Key::Tab);
+    headless.settle();
+    assert_eq!(
+        headless.pixel(ring, middle),
+        focus,
+        "reached by Tab, the label shows the focus ring"
     );
 }

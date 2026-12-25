@@ -3,7 +3,7 @@
 //! disabled one says nothing and still shows its tooltip, the pointer lays the hover veil and a stronger ink on it, its
 //! tooltip says its label after the delay and at once on keyboard focus (Esc puts it away), one out of the Tab order
 //! is skipped by Tab and keeps the focus where it was when clicked, and a screen reader hears a button named by its
-//! label.
+//! label; its tooltip shortcut is said beside the label.
 
 use std::time::Duration;
 
@@ -240,4 +240,23 @@ fn a_screen_reader_hears_a_button_named_by_its_label() {
         .next()
         .expect("the disabled one");
     assert_eq!(disabled.accessible_enabled(), Some(false));
+}
+
+/// Its `tooltip-shortcut` is said in the bubble beside the label, as «Close tab (Ctrl+W)» in every Windows tab bar.
+#[test]
+fn the_tooltip_says_the_shortcut_beside_the_label() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = open(&mut headless);
+
+    headless.hover(harness.get_loose_x() + NORMAL / 2.0, middle());
+    headless.wait(PAST_TOOLTIP_DELAY);
+    let shown = ElementHandle::find_by_element_type_name(&harness, "TooltipBubble")
+        .next()
+        .expect("the tooltip shows");
+    assert_eq!(shown.accessible_label().as_deref(), Some("Close tab"));
+    assert_eq!(
+        shown.accessible_description().as_deref(),
+        Some("Ctrl+W"),
+        "the bubble says the shortcut"
+    );
 }

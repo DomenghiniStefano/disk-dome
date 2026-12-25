@@ -104,7 +104,6 @@ export global Size {
     // The empty state's call to action: one per screen, same in both densities.
     out property <length> control-hero: 40px;
     out property <length> icon-hero: 18px;
-    out property <length> button-pad-x-hero: 20px;
     out property <length> button-hero-min-w: 160px;
     // The gap between a segmented control's frame and its chosen segment (`segmented-control.slint`).
     out property <length> segment-inset: 2px;
@@ -183,6 +182,9 @@ export global Size {
     out property <length> option-card-text-gap: 2px;
     // The width an option card asks for (EmuDome's choice cards); side by side the cards share the row equally from it.
     out property <length> option-card-w: 240px;
+    // A `tile` option card's picture (a map style's live preview, § 6.10): the spec's 96 × 64, the same in both densities.
+    out property <length> option-tile-image-w: 96px;
+    out property <length> option-tile-image-h: 64px;
     // The empty state's icon (`crates/dome-ui/ui/components/empty-state/empty-state.slint`).
     out property <length> empty-icon: 32px;
     // The room around the empty state's icon on its filled square (`EmptyStateMedia.icon`): shadcn's `EmptyMedia` keeps

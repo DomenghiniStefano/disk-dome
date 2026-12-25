@@ -158,6 +158,23 @@ impl Headless {
             .dispatch_event(WindowEvent::KeyReleased { text });
     }
 
+    /// A key held down: pressed, then `repeats` times the keyboard's auto-repeat (`KeyPressRepeated`, whose event says
+    /// `repeat`), then let go, the loop settling after each event.
+    pub fn hold_key(&mut self, key: slint::platform::Key, repeats: u32) {
+        let text = SharedString::from(key);
+        self.window
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        self.settle();
+        for _ in 0..repeats {
+            self.window
+                .dispatch_event(WindowEvent::KeyPressRepeated { text: text.clone() });
+            self.settle();
+        }
+        self.window
+            .dispatch_event(WindowEvent::KeyReleased { text });
+        self.settle();
+    }
+
     pub fn click(&mut self, x: f32, y: f32) {
         self.click_button(x, y, PointerEventButton::Left);
     }

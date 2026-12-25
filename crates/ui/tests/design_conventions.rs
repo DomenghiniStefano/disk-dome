@@ -412,10 +412,10 @@ const RULES: &[Rule] = &[
     Rule {
         name: "icon-label",
         check: |s| {
-            // An `IconButton`, or a `Button`, `ToggleButton` or `MenuButton` with an `icon` and no `text`. Blind
-            // spot: a button whose text is bound to an empty string is not recognised.
+            // An `IconButton`, a `Button`, `ToggleButton` or `MenuButton` with an `icon` and no `text`, or a `Checkbox`
+            // with no `text` (a table's checkbox column). Blind spot: a text bound to an empty string is not recognised.
             let mut found = vec![];
-            for m in Regex::new(r"\b(?:IconButton|ToggleButton|MenuButton|Button)\s*\{")
+            for m in Regex::new(r"\b(?:IconButton|ToggleButton|MenuButton|Button|Checkbox)\s*\{")
                 .expect("test data is valid")
                 .find_iter(&s.bare)
             {
@@ -425,6 +425,7 @@ const RULES: &[Rule] = &[
                 }
                 let body = block_after(&s.bare, m.end());
                 let icon_only = m.as_str().starts_with("Icon")
+                    || (m.as_str().starts_with("Checkbox") && !has_property(body, "text"))
                     || (has_property(body, "icon") && !has_property(body, "text"));
                 if icon_only && !body.contains("accessible-label") {
                     found.push(m.as_str().to_owned());
@@ -999,6 +1000,12 @@ fn icon_label_catches_an_icon_only_button() {
         count(r#"ToggleButton { icon: Icons.filter; text: @tr("Filters"); }"#),
         0
     );
+    assert_eq!(count("Checkbox { state: CheckboxState.checked; }"), 1);
+    assert_eq!(
+        count(r#"Checkbox { accessible-label: @tr("Select the row"); }"#),
+        0
+    );
+    assert_eq!(count(r#"Checkbox { text: @tr("Show hidden files"); }"#), 0);
 }
 
 #[test]

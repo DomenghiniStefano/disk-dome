@@ -6,8 +6,11 @@
 // arrow keys choose the previous / next enabled card and `wrap-around` goes round the ends, Space chooses the focused
 // card, Enter does nothing, Esc puts the tooltip away; a click chooses a card. A disabled card is faded, skipped by
 // the keyboard and says why in its tooltip; a title that does not fit is cut with «…» before the badge and said whole
-// in the tooltip. Not done: Home / End (Radix's RadioGroup has none either), an icon or free content inside a card
-// (a screen that needs one builds its own from `Card`).
+// in the tooltip. A screen reader hears a radio group of N cards and each card's place («2 of 3»). A `tile` layout
+// (a map style, § 6.10) draws each card's `image` (`option-tile-image-w` × `-h`) above its title, without a
+// description or a circle, the chosen tile's `accent` edge saying the choice; tiles sit side by side, `columns` to a
+// row. Not done: Home / End (Radix's RadioGroup has none either), an icon or free content inside a card (a screen
+// that needs one builds its own from `Card`).
 //
 // Slint functions have no loops, so skipping the disabled cards is answered by Rust through `OptionCardNav`
 // (`crates/dome-ui/src/roving.rs`, the walk the radio group shares, wired by `option_card_nav!` on every window).
@@ -34,6 +37,10 @@ import { Tooltip } from "../tooltip/tooltip.slint";
 // or nothing, the edge and the fill alone saying the choice (as a Radix radio card without indicator).
 export enum OptionCardIndicator { radio, none }
 
+// How the cards are drawn: a `row` (the circle, the title and the description side by side with the circle), or a
+// `tile` (a picture above the title, as Settings' map styles).
+export enum OptionCardLayout { row, tile }
+
 // One card. Only `title` is needed.
 export struct OptionCardItem {
     // Shown, and its accessible name.
@@ -43,6 +50,8 @@ export struct OptionCardItem {
     // A badge after the title («Recommended»), none when empty.
     badge: string,
     badge-variant: BadgeVariant,
+    // A `tile` card's picture, above its title (a map style's live preview); a `row` card draws none.
+    image: image,
     // Said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); on a disabled card, why.
     tooltip: string,
     disabled: bool,
@@ -78,6 +87,10 @@ component OptionCard {
     in property <bool> focused;
     in property <bool> group-enabled;
     in property <OptionCardIndicator> indicator;
+    in property <OptionCardLayout> layout;
+    in property <int> tooltip-host;
+    // Its place in the group, said by a screen reader («2 of 3»).
+    in property <int> index;
     in property <LabelWrap> wrap;
     // Side by side, a card grows to the row's tallest, so the cards of a row end together.
     in property <bool> fill-height;
@@ -88,20 +101,22 @@ component OptionCard {
     callback clicked;
 
     property <bool> live: root.group-enabled && !root.item.disabled;
-    property <bool> has-mark: root.indicator == OptionCardIndicator.radio;
+    property <bool> is-tile: root.layout == OptionCardLayout.tile;
+    property <bool> has-mark: !root.is-tile && root.indicator == OptionCardIndicator.radio;
     property <bool> has-badge: root.item.badge != "";
-    property <bool> has-description: root.item.description != "";
+    property <bool> has-description: !root.is-tile && root.item.description != "";
 
     min-width: body.min-width;
-    // Every card asks for the same width, so side by side they share the row equally.
-    preferred-width: max(body.min-width, Size.option-card-w);
-    max-width: Size.unbounded;
+    // Every row card asks for the same width, so side by side they share the row equally; a tile hugs its picture.
+    preferred-width: root.is-tile ? body.preferred-width : max(body.min-width, Size.option-card-w);
+    max-width: root.is-tile ? self.preferred-width : Size.unbounded;
     min-height: body.min-height;
     preferred-height: body.preferred-height;
     max-height: root.fill-height ? Size.unbounded : self.preferred-height;
     opacity: StateLook.faded(!root.item.disabled);
 
     accessible-role: radio-button;
+    accessible-item-index: root.index;
     accessible-label: root.item.title;
     accessible-description: root.item.disabled && root.item.tooltip != "" ? root.item.tooltip : root.item.description;
     accessible-enabled: root.live;
@@ -139,7 +154,22 @@ component OptionCard {
 
         VerticalLayout {
             alignment: start;
-            spacing: Size.option-card-text-gap;
+            spacing: root.is-tile ? Spacing.label-gap : Size.option-card-text-gap;
+
+            // A tile's picture, on the `field` ground while it loads or where it is transparent.
+            if root.is-tile: Rectangle {
+                width: Size.option-tile-image-w;
+                height: Size.option-tile-image-h;
+                background: Theme.field;
+
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.item.image;
+                    image-fit: cover;
+                    accessible-role: none;
+                }
+            }
 
             HorizontalLayout {
                 alignment: start;
@@ -194,6 +224,7 @@ component OptionCard {
         text: root.item.tooltip;
         full-text: root.item.title;
         cut: name-label.cut;
+        host: root.tooltip-host;
         kit-state: root.kit-state;
         hovered: press.hovered;
         focused: root.focused;
@@ -214,10 +245,17 @@ export component OptionCardGroup {
     // The arrow keys go round the ends.
     in property <bool> wrap-around: true;
     in property <OptionCardIndicator> indicator: OptionCardIndicator.radio;
+    // `row` cards, or `tile`s with a picture above the title (side by side, `columns` to a row; `orientation` and
+    // `indicator` do not apply).
+    in property <OptionCardLayout> layout: OptionCardLayout.row;
+    // Tiles to a row before the next one starts; 0 keeps them all on one row.
+    in property <int> columns;
     // How the descriptions wrap: between words by default; `none` keeps one line, cut with «…».
     in property <LabelWrap> wrap: LabelWrap.word;
     // The Kit window only (`docs/slint.md` › The Kit): hover and pressed are shown on the card after the focused one.
     in property <KitState> kit-state: KitState.live;
+    // Who draws its tooltips (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
+    in property <int> tooltip-host;
 
     // The card the keyboard is on: the chosen one, or the first enabled one with none chosen (Radix's roving focus).
     out property <int> focus-index: root.current-index >= 0 && root.current-index < root.items.length
@@ -228,7 +266,10 @@ export component OptionCardGroup {
     // The user chose another card.
     callback selected(index: int);
 
-    property <bool> vertical: root.orientation == Orientation.vertical;
+    property <bool> tiles: root.layout == OptionCardLayout.tile;
+    property <bool> vertical: !root.tiles && root.orientation == Orientation.vertical;
+    // Tiles wrap after `columns`; 0 is one row.
+    property <int> per-row: root.tiles && root.columns > 0 ? root.columns : max(1, root.items.length);
     property <int> kit-item: KitItem.index(root.focus-index, root.items.length);
 
     function choose(index: int) {
@@ -247,6 +288,7 @@ export component OptionCardGroup {
 
     forward-focus: group;
     accessible-role: radio-group;
+    accessible-item-count: root.items.length;
     accessible-enabled: root.enabled;
 
     group := RovingGroup {
@@ -271,16 +313,19 @@ export component OptionCardGroup {
         spacing-vertical: Size.option-card-gap;
 
         for item[index] in root.items: OptionCard {
-            row: root.vertical ? index : 0;
-            col: root.vertical ? 0 : index;
+            row: root.vertical ? index : floor(index / root.per-row);
+            col: root.vertical ? 0 : mod(index, root.per-row);
             horizontal-stretch: 1;
             item: item;
             chosen: index == root.current-index;
             focused: index == root.focus-index && group.show-focus;
             group-enabled: root.enabled;
             indicator: root.indicator;
+            layout: root.layout;
+            tooltip-host: root.tooltip-host;
+            index: index;
             wrap: root.wrap;
-            fill-height: !root.vertical;
+            fill-height: !root.vertical && !root.tiles;
             kit-state: KitItem.state(root.kit-state, index, root.kit-item);
             clicked => {
                 group.focus();

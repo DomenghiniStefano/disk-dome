@@ -4,12 +4,16 @@
 //! segment's shortcut shows in its tooltip; icon-only segments are square and say their text in the tooltip, at once on
 //! keyboard focus, and Esc puts it away. Long labels in a narrow box give way and say their full text in the tooltip;
 //! the control hugs its segments, or fills its layout's width split equally; `small` and `normal` take the controls'
-//! heights. The Kit forces a hover or a press on the segment after the chosen one.
+//! heights. The Kit forces a hover or a press on the segment after the chosen one. A screen reader hears a radio group
+//! of N radio buttons, each named by its text (icon-only too), its place, whether it is chosen, and a disabled one's
+//! reason; inside a popup the tooltips go to the popup's host.
 
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::KitSegmentedHarness;
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::{bubble, only};
 use dome_ui_headless::waits::PAST_TOOLTIP_DELAY;
+use i_slint_backend_testing::AccessibleRole;
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -323,4 +327,53 @@ fn the_kit_forces_the_segment_after_the_chosen_one() {
         pixel(2.0),
         "the forced hover is on the segment after the chosen one"
     );
+}
+
+/// A screen reader hears a radio group and how many it holds, then each segment: a radio button named by its text,
+/// its place in the group, chosen or not, and a disabled one's reason as its description.
+#[test]
+fn a_screen_reader_hears_the_group_and_each_segment() {
+    let (_headless, harness) = open();
+
+    let view = only(&harness, "View", AccessibleRole::RadioGroup);
+    assert_eq!(
+        view.accessible_item_count(),
+        Some(4),
+        "the group says how many"
+    );
+
+    let both = only(&harness, "Both", AccessibleRole::RadioButton);
+    assert_eq!(both.accessible_item_index(), Some(1), "each says its place");
+    assert_eq!(both.accessible_enabled(), Some(false));
+    assert_eq!(
+        both.accessible_description().as_deref(),
+        Some("Not now"),
+        "a disabled segment says why"
+    );
+    let tree = only(&harness, "Tree", AccessibleRole::RadioButton);
+    assert_eq!(tree.accessible_item_index(), Some(3));
+    assert_eq!(tree.accessible_checked(), Some(false));
+
+    // Icon only, the text is still its name; the chosen one is said checked.
+    let dark = only(&harness, "Dark", AccessibleRole::RadioButton);
+    assert_eq!(dark.accessible_checkable(), Some(true));
+    assert_eq!(
+        dark.accessible_checked(),
+        Some(true),
+        "the chosen one is checked"
+    );
+}
+
+/// Inside a popup the tooltips go to the popup's host: this window has none for it, so resting on the segment shows
+/// its tooltip and the window draws no bubble under the popup.
+#[test]
+fn inside_a_popup_the_tooltip_goes_to_its_host() {
+    let (mut headless, harness) = open();
+
+    headless.hover(FILL_PROBE, harness.get_hosted_y() + INSET + 4.0);
+    headless.settle();
+    headless.advance(PAST_TOOLTIP_DELAY);
+    headless.settle();
+    assert_eq!(harness.get_hosted_tooltip(), 0, "the tooltip shows");
+    assert_eq!(bubble(&harness), None, "the window does not draw it");
 }

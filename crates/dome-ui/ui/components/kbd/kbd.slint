@@ -1,8 +1,9 @@
-// Kbd: a key cap for help, menus and tooltips, as shadcn's Kbd: `caption` in `ink-muted`, a 1 px `line`
-// edge, radius `badge`, `kbd-pad-x` each side, at least as wide as it is tall so a one-letter key is square.
-// `KbdGroup` sets the caps of a shortcut side by side («Ctrl» «Maiusc» «F»). The key names come translated from the
-// screen (Windows' own Italian names: Ctrl, Maiusc, Alt, Canc, Invio, Esc, Tab, Backspace); the cap never
-// translates or cuts them. Text, not a control: no pointer, no focus.
+// Kbd: a key cap for the shortcuts help and the command palette (§ 6.19), as shadcn's Kbd; menus and tooltips write
+// their shortcuts as plain text, as Windows does. `caption` in `ink-muted`, a 1 px `line` edge, radius `badge`,
+// `kbd-pad-x` each side, at least as wide as it is tall so a one-letter key is square. `KbdGroup` sets the caps of a
+// shortcut side by side («Ctrl» «Maiusc» «F»). The key names come translated from the screen (Windows' own Italian
+// names: Ctrl, Maiusc, Alt, Canc, Invio, Esc, Tab, Backspace); the cap never translates or cuts them. Text, not a
+// control: no pointer, no focus.
 
 import { Size } from "../../tokens/size.slint";
 import { Radius } from "../../tokens/radius.slint";
@@ -47,14 +48,29 @@ export component Kbd {
     }
 }
 
-// The caps of one shortcut, in order, `kbd-gap` apart (shadcn's KbdGroup). Screen readers read each cap.
-export component KbdGroup inherits HorizontalLayout {
+// The caps of one shortcut, in order, `kbd-gap` apart (shadcn's KbdGroup). A screen reader hears one text, `label`
+// («Ctrl+Maiusc+F», given by the screen, as Slint cannot join a list), not each cap.
+export component KbdGroup {
     in property <[string]> keys;
+    // The whole shortcut as a screen reader says it.
+    in property <string> label;
 
-    spacing: Size.kbd-gap;
-    alignment: start;
+    min-width: row.min-width;
+    preferred-width: row.preferred-width;
+    min-height: row.min-height;
+    preferred-height: row.preferred-height;
+    max-height: row.max-height;
 
-    for key in root.keys: Kbd {
-        text: key;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.label;
+
+    row := HorizontalLayout {
+        spacing: Size.kbd-gap;
+        alignment: start;
+
+        for key in root.keys: Kbd {
+            text: key;
+            accessible-role: none;
+        }
     }
 }

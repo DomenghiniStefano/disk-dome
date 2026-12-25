@@ -52,9 +52,10 @@ export component Label {
     out property <bool> cut: root.wrapped ? glyphs.preferred-height > root.height : glyphs.preferred-width > root.width;
 
     property <bool> wrapped: root.wrap != LabelWrap.none;
-    // The font's own line, which a wrapped text steps by (Slint's `Text` has no line height to set).
-    property <length> font-line: line.preferred-height;
-    // What `line` measures: any one character gives the font's line. Never drawn, so not a text to translate.
+    // The font's own line, which a wrapped text steps by (Slint's `Text` has no line height to set). Measured only
+    // under a line limit: the measuring `Text` sits inside an `if`, so its height is copied here.
+    property <length> font-line;
+    // What the measuring `Text` reads: any one character gives the font's line. Never drawn, so not a text to translate.
     property <string> line-sample: " ";
     property <length> wrapped-height: root.max-lines > 0
         ? min(glyphs.preferred-height, root.font-line * root.max-lines) : glyphs.preferred-height;
@@ -82,13 +83,19 @@ export component Label {
         accessible-role: none;
     }
 
-    // Measures one line in the same font; never drawn.
-    line := Text {
+    // Measures one line in the same font; never drawn, and only made for a line limit (a table makes a label per cell).
+    if root.max-lines > 0: Text {
         visible: false;
         text: root.line-sample;
         font-family: glyphs.font-family;
         font-size: glyphs.font-size;
         font-weight: glyphs.font-weight;
         accessible-role: none;
+        init => {
+            root.font-line = self.preferred-height;
+        }
+        changed preferred-height => {
+            root.font-line = self.preferred-height;
+        }
     }
 }

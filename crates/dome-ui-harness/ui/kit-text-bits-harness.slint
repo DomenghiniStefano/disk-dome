@@ -4,8 +4,10 @@
 // test narrows until it folds (in the middle and from the start) and cuts its last name, and the same path left to ask
 // its own width in a row wider than it, counting what it says; badges with and without an icon; key caps short and long
 // and a shortcut of three; a filter chip, a toggle chip, a category's and an age's swatch, a long chip in a box too
-// narrow for it, counting what each one says; then a long badge, a long key cap, a long chip and a long one-segment path
-// in boxes too narrow for them, and a badge laid over a button. Tests only; texts are the test's own, not translated.
+// narrow for it, counting what each one says; saved filters (active, editable, their actions on hover), a disabled
+// toggle chip, a chip and a badge whose tooltips go to a popup's host; then a long badge, a long key cap, a long chip
+// and a long one-segment path in boxes too narrow for them, and a badge laid over a button. Tests only; texts are the
+// test's own, not translated.
 
 import {
     DomeWindow,
@@ -88,6 +90,18 @@ export component KitTextBitsHarness inherits DomeWindow {
     out property <int> removals;
     out property <int> flips;
     out property <bool> last-toggled;
+    // The saved filters: the active one and a plain one, editable with their actions on hover, and a disabled toggle.
+    out property <length> saved-y: saved-row.y;
+    out property <length> active-x: active.x;
+    out property <length> active-width: active.width;
+    out property <int> edits;
+    out property <length> off-chip-x: off-chip.x;
+    out property <bool> off-chip-checked: off-chip.checked;
+    // A chip and a badge whose tooltips go to a popup's host (1), which this window does not have.
+    out property <length> hosted-y: hosted-row.y;
+    out property <bool> hosted-chip-tooltip: hosted-chip.tooltip-shown;
+    out property <length> hosted-badge-x: hosted-badge.x;
+    out property <bool> hosted-badge-tooltip: hosted-badge.tooltip-shown;
     // The narrow box the long chip must fit in.
     out property <length> narrow-box: Size.button-min-w;
     out property <length> long-y: narrow.y;
@@ -184,6 +198,7 @@ export component KitTextBitsHarness inherits DomeWindow {
 
             group := KbdGroup {
                 keys: ["Ctrl", "Maiusc", "F"];
+                label: "Ctrl+Maiusc+F";
             }
         }
 
@@ -222,6 +237,53 @@ export component KitTextBitsHarness inherits DomeWindow {
                 variant: ChipVariant.toggle;
                 swatch: ChipSwatch.age;
                 age: AgeBucket.y1;
+            }
+        }
+
+        saved-row := HorizontalLayout {
+            alignment: LayoutAlignment.start;
+            spacing: Spacing.group-gap;
+
+            active := Chip {
+                text: "Old videos";
+                icon: Icons.bookmark;
+                active: true;
+                editable: true;
+                actions-on-hover: true;
+                edited => {
+                    root.edits += 1;
+                }
+            }
+
+            Chip {
+                text: "Big files";
+                icon: Icons.bookmark;
+                editable: true;
+                actions-on-hover: true;
+            }
+
+            off-chip := Chip {
+                text: "Audio";
+                variant: ChipVariant.toggle;
+                enabled: false;
+                tooltip: "Not in this view";
+            }
+        }
+
+        hosted-row := HorizontalLayout {
+            alignment: LayoutAlignment.start;
+            spacing: Spacing.group-gap;
+
+            hosted-chip := Chip {
+                text: "Hosted chip";
+                tooltip: "Said in its popup";
+                tooltip-host: 1;
+            }
+
+            hosted-badge := Badge {
+                text: "Hosted badge";
+                tooltip: "Said in its popup";
+                tooltip-host: 1;
             }
         }
 

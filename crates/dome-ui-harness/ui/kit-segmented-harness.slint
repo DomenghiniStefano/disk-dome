@@ -2,7 +2,8 @@
 // `crates/dome-ui/ui/components/segmented-control/segmented-control.slint`): text segments with a disabled one the
 // arrow keys skip and one with a shortcut, icon-only segments (square, their text in the tooltip) with a disabled one,
 // long labels in a box too narrow for them, the same control hugging and filling a panel's width, a filling one in the
-// Kit's forced hover, and a small one for its height. Tests only; texts are the test's own, not translated.
+// Kit's forced hover, a small one for its height, and one whose tooltips go to a popup's host. Tests only; texts
+// are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -46,6 +47,8 @@ export component KitSegmentedHarness inherits DomeWindow {
     out property <length> fill-y: fill-row.y + fill.y;
     out property <length> forced-x: forced-row.x + forced.x;
     out property <length> forced-y: forced-row.y + forced.y;
+    out property <length> hosted-y: hosted-row.y;
+    out property <int> hosted-tooltip: hosted.tooltip-index;
 
     VerticalLayout {
         alignment: start;
@@ -121,6 +124,17 @@ export component KitSegmentedHarness inherits DomeWindow {
                 width-mode: SegmentedWidth.fill;
                 kit-state: KitState.hover;
                 accessible-label: "Forced";
+            }
+        }
+
+        // As in a popup: its tooltips go to the popup's host (1), which this window does not have, so none is drawn.
+        hosted-row := HorizontalLayout {
+            alignment: start;
+
+            hosted := SegmentedControl {
+                items: [{ text: "Hosted", tooltip: "Said in its popup" }];
+                tooltip-host: 1;
+                accessible-label: "Hosted";
             }
         }
 

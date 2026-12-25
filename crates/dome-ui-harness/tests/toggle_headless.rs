@@ -2,12 +2,17 @@
 //! `KitToggleHarness`: the three sizes are square with an icon only, a text toggle hugs its label and an icon widens
 //! it, the outline variant draws its edge, a long label gives way to its box down to a square and says its full text in
 //! the tooltip, a click, Space and Enter flip it and say so through `toggled`, and an icon-only toggle reached by Tab
-//! says its label in the tooltip, which Esc puts away.
+//! says its label in the tooltip, which Esc puts away; a disabled toggle flips neither by a click nor by a screen
+//! reader's press and says why, a screen reader hears `checked`, a checked toggle takes the veil under the pointer,
+//! and one that opens a panel is heard expanded or collapsed with its count as its value.
 
 use dome_ui_harness::design_system;
-use dome_ui_harness::generated::KitToggleHarness;
+use dome_ui_harness::generated::{KitToggleHarness, Theme};
 use dome_ui_headless::Headless;
-use dome_ui_headless::waits::PAST_TOOLTIP_DELAY;
+use dome_ui_headless::access::{bubble, only};
+use dome_ui_headless::pixels::{near, over, rgba};
+use dome_ui_headless::waits::{PAST_FAST, PAST_TOOLTIP_DELAY};
+use i_slint_backend_testing::AccessibleRole;
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -20,6 +25,10 @@ const LARGE: f32 = 32.0;
 /// A leading icon adds the icon (16 at normal density) and `label-gap` (6), and takes the 2 px the padding loses on
 /// the side with an icon (`button-pad-x` 10 → `button-pad-x-icon` 8).
 const ICON_LEAD: f32 = 16.0 + 6.0 - 2.0;
+/// How far inside a toggle the pointer goes and its fill is read: past the rounded corner, short of the label.
+const INSIDE: f32 = 4.0;
+/// A point far from every toggle, where the pointer rests to leave no hover.
+const AWAY: (f32, f32) = (900.0, 580.0);
 
 fn open() -> (Headless, KitToggleHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
@@ -175,4 +184,104 @@ fn an_icon_only_toggle_reached_by_tab_says_its_label_until_esc() {
     headless.press_key(Key::Escape);
     headless.settle();
     assert!(!harness.get_small_tooltip(), "Esc puts the tooltip away");
+}
+
+/// The point `INSIDE` a toggle of the states row starting at `x`, at its middle.
+fn in_states_row(harness: &KitToggleHarness, x: f32) -> (f32, f32) {
+    (x + INSIDE, harness.get_states_y() + NORMAL / 2.0)
+}
+
+/// Disabled, neither a click nor a screen reader's press flips it.
+#[test]
+fn a_disabled_toggle_does_not_flip() {
+    let (mut headless, harness) = open();
+
+    let (x, y) = in_states_row(&harness, harness.get_off_x());
+    headless.click(x, y);
+    headless.settle();
+    only(&harness, "Hidden files", AccessibleRole::Button).invoke_accessible_default_action();
+    headless.settle();
+    assert!(
+        !harness.get_off_checked(),
+        "a disabled toggle does not flip"
+    );
+    assert_eq!(harness.get_off_flips(), 0, "nor says `toggled`");
+}
+
+/// Disabled, it says why on hover.
+#[test]
+fn a_disabled_toggle_says_its_reason_on_hover() {
+    let (mut headless, harness) = open();
+
+    let (x, y) = in_states_row(&harness, harness.get_off_x());
+    headless.hover(x, y);
+    headless.settle();
+    headless.wait(PAST_TOOLTIP_DELAY);
+    headless.settle();
+    assert_eq!(bubble(&harness).as_deref(), Some("Not in this mode"));
+}
+
+/// A screen reader hears a checkable button, checked as the toggle is: a click turns both off.
+#[test]
+fn a_screen_reader_hears_whether_the_toggle_is_checked() {
+    let (mut headless, harness) = open();
+    let live = || only(&harness, "Live", AccessibleRole::Button);
+    assert_eq!(live().accessible_checkable(), Some(true));
+    assert_eq!(live().accessible_checked(), Some(true));
+
+    let (x, y) = in_states_row(&harness, harness.get_on_x());
+    headless.click(x, y);
+    headless.settle();
+    assert_eq!(
+        live().accessible_checked(),
+        Some(false),
+        "`accessible-checked` follows `checked`"
+    );
+}
+
+/// Checked, it still answers the pointer: the veil over its `accent-soft`, stronger pressed.
+#[test]
+fn a_checked_toggle_takes_the_veil_under_the_pointer() {
+    let (mut headless, harness) = open();
+    let theme = harness.global::<Theme>();
+    let (x, y) = in_states_row(&harness, harness.get_on_x());
+    let (column, row) = (x as usize, y as usize);
+    headless.hover(AWAY.0, AWAY.1);
+    headless.settle();
+    headless.wait(PAST_FAST);
+    let chosen = headless.pixel(column, row);
+
+    headless.hover(x, y);
+    headless.settle();
+    headless.wait(PAST_FAST);
+    let hovered = over(rgba(theme.get_state_hover()), chosen);
+    assert!(
+        near(headless.pixel(column, row), hovered),
+        "a hovered checked toggle shows the veil"
+    );
+    headless.press(x, y);
+    headless.settle();
+    headless.wait(PAST_FAST);
+    let pressed = over(rgba(theme.get_state_press()), chosen);
+    assert!(
+        near(headless.pixel(column, row), pressed),
+        "a pressed checked toggle shows the stronger veil"
+    );
+    headless.release(AWAY.0, AWAY.1);
+}
+
+/// A toggle that opens a panel is heard expanded or collapsed, not checked.
+#[test]
+fn a_toggle_that_opens_a_panel_is_heard_expanded_or_collapsed() {
+    let (_headless, harness) = open();
+
+    let panel = only(&harness, "Columns", AccessibleRole::Button);
+    assert_eq!(panel.accessible_checkable(), Some(false));
+    assert_eq!(panel.accessible_expandable(), Some(true));
+    assert_eq!(panel.accessible_expanded(), Some(false));
+    assert_eq!(
+        panel.accessible_value().as_deref(),
+        Some("2"),
+        "its count is its value"
+    );
 }

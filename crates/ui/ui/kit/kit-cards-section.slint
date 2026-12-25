@@ -3,7 +3,7 @@
 // (`crates/dome-ui/ui/components/option-card-group/option-card-group.slint`), in every variant and state, working: the
 // empty states' actions say they ran, a card's action, footer and click too, the scan-mode cards choose by click and
 // arrows (the stacked
-// and the side-by-side groups share the choice). A drive card built on Card shows the interface the app's `DriveCard`
+// and the side-by-side groups share the choice), the map-style tiles four to a row. A drive card built on Card shows the interface the app's `DriveCard`
 // takes. Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`); the long ones are Italian, ~25 %
 // longer than English (`docs/slint.md` › Typography).
 
@@ -21,6 +21,7 @@ import {
     OptionCardGroup,
     OptionCardItem,
     OptionCardIndicator,
+    OptionCardLayout,
     BadgeVariant,
     Button,
     ButtonVariant,
@@ -81,6 +82,22 @@ global KitCardsData {
             badge-variant: BadgeVariant.accent
         },
         { title: "Folder by folder", description: "No permissions, slower." },
+    ];
+    // Settings' map styles (§ 6.10): the pictures stand in for the live previews the treemap renderer will draw.
+    out property <[OptionCardItem]> map-styles: [
+        { title: "Classic", image: Icons.layout-dashboard },
+        { title: "Soft", image: Icons.layout-dashboard },
+        { title: "Vivid", image: Icons.layout-dashboard },
+        { title: "Cushion", image: Icons.layout-dashboard },
+        { title: "Flat", image: Icons.layout-dashboard },
+        { title: "Contrast", image: Icons.layout-dashboard },
+        { title: "Monochrome", image: Icons.layout-dashboard },
+        {
+            title: "Stile della mappa molto lungo",
+            image: Icons.layout-dashboard,
+            disabled: true,
+            tooltip: "Not in this version"
+        },
     ];
 }
 
@@ -479,6 +496,21 @@ export component KitCardsSection inherits VerticalLayout {
                     items: KitCardsData.scan-modes-it;
                     wrap: LabelWrap.none;
                 }
+            }
+        }
+    }
+
+    KitSection {
+        title: "OptionCard · tiles";
+
+        KitRow {
+            name: "map style, four to a row";
+
+            OptionCardGroup {
+                items: KitCardsData.map-styles;
+                layout: OptionCardLayout.tile;
+                columns: 4;
+                current-index: 0;
             }
         }
     }

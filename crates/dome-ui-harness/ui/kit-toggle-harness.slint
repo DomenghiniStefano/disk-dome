@@ -1,8 +1,8 @@
 // The ToggleButton's test window (`tests/toggle_headless.rs`,
 // `crates/dome-ui/ui/components/toggle-button/toggle-button.slint`): the three sizes icon only (square), a text toggle
 // that hugs its label, the outline variant's edge, a long label in a box too narrow for it and in one narrower than a
-// square, and a toggle the test flips by pointer and keyboard, counting `toggled`. Tests only; texts are the test's
-// own, not translated.
+// square, a disabled toggle with its reason, a checked one, a counted one that opens a panel, and a toggle the test
+// flips by pointer and keyboard, counting `toggled`. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -40,6 +40,11 @@ export component KitToggleHarness inherits DomeWindow {
     out property <length> long-y: long.y + narrow.y;
     out property <bool> long-tooltip: long.tooltip-shown;
     out property <length> tiny-width: tiny.width;
+    out property <length> states-y: states-row.y;
+    out property <length> off-x: off.x;
+    out property <bool> off-checked: off.checked;
+    out property <int> off-flips;
+    out property <length> on-x: on.x;
     out property <length> flip-y: flip-row.y;
     out property <bool> flip-checked: flip.checked;
     // How many times `toggled` was called, and with what.
@@ -105,6 +110,32 @@ export component KitToggleHarness inherits DomeWindow {
 
             tiny := ToggleButton {
                 text: "Mostra i file nascosti";
+            }
+        }
+
+        // Before the last row, so Tab from the last toggle still goes round to the first.
+        states-row := HorizontalLayout {
+            alignment: start;
+            spacing: Spacing.group-gap;
+
+            off := ToggleButton {
+                text: "Hidden files";
+                enabled: false;
+                tooltip: "Not in this mode";
+                toggled => {
+                    root.off-flips += 1;
+                }
+            }
+
+            on := ToggleButton {
+                text: "Live";
+                checked: true;
+            }
+
+            ToggleButton {
+                text: "Columns";
+                badge: "2";
+                expandable: true;
             }
         }
 

@@ -1,8 +1,10 @@
 // The choice controls' test window (`tests/choice_headless.rs`, `crates/dome-ui/ui/components/choice/`): a check box
 // flipped by pointer and keyboard, an indeterminate one the test can set back, a long Italian label cut in a narrow box
 // and one wrapped there, a disabled box with its reason, a radio group with a disabled item, a switch, and a switch
-// with its label on the left in a wide box. Every row starts at x = 0 and the rows are stacked without gaps, so the
-// test computes where each one is. Tests only; texts are the test's own, not translated.
+// with its label on the left in a wide box; then the Kit's nesting (a one-line box beside a wrapped one, a short
+// label over a long one), a box without text in a table row, a disabled switch, and a box, a group and a switch whose
+// tooltips go to a popup's host. Every row starts at x = 0 and the rows are stacked without gaps, so the test computes
+// where each one is. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -53,6 +55,21 @@ export component KitChoiceHarness inherits DomeWindow {
     out property <int> switch-flips;
     out property <length> left-y: left-row.y;
     out property <length> left-width: left.width;
+    out property <length> nest-y: nest-row.y;
+    out property <length> nested-height: nested.height;
+    out property <length> column-long-width: column-long.width;
+    out property <length> column-long-preferred: column-long.preferred-width;
+    out property <length> bare-height: bare.height;
+    out property <length> off-switch-y: off-switch.y;
+    out property <bool> off-switch-on: off-switch.checked;
+    out property <bool> off-switch-tooltip: off-switch.tooltip-shown;
+    out property <int> off-switch-flips;
+    out property <length> hosted-y: hosted-row.y;
+    out property <bool> hosted-check-tooltip: hosted-check.tooltip-shown;
+    out property <length> hosted-radio-x: hosted-radio.x;
+    out property <length> hosted-switch-x: hosted-switch.x;
+    out property <int> hosted-radio-tooltip: hosted-radio.tooltip-index;
+    out property <bool> hosted-switch-tooltip: hosted-switch.tooltip-shown;
 
     VerticalLayout {
         alignment: start;
@@ -79,6 +96,7 @@ export component KitChoiceHarness inherits DomeWindow {
 
             long := Checkbox {
                 text: "Includi anche gli elementi nascosti dai filtri";
+                wrap: LabelWrap.none;
             }
         }
 
@@ -127,6 +145,82 @@ export component KitChoiceHarness inherits DomeWindow {
             left := Switch {
                 text: "Live updates";
                 label-side: SwitchLabelSide.left;
+            }
+        }
+
+        // The Kit's nesting: a row of boxes, each in its own narrow box, a one-line one beside a wrapped one.
+        nest-row := HorizontalLayout {
+            alignment: start;
+
+            HorizontalLayout {
+                width: root.narrow-box;
+
+                Checkbox {
+                    text: "Includi anche gli elementi nascosti dai filtri";
+                    wrap: LabelWrap.none;
+                }
+            }
+
+            HorizontalLayout {
+                width: root.narrow-box;
+
+                nested := Checkbox {
+                    text: "Includi anche gli elementi nascosti dai filtri";
+                }
+            }
+
+            // A short label over a long one, on one line: the long one keeps its whole width.
+            VerticalLayout {
+                Checkbox {
+                    text: "C:";
+                }
+
+                column-long := Checkbox {
+                    text: "Program Files";
+                    wrap: LabelWrap.none;
+                }
+            }
+        }
+
+        // A table row: the box alone, as tall as the row.
+        HorizontalLayout {
+            alignment: start;
+            height: Size.row;
+
+            bare := Checkbox {
+                accessible-label: "Select the row";
+            }
+        }
+
+        off-switch := Switch {
+            text: "Follow changes";
+            enabled: false;
+            tooltip: "Needs the service";
+            toggled => {
+                root.off-switch-flips += 1;
+            }
+        }
+
+        // As in a popup: their tooltips go to the popup's host (1), which this window does not have.
+        hosted-row := HorizontalLayout {
+            alignment: start;
+            spacing: Size.choice-gap-x;
+
+            hosted-check := Checkbox {
+                text: "Hosted box";
+                tooltip: "Said in its popup";
+                tooltip-host: 1;
+            }
+
+            hosted-radio := RadioGroup {
+                items: [{ text: "Hosted item", tooltip: "Said in its popup" }];
+                tooltip-host: 1;
+            }
+
+            hosted-switch := Switch {
+                text: "Hosted switch";
+                tooltip: "Said in its popup";
+                tooltip-host: 1;
             }
         }
     }

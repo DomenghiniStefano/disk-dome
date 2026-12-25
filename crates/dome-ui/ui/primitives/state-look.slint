@@ -34,10 +34,16 @@ export global StateLook {
         return pressed ? Theme.control-pressed : hovered ? Theme.control-hover : Theme.control;
     }
 
-    // A chosen item with no fill at rest (a checked toggle, the chosen segment): `accent-soft` whatever the pointer,
-    // with `accent-text`; the others take the veil, in `ink-muted`.
+    // A chosen item with no fill at rest (a checked toggle, the chosen segment): `accent-soft` whatever the pointer
+    // (a toggle lays `chosen-veil` over it), with `accent-text`; the others take the veil, in `ink-muted`.
     public pure function chosen-fill(chosen: bool, hovered: bool, pressed: bool) -> color {
         return chosen ? Theme.accent-soft : veil(hovered, pressed);
+    }
+
+    // Laid over `chosen-fill` where a click on the chosen item undoes it (a checked toggle, a toggle chip that is on):
+    // the veil under the pointer, so it still answers; nothing on the others, which `chosen-fill` already veils.
+    public pure function chosen-veil(chosen: bool, hovered: bool, pressed: bool) -> color {
+        return chosen ? veil(hovered, pressed) : transparent;
     }
 
     public pure function chosen-tone(chosen: bool) -> InkTone {
