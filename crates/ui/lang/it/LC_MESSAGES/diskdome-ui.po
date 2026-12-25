@@ -31,9 +31,21 @@ msgctxt "Breadcrumb"
 msgid "Show the hidden levels"
 msgstr "Mostra i livelli nascosti"
 
+msgctxt "Button"
+msgid "Working"
+msgstr "In corso"
+
+msgctxt "Checkbox"
+msgid "Partly checked"
+msgstr "Selezionata in parte"
+
 msgctxt "Chip"
 msgid "Remove"
 msgstr "Rimuovi"
+
+msgctxt "Chip"
+msgid "Rename"
+msgstr "Rinomina"
 
 msgctxt "DismissButton"
 msgid "Close"
