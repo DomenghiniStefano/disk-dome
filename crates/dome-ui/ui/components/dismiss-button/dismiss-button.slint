@@ -94,19 +94,12 @@ export component DismissButton {
     }
 
     pressable := Pressable {
+        tooltip-shown: tip.shown;
         enabled: root.enabled;
         focusable: root.focusable;
         kit-state: root.kit-state;
         activated => {
             root.clicked();
-        }
-        // Esc puts the tooltip away (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); other keys go on.
-        key-pressed(event) => {
-            if (event.text == Key.Escape && tip.shown) {
-                tip.dismiss();
-                return accept;
-            }
-            return reject;
         }
     }
 
@@ -114,8 +107,9 @@ export component DismissButton {
     tip := Tooltip {
         text: root.label;
         host: root.tooltip-host;
-        hovered: root.kit-state == KitState.live && pressable.hovered;
-        focused: root.kit-state == KitState.live && pressable.show-focus;
+        kit-state: root.kit-state;
+        hovered: pressable.hovered;
+        focused: pressable.show-focus;
         pressed: pressable.pressed;
         watch-pointer: !root.enabled;
     }

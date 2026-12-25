@@ -19,6 +19,8 @@ export global TooltipLayer {
     in-out property <int> host;
     // A tooltip has just closed: the next one skips its delay until `cooled`.
     in-out property <bool> warm;
+    // The `Tooltip` Esc put away (`dismiss`), until it has heard it; 0 for none.
+    in-out property <int> dismissed-id;
 
     in-out property <string> text;
     in-out property <string> shortcut;
@@ -33,6 +35,17 @@ export global TooltipLayer {
     public function take-id() -> int {
         self.last-id += 1;
         return self.last-id;
+    }
+
+    // Esc: the tooltip showing goes until the pointer and the focus have left its control, as Radix's; false with none
+    // showing, so the key goes on to whoever wants it (`FocusTarget` asks for an Esc its control leaves while its own
+    // tooltip shows).
+    public function dismiss() -> bool {
+        if (self.owner == 0) {
+            return false;
+        }
+        self.dismissed-id = self.owner;
+        return true;
     }
 
     // Puts the bubble away at once when `host` draws it (its popup closing, its rows changing under it, its control

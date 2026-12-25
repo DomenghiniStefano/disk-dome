@@ -316,7 +316,9 @@ component MenuRow {
 
         // A disabled item's reason, or else a cut label's whole text; the keys' highlight shows it as keyboard focus does.
         Tooltip {
-            text: root.entry.disabled && root.entry.reason != "" ? root.entry.reason : label.cut ? root.entry.label : "";
+            text: root.entry.disabled ? root.entry.reason : "";
+            full-text: root.entry.label;
+            cut: label.cut;
             hovered: parent.has-hover;
             focused: root.highlighted && InputMode.keyboard && root.at-rest;
             pressed: parent.pressed;

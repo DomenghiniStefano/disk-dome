@@ -554,8 +554,9 @@ export component SearchField {
         host: root.tooltip-host;
         side: root.list-open ? Placement.opposite(popup.placed) : PopupSide.bottom;
         align: PopupAlign.start;
-        hovered: root.kit-state == KitState.live && pointer.has-hover;
-        focused: root.kit-state == KitState.live && entry.has-focus;
+        kit-state: root.kit-state;
+        hovered: pointer.has-hover;
+        focused: entry.has-focus;
     }
 
     rest := Wait {

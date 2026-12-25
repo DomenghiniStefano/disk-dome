@@ -101,7 +101,9 @@ export component Badge {
     // The tooltip watches the pointer only when it has something to say: a pointer area takes every press under it,
     // so a badge without one leaves the clicks to the button or row it sits on (the Filters button's count).
     tip := Tooltip {
-        text: root.tooltip != "" ? root.tooltip : root.label-cut ? root.text : "";
-        watch-pointer: self.text != "";
+        text: root.tooltip;
+        full-text: root.text;
+        cut: root.label-cut;
+        watch-pointer: root.tooltip != "" || root.label-cut;
     }
 }
