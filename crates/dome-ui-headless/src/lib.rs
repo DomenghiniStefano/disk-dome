@@ -2,10 +2,13 @@
 //! (`docs/slint.md` › Off-screen tests). Used by the measurements and the tests of the app and of the components'
 //! test windows, so nothing appears on screen. Its clock is simulated: time passes only by `wait`, `advance` and
 //! the gestures a user spreads over time (`sweep`, `drag`, `wheel_burst`), so an animation or a timer is read at an
-//! exact moment however slow the machine draws.
+//! exact moment however slow the machine draws. The tests' shared helpers live here too: the colours (`pixels`), the
+//! waits named after the Motion tokens (`waits`) and, behind the `testing` feature, what a screen reader is told
+//! (`access`).
 
 use std::cell::Cell;
 use std::ops::Range;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -15,8 +18,13 @@ use i_slint_core::platform::InternalEvent;
 use slint::platform::software_renderer::{
     MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType,
 };
-use slint::platform::{Platform, WindowAdapter, WindowEvent};
+use slint::platform::{Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::{LogicalPosition, PhysicalSize, PlatformError, SharedString};
+
+#[cfg(feature = "testing")]
+pub mod access;
+pub mod pixels;
+pub mod waits;
 
 /// How far `wait` moves the clock between two frames.
 const WAIT_TURN: Duration = Duration::from_millis(25);
@@ -28,6 +36,8 @@ const GESTURE_PACE: Duration = Duration::from_millis(16);
 const INK_DISTANCE: u32 = 96;
 /// The one finger the touch gestures use: the first a touch screen numbers.
 const FINGER: i32 = 0;
+/// The environment variable naming a folder: when set, `save_shot` saves frames there, for a look.
+const SHOTS_FOLDER: &str = "DISKDOME_KIT_SHOTS";
 
 struct HeadlessPlatform {
     window: Rc<MinimalSoftwareWindow>,
@@ -88,6 +98,36 @@ impl Headless {
         drawn.then(|| start.elapsed())
     }
 
+    /// Two turns of the loop: a timer or a change handler set off by an action is seen in the next one.
+    pub fn settle(&mut self) {
+        self.frame();
+        self.frame();
+    }
+
+    /// A key, and the turns of the loop for what it changed (`settle`).
+    pub fn key(&mut self, key: slint::platform::Key) {
+        self.press_key(key);
+        self.settle();
+    }
+
+    /// Types text key after key, as a user types: the loop settles after each one.
+    pub fn type_keys(&mut self, text: &str) {
+        for c in text.chars() {
+            self.type_text(&c.to_string());
+            self.settle();
+        }
+    }
+
+    /// With `DISKDOME_KIT_SHOTS=<folder>` set, saves the last frame there as `<prefix>-<name>.bmp`, for a look;
+    /// does nothing otherwise.
+    pub fn save_shot(&self, prefix: &str, name: &str) {
+        let Some(folder) = std::env::var_os(SHOTS_FOLDER) else {
+            return;
+        };
+        let path = PathBuf::from(folder).join(format!("{prefix}-{name}.bmp"));
+        std::fs::write(&path, self.bmp()).expect("the shots folder is writable");
+    }
+
     /// Lets exactly `time` pass, a frame every few milliseconds and one at the end, so a repeating timer fires at its
     /// pace and the last frame shows the moment `time` after the last gesture.
     pub fn wait(&mut self, time: Duration) {
@@ -118,21 +158,44 @@ impl Headless {
             .dispatch_event(WindowEvent::KeyReleased { text });
     }
 
-    pub fn click(&self, x: f32, y: f32) {
+    pub fn click(&mut self, x: f32, y: f32) {
+        self.click_button(x, y, PointerEventButton::Left);
+    }
+
+    /// The pointer moved to a point, `button` pressed and let go there, with a frame between the two as a user's
+    /// press lasts one: what reacts to the press alone (a tooltip put away, a repeat starting) runs before the release.
+    fn click_button(&mut self, x: f32, y: f32, button: PointerEventButton) {
         let position = LogicalPosition::new(x, y);
-        let button = slint::platform::PointerEventButton::Left;
         self.window
             .dispatch_event(WindowEvent::PointerMoved { position });
         self.window
             .dispatch_event(WindowEvent::PointerPressed { position, button });
+        self.frame();
         self.window
             .dispatch_event(WindowEvent::PointerReleased { position, button });
+    }
+
+    /// `act` done while `modifiers` are held: each pressed in turn, let go in reverse once `act` is done.
+    fn holding(&mut self, modifiers: &[slint::platform::Key], act: impl FnOnce(&mut Self)) {
+        let held: Vec<SharedString> = modifiers
+            .iter()
+            .map(|&modifier| SharedString::from(modifier))
+            .collect();
+        for key in &held {
+            self.window
+                .dispatch_event(WindowEvent::KeyPressed { text: key.clone() });
+        }
+        act(self);
+        for key in held.into_iter().rev() {
+            self.window
+                .dispatch_event(WindowEvent::KeyReleased { text: key });
+        }
     }
 
     /// Presses the left button at a point and keeps it held: a drag or a press that repeats, ended by `release`.
     pub fn press(&self, x: f32, y: f32) {
         let position = LogicalPosition::new(x, y);
-        let button = slint::platform::PointerEventButton::Left;
+        let button = PointerEventButton::Left;
         self.window
             .dispatch_event(WindowEvent::PointerMoved { position });
         self.window
@@ -142,29 +205,19 @@ impl Headless {
     /// Lets the left button go at a point.
     pub fn release(&self, x: f32, y: f32) {
         let position = LogicalPosition::new(x, y);
-        let button = slint::platform::PointerEventButton::Left;
+        let button = PointerEventButton::Left;
         self.window
             .dispatch_event(WindowEvent::PointerReleased { position, button });
     }
 
     /// A click while a modifier is held (Shift+click).
-    pub fn click_with(&self, modifier: slint::platform::Key, x: f32, y: f32) {
-        let held = SharedString::from(modifier);
-        self.window
-            .dispatch_event(WindowEvent::KeyPressed { text: held.clone() });
-        self.click(x, y);
-        self.window
-            .dispatch_event(WindowEvent::KeyReleased { text: held });
+    pub fn click_with(&mut self, modifier: slint::platform::Key, x: f32, y: f32) {
+        self.holding(&[modifier], |headless| headless.click(x, y));
     }
 
     /// A key pressed while a modifier is held (Shift+F10).
-    pub fn press_key_with(&self, modifier: slint::platform::Key, key: slint::platform::Key) {
-        let held = SharedString::from(modifier);
-        self.window
-            .dispatch_event(WindowEvent::KeyPressed { text: held.clone() });
-        self.press_key(key);
-        self.window
-            .dispatch_event(WindowEvent::KeyReleased { text: held });
+    pub fn press_key_with(&mut self, modifier: slint::platform::Key, key: slint::platform::Key) {
+        self.holding(&[modifier], |headless| headless.press_key(key));
     }
 
     /// Moves the caret of the focused text input to the start of its line, as the platform's own keys do: Home, but
@@ -172,17 +225,17 @@ impl Headless {
     /// `items/text.rs` ~1748, `#[cfg(not(target_vendor = "apple"))]`) and maps Command+← to `StartOfLine` instead
     /// (`input.rs` ~1259-1262, `InternalKeyEvent::text_shortcut`). Slint's `Key::Control` is Command on macOS
     /// (`input.rs` ~1037: "Slint remaps modifiers on macOS: control → Command").
-    pub fn caret_to_start(&self) {
+    pub fn caret_to_start(&mut self) {
         self.caret_to_line_edge(slint::platform::Key::Home, slint::platform::Key::LeftArrow);
     }
 
     /// Moves the caret of the focused text input to the end of its line: End, or Command+→ on Apple platforms
     /// (`input.rs` ~1264-1266, see `caret_to_start`).
-    pub fn caret_to_end(&self) {
+    pub fn caret_to_end(&mut self) {
         self.caret_to_line_edge(slint::platform::Key::End, slint::platform::Key::RightArrow);
     }
 
-    fn caret_to_line_edge(&self, other: slint::platform::Key, apple: slint::platform::Key) {
+    fn caret_to_line_edge(&mut self, other: slint::platform::Key, apple: slint::platform::Key) {
         if cfg!(target_vendor = "apple") {
             self.press_key_with(slint::platform::Key::Control, apple);
         } else {
@@ -191,43 +244,19 @@ impl Headless {
     }
 
     /// A character key pressed while a modifier is held (Ctrl+A, Ctrl+C).
-    pub fn press_text_with(&self, modifier: slint::platform::Key, text: &str) {
-        let held = SharedString::from(modifier);
-        self.window
-            .dispatch_event(WindowEvent::KeyPressed { text: held.clone() });
-        self.type_text(text);
-        self.window
-            .dispatch_event(WindowEvent::KeyReleased { text: held });
+    pub fn press_text_with(&mut self, modifier: slint::platform::Key, text: &str) {
+        self.holding(&[modifier], |headless| headless.type_text(text));
     }
 
     /// A key pressed while several modifiers are held (Ctrl+Shift+T, Ctrl+Shift+Tab): each modifier pressed in turn,
     /// the key's text typed, the modifiers let go in reverse.
-    pub fn chord(&self, modifiers: &[slint::platform::Key], text: &str) {
-        let held: Vec<SharedString> = modifiers
-            .iter()
-            .map(|&modifier| SharedString::from(modifier))
-            .collect();
-        for key in &held {
-            self.window
-                .dispatch_event(WindowEvent::KeyPressed { text: key.clone() });
-        }
-        self.type_text(text);
-        for key in held.into_iter().rev() {
-            self.window
-                .dispatch_event(WindowEvent::KeyReleased { text: key });
-        }
+    pub fn chord(&mut self, modifiers: &[slint::platform::Key], text: &str) {
+        self.holding(modifiers, |headless| headless.type_text(text));
     }
 
     /// A click of the middle button at a point (what closes a tab).
-    pub fn middle_click(&self, x: f32, y: f32) {
-        let position = LogicalPosition::new(x, y);
-        let button = slint::platform::PointerEventButton::Middle;
-        self.window
-            .dispatch_event(WindowEvent::PointerMoved { position });
-        self.window
-            .dispatch_event(WindowEvent::PointerPressed { position, button });
-        self.window
-            .dispatch_event(WindowEvent::PointerReleased { position, button });
+    pub fn middle_click(&mut self, x: f32, y: f32) {
+        self.click_button(x, y, PointerEventButton::Middle);
     }
 
     /// Types text, one key per character (a menu's type-ahead).
@@ -249,15 +278,8 @@ impl Headless {
     }
 
     /// A right click at a point: what opens a context menu.
-    pub fn right_click(&self, x: f32, y: f32) {
-        let position = LogicalPosition::new(x, y);
-        let button = slint::platform::PointerEventButton::Right;
-        self.window
-            .dispatch_event(WindowEvent::PointerMoved { position });
-        self.window
-            .dispatch_event(WindowEvent::PointerPressed { position, button });
-        self.window
-            .dispatch_event(WindowEvent::PointerReleased { position, button });
+    pub fn right_click(&mut self, x: f32, y: f32) {
+        self.click_button(x, y, PointerEventButton::Right);
     }
 
     /// Moves the pointer from `from` to `to` in `steps` even moves, a frame after each, at the pace a real pointer sends
@@ -344,13 +366,8 @@ impl Headless {
     }
 
     /// A wheel event while a modifier is held (Ctrl+wheel: a zoom).
-    pub fn wheel_with(&self, modifier: slint::platform::Key, x: f32, y: f32, delta_y: f32) {
-        let held = SharedString::from(modifier);
-        self.window
-            .dispatch_event(WindowEvent::KeyPressed { text: held.clone() });
-        self.wheel(x, y, delta_y);
-        self.window
-            .dispatch_event(WindowEvent::KeyReleased { text: held });
+    pub fn wheel_with(&mut self, modifier: slint::platform::Key, x: f32, y: f32, delta_y: f32) {
+        self.holding(&[modifier], |headless| headless.wheel(x, y, delta_y));
     }
 
     /// Gives the window a new size, as one step of a user dragging its corner, and the buffer with it.
@@ -373,6 +390,21 @@ impl Headless {
             PremultipliedRgbaColor::default()
         };
         [pixel.red, pixel.green, pixel.blue, pixel.alpha]
+    }
+
+    /// Every pixel of a box of the last frame, row after row.
+    pub fn pixels_in(&self, columns: Range<usize>, rows: Range<usize>) -> Vec<[u8; 4]> {
+        rows.flat_map(|y| columns.clone().map(move |x| (x, y)))
+            .map(|(x, y)| self.pixel(x, y))
+            .collect()
+    }
+
+    /// How many pixels of the last frame are exactly `colour` (a raised surface: a tooltip's bubble adds some).
+    pub fn count_pixels(&self, colour: [u8; 4]) -> usize {
+        self.pixels_in(0..self.width, 0..self.height)
+            .into_iter()
+            .filter(|&pixel| pixel == colour)
+            .count()
     }
 
     /// The first and the last column in `columns` where some pixel of `rows` stands out from `ground` (the
