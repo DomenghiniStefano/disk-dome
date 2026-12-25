@@ -1,5 +1,6 @@
-// ContextMenu (§ 6.2): the area that asks for a context menu: a right click on it, or the Menu key and
-// Shift+F10 while the focus is inside it. It holds its content and says where; the screen opens its `Menu` there:
+// ContextMenu (§ 6.2): the area that asks for a context menu: a right click on it, a touch or a pen held still on it
+// for `Motion.long-press` (Windows' press and hold), or the Menu key and Shift+F10 while the focus is inside it. It
+// holds its content and says where; the screen opens its `Menu` there:
 //
 //     ContextMenu {
 //         requested(x, y) => { menu.open-at(x, y); }
@@ -9,20 +10,40 @@
 //
 // The area sits behind its content: a child that takes the pointer itself (a button, a table row) gets the right
 // click first and opens the menu from its own handler, as the table does for the row under the pointer.
+//
+// The keys open the menu at the area's top-left corner: Windows opens it at the focused item, and the area has none
+// of its own. Content that has one opens its own menu there from its own keys, as the table does at its cursor row
+// (`components/table/table.slint`) and the map from its `key-menu`.
+//
+// The long press is a touch's or a pen's only: Slint tells them from the mouse (`touch-finger-id`), and a mouse held
+// down on Windows opens nothing. The menu opens while the finger is still down, at the point it went down; the finger
+// lifted then is the area's, never the menu's, so it chooses nothing.
 
 import { InputMode } from "../../input-mode.slint";
+import { Motion } from "../../tokens/motion.slint";
+import { Size } from "../../tokens/size.slint";
+import { Wait } from "../../primitives/wait.slint";
 import { MenuKeys } from "menu-list.slint";
 
 export component ContextMenu {
     in property <bool> enabled: true;
-    // Where the keyboard opens the menu, in the area's coordinates; the table sets it to its cursor row.
-    in property <length> key-x;
-    in property <length> key-y;
 
     // A menu is wanted at this point of the area.
     callback requested(x: length, y: length);
 
+    // Where a touch went down, while it may still become a long press.
+    property <length> hold-x;
+    property <length> hold-y;
+
     forward-focus: keys;
+
+    hold := Wait {
+        interval: Motion.long-press;
+        elapsed => {
+            InputMode.keyboard = false;
+            root.requested(root.hold-x, root.hold-y);
+        }
+    }
 
     TouchArea {
         enabled: root.enabled;
@@ -30,6 +51,21 @@ export component ContextMenu {
             if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) {
                 InputMode.keyboard = false;
                 root.requested(self.mouse-x, self.mouse-y);
+            }
+            // 0 is the mouse; a touch or a pen has its own number.
+            if (event.touch-finger-id != 0 && event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                root.hold-x = self.mouse-x;
+                root.hold-y = self.mouse-y;
+                hold.start();
+            }
+            if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                hold.stop();
+            }
+        }
+        // A touch that moves is a drag or a scroll, not a press and hold (Windows' drag rectangle).
+        moved => {
+            if (abs(self.mouse-x - root.hold-x) >= Size.drag-start || abs(self.mouse-y - root.hold-y) >= Size.drag-start) {
+                hold.stop();
             }
         }
     }
@@ -43,7 +79,7 @@ export component ContextMenu {
         key-pressed(event) => {
             if (MenuKeys.opens-context(event)) {
                 InputMode.keyboard = true;
-                root.requested(root.key-x, root.key-y);
+                root.requested(0, 0);
                 return accept;
             }
             return reject;

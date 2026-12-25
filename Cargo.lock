@@ -1051,6 +1051,7 @@ dependencies = [
 name = "dome-ui-headless"
 version = "0.1.0"
 dependencies = [
+ "i-slint-core",
  "slint",
 ]
 

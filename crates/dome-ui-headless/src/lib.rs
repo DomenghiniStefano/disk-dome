@@ -9,6 +9,9 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use i_slint_core::input::{TouchHistory, TouchPhase};
+use i_slint_core::lengths::LogicalPoint;
+use i_slint_core::platform::InternalEvent;
 use slint::platform::software_renderer::{
     MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType,
 };
@@ -23,6 +26,8 @@ const GESTURE_PACE: Duration = Duration::from_millis(16);
 /// How far, summed over the four channels, a pixel must be from the ground to count as drawn: past the faint
 /// fringe of an antialiased glyph's edge, well under any text or icon ink.
 const INK_DISTANCE: u32 = 96;
+/// The one finger the touch gestures use: the first a touch screen numbers.
+const FINGER: i32 = 0;
 
 struct HeadlessPlatform {
     window: Rc<MinimalSoftwareWindow>,
@@ -308,6 +313,34 @@ impl Headless {
             delta_x: 0.0,
             delta_y,
         });
+    }
+
+    /// A finger (or a pen) put down at a point and kept there, ended by `touch_up`: Slint numbers it, which no mouse
+    /// press is, so a component can tell the two apart (`touch-finger-id`, a long press).
+    pub fn touch_down(&self, x: f32, y: f32) {
+        self.touch(x, y, TouchPhase::Started);
+    }
+
+    /// The finger put down by `touch_down` slides to a point.
+    pub fn touch_move(&self, x: f32, y: f32) {
+        self.touch(x, y, TouchPhase::Moved);
+    }
+
+    /// The finger put down by `touch_down` is lifted at a point.
+    pub fn touch_up(&self, x: f32, y: f32) {
+        self.touch(x, y, TouchPhase::Ended);
+    }
+
+    /// Slint's public events have no touch: it goes in as the runtime's own, as Slint's window system sends it.
+    fn touch(&self, x: f32, y: f32, phase: TouchPhase) {
+        self.window
+            .dispatch_event(WindowEvent::internal(InternalEvent::Touch {
+                id: FINGER,
+                position: LogicalPoint::new(x, y),
+                phase,
+                event_time: None,
+                history: TouchHistory::default(),
+            }));
     }
 
     /// Gives the window a new size, as one step of a user dragging its corner, and the buffer with it.

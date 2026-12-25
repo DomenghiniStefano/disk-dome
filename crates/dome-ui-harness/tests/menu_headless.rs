@@ -1,10 +1,11 @@
 //! The Menu off screen (`crates/dome-ui/ui/components/menu/menu.slint`, `docs/slint.md` › Layers and collisions), on
 //! its test window `KitMenuHarness`: opening and choosing with the pointer and the keyboard, the type-ahead, submenus
 //! three levels deep, disabled items, the keys going round and paging, the focus coming back to the button, the
-//! context menu, a submenu opening only once the pointer rests on its row, the rows' and the button's sizes, a long
-//! label cut, the shortcut in a MenuButton's tooltip, a menu matching its button's width, PgUp and PgDn on a menu
-//! longer than a page, the exit fade, a choice arriving after it (so a dialog it opens keeps the focus), a row's
-//! tooltip over the menu, and where popups go near the window's edges (`Placement`).
+//! context menu (a long touch too, never a held mouse), a submenu opening only once the pointer rests on its row, the
+//! rows' and the button's sizes, a long label cut, the shortcut in a MenuButton's tooltip, a menu matching its
+//! button's width, PgUp and PgDn on a menu longer than a page, the exit fade, a choice arriving after it (so a dialog
+//! it opens keeps the focus), a row's tooltip over the menu, and where popups go near the window's edges
+//! (`Placement`).
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the menus open near both corners, for a look.
 
@@ -63,6 +64,12 @@ const SHORT_OF_TYPEAHEAD_RESET: std::time::Duration = std::time::Duration::from_
 const SUBMENU_STEP: std::time::Duration = std::time::Duration::from_millis(150);
 const SHORT_OF_SUBMENU: std::time::Duration = std::time::Duration::from_millis(250);
 const AFTER_SUBMENU: std::time::Duration = std::time::Duration::from_millis(400);
+/// `Motion.long-press` is 500 ms: a wait short of it, and one that after it runs past it with a margin.
+const SHORT_OF_LONG_PRESS: std::time::Duration = std::time::Duration::from_millis(300);
+const PAST_LONG_PRESS: std::time::Duration = std::time::Duration::from_millis(300);
+/// `Size.drag-start`, 4 px: a touch that moves this far is no long press; one under it still is.
+const DRAG_START: f32 = 4.0;
+const UNDER_DRAG_START: f32 = 3.0;
 
 fn save_shot(headless: &Headless, name: &str) {
     let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
@@ -1075,4 +1082,87 @@ fn a_menu_rows_tooltip_shows_over_the_menu() {
     );
     headless.press_key(Key::Escape);
     faded_out(&mut headless);
+}
+
+/// The headless window with the menu harness shown, and the point of the context menu's area a touch goes down on.
+fn touch_harness() -> (Headless, KitMenuHarness, (f32, f32)) {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitMenuHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    headless.frame();
+    let point = (ROW_X, harness.get_area_y() + ROW);
+    (headless, harness, point)
+}
+
+/// A touch held on the context menu's area opens its menu after `long-press`, while the finger is still down, at the
+/// point it went down; a finger trembling under `drag-start` is still held, and lifting it chooses nothing.
+#[test]
+fn a_long_touch_opens_the_context_menu_where_it_went_down() {
+    let (mut headless, harness, (x, y)) = touch_harness();
+    headless.touch_down(x, y);
+    headless.frame();
+    headless.touch_move(x + UNDER_DRAG_START, y + UNDER_DRAG_START);
+    headless.frame();
+    headless.wait(SHORT_OF_LONG_PRESS);
+    assert!(!harness.get_area_open(), "not before `long-press`");
+    headless.wait(PAST_LONG_PRESS);
+    assert!(
+        harness.get_area_open(),
+        "a touch held `long-press` opens the context menu"
+    );
+    headless.touch_up(x + UNDER_DRAG_START, y + UNDER_DRAG_START);
+    headless.wait(FADE);
+    assert!(harness.get_area_open(), "lifting the finger leaves it open");
+    assert_eq!(chosen(&harness), "", "and chooses nothing");
+
+    // It opened where the finger went down: its first row is just under that point.
+    headless.click(x + ROW_X, y + FIRST_ROW + ROW / 2.0);
+    faded_out(&mut headless);
+    assert_eq!(chosen(&harness), "copy");
+}
+
+/// A touch lifted before `long-press` is a tap: no menu, then or later.
+#[test]
+fn a_touch_lifted_before_the_long_press_opens_nothing() {
+    let (mut headless, harness, (x, y)) = touch_harness();
+    headless.touch_down(x, y);
+    headless.frame();
+    headless.wait(SHORT_OF_LONG_PRESS);
+    headless.touch_up(x, y);
+    headless.frame();
+    headless.wait(PAST_LONG_PRESS);
+    assert!(!harness.get_area_open(), "a tap opens no context menu");
+}
+
+/// A touch that moves `drag-start` away is a drag or a scroll: holding it there opens nothing.
+#[test]
+fn a_touch_that_moves_opens_nothing() {
+    let (mut headless, harness, (x, y)) = touch_harness();
+    headless.touch_down(x, y);
+    headless.frame();
+    headless.touch_move(x, y + DRAG_START);
+    headless.frame();
+    headless.wait(SHORT_OF_LONG_PRESS);
+    headless.wait(PAST_LONG_PRESS);
+    assert!(
+        !harness.get_area_open(),
+        "a touch that moved opens no context menu"
+    );
+    headless.touch_up(x, y + DRAG_START);
+}
+
+/// The long press is a touch's or a pen's: the mouse held down as long opens nothing, as on Windows.
+#[test]
+fn a_long_mouse_press_opens_nothing() {
+    let (mut headless, harness, (x, y)) = touch_harness();
+    headless.press(x, y);
+    headless.frame();
+    headless.wait(SHORT_OF_LONG_PRESS);
+    headless.wait(PAST_LONG_PRESS);
+    assert!(
+        !harness.get_area_open(),
+        "a held mouse button opens no context menu"
+    );
+    headless.release(x, y);
 }

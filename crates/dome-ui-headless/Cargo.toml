@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 slint.workspace = true
+# A touch, which Slint's public events cannot send (`Headless::touch_down`).
+i-slint-core.workspace = true
 
 [lints]
 workspace = true
