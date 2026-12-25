@@ -686,3 +686,11 @@ msgstr "Tabella"
 msgctxt "ViewSwitch"
 msgid "The table, with the map under it"
 msgstr "La tabella, con la mappa sotto"
+
+msgctxt "decimal separator"
+msgid "."
+msgstr ","
+
+msgctxt "thousands separator"
+msgid ","
+msgstr "."

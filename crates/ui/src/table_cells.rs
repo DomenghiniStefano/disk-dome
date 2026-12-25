@@ -1,11 +1,13 @@
 //! Figures as the tables show them and the cells made of them (`docs/screens.md` § 4.1,
 //! `crates/dome-ui/ui/components/table/table.slint`): a size with three figures and its unit, a percentage with one
-//! decimal, a count shortened when it is long, and what their tooltips say exactly (the bytes, the share). English
-//! separators and words until the interface language reaches Rust.
+//! decimal, a count shortened when it is long, and what their tooltips say exactly (the bytes, the share). Written with
+//! the interface language's separators (`follow_language`); the words («bytes», the units) stay English.
 
-use slint::{ModelRc, SharedString};
+use std::cell::Cell;
 
-use crate::generated::{InkTone, TableCell};
+use slint::{ComponentHandle, Global, ModelRc, SharedString};
+
+use crate::generated::{InkTone, NumberTexts, TableCell};
 
 /// The units a size is written in.
 pub const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
@@ -29,6 +31,62 @@ const STEPS_IN_WHOLE: f64 = 1000.0;
 /// A share's tooltip gives its percentage to four decimals, cut, never rounded up to the whole.
 const PERCENT: f64 = 100.0;
 const EXACT_DECIMALS: i32 = 4;
+
+/// The marks a number is written with (§ 4.1): its decimal separator and its thousands separator.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Separators {
+    pub decimal: char,
+    pub thousands: char,
+}
+
+impl Separators {
+    /// What the formatters write, and what `localised` turns into the interface language's.
+    pub const ENGLISH: Self = Self {
+        decimal: '.',
+        thousands: ',',
+    };
+}
+
+thread_local! {
+    // shortcut: one value per thread, set on the UI thread where the figures are written; a formatter called on another
+    // thread writes English separators, and a language switch at run time (none exists yet) must call
+    // `follow_language` again and rebuild the texts already shown.
+    static SEPARATORS: Cell<Separators> = const { Cell::new(Separators::ENGLISH) };
+}
+
+/// Makes the figures follow the interface language of `window`: its `NumberTexts` say the separators, which the
+/// formatters of this thread write with from now on. Every window calls it once, when it opens.
+pub fn follow_language<C>(window: &C)
+where
+    C: ComponentHandle,
+    for<'a> NumberTexts<'a>: Global<'a, C>,
+{
+    let texts = window.global::<NumberTexts>();
+    let first = |text: SharedString, english: char| text.chars().next().unwrap_or(english);
+    use_separators(Separators {
+        decimal: first(texts.get_decimal(), Separators::ENGLISH.decimal),
+        thousands: first(texts.get_thousands(), Separators::ENGLISH.thousands),
+    });
+}
+
+fn use_separators(separators: Separators) {
+    SEPARATORS.set(separators);
+}
+
+/// `text`, written with English separators, with the interface language's.
+fn localised(text: String) -> String {
+    let separators = SEPARATORS.get();
+    if separators == Separators::ENGLISH {
+        return text;
+    }
+    text.chars()
+        .map(|mark| match mark {
+            '.' => separators.decimal,
+            ',' => separators.thousands,
+            other => other,
+        })
+        .collect()
+}
 
 /// A cell with a text and its tone; the other fields empty.
 pub fn cell(text: String, tone: InkTone) -> TableCell {
@@ -77,6 +135,10 @@ fn in_unit(bytes: f64) -> (f64, usize) {
 
 /// Three significant figures, binary steps labelled as File Explorer does (§ 4.1).
 pub fn size_text(bytes: f64) -> String {
+    localised(english_size_text(bytes))
+}
+
+fn english_size_text(bytes: f64) -> String {
     let (value, unit) = in_unit(bytes);
     if unit == 0 {
         return format!("{value:.0} {}", UNITS[unit]);
@@ -97,7 +159,7 @@ pub fn size_of_text(part: f64, whole: f64) -> (String, String) {
             .map_or(0, |(_, decimals)| decimals.len())
     };
     let part_value = part / SIZE_STEP.powi(i32::try_from(unit).unwrap_or(0));
-    (format!("{part_value:.decimals$}"), whole_text)
+    (localised(format!("{part_value:.decimals$}")), whole_text)
 }
 
 /// The digits of `value` grouped by thousands: «1,234,567».
@@ -119,12 +181,16 @@ pub fn bytes_text(bytes: u64) -> String {
     if bytes == 1 {
         return "1 byte".to_owned();
     }
-    format!("{} bytes", grouped(bytes))
+    format!("{} bytes", localised(grouped(bytes)))
 }
 
 /// A count: its digits grouped by thousands, or from 100 000 on three figures with a letter (`13.8 M`), as the narrow
 /// side panel and the status bar show it (§ 4.1).
 pub fn count_text(count: u64) -> String {
+    localised(english_count_text(count))
+}
+
+fn english_count_text(count: u64) -> String {
     if count < SHORT_COUNT {
         return grouped(count);
     }
@@ -141,6 +207,10 @@ pub fn count_text(count: u64) -> String {
 /// `part` of `whole` as § 4.1 writes a percentage: one decimal, «<0.1%» for a share that is not zero but rounds to
 /// it, «100%» only for the whole, never «100.0%» for less.
 pub fn percent_text(part: u64, whole: u64) -> String {
+    localised(english_percent_text(part, whole))
+}
+
+fn english_percent_text(part: u64, whole: u64) -> String {
     if whole == 0 || part == 0 {
         return "0.0%".to_owned();
     }
@@ -160,6 +230,10 @@ pub fn percent_text(part: u64, whole: u64) -> String {
 /// `part` of `whole` as a share's tooltip gives it: to four decimals, cut and not rounded, so less than the whole never
 /// reads «100%» and a share that is not zero never reads «0%» («<0.0001%»).
 pub fn exact_percent_text(part: u64, whole: u64) -> String {
+    localised(english_exact_percent_text(part, whole))
+}
+
+fn english_exact_percent_text(part: u64, whole: u64) -> String {
     if whole == 0 || part == 0 {
         return "0%".to_owned();
     }
@@ -178,8 +252,8 @@ pub fn exact_percent_text(part: u64, whole: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        GIB, bytes_text, count_text, exact_percent_text, percent_text, size_cell, size_of_text,
-        size_text,
+        GIB, Separators, bytes_text, count_text, exact_percent_text, percent_text, size_cell,
+        size_of_text, size_text, use_separators,
     };
     use crate::generated::InkTone;
 
@@ -292,5 +366,28 @@ mod tests {
             "<0.0001%",
             "never 0 for some"
         );
+    }
+
+    /// § 4.1 in Italian: «1,23 KB», «13.817.523» grouped, «13,8 M» shortened, «42,7%»; each test runs on its own
+    /// thread, so the others keep English.
+    #[test]
+    fn figures_take_the_interface_languages_separators() {
+        use_separators(Separators {
+            decimal: ',',
+            thousands: '.',
+        });
+        assert_eq!(size_text(1260.0), "1,23 KB");
+        assert_eq!(count_text(99_999), "99.999");
+        assert_eq!(count_text(13_817_523), "13,8 M");
+        assert_eq!(percent_text(427, 1000), "42,7%");
+        assert_eq!(percent_text(1, 10_000), "<0,1%");
+        assert_eq!(exact_percent_text(1, 100_000_000), "<0,0001%");
+        assert_eq!(bytes_text(1_234_567_890), "1.234.567.890 bytes");
+        assert_eq!(
+            size_of_text(1.2 * GIB, 4.2 * GIB),
+            ("1,20".into(), "4,20 GB".into())
+        );
+        let cell = size_cell(1_234_567_890, InkTone::Normal);
+        assert_eq!((cell.text.as_str(), cell.unit.as_str()), ("1,15", "GB"));
     }
 }
