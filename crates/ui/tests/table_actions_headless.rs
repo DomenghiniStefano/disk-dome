@@ -42,9 +42,9 @@ const GAP: f32 = 4.0;
 /// `crates/dome-ui/ui/components/table/table.slint`: a grip is a 6 px handle on the right edge; a press 3 px inside the
 /// edge is on it.
 const GRIP_INSET: f32 = 3.0;
-/// The dark theme's `focus` (`docs/slint.md` › Colour); a pixel of the ring, this far under the button's bottom edge
-/// (its 1 px gap, then 2 px).
-const FOCUS: [u8; 3] = [0x37, 0xc2, 0xbb];
+/// The dark theme's `focus`, which is `ink` (`docs/slint.md` › Colour); a pixel of the ring, this far under the
+/// button's bottom edge (its 1 px gap, then 2 px).
+const FOCUS: [u8; 3] = [0xe8, 0xea, 0xec];
 const RING_IN: f32 = 2.0;
 /// The ring is a rounded frame: its edge pixels are blended a little with the ground.
 const RING_EDGE: u8 = 16;
