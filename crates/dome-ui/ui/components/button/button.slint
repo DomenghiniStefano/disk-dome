@@ -1,7 +1,12 @@
 // Button: six variants, four sizes; text, icon + text, text + trailing icon, or icon only (square,
 // `accessible-label` mandatory: rule `icon-label`). It hugs its content with a minimum width, so Italian labels grow
 // it; short of room it shrinks to that minimum and cuts the label with «…», whose full text the tooltip then says.
-// `ButtonWidth.fill` takes the whole width its layout gives. Enter and Space activate it.
+// `ButtonWidth.fill` takes the whole width its layout gives. Enter and Space activate it, once per press.
+// `busy` (§ 5, the states table): the leading icon becomes a progress ring in the text colour, or with no icon a ring
+// covers the hidden label at the centre; the size stays, a click, a key or a screen reader's press does nothing, and a
+// screen reader hears «Working». `badge`: a count after the label (the Filters button), a `neutral` badge counted in
+// the width and said as the button's value. `expandable` / `expanded`: a button that opens a panel tells a screen
+// reader whether it is open (a list or a menu is the Select's or the MenuButton's).
 // Rules for the screens, held by review: one `primary` per view; a destructive action is never icon-only; a dialog's
 // quiet way out («Cancel») is `secondary`.
 
@@ -10,12 +15,14 @@ import { Spacing } from "../../tokens/spacing.slint";
 import { Radius } from "../../tokens/radius.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { TypeStep } from "../../tokens/type.slint";
+import { FileCategory } from "../../tokens/data.slint";
 import { IconSize } from "../icon/icon.slint";
-import { InkTone } from "../../tones.slint";
+import { Tones, InkTone } from "../../tones.slint";
 import { KitState } from "../../kit-state.slint";
 import { Pressable } from "../../primitives/pressable.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
 import { StateLook } from "../../primitives/state-look.slint";
+import { ProgressRing } from "../../primitives/progress-ring.slint";
 import { ButtonContent } from "button-content.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
 import { ControlSize, ControlLook } from "../../control-size.slint";
@@ -80,14 +87,14 @@ global ButtonLook {
 
     // The padding on a side with text only.
     public pure function pad-x(variant: ButtonVariant, size: ButtonSize) -> length {
-        return size == ButtonSize.hero ? Size.button-pad-x-hero
+        return size == ButtonSize.hero ? Spacing.button-pad-x-hero
             : variant == ButtonVariant.link ? Spacing.button-pad-x-link
             : Spacing.button-pad-x;
     }
 
     // The side with an icon is a little tighter (`docs/slint.md` › Spacing), except on the hero button and a link.
     public pure function pad-x-icon(variant: ButtonVariant, size: ButtonSize) -> length {
-        return size == ButtonSize.hero ? Size.button-pad-x-hero
+        return size == ButtonSize.hero ? Spacing.button-pad-x-hero
             : variant == ButtonVariant.link ? Spacing.button-pad-x-link
             : Spacing.button-pad-x-icon;
     }
@@ -125,6 +132,13 @@ export component Button {
     in property <string> tooltip-shortcut;
     // Who draws its tooltip (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
     in property <int> tooltip-host;
+    // Working: it keeps its size, shows the progress ring and does nothing when activated.
+    in property <bool> busy;
+    // A count after the label, said as the button's value; none when empty.
+    in property <string> badge;
+    // It opens a panel (the Filters panel): a screen reader hears whether the panel is `expanded`.
+    in property <bool> expandable;
+    in property <bool> expanded;
 
     // Whether its tooltip is showing (the tests read it).
     out property <bool> tooltip-shown: tip.shown;
@@ -140,6 +154,13 @@ export component Button {
     property <bool> icon-only: root.has-icon && !root.has-text;
     property <length> min-w: ButtonLook.min-w(root.variant, root.size);
 
+    // A press of any kind: not while disabled or busy.
+    function activate() {
+        if (root.enabled && !root.busy) {
+            root.clicked();
+        }
+    }
+
     height: ButtonLook.height(root.size);
     // Icon only: square. With text: the content, never below the minimum; short of room it gives way down to the
     // minimum (or the content, when that is smaller) and the label is cut.
@@ -152,9 +173,12 @@ export component Button {
     accessible-role: button;
     accessible-label: root.text;
     accessible-enabled: root.enabled;
-    accessible-description: root.tooltip;
+    accessible-description: root.busy ? @tr("Working") : root.tooltip;
+    accessible-value: root.badge;
+    accessible-expandable: root.expandable;
+    accessible-expanded: root.expanded;
     accessible-action-default => {
-        root.clicked();
+        root.activate();
     }
 
     Rectangle {
@@ -174,6 +198,15 @@ export component Button {
         tone: ButtonLook.tone(root.variant);
         pad-x: ButtonLook.pad-x(root.variant, root.size);
         pad-x-icon: ButtonLook.pad-x-icon(root.variant, root.size);
+        badge: root.badge;
+        busy: root.busy;
+    }
+
+    // Busy with no icon: the ring at the centre, over the hidden label (the content keeps its room).
+    if root.busy && !root.has-icon: ProgressRing {
+        progress: Size.ring-busy-sweep;
+        arc: Tones.ink(ButtonLook.tone(root.variant), FileCategory.other);
+        track: transparent;
     }
 
     if root.show-focus: FocusRing {
@@ -186,7 +219,7 @@ export component Button {
         focusable: root.focusable;
         kit-state: root.kit-state;
         activated => {
-            root.clicked();
+            root.activate();
         }
     }
 

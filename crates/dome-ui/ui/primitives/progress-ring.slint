@@ -13,6 +13,10 @@ import { Motion } from "../tokens/motion.slint";
 
 export component ProgressRing {
     in property <float> progress;
+    // The arc and the track under it: `accent` on `line-strong` by default; a busy button turns its arc to its text colour
+    // and drops the track (`docs/screens.md` § 5, the states table).
+    in property <brush> arc: Theme.accent;
+    in property <brush> track: Theme.line-strong;
 
     property <float> side-px: Size.ring-px;
     property <float> stroke-px: Size.ring-stroke-px;
@@ -44,7 +48,7 @@ export component ProgressRing {
             commands: "M " + root.centre + " " + (root.centre - root.radius) + " A " + root.radius + " " + root.radius
                 + " 0 1 1 " + root.centre + " " + (root.centre + root.radius) + " A " + root.radius + " " + root.radius
                 + " 0 1 1 " + root.centre + " " + (root.centre - root.radius);
-            stroke: Theme.line-strong;
+            stroke: root.track;
             stroke-width: Size.ring-stroke;
             fill: transparent;
         }
@@ -60,7 +64,7 @@ export component ProgressRing {
             viewbox-height: root.side-px - root.stroke-px;
             commands: "M " + root.start-x + " " + root.start-y + " A " + root.radius + " " + root.radius
                 + " 0 " + root.large + " 1 " + root.end-x + " " + root.end-y;
-            stroke: Theme.accent;
+            stroke: root.arc;
             stroke-width: Size.ring-stroke;
             fill: transparent;
         }

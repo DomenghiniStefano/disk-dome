@@ -2,12 +2,18 @@
 //! the minimum width, a label too long for its box (cut, with its full text in the tooltip) and never below the
 //! minimum, the full width with the content in its centre, the leading and the trailing icon, the square icon-only
 //! button, Enter and Space, a button out of the Tab order that a click does not focus, one drawn as focused for the
-//! control that keeps the focus, and a link that hugs its word.
+//! control that keeps the focus, a link that hugs its word; a busy button that keeps its width, ignores every press and
+//! says it is working; a disabled one that ignores a click, the keys and a screen reader's press and says why; a count
+//! badge counted in the width and said as the value, an expandable button saying whether its panel is open; and each
+//! variant's fill at rest, hovered and pressed.
 
 use dome_ui_harness::design_system;
-use dome_ui_harness::generated::KitButtonHarness;
+use dome_ui_harness::generated::{KitButtonHarness, Theme};
 use dome_ui_headless::Headless;
-use dome_ui_headless::waits::PAST_TOOLTIP_DELAY;
+use dome_ui_headless::access::{bubble, description, named, only};
+use dome_ui_headless::pixels::{near, over, rgba};
+use dome_ui_headless::waits::{PAST_FAST, PAST_TOOLTIP_DELAY};
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -27,11 +33,20 @@ const HERO_HEIGHT: f32 = 40.0;
 const HERO_MIN_WIDTH: f32 = 160.0;
 /// How far the centred content's middle may sit from the button's: a glyph's side bearings.
 const CENTRE_TOLERANCE: f32 = 2.0;
+/// How far inside a button the pointer goes and its fill is read: past the rounded corner, short of the label.
+const INSIDE: f32 = 4.0;
+/// `Spacing.label-gap` and `Size.badge-pad-x`: a badge adds at least the gap and its two paddings.
+const LABEL_GAP: f32 = 6.0;
+const BADGE_PAD: f32 = 4.0;
+/// A point far from every button, where the pointer rests to leave no hover.
+const AWAY: (f32, f32) = (900.0, 580.0);
 
 /// The test window shown and drawn once.
 fn open() -> (Headless, KitButtonHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitButtonHarness::new().expect("the harness compiles");
+    // The words are checked in English whatever the PC's language is.
+    slint::select_bundled_translation("en").expect("English is the source");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
     headless.frame();
@@ -237,4 +252,223 @@ fn a_link_hugs_its_word() {
         "a short link is narrower than a button's minimum, got {}",
         harness.get_short_link_width()
     );
+}
+
+/// The middle of a button of the states row, `INSIDE` from its left edge.
+fn in_states_row(harness: &KitButtonHarness, x: f32) -> (f32, f32) {
+    (x + INSIDE, harness.get_states_y() + CONTROL / 2.0)
+}
+
+/// The button whose count badge says 3: the one of the «Columns» buttons that a screen reader hears with a value.
+fn counted(harness: &KitButtonHarness) -> ElementHandle {
+    named(harness, "Columns", AccessibleRole::Button)
+        .into_iter()
+        .find(|button| button.accessible_value().as_deref() == Some("3"))
+        .expect("the counted button says its count as its value")
+}
+
+/// Busy, a button keeps its width (`docs/screens.md` § 5, the states table): with no icon its label hides, its room
+/// kept, under the ring.
+#[test]
+fn a_busy_button_keeps_its_width() {
+    let (mut headless, harness) = open();
+    let at_rest = harness.get_busy_width();
+
+    harness.set_working(true);
+    headless.settle();
+    assert_eq!(
+        harness.get_busy_width(),
+        at_rest,
+        "busy, the button keeps its width"
+    );
+}
+
+/// Busy, a click does nothing, nor do Enter and Space once the click gave it the focus.
+#[test]
+fn a_busy_button_ignores_a_click_and_the_keys() {
+    let (mut headless, harness) = open();
+    harness.set_working(true);
+    headless.settle();
+
+    let (x, y) = in_states_row(&harness, harness.get_busy_x());
+    headless.click(x, y);
+    headless.settle();
+    headless.press_key(Key::Return);
+    headless.press_key(Key::Space);
+    headless.settle();
+    assert_eq!(harness.get_busy_clicks(), 0, "a busy button does nothing");
+}
+
+/// Busy, a screen reader hears that it is working.
+#[test]
+fn a_busy_button_tells_a_screen_reader_it_is_working() {
+    let (mut headless, harness) = open();
+    harness.set_working(true);
+    headless.settle();
+
+    assert_eq!(
+        description(&harness, "Export the list", AccessibleRole::Button),
+        "Working"
+    );
+}
+
+/// Disabled, a click does nothing and takes no focus, so Enter and Space after it reach nothing.
+#[test]
+fn a_disabled_button_ignores_a_click_and_the_keys() {
+    let (mut headless, harness) = open();
+
+    let (x, y) = in_states_row(&harness, harness.get_off_x());
+    headless.click(x, y);
+    headless.settle();
+    headless.press_key(Key::Return);
+    headless.press_key(Key::Space);
+    headless.settle();
+    assert_eq!(
+        harness.get_off_clicks(),
+        0,
+        "a disabled button does nothing"
+    );
+}
+
+/// Disabled, a screen reader's press does nothing either.
+#[test]
+fn a_disabled_button_ignores_a_screen_readers_press() {
+    let (mut headless, harness) = open();
+
+    only(&harness, "Delete", AccessibleRole::Button).invoke_accessible_default_action();
+    headless.settle();
+    assert_eq!(
+        harness.get_off_clicks(),
+        0,
+        "a disabled button ignores a screen reader's press"
+    );
+}
+
+/// Disabled, it still says why on hover.
+#[test]
+fn a_disabled_button_says_its_reason_on_hover() {
+    let (mut headless, harness) = open();
+
+    let (x, y) = in_states_row(&harness, harness.get_off_x());
+    rest_at(&mut headless, x, y);
+    assert_eq!(
+        bubble(&harness).as_deref(),
+        Some("Nothing is selected"),
+        "a disabled button says why"
+    );
+}
+
+/// A count badge after the label widens the button by at least the gap and the badge's two paddings: the same label
+/// without it (`plain`) is narrower.
+#[test]
+fn a_count_badge_widens_the_button() {
+    let (_headless, harness) = open();
+
+    let added = harness.get_count_width() - harness.get_plain_width();
+    assert!(
+        added > LABEL_GAP + 2.0 * BADGE_PAD,
+        "the badge is counted in the width, it added {added}"
+    );
+}
+
+/// A screen reader hears the count as the button's value.
+#[test]
+fn a_count_badge_is_the_buttons_value() {
+    let (_headless, harness) = open();
+
+    assert_eq!(counted(&harness).accessible_value().as_deref(), Some("3"));
+}
+
+/// A button that opens a panel tells a screen reader whether the panel is open.
+#[test]
+fn an_expandable_button_says_whether_its_panel_is_open() {
+    let (mut headless, harness) = open();
+    assert_eq!(counted(&harness).accessible_expandable(), Some(true));
+    assert_eq!(counted(&harness).accessible_expanded(), Some(false));
+
+    harness.set_panel_open(true);
+    headless.settle();
+    assert_eq!(
+        counted(&harness).accessible_expanded(),
+        Some(true),
+        "open, the panel is said expanded"
+    );
+}
+
+/// Each filled variant steps its fill under the pointer and pressed (`StateLook.accent`, `control`, `danger`); a ghost
+/// button has none at rest and lays the veil over its ground (`docs/screens.md` § 5, the states table).
+#[test]
+fn each_variant_steps_its_fill_under_the_pointer_and_pressed() {
+    let (mut headless, harness) = open();
+    let theme = harness.global::<Theme>();
+    let ground = headless.pixel(AWAY.0 as usize, AWAY.1 as usize);
+    let veil = |colour: slint::Color| over(rgba(colour), ground);
+    let steps = |rest: slint::Color, hover: slint::Color, pressed: slint::Color| {
+        [rgba(rest), rgba(hover), rgba(pressed)]
+    };
+    let variants = [
+        (
+            "primary",
+            harness.get_primary_x(),
+            steps(
+                theme.get_accent(),
+                theme.get_accent_hover(),
+                theme.get_accent_pressed(),
+            ),
+        ),
+        (
+            "secondary",
+            harness.get_secondary_x(),
+            steps(
+                theme.get_control(),
+                theme.get_control_hover(),
+                theme.get_control_pressed(),
+            ),
+        ),
+        (
+            "danger",
+            harness.get_danger_x(),
+            steps(
+                theme.get_danger(),
+                theme.get_danger_hover(),
+                theme.get_danger_pressed(),
+            ),
+        ),
+        (
+            "ghost",
+            harness.get_ghost_x(),
+            [
+                ground,
+                veil(theme.get_state_hover()),
+                veil(theme.get_state_press()),
+            ],
+        ),
+    ];
+    let y = harness.get_fills_y() + CONTROL / 2.0;
+    let (column, row) = (|x: f32| (x + INSIDE) as usize, y as usize);
+    for (name, x, [at_rest, hovered, pressed]) in variants {
+        headless.hover(AWAY.0, AWAY.1);
+        headless.settle();
+        headless.wait(PAST_FAST);
+        assert!(
+            near(headless.pixel(column(x), row), at_rest),
+            "{name} at rest"
+        );
+        headless.hover(x + INSIDE, y);
+        headless.settle();
+        headless.wait(PAST_FAST);
+        assert!(
+            near(headless.pixel(column(x), row), hovered),
+            "{name} hovered"
+        );
+        headless.press(x + INSIDE, y);
+        headless.settle();
+        headless.wait(PAST_FAST);
+        assert!(
+            near(headless.pixel(column(x), row), pressed),
+            "{name} pressed"
+        );
+        headless.release(AWAY.0, AWAY.1);
+        headless.settle();
+    }
 }

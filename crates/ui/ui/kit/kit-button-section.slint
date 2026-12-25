@@ -1,5 +1,5 @@
 // The Kit's Button sections (`crates/dome-ui/ui/components/button/button.slint`, `docs/slint.md` › The Kit): every
-// variant in every state, content and sizes, width and overflow. Texts are the Kit's own, not translated (rule
+// variant in every state, content and sizes, width and overflow, busy, a count badge and a button that opens a panel. Texts are the Kit's own, not translated (rule
 // `untranslated` exempts `kit/`).
 
 import {
@@ -36,6 +36,10 @@ global KitButtonData {
 }
 
 export component KitButtonSection inherits VerticalLayout {
+    // The live samples of «busy, count, panel»: a button that works until «Done», a panel that a click opens.
+    property <bool> exporting;
+    property <bool> panel-open;
+
     KitSection {
         title: "Button · variants × states";
         for row in KitButtonData.variants: KitRow {
@@ -150,6 +154,66 @@ export component KitButtonSection inherits VerticalLayout {
                 text: "Export";
                 icon-end: Icons.chevron-down;
                 size: ButtonSize.small;
+            }
+        }
+    }
+
+    KitSection {
+        title: "Button · busy, count and panel";
+        for row in KitButtonData.variants: KitRow {
+            name: row.name + ", busy";
+
+            Button {
+                text: "Export";
+                variant: row.variant;
+                busy: true;
+            }
+
+            Button {
+                text: "Export";
+                icon: Icons.share;
+                variant: row.variant;
+                busy: true;
+            }
+
+            Button {
+                icon: Icons.refresh-cw;
+                variant: row.variant;
+                accessible-label: "Rescan";
+                busy: true;
+            }
+        }
+
+        KitRow {
+            name: "live";
+
+            Button {
+                text: "Export";
+                variant: ButtonVariant.primary;
+                busy: root.exporting;
+                clicked => {
+                    root.exporting = true;
+                }
+            }
+
+            Button {
+                text: "Done";
+                variant: ButtonVariant.ghost;
+                clicked => {
+                    root.exporting = false;
+                }
+            }
+
+            Button {
+                text: "Filters";
+                icon: Icons.filter;
+                badge: "3";
+                expandable: true;
+                expanded: root.panel-open;
+                variant: ButtonVariant.ghost;
+                clicked => {
+                    root.panel-open = !root.panel-open;
+                }
             }
         }
     }
