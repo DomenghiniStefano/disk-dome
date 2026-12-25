@@ -11,6 +11,7 @@ import { Motion } from "../../tokens/motion.slint";
 import { KitState } from "../../kit-state.slint";
 import { LabelWrap } from "../label/label.slint";
 import { Pressable } from "../../primitives/pressable.slint";
+import { StateLook } from "../../primitives/state-look.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
 import { ChoiceRow } from "choice-row.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
@@ -21,9 +22,11 @@ export enum SwitchLabelSide { right, left }
 
 global SwitchLook {
     public pure function track(on: bool, hovered: bool, pressed: bool) -> color {
-        return on
-            ? (pressed ? Theme.accent-pressed : hovered ? Theme.accent-hover : Theme.accent)
-            : (pressed ? Theme.control-pressed : hovered ? Theme.control-hover : Theme.control);
+        return on ? StateLook.accent(hovered, pressed) : StateLook.control(hovered, pressed);
+    }
+
+    public pure function knob(on: bool) -> color {
+        return on ? Theme.on-accent : Theme.ink-muted;
     }
 }
 
@@ -95,7 +98,7 @@ export component Switch {
                 width: Size.switch-knob;
                 height: Size.switch-knob;
                 border-radius: self.width / 2;
-                background: root.checked ? Theme.on-accent : Theme.ink-muted;
+                background: SwitchLook.knob(root.checked);
                 // On whole pixels an eased slide of a few pixels jumps (`docs/slint.md`): it moves at an even pace.
                 animate x {
                     duration: Motion.fast;

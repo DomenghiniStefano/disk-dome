@@ -30,7 +30,7 @@ import { Tooltip } from "../tooltip/tooltip.slint";
 // `small`: inside a chip or a tab (`dismiss-sm`). `normal`: in a notice (`control-sm`).
 export enum DismissSize { small, normal }
 
-// Size → look, in one place.
+// Size and state → look, in one place.
 global DismissLook {
     public pure function side(size: DismissSize) -> length {
         return size == DismissSize.small ? Size.dismiss-sm : Size.control-sm;
@@ -42,6 +42,11 @@ global DismissLook {
 
     public pure function icon(size: DismissSize) -> IconSize {
         return size == DismissSize.small ? IconSize.small : IconSize.normal;
+    }
+
+    // A stronger ink under the pointer: the sign that it is a target of its own inside its control.
+    public pure function tone(hovered: bool) -> InkTone {
+        return hovered ? InkTone.normal : InkTone.muted;
     }
 }
 
@@ -91,8 +96,7 @@ export component DismissButton {
     Icon {
         source: Icons.x;
         size: DismissLook.icon(root.size);
-        // A stronger ink under the pointer: the sign that it is a target of its own inside its control.
-        tone: pressable.hovered ? InkTone.normal : InkTone.muted;
+        tone: DismissLook.tone(pressable.hovered);
     }
 
     pressable := Pressable {

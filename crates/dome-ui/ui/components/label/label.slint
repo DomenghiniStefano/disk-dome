@@ -15,11 +15,20 @@ export enum Elide { none, end }
 // between words (dialogs, info bars, toasts, empty states), or anywhere, mid-word too (a long path in a dialog).
 export enum LabelWrap { none, word, anywhere }
 
-// The wrap mode of a label, shared with `SelectableLabel` so both read the same.
+// How a label lays its text out, shared with `SelectableLabel` so both read the same.
 export global LabelLook {
     public pure function text-wrap(wrap: LabelWrap) -> TextWrap {
         return wrap == LabelWrap.word ? TextWrap.word-wrap
             : wrap == LabelWrap.anywhere ? TextWrap.char-wrap : TextWrap.no-wrap;
+    }
+
+    // A wrapped text starts at the top: a taller box leaves room under it, not around it.
+    public pure function vertical-alignment(wrap: LabelWrap) -> TextVerticalAlignment {
+        return wrap == LabelWrap.none ? TextVerticalAlignment.center : TextVerticalAlignment.top;
+    }
+
+    public pure function overflow(elide: Elide) -> TextOverflow {
+        return elide == Elide.none ? TextOverflow.clip : TextOverflow.elide;
     }
 }
 
@@ -67,10 +76,9 @@ export component Label {
         font-weight: Type.weight(root.step);
         letter-spacing: Type.tracking(root.step);
         horizontal-alignment: root.align;
-        // A wrapped text starts at the top: a taller box leaves room under it, not around it.
-        vertical-alignment: root.wrapped ? TextVerticalAlignment.top : TextVerticalAlignment.center;
+        vertical-alignment: LabelLook.vertical-alignment(root.wrap);
         wrap: LabelLook.text-wrap(root.wrap);
-        overflow: root.elide == Elide.none ? TextOverflow.clip : TextOverflow.elide;
+        overflow: LabelLook.overflow(root.elide);
         accessible-role: none;
     }
 

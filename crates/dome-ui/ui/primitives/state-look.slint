@@ -1,15 +1,39 @@
-// The one fill under the pointer and pressed for everything with no fill at rest (`docs/screens.md` § 5, the states
-// table): a ghost button, a toggle that is off, a tab, a segment, a menu item, a breadcrumb segment, a status bar item.
-// Every such control reads it here, so the rule is written once.
+// The fills under the pointer and pressed (`docs/screens.md` § 5, the states table), written once: the veil for
+// everything with no fill at rest (a ghost button, a toggle that is off, a tab, a segment, a menu item, a breadcrumb
+// segment, a status bar item), the steps of each filled control's fill, and the look of a chosen item.
 //
 // Not a component of the design system: screens never use it. `index.slint` exports it only for an app's own
 // components built from Dome UI's (DiskDome's drive tabs and operations item, `docs/slint.md` › Layers and files).
 
 import { Theme } from "../tokens/theme.slint";
+import { InkTone } from "../tones.slint";
 
 export global StateLook {
     // The translucent veil over whatever ground the control sits on: `state-press`, `state-hover`, or none.
     public pure function veil(hovered: bool, pressed: bool) -> color {
         return pressed ? Theme.state-press : hovered ? Theme.state-hover : transparent;
+    }
+
+    // A filled control's fill: its rest colour, its `-hover` step under the pointer, its `-pressed` step pressed.
+    public pure function accent(hovered: bool, pressed: bool) -> color {
+        return pressed ? Theme.accent-pressed : hovered ? Theme.accent-hover : Theme.accent;
+    }
+
+    public pure function danger(hovered: bool, pressed: bool) -> color {
+        return pressed ? Theme.danger-pressed : hovered ? Theme.danger-hover : Theme.danger;
+    }
+
+    public pure function control(hovered: bool, pressed: bool) -> color {
+        return pressed ? Theme.control-pressed : hovered ? Theme.control-hover : Theme.control;
+    }
+
+    // A chosen item with no fill at rest (a checked toggle, the chosen segment): `accent-soft` whatever the pointer,
+    // with `accent-text`; the others take the veil, in `ink-muted`.
+    public pure function chosen-fill(chosen: bool, hovered: bool, pressed: bool) -> color {
+        return chosen ? Theme.accent-soft : veil(hovered, pressed);
+    }
+
+    public pure function chosen-tone(chosen: bool) -> InkTone {
+        return chosen ? InkTone.accent : InkTone.muted;
     }
 }

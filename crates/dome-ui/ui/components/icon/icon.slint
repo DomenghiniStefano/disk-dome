@@ -11,13 +11,17 @@ import { Tones, InkTone } from "../../tones.slint";
 // `crates/dome-ui/ui/components/button/button.slint`).
 export enum IconSize { small, normal, hero }
 
+global IconLook {
+    public pure function side(size: IconSize) -> length {
+        return size == IconSize.small ? Size.icon-sm : size == IconSize.hero ? Size.icon-hero : Size.icon;
+    }
+}
+
 export component Icon {
     in property <image> source;
     in property <IconSize> size: IconSize.normal;
     // The side; by default the token of `size`. Lucide draws on a 24 grid: other sides soften its 2 px stroke a little.
-    in property <length> side: root.size == IconSize.small ? Size.icon-sm
-        : root.size == IconSize.hero ? Size.icon-hero
-        : Size.icon;
+    in property <length> side: IconLook.side(root.size);
     in property <InkTone> tone: InkTone.muted;
     // The category whose colour the icon takes (`InkTone.data`) or sits on (`InkTone.on-data`).
     in property <FileCategory> category: FileCategory.other;

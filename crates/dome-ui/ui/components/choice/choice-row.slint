@@ -17,9 +17,7 @@ import { Label, LabelWrap } from "../label/label.slint";
 // `state-press` empty (`StateLook`, no fill at rest), `accent-hover` / `accent-pressed` marked.
 export global ChoiceLook {
     public pure function fill(marked: bool, hovered: bool, pressed: bool) -> color {
-        return marked
-            ? (pressed ? Theme.accent-pressed : hovered ? Theme.accent-hover : Theme.accent)
-            : StateLook.veil(hovered, pressed);
+        return marked ? StateLook.accent(hovered, pressed) : StateLook.veil(hovered, pressed);
     }
 
     // A marked box is all fill: its edge takes the fill's colour, so the box keeps its size.
