@@ -3,8 +3,8 @@
 //! Shift+click select through `dome_ui::table`; the arrows, PgUp / PgDn, Home / End, Space, Ctrl+A, Esc and Enter act
 //! on the cursor (Ctrl moves it alone); the selected rows are `accent-soft` while the table has the focus and
 //! `selected-inactive` without it; the wheel moves by the pixels it reports and the rows glide there from where they
-//! were (at once with reduced motion); a right click selects the row and asks for the menu;
-//! a header click asks for its column's sort; 14 million rows reach the last one exactly.
+//! were, a step mid-glide for its whole glide (at once with reduced motion); a right click selects the row and asks
+//! for the menu; a header click asks for its column's sort; 14 million rows reach the last one exactly.
 
 #![cfg(feature = "kit")]
 
@@ -54,6 +54,8 @@ const NOTCH: f32 = 60.0;
 const GLIDE_DONE: Duration = Duration::from_millis(1200);
 /// A few frames of that glide, well before it ends.
 const GLIDE_WATCH: Duration = Duration::from_millis(100);
+/// More than half of that glide: two of them run past its end.
+const GLIDE_PART: Duration = Duration::from_millis(500);
 
 /// The middle of the row drawn `slot` rows under the header.
 fn row_y(slot: i32) -> f32 {
@@ -342,15 +344,24 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
     settle(&mut headless);
     assert_eq!(harness.get_first_row(), 9 + 5, "120 px is 5 rows and 10 px");
     assert_eq!(harness.get_row_offset(), 10.0);
+    // A step during a glide glides for its own whole duration, not for what was left of the first one's.
+    headless.wait(GLIDE_PART);
+    headless.wheel(NAME_X, row_y(5), -NOTCH);
+    headless.wait(GLIDE_PART);
+    assert!(
+        harness.get_glide() > 0.0,
+        "a step mid-glide still glides past the first glide's end"
+    );
     headless.wait(GLIDE_DONE);
+    assert_eq!(harness.get_first_row(), 9 + 8, "180 px is 8 rows and 4 px");
 
     // With Windows' «Animation effects» off the rows move at once.
     harness.set_reduced(true);
     settle(&mut headless);
     headless.wheel(NAME_X, row_y(5), NOTCH);
     settle(&mut headless);
-    assert_eq!(harness.get_first_row(), 9 + 2, "60 px back up");
-    assert_eq!(harness.get_row_offset(), 16.0);
+    assert_eq!(harness.get_first_row(), 9 + 5, "60 px back up");
+    assert_eq!(harness.get_row_offset(), 10.0);
     assert_eq!(harness.get_glide(), 0.0, "no glide with reduced motion");
     harness.set_reduced(false);
     assert_eq!(harness.get_cursor_row(), 12, "the wheel leaves the cursor");
