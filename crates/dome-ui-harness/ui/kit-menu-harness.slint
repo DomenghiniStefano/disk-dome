@@ -23,6 +23,8 @@ import {
 
 export global KitMenuProbe {
     in-out property <string> chosen;
+    // The chosen item's place in its level, as the corner MenuButton tells it.
+    in-out property <int> chosen-index: -1;
     in-out property <int> closed;
     out property <[MenuEntry]> entries: [
         { id: "copy", label: "Copy", shortcut: "Ctrl+C" },
@@ -185,8 +187,9 @@ export component KitMenuHarness inherits DomeWindow {
         submenu(entry) => {
             return KitMenuProbe.sort;
         }
-        activated(entry) => {
+        activated(entry, index) => {
             KitMenuProbe.chosen = entry.id;
+            KitMenuProbe.chosen-index = index;
         }
         closed => {
             KitMenuProbe.closed += 1;
