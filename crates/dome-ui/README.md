@@ -94,7 +94,7 @@ header comment and its test.
 | `BarSeparator` | the line between groups of a bar; behaviour: its header comment and its test | `components/bar-separator/bar-separator.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
 | `Breadcrumb` | a path whose segments fold into «…» when narrow (fit in `src/breadcrumb.rs`; behaviour: its header comment and its test) | `components/breadcrumb/breadcrumb.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
 | `Button` | an action, in its variants and sizes (parts in `button-content.slint`; behaviour: its header comment and its test) | `components/button/button.slint` | `kit-button-section.slint` | `button_headless.rs` |
-| `Card` | a framed group of content (behaviour: its header comment and its test) | `components/card/card.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
+| `Card`, `CardDescription`, `CardFooter` | a framed group of content, clickable or not, with its description and footer (behaviour: its header comment and its test) | `components/card/card.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
 | `Chip` | a filter or a value that can be removed (behaviour: its header comment and its test) | `components/chip/chip.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
 | `Checkbox` | on, off or mixed, on the shared `choice-row.slint`; behaviour: its header comment and its test | `components/choice/checkbox.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
 | `RadioGroup` | one of several items from `[RadioItem]` (walk in `src/radio.rs`); behaviour: its header comment and its test | `components/choice/radio-group.slint` | `kit-choice-section.slint` | `choice_headless.rs` |

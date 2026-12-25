@@ -699,6 +699,9 @@ The traps:
 - A wrapping text in an element a `FlexboxLayout` places (a card in the Kit's `KitWrap`) panics at run time with
   «Recursion detected»: its height waits on the width the flexbox gives, which waits on that height. Give the
   wrapping element a width that does not come from the layout (`DriveCard`'s problem line).
+- `opacity` on a component's root wraps its children in a layer that the root's size then waits on: a component whose
+  size comes from its content and whose row sets its width (`DriveCard` built on `Card`, in a flexbox) gets a binding
+  loop. Put the opacity on a child at 100 % holding the rest (`Card`).
 - An element in a `for` can hand what it measured to its component by writing into a model element
   (`sizes[index] = size`: Rust's `VecModel` behind it, from a pure callback), for Rust to lay the instances out
   (`DriveTabs`, `src/drive_fit.rs`). Rust reads such a model in a binding with `row_data_tracked` and

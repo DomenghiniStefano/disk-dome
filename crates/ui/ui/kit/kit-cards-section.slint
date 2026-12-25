@@ -1,7 +1,8 @@
 // The Kit's sections for EmptyState (`crates/dome-ui/ui/components/empty-state/empty-state.slint`), Card
 // (`crates/dome-ui/ui/components/card/card.slint`) and OptionCard
 // (`crates/dome-ui/ui/components/option-card-group/option-card-group.slint`), in every variant and state, working: the
-// empty states' actions say they ran, a card's action too, the scan-mode cards choose by click and arrows (the stacked
+// empty states' actions say they ran, a card's action, footer and click too, the scan-mode cards choose by click and
+// arrows (the stacked
 // and the side-by-side groups share the choice). A drive card built on Card shows the interface the app's `DriveCard`
 // takes. Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`); the long ones are Italian, ~25 %
 // longer than English (`docs/slint.md` › Typography).
@@ -10,9 +11,10 @@ import {
     Theme,
     Size,
     Icons,
-    KitState,
     EmptyState,
     Card,
+    CardDescription,
+    CardFooter,
     OptionCardGroup,
     OptionCardItem,
     OptionCardIndicator,
@@ -29,17 +31,9 @@ import {
     InkTone,
 } from "@dome-ui";
 import { KitSection, KitRow, KitWrap } from "kit-parts.slint";
-
-struct KitCardsState { name: string, state: KitState, enabled: bool }
+import { KitData } from "kit-data.slint";
 
 global KitCardsData {
-    out property <[KitCardsState]> states: [
-        { name: "rest", state: KitState.live, enabled: true },
-        { name: "hover", state: KitState.hover, enabled: true },
-        { name: "pressed", state: KitState.pressed, enabled: true },
-        { name: "focus", state: KitState.focus, enabled: true },
-        { name: "disabled", state: KitState.live, enabled: false },
-    ];
     // The three scan modes of the first launch (§ 6.7).
     out property <[OptionCardItem]> scan-modes: [
         {
@@ -258,6 +252,37 @@ export component KitCardsSection inherits VerticalLayout {
         }
 
         KitRow {
+            name: "description, footer";
+
+            Card {
+                width: Size.side-panel;
+                title: "Duplicates";
+                summary: "6.4 GB";
+
+                CardDescription {
+                    text: "Copies of the same file in more than one folder: keep one, move the others to the Recycle Bin.";
+                }
+
+                CardFooter {
+                    Button {
+                        text: "Ignore";
+                        clicked => {
+                            root.went = "Duplicates › Ignore";
+                        }
+                    }
+
+                    Button {
+                        text: "Review";
+                        variant: ButtonVariant.primary;
+                        clicked => {
+                            root.went = "Duplicates › Review";
+                        }
+                    }
+                }
+            }
+        }
+
+        KitRow {
             name: "a drive card, a row";
 
             // The app's `DriveCard` (`crates/ui/ui/components/drive-card.slint`) is a Card of its own width with this
@@ -356,6 +381,29 @@ export component KitCardsSection inherits VerticalLayout {
     }
 
     KitSection {
+        title: "Card · clickable";
+        for state in KitData.states: KitRow {
+            name: state.name;
+
+            Card {
+                width: Size.side-panel;
+                clickable: true;
+                kit-state: state.state;
+                enabled: state.enabled;
+                title: "Map";
+                summary: "953 GB";
+                clicked => {
+                    root.went = "Map card clicked";
+                }
+
+                CardDescription {
+                    text: "Where the space goes, folder by folder. Click, or Enter or Space on it.";
+                }
+            }
+        }
+    }
+
+    KitSection {
         title: "OptionCard · scan mode";
 
         KitRow {
@@ -405,7 +453,7 @@ export component KitCardsSection inherits VerticalLayout {
 
     KitSection {
         title: "OptionCard · states";
-        for state in KitCardsData.states: KitRow {
+        for state in KitData.states: KitRow {
             name: state.name;
 
             OptionCardGroup {
