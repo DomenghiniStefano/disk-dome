@@ -6,19 +6,42 @@
 // layout gives it (a grid row ends together) and never has a height of its own. A title that does not fit is cut with
 // «…» and said whole in its tooltip; the key number is never cut (`docs/slint.md` › Layers and collisions). The app
 // sets the width of its own cards, built on it (`DriveCard`: a card 240 wide, with its content as children).
+// Its parts, as shadcn's: `CardDescription`, the first child, a muted caption under the title that wraps; `CardFooter`,
+// the last child, a row of actions at the card's end.
 //
-// Accessibility: a `groupbox` named by its title.
+// `clickable` makes the whole card one button (a link to a view): one Tab stop, a click, Enter or Space say `clicked`,
+// the hover and press veil of `StateLook` and the focus ring follow the card's radius. Disabled fades the card.
 //
-// Not done: a clickable card (the map card's click is the screen's: a `Card` holding a button); shadcn's
-// CardDescription and CardFooter (the content lays them out).
+// Accessibility: a `groupbox` named by its title; a clickable card is a `button` named by its title.
+//
+// Not done: controls inside a clickable card (its header action, buttons in its content or footer): the card takes
+// every press, as shadcn's clickable card is a link wrapping the card; a clickable card's cut title has no tooltip.
 
 import { Size } from "../../tokens/size.slint";
 import { Theme } from "../../tokens/theme.slint";
+import { Motion } from "../../tokens/motion.slint";
 import { TypeStep } from "../../tokens/type.slint";
 import { InkTone } from "../../tones.slint";
-import { Label, Elide } from "../label/label.slint";
+import { KitState } from "../../kit-state.slint";
+import { Pressable } from "../../primitives/pressable.slint";
+import { FocusRing } from "../../primitives/focus-ring.slint";
+import { StateLook } from "../../primitives/state-look.slint";
+import { Label, Elide, LabelWrap } from "../label/label.slint";
 import { Button, ButtonSize, ButtonVariant } from "../button/button.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
+
+// The card's description (shadcn's CardDescription): a muted caption under the title, wrapped. Its first child.
+export component CardDescription inherits Label {
+    step: TypeStep.caption;
+    tone: InkTone.muted;
+    wrap: LabelWrap.word;
+}
+
+// The card's footer (shadcn's CardFooter): its actions in a row at the end, `group-gap` apart. Its last child.
+export component CardFooter inherits HorizontalLayout {
+    alignment: end;
+    spacing: Size.group-gap;
+}
 
 export component Card {
     // The header's title, a section label; with no title, no summary and no action there is no header.
@@ -32,9 +55,16 @@ export component Card {
     // The room inside the edge, and between the header and the content's blocks.
     in property <length> inset: Size.card-pad;
     in property <length> gap: Size.card-gap;
+    // The whole card is one button (`clicked`).
+    in property <bool> clickable;
+    in property <bool> enabled: true;
+    // The Kit window only (`docs/slint.md` › The Kit): a clickable card drawn hovered, pressed or focused.
+    in property <KitState> kit-state: KitState.live;
 
     // The header's action was pressed.
     callback action-clicked;
+    // A clickable card was clicked, or Enter or Space pressed on it.
+    callback clicked;
 
     property <bool> has-title: root.title != "";
     property <bool> has-summary: root.summary != "";
@@ -49,73 +79,106 @@ export component Card {
     max-width: Size.unbounded;
     max-height: Size.unbounded;
 
+    // A clickable card's button carries the title: said once, not by the group too.
     accessible-role: groupbox;
-    accessible-label: root.title;
+    accessible-label: root.clickable ? "" : root.title;
 
+    // One opacity over the whole card; on the root it makes a binding loop in a card its row sizes (`DriveCard`).
     Rectangle {
         width: 100%;
         height: 100%;
-        background: Theme.surface;
-        border-width: Size.border-hairline;
-        border-color: Theme.line;
-        border-radius: Size.radius-card;
-    }
+        opacity: root.enabled ? 1 : Size.disabled;
 
-    column := VerticalLayout {
-        padding: root.inset;
-        spacing: root.gap;
+        Rectangle {
+            width: 100%;
+            height: 100%;
+            background: Theme.surface;
+            border-width: Size.border-hairline;
+            border-color: Theme.line;
+            border-radius: Size.radius-card;
+        }
 
-        if root.has-header: HorizontalLayout {
-            spacing: Size.label-gap;
+        column := VerticalLayout {
+            padding: root.inset;
+            spacing: root.gap;
 
-            // The title takes what the summary and the action leave, and is cut there.
-            Rectangle {
-                horizontal-stretch: 1;
-                min-width: 0;
-                preferred-width: heading.preferred-width;
-                min-height: heading.min-height;
-                preferred-height: heading.preferred-height;
+            if root.has-header: HorizontalLayout {
+                spacing: Size.label-gap;
 
-                heading := Label {
-                    width: 100%;
-                    height: 100%;
-                    text: root.title;
-                    step: TypeStep.caption-strong;
-                    tone: InkTone.muted;
+                // The title takes what the summary and the action leave, and is cut there.
+                Rectangle {
+                    horizontal-stretch: 1;
+                    min-width: 0;
+                    preferred-width: heading.preferred-width;
+                    min-height: heading.min-height;
+                    preferred-height: heading.preferred-height;
+
+                    heading := Label {
+                        width: 100%;
+                        height: 100%;
+                        text: root.title;
+                        step: TypeStep.caption-strong;
+                        tone: InkTone.muted;
+                    }
+
+                    // Says a cut title whole; it watches the pointer only then, so the header stays free otherwise.
+                    Tooltip {
+                        text: heading.cut ? root.title : "";
+                        watch-pointer: self.text != "";
+                    }
                 }
 
-                // Says a cut title whole; it watches the pointer only then, so the header stays free otherwise.
-                Tooltip {
-                    text: heading.cut ? root.title : "";
-                    watch-pointer: self.text != "";
-                }
-            }
-
-            if root.has-summary: Label {
+                if root.has-summary: Label {
                 // A value is never cut (`docs/slint.md` › Layers and collisions: in cards the values never wrap, the
                 // labels shorten).
                 min-width: self.preferred-width;
-                horizontal-stretch: 0;
-                text: root.summary;
-                step: TypeStep.caption-strong;
-                align: TextHorizontalAlignment.right;
-                elide: Elide.none;
+                    horizontal-stretch: 0;
+                    text: root.summary;
+                    step: TypeStep.caption-strong;
+                    align: TextHorizontalAlignment.right;
+                    elide: Elide.none;
+                }
+
+                if root.has-action: Button {
+                    horizontal-stretch: 0;
+                    text: root.action;
+                    icon: root.action-icon;
+                    variant: ButtonVariant.ghost;
+                    size: ButtonSize.small;
+                    tooltip: root.action-tooltip;
+                    accessible-label: root.action != "" ? root.action : root.action-tooltip;
+                    clicked => {
+                        root.action-clicked();
+                    }
+                }
             }
 
-            if root.has-action: Button {
-                horizontal-stretch: 0;
-                text: root.action;
-                icon: root.action-icon;
-                variant: ButtonVariant.ghost;
-                size: ButtonSize.small;
-                tooltip: root.action-tooltip;
-                accessible-label: root.action != "" ? root.action : root.action-tooltip;
-                clicked => {
-                    root.action-clicked();
+            @children
+        }
+
+        // Over the content: it takes every press, and its veil tints the card as a whole.
+        if root.clickable: Rectangle {
+            border-radius: Size.radius-card;
+            background: StateLook.veil(press.hovered, press.pressed);
+            animate background { duration: Motion.fast; }
+            accessible-role: button;
+            accessible-label: root.title;
+            accessible-enabled: root.enabled;
+            accessible-action-default => {
+                root.clicked();
+            }
+
+            if press.show-focus: FocusRing {
+                radius: Size.radius-card;
+            }
+
+            press := Pressable {
+                enabled: root.enabled;
+                kit-state: root.kit-state;
+                activated => {
+                    root.clicked();
                 }
             }
         }
-
-        @children
     }
 }

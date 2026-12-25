@@ -12,7 +12,7 @@
 use std::time::Duration;
 
 use dome_ui_harness::design_system;
-use dome_ui_harness::generated::{DialogFocus, DialogSize, KitDialogHarness, Theme};
+use dome_ui_harness::generated::{DialogFocus, DialogSize, KitDialogHarness, Size, Theme};
 use dome_ui_headless::Headless;
 use slint::ComponentHandle;
 use slint::platform::Key;
@@ -530,4 +530,27 @@ fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
     harness.set_tall_size(DialogSize::Large);
     settle(&mut headless);
     assert_eq!(harness.get_tall_panel_width(), LARGE, "large is 680 wide");
+}
+
+/// A dialog keeps the normal sizes in compact density (`docs/slint.md` › Sizes and density): its footer, `dialog-pad`
+/// and its buttons, is as tall as in normal density.
+#[test]
+fn dialog_buttons_keep_their_height_in_compact_density() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitDialogHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    settle(&mut headless);
+    let footer = |harness: &KitDialogHarness| {
+        harness.get_with_action_height() - harness.get_title_only_height()
+    };
+    let normal = footer(&harness);
+
+    harness.global::<Size>().set_compact(true);
+    settle(&mut headless);
+    assert_eq!(
+        footer(&harness),
+        normal,
+        "the footer's buttons are as tall in compact as in normal density"
+    );
 }

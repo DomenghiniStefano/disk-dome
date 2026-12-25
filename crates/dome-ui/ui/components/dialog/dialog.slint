@@ -1,6 +1,7 @@
 // Dialog (`docs/slint.md` › Layers and collisions, `docs/slint.md` › Elevation): a modal level-2 surface (`raised`,
 // `edge`, radius `panel`, the level-2 shadow) centred over a `scrim`: its title (`title`), a body whose description
-// (`body`) wraps and whose free content follows it, the buttons `large` at the bottom right in the order given
+// (`body`) wraps and whose free content follows it, the buttons `dialog-button` tall (32 in both densities: dialogs
+// keep the normal sizes, `docs/slint.md` › Sizes and density) at the bottom right in the order given
 // (Windows: primary first, «Move to Recycle Bin» then «Cancel»). As wide as its `size` (`small` 400, `medium` 520,
 // `large` 680), never closer than `margin` to the edges; as tall as its content, at most the room less `margin` above
 // and below: the body then scrolls between the title and the buttons, its scroll bar over the right padding.
@@ -22,8 +23,8 @@
 //
 // Accessibility: a group named by its title, described by its description (Slint 1.19 has no dialog role).
 //
-// Not done: dialogs keep the normal sizes in both densities (`docs/slint.md` › Sizes and density), but the buttons are
-// `large`, which is `control-lg`: 28 tall in compact, not 32.
+// Not done: the controls a screen puts in the body follow the density like everywhere else, and the buttons' icons
+// shrink to the compact `icon`: density is the `Size` global, and Slint cannot scope a global to a subtree.
 //
 // Not a `PopupWindow`: Slint fixes a popup's place and size when it shows (`window.rs`, show_popup), so a scrim over
 // the window would not follow a resize; a popup that is not a menu swallows every click outside it, so the title
@@ -373,13 +374,14 @@ export component Dialog {
                         vertical-stretch: 0;
 
                         for action[index] in root.actions: Button {
-                            // `large`: 32, 28 in compact (see «Not done» above).
                             property <int> request: root.focus-request;
 
                             text: action.text;
                             icon: action.icon;
                             variant: action.variant;
                             size: ButtonSize.large;
+                            // `large` shrinks in compact; a dialog keeps the normal height.
+                            height: Size.dialog-button;
                             enabled: !action.disabled;
                             // The reason belongs to a disabled action only: on an enabled one it would show on
                             // keyboard focus, wrongly, and take the Esc meant for the dialog.

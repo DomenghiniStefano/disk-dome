@@ -9,13 +9,16 @@
 //! in the whole area, its parts `empty-gap` apart, the action `section-gap` under the text, `inset` from the edges,
 //! each part left out when empty, a long text wrapping within `text-width`; a card's header and content at the spec's
 //! sizes, its action working, a cut title said in its tooltip, a summary never cut, and cards of a row growing to the
-//! tallest.
+//! tallest; a card's description wrapping under its title and its footer's actions at its bottom end, `card-pad` in;
+//! a clickable card saying `clicked` on a click, Space and Enter, one Tab stop with the focus ring outside its edge,
+//! veiled under the pointer, one button for a screen reader named by its title, and disabled faded and deaf.
 
 use std::time::Duration;
 
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitCardsHarness, Theme};
 use dome_ui_headless::Headless;
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -77,6 +80,15 @@ const AFTER_FAST: Duration = Duration::from_millis(300);
 const AFTER_DELAY: Duration = Duration::from_millis(700);
 /// A point far from every block, where the pointer rests to leave no hover.
 const AWAY: (f32, f32) = (900.0, 790.0);
+/// The described card and the clickable one: a column `dialog-md` (520) + `group-gap` (8) from the left, `side-panel`
+/// (300) wide, starting at the top.
+const PARTS_X: f32 = 520.0 + 8.0;
+/// Between a footer's actions: `group-gap`.
+const FOOTER_GAP: f32 = 8.0;
+/// The focus ring, `focus-gap` (1) outside the edge and `border-focus` (2) wide: 2 px outside is on it.
+const ON_RING: f32 = 2.0;
+/// Inside a card's padding corner, past its radius (`radius-card`, 4): no text there.
+const IN_PAD: f32 = 5.0;
 
 /// Two turns of the loop: a timer or a change handler is seen in the next one.
 fn settle(headless: &mut Headless) {
@@ -405,5 +417,169 @@ fn option_cards_choose_cards_hold_content_and_empty_states_centre() {
         harness.get_short_height(),
         TALL,
         "a card grows to the row's tallest"
+    );
+}
+
+/// The harness shown off screen, its colours arrived and no hover.
+fn shown(headless: &mut Headless) -> KitCardsHarness {
+    let harness = KitCardsHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    rest(headless);
+    harness
+}
+
+fn key(headless: &mut Headless, key: Key) {
+    headless.press_key(key);
+    settle(headless);
+}
+
+/// The clickable card's centre, where a click lands, and a point of its padding with no text.
+fn clicky_centre(harness: &KitCardsHarness) -> (f32, f32) {
+    (
+        harness.get_clicky_x() + harness.get_clicky_width() / 2.0,
+        harness.get_clicky_y() + harness.get_clicky_height() / 2.0,
+    )
+}
+
+fn clicky_pad(headless: &Headless, harness: &KitCardsHarness) -> [u8; 4] {
+    headless.pixel(
+        (harness.get_clicky_x() + IN_PAD) as usize,
+        (harness.get_clicky_y() + harness.get_clicky_height() - IN_PAD) as usize,
+    )
+}
+
+#[test]
+fn card_description_wraps_and_footer_ends_the_card() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+
+    assert_eq!(harness.get_described_x(), PARTS_X);
+    assert_eq!(harness.get_described_width(), CARD_WIDTH);
+    assert!(
+        harness.get_description_height() > harness.get_caption_line_height(),
+        "a description longer than the card's line wraps"
+    );
+    assert_eq!(
+        harness.get_last_action_end(),
+        PARTS_X + CARD_WIDTH - CARD_PAD,
+        "the footer's actions end `card-pad` before the card's right edge"
+    );
+    assert_eq!(
+        harness.get_last_action_x() - harness.get_first_action_end(),
+        FOOTER_GAP,
+        "its actions `group-gap` apart, in the order given"
+    );
+    assert_eq!(
+        harness.get_last_action_bottom(),
+        harness.get_described_y() + harness.get_described_height() - CARD_PAD,
+        "the footer is the card's last part, `card-pad` above its bottom"
+    );
+}
+
+#[test]
+fn clickable_card_says_clicked_on_click_space_and_enter() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+    let (x, y) = clicky_centre(&harness);
+
+    headless.click(x, y);
+    settle(&mut headless);
+    assert_eq!(harness.get_clicky_clicks(), 1, "a click");
+    key(&mut headless, Key::Space);
+    assert_eq!(harness.get_clicky_clicks(), 2, "Space on the clicked card");
+    key(&mut headless, Key::Return);
+    assert_eq!(harness.get_clicky_clicks(), 3, "Enter");
+}
+
+#[test]
+fn clickable_card_is_one_tab_stop_with_its_focus_ring() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+    let focus = {
+        let colour = harness.global::<Theme>().get_focus();
+        [colour.red(), colour.green(), colour.blue(), colour.alpha()]
+    };
+    let (x, y) = clicky_centre(&harness);
+    let ring = |headless: &Headless| {
+        headless.pixel((harness.get_clicky_x() - ON_RING) as usize, y as usize)
+    };
+
+    headless.click(x, y);
+    settle(&mut headless);
+    assert_ne!(ring(&headless), focus, "a click shows no ring");
+    // Away and back by the keyboard: the card is a stop of its own, and the ring shows.
+    key(&mut headless, Key::Tab);
+    assert_ne!(ring(&headless), focus, "the focus left the card");
+    headless.press_key_with(Key::Shift, Key::Tab);
+    settle(&mut headless);
+    assert_eq!(ring(&headless), focus, "the ring at the card's edge");
+    key(&mut headless, Key::Return);
+    assert_eq!(
+        harness.get_clicky_clicks(),
+        2,
+        "Enter on the card the Tab came back to"
+    );
+}
+
+#[test]
+fn clickable_card_is_veiled_under_the_pointer_and_disabled_fades() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+    let (x, y) = clicky_centre(&harness);
+
+    assert_eq!(
+        clicky_pad(&headless, &harness),
+        SURFACE,
+        "`surface` at rest"
+    );
+    headless.hover(x, y);
+    settle(&mut headless);
+    headless.wait(AFTER_FAST);
+    assert_ne!(clicky_pad(&headless, &harness), SURFACE, "the hover veil");
+    rest(&mut headless);
+    assert_eq!(
+        clicky_pad(&headless, &harness),
+        SURFACE,
+        "gone when the pointer leaves"
+    );
+
+    let off = (harness.get_off_x() + IN_PAD, harness.get_off_y() + IN_PAD);
+    assert_ne!(
+        headless.pixel(off.0 as usize, off.1 as usize),
+        SURFACE,
+        "a disabled card fades"
+    );
+    headless.click(off.0, off.1);
+    settle(&mut headless);
+    assert_eq!(harness.get_off_clicks(), 0, "and says nothing");
+}
+
+#[test]
+fn clickable_card_is_one_button_named_by_its_title() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+
+    let roles = |label: &str| -> Vec<Option<AccessibleRole>> {
+        ElementHandle::find_by_accessible_label(&harness, label)
+            .map(|element| element.accessible_role())
+            .collect()
+    };
+    let clickable = roles("Open the map");
+    assert_eq!(
+        clickable
+            .iter()
+            .filter(|role| **role == Some(AccessibleRole::Button))
+            .count(),
+        1,
+        "a clickable card is one button named by its title"
+    );
+    assert!(
+        !clickable.contains(&Some(AccessibleRole::Groupbox)),
+        "and not a group named the same"
+    );
+    assert!(
+        roles("Largest files").contains(&Some(AccessibleRole::Groupbox)),
+        "a card that is not clickable stays a group named by its title"
     );
 }
