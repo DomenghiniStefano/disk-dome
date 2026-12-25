@@ -63,7 +63,7 @@ export component SelectableLabel {
         font-weight: Type.weight(root.step);
         letter-spacing: Type.tracking(root.step);
         horizontal-alignment: root.align;
-        vertical-alignment: root.wrapped ? TextVerticalAlignment.top : TextVerticalAlignment.center;
+        vertical-alignment: LabelLook.vertical-alignment(root.wrap);
         wrap: LabelLook.text-wrap(root.wrap);
         accessible-role: none;
     }
