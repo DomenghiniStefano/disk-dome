@@ -63,9 +63,9 @@ that cannot follow the design is replaced by ours, without waiting for the owner
   file private). Dome UI holds nothing specific to DiskDome: it is the design system of every Dome app.
 - **The app's own components** (those that know a drive, a scan or a view: `DriveTabs`, `DrivePicker`, `DriveCard`)
   are in `crates/ui/ui/components/`, built only from `@dome-ui`. For them `index.slint` also exports the primitives
-  that give a control its behaviour (`Pressable`, `FocusTarget`, `FocusRing`, `ProgressRing`); screens never use
-  them. Their data and their Rust answers (`Drive`, `DriveNav`) are in one file of theirs (`drive.slint`), exported
-  by `app.slint` for Rust.
+  that give a control its behaviour (`Pressable`, `FocusTarget`, `FocusRing`, `ProgressRing`), the hover and press
+  veil (`StateLook`) and the current tab's mark (`TabMark`); screens never use them. Their data and their Rust answers (`Drive`, `DriveNav`) are in one file of
+  theirs (`drive.slint`), exported by `app.slint` for Rust.
 - **Components**: one folder per component in `crates/dome-ui/ui/components/`, the main file named like it
   (`button/button.slint`); a part only one component uses sits in its folder (`button/button-content.slint`), and a
   family sharing parts shares one folder (`menu/`, `choice/`, `field/`, `notice/`, `tool-bar/`). Each file is exported
@@ -213,7 +213,8 @@ round by nature: the live-state dot, the switch's knob and track.
 `Size.border-*` and `Size.focus-gap` in `crates/dome-ui/ui/tokens/size.slint`.
 
 - **Focus ring**: `border-focus` of `focus`, `focus-gap` outside the control's edge, following its radius plus the
-  gap. In a table the focus is the **cursor row**: a `border-cursor` frame of `focus` drawn inside the row, on top of
+  gap. `focus` is the neutral `ink`, never the accent: the ring shows beside an accent fill and never reads as
+  «chosen» or «where you are»; a focused field's edge stays `accent-text` (`FieldLook`). In a table the focus is the **cursor row**: a `border-cursor` frame of `focus` drawn inside the row, on top of
   the selection fill.
 - The ring shows only while the user moves with the keyboard (Windows' own rule): a `InputMode.keyboard` flag, set by
   any navigation key and cleared by a pointer press, decides it.

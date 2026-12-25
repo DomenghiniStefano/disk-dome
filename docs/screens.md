@@ -55,7 +55,7 @@ Window: default 1280 × 800, minimum 960 × 600, size and splitter positions rem
 
 | Region | Height normal / compact | Ground | Content |
 | --- | --- | --- | --- |
-| Title bar | 32 | `frame` (a step deeper than `bg`) | app mark, **drive tabs** (below, `crates/ui/ui/components/drive-tabs.slint`) and «+», drag area, caption buttons; the active tab takes `bg` and joins the toolbar. the tabs sit in the title bar (owner, 2026-11-24), if the custom title bar spike passes (§ 12, test 1); otherwise in the toolbar |
+| Title bar | 32 | `frame` (a step deeper than `bg`) | app mark, **drive tabs** (below, `crates/ui/ui/components/drive-tabs.slint`) and «+», drag area, caption buttons; the active tab takes `bg` and joins the toolbar, with a 2 px `accent` mark under its content. the tabs sit in the title bar (owner, 2026-11-24), if the custom title bar spike passes (§ 12, test 1); otherwise in the toolbar |
 | Toolbar | 36 / 32 | `bg` | only what works everywhere: Back; «Scan again» (secondary; before the first scan the call to action is in the middle, § 2.2) or «Stop»; search («Search for a file or folder», case and regex toggles) and Filters once the drive is scanned; Settings; «⋯», the app menu (Export…, Command palette, Keyboard shortcuts, Settings, Help, Report a problem, About DiskDome; § 6.19) |
 | Filter bar | 28 / 24, only when a filter is active | `bg` | filter chips, «Clear filters» |
 | Info bar | 32 / 28, only when there is a message | state soft fill | one message with its action (scan mode, errors) |
@@ -600,9 +600,9 @@ States, with the same meaning everywhere:
 | State | Look |
 | --- | --- |
 | rest | as specified per component |
-| hover | the next lighter fill (`control-hover`, `hover`); `fast` |
-| pressed | `control-pressed` / `accent-pressed`; no scaling (desktop, dense) |
-| focused (keyboard) | focus ring (`docs/slint.md` › Borders and focus) |
+| hover | a control with no fill at rest (a ghost button, a toggle that is off, a tab, a segment, a menu item): `state-hover`, laid over its ground (`StateLook`, `crates/dome-ui/ui/primitives/state-look.slint`); a filled one: its next fill (`control-hover`, `accent-hover`); a table row: `hover`; `fast` |
+| pressed | `state-press`, `control-pressed` or `accent-pressed`, by the same rule; no scaling (desktop, dense) |
+| focused (keyboard) | focus ring in `focus`, the neutral `ink` (`docs/slint.md` › Borders and focus); a focused field's edge is `accent-text` |
 | disabled | `disabled` opacity on the whole control, no hover, reason in the tooltip |
 | checked / active / selected | `accent-soft` fill or `accent-text`, per component |
 | busy | the control keeps its size; its icon becomes a 2 px progress arc in its text colour |
