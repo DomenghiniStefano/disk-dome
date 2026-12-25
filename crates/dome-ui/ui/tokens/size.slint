@@ -53,7 +53,7 @@ export global Size {
     // The default control: buttons, fields, selects, segmented controls.
     out property <length> control: compact ? 24px : 28px;
     // A large control: a dialog's main actions, empty-state actions.
-    out property <length> control-lg: compact ? 28px : 32px;
+    out property <length> control-lg: compact ? 28px : dialog-button;
     // A table or list row.
     out property <length> row: compact ? 18px : 22px;
     // A table's column header.
@@ -292,6 +292,8 @@ export global Size {
     out property <length> dialog-margin: space-16;
     // The gap between the buttons of a dialog's footer: the toolbar groups' gap.
     out property <length> dialog-button-gap: group-gap;
+    // A dialog's buttons: the normal `control-lg` in both densities (dialogs are read, not scanned).
+    out property <length> dialog-button: 32px;
     // A menu's minimum and maximum width.
     out property <length> menu-min: 200px;
     out property <length> menu-max: 360px;
