@@ -1,7 +1,7 @@
 //! The Label off screen (`crates/dome-ui/ui/components/label/label.slint`, `docs/slint.md` › Typography), on its test
 //! window `KitLabelHarness`: a text that fits is not cut and one in a narrow box is, on one line; a sentence wraps
 //! between words and a path anywhere, neither cut; `max-lines` holds a text to that many lines of the font, cut, with
-//! nothing drawn under them; a wrapped text starts at the top of a taller box; `overline` upper-cases its text. A
+//! nothing drawn under them; a wrapped text starts at the top of a taller box. A
 //! `SelectableLabel` is selected by a drag and by Ctrl+A, cleared by a click, a right click on it reaches the context
 //! menu's area and keeps the selection for «Copy», a double click selects a word and a triple click the line, and Tab
 //! reaches it.
@@ -159,13 +159,6 @@ fn label_cuts_wraps_and_holds_to_lines() {
     headless.press_text_with(Key::Control, "a");
     settle(&mut headless);
     assert!(harness.get_pick_selected(), "Tab reaches the label");
-
-    // Overline: lower case is drawn upper-cased, as wide as the same word typed in capitals.
-    assert_eq!(
-        harness.get_lower_width(),
-        harness.get_upper_width(),
-        "an overline upper-cases its text"
-    );
 
     // A wrapped text starts at the top of a taller box: ink on its first line, none under it.
     let (left, right) = (

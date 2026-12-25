@@ -52,6 +52,7 @@ const BETWEEN_FADES: Duration = Duration::from_millis(120);
 /// well inside it.
 const GROWING_EDGE: f32 = 1.0;
 const NEAR_EDGE: f32 = 6.0;
+const PAST_NEAR_EDGE: f32 = NEAR_EDGE + 2.0;
 const INSIDE: f32 = 30.0;
 const TOP_PAD: f32 = 8.0;
 /// Wide enough to hold «Line 39» at the body's start.
@@ -143,12 +144,16 @@ fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
     let mid_edge = headless.pixel((MEDIUM_X + GROWING_EDGE) as usize, top);
     let mid_near = headless.pixel((MEDIUM_X + NEAR_EDGE) as usize, top);
     let mid_inside = headless.pixel((MEDIUM_X + INSIDE) as usize, top);
+    let mid_past_near = headless.pixel((MEDIUM_X + PAST_NEAR_EDGE) as usize, top);
     assert_ne!(mid_scrim, ground, "the scrim fades in");
     assert_ne!(
         mid_edge, mid_inside,
         "the surface grows: its edge is not there yet"
     );
-    assert_eq!(mid_near, mid_inside, "it grows from 98 %, not from less");
+    // Surface, not scrim nor border. Its twin is two pixels on: under the fade the surface is not one colour all across
+    // (this row is a step lighter in its first pixels than at `INSIDE`).
+    assert_ne!(mid_near, mid_edge, "it grows from 98 %, not from less");
+    assert_eq!(mid_near, mid_past_near, "it grows from 98 %, not from less");
     headless.wait(BETWEEN_FADES - MID_OPENING);
     assert_ne!(
         headless.pixel((MEDIUM_X + GROWING_EDGE) as usize, top),

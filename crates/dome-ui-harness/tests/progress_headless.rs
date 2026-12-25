@@ -34,7 +34,7 @@ const WARNING: [u8; 4] = [0xf6, 0xb8, 0x4d, 0xff];
 const ACCENT: [u8; 4] = [0x37, 0xc2, 0xbb, 0xff];
 /// Past `Motion.base` (140 ms), the fill's ease, with a margin for a busy CI machine.
 const AFTER_EASE: Duration = Duration::from_millis(400);
-/// Half of `Motion.base`: with `ease-out` the fill is past half its way by then (~95 % of it), linear it would be at
+/// Half of `Motion.base`: with `ease-out` the fill is past half its way by then (~97 % of it), linear it would be at
 /// half.
 const HALF_EASE: Duration = Duration::from_millis(70);
 /// Between two looks at the sliding segment: it crosses 400 + 120 px in `slow` × 6 = 1200 ms, linear, so 43.3 px a

@@ -43,7 +43,7 @@ export global KitReview {
 
 global KitStatusLook {
     public pure function name(status: KitIssueStatus) -> string {
-        return status == KitIssueStatus.open ? "open" : status == KitIssueStatus.proposed ? "proposed" : "decided";
+        return status == KitIssueStatus.open ? "Open" : status == KitIssueStatus.proposed ? "Proposed" : "Decided";
     }
 
     public pure function tone(status: KitIssueStatus) -> InkTone {
@@ -72,7 +72,7 @@ export component KitIssue inherits Rectangle {
 
             Label {
                 text: KitStatusLook.name(root.issue.status);
-                step: TypeStep.overline;
+                step: TypeStep.caption-strong;
                 tone: KitStatusLook.tone(root.issue.status);
             }
 

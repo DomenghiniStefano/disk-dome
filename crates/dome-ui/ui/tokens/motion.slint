@@ -49,7 +49,7 @@ export global Motion {
     out property <duration> unit: 1ms;
     // Everything that enters (EmuDome's curve). No springs: the data never moves (sorting, expanding, zooming the map,
     // filtering and live updates are instant).
-    out property <easing> ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+    out property <easing> ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     // Menus, select lists and tooltips rise this much while they fade in (`base`).
     out property <length> rise: 4px;
     // The rise moves at an even pace: the software renderer puts things on whole pixels, and an eased 4 px came in two
