@@ -8,13 +8,12 @@
 use diskdome_platform::volumes::{Volume, VolumeKind};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString};
 
-use crate::drive_fit;
 use crate::table_cells::size_text;
-use crate::{model, to_int};
+use crate::{design_system, drive_fit, model, to_int};
 
 use crate::generated::{
     Drive, DriveKind, DriveLook, DriveMenuTexts, DriveNav, DrivePick, DrivePickKind,
-    DriveScanState, MenuEntry, MenuEntryKind,
+    DriveScanState, MenuEntry, MenuEntryKind, TabItem,
 };
 
 /// The file system whose index DiskDome reads (the fast scan, § 6.7).
@@ -245,20 +244,15 @@ pub fn pick(id: &str) -> DrivePick {
     DrivePick { kind, index }
 }
 
-/// The tabs' «⋯» menu (`crates/ui/ui/components/drive-tabs.slint`): Start, then every tab as a radio item named as its
-/// tooltip names it, the current one checked; the id is the tab's place in the bar (Start is 0).
+/// The tabs' «⋯» menu (`crates/ui/ui/components/drive-tabs.slint`): Start, then every tab named as its tooltip names
+/// it, as Dome UI's tabs build theirs (one radio item per tab, the current one checked, the id its place in the bar).
 pub fn tab_entries(tabs: &[Drive], current: i32, texts: &DriveMenuTexts) -> Vec<MenuEntry> {
     let names = std::iter::once(texts.start.to_string()).chain(tabs.iter().map(title));
-    names
-        .enumerate()
-        .map(|(index, label)| MenuEntry {
-            id: index.to_string().into(),
-            kind: MenuEntryKind::Radio,
-            label: label.into(),
-            checked: i32::try_from(index).is_ok_and(|index| index == current),
-            ..Default::default()
-        })
-        .collect()
+    let items = names.map(|text| TabItem {
+        text: text.into(),
+        ..Default::default()
+    });
+    design_system::tab_menu_entries(items, current)
 }
 
 /// The current tab once the tab at `closed` has gone from a bar of `count` tabs (Start included, so both are places
