@@ -1,9 +1,10 @@
 //! The SearchField off screen (`crates/dome-ui/ui/components/search-field/search-field.slint`), on its test window
 //! `KitSearchHarness`: its widths; the text after the leading icon, or at the padding without it; a field with match
-//! case only; typing applies after the rest and not before, Enter at once; an error turns the edge `danger` and its
-//! reason shows under the field while it has the focus, after the delay on hover without it; Esc clears, a second Esc
-//! leaves; a click on the icon puts the focus back; the clear `x` shows only with text on an enabled field and clears;
-//! the toggles apply, and regex puts the text in the mono step; a disabled field takes no typing.
+//! case only; typing applies after the rest from the last key and not before, Enter at once; an error turns the edge
+//! `danger` and its reason shows under the field while it has the focus, after the delay on hover without it; Esc
+//! clears, a second Esc leaves; a click on the icon puts the focus back; the clear `x` shows only with text on an
+//! enabled field and clears; the toggles apply, and regex puts the text in the mono step; a disabled field takes no
+//! typing.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the error's tooltip under the field, for a look.
 
@@ -150,12 +151,20 @@ fn search_typing_errors_escape_and_toggles() {
         harness.get_field_focus(),
         "a click puts the focus in the text"
     );
-    headless.type_text("ab");
+    headless.type_text("a");
+    settle(&mut headless);
+    headless.advance(SHORT_OF_REST);
+    settle(&mut headless);
+    headless.type_text("b");
     settle(&mut headless);
     assert_eq!(harness.get_requests(), 0, "nothing applies while typing");
     headless.advance(SHORT_OF_REST);
     settle(&mut headless);
-    assert_eq!(harness.get_requests(), 0, "not before the rest");
+    assert_eq!(
+        harness.get_requests(),
+        0,
+        "not before the rest: it counts from the last key, not the first"
+    );
     headless.advance(SHORT_OF_REST);
     settle(&mut headless);
     assert_eq!(harness.get_requests(), 1, "the rest applies the search");
