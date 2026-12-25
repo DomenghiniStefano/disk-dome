@@ -223,6 +223,9 @@ export global Size {
     out property <length> option-card-w: 240px;
     // The empty state's icon (`crates/dome-ui/ui/components/empty-state/empty-state.slint`).
     out property <length> empty-icon: 32px;
+    // The room around the empty state's icon on its filled square (`EmptyStateMedia.icon`): shadcn's `EmptyMedia` keeps
+    // 8 around its icon, so the square is 48.
+    out property <length> empty-media-pad: space-8;
     // The gap between the empty state's icon, title, description and content: the toolbar groups' gap.
     out property <length> empty-gap: group-gap;
     // How wide the empty state's title and description run before they wrap, so a wide area keeps them a readable

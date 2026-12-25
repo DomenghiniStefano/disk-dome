@@ -9,12 +9,13 @@
 // title only, a short and a long description only; a hidden title label says its line's height in this font. A hidden
 // card with a long title and a summary sits in a box too narrow for anything, beside a twin label of its summary.
 // At the top right, beside the option cards: a card with a description and a footer of two buttons, and under it a
-// clickable card beside a disabled one; a hidden caption label says one line's height. Tests only; texts are the
-// test's own, not translated.
+// clickable card beside a disabled one, and under them an icon-only empty state of each media, `plain` and `icon`; a
+// hidden caption label says one line's height. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
     EmptyState,
+    EmptyStateMedia,
     Card,
     CardDescription,
     CardFooter,
@@ -95,6 +96,16 @@ export component KitCardsHarness inherits DomeWindow {
     out property <length> off-y: off.absolute-position.y;
     out property <int> clicky-clicks;
     out property <int> off-clicks;
+    // The two media's empty states, in window coordinates: each icon (and the square) is centred in its own.
+    out property <length> plain-media-x: plain-media.absolute-position.x;
+    out property <length> plain-media-y: plain-media.absolute-position.y;
+    out property <length> plain-media-width: plain-media.width;
+    out property <length> plain-media-height: plain-media.height;
+    out property <length> icon-media-x: icon-media.absolute-position.x;
+    out property <length> icon-media-y: icon-media.absolute-position.y;
+    out property <length> icon-media-width: icon-media.width;
+    out property <length> icon-media-height: icon-media.height;
+    out property <length> icon-media-preferred-height: icon-media.preferred-height;
 
     VerticalLayout {
         alignment: start;
@@ -341,6 +352,20 @@ export component KitCardsHarness inherits DomeWindow {
                 CardDescription {
                     text: "Not now.";
                 }
+            }
+        }
+
+        // No action, so no Tab stop: the clickable card stays the last one.
+        HorizontalLayout {
+            plain-media := EmptyState {
+                icon: Icons.search;
+                inset: 0;
+            }
+
+            icon-media := EmptyState {
+                icon: Icons.search;
+                media: EmptyStateMedia.icon;
+                inset: 0;
             }
         }
     }

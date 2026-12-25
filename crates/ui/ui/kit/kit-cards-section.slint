@@ -12,6 +12,7 @@ import {
     Size,
     Icons,
     EmptyState,
+    EmptyStateMedia,
     Card,
     CardDescription,
     CardFooter,
@@ -188,6 +189,35 @@ export component KitCardsSection inherits VerticalLayout {
                     icon: Icons.info;
                     title: "Not available folder by folder";
                     description: "Owners are read from the drive's index: choose a fast scan in Settings.";
+                }
+            }
+        }
+
+        KitRow {
+            name: "media: plain, icon";
+
+            KitWrap {
+                KitEmptyArea {
+                    width: Size.dialog-sm;
+                    height: Size.control-lg * 6;
+
+                    EmptyState {
+                        icon: Icons.folder-open;
+                        title: "This folder is empty";
+                        description: "Nothing in it takes any space.";
+                    }
+                }
+
+                KitEmptyArea {
+                    width: Size.dialog-sm;
+                    height: Size.control-lg * 6;
+
+                    EmptyState {
+                        icon: Icons.folder-open;
+                        media: EmptyStateMedia.icon;
+                        title: "This folder is empty";
+                        description: "Nothing in it takes any space.";
+                    }
                 }
             }
         }

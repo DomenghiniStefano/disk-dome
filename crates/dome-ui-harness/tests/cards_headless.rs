@@ -11,7 +11,8 @@
 //! sizes, its action working, a cut title said in its tooltip, a summary never cut, and cards of a row growing to the
 //! tallest; a card's description wrapping under its title and its footer's actions at its bottom end, `card-pad` in;
 //! a clickable card saying `clicked` on a click, Space and Enter, one Tab stop with the focus ring outside its edge,
-//! veiled under the pointer, one button for a screen reader named by its title, and disabled faded and deaf.
+//! veiled under the pointer, one button for a screen reader named by its title, and disabled faded and deaf; an empty
+//! state's `icon` media drawing its icon over a `control` square, `empty-media-pad` around it, the `plain` one none.
 
 use std::time::Duration;
 
@@ -582,4 +583,64 @@ fn clickable_card_is_one_button_named_by_its_title() {
         roles("Largest files").contains(&Some(AccessibleRole::Groupbox)),
         "a card that is not clickable stays a group named by its title"
     );
+}
+
+/// The `icon` media's square: the `empty-icon` (32) with `empty-media-pad` (8) around it, 48; a point `IN_MEDIA_PAD`
+/// inside its edge is padding, clear of the glyph.
+const MEDIA_SQUARE: f32 = 32.0 + 2.0 * 8.0;
+const IN_MEDIA_PAD: f32 = 4.0;
+/// The dark theme's `control`, the square's fill.
+const CONTROL: [u8; 4] = [0x23, 0x25, 0x28, 0xff];
+/// Lucide's `search` at 32 px (its 24 grid × 4 / 3): its handle runs from (22.2, 22.2) to (28, 28) of the glyph, so
+/// about 9 px right of and below the centre it is stroke; the centre itself is inside the ring, empty.
+const ON_HANDLE: f32 = 9.0;
+
+#[test]
+fn empty_state_media_draws_its_icon_on_a_filled_square() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+    let ground = headless.pixel(AWAY.0 as usize, AWAY.1 as usize);
+    let at = |x: f32, y: f32| headless.pixel(x as usize, y as usize);
+
+    assert_eq!(
+        harness.get_icon_media_preferred_height(),
+        MEDIA_SQUARE,
+        "the square: the icon and its padding, with no inset"
+    );
+    // Each icon, and the square, is centred in its empty state.
+    let plain = (
+        harness.get_plain_media_x() + harness.get_plain_media_width() / 2.0,
+        harness.get_plain_media_y() + harness.get_plain_media_height() / 2.0,
+    );
+    let icon = (
+        harness.get_icon_media_x() + harness.get_icon_media_width() / 2.0,
+        harness.get_icon_media_y() + harness.get_icon_media_height() / 2.0,
+    );
+    let pad = MEDIA_SQUARE / 2.0 - IN_MEDIA_PAD;
+    assert_eq!(
+        at(icon.0, icon.1),
+        CONTROL,
+        "the square fills inside the ring"
+    );
+    assert_eq!(
+        at(icon.0 - pad, icon.1),
+        CONTROL,
+        "and around the icon, `empty-media-pad`"
+    );
+    assert_eq!(
+        at(icon.0 - MEDIA_SQUARE / 2.0 - IN_MEDIA_PAD, icon.1),
+        ground,
+        "it stops at its side"
+    );
+    let stroke = (-1..=1)
+        .flat_map(|dy| (-1..=1).map(move |dx| (dx as f32, dy as f32)))
+        .any(|(dx, dy)| at(icon.0 + ON_HANDLE + dx, icon.1 + ON_HANDLE + dy) != CONTROL);
+    assert!(stroke, "the icon is drawn over the square");
+    // The plain media keeps the icon alone: no fill anywhere around it.
+    assert_eq!(
+        at(plain.0, plain.1),
+        ground,
+        "plain: nothing inside the ring"
+    );
+    assert_eq!(at(plain.0 - pad, plain.1), ground, "plain: no square");
 }
