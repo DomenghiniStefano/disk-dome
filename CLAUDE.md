@@ -155,7 +155,12 @@ Clean code, small components, one source of truth. They apply to Rust and Slint 
 - **No magic values.** A number, string or colour with a meaning gets a name: a Rust `const`, a Slint token
   or a named property. Bare literals only for `0`, `1`, `100%` and the like.
 - **Written once.** The second copy of a piece of logic is extracted (a function, a Slint primitive, a
-  pure-function global), never pasted.
+  pure-function global), never pasted. Two components that do the same thing (a timer that waits, a type-ahead, a
+  hover fill, a roving focus, a fade, a Kit feeder's mapping, a test helper) share one primitive, one Look or Nav
+  global, or one Rust function; before writing a handler, look for the one that exists. Where a rule can read it
+  from the source, a check in `crates/ui/tests/design_conventions.rs` keeps the copy from coming back.
+- **The smallest complete change** (skill `ponytail`): reuse before adding, no option, wrapper or «for later» code
+  nobody asked for, deletion beats addition; never fewer features, never a skipped test, accessibility or rule.
 - **States and variants are enums**, never strings or loose bools; Rust `match` is exhaustive.
 - **Comments say why**, not what the next line does. Every file opens with one line on its role and, when a doc
   section describes it, that section (`§ 6.2`).
