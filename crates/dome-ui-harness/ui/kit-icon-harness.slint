@@ -1,6 +1,6 @@
 // The Icon's test window (`tests/icon_headless.rs`, `docs/slint.md` › Icons): the three token sizes, a side of its own,
 // and a large square in a category's colour (`InkTone.data`) whose stroke is wide enough to read its colour from a
-// pixel. Tests only.
+// pixel, and a labelled icon among decorative ones. Tests only.
 
 import {
     DomeWindow,
@@ -46,6 +46,14 @@ export component KitIconHarness inherits DomeWindow {
         y: Spacing.space-16;
         source: Icons.folder;
         size: IconSize.hero;
+    }
+
+    // Labelled: a screen reader hears an image named by its label; the others are decorative and skipped.
+    Icon {
+        x: Spacing.space-48 * 3;
+        y: Spacing.space-16;
+        source: Icons.shield-alert;
+        label: "Protected";
     }
 
     free := Icon {

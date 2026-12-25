@@ -4,13 +4,17 @@
 // or clips at its edge; a long path takes `wrap: anywhere`. A screen's context menu calls `copy()` and `select-all()`. Kept apart from `Label`, so the
 // many labels of tables and maps stay a plain `Text`. Like `Label` it may set font properties (rule `font-literal`).
 // For details, messages and dialogs; never where a click belongs to a row, the map or a control. The pointer is the
-// `TextInput`'s I-beam; Tab reaches it, as Windows' read-only fields.
+// `TextInput`'s I-beam; Tab reaches it, as Windows' read-only fields, and the focus ring shows while the keyboard
+// moves (`InputMode.keyboard`, set when the focus arrives by Tab).
 
 import { Type, TypeStep } from "../../tokens/type.slint";
 import { Theme } from "../../tokens/theme.slint";
+import { Radius } from "../../tokens/radius.slint";
 import { FileCategory } from "../../tokens/data.slint";
 import { Tones, InkTone } from "../../tones.slint";
 import { LabelLook, LabelWrap } from "label.slint";
+import { InputMode } from "../../input-mode.slint";
+import { FocusRing } from "../../primitives/focus-ring.slint";
 
 export component SelectableLabel {
     in property <string> text;
@@ -46,25 +50,44 @@ export component SelectableLabel {
     accessible-role: AccessibleRole.text;
     accessible-label: root.text;
 
-    glyphs := TextInput {
-        width: root.width;
-        height: root.height;
-        text: root.text;
-        read-only: true;
-        single-line: !root.wrapped;
+    // The `TextInput` takes the focus itself; Slint tells no focus reason there, so this scope hears the Tab key that
+    // brought the focus in: its release goes to the new focus, inside. Not a Tab stop itself.
+    FocusScope {
+        width: 100%;
+        height: 100%;
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        capture-key-released(event) => {
+            if (event.text == Key.Tab || event.text == Key.Backtab) {
+                InputMode.keyboard = true;
+            }
+            return reject;
+        }
+
+        glyphs := TextInput {
+            width: root.width;
+            height: root.height;
+            text: root.text;
+            read-only: true;
+            single-line: !root.wrapped;
         // No caret: the text is read, not typed.
         text-cursor-width: 0;
-        color: Tones.ink(root.tone, root.category);
+            color: Tones.ink(root.tone, root.category);
         // As every field's text (`crates/dome-ui/ui/primitives/text-entry.slint`).
         selection-background-color: Theme.accent-soft;
-        selection-foreground-color: Tones.ink(root.tone, root.category);
-        font-family: Type.family-of(root.step);
-        font-size: Type.size(root.step);
-        font-weight: Type.weight(root.step);
-        letter-spacing: Type.tracking(root.step);
-        horizontal-alignment: root.align;
-        vertical-alignment: LabelLook.vertical-alignment(root.wrap);
-        wrap: LabelLook.text-wrap(root.wrap);
-        accessible-role: none;
+            selection-foreground-color: Tones.ink(root.tone, root.category);
+            font-family: Type.family-of(root.step);
+            font-size: Type.size(root.step);
+            font-weight: Type.weight(root.step);
+            letter-spacing: Type.tracking(root.step);
+            horizontal-alignment: root.align;
+            vertical-alignment: LabelLook.vertical-alignment(root.wrap);
+            wrap: LabelLook.text-wrap(root.wrap);
+            accessible-role: none;
+        }
+    }
+
+    if glyphs.has-focus && InputMode.keyboard: FocusRing {
+        radius: Radius.radius-control;
     }
 }
