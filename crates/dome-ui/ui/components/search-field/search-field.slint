@@ -44,8 +44,7 @@
 // named by its text, its `x` «Remove filter».
 //
 // Not done: the field inside another `PopupWindow` with suggestions (the list's popup covers the window from the
-// window's corner); the recent searches (no design for them); a chip's `swatch` is a colour, so the owner builds its
-// chips again after a theme change.
+// window's corner); the recent searches (no design for them).
 
 import { Size } from "../../tokens/size.slint";
 import { Motion } from "../../tokens/motion.slint";
@@ -69,18 +68,21 @@ import { Tooltip } from "../tooltip/tooltip.slint";
 import { TooltipLayer } from "../../primitives/tooltip-layer.slint";
 import { AnchoredPopup } from "../menu/anchored-popup.slint";
 import { MenuList, MenuEntry, MenuKeys } from "../menu/menu-list.slint";
-import { Chip } from "../chip/chip.slint";
+import { Chip, ChipSwatch } from "../chip/chip.slint";
+import { FileCategory, AgeBucket } from "../../tokens/data.slint";
 
 // Which toggles a search field holds on its right: none (the command palette, the shortcuts dialog), match
 // case only, or match case and regular expression (the files' search).
 export enum SearchFieldToggles { none, match-case, match-case-and-regex }
 
 // One chip before the text (§ 6.6: a complete written filter): its text, and an optional 12 px icon or colour swatch
-// (`transparent` for none), as a `Chip`'s.
+// (a category's or an age bucket's), as a `Chip`'s.
 export struct SearchFieldChip {
     text: string,
     icon: image,
-    swatch: color,
+    swatch: ChipSwatch,
+    category: FileCategory,
+    age: AgeBucket,
 }
 
 export component SearchField {
@@ -439,6 +441,8 @@ export component SearchField {
                                         text: chip.text;
                                         icon: chip.icon;
                                         swatch: chip.swatch;
+                                        category: chip.category;
+                                        age: chip.age;
                                         // The focus stays in the text: the arrows and Backspace there reach the chips.
                                         focusable: false;
                                         enabled: root.enabled;

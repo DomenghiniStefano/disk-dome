@@ -5,8 +5,7 @@
 // and chips with an icon and a swatch. Kit only; texts are the Kit's own, not translated.
 
 import {
-    Data,
-    DataShade,
+    ChipSwatch,
     FileCategory,
     Icons,
     InkTone,
@@ -124,7 +123,7 @@ export component KitSearchFiltersSection inherits VerticalLayout {
                     toggles: SearchFieldToggles.none;
                     text: "holiday";
                     chips: [
-                        { text: "type:video", swatch: Data.colour(FileCategory.video, DataShade.base) },
+                        { text: "type:video", swatch: ChipSwatch.category, category: FileCategory.video },
                         { text: "ext:mp4", icon: Icons.file },
                     ];
                 }
@@ -138,7 +137,7 @@ export component KitSearchFiltersSection inherits VerticalLayout {
                 off-field := SearchField {
                     toggles: SearchFieldToggles.none;
                     text: "holiday";
-                    chips: [{ text: "type:video", swatch: Data.colour(FileCategory.video, DataShade.base) }];
+                    chips: [{ text: "type:video", swatch: ChipSwatch.category, category: FileCategory.video }];
                     enabled: false;
                 }
             }
