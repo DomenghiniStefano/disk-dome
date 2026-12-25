@@ -71,6 +71,10 @@ const FOCUS_OWNERS: &[&str] = &[
     "dome-ui/primitives/focus-target.slint",
 ];
 
+/// The file that places a `Timer` (rule `raw-timer`): `Wait` starts a running wait again, which a bare `Timer` does
+/// not (`docs/slint.md`, Slint 1.19 traps).
+const TIMER_OWNERS: &[&str] = &["dome-ui/primitives/wait.slint"];
+
 /// Breaks the tree keeps on purpose, with their reason: `count` hits of `rule` that are exactly `hit` in the file at
 /// `path`. One more such hit fails, and so does one fewer, so the list only shrinks. Sorted by rule, path and hit.
 struct Allowed {
@@ -399,19 +403,15 @@ const RULES: &[Rule] = &[
         },
     },
     Rule {
-        name: "timer-restart",
+        name: "raw-timer",
         check: |s| {
-            // Slint reads `running` after the handler, so a timer stopped and started again in one go keeps its first
-            // wait; `running = true; restart()` starts it again (`docs/slint.md`, Slint 1.19 traps). Blind spots:
-            // anything written between the stop and the start; a stop and a start in two functions one handler calls.
-            Regex::new(
-                r"(?:^|[^\w-])([\w-]+)\.running\s*=\s*false\s*;\s*([\w-]+)\.running\s*=\s*true\b",
-            )
-            .expect("test data is valid")
-            .captures_iter(&s.bare)
-            .filter(|c| c[1] == c[2])
-            .map(|c| c[0].trim_start().to_owned())
-            .collect()
+            // Every wait is a `Wait`, everywhere, the Kit and the test windows too; one that fires again and again
+            // starts its `Wait` again from `elapsed`. Blind spots: none known (`Timer {` and `inherits Timer` both
+            // count).
+            if TIMER_OWNERS.contains(&s.path.as_str()) {
+                return vec![];
+            }
+            hits(&raw("Timer"), &s.bare)
         },
     },
     Rule {
@@ -586,6 +586,7 @@ fn every_listed_path_exists() {
         .chain(IMAGE_OWNERS)
         .chain(POINTER_OWNERS)
         .chain(FOCUS_OWNERS)
+        .chain(TIMER_OWNERS)
         .chain(SORTED_EXPORTS)
         .copied()
         .chain(SORTED_FILE_LISTS.iter().map(|(path, _)| *path))
@@ -850,12 +851,13 @@ fn raw_element_holds_dome_ui_to_its_owners() {
 #[test]
 fn the_rules_own_lists_are_sorted() {
     let file_lists: Vec<&str> = SORTED_FILE_LISTS.iter().map(|(path, _)| *path).collect();
-    let lists: [&[&str]; 7] = [
+    let lists: [&[&str]; 8] = [
         EXEMPT,
         TEXT_OWNERS,
         IMAGE_OWNERS,
         POINTER_OWNERS,
         FOCUS_OWNERS,
+        TIMER_OWNERS,
         SORTED_EXPORTS,
         &file_lists,
     ];
