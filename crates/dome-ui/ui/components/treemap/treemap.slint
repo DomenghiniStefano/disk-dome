@@ -15,6 +15,7 @@
 
 import { InputMode } from "../../input-mode.slint";
 import { FocusTarget } from "../../primitives/focus-target.slint";
+import { StateLook } from "../../primitives/state-look.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { PhysicalPixel, Size } from "../../tokens/size.slint";
 import { Border } from "../../tokens/border.slint";
@@ -128,7 +129,7 @@ export component Treemap {
     property <length> wheel-turned;
 
     min-height: Size.treemap-min;
-    opacity: root.enabled ? 1 : Opacity.disabled;
+    opacity: StateLook.faded(root.enabled);
     accessible-role: image;
     accessible-label: root.label;
     accessible-description: root.description;

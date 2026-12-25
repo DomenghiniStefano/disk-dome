@@ -5,7 +5,6 @@
 // the check box's: one line, cut with «…» and said whole in the tooltip, or wrapped.
 
 import { Size } from "../../tokens/size.slint";
-import { Opacity } from "../../tokens/opacity.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { KitState } from "../../kit-state.slint";
@@ -64,7 +63,7 @@ export component Switch {
     min-height: row.min-height;
     preferred-height: row.preferred-height;
     max-height: row.max-height;
-    opacity: root.enabled ? 1 : Opacity.disabled;
+    opacity: StateLook.faded(root.enabled);
 
     forward-focus: pressable;
     accessible-role: switch;

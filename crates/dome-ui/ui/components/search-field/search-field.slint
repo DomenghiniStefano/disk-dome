@@ -57,7 +57,7 @@
 import { Size } from "../../tokens/size.slint";
 import { Spacing } from "../../tokens/spacing.slint";
 import { Radius } from "../../tokens/radius.slint";
-import { Opacity } from "../../tokens/opacity.slint";
+import { StateLook } from "../../primitives/state-look.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { TypeStep } from "../../tokens/type.slint";
 import { Icons } from "../../icons/icons.slint";
@@ -199,7 +199,7 @@ export component SearchField {
     max-width: Size.search-w-max;
     horizontal-stretch: 1;
     height: Size.control;
-    opacity: root.enabled ? 1 : Opacity.disabled;
+    opacity: StateLook.faded(root.enabled);
 
     forward-focus: entry;
     accessible-role: AccessibleRole.search;

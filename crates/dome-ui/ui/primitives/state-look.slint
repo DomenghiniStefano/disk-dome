@@ -1,14 +1,21 @@
 // The fills under the pointer and pressed (`docs/screens.md` § 5, the states table), written once: the veil for
 // everything with no fill at rest (a ghost button, a toggle that is off, a tab, a segment, a menu item, a breadcrumb
-// segment, a status bar item), the steps of each filled control's fill, and the look of a chosen item.
+// segment, a status bar item), the steps of each filled control's fill, the look of a chosen item, and the fade of
+// what is disabled.
 //
 // Not a component of the design system: screens never use it. `index.slint` exports it only for an app's own
 // components built from Dome UI's (DiskDome's drive tabs and operations item, `docs/slint.md` › Layers and files).
 
 import { Theme } from "../tokens/theme.slint";
 import { InkTone } from "../tones.slint";
+import { Opacity } from "../tokens/opacity.slint";
 
 export global StateLook {
+    // A disabled control, or a disabled item of one, fades whole: one opacity on its container, never per colour.
+    public pure function faded(enabled: bool) -> float {
+        return enabled ? 1 : Opacity.disabled;
+    }
+
     // The translucent veil over whatever ground the control sits on: `state-press`, `state-hover`, or none.
     public pure function veil(hovered: bool, pressed: bool) -> color {
         return pressed ? Theme.state-press : hovered ? Theme.state-hover : transparent;

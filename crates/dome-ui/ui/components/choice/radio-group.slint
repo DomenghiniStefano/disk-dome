@@ -10,7 +10,7 @@
 // (`crates/dome-ui/src/radio.rs`, wired by `radio_nav!` on every window).
 
 import { Size } from "../../tokens/size.slint";
-import { Opacity } from "../../tokens/opacity.slint";
+import { StateLook } from "../../primitives/state-look.slint";
 import { KitState, KitItem } from "../../kit-state.slint";
 import { LabelWrap } from "../label/label.slint";
 import { Pressable } from "../../primitives/pressable.slint";
@@ -78,7 +78,7 @@ component RadioGroupItem {
         wrap: root.wrap;
         mark-width: Size.checkbox;
         mark-height: Size.checkbox;
-        opacity: root.item.disabled ? Opacity.disabled : 1;
+        opacity: StateLook.faded(!root.item.disabled);
 
         RadioMark {
             chosen: root.chosen;
@@ -149,7 +149,7 @@ export component RadioGroup {
     min-height: grid.min-height;
     preferred-height: grid.preferred-height;
     max-height: grid.max-height;
-    opacity: root.enabled ? 1 : Opacity.disabled;
+    opacity: StateLook.faded(root.enabled);
 
     forward-focus: group;
     accessible-role: radio-group;

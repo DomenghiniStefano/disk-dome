@@ -51,4 +51,6 @@ export component Good inherits Rectangle {
     function bare(hovered: bool) -> color { return hovered ? Theme.state-hover : transparent; }
     // A filled control's steps are read from StateLook, not written again.
     function stepped(hovered: bool, pressed: bool) -> color { return StateLook.control(hovered, pressed); }
+    // What is disabled fades through StateLook; the other opacities are read from their token.
+    function faded(enabled: bool) -> float { return enabled ? StateLook.faded(enabled) : Opacity.pending; }
 }

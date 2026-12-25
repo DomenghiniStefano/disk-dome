@@ -725,6 +725,18 @@ const RULES: &[Rule] = &[
         },
     },
     Rule {
+        name: "disabled-fade",
+        check: |s| {
+            // What is disabled fades through `StateLook.faded`, written once: `Opacity.disabled` is read by the
+            // tokens, by it and by the Kit's token page only. Blind spots: the same number written as another token
+            // or a property that holds it; the global imported under another name.
+            if s.in_tokens() || s.path == STATE_LOOK || s.path == KIT_TOKENS {
+                return vec![];
+            }
+            hits(r"\bOpacity\.disabled\b", &s.bare)
+        },
+    },
+    Rule {
         name: "density-prop",
         check: |s| {
             // Density is `Size.compact`, read by the tokens only, and a control's size is an enum (`ControlSize`): no
@@ -1397,8 +1409,12 @@ fn dup_block_reads_code_lines_only() {
 // Card 111, the components' look: the helpers and tests of `variant-look`, `state-ladder`, `density-prop` and
 // `control-label`.
 
-/// The one file that writes the filled controls' state ladders (rule `state-ladder`).
+/// The one file that writes the filled controls' state ladders and the disabled fade (rules `state-ladder`,
+/// `disabled-fade`).
 const STATE_LOOK: &str = "dome-ui/primitives/state-look.slint";
+
+/// The Kit's token page, which shows every token's value (rule `disabled-fade`).
+const KIT_TOKENS: &str = "kit/kit-tokens.slint";
 
 /// The properties a look is drawn with (rule `variant-look`).
 const LOOK_PROPERTY: &str = r"^\s*(?:background|border-color|border-width|border-radius|color|colorize|tone|step|stroke)\s*:";

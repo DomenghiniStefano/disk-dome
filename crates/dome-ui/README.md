@@ -71,7 +71,7 @@ The primitives (`ui/primitives/`): `FocusTarget` (one keyboard stop, and Esc on 
 `Pressable` (pointer + keyboard, the states of § 5), `RovingGroup` (a group with one Tab stop: its arrows, Home / End,
 choice and tooltip index), `FocusSentinel` (a zero-size focus stop: a focus trap's ends, a first stop), `FocusRing`,
 `ProgressRing`, `StateLook` (the hover and press veil of a control with no fill at rest, the steps of a filled control's
-fill, the look of a chosen item), `TabMark` (the current
+fill, the look of a chosen item, the fade of what is disabled), `TabMark` (the current
 tab's `accent` mark), `TextEntry` (the one editable text, which like `Label` sets font properties, and whose Tab out
 turns the keyboard flag on), `placement.slint` (`Viewport` and `Placement`: where a popup goes, `docs/slint.md` ›
 Layers and collisions), `PopupSurface` (the floating surface), `FieldFrame` (a field's box), `Wait` (a one-shot wait,

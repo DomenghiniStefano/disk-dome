@@ -10,7 +10,7 @@
 // scroll bar role, so screen readers and the keyboard scroll the content itself, as with Radix.
 
 import { Size } from "../../tokens/size.slint";
-import { Opacity } from "../../tokens/opacity.slint";
+import { StateLook } from "../../primitives/state-look.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { KitState } from "../../kit-state.slint";
@@ -134,7 +134,7 @@ export component ScrollBar {
     // Its thickness across the bar; its length is set where it is placed (the height of a vertical bar).
     preferred-width: root.vertical ? root.thickness : 0;
     preferred-height: root.vertical ? 0 : root.thickness;
-    opacity: root.enabled ? 1 : Opacity.disabled;
+    opacity: StateLook.faded(root.enabled);
     // Slint has no scroll bar role: screen readers and the keyboard scroll the content itself, as with Radix.
     accessible-role: none;
 
