@@ -9,7 +9,7 @@ import {
     DomeWindow,
     Select,
     SelectWidth,
-    SelectSize,
+    ControlSize,
     SelectTextAlign,
     Icons,
     MenuEntry,
@@ -149,7 +149,7 @@ export component KitSelectHarness inherits DomeWindow {
         width: self.preferred-width;
         height: self.preferred-height;
         entries: KitSelectProbe.entries;
-        size: SelectSize.small;
+        size: ControlSize.small;
         current-index: 0;
     }
 
@@ -159,7 +159,7 @@ export component KitSelectHarness inherits DomeWindow {
         width: self.preferred-width;
         height: self.preferred-height;
         entries: KitSelectProbe.entries;
-        size: SelectSize.large;
+        size: ControlSize.large;
         current-index: 0;
     }
 

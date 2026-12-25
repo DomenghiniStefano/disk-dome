@@ -43,6 +43,8 @@ crates/dome-ui/                  the design system (package `dome-ui`)
                                  the enums a primitive needs too, so they cannot live in a component's file
                                  (`KitState`, `NoticeKind`, `PopupSide`, `PopupAlign`)
     tones.slint                  `InkTone` and its colour, shared by `Label` and `Icon`
+    control-size.slint           `ControlSize` (`small` `normal` `large`) and `ControlLook.height`, shared by the
+                                 ToggleButton, the SegmentedControl, the Select and the Button's own `ButtonSize`
     input-mode.slint             `InputMode.keyboard`: the focus ring shows only while the user moves with the
                                  keyboard (`docs/slint.md` › Borders and focus)
     icons/                       the Lucide SVGs (version pinned in `icons.slint` and `THIRD_PARTY.md`) and

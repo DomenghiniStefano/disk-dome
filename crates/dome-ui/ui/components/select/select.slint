@@ -44,10 +44,7 @@ import {
     MenuStart,
 } from "../menu/menu-list.slint";
 import { MenuTrigger } from "../menu/menu-trigger.slint";
-
-// `small` sits in a toolbar beside small controls, `normal` in a toolbar or a form, `large` beside a large button;
-// the heights are the button's of the same name.
-export enum SelectSize { small, normal, large }
+import { ControlSize } from "../../control-size.slint";
 
 // How wide a select is: as its `longest` item (the default, as Windows' combo box: the width never jumps
 // when the choice changes), as the `chosen` item it shows (hugs it, as a Radix trigger left to its content), or
@@ -72,8 +69,8 @@ export global SelectNav {
 }
 
 global SelectLook {
-    public pure function button-size(size: SelectSize) -> ButtonSize {
-        return size == SelectSize.small ? ButtonSize.small : size == SelectSize.large ? ButtonSize.large : ButtonSize.normal;
+    public pure function button-size(size: ControlSize) -> ButtonSize {
+        return size == ControlSize.small ? ButtonSize.small : size == ControlSize.large ? ButtonSize.large : ButtonSize.normal;
     }
 
     public pure function text-align(align: SelectTextAlign) -> TextHorizontalAlignment {
@@ -90,7 +87,8 @@ export component Select {
     in-out property <int> current-index: -1;
     // Shown, in the same ink, while nothing is chosen; also the accessible name unless one is given.
     in property <string> placeholder;
-    in property <SelectSize> size: SelectSize.normal;
+    // `small` sits in a toolbar beside small controls, `normal` in a toolbar or a form, `large` beside a large button.
+    in property <ControlSize> size: ControlSize.normal;
     in property <SelectWidth> width-mode: SelectWidth.longest;
     // Leads the shown text, as a button's icon; none by default.
     in property <image> icon;

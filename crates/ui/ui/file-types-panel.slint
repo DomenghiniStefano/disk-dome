@@ -19,7 +19,7 @@ import {
     PanelHeader,
     SegmentedControl,
     SegmentedItem,
-    SegmentedSize,
+    ControlSize,
     SegmentedWidth,
     Size,
     Table,
@@ -146,7 +146,7 @@ export component FileTypesPanel inherits VerticalLayout {
         SegmentedControl {
             items: root.modes;
             current-index: FileTypesApi.mode == FileTypesMode.extensions ? 0 : 1;
-            size: SegmentedSize.small;
+            size: ControlSize.small;
             width-mode: SegmentedWidth.fill;
             horizontal-stretch: 1;
             accessible-label: @tr("Group by");

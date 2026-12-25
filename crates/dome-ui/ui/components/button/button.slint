@@ -17,6 +17,7 @@ import { FocusRing } from "../../primitives/focus-ring.slint";
 import { StateLook } from "../../primitives/state-look.slint";
 import { ButtonContent } from "button-content.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
+import { ControlSize, ControlLook } from "../../control-size.slint";
 
 // `primary`: `accent` fill, `on-accent` text, `body-strong`. `secondary`: `control` fill, normal ink. `ghost`: no fill
 // at rest, `ink-muted` text. `danger`: `danger` fill, `bg` text, `body-strong`. `danger-ghost`: no fill, `danger` text,
@@ -29,7 +30,7 @@ export enum ButtonVariant { primary, secondary, ghost, danger, danger-ghost, lin
 // «…»), or `fill` the width its layout gives it (a dialog's or a panel's full-width button).
 export enum ButtonWidth { hug, fill }
 
-// `hero`: only the call to action of an empty state, one per screen.
+// `ControlSize`'s three steps and `hero`: only the call to action of an empty state, one per screen.
 export enum ButtonSize { small, normal, large, hero }
 
 // Variant and size → look. One place, so the Kit and the screens can never disagree.
@@ -63,11 +64,12 @@ global ButtonLook {
             : TypeStep.body;
     }
 
+    // Below `hero`, the heights are every control's (`ControlLook`).
     public pure function height(size: ButtonSize) -> length {
-        return size == ButtonSize.small ? Size.control-sm
-            : size == ButtonSize.large ? Size.control-lg
-            : size == ButtonSize.hero ? Size.control-hero
-            : Size.control;
+        return size == ButtonSize.hero ? Size.control-hero
+            : ControlLook.height(size == ButtonSize.small ? ControlSize.small
+                : size == ButtonSize.large ? ControlSize.large
+                : ControlSize.normal);
     }
 }
 

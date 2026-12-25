@@ -27,7 +27,7 @@ import {
     ButtonSize,
     SegmentedControl,
     SegmentedItem,
-    SegmentedSize,
+    ControlSize,
     Label,
     TypeStep,
     InkTone,
@@ -344,7 +344,7 @@ export component KitTextBitsSection inherits VerticalLayout {
             name: "box, then click";
 
             SegmentedControl {
-                size: SegmentedSize.small;
+                size: ControlSize.small;
                 items: KitTextBitsData.widths;
                 current-index <=> root.width-index;
             }

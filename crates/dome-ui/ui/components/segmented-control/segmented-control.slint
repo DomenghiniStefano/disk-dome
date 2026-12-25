@@ -26,8 +26,7 @@ import { FocusRing } from "../../primitives/focus-ring.slint";
 import { StateLook } from "../../primitives/state-look.slint";
 import { ButtonContent } from "../button/button-content.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
-
-export enum SegmentedSize { small, normal }
+import { ControlSize, ControlLook } from "../../control-size.slint";
 
 // How wide a segmented control is: `hug` its segments (and, short of room, down to their minimum with the
 // labels cut by «…»), or `fill` the width its layout gives it, split equally between the segments.
@@ -75,7 +74,7 @@ export component SegmentedControl {
     // Written by the control when the user chooses, and by the screen to set the choice: both sides write. Out of
     // range, no segment is chosen.
     in-out property <int> current-index: 0;
-    in property <SegmentedSize> size: SegmentedSize.normal;
+    in property <ControlSize> size: ControlSize.normal;
     in property <SegmentedWidth> width-mode: SegmentedWidth.hug;
     in property <bool> enabled: true;
     // The arrow keys go round the ends.
@@ -100,7 +99,7 @@ export component SegmentedControl {
         }
     }
 
-    height: root.size == SegmentedSize.small ? Size.control-sm : Size.control;
+    height: ControlLook.height(root.size);
     min-width: row.min-width;
     preferred-width: row.preferred-width;
     max-width: root.width-mode == SegmentedWidth.fill ? Size.unbounded : row.preferred-width;

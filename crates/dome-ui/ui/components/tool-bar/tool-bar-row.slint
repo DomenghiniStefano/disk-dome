@@ -23,7 +23,8 @@ import { Icons } from "../../icons/icons.slint";
 import { PopupSide, PopupAlign } from "../../popup.slint";
 import { InputMode } from "../../input-mode.slint";
 import { Button, ButtonSize, ButtonVariant } from "../button/button.slint";
-import { ToggleButton, ToggleSize } from "../toggle-button/toggle-button.slint";
+import { ToggleButton } from "../toggle-button/toggle-button.slint";
+import { ControlSize, ControlLook } from "../../control-size.slint";
 import { MenuButton } from "../menu/menu-button.slint";
 import { MenuEntry } from "../menu/menu-list.slint";
 import { BarSeparator } from "../bar-separator/bar-separator.slint";
@@ -150,7 +151,9 @@ export component ToolBarRow {
     property <length> axis-length: root.horizontal ? root.width : root.height;
     property <bool> keep-more: root.more-entries.length > 0;
     // The «⋯» is a square icon button of the items' size.
-    property <length> more-side: root.size == ButtonSize.small ? Size.control-sm : Size.control;
+    property <length> more-side: ControlLook.height(root.toggle-size);
+    // A bar's sizes are `small` or `normal`.
+    property <ControlSize> toggle-size: root.size == ButtonSize.small ? ControlSize.small : ControlSize.normal;
     property <length> more-lead: root.items.length > 0 ? Size.tool-gap : 0;
     // A toggle chosen in the «⋯» menu: its index, and a count each such choice raises, which the items watch (only an
     // item can write its own row of the model).
@@ -356,7 +359,7 @@ export component ToolBarRow {
                     visible: shown;
                     text: item.icon-only ? "" : item.text;
                     icon: item.icon;
-                    size: root.size == ButtonSize.small ? ToggleSize.small : ToggleSize.normal;
+                    size: root.toggle-size;
                     enabled: shown && !item.disabled;
                     focusable: parent.stop;
                     tooltip: item.tooltip;

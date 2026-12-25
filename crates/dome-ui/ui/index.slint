@@ -26,8 +26,10 @@ export { ProgressRing } from "primitives/progress-ring.slint";
 export { StateLook } from "primitives/state-look.slint";
 export { TabMark } from "primitives/tab-mark.slint";
 
-// The enums a primitive needs too, which therefore live outside the components: the Kit's forced state, the notice
-// kinds, the popup sides and the ink roles (with their colours). Every other enum comes with its component below.
+// The enums several components or a primitive need, which therefore live outside the components: the controls' size,
+// the Kit's forced state, the notice kinds, the popup sides and the ink roles (with their colours). Every other enum
+// comes with its component below.
+export { ControlSize } from "control-size.slint";
 export { KitState } from "kit-state.slint";
 export { NoticeKind } from "notice.slint";
 export { PopupSide, PopupAlign } from "popup.slint";
@@ -132,13 +134,11 @@ export {
     SegmentedControl,
     SegmentedItem,
     SegmentedNav,
-    SegmentedSize,
     SegmentedWidth,
 } from "components/segmented-control/segmented-control.slint";
 export {
     Select,
     SelectNav,
-    SelectSize,
     SelectWidth,
     SelectTextAlign,
 } from "components/select/select.slint";
@@ -179,7 +179,6 @@ export {
 } from "components/tabs/tabs.slint";
 export {
     ToggleButton,
-    ToggleSize,
     ToggleVariant,
 } from "components/toggle-button/toggle-button.slint";
 export { ToolBar } from "components/tool-bar/tool-bar.slint";

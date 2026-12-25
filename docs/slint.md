@@ -85,9 +85,10 @@ A name says what a thing holds or does, and the same idea has the same name in e
 
 - **Components** are nouns in PascalCase, with every word capitalised: `ScrollBar`, `StatusBar`, `ToolBar`,
   `ProgressBar` (`Checkbox` stays one word, as in shadcn and WinUI). The base window is `DomeWindow`.
-- **A component's own types carry its name**: its enums (`ButtonVariant`, `ButtonWidth`, `SegmentedSize`,
-  `SegmentedWidth`), its row struct (`MenuEntry`, `SegmentedItem`), the global Rust answers for it (`MenuNav`,
-  `SegmentedNav`), and, in Rust, its module and wiring macro (`menu`, `menu_nav!`; `segmented`, `segmented_nav!`).
+- **A component's own types carry its name**: its enums (`ButtonVariant`, `ButtonWidth`, `SegmentedWidth`), its row
+  struct (`MenuEntry`, `SegmentedItem`), the global Rust answers for it (`MenuNav`, `SegmentedNav`), and, in Rust,
+  its module and wiring macro (`menu`, `menu_nav!`; `segmented`, `segmented_nav!`). A type several components share
+  has its own root file and a plain name: `ControlSize`, `KitState`, `PopupSide`.
 - **Item or entry.** An *item* is something the user chooses; an *entry* is any row of a list that also holds
   separators and section titles (`MenuEntry` with its `kind`). The property is named after its rows: `items`,
   `entries`.
@@ -203,6 +204,10 @@ The grid and the spacing roles: `Size` in `crates/dome-ui/ui/tokens/size.slint`.
 The sizes, normal and compact: `Size` in `crates/dome-ui/ui/tokens/size.slint`. One scale, two densities; dialogs
 and their controls keep the normal sizes in both densities (they are read, not scanned). Table cells are `body` in
 normal density and `caption` in compact.
+
+A control that comes in sizes takes one `ControlSize` (`small` `control-sm`, `normal` `control`, `large` `control-lg`;
+`crates/dome-ui/ui/control-size.slint`), its height from `ControlLook.height`: the ToggleButton, the SegmentedControl,
+the Select. The Button keeps its `ButtonSize`, the same three steps plus `hero`.
 
 ### Radii
 

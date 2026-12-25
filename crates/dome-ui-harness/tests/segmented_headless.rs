@@ -3,7 +3,8 @@
 //! the ends; each control is one Tab stop; a click on a disabled segment chooses nothing and resting on it says why; a
 //! segment's shortcut shows in its tooltip; icon-only segments are square and say their text in the tooltip, at once on
 //! keyboard focus, and Esc puts it away. Long labels in a narrow box give way and say their full text in the tooltip;
-//! the control hugs its segments, or fills its layout's width split equally.
+//! the control hugs its segments, or fills its layout's width split equally; `small` and `normal` take the controls'
+//! heights.
 
 use std::time::Duration;
 
@@ -36,7 +37,22 @@ fn settle(headless: &mut Headless) {
     headless.frame();
 }
 
-/// One test: the headless platform is installed once per thread.
+/// `ControlLook.height` at normal density: `small` `control-sm`, the default `normal` `control`.
+const SMALL_HEIGHT: f32 = 24.0;
+const NORMAL_HEIGHT: f32 = 28.0;
+
+#[test]
+fn both_sizes_take_the_controls_heights() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitSegmentedHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    settle(&mut headless);
+
+    assert_eq!(harness.get_text_height(), NORMAL_HEIGHT, "`normal` is `control` tall");
+    assert_eq!(harness.get_small_height(), SMALL_HEIGHT, "`small` is `control-sm` tall");
+}
+
 #[test]
 fn segmented_widths_keyboard_pointer_and_tooltips() {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
