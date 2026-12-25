@@ -6,6 +6,7 @@ import { Theme } from "../../tokens/theme.slint";
 import { Icons } from "../../icons/icons.slint";
 import { InkTone } from "../../tones.slint";
 import { KitState } from "../../kit-state.slint";
+import { BarTrack } from "../../primitives/bar-track.slint";
 import { Label } from "../label/label.slint";
 import { Icon, IconSize } from "../icon/icon.slint";
 import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
@@ -125,18 +126,13 @@ export component TableCellView {
             VerticalLayout {
                 alignment: center;
 
-                Rectangle {
+                // `UsageBar`'s look, at the table's own thickness.
+                BarTrack {
                     width: Size.bar-w;
                     height: Size.bar-h;
-                    background: Theme.bar-track;
-
-                    Rectangle {
-                        x: 0;
-                        y: 0;
-                        width: parent.width * max(0, min(1, root.cell.share));
-                        height: 100%;
-                        background: Theme.bar-fill;
-                    }
+                    ratio: root.cell.share;
+                    track: Theme.bar-track;
+                    fill: Theme.bar-fill;
                 }
             }
 

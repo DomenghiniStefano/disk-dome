@@ -21,12 +21,12 @@ use diskdome_ui::kit_tree::{FakeTree, TreeEntry};
 use diskdome_ui::table_cells::cell;
 use diskdome_ui::table_columns::{harness_columns, wire_harness};
 use dome_ui_headless::Headless;
-use dome_ui_headless::access::bubble;
+use dome_ui_headless::access::{bubble, only, press_button};
 use dome_ui_headless::waits::{PAST_TOOLTIP_DELAY, QUARTER_SPIN};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::Key;
 use slint::{Color, Model, ModelRc, SharedString, VecModel};
-use support::table::{INSET, ROW, harness, row_y, show};
+use support::table::{HEADER, INSET, ROW, harness, row_y, show};
 
 /// The Name's padding 6 and its indent 16 per level (`crates/dome-ui/ui/components/table/table.slint`).
 const CELL_PAD: f32 = 6.0;
@@ -754,3 +754,200 @@ fn each_level_indents_the_name() {
 
 /// `docs/slint.md` › Sizes and density, normal density: a tree level's indent.
 const INDENT: f32 = 16.0;
+
+/// The Name's band of the row at `slot`, as drawn.
+fn name_band(window: &Window, slot: usize) -> Vec<[u8; 4]> {
+    let top = (row_y(slot) - ROW / 2.0) as usize + 1;
+    window.headless.pixels_in(
+        INSET as usize..(INSET + NAME_GROUND) as usize,
+        top..top + ROW as usize - 2,
+    )
+}
+
+/// The Name's ground of the row at `slot`.
+fn ground_of(window: &Window, slot: usize) -> [u8; 4] {
+    window
+        .headless
+        .pixel((INSET + NAME_GROUND) as usize, row_y(slot) as usize)
+}
+
+/// § 6.5: a cut row fades until it is pasted: the same name, drawn otherwise than in a normal row.
+#[test]
+fn a_cut_row_is_faded_until_pasted() {
+    let window = Window::open(
+        vec![
+            flat_row("build.bin", TableRowState::Normal, 0.0, ""),
+            flat_row("build.bin", TableRowState::Cut, 0.0, ""),
+        ],
+        None,
+    );
+    assert_ne!(
+        name_band(&window, 0),
+        name_band(&window, 1),
+        "the cut row is faded"
+    );
+}
+
+/// § 6.1 «Nested items»: an item inside a selected folder has a highlight of its own, lighter than a selected row's.
+#[test]
+fn an_included_row_has_a_lighter_highlight_than_a_selected_one() {
+    let selected = TableRow {
+        selected: true,
+        ..flat_row("a.bin", TableRowState::Normal, 0.0, "")
+    };
+    let window = Window::open(
+        vec![
+            flat_row("a.bin", TableRowState::Normal, 0.0, ""),
+            flat_row("a.bin", TableRowState::Included, 0.0, ""),
+            selected,
+        ],
+        None,
+    );
+    let (normal, included, chosen) = (
+        ground_of(&window, 0),
+        ground_of(&window, 1),
+        ground_of(&window, 2),
+    );
+    assert_ne!(included, normal, "an included row is highlighted");
+    assert_ne!(included, chosen, "not as a selected one");
+}
+
+/// Table 1: off, the table takes no click and no key, and it is faded.
+#[test]
+fn a_disabled_table_takes_no_pointer_no_keys_and_is_faded() {
+    let mut window = open_with_a_pending_row();
+    let drawn = name_band(&window, 0);
+    window.harness.set_table_enabled(false);
+    window.headless.settle();
+    assert_ne!(name_band(&window, 0), drawn, "faded");
+    click_name(&mut window, 0);
+    window.headless.key(Key::DownArrow);
+    window.headless.click(NAME_X, INSET + HEADER / 2.0);
+    window.headless.settle();
+    assert!(window.selected.borrow().is_empty(), "no row selected");
+    assert_eq!(window.harness.get_cursor_row(), -1, "no cursor");
+    assert_eq!(window.harness.get_sorted_column(), -1, "no sort");
+}
+
+/// `docs/slint.md` › Accessibility: a row is named by its name, its kind and its other cells, and described by its level
+/// and its state; a folder says whether it is open.
+#[test]
+fn a_row_says_its_name_kind_cells_level_and_state() {
+    let users = TableRow {
+        kind: TableEntryKind::Folder,
+        depth: 1,
+        parent: 0,
+        state: TableRowState::Included,
+        ..kit_table::flat_row(
+            ModelRc::new(VecModel::from(vec![
+                cell("Users".to_owned(), InkTone::Normal),
+                TableCell {
+                    unit: SharedString::from("GB"),
+                    ..cell("310".to_owned(), InkTone::Normal)
+                },
+            ])),
+            false,
+        )
+    };
+    let projects = TableRow {
+        kind: TableEntryKind::Folder,
+        expandable: true,
+        expanded: true,
+        ..flat_row("Projects", TableRowState::Normal, 0.0, "")
+    };
+    let window = Window::open(vec![projects, users], None);
+    let users = only(
+        &window.harness,
+        "Users, folder, 310 GB",
+        AccessibleRole::ListItem,
+    );
+    assert_eq!(
+        users.accessible_description().unwrap_or_default(),
+        "level 2, already included"
+    );
+    let projects = only(
+        &window.harness,
+        "Projects, folder",
+        AccessibleRole::ListItem,
+    );
+    assert_eq!(
+        projects.accessible_expanded(),
+        Some(true),
+        "an open folder says so"
+    );
+}
+
+/// The focus stays on the table: it describes the cursor's row, so each move of the keys is heard.
+#[test]
+fn the_table_describes_the_cursor_row() {
+    let mut window = open_with_a_pending_row();
+    click_name(&mut window, 0);
+    window.headless.key(Key::DownArrow);
+    window.headless.settle();
+    let table = only(&window.harness, "Test rows", AccessibleRole::Table);
+    assert_eq!(
+        table.accessible_description().unwrap_or_default(),
+        "deleting.bin, file"
+    );
+}
+
+/// Explorer's type-ahead: a letter goes to the next row whose name starts with it and selects it; the same letter
+/// again goes on to the next.
+#[test]
+fn a_letter_goes_to_the_next_row_starting_with_it() {
+    let mut window = Window::open(
+        vec![
+            flat_row("alpha.bin", TableRowState::Normal, 0.0, ""),
+            flat_row("beta.bin", TableRowState::Normal, 0.0, ""),
+            flat_row("bravo.bin", TableRowState::Normal, 0.0, ""),
+        ],
+        None,
+    );
+    click_name(&mut window, 0);
+    window.headless.type_text("b");
+    window.headless.settle();
+    assert_eq!(window.harness.get_cursor_row(), 1, "b: beta.bin");
+    window.headless.type_text("b");
+    window.headless.settle();
+    assert_eq!(window.harness.get_cursor_row(), 2, "b again: bravo.bin");
+    assert_eq!(window.selected.borrow().last(), Some(&2), "and selects it");
+}
+
+/// § 6.6: the empty table takes the EmptyState's description and action, and says nothing while the rows are coming.
+#[test]
+fn an_empty_table_takes_an_action_and_hides_while_loading() {
+    let mut window = Window::open(Vec::new(), None);
+    window
+        .harness
+        .set_empty_action(SharedString::from("Clear search"));
+    window.headless.settle();
+    press_button(&mut window.headless, &window.harness, "Clear search");
+    assert_eq!(
+        window.harness.get_empty_actions(),
+        1,
+        "the action is the screen's"
+    );
+    window.harness.set_loading(true);
+    window.headless.settle();
+    assert!(
+        !window.harness.get_empty_shown(),
+        "loading: no «No matches» yet"
+    );
+}
+
+/// A sideways swipe or Shift+wheel moves the columns when they are wider than the table.
+#[test]
+fn shift_and_the_wheel_move_the_columns_sideways() {
+    let mut window = open_with_a_pending_row();
+    window.harness.set_table_width(NAME_GROUND + HEADER * 4.0);
+    window.headless.settle();
+    assert!(
+        window.harness.get_scrolls_sideways(),
+        "the columns overflow"
+    );
+    window
+        .headless
+        .wheel_with(Key::Shift, NAME_X, row_y(0), -HEADER);
+    window.headless.settle();
+    assert!(window.harness.get_scroll_x() > 0.0, "the columns moved");
+}

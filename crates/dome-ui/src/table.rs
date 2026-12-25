@@ -183,9 +183,27 @@ pub fn start_of(widths: &[f32], at: i32) -> f32 {
     widths[..at].iter().sum()
 }
 
+/// What a screen reader hears of a row after its name and kind (`TableNav.cells-said`): each cell's text and unit,
+/// «, » between them; an empty cell is left out.
+pub fn cells_said<'a>(cells: impl IntoIterator<Item = (&'a str, &'a str)>) -> String {
+    cells
+        .into_iter()
+        .filter(|(text, _)| !text.is_empty())
+        .map(|(text, unit)| {
+            if unit.is_empty() {
+                text.to_owned()
+            } else {
+                format!("{text} {unit}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// Writes `pub fn install_table_nav(window)`, wiring the window's `TableNav` global (the table's columns and their kind,
 /// from the app's generated code) to [`next_marked`] and [`start_of`], joins two lists of menu entries and shortens a
-/// `path` cell's text in the middle ([`crate::elide::middle`]).
+/// `path` cell's text in the middle ([`crate::elide::middle`]), says a row's cells ([`cells_said`]) and finds
+/// a row by the letters typed ([`crate::menu::typeahead_over`]).
 ///
 /// ```ignore
 /// use crate::generated::{TableColumnKind, TableNav};
@@ -230,13 +248,51 @@ macro_rules! table_nav {
                     usize::try_from(max_chars).unwrap_or(0),
                 ))
             });
+            nav.on_cells_said(|columns, cells| {
+                let parts: Vec<(slint::SharedString, slint::SharedString)> =
+                    slint::Model::iter(&columns)
+                        .zip(slint::Model::iter(&cells))
+                        .skip(1)
+                        .filter(|(column, _)| column.kind != $kind::Actions)
+                        .map(|(_, cell)| (cell.text, cell.unit))
+                        .collect();
+                slint::SharedString::from($crate::table::cells_said(
+                    parts
+                        .iter()
+                        .map(|(text, unit)| (text.as_str(), unit.as_str())),
+                ))
+            });
+            nav.on_typeahead(|rows, from, typed| {
+                $crate::menu::typeahead_over(
+                    slint::Model::row_count(&rows),
+                    |k| i32::try_from(k).unwrap_or(-1),
+                    from,
+                    &typed,
+                    |row| {
+                        usize::try_from(row)
+                            .ok()
+                            .and_then(|row| slint::Model::row_data(&rows, row))
+                            .and_then(|row| slint::Model::row_data(&row.cells, 0))
+                            .map(|cell| cell.text.to_string())
+                    },
+                )
+            });
         }
     };
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{TableGesture, TableSelection, next_marked, start_of};
+    use super::{TableGesture, TableSelection, cells_said, next_marked, start_of};
+
+    #[test]
+    fn a_rows_cells_are_said_with_their_units_and_empty_ones_left_out() {
+        assert_eq!(
+            cells_said([("310", "GB"), ("", ""), ("46.4%", ""), ("12/03/2026", "")]),
+            "310 GB, 46.4%, 12/03/2026"
+        );
+        assert_eq!(cells_said(std::iter::empty()), "", "no cell, nothing");
+    }
 
     #[test]
     fn the_next_marked_column_skips_the_others_both_ways() {

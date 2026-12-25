@@ -104,6 +104,31 @@ pub(crate) fn typeahead_among(
     typed: &str,
     stops: impl Fn(&MenuEntry) -> bool,
 ) -> i32 {
+    let items = items_among(entries, stops);
+    typeahead_over(
+        items.len(),
+        |k| items.get(k).copied().unwrap_or(-1),
+        from,
+        typed,
+        |index| {
+            usize::try_from(index)
+                .ok()
+                .and_then(|i| entries.get(i))
+                .map(|entry| entry.label.to_string())
+        },
+    )
+}
+
+/// The type-ahead's rule ([`typeahead`]) over any list: a menu's items, a table's rows (`TableNav.typeahead`,
+/// `crates/dome-ui/src/table.rs`). The `count` candidates in order, the `k`-th being index `at(k)`, named
+/// `label(index)`.
+pub fn typeahead_over(
+    count: usize,
+    at: impl Fn(usize) -> i32,
+    from: i32,
+    typed: &str,
+    label: impl Fn(i32) -> Option<String>,
+) -> i32 {
     let typed = typed.to_lowercase();
     let mut letters = typed.chars();
     let Some(first) = letters.next() else {
@@ -117,29 +142,21 @@ pub(crate) fn typeahead_among(
     };
     // A new search, or one letter repeated, starts after the current item; a longer search starts on it.
     let starts_after = repeated || typed.chars().count() == 1;
-    let items = items_among(entries, stops);
-    let start = items
-        .iter()
-        .position(|&index| {
+    let start = (0..count)
+        .position(|k| {
             if starts_after {
-                index > from
+                at(k) > from
             } else {
-                index >= from
+                at(k) >= from
             }
         })
         .unwrap_or(0);
-    items
-        .iter()
+    (0..count)
         .cycle()
         .skip(start)
-        .take(items.len())
-        .copied()
-        .find(|&index| {
-            usize::try_from(index)
-                .ok()
-                .and_then(|i| entries.get(i))
-                .is_some_and(|entry| entry.label.to_lowercase().starts_with(&search))
-        })
+        .take(count)
+        .map(&at)
+        .find(|&index| label(index).is_some_and(|name| name.to_lowercase().starts_with(&search)))
         .unwrap_or(-1)
 }
 

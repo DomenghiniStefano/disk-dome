@@ -41,6 +41,14 @@ export component KitTableHarness inherits DomeWindow {
     in property <bool> column-resize: true;
     in property <bool> column-reorder: true;
     in property <bool> column-sort: true;
+    // The table off: a test turns it off to see it take no pointer and no key.
+    in property <bool> table-enabled: true;
+    // The rows still coming, and the empty state's description and action: a test sets them on an empty table.
+    in property <bool> loading;
+    in property <string> empty-description;
+    in property <string> empty-action;
+    // How many times the empty state's action was clicked.
+    out property <int> empty-actions;
     // From the default widths, not the drawn ones (the stretch Name takes the room, so the drawn widths follow this):
     // the three columns fit, Name 300. A test sets a narrower one to make them overflow.
     in property <length> table-width: Size.column-name + Size.column-size + Size.column-count + Size.table-columns-button;
@@ -152,6 +160,13 @@ export component KitTableHarness inherits DomeWindow {
             column-reorder: root.column-reorder;
             column-sort: root.column-sort;
             glide-duration: root.glide-duration;
+            enabled: root.table-enabled;
+            loading: root.loading;
+            empty-description: root.empty-description;
+            empty-action: root.empty-action;
+            empty-action-clicked => {
+                root.empty-actions += 1;
+            }
             columns: root.columns;
             columns-width: root.columns-width;
             columns-menu: root.columns-menu;

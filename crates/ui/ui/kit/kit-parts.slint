@@ -157,6 +157,8 @@ export component KitScrollDemo inherits Rectangle {
     in property <bool> enabled: true;
     in property <string> name;
     in property <int> lines: 40;
+    // A Tab stop of its own, scrolled by the keys.
+    in property <bool> focusable;
 
     property <bool> vertical: root.orientation == Orientation.vertical;
 
@@ -175,6 +177,8 @@ export component KitScrollDemo inherits Rectangle {
         visibility: root.visibility;
         track-color: root.track-color;
         enabled: root.enabled;
+        focusable: root.focusable;
+        label: root.name;
 
         if root.vertical: VerticalLayout {
             padding: Spacing.space-8;

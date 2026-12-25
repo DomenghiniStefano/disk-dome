@@ -30,6 +30,8 @@ export component TableHeaderCell {
     // Whether the grip resizes the column, and whether a click sorts it (the table's `column-resize`, `column-sort`).
     in property <bool> resizable: true;
     in property <bool> sortable: true;
+    // Off in a disabled table: neither the header nor its grip takes the pointer.
+    in property <bool> enabled: true;
     // The copy of a dragged column that follows the pointer: drawn only, it takes no pointer and is no second button
     // for a screen reader.
     in property <bool> ghost;
@@ -142,7 +144,7 @@ export component TableHeaderCell {
             y: 0;
             width: root.width - (root.resizable ? Size.table-grip : 0);
             height: 100%;
-            enabled: !root.ghost;
+            enabled: !root.ghost && root.enabled;
             pointer-event(event) => {
                 if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                     root.pressed(root.index, self.absolute-position.x + self.mouse-x, self.absolute-position.x);
@@ -167,7 +169,7 @@ export component TableHeaderCell {
             width: Size.table-grip;
             height: 100%;
             // Off, it takes no pointer and shows no resize cursor: the press goes to the header under it.
-            enabled: root.resizable && !root.ghost;
+            enabled: root.resizable && !root.ghost && root.enabled;
             mouse-cursor: MouseCursor.ew-resize;
             pointer-event(event) => {
                 if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {

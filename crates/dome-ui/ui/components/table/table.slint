@@ -31,7 +31,9 @@ import { Theme } from "../../tokens/theme.slint";
 import { Icons } from "../../icons/icons.slint";
 import { InputMode } from "../../input-mode.slint";
 import { FocusTarget } from "../../primitives/focus-target.slint";
+import { StateLook } from "../../primitives/state-look.slint";
 import { Wait } from "../../primitives/wait.slint";
+import { Typeahead } from "../../primitives/typeahead.slint";
 import { PopupAlign } from "../../popup.slint";
 import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
 import { EmptyState } from "../empty-state/empty-state.slint";
@@ -41,6 +43,7 @@ import {
     MenuEntry,
     MenuEntryKind,
     MenuKeys,
+    MenuNav,
     MenuStart,
 } from "../menu/menu-list.slint";
 import {
@@ -111,6 +114,12 @@ export component Table {
     in property <int> drop-slot: -1;
     // What the EmptyState says when the table has no row (an EmptyState in the table area).
     in property <string> empty-title: TableTexts.no-matches;
+    // The rest of it (§ 6.6: «Clear search» under «No matches»), passed to the EmptyState; none by default.
+    in property <image> empty-icon;
+    in property <string> empty-description;
+    in property <string> empty-action;
+    // The rows are still coming (a scan in progress): an empty table says nothing yet.
+    in property <bool> loading;
 
     // How many whole rows fit: a page for PgUp / PgDn.
     out property <int> page-rows: root.rows-in(root.body-height);
@@ -159,6 +168,8 @@ export component Table {
     // An enabled action of an `actions` cell was run (its button, Enter or Space on it, its «…» menu): the action's
     // `id` on `row`, in `column`. The selection does not change unless the screen changes it.
     callback cell-action(row: int, column: int, id: string);
+    // The empty state's action was clicked.
+    callback empty-action-clicked();
 
     property <int> count: root.rows.length;
 
@@ -527,7 +538,8 @@ export component Table {
             root.go(root.count - 1, event);
             return accept;
         }
-        if (event.text == Key.Space && root.count > 0) {
+        // Space while letters are being typed is one of them (a name with a space), as in the menus.
+        if (event.text == Key.Space && letters.typed == "" && root.count > 0) {
             InputMode.keyboard = true;
             root.cursor-row = root.from;
             root.select-if-selectable(root.cursor-row, root.gesture(event.modifiers, true));
@@ -572,6 +584,19 @@ export component Table {
             root.reveal(root.cursor-row);
             // Under the row where it ends up, not where it is drawn while gliding there.
             root.context-menu-requested(root.cursor-row, Size.cell-pad-x, root.header-height + (root.cursor-row - root.first-row + 1) * root.row-height - root.row-offset);
+            return accept;
+        }
+        // Type-ahead (Explorer's, the menus'): the letters typed go to the next row whose name starts with them, and
+        // select it alone, whatever Shift typed a capital with.
+        if (!event.modifiers.control && !event.modifiers.alt && MenuNav.printable(event.text) && root.count > 0) {
+            InputMode.keyboard = true;
+            letters.type(event.text);
+            let found = TableNav.typeahead(root.rows, root.cursor-row, letters.typed);
+            if (found >= 0) {
+                root.cursor-row = found;
+                root.reveal(found);
+                root.select-if-selectable(found, TableGesture.only);
+            }
             return accept;
         }
         return reject;
@@ -643,6 +668,10 @@ export component Table {
 
     // Asks the app for `width`, never under the column's minimum (its kind's, or its own `min-width`).
     function resize-to(column: int, width: length) {
+        // A disabled table takes no pointer: a grip still pressed when it turned disabled resizes nothing.
+        if (!root.enabled) {
+            return;
+        }
         root.column-resized(column, max(width, TableLook.min-width(root.columns[column])));
     }
 
@@ -687,7 +716,7 @@ export component Table {
     // A header was clicked or activated: sort it its own first way, or reverse it (§ 4.3). A column whose kind does not
     // sort (`flags`) does not, nor any in a table without `column-sort`.
     function sort-header(column: int) {
-        if (root.column-sort && column >= 0 && column < root.columns.length && TableLook.first-sort(root.columns[column].kind) != TableSortDirection.none) {
+        if (root.enabled && root.column-sort && column >= 0 && column < root.columns.length && TableLook.first-sort(root.columns[column].kind) != TableSortDirection.none) {
             root.sort-requested(column, TableLook.next-sort(root.columns[column], root.direction-of(column)));
         }
     }
@@ -770,6 +799,9 @@ export component Table {
     // The press on a row: the left button selects as § 6.1 says; the right one selects the row unless it is already
     // selected, and its release opens the menu for the selection.
     function press-row(row: int, event: PointerEvent, x: length, y: length) {
+        if (!root.enabled) {
+            return;
+        }
         if (event.kind == PointerEventKind.down) {
             InputMode.keyboard = false;
             root.header-cursor = -1;
@@ -836,8 +868,13 @@ export component Table {
 
     accessible-role: table;
     accessible-label: root.label;
+    // The cursor's row, so a screen reader says each row the keys move to (the focus stays on the table).
+    accessible-description: root.has-cursor-row ? TableTexts.row-said(root.rows[root.cursor-row].cells[0].text, root.rows[root.cursor-row].kind, TableNav.cells-said(root.columns, root.rows[root.cursor-row].cells)) : "";
     accessible-enabled: root.enabled;
+    opacity: StateLook.faded(root.enabled);
     forward-focus: scope;
+
+    letters := Typeahead { }
 
     glide-end := Wait {
         interval: root.glide-duration;
@@ -877,6 +914,7 @@ export component Table {
                 drop-before: root.drag-from >= 0 && root.drop-slot == 0;
                 resizable: root.column-resize;
                 sortable: root.column-sort;
+                enabled: root.enabled;
                 pressed(at, x, cell-x) => {
                     root.on-header-press(at, x, cell-x);
                 }
@@ -941,6 +979,7 @@ export component Table {
                                 drop-after: root.drag-from >= 0 && at == root.columns.length - 1 && root.drop-slot == root.columns.length;
                                 resizable: root.column-resize;
                                 sortable: root.column-sort;
+                                enabled: root.enabled;
                                 pressed(from, x, cell-x) => {
                                     root.on-header-press(from, x, cell-x);
                                 }
@@ -995,7 +1034,17 @@ export component Table {
             clip: true;
 
             TouchArea {
+                // A sideways swipe or Shift+wheel (Windows' horizontal scroll) moves the columns, within `scroll-max`.
                 scroll-event(event) => {
+                    if (!root.enabled) {
+                        return reject;
+                    }
+                    let sideways = event.delta-x != 0 ? event.delta-x : event.modifiers.shift ? event.delta-y : 0px;
+                    if (sideways != 0) {
+                        let x = root.bar-x;
+                        root.bar-x = max(-root.scroll-max, min(0px, root.bar-x + sideways));
+                        return x == root.bar-x ? reject : accept;
+                    }
                     let row = root.first-row;
                     let offset = root.row-offset;
                     if (event.delta-y != 0) {
@@ -1032,7 +1081,7 @@ export component Table {
                     }
                     double-clicked(x) => {
                         // Each press on the chevron already opened or closed the folder.
-                        if (!root.on-chevron(root.start-row + slot, x)) {
+                        if (root.enabled && !root.on-chevron(root.start-row + slot, x)) {
                             root.activated(root.start-row + slot);
                         }
                     }
@@ -1046,8 +1095,14 @@ export component Table {
             y: root.header-height;
             width: root.width;
             height: root.body-height;
-            visible: root.count == 0;
+            visible: root.count == 0 && !root.loading;
+            icon: root.empty-icon;
             title: root.empty-title;
+            description: root.empty-description;
+            action: root.empty-action;
+            action-clicked => {
+                root.empty-action-clicked();
+            }
         }
 
         ScrollBar {
@@ -1056,6 +1111,7 @@ export component Table {
             height: root.body-height;
             visible: !root.fits;
             value <=> root.bar-value;
+            enabled: root.enabled;
             content-length: root.count * Size.unit;
             visible-length: root.body-height / root.row-height * Size.unit;
             step: Size.unit;
@@ -1075,6 +1131,7 @@ export component Table {
             width: root.room;
             height: Size.scrollbar;
             visible: root.scrolls-sideways;
+            enabled: root.enabled;
             // The bar keeps its value within `scroll-max` itself (its range is the same).
             value <=> root.bar-x;
             content-length: root.columns-width;

@@ -17,6 +17,7 @@ import {
     TableColumn,
     TableColumnKind,
     TableEntryKind,
+    TableRow,
     TableRowState,
     TableSortDirection,
 } from "table-types.slint";
@@ -26,7 +27,7 @@ import {
 export enum TableColumnAlign { start, end }
 
 // The table's own words: the Columns… menu's two actions, the button's name, what a sorted header says, the name of
-// each badge, the empty table's title and the row actions' «…».
+// each badge, the empty table's title and the row actions' «…», and what a screen reader hears of a row.
 export global TableTexts {
     out property <string> columns-button: @tr("Columns…");
     out property <string> fit-columns: @tr("Fit the column widths");
@@ -43,10 +44,45 @@ export global TableTexts {
     out property <string> online-content: @tr("holds online-only files");
     out property <string> no-matches: @tr("No matches");
     out property <string> more-actions: @tr("More actions");
+    // A row's kind, its level and its state, as a screen reader hears them (`docs/slint.md` › Accessibility).
+    out property <string> folder: @tr("folder");
+    out property <string> file: @tr("file");
+    out property <string> folder-link: @tr("folder link");
+    out property <string> file-link: @tr("file link");
+    out property <string> online-file: @tr("online-only file");
+    out property <string> unreadable-folder: @tr("unreadable folder");
+    out property <string> pending: @tr("in progress");
+    out property <string> included: @tr("already included");
+    out property <string> cut: @tr("cut");
 
     // A row action as a screen reader names it: the action, then the row it acts on («Open, report.pdf»).
     public pure function action-name(action: string, row: string) -> string {
         return @tr("{0}, {1}", action, row);
+    }
+
+    public pure function kind-word(kind: TableEntryKind) -> string {
+        return kind == TableEntryKind.folder ? TableTexts.folder
+            : kind == TableEntryKind.folder-link ? TableTexts.folder-link
+            : kind == TableEntryKind.file-link ? TableTexts.file-link
+            : kind == TableEntryKind.online-file ? TableTexts.online-file
+            : kind == TableEntryKind.unreadable-folder ? TableTexts.unreadable-folder
+            : kind == TableEntryKind.swatch ? "" : TableTexts.file;
+    }
+
+    // A row as a screen reader names it: its name, its kind (none for a swatch row), then its other cells («Users,
+    // folder, 310 GB, 46.4%»).
+    public pure function row-said(name: string, kind: TableEntryKind, cells: string) -> string {
+        let head = TableTexts.kind-word(kind) == "" ? name : @tr("{0}, {1}", name, TableTexts.kind-word(kind));
+        return cells == "" ? head : @tr("{0}, {1}", head, cells);
+    }
+
+    // What it adds: its level in the tree, then its state («level 2, in progress»).
+    public pure function row-description(depth: int, state: TableRowState) -> string {
+        let level = @tr("level {0}", depth + 1);
+        let said = state == TableRowState.pending ? TableTexts.pending
+            : state == TableRowState.included ? TableTexts.included
+            : state == TableRowState.cut ? TableTexts.cut : "";
+        return said == "" ? level : @tr("{0}, {1}", level, said);
     }
 }
 
@@ -64,6 +100,11 @@ export global TableNav {
     // `text` shortened to at most `max-chars` characters, its start and its end kept around «…» (`dome_ui::elide`): a
     // `path` cell; Slint elides only at the end.
     pure callback middle-elided(text: string, max-chars: int) -> string;
+    // A row's cells after the Name, as a screen reader hears them: text and unit, «, » between (`dome_ui::table`).
+    pure callback cells-said(columns: [TableColumn], cells: [TableCell]) -> string;
+    // The type-ahead: the row whose name starts with `typed`, going round from `from` (`dome_ui::menu`, the menus'
+    // rule); -1 for none.
+    pure callback typeahead(rows: [TableRow], from: int, typed: string) -> int;
 }
 
 // How the rows and the header look and sort, in one place.
@@ -74,14 +115,15 @@ export global TableLook {
         return selected ? (focused ? Theme.accent-soft : Theme.selected-inactive) : hovered ? Theme.hover : transparent;
     }
 
-    // A row's state: a pending row fades as a whole (one opacity per group, not per icon); an ancestor's name (kept
-    // only to show the path to a search match) is `ink-faint`, the others keep their cell's tone.
+    // A row's state: a pending or cut row fades as a whole (one opacity per group, not per icon); an ancestor's name
+    // (kept only to show the path to a search match) is `ink-faint`, an included one's `ink-muted`, the others keep
+    // their cell's tone.
     public pure function opacity(state: TableRowState) -> float {
-        return state == TableRowState.pending ? Opacity.pending : 1;
+        return state == TableRowState.pending || state == TableRowState.cut ? Opacity.pending : 1;
     }
 
     public pure function name-tone(state: TableRowState, tone: InkTone) -> InkTone {
-        return state == TableRowState.ancestor ? InkTone.faint : tone;
+        return state == TableRowState.ancestor ? InkTone.faint : state == TableRowState.included ? InkTone.muted : tone;
     }
 
     // The sorted header's arrow.
