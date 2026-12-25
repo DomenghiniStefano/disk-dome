@@ -72,6 +72,8 @@ fn ring_pixels(headless: &Headless, harness: &KitSearchSuggestionsHarness) -> Ve
 fn start() -> (Headless, KitSearchSuggestionsHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitSearchSuggestionsHarness::new().expect("the harness compiles");
+    // The words are checked in English whatever the PC's language is.
+    slint::select_bundled_translation("en").expect("English is the source");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
     headless.settle();

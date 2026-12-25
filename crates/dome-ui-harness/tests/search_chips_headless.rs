@@ -114,6 +114,8 @@ struct Owner {
 fn open(held: &[&str]) -> Owner {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitSearchChipsHarness::new().expect("the harness compiles");
+    // The words are checked in English whatever the PC's language is.
+    slint::select_bundled_translation("en").expect("English is the source");
     design_system::install(&harness);
 
     let chips = Rc::new(VecModel::from(

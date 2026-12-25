@@ -829,8 +829,8 @@ fn a_disabled_table_takes_no_pointer_no_keys_and_is_faded() {
     assert_eq!(window.harness.get_sorted_column(), -1, "no sort");
 }
 
-/// `docs/slint.md` › Accessibility: a row is named by its name, its kind and its other cells, and described by its level
-/// and its state; a folder says whether it is open.
+/// `docs/slint.md` › Accessibility and languages: a row is named by its name, its kind and its other cells, and
+/// described by its level and its state; a folder says whether it is open.
 #[test]
 fn a_row_says_its_name_kind_cells_level_and_state() {
     let users = TableRow {
@@ -855,7 +855,10 @@ fn a_row_says_its_name_kind_cells_level_and_state() {
         expanded: true,
         ..flat_row("Projects", TableRowState::Normal, 0.0, "")
     };
-    let window = Window::open(vec![projects, users], None);
+    let mut window = Window::open(vec![projects, users], None);
+    // The words are checked in English whatever the PC's language is.
+    slint::select_bundled_translation("en").expect("English is the source");
+    window.headless.settle();
     let users = only(
         &window.harness,
         "Users, folder, 310 GB",

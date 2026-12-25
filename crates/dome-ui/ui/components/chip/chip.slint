@@ -56,6 +56,11 @@ export enum ChipSwatch { none, category, age }
 
 // Variant and state → look, in one place.
 global ChipLook {
+    // Whether the chip wears the `accent-soft` look: a toggle chip when checked, a filter chip when active.
+    public pure function on(variant: ChipVariant, checked: bool, active: bool) -> bool {
+        return variant == ChipVariant.toggle ? checked : active;
+    }
+
     public pure function fill(on: bool, hovered: bool, pressed: bool) -> color {
         return on ? Theme.accent-soft : StateLook.control(hovered, pressed);
     }
@@ -118,7 +123,7 @@ export component Chip {
     // The `pencil` or F2 on an editable chip: the screen renames it.
     callback edited();
 
-    property <bool> on: root.variant == ChipVariant.toggle ? root.checked : root.active;
+    property <bool> on: ChipLook.on(root.variant, root.checked, root.active);
     property <bool> has-icon: root.icon.width > 0;
     property <bool> has-swatch: root.swatch != ChipSwatch.none;
     property <InkTone> tone: ChipLook.tone(root.variant, root.on);

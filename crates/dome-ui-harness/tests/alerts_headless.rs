@@ -285,10 +285,12 @@ fn an_info_bar_is_one_line_tall_and_a_long_text_grows_its_bar() {
         harness.get_neutral_twin_y(),
         harness.get_neutral_bar_y() + INFO_BAR
     );
+    // Then the row of one-line bars side by side, then the area.
     assert_eq!(
-        harness.get_area_y(),
+        harness.get_side_bars_y(),
         harness.get_neutral_twin_y() + INFO_BAR
     );
+    assert_eq!(harness.get_area_y(), harness.get_side_bars_y() + INFO_BAR);
 }
 
 #[test]

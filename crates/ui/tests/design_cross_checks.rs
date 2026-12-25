@@ -38,10 +38,6 @@ const UNTESTED: &[(&str, &str)] = &[
         "Tooltip",
         "drawn by the controls' `tooltip` property: `tooltip_headless.rs` drives it on two Buttons",
     ),
-    (
-        "TooltipBubble",
-        "drawn by `DomeWindow`'s tooltip host; the tests read it through `dome_ui_headless::access::bubble`",
-    ),
 ];
 
 /// The off-screen tests (`*_headless.rs` of `dome-ui-harness` and `ui`), with their path under `crates/`.

@@ -27,6 +27,8 @@ const FILL_Y: f32 = 2.0;
 fn open() -> (Headless, KitCaptionButtonsHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitCaptionButtonsHarness::new().expect("the harness compiles");
+    // The words are checked in English whatever the PC's language is.
+    slint::select_bundled_translation("en").expect("English is the source");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
     headless.settle();

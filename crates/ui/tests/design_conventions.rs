@@ -26,9 +26,11 @@ const TEXT_OWNERS: &[&str] = &[
     "dome-ui/primitives/text-entry.slint",
 ];
 
-/// The files that place an `Image`: `Icon` draws every icon, the Treemap its pixel buffer.
+/// The files that place an `Image`: `Icon` draws every icon, the Treemap its pixel buffer, an option card tile its
+/// picture (a rendered preview in full colour, which `Icon` would tint as a glyph).
 const IMAGE_OWNERS: &[&str] = &[
     "dome-ui/components/icon/icon.slint",
+    "dome-ui/components/option-card-group/option-card-group.slint",
     "dome-ui/components/treemap/treemap.slint",
 ];
 
@@ -54,11 +56,13 @@ const POINTER_OWNERS: &[&str] = &[
 ];
 
 /// The files that place a `FocusScope`: `FocusTarget` gives a control or an area (the table, the map) its focus and
-/// keys, `FocusSentinel` is a zero-size stop at a focus trap's ends; `DomeWindow` hears the keys its content leaves; the
-/// others hold the keys of a whole popup, list or field.
+/// keys, `FocusSentinel` is a zero-size stop at a focus trap's ends; `DomeWindow` hears the keys its content leaves;
+/// `SelectableLabel` hears the Tab that brought the focus into its text (Slint gives a `TextInput` no focus reason),
+/// never a Tab stop itself; the others hold the keys of a whole popup, list or field.
 const FOCUS_OWNERS: &[&str] = &[
     "dome-ui/components/dialog/dialog.slint",
     "dome-ui/components/dome-window/dome-window.slint",
+    "dome-ui/components/label/selectable-label.slint",
     "dome-ui/components/menu/anchored-popup.slint",
     "dome-ui/components/menu/context-menu.slint",
     "dome-ui/components/menu/menu-list.slint",
@@ -165,13 +169,18 @@ const ALLOWED_DUPLICATES: &[(&str, &str, &str)] = &[
     ),
     (
         "dome-ui/components/choice/checkbox.slint",
-        "dome-ui/components/choice/radio-group.slint",
-        "the size a choice takes from its ChoiceRow, forwarded property by property",
+        "dome-ui/components/choice/switch.slint",
+        "two controls on one ChoiceRow: its size, accessibility and primitives' inputs, no behaviour",
     ),
     (
         "dome-ui/components/choice/checkbox.slint",
-        "dome-ui/components/choice/switch.slint",
-        "two controls on one ChoiceRow: its size, accessibility and primitives' inputs, no behaviour",
+        "dome-ui/components/dismiss-button/dismiss-button.slint",
+        WIRING,
+    ),
+    (
+        "dome-ui/components/choice/checkbox.slint",
+        "dome-ui/components/toggle-button/toggle-button.slint",
+        WIRING,
     ),
     (
         "dome-ui/components/choice/radio-group.slint",
@@ -182,11 +191,6 @@ const ALLOWED_DUPLICATES: &[(&str, &str, &str)] = &[
         "dome-ui/components/choice/radio-group.slint",
         "dome-ui/components/segmented-control/segmented-control.slint",
         WIRING,
-    ),
-    (
-        "dome-ui/components/choice/switch.slint",
-        "dome-ui/components/toggle-button/toggle-button.slint",
-        "two toggles: the same accessible properties and Tooltip inputs, no behaviour",
     ),
     (
         "dome-ui/components/dismiss-button/dismiss-button.slint",

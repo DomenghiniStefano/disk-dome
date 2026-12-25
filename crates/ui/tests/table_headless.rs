@@ -803,7 +803,8 @@ fn a_glide_asks_the_model_for_no_row_between_steps() {
 }
 
 /// `crates/dome-ui/ui/components/table/table.slint`, accessibility: the table is a `table` named by its `label`; each
-/// row a `list-item` named by its first cell, with its index, the row count and whether it is selected.
+/// row a `list-item` named by its first cell, then its kind and its other cells, with its index, the row count and
+/// whether it is selected.
 #[test]
 fn a_screen_reader_hears_a_table_of_rows() {
     let (mut headless, harness, _rows) = over_fake_rows(ROWS);
@@ -817,12 +818,19 @@ fn a_screen_reader_hears_a_table_of_rows() {
 
     headless.click(NAME_X, row_y(2));
     headless.settle();
-    // Slint's test API may give several handles for one element; the row's own answers its place.
+    // Slint's test API may give several handles for one element; the row's own answers its place. A row is named by its
+    // name first, then its kind and its other cells (Table 2 of the component QA; the whole name is checked in
+    // `table_tree_headless.rs`), so it is found by the start of its name.
     let row = |name: &str| {
+        let start = format!("{name}, ");
         ElementQuery::from_root(&harness)
             .match_accessible_role(AccessibleRole::ListItem)
-            .match_accessible_label(name)
-            .match_predicate(|item| item.accessible_item_index().is_some())
+            .match_predicate(move |item| {
+                item.accessible_item_index().is_some()
+                    && item
+                        .accessible_label()
+                        .is_some_and(|label| label.starts_with(&start))
+            })
             .find_first()
             .unwrap_or_else(|| panic!("a list item named {name}"))
     };

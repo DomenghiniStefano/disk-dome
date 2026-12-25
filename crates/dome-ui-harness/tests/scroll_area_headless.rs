@@ -6,6 +6,7 @@ use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitScrollAreaHarness, Theme};
 use dome_ui_headless::Headless;
 use dome_ui_headless::pixels::rgba;
+use dome_ui_headless::waits::PAST_BASE;
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -213,11 +214,23 @@ fn a_focusable_horizontal_areas_side_arrows_scroll_it() {
     assert_eq!(harness.get_wide_x(), -STEP, "→ one step");
 }
 
-/// Where both axes overflow, the bars stop short of each other: the corner square shows the content.
+/// Where both axes overflow, the bars stop short of each other: the corner square shows the content. At rest only a
+/// thumb is drawn (the track shows while the bar is widened), so the content is scrolled to its end first: the vertical
+/// thumb then sits at its bar's end, which is just above the corner.
 #[test]
 fn both_bars_stop_short_of_the_corner() {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let _harness = open(&mut headless);
+    let harness = open(&mut headless);
+    let range = CONTENT - AREA_H;
+    let notches = (range / -NOTCH).ceil() as u32 + 1;
+    headless.wheel_burst(
+        SECOND_X + AREA_W / 2.0,
+        LOWER + AREA_H / 2.0,
+        NOTCH,
+        notches,
+    );
+    assert_eq!(harness.get_both_y(), -range, "scrolled to the end");
+
     let corner = (SECOND_X + AREA_W - BAR / 2.0, LOWER + AREA_H - BAR / 2.0);
     let beside = headless.pixel((corner.0 - BAR * 3.0) as usize, corner.1 as usize);
     assert_eq!(
@@ -225,11 +238,11 @@ fn both_bars_stop_short_of_the_corner() {
         beside,
         "the corner is the content's"
     );
-    let above = (corner.0, corner.1 - BAR * 3.0);
+    let above = (corner.0, corner.1 - BAR);
     assert_ne!(
         headless.pixel(above.0 as usize, above.1 as usize),
         headless.pixel((above.0 - BAR * 3.0) as usize, above.1 as usize),
-        "the vertical bar is drawn above it"
+        "the vertical thumb ends just above it"
     );
 }
 
@@ -267,7 +280,8 @@ fn a_focused_child_is_brought_into_view() {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = open(&mut headless);
     harness.invoke_focus_far_button();
-    headless.settle();
+    // Slint scrolls a focused element into view smoothly (a spring, not a token): past its glide, the button is in view.
+    headless.wait(PAST_BASE);
     assert!(
         harness.get_keyed_y() <= -(KEYED_RANGE - 1.0),
         "scrolled to the button at the end: {}",

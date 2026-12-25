@@ -382,6 +382,10 @@ fn an_on_toggle_chip_is_filled_accent_soft() {
     let (width, height) = headless.size();
     let ground = headless.pixel(width - 2, height - 2);
     click_toggle_chip(&mut headless, &harness);
+    // Under the pointer an on chip takes the `state-hover` veil (§ 6.6, Chip), so its rest fill is read with the pointer
+    // away, at the window's far corner.
+    headless.hover(width as f32 - 2.0, height as f32 - 2.0);
+    headless.settle();
     headless.wait(PAST_FAST);
     let on = headless.pixel(
         (harness.get_toggle_x() + CHIP_FILL_X) as usize,

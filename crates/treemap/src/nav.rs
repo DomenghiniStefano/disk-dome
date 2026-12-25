@@ -1,5 +1,6 @@
-//! Keyboard movement on the map (`docs/slint.md` › Accessibility, Tab order: «arrows go to the neighbouring rectangle
-//! that way»): the interface reports the arrow, the app picks the rectangle here, on the layout, as it hit-tests.
+//! Keyboard movement on the map (`docs/slint.md` › Accessibility and languages, Tab order: «arrows go to the
+//! neighbouring rectangle that way»): the interface reports the arrow, the app picks the rectangle here, on the layout,
+//! as it hit-tests.
 
 use crate::geom::Rect;
 use crate::layout::{MapRect, RectKind};

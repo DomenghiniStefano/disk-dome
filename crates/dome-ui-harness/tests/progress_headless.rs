@@ -65,6 +65,8 @@ fn lit(headless: &Headless, y: f32, ground: [u8; 4]) -> Vec<bool> {
 fn open() -> (Headless, KitProgressHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitProgressHarness::new().expect("the harness compiles");
+    // The words are checked in English whatever the PC's language is.
+    slint::select_bundled_translation("en").expect("English is the source");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
     headless.settle();

@@ -417,8 +417,9 @@ impl KitMap {
         self.anchor = Some(entry);
     }
 
-    /// An arrow (`docs/slint.md` › Accessibility): selects the rectangle next to the cursor that way, the first drawn
-    /// when there is no cursor; with Shift, from the anchor to it, as a Shift+click. False at the map's edge.
+    /// An arrow (`docs/slint.md` › Accessibility and languages): selects the rectangle next to the cursor that way,
+    /// the first drawn when there is no cursor; with Shift, from the anchor to it, as a Shift+click. False at the map's
+    /// edge.
     fn step(&mut self, direction: Direction, shift: bool) -> bool {
         let rects = self.layout.rects();
         let from = self.cursor.and_then(|entry| {

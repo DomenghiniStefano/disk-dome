@@ -754,7 +754,14 @@ fn ink_end_with(
 fn a_folders_header_says_its_size_after_its_name_on_one_line() {
     let (mut headless, harness) = open_with_halves();
     let line = rect(10, 200, 180, 16);
-    let header = |detail| vec![label("Documents", detail, TreemapLabelTier::Header, line)];
+    let header = |detail| {
+        vec![label(
+            "Documents",
+            detail,
+            TreemapLabelTier::Header,
+            line.clone(),
+        )]
+    };
     let name_alone = ink_end_with(&mut headless, &harness, header(""), 200..216);
     let with_size = ink_end_with(&mut headless, &harness, header("1.2 GB"), 200..216);
     assert!(
@@ -781,8 +788,8 @@ fn a_folders_name_is_led_by_the_folder_icon() {
     );
 }
 
-/// `docs/slint.md` › Accessibility: an arrow asks the app for the neighbour that way, with its modifiers; Alt+↑ stays
-/// the zoom out.
+/// `docs/slint.md` › Accessibility and languages: an arrow asks the app for the neighbour that way, with its
+/// modifiers; Alt+↑ stays the zoom out.
 #[test]
 fn an_arrow_asks_for_the_neighbour_that_way() {
     let (mut headless, harness) = open_with_halves();
