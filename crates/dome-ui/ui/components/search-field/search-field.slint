@@ -29,20 +29,23 @@
 //
 // Chips (`crates/dome-ui/ui/components/chip/chip.slint`, § 6.6): the owner's `chips` lead the text on its line, left
 // out of the Tab order. Space after the text or Enter asks the owner to make a chip of a complete filter; Backspace in
-// an empty text removes the last chip, a chip's `x` that chip; a click on a chip says so and leaves the caret at the
-// text's end; the clear `x` and Esc empty the text and the chips. The chips keep their whole width (a chip is cut only
-// when wider than the visible line, its text whole in its tooltip); short of room the line scrolls sideways with the
-// caret in view, clipped at the icon, and the field keeps its height. The placeholder shows only with no text and no
-// chip.
+// an empty text removes the last chip, a chip's `x` that chip. The arrows walk them while the focus stays in the text,
+// as Radix's TagsInput: ← at the text's start chooses the last chip (it wears a chip's focus ring), ← → move between
+// chips, → past the last one goes back to the text, Delete or Backspace removes the chosen chip and the choice moves to
+// its neighbour (the text when none is left), Esc or typing goes back to the text. A click on a chip says so and
+// leaves the caret at the text's end; the clear `x` and Esc empty the text and the chips. The chips keep their whole
+// width (a chip is cut only when wider than the visible line, its text whole in its tooltip); short of room the line
+// scrolls sideways with the caret in view, clipped at the icon, and the field keeps its height. The placeholder shows
+// only with no text and no chip.
 //
-// Accessibility: a `search` named by `label` (or the placeholder); its description is the error, or else the chips'
-// number («2 filters»); expandable while it has suggestions, expanded while the list is open; the busy ring says
-// «Searching»; each chip is a button named by its text, its `x` «Remove filter».
+// Accessibility: a `search` named by `label` (or the placeholder); its description is the error, or else the chip the
+// arrows chose (its name, while the focus stays in the text), or else the chips' number («2 filters»); expandable
+// while it has suggestions, expanded while the list is open; the busy ring says «Searching»; each chip is a button
+// named by its text, its `x` «Remove filter».
 //
-// Not done: the field inside another `PopupWindow` with suggestions (the
-// list's popup covers the window from the window's corner); the recent searches (no design for them); the arrows walking
-// over the chips (Backspace and the pointer reach them); a chip's `swatch` is a colour, so the owner builds its chips
-// again after a theme change.
+// Not done: the field inside another `PopupWindow` with suggestions (the list's popup covers the window from the
+// window's corner); the recent searches (no design for them); a chip's `swatch` is a colour, so the owner builds its
+// chips again after a theme change.
 
 import { Size } from "../../tokens/size.slint";
 import { Motion } from "../../tokens/motion.slint";
@@ -56,6 +59,7 @@ import { TextEntry } from "../../primitives/text-entry.slint";
 import { FieldFrame } from "../../primitives/field-frame.slint";
 import { Placement, PopupAnchor } from "../../primitives/placement.slint";
 import { ProgressRing } from "../../primitives/progress-ring.slint";
+import { FocusRing } from "../../primitives/focus-ring.slint";
 import { Wait } from "../../primitives/wait.slint";
 import { Icon, IconSize } from "../icon/icon.slint";
 import { Label } from "../label/label.slint";
@@ -138,6 +142,8 @@ export component SearchField {
     property <bool> has-chips: root.chips.length > 0;
     property <bool> empty: root.text == "" && !root.has-chips;
     property <int> chip-count: root.chips.length;
+    // The chip the arrows chose, -1 for none (the text): the focus stays in the text, the keys act on this chip.
+    property <int> chip-index: -1;
     // The highlighted suggestion, -1 for none; written by the keys here and by the pointer over the list.
     property <int> highlighted-index: -1;
     // The user typed (or asked with ↓ ↑) since the list was last closed.
@@ -166,8 +172,8 @@ export component SearchField {
     forward-focus: entry;
     accessible-role: AccessibleRole.search;
     accessible-label: root.label != "" ? root.label : root.placeholder;
-    // The error, or else how many chips (filters) it holds; each chip says itself.
-    accessible-description: root.error != "" ? root.error : root.has-chips ? @tr("{n} filter" | "{n} filters" % root.chip-count) : "";
+    // The error, or else the chip the arrows chose, or else how many chips (filters) it holds; each chip says itself.
+    accessible-description: root.error != "" ? root.error : root.chip-index >= 0 ? root.chips[root.chip-index].text : root.has-chips ? @tr("{n} filter" | "{n} filters" % root.chip-count) : "";
     accessible-enabled: root.enabled;
     accessible-expandable: root.suggestions.length > 0;
     accessible-expanded: root.list-open;
@@ -194,6 +200,16 @@ export component SearchField {
         if (!self.list-open) {
             root.list-asked = false;
             root.highlighted-index = -1;
+        }
+    }
+    // A chip removed takes the choice to its neighbour: the one after it, now in its place, or the one before it when
+    // it was the last; none left, the text.
+    changed chip-count => {
+        root.chip-index = min(root.chip-index, root.chip-count - 1);
+    }
+    changed has-focus => {
+        if (!self.has-focus) {
+            root.chip-index = -1;
         }
     }
     // Rows gone under the pointer (typing narrowed the suggestions) cannot put their tooltip away: the field does.
@@ -258,11 +274,37 @@ export component SearchField {
             if (!entry.has-focus) {
                 return reject;
             }
+            // The chips, as Radix's TagsInput and Windows: ← from the text's start chooses the last chip, ← → walk
+            // them, → past the last one goes back to the text, Delete and Backspace remove the chosen one; Esc or any
+            // other key goes back to the text, which then takes that key.
+            if (root.chip-index >= 0) {
+                if (event.text == Key.LeftArrow) {
+                    root.chip-index = max(0, root.chip-index - 1);
+                    return accept;
+                }
+                if (event.text == Key.RightArrow) {
+                    root.chip-index = root.chip-index + 1 < root.chip-count ? root.chip-index + 1 : -1;
+                    return accept;
+                }
+                if (event.text == Key.Delete || event.text == Key.Backspace) {
+                    root.chip-removed(root.chip-index);
+                    return accept;
+                }
+                root.chip-index = -1;
+                if (event.text == Key.Escape) {
+                    return accept;
+                }
+            } else if (event.text == Key.LeftArrow && !event.modifiers.shift && root.has-chips && entry.caret-at-start()) {
+                InputMode.keyboard = true;
+                root.chip-index = root.chip-count - 1;
+                return accept;
+            }
             // Tab and Shift+Tab move the focus on: the list closes now, one fading out too, or its popup closing would
-            // bring the focus back to the text.
+            // bring the focus back to the text. Closed before the field's own close, which then finds nothing to fade:
+            // a fade started and stopped in one handler would still fire (`AnchoredPopup`).
             if (event.text == Key.Tab || event.text == Key.Backtab) {
-                root.close-list();
                 popup.finish();
+                root.close-list();
                 return reject;
             }
             if (event.text == Key.Escape) {
@@ -329,6 +371,7 @@ export component SearchField {
                 enabled: root.enabled;
                 mouse-cursor: MouseCursor.text;
                 clicked => {
+                    root.chip-index = -1;
                     entry.focus();
                 }
 
@@ -381,21 +424,27 @@ export component SearchField {
                                 height: strip.height;
                                 spacing: Size.space-4;
 
-                                for chip[index] in root.chips: VerticalLayout {
-                                    alignment: center;
+                                for chip[index] in root.chips: Rectangle {
+                                    // Whole, so the filters can be told apart: the line scrolls instead. Only a chip
+                                    // wider than the visible line is cut, its text whole in its tooltip.
+                                    min-width: min(item.preferred-width, strip.width);
+                                    preferred-width: item.preferred-width;
+                                    max-width: item.preferred-width;
 
-                                    Chip {
+                                    // Its own `x`, so its height does not cap the line's: centred in it instead.
+                                    item := Chip {
+                                        x: 0;
+                                        y: (parent.height - self.height) / 2;
+                                        width: parent.width;
                                         text: chip.text;
                                         icon: chip.icon;
                                         swatch: chip.swatch;
-                                        // Whole, so the filters can be told apart: the line scrolls instead. Only a
-                                        // chip wider than the visible line is cut, its text whole in its tooltip.
-                                        min-width: min(self.preferred-width, strip.width);
-                                        // The focus stays in the text: Backspace there removes the last chip.
+                                        // The focus stays in the text: the arrows and Backspace there reach the chips.
                                         focusable: false;
                                         enabled: root.enabled;
                                         remove-label: @tr("Remove filter");
                                         clicked => {
+                                            root.chip-index = -1;
                                             root.chip-clicked(index);
                                             entry.focus();
                                             entry.caret-to-end();
@@ -403,6 +452,15 @@ export component SearchField {
                                         removed => {
                                             root.chip-removed(index);
                                         }
+                                    }
+
+                                    // The chip the arrows chose wears a chip's own focus ring.
+                                    if root.chip-index == index: FocusRing {
+                                        x: item.x;
+                                        y: item.y;
+                                        width: item.width;
+                                        height: item.height;
+                                        radius: Size.radius-control;
                                     }
                                 }
 
