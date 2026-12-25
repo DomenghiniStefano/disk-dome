@@ -11,7 +11,7 @@ Open design questions for the designer: the app does today (or, for a screen not
 - **Q5. Checkbox, Radio, Switch: what happens to a long label?** Now: one line, cut with «…», the full text in a tooltip. Other option: wrap onto more lines (already possible where a screen asks).
 - **Q6. Checkbox: how large is the check inside the box?** Now: `checkbox-check` 12 (the box is 14).
 - **Q7. Checkbox: how long is the «partly checked» bar?** Now: `checkbox-bar-w` 8.
-- **Q8. Radio: how large is the dot of the chosen button?** Now: `radio-mark` 6.
+- **Q8. Radio: how large is the dot of the chosen button?** Now: `radio-dot` 6, the menu's radio item's dot too.
 - **Q9. Checkbox, Radio, Switch: how tall is a row, so it is easy to hit?** Now: `choice-h` 24 / 20 (a small control).
 - **Q10. Radio: what gap between the buttons of a horizontal group?** Now: `choice-gap-x` 16.
 

@@ -38,7 +38,7 @@ const STATUS_BAR: f32 = 22.0;
 /// `docs/slint.md` › Layers and collisions).
 const TOAST_W: f32 = 360.0;
 const NOTICE_MARGIN: f32 = 16.0;
-/// Inside the card: its 1 px edge (`border-hairline`), `toast-pad-x` 10 and `toast-pad-y` 6 (pending design), and the
+/// Inside the card: its 1 px edge (`border-hairline`), `toast-pad-x` 10 and `toast-pad-y` 6, and the
 /// first line as tall as the buttons on it (`control-sm`, 24 at normal density).
 const EDGE: f32 = 1.0;
 const PAD_X: f32 = 10.0;
@@ -47,7 +47,7 @@ const LINE_BOX: f32 = 24.0;
 /// The close button (`toast-close`, 20), and the gap before it (`label-gap`, 6).
 const CLOSE: f32 = 20.0;
 const GAP: f32 = 6.0;
-/// The row of actions under the text: `toast-gap` 2 (pending design) above it, `control-sm` tall; each action's word
+/// The row of actions under the text: `toast-gap` 2 above it, `control-sm` tall; each action's word
 /// lines up with the text, which starts after the 16 px icon and the gap (`toast-action-pad-x` 4 of padding in front).
 const ROW_GAP: f32 = 2.0;
 const ROW_START: f32 = 16.0 + GAP - 4.0;

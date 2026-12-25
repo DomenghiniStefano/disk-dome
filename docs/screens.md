@@ -159,7 +159,7 @@ to 400 px. Nothing else changes with the size: the same regions, more rows and a
   GB TB`, the default: the same numbers the user sees in Windows, 931 GB for a «1 TB» drive), binary with honest
   labels (`KiB MiB GiB TiB`), decimal (`KB MB GB TB`, ×1000).
 - **Size cell**: the number right-aligned and the unit in its own 24 px slot, left-aligned, `ink-muted`, a space
-  (`table-unit-gap`, pending design: 4 px) after the number; so numbers align on their last digit whatever the unit.
+  (`table-unit-gap`, 4 px) after the number; so numbers align on their last digit whatever the unit.
 - **Counts**: grouped by the interface language (`13.817.523` / `13,817,523`); in the narrow side panel and the
   status bar, counts ≥ 100 000 are shortened to three figures (`13,8 M`, `4,1 M`) with the full value in the
   tooltip.
@@ -565,7 +565,7 @@ Row states and special entries, as the tables show them:
 
 | State | Look |
 | --- | --- |
-| pending (delete / move running) | `pending` opacity; a 16 px progress ring (2 px, `accent` on `line-strong`) instead of the icon, its arc as long as the progress and turning once every `spin` (pending design, 1 s; still from the top with reduced motion); not selectable until the file system confirms; the tooltip says the action and its percentage |
+| pending (delete / move running) | `pending` opacity; a 16 px progress ring (2 px, `accent` on `line-strong`) instead of the icon, its arc as long as the progress and turning once every `spin` (1 s; still from the top with reduced motion); not selectable until the file system confirms; the tooltip says the action and its percentage |
 | protected (system item) | `shield-alert` badge «system» in `warning` after the name; nothing else changes until an action touches it |
 | rebuildable (`node_modules`, `target`, caches) | `recycle` badge «rebuildable» in `ink-muted` |
 | filtered-out ancestor (search) | name in `ink-faint`, kept to show the path to a match |
