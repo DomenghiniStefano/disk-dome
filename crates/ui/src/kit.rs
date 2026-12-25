@@ -20,6 +20,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
 pub fn open() -> Result<KitWindow, slint::PlatformError> {
     let kit = KitWindow::new()?;
     crate::design_system::install(&kit);
+    crate::table_cells::follow_language(&kit);
     count_review(&kit);
     crate::kit_combobox::install(&kit);
     crate::drives::install(&kit);

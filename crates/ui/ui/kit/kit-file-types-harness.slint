@@ -10,8 +10,10 @@ export component KitFileTypesHarness inherits DomeWindow {
     preferred-height: Size.window-min-h;
 
     out property <length> inset: Spacing.space-32;
-    out property <length> panel-width: Size.side-panel;
-    out property <length> panel-height: Size.dialog-sm;
+    // The panel's size, which the test changes: its default width and its narrowest.
+    in property <length> panel-width: Size.side-panel;
+    in property <length> panel-height: Size.dialog-sm;
+    out property <length> panel-min: Size.side-panel-min;
 
     FileTypesPanel {
         x: root.inset;

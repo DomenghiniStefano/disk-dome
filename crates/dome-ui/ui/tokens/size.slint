@@ -211,11 +211,16 @@ export global Size {
     out property <length> statusbar-item-min-w: 48px;
     // How far an arrow key moves a splitter (`crates/dome-ui/ui/components/splitter/splitter.slint`).
     out property <length> splitter-step: 16px;
+    // One notch of a mouse wheel as Slint reports it (a line is 60 px): Ctrl+wheel on the map zooms one level per notch,
+    // and a touchpad's small moves add up to one (`crates/dome-ui/ui/components/treemap/treemap.slint`).
+    out property <length> wheel-notch: 60px;
 
     // Fixed sizes (`docs/slint.md` › Sizes and density)
-    // The side panel's default width, its minimum and its maximum.
+    // The side panel's default width, its minimum and its maximum. The minimum is what its file types need so they never
+    // scroll sideways (§ 2.1): its four columns at their narrowest (extension and size `column-min`, % and files
+    // `side-panel-figure-w`) and the vertical scroll bar's band, 266.
     out property <length> side-panel: 300px;
-    out property <length> side-panel-min: 220px;
+    out property <length> side-panel-min: 2 * column-min + 2 * side-panel-figure-w + scrollbar;
     out property <length> side-panel-max: 480px;
     // The width of the side panel's % and Files columns: «<0.1%» and «13.8 M» with the cell padding, so the extension
     // keeps most of the 300.

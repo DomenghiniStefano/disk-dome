@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use diskdome_ui::generated::{KitOperationsData, KitSearch, KitWindow, Size, Theme, ThemeMode};
-use diskdome_ui::kit;
+use diskdome_ui::{kit, table_cells};
 use dome_ui_headless::Headless;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::{Key, PointerEventButton};
@@ -113,8 +113,10 @@ fn the_kit_views_and_operations_answer_a_users_gestures() {
 fn views() {
     let mut headless = Headless::install(WIDE.0, WIDE.1).expect("headless platform");
     let kit = kit::open().expect("the Kit compiles");
-    // The components' words are checked in English whatever the PC's language is.
+    // The components' words and figures are checked in English whatever the PC's language is (a language is chosen
+    // once a component exists); the figures' separators are read again after it.
     slint::select_bundled_translation("en").expect("English is the source");
+    table_cells::follow_language(&kit);
     kit.show().expect("the Kit shows off screen");
     settle(&mut headless);
 

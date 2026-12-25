@@ -637,7 +637,7 @@ What Slint 1.19 does and does not do for this design (checked 2026-11-24):
 | shadows, per-corner radii, gradients | `drop-shadow-*`, `border-*-radius`, `@linear-gradient` on `Rectangle` | elevation as specified |
 | backdrop blur (glass) | no | no glass («Elevation» above) |
 | OpenType features (tabular figures) | no (`Text` has family, size, weight, letter-spacing, overflow, wrap) | a font with tabular default figures (Segoe UI) |
-| middle elision | no (end only) | paths elided in Rust |
+| middle elision | no (end only) | a `path` column elides in Rust (`TableNav.middle-elided` → `dome_ui::elide`), fed by a measured guess |
 | keyboard shortcuts | `KeyBinding` + `@keys()` (1.16) | § 6.2 |
 | tooltips | `Tooltip` element | ours (decision 11, `crates/dome-ui/ui/components/tooltip/tooltip.slint`) |
 | context menu, menu bar | `ContextMenuArea`, `Menu`, `MenuItem` | ours (decision 11, `crates/dome-ui/ui/components/menu/menu.slint`) |

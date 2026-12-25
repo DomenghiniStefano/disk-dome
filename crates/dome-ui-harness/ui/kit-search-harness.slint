@@ -1,8 +1,8 @@
 // The SearchField's test window (`tests/search_headless.rs`,
 // `crates/dome-ui/ui/components/search-field/search-field.slint`): a field whose error the test sets and whose searches
 // it counts, a disabled one, two holding the same text with and without the leading icon, whose pixels the test reads,
-// one with the match-case toggle only, one stretched and one squeezed. Tests only; texts are the test's own, not
-// translated.
+// one with the match-case toggle only, one stretched, one squeezed, and two empty ones with no toggle side by side.
+// Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -42,6 +42,8 @@ export component KitSearchHarness inherits DomeWindow {
     out property <bool> case-regex: case.regex;
     out property <length> wide-width: wide.width;
     out property <length> narrow-width: narrow.width;
+    out property <length> plain-y: plain-row.y;
+    out property <bool> plain-focus: plain.has-focus;
 
     VerticalLayout {
         alignment: start;
@@ -107,6 +109,19 @@ export component KitSearchHarness inherits DomeWindow {
             width: Spacing.space-16;
 
             narrow := SearchField { }
+        }
+
+        // Two empty fields with no toggle: Tab goes from one text straight to the other.
+        plain-row := HorizontalLayout {
+            alignment: start;
+
+            plain := SearchField {
+                toggles: SearchFieldToggles.none;
+            }
+
+            SearchField {
+                toggles: SearchFieldToggles.none;
+            }
         }
     }
 }

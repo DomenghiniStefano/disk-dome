@@ -16,6 +16,7 @@ import {
     TableGesture,
     TableTreeAction,
     TableColumnKind,
+    TableEntryKind,
     MenuEntry,
     MenuItemVariant,
     Icons,
@@ -276,6 +277,55 @@ export component KitTableSection inherits VerticalLayout {
                     step: TypeStep.caption;
                     tone: InkTone.muted;
                 }
+            }
+        }
+
+        // A `path` column (`crates/dome-ui/ui/components/table/table.slint`, § 4.9's Folder): a path too long for it
+        // keeps its start and its end around «…», the whole path in its tooltip; the column takes what the Name leaves,
+        // so narrowing the window shortens more of them.
+        KitRow {
+            name: "paths";
+
+            paths := Table {
+                preferred-width: Size.dialog-lg;
+                height: Size.header-row + 3 * Size.row;
+                label: "Files and their folders";
+                column-resize: false;
+                column-reorder: false;
+                column-sort: false;
+                columns: [
+                    { title: "Name", width: Size.column-name, kind: TableColumnKind.text },
+                    {
+                        title: "Folder",
+                        width: max(Size.column-min, paths.width - Size.column-name),
+                        kind: TableColumnKind.path
+                    },
+                ];
+                columns-width: Size.column-name + max(Size.column-min, paths.width - Size.column-name);
+                rows: [
+                    {
+                        kind: TableEntryKind.file,
+                        cells: [{ text: "notes.txt" }, { text: "C:\\Users\\stefa\\Documents" }]
+                    },
+                    {
+                        kind: TableEntryKind.file,
+                        cells: [
+                            { text: "output.rlib" },
+                            {
+                                text: "C:\\Users\\stefa\\Projects\\disk-dome\\target\\debug\\build\\diskdome-ui-4f2a9c1e\\out"
+                            },
+                        ],
+                    },
+                    {
+                        kind: TableEntryKind.file,
+                        cells: [
+                            { text: "basegame_4_gamedata.archive" },
+                            {
+                                text: "D:\\Games\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077\\archive\\pc\\content"
+                            },
+                        ],
+                    },
+                ];
             }
         }
     }

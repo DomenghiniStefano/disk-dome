@@ -71,12 +71,13 @@ The primitives (`ui/primitives/`): `FocusTarget` (one keyboard stop, and Esc on 
 `Pressable` (pointer + keyboard, the states of § 5), `RovingGroup` (a group with one Tab stop: its arrows, Home / End,
 choice and tooltip index), `FocusSentinel` (a zero-size focus stop: a focus trap's ends, a first stop), `FocusRing`,
 `ProgressRing`, `StateLook` (the one hover and press veil of a control with no fill at rest), `TabMark` (the current
-tab's `accent` mark), `TextEntry` (the one editable text, which like `Label` sets font properties), `placement.slint` (`Viewport` and `Placement`: where a popup goes, `docs/slint.md` › Layers and
-collisions), `PopupSurface` (the floating surface), `FieldFrame` (a field's box), `Wait` (a one-shot wait, the one
-`Timer` of Dome UI), `Typeahead` (a type-ahead's letters), and the globals `NoticeLook` (a notice's colours, icon and
-announcement), `BarValue` (how much of its track a bar fills) and `TooltipLayer` (the window's one tooltip, drawn by
-`DomeWindow` or by the popup it is in, and put away by `dismiss()`). `KitItem` (in `kit-state.slint`) is a group's
-forced Kit item.
+tab's `accent` mark), `TextEntry` (the one editable text, which like `Label` sets font properties, and whose Tab out
+turns the keyboard flag on), `placement.slint` (`Viewport` and `Placement`: where a popup goes, `docs/slint.md` ›
+Layers and collisions), `PopupSurface` (the floating surface), `FieldFrame` (a field's box), `Wait` (a one-shot wait,
+the one `Timer` of Dome UI), `Typeahead` (a type-ahead's letters), and the globals `NoticeLook` (a notice's colours,
+icon and announcement), `BarValue` (how much of its track a bar fills) and `TooltipLayer` (the window's one tooltip,
+drawn by `DomeWindow` or by the popup it is in, and put away by `dismiss()`). `KitItem` (in `kit-state.slint`) is a
+group's forced Kit item.
 `index.slint` also exports `Pressable`, `FocusTarget`, `RovingGroup`, `FocusRing`, `ProgressRing`, `StateLook` and
 `TabMark` for an app's own components; screens never use them.
 
@@ -138,7 +139,7 @@ header comment and its test.
 | `Select` | one item from a list (answers in `src/select.rs`; behaviour: its header comment and its test) | `components/select/select.slint` | `kit-select-section.slint` | `select_headless.rs` |
 | `Splitter` | the handle between two panels, in pixels or percent, a pane that can close; behaviour: its header comment and its tests, `bars_headless.rs`, `splitter_headless.rs` | `components/splitter/splitter.slint` | `kit-bars-section.slint` | `splitter_headless.rs` |
 | `StatusBar`, `StatusBarItem` | the bar at the window's bottom and its items; behaviour: its header comment and its test | `components/status-bar/status-bar.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
-| `Table` | the virtual table (types in `table-types.slint`, globals in `table-look.slint`, parts in `table-cell.slint`, `table-name.slint`, `table-header.slint`, `table-row.slint`, `table-fit.slint`; selection in `src/table.rs`, columns in `src/table_columns.rs`; behaviour: its header comment and its tests, `crates/ui/tests/table_*_headless.rs`) | `components/table/table.slint` | `kit-table-section.slint` | `crates/ui/tests/table_headless.rs` |
+| `Table` | the virtual table (types in `table-types.slint`, globals in `table-look.slint`, parts in `table-cell.slint`, `table-name.slint`, `table-header.slint`, `table-row.slint`, `table-fit.slint`; selection in `src/table.rs`, columns in `src/table_columns.rs`; behaviour: its header comment and its tests, `crates/ui/tests/table_*_headless.rs`; a `path` column's middle elision: `table_path_headless.rs`) | `components/table/table.slint` | `kit-table-section.slint` | `crates/ui/tests/table_headless.rs` |
 | `Tabs`, `TabPanel` | tabs and the content of one (walk in `src/roving.rs`; behaviour: its header comment and its test) | `components/tabs/tabs.slint` | `kit-tabs-section.slint` | `tabs_headless.rs` |
 | `ToggleButton` | a button that stays on or off (behaviour: its header comment and its test) | `components/toggle-button/toggle-button.slint` | `kit-toggle-section.slint` | `toggle_headless.rs` |
 | `ToolBar` | a bar of tools, horizontal or vertical, one Tab stop walked by the arrows, whose extra items fold into «⋯» (fit and walk in `src/tool_bar.rs`; behaviour: its header comment and its tests, `bars_headless.rs`, `tool_bar_headless.rs`) | `components/tool-bar/tool-bar.slint` | `kit-bars-section.slint` | `tool_bar_headless.rs` |
@@ -153,8 +154,9 @@ over, `primitives/child-widths.slint`), `MenuNav` (`menu.rs`, `menu_nav!`), `Pop
 `popup_press!`: a click outside a combo box's list sent again to the window), `OptionCardNav` and `RadioNav`
 (`radio.rs`, `option_card_nav!`, `radio_nav!`), `SegmentedNav` (`segmented.rs`, `segmented_nav!`), `SelectNav`
 (`select.rs`, `select_nav!`), `TableNav` (`table.rs`, `table_nav!`), `TabNav` (`roving.rs`, `tab_nav!`, which also
-builds the tabs' «⋯» menu) and `ToolBarFit` (`tool_bar.rs`, `tool_bar_fit!`). `roving.rs` is the walk the segmented
-control, the radios, the tabs and the toolbar share; `elide.rs` shortens a path in the middle, which Slint cannot.
+builds the tabs' «⋯» menu, `tab_menu_entries`, for any bar of tabs) and `ToolBarFit` (`tool_bar.rs`,
+`tool_bar_fit!`). `roving.rs` is the walk the segmented control, the radios, the tabs and the toolbar share; `elide.rs`
+shortens a path in the middle, which Slint cannot; `to_int` (in `lib.rs`) is the one saturated `usize` → Slint `int`.
 
 DiskDome's own components, in `crates/ui/ui/components/` with their tests in `crates/ui/tests/`: `DriveTabs`,
 `DrivePicker`, `DriveCard` (`kit-drives-section.slint`; `drive_tabs_headless.rs`, `drive_picker_headless.rs`,

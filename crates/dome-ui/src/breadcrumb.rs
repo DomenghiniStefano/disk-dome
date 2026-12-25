@@ -6,6 +6,7 @@
 use std::ops::Range;
 
 use crate::child_widths::padded;
+use crate::to_int;
 
 /// Lengths from Slint's layout are floats: a path this close to its width still fits.
 const FIT_TOLERANCE: f32 = 0.01;
@@ -37,7 +38,7 @@ pub fn first_shown(
     let first = (1..last)
         .find(|&from| fits(head + ellipsis + widths[from..].iter().sum::<f32>()))
         .unwrap_or(last);
-    i32::try_from(first).unwrap_or(i32::MAX)
+    to_int(first)
 }
 
 /// The segments folded into «…», in order: after the first one with the fold in the middle (`keep_first`), from the

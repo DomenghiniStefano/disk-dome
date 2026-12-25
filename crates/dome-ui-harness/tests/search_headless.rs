@@ -4,7 +4,7 @@
 //! `danger` and its reason shows under the field while it has the focus, after the delay on hover without it; Esc
 //! clears, a second Esc leaves; a click on the icon puts the focus back; the clear `x` shows only with text on an
 //! enabled field and clears; the toggles apply, and regex puts the text in the mono step; a disabled field takes no
-//! typing.
+//! typing; Tab out of the text turns the keyboard flag on.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the error's tooltip under the field, for a look.
 
@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use dome_ui_harness::design_system;
-use dome_ui_harness::generated::KitSearchHarness;
+use dome_ui_harness::generated::{InputMode, KitSearchHarness};
 use dome_ui_headless::Headless;
 use slint::ComponentHandle;
 use slint::platform::Key;
@@ -290,4 +290,30 @@ fn search_typing_errors_escape_and_toggles() {
     headless.type_text("z");
     settle(&mut headless);
     assert_eq!(harness.get_off_text(), "kept");
+}
+
+#[test]
+fn tab_out_of_the_text_turns_the_keyboard_flag_on() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitSearchHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    settle(&mut headless);
+
+    // The pointer brought the focus: no ring. Tab then goes to the next field's text, which sets no flag of its own,
+    // so the field Tab leaves turns it on (`docs/slint.md` › Borders and focus), as the TextField does.
+    headless.click(TEXT_X, harness.get_plain_y() + ROW_Y);
+    settle(&mut headless);
+    assert!(
+        harness.get_plain_focus(),
+        "a click puts the focus in the text"
+    );
+    harness.global::<InputMode>().set_keyboard(false);
+    headless.press_key(Key::Tab);
+    settle(&mut headless);
+    assert!(!harness.get_plain_focus(), "Tab moves to the next field");
+    assert!(
+        harness.global::<InputMode>().get_keyboard(),
+        "Tab out of a field is keyboard navigation"
+    );
 }

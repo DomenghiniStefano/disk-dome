@@ -5,7 +5,13 @@
 // style, rescan); hover, selection, highlight and names never redraw it. One Tab stop, and no arrows: the selection is
 // moved in the table.
 //
-// Not done: the wheel, drags and Shift ranges.
+// The pointer as Windows Explorer has it, where § 4.4 and § 6.1 are silent: Ctrl+wheel zooms (Explorer's and the
+// browsers' zoom gesture), forward into the folder under the pointer, back up one level, one level per notch; a plain
+// wheel is not the map's, so the page around it scrolls on. A press reports its modifiers (`clicked`: Shift extends from
+// the app's anchor) and its release whether the pointer moved past `drag-start` meanwhile (`released`), so the app can
+// keep a selection whole under a press that may start a drag (§ 6.1: dragging stays free to take files to Explorer)
+// and keep only the pressed item on a click. No area selection (§ 6.1). Dropping files outside the app waits for
+// Slint's drag and drop.
 
 import { InputMode } from "../../input-mode.slint";
 import { FocusTarget } from "../../primitives/focus-target.slint";
@@ -92,14 +98,26 @@ export component Treemap {
     // The pointer moved over the map, or left it. Pixels of the buffer.
     callback pointer-moved(x: int, y: int);
     callback pointer-left();
-    // A left press (§ 6.1: the app selects the rectangle there; Ctrl adds or removes it) and a double click (zoom).
+    // A left press (§ 6.1: the app selects the rectangle there; Ctrl adds or removes it, Shift extends from the anchor)
+    // and a double click (zoom).
     callback clicked(x: int, y: int, modifiers: KeyboardModifiers);
     callback double-clicked(x: int, y: int);
+    // The left button let go after a press: `dragged` when the pointer moved `drag-start` or more from the press.
+    callback released(dragged: bool);
     // A right release, or the Menu key and Shift+F10 at the middle of the first selected rectangle (the map's if none).
     callback context-menu(x: int, y: int);
-    // Enter: zoom to the selected folder. Backspace and Alt+↑: up one level (§ 6.2).
+    // Enter: zoom to the selected folder. Backspace and Alt+↑: up one level (§ 6.2); Ctrl+wheel back too.
     callback zoomed-in();
     callback zoomed-out();
+    // Ctrl+wheel forward over a point: zoom to the folder there, as a double click.
+    callback zoomed-in-at(x: int, y: int);
+
+    // Where the left button went down, and whether the pointer has since moved past `drag-start`.
+    property <length> press-x;
+    property <length> press-y;
+    property <bool> dragged;
+    // The wheel turned with Ctrl since the last zoom: a notch zooms, a touchpad's small moves add up to one.
+    property <length> wheel-turned;
 
     min-height: Size.treemap-min;
     opacity: root.enabled ? 1 : Opacity.disabled;
@@ -268,17 +286,40 @@ export component Treemap {
             pointer-event(event) => {
                 if event.kind == PointerEventKind.move {
                     root.pointer-moved(root.to-pixel(self.mouse-x), root.to-pixel(self.mouse-y));
+                    if self.pressed && (abs(self.mouse-x - root.press-x) >= Size.drag-start || abs(self.mouse-y - root.press-y) >= Size.drag-start) {
+                        root.dragged = true;
+                    }
                 }
                 if event.kind == PointerEventKind.down {
                     InputMode.keyboard = false;
                     scope.focus();
                     if event.button == PointerEventButton.left {
+                        root.press-x = self.mouse-x;
+                        root.press-y = self.mouse-y;
+                        root.dragged = false;
                         root.clicked(root.to-pixel(self.mouse-x), root.to-pixel(self.mouse-y), event.modifiers);
                     }
+                }
+                if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
+                    root.released(root.dragged);
                 }
                 if event.kind == PointerEventKind.up && event.button == PointerEventButton.right {
                     root.context-menu(root.to-pixel(self.mouse-x), root.to-pixel(self.mouse-y));
                 }
+            }
+            scroll-event(event) => {
+                if !event.modifiers.control {
+                    return reject;
+                }
+                root.wheel-turned += event.delta-y;
+                if root.wheel-turned >= Size.wheel-notch {
+                    root.wheel-turned = 0;
+                    root.zoomed-in-at(root.to-pixel(self.mouse-x), root.to-pixel(self.mouse-y));
+                } else if root.wheel-turned <= -Size.wheel-notch {
+                    root.wheel-turned = 0;
+                    root.zoomed-out();
+                }
+                return accept;
             }
             double-clicked => {
                 root.double-clicked(root.to-pixel(self.mouse-x), root.to-pixel(self.mouse-y));

@@ -17,9 +17,9 @@ use slint::{
 };
 
 use crate::generated::{
-    Data, DataShade, FileCategory as UiCategory, FileTypesApi, FileTypesColumn, FileTypesMode,
-    FileTypesTexts, InkTone, TableCell, TableColumn, TableEntryKind, TableRow, TableRowState,
-    TableTreeAction,
+    Data, DataShade, FileCategory as UiCategory, FileTypesApi, FileTypesColumn, FileTypesFilter,
+    FileTypesMode, FileTypesTarget, FileTypesTexts, InkTone, TableCell, TableColumn,
+    TableEntryKind, TableRow, TableRowState, TableTreeAction,
 };
 use crate::table_cells::{cell, count_text, percent_text, size_cell, size_text};
 
@@ -98,6 +98,8 @@ pub trait Look {
 /// One extension, the shade of its swatch, and what its row shows, built once.
 struct Item {
     row: ExtensionRow,
+    /// The row's name as the list shows it: «.mp4», «(no extension)».
+    name: SharedString,
     swatch: Color,
     cells: ModelRc<TableCell>,
 }
@@ -106,6 +108,8 @@ struct Item {
 struct Group {
     category: FileCategory,
     totals: Totals,
+    /// The row's name as the list shows it: «Video».
+    name: SharedString,
     swatch: Color,
     cells: ModelRc<TableCell>,
 }
@@ -166,6 +170,7 @@ impl FileTypes {
                 Item {
                     swatch: look.colour(row.category, shade),
                     cells: cells(&name, row.totals, total_size),
+                    name: SharedString::from(name),
                     row,
                 }
             })
@@ -174,11 +179,15 @@ impl FileTypes {
             .iter()
             .map(|&category| (category, stats.category(category)))
             .filter(|(_, totals)| totals.files > 0)
-            .map(|(category, totals)| Group {
-                category,
-                totals,
-                swatch: look.colour(category, DataShade::Base),
-                cells: cells(&look.category_name(category), totals, total_size),
+            .map(|(category, totals)| {
+                let name = look.category_name(category);
+                Group {
+                    category,
+                    totals,
+                    swatch: look.colour(category, DataShade::Base),
+                    cells: cells(&name, totals, total_size),
+                    name: SharedString::from(name),
+                }
             })
             .collect();
         categories.sort_by_key(|group| std::cmp::Reverse(group.totals.size));
@@ -236,6 +245,21 @@ impl FileTypes {
     pub fn target(&self, row: usize) -> Option<Highlight> {
         let line = self.state.borrow().lines.get(row).copied()?;
         Some(self.target_of(line))
+    }
+
+    /// The filter the row at `row` asks for (§ 6.6), with the name its chip shows.
+    pub fn filter(&self, row: usize) -> Option<FileTypesFilter> {
+        let line = self.state.borrow().lines.get(row).copied()?;
+        Some(match line {
+            Line::Extension(at) => FileTypesFilter {
+                target: FileTypesTarget::Extension,
+                name: self.extensions[at].name.clone(),
+            },
+            Line::Category(at) => FileTypesFilter {
+                target: FileTypesTarget::Category,
+                name: self.categories[at].name.clone(),
+            },
+        })
     }
 
     /// Puts the highlight on the row at `row` and returns it.
@@ -469,12 +493,12 @@ where
 
 /// Wires the panel of `window` to a list built from `stats`: the rows, the footer's figures, a click that highlights
 /// (`on_highlight` hears it, `None` when the highlight goes) and a double click or Enter that asks for a filter
-/// (`on_filter`).
+/// (`on_filter`: what it stands for, and the filter its chip shows).
 pub fn install<C>(
     window: &C,
     stats: &Stats,
     on_highlight: impl Fn(Option<Highlight>) + 'static,
-    on_filter: impl Fn(Highlight) + 'static,
+    on_filter: impl Fn(Highlight, FileTypesFilter) + 'static,
 ) -> Rc<FileTypes>
 where
     C: ComponentHandle + 'static,
@@ -527,8 +551,12 @@ where
     });
     let t = types.clone();
     api.on_activated(move |row| {
-        if let Some(target) = usize::try_from(row).ok().and_then(|row| t.target(row)) {
-            on_filter(target);
+        let row = usize::try_from(row).ok();
+        if let (Some(target), Some(filter)) = (
+            row.and_then(|row| t.target(row)),
+            row.and_then(|row| t.filter(row)),
+        ) {
+            on_filter(target, filter);
         }
     });
     let t = types.clone();

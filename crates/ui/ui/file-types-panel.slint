@@ -7,9 +7,9 @@
 // the list is built once from them (a rescan gives a new one). The % is text («12.3%», «<0.1%»), not the Table's
 // `percent` bar, whose minimum would leave the name 76 px of the 300.
 //
-// Not built: the age mode («File ages», six buckets: the engine has no age buckets yet); the main table's highlight;
-// the filter chips (the Kit says the filter in its status line); counts and shares use English separators (the engine
-// sends no locale).
+// Not built: the age mode («File ages», six buckets: the engine has no age buckets yet); the main table's highlight.
+// A double click or Enter on a row asks for its filter (`FileTypesFilter`); the screen keeps the filters and shows them
+// as chips in its filter bar (§ 6.6), named by `FileTypesTexts.filter-text`.
 
 import {
     FileCategory,
@@ -39,6 +39,16 @@ export enum FileTypesMode { extensions, categories }
 // The panel's columns. Their order is Rust's (`COLUMNS` in `src/file_types.rs`), which builds the header and every row's
 // cells from it; what each one is (title, widths, kind) is `FileTypesTexts.column`.
 export enum FileTypesColumn { name, size, share, files }
+
+// What a filter asked from the list holds: one extension or a whole category.
+export enum FileTypesTarget { extension, category }
+
+// A filter asked from the list (a double click or Enter on a row, § 6.6): what it holds, and the row's name as the
+// list shows it («.mp4», «(no extension)», «Video»).
+export struct FileTypesFilter {
+    target: FileTypesTarget,
+    name: string,
+}
 
 // What Rust gives the panel and hears from it.
 export global FileTypesApi {
@@ -76,6 +86,11 @@ export global FileTypesApi {
 // each column is (its title in the current mode, its widths as tokens, its kind).
 export global FileTypesTexts {
     out property <string> no-extension: @tr("(no extension)");
+
+    // A filter's chip in the filter bar (§ 6.6: «a double-click on .mp4 in File types → "Extension: .mp4"»).
+    public pure function filter-text(filter: FileTypesFilter) -> string {
+        return filter.target == FileTypesTarget.category ? @tr("Type: {0}", filter.name) : @tr("Extension: {0}", filter.name);
+    }
 
     // The first column takes the room left (Rust), never under `column-min`; Size at `column-min` and its kind's
     // narrowest; % and Files are text, at `side-panel-figure-w`.

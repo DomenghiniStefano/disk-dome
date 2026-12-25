@@ -21,8 +21,8 @@ use diskdome_ui::generated::{
     FileTypesApi, KitBarsData, KitMenuData, KitSearch, KitTableData, KitTreemapData, KitWindow,
     Size, TableRow, Theme, ThemeMode,
 };
-use diskdome_ui::kit;
 use diskdome_ui::kit_table::{KIT_ROWS, ONLINE_FILE};
+use diskdome_ui::{kit, table_cells};
 use dome_ui_headless::Headless;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::Key;
@@ -279,6 +279,10 @@ fn rows_use_the_room(headless: &mut Headless, kit: &KitWindow, wide: bool) {
 fn open_kit() -> (Headless, KitWindow) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let kit = kit::open().expect("the Kit compiles");
+    // The figures are checked with English separators whatever the PC's language is: a language is chosen once a
+    // component exists, and the Kit read the PC's as it opened.
+    slint::select_bundled_translation("en").expect("English is the source");
+    table_cells::follow_language(&kit);
     kit.show().expect("the Kit shows off screen");
     settle(&mut headless);
     let size = kit.global::<Size>();
@@ -998,6 +1002,37 @@ fn treemap(headless: &mut Headless, kit: &KitWindow) {
         "Backspace goes back up: {}",
         map_said(kit)
     );
+
+    // Ctrl+wheel zooms in at the pointer and back out, and the page around the map stays.
+    headless.wheel_with(Key::Control, middle.0, middle.1, NOTCH);
+    settle(headless);
+    assert!(
+        map_said(kit).starts_with("zoomed to "),
+        "Ctrl+wheel forward zooms in: {}",
+        map_said(kit)
+    );
+    assert_eq!(kit.get_map_at(), map, "the page did not scroll");
+    headless.wheel_with(Key::Control, middle.0, middle.1, -NOTCH);
+    settle(headless);
+    assert!(
+        map_said(kit).starts_with("up to "),
+        "Ctrl+wheel back goes up: {}",
+        map_said(kit)
+    );
+
+    // Shift+click selects from the anchor to the item clicked, in the map's order.
+    headless.wait(AFTER_CLICKS);
+    headless.click(middle.0, middle.1);
+    settle(headless);
+    headless.wait(AFTER_CLICKS);
+    headless.click_with(Key::Shift, from.0, from.1);
+    settle(headless);
+    assert!(
+        data.get_selected_rects().row_count() > 1,
+        "Shift+click selects the range: {}",
+        map_said(kit)
+    );
+    headless.wait(AFTER_CLICKS);
 }
 
 /// The middle of the one splitter named `label` in the Kit.
@@ -1038,8 +1073,8 @@ fn bar_splitters(headless: &mut Headless, kit: &KitWindow) {
     assert!(!data.get_panel_closed(), "«Open the panel» opens it");
 }
 
-/// The side panel: a click highlights a row's extension in the map, ↓ the next one, Esc clears it; a double click asks
-/// for a filter; a wheel burst over rows that fit moves nothing.
+/// The side panel: a click highlights a row's extension in the map, ↓ the next one, Esc clears it; a double click adds
+/// its filter chip, which a click opens and Delete removes; a wheel burst over rows that fit moves nothing.
 fn side_panel(headless: &mut Headless, kit: &KitWindow) {
     let api = kit.global::<FileTypesApi>();
     let panel = kit.get_panel_at();
@@ -1078,9 +1113,28 @@ fn side_panel(headless: &mut Headless, kit: &KitWindow) {
     settle(headless);
     assert_eq!(
         map_said(kit),
-        format!("filter chip asked for {second}"),
+        format!("filter on {second}"),
         "a double click asks for a filter on its row"
     );
+    // § 6.6: the filter shows as a chip in the filter bar, once however often it is asked for.
+    let filters = |kit: &KitWindow| kit.global::<KitTreemapData>().get_filters().row_count();
+    let (_, chip) = kit_button(kit, &format!("Extension: {second}"));
+    assert_eq!(filters(kit), 1);
+    headless.wait(AFTER_CLICKS);
+    headless.double_click(next.0, next.1);
+    settle(headless);
+    assert_eq!(filters(kit), 1, "the same filter adds no second chip");
+    headless.wait(AFTER_CLICKS);
+    headless.click(chip.0, chip.1);
+    settle(headless);
+    assert_eq!(
+        map_said(kit),
+        "would open the Filters panel at chip 0",
+        "a click on the chip opens its filter"
+    );
+    headless.press_key(Key::Delete);
+    settle(headless);
+    assert_eq!(filters(kit), 0, "Delete on the chip removes it");
 
     // The fake drive's extensions all fit the panel (its height less its header, the table's header and the footer
     // row), so a wheel burst over them leaves them where they are: the first slot still holds the first row.

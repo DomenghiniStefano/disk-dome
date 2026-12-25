@@ -54,8 +54,9 @@ pub fn step(disabled: &[bool], from: i32, forward: bool, wrap: bool) -> i32 {
 }
 
 /// Writes `pub fn install_tab_nav(window)` in the calling module: it wires a window's `TabNav` global
-/// (`crates/dome-ui/ui/components/tabs/tabs.slint`) to [`crate::roving`], and builds the overflow menu's entries (one
-/// radio item per tab, the current one checked, its index as the entry's `id`) with the app's own `MenuEntry`:
+/// (`crates/dome-ui/ui/components/tabs/tabs.slint`) to [`crate::roving`] and to `tab_menu_entries`, which it writes
+/// too: the overflow menu's entries (one radio item per tab, the current one checked, its index as the entry's `id`)
+/// with the app's own `MenuEntry`, for any other bar of tabs with a «⋯» menu (DiskDome's drive tabs):
 ///
 /// ```ignore
 /// use crate::generated::{MenuEntry, MenuEntryKind, TabItem, TabNav};
@@ -66,6 +67,27 @@ macro_rules! tab_nav {
     ($nav:ident, $item:ident, $entry:ident, $kind:ident) => {
         $crate::roving_nav!(install_tab_nav_walk, $nav, $item);
 
+        /// A bar of tabs' «⋯» menu: one radio item per tab, `current` checked, the id its place in the bar.
+        pub fn tab_menu_entries(items: impl Iterator<Item = $item>, current: i32) -> Vec<$entry> {
+            items
+                .enumerate()
+                .map(|(index, item)| $entry {
+                    id: index.to_string().into(),
+                    kind: $kind::Radio,
+                    label: item.text,
+                    disabled: item.disabled,
+                    // A tab's tooltip says why it is disabled; an enabled one's adds nothing to the menu.
+                    reason: if item.disabled {
+                        item.tooltip
+                    } else {
+                        slint::SharedString::default()
+                    },
+                    checked: i32::try_from(index).is_ok_and(|index| index == current),
+                    ..Default::default()
+                })
+                .collect()
+        }
+
         /// Wires the window's `TabNav` global: the walk over the tabs and the overflow menu.
         pub fn install_tab_nav<'a, T>(window: &'a T)
         where
@@ -74,24 +96,10 @@ macro_rules! tab_nav {
         {
             install_tab_nav_walk(window);
             window.global::<$nav>().on_entries(|items, current| {
-                let entries: Vec<$entry> = slint::Model::iter(&items)
-                    .enumerate()
-                    .map(|(index, item)| $entry {
-                        id: index.to_string().into(),
-                        kind: $kind::Radio,
-                        label: item.text,
-                        disabled: item.disabled,
-                        // A tab's tooltip says why it is disabled; an enabled one's adds nothing to the menu.
-                        reason: if item.disabled {
-                            item.tooltip
-                        } else {
-                            slint::SharedString::default()
-                        },
-                        checked: i32::try_from(index).is_ok_and(|index| index == current),
-                        ..Default::default()
-                    })
-                    .collect();
-                slint::ModelRc::new(slint::VecModel::from(entries))
+                slint::ModelRc::new(slint::VecModel::from(tab_menu_entries(
+                    slint::Model::iter(&items),
+                    current,
+                )))
             });
         }
     };

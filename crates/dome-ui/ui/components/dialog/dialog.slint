@@ -71,8 +71,8 @@ export struct DialogAction {
     keep-open: bool,
 }
 
-// Size → width. One place, so the Kit and the screens can never disagree.
-global DialogLook {
+// Size → width. One place, so the Kit and the screens can never disagree (the Kit sizes its frames with it).
+export global DialogLook {
     public pure function width(size: DialogSize) -> length {
         return size == DialogSize.small ? Size.dialog-sm : size == DialogSize.large ? Size.dialog-lg : Size.dialog-md;
     }

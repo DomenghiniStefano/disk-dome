@@ -5,7 +5,8 @@
 //! through its own item ids and builds a new one.
 //!
 //! Also what Slint cannot compute for the table, which has no loops (`TableNav`, wired by [`table_nav!`]): the next
-//! column of row actions for the keys, where a column starts, and the Columns… menu joined from its two lists.
+//! column of row actions for the keys, where a column starts, the Columns… menu joined from its two lists, and a
+//! `path` cell's text shortened in the middle.
 
 use std::ops::Range;
 
@@ -183,7 +184,8 @@ pub fn start_of(widths: &[f32], at: i32) -> f32 {
 }
 
 /// Writes `pub fn install_table_nav(window)`, wiring the window's `TableNav` global (the table's columns and their kind,
-/// from the app's generated code) to [`next_marked`] and [`start_of`], and joins two lists of menu entries.
+/// from the app's generated code) to [`next_marked`] and [`start_of`], joins two lists of menu entries and shortens a
+/// `path` cell's text in the middle ([`crate::elide::middle`]).
 ///
 /// ```ignore
 /// use crate::generated::{TableColumnKind, TableNav};
@@ -221,6 +223,12 @@ macro_rules! table_nav {
                     .chain(slint::Model::iter(&second))
                     .collect();
                 slint::ModelRc::new(slint::VecModel::from(entries))
+            });
+            nav.on_middle_elided(|text, max_chars| {
+                slint::SharedString::from($crate::elide::middle(
+                    &text,
+                    usize::try_from(max_chars).unwrap_or(0),
+                ))
             });
         }
     };

@@ -6,6 +6,8 @@
 
 use std::ops::Range;
 
+use crate::to_int;
+
 /// Lengths from Slint's layout are floats: a row this close to its width still fits.
 const FIT_TOLERANCE: f32 = 0.01;
 
@@ -35,7 +37,7 @@ pub fn shown_count(
         }
     };
     if (!keep_more && fits(prefix(count))) || (keep_more && fits(with_more(count))) {
-        return to_index(count);
+        return to_int(count);
     }
     let mut shown = (0..count)
         .rev()
@@ -44,7 +46,7 @@ pub fn shown_count(
     while shown > 0 && separators[shown - 1] {
         shown -= 1;
     }
-    to_index(shown)
+    to_int(shown)
 }
 
 /// The folded items: from `shown_count` to the end. Empty when everything shows.
@@ -57,7 +59,7 @@ pub fn folded(shown_count: i32, count: usize) -> Range<usize> {
 pub fn folded_index(ids: &[&str], shown_count: i32, id: &str) -> i32 {
     folded(shown_count, ids.len())
         .find(|&index| ids[index] == id)
-        .map_or(-1, to_index)
+        .map_or(-1, to_int)
 }
 
 /// The places of the keyboard's walk, one per item and then the «⋯» button, each `true` where the walk skips it: a
@@ -72,11 +74,6 @@ pub fn skipped(separators: &[bool], disabled: &[bool], shown_count: i32, more: b
         .map(|(index, (&separator, &off))| separator || off || folded.contains(&index))
         .chain(std::iter::once(!more))
         .collect()
-}
-
-/// A count or an index for Slint.
-fn to_index(value: usize) -> i32 {
-    i32::try_from(value).unwrap_or(i32::MAX)
 }
 
 /// Writes `pub fn install_tool_bar_fit(window)` in the calling module: it wires a window's `ToolBarFit` global to

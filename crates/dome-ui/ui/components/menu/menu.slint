@@ -28,6 +28,8 @@
 import { Size } from "../../tokens/size.slint";
 import { Spacing } from "../../tokens/spacing.slint";
 import { Border } from "../../tokens/border.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Border } from "../../tokens/border.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { PopupSide, PopupAlign } from "../../popup.slint";
 import { PopupAnchor } from "../../primitives/placement.slint";
@@ -180,6 +182,20 @@ component MenuLevel inherits AnchoredPopup {
         unhandled-key(event) => {
             return root.unhandled-key(event);
         }
+    }
+}
+
+// A submenu's level: it opens to the right of its item, to the left at the window's right edge; its first item lines
+// up with the item, so it overlaps the parent's padding. Its fade closes only itself.
+component SubmenuLevel inherits MenuLevel {
+    side: PopupSide.right;
+    align: PopupAlign.start;
+    gap: -Spacing.menu-pad;
+    // A submenu opened from the keyboard starts on its first item.
+    start: InputMode.keyboard ? MenuStart.first : MenuStart.none;
+
+    faded => {
+        root.finish();
     }
 }
 
@@ -388,22 +404,15 @@ export component Menu {
         }
     }
 
-    // Submenus open to the right of their item, to the left at the window's right edge; their first item lines up
-    // with it, so they overlap the parent's padding.
-    level-2 := MenuLevel {
+    level-2 := SubmenuLevel {
         entries: root.entries-2;
         anchor: root.anchor-2;
-        side: PopupSide.right;
-        align: PopupAlign.start;
-        gap: -Spacing.menu-pad;
         margin: root.margin;
         list-min-width: root.list-min-width;
         list-max-width: root.list-max-width;
         wrap-around: root.wrap-around;
         row-height: root.row-height;
         submenu-index: root.open-2;
-        // A submenu opened from the keyboard starts on its first item.
-        start: InputMode.keyboard ? MenuStart.first : MenuStart.none;
         focus-request: root.refocus-2;
         passes-outside-click: root.passes-outside-click;
 
@@ -426,24 +435,16 @@ export component Menu {
         outside-pressed => {
             root.close-level(2);
         }
-        faded => {
-            self.finish();
-        }
     }
 
-    level-3 := MenuLevel {
+    level-3 := SubmenuLevel {
         entries: root.entries-3;
         anchor: root.anchor-3;
-        side: PopupSide.right;
-        align: PopupAlign.start;
-        gap: -Spacing.menu-pad;
         margin: root.margin;
         list-min-width: root.list-min-width;
         list-max-width: root.list-max-width;
         wrap-around: root.wrap-around;
         row-height: root.row-height;
-        // A submenu opened from the keyboard starts on its first item.
-        start: InputMode.keyboard ? MenuStart.first : MenuStart.none;
         passes-outside-click: root.passes-outside-click;
 
         activated(entry, index) => {
@@ -454,9 +455,6 @@ export component Menu {
         }
         outside-pressed => {
             root.close-level(3);
-        }
-        faded => {
-            self.finish();
         }
     }
 }
