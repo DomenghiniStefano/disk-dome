@@ -60,7 +60,8 @@ export enum DialogSize { small, medium, large }
 export enum DialogFocus { default-action, first }
 
 // One button of the footer. `variant` has no useful default (a struct field takes the enum's first value,
-// `primary`): set it on every action. `reason` is said in the tooltip, on a disabled one why it cannot be used.
+// `primary`): set it on every action. `text` is never empty: it is also the button's accessible name, and an icon
+// with no text would leave the button unnamed. `reason` is said in the tooltip, on a disabled one why it cannot be used.
 export struct DialogAction {
     text: string,
     icon: image,
