@@ -94,6 +94,7 @@ Open design questions for the designer: the app does today (or, for a screen not
 - **Q64. Empty state: which button style for its action?** Now: a large secondary button; a screen's main action uses the 40-tall primary one.
 - **Q65. Empty state: what gap between icon, title, description and content?** Now: `empty-gap` 8.
 - **Q66. Empty state: where does its text wrap?** Now: `empty-w` 400 (a small dialog's width).
+- **Q104. Empty state: how does the icon on a filled square look (`media: icon`, shadcn's `EmptyMedia`)?** Now: the 32 icon in `ink-muted` on a `control` square, `empty-media-pad` 8 around it (48 in all, as shadcn's 8 around its icon), `radius-card` 4; the plain icon in `ink-faint` stays the default. Other option: the icon in `ink` (shadcn's foreground).
 - **Q67. Card: what gap between header and content, and between blocks?** Now: `card-gap` 8.
 
 ## Splitter, ToolBar, StatusBar, Side panel
