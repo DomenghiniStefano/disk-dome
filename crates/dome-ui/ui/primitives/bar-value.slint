@@ -12,8 +12,9 @@ export global BarValue {
     }
 
     // What a screen reader says as the value: the screen's own words when it gives them («1.2 of 4.2 GB», as Radix's
-    // `getValueLabel`), else the number, kept between 0 and the maximum (the range it is said against).
+    // `getValueLabel`), else the filled share as a whole percentage («62 %», `docs/slint.md` › Accessibility and
+    // languages), never the raw number: a third would read «33.333332», a byte count twelve digits.
     public pure function said(value: float, maximum: float, value-label: string) -> string {
-        return value-label != "" ? value-label : "" + clamp(value, 0.0, max(maximum, 0.0));
+        return value-label != "" ? value-label : @tr("{0} %", round(BarValue.ratio(value, maximum) * 100));
     }
 }

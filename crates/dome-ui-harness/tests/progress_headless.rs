@@ -11,6 +11,7 @@ use std::time::Duration;
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitProgressHarness, ProgressBarMode, ProgressBarState, Size};
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::value;
 use dome_ui_headless::waits::PAST_BASE;
 use i_slint_backend_testing::AccessibleRole;
 use slint::ComponentHandle;
@@ -18,6 +19,8 @@ use slint::ComponentHandle;
 /// The names a screen reader hears for the determinate bar and the first usage bar (`kit-progress-harness.slint`).
 const PROGRESS: &str = "Analysis of C:";
 const USED: &str = "C: used";
+/// The usage bar 91 % full, above its warning share.
+const FULL: &str = "E: used";
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -101,8 +104,8 @@ fn a_determinate_line_fills_its_share_in_accent_and_says_its_value() {
     assert_eq!(harness.get_progress_state(), ProgressBarState::Loading);
     assert_eq!(
         said(&harness, PROGRESS),
-        "25",
-        "a screen reader says the value"
+        "25 %",
+        "a screen reader says the filled share as a percentage"
     );
     let line_y = harness.get_progress_y() as usize;
     assert_eq!(
@@ -150,11 +153,11 @@ fn a_value_outside_the_range_shows_full_or_empty() {
         "past the maximum it is full"
     );
     assert_eq!(harness.get_progress_state(), ProgressBarState::Complete);
-    assert_eq!(said(&harness, PROGRESS), "100", "said within the range");
+    assert_eq!(said(&harness, PROGRESS), "100 %", "said within the range");
     harness.set_progress_value(-10.0);
     headless.wait(PAST_BASE);
     assert_eq!(harness.get_progress_fill(), 0.0, "below 0 it is empty");
-    assert_eq!(said(&harness, PROGRESS), "0", "said within the range");
+    assert_eq!(said(&harness, PROGRESS), "0 %", "said within the range");
 }
 
 #[test]
@@ -187,6 +190,17 @@ fn a_maximum_of_0_or_less_fills_nothing() {
         0.0,
         "a maximum below 0 fills nothing"
     );
+}
+
+/// `docs/slint.md` › Accessibility and languages: «62 percent», never the raw float (a third is 33.333332).
+#[test]
+fn a_progress_bar_says_its_share_of_the_maximum_as_a_whole_percentage() {
+    let (mut headless, harness) = open();
+
+    harness.set_progress_maximum(3.0);
+    harness.set_progress_value(1.0);
+    headless.settle();
+    assert_eq!(said(&harness, PROGRESS), "33 %", "a third, rounded");
 }
 
 #[test]
@@ -358,7 +372,11 @@ fn a_usage_bar_fills_its_share_in_bar_fill_on_bar_track() {
         BAR / 2.0,
         "half the drive, small"
     );
-    assert_eq!(said(&harness, USED), "50", "a screen reader says the value");
+    assert_eq!(
+        said(&harness, USED),
+        "50 %",
+        "a screen reader says the percentage"
+    );
     let used_y = (harness.get_used_y() + USAGE / 2.0) as usize;
     assert_eq!(
         headless.pixel(INSET as usize + 100, used_y),
@@ -431,5 +449,22 @@ fn a_usage_bar_warns_only_above_90_percent() {
         headless.pixel(INSET as usize + 100, full_y),
         WARNING,
         "91 %: `warning`"
+    );
+}
+
+/// Never colour alone (`docs/slint.md` › Colour): a warning fill is also said.
+#[test]
+fn a_usage_bar_above_its_warning_share_says_almost_full() {
+    let (_headless, harness) = open();
+
+    assert_eq!(
+        said(&harness, FULL),
+        "91 %, almost full",
+        "91 % warns, and says so"
+    );
+    assert_eq!(
+        said(&harness, USED),
+        "50 %",
+        "half full says only the share"
     );
 }

@@ -5,8 +5,10 @@
 // `progress-sweep` (`slow` × 6), and starts over; with reduced motion it stays still over the start. Outside
 // 0…`maximum` it shows empty or full; a `maximum` of 0 or less fills nothing. The software renderer draws no scale: the
 // fill changes its width and the segment its `x`, clipped by the track. It shows, it takes no pointer and no focus. For
-// screen readers it is a progress indicator named `label`, its value the number (kept within 0…`maximum`) or
-// `value-label`, none while indeterminate; minimum 0, maximum `maximum`.
+// screen readers it is a progress indicator named `label`, its value the filled share as a whole percentage («62 %»)
+// or `value-label`, none while indeterminate; minimum 0, maximum `maximum`.
+//
+// Not done: a paused or error look (Fluent's ShowPaused / ShowError), until a screen asks for one.
 
 import { Size } from "../../tokens/size.slint";
 import { Theme } from "../../tokens/theme.slint";
