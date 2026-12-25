@@ -17,7 +17,6 @@ use diskdome_ui::generated::{
     AgeBucket, Data, DataShade, FileCategory, MainWindow, Theme, ThemeMode,
 };
 use dome_ui_headless::Headless;
-use dome_ui_headless::pixels::{over, rgba};
 use slint::{Color, ComponentHandle};
 
 /// `docs/slint.md` › Accessibility and languages: text on its ground.
@@ -74,10 +73,18 @@ fn contrast(a: Color, b: Color) -> f64 {
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
-/// A translucent colour laid over an opaque one, as the renderer composites it (`dome_ui_headless::pixels::over`).
+/// A translucent colour laid over an opaque one by the exact alpha blend, rounded to the nearest 8-bit value. The
+/// check judges the tokens' colours as WCAG defines them, not the software renderer's integer arithmetic
+/// (`dome_ui_headless::pixels::over`, which truncates each part and can sit 1 lower per channel): that is a drawing
+/// detail the pixel tests follow, and it would make a ratio move with the renderer rather than with the design.
 fn laid_over(top: Color, ground: Color) -> Color {
-    let [red, green, blue, _] = over(rgba(top), rgba(ground));
-    Color::from_rgb_u8(red, green, blue)
+    let alpha = f64::from(top.alpha()) / 255.0;
+    let mix = |t: u8, g: u8| (f64::from(t) * alpha + f64::from(g) * (1.0 - alpha)).round() as u8;
+    Color::from_rgb_u8(
+        mix(top.red(), ground.red()),
+        mix(top.green(), ground.green()),
+        mix(top.blue(), ground.blue()),
+    )
 }
 
 /// OKLab coordinates of an opaque colour (Björn Ottosson's matrices).

@@ -10,7 +10,7 @@ use std::time::Duration;
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::KitTooltipHarness;
 use dome_ui_headless::Headless;
-use dome_ui_headless::waits::PAST_TOOLTIP_DELAY;
+use dome_ui_headless::waits::{PAST_BASE, PAST_TOOLTIP_DELAY};
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -206,6 +206,8 @@ fn a_disabled_button_says_why_in_the_far_corner() {
         harness.get_far_shown(),
         "a disabled button's tooltip shows its reason"
     );
+    // The bubble fades in from nothing over `Motion.base`: it is read once drawn whole.
+    after(&mut headless, PAST_BASE);
     assert_ne!(
         headless.pixels_in(0..WIDTH as usize, 0..top),
         above,

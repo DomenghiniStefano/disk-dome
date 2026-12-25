@@ -11,6 +11,7 @@ use std::time::Duration;
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitProgressHarness, ProgressBarMode, ProgressBarState, Size};
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::value;
 use dome_ui_headless::waits::PAST_BASE;
 use i_slint_backend_testing::AccessibleRole;
 use slint::ComponentHandle;

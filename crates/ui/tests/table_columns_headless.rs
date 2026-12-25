@@ -809,7 +809,7 @@ fn header_keys_on_size(headless: &mut Headless) {
     headless.settle();
 }
 
-//// The grip's drag every feature test makes: ten moves of 2 px to the right.
+/// The grip's drag every feature test makes: ten moves of 2 px to the right.
 fn widen_size_by_its_grip(headless: &mut Headless) {
     let grip = INSET + NAME + 100.0 - GRIP_INSET;
     header_drag(headless, grip, DRAG_STEPS as f32 * DRAG_STEP);

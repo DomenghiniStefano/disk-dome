@@ -21,6 +21,8 @@ use slint::{ComponentHandle, Model};
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
+/// How many moves take the pointer from a menu's button onto a row.
+const MOVES: u32 = 4;
 /// `Size.menu-item` at normal density.
 const ROW: f32 = 24.0;
 /// From the button's bottom edge to the first row's top: `popup-gap` 4, the frame's 1 px edge, `menu-pad` 4.
@@ -1194,6 +1196,17 @@ fn tipped_row(harness: &KitMenuHarness, index: f32) -> (f32, f32) {
     )
 }
 
+/// The pointer moves from the menu's button onto that row as a hand does, in several moves: a list that opens
+/// under the pointer reads its first sight as a pointer at rest and highlights nothing until it moves again
+/// (`menu-list.slint`).
+fn move_onto_tipped_row(headless: &mut Headless, harness: &KitMenuHarness, index: f32) {
+    let button = (
+        harness.get_tipped_x() + ROW_X,
+        harness.get_tipped_y() + harness.get_button_height() / 2.0,
+    );
+    headless.sweep(button, tipped_row(harness, index), MOVES);
+}
+
 /// Opens that menu with a click on its button and lets it fade in.
 fn open_tipped(headless: &mut Headless, harness: &KitMenuHarness) {
     headless.click(
@@ -1271,8 +1284,7 @@ fn only_a_cut_label_says_its_whole_text_in_a_tooltip() {
         Some(cut_label.as_str()),
         "the cut label says its whole text"
     );
-    let (fits_x, fits_y) = tipped_row(&harness, 2.0);
-    headless.hover(fits_x, fits_y);
+    move_onto_tipped_row(&mut headless, &harness, 2.0);
     headless.wait(PAST_TOOLTIP_DELAY);
     headless.frame();
     assert_eq!(bubble(&harness), None, "a label that fits has no tooltip");
@@ -1285,8 +1297,7 @@ fn the_keys_highlight_shows_a_rows_tooltip_at_once() {
     let (_, cut_label) = tipped_texts(&harness);
     open_tipped(&mut headless, &harness);
     // The pointer on the row under the cut label puts the highlight there, so ↑ reaches that label.
-    let (fits_x, fits_y) = tipped_row(&harness, 2.0);
-    headless.hover(fits_x, fits_y);
+    move_onto_tipped_row(&mut headless, &harness, 2.0);
     headless.wait(PAST_TOOLTIP_DELAY);
     headless.frame();
 
@@ -1305,8 +1316,7 @@ fn closing_the_menu_takes_its_rows_tooltip_away() {
     let (mut headless, harness) = open();
     open_tipped(&mut headless, &harness);
     // A tooltip up, from the keys' highlight on the cut label.
-    let (fits_x, fits_y) = tipped_row(&harness, 2.0);
-    headless.hover(fits_x, fits_y);
+    move_onto_tipped_row(&mut headless, &harness, 2.0);
     headless.wait(PAST_TOOLTIP_DELAY);
     headless.frame();
     headless.press_key(Key::UpArrow);
@@ -1325,8 +1335,7 @@ fn a_menu_opened_by_the_keys_shows_its_first_rows_reason() {
     let (reason, _) = tipped_texts(&harness);
     // The focus on the button, from a menu opened and closed, the pointer left over a row that fits.
     open_tipped(&mut headless, &harness);
-    let (fits_x, fits_y) = tipped_row(&harness, 2.0);
-    headless.hover(fits_x, fits_y);
+    move_onto_tipped_row(&mut headless, &harness, 2.0);
     headless.press_key(Key::Escape);
     faded_out(&mut headless);
 
