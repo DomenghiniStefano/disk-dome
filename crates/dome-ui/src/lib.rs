@@ -9,6 +9,7 @@ pub mod breadcrumb;
 pub mod child_widths;
 pub mod elide;
 pub mod menu;
+pub mod model;
 pub mod popup;
 pub mod radio;
 pub mod roving;

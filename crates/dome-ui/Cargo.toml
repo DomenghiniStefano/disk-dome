@@ -9,3 +9,7 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+# Its Rust half reads the models the components hand over (`src/model.rs`).
+slint.workspace = true

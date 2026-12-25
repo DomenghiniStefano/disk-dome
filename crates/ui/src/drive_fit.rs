@@ -4,22 +4,13 @@
 //! that the tabs that do not fit leave the bar for its «⋯» menu, the current one always shown; and where a dragged tab
 //! lands. Slint has no loops: `DriveNav.fit` and `DriveNav.drop-index` answer here.
 
-use slint::{Model, ModelExt, ModelRc, VecModel};
+use slint::{ModelRc, VecModel};
 
 use crate::generated::{TabFit, TabPlace, TabRoom, TabSize};
 use crate::to_int;
 
 /// The halvings of the search for the widest cap: far below a pixel for any bar.
 const SEARCH_STEPS: u32 = 32;
-
-/// The rows a binding reads, each one tracked: a tab that measures itself again lays the bar out again, an operation
-/// that advances counts again (`operations`).
-pub fn tracked<T: Clone + 'static>(rows: &ModelRc<T>) -> Vec<T> {
-    rows.model_tracker().track_row_count_changes();
-    (0..rows.row_count())
-        .filter_map(|row| rows.row_data_tracked(row))
-        .collect()
-}
 
 /// An empty place per tab, for each tab to write its sizes in.
 pub fn slots(count: i32) -> ModelRc<TabSize> {
