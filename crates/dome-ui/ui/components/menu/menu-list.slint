@@ -25,6 +25,8 @@ import { Icon, IconSize } from "../icon/icon.slint";
 import { ScrollBar } from "../scroll-bar/scroll-bar.slint";
 import { UsageBar, UsageBarSize } from "../usage-bar/usage-bar.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
+import { Wait } from "../../primitives/wait.slint";
+import { Typeahead } from "../../primitives/typeahead.slint";
 
 // What a menu entry is: a plain item, an item with a check box or a radio dot (a group runs between
 // separators or section titles), a separator line, or a section's overline title.
@@ -326,8 +328,6 @@ export component MenuList {
     // A key the list does not use (Esc, ←, Tab): the menu around it decides.
     callback unhandled-key(event: KeyEvent) -> EventResult;
 
-    // Typed letters, for the type-ahead; cleared after `Motion.typeahead-reset`.
-    property <string> typed;
     // The item the pointer rests on, waiting for `Motion.submenu-delay` before its submenu opens.
     property <int> pending: -1;
     property <length> pending-y;
@@ -366,7 +366,7 @@ export component MenuList {
             root.go(MenuKeys.target(root.entries, root.highlighted-index, event.text, root.page, root.wrap-around));
             return accept;
         }
-        if (event.text == Key.Return || (event.text == Key.Space && root.typed == "")) {
+        if (event.text == Key.Return || (event.text == Key.Space && letters.typed == "")) {
             InputMode.keyboard = true;
             root.choose(root.highlighted-index, true);
             return accept;
@@ -391,11 +391,8 @@ export component MenuList {
     }
 
     function type(text: string) {
-        root.typed += text;
-        // `restart()` starts a running wait again, `running` a stopped one (`docs/slint.md` › Slint 1.19 traps).
-        typeahead-reset.running = true;
-        typeahead-reset.restart();
-        root.go(MenuNav.typeahead(root.entries, root.highlighted-index, root.typed));
+        letters.type(text);
+        root.go(MenuNav.typeahead(root.entries, root.highlighted-index, letters.typed));
     }
 
     function has-submenu(index: int) -> bool {
@@ -432,20 +429,12 @@ export component MenuList {
         }
     }
 
-    typeahead-reset := Timer {
-        interval: Motion.typeahead-reset;
-        running: false;
-        triggered => {
-            self.running = false;
-            root.typed = "";
-        }
-    }
+    // Typed letters, for the type-ahead.
+    letters := Typeahead { }
 
-    submenu-wait := Timer {
+    submenu-wait := Wait {
         interval: Motion.submenu-delay;
-        running: false;
-        triggered => {
-            self.running = false;
+        elapsed => {
             if (root.pending >= 0 && root.pending == root.highlighted-index) {
                 root.submenu-requested(root.entries[root.pending], root.pending, root.pending-y);
             }
@@ -499,8 +488,7 @@ export component MenuList {
                         if (entry.submenu && !entry.disabled) {
                             root.pending = index;
                             root.pending-y = self.y + flick.content-y;
-                            submenu-wait.running = true;
-                            submenu-wait.restart();
+                            submenu-wait.start();
                         }
                     }
                     left => {

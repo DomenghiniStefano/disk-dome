@@ -24,11 +24,11 @@
 // through `SelectNav` (`crates/dome-ui/src/select.rs`, wired by `select_nav!` on every window).
 
 import { Size } from "../../tokens/size.slint";
-import { Motion } from "../../tokens/motion.slint";
 import { Icons } from "../../icons/icons.slint";
 import { KitState } from "../../kit-state.slint";
 import { PopupSide, PopupAlign } from "../../popup.slint";
 import { InputMode } from "../../input-mode.slint";
+import { Typeahead } from "../../primitives/typeahead.slint";
 import {
     Button,
     ButtonVariant,
@@ -125,8 +125,6 @@ export component Select {
 
     property <bool> chosen: root.current-index >= 0 && root.current-index < root.entries.length;
     property <string> shown: root.chosen ? root.entries[root.current-index].label : root.placeholder;
-    // Letters typed on the closed select, for the type-ahead; cleared after `Motion.typeahead-reset`.
-    property <string> typed;
     // The search field's text while the list is open; empty when it closes, so it opens on the whole list.
     property <string> query;
     // The text the list closed with: a choice reaches `activated` after the list's fade, its index a place in the
@@ -142,11 +140,8 @@ export component Select {
     }
 
     function type(text: string) {
-        root.typed += text;
-        // `restart()` starts a running wait again, `running` a stopped one (`docs/slint.md` › Slint 1.19 traps).
-        typeahead-reset.running = true;
-        typeahead-reset.restart();
-        root.choose(SelectNav.typeahead(root.entries, root.current-index, root.typed));
+        letters.type(text);
+        root.choose(SelectNav.typeahead(root.entries, root.current-index, letters.typed));
     }
 
     min-width: button.min-width;
@@ -191,14 +186,8 @@ export component Select {
         }
     }
 
-    typeahead-reset := Timer {
-        interval: Motion.typeahead-reset;
-        running: false;
-        triggered => {
-            self.running = false;
-            root.typed = "";
-        }
-    }
+    // Letters typed on the closed select.
+    letters := Typeahead { }
 
     keys := FocusScope {
         enabled: root.enabled;
