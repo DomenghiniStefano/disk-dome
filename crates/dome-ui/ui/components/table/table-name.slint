@@ -38,7 +38,7 @@ export component TableNameView {
         parts := HorizontalLayout {
             padding-left: Size.cell-pad-x;
             padding-right: Size.cell-pad-x;
-            spacing: Size.table-name-gap;
+            spacing: Size.space-4;
             alignment: LayoutAlignment.start;
 
             Rectangle {
@@ -55,29 +55,23 @@ export component TableNameView {
                 }
             }
 
-            if root.item.state != TableRowState.pending && root.item.kind != TableEntryKind.swatch: VerticalLayout {
+            VerticalLayout {
                 alignment: center;
+                // Icon ↔ text is a `label-gap`; the row's other gaps stay `space-4`.
+                padding-right: Size.label-gap - Size.space-4;
 
-                Icon {
+                if root.item.state != TableRowState.pending && root.item.kind != TableEntryKind.swatch: Icon {
                     source: TableLook.icon(root.item.kind);
                     size: IconSize.normal;
                     tone: InkTone.muted;
                 }
-            }
-            if root.item.state != TableRowState.pending && root.item.kind == TableEntryKind.swatch: VerticalLayout {
-                alignment: center;
-
-                Rectangle {
+                if root.item.state != TableRowState.pending && root.item.kind == TableEntryKind.swatch: Rectangle {
                     width: Size.swatch;
                     height: Size.swatch;
                     background: root.item.swatch;
                     border-radius: Size.radius-swatch;
                 }
-            }
-            if root.item.state == TableRowState.pending: VerticalLayout {
-                alignment: center;
-
-                ProgressRing {
+                if root.item.state == TableRowState.pending: ProgressRing {
                     progress: root.item.progress;
                 }
             }
