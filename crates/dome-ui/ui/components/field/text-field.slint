@@ -1,21 +1,25 @@
-// TextField: one line of text in a `control`-tall box (`FieldFrame`): `field` ground, 1 px `line` edge,
-// `focus` while focused with the ring when the keyboard brought the focus there, `danger` with an error. Its label
-// above (`FieldLabel`, a click on it focuses the text) and its help and error under it (`FieldMessage`, `field-gap`
-// apart, the help first and the error under it), as shadcn's form field. The placeholder is `ink-faint`. An optional
-// icon leads the text (`ink-faint`, `label-gap` from it); the children go at the box's end (a unit, a button),
+// TextField: one line of text in a box as tall as its `size` (`control` by default; `small` fits a dense row, a
+// rename in place) drawn by `FieldFrame`: `field` ground, 1 px `line` edge, `line-strong` under the pointer, `focus`
+// while focused with the ring when the keyboard brought the focus there, `danger` with an error. Its label above
+// (`FieldLabel`, a click on it focuses the text), or beside the box at its `start`, `label-width` wide and centred on
+// the box (a settings row); its help and error under the box (`FieldMessage`, `field-gap` apart, the help first and the
+// error under it), as shadcn's form field. The placeholder is `ink-faint`. An optional icon leads the text
+// (`ink-faint`, `field-icon-gap` from it, as the search field's); the children go at the box's end (a unit, a button),
 // `label-gap` from the text and `field-pad-x` from the edge, side by side and centred in the box when shorter than it.
+// A text longer than the box is clipped at its edges and slides to keep the caret in view (`TextEntry`).
 //
 // A click on the icon, the text or the label focuses the text and turns the focus ring off; the pointer is a text
 // cursor over the box. Tab out of the text turns the keyboard flag on (`TextEntry`, as in the search field); Enter
-// reports `accepted`. No Esc of its own: a control built on the field takes the keys it needs around it. Hover changes
-// nothing (as shadcn's input); disabled fades the whole field, label and messages; read-only keeps the look and lets
-// the text be selected and copied (Ctrl+C is the text input's own). `field-w` where the layout sets none, never under
-// `field-w-min`, stretching to fill a dialog's column; a long label is cut with «…».
+// reports `accepted`. No Esc of its own: a control built on the field takes the keys it needs around it. `select-all()`
+// and `select-range()` select from the owner (a rename selects the name without its extension); they do not move the
+// focus. Disabled fades the whole field, label and messages; read-only keeps the look and lets the text be selected
+// and copied (Ctrl+C is the text input's own). `field-w` where the layout sets none, never under `field-w-min`,
+// stretching to fill a dialog's column; a long label is cut with «…».
 //
 // Accessibility: the text is the `text-input`, named by the label (the placeholder without one), described by the
-// error or else the help, with the placeholder as its placeholder text. Slint 1.19 has no «labelled by», «described
-// by» or «invalid» state: the label's text is copied as the name, the message as the description, and the invalid
-// state is said only by the message.
+// error or else the help, with the placeholder as its placeholder text; an error is announced as it appears
+// (`FieldMessage`'s live region). Slint 1.19 has no «labelled by», «described by» or «invalid» state: the label's text
+// is copied as the name, the message as the description, and the invalid state is said only by the message.
 
 import { Size } from "../../tokens/size.slint";
 import { Spacing } from "../../tokens/spacing.slint";
@@ -24,6 +28,7 @@ import { TypeStep } from "../../tokens/type.slint";
 import { InputMode } from "../../input-mode.slint";
 import { InkTone } from "../../tones.slint";
 import { KitState } from "../../kit-state.slint";
+import { ControlSize, ControlLook } from "../../control-size.slint";
 import { TextEntry } from "../../primitives/text-entry.slint";
 import { FieldFrame } from "../../primitives/field-frame.slint";
 import { Label } from "../label/label.slint";
@@ -31,156 +36,206 @@ import { FieldIcon } from "field-icon.slint";
 import { FieldLabel } from "field-label.slint";
 import { FieldMessage, FieldMessageKind } from "field-message.slint";
 
-// Where a text field shows its label: above the box (as shadcn's form), or not at all, where the place
-// already says what the field is for (a toolbar, a table cell); screen readers read it either way.
-export enum FieldLabelPosition { top, hidden }
+// Where a text field shows its label: above the box (as shadcn's form), at the box's `start`, beside it (a settings
+// row, a «From … to» filter), or not at all, where the place already says what the field is for (a toolbar, a table
+// cell); screen readers read it either way.
+export enum FieldLabelPosition { top, start, hidden }
 
 export component TextField {
     // Written by the user typing and by the screen (to fill or clear it): both sides write.
     in-out property <string> text;
     in property <string> placeholder;
-    // What the field is for: shown above the box (`label-position`) and read as its accessible name; with no label
-    // the placeholder is the name.
+    // What the field is for: shown above or beside the box (`label-position`) and read as its accessible name; with no
+    // label the placeholder is the name.
     in property <string> label;
     in property <FieldLabelPosition> label-position: FieldLabelPosition.top;
+    // The label's width at the box's `start`; a longer label is cut with «…».
+    in property <length> label-width: Size.form-label-w;
     // What to type, under the box.
     in property <string> help;
-    // What is wrong with the value and what to do, set by the field's owner; empty when the value is valid. A red
-    // edge never shows without its reason.
+    // What is wrong with the value and what to do, set by the field's owner; empty when it is valid. A red edge never
+    // shows without its reason.
     in property <string> error;
     // Leads the text, decorative (`ink-faint`); none by default.
     in property <image> icon;
     in property <TypeStep> step: TypeStep.body;
+    // The box's height: `normal` in a form, `small` in a dense row (a rename in a table), `large` beside a large button.
+    in property <ControlSize> size: ControlSize.normal;
     // `password` hides the characters.
     in property <InputType> input-type: InputType.text;
     // The text can be selected and copied, not changed.
     in property <bool> read-only;
     in property <bool> enabled: true;
-    // The Kit window only (`docs/slint.md` › The Kit): `focus` shows the focused edge and the ring.
+    // The Kit window only (`docs/slint.md` › The Kit): `hover` shows the pointer's edge, `focus` the focused edge and
+    // the ring.
     in property <KitState> kit-state: KitState.live;
 
     out property <bool> has-focus: entry.has-focus;
-    // Where the box is inside the field, below its label: a list opened under the field lines up with it.
-    out property <length> box-y: box.y;
+    // Where the box is inside the field, below a label on top: a list opened under the field lines up with it.
+    out property <length> box-y: row.y + box.y;
     out property <length> box-height: box.height;
 
     // Every change the user makes to the text, and Enter.
     callback edited(text: string);
     callback accepted(text: string);
 
-    property <bool> label-shown: root.label != "" && root.label-position == FieldLabelPosition.top;
-    property <bool> has-icon: root.icon.width > 0;
+    // Selects the whole text, the caret after it.
+    public function select-all() {
+        entry.select-all();
+    }
 
-    // In a dialog or a form the field fills its column; elsewhere it takes `field-w`.
-    min-width: Size.field-w-min;
-    preferred-width: Size.field-w;
+    // Selects from `anchor` to `caret`, byte offsets in the UTF-8 text (a file's name without its extension).
+    public function select-range(anchor: int, caret: int) {
+        entry.select-range(anchor, caret);
+    }
+
+    property <bool> label-on-top: root.label != "" && root.label-position == FieldLabelPosition.top;
+    property <bool> label-beside: root.label != "" && root.label-position == FieldLabelPosition.start;
+    property <bool> has-icon: root.icon.width > 0;
+    // The room a label beside the box takes before it.
+    property <length> label-room: root.label-beside ? root.label-width + Spacing.label-gap : 0;
+
+    // In a dialog or a form the field fills its column; elsewhere it takes `field-w`, and a label beside it more.
+    min-width: Size.field-w-min + root.label-room;
+    preferred-width: Size.field-w + root.label-room;
     horizontal-stretch: 1;
     opacity: StateLook.faded(root.enabled);
 
     forward-focus: entry;
 
+    function focus-by-pointer() {
+        InputMode.keyboard = false;
+        entry.focus();
+    }
+
     VerticalLayout {
         alignment: start;
         spacing: Size.field-gap;
 
-        if root.label-shown: FieldLabel {
+        if root.label-on-top: FieldLabel {
             text: root.label;
             enabled: root.enabled;
             // The text already carries it as its name.
             accessible-role: none;
             clicked => {
-                InputMode.keyboard = false;
-                entry.focus();
+                root.focus-by-pointer();
             }
         }
 
-        box := Rectangle {
-            height: Size.control;
+        row := HorizontalLayout {
+            spacing: Spacing.label-gap;
 
-            FieldFrame {
-                has-focus: entry.has-focus;
-                invalid: root.error != "";
-                kit-state: root.kit-state;
+            // As tall as the box, the label centred in it: a row's label lines up with the text.
+            if root.label-beside: Rectangle {
+                width: root.label-width;
+                height: box.height;
+
+                FieldLabel {
+                    y: (parent.height - self.height) / 2;
+                    width: parent.width;
+                    height: self.preferred-height;
+                    text: root.label;
+                    enabled: root.enabled;
+                    accessible-role: none;
+                    clicked => {
+                        root.focus-by-pointer();
+                    }
+                }
             }
 
-            HorizontalLayout {
-                padding-right: Spacing.field-pad-x;
+            VerticalLayout {
+                spacing: Size.field-gap;
 
-                // The icon and the text: a click anywhere here puts the focus in the text.
-                TouchArea {
-                    horizontal-stretch: 1;
-                    enabled: root.enabled;
-                    mouse-cursor: MouseCursor.text;
-                    clicked => {
-                        InputMode.keyboard = false;
-                        entry.focus();
+                box := Rectangle {
+                    height: ControlLook.height(root.size);
+
+                    FieldFrame {
+                        has-focus: entry.has-focus;
+                        has-hover: text-area.has-hover;
+                        invalid: root.error != "";
+                        kit-state: root.kit-state;
                     }
 
                     HorizontalLayout {
-                        padding-left: Spacing.field-pad-x;
-                        // `label-gap` from the box's end children, when it has any (an empty row has no width).
-                        padding-right: end-row.preferred-width > 0 ? Spacing.label-gap : 0;
-                        spacing: Spacing.label-gap;
+                        padding-right: Spacing.field-pad-x;
 
-                        if root.has-icon: FieldIcon {
-                            source: root.icon;
+                        // The icon and the text: a click anywhere here puts the focus in the text.
+                        text-area := TouchArea {
+                            horizontal-stretch: 1;
+                            enabled: root.enabled;
+                            mouse-cursor: MouseCursor.text;
+                            clicked => {
+                                root.focus-by-pointer();
+                            }
+
+                            HorizontalLayout {
+                                padding-left: Spacing.field-pad-x;
+                                // `label-gap` from the box's end children, when it has any (an empty row has no width).
+                                padding-right: end-row.preferred-width > 0 ? Spacing.label-gap : 0;
+                                spacing: Spacing.field-icon-gap;
+
+                                if root.has-icon: FieldIcon {
+                                    source: root.icon;
+                                }
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    if root.text == "": Label {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        text: root.placeholder;
+                                        step: root.step;
+                                        tone: InkTone.faint;
+                                        accessible-role: none;
+                                    }
+                                    entry := TextEntry {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        text <=> root.text;
+                                        step: root.step;
+                                        enabled: root.enabled;
+                                        read-only: root.read-only;
+                                        input-type: root.input-type;
+                                        label: root.label != "" ? root.label : root.placeholder;
+                                        placeholder: root.placeholder;
+                                        // Slint has no «described by»: the error, or else the help, is read after the
+                                        // name.
+                                        description: root.error != "" ? root.error : root.help;
+                                        edited => {
+                                            root.edited(root.text);
+                                        }
+                                        accepted => {
+                                            root.accepted(root.text);
+                                        }
+                                    }
+                                }
+                            }
                         }
 
-                        Rectangle {
-                            horizontal-stretch: 1;
-                            if root.text == "": Label {
-                                width: parent.width;
-                                height: parent.height;
-                                text: root.placeholder;
-                                step: root.step;
-                                tone: InkTone.faint;
-                                accessible-role: none;
-                            }
-                            entry := TextEntry {
-                                width: parent.width;
-                                height: parent.height;
-                                text <=> root.text;
-                                step: root.step;
-                                enabled: root.enabled;
-                                read-only: root.read-only;
-                                input-type: root.input-type;
-                                label: root.label != "" ? root.label : root.placeholder;
-                                placeholder: root.placeholder;
-                                // Slint has no «described by»: the error, or else the help, is read after the name.
-                                description: root.error != "" ? root.error : root.help;
-                                edited => {
-                                    root.edited(root.text);
-                                }
-                                accepted => {
-                                    root.accepted(root.text);
-                                }
+                        // The box's end: what the screen puts there (a unit, a button), side by side and centred in the
+                        // box when shorter than it, as the search field's own end controls.
+                        VerticalLayout {
+                            alignment: center;
+
+                            end-row := HorizontalLayout {
+                                spacing: Spacing.label-gap;
+
+                                @children
                             }
                         }
                     }
                 }
 
-                // The box's end: what the screen puts there (a unit, a button), side by side and centred in the box
-                // when shorter than it, as the search field's own end controls.
-                VerticalLayout {
-                    alignment: center;
+                // shadcn's order: the help, then the error under it.
+                if root.help != "": FieldMessage {
+                    text: root.help;
+                }
 
-                    end-row := HorizontalLayout {
-                        spacing: Spacing.label-gap;
-
-                        @children
-                    }
+                if root.error != "": FieldMessage {
+                    text: root.error;
+                    kind: FieldMessageKind.error;
                 }
             }
-        }
-
-        // shadcn's order: the help, then the error under it.
-        if root.help != "": FieldMessage {
-            text: root.help;
-        }
-
-        if root.error != "": FieldMessage {
-            text: root.error;
-            kind: FieldMessageKind.error;
         }
     }
 }

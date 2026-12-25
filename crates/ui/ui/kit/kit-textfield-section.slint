@@ -1,7 +1,7 @@
 // The Kit's TextField sections (`crates/dome-ui/ui/components/field/text-field.slint`, `docs/slint.md` › The Kit): the
-// field in every state, with its label, help and error, the long Italian texts, the leading icon and the end slot, and
-// FieldLabel and FieldMessage on their own. Every field takes typing; the «number» one checks what is typed. Texts are
-// the Kit's own, not translated.
+// field in every state, with its label above or at its start, help and error, its three sizes, the long Italian texts
+// (the long path clipped in its box), the leading icon and the end slot, and FieldLabel and FieldMessage on their own.
+// Every field takes typing; the «number» one checks what is typed. Texts are the Kit's own, not translated.
 
 import {
     Size,
@@ -12,6 +12,7 @@ import {
     ButtonVariant,
     ButtonSize,
     KitState,
+    ControlSize,
     TextField,
     FieldLabel,
     FieldMessage,
@@ -43,7 +44,7 @@ export component KitTextFieldSection inherits VerticalLayout {
         }
 
         KitRow {
-            name: "hover (as rest)";
+            name: "hover";
 
             TextField {
                 placeholder: "Folder name";
@@ -126,6 +127,35 @@ export component KitTextFieldSection inherits VerticalLayout {
                 label: "Network path";
                 label-position: FieldLabelPosition.hidden;
                 placeholder: "\\\\server\\share";
+            }
+        }
+
+        KitRow {
+            name: "label at the start";
+
+            TextField {
+                label: "Larger than (MB)";
+                label-position: FieldLabelPosition.start;
+                text: "250";
+                help: "Files smaller than this are left out";
+            }
+        }
+
+        KitRow {
+            name: "sizes";
+
+            TextField {
+                text: "report.csv";
+                size: ControlSize.small;
+            }
+
+            TextField {
+                text: "report.csv";
+            }
+
+            TextField {
+                text: "report.csv";
+                size: ControlSize.large;
             }
         }
 

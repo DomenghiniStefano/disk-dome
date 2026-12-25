@@ -1,7 +1,8 @@
 // FieldMessage: the line under a field. `help` says what to type, in `caption` `ink-muted`; an `error` says
 // what is wrong and what to do, in `caption` `danger` led by a 12 px `circle-alert` on its first line, `label-gap` from
 // the text, so the state never rests on colour alone (`docs/slint.md` › Colour). Both wrap between words at the
-// field's width. `TextField` draws both; another control (a select, a group of checkboxes) uses them on its own.
+// field's width. `TextField` draws both; another control (a select, a group of checkboxes) uses them on its own. An
+// error is a polite live region: Narrator says it as it appears, without leaving the field being typed in.
 
 import { Size } from "../../tokens/size.slint";
 import { Spacing } from "../../tokens/spacing.slint";
@@ -27,6 +28,7 @@ export component FieldMessage {
     preferred-width: 0;
     accessible-role: AccessibleRole.text;
     accessible-label: root.text;
+    accessible-live-region: root.error ? AccessibleLiveness.polite : AccessibleLiveness.off;
 
     HorizontalLayout {
         spacing: Spacing.label-gap;

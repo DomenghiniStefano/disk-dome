@@ -29,6 +29,12 @@ export global Spacing {
     out property <length> item-pad-x: 8px;
     // A field's side padding.
     out property <length> field-pad-x: 6px;
+    // A field's end padding when it holds small controls at its end (the search field's toggles): they sit close to the
+    // edge, as Windows' search box.
+    out property <length> field-pad-end: 2px;
+    // A field's leading icon ↔ its text, the same in every field so their texts line up: tighter than `label-gap`, the
+    // icon is a hint, not a label.
+    out property <length> field-icon-gap: 4px;
     // A button's side padding on a side with text; with an icon on that side, a little tighter.
     out property <length> button-pad-x: 10px;
     out property <length> button-pad-x-icon: 8px;

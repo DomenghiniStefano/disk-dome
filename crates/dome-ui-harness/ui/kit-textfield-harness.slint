@@ -1,8 +1,9 @@
 // The TextField's test window (`tests/textfield_headless.rs`, `crates/dome-ui/ui/components/field/text-field.slint`): a
 // labelled field with help whose error the test sets and whose edits it counts, a second field to move the focus to, a
 // disabled one, a read-only one, and two holding the same text with and without a leading icon, whose pixels the test
-// reads; beside them, a field with its label hidden, one whose help wraps, one with a long label, one squeezed, one
-// stretched, and one with a button at its end. Tests only; texts are the test's own, not translated.
+// reads, then a field holding a text longer than its box, one with its label at its start and a small one; beside them,
+// a field with its label hidden, one whose help wraps, one with a long label, one squeezed, one stretched, and one with
+// a button at its end. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -11,6 +12,7 @@ import {
     Button,
     ButtonVariant,
     ButtonSize,
+    ControlSize,
     Size,
     Spacing,
     Icons,
@@ -50,6 +52,20 @@ export component KitTextFieldHarness inherits DomeWindow {
     out property <length> plain-y: plain-row.y + plain.box-y;
     out property <length> iconed-y: iconed-row.y + iconed.box-y;
     out property <bool> iconed-focus: iconed.has-focus;
+
+    out property <length> long-text-y: long-text-row.y + long-text.box-y;
+    out property <length> beside-y: beside-row.y + beside.box-y;
+    out property <length> beside-box-y: beside.box-y;
+    out property <length> small-box-height: small.box-height;
+
+    // As the owner of a rename does: the whole text, or its first `caret` bytes.
+    public function select-all-plain() {
+        plain.select-all();
+    }
+
+    public function select-plain-start(caret: int) {
+        plain.select-range(0, caret);
+    }
 
     // The second column: a hidden label, a help that wraps, a long label, a field squeezed and one stretched, and a
     // button at the box's end.
@@ -203,6 +219,33 @@ export component KitTextFieldHarness inherits DomeWindow {
             iconed := TextField {
                 text: "node";
                 icon: Icons.folder;
+            }
+        }
+
+        long-text-row := HorizontalLayout {
+            alignment: start;
+
+            long-text := TextField {
+                text: "C:\\Utenti\\stefa\\Documenti\\Esportazioni\\Analisi del disco di sistema";
+            }
+        }
+
+        beside-row := HorizontalLayout {
+            alignment: start;
+
+            beside := TextField {
+                label: "From";
+                label-position: FieldLabelPosition.start;
+                text: "10";
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+
+            small := TextField {
+                text: "report.csv";
+                size: ControlSize.small;
             }
         }
     }
