@@ -1,14 +1,15 @@
 // The SegmentedControl's test window (`tests/segmented_headless.rs`,
 // `crates/dome-ui/ui/components/segmented-control/segmented-control.slint`): text segments with a disabled one the
 // arrow keys skip and one with a shortcut, icon-only segments (square, their text in the tooltip) with a disabled one,
-// long labels in a box too narrow for them, and the same control hugging and filling a panel's width. Tests only; texts
-// are the test's own, not translated.
+// long labels in a box too narrow for them, the same control hugging and filling a panel's width, and a small one for
+// its height. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
     SegmentedControl,
     SegmentedItem,
     SegmentedWidth,
+    ControlSize,
     Icons,
     Size,
 } from "@dome-ui";
@@ -20,6 +21,8 @@ export component KitSegmentedHarness inherits DomeWindow {
     out property <int> text-current-index: text.current-index;
     out property <length> text-y: text-row.y;
     out property <length> text-width: text.width;
+    out property <length> text-height: text.height;
+    out property <length> small-height: small.height;
     out property <int> text-tooltip: text.tooltip-index;
     // Where the disabled «Both» starts: after the frame's inset and the first segment.
     out property <length> text-both-x: text.x + first-only.preferred-width - Size.segment-inset;
@@ -108,6 +111,13 @@ export component KitSegmentedHarness inherits DomeWindow {
         // and this twin's width says where the second starts.
         first-only := SegmentedControl {
             visible: false;
+            items: [{ text: "Table" }];
+        }
+
+        // A small one, never shown, for its height.
+        small := SegmentedControl {
+            visible: false;
+            size: ControlSize.small;
             items: [{ text: "Table" }];
         }
     }

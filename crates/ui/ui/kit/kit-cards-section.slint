@@ -10,7 +10,6 @@ import {
     Theme,
     Size,
     Icons,
-    KitState,
     EmptyState,
     Card,
     OptionCardGroup,
@@ -29,17 +28,9 @@ import {
     InkTone,
 } from "@dome-ui";
 import { KitSection, KitRow, KitWrap } from "kit-parts.slint";
-
-struct KitCardsState { name: string, state: KitState, enabled: bool }
+import { KitData } from "kit-data.slint";
 
 global KitCardsData {
-    out property <[KitCardsState]> states: [
-        { name: "rest", state: KitState.live, enabled: true },
-        { name: "hover", state: KitState.hover, enabled: true },
-        { name: "pressed", state: KitState.pressed, enabled: true },
-        { name: "focus", state: KitState.focus, enabled: true },
-        { name: "disabled", state: KitState.live, enabled: false },
-    ];
     // The three scan modes of the first launch (§ 6.7).
     out property <[OptionCardItem]> scan-modes: [
         {
@@ -405,7 +396,7 @@ export component KitCardsSection inherits VerticalLayout {
 
     KitSection {
         title: "OptionCard · states";
-        for state in KitCardsData.states: KitRow {
+        for state in KitData.states: KitRow {
             name: state.name;
 
             OptionCardGroup {

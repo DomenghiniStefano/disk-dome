@@ -6,6 +6,7 @@
 //! here, in alphabetical order.
 
 pub mod breadcrumb;
+pub mod child_widths;
 pub mod elide;
 pub mod menu;
 pub mod radio;
@@ -22,7 +23,8 @@ pub mod tool_bar;
 ///
 /// This is the one list of components: a new component adds one line to each of its four groups (the imports, the
 /// macro calls, the bounds and the calls), one item per line in alphabetical order by component, so two components added
-/// on two branches do not meet on a line.
+/// on two branches do not meet on a line. One call is out of that order: `install_child_widths` comes last, since its
+/// `wired` makes the rows measured as the window was built hand their widths over again, once every fit answers.
 // The path is matched as tokens: a `path` fragment cannot be followed by `::{...}` in a `use`.
 #[macro_export]
 macro_rules! install {
@@ -30,6 +32,7 @@ macro_rules! install {
         use $($gen)+::{
             BreadcrumbFit,
             BreadcrumbItem,
+            ChildWidths,
             MenuEntry,
             MenuEntryKind,
             MenuNav,
@@ -50,6 +53,7 @@ macro_rules! install {
         };
 
         $crate::breadcrumb_fit!(BreadcrumbFit, BreadcrumbItem, MenuEntry);
+        $crate::child_widths!(ChildWidths);
         $crate::menu_nav!(MenuNav, MenuEntry, MenuEntryKind);
         $crate::option_card_nav!(OptionCardNav, OptionCardItem);
         $crate::radio_nav!(RadioNav, RadioItem);
@@ -70,6 +74,7 @@ macro_rules! install {
         where
             T: slint::ComponentHandle,
             BreadcrumbFit<'a>: slint::Global<'a, T>,
+            ChildWidths<'a>: slint::Global<'a, T>,
             MenuNav<'a>: slint::Global<'a, T>,
             OptionCardNav<'a>: slint::Global<'a, T>,
             RadioNav<'a>: slint::Global<'a, T>,
@@ -88,6 +93,7 @@ macro_rules! install {
             install_table_nav(window);
             install_tab_nav(window);
             install_tool_bar_fit(window);
+            install_child_widths(window);
         }
     };
 }

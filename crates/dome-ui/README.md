@@ -43,6 +43,8 @@ crates/dome-ui/                  the design system (package `dome-ui`)
                                  the enums a primitive needs too, so they cannot live in a component's file
                                  (`KitState`, `NoticeKind`, `PopupSide`, `PopupAlign`)
     tones.slint                  `InkTone` and its colour, shared by `Label` and `Icon`
+    control-size.slint           `ControlSize` (`small` `normal` `large`) and `ControlLook.height`, shared by the
+                                 ToggleButton, the SegmentedControl, the Select and the Button's own `ButtonSize`
     input-mode.slint             `InputMode.keyboard`: the focus ring shows only while the user moves with the
                                  keyboard (`docs/slint.md` › Borders and focus)
     icons/                       the Lucide SVGs (version pinned in `icons.slint` and `THIRD_PARTY.md`) and
@@ -101,6 +103,7 @@ header comment and its test.
 | `Switch` | a setting that applies at once; behaviour: its header comment and its test | `components/choice/switch.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
 | `Combobox` | a `Select` whose list has a search field on top; behaviour: its header comment and its test | `components/combobox/combobox.slint` | `kit-combobox-section.slint` | `combobox_headless.rs` |
 | `Dialog` | a modal window inside the window (behaviour: its header comment and its test) | `components/dialog/dialog.slint` | `kit-dialog-section.slint` | `dialog_headless.rs` |
+| `DismissButton` | the close `x` of a chip, a tab or a notice, `small` or `normal`; behaviour: its header comment and its test | `components/dismiss-button/dismiss-button.slint` | `kit-dismiss-button-section.slint` | `dismiss_button_headless.rs` |
 | `DomeWindow` | the window every screen inherits: tells the popups its size, draws the tooltip layer (`TooltipHost`) | `components/dome-window/dome-window.slint` | `kit.slint` (the Kit window itself) | `tooltip_headless.rs` |
 | `EmptyState` | what a view shows with nothing in it; behaviour: its header comment and its test | `components/empty-state/empty-state.slint` | `kit-cards-section.slint` | `cards_headless.rs`, `kit_notice_headless.rs` (`crates/ui`) |
 | `TextField` | a text input with its `FieldLabel` and `FieldMessage` (behaviour: its header comment and its test) | `components/field/text-field.slint` | `kit-textfield-section.slint` | `textfield_headless.rs` |
@@ -134,11 +137,12 @@ header comment and its test.
 
 What a component asks Rust for (Slint has no loops, no recursion, no prefix test) is a global answered by a module of
 `src/` and wired by its macro, all listed in `install!`: `BreadcrumbFit` (`breadcrumb.rs`, `breadcrumb_fit!`),
-`MenuNav` (`menu.rs`, `menu_nav!`), `OptionCardNav` and `RadioNav` (`radio.rs`, `option_card_nav!`, `radio_nav!`),
-`SegmentedNav` (`segmented.rs`, `segmented_nav!`), `SelectNav` (`select.rs`, `select_nav!`), `TableNav` (`table.rs`,
-`table_nav!`), `TabNav` (`roving.rs`, `tab_nav!`, which also builds the tabs' «⋯» menu) and `ToolBarFit`
-(`tool_bar.rs`, `tool_bar_fit!`). `roving.rs` is the walk the segmented control, the radios, the tabs and the toolbar
-share; `elide.rs` shortens a path in the middle, which Slint cannot.
+`ChildWidths` (`child_widths.rs`, `child_widths!`: the widths the breadcrumb's segments and the toolbar's items hand
+over, `primitives/child-widths.slint`), `MenuNav` (`menu.rs`, `menu_nav!`), `OptionCardNav` and `RadioNav`
+(`radio.rs`, `option_card_nav!`, `radio_nav!`), `SegmentedNav` (`segmented.rs`, `segmented_nav!`), `SelectNav`
+(`select.rs`, `select_nav!`), `TableNav` (`table.rs`, `table_nav!`), `TabNav` (`roving.rs`, `tab_nav!`, which also
+builds the tabs' «⋯» menu) and `ToolBarFit` (`tool_bar.rs`, `tool_bar_fit!`). `roving.rs` is the walk the segmented
+control, the radios, the tabs and the toolbar share; `elide.rs` shortens a path in the middle, which Slint cannot.
 
 DiskDome's own components, in `crates/ui/ui/components/` with their tests in `crates/ui/tests/`: `DriveTabs`,
 `DrivePicker`, `DriveCard` (`kit-drives-section.slint`; `drive_tabs_headless.rs`, `drive_picker_headless.rs`,

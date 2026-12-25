@@ -25,9 +25,14 @@ export { Pressable } from "primitives/pressable.slint";
 export { ProgressRing } from "primitives/progress-ring.slint";
 export { StateLook } from "primitives/state-look.slint";
 export { TabMark } from "primitives/tab-mark.slint";
+// The children's widths a folding row hands to Rust (the breadcrumb, the toolbar): wired by `install!`, so the app
+// exports it with the other globals Rust answers.
+export { ChildWidths } from "primitives/child-widths.slint";
 
-// The enums a primitive needs too, which therefore live outside the components: the Kit's forced state, the notice
-// kinds, the popup sides and the ink roles (with their colours). Every other enum comes with its component below.
+// The enums several components or a primitive need, which therefore live outside the components: the controls' size,
+// the Kit's forced state, the notice kinds, the popup sides and the ink roles (with their colours). Every other enum
+// comes with its component below.
+export { ControlSize } from "control-size.slint";
 export { KitState } from "kit-state.slint";
 export { NoticeKind } from "notice.slint";
 export { PopupSide, PopupAlign } from "popup.slint";
@@ -68,6 +73,10 @@ export {
     DialogSize,
     DialogFocus,
 } from "components/dialog/dialog.slint";
+export {
+    DismissButton,
+    DismissSize,
+} from "components/dismiss-button/dismiss-button.slint";
 export { DomeWindow } from "components/dome-window/dome-window.slint";
 export { EmptyState } from "components/empty-state/empty-state.slint";
 export { FieldLabel } from "components/field/field-label.slint";
@@ -128,14 +137,12 @@ export {
     SegmentedControl,
     SegmentedItem,
     SegmentedNav,
-    SegmentedSize,
     SegmentedWidth,
 } from "components/segmented-control/segmented-control.slint";
 export {
     Select,
     SelectNav,
     SelectPosition,
-    SelectSize,
     SelectWidth,
     SelectTextAlign,
 } from "components/select/select.slint";
@@ -176,7 +183,6 @@ export {
 } from "components/tabs/tabs.slint";
 export {
     ToggleButton,
-    ToggleSize,
     ToggleVariant,
 } from "components/toggle-button/toggle-button.slint";
 export { ToolBar } from "components/tool-bar/tool-bar.slint";

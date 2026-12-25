@@ -15,9 +15,7 @@ import { FocusRing } from "../../primitives/focus-ring.slint";
 import { StateLook } from "../../primitives/state-look.slint";
 import { ButtonContent } from "../button/button-content.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
-
-// `small` sits inside a field (the search's `Aa` / `.*`), `normal` in a toolbar, `large` beside a large button.
-export enum ToggleSize { small, normal, large }
+import { ControlSize, ControlLook } from "../../control-size.slint";
 
 // A toggle's look at rest: `ghost`, transparent (toolbars, fields), or `outline`, with a hairline edge (a toggle
 // standing alone on a panel, as shadcn's outline Toggle).
@@ -31,12 +29,6 @@ global ToggleLook {
     public pure function edge(variant: ToggleVariant) -> length {
         return variant == ToggleVariant.outline ? Size.border-hairline : 0;
     }
-
-    public pure function side(size: ToggleSize) -> length {
-        return size == ToggleSize.small ? Size.control-sm
-            : size == ToggleSize.large ? Size.control-lg
-            : Size.control;
-    }
 }
 
 export component ToggleButton {
@@ -45,7 +37,8 @@ export component ToggleButton {
     // Written by the button when the user flips it, and by the screen to set it: both sides write.
     in-out property <bool> checked;
     in property <ToggleVariant> variant: ToggleVariant.ghost;
-    in property <ToggleSize> size: ToggleSize.normal;
+    // `small` sits inside a field (the search's `Aa` / `.*`), `normal` in a toolbar, `large` beside a large button.
+    in property <ControlSize> size: ControlSize.normal;
     in property <bool> enabled: true;
     // False: not a Tab stop of its own, as `Button`'s (a toolbar's roving focus gives it the focus itself).
     in property <bool> focusable: true;
@@ -66,7 +59,7 @@ export component ToggleButton {
     property <bool> has-text: root.text != "";
     property <bool> icon-only: root.icon.width > 0 && !root.has-text;
 
-    height: ToggleLook.side(root.size);
+    height: ControlLook.height(root.size);
     // Icon only: square. With text: the content; short of room it gives way down to a square and the label is cut.
     min-width: root.has-text ? min(root.height, content.preferred-width) : root.height;
     preferred-width: root.has-text ? max(root.height, content.preferred-width) : root.height;
