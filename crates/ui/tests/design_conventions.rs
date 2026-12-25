@@ -198,11 +198,6 @@ const ALLOWED_DUPLICATES: &[(&str, &str, &str)] = &[
         WIRING,
     ),
     (
-        "dome-ui/components/field/text-field.slint",
-        "dome-ui/components/search-field/search-field.slint",
-        LATER,
-    ),
-    (
         "dome-ui/components/label/label.slint",
         "dome-ui/components/label/selectable-label.slint",
         LATER,
@@ -210,11 +205,6 @@ const ALLOWED_DUPLICATES: &[(&str, &str, &str)] = &[
     (
         "dome-ui/components/menu/menu-button.slint",
         "dome-ui/components/select/select.slint",
-        LATER,
-    ),
-    (
-        "dome-ui/components/menu/menu.slint",
-        "dome-ui/components/menu/menu.slint",
         LATER,
     ),
     (
