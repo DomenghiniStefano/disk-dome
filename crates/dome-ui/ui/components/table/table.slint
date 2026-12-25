@@ -229,11 +229,12 @@ export component Table {
     // The scroll bar's offset, in rows (one `Size.unit` each), kept in step with the place.
     property <length> bar-value;
 
-    // The Name's width (the part that stays on the left), and how far the other columns are scrolled.
+    // The Name's width (the part that stays on the left), and how far the other columns are scrolled: one place, the
+    // sideways bar's offset (0 to -`scroll-max`, as a Flickable's `content-x`), which the bar and the keys both move.
     property <length> pinned-width: root.columns.length > 0 ? root.columns[0].width : 0px;
     property <length> scroll-max: max(0px, root.columns-width - root.room);
-    out property <length> scroll-x;
-    in-out property <length> bar-x;
+    property <length> bar-x;
+    out property <length> scroll-x: -root.bar-x;
 
     // The header's keyboard and pointer state: the cell the keys are on (-1: the rows have them), the press and the
     // drag, and the grip being dragged.
@@ -433,9 +434,9 @@ export component Table {
         let start = TableNav.column-x(root.columns, column) - root.pinned-width;
         let room = root.room - root.pinned-width;
         if (start < root.scroll-x) {
-            root.scroll-x = max(0px, start);
+            root.bar-x = -max(0px, start);
         } else if (start + root.columns[column].width > root.scroll-x + room) {
-            root.scroll-x = min(root.scroll-max, start + root.columns[column].width - room);
+            root.bar-x = -min(root.scroll-max, start + root.columns[column].width - room);
         }
     }
 
@@ -820,16 +821,12 @@ export component Table {
     changed room => {
         root.room-changed(root.room);
     }
-    changed scroll-x => {
-        root.bar-x = -root.scroll-x;
-    }
+    // Narrower columns keep the scroll within what is left to scroll.
     changed scroll-max => {
-        root.scroll-x = min(root.scroll-x, root.scroll-max);
-        root.bar-x = -root.scroll-x;
+        root.bar-x = max(root.bar-x, -root.scroll-max);
     }
     init => {
         root.sync-bar();
-        root.bar-x = -root.scroll-x;
     }
 
     accessible-role: table;
@@ -1077,13 +1074,11 @@ export component Table {
             width: root.room;
             height: Size.scrollbar;
             visible: root.scrolls-sideways;
+            // The bar keeps its value within `scroll-max` itself (its range is the same).
             value <=> root.bar-x;
             content-length: root.columns-width;
             visible-length: root.room;
             step: Size.table-key-step;
-            scrolled => {
-                root.scroll-x = max(0px, min(root.scroll-max, -root.bar-x));
-            }
         }
 
         // The Columns… button at the header's right end (a 22 px ghost button with `columns-3`).
