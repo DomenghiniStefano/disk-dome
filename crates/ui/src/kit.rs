@@ -7,6 +7,7 @@ use slint::{ComponentHandle, Model};
 use regex::RegexBuilder;
 
 use crate::generated::{KitIssueStatus, KitReview, KitSearch, KitWindow};
+use crate::to_int;
 
 /// The flag that opens the Kit instead of the app.
 pub const FLAG: &str = "--kit";
@@ -44,11 +45,6 @@ fn count_review(kit: &KitWindow) {
         |status: KitIssueStatus| issues.iter().filter(|issue| issue.status == status).count();
     review.set_open_count(to_int(count(KitIssueStatus::Open)));
     review.set_proposed_count(to_int(count(KitIssueStatus::Proposed)));
-}
-
-/// A handful of issues always fits an `i32`; saturate rather than panic if it ever did not.
-fn to_int(count: usize) -> i32 {
-    i32::try_from(count).unwrap_or(i32::MAX)
 }
 
 /// The search as a regular expression; plain text is escaped first, so both go through one matcher.

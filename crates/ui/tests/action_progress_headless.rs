@@ -27,7 +27,8 @@ const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
 /// A window where the status bar's left text has given way down to its least and the item's label must too.
 const NARROW: u32 = 360;
-const GIB: f32 = (1u64 << 30) as f32;
+/// `table_cells::GIB` as an operation's `f32` bytes.
+const GIB: f32 = diskdome_ui::table_cells::GIB as f32;
 /// The popup is 360 wide and 4 px (`popup-gap`) above the status bar.
 const POPUP_W: f32 = 360.0;
 const POPUP_GAP: f32 = 4.0;

@@ -11,14 +11,12 @@ use diskdome_platform::VolumeSpace;
 use diskdome_platform::volumes::{Volume, VolumeKind};
 use slint::{ComponentHandle, SharedString};
 
-use crate::drives::{
-    self, after_close, close_tab, drives_model, from_volume, item_at, rows, tab_at, title, to_int,
-};
+use crate::drives::{self, after_close, close_tab, from_volume, item_at, rows, tab_at, title};
 use crate::generated::{Drive, DriveKind, DriveProblem, DriveScanState, KitDrivesData, KitWindow};
-use crate::table_cells::{percent_text, size_text};
+use crate::table_cells::{GIB, percent_text, size_text};
+use crate::{model, to_int};
 
-/// The fake sizes are written in GiB, the unit File Explorer calls GB.
-const GIB: f64 = (1u64 << 30) as f64;
+// The fake sizes are written in GiB (`GIB`), the unit File Explorer calls GB.
 /// How far one click of «Advance the scans» takes a scan.
 const SCAN_STEP: f32 = 0.25;
 /// A progress written as a share of this, for `percent_text`.
@@ -33,7 +31,7 @@ type Closed = Rc<RefCell<Vec<Drive>>>;
 
 pub fn install(kit: &KitWindow) {
     let data = kit.global::<KitDrivesData>();
-    data.set_tabs(drives_model(vec![
+    data.set_tabs(model(vec![
         c_drive(),
         scanning(d_drive(), 0.35),
         Drive {
@@ -48,20 +46,20 @@ pub fn install(kit: &KitWindow) {
         },
     ]));
     data.set_current_index(1);
-    data.set_picker_drives(drives_model(vec![
+    data.set_picker_drives(model(vec![
         e_drive(),
         network("Z:", "foto", "\\\\nas\\foto"),
     ]));
-    data.set_recent(drives_model(vec![
+    data.set_recent(model(vec![
         folder("Steam", "C:\\Games\\Steam", 0.0),
         folder("Download", "C:\\Users\\Public\\Downloads", 0.0),
     ]));
-    data.set_state_tabs(drives_model(state_tabs()));
-    data.set_few_tabs(drives_model(vec![
+    data.set_state_tabs(model(state_tabs()));
+    data.set_few_tabs(model(vec![
         c_drive(),
         folder("emu-dome", "D:\\Projects\\emu-dome", 13.2),
     ]));
-    data.set_cards(drives_model(cards()));
+    data.set_cards(model(cards()));
     wire(kit, &Closed::default());
 }
 
@@ -130,7 +128,7 @@ fn close(data: &KitDrivesData<'_>, closed: &Closed, index: i32) {
     if gone.problem != DriveProblem::Gone {
         closed.borrow_mut().push(gone);
     }
-    data.set_tabs(drives_model(tabs));
+    data.set_tabs(model(tabs));
     data.set_current_index(current);
 }
 
@@ -139,7 +137,7 @@ fn open_tab(data: &KitDrivesData<'_>, drive: Drive) {
     data.set_went(format!("Opened {}", title(&drive)).into());
     let current = drives::open_tab(&mut tabs, drive);
     data.set_current_index(current);
-    data.set_tabs(drives_model(tabs));
+    data.set_tabs(model(tabs));
 }
 
 fn reopen(data: &KitDrivesData<'_>, closed: &Closed, _: i32) {
@@ -154,7 +152,7 @@ fn drive_chosen(data: &KitDrivesData<'_>, _: &Closed, index: i32) {
     let mut drives = rows(&data.get_picker_drives());
     if let Some(at) = item_at(&drives, index) {
         let drive = drives.remove(at);
-        data.set_picker_drives(drives_model(drives));
+        data.set_picker_drives(model(drives));
         open_tab(data, drive);
     }
 }
@@ -207,14 +205,14 @@ fn toggle_usb(data: &KitDrivesData<'_>, closed: &Closed, _: i32) {
             }
         }
     }
-    data.set_tabs(drives_model(tabs));
+    data.set_tabs(model(tabs));
 }
 
 fn advance(data: &KitDrivesData<'_>, _: &Closed, _: i32) {
-    data.set_tabs(drives_model(
+    data.set_tabs(model(
         rows(&data.get_tabs()).into_iter().map(step_scan).collect(),
     ));
-    data.set_cards(drives_model(
+    data.set_cards(model(
         rows(&data.get_cards()).into_iter().map(step_scan).collect(),
     ));
     data.set_went("The scans moved on".into());
@@ -246,7 +244,7 @@ fn card_scan(data: &KitDrivesData<'_>, _: &Closed, index: i32) {
             },
             0.0,
         );
-        data.set_cards(drives_model(cards));
+        data.set_cards(model(cards));
     }
 }
 

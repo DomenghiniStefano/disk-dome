@@ -2,8 +2,8 @@
 // `crates/ui/ui/components/drive-picker.slint`, `crates/ui/ui/components/drive-card.slint`): a drive, a folder or a
 // network path as plain data from Rust, its scan's state and its problem as enums. The components hold no disk logic:
 // numbers arrive as text written by Rust's formatting helpers (`src/table_cells.rs`), and the components word the rest
-// (`DriveLook`). `DriveNav` answers what Slint cannot compute (`src/drives.rs`, `drives::install` on every window that
-// shows them).
+// (`DriveLook`). `DriveNav` answers what Slint cannot compute, and the drive's name, which Rust's menus write too
+// (`src/drives.rs`, `drives::install` on every window that shows them).
 
 import { Icons, MenuEntry } from "@dome-ui";
 
@@ -50,8 +50,8 @@ export struct Drive {
     closable: bool,
 }
 
-// The words and icons the drive menus need, given by Slint to `DriveNav` so Rust builds the entries in the user's
-// language without knowing the assets.
+// The words the drive menus need and the icon of «Choose a folder…», given by Slint to `DriveNav` so Rust builds the
+// entries in the user's language without knowing the assets; a drive's own icon comes from `DriveLook.icon`.
 export struct DriveMenuTexts {
     start: string,
     recent: string,
@@ -59,10 +59,6 @@ export struct DriveMenuTexts {
     network-path: string,
     // After the file system of a drive whose index can be read: «NTFS · fast».
     fast: string,
-    fixed-icon: image,
-    removable-icon: image,
-    network-icon: image,
-    folder-icon: image,
     choose-folder-icon: image,
 }
 
@@ -121,6 +117,8 @@ export global DriveNav {
     pure callback picker-entries(drives: [Drive], recent: [Drive], texts: DriveMenuTexts) -> [MenuEntry];
     // What the picker entry with `id` stands for.
     pure callback pick(id: string) -> DrivePick;
+    // The name as This PC writes it, «Windows (C:)»; a folder or a network path by its name (`drives::title`).
+    pure callback title(drive: Drive) -> string;
     // The tabs' «⋯» menu: Start, then every tab as a radio item, the current one checked; the tab's index as `id`.
     pure callback tab-entries(tabs: [Drive], current-index: int, texts: DriveMenuTexts) -> [MenuEntry];
 }
@@ -134,13 +132,10 @@ export global DriveLook {
         choose-folder: @tr("Choose a folder…"),
         network-path: @tr("Network path…"),
         fast: @tr("fast"),
-        fixed-icon: Icons.hard-drive,
-        removable-icon: Icons.usb,
-        network-icon: Icons.network,
-        folder-icon: Icons.folder,
         choose-folder-icon: Icons.folder-open,
     };
 
+    // Its icon; Rust's menus take it from here too (`drives::install`).
     public pure function icon(kind: DriveKind) -> image {
         return kind == DriveKind.removable ? Icons.usb
             : kind == DriveKind.network ? Icons.network
@@ -148,10 +143,9 @@ export global DriveLook {
             : Icons.hard-drive;
     }
 
-    // The name as This PC writes it, «Windows (C:)»; a folder or a network path by its name. Rust's menus write the
-    // same (`drives::title`).
+    // Its name as Rust writes it (`DriveNav.title`); empty until `drives::install` has wired the answer.
     public pure function title(drive: Drive) -> string {
-        return drive.label != "" ? drive.label + " (" + drive.name + ")" : drive.name;
+        return DriveNav.wired ? DriveNav.title(drive) : "";
     }
 
     // Whether its usage bar shows: a drive with numbers, once scanned (`drive-tabs.slint`: none for folders and for

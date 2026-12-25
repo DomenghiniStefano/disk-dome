@@ -11,9 +11,10 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use crate::generated::{
     KitOperationsData, KitWindow, NoticeKind, Operation, OperationKind, OperationState, ToastNotice,
 };
+use crate::{model, table_cells};
 
-/// The fake sizes are written in GiB, the unit File Explorer calls GB.
-const GIB: f32 = (1u64 << 30) as f32;
+/// The fake sizes are written in GiB (`table_cells::GIB`), as an operation's `f32` bytes.
+const GIB: f32 = table_cells::GIB as f32;
 /// How far one click of «Advance» takes every operation, as a share of its total.
 const STEP: f32 = 0.25;
 /// The total a scan finds on its first step: until then it is not known.
@@ -88,10 +89,6 @@ pub fn install(kit: &KitWindow) {
         }
         went(format!("stop {id}: «Advance» ends it"));
     });
-}
-
-fn model(operations: Vec<Operation>) -> ModelRc<Operation> {
-    ModelRc::from(Rc::new(VecModel::from(operations)))
 }
 
 fn take_first(queue: &Queue) -> Option<Operation> {

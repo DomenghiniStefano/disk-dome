@@ -6,9 +6,9 @@ use diskdome_platform::titlebar::{Event, Regions};
 use diskdome_platform::volumes::{Volume, VolumeKind};
 use slint::{ComponentHandle, Weak};
 
-use crate::drives::{self, close_tab, drives_model, from_volume, item_at, rows};
+use crate::drives::{self, close_tab, from_volume, item_at, rows};
 use crate::generated::{Drive, DrivesApi, MainWindow, WindowApi};
-use crate::{design_system, operations, title_bar};
+use crate::{design_system, model, operations, title_bar, to_int};
 
 /// A drive fuller than this is recommended before the system drive (§ 6.16); the same share turns its usage bar
 /// `warning` (`Size.usage-warning`).
@@ -100,11 +100,11 @@ pub fn show_volumes(window: &MainWindow, volumes: &[Volume]) {
     let recommended = recommended(&local);
     let current = recommended
         .and_then(|chosen| local.iter().position(|volume| volume.name == chosen.name))
-        .map_or(0, |at| drives::to_int(at + 1));
-    api.set_tabs(drives_model(
+        .map_or(0, |at| to_int(at + 1));
+    api.set_tabs(model(
         local.iter().map(|volume| from_volume(volume)).collect(),
     ));
-    api.set_picker_drives(drives_model(
+    api.set_picker_drives(model(
         network.iter().map(|volume| from_volume(volume)).collect(),
     ));
     api.set_recommended(
@@ -148,8 +148,8 @@ fn open_picked(api: &DrivesApi<'_>, index: i32) {
     };
     let mut tabs = rows(&api.get_tabs());
     let current = drives::open_tab(&mut tabs, drive);
-    api.set_picker_drives(drives_model(picker));
-    api.set_tabs(drives_model(tabs));
+    api.set_picker_drives(model(picker));
+    api.set_tabs(model(tabs));
     api.set_current_index(current);
 }
 
@@ -165,8 +165,8 @@ fn close_picked(api: &DrivesApi<'_>, index: i32) {
         ..drive
     });
     picker.sort_by(|a, b| a.name.cmp(&b.name));
-    api.set_tabs(drives_model(tabs));
-    api.set_picker_drives(drives_model(picker));
+    api.set_tabs(model(tabs));
+    api.set_picker_drives(model(picker));
     api.set_current_index(current);
 }
 
