@@ -34,10 +34,15 @@ pub(crate) fn is_item(entry: &MenuEntry) -> bool {
 
 /// The indices of the items, in order.
 fn items(entries: &[MenuEntry]) -> Vec<i32> {
+    items_among(entries, |_| true)
+}
+
+/// The indices of the items `stops` also accepts, in order (the closed Select skips disabled items).
+fn items_among(entries: &[MenuEntry], stops: impl Fn(&MenuEntry) -> bool) -> Vec<i32> {
     entries
         .iter()
         .enumerate()
-        .filter(|(_, entry)| is_item(entry))
+        .filter(|(_, entry)| is_item(entry) && stops(entry))
         .filter_map(|(index, _)| i32::try_from(index).ok())
         .collect()
 }
@@ -53,7 +58,19 @@ pub fn edge(entries: &[MenuEntry], last: bool) -> i32 {
 /// end, `wrap` goes round to the other end; otherwise it stops on the last item reached. With nothing highlighted
 /// (`from` < 0), going down starts on the first item and going up on the last.
 pub fn step(entries: &[MenuEntry], from: i32, by: i32, wrap: bool) -> i32 {
-    let items = items(entries);
+    step_among(entries, from, by, wrap, |_| true)
+}
+
+/// [`step`] over the items `stops` also accepts (the closed Select's arrows skip disabled items,
+/// `crates/dome-ui/ui/components/select/select.slint`).
+pub(crate) fn step_among(
+    entries: &[MenuEntry],
+    from: i32,
+    by: i32,
+    wrap: bool,
+    stops: impl Fn(&MenuEntry) -> bool,
+) -> i32 {
+    let items = items_among(entries, stops);
     let (Some(&first), Some(&last)) = (items.first(), items.last()) else {
         return -1;
     };
@@ -98,15 +115,7 @@ pub(crate) fn typeahead_among(
     };
     // A new search, or one letter repeated, starts after the current item; a longer search starts on it.
     let starts_after = repeated || typed.chars().count() == 1;
-    let items: Vec<i32> = items(entries)
-        .into_iter()
-        .filter(|&index| {
-            usize::try_from(index)
-                .ok()
-                .and_then(|i| entries.get(i))
-                .is_some_and(&stops)
-        })
-        .collect();
+    let items = items_among(entries, stops);
     let start = items
         .iter()
         .position(|&index| {

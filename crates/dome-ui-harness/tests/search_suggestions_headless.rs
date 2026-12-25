@@ -338,11 +338,12 @@ fn search_suggestions_keys_pointer_placement_and_busy() {
     assert_eq!(probe.get_chosen(), chosen, "typing dropped the highlight");
     assert_eq!(probe.get_requests(), searches + 1, "Enter searched");
 
-    // The pointer highlights the row under it: Enter chooses that row.
+    // The pointer highlights the row under it: Enter chooses that row. It moves there from the row above: a list
+    // hovers nothing for a pointer that has not moved since it opened.
     type_keys(&mut headless, "w");
     headless.wait(FADE);
     let size_row = row(2);
-    headless.hover(size_row.0, size_row.1);
+    headless.sweep(row(1), size_row, 4);
     settle(&mut headless);
     key(&mut headless, Key::Return);
     assert_eq!(

@@ -1,10 +1,12 @@
 // The Kit's Select section (`docs/slint.md` › The Kit, `crates/dome-ui/ui/components/select/select.slint`): every
-// state, size, text alignment and width, with and without an icon, working (a choice shows in the select and in the
-// row's caption), and the open list as it looks, drawn in place. Kit only; texts are the Kit's own, not translated.
+// state, position, size, text alignment and width, with and without an icon, working (a choice shows in the select and
+// in the row's caption), and the open list as it looks, drawn in place. Kit only; texts are the Kit's own, not
+// translated.
 
 import {
     Select,
     SelectNav,
+    SelectPosition,
     SelectSize,
     SelectWidth,
     SelectTextAlign,
@@ -97,6 +99,31 @@ export component KitSelectSection inherits VerticalLayout {
             Label {
                 text: "chosen: " + KitSelectData.chosen;
                 tone: InkTone.muted;
+            }
+        }
+
+        KitRow {
+            name: "item-aligned";
+
+            Select {
+                entries: KitSelectData.sort;
+                current-index <=> KitSelectData.sort-index;
+                selected(index) => {
+                    KitSelectData.chosen = KitSelectData.sort[index].label;
+                }
+            }
+        }
+
+        KitRow {
+            name: "popper";
+
+            Select {
+                entries: KitSelectData.sort;
+                position: SelectPosition.popper;
+                current-index <=> KitSelectData.sort-index;
+                selected(index) => {
+                    KitSelectData.chosen = KitSelectData.sort[index].label;
+                }
             }
         }
 

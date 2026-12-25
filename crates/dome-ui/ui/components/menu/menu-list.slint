@@ -5,7 +5,8 @@
 //
 // The label is `body`; a hint and the shortcut are `caption` `ink-faint`, the shortcut at the row's end; a section
 // title is `caption-strong`. The highlight, from the pointer or the keys, is `state-hover`, not the accent: a menu is
-// not a selection. A `danger` item has its text and icon in `danger`; a disabled one is faded by `disabled`,
+// not a selection. A list that opens under a still pointer leaves the keys' highlight where it is until the pointer
+// moves, as Windows does. A `danger` item has its text and icon in `danger`; a disabled one is faded by `disabled`,
 // highlighted by the keys but never chosen, as in Windows. A long label is cut at `list-max-width`. A disabled item's
 // `reason`, or else a cut label's whole text, shows in the row's tooltip: after the delay on hover, at once on the keys'
 // highlight once the list is `at-rest`; inside a popup, the popup's `TooltipHost` draws it over the popup
@@ -110,7 +111,15 @@ export global MenuKeys {
     }
 }
 
-global MenuLook {
+// The look of a menu's rows; the Select reads where a row's label starts and how tall a separator is, to lay its
+// item-aligned list over itself.
+export global MenuLook {
+    // From a row's left edge to its label: the row's padding, the leading slot and the gap after it, as `MenuRow` lays
+    // them out.
+    public pure function label-x() -> length {
+        return Size.item-pad-x + Size.icon + Size.label-gap;
+    }
+
     public pure function interactive(kind: MenuEntryKind) -> bool {
         return kind != MenuEntryKind.separator && kind != MenuEntryKind.section;
     }
@@ -138,7 +147,8 @@ component MenuRow {
     in property <bool> at-rest;
     in property <int> tooltip-host;
 
-    callback hovered();
+    // The pointer is over the row at (`x`, `y`) in the row's coordinates: said as it enters and at each move over it.
+    callback pointed(x: length, y: length);
     callback left();
     callback clicked();
 
@@ -277,9 +287,19 @@ component MenuRow {
     if root.item && root.shown: TouchArea {
         changed has-hover => {
             if (self.has-hover) {
-                root.hovered();
+                root.pointed(self.mouse-x, self.mouse-y);
             } else {
                 root.left();
+            }
+        }
+        changed mouse-x => {
+            if (self.has-hover) {
+                root.pointed(self.mouse-x, self.mouse-y);
+            }
+        }
+        changed mouse-y => {
+            if (self.has-hover) {
+                root.pointed(self.mouse-x, self.mouse-y);
             }
         }
         pointer-event(event) => {
@@ -343,6 +363,49 @@ export component MenuList {
 
     init => {
         root.opened();
+    }
+
+    // A list that opens under a still pointer hovers nothing until the pointer really moves, as Windows does: Slint
+    // says the pointer is over the row that appeared under it, which would take the keys' highlight (a select's
+    // chosen row) away. Where the pointer is first seen counts as where it rested (`rest-x`, `rest-y`, in the list's
+    // coordinates); it has moved once it is seen anywhere else. Slint tells a hover only through `changed` handlers,
+    // which run after the event, so a first sight cannot tell a still pointer from one that came in: one that came in
+    // is seen at its next position, a pointer event later.
+    property <bool> pointer-moved;
+    property <bool> pointer-seen;
+    property <length> rest-x;
+    property <length> rest-y;
+    // The row the pointer's hover last took, -1 for none: a move inside that row changes nothing.
+    property <int> pointed-index: -1;
+
+    // Whether the pointer, now at (`x`, `y`) in the list's coordinates, has moved since the list opened.
+    function moved-to(x: length, y: length) -> bool {
+        if (!root.pointer-seen) {
+            root.pointer-seen = true;
+            root.rest-x = x;
+            root.rest-y = y;
+        } else if (x != root.rest-x || y != root.rest-y) {
+            root.pointer-moved = true;
+        }
+        return root.pointer-moved;
+    }
+
+    // The pointer entered the row at `index` (its top `row-y` in the list): it takes the highlight, the focus, and asks
+    // for the row's submenu after a rest.
+    function hover(index: int, row-y: length) {
+        root.pointed-index = index;
+        root.highlighted-index = index;
+        if (root.takes-focus) {
+            scope.focus();
+        }
+        if (root.submenu-index >= 0 && root.submenu-index != index) {
+            root.submenu-left();
+        }
+        if (root.entries[index].submenu && !root.entries[index].disabled) {
+            root.pending = index;
+            root.pending-y = row-y;
+            submenu-wait.start();
+        }
     }
 
     // The item the pointer rests on, waiting for `Motion.submenu-delay` before its submenu opens.
@@ -492,21 +555,15 @@ export component MenuList {
                             root.reveal(self.y, self.height);
                         }
                     }
-                    hovered => {
-                        root.highlighted-index = index;
-                        if (root.takes-focus) {
-                            scope.focus();
-                        }
-                        if (root.submenu-index >= 0 && root.submenu-index != index) {
-                            root.submenu-left();
-                        }
-                        if (entry.submenu && !entry.disabled) {
-                            root.pending = index;
-                            root.pending-y = self.y + flick.content-y;
-                            submenu-wait.start();
+                    pointed(x, y) => {
+                        if (root.moved-to(x, self.y + flick.content-y + y) && root.pointed-index != index) {
+                            root.hover(index, self.y + flick.content-y);
                         }
                     }
                     left => {
+                        if (root.pointed-index == index) {
+                            root.pointed-index = -1;
+                        }
                         // The pointer leaving the list clears its highlight, unless a submenu holds it.
                         if (root.highlighted-index == index && root.submenu-index != index) {
                             root.highlighted-index = -1;
