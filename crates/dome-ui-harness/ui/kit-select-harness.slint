@@ -109,6 +109,8 @@ export component KitSelectHarness inherits DomeWindow {
     out property <length> over-long-y: over-long.y;
     out property <length> over-long-width: over-long.width;
     out property <bool> over-open: over.is-open;
+    out property <bool> over-top-open: over-top.is-open;
+    out property <int> over-top-current: over-top.current-index;
 
     // `popper`: the test clicks its rows under it.
     sort := Select {

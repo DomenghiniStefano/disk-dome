@@ -6,7 +6,8 @@
 //! back, the type-ahead on the closed select (its reset counted from the last letter, one letter repeated walking its
 //! items), Space within a type-ahead as a letter, open or closed, the closed select's arrows, Home and End choosing
 //! without opening, Alt+↓, Alt+↑ and F4 opening, the item-aligned list over the select with the chosen row on it (its
-//! text in line, kept inside the window at its edges, scrolled to the chosen row when taller), a disabled select, the
+//! text in line, kept inside the window at its edges, scrolled to the chosen row when taller; opened under a still
+//! pointer it keeps the chosen row highlighted until the pointer moves), a disabled select, the
 //! `popper` list never narrower than the select and opening above near the window's bottom, and Tab landing on the
 //! select itself.
 //!
@@ -132,16 +133,9 @@ fn highlight_band(headless: &Headless, x: f32, y: f32) -> Range<usize> {
     top..bottom
 }
 
-/// The item-aligned select at (`x`, `y`) opened from the keyboard, risen into place: a click focuses it (and opens
-/// it), Esc closes it, the pointer leaves for the window's empty bottom-left corner, F4 opens it again. A list that
-/// opens under the pointer highlights the row there, which near an edge is not the chosen one.
+/// The item-aligned select at (`x`, `y`) opened by a click, risen into place; the pointer stays where it clicked.
 fn open_over(headless: &mut Headless, x: f32, y: f32) {
     headless.click(x + ROW_X, y + CONTROL / 2.0);
-    headless.frame();
-    headless.press_key(Key::Escape);
-    headless.wait(MENU_FADE);
-    headless.hover(1.0, HEIGHT as f32 - 1.0);
-    headless.press_key(Key::F4);
     headless.wait(OPENED);
 }
 
@@ -637,6 +631,41 @@ fn near_the_top_edge_the_list_keeps_the_margin() {
         highlight_band(&headless, x - PAD_COLUMN, top + ROW / 2.0),
         top as usize..(top + ROW) as usize,
         "the list from the margin down, Type in its place"
+    );
+}
+
+/// A list opened by a click under a still pointer leaves the highlight on the chosen row, as Windows: at the window's
+/// top the list opens with Size, not Type, under the pointer, and Enter keeps Type.
+#[test]
+fn a_list_opened_under_a_still_pointer_keeps_the_chosen_row() {
+    let (mut headless, harness) = start();
+    let x = harness.get_over_x();
+    open_over(&mut headless, x, 0.0);
+    headless.press_key(Key::Return);
+    headless.wait(MENU_FADE);
+    assert!(!harness.get_over_top_open());
+    assert_eq!(
+        harness.get_over_top_current(),
+        TYPE,
+        "Enter chose the chosen row, not the one under the pointer"
+    );
+}
+
+/// Once the pointer moves over the list opened under it, the row under it takes the highlight.
+#[test]
+fn a_move_after_opening_highlights_the_row_under_the_pointer() {
+    let (mut headless, harness) = start();
+    let x = harness.get_over_x();
+    open_over(&mut headless, x, 0.0);
+    // From Size (under the click) down to Name, the second row of the list at the top margin.
+    let name = MARGIN + INSET + ROW + ROW / 2.0;
+    headless.sweep((x + ROW_X, CONTROL / 2.0), (x + ROW_X, name), 4);
+    headless.press_key(Key::Return);
+    headless.wait(MENU_FADE);
+    assert_eq!(
+        harness.get_over_top_current(),
+        NAME,
+        "the moved pointer highlighted Name"
     );
 }
 

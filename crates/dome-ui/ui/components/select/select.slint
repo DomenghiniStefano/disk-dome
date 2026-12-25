@@ -78,8 +78,8 @@ export global SelectNav {
     pure callback typeahead(entries: [MenuEntry], from: int, typed: string) -> int;
     // The enabled item `by` (1: ↓, -1: ↑) from `from`, stopping at the ends; from -1, the first (1) or the last (-1).
     pure callback step(entries: [MenuEntry], from: int, by: int) -> int;
-    // The entries the searchable list shows for `query`: the items whose label holds it (case ignored), the section
-    // titles above them, no separator; all of them for an empty query.
+    // The entries the searchable list shows for `query`: the items whose label or keywords hold it (case ignored), the
+    // section titles above them, no separator; all of them for an empty query.
     pure callback matches(entries: [MenuEntry], query: string) -> [MenuEntry];
     // The place in `entries` of the row at `at` of `matches(entries, query)`; -1 if none.
     pure callback source-index(entries: [MenuEntry], query: string, at: int) -> int;
