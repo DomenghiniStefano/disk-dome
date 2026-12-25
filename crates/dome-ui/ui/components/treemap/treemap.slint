@@ -29,6 +29,14 @@ import { MenuKeys } from "../menu/menu-list.slint";
 // size (`caption-strong` over `caption`), the name alone (`map-name`), the small name alone (`map-name-xs`).
 export enum TreemapLabelTier { name-size, name, small }
 
+// Tier → look. One place, so a name's step never disagrees with its tier.
+global TreemapLook {
+    public pure function step(tier: TreemapLabelTier) -> TypeStep {
+        return tier == TreemapLabelTier.name-size ? TypeStep.caption-strong
+            : tier == TreemapLabelTier.name ? TypeStep.map-name : TypeStep.map-name-xs;
+    }
+}
+
 // A rectangle of the map, in pixels of the buffer. A width or a height of 0 is no rectangle.
 export struct TreemapRect {
     x: int,
@@ -205,8 +213,7 @@ export component Treemap {
 
                 Label {
                     text: label.text;
-                    step: label.tier == TreemapLabelTier.name-size ? TypeStep.caption-strong
-                        : label.tier == TreemapLabelTier.name ? TypeStep.map-name : TypeStep.map-name-xs;
+                    step: TreemapLook.step(label.tier);
                     tone: InkTone.on-data;
                     category: label.category;
                     accessible-role: none;
