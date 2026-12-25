@@ -3,14 +3,16 @@
 // `crates/dome-ui/ui/components/empty-state/empty-state.slint`, `crates/dome-ui/ui/components/card/card.slint`): a stacked
 // group of three option cards on one line each (the first with a title too long for it, the middle one disabled, with
 // its reason), two cards side by side whose descriptions differ in length, in a box taller than they ask, an empty state
-// across the whole window width, a card with a header and an action beside a narrower one whose title is cut, and two
-// cards in a row whose contents differ in height. Every block starts at x = 0, so the test computes where each part is
-// from the spec's sizes. Hidden empty states say the sizes they ask for: with an icon only, an action only, both, a
-// title only, a short and a long description only; a hidden title label says its line's height in this font. A hidden
-// card with a long title and a summary sits in a box too narrow for anything, beside a twin label of its summary.
+// across the whole window width with two actions, a card with a header and an action beside a narrower one whose
+// title is cut, and two cards in a row whose contents differ in height. Every block starts at x = 0, so the test
+// computes where each part is from the spec's sizes. Hidden empty states say the sizes they ask for: with an icon
+// only, an action only, both, a title only, a short and a long description only; a hidden title label says its
+// line's height in this font. A hidden card with a long title and a summary sits in a box too narrow for anything,
+// beside a twin label of its summary.
 // At the top right, beside the option cards: a card with a description and a footer of two buttons, and under it a
-// clickable card beside a disabled one, and under them an icon-only empty state of each media, `plain` and `icon`; a
-// hidden caption label says one line's height. Tests only; texts are the test's own, not translated.
+// clickable card beside a disabled one, a clickable card whose title is cut with a header action, and under them an
+// icon-only empty state of each media, `plain` and `icon`; a hidden caption label says one line's height. Tests
+// only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -55,6 +57,7 @@ export component KitCardsHarness inherits DomeWindow {
     out property <length> empty-y: empty.y;
     out property <length> empty-height: empty.height;
     out property <int> empty-clicks;
+    out property <int> empty-second-clicks;
     out property <length> iconed-preferred-height: iconed.preferred-height;
     out property <length> acting-preferred-height: acting.preferred-height;
     out property <length> both-preferred-height: both.preferred-height;
@@ -97,6 +100,13 @@ export component KitCardsHarness inherits DomeWindow {
     out property <length> off-y: off.absolute-position.y;
     out property <int> clicky-clicks;
     out property <int> off-clicks;
+    // The clickable card whose title is cut and which has a header action: where it is, in window coordinates, and
+    // what it and its action said.
+    out property <length> cut-clicky-x: cut-clicky.absolute-position.x;
+    out property <length> cut-clicky-y: cut-clicky.absolute-position.y;
+    out property <length> cut-clicky-height: cut-clicky.height;
+    out property <int> cut-clicky-clicks;
+    out property <int> cut-clicky-action-clicks;
     // The two media's empty states, in window coordinates: each icon (and the square) is centred in its own.
     out property <length> plain-media-x: plain-media.absolute-position.x;
     out property <length> plain-media-y: plain-media.absolute-position.y;
@@ -164,8 +174,12 @@ export component KitCardsHarness inherits DomeWindow {
             title: "No matches";
             description: "Nothing matches the search on C:";
             action: "Clear search";
+            second-action: "Change the search";
             action-clicked => {
                 root.empty-clicks += 1;
+            }
+            second-action-clicked => {
+                root.empty-second-clicks += 1;
             }
         }
 
@@ -300,7 +314,7 @@ export component KitCardsHarness inherits DomeWindow {
         }
     }
 
-    // Last, so the clickable card is the window's last Tab stop.
+    // Last, so the clickable cards and the header action are the window's last Tab stops.
     VerticalLayout {
         x: Size.dialog-md + Spacing.group-gap;
         y: 0;
@@ -356,7 +370,19 @@ export component KitCardsHarness inherits DomeWindow {
             }
         }
 
-        // No action, so no Tab stop: the clickable card stays the last one.
+        cut-clicky := Card {
+            clickable: true;
+            title: "Where the space goes on every drive of this PC, folder by folder";
+            action: "Show all";
+            action-clicked => {
+                root.cut-clicky-action-clicks += 1;
+            }
+            clicked => {
+                root.cut-clicky-clicks += 1;
+            }
+        }
+
+        // No action, so no Tab stop: the clickable cards stay the last ones.
         HorizontalLayout {
             plain-media := EmptyState {
                 icon: Icons.search;
