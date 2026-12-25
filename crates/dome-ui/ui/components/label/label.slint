@@ -7,8 +7,9 @@ import { FileCategory } from "../../tokens/data.slint";
 import { Tones, InkTone } from "../../tones.slint";
 
 // How a single-line text that does not fit is shortened (`docs/slint.md` › Typography). Slint elides only at the end: a
-// `middle` text arrives already shortened from Rust, and is then cut at the end only if it still does not fit.
-export enum Elide { none, end, middle }
+// path shortened in the middle arrives already shortened from Rust (`dome_ui::elide`), and is then cut at the end only
+// if it still does not fit.
+export enum Elide { none, end }
 
 // How a long text goes to a new line (`docs/slint.md` › Typography): never (names and paths in tables and bars),
 // between words (dialogs, info bars, toasts, empty states), or anywhere, mid-word too (a long path in a dialog).

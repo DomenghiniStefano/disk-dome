@@ -187,11 +187,12 @@ where
             });
         }
     });
-    match error.into_inner() {
-        Ok(Some(e)) => Err(e),
-        Ok(None) => Ok(()),
-        Err(_) => Err(ScanError::BadMft("a worker thread panicked")),
-    }
+    // `thread::scope` re-raises a worker's panic, so no panicked worker reaches this line and the lock is never
+    // poisoned here.
+    error
+        .into_inner()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .map_or(Ok(()), Err)
 }
 
 /// Reads the whole `$MFT` without parsing it: the drive's side of the budget.

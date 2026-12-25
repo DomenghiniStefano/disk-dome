@@ -127,6 +127,26 @@ fn filetime_to_unix(ft: u64) -> u32 {
     u32::try_from(secs).unwrap_or(u32::MAX)
 }
 
+/// The attributes of a record (fixup applied) as `(offset in the record, type, bytes)`, up to the end
+/// marker or the first header that does not fit. Allocates nothing: the scan walks it for every record.
+fn attributes(rec: &[u8]) -> impl Iterator<Item = (usize, u32, &[u8])> {
+    let used = u32_at(rec, 0x18).map_or(0, |used| (used as usize).min(rec.len()));
+    let mut pos = u16_at(rec, 0x14).map_or(used, usize::from);
+    std::iter::from_fn(move || {
+        if pos + 16 > used {
+            return None;
+        }
+        let kind = u32_at(rec, pos)?;
+        let len = u32_at(rec, pos + 4)? as usize;
+        if kind == AT_END || len < 16 || pos + len > used {
+            return None;
+        }
+        let at = pos;
+        pos += len;
+        Some((at, kind, &rec[at..pos]))
+    })
+}
+
 /// Parses a record whose fixup was already applied. Returns `None` for a record that is not in use
 /// or is malformed.
 pub fn parse(rec: &[u8]) -> Option<Record> {
@@ -140,19 +160,7 @@ pub fn parse(rec: &[u8]) -> Option<Record> {
         base: record_number(u64_at(rec, 0x20)?),
         ..Record::default()
     };
-    let used = (u32_at(rec, 0x18)? as usize).min(rec.len());
-    let mut pos = u16_at(rec, 0x14)? as usize;
-
-    while pos + 16 <= used {
-        let kind = u32_at(rec, pos)?;
-        if kind == AT_END {
-            break;
-        }
-        let len = u32_at(rec, pos + 4)? as usize;
-        if len < 16 || pos + len > used {
-            break;
-        }
-        let attr = &rec[pos..pos + len];
+    for (pos, kind, attr) in attributes(rec) {
         let non_resident = attr[8] != 0;
         let name_len = attr[9];
         match kind {
@@ -219,7 +227,6 @@ pub fn parse(rec: &[u8]) -> Option<Record> {
             }
             _ => {}
         }
-        pos += len;
     }
     Some(out)
 }
@@ -349,31 +356,10 @@ pub struct AttrInfo {
 /// Every attribute of a record (fixup applied). Allocates: diagnostics only, never in the scan.
 pub fn describe(rec: &[u8]) -> Vec<AttrInfo> {
     let mut out = Vec::new();
-    let (Some(used), Some(first)) = (u32_at(rec, 0x18), u16_at(rec, 0x14)) else {
-        return out;
-    };
-    let used = (used as usize).min(rec.len());
-    let mut pos = first as usize;
-    while pos + 16 <= used {
-        let (Some(kind), Some(len)) = (u32_at(rec, pos), u32_at(rec, pos + 4)) else {
-            break;
-        };
-        let len = len as usize;
-        if kind == AT_END || len < 16 || pos + len > used {
-            break;
-        }
-        let attr = &rec[pos..pos + len];
+    for (_, kind, attr) in attributes(rec) {
         let name_len = attr[9] as usize;
         let name_off = u16_at(attr, 0x0A).unwrap_or(0) as usize;
-        let name: String = attr
-            .get(name_off..name_off + name_len * 2)
-            .map(|b| {
-                let (pairs, _) = b.as_chunks::<2>();
-                char::decode_utf16(pairs.iter().map(|c| u16::from_le_bytes(*c)))
-                    .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let name = utf16_text(attr.get(name_off..name_off + name_len * 2));
         let non_resident = attr[8] != 0;
         let mut info = AttrInfo {
             kind,
@@ -388,15 +374,7 @@ pub fn describe(rec: &[u8]) -> Vec<AttrInfo> {
             let units = attr.get(voff + 0x40).copied().unwrap_or(0) as usize;
             let ns = attr.get(voff + 0x41).copied().unwrap_or(0);
             let parent = record_number(u64_at(attr, voff).unwrap_or(0));
-            let text: String = attr
-                .get(voff + 0x42..voff + 0x42 + units * 2)
-                .map(|b| {
-                    let (pairs, _) = b.as_chunks::<2>();
-                    char::decode_utf16(pairs.iter().map(|c| u16::from_le_bytes(*c)))
-                        .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
-                        .collect()
-                })
-                .unwrap_or_default();
+            let text = utf16_text(attr.get(voff + 0x42..voff + 0x42 + units * 2));
             info.name = format!("{text} [ns {ns}, parent {parent}]");
         }
         if non_resident {
@@ -408,29 +386,29 @@ pub fn describe(rec: &[u8]) -> Vec<AttrInfo> {
             info.size = u64::from(u32_at(attr, 0x10).unwrap_or(0));
         }
         out.push(info);
-        pos += len;
     }
     out
+}
+
+/// UTF-16LE bytes as text, unpaired surrogates as U+FFFD; empty when the bytes are missing. Allocates:
+/// diagnostics only.
+fn utf16_text(bytes: Option<&[u8]>) -> String {
+    let Some(bytes) = bytes else {
+        return String::new();
+    };
+    let (pairs, _) = bytes.as_chunks::<2>();
+    char::decode_utf16(pairs.iter().map(|c| u16::from_le_bytes(*c)))
+        .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
+        .collect()
 }
 
 /// The data runs of the unnamed `$DATA` attribute of a record (fixup applied), with a flag telling
 /// whether the record also has an `$ATTRIBUTE_LIST` (then the runs may continue in other records).
 pub fn data_runs(rec: &[u8]) -> Option<(Vec<Run>, bool)> {
     const AT_ATTRIBUTE_LIST: u32 = 0x20;
-    let used = (u32_at(rec, 0x18)? as usize).min(rec.len());
-    let mut pos = u16_at(rec, 0x14)? as usize;
     let mut has_list = false;
     let mut runs = None;
-    while pos + 16 <= used {
-        let kind = u32_at(rec, pos)?;
-        if kind == AT_END {
-            break;
-        }
-        let len = u32_at(rec, pos + 4)? as usize;
-        if len < 16 || pos + len > used {
-            break;
-        }
-        let attr = &rec[pos..pos + len];
+    for (_, kind, attr) in attributes(rec) {
         if kind == AT_ATTRIBUTE_LIST {
             has_list = true;
         }
@@ -439,15 +417,47 @@ pub fn data_runs(rec: &[u8]) -> Option<(Vec<Run>, bool)> {
             let runs_off = u16_at(attr, 0x20)? as usize;
             runs = decode_runs(attr.get(runs_off..)?, first_vcn);
         }
-        pos += len;
     }
     Some((runs?, has_list))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{NS_DOS, NS_WIN32, apply_fixup, decode_runs, parse, push_name_utf8};
+    use super::{
+        NS_DOS, NS_WIN32, apply_fixup, data_runs, decode_runs, describe, parse, push_name_utf8,
+    };
     use crate::synthetic::{RecordSpec, write_record};
+
+    /// A file record named `a` in the root, with a non-resident unnamed `$DATA` (fixup applied).
+    fn non_resident_file() -> Vec<u8> {
+        let mut rec = vec![0u8; 1024];
+        write_record(
+            &mut rec,
+            7,
+            &RecordSpec {
+                names: &[(5, "a", NS_WIN32)],
+                size: Some((5000, 8192)),
+                ..RecordSpec::default()
+            },
+        );
+        assert!(apply_fixup(&mut rec));
+        rec
+    }
+
+    #[test]
+    fn describe_lists_every_attribute() {
+        let attrs = describe(&non_resident_file());
+        let kinds: Vec<u32> = attrs.iter().map(|a| a.kind).collect();
+        assert_eq!(kinds, vec![0x10, 0x30, 0x80]);
+        assert_eq!(attrs[1].name, "a [ns 1, parent 5]");
+        assert_eq!((attrs[2].size, attrs[2].alloc), (5000, 8192));
+    }
+
+    #[test]
+    fn data_runs_reads_the_unnamed_stream() {
+        // The synthetic record's run list is empty: found, with no runs and no attribute list.
+        assert_eq!(data_runs(&non_resident_file()), Some((vec![], false)));
+    }
 
     #[test]
     fn parses_a_file_record() {

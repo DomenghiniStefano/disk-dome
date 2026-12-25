@@ -1,4 +1,4 @@
-//! DiskDome's own title bar on Windows (spike, card 4.T1; `docs/screens.md` § 2.1, § 12 test 1).
+//! DiskDome's own title bar on Windows (card 4.T1; `docs/screens.md` § 2.1, § 12 test 1).
 //!
 //! The window keeps its native frame styles (caption, thick frame, system menu), so Windows still gives it Aero Snap,
 //! Snap Layouts, the Alt+Space menu, the minimise / maximise animations and the resize borders; only the caption is
@@ -225,7 +225,7 @@ mod imp {
         wparam == HTMAXBUTTON as WPARAM
     }
 
-    /// `DISKDOME_TITLEBAR_LOG=1` prints the title bar's mouse messages and hit-test answers (spike diagnostics).
+    /// `DISKDOME_TITLEBAR_LOG=1` prints the title bar's mouse messages and hit-test answers, for diagnostics.
     fn logging() -> bool {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         *ON.get_or_init(|| std::env::var_os("DISKDOME_TITLEBAR_LOG").is_some())

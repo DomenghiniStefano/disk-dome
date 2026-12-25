@@ -1,11 +1,9 @@
-//! Compiles the interface. With a development feature (`kit`, `spikes`) the entry also exports the Kit window
-//! (`docs/slint.md` › The Kit) and the throwaway proofs, which never reach a release build.
+//! Compiles the interface. With the development feature `kit` the entry also exports the Kit window
+//! (`docs/slint.md` › The Kit) and the test windows, which never reach a release build.
 
-/// Whether a development feature (`kit`, `spikes`) is on: never in a release build.
+/// Whether the development feature `kit` is on: never in a release build.
 fn dev() -> bool {
-    ["CARGO_FEATURE_KIT", "CARGO_FEATURE_SPIKES"]
-        .iter()
-        .any(|feature| std::env::var_os(feature).is_some())
+    std::env::var_os("CARGO_FEATURE_KIT").is_some()
 }
 
 /// The `.slint` entry for the build: the app, or the app plus the development windows.

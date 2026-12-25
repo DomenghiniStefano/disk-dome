@@ -48,9 +48,8 @@ no target can go below it.
 
 Steps 0–3 are done. Step 3, the technical proof, ended in a **go** (2026-11-24) on the owner's desktop C:
 (3.4 million entries): scan 7.0 s against WizTree's 22–31 s, 0.40 GB against 1.6 GB, 99.1% of folder totals
-identical (`docs/decisions.md`). The engine and the CLI are in place; the Slint proof table shows the open
-interface questions (row virtualisation, table widget). Step 4, the design, is complete (2026-11-25): every v1
-feature is specified in `docs/screens.md` and drawn on the canvas
+identical (`docs/decisions.md`). The engine and the CLI are in place. Step 4, the design, is complete
+(2026-11-25): every v1 feature is specified in `docs/screens.md` and drawn on the canvas
 (https://claude.ai/artifact/9uEkqjsB82zrQAAr9x97CD), and the logos and icons are in `crates/ui/ui/assets/brand/`.
 The design system is its own crate, Dome UI (`crates/dome-ui`, imported by the app as the Slint library `@dome-ui`,
 name provisional, card https://trello.com/c/9yiz5cgx; its map: `crates/dome-ui/README.md`). Its tokens
@@ -83,7 +82,6 @@ and the Trello board: https://trello.com/b/BrdLKkTt/diskdome (personal account, 
 cargo run -p diskdome-ui            # the desktop app (binary `diskdome`)
 cargo run -p diskdome-cli           # the command line (benchmarks, JSON export)
 cargo run -p diskdome-ui --features kit -- --kit   # the Kit window: every component, variant and state
-cargo run -p diskdome-ui --features spikes -- --spike-titlebar   # the throwaway proofs (also --proof-rows N)
 cargo test -p dome-ui-harness --test button_headless   # one component's off-screen test, without building the app
 ./scripts/check.ps1                 # format, clippy, tests, licences: what the CI runs
 ./scripts/slint-format.ps1          # format the .slint files (-Check: what the CI runs)

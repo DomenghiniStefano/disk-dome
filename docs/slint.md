@@ -114,7 +114,7 @@ A name says what a thing holds or does, and the same idea has the same name in e
   `token-comment`). The Kit's token page shows every token (rule `token-kit-coverage`). A token change shows in the
   diff and in the Kit.
 - **Run-time switches**, set by Rust from the settings: `Theme.mode` (`dark`, `light`; it follows Windows when the
-  setting is «System»), `Size.compact`, `Data.palette`, `Data.style` (`docs/screens.md` § 4.4),
+  setting is «System»), `Size.compact`, `Data.palette`, `Data.style` (`docs/screens.md` § 4.4; both not wired yet),
   `Motion.reduced` (the table: `crates/dome-ui/README.md` › Run-time switches). Every value that depends on them is a
   conditional binding in the token file, so switching re-renders without restarting; no component reads them to
   pick a look.
@@ -498,7 +498,7 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
 - **What a screen reader is told is read from the accessibility tree**, never from an `out` property added for the
   test: `i_slint_backend_testing::ElementHandle` finds an element by its accessible label and role and reads its
   description (the table's sorted header, `tests/table_headless.rs`), popups included. It needs the generated code's
-  debug info, which `crates/ui/build.rs` turns on for the development builds only (`kit`, `spikes`) and
+  debug info, which `crates/ui/build.rs` turns on for the development builds only (`kit`) and
   `crates/dome-ui-harness/build.rs` always.
 
 ## Automatic checks
@@ -551,7 +551,7 @@ And tests on the values:
 
 - contrast of every pair listed in «Accessibility and languages» above, in dark and light, plus the age labels and the
   chart marks (`tests/design_contrast.rs`, reading the compiled `Theme` and `Data` globals; the Soft and Vivid
-  palettes join it with their transform);
+  palettes join it once their transform exists, not yet);
 - the minimum ΔE OK between two categories (≥ 0.09) and `on-data` ≥ 4.5:1 on each (the same test);
 - density: every compact size ≤ its normal one, `row` ≥ 18, `control` ≥ 20; a spacing step's name is its value
   (`tests/design_tokens.rs`).

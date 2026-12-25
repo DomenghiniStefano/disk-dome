@@ -485,7 +485,7 @@ where
     let types = FileTypes::new(stats, Box::new(WindowLook(window.as_weak())));
     let api = window.global::<FileTypesApi>();
     api.set_rows(ModelRc::from(types.clone()));
-    api.set_extension_count(i32::try_from(types.extension_count()).unwrap_or(i32::MAX));
+    api.set_extension_count(crate::to_int(types.extension_count()));
     api.set_total_size(SharedString::from(size_text(types.total_size() as f64)));
 
     let weak = window.as_weak();

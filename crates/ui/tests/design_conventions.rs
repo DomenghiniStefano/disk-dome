@@ -14,9 +14,6 @@ use conventions::{
     library_components, names, out_of_order, slint_sources,
 };
 
-/// Throwaway spikes, not checked: the step-3 proof table (card 3c) and the title bar test (card 4.T1).
-const EXEMPT: &[&str] = &["proof.slint", "spike/titlebar.slint"];
-
 // The owners of the raw elements in Dome UI (rule `raw-element`), one path per line, in byte order. Every other Dome UI
 // file builds on them.
 
@@ -565,10 +562,7 @@ fn violations(source: &Source) -> Vec<(&'static str, String)> {
 
 #[test]
 fn sources_follow_the_rules() {
-    let sources: Vec<Source> = slint_sources()
-        .into_iter()
-        .filter(|s| !EXEMPT.contains(&s.path.as_str()))
-        .collect();
+    let sources = slint_sources();
     let mut found: Vec<String> = sources
         .iter()
         .flat_map(|source| {
@@ -598,9 +592,8 @@ fn broken(path: &str, rule: &str, hit: &str) -> String {
 #[test]
 fn every_listed_path_exists() {
     let sources = slint_sources();
-    let paths: Vec<&str> = EXEMPT
+    let paths: Vec<&str> = TEXT_OWNERS
         .iter()
-        .chain(TEXT_OWNERS)
         .chain(IMAGE_OWNERS)
         .chain(POINTER_OWNERS)
         .chain(FOCUS_OWNERS)
@@ -869,8 +862,7 @@ fn raw_element_holds_dome_ui_to_its_owners() {
 #[test]
 fn the_rules_own_lists_are_sorted() {
     let file_lists: Vec<&str> = SORTED_FILE_LISTS.iter().map(|(path, _)| *path).collect();
-    let lists: [&[&str]; 8] = [
-        EXEMPT,
+    let lists: [&[&str]; 7] = [
         TEXT_OWNERS,
         IMAGE_OWNERS,
         POINTER_OWNERS,
