@@ -22,6 +22,7 @@ import {
     Dialog,
     DialogAction,
     DialogSize,
+    DialogLook,
 } from "@dome-ui";
 import { KitSection, KitRow, KitWrap } from "kit-parts.slint";
 
@@ -120,7 +121,7 @@ component KitWarningLine inherits HorizontalLayout {
 component KitDialogFrame inherits Rectangle {
     in property <DialogSize> size;
 
-    width: (root.size == DialogSize.small ? Size.dialog-sm : root.size == DialogSize.large ? Size.dialog-lg : Size.dialog-md) + 2 * Size.dialog-margin;
+    width: DialogLook.width(root.size) + 2 * Size.dialog-margin;
     height: Size.space-48 * 4;
     background: Theme.bg;
     border-radius: Size.radius-panel;

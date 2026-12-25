@@ -19,6 +19,11 @@ pub mod table;
 pub mod table_columns;
 pub mod tool_bar;
 
+/// A count or a place as Slint's `int`: saturated rather than a panic if it ever did not fit.
+pub fn to_int(count: usize) -> i32 {
+    i32::try_from(count).unwrap_or(i32::MAX)
+}
+
 /// Writes `pub fn install(window)` in the calling module, with every component's `install_*` function: it wires all of
 /// a window's Dome UI globals to this crate. The app passes the path of its generated Slint module
 /// (`dome_ui::install!(crate::generated)`); globals are per window, so every window calls `install` once.
