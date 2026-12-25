@@ -1,10 +1,13 @@
 //! The SearchField off screen (`crates/dome-ui/ui/components/search-field/search-field.slint`), on its test window
 //! `KitSearchHarness`: its widths; the text after the leading icon, or at the padding without it; a field with match
 //! case only; typing applies after the rest from the last key and not before, Enter at once; an error turns the edge
-//! `danger` and its reason shows under the field while it has the focus, after the delay on hover without it; Esc
-//! clears, a second Esc leaves; a click on the icon puts the focus back; the clear `x` shows only with text on an
-//! enabled field and clears; the toggles apply, and regex puts the text in the mono step; a disabled field takes no
-//! typing; Tab out of the text turns the keyboard flag on.
+//! `danger` and its reason shows under the field while it has the focus, after the delay on hover without it, and is
+//! a polite live region; Esc clears, and Esc on the empty field goes on to the owner, the focus kept; a click on the
+//! icon puts the focus back; Ctrl+F's entry focuses the text with the query selected; the clear `x` shows only with
+//! text on an enabled field, clears, is no Tab stop, and its tooltip goes with it; the toggles apply, and regex puts
+//! the text in the mono step; a disabled field takes no typing; Tab out of the text turns the keyboard flag on; the
+//! edge turns `line-strong` under the pointer; a screen reader hears a `search` named by its label or placeholder,
+//! described by its error.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the error's tooltip under the field, for a look.
 
@@ -14,7 +17,9 @@ use std::time::Duration;
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{InputMode, KitSearchHarness};
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::{bubble, description, named, only};
 use dome_ui_headless::waits::PAST_TOOLTIP_DELAY;
+use i_slint_backend_testing::{AccessibleLiveness, AccessibleRole};
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -26,12 +31,12 @@ const AFTER_REST: Duration = Duration::from_millis(400);
 const TEXT_X: f32 = 60.0;
 /// Over the `search` icon: `field-pad-x` (6) plus half the icon (16).
 const ICON_X: f32 = 6.0 + 8.0;
-/// Half a control-sm toggle (24), plus the field's right inset (`segment-inset`, 2): the regex toggle's centre from
+/// Half a control-sm toggle (24), plus the field's end padding (`field-pad-end`, 2): the regex toggle's centre from
 /// the field's right edge.
 const REGEX_FROM_RIGHT: f32 = 2.0 + 12.0;
 /// Inside the field, vertically.
 const ROW_Y: f32 = 14.0;
-/// `field-pad-x`, the leading icon (`Size.icon`, normal density) and the gap after it (`space-4`)
+/// `field-pad-x`, the leading icon (`Size.icon`, normal density) and the gap after it (`field-icon-gap`)
 /// (`crates/dome-ui/ui/components/search-field/search-field.slint`).
 const PAD_X: usize = 6;
 const ICON: usize = 16;
@@ -46,7 +51,7 @@ const READ_W: usize = 160;
 /// Less than and past `Motion.search-rest` (150 ms): the search waits for the rest, then applies.
 const SHORT_OF_REST: Duration = Duration::from_millis(100);
 /// The toggles' centres from the field's right edge, each a control-sm toggle (24) after the right inset
-/// (`segment-inset`, 2) and `space-4` between them: regular expression, match case, then the clear `x`, a small button
+/// (`field-pad-end`, 2) and `space-4` between them: regular expression, match case, then the clear `x`, a small button
 /// (24).
 const CASE_FROM_RIGHT: f32 = 2.0 + 24.0 + 4.0 + 12.0;
 const CLEAR_FROM_RIGHT: f32 = 2.0 + 24.0 + 4.0 + 24.0 + 4.0 + 12.0;
@@ -58,6 +63,9 @@ const SEARCH_W: f32 = 320.0;
 const SEARCH_W_MAX: f32 = 400.0;
 /// `danger` in the dark theme, as the edge pixel reads it (opaque).
 const DANGER: [u8; 4] = [0xf6, 0x6d, 0x67, 0xff];
+/// `line` and `line-strong` in the dark theme: the edge at rest and under the pointer.
+const LINE: [u8; 4] = [0x28, 0x2a, 0x2d, 0xff];
+const LINE_STRONG: [u8; 4] = [0x6b, 0x6e, 0x73, 0xff];
 /// How much wider «iiii» reads in the mono step than in `body`, at least: Cascadia Mono's «i» is as wide as any
 /// letter, Segoe UI's is narrow. More than the caret, which one reading may show and the other not.
 #[cfg(windows)]
@@ -240,23 +248,134 @@ fn an_errors_reason_shows_at_once_while_the_field_has_the_focus() {
     assert!(!harness.get_error_shown(), "no error, no tooltip");
 }
 
+/// The second Esc is the owner's (a dialog closes, the toolbar sends the focus to the table): the field never drops the
+/// focus to nothing, which would leave a dialog deaf to its keys.
 #[test]
-fn esc_clears_the_text_and_a_second_esc_leaves_the_field() {
+fn esc_clears_the_text_and_a_second_esc_goes_on_to_the_owner() {
     let (mut headless, harness) = open();
     let y = harness.get_field_y() + ROW_Y;
     // A text to clear, after two searches.
     search_abc(&mut headless, y);
 
-    // Esc clears and applies; a second Esc leaves the field.
+    // Esc clears and applies, and stays in the field.
     headless.press_key(Key::Escape);
     assert_eq!(harness.get_field_text(), "");
     assert_eq!(harness.get_requests(), 3);
     assert_eq!(harness.get_last_request(), "");
     assert!(harness.get_field_focus(), "the first Esc keeps the focus");
+    assert_eq!(
+        harness.get_owner_escapes(),
+        0,
+        "the first Esc is the field's"
+    );
     headless.press_key(Key::Escape);
+    assert_eq!(
+        harness.get_owner_escapes(),
+        1,
+        "Esc on the empty field reaches the owner"
+    );
     assert!(
-        !harness.get_field_focus(),
-        "the second Esc leaves the field"
+        harness.get_field_focus(),
+        "the field does not drop the focus on its own"
+    );
+}
+
+/// Ctrl+F on a search that holds a query: typing replaces it, as in Windows and the browsers.
+#[test]
+fn focus_and_select_all_lets_typing_replace_the_query() {
+    let (mut headless, harness) = open();
+    search_abc(&mut headless, harness.get_field_y() + ROW_Y);
+    // The focus elsewhere, as when the table has it.
+    headless.click(TEXT_X, harness.get_plain_y() + ROW_Y);
+    headless.settle();
+    harness.invoke_find();
+    headless.settle();
+    assert!(harness.get_field_focus(), "the focus is in the search");
+    headless.type_text("z");
+    headless.settle();
+    assert_eq!(harness.get_field_text(), "z", "typing replaced the query");
+}
+
+/// Tab from the text goes to the first toggle, past the `x` (§ 2: «Search (Aa and .* inside with Tab)»): Space there
+/// turns match case on and leaves the text.
+#[test]
+fn the_clear_x_is_no_tab_stop() {
+    let (mut headless, harness) = open();
+    let y = harness.get_field_y() + ROW_Y;
+    headless.click(TEXT_X, y);
+    headless.type_text("iiii");
+    headless.settle();
+    headless.press_key(Key::Tab);
+    headless.press_key(Key::Space);
+    headless.settle();
+    assert!(harness.get_field_match_case(), "Tab went to match case");
+    assert_eq!(harness.get_field_text(), "iiii", "the `x` was not focused");
+}
+
+/// The `x` goes as the field empties under the pointer resting on it: its tooltip goes with it.
+#[test]
+fn the_clear_xs_tooltip_goes_with_it() {
+    let (mut headless, harness) = open();
+    let y = harness.get_field_y() + ROW_Y;
+    headless.click(TEXT_X, y);
+    headless.type_text("iiii");
+    headless.settle();
+    headless.hover(harness.get_field_width() - CLEAR_FROM_RIGHT, y);
+    headless.wait(PAST_TOOLTIP_DELAY);
+    assert!(bubble(&harness).is_some(), "the `x`'s tooltip shows");
+    headless.press_text_with(Key::Control, "a");
+    headless.press_key(Key::Backspace);
+    headless.settle();
+    assert_eq!(harness.get_field_text(), "", "the field is empty");
+    assert_eq!(bubble(&harness), None, "the tooltip went with the `x`");
+}
+
+/// The hint that the box takes text, as the text field's: the edge only.
+#[test]
+fn hover_turns_the_edge_line_strong() {
+    let (mut headless, harness) = open();
+    let y = harness.get_iconed_y() + ROW_Y;
+    let rest = headless.pixel(0, y as usize);
+    headless.hover(TEXT_X, y);
+    headless.settle();
+    headless.request_redraw();
+    headless.frame();
+    assert_eq!(rest, LINE, "at rest the edge is `line`");
+    assert_eq!(
+        headless.pixel(0, y as usize),
+        LINE_STRONG,
+        "under the pointer the edge is `line-strong`"
+    );
+}
+
+/// Named by its label, a field without one by its placeholder.
+#[test]
+fn a_screen_reader_hears_a_search_named_by_its_label_or_placeholder() {
+    let (_headless, harness) = open();
+    only(&harness, "Files", AccessibleRole::Search);
+    assert!(
+        !named(&harness, "Search names", AccessibleRole::Search).is_empty(),
+        "with no label the placeholder names it"
+    );
+}
+
+/// The error is the description, and a polite live region says it as it appears.
+#[test]
+fn an_error_is_the_description_and_is_announced() {
+    let (mut headless, harness) = open();
+    const REASON: &str = "Not a valid regular expression";
+    assert_eq!(description(&harness, "Files", AccessibleRole::Search), "");
+    harness.set_error_text(REASON.into());
+    headless.settle();
+    assert_eq!(
+        description(&harness, "Files", AccessibleRole::Search),
+        REASON
+    );
+    assert!(
+        named(&harness, REASON, AccessibleRole::Text)
+            .iter()
+            .any(|element| element.accessible_live_region() == Some(AccessibleLiveness::Polite)),
+        "the reason is a polite live region"
     );
 }
 

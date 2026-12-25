@@ -1,6 +1,6 @@
 // The Kit's SearchField section (`crates/dome-ui/ui/components/search-field/search-field.slint`, `docs/slint.md` › The
-// Kit): empty, with text, another icon or none, case and regex, an error, focus, disabled and the toggles. Texts are
-// the Kit's own, not translated (rule `untranslated` exempts `kit/`).
+// Kit): empty, with text, another icon or none, case and regex, an error, hover, focus, disabled and the toggles.
+// Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
 
 import { Icons, KitState, SearchField, SearchFieldToggles } from "@dome-ui";
 import { KitSection, KitRow } from "kit-parts.slint";
@@ -60,6 +60,15 @@ export component KitSearchSection inherits VerticalLayout {
                 text: "([a-z";
                 regex: true;
                 error: "Not a valid regular expression: a bracket is not closed";
+            }
+        }
+
+        KitRow {
+            name: "hover";
+
+            SearchField {
+                placeholder: "Search names";
+                kit-state: KitState.hover;
             }
         }
 
