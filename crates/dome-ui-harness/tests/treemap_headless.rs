@@ -12,7 +12,7 @@
 
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{
-    FileCategory, KitTreemapHarness, TreemapLabel, TreemapLabelTier, TreemapRect,
+    FileCategory, KitTreemapHarness, TreemapDirection, TreemapLabel, TreemapLabelTier, TreemapRect,
 };
 use dome_ui_headless::Headless;
 use dome_ui_headless::waits::PAST_DOUBLE_CLICK;
@@ -125,16 +125,21 @@ fn dimmed(bg: u8, c: u8) -> u8 {
     (f32::from(bg) * 0.7 + f32::from(c) * 0.3).round() as u8
 }
 
-/// The halved map with three names: one in the `name-size` tier, one too long and one too tall for their rectangles.
-fn open_with_labels() -> (Headless, KitTreemapHarness) {
-    let (mut headless, harness) = open_with_halves();
-    let label = |text: &str, detail: &str, tier, rect| TreemapLabel {
+/// A name of the map, not a folder's.
+fn label(text: &str, detail: &str, tier: TreemapLabelTier, rect: TreemapRect) -> TreemapLabel {
+    TreemapLabel {
         text: SharedString::from(text),
         detail: SharedString::from(detail),
         tier,
         category: FileCategory::Other,
         rect,
-    };
+        folder: false,
+    }
+}
+
+/// The halved map with three names: one in the `name-size` tier, one too long and one too tall for their rectangles.
+fn open_with_labels() -> (Headless, KitTreemapHarness) {
+    let (mut headless, harness) = open_with_halves();
     harness.set_labels(ModelRc::new(VecModel::from(vec![
         label(
             "Documents",
@@ -556,7 +561,7 @@ fn other_keys_are_left_to_the_window() {
     headless.press_key(Key::Backspace);
     headless.press_key_with(Key::Alt, Key::UpArrow);
     headless.settle();
-    headless.press_key(Key::UpArrow);
+    headless.press_key(Key::Home);
     headless.type_text("a");
     headless.settle();
     assert_eq!(
@@ -730,4 +735,72 @@ fn a_release_says_whether_the_press_became_a_drag() {
         (3, false),
         "a move under `drag-start` is no drag"
     );
+}
+
+/// The last column of ink on the map's rows `rows` once `labels` alone are drawn.
+fn ink_end_with(
+    headless: &mut Headless,
+    harness: &KitTreemapHarness,
+    labels: Vec<TreemapLabel>,
+    rows: std::ops::Range<usize>,
+) -> usize {
+    harness.set_labels(ModelRc::new(VecModel::from(labels)));
+    headless.settle();
+    ink_in(headless, 0..HALF as usize, rows).map_or(0, |(_, last)| last)
+}
+
+/// § 4.4, Folders: a folder's header says its name and its size on one line, the size after the name.
+#[test]
+fn a_folders_header_says_its_size_after_its_name_on_one_line() {
+    let (mut headless, harness) = open_with_halves();
+    let line = rect(10, 200, 180, 16);
+    let header = |detail| vec![label("Documents", detail, TreemapLabelTier::Header, line)];
+    let name_alone = ink_end_with(&mut headless, &harness, header(""), 200..216);
+    let with_size = ink_end_with(&mut headless, &harness, header("1.2 GB"), 200..216);
+    assert!(
+        with_size > name_alone + 10,
+        "the size follows the name on its line: {name_alone} then {with_size}"
+    );
+}
+
+/// § 4.4 «Names»: a folder's name is led by the folder icon (`icon-sm`, 12 px, then 2 px).
+#[test]
+fn a_folders_name_is_led_by_the_folder_icon() {
+    let (mut headless, harness) = open_with_halves();
+    let named = |folder| {
+        vec![TreemapLabel {
+            folder,
+            ..label("Music", "", TreemapLabelTier::Name, rect(10, 200, 180, 16))
+        }]
+    };
+    let file = ink_end_with(&mut headless, &harness, named(false), 200..216);
+    let folder = ink_end_with(&mut headless, &harness, named(true), 200..216);
+    assert!(
+        folder >= file + 12,
+        "the name moves past the icon: {file} then {folder}"
+    );
+}
+
+/// `docs/slint.md` › Accessibility: an arrow asks the app for the neighbour that way, with its modifiers; Alt+↑ stays
+/// the zoom out.
+#[test]
+fn an_arrow_asks_for_the_neighbour_that_way() {
+    let (mut headless, harness) = open_with_halves();
+    let (x, y) = point(120, 80);
+    headless.click(x, y);
+    headless.settle();
+    headless.press_key(Key::RightArrow);
+    headless.settle();
+    assert_eq!(harness.get_steps(), 1, "→ asks once");
+    assert_eq!(harness.get_step_direction(), TreemapDirection::Right);
+    headless.press_key_with(Key::Shift, Key::DownArrow);
+    headless.settle();
+    assert_eq!(
+        (harness.get_step_direction(), harness.get_step_shift()),
+        (TreemapDirection::Down, true),
+        "Shift+↓ asks down, extending"
+    );
+    headless.press_key_with(Key::Alt, Key::UpArrow);
+    headless.settle();
+    assert_eq!(harness.get_steps(), 2, "Alt+↑ is no step");
 }

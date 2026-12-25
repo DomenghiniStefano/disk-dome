@@ -9,8 +9,8 @@ use std::rc::Rc;
 use diskdome_core::stats::Extension;
 use diskdome_core::{Entry, FileCategory, Tree, flag};
 use diskdome_treemap::{
-    CATEGORIES, Label, LabelMetrics, Layout, MapRect, MapSource, MapStyle, NamePlacer, NamesMode,
-    Palette, RectKind, Renderer, SimpleTree, Theme, Tier,
+    CATEGORIES, Direction, Label, LabelMetrics, Layout, MapRect, MapSource, MapStyle, NamePlacer,
+    NamesMode, Palette, RectKind, Renderer, SimpleTree, Theme, Tier, neighbour,
 };
 use slint::{
     Color, ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel,
@@ -19,8 +19,8 @@ use slint::{
 
 use crate::file_types::{Highlight, ui_category};
 use crate::generated::{
-    FileCategory as UiCategory, FileTypesFilter, KitTreemapData, KitWindow, TreemapLabel,
-    TreemapLabelTier, TreemapRect,
+    FileCategory as UiCategory, FileTypesFilter, KitTreemapData, KitWindow, TreemapDirection,
+    TreemapLabel, TreemapLabelTier, TreemapRect,
 };
 use crate::table_cells::size_text;
 
@@ -220,6 +220,8 @@ struct KitMap {
     selected: Vec<u32>,
     /// The item a Shift+click extends from: the last plain or Ctrl click (§ 6.1).
     anchor: Option<u32>,
+    /// The item the arrows move from: the last one clicked or reached by an arrow.
+    cursor: Option<u32>,
     /// A plain press on an item selected with others: the selection stays whole until the release says it was no drag.
     pressed: Option<u32>,
     hover: Option<MapRect>,
@@ -239,6 +241,7 @@ impl KitMap {
             zoom: vec![SimpleTree::ROOT],
             selected: Vec::new(),
             anchor: None,
+            cursor: None,
             pressed: None,
             hover: None,
             highlight: None,
@@ -301,11 +304,8 @@ impl KitMap {
     }
 
     fn treemap_label(&self, label: &Label) -> TreemapLabel {
-        let category = self
-            .layout
-            .rects()
-            .get(label.item as usize)
-            .map_or(0, |item| item.category);
+        let item = self.layout.rects().get(label.item as usize);
+        let category = item.map_or(0, |item| item.category);
         let (tier, detail) = match label.tier {
             Tier::NameSize => (
                 TreemapLabelTier::NameSize,
@@ -322,6 +322,8 @@ impl KitMap {
                 .get(usize::from(category))
                 .map_or(UiCategory::Other, |&category| ui_category(category)),
             rect: rect(label.rect),
+            // A folder drawn as one piece is named with the folder icon (§ 4.4 «Names»).
+            folder: item.is_some_and(|item| item.kind == RectKind::Piece),
         }
     }
 
@@ -382,9 +384,11 @@ impl KitMap {
             if !control && !shift {
                 self.selected.clear();
                 self.anchor = None;
+                self.cursor = None;
             }
             return;
         };
+        self.cursor = Some(entry);
         if shift {
             let range = self.range(self.anchor.unwrap_or(entry), entry);
             if control {
@@ -411,6 +415,32 @@ impl KitMap {
             self.selected = vec![entry];
         }
         self.anchor = Some(entry);
+    }
+
+    /// An arrow (`docs/slint.md` › Accessibility): selects the rectangle next to the cursor that way, the first drawn
+    /// when there is no cursor; with Shift, from the anchor to it, as a Shift+click. False at the map's edge.
+    fn step(&mut self, direction: Direction, shift: bool) -> bool {
+        let rects = self.layout.rects();
+        let from = self.cursor.and_then(|entry| {
+            rects
+                .iter()
+                .position(|r| r.entry == entry && r.kind != RectKind::Frame)
+        });
+        let to = match from {
+            Some(from) => neighbour(rects, from, direction),
+            None => rects.iter().position(|r| r.kind != RectKind::Frame),
+        };
+        let Some(entry) = to.and_then(|to| rects.get(to)).map(|r| r.entry) else {
+            return false;
+        };
+        self.cursor = Some(entry);
+        if shift {
+            self.selected = self.range(self.anchor.unwrap_or(entry), entry);
+        } else {
+            self.selected = vec![entry];
+            self.anchor = Some(entry);
+        }
+        true
     }
 
     /// The release of a press: a click on an item selected with others keeps only it; a drag leaves them all.
@@ -461,6 +491,7 @@ impl KitMap {
         self.zoom.push(folder);
         self.selected.clear();
         self.anchor = None;
+        self.cursor = None;
         true
     }
 
@@ -626,6 +657,17 @@ pub fn install(kit: &KitWindow) {
         });
     });
     let w = wired.clone();
+    data.on_stepped(move |direction, shift| {
+        w.run(|map, data| {
+            if !map.step(map_direction(direction), shift) {
+                say(data, "no rectangle that way".to_owned());
+                return Show::Nothing;
+            }
+            say(data, format!("{} selected", map.selected.len()));
+            Show::Selection
+        });
+    });
+    let w = wired.clone();
     data.on_double_clicked(move |x, y| w.run(|map, data| zoom_at(map, data, x, y)));
     let w = wired.clone();
     data.on_zoomed_in_at(move |x, y| w.run(|map, data| zoom_at(map, data, x, y)));
@@ -723,6 +765,16 @@ pub fn install(kit: &KitWindow) {
 }
 
 /// What the line under the map calls a highlight: `.mp4`, or the category's name.
+/// The arrow's way, as the layout names it.
+fn map_direction(direction: TreemapDirection) -> Direction {
+    match direction {
+        TreemapDirection::Left => Direction::Left,
+        TreemapDirection::Right => Direction::Right,
+        TreemapDirection::Up => Direction::Up,
+        TreemapDirection::Down => Direction::Down,
+    }
+}
+
 fn highlight_name(highlight: Highlight) -> String {
     match highlight {
         Highlight::Extension(extension, _) => format!(".{}", extension.as_str()),
@@ -844,6 +896,32 @@ mod tests {
         );
         map.click(-1, -1, false, false);
         assert!(map.selected.is_empty(), "a click on nothing clears");
+    }
+
+    /// From nothing the first drawn rectangle, then its neighbour; Shift keeps the anchor and selects the range.
+    #[test]
+    fn an_arrow_selects_the_neighbour_and_shift_extends_from_the_anchor() {
+        let mut map = drawn();
+        let first = map.layout.rects()[0].entry;
+        assert!(map.step(Direction::Right, false));
+        assert_eq!(map.selected, [first], "nothing selected: the first drawn");
+        let ways = [
+            Direction::Right,
+            Direction::Down,
+            Direction::Left,
+            Direction::Up,
+        ];
+        let (way, next) = ways
+            .into_iter()
+            .find_map(|way| neighbour(map.layout.rects(), 0, way).map(|next| (way, next)))
+            .expect("the first rectangle has a neighbour");
+        let next = map.layout.rects()[next].entry;
+        assert!(map.step(way, true));
+        assert_eq!(
+            map.selected,
+            map.range(first, next),
+            "Shift selects from the anchor to the neighbour"
+        );
     }
 
     #[test]
