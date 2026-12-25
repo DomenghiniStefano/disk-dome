@@ -232,6 +232,10 @@ msgid "Extension"
 msgstr "Estensione"
 
 msgctxt "FileTypesTexts"
+msgid "Extension: {0}"
+msgstr "Estensione: {0}"
+
+msgctxt "FileTypesTexts"
 msgid "Files"
 msgstr "File"
 
@@ -262,6 +266,10 @@ msgstr "Codice"
 msgctxt "FileTypesTexts"
 msgid "System"
 msgstr "Sistema"
+
+msgctxt "FileTypesTexts"
+msgid "Type: {0}"
+msgstr "Tipo: {0}"
 
 msgctxt "FileTypesTexts"
 msgid "Video"

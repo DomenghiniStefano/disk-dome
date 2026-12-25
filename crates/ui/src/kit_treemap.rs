@@ -19,8 +19,8 @@ use slint::{
 
 use crate::file_types::{Highlight, ui_category};
 use crate::generated::{
-    FileCategory as UiCategory, KitTreemapData, KitWindow, TreemapLabel, TreemapLabelTier,
-    TreemapRect,
+    FileCategory as UiCategory, FileTypesFilter, KitTreemapData, KitWindow, TreemapLabel,
+    TreemapLabelTier, TreemapRect,
 };
 use crate::table_cells::size_text;
 
@@ -218,6 +218,10 @@ struct KitMap {
     /// The zoom roots, the current one last.
     zoom: Vec<u32>,
     selected: Vec<u32>,
+    /// The item a Shift+click extends from: the last plain or Ctrl click (§ 6.1).
+    anchor: Option<u32>,
+    /// A plain press on an item selected with others: the selection stays whole until the release says it was no drag.
+    pressed: Option<u32>,
     hover: Option<MapRect>,
     /// What the side panel highlights.
     highlight: Option<Highlight>,
@@ -234,6 +238,8 @@ impl KitMap {
             pixels: Vec::new(),
             zoom: vec![SimpleTree::ROOT],
             selected: Vec::new(),
+            anchor: None,
+            pressed: None,
             hover: None,
             highlight: None,
             size: (0, 0),
@@ -366,19 +372,75 @@ impl KitMap {
             })
     }
 
-    /// § 6.1: a click selects the item under it, Ctrl+click adds or removes it, a click on nothing clears.
-    fn click(&mut self, x: i32, y: i32, control: bool) {
-        match (self.hit(x, y), control) {
-            (Some(hit), true) => match self.selected.iter().position(|&e| e == hit.entry) {
+    /// § 6.1 on a press: a click selects the item under it, Ctrl+click adds or removes it, a click on nothing clears.
+    /// Where § 6.1 is silent, Windows Explorer's rules: Shift+click selects from the anchor to the item in the map's
+    /// order, Ctrl+Shift+click adds that range, and a plain press on an item selected with others keeps them all until
+    /// the release (`release`), so a drag would take them all.
+    fn click(&mut self, x: i32, y: i32, control: bool, shift: bool) {
+        self.pressed = None;
+        let Some(entry) = self.hit(x, y).map(|hit| hit.entry) else {
+            if !control && !shift {
+                self.selected.clear();
+                self.anchor = None;
+            }
+            return;
+        };
+        if shift {
+            let range = self.range(self.anchor.unwrap_or(entry), entry);
+            if control {
+                for item in range {
+                    if !self.selected.contains(&item) {
+                        self.selected.push(item);
+                    }
+                }
+            } else {
+                self.selected = range;
+            }
+            return;
+        }
+        if control {
+            match self.selected.iter().position(|&e| e == entry) {
                 Some(at) => {
                     self.selected.remove(at);
                 }
-                None => self.selected.push(hit.entry),
-            },
-            (Some(hit), false) => self.selected = vec![hit.entry],
-            (None, false) => self.selected.clear(),
-            (None, true) => {}
+                None => self.selected.push(entry),
+            }
+        } else if self.selected.len() > 1 && self.selected.contains(&entry) {
+            self.pressed = Some(entry);
+        } else {
+            self.selected = vec![entry];
         }
+        self.anchor = Some(entry);
+    }
+
+    /// The release of a press: a click on an item selected with others keeps only it; a drag leaves them all.
+    fn release(&mut self, dragged: bool) {
+        if let (Some(entry), false) = (self.pressed.take(), dragged) {
+            self.selected = vec![entry];
+        }
+    }
+
+    /// The items from `from` to `to`, both in, in the order the layout draws them (largest first in each folder); only
+    /// `to` when `from` is not drawn (an anchor left in another zoom).
+    fn range(&self, from: u32, to: u32) -> Vec<u32> {
+        let drawn: Vec<u32> = self
+            .layout
+            .rects()
+            .iter()
+            .filter(|r| r.kind != RectKind::Frame)
+            .map(|r| r.entry)
+            .collect();
+        let at = |entry: u32| drawn.iter().position(|&e| e == entry);
+        let (Some(start), Some(end)) = (at(from), at(to)) else {
+            return vec![to];
+        };
+        let mut range = Vec::new();
+        for &entry in &drawn[start.min(end)..=start.max(end)] {
+            if !range.contains(&entry) {
+                range.push(entry);
+            }
+        }
+        range
     }
 
     /// § 6.1: a right click selects the item under it unless it is already selected; returns it.
@@ -398,6 +460,7 @@ impl KitMap {
         }
         self.zoom.push(folder);
         self.selected.clear();
+        self.anchor = None;
         true
     }
 
@@ -408,6 +471,7 @@ impl KitMap {
         }
         self.zoom.pop();
         self.selected.clear();
+        self.anchor = None;
         true
     }
 
@@ -544,20 +608,27 @@ pub fn install(kit: &KitWindow) {
         });
     });
     let w = wired.clone();
-    data.on_clicked(move |x, y, control| {
+    data.on_clicked(move |x, y, control, shift| {
         w.run(|map, data| {
-            map.click(x, y, control);
+            map.click(x, y, control, shift);
             say(data, format!("{} selected", map.selected.len()));
             Show::Selection
         });
     });
     let w = wired.clone();
-    data.on_double_clicked(move |x, y| {
-        w.run(|map, data| match map.hit(x, y) {
-            Some(hit) => zoom_in(map, data, hit.entry),
-            None => Show::Nothing,
+    data.on_released(move |dragged| {
+        w.run(|map, data| {
+            map.release(dragged);
+            if dragged {
+                say(data, format!("dragged {} items", map.selected.len()));
+            }
+            Show::Selection
         });
     });
+    let w = wired.clone();
+    data.on_double_clicked(move |x, y| w.run(|map, data| zoom_at(map, data, x, y)));
+    let w = wired.clone();
+    data.on_zoomed_in_at(move |x, y| w.run(|map, data| zoom_at(map, data, x, y)));
     let w = wired.clone();
     data.on_zoomed_in(move || {
         w.run(|map, data| match map.selected.first().copied() {
@@ -580,8 +651,8 @@ pub fn install(kit: &KitWindow) {
             }
         });
     });
-    // The side panel totals the same drive the map draws; its clicks highlight in the map, its double clicks would add
-    // a filter chip, which does not exist yet.
+    // The side panel totals the same drive the map draws; its clicks highlight in the map, its double clicks add a chip
+    // to the filter bar (the map does not filter yet).
     let stats = diskdome_core::stats(&wired.map.borrow().drive.core);
     let (highlighting, filtering) = (wired.clone(), wired.clone());
     crate::file_types::install(
@@ -600,16 +671,41 @@ pub fn install(kit: &KitWindow) {
                 Show::Highlight
             });
         },
-        move |target| {
+        move |target, filter| {
             filtering.run(|_, data| {
-                say(
-                    data,
-                    format!("filter chip asked for {}", highlight_name(target)),
-                );
+                // The filter bar holds one chip per filter: asking for the same one again adds nothing.
+                let mut filters: Vec<FileTypesFilter> = data.get_filters().iter().collect();
+                if !filters.contains(&filter) {
+                    filters.push(filter);
+                    data.set_filters(ModelRc::new(VecModel::from(filters)));
+                }
+                say(data, format!("filter on {}", highlight_name(target)));
                 Show::Nothing
             });
         },
     );
+    let w = wired.clone();
+    data.on_filter_opened(move |index| {
+        w.run(|_, data| {
+            say(
+                data,
+                format!("would open the Filters panel at chip {index}"),
+            );
+            Show::Nothing
+        });
+    });
+    let w = wired.clone();
+    data.on_filter_removed(move |index| {
+        w.run(|_, data| {
+            let mut filters: Vec<FileTypesFilter> = data.get_filters().iter().collect();
+            if let Some(at) = usize::try_from(index).ok().filter(|&at| at < filters.len()) {
+                filters.remove(at);
+                data.set_filters(ModelRc::new(VecModel::from(filters)));
+                say(data, "filter removed".to_owned());
+            }
+            Show::Nothing
+        });
+    });
     let w = wired;
     data.on_context_menu(move |x, y| {
         w.run(|map, data| {
@@ -642,6 +738,14 @@ fn zoom_in(map: &mut KitMap, data: &KitTreemapData<'_>, entry: u32) -> Show {
     } else {
         say(data, "already at that folder".to_owned());
         Show::Nothing
+    }
+}
+
+/// Zooms to the folder of the item at a pixel (a double click, Ctrl+wheel forward); nothing there, nothing to do.
+fn zoom_at(map: &mut KitMap, data: &KitTreemapData<'_>, x: i32, y: i32) -> Show {
+    match map.hit(x, y) {
+        Some(hit) => zoom_in(map, data, hit.entry),
+        None => Show::Nothing,
     }
 }
 
@@ -720,25 +824,25 @@ mod tests {
             (other.rect.x0 + other.rect.x1) / 2,
             (other.rect.y0 + other.rect.y1) / 2,
         );
-        map.click(x, y, false);
+        map.click(x, y, false, false);
         assert_eq!(map.selected, [file.entry]);
-        map.click(ox, oy, true);
+        map.click(ox, oy, true, false);
         assert_eq!(map.selected, [file.entry, other.entry]);
-        map.click(x, y, true);
+        map.click(x, y, true, false);
         assert_eq!(map.selected, [other.entry], "Ctrl+click removes it");
-        map.click(ox, oy, false);
+        map.click(ox, oy, false, false);
         assert_eq!(
             map.selected,
             [other.entry],
             "a click on a selected item keeps it"
         );
-        map.click(-1, -1, true);
+        map.click(-1, -1, true, false);
         assert_eq!(
             map.selected,
             [other.entry],
             "Ctrl+click on nothing keeps the selection"
         );
-        map.click(-1, -1, false);
+        map.click(-1, -1, false, false);
         assert!(map.selected.is_empty(), "a click on nothing clears");
     }
 
@@ -852,10 +956,91 @@ mod tests {
     fn selected_items_are_outlined_where_they_are_drawn() {
         let mut map = drawn();
         let (file, x, y) = first_file(&map);
-        map.click(x, y, false);
+        map.click(x, y, false, false);
         let rects = map.selected_rects();
         assert_eq!(rects.len(), 1);
         assert_eq!(rects[0].x, file.rect.x0);
         assert_eq!(rects[0].width, file.rect.width());
+    }
+
+    /// The first `count` items drawn (frames aside), in the layout's order, each with a pixel in the middle of its first
+    /// piece.
+    fn items(map: &KitMap, count: usize) -> Vec<(u32, i32, i32)> {
+        let mut items: Vec<(u32, i32, i32)> = Vec::new();
+        for r in map
+            .layout
+            .rects()
+            .iter()
+            .filter(|r| r.kind != RectKind::Frame)
+        {
+            if items.len() < count && items.iter().all(|&(entry, _, _)| entry != r.entry) {
+                items.push((
+                    r.entry,
+                    (r.rect.x0 + r.rect.x1) / 2,
+                    (r.rect.y0 + r.rect.y1) / 2,
+                ));
+            }
+        }
+        assert_eq!(items.len(), count, "the fake drive draws {count} items");
+        items
+    }
+
+    #[test]
+    fn shift_selects_from_the_anchor_in_the_maps_order() {
+        let mut map = drawn();
+        let f = items(&map, 5);
+        map.click(f[1].1, f[1].2, false, false);
+        map.click(f[3].1, f[3].2, false, true);
+        assert_eq!(
+            map.selected,
+            [f[1].0, f[2].0, f[3].0],
+            "from the anchor to here"
+        );
+        map.click(f[0].1, f[0].2, false, true);
+        assert_eq!(
+            map.selected,
+            [f[0].0, f[1].0],
+            "the anchor stays: backwards it is the range up to it, instead of the last"
+        );
+        map.click(f[4].1, f[4].2, true, false);
+        map.click(f[3].1, f[3].2, true, true);
+        assert_eq!(
+            map.selected,
+            [f[0].0, f[1].0, f[4].0, f[3].0],
+            "Ctrl+Shift adds the range from the Ctrl click's anchor"
+        );
+        assert!(map.zoom_to(f[0].0));
+        map.draw(&colours());
+        let inside = items(&map, 1);
+        map.click(inside[0].1, inside[0].2, false, true);
+        assert_eq!(
+            map.selected,
+            [inside[0].0],
+            "a zoom drops the anchor: Shift+click selects only the item"
+        );
+    }
+
+    #[test]
+    fn a_press_on_a_selection_keeps_it_for_a_drag_and_a_click_keeps_only_that_item() {
+        let mut map = drawn();
+        let f = items(&map, 3);
+        map.click(f[0].1, f[0].2, false, false);
+        map.click(f[2].1, f[2].2, false, true);
+        assert_eq!(map.selected.len(), 3);
+
+        map.click(f[1].1, f[1].2, false, false);
+        assert_eq!(map.selected.len(), 3, "the press keeps the selection whole");
+        map.release(true);
+        assert_eq!(map.selected.len(), 3, "a drag takes them all");
+
+        map.click(f[1].1, f[1].2, false, false);
+        map.release(false);
+        assert_eq!(map.selected, [f[1].0], "a click keeps only the item");
+        map.release(false);
+        assert_eq!(
+            map.selected,
+            [f[1].0],
+            "a release with no press waiting changes nothing"
+        );
     }
 }

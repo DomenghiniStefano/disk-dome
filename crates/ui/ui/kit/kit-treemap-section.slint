@@ -1,14 +1,17 @@
 // The Kit's section of the Treemap (`crates/dome-ui/ui/components/treemap/treemap.slint`, `docs/slint.md` › The Kit): a
 // fake tree laid out and drawn by `diskdome-treemap` in Vignette (`src/kit_treemap.rs`), working: the pointer outlines
-// the rectangle under it, a click selects it (Ctrl+click adds or removes), a double click or Enter zooms to its folder,
-// Backspace or Alt+↑ goes up, a right click or the Menu key asks for a menu (the line under the map says what it was
-// asked for), the names are placed by `NamePlacer`, and a click on a file type in the side panel at its right
-// (`src/file_types.rs`, `crates/ui/ui/file-types-panel.slint`) dims the map but for that extension or category. The map
-// is drawn again only when its size, the zoom or the theme changes. The map's texts are the Kit's own, not translated
-// (rule `untranslated` exempts `kit/`); the panel's are the app's.
+// the rectangle under it, a click selects it (Ctrl+click adds or removes, Shift+click selects from the anchor in the
+// map's order, Ctrl+Shift+click adds that range), a press on a selected item keeps the selection whole and a click
+// there keeps only that item while a drag leaves it whole, a double click, Enter or Ctrl+wheel forward zooms to its
+// folder, Backspace, Alt+↑ or Ctrl+wheel back goes up, a right click or the Menu key asks for a menu (the line under
+// the map says what it was asked for), the names are placed by `NamePlacer`, and a click on a file type in the side
+// panel at its right (`src/file_types.rs`, `crates/ui/ui/file-types-panel.slint`) dims the map but for that extension or
+// category. The map is drawn again only when its size, the zoom or the theme changes. The map's texts are the Kit's
+// own, not translated (rule `untranslated` exempts `kit/`); the panel's are the app's.
 
 import {
     Checkbox,
+    Chip,
     CheckboxState,
     Data,
     DataShade,
@@ -22,7 +25,12 @@ import {
     TreemapRect,
     TypeStep,
 } from "@dome-ui";
-import { FileTypesApi, FileTypesPanel } from "../file-types-panel.slint";
+import {
+    FileTypesApi,
+    FileTypesFilter,
+    FileTypesPanel,
+    FileTypesTexts,
+} from "../file-types-panel.slint";
 import { KitSection } from "kit-parts.slint";
 
 // What `src/kit_treemap.rs` gives the section and hears from it.
@@ -37,6 +45,8 @@ export global KitTreemapData {
     in property <string> description;
     in property <string> hovered;
     in property <string> said;
+    // The filters the side panel asked for, shown as the filter bar's chips.
+    in property <[FileTypesFilter]> filters;
     // The colours the buffer is drawn with, read by Rust at every drawing: the theme's, and the categories'.
     out property <color> bg: Theme.bg;
     out property <color> ink: Theme.ink;
@@ -65,11 +75,16 @@ export global KitTreemapData {
     callback restyled();
     callback pointer-moved(x: int, y: int);
     callback pointer-left();
-    callback clicked(x: int, y: int, control: bool);
+    callback clicked(x: int, y: int, control: bool, shift: bool);
+    callback released(dragged: bool);
     callback double-clicked(x: int, y: int);
     callback context-menu(x: int, y: int);
     callback zoomed-in();
     callback zoomed-out();
+    callback zoomed-in-at(x: int, y: int);
+    // A filter chip was clicked, or its `x` pressed.
+    callback filter-opened(index: int);
+    callback filter-removed(index: int);
 }
 
 export component KitTreemapSection inherits VerticalLayout {
@@ -118,7 +133,10 @@ export component KitTreemapSection inherits VerticalLayout {
                     KitTreemapData.pointer-left();
                 }
                 clicked(x, y, modifiers) => {
-                    KitTreemapData.clicked(x, y, modifiers.control);
+                    KitTreemapData.clicked(x, y, modifiers.control, modifiers.shift);
+                }
+                released(dragged) => {
+                    KitTreemapData.released(dragged);
                 }
                 double-clicked(x, y) => {
                     KitTreemapData.double-clicked(x, y);
@@ -132,11 +150,33 @@ export component KitTreemapSection inherits VerticalLayout {
                 zoomed-out => {
                     KitTreemapData.zoomed-out();
                 }
+                zoomed-in-at(x, y) => {
+                    KitTreemapData.zoomed-in-at(x, y);
+                }
             }
 
             panel := FileTypesPanel {
                 width: Size.side-panel;
                 height: Size.dialog-sm;
+            }
+        }
+
+        // The filter bar's chips (§ 6.6) for what the side panel asked: a double click or Enter on a row adds its chip
+        // («Extension: .mp4», «Type: Video»), its `x`, Delete or Backspace removes it, a click says it would open the
+        // Filters panel there. The map does not filter yet.
+        if KitTreemapData.filters.length > 0: HorizontalLayout {
+            spacing: Size.tool-gap;
+            alignment: start;
+
+            for filter[index] in KitTreemapData.filters: Chip {
+                text: FileTypesTexts.filter-text(filter);
+                remove-label: "Remove filter";
+                clicked => {
+                    KitTreemapData.filter-opened(index);
+                }
+                removed => {
+                    KitTreemapData.filter-removed(index);
+                }
             }
         }
 
