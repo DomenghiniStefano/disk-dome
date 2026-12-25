@@ -30,7 +30,7 @@ export component ToolBarFrame {
     // `horizontal`: a row, as the window's toolbar; `vertical`: a column of items, as a tool palette.
     in property <Orientation> orientation: Orientation.horizontal;
     // The «⋯» button's accessible name and tooltip.
-    in property <string> more-label;
+    in property <string> more-label: @tr("More");
     // The arrows go round from the last control to the first (Radix Toolbar's `loop`).
     in property <bool> wrap-around: true;
     // Set by `ToolBar` and `PanelHeader`: the bar's height (a vertical bar's width) and its controls' size

@@ -97,6 +97,18 @@ export global ToolBarLayout {
     }
 }
 
+// Item and bar size → look: a `secondary` button item is the bar's main action, every other button or link a ghost;
+// a bar's sizes are `small` or `normal`, and its toggles and «⋯» take the same `ControlSize`.
+global ToolBarLook {
+    public pure function variant(item: ToolBarItem) -> ButtonVariant {
+        return item.kind == ToolBarItemKind.button && item.variant == ToolBarButtonVariant.secondary ? ButtonVariant.secondary : ButtonVariant.ghost;
+    }
+
+    public pure function control-size(size: ButtonSize) -> ControlSize {
+        return size == ButtonSize.small ? ControlSize.small : ControlSize.normal;
+    }
+}
+
 // One place of the row: exactly `length` along the bar, stretched across it to the bar's thickness.
 component ToolBarCell inherits Rectangle {
     in property <bool> horizontal: true;
@@ -147,8 +159,7 @@ export component ToolBarRow {
     property <bool> keep-more: root.more-entries.length > 0;
     // The «⋯» is a square icon button of the items' size.
     property <length> more-side: ControlLook.height(root.toggle-size);
-    // A bar's sizes are `small` or `normal`.
-    property <ControlSize> toggle-size: root.size == ButtonSize.small ? ControlSize.small : ControlSize.normal;
+    property <ControlSize> toggle-size: ToolBarLook.control-size(root.size);
     property <length> more-lead: root.items.length > 0 ? Size.tool-gap : 0;
     // A toggle chosen in the «⋯» menu: its index, and a count each such choice raises, which the items watch (only an
     // item can write its own row of the model).
@@ -319,7 +330,7 @@ export component ToolBarRow {
                     visible: shown;
                     text: item.icon-only ? "" : item.text;
                     icon: item.icon;
-                    variant: item.kind == ToolBarItemKind.button && item.variant == ToolBarButtonVariant.secondary ? ButtonVariant.secondary : ButtonVariant.ghost;
+                    variant: ToolBarLook.variant(item);
                     size: root.size;
                     enabled: shown && !item.disabled;
                     focusable: parent.stop;
