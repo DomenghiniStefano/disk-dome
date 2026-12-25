@@ -9,9 +9,9 @@
 
 use slint::{ComponentHandle, ModelRc, SharedString};
 
-use crate::drive_fit::tracked;
 use crate::generated::{Operation, OperationFigures, OperationLook, OperationNav};
 use crate::table_cells::{percent_text, size_of_text, size_text};
+use dome_ui::model::tracked;
 
 /// Wires the window's `OperationNav` global: call it once per window that shows ActionProgress.
 pub fn install<T>(window: &T)

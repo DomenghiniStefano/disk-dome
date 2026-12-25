@@ -264,6 +264,28 @@ macro_rules! menu_nav {
                     .collect();
                 slint::ModelRc::new(slint::VecModel::from(rows))
             });
+            // Tracked: a text removed from the owner's model builds the section again.
+            nav.on_section(|title, texts, icon| {
+                let items =
+                    $crate::model::tracked(&texts)
+                        .into_iter()
+                        .enumerate()
+                        .map(|(index, text)| $entry {
+                            id: index.to_string().into(),
+                            kind: $kind::Item,
+                            label: text,
+                            icon: icon.clone(),
+                            ..Default::default()
+                        });
+                let entries: Vec<$entry> = std::iter::once($entry {
+                    kind: $kind::Section,
+                    label: title,
+                    ..Default::default()
+                })
+                .chain(items)
+                .collect();
+                slint::ModelRc::new(slint::VecModel::from(entries))
+            });
         }
 
         /// The app's entries as the plain ones `dome_ui::menu` reads.

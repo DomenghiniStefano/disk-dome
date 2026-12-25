@@ -12,6 +12,10 @@
 // highlight once the list is `at-rest`; inside a popup, the popup's `TooltipHost` draws it over the popup
 // (`tooltip-host`).
 //
+// A `removable` list (the SearchField's recent searches) ends each item with a small `DismissButton` named
+// `remove-label`, out of the Tab order: a click on it says `removed` and chooses nothing; the owner takes the entry
+// out. The keyboard's removal (Delete on the highlighted row) belongs to whoever drives the list's keys.
+//
 // Slint functions have no loops and strings no prefix test, so the walk over the entries and the type-ahead are
 // answered by Rust through `MenuNav` (`crates/dome-ui/src/menu.rs`, wired by `menu_nav!` on every window).
 
@@ -30,6 +34,10 @@ import { UsageBar, UsageBarSize } from "../usage-bar/usage-bar.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
 import { Wait } from "../../primitives/wait.slint";
 import { Typeahead } from "../../primitives/typeahead.slint";
+import {
+    DismissButton,
+    DismissSize,
+} from "../dismiss-button/dismiss-button.slint";
 
 // What a menu entry is: a plain item, an item with a check box or a radio dot (a group runs between
 // separators or section titles), a separator line, or a section title in caption-strong.
@@ -87,6 +95,9 @@ export global MenuNav {
     // group (the radio items next to it) cleared. A screen keeps its entries with `entries = MenuNav.toggled(...)`
     // in `activated`; the menu never changes them itself.
     pure callback toggled(entries: [MenuEntry], id: string) -> [MenuEntry];
+    // A section from plain texts: its `title`, then one item per text with `icon` (the SearchField's recent
+    // searches), each item's `id` its index among `texts`.
+    pure callback section(title: string, texts: [string], icon: image) -> [MenuEntry];
 }
 
 // The keys of a menu, read wherever one is driven or opened from the keyboard.
@@ -149,13 +160,20 @@ component MenuRow {
     // As `MenuList`'s.
     in property <bool> at-rest;
     in property <int> tooltip-host;
+    // As `MenuList`'s.
+    in property <bool> removable;
+    in property <string> remove-label;
 
     // The pointer is over the row at (`x`, `y`) in the row's coordinates: said as it enters and at each move over it.
     callback pointed(x: length, y: length);
     callback left();
     callback clicked();
+    // Its `x` was clicked.
+    callback removed();
 
     property <bool> item: MenuLook.interactive(root.entry.kind);
+    // The pointer is over the `x` (read outside its `if`): the row's own tooltip stays quiet, the `x` says its own.
+    property <bool> remove-hovered;
     property <bool> marked: root.entry.checked
         && (root.entry.kind == MenuEntryKind.checkbox || root.entry.kind == MenuEntryKind.radio);
 
@@ -269,6 +287,11 @@ component MenuRow {
                 tone: InkTone.muted;
             }
         }
+
+        // The `x`'s room, so the texts never run under it; the `x` itself lies over it, in the pointer's area.
+        if root.removable: Rectangle {
+            width: Size.dismiss-sm;
+        }
     }
 
     if root.entry.kind == MenuEntryKind.separator && root.shown: Rectangle {
@@ -317,10 +340,26 @@ component MenuRow {
         // A disabled item's reason, or else a cut label's whole text; the keys' highlight shows it as keyboard focus does.
         Tooltip {
             text: root.entry.disabled && root.entry.reason != "" ? root.entry.reason : label.cut ? root.entry.label : "";
-            hovered: parent.has-hover;
+            hovered: parent.has-hover && !root.remove-hovered;
             focused: root.highlighted && InputMode.keyboard && root.at-rest;
             pressed: parent.pressed;
             host: root.tooltip-host;
+        }
+
+        // Inside the pointer's area, so the row keeps its hover over it; its own press removes and chooses nothing.
+        if root.removable: DismissButton {
+            x: root.width - Size.item-pad-x - self.width;
+            y: (root.height - self.height) / 2;
+            size: DismissSize.small;
+            label: root.remove-label;
+            focusable: false;
+            tooltip-host: root.tooltip-host;
+            clicked => {
+                root.removed();
+            }
+            changed hovered => {
+                root.remove-hovered = self.hovered;
+            }
         }
     }
 }
@@ -349,9 +388,14 @@ export component MenuList {
     in property <bool> at-rest: true;
     // Who draws the rows' tooltips (`Tooltip.host`): 0, the window; inside a popup, the popup's `TooltipHost` id.
     in property <int> tooltip-host;
+    // Each item ends with an `x` that removes it (`removed`), named `remove-label` for its tooltip and screen readers.
+    in property <bool> removable;
+    in property <string> remove-label: @tr("Remove");
 
     // An enabled item chosen by a click, Enter or Space; an item with a submenu asks for it instead.
     callback activated(entry: MenuEntry, index: int);
+    // A `removable` item's `x` was clicked: the owner takes it out of `entries`.
+    callback removed(entry: MenuEntry, index: int);
     // The pointer rested on an item with a submenu, or → / Enter on it: open it next to the row (`row-y` in the
     // list's own coordinates, its top edge).
     callback submenu-requested(entry: MenuEntry, index: int, row-y: length);
@@ -549,6 +593,8 @@ export component MenuList {
                     row-height: root.row-height;
                     at-rest: root.at-rest;
                     tooltip-host: root.tooltip-host;
+                    removable: root.removable;
+                    remove-label: root.remove-label;
                     shown: entry.kind != MenuEntryKind.separator || MenuNav.shown(root.entries, index);
                     highlighted: index == root.highlighted-index || index == root.submenu-index;
 
@@ -579,6 +625,9 @@ export component MenuList {
                         root.pending = index;
                         root.pending-y = self.y + flick.content-y;
                         root.choose(index, false);
+                    }
+                    removed => {
+                        root.removed(entry, index);
                     }
                 }
             }

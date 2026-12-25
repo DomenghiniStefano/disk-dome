@@ -6,6 +6,7 @@
 //! The main window (`main_window.rs`) and the Kit's fake PC (`kit_drives.rs`) both build on them.
 
 use diskdome_platform::volumes::{Volume, VolumeKind};
+use dome_ui::model::tracked;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString};
 
 use crate::drive_fit;
@@ -50,9 +51,9 @@ where
     nav.on_title(|drive| title(&drive).into());
     nav.on_tab_entries(|tabs, current, texts| model(tab_entries(&rows(&tabs), current, &texts)));
     nav.on_slots(drive_fit::slots);
-    nav.on_room(|sizes, gap, more| drive_fit::room(&drive_fit::tracked(&sizes), gap, more));
+    nav.on_room(|sizes, gap, more| drive_fit::room(&tracked(&sizes), gap, more));
     nav.on_fit(|sizes, room, current, gap, more| {
-        drive_fit::fit(&drive_fit::tracked(&sizes), room, current, gap, more)
+        drive_fit::fit(&tracked(&sizes), room, current, gap, more)
     });
     nav.on_drop_index(|fit, from, centre| {
         drive_fit::drop_index(&fit.places.iter().collect::<Vec<_>>(), from, centre)

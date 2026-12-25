@@ -1,8 +1,9 @@
 //! The Kit's written filters (`docs/slint.md` › The Kit,
 //! `crates/dome-ui/ui/components/search-field/search-field.slint`: suggestions and chips): a fake parser of `key:value`
 //! words behind the live SearchField of the Kit's filters section. It suggests the keys, then a key's values; a
-//! complete filter becomes a chip; an unknown key, or a finished word with a wrong value, is the field's error. Only
-//! with the `kit` feature; its texts are the Kit's own, not translated.
+//! complete filter becomes a chip; an unknown key, or a finished word with a wrong value, is the field's error. It also
+//! holds the recent searches' field's list and drops the one the field asks to. Only with the `kit` feature; its texts
+//! are the Kit's own, not translated.
 
 use std::rc::Rc;
 
@@ -279,18 +280,27 @@ fn entries(text: &str, icons: &Icons) -> Vec<MenuEntry> {
         .collect()
 }
 
-/// The chip at `index`, taken out of the model; none past its end.
-fn take(chips: &VecModel<SearchFieldChip>, index: i32) -> Option<SearchFieldChip> {
+/// The recent searches' field's list when the Kit opens, newest first.
+const RECENT: [&str; 3] = ["holiday", "ext:mp4 size:>1GB", "node_modules"];
+
+/// The row at `index` (a chip, a recent search), taken out of the model; none past its end.
+fn take<T: Clone + 'static>(rows: &VecModel<T>, index: i32) -> Option<T> {
     let index = usize::try_from(index)
         .ok()
-        .filter(|&index| index < chips.row_count())?;
-    Some(chips.remove(index))
+        .filter(|&index| index < rows.row_count())?;
+    Some(rows.remove(index))
 }
 
 pub fn install(kit: &KitWindow) {
     let data = kit.global::<KitSearchFiltersData>();
     let chips = Rc::new(VecModel::<SearchFieldChip>::default());
     data.set_chips(ModelRc::from(chips.clone()));
+
+    let recent = Rc::new(VecModel::from(RECENT.map(SharedString::from).to_vec()));
+    data.set_recent(ModelRc::from(recent.clone()));
+    data.on_recent_removed(move |index| {
+        take(&recent, index);
+    });
 
     let weak = kit.as_weak();
     data.on_suggestions(move |text| {

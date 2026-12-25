@@ -359,6 +359,10 @@ msgctxt "MainWindow"
 msgid "DiskDome"
 msgstr "DiskDome"
 
+msgctxt "MenuList"
+msgid "Remove"
+msgstr "Rimuovi"
+
 msgctxt "NoticeIcon"
 msgid "Done"
 msgstr "Fatto"
@@ -482,12 +486,20 @@ msgid "Match case"
 msgstr "Maiuscole e minuscole"
 
 msgctxt "SearchField"
+msgid "Recent searches"
+msgstr "Ricerche recenti"
+
+msgctxt "SearchField"
 msgid "Regular expression"
 msgstr "Espressione regolare"
 
 msgctxt "SearchField"
 msgid "Remove filter"
 msgstr "Rimuovi il filtro"
+
+msgctxt "SearchField"
+msgid "Remove from recent searches"
+msgstr "Rimuovi dalle ricerche recenti"
 
 msgctxt "SearchField"
 msgid "Searching"

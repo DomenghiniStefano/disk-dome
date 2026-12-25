@@ -1035,6 +1035,9 @@ dependencies = [
 [[package]]
 name = "dome-ui"
 version = "0.1.0"
+dependencies = [
+ "slint",
+]
 
 [[package]]
 name = "dome-ui-harness"
