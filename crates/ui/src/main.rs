@@ -1,9 +1,6 @@
 // No console window behind the app in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use diskdome_ui::generated::MainWindow;
-use slint::ComponentHandle;
-
 fn main() -> Result<(), slint::PlatformError> {
     // Technical proof of step 3: `diskdome --proof-rows 14000000 [--proof-view table|list]`, `spikes` feature.
     #[cfg(feature = "spikes")]
@@ -21,8 +18,6 @@ fn main() -> Result<(), slint::PlatformError> {
     if std::env::args().any(|a| a == diskdome_ui::kit::FLAG) {
         return diskdome_ui::kit::run();
     }
-    let window = MainWindow::new()?;
-    diskdome_ui::design_system::install(&window);
-    diskdome_ui::drives::install(&window);
-    window.run()
+    // The main window (`docs/screens.md` § 2.1): this PC's drives, Start and the call to action.
+    diskdome_ui::main_window::run()
 }

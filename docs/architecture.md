@@ -17,7 +17,7 @@ fields, text).
 | `crates/dome-ui-harness` | `dome-ui-harness` | the components' test windows and their off-screen tests, compiled without the app or the Kit so a component's test builds fast |
 | `crates/dome-ui-headless` | `dome-ui-headless` | the off-screen Slint platform (software renderer into a buffer) of the UI tests and measurements |
 | `crates/cli` | `diskdome-cli` | scan benchmarks and exports; every engine change is measured here |
-| `crates/platform` | `diskdome-platform` | OS services outside the scanners: process memory, a volume's free space (`GetDiskFreeSpaceExW`), Windows' own tools for «Windows' space» (opened never elevated), the window's own title bar (spike of card 4.T1), the shell actions later |
+| `crates/platform` | `diskdome-platform` | OS services outside the scanners: process memory, this PC's volumes as This PC names them (`volumes`) and a volume's free space (`GetDiskFreeSpaceExW`), Windows' own tools for «Windows' space» (opened never elevated), the window's own title bar, the shell actions later |
 
 Packages are prefixed `diskdome-` because `core` is the name of Rust's own core library.
 
@@ -138,6 +138,11 @@ Measured (cards 4.T4 and 4.T10, `cargo run -p diskdome-treemap --release --examp
 - Live preview while developing: the VS Code extension, and inside the running app with
   `SLINT_LIVE_PREVIEW=1` and the `slint/live-preview` feature.
 - Text through `@tr()`.
+- The main window (`ui/app.slint`) composes the screens of `ui/screens/` (title bar, toolbar, section bar, Start,
+  a drive's call to action, status bar), which talk to Rust through their globals (`DrivesApi`, `WindowApi`,
+  `OperationsApi`), answered in `src/main_window.rs`. This PC's volumes are read on a worker thread and become the
+  drive tabs (local drives) and the «+» menu (network drives), as the same `Drive` rows the Kit's fake PC uses
+  (`src/drives.rs`). The own title bar is taken over once the native window exists (`src/title_bar.rs`).
 - Renderer: Slint's software renderer, the only one compiled in (workspace `Cargo.toml`, decision 9):
   no GPU or driver involved, the lightest in memory. femtovg and Skia were compared in the Kit
   (`docs/screens.md` § 12 test 7).

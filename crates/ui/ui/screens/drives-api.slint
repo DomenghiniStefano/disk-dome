@@ -1,0 +1,27 @@
+// What the screens show of this PC's drives and what they ask of them (§ 2.1, § 6.16), answered by Rust
+// (`src/main_window.rs`): the drive tabs, the drives of the «+» menu, the current tab and the recommended drive.
+
+import { Drive } from "../components/drive.slint";
+
+export global DrivesApi {
+    // The local drives, one tab each after Start, in the letters' order; a drive opened from the «+» joins them,
+    // closable.
+    in property <[Drive]> tabs;
+    // The drives with no tab (mapped network drives): in the «+» menu and on Start.
+    in property <[Drive]> picker-drives;
+    // The current tab's place: 0 is Start, `index` is `tabs[index - 1]`. Written by the tabs (a choice) and by Rust (at
+    // launch, a tab opened or closed).
+    in-out property <int> current-index;
+    // The letter of the drive DiskDome recommends (§ 6.16): its card holds Start's only primary button.
+    in property <string> recommended;
+
+    // «Scan» on a drive: its card, its call to action or its row among the other drives.
+    callback scan-requested(drive: Drive);
+    // A drive of `picker-drives` chosen in the «+» menu or opened from its card: it gets a tab.
+    callback drive-chosen(index: int);
+    // A closable tab's `x`, middle click, Ctrl+W (`crates/ui/ui/components/drive-tabs.slint`).
+    callback close-requested(index: int);
+    // «Choose a folder…» / «Scan a folder…» and «Network path…».
+    callback choose-folder-requested();
+    callback network-path-requested();
+}

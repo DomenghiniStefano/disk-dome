@@ -7,9 +7,13 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use diskdome_platform::VolumeSpace;
+use diskdome_platform::volumes::{Volume, VolumeKind};
+use slint::{ComponentHandle, SharedString};
 
-use crate::drives::{after_close, title};
+use crate::drives::{
+    self, after_close, close_tab, drives_model, from_volume, item_at, rows, tab_at, title, to_int,
+};
 use crate::generated::{Drive, DriveKind, DriveProblem, DriveScanState, KitDrivesData, KitWindow};
 use crate::table_cells::{percent_text, size_text};
 
@@ -29,7 +33,7 @@ type Closed = Rc<RefCell<Vec<Drive>>>;
 
 pub fn install(kit: &KitWindow) {
     let data = kit.global::<KitDrivesData>();
-    data.set_tabs(model(vec![
+    data.set_tabs(drives_model(vec![
         c_drive(),
         scanning(d_drive(), 0.35),
         Drive {
@@ -44,20 +48,20 @@ pub fn install(kit: &KitWindow) {
         },
     ]));
     data.set_current_index(1);
-    data.set_picker_drives(model(vec![
+    data.set_picker_drives(drives_model(vec![
         e_drive(),
         network("Z:", "foto", "\\\\nas\\foto"),
     ]));
-    data.set_recent(model(vec![
+    data.set_recent(drives_model(vec![
         folder("Steam", "C:\\Games\\Steam", 0.0),
         folder("Download", "C:\\Users\\Public\\Downloads", 0.0),
     ]));
-    data.set_state_tabs(model(state_tabs()));
-    data.set_few_tabs(model(vec![
+    data.set_state_tabs(drives_model(state_tabs()));
+    data.set_few_tabs(drives_model(vec![
         c_drive(),
         folder("emu-dome", "D:\\Projects\\emu-dome", 13.2),
     ]));
-    data.set_cards(model(cards()));
+    data.set_cards(drives_model(cards()));
     wire(kit, &Closed::default());
 }
 
@@ -110,29 +114,6 @@ fn say(weak: &slint::Weak<KitWindow>, text: &str) {
     }
 }
 
-fn model(drives: Vec<Drive>) -> ModelRc<Drive> {
-    ModelRc::new(VecModel::from(drives))
-}
-
-fn rows(drives: &ModelRc<Drive>) -> Vec<Drive> {
-    drives.iter().collect()
-}
-
-fn to_int(count: usize) -> i32 {
-    i32::try_from(count).unwrap_or(i32::MAX)
-}
-
-/// A tab's place in the bar (Start is 0) as an index into the tabs.
-fn tab_at(tabs: &[Drive], index: i32) -> Option<usize> {
-    usize::try_from(index - 1)
-        .ok()
-        .filter(|&at| at < tabs.len())
-}
-
-fn item_at(items: &[Drive], index: i32) -> Option<usize> {
-    usize::try_from(index).ok().filter(|&at| at < items.len())
-}
-
 fn selected(data: &KitDrivesData<'_>, _: &Closed, index: i32) {
     let tabs = rows(&data.get_tabs());
     let name = tab_at(&tabs, index).map_or_else(|| "Start".to_owned(), |at| title(&tabs[at]));
@@ -141,26 +122,24 @@ fn selected(data: &KitDrivesData<'_>, _: &Closed, index: i32) {
 
 fn close(data: &KitDrivesData<'_>, closed: &Closed, index: i32) {
     let mut tabs = rows(&data.get_tabs());
-    let Some(at) = tab_at(&tabs, index) else {
+    let Some((gone, current)) = close_tab(&mut tabs, data.get_current_index(), index) else {
         return;
     };
-    let count = to_int(tabs.len() + 1);
-    let gone = tabs.remove(at);
     data.set_went(format!("Closed {}", title(&gone)).into());
     // A drive that was unplugged has nothing to reopen.
     if gone.problem != DriveProblem::Gone {
         closed.borrow_mut().push(gone);
     }
-    data.set_tabs(model(tabs));
-    data.set_current_index(after_close(data.get_current_index(), index, count));
+    data.set_tabs(drives_model(tabs));
+    data.set_current_index(current);
 }
 
 fn open_tab(data: &KitDrivesData<'_>, drive: Drive) {
     let mut tabs = rows(&data.get_tabs());
     data.set_went(format!("Opened {}", title(&drive)).into());
-    tabs.push(drive);
-    data.set_current_index(to_int(tabs.len()));
-    data.set_tabs(model(tabs));
+    let current = drives::open_tab(&mut tabs, drive);
+    data.set_current_index(current);
+    data.set_tabs(drives_model(tabs));
 }
 
 fn reopen(data: &KitDrivesData<'_>, closed: &Closed, _: i32) {
@@ -175,7 +154,7 @@ fn drive_chosen(data: &KitDrivesData<'_>, _: &Closed, index: i32) {
     let mut drives = rows(&data.get_picker_drives());
     if let Some(at) = item_at(&drives, index) {
         let drive = drives.remove(at);
-        data.set_picker_drives(model(drives));
+        data.set_picker_drives(drives_model(drives));
         open_tab(data, drive);
     }
 }
@@ -228,14 +207,14 @@ fn toggle_usb(data: &KitDrivesData<'_>, closed: &Closed, _: i32) {
             }
         }
     }
-    data.set_tabs(model(tabs));
+    data.set_tabs(drives_model(tabs));
 }
 
 fn advance(data: &KitDrivesData<'_>, _: &Closed, _: i32) {
-    data.set_tabs(model(
+    data.set_tabs(drives_model(
         rows(&data.get_tabs()).into_iter().map(step_scan).collect(),
     ));
-    data.set_cards(model(
+    data.set_cards(drives_model(
         rows(&data.get_cards()).into_iter().map(step_scan).collect(),
     ));
     data.set_went("The scans moved on".into());
@@ -267,7 +246,7 @@ fn card_scan(data: &KitDrivesData<'_>, _: &Closed, index: i32) {
             },
             0.0,
         );
-        data.set_cards(model(cards));
+        data.set_cards(drives_model(cards));
     }
 }
 
@@ -298,48 +277,40 @@ fn progress_text(progress: f32) -> SharedString {
     percent_text(share, PROGRESS_WHOLE as u64).into()
 }
 
-fn space(used_gib: f32, total_gib: f32) -> (SharedString, SharedString) {
-    let text = |gib: f32| -> SharedString {
-        if gib > 0.0 {
-            size_text(f64::from(gib) * GIB).into()
-        } else {
-            SharedString::new()
-        }
-    };
-    (text(used_gib), text(total_gib))
-}
-
+/// A fake volume as Windows would give it, `used` of `total` GiB, through the app's own mapping; scanned.
 fn volume(
-    kind: DriveKind,
+    kind: VolumeKind,
     name: &str,
     label: &str,
     file_system: &str,
     used: f32,
     total: f32,
 ) -> Drive {
-    let (used_text, total_text) = space(used, total);
+    let bytes = |gib: f32| (f64::from(gib) * GIB) as u64;
+    let free = bytes(total - used);
     Drive {
-        kind,
-        name: name.into(),
-        label: label.into(),
-        path: format!("{name}\\").into(),
-        file_system: file_system.into(),
-        fast: file_system == "NTFS" && kind != DriveKind::Network,
-        used,
-        total,
-        used_text,
-        total_text,
         state: DriveScanState::Scanned,
-        ..Default::default()
+        ..from_volume(&Volume {
+            kind,
+            name: name.to_owned(),
+            label: label.to_owned(),
+            file_system: file_system.to_owned(),
+            space: Some(VolumeSpace {
+                capacity: bytes(total),
+                free,
+                free_to_user: free,
+            }),
+            system: false,
+        })
     }
 }
 
 fn c_drive() -> Drive {
-    volume(DriveKind::Fixed, "C:", "Windows", "NTFS", 670.0, 953.0)
+    volume(VolumeKind::Fixed, "C:", "Windows", "NTFS", 670.0, 953.0)
 }
 
 fn d_drive() -> Drive {
-    volume(DriveKind::Fixed, "D:", "Dati", "NTFS", 1210.0, 1863.0)
+    volume(VolumeKind::Fixed, "D:", "Dati", "NTFS", 1210.0, 1863.0)
 }
 
 /// A long Italian label, as Windows lets a user name a drive.
@@ -347,7 +318,7 @@ fn e_drive() -> Drive {
     Drive {
         state: DriveScanState::NotScanned,
         ..volume(
-            DriveKind::Fixed,
+            VolumeKind::Fixed,
             "E:",
             "Archivio fotografico di famiglia e backup dei telefoni",
             "exFAT",
@@ -361,7 +332,7 @@ fn usb_drive() -> Drive {
     Drive {
         state: DriveScanState::NotScanned,
         ..volume(
-            DriveKind::Removable,
+            VolumeKind::Removable,
             USB,
             "SanDisk Ultra",
             "exFAT",
@@ -375,18 +346,21 @@ fn network(name: &str, label: &str, path: &str) -> Drive {
     Drive {
         path: path.into(),
         state: DriveScanState::NotScanned,
-        ..volume(DriveKind::Network, name, label, "NTFS", 2900.0, 3725.0)
+        ..volume(VolumeKind::Network, name, label, "NTFS", 2900.0, 3725.0)
     }
 }
 
 /// A folder has a size and no total: no usage bar.
 fn folder(name: &str, path: &str, size_gib: f32) -> Drive {
-    let (used_text, _) = space(size_gib, 0.0);
     Drive {
         kind: DriveKind::Folder,
         name: name.into(),
         path: path.into(),
-        used_text,
+        used_text: if size_gib > 0.0 {
+            size_text(f64::from(size_gib) * GIB).into()
+        } else {
+            SharedString::new()
+        },
         state: DriveScanState::Scanned,
         closable: true,
         ..Default::default()
@@ -402,25 +376,25 @@ fn state_tabs() -> Vec<Drive> {
         scanning(
             Drive {
                 state: DriveScanState::NotScanned,
-                ..volume(DriveKind::Fixed, "J:", "Foto", "NTFS", 210.0, 476.0)
+                ..volume(VolumeKind::Fixed, "J:", "Foto", "NTFS", 210.0, 476.0)
             },
             0.1,
         ),
         e_drive(),
         Drive {
             state: DriveScanState::LivePaused,
-            ..volume(DriveKind::Fixed, "G:", "Giochi", "NTFS", 410.0, 476.0)
+            ..volume(VolumeKind::Fixed, "G:", "Giochi", "NTFS", 410.0, 476.0)
         },
         Drive {
             state: DriveScanState::Stopped,
             progress: 0.62,
             progress_text: progress_text(0.62),
-            ..volume(DriveKind::Fixed, "H:", "Backup", "NTFS", 1500.0, 1863.0)
+            ..volume(VolumeKind::Fixed, "H:", "Backup", "NTFS", 1500.0, 1863.0)
         },
         Drive {
             state: DriveScanState::Released,
             scanned_minutes: RELEASED_MINUTES,
-            ..volume(DriveKind::Fixed, "I:", "Video", "NTFS", 800.0, 931.0)
+            ..volume(VolumeKind::Fixed, "I:", "Video", "NTFS", 800.0, 931.0)
         },
         Drive {
             problem: DriveProblem::Gone,
@@ -448,7 +422,7 @@ fn cards() -> Vec<Drive> {
         Drive {
             state: DriveScanState::NotScanned,
             problem: DriveProblem::Locked,
-            ..volume(DriveKind::Fixed, "H:", "Backup", "NTFS", 1500.0, 1863.0)
+            ..volume(VolumeKind::Fixed, "H:", "Backup", "NTFS", 1500.0, 1863.0)
         },
         Drive {
             problem: DriveProblem::Unreachable,
@@ -456,7 +430,7 @@ fn cards() -> Vec<Drive> {
         },
         Drive {
             problem: DriveProblem::Failed,
-            ..volume(DriveKind::Fixed, "I:", "Video", "NTFS", 800.0, 931.0)
+            ..volume(VolumeKind::Fixed, "I:", "Video", "NTFS", 800.0, 931.0)
         },
     ]
 }

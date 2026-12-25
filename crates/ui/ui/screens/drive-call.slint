@@ -1,0 +1,163 @@
+// A drive not scanned yet (§ 2.2, § 6.11 «Before the analysis»): one call to action, centred. The drive's icon,
+// «Find out what takes up space on E:», «label (letter) · file system · used of total» from Windows and its usage bar;
+// the hero «Scan E:», the only primary button on screen, with «It only reads: nothing is changed.» beside it; the scan
+// mode's line; then the other drives, one row each with «Scan», and «Scan a folder…». Every «Scan» asks Rust
+// (`DrivesApi`).
+//
+// Not done: the drop target (dropping a folder is not built), the scan's progress in place (App 2), «Open» on another
+// drive already scanned (no scan exists yet), and scrolling when many drives are taller than the window (screens place
+// no `Flickable` and Dome UI has no scrolling area yet).
+
+import {
+    Button,
+    ButtonSize,
+    ButtonVariant,
+    EmptyState,
+    Icon,
+    Icons,
+    InkTone,
+    Label,
+    Size,
+    TypeStep,
+    UsageBar,
+} from "@dome-ui";
+import { Drive, DriveLook } from "../components/drive.slint";
+import { DrivesApi } from "drives-api.slint";
+import { ScanModeLine } from "scan-mode-line.slint";
+
+// Another drive in the list under the call to action: its icon, its name, its space and «Scan». A row that is the
+// drive of the call itself takes no room and holds nothing (a `for` cannot leave a row out).
+component OtherDrive {
+    in property <Drive> drive;
+    in property <bool> shown: true;
+
+    callback scan-requested();
+
+    height: root.shown ? Size.control : 0;
+
+    if root.shown: HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        spacing: Size.label-gap;
+
+        VerticalLayout {
+            alignment: center;
+
+            Icon {
+                source: DriveLook.icon(root.drive.kind);
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+
+            Label {
+                text: DriveLook.title(root.drive);
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Label {
+                text: DriveLook.space(root.drive);
+                step: TypeStep.caption;
+                tone: InkTone.muted;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Button {
+                text: @tr("Scan");
+                // Every row says «Scan»: a screen reader hears which drive.
+                accessible-label: @tr("Scan {0}", root.drive.name);
+                size: ButtonSize.small;
+                clicked => {
+                    root.scan-requested();
+                }
+            }
+        }
+    }
+}
+
+export component DriveCall inherits EmptyState {
+    in property <Drive> drive;
+
+    // The drives listed under the call: every other tab and the drives of the «+» menu.
+    property <int> others: DrivesApi.tabs.length - 1 + DrivesApi.picker-drives.length;
+
+    icon: DriveLook.icon(root.drive.kind);
+    title: @tr("Find out what takes up space on {0}", root.drive.name);
+    description: DriveLook.title(root.drive) + " · " + DriveLook.details(root.drive);
+
+    UsageBar {
+        value: root.drive.used;
+        maximum: root.drive.total;
+        label: @tr("{0} used", DriveLook.title(root.drive));
+        value-label: DriveLook.space(root.drive);
+    }
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: Size.group-gap;
+
+        Button {
+            text: @tr("Scan {0}", root.drive.name);
+            icon: Icons.play;
+            variant: ButtonVariant.primary;
+            size: ButtonSize.hero;
+            clicked => {
+                DrivesApi.scan-requested(root.drive);
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Label {
+                text: @tr("It only reads: nothing is changed.");
+                step: TypeStep.caption;
+                tone: InkTone.muted;
+            }
+        }
+    }
+
+    ScanModeLine { }
+
+    if root.others > 0: Label {
+        text: @tr("Other drives");
+        step: TypeStep.body-strong;
+    }
+
+    VerticalLayout {
+        for other in DrivesApi.tabs: OtherDrive {
+            drive: other;
+            shown: other.name != root.drive.name;
+            scan-requested => {
+                DrivesApi.scan-requested(other);
+            }
+        }
+
+        for other in DrivesApi.picker-drives: OtherDrive {
+            drive: other;
+            scan-requested => {
+                DrivesApi.scan-requested(other);
+            }
+        }
+    }
+
+    HorizontalLayout {
+        alignment: start;
+
+        Button {
+            text: @tr("Scan a folder…");
+            icon: Icons.folder-open;
+            clicked => {
+                DrivesApi.choose-folder-requested();
+            }
+        }
+    }
+}

@@ -32,6 +32,7 @@ pub mod kit_table;
 pub mod kit_tree;
 #[cfg(feature = "kit")]
 pub mod kit_treemap;
+pub mod main_window;
 pub mod operations;
 #[cfg(feature = "spikes")]
 pub mod proof;
@@ -40,3 +41,4 @@ pub mod spike;
 pub mod table_cells;
 #[cfg(feature = "kit")]
 pub mod table_columns;
+pub mod title_bar;
