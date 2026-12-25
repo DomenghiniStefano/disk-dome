@@ -1,8 +1,14 @@
 // The row every choice control draws: its mark (the box, the circle, the track, given as children) and its
 // label (`body`), the mark beside the label's first line. On one line a label that does not fit is cut with «…» and
 // says so through `cut`; wrapped, it grows the row downwards. The label sits on the mark's right, or on its left with
-// the mark at the row's end (a settings row). `Checkbox`, `RadioGroup` and `Switch` lay their pointer area over it,
-// and put their focus ring among the mark's children, so the ring follows the mark.
+// the mark at the row's end (a settings row). Without a text the row is the mark's own size, so a table row sets the
+// height. `Checkbox`, `RadioGroup` and `Switch` lay their pointer area over the row's content (`hit-width`,
+// `hit-height`), and put their focus ring among the mark's children, so the ring follows the mark.
+//
+// The row never caps its size to its content: a layout merges its items' maxima across its other axis by the smallest
+// (`docs/slint.md` › Slint 1.19 traps), so a capped one-line row beside a wrapped one would cut the wrapped one to one
+// line. Given more room, the row keeps its content at the top left, and the controls do not grow along a layout
+// (stretch 0).
 //
 // Not exported from `index.slint`: screens use the controls.
 
@@ -36,6 +42,11 @@ export component ChoiceRow {
 
     // The label does not fit on its line: the control says it whole in its tooltip.
     out property <bool> cut: label.cut;
+    // The content's own box, from the row's top left, where a click flips the control: the mark and the label as wide and
+    // tall as their text, never the room a layout added. A label on the left spans the row up to the mark; a row with
+    // no text is all target, sized by its cell.
+    out property <length> hit-width: root.label-first || !root.has-text ? root.width : min(root.width, root.preferred-width);
+    out property <length> hit-height: root.has-text ? min(root.height, root.preferred-height) : root.height;
 
     property <bool> has-text: root.text != "";
     property <length> gap: root.has-text ? Spacing.label-gap : 0;
@@ -45,11 +56,8 @@ export component ChoiceRow {
 
     min-width: root.mark-width + root.gap;
     preferred-width: root.mark-width + (root.has-text ? root.gap + label.preferred-width : 0);
-    // A label on the left pushes the mark to the row's end, as wide as the layout gives; otherwise the row hugs.
-    max-width: root.label-first ? Size.unbounded : self.preferred-width;
-    min-height: max(Size.choice-h, root.mark-height);
-    preferred-height: max(self.min-height, (root.has-text ? label.preferred-height : 0) + 2 * root.pad-y);
-    max-height: self.preferred-height;
+    min-height: root.has-text ? max(Size.choice-h, root.mark-height) : root.mark-height;
+    preferred-height: root.has-text ? max(self.min-height, label.preferred-height + 2 * root.pad-y) : self.min-height;
 
     // The mark, beside the label's first line.
     Rectangle {
@@ -65,7 +73,8 @@ export component ChoiceRow {
         x: root.label-first ? 0 : root.mark-width + root.gap;
         y: root.pad-y;
         width: root.label-width;
-        height: max(Type.line(TypeStep.body), root.height - 2 * root.pad-y);
+        // As tall as its text, at the top: a row stretched by a taller neighbour keeps it beside the mark.
+        height: max(Type.line(TypeStep.body), min(self.preferred-height, root.height - 2 * root.pad-y));
         text: root.text;
         step: TypeStep.body;
         wrap: root.wrap;

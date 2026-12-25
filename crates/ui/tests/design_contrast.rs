@@ -161,8 +161,8 @@ fn colour_tokens_meet_the_contrast_rules() {
             GRAPHIC,
         );
 
-        // A focus ring or a checkbox also sits in a field, on a control and on a row under the pointer: every ground
-        // at rest (`line-strong` failed on `raised` at 2.93:1 before 2026-11-28).
+        // A focus ring, a checkbox or an off switch's edge also sits in a field, on a control and on a row under the
+        // pointer: every ground at rest (`line-strong` failed on `raised` at 2.93:1 before 2026-11-28).
         let marked = [
             ("bg", theme.get_bg()),
             ("surface", theme.get_surface()),

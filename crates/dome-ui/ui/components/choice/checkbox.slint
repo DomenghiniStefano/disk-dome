@@ -1,8 +1,9 @@
 // Checkbox: a box of `checkbox` side, radius `control`, a 1 px `line-strong` edge; checked, an `accent` fill
-// with a `check` in `on-accent`; indeterminate, the same fill with a 2 px bar. The label on its right (`body`), the
-// whole row clickable. Space flips it, Enter does not (it belongs to the dialog's default button), as WAI-ARIA and
-// Radix; a click on an indeterminate box ticks it. One line by default, cut with «…» and said whole in the tooltip;
-// `wrap` lets a long label run onto more lines beside the box.
+// with a `check` in `on-accent`; indeterminate, the same fill with a 2 px bar. The label on its right (`body`), its
+// content clickable. Space flips it, Enter does not (it belongs to the dialog's default button), as WAI-ARIA and
+// Radix; a click on an indeterminate box ticks it, and a screen reader hears «Partly checked» as its value. A long
+// label wraps beside the box (`wrap`, `word` by default); on one line (`none`) it is cut with «…» and said whole in the
+// tooltip. Without a text it is the box alone, sized by its cell (a table row), and needs an `accessible-label`.
 
 import { Size } from "../../tokens/size.slint";
 import { Radius } from "../../tokens/radius.slint";
@@ -30,12 +31,14 @@ export component Checkbox {
     // sides write.
     in-out property <CheckboxState> state: CheckboxState.unchecked;
     in property <bool> enabled: true;
-    in property <LabelWrap> wrap: LabelWrap.none;
+    in property <LabelWrap> wrap: LabelWrap.word;
     // The Kit window only (`docs/slint.md` › The Kit).
     in property <KitState> kit-state: KitState.live;
     // Said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); a cut label says its
     // text. On a disabled box, the reason.
     in property <string> tooltip;
+    // Who draws its tooltip (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
+    in property <int> tooltip-host;
 
     // Whether its tooltip is showing (the tests read it).
     out property <bool> tooltip-shown: tip.shown;
@@ -46,24 +49,27 @@ export component Checkbox {
     property <bool> marked: root.state != CheckboxState.unchecked;
 
     function flip() {
-        root.state = root.state == CheckboxState.checked ? CheckboxState.unchecked : CheckboxState.checked;
-        root.toggled(root.state);
+        if (root.enabled) {
+            root.state = root.state == CheckboxState.checked ? CheckboxState.unchecked : CheckboxState.checked;
+            root.toggled(root.state);
+        }
     }
 
     min-width: row.min-width;
     preferred-width: row.preferred-width;
-    max-width: row.max-width;
     min-height: row.min-height;
     preferred-height: row.preferred-height;
-    max-height: row.max-height;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
     opacity: StateLook.faded(root.enabled);
 
     forward-focus: pressable;
     accessible-role: checkbox;
     accessible-label: root.text;
     accessible-checkable: true;
-    // Slint 1.19 has no «mixed» state: an indeterminate box reads as not checked.
+    // Slint 1.19 has no «mixed» state: an indeterminate box is not checked, and says so in its value.
     accessible-checked: root.state == CheckboxState.checked;
+    accessible-value: root.state == CheckboxState.indeterminate ? @tr("Partly checked") : "";
     accessible-enabled: root.enabled;
     accessible-description: root.tooltip;
     accessible-action-default => {
@@ -104,6 +110,10 @@ export component Checkbox {
     }
 
     pressable := Pressable {
+        x: 0;
+        y: 0;
+        width: row.hit-width;
+        height: row.hit-height;
         tooltip-shown: tip.shown;
         enabled: root.enabled;
         kit-state: root.kit-state;
@@ -118,6 +128,7 @@ export component Checkbox {
         text: root.tooltip;
         full-text: root.text;
         cut: row.cut;
+        host: root.tooltip-host;
         kit-state: root.kit-state;
         hovered: pressable.hovered;
         focused: pressable.show-focus;
