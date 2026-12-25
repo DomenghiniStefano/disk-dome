@@ -14,7 +14,9 @@ use diskdome_ui::generated::{
 };
 use diskdome_ui::kit;
 use dome_ui_headless::Headless;
-use dome_ui_headless::access::named;
+use dome_ui_headless::access::{named, only};
+use dome_ui_headless::pixels::rgba;
+use dome_ui_headless::waits::PAST_BASE;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
@@ -30,6 +32,11 @@ const DARK_SEGMENT: (f32, f32) = (125.0, 18.0);
 
 /// The title of the Kit's first section (`ui/kit/kit-text.slint`), which «scroll|toggle» does not match.
 const FIRST_SECTION: &str = "Text and digits · 12–13 px (test 7)";
+
+/// A secondary button of the Kit's Button section (`ui/kit/kit-button-section.slint`), named once in the Kit.
+const SECONDARY_BUTTON: &str = "Move everything to the Recycle Bin";
+/// Inside a button, in its left padding and clear of its rounded corners: where only its fill is drawn.
+const FILL_INSET: f32 = 3.0;
 
 /// The prefix of this test's shots (`Headless::save_shot`).
 const SHOTS: &str = "kit";
@@ -179,6 +186,16 @@ fn kit_switches_work_by_keyboard_and_pointer() {
     on_kit_thread(kit_run);
 }
 
+/// The fill of the one button named `label`, read in its left padding.
+fn fill_of(headless: &Headless, kit: &KitWindow, label: &str) -> [u8; 4] {
+    let button = only(kit, label, AccessibleRole::Button);
+    let (at, size) = (button.absolute_position(), button.size());
+    headless.pixel(
+        (at.x + FILL_INSET) as usize,
+        (at.y + size.height / 2.0) as usize,
+    )
+}
+
 fn kit_run() {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let kit = kit::open().expect("the Kit compiles");
@@ -223,7 +240,14 @@ fn kit_run() {
     headless.press_key(Key::Tab);
     headless.press_key(Key::End);
     assert!(kit.global::<Size>().get_compact());
-    headless.frame();
+    // The fills glide to the new theme as to a hover (`Motion.fast`), the chosen segments too: the shot waits for
+    // them, or it shows the moment of the switch, the light ink on the dark fills.
+    headless.wait(PAST_BASE);
+    assert_eq!(
+        fill_of(&headless, &kit, SECONDARY_BUTTON),
+        rgba(kit.global::<Theme>().get_control()),
+        "a secondary button's fill has reached the light theme"
+    );
     headless.save_shot(SHOTS, "light-compact");
 
     // A click chooses a segment and turns the focus ring off.

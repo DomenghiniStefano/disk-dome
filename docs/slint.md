@@ -543,7 +543,10 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   opened by a click has risen into place by the end of a sweep). Animations and timers are sampled at exact
   moments however slow the machine draws, so a frame mid-animation is read with `advance` or `wait`, never after a
   `std::thread::sleep`, which moves nothing: on the macOS CI a frame read after a real sleep came after the whole
-  fade. `frame()` still returns its real drawing time (`table_frame_time_headless.rs`).
+  fade. `frame()` still returns its real drawing time (`table_frame_time_headless.rs`). A theme switched at run time
+  glides every animated fill (`animate background`) to its new colour in `Motion.fast`, as a hover does, while the ink
+  changes at once: a pixel or a shot read right after the switch shows the old fill under the new ink, so it waits
+  past the glide first (`PAST_FAST`, or `PAST_BASE` with other motion).
 - A `Timer` or a `changed` handler is seen one frame later: let two frames run (`settle`) after an action.
 - **Test an animation or a visibility by pixels** over frames (`Headless::pixel`), against the window's ground
   read away from everything; `press` / `release` / `hover` / `click_with` drive a held press or Shift+click,
