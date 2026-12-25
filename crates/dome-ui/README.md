@@ -5,8 +5,9 @@ Nothing in it is specific to DiskDome; it moves to its own repository with the s
 https://trello.com/c/9yiz5cgx), and the name is provisional.
 
 Where each kind of fact lives: a value, with its use and reason, in its token file (`ui/tokens/`); the rules, the
-checks with their blind spots and the Slint traps in `docs/slint.md`; what a component does, until its behaviour moves
-to its tests, in `docs/screens.md` § 5; the look on the canvas «DiskDome — design system»
+checks with their blind spots and the Slint traps in `docs/slint.md`; what a component does in its tests and the
+header comment of its file (its interface and what it does not do yet); the shared states in `docs/screens.md` § 5;
+the look on the canvas «DiskDome — design system»
 (https://claude.ai/artifact/9uEkqjsB82zrQAAr9x97CD); the reasons in `docs/decisions.md`; open design questions for
 the designer in `docs/design-questions.md`. This file is the map.
 
@@ -82,8 +83,8 @@ switching redraws without restarting, and no component reads them to pick a look
 ## Components
 
 One line per component: what it is for · its file under `ui/` · its Kit section in `crates/ui/ui/kit/` · its
-off-screen test (in `crates/dome-ui-harness/tests/` unless a path says otherwise). Spec: `docs/screens.md` § 5; a row
-without a § holds its behaviour in the component's header comment and its test.
+off-screen test (in `crates/dome-ui-harness/tests/` unless a path says otherwise). A component's behaviour is in its
+header comment and its test.
 
 | Component | What for | File | Kit section | Test |
 | --- | --- | --- | --- | --- |

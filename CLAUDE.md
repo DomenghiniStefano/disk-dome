@@ -230,8 +230,6 @@ mapping and its deviations.
   - **motion durations** 90 · 140 · 200 ms (desktop speed);
   - **no glass or backdrop blur**: the software renderer (decision 9);
   - **layers**: popups are Slint `PopupWindow`s, not a z-index scale;
-  - **docs**: per-component behaviour still in `docs/screens.md` § 5 until it moves to tests (cards «Ristrutturazione
-    Dome UI · 5»).
 
 ## Workflow
 
