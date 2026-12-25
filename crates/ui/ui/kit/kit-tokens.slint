@@ -19,7 +19,7 @@ import {
     ButtonVariant,
     ButtonSize,
 } from "@dome-ui";
-import { KitSection, KitRow } from "kit-parts.slint";
+import { KitSection, KitRow, KitWrap } from "kit-parts.slint";
 
 struct KitColour { name: string, colour: color }
 struct KitCategory { name: string, category: FileCategory }
@@ -225,7 +225,6 @@ global KitTokenData {
         { name: "switch-knob", value: Size.switch-knob },
         { name: "checkbox-check", value: Size.checkbox-check },
         { name: "checkbox-bar-w", value: Size.checkbox-bar-w },
-        { name: "radio-mark", value: Size.radio-mark },
         { name: "choice-h", value: Size.choice-h },
         { name: "choice-gap-x", value: Size.choice-gap-x },
         { name: "badge-h", value: Size.badge-h },
@@ -297,6 +296,7 @@ global KitTokenData {
         { name: "radius-badge", value: Size.radius-badge },
         { name: "radius-control", value: Size.radius-control },
         { name: "radius-button", value: Size.radius-button },
+        { name: "radius-tab", value: Size.radius-tab },
         { name: "radius-card", value: Size.radius-card },
         { name: "radius-panel", value: Size.radius-panel },
         { name: "radius-swatch", value: Size.radius-swatch },
@@ -706,8 +706,8 @@ export component KitTokens inherits VerticalLayout {
     KitSection {
         title: "Radii";
 
-        HorizontalLayout {
-            alignment: start;
+        // It wraps: one tile more must not make the page wider than the smallest window.
+        KitWrap {
             spacing: KitGrid.gap;
             for item in KitTokenData.radii: KitTile {
                 name: item.name + " · " + item.value / Size.unit;

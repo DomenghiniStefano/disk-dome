@@ -42,7 +42,8 @@ import { KitState } from "../../kit-state.slint";
 import { InputMode } from "../../input-mode.slint";
 import { Label, LabelWrap } from "../label/label.slint";
 import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
-import { ScrollBar, ScrollBarVisibility } from "../scroll-bar/scroll-bar.slint";
+import { ScrollBarVisibility } from "../scroll-bar/scroll-bar.slint";
+import { ScrollArea } from "../scroll-area/scroll-area.slint";
 
 // A dialog's width: `small` 400, `medium` 520, `large` 680.
 export enum DialogSize { small, medium, large }
@@ -343,32 +344,24 @@ export component Dialog {
 
                     // `dialog-pad` between title, body and footer (`docs/slint.md` › Spacing), only around parts that
                     // are there.
-                    body-zone := VerticalLayout {
+                    VerticalLayout {
                         padding-top: root.has-body ? Size.dialog-pad : 0;
                         vertical-stretch: 1;
 
-                        body := Rectangle {
-                            min-height: 0;
-                            preferred-height: body-content.preferred-height;
+                        // A cut body says it scrolls: its bar sits in the middle of the right padding, beside it.
+                        ScrollArea {
+                            visibility: ScrollBarVisibility.auto;
+                            bar-overhang: (Size.dialog-pad + Size.scrollbar) / 2;
 
-                            flick := Flickable {
-                                width: parent.width;
-                                height: parent.height;
-                                // A mouse drag would take the drag from what the body holds (`docs/slint.md`).
-                                mouse-drag-pan-enabled: false;
-                                content-height: body-content.preferred-height;
+                            body-content := VerticalLayout {
+                                spacing: Size.dialog-gap;
 
-                                body-content := VerticalLayout {
-                                    width: flick.width;
-                                    spacing: Size.dialog-gap;
-
-                                    if root.description != "": Label {
-                                        text: root.description;
-                                        wrap: LabelWrap.word;
-                                    }
-
-                                    @children
+                                if root.description != "": Label {
+                                    text: root.description;
+                                    wrap: LabelWrap.word;
                                 }
+
+                                @children
                             }
                         }
                     }
@@ -408,18 +401,6 @@ export component Dialog {
                             }
                         }
                     }
-                }
-
-                // Over the right padding, beside the body: a cut body says it scrolls.
-                ScrollBar {
-                    x: parent.width - Size.border-hairline - (Size.dialog-pad + self.width) / 2;
-                    y: body-zone.y + body.y;
-                    height: body.height;
-                    visible: flick.content-height > flick.height;
-                    value <=> flick.content-y;
-                    content-length: flick.content-height;
-                    visible-length: flick.height;
-                    visibility: ScrollBarVisibility.auto;
                 }
 
                 // Reached by Tab from the last action: the focus goes round to the first control.

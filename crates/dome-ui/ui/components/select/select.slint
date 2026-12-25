@@ -43,6 +43,7 @@ import {
     MenuEntryKind,
     MenuStart,
 } from "../menu/menu-list.slint";
+import { MenuTrigger } from "../menu/menu-trigger.slint";
 
 // `small` sits in a toolbar beside small controls, `normal` in a toolbar or a form, `large` beside a large button;
 // the heights are the button's of the same name.
@@ -153,7 +154,8 @@ export component Select {
     preferred-height: button.height;
     max-height: button.height;
 
-    forward-focus: keys;
+    // The button takes the focus; `trigger` only hears what it leaves.
+    forward-focus: button;
     accessible-role: combobox;
     accessible-label: root.placeholder;
     accessible-value: root.shown;
@@ -189,20 +191,15 @@ export component Select {
     // Letters typed on the closed select.
     letters := Typeahead { }
 
-    keys := FocusScope {
+    // ↓, ↑ and typed letters arrive here unused from the button; Enter and Space are its own (a click).
+    trigger := MenuTrigger {
         enabled: root.enabled;
-        // ↓, ↑ and typed letters arrive here unused from the button; Enter and Space are its own (a click).
-        key-pressed(event) => {
-            if (event.text == Key.DownArrow) {
-                InputMode.keyboard = true;
-                root.open(MenuStart.first);
-                return accept;
-            }
-            if (event.text == Key.UpArrow) {
-                InputMode.keyboard = true;
-                root.open(MenuStart.last);
-                return accept;
-            }
+        is-open: root.is-open;
+        kit-state: root.kit-state;
+        open-requested(start) => {
+            root.open(start);
+        }
+        unhandled-key(event) => {
             if (!event.modifiers.control && !event.modifiers.alt && MenuNav.printable(event.text)) {
                 if (root.searchable) {
                     // Typing starts a search: the list opens with the letter in its field.
@@ -231,11 +228,11 @@ export component Select {
             width-mode: ButtonWidth.fill;
             enabled: root.enabled;
             tooltip: root.tooltip;
-            kit-state: root.is-open ? KitState.pressed : root.kit-state;
+            kit-state: trigger.button-state;
             // The select itself is the combo box screen readers see.
             accessible-role: none;
             clicked => {
-                root.open(InputMode.keyboard ? MenuStart.first : MenuStart.none);
+                root.open(trigger.click-start);
             }
         }
     }

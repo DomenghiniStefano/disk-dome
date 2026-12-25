@@ -38,9 +38,9 @@ const POINTER_OWNERS: &[&str] = &[
     "dome-ui/components/dialog/dialog.slint",
     "dome-ui/components/field/field-label.slint",
     "dome-ui/components/field/text-field.slint",
+    "dome-ui/components/menu/anchored-popup.slint",
     "dome-ui/components/menu/context-menu.slint",
     "dome-ui/components/menu/menu-list.slint",
-    "dome-ui/components/menu/menu.slint",
     "dome-ui/components/notice/toast.slint",
     "dome-ui/components/scroll-bar/scroll-bar.slint",
     "dome-ui/components/search-field/search-field.slint",
@@ -58,22 +58,37 @@ const POINTER_OWNERS: &[&str] = &[
 const FOCUS_OWNERS: &[&str] = &[
     "dome-ui/components/dialog/dialog.slint",
     "dome-ui/components/field/text-field.slint",
+    "dome-ui/components/menu/anchored-popup.slint",
     "dome-ui/components/menu/context-menu.slint",
-    "dome-ui/components/menu/menu-button.slint",
     "dome-ui/components/menu/menu-list.slint",
+    "dome-ui/components/menu/menu-trigger.slint",
     "dome-ui/components/menu/menu.slint",
     "dome-ui/components/notice/toast.slint",
     "dome-ui/components/search-field/search-field.slint",
-    "dome-ui/components/select/select.slint",
     "dome-ui/components/table/table.slint",
     "dome-ui/components/tool-bar/tool-bar-row.slint",
     "dome-ui/components/treemap/treemap.slint",
     "dome-ui/primitives/focus-target.slint",
 ];
 
+/// The file that places a `PopupWindow`: `AnchoredPopup` is the popup of every menu level and of the SearchField's
+/// suggestions, and the one fade out they share (`docs/slint.md` › Slint 1.19 traps).
+const POPUP_OWNERS: &[&str] = &["dome-ui/components/menu/anchored-popup.slint"];
+
+/// The files that place a `Flickable`: `ScrollArea` scrolls every content under our bars; the SearchField's line of
+/// chips and text scrolls sideways under its caret, with no bar.
+const FLICKABLE_OWNERS: &[&str] = &[
+    "dome-ui/components/scroll-area/scroll-area.slint",
+    "dome-ui/components/search-field/search-field.slint",
+];
+
 /// The file that places a `Timer` (rule `raw-timer`): `Wait` starts a running wait again, which a bare `Timer` does
 /// not (`docs/slint.md`, Slint 1.19 traps).
 const TIMER_OWNERS: &[&str] = &["dome-ui/primitives/wait.slint"];
+
+/// The file that reads the Menu key (rule `context-key`): `MenuKeys.opens-context` answers the Menu key and Shift+F10
+/// for every area that opens a context menu.
+const MENU_KEY_OWNERS: &[&str] = &["dome-ui/components/menu/menu-list.slint"];
 
 /// Breaks the tree keeps on purpose, with their reason: `count` hits of `rule` that are exactly `hit` in the file at
 /// `path`. One more such hit fails, and so does one fewer, so the list only shrinks. Sorted by rule, path and hit.
@@ -100,13 +115,6 @@ const ALLOWED: &[Allowed] = &[
         hit: "callback room-changed",
         count: 1,
         reason: "hands the Table's `room-changed` to Rust under the same name: renamed with it",
-    },
-    Allowed {
-        rule: "raw-element",
-        path: "components/action-progress.slint",
-        hit: "Flickable {",
-        count: 1,
-        reason: "the running operations' popup scrolls its rows itself: Dome UI has no popup panel to build it from yet",
     },
     Allowed {
         rule: "raw-element",
@@ -217,8 +225,8 @@ const RULES: &[Rule] = &[
                     &s.bare,
                 );
             }
-            // In Dome UI each of these elements is placed only by its owners. Blind spots: `PopupWindow`,
-            // `Flickable` and `Path` have no owners list; the Kit and the test windows are not checked.
+            // In Dome UI each of these elements is placed only by its owners. Blind spots: `Path` has no owners list;
+            // the Kit and the test windows are not checked.
             if !s.path.starts_with(DOME_UI) {
                 return vec![];
             }
@@ -227,6 +235,8 @@ const RULES: &[Rule] = &[
                 ("Image", IMAGE_OWNERS),
                 ("TouchArea", POINTER_OWNERS),
                 ("FocusScope", FOCUS_OWNERS),
+                ("PopupWindow", POPUP_OWNERS),
+                ("Flickable", FLICKABLE_OWNERS),
             ]
             .iter()
             .filter(|(_, owners)| !owners.contains(&s.path.as_str()))
@@ -415,6 +425,17 @@ const RULES: &[Rule] = &[
         },
     },
     Rule {
+        name: "context-key",
+        check: |s| {
+            // The keys that open a context menu are one test, `MenuKeys.opens-context(event)`, everywhere: a copy would
+            // drift (Shift+F10 forgotten in one area). Blind spot: Shift+F10 tested alone, without the Menu key.
+            if MENU_KEY_OWNERS.contains(&s.path.as_str()) {
+                return vec![];
+            }
+            hits(r"\bKey\.Menu\b", &s.bare)
+        },
+    },
+    Rule {
         name: "no-fill-hover",
         check: |s| {
             // A control with no fill at rest takes the veil (`StateLook.veil`) under the pointer, never the filled
@@ -599,7 +620,10 @@ fn every_listed_path_exists() {
         .chain(IMAGE_OWNERS)
         .chain(POINTER_OWNERS)
         .chain(FOCUS_OWNERS)
+        .chain(POPUP_OWNERS)
+        .chain(FLICKABLE_OWNERS)
         .chain(TIMER_OWNERS)
+        .chain(MENU_KEY_OWNERS)
         .chain(SORTED_EXPORTS)
         .copied()
         .chain(SORTED_FILE_LISTS.iter().map(|(path, _)| *path))
@@ -858,18 +882,44 @@ fn raw_element_holds_dome_ui_to_its_owners() {
         count("dome-ui/components/icon/icon.slint", "FocusScope { }"),
         1
     );
+    // A popup and a scrolled content are built on `AnchoredPopup` and `ScrollArea`.
+    assert_eq!(
+        count("dome-ui/components/select/select.slint", "PopupWindow { }"),
+        1
+    );
+    assert_eq!(
+        count(
+            "dome-ui/components/menu/anchored-popup.slint",
+            "popup := PopupWindow { }"
+        ),
+        0
+    );
+    assert_eq!(
+        count("dome-ui/components/dialog/dialog.slint", "Flickable { }"),
+        1
+    );
+    assert_eq!(
+        count(
+            "dome-ui/components/scroll-area/scroll-area.slint",
+            "flick := Flickable { }"
+        ),
+        0
+    );
     assert_eq!(count("kit/kit-parts.slint", "Text { }"), 0);
 }
 
 #[test]
 fn the_rules_own_lists_are_sorted() {
     let file_lists: Vec<&str> = SORTED_FILE_LISTS.iter().map(|(path, _)| *path).collect();
-    let lists: [&[&str]; 7] = [
+    let lists: [&[&str]; 10] = [
         TEXT_OWNERS,
         IMAGE_OWNERS,
         POINTER_OWNERS,
         FOCUS_OWNERS,
+        POPUP_OWNERS,
+        FLICKABLE_OWNERS,
         TIMER_OWNERS,
+        MENU_KEY_OWNERS,
         SORTED_EXPORTS,
         &file_lists,
     ];

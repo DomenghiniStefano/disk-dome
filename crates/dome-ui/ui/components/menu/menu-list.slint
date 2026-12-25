@@ -4,11 +4,12 @@
 // `Menu`, or on its own where a list behaves like a menu (the command palette).
 //
 // The label is `body`; a hint and the shortcut are `caption` `ink-faint`, the shortcut at the row's end; a section
-// title is `overline`. The highlight, from the pointer or the keys, is `state-hover`, not the accent: a menu is not
-// a selection. A `danger` item has its text and icon in `danger`; a disabled one is faded by `disabled`, highlighted
-// by the keys but never chosen, as in Windows. A long label is cut at `list-max-width`. A disabled item's `reason`, or
-// else a cut label's whole text, shows in the row's tooltip: after the delay on hover, at once on the keys' highlight
-// once the list is `at-rest`; inside a popup, the popup's `TooltipHost` draws it over the popup (`tooltip-host`).
+// title is `caption-strong`. The highlight, from the pointer or the keys, is `state-hover`, not the accent: a menu is
+// not a selection. A `danger` item has its text and icon in `danger`; a disabled one is faded by `disabled`,
+// highlighted by the keys but never chosen, as in Windows. A long label is cut at `list-max-width`. A disabled item's
+// `reason`, or else a cut label's whole text, shows in the row's tooltip: after the delay on hover, at once on the keys'
+// highlight once the list is `at-rest`; inside a popup, the popup's `TooltipHost` draws it over the popup
+// (`tooltip-host`).
 //
 // Slint functions have no loops and strings no prefix test, so the walk over the entries and the type-ahead are
 // answered by Rust through `MenuNav` (`crates/dome-ui/src/menu.rs`, wired by `menu_nav!` on every window).
@@ -23,14 +24,14 @@ import { InputMode } from "../../input-mode.slint";
 import { StateLook } from "../../primitives/state-look.slint";
 import { Label } from "../label/label.slint";
 import { Icon, IconSize } from "../icon/icon.slint";
-import { ScrollBar } from "../scroll-bar/scroll-bar.slint";
+import { ScrollArea } from "../scroll-area/scroll-area.slint";
 import { UsageBar, UsageBarSize } from "../usage-bar/usage-bar.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
 import { Wait } from "../../primitives/wait.slint";
 import { Typeahead } from "../../primitives/typeahead.slint";
 
 // What a menu entry is: a plain item, an item with a check box or a radio dot (a group runs between
-// separators or section titles), a separator line, or a section's overline title.
+// separators or section titles), a separator line, or a section title in caption-strong.
 export enum MenuEntryKind { item, checkbox, radio, separator, section }
 
 // `danger`: an item that cannot be undone, as «Delete permanently» (§ 6.3).
@@ -84,12 +85,19 @@ export global MenuNav {
     pure callback toggled(entries: [MenuEntry], id: string) -> [MenuEntry];
 }
 
-// The keys that move a list's highlight: ↑ ↓ one item, PgUp PgDn a page, Home End the ends. Read by the list
-// and by a field that drives a list from outside it (the SearchField's suggestions).
+// The keys of a menu, read wherever one is driven or opened from the keyboard.
 export global MenuKeys {
+    // The keys that move a list's highlight: ↑ ↓ one item, PgUp PgDn a page, Home End the ends. Read by the list
+    // and by a field that drives a list from outside it (the SearchField's suggestions, a combobox's search).
     public pure function moves(key: string) -> bool {
         return key == Key.DownArrow || key == Key.UpArrow || key == Key.PageDown || key == Key.PageUp
             || key == Key.Home || key == Key.End;
+    }
+
+    // The keys that open a context menu: the Menu key and Shift+F10 (Windows' own pair). Read by every area that
+    // opens one from the keyboard (`ContextMenu`, the table's rows and header, the map).
+    public pure function opens-context(event: KeyEvent) -> bool {
+        return event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift);
     }
 
     // Where a key that `moves` takes the highlight from `from` (-1: none yet); -1 when there is no item.
@@ -261,7 +269,7 @@ component MenuRow {
         x: Size.item-pad-x;
         width: root.width - 2 * Size.item-pad-x;
         text: root.entry.label;
-        step: TypeStep.overline;
+        step: TypeStep.caption-strong;
         tone: InkTone.muted;
         accessible-role: none;
     }
@@ -328,6 +336,14 @@ export component MenuList {
     callback submenu-left();
     // A key the list does not use (Esc, ←, Tab): the menu around it decides.
     callback unhandled-key(event: KeyEvent) -> EventResult;
+    // The list was just built (each time the popup it sits in opens): its owner sets where it starts and where the
+    // focus goes. Said from the list's own `init`, since an element placed in a popup through `@children`
+    // (`AnchoredPopup`) cannot reach itself from an `init` of its own (`docs/slint.md` › Slint 1.19 traps).
+    callback opened();
+
+    init => {
+        root.opened();
+    }
 
     // The item the pointer rests on, waiting for `Motion.submenu-delay` before its submenu opens.
     property <int> pending: -1;
@@ -456,14 +472,12 @@ export component MenuList {
             tone: InkTone.faint;
         }
 
-        flick := Flickable {
-            content-height: rows.preferred-height;
-            // A mouse drag over the items picks one; it never scrolls the list (`docs/slint.md`).
-            mouse-drag-pan-enabled: false;
+        // A mouse drag over the items picks one; it never scrolls the list. The bar lies over the rows' right padding.
+        flick := ScrollArea {
+            width: root.width;
+            height: root.height;
 
             rows := VerticalLayout {
-                width: flick.width;
-
                 for entry[index] in root.entries: row := MenuRow {
                     entry: entry;
                     row-height: root.row-height;
@@ -508,15 +522,6 @@ export component MenuList {
                     }
                 }
             }
-        }
-
-        bar := ScrollBar {
-            x: root.width - self.width;
-            height: root.height;
-            visible: flick.content-height > flick.height;
-            value <=> flick.content-y;
-            content-length: flick.content-height;
-            visible-length: flick.height;
         }
     }
 }

@@ -25,13 +25,13 @@ const HEIGHT: u32 = 600;
 // From the spec, in the dark theme and the normal density (the window's defaults).
 /// `body` line (`docs/slint.md` › Typography): the label's height.
 const LABEL: f32 = 18.0;
-/// `field-gap` (Pending design, 4): between the label, the box and each message.
+/// `field-gap` (4): between the label, the box and each message.
 const GAP: f32 = 4.0;
 /// `control` (`docs/slint.md` › Sizes and density): the box's height.
 const BOX: f32 = 28.0;
 /// `caption` line (`docs/slint.md` › Typography): one line of help or error.
 const MESSAGE: f32 = 16.0;
-/// `field-w` (Pending design, 240): the field's width in a row that does not stretch it.
+/// `field-w` (240): the field's width in a row that does not stretch it.
 const FIELD_W: f32 = 240.0;
 /// `line`, `accent-text` (a focused edge) and `danger` in the dark theme (`docs/slint.md` › Colour, `docs/slint.md` ›
 /// Borders and focus), as the edge pixel reads them (opaque).
@@ -63,7 +63,7 @@ const GROUND_X: usize = 3;
 const CENTRE_TOLERANCE: f32 = 0.5;
 /// How far from the field's start the text is looked for, short of its end.
 const READ_W: usize = 160;
-/// `field-w-min` (Pending design, 80): the narrowest a field goes.
+/// `field-w-min` (80): the narrowest a field goes.
 const FIELD_W_MIN: f32 = 80.0;
 /// How far each side of a field's right edge a long label's row is read: the «…» before it, the ground after.
 const CUT_SPAN: usize = 24;

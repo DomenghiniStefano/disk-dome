@@ -11,6 +11,7 @@
 // click first and opens the menu from its own handler, as the table does for the row under the pointer.
 
 import { InputMode } from "../../input-mode.slint";
+import { MenuKeys } from "menu-list.slint";
 
 export component ContextMenu {
     in property <bool> enabled: true;
@@ -40,7 +41,7 @@ export component ContextMenu {
         focus-on-click: false;
         // The focused child's unused keys arrive here.
         key-pressed(event) => {
-            if (event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift)) {
+            if (MenuKeys.opens-context(event)) {
                 InputMode.keyboard = true;
                 root.requested(root.key-x, root.key-y);
                 return accept;

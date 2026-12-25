@@ -55,7 +55,7 @@ Window: default 1280 × 800, minimum 960 × 600, size and splitter positions rem
 
 | Region | Height normal / compact | Ground | Content |
 | --- | --- | --- | --- |
-| Title bar | 32 | `frame` (a step deeper than `bg`) | app mark, **drive tabs** (below, `crates/ui/ui/components/drive-tabs.slint`) and «+», drag area, caption buttons; the active tab takes `bg` and joins the toolbar, with a 2 px `accent` mark under its content. the tabs sit in the title bar (owner, 2026-11-24), if the custom title bar spike passes (§ 12, test 1); otherwise in the toolbar |
+| Title bar | 32 | `frame` (a step deeper than `bg`) | app mark, **drive tabs** (below, `crates/ui/ui/components/drive-tabs.slint`) and «+», drag area, caption buttons; the active tab takes `bg` and joins the toolbar, with a 2 px `accent` mark under its content |
 | Toolbar | 36 / 32 | `bg` | only what works everywhere: Back; «Scan again» (secondary; before the first scan the call to action is in the middle, § 2.2) or «Stop»; search («Search for a file or folder», case and regex toggles) and Filters once the drive is scanned; Settings; «⋯», the app menu (Export…, Command palette, Keyboard shortcuts, Settings, Help, Report a problem, About DiskDome; § 6.19) |
 | Filter bar | 28 / 24, only when a filter is active | `bg` | filter chips, «Clear filters» |
 | Info bar | 32 / 28, only when there is a message | state soft fill | one message with its action (scan mode, errors) |
@@ -159,7 +159,7 @@ to 400 px. Nothing else changes with the size: the same regions, more rows and a
   GB TB`, the default: the same numbers the user sees in Windows, 931 GB for a «1 TB» drive), binary with honest
   labels (`KiB MiB GiB TiB`), decimal (`KB MB GB TB`, ×1000).
 - **Size cell**: the number right-aligned and the unit in its own 24 px slot, left-aligned, `ink-muted`, a space
-  (`table-unit-gap`, pending design: 4 px) after the number; so numbers align on their last digit whatever the unit.
+  (`table-unit-gap`, 4 px) after the number; so numbers align on their last digit whatever the unit.
 - **Counts**: grouped by the interface language (`13.817.523` / `13,817,523`); in the narrow side panel and the
   status bar, counts ≥ 100 000 are shortened to three figures (`13,8 M`, `4,1 M`) with the full value in the
   tooltip.
@@ -565,7 +565,7 @@ Row states and special entries, as the tables show them:
 
 | State | Look |
 | --- | --- |
-| pending (delete / move running) | `pending` opacity; a 16 px progress ring (2 px, `accent` on `line-strong`) instead of the icon, its arc as long as the progress and turning once every `spin` (pending design, 1 s; still from the top with reduced motion); not selectable until the file system confirms; the tooltip says the action and its percentage |
+| pending (delete / move running) | `pending` opacity; a 16 px progress ring (2 px, `accent` on `line-strong`) instead of the icon, its arc as long as the progress and turning once every `spin` (1 s; still from the top with reduced motion); not selectable until the file system confirms; the tooltip says the action and its percentage |
 | protected (system item) | `shield-alert` badge «system» in `warning` after the name; nothing else changes until an action touches it |
 | rebuildable (`node_modules`, `target`, caches) | `recycle` badge «rebuildable» in `ink-muted` |
 | filtered-out ancestor (search) | name in `ink-faint`, kept to show the path to a match |

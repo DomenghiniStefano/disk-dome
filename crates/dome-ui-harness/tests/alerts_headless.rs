@@ -10,7 +10,8 @@
 //! replaced, at once under reduced motion) while its buttons do nothing, letting the clicks beside its card through,
 //! replaced by the next one, going by itself by the clock, stopping under the pointer and with the focus in it, giving
 //! the focus back to the screen's return target when it goes with the focus in it (and leaving it alone otherwise),
-//! reached by F6 (from a text field too) and left by F6 again or Esc, and waiting hidden while a popup is open.
+//! reached by F6 (from a text field too) and left by F6 again or Esc (one Esc, even with its `x`'s tooltip showing),
+//! and waiting hidden while a popup is open.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the window with a toast, for a look.
 
@@ -23,6 +24,9 @@ use dome_ui_harness::generated::{KitAlertsHarness, Theme};
 use dome_ui_headless::Headless;
 use slint::ComponentHandle;
 use slint::platform::Key;
+use support::bubble;
+
+mod support;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -38,7 +42,7 @@ const STATUS_BAR: f32 = 22.0;
 /// `docs/slint.md` › Layers and collisions).
 const TOAST_W: f32 = 360.0;
 const NOTICE_MARGIN: f32 = 16.0;
-/// Inside the card: its 1 px edge (`border-hairline`), `toast-pad-x` 10 and `toast-pad-y` 6 (pending design), and the
+/// Inside the card: its 1 px edge (`border-hairline`), `toast-pad-x` 10 and `toast-pad-y` 6, and the
 /// first line as tall as the buttons on it (`control-sm`, 24 at normal density).
 const EDGE: f32 = 1.0;
 const PAD_X: f32 = 10.0;
@@ -47,7 +51,7 @@ const LINE_BOX: f32 = 24.0;
 /// The close button (`toast-close`, 20), and the gap before it (`label-gap`, 6).
 const CLOSE: f32 = 20.0;
 const GAP: f32 = 6.0;
-/// The row of actions under the text: `toast-gap` 2 (pending design) above it, `control-sm` tall; each action's word
+/// The row of actions under the text: `toast-gap` 2 above it, `control-sm` tall; each action's word
 /// lines up with the text, which starts after the 16 px icon and the gap (`toast-action-pad-x` 4 of padding in front).
 const ROW_GAP: f32 = 2.0;
 const ROW_START: f32 = 16.0 + GAP - 4.0;
@@ -78,6 +82,8 @@ const AFTER_DELAY: Duration = Duration::from_millis(700);
 
 /// A notice of a few words: 2.5 s + 14 × 60 ms = 3.34 s, under the minimum, so it stays 4 s (`ToastClock`).
 const SHORT: &str = "Copied 3 items";
+/// The toast's `x` name, which its tooltip says.
+const CLOSE_LABEL: &str = "Close";
 const MIN_TIME: Duration = Duration::from_millis(4000);
 /// How far from the end of a notice's time the test looks: well inside it, and well past it, for a busy CI machine.
 const MARGIN: Duration = Duration::from_millis(600);
@@ -829,4 +835,33 @@ fn info_bars_and_toasts() {
         action_clicks + 2,
         "F6 from a text field moves the focus to the notice"
     );
+}
+
+/// F6 on a notice without an action focuses its `x`, whose tooltip shows at once: one Esc still closes the notice,
+/// takes the tooltip with it, and gives the focus back.
+#[test]
+fn esc_closes_a_toast_while_its_x_says_its_tooltip() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitAlertsHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    harness.set_close_label(CLOSE_LABEL.into());
+    settle(&mut headless);
+
+    // The screen's key handler hands F6 on from where the focus is: the field.
+    headless.click(harness.get_field_centre_x(), harness.get_field_centre_y());
+    show(&harness, SHORT, "", 0, true);
+    settle(&mut headless);
+    headless.press_key(Key::F6);
+    settle(&mut headless);
+    assert_eq!(
+        bubble(&harness).as_deref(),
+        Some(CLOSE_LABEL),
+        "F6 focuses the x, which says its tooltip at once"
+    );
+    headless.press_key(Key::Escape);
+    settle(&mut headless);
+    assert!(!harness.get_toast_open(), "one Esc closes the notice");
+    assert_eq!(bubble(&harness), None, "the tooltip goes with it");
+    assert!(harness.get_back_focused(), "the focus goes back");
 }
