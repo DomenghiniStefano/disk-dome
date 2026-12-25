@@ -10,8 +10,10 @@
 // - a Tab stop, with the focus ring while the keyboard moves (`InputMode.keyboard`); `focusable: false` leaves it out
 //   of the Tab order where its control removes from the keyboard itself (Delete on a chip, Ctrl+W on a tab), and then
 //   a click does not take the focus;
-// - its tooltip says `label` after the delay, at once on keyboard focus, and Esc puts it away;
+// - its tooltip says `label` after the delay (with `tooltip-shortcut`, the keys that do the same), at once on keyboard
+//   focus, and Esc puts it away;
 // - a screen reader hears a button named `label`, and can invoke it.
+// A chip's second small action (a saved filter's rename) takes the same square with another `icon` (`pencil`).
 // What it does not do: a text beside the icon (a closing action with words is a `Button`), a size between the two.
 
 import { Size } from "../../tokens/size.slint";
@@ -58,6 +60,11 @@ export component DismissButton {
     in property <bool> focusable: true;
     // Who draws its tooltip (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
     in property <int> tooltip-host;
+    // The keys that do the same from the keyboard (a tab's «Ctrl+W»), shown after the label in its tooltip, as every
+    // Windows tab bar says «Close tab (Ctrl+W)»; the control handles the keys.
+    in property <string> tooltip-shortcut;
+    // Lucide's `x` by default; a chip's second action swaps it (a saved filter's `pencil`).
+    in property <image> icon: Icons.x;
     // The Kit window only (`docs/slint.md` › The Kit).
     in property <KitState> kit-state: KitState.live;
 
@@ -93,7 +100,7 @@ export component DismissButton {
     }
 
     Icon {
-        source: Icons.x;
+        source: root.icon;
         size: DismissLook.icon(root.size);
         tone: DismissLook.tone(pressable.hovered);
     }
@@ -111,6 +118,7 @@ export component DismissButton {
     // After the pointer area, so over a disabled button it can watch the pointer itself.
     tip := Tooltip {
         text: root.label;
+        shortcut: root.tooltip-shortcut;
         host: root.tooltip-host;
         kit-state: root.kit-state;
         hovered: pressable.hovered;

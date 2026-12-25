@@ -1,5 +1,5 @@
 // The Kit's DismissButton section (`crates/dome-ui/ui/components/dismiss-button/dismiss-button.slint`,
-// `docs/slint.md` › The Kit): both sizes in every state; it also shows inside the Chip, the drive tabs, the InfoBar and
+// `docs/slint.md` › The Kit): both sizes in every state, and a tab's with its shortcut; it also shows inside the Chip, the drive tabs, the InfoBar and
 // the Toast. Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
 
 import { DismissButton, DismissSize } from "@dome-ui";
@@ -24,6 +24,21 @@ export component KitDismissButtonSection inherits VerticalLayout {
                     label: "Close";
                     kit-state: state.state;
                     enabled: state.enabled;
+                }
+            }
+        }
+
+        KitRow {
+            name: "shortcut";
+
+            // A tab's `x`: its tooltip says «Close tab» and Ctrl+W.
+            VerticalLayout {
+                alignment: center;
+
+                DismissButton {
+                    size: DismissSize.small;
+                    label: "Close tab";
+                    tooltip-shortcut: "Ctrl+W";
                 }
             }
         }

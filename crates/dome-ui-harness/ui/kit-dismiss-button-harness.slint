@@ -1,7 +1,7 @@
 // The DismissButton's test window (`tests/dismiss_button_headless.rs`,
 // `crates/dome-ui/ui/components/dismiss-button/dismiss-button.slint`): a button for Tab to start from, then a `normal`
-// and a `small` one, a disabled one and one out of the Tab order, in a row, each counting its `clicked`. Tests only;
-// texts are the test's own, not translated.
+// and a `small` one, a disabled one and one out of the Tab order with a shortcut, in a row, each counting its
+// `clicked`. Tests only; texts are the test's own, not translated.
 
 import {
     Button,
@@ -81,6 +81,7 @@ export component KitDismissButtonHarness inherits DomeWindow {
         loose := DismissButton {
             label: "Close tab";
             focusable: false;
+            tooltip-shortcut: "Ctrl+W";
             clicked => {
                 root.loose-clicks += 1;
             }
