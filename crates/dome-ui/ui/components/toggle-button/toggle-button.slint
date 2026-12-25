@@ -6,7 +6,6 @@
 
 import { Radius } from "../../tokens/radius.slint";
 import { Border } from "../../tokens/border.slint";
-import { Opacity } from "../../tokens/opacity.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { TypeStep } from "../../tokens/type.slint";
@@ -61,7 +60,7 @@ export component ToggleButton {
     min-width: root.has-text ? min(root.height, content.preferred-width) : root.height;
     preferred-width: root.has-text ? max(root.height, content.preferred-width) : root.height;
     max-width: self.preferred-width;
-    opacity: root.enabled ? 1 : Opacity.disabled;
+    opacity: StateLook.faded(root.enabled);
 
     forward-focus: pressable;
     accessible-role: button;

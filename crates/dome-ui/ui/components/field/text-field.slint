@@ -19,7 +19,7 @@
 
 import { Size } from "../../tokens/size.slint";
 import { Spacing } from "../../tokens/spacing.slint";
-import { Opacity } from "../../tokens/opacity.slint";
+import { StateLook } from "../../primitives/state-look.slint";
 import { TypeStep } from "../../tokens/type.slint";
 import { InputMode } from "../../input-mode.slint";
 import { InkTone } from "../../tones.slint";
@@ -75,7 +75,7 @@ export component TextField {
     min-width: Size.field-w-min;
     preferred-width: Size.field-w;
     horizontal-stretch: 1;
-    opacity: root.enabled ? 1 : Opacity.disabled;
+    opacity: StateLook.faded(root.enabled);
 
     forward-focus: entry;
 
