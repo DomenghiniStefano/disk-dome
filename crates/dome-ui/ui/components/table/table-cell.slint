@@ -1,0 +1,268 @@
+// The table's cells after the Name: a cell drawn as its column's kind says, its measure for a fit, an actions cell, and
+// the badges a name carries.
+
+import { Size } from "../../tokens/size.slint";
+import { Theme } from "../../tokens/theme.slint";
+import { Icons } from "../../icons/icons.slint";
+import { InkTone } from "../../tones.slint";
+import { KitState } from "../../kit-state.slint";
+import { Label } from "../label/label.slint";
+import { Icon, IconSize } from "../icon/icon.slint";
+import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
+import { Badge, BadgeVariant } from "../badge/badge.slint";
+import { Tooltip } from "../tooltip/tooltip.slint";
+import { MenuEntry } from "../menu/menu-list.slint";
+import { TableBadge, TableCell, TableColumnKind } from "table-types.slint";
+import { TableColumnAlign, TableLook, TableTexts } from "table-look.slint";
+
+// The width a cell's content takes, its padding included: what its column fits to. The text is measured by a
+// `Label` in the cell's own step, never drawn; the parts `TableCellView` lays beside it are added (a size's unit slot,
+// a percent's bar and slot), and an actions cell takes all its stops (`TableLook.actions-width`).
+export component TableCellFit {
+    in property <TableCell> cell;
+    in property <TableColumnKind> kind;
+    // An `actions` cell's: its column's `inline-actions`, and its buttons' side (the row's height).
+    in property <int> inline;
+    in property <length> side;
+
+    out property <length> content-width: root.kind == TableColumnKind.actions ? TableLook.actions-width(root.cell.actions, root.inline, root.side)
+        : root.kind == TableColumnKind.percent ? 2 * Size.cell-pad-x + Size.bar-w + Size.table-bar-gap + Size.table-percent-slot
+        : 2 * Size.cell-pad-x + probe.preferred-width + (root.kind == TableColumnKind.size ? Size.table-unit-gap + Size.table-unit-slot : 0px);
+
+    probe := Label {
+        x: 0;
+        visible: false;
+        text: root.cell.text;
+        step: TableLook.step(root.kind);
+        accessible-role: none;
+    }
+}
+
+// One cell, drawn as its column's kind says (§ 4.1, § 4.2): the text at the cell padding on the column's side (flags in
+// `caption`); a size's number right-aligned with its unit in a slot of its own; a percent's bar with its number.
+export component TableCellView {
+    in property <TableCell> cell;
+    in property <TableColumnKind> kind;
+    // The pointer over the cell where it shows, and a press on the row: a press on the cell puts its tooltip away.
+    in property <bool> hovered;
+    in property <bool> pressed;
+
+    property <TableColumnAlign> side: TableLook.align(root.kind);
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+
+        if root.kind != TableColumnKind.size && root.kind != TableColumnKind.percent: Rectangle {
+            width: 100%;
+            height: 100%;
+
+            Label {
+                x: Size.cell-pad-x;
+                width: max(0px, parent.width - 2 * Size.cell-pad-x);
+                height: parent.height;
+                text: root.cell.text;
+                tone: root.cell.tone;
+                step: TableLook.step(root.kind);
+                align: TableLook.text-align(root.side);
+            }
+        }
+
+        if root.kind == TableColumnKind.size: HorizontalLayout {
+            padding-left: Size.cell-pad-x;
+            padding-right: Size.cell-pad-x;
+            // «140 KB», not «140KB» (§ 4.1).
+            spacing: Size.table-unit-gap;
+
+            Label {
+                text: root.cell.text;
+                tone: root.cell.tone;
+                align: TextHorizontalAlignment.right;
+                horizontal-stretch: 1;
+                min-width: 0px;
+            }
+
+            Rectangle {
+                min-width: Size.table-unit-slot;
+                max-width: Size.table-unit-slot;
+                preferred-width: Size.table-unit-slot;
+
+                Label {
+                    width: 100%;
+                    height: 100%;
+                    text: root.cell.unit;
+                    tone: InkTone.muted;
+                    align: TextHorizontalAlignment.left;
+                }
+            }
+        }
+
+        if root.kind == TableColumnKind.percent: HorizontalLayout {
+            padding-left: Size.cell-pad-x;
+            padding-right: Size.cell-pad-x;
+            spacing: Size.table-bar-gap;
+            // A percent is a figure: on the end, like its header (column kinds).
+            alignment: LayoutAlignment.end;
+
+            VerticalLayout {
+                alignment: center;
+
+                Rectangle {
+                    width: Size.bar-w;
+                    height: Size.bar-h;
+                    background: Theme.bar-track;
+
+                    Rectangle {
+                        x: 0;
+                        y: 0;
+                        width: parent.width * max(0, min(1, root.cell.share));
+                        height: 100%;
+                        background: Theme.bar-fill;
+                    }
+                }
+            }
+
+            // A slot as wide in every row, so the bar keeps its place whatever the number's width; it gives way only
+            // in a column narrower than the bar and the slot.
+            Label {
+                text: root.cell.text;
+                tone: root.cell.tone;
+                align: TextHorizontalAlignment.right;
+                min-width: 0px;
+                preferred-width: Size.table-percent-slot;
+                max-width: Size.table-percent-slot;
+            }
+        }
+
+        // Measured as a fit would measure it: cut, its tooltip says the whole text.
+        fit := TableCellFit {
+            x: 0;
+            cell: root.cell;
+            kind: root.kind;
+        }
+
+        Tooltip {
+            text: root.hovered ? TableLook.tip(root.cell, fit.content-width > root.width) : "";
+            hovered: root.hovered;
+            pressed: root.hovered && root.pressed;
+        }
+    }
+}
+
+// An `actions` cell: the row's actions as small ghost icon buttons, square at the row's height, and when an
+// action is left over a «…» that opens them all in the table's menu; at the cell's end. The table keeps the keyboard
+// focus and says which stop the keys are on (`focus-stop`); a button takes no focus of its own. Running an action
+// never selects the row: the buttons take the press.
+export component TableActionsCell {
+    in property <[MenuEntry]> actions;
+    // The column's `inline-actions`.
+    in property <int> inline;
+    // The row's name, for what a screen reader says of each button.
+    in property <string> row-name;
+    in property <length> side;
+    in property <bool> enabled;
+    // The stop the keys are on: a button, then the «…»; -1 for none.
+    in property <int> focus-stop: -1;
+    // The «…» menu is open for this cell: the «…» stays pressed.
+    in property <bool> menu-open;
+
+    callback run(id: string);
+    // The «…» was clicked: its place, in the window's coordinates, and its side.
+    callback more(x: length, y: length, side: length);
+
+    property <int> buttons: TableLook.buttons(root.actions, root.inline, root.width, root.side);
+
+    // Placed, so the cell does not take its size from the buttons it counts from its width.
+    HorizontalLayout {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        padding-left: Size.cell-pad-x;
+        padding-right: Size.cell-pad-x;
+        spacing: Size.tool-gap;
+        alignment: LayoutAlignment.end;
+
+        for slot in root.buttons: VerticalLayout {
+            property <MenuEntry> action: root.actions[TableLook.action-at(root.actions, root.inline, slot)];
+
+            alignment: center;
+
+            Button {
+                width: root.side;
+                height: root.side;
+                icon: action.icon;
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.small;
+                enabled: root.enabled && !action.disabled;
+                focusable: false;
+                focused: root.focus-stop == slot;
+                accessible-label: TableTexts.action-name(action.label, root.row-name);
+                tooltip: action.disabled && action.reason != "" ? action.reason : action.label;
+                clicked => {
+                    root.run(action.id);
+                }
+            }
+        }
+
+        if TableLook.has-more(root.actions, root.inline, root.width, root.side): VerticalLayout {
+            alignment: center;
+
+            Button {
+                width: root.side;
+                height: root.side;
+                icon: Icons.ellipsis;
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.small;
+                enabled: root.enabled;
+                focusable: false;
+                focused: root.focus-stop == root.buttons;
+                kit-state: root.menu-open ? KitState.pressed : KitState.live;
+                accessible-label: TableTexts.action-name(TableTexts.more-actions, root.row-name);
+                accessible-expandable: true;
+                accessible-expanded: root.menu-open;
+                tooltip: TableTexts.more-actions;
+                clicked => {
+                    root.more(self.absolute-position.x, self.absolute-position.y, self.width);
+                }
+            }
+        }
+    }
+}
+
+// One badge after a name: `shield-alert` «system» in `warning`, `recycle` «rebuildable», `link-2` «hard link»,
+// «unreadable» in `warning` (its folder has the `folder-lock` icon), and for a folder holding online-only files a 12 px
+// `cloud` in `ink-faint`, no pill.
+export component TableBadgeView {
+    in property <TableBadge> kind;
+
+    VerticalLayout {
+        alignment: center;
+
+        if root.kind == TableBadge.system: Badge {
+            text: TableTexts.system;
+            icon: Icons.shield-alert;
+            variant: BadgeVariant.warning;
+        }
+        if root.kind == TableBadge.rebuildable: Badge {
+            text: TableTexts.rebuildable;
+            icon: Icons.recycle;
+            variant: BadgeVariant.neutral;
+        }
+        if root.kind == TableBadge.hard-link: Badge {
+            text: TableTexts.hard-link;
+            icon: Icons.link-2;
+            variant: BadgeVariant.neutral;
+        }
+        if root.kind == TableBadge.unreadable: Badge {
+            text: TableTexts.unreadable;
+            variant: BadgeVariant.warning;
+        }
+        if root.kind == TableBadge.online-content: Icon {
+            source: Icons.cloud;
+            size: IconSize.small;
+            tone: InkTone.faint;
+            label: TableTexts.online-content;
+        }
+    }
+}
