@@ -2,10 +2,10 @@
 // `PopupWindow`), with submenus three levels deep. Opened at a point (a right click) or under an anchor (a button, the
 // focused row); it takes the preferred side, flips when there is no room, stays `margin` inside the window and scrolls
 // when it is taller than the room. Esc and ← close a submenu, Esc, Tab and Shift+Tab the menu; a click outside closes
-// it. `searchable` puts a search field over the list (a combobox,
-// `crates/dome-ui/ui/components/combobox/combobox.slint`): the field keeps the focus, the arrows, Home, End, the pages
-// and Enter drive the list, Esc clears the field before it closes the menu, and its owner gives the entries that match
-// `query`.
+// it, and with `passes-outside-click` (a select's list) also reaches what it falls on. `searchable` puts a search field
+// over the list (a combobox, `crates/dome-ui/ui/components/combobox/combobox.slint`): the field keeps the focus, the
+// arrows, Home, End, the pages and Enter drive the list, Esc clears the field before it closes the menu, and its owner
+// gives the entries that match `query`.
 //
 // Every level fades out over `Motion.fast` before its popup closes (`AnchoredPopup`), whatever closes it, and at once
 // under reduced motion. For the user it is closed at once: `is-open` turns false, `closed` runs (the focus goes back)
@@ -206,6 +206,9 @@ export component Menu {
     // ↑ ↓, Home, End, PgUp, PgDn and Enter drive the list, Esc and Tab close the menu. The owner gives the entries
     // that match `query`.
     in property <bool> searchable;
+    // A press outside closes the menu and also reaches what it falls on, as a combo box's list (`AnchoredPopup`);
+    // false keeps Windows' menu behaviour, where that press only closes the menu.
+    in property <bool> passes-outside-click;
     // The field's text: written by the user typing and by the owner (a first letter to start with, cleared on close).
     in-out property <string> query;
     in property <string> search-placeholder;
@@ -355,6 +358,7 @@ export component Menu {
         start-index: root.start-index;
         focus-request: root.refocus-1;
         searchable: root.searchable;
+        passes-outside-click: root.passes-outside-click;
         query <=> root.query;
         search-placeholder: root.search-placeholder;
 
@@ -399,6 +403,7 @@ export component Menu {
         // A submenu opened from the keyboard starts on its first item.
         start: InputMode.keyboard ? MenuStart.first : MenuStart.none;
         focus-request: root.refocus-2;
+        passes-outside-click: root.passes-outside-click;
 
         activated(entry, index) => {
             root.chosen(entry, index);
@@ -437,6 +442,7 @@ export component Menu {
         row-height: root.row-height;
         // A submenu opened from the keyboard starts on its first item.
         start: InputMode.keyboard ? MenuStart.first : MenuStart.none;
+        passes-outside-click: root.passes-outside-click;
 
         activated(entry, index) => {
             root.chosen(entry, index);
