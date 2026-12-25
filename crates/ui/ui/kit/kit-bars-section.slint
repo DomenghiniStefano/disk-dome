@@ -1,9 +1,10 @@
 // The Kit's Splitter and bars sections (`crates/dome-ui/ui/components/splitter/`, `tool-bar/`, `panel-header/`,
 // `status-bar/`, `docs/slint.md` › The Kit): the toolbar, a panel header and the status bar at the smallest window's
 // width, at the Kit's whole width (the largest the window gives) and in a narrow box where their items fold into «⋯» or
-// their texts shorten; the separators; every state of a status bar button item and of the splitter; and two working
-// splitters, side by side and stacked, with their panes' limits. Every sample works: the last command, toggle or menu
-// choice shows under the bars. Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
+// their texts shorten; a bar with a toggle group and a link; a vertical palette, whole and folded; the separators;
+// every state of a status bar button item and of the splitter; and four working splitters, side by side, stacked, in
+// percent of the Kit's width and with a side panel that closes, with their panes' limits. Every sample works: the last
+// command, toggle or menu choice shows under the bars. Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
 
 import {
     Theme,
@@ -25,6 +26,8 @@ import {
     MenuEntry,
     MenuEntryKind,
     Splitter,
+    SplitterUnit,
+    SplitterCollapsible,
     ToolBar,
     ToolBarItem,
     ToolBarItemKind,
@@ -42,7 +45,8 @@ import { KitSection, KitRow, KitCaption, KitSideScroll } from "kit-parts.slint";
 
 struct KitBarState { name: string, state: KitState, enabled: bool }
 
-global KitBarsData {
+// The bars' items and the samples' state; the gesture test reads the splitters' (`tests/kit_gestures_headless.rs`).
+export global KitBarsData {
     out property <[KitBarState]> states: [
         { name: "rest", state: KitState.live, enabled: true },
         { name: "hover", state: KitState.hover, enabled: true },
@@ -125,10 +129,63 @@ global KitBarsData {
         { text: "stefa" },
         { text: "Documents" },
     ];
+    // A vertical tool palette: icon-only items, as a vertical bar holds.
+    in-out property <[ToolBarItem]> palette: [
+        { id: "up", text: "Up one level", icon: Icons.corner-left-up, icon-only: true },
+        {
+            id: "panel",
+            kind: ToolBarItemKind.toggle,
+            text: "Side panel",
+            icon: Icons.panel-right,
+            icon-only: true
+        },
+        { kind: ToolBarItemKind.separator },
+        { id: "filters", text: "Filters", icon: Icons.filter, icon-only: true },
+        { id: "export", text: "Export", icon: Icons.share, icon-only: true },
+    ];
+    // A view bar: a single-choice group (table or map), two independent toggles and a link.
+    in-out property <[ToolBarItem]> view-items: [
+        {
+            id: "table",
+            kind: ToolBarItemKind.toggle,
+            text: "Table",
+            icon: Icons.list-tree,
+            icon-only: true,
+            checked: true,
+            group: "view"
+        },
+        {
+            id: "map",
+            kind: ToolBarItemKind.toggle,
+            text: "Map",
+            icon: Icons.layout-dashboard,
+            icon-only: true,
+            group: "view"
+        },
+        { kind: ToolBarItemKind.separator },
+        {
+            id: "hidden",
+            kind: ToolBarItemKind.toggle,
+            text: "Hidden files",
+            icon: Icons.file-question
+        },
+        {
+            id: "system",
+            kind: ToolBarItemKind.toggle,
+            text: "System files",
+            icon: Icons.shield-alert
+        },
+        { id: "help", kind: ToolBarItemKind.link, text: "Help", icon: Icons.circle-help },
+    ];
     // What the last command, toggle or menu choice was.
     in-out property <string> last: "nothing yet";
     in-out property <length> side-position: Size.dialog-lg - Size.side-panel - Size.border-hairline;
     in-out property <length> stack-position: Size.treemap-min;
+    // The splitter in percent: the table's part of the Kit's width.
+    in-out property <float> percent-share: 42%;
+    // The splitter whose side panel closes: its position and whether the panel is closed.
+    in-out property <length> closing-position: Size.dialog-lg - Size.side-panel - Size.border-hairline;
+    in-out property <bool> panel-closed;
 }
 
 // The main toolbar (§ 2.1): its items, then the search field, a gap and Settings; everything else in «⋯».
@@ -152,6 +209,31 @@ component KitMainToolBar inherits ToolBar {
 
     Rectangle {
         horizontal-stretch: 1;
+    }
+}
+
+// A vertical tool palette: a column of icon-only items, folding into «⋯» when short.
+component KitPalette inherits ToolBar {
+    orientation: Orientation.vertical;
+    items: KitBarsData.palette;
+    accessible-label: "Tools";
+    activated(id) => {
+        KitBarsData.last = "palette: " + id;
+    }
+    toggled(id, checked) => {
+        KitBarsData.last = "palette: " + id + (checked ? " on" : " off");
+    }
+}
+
+// A view bar: Table and Map are one choice, the two file toggles independent, Help a link.
+component KitViewBar inherits ToolBar {
+    items: KitBarsData.view-items;
+    accessible-label: "View";
+    toggled(id, checked) => {
+        KitBarsData.last = "view: " + id + (checked ? " on" : " off");
+    }
+    link-opened(id) => {
+        KitBarsData.last = "view: open " + id;
     }
 }
 
@@ -276,7 +358,7 @@ component KitStatusBar inherits StatusBar {
 
 export component KitBarsSection inherits VerticalLayout {
     KitSection {
-        title: "ToolBar · smallest window, whole width, narrow";
+        title: "ToolBar · smallest window, whole width, narrow, groups and links, vertical";
 
         KitRow {
             name: "960 (window min)";
@@ -299,6 +381,30 @@ export component KitBarsSection inherits VerticalLayout {
 
             KitMainToolBar {
                 width: Size.side-panel;
+            }
+        }
+
+        KitRow {
+            name: "toggle group, link";
+
+            KitViewBar { }
+        }
+
+        KitRow {
+            name: "group, link: folds";
+
+            KitViewBar {
+                width: Size.side-panel-min;
+            }
+        }
+
+        KitRow {
+            name: "vertical, short: folds";
+
+            KitPalette { }
+
+            KitPalette {
+                height: Size.treemap-min;
             }
         }
 
@@ -426,7 +532,120 @@ export component KitBarsSection inherits VerticalLayout {
     }
 
     KitSection {
-        title: "Splitter · side by side, stacked, states";
+        title: "Splitter · in percent, closing, side by side, stacked, states";
+
+        KitCaption {
+            text: "in percent: the table keeps its part of the Kit's width (42 % by default)";
+        }
+
+        percent-box := Rectangle {
+            height: Size.treemap-min;
+            border-width: Size.border-hairline;
+            border-color: Theme.line;
+
+            Rectangle {
+                x: 0;
+                width: percent.actual-position;
+                height: parent.height;
+                background: Theme.surface;
+
+                Label {
+                    text: "table, 42 % by default, at most 75 %: " + Math.round(100 * parent.width / percent-box.width) + " %";
+                    step: TypeStep.caption;
+                    tone: InkTone.muted;
+                }
+            }
+
+            Rectangle {
+                x: percent.actual-position + Size.border-hairline;
+                width: percent-box.width - self.x;
+                height: parent.height;
+                background: Theme.bg;
+
+                Label {
+                    text: "map, at least 120";
+                    step: TypeStep.caption;
+                    tone: InkTone.muted;
+                }
+            }
+
+            percent := Splitter {
+                x: self.actual-position;
+                height: percent-box.height;
+                total: percent-box.width;
+                unit: SplitterUnit.percent;
+                share <=> KitBarsData.percent-share;
+                default-position: self.total * 42%;
+                max-before: self.total * 75%;
+                min-after: Size.treemap-min;
+                accessible-label: "Resize the table";
+                resized(position) => {
+                    KitBarsData.last = "splitter: " + Math.round(100 * KitBarsData.percent-share) + " %";
+                }
+            }
+        }
+
+        KitRow {
+            name: "side panel closes";
+
+            closing-box := Rectangle {
+                width: Size.dialog-lg;
+                height: Size.treemap-min;
+                border-width: Size.border-hairline;
+                border-color: Theme.line;
+
+                Rectangle {
+                    x: 0;
+                    width: closing.actual-position;
+                    height: parent.height;
+                    background: Theme.surface;
+
+                    Label {
+                        text: "table";
+                        step: TypeStep.caption;
+                        tone: InkTone.muted;
+                    }
+                }
+
+                Rectangle {
+                    x: closing.actual-position + Size.border-hairline;
+                    width: max(0, closing-box.width - self.x);
+                    height: parent.height;
+                    background: Theme.bg;
+
+                    Label {
+                        text: "side panel: Enter or a drag past half of 220 closes it";
+                        step: TypeStep.caption;
+                        tone: InkTone.muted;
+                    }
+                }
+
+                closing := Splitter {
+                    x: self.actual-position;
+                    height: closing-box.height;
+                    total: closing-box.width;
+                    position <=> KitBarsData.closing-position;
+                    default-position: closing-box.width - Size.side-panel - Size.border-hairline;
+                    min-before: Size.table-min;
+                    min-after: Size.side-panel-min;
+                    max-after: Size.side-panel-max;
+                    collapsible: SplitterCollapsible.after;
+                    collapsed <=> KitBarsData.panel-closed;
+                    accessible-label: "Resize the side panel that closes";
+                    resized(position) => {
+                        KitBarsData.last = "splitter: " + (KitBarsData.panel-closed ? "panel closed" : Math.round(position / Size.unit));
+                    }
+                }
+            }
+
+            Button {
+                text: KitBarsData.panel-closed ? "Open the panel" : "Close the panel";
+                variant: ButtonVariant.secondary;
+                clicked => {
+                    KitBarsData.panel-closed = !KitBarsData.panel-closed;
+                }
+            }
+        }
 
         KitRow {
             name: "side by side";

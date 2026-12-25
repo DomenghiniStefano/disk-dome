@@ -476,8 +476,8 @@ fn splitter_and_bars() {
     );
     assert!(harness.get_bar_overflowing(), "the «⋯» shows");
 
-    // A click on Beta; then Tab reaches the «⋯» (the folded items are no Tab stops), ↓ opens it on Gamma, the first
-    // folded item (the separator is skipped), and Enter flips the toggle in its row of the model.
+    // A click on Beta; then → reaches the «⋯» (the walk skips the folded items), ↓ opens it on Gamma, the first folded
+    // item (the separator is skipped), and Enter flips the toggle in its row of the model.
     headless.click(PAD + BUTTON + GAP + BUTTON / 2.0, bar_mid);
     settle(&mut headless);
     assert_eq!(
@@ -485,7 +485,7 @@ fn splitter_and_bars() {
         ("beta", 2),
         "a click on a button item"
     );
-    headless.press_key(Key::Tab);
+    headless.press_key(Key::RightArrow);
     settle(&mut headless);
     headless.press_key(Key::DownArrow);
     settle(&mut headless);

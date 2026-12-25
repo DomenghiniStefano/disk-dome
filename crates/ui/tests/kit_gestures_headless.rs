@@ -1,7 +1,8 @@
 //! The Kit window driven off screen as a user drives it (`docs/slint.md` › Off-screen tests): the Kit's own scroll and
 //! search field, the Table (a grip and a header dragged move after move, a wheel burst, clicks, a double click, the
 //! keys), the Treemap and its side panel of file types (a sweep of the pointer, clicks, double clicks, the keys, a
-//! wheel burst), a MenuButton (a sweep to an item, the keys) and the window resized step by step. Every gesture is a
+//! wheel burst), the bars' splitters (one in percent through a resize, one whose panel closes under a drag), a
+//! MenuButton (a sweep to an item, the keys) and the window resized step by step. Every gesture is a
 //! sequence of events with a frame between them, and is followed by a check of what it changed.
 //!
 //! Two tests, each on a Kit of its own (its own thread, so its own headless platform): the second starts at the
@@ -17,8 +18,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use diskdome_ui::generated::{
-    FileTypesApi, KitMenuData, KitSearch, KitTableData, KitTreemapData, KitWindow, Size, TableRow,
-    Theme, ThemeMode,
+    FileTypesApi, KitBarsData, KitMenuData, KitSearch, KitTableData, KitTreemapData, KitWindow,
+    Size, TableRow, Theme, ThemeMode,
 };
 use diskdome_ui::kit;
 use diskdome_ui::kit_table::{KIT_ROWS, ONLINE_FILE};
@@ -223,6 +224,7 @@ fn the_kit_answers_a_users_gestures() {
         row_actions(&mut headless, &kit);
         treemap(&mut headless, &kit);
         side_panel(&mut headless, &kit);
+        bar_splitters(&mut headless, &kit);
         menu(&mut headless, &kit);
         window_resized(
             &mut headless,
@@ -996,6 +998,44 @@ fn treemap(headless: &mut Headless, kit: &KitWindow) {
         "Backspace goes back up: {}",
         map_said(kit)
     );
+}
+
+/// The middle of the one splitter named `label` in the Kit.
+fn kit_splitter(kit: &KitWindow, label: &str) -> (f32, f32) {
+    let found: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(kit, label)
+        .filter(|element| element.accessible_role() == Some(AccessibleRole::Slider))
+        .collect();
+    assert_eq!(found.len(), 1, "one splitter is named {label}");
+    let (at, size) = (found[0].absolute_position(), found[0].size());
+    (at.x + size.width / 2.0, at.y + size.height / 2.0)
+}
+
+/// The bars section's splitters (`kit-bars-section.slint`): the one in percent keeps the table's part of the Kit's
+/// width as the window widens, and moves with it; the side panel that closes closes under a drag past half its minimum,
+/// and «Open the panel» opens it again.
+fn bar_splitters(headless: &mut Headless, kit: &KitWindow) {
+    search(headless, kit, "Splitter");
+    let data = kit.global::<KitBarsData>();
+    let share = data.get_percent_share();
+    let before = kit_splitter(kit, "Resize the table").0;
+    drag_corner(headless, LARGE);
+    assert!(
+        kit_splitter(kit, "Resize the table").0 > before && data.get_percent_share() == share,
+        "the splitter in percent keeps its share and follows the wider window"
+    );
+    drag_corner(headless, (WIDTH, HEIGHT));
+
+    let line = kit_splitter(kit, "Resize the side panel that closes");
+    headless.drag(line, (line.0 + SIDE_PANEL, line.1), STEPS);
+    settle(headless);
+    assert!(
+        data.get_panel_closed(),
+        "dragged past half its minimum, the side panel closes"
+    );
+    let (_, open) = kit_button(kit, "Open the panel");
+    headless.click(open.0, open.1);
+    settle(headless);
+    assert!(!data.get_panel_closed(), "«Open the panel» opens it");
 }
 
 /// The side panel: a click highlights a row's extension in the map, ↓ the next one, Esc clears it; a double click asks
