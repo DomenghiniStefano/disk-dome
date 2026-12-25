@@ -259,7 +259,7 @@ The durations and easings: `Motion` in `crates/dome-ui/ui/tokens/motion.slint`.
   spring animations.
 - **Reduced motion**: when Windows' «Animation effects» is off, Rust sets `Motion.reduced` and every animation
   (`fast`, `base`, `slow`, `progress-sweep`, `spin`) becomes 0; the waits and reading times (`search-rest`,
-  `scrollbar-linger`, `repeat-*`, the tooltip, submenu and type-ahead delays, `notice-*`) stay.
+  `scrollbar-linger`, `repeat-*`, the tooltip, submenu and type-ahead delays, `long-press`, `notice-*`) stay.
 
 ### Layers and collisions
 
@@ -501,7 +501,8 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
 - A `Timer` or a `changed` handler is seen one frame later: let two frames run (`settle`) after an action.
 - **Test an animation or a visibility by pixels** over frames (`Headless::pixel`), against the window's ground
   read away from everything; `press` / `release` / `hover` / `click_with` drive a held press or Shift+click,
-  `middle_click` a middle click and `chord` a key under several modifiers (Ctrl+Shift+T).
+  `middle_click` a middle click, `chord` a key under several modifiers (Ctrl+Shift+T), and `touch_down` / `touch_move`
+  / `touch_up` a finger, which Slint numbers and no mouse press is (`touch-finger-id`: a long press).
 - **An interaction test sends the events a real user sends, never one step**: a drag is a press, many moves and a
   release (`Headless::drag`, or `sweep` between `press` and `release` to check the state mid-drag), a turn of the
   wheel is a burst (`wheel_burst`), a double click is two clicks (`double_click`), a window resized is many sizes

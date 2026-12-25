@@ -50,6 +50,9 @@ slint-build = "1.19"
 # reader is told, popups included. Its `i-slint-*` crates must match Slint's version, so it is bumped with `slint`.
 # Slint's licence (GPL-3.0-only OR Slint's own), already in the lock through Slint.
 i-slint-backend-testing = "1.19"
+# Slint's runtime, for the one event its public API cannot send: a touch (`dome-ui-headless`, a long press). Same
+# version and licence as Slint, already in the lock through it; no default features, so it adds none to Slint's.
+i-slint-core = { version = "1.19", default-features = false }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

@@ -34,6 +34,10 @@ export global Motion {
     out property <duration> tooltip-skip: 300ms;
     // How long the pointer rests on an item before its submenu opens (Windows' default, 400 ms).
     out property <duration> submenu-delay: 400ms;
+    // A touch or a pen held this long on a `ContextMenu`, without moving past `Size.drag-start`, opens its menu, as a
+    // right click does (`crates/dome-ui/ui/components/menu/context-menu.slint`): 500 ms, Slint's own long press and
+    // Android's; long enough that a tap or the start of a drag never opens it.
+    out property <duration> long-press: 500ms;
     // Letters typed within this time make one search in a menu; a longer pause starts a new one (Windows' own reset).
     out property <duration> typeahead-reset: 1000ms;
     // How long a toast stays (`crates/dome-ui/ui/components/notice/toast.slint`): `notice-read` plus
