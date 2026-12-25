@@ -132,34 +132,6 @@ const ALLOWED: &[Allowed] = &[
         count: 1,
         reason: "the running operations' popup is its own `PopupWindow`: Dome UI has no popup panel to build it from yet",
     },
-    Allowed {
-        rule: "variant-look",
-        path: "dome-ui/components/tool-bar/tool-bar-row.slint",
-        hit: "== ButtonSize.small ?",
-        count: 1,
-        reason: "the toolbar's toggles take a `ControlSize` from its `ButtonSize`: the tool bar's look stream",
-    },
-    Allowed {
-        rule: "variant-look",
-        path: "dome-ui/components/tool-bar/tool-bar-row.slint",
-        hit: "== ToolBarButtonVariant.secondary ?",
-        count: 1,
-        reason: "an item's button variant from its toolbar variant: card 111's look stream of the tool bar",
-    },
-    Allowed {
-        rule: "variant-look",
-        path: "dome-ui/components/treemap/treemap.slint",
-        hit: "== TreemapLabelTier.name ?",
-        count: 1,
-        reason: "a map label's type step by its tier: card 111's look stream of the treemap",
-    },
-    Allowed {
-        rule: "variant-look",
-        path: "dome-ui/components/treemap/treemap.slint",
-        hit: "== TreemapLabelTier.name-size ?",
-        count: 1,
-        reason: "a map label's type step by its tier: card 111's look stream of the treemap",
-    },
 ];
 
 /// `dup-block`: how many code lines make a copy.
