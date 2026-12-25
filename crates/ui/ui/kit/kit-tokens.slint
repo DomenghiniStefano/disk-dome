@@ -19,7 +19,7 @@ import {
     ButtonVariant,
     ButtonSize,
 } from "@dome-ui";
-import { KitSection, KitRow } from "kit-parts.slint";
+import { KitSection, KitRow, KitWrap } from "kit-parts.slint";
 
 struct KitColour { name: string, colour: color }
 struct KitCategory { name: string, category: FileCategory }
@@ -707,8 +707,8 @@ export component KitTokens inherits VerticalLayout {
     KitSection {
         title: "Radii";
 
-        HorizontalLayout {
-            alignment: start;
+        // It wraps: one tile more must not make the page wider than the smallest window.
+        KitWrap {
             spacing: KitGrid.gap;
             for item in KitTokenData.radii: KitTile {
                 name: item.name + " · " + item.value / Size.unit;
