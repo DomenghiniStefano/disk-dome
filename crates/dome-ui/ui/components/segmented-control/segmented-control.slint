@@ -19,7 +19,6 @@ import { Radius } from "../../tokens/radius.slint";
 import { Opacity } from "../../tokens/opacity.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { Motion } from "../../tokens/motion.slint";
-import { InkTone } from "../../tones.slint";
 import { KitState, KitItem } from "../../kit-state.slint";
 import { Pressable } from "../../primitives/pressable.slint";
 import { RovingGroup } from "../../primitives/roving-group.slint";
@@ -56,18 +55,6 @@ export global SegmentedNav {
     pure callback step(items: [SegmentedItem], from: int, forward: bool, wrap: bool) -> int;
     // The first or the last enabled segment, -1 with none.
     pure callback edge(items: [SegmentedItem], last: bool) -> int;
-}
-
-// A segment's look. Chosen: `accent-soft` with `accent-text`, as a checked toggle, chip or option card. The others have
-// no fill at rest, so the translucent state veils under the pointer, a step on the frame's `control`.
-global SegmentedLook {
-    public pure function fill(chosen: bool, hovered: bool, pressed: bool) -> color {
-        return chosen ? Theme.accent-soft : StateLook.veil(hovered, pressed);
-    }
-
-    public pure function tone(chosen: bool) -> InkTone {
-        return chosen ? InkTone.accent : InkTone.muted;
-    }
 }
 
 export component SegmentedControl {
@@ -144,7 +131,7 @@ export component SegmentedControl {
             min-width: self.icon-only ? self.height : min(Size.segment-min-w, content.preferred-width);
             preferred-width: root.width-mode == SegmentedWidth.fill ? 0 : self.icon-only ? self.height : content.preferred-width;
             border-radius: Radius.radius-control;
-            background: SegmentedLook.fill(self.chosen, segment.hovered, segment.pressed);
+            background: StateLook.chosen-fill(self.chosen, segment.hovered, segment.pressed);
             animate background { duration: Motion.fast; }
 
             accessible-role: radio-button;
@@ -161,7 +148,7 @@ export component SegmentedControl {
                 // Icon only: the text is said by the tooltip and screen readers, not shown.
                 text: icon-only ? "" : item.text;
                 icon: item.icon;
-                tone: SegmentedLook.tone(chosen);
+                tone: StateLook.chosen-tone(chosen);
                 align: TextHorizontalAlignment.center;
                 opacity: item.disabled ? Opacity.disabled : 1;
             }
