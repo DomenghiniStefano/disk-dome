@@ -118,7 +118,7 @@ header comment and its test.
 | `DismissButton` | the close `x` of a chip, a tab or a notice, `small` or `normal`; behaviour: its header comment and its test | `components/dismiss-button/dismiss-button.slint` | `kit-dismiss-button-section.slint` | `dismiss_button_headless.rs` |
 | `DomeWindow` | the window every screen inherits: tells the popups its size, draws the tooltip layer (`TooltipHost`) | `components/dome-window/dome-window.slint` | `kit.slint` (the Kit window itself) | `tooltip_headless.rs` |
 | `EmptyState` | what a view shows with nothing in it; behaviour: its header comment and its test | `components/empty-state/empty-state.slint` | `kit-cards-section.slint` | `cards_headless.rs`, `kit_notice_headless.rs` (`crates/ui`) |
-| `TextField` | a text input with its `FieldLabel` and `FieldMessage` (behaviour: its header comment and its test) | `components/field/text-field.slint` | `kit-textfield-section.slint` | `textfield_headless.rs` |
+| `TextField` | a text input with its `FieldLabel` and `FieldMessage` (its leading icon, `field-icon.slint`, is the SearchField's too; behaviour: its header comment and its test) | `components/field/text-field.slint` | `kit-textfield-section.slint` | `textfield_headless.rs` |
 | `Icon` | a Lucide icon at a size and tone, or a category's colour | `components/icon/icon.slint` | `kit-icon-section.slint` | `icon_headless.rs` |
 | `Kbd`, `KbdGroup` | a key, or a shortcut of several keys (behaviour: its header comment and its test) | `components/kbd/kbd.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
 | `Label` | every text, at a `TypeStep` and an `InkTone` (behaviour: its header comment and its test) | `components/label/label.slint` | `kit-label-section.slint` | `label_headless.rs` |

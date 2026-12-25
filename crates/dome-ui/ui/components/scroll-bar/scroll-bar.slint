@@ -216,6 +216,11 @@ export component ScrollBar {
         }
     }
 
+    // An arrow's colour: the hovered thumb's while the arrow is held (`press`) or under the live pointer (`pointed`).
+    pure function arrow-colour(press: ScrollBarPress, pointed: bool) -> color {
+        return root.press == press || (root.hovered && root.live && pointed) ? root.thumb-hover-color : root.thumb-color;
+    }
+
     function release() {
         root.press = ScrollBarPress.none;
         root.repeating = false;
@@ -286,9 +291,7 @@ export component ScrollBar {
                 side: root.arrow-size;
                 // Pointing up, or left.
                 shape: root.vertical ? "M 4 1 L 8 7 L 0 7 Z" : "M 1 4 L 7 0 L 7 8 Z";
-                colour: root.press == ScrollBarPress.step-back
-                    || (root.hovered && root.live && root.pointer < root.arrow-room)
-                    ? root.thumb-hover-color : root.thumb-color;
+                colour: root.arrow-colour(ScrollBarPress.step-back, root.pointer < root.arrow-room);
             }
 
             ScrollBarArrow {
@@ -299,9 +302,7 @@ export component ScrollBar {
                 side: root.arrow-size;
                 // Pointing down, or right.
                 shape: root.vertical ? "M 0 1 L 8 1 L 4 7 Z" : "M 1 0 L 7 4 L 1 8 Z";
-                colour: root.press == ScrollBarPress.step-forward
-                    || (root.hovered && root.live && root.pointer >= root.extent - root.arrow-room)
-                    ? root.thumb-hover-color : root.thumb-color;
+                colour: root.arrow-colour(ScrollBarPress.step-forward, root.pointer >= root.extent - root.arrow-room);
             }
         }
 
