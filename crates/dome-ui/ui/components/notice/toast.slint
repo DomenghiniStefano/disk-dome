@@ -15,11 +15,12 @@
 // notice that goes while another still fades takes its place in that fade.
 //
 // Time (`ToastClock`): `read-time` plus `per-character` for each character of the text, at least `min-time`
-// (`min-time-with-action` with an action), at most `max-time`, each a property whose default is its `Motion.notice-*`
-// token; 0 for a sticky notice (a failure), which stays until closed. Reduced motion does not shorten it. While the
-// pointer is over the card or the keyboard focus is on one of its buttons the time stands still, and goes on from where
-// it was (as Radix and Sonner). While `held` (the screen sets it while a popup or a dialog is open) the card is hidden
-// and its time stands still; it comes back with its whole time.
+// (`min-time-with-action` with an action or a row of actions, the time to reach one), at most `max-time`, each a
+// property whose default is its `Motion.notice-*` token; 0 for a sticky notice (a failure), which stays until closed.
+// Reduced motion does not shorten it. While the pointer is over the card, the keyboard focus is on one of its buttons or
+// the screen says `paused` (the window inactive or minimised, as Sonner on a hidden page) the time stands still, and
+// goes on from where it was (as Radix and Sonner); the card stays drawn. While `held` (the screen sets it while a popup
+// or a dialog is open) the card is hidden and its time stands still; it comes back with its whole time.
 //
 // Ends: its `x`, Esc on its buttons and the screen's `close()` (the window's Esc when no popup or dialog is open) say
 // `dismissed`; an action says its event, then `action`; the timer says `timeout`. Its buttons are Tab stops where the
@@ -77,7 +78,8 @@ export enum ToastEnd { timeout, dismissed, action, replaced }
 export struct ToastNotice {
     text: string,
     kind: NoticeKind,
-    // The action right of the text («Undo», «Show details»); empty for none. With it the notice stays longer.
+    // The action right of the text («Undo», «Show details»); empty for none. With it (or a row of actions) the notice
+    // stays longer.
     action: string,
     // Up to two actions in a row under the text («Show in File Explorer», «Retry»); more are not drawn.
     row-actions: [string],
@@ -86,10 +88,11 @@ export struct ToastNotice {
 }
 
 // How long a notice stays, in one place: the reading time of its text, at least the minimum (a longer one
-// with an action, the time to reach it), at most the maximum; 0 for a sticky notice, which stays until closed.
+// with an action or a row of actions, the time to reach one), at most the maximum; 0 for a sticky notice, which
+// stays until closed.
 global ToastClock {
     public pure function time(notice: ToastNotice, read: duration, per-character: duration, least: duration, least-with-action: duration, most: duration) -> duration {
-        return notice.sticky ? 0 : min(most, max(notice.action != "" ? least-with-action : least, read + per-character * notice.text.character-count));
+        return notice.sticky ? 0 : min(most, max(notice.action != "" || notice.row-actions.length > 0 ? least-with-action : least, read + per-character * notice.text.character-count));
     }
 }
 
@@ -287,6 +290,9 @@ export component Toast {
     // A popup or a dialog is open (`docs/slint.md` › Layers and collisions): the notice hides and its time stands
     // still; it comes back with its full time when this goes false.
     in property <bool> held;
+    // The window is inactive or minimised (the screen sets it from Rust): the time stands still and goes on from where
+    // it was, the card stays drawn, so a user who switched away comes back to the notice (an «Undo») still there.
+    in property <bool> paused;
     // How far the card sits from the right and the bottom edges of the area (`docs/slint.md` › Layers and collisions),
     // and how wide it is; narrower when the area is.
     in property <length> margin-x: Size.notice-margin;
@@ -370,7 +376,7 @@ export component Toast {
     // The card's pointer and focus, copied out of its `if`.
     property <bool> pointer-in;
     property <bool> focus-in;
-    property <bool> running: root.shown && root.time > 0 && !root.pointer-in && !root.focus-in;
+    property <bool> running: root.shown && root.time > 0 && !root.paused && !root.pointer-in && !root.focus-in;
     // Raised by F6: the card moves the focus to its first button.
     property <int> focus-request;
     // The notice that went, fading out under the next one.

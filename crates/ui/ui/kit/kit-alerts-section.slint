@@ -1,10 +1,11 @@
 // The Kit's sections of the notices (`docs/slint.md` › The Kit): InfoBar
 // (`crates/dome-ui/ui/components/notice/info-bar.slint`) and Toast (`crates/dome-ui/ui/components/notice/toast.slint`)
-// in every kind and with every part, working: a bar closes and comes back and counts its action; the toasts close; the
-// demo shows real notices over an area with a bar under it, which go by themselves, stop under the pointer, wait while
-// «Popup open» is on, fade out as they go, take the focus on F6 (from a control of the row) and give it back to
-// «Result» on F6 again, Esc, or a click or Enter on one of their buttons. Texts are the Kit's own, not translated (rule
-// `untranslated` exempts `kit/`); they are Italian, ~25 % longer than English (`docs/slint.md` › Typography).
+// in every kind and with every part (two actions, a `primary` action with an icon), working: a bar closes and comes
+// back and counts its action; the toasts close; the demo shows real notices over an area with a bar under it, which go
+// by themselves, stop under the pointer, wait while «Popup open» is on, fade out as they go, take the focus on F6
+// (from a control of the row) and give it back to «Result» on F6 again, Esc, or a click or Enter on one of their
+// buttons. Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`); they are Italian, ~25 % longer
+// than English (`docs/slint.md` › Typography).
 
 import {
     Theme,
@@ -17,6 +18,7 @@ import {
     InkTone,
     Label,
     Button,
+    ButtonVariant,
     ToggleButton,
     ToggleVariant,
     Icons,
@@ -191,6 +193,32 @@ export component KitAlertsSection inherits VerticalLayout {
                 title: "Modalità lenta";
                 text: "La scansione legge le cartelle una a una.";
                 action-text: "Cambia";
+            }
+        }
+
+        KitRow {
+            name: "two actions";
+
+            InfoBar {
+                width: Size.dialog-lg;
+                kind: NoticeKind.danger;
+                text: "La scansione si è fermata per un errore.";
+                action-text: "Riprova";
+                second-action-text: "Apri il registro";
+                dismissible: true;
+            }
+        }
+
+        KitRow {
+            name: "primary action";
+
+            InfoBar {
+                width: Size.dialog-lg;
+                kind: NoticeKind.warning;
+                text: "Il servizio di scansione non è installato.";
+                action-text: "Installa il servizio";
+                action-variant: ButtonVariant.primary;
+                action-icon: Icons.shield-alert;
             }
         }
 
