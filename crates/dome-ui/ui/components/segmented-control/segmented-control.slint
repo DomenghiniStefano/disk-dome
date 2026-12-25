@@ -3,12 +3,13 @@
 // skipping disabled segments, and `wrap-around` goes round the ends (as Radix and the Menu). With `current-index` out
 // of range no segment is chosen, and an arrow chooses the first (→) or last (←) enabled one. A segment shows its text,
 // an icon and its text (the icon `icon`, `label-gap` from the text, its side padded `button-pad-x-icon`), or its icon
-// only, square (its text is then its accessible name and its tooltip). The chosen segment is `raised` with `ink`, the
-// others `ink-muted`; a disabled one is faded (`disabled`), not clickable, skipped by the keys, and says why in its
-// tooltip. The tooltip (a segment's `tooltip`, or the text of an icon-only or cut one, with its `tooltip-shortcut`)
-// shows on hover, and at once for the chosen segment under keyboard focus; Esc puts it away. It hugs its segments, or
-// fills its layout's width split equally (`SegmentedWidth.fill`); short of room, the segments give way down to
-// `segment-min-w` and cut their labels with «…», whose full text the tooltip then says.
+// only, square (its text is then its accessible name and its tooltip). The chosen segment is `accent-soft` with
+// `accent-text`, the others `ink-muted`, `state-hover` / `state-press` under the pointer; a disabled one is faded
+// (`disabled`), not clickable, skipped by the keys, and says why in its tooltip. The tooltip (a segment's `tooltip`, or
+// the text of an icon-only or cut one, with its `tooltip-shortcut`) shows on hover, and at once for the chosen segment
+// under keyboard focus; Esc puts it away. It hugs its segments, or fills its layout's width split equally
+// (`SegmentedWidth.fill`); short of room, the segments give way down to `segment-min-w` and cut their labels with «…»,
+// whose full text the tooltip then says.
 //
 // Slint functions have no loops, so skipping the disabled segments is answered by Rust through `SegmentedNav`
 // (`crates/dome-ui/src/segmented.rs`, wired by `segmented_nav!` on every window).
@@ -22,6 +23,7 @@ import { InputMode } from "../../input-mode.slint";
 import { Pressable } from "../../primitives/pressable.slint";
 import { FocusTarget } from "../../primitives/focus-target.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
+import { StateLook } from "../../primitives/state-look.slint";
 import { ButtonContent } from "../button/button-content.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
 
@@ -54,6 +56,18 @@ export global SegmentedNav {
     pure callback step(items: [SegmentedItem], from: int, forward: bool, wrap: bool) -> int;
     // The first or the last enabled segment, -1 with none.
     pure callback edge(items: [SegmentedItem], last: bool) -> int;
+}
+
+// A segment's look. Chosen: `accent-soft` with `accent-text`, as a checked toggle, chip or option card. The others have
+// no fill at rest, so the translucent state veils under the pointer, a step on the frame's `control`.
+global SegmentedLook {
+    public pure function fill(chosen: bool, hovered: bool, pressed: bool) -> color {
+        return chosen ? Theme.accent-soft : StateLook.veil(hovered, pressed);
+    }
+
+    public pure function tone(chosen: bool) -> InkTone {
+        return chosen ? InkTone.accent : InkTone.muted;
+    }
 }
 
 export component SegmentedControl {
@@ -147,10 +161,7 @@ export component SegmentedControl {
             min-width: self.icon-only ? self.height : min(Size.segment-min-w, content.preferred-width);
             preferred-width: root.width-mode == SegmentedWidth.fill ? 0 : self.icon-only ? self.height : content.preferred-width;
             border-radius: Size.radius-control;
-            background: self.chosen ? Theme.raised
-                : segment.pressed ? Theme.control-pressed
-                : segment.hovered ? Theme.control-hover
-                : transparent;
+            background: SegmentedLook.fill(self.chosen, segment.hovered, segment.pressed);
             animate background { duration: Motion.fast; }
 
             accessible-role: radio-button;
@@ -167,7 +178,7 @@ export component SegmentedControl {
                 // Icon only: the text is said by the tooltip and screen readers, not shown.
                 text: icon-only ? "" : item.text;
                 icon: item.icon;
-                tone: chosen ? InkTone.normal : InkTone.muted;
+                tone: SegmentedLook.tone(chosen);
                 align: TextHorizontalAlignment.center;
                 opacity: item.disabled ? Size.disabled : 1;
             }
