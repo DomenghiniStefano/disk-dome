@@ -87,9 +87,10 @@ pub fn aligned_top(entries: &[MenuEntry], chosen: i32, fit: ListFit) -> f32 {
     top.min(fit.window - fit.margin - list).max(fit.margin)
 }
 
-/// The places of the entries the searchable Select's list shows for `query`, in order: the items whose label holds
-/// it, ignoring case and the spaces around it; a section title only when an item under it (before the next title) is
-/// shown; no separator, as cmdk hides them while searching. An empty query shows every entry.
+/// The places of the entries the searchable Select's list shows for `query`, in order: the items whose label or
+/// `keywords` hold it, ignoring case and the spaces around it (cmdk searches its `keywords` too); a section title
+/// only when an item under it (before the next title) is shown; no separator, as cmdk hides them while searching. An
+/// empty query shows every entry.
 pub fn matches(entries: &[MenuEntry], query: &str) -> Vec<usize> {
     let query = query.trim().to_lowercase();
     if query.is_empty() {
@@ -102,7 +103,8 @@ pub fn matches(entries: &[MenuEntry], query: &str) -> Vec<usize> {
             MenuEntryKind::Section => title = Some(index),
             MenuEntryKind::Separator => {}
             MenuEntryKind::Item | MenuEntryKind::Checkbox | MenuEntryKind::Radio => {
-                if entry.label.to_lowercase().contains(&query) {
+                let holds = |text: &str| text.to_lowercase().contains(&query);
+                if holds(&entry.label) || holds(&entry.keywords) {
                     shown.extend(title.take());
                     shown.push(index);
                 }
@@ -399,6 +401,22 @@ mod tests {
             matches(&select(), "iz"),
             [0],
             "no separator, no title without items"
+        );
+    }
+
+    #[test]
+    fn an_item_is_found_by_its_keywords_too() {
+        let mut entries = select();
+        entries[4].keywords = "Changed Written".into();
+        assert_eq!(
+            matches(&entries, "writ"),
+            [3, 4],
+            "Modified, by a keyword, case ignored"
+        );
+        assert_eq!(matches(&entries, "ified"), [3, 4], "the label still counts");
+        assert!(
+            matches(&select(), "writ").is_empty(),
+            "no keyword, no match"
         );
     }
 

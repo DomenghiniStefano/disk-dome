@@ -273,6 +273,32 @@ fn menu_works_by_pointer_and_keyboard() {
     headless.press_key(Key::Escape);
 }
 
+/// With `passes-outside-click` (a select's list), a press outside closes the menu and also reaches what it falls on:
+/// the button pressed there opens its own menu (without it, it only closes: `a_menu_fades_out_before_it_closes`).
+#[test]
+fn a_press_outside_a_passing_menu_reaches_what_it_falls_on() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitMenuHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.set_area_passes(true);
+    harness.show().expect("the harness shows off screen");
+    headless.frame();
+    headless.right_click(ROW_X, harness.get_area_y() + ROW);
+    headless.frame();
+    assert!(harness.get_area_open());
+    let button = (ROW_X, harness.get_button_height() / 2.0);
+    headless.press(button.0, button.1);
+    headless.frame();
+    headless.release(button.0, button.1);
+    headless.frame();
+    assert!(!harness.get_area_open(), "the press closes the menu");
+    headless.frame();
+    assert!(
+        harness.get_corner_open(),
+        "and reaches the button it fell on"
+    );
+}
+
 /// A submenu opens `submenu-delay` after the pointer last came onto its row: the pointer leaving the row and coming back
 /// within the delay starts the wait afresh.
 #[test]
