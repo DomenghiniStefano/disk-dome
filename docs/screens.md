@@ -91,9 +91,10 @@ tab not scanned yet shows the «not scanned yet» state of § 2.2.
   shows it as a state, `released`, whose tooltip says § 6.14's «Scanned 10 minutes ago: read again when needed, to
   save memory».
 
-The side panel (extensions / categories) sits on the right of the table, 300 px by default (220–480). Both splitters
-are remembered; the side panel can be hidden from the toolbar and with Ctrl+Alt+P. The panel toggles and the search's
-`Aa` / `.*` are `ToggleButton`s.
+The side panel (extensions / categories) sits on the right of the table, 300 px by default (266–480: at its narrowest
+its four columns are at their own minimums, 72 + 72 + 56 + 56, with the scroll bar's 10 beside them, so it never
+scrolls sideways; `Size.side-panel-min`). Both splitters are remembered; the side panel can be hidden from the toolbar
+and with Ctrl+Alt+P. The panel toggles and the search's `Aa` / `.*` are `ToggleButton`s.
 
 **File types panel** (`crates/ui/ui/file-types-panel.slint`): its own header at the tab bar's height, with the section label
 «File types» and the `SegmentedControl` «Extensions | Categories», filling the rest of the header. With the map
@@ -269,6 +270,13 @@ is hovered), the «Free space» `Checkbox` and an `ellipsis` menu with «Map sty
   treemap either (it has its header).
 - **Selection**: a 2 px `ink` outline with a 1 px `bg` halo outside, readable on every category colour; the
   same items are selected in the table (§ 6.1).
+- **Pointer** (as in File Explorer's icon views, which the map's users know): a click selects one item, Ctrl+click adds
+  or removes one, Shift+click selects every item from the anchor (the last plain or Ctrl click) to the clicked one in
+  the map's own order (largest first, folder by folder). A press on an item already selected with others keeps the
+  selection until the release, so the press can start a drag of all of them (dragging out to Explorer waits for
+  Slint's drag and drop, still experimental); a release without a drag keeps only that item.
+  Ctrl+wheel zooms in on the rectangle under the pointer and out a level, one step per notch; the wheel alone is left
+  to the page that holds the map.
 - **Zoom**: double-click on a rectangle, or Enter, zooms to its folder; the header's breadcrumb shows the zoom
   root; Backspace or Alt+↑ goes up one level, the house button to the drive. Instant.
 - **Highlight**: choosing an extension or category in the side panel, or an active search, dims every other
@@ -545,7 +553,7 @@ owner, 2026-11-25 (card «Albero ed Elenco file»; artboard «Tabella», and wor
 | Allocated («Spazio occupato») | yes | yes | 112 | the clusters really used: less when compressed or sparse, 0 when online only |
 | Files | yes | — | 80 | files inside, at every level |
 | Modified | yes | yes | 128 | `date` |
-| Folder | — | yes | the rest, ≥ 160 | `text`, the containing folder, middle-elided, whole in the tooltip |
+| Folder | — | yes | the rest, ≥ 160 | `path`, the containing folder, middle-elided, whole in the tooltip |
 | Folders | hidden | — | 72 | folders inside |
 | Type | — | hidden | 72 | the extension |
 | Created | hidden | hidden | 128 | `date`; needs the created time in the model (`u32`, 4 bytes per entry, measured with `./scripts/proof.ps1`) |

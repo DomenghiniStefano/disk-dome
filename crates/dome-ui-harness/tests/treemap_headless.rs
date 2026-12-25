@@ -4,7 +4,8 @@
 //! with a 1 px `bg` halo) and the names are drawn where the rectangles say; a dimmed map is blended toward `bg`; the
 //! pointer reports buffer pixels (move, leave, click with its modifiers, double click, right click); Enter, Backspace,
 //! Alt+↑, the Menu key and Shift+F10 are reported, the focus frame shows only for the keyboard; a disabled map does
-//! nothing.
+//! nothing. Ctrl+wheel zooms in at the pointer and out, a notch at a time (small moves add up), a plain wheel does not;
+//! a release says whether the press moved past `drag-start`.
 //!
 //! The accessible role and label (`image`, `label`, `description`) have no off-screen reader to ask: they are read in
 //! the source.
@@ -509,5 +510,108 @@ fn treemap_draws_the_buffer_and_overlays_and_reports_pointer_and_keys() {
         ),
         (clicks, menus, zoomed),
         "a disabled map reports nothing"
+    );
+}
+
+/// The test window shown, at scale 1.
+fn open(headless: &mut Headless) -> KitTreemapHarness {
+    let harness = KitTreemapHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    settle(headless);
+    assert_eq!(harness.get_margin(), MARGIN);
+    harness
+}
+
+/// `wheel-notch`: one notch of a mouse wheel as Slint reports it.
+const NOTCH: f32 = 60.0;
+/// Less than `drag-start` (4 px), and more.
+const JITTER: f32 = 2.0;
+const DRAG: f32 = 100.0;
+const STEPS: u32 = 8;
+
+/// One test: the headless platform is installed once per thread.
+#[test]
+fn ctrl_wheel_zooms_by_notches_and_a_plain_wheel_is_left_to_the_page() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = open(&mut headless);
+    let (x, y) = point(100, 50);
+    let zooms =
+        |harness: &KitTreemapHarness| (harness.get_zoomed_in_at(), harness.get_zoomed_out());
+
+    headless.wheel_burst(x, y, NOTCH, 2);
+    settle(&mut headless);
+    assert_eq!(zooms(&harness), (0, 0), "a plain wheel does not zoom");
+
+    headless.wheel_with(Key::Control, x, y, NOTCH);
+    settle(&mut headless);
+    assert_eq!(zooms(&harness), (1, 0), "Ctrl+wheel forward zooms in");
+    assert_eq!(
+        (harness.get_zoom_x(), harness.get_zoom_y()),
+        (100, 50),
+        "at the pixel under the pointer"
+    );
+    headless.wheel_with(Key::Control, x, y, -NOTCH);
+    settle(&mut headless);
+    assert_eq!(zooms(&harness), (1, 1), "Ctrl+wheel back zooms out");
+
+    // A touchpad's small moves add up to a notch: a third of one twice does nothing, the third time zooms.
+    for _ in 0..2 {
+        headless.wheel_with(Key::Control, x, y, NOTCH / 3.0);
+        settle(&mut headless);
+    }
+    assert_eq!(zooms(&harness), (1, 1), "less than a notch does not zoom");
+    headless.wheel_with(Key::Control, x, y, NOTCH / 3.0);
+    settle(&mut headless);
+    assert_eq!(zooms(&harness), (2, 1), "the third makes a notch");
+
+    harness.set_enabled(false);
+    settle(&mut headless);
+    headless.wheel_with(Key::Control, x, y, NOTCH);
+    headless.wheel_with(Key::Control, x, y, -NOTCH);
+    settle(&mut headless);
+    assert_eq!(zooms(&harness), (2, 1), "a disabled map does not zoom");
+}
+
+/// One test: the headless platform is installed once per thread.
+#[test]
+fn a_release_says_whether_the_press_became_a_drag() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = open(&mut headless);
+    let (x, y) = point(50, 50);
+
+    headless.click(x, y);
+    settle(&mut headless);
+    assert_eq!(harness.get_clicks(), 1, "the press is reported");
+    assert_eq!(
+        (harness.get_releases(), harness.get_release_dragged()),
+        (1, false),
+        "a click is no drag"
+    );
+
+    headless.wait(AFTER_CLICKS);
+    headless.drag((x, y), (x + DRAG, y), STEPS);
+    settle(&mut headless);
+    assert_eq!(
+        (
+            harness.get_clicks(),
+            harness.get_releases(),
+            harness.get_release_dragged()
+        ),
+        (2, 2, true),
+        "a press that moves past `drag-start` is a drag"
+    );
+
+    // A hand that shakes under `drag-start` still clicks.
+    headless.wait(AFTER_CLICKS);
+    headless.press(x, y);
+    headless.frame();
+    headless.sweep((x, y), (x + JITTER, y + JITTER), STEPS);
+    headless.release(x + JITTER, y + JITTER);
+    settle(&mut headless);
+    assert_eq!(
+        (harness.get_releases(), harness.get_release_dragged()),
+        (3, false),
+        "a move under `drag-start` is no drag"
     );
 }

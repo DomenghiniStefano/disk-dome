@@ -1,0 +1,47 @@
+// The test window of the Table's `path` column (`tests/table_path_headless.rs`,
+// `crates/dome-ui/ui/components/table/table-cell.slint`): a Name and a Folder column at a width the test sets, the
+// Folder taking what the Name leaves, over two rows, a short folder and a long one. Tests only.
+
+import {
+    DomeWindow,
+    Size,
+    Table,
+    TableColumnKind,
+    TableEntryKind,
+} from "@dome-ui";
+
+export component KitTablePathHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // The table's width: the test narrows it to cut the long folder more and more.
+    in property <length> table-width: Size.window-min-w;
+    // The rows' folders, given here so the test reads the same texts.
+    out property <string> short-folder: "D:\\Music\\Albums";
+    out property <string> long-folder: "C:\\Users\\stefa\\Projects\\disk-dome\\target\\debug\\build\\diskdome-ui-4f2a9c1e\\out";
+    // Where the table is and the Name's width: the test checks them against its own numbers.
+    out property <length> margin: Size.space-48;
+    out property <length> name-width: Size.column-name;
+
+    property <length> folder-width: max(Size.column-min, root.table-width - root.name-width);
+
+    Table {
+        x: root.margin;
+        y: root.margin;
+        width: root.table-width;
+        height: Size.header-row + 2 * Size.row;
+        label: "Files and their folders";
+        column-resize: false;
+        column-reorder: false;
+        column-sort: false;
+        columns: [
+            { title: "Name", width: root.name-width, kind: TableColumnKind.text },
+            { title: "Folder", width: root.folder-width, kind: TableColumnKind.path },
+        ];
+        columns-width: root.name-width + root.folder-width;
+        rows: [
+            { kind: TableEntryKind.file, cells: [{ text: "notes.txt" }, { text: root.short-folder }] },
+            { kind: TableEntryKind.file, cells: [{ text: "output.rlib" }, { text: root.long-folder }] },
+        ];
+    }
+}

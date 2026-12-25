@@ -43,6 +43,11 @@ export component KitTreemapHarness inherits DomeWindow {
     out property <int> menu-y;
     out property <int> zoomed-in;
     out property <int> zoomed-out;
+    out property <int> zoomed-in-at;
+    out property <int> zoom-x;
+    out property <int> zoom-y;
+    out property <int> releases;
+    out property <bool> release-dragged;
     // Whether the map has the keyboard focus (the test reads it through the window's focus item).
     out property <bool> focused: map.has-focus;
 
@@ -91,6 +96,15 @@ export component KitTreemapHarness inherits DomeWindow {
         }
         zoomed-in => {
             root.zoomed-in += 1;
+        }
+        released(dragged) => {
+            root.releases += 1;
+            root.release-dragged = dragged;
+        }
+        zoomed-in-at(x, y) => {
+            root.zoomed-in-at += 1;
+            root.zoom-x = x;
+            root.zoom-y = y;
         }
         zoomed-out => {
             root.zoomed-out += 1;

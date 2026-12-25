@@ -13,12 +13,12 @@ use std::time::Duration;
 
 use diskdome_core::stats::Extension;
 use diskdome_core::{Entry, FileCategory, Tree, flag, stats};
-use diskdome_ui::design_system;
 use diskdome_ui::file_types::{Highlight, install};
 use diskdome_ui::generated::{
-    Data, DataShade, FileCategory as UiCategory, FileTypesApi, FileTypesMode, KitFileTypesHarness,
-    TableRow,
+    Data, DataShade, FileCategory as UiCategory, FileTypesApi, FileTypesFilter, FileTypesMode,
+    FileTypesTexts, KitFileTypesHarness, TableRow,
 };
+use diskdome_ui::{design_system, table_cells};
 use dome_ui_headless::Headless;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::Key;
@@ -98,16 +98,22 @@ struct Window {
     headless: Headless,
     harness: KitFileTypesHarness,
     highlights: Rc<RefCell<Vec<Option<Highlight>>>>,
-    filters: Rc<RefCell<Vec<Highlight>>>,
+    filters: Rc<RefCell<Vec<(Highlight, FileTypesFilter)>>>,
 }
 
 impl Window {
     fn open(tree: &Tree) -> Self {
+        Self::open_in(tree, "en")
+    }
+
+    /// The panel with the interface in `language`, its figures following it as the app's windows do.
+    fn open_in(tree: &Tree, language: &str) -> Self {
         let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
         let harness = KitFileTypesHarness::new().expect("the harness compiles");
-        // The words are checked in English whatever the PC's language is; the selection belongs to this test's thread.
-        slint::select_bundled_translation("en").expect("English is the source");
+        // The words are checked in a known language whatever the PC's is; the selection belongs to this test's thread.
+        slint::select_bundled_translation(language).expect("a bundled language");
         design_system::install(&harness);
+        table_cells::follow_language(&harness);
         let highlights = Rc::new(RefCell::new(Vec::new()));
         let filters = Rc::new(RefCell::new(Vec::new()));
         let (h, f) = (highlights.clone(), filters.clone());
@@ -115,7 +121,7 @@ impl Window {
             &harness,
             &stats(tree),
             move |highlight| h.borrow_mut().push(highlight),
-            move |filter| f.borrow_mut().push(filter),
+            move |target, filter| f.borrow_mut().push((target, filter)),
         );
         harness.show().expect("the harness shows off screen");
         settle(&mut headless);
@@ -158,6 +164,17 @@ impl Window {
         (0..self.rows().len())
             .map(|row| self.text(row, 0))
             .collect()
+    }
+
+    /// What the last filter asked stands for, and the text of its chip in the filter bar (§ 6.6).
+    fn last_filter(&self) -> Option<(Highlight, String)> {
+        let (target, filter) = self.filters.borrow().last().cloned()?;
+        let chip = self
+            .harness
+            .global::<FileTypesTexts>()
+            .invoke_filter_text(filter)
+            .to_string();
+        Some((target, chip))
     }
 
     fn last_highlight(&self) -> Option<Highlight> {
@@ -347,14 +364,19 @@ fn a_double_click_or_enter_asks_for_a_filter(window: &mut Window) {
     window.headless.double_click(NAME_X, row_y(3));
     window.settle();
     let png = Highlight::Extension(Extension::of("d.png"), FileCategory::Image);
-    assert_eq!(*window.filters.borrow(), [png], "a double click on .png");
+    assert_eq!(window.filters.borrow().len(), 1, "one filter asked");
+    assert_eq!(
+        window.last_filter(),
+        Some((png, "Extension: .png".to_owned())),
+        "a double click on .png: its chip says «Extension: .png»"
+    );
 
     window.click_row(2);
     window.headless.press_key(Key::Return);
     window.settle();
     assert_eq!(
-        window.filters.borrow().last(),
-        Some(&mkv()),
+        window.last_filter(),
+        Some((mkv(), "Extension: .mkv".to_owned())),
         "Enter on .mkv"
     );
 }
@@ -412,6 +434,17 @@ fn categories_group_the_rows_and_open_onto_their_extensions(window: &mut Window)
         Some(Highlight::Category(FileCategory::Video))
     );
 
+    // Enter on a category asks for the whole category: its chip says «Type: Video».
+    window.headless.press_key(Key::Return);
+    window.settle();
+    assert_eq!(
+        window.last_filter(),
+        Some((
+            Highlight::Category(FileCategory::Video),
+            "Type: Video".to_owned()
+        ))
+    );
+
     // ← closes the open category the cursor is on, → opens it again.
     window.headless.press_key(Key::LeftArrow);
     window.settle();
@@ -447,7 +480,7 @@ fn a_scan_with_no_files_lists_nothing_and_has_no_footer(window: &Window) {
         ..Entry::default()
     });
     empty.finish(root);
-    install(&window.harness, &stats(&empty), |_| {}, |_| {});
+    install(&window.harness, &stats(&empty), |_| {}, |_, _| {});
     assert!(window.rows().is_empty());
     assert_eq!(
         window.api().get_columns_width(),
@@ -455,4 +488,61 @@ fn a_scan_with_no_files_lists_nothing_and_has_no_footer(window: &Window) {
         "the new list lays its columns out in the room the panel kept"
     );
     assert_eq!(window.harness.global::<FileTypesApi>().get_footer(), "");
+}
+
+/// `side-panel-min` (§ 2.1): the four columns at their narrowest (72 + 72 + 56 + 56) and the vertical scroll bar's band
+/// (`scrollbar`, 10).
+const PANEL_MIN: f32 = 266.0;
+/// A panel so short that two of the five rows show: the scroll bar takes its band beside them (the header, the table's
+/// header, two rows and the footer, a row tall).
+const SHORT: f32 = TABBAR + HEADER + 3.0 * ROW;
+
+/// § 2.1: at its narrowest the panel's columns fit beside the vertical scroll bar, so nothing scrolls sideways; a pixel
+/// less and they would.
+#[test]
+fn at_its_narrowest_the_panel_never_scrolls_sideways() {
+    let mut window = Window::open(&tree());
+    assert_eq!(window.harness.get_panel_min(), PANEL_MIN);
+    window.harness.set_panel_height(SHORT);
+    window.harness.set_panel_width(PANEL_MIN);
+    settle(&mut window.headless);
+    let (room, columns) = (window.api().get_room(), window.api().get_columns_width());
+    assert!(
+        room < PANEL_MIN,
+        "the rows overflow, so the scroll bar takes its band: room {room}"
+    );
+    assert!(
+        columns <= room,
+        "the columns fit the room: {columns} in {room}"
+    );
+
+    window.harness.set_panel_width(PANEL_MIN - 1.0);
+    settle(&mut window.headless);
+    let (room, columns) = (window.api().get_room(), window.api().get_columns_width());
+    assert!(
+        columns > room,
+        "a pixel narrower, they would scroll sideways: {columns} in {room}"
+    );
+}
+
+/// § 4.1: the figures follow the interface language. In Italian the sizes, the shares and the footer write the decimals
+/// after a comma; in English after a point.
+#[test]
+fn the_figures_follow_the_interface_language() {
+    let window = Window::open_in(&tree(), "it");
+    assert_eq!(window.names()[0], ".mp4");
+    assert_eq!(
+        (window.text(0, 1), window.text(0, 2)),
+        ("7,63".to_owned(), "72,7%".to_owned()),
+        "8 000 000 bytes, 72.7% of the whole"
+    );
+    assert!(
+        window
+            .harness
+            .global::<FileTypesApi>()
+            .get_footer()
+            .ends_with("10,5 MB"),
+        "the footer's total: {}",
+        window.harness.global::<FileTypesApi>().get_footer()
+    );
 }

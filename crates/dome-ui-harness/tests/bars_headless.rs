@@ -29,9 +29,11 @@ const START: f32 = 300.0;
 /// The line (`border-hairline`).
 const LINE: f32 = 1.0;
 /// The first pane's limits: at least `table-min` (120), and at least the total less the line and the side panel's
-/// `side-panel-max` (480): 199; at most the total less the line and `side-panel-min` (220): 459.
+/// `side-panel-max` (480): 199; at most the total less the line and `side-panel-min` (266): 413.
 const LOW: f32 = TOTAL - LINE - 480.0;
-const HIGH: f32 = TOTAL - LINE - 220.0;
+const HIGH: f32 = TOTAL - LINE - SIDE_MIN;
+/// `side-panel-min`: the side panel's columns at their narrowest and the scroll bar (72 + 72 + 56 + 56 + 10).
+const SIDE_MIN: f32 = 266.0;
 /// Double click and Enter: the side panel back to `side-panel` (300).
 const DEFAULT: f32 = TOTAL - 300.0 - LINE;
 /// `splitter-step`.
@@ -88,11 +90,11 @@ const OUTSIDE_HIT: f32 = 5.0;
 /// The vertical splitter: `dialog-lg` + `space-8` from the left, `side-panel-min` wide, `treemap-min` tall; its first
 /// pane `space-32` at first, `space-48` by default, kept within `space-24` (`min-before`) and `bar-w` (`max-before`).
 const V_X: f32 = 688.0;
-const V_MID: f32 = V_X + 110.0;
+const V_MID: f32 = V_X + SIDE_MIN / 2.0;
 const V_START: f32 = 32.0;
 const V_LOW: f32 = 24.0;
 const V_HIGH: f32 = 56.0;
-/// Both minimums do not fit in 300 (120 + 1 + 220): the first pane keeps its own, `table-min`.
+/// Both minimums do not fit in 300 (120 + 1 + 266): the first pane keeps its own, `table-min`.
 const CRAMPED: f32 = 300.0;
 const TABLE_MIN: f32 = 120.0;
 /// The toolbar's separator line at the window's width: after Alpha and Beta and `group-gap` / 2; `toolbar-separator-h`
@@ -392,7 +394,7 @@ fn splitter_and_bars() {
     settle(&mut headless);
     assert_eq!(
         harness.get_split_actual(),
-        500.0 - LINE - 220.0,
+        500.0 - LINE - SIDE_MIN,
         "a smaller total keeps `side-panel-min`"
     );
     assert_eq!(

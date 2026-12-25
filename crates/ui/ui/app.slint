@@ -43,7 +43,9 @@ export {
 export {
     FileTypesApi,
     FileTypesColumn,
+    FileTypesFilter,
     FileTypesMode,
+    FileTypesTarget,
     FileTypesTexts,
 } from "file-types-panel.slint";
 
@@ -76,6 +78,9 @@ export {
     OperationNav,
     OperationState,
 } from "components/operation.slint";
+
+// The separators of the interface language's numbers, read by Rust's formatters (`src/table_cells.rs`).
+export { NumberTexts } from "number-texts.slint";
 
 // The screens' globals, answered by Rust (`src/main_window.rs`).
 export { DrivesApi } from "screens/drives-api.slint";

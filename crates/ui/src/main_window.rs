@@ -8,7 +8,7 @@ use slint::{ComponentHandle, Weak};
 
 use crate::drives::{self, close_tab, from_volume, item_at, rows};
 use crate::generated::{Drive, DrivesApi, MainWindow, WindowApi};
-use crate::{design_system, model, operations, title_bar, to_int};
+use crate::{design_system, model, operations, table_cells, title_bar, to_int};
 
 /// A drive fuller than this is recommended before the system drive (§ 6.16); the same share turns its usage bar
 /// `warning` (`Size.usage-warning`).
@@ -33,9 +33,11 @@ pub fn run() -> Result<(), slint::PlatformError> {
     slint::run_event_loop()
 }
 
-/// Wires the window: Dome UI's answers, the drive components', the operations', and the screens' requests.
+/// Wires the window: Dome UI's answers, the figures' separators, the drive components', the operations', and the screens'
+/// requests.
 pub fn install(window: &MainWindow) {
     design_system::install(window);
+    table_cells::follow_language(window);
     drives::install(window);
     operations::install(window);
 
