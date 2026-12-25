@@ -27,7 +27,7 @@ const HEIGHT: u32 = 600;
 /// The harness's title bar: at y = `space-32`, `titlebar` (32) tall (§ 2.1).
 const INSET: f32 = 32.0;
 const BAR: f32 = 32.0;
-/// A point in a tab under its rounded top corners (`radius-button`, 4) and above its text.
+/// A point in a tab under its rounded top corners (`radius-tab`, 4) and above its text.
 const GROUND_DX: f32 = 6.0;
 const GROUND_Y: f32 = INSET + 5.0;
 /// A tab's middle line, where its usage bar is.
