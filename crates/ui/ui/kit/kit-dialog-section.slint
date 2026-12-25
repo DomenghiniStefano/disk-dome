@@ -1,10 +1,10 @@
 // The Kit's Dialog section (`docs/slint.md` › The Kit, `crates/dome-ui/ui/components/dialog/dialog.slint`): the three
 // sizes, the delete confirmations of § 6.4 (the default on «Cancel» for what cannot be undone, the primary disabled
-// with its reason), a long text that wraps and a body that scrolls, drawn as still pictures in frames the size of a
-// window's content; and a working one: the Recycle Bin confirmation that asks twice for system items, and the permanent
-// delete, opened from buttons and answered with the keyboard or the pointer. Kit only; texts are the Kit's own, not
-// translated (rule `untranslated` exempts `kit/`); the long ones are Italian, ~25 % longer than English
-// (`docs/slint.md` › Typography).
+// with its reason), a long text that wraps, a body that scrolls and three long actions, drawn as still pictures in
+// frames the size of a window's content; and a working one: the Recycle Bin confirmation that asks twice for system
+// items, and the permanent delete, opened from buttons and answered with the keyboard or the pointer. Kit only; texts
+// are the Kit's own, not translated (rule `untranslated` exempts `kit/`); the long ones are Italian, ~25 % longer than
+// English (`docs/slint.md` › Typography).
 
 import {
     Theme,
@@ -50,6 +50,12 @@ global KitDialogData {
     ];
     out property <[DialogAction]> italian: [
         { text: "Sposta nel Cestino", variant: ButtonVariant.primary },
+        { text: "Annulla", variant: ButtonVariant.secondary },
+    ];
+    // Three long Italian actions in a small dialog: they give way down to the buttons' minimum, cut with «…».
+    out property <[DialogAction]> italian-three: [
+        { text: "Elimina definitivamente", variant: ButtonVariant.danger },
+        { text: "Sposta nel Cestino", variant: ButtonVariant.secondary },
         { text: "Annulla", variant: ButtonVariant.secondary },
     ];
     out property <[DialogAction]> close: [{ text: "Close", variant: ButtonVariant.secondary }];
@@ -289,6 +295,21 @@ export component KitDialogSection inherits VerticalLayout {
                             text: KitDialogData.body-line;
                             wrap: LabelWrap.word;
                         }
+                    }
+                }
+
+                // Three long actions, wider than the panel: they give way down to their minimum, cut with «…».
+                KitDialogFrame {
+                    size: DialogSize.small;
+
+                    Dialog {
+                        open: true;
+                        kit-state: KitState.focus;
+                        size: DialogSize.small;
+                        title: "Eliminare 3 elementi?";
+                        actions: KitDialogData.italian-three;
+                        default-index: 2;
+                        cancel-index: 2;
                     }
                 }
             }

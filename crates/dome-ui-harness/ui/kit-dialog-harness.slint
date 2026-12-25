@@ -4,7 +4,8 @@
 // wheel turns; the whole window counts the keys that reach it, as a screen's shortcuts would. A second dialog is taller
 // than the window, so its body must scroll, and its first action keeps it open. Hidden dialogs that are never opened
 // say the heights they ask for: a title alone, with an action, with one block and with two. The dialog gives the focus
-// back to the opening button when it closes, as a screen does. Tests only; texts are the test's own, not translated.
+// back to the opening button when it closes, as a screen does. A small one holds three long Italian actions. Tests
+// only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -28,6 +29,7 @@ export component KitDialogHarness inherits DomeWindow {
     // Both sides write: the test opens a dialog, the dialog closes itself.
     in-out property <bool> open;
     in-out property <bool> tall-open;
+    in-out property <bool> wordy-open;
     // The default action can be disabled, to see that Enter then does nothing.
     in property <bool> default-disabled;
     // The confirmation's properties the test changes.
@@ -57,6 +59,8 @@ export component KitDialogHarness inherits DomeWindow {
     out property <length> with-action-height: with-action.panel-height;
     out property <length> one-block-height: one-block.panel-height;
     out property <length> two-blocks-height: two-blocks.panel-height;
+    out property <length> wordy-panel-x: wordy.panel-x;
+    out property <length> wordy-panel-width: wordy.panel-width;
     out property <bool> box-checked: box.state == CheckboxState.checked;
     // How many times `activated` was called, and the last index it gave; how many times `closed` was.
     out property <int> activations;
@@ -202,6 +206,20 @@ export component KitDialogHarness inherits DomeWindow {
             Rectangle {
                 height: Size.control-lg;
             }
+        }
+
+        // Small, with three long Italian actions: they give way down to the buttons' minimum, inside the panel.
+        wordy := Dialog {
+            open <=> root.wordy-open;
+            size: DialogSize.small;
+            title: "Eliminare 3 elementi?";
+            actions: [
+                { text: "Elimina definitivamente", variant: ButtonVariant.danger },
+                { text: "Sposta nel Cestino", variant: ButtonVariant.secondary },
+                { text: "Annulla", variant: ButtonVariant.secondary },
+            ];
+            default-index: 2;
+            cancel-index: 2;
         }
     }
 }

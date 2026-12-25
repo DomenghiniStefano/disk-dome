@@ -21,7 +21,10 @@
 // that takes Enter itself. A delete confirmation (`docs/screens.md` § 6.4) is a Dialog with «Cancel» as its default;
 // «asks twice» is a second dialog opened from the first one's `activated`, the first one closing.
 //
-// Accessibility: a group named by its title, described by its description (Slint 1.19 has no dialog role).
+// Accessibility: a group named by its title, described by its description (Slint 1.19 has no dialog role); as it
+// opens, the title and the description are said (polite live regions), since the focus lands on a button. Long
+// actions in a narrow dialog give way down to the buttons' minimum, their labels cut with «…» and said whole in their
+// tooltips (`Button`).
 //
 // Not done: the controls a screen puts in the body follow the density like everywhere else, and the buttons' icons
 // shrink to the compact `icon`: density is the `Size` global, and Slint cannot scope a global to a subtree.
@@ -247,6 +250,24 @@ export component Dialog {
             }
             // Modal: no key reaches the screen behind (its shortcuts: Del must not delete).
             return accept;
+        }
+
+        // Narrator says the question as the dialog opens: the focus lands on a button, which says only its own name, and
+        // Slint 1.19 has no dialog role. The title then the description, each a polite live region; nothing drawn.
+        if root.open && root.live: Rectangle {
+            width: 0;
+            height: 0;
+            accessible-role: text;
+            accessible-label: root.title;
+            accessible-live-region: AccessibleLiveness.polite;
+        }
+
+        if root.open && root.live && root.description != "": Rectangle {
+            width: 0;
+            height: 0;
+            accessible-role: text;
+            accessible-label: root.description;
+            accessible-live-region: AccessibleLiveness.polite;
         }
 
         // The pointer never reaches what is behind: clicks, hover and the wheel stop here.
