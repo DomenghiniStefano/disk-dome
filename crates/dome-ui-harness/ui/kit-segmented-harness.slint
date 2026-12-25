@@ -1,11 +1,12 @@
 // The SegmentedControl's test window (`tests/segmented_headless.rs`,
 // `crates/dome-ui/ui/components/segmented-control/segmented-control.slint`): text segments with a disabled one the
 // arrow keys skip and one with a shortcut, icon-only segments (square, their text in the tooltip) with a disabled one,
-// long labels in a box too narrow for them, the same control hugging and filling a panel's width, and a small one for
-// its height. Tests only; texts are the test's own, not translated.
+// long labels in a box too narrow for them, the same control hugging and filling a panel's width, a filling one in the
+// Kit's forced hover, and a small one for its height. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
+    KitState,
     SegmentedControl,
     SegmentedItem,
     SegmentedWidth,
@@ -42,6 +43,8 @@ export component KitSegmentedHarness inherits DomeWindow {
     out property <length> hug-width: hug.width;
     out property <length> fill-width: fill.width;
     out property <length> fill-y: fill-row.y + fill.y;
+    out property <length> forced-x: forced-row.x + forced.x;
+    out property <length> forced-y: forced-row.y + forced.y;
 
     VerticalLayout {
         alignment: start;
@@ -104,6 +107,19 @@ export component KitSegmentedHarness inherits DomeWindow {
                     width-mode: SegmentedWidth.fill;
                     accessible-label: "Side panel list";
                 }
+            }
+        }
+
+        // The Kit's forced hover, three equal segments, the first chosen: the hover shows on the second.
+        forced-row := HorizontalLayout {
+            alignment: start;
+
+            forced := SegmentedControl {
+                width: root.panel;
+                items: [{ text: "One" }, { text: "Two" }, { text: "Six" }];
+                width-mode: SegmentedWidth.fill;
+                kit-state: KitState.hover;
+                accessible-label: "Forced";
             }
         }
 

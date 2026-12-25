@@ -4,7 +4,7 @@
 //! segment's shortcut shows in its tooltip; icon-only segments are square and say their text in the tooltip, at once on
 //! keyboard focus, and Esc puts it away. Long labels in a narrow box give way and say their full text in the tooltip;
 //! the control hugs its segments, or fills its layout's width split equally; `small` and `normal` take the controls'
-//! heights.
+//! heights. The Kit forces a hover or a press on the segment after the chosen one.
 
 use std::time::Duration;
 
@@ -228,5 +228,27 @@ fn segmented_widths_keyboard_pointer_and_tooltips() {
         harness.get_text_current_index(),
         2,
         "↓ chooses the next segment"
+    );
+}
+
+#[test]
+fn the_kit_forces_the_segment_after_the_chosen_one() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitSegmentedHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    settle(&mut headless);
+
+    // Three equal segments filling the panel, the first chosen, the Kit's hover forced: it shows on the second only.
+    let third = (harness.get_panel() - 2.0 * INSET) / 3.0;
+    let y = harness.get_forced_y() + INSET + 2.0;
+    let pixel = |index: f32| {
+        let x = harness.get_forced_x() + INSET + third * index + FILL_PROBE;
+        headless.pixel(x as usize, y as usize)
+    };
+    assert_ne!(
+        pixel(1.0),
+        pixel(2.0),
+        "the forced hover is on the segment after the chosen one"
     );
 }
