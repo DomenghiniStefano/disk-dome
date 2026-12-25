@@ -6,9 +6,9 @@
 // `edge`, radius `panel`, the level-1 shadow) with `toast-pad-x` × `toast-pad-y` inside: the kind's icon (as the info
 // bar's, `NoticeIcon`), the text in `body` wrapping up to `toast-lines` and cut with «…» (the whole text in its
 // tooltip), the action right of the text as a `small` ghost button («Undo», «Show details»), and the close `x`, a
-// `toast-close` ghost button named `close-label`. Up to two actions sit in a row under the text, `toast-gap` below it
-// («Show in File Explorer», «Open», «Choose where to save…», «Retry»): `accent-text` on no fill, their words lined up
-// with the text. It fades and rises `Motion.rise` from below when it appears (`animate-in`). Whatever ends it (its
+// `DismissButton` named `close-label`. Up to two actions sit in a row under the text, `toast-gap` below it
+// («Show in File Explorer», «Open», «Choose where to save…», «Retry»): `link` buttons, their words lined up with the
+// text. It fades and rises `Motion.rise` from below when it appears (`animate-in`). Whatever ends it (its
 // time, its `x`, an action, Esc, `close()`, a newer notice), it fades out over `Motion.fast`, at once under reduced
 // motion; for the user it is gone at once: `closed` is said, the next notice takes its place over it, and the fading
 // card answers no click (beside its buttons a click goes through), is no Tab stop and is not announced again. A
@@ -53,23 +53,18 @@
 // or at `Size.z-notice`); the toast takes no pointer event outside its own card.
 
 import { Size } from "../../tokens/size.slint";
-import { Theme } from "../../tokens/theme.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { Type, TypeStep } from "../../tokens/type.slint";
-import { Icons } from "../../icons/icons.slint";
 import { NoticeKind } from "../../notice.slint";
 import { InputMode } from "../../input-mode.slint";
-import { InkTone } from "../../tones.slint";
 import { PopupSide } from "../../popup.slint";
 import { NoticeLook } from "../../primitives/notice-look.slint";
 import { PopupSurface } from "../../primitives/popup-surface.slint";
-import { Pressable } from "../../primitives/pressable.slint";
-import { FocusRing } from "../../primitives/focus-ring.slint";
 import { Wait } from "../../primitives/wait.slint";
-import { StateLook } from "../../primitives/state-look.slint";
 import { Label, LabelWrap } from "../label/label.slint";
 import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
+import { DismissButton } from "../dismiss-button/dismiss-button.slint";
 import { NoticeIcon } from "notice-icon.slint";
 
 // Why a toast went away: its time ran out, it was closed (its `x`, Esc, or the screen's `close()`), one of its
@@ -93,57 +88,6 @@ export struct ToastNotice {
 global ToastClock {
     public pure function time(notice: ToastNotice, read: duration, per-character: duration, least: duration, least-with-action: duration, most: duration) -> duration {
         return notice.sticky ? 0 : min(most, max(notice.action != "" ? least-with-action : least, read + per-character * notice.text.character-count));
-    }
-}
-
-// An action of the row under the text: `accent-text` on no fill, the ghost button's hover and press.
-component ToastRowAction {
-    in property <string> text;
-    // False on a card that is fading out: not a Tab stop.
-    in property <bool> focusable: true;
-
-    out property <bool> has-focus: press.has-focus;
-
-    callback activated;
-
-    height: Size.control-sm;
-    min-width: min(self.preferred-width, Size.button-min-w);
-    preferred-width: content.preferred-width;
-    max-width: self.preferred-width;
-
-    forward-focus: press;
-    accessible-role: button;
-    accessible-label: root.text;
-    accessible-action-default => {
-        root.activated();
-    }
-
-    Rectangle {
-        border-radius: Size.radius-button;
-        background: StateLook.veil(press.hovered, press.pressed);
-        animate background { duration: Motion.fast; }
-    }
-
-    content := HorizontalLayout {
-        padding-left: Size.toast-action-pad-x;
-        padding-right: Size.toast-action-pad-x;
-
-        Label {
-            text: root.text;
-            tone: InkTone.accent;
-            accessible-role: none;
-        }
-    }
-
-    if press.show-focus: FocusRing {
-        radius: Size.radius-button;
-    }
-
-    press := Pressable {
-        focusable: root.focusable;
-        activated => {
-            root.activated();
-        }
     }
 }
 
@@ -177,7 +121,7 @@ component ToastCard inherits TouchArea {
     property <bool> second-row-focus;
     property <TypeStep> step: TypeStep.body;
     // The first line: as tall as the buttons beside it, the text, the icon and the buttons centred on it.
-    property <length> line-box: max(Size.control-sm, Size.toast-close, Type.line(root.step));
+    property <length> line-box: max(Size.control-sm, Type.line(root.step));
     property <length> text-pad: (root.line-box - Type.line(root.step)) / 2;
 
     min-height: surface.preferred-height;
@@ -286,15 +230,11 @@ component ToastCard inherits TouchArea {
 
                 VerticalLayout {
                     alignment: start;
-                    padding-top: (root.line-box - Size.toast-close) / 2;
+                    padding-top: (root.line-box - Size.control-sm) / 2;
 
-                    close := Button {
-                        height: Size.toast-close;
-                        icon: Icons.x;
-                        variant: ButtonVariant.ghost;
-                        size: ButtonSize.small;
+                    close := DismissButton {
+                        label: root.close-label;
                         focusable: !root.leaving;
-                        accessible-label: root.close-label;
                         clicked => {
                             root.dismissed(self.has-focus);
                         }
@@ -305,14 +245,16 @@ component ToastCard inherits TouchArea {
             // Under the text, each action's word lined up with the text's start.
             if root.row-count > 0: HorizontalLayout {
                 padding-top: Size.toast-gap;
-                padding-left: Size.icon + Size.label-gap - Size.toast-action-pad-x;
+                padding-left: Size.icon + Size.label-gap - Size.button-pad-x-link;
                 spacing: Size.label-gap;
                 alignment: start;
 
-                ToastRowAction {
+                Button {
                     text: root.notice.row-actions[0];
+                    variant: ButtonVariant.link;
+                    size: ButtonSize.small;
                     focusable: !root.leaving;
-                    activated => {
+                    clicked => {
                         root.row-action-activated(0, self.has-focus);
                     }
                     changed has-focus => {
@@ -320,10 +262,12 @@ component ToastCard inherits TouchArea {
                     }
                 }
 
-                if root.row-count > 1: ToastRowAction {
+                if root.row-count > 1: Button {
                     text: root.notice.row-actions[1];
+                    variant: ButtonVariant.link;
+                    size: ButtonSize.small;
                     focusable: !root.leaving;
-                    activated => {
+                    clicked => {
                         root.row-action-activated(1, self.has-focus);
                     }
                     changed has-focus => {

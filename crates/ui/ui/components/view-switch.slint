@@ -11,7 +11,7 @@ import {
     KitState,
     SegmentedControl,
     SegmentedItem,
-    SegmentedSize,
+    ControlSize,
     Size,
 } from "@dome-ui";
 
@@ -97,7 +97,7 @@ export component ViewSwitch {
         height: root.height;
         items: root.items;
         current-index: root.index-of(root.current);
-        size: SegmentedSize.small;
+        size: ControlSize.small;
         enabled: root.enabled;
         kit-state: root.kit-state;
         accessible-label: @tr("Layout");

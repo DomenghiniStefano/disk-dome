@@ -15,7 +15,7 @@ import {
     ButtonSize,
     SegmentedControl,
     SegmentedItem,
-    SegmentedSize,
+    ControlSize,
     Label,
     TypeStep,
     InkTone,
@@ -85,7 +85,7 @@ export component KitProgressSection inherits VerticalLayout {
             }
 
             SegmentedControl {
-                size: SegmentedSize.small;
+                size: ControlSize.small;
                 items: KitProgressData.modes;
                 current-index <=> root.mode-index;
             }

@@ -9,7 +9,7 @@ import {
     Label,
     InkTone,
     KitState,
-    SelectSize,
+    ControlSize,
 } from "@dome-ui";
 import { KitSection, KitRow } from "kit-parts.slint";
 
@@ -80,19 +80,19 @@ export component KitComboboxSection inherits VerticalLayout {
             Combobox {
                 entries: KitComboboxData.extensions;
                 current-index: 1;
-                size: SelectSize.small;
+                size: ControlSize.small;
             }
 
             Combobox {
                 entries: KitComboboxData.extensions;
                 current-index: 1;
-                size: SelectSize.normal;
+                size: ControlSize.normal;
             }
 
             Combobox {
                 entries: KitComboboxData.extensions;
                 current-index: 1;
-                size: SelectSize.large;
+                size: ControlSize.large;
             }
         }
     }

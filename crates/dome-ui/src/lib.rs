@@ -6,8 +6,10 @@
 //! here, in alphabetical order.
 
 pub mod breadcrumb;
+pub mod child_widths;
 pub mod elide;
 pub mod menu;
+pub mod popup;
 pub mod radio;
 pub mod roving;
 pub mod segmented;
@@ -22,7 +24,8 @@ pub mod tool_bar;
 ///
 /// This is the one list of components: a new component adds one line to each of its four groups (the imports, the
 /// macro calls, the bounds and the calls), one item per line in alphabetical order by component, so two components added
-/// on two branches do not meet on a line.
+/// on two branches do not meet on a line. One call is out of that order: `install_child_widths` comes last, since its
+/// `wired` makes the rows measured as the window was built hand their widths over again, once every fit answers.
 // The path is matched as tokens: a `path` fragment cannot be followed by `::{...}` in a `use`.
 #[macro_export]
 macro_rules! install {
@@ -30,11 +33,13 @@ macro_rules! install {
         use $($gen)+::{
             BreadcrumbFit,
             BreadcrumbItem,
+            ChildWidths,
             MenuEntry,
             MenuEntryKind,
             MenuNav,
             OptionCardItem,
             OptionCardNav,
+            PopupPress,
             RadioItem,
             RadioNav,
             SegmentedItem,
@@ -50,8 +55,10 @@ macro_rules! install {
         };
 
         $crate::breadcrumb_fit!(BreadcrumbFit, BreadcrumbItem, MenuEntry);
+        $crate::child_widths!(ChildWidths);
         $crate::menu_nav!(MenuNav, MenuEntry, MenuEntryKind);
         $crate::option_card_nav!(OptionCardNav, OptionCardItem);
+        $crate::popup_press!(PopupPress);
         $crate::radio_nav!(RadioNav, RadioItem);
         $crate::segmented_nav!(SegmentedNav, SegmentedItem);
         $crate::select_nav!(SelectNav, MenuEntry, MenuEntryKind);
@@ -68,10 +75,12 @@ macro_rules! install {
         /// Wires every Dome UI global of a window: call it once per window.
         pub fn install<'a, T>(window: &'a T)
         where
-            T: slint::ComponentHandle,
+            T: slint::ComponentHandle + 'static,
             BreadcrumbFit<'a>: slint::Global<'a, T>,
+            ChildWidths<'a>: slint::Global<'a, T>,
             MenuNav<'a>: slint::Global<'a, T>,
             OptionCardNav<'a>: slint::Global<'a, T>,
+            PopupPress<'a>: slint::Global<'a, T>,
             RadioNav<'a>: slint::Global<'a, T>,
             SegmentedNav<'a>: slint::Global<'a, T>,
             SelectNav<'a>: slint::Global<'a, T>,
@@ -82,12 +91,14 @@ macro_rules! install {
             install_breadcrumb_fit(window);
             install_menu_nav(window);
             install_option_card_nav(window);
+            install_popup_press(window);
             install_radio_nav(window);
             install_segmented_nav(window);
             install_select_nav(window);
             install_table_nav(window);
             install_tab_nav(window);
             install_tool_bar_fit(window);
+            install_child_widths(window);
         }
     };
 }

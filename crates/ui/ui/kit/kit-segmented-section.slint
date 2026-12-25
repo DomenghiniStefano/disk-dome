@@ -7,7 +7,7 @@ import {
     Icons,
     SegmentedControl,
     SegmentedItem,
-    SegmentedSize,
+    ControlSize,
     SegmentedWidth,
 } from "@dome-ui";
 import { KitSection, KitRow } from "kit-parts.slint";
@@ -44,7 +44,7 @@ export component KitSegmentedSection inherits VerticalLayout {
 
             SegmentedControl {
                 items: KitSegmentedData.two-options;
-                size: SegmentedSize.small;
+                size: ControlSize.small;
                 kit-state: state.state;
                 enabled: state.enabled;
                 accessible-label: "Side panel list";
@@ -72,7 +72,7 @@ export component KitSegmentedSection inherits VerticalLayout {
 
             SegmentedControl {
                 items: KitSegmentedData.theme-icons;
-                size: SegmentedSize.small;
+                size: ControlSize.small;
                 accessible-label: "Theme";
             }
         }
@@ -87,7 +87,7 @@ export component KitSegmentedSection inherits VerticalLayout {
 
             SegmentedControl {
                 items: KitSegmentedData.theme-icons-only;
-                size: SegmentedSize.small;
+                size: ControlSize.small;
                 accessible-label: "Theme";
             }
         }
@@ -150,7 +150,7 @@ export component KitSegmentedSection inherits VerticalLayout {
                 SegmentedControl {
                     items: KitSegmentedData.theme-icons;
                     width-mode: SegmentedWidth.fill;
-                    size: SegmentedSize.small;
+                    size: ControlSize.small;
                     accessible-label: "Theme";
                 }
             }

@@ -107,6 +107,9 @@ export component KitMenuHarness inherits DomeWindow {
         Motion.reduced = self.reduced;
     }
 
+    // The context menu's press outside also reaches what it falls on, as a select's list.
+    in property <bool> area-passes;
+
     // For the test: where things are and whether the menus are open.
     out property <bool> corner-open: corner.is-open;
     out property <bool> far-open: far.is-open;
@@ -216,6 +219,7 @@ export component KitMenuHarness inherits DomeWindow {
 
         area-menu := Menu {
             entries: KitMenuProbe.entries;
+            passes-outside-click: root.area-passes;
             activated(entry) => {
                 KitMenuProbe.chosen = entry.id;
             }

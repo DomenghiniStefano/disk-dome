@@ -4,7 +4,7 @@
 //! height and icon, square one-letter key caps and a shortcut's gaps; a filter chip in `control`, `control-hover` under
 //! the pointer, that opens with a click, Enter or Space and goes with its `x` (whose ink changes under the pointer and
 //! which says its name in a tooltip), Delete or Backspace; a toggle chip that flips by click, Space and Enter and is
-//! `accent-soft` when on; a long chip that gives way down to `chip-min-w` and says its text; a path that asks its whole
+//! `accent-soft` when on; a swatch in its category's or age bucket's data colour; a long chip that gives way down to `chip-min-w` and says its text; a path that asks its whole
 //! width and no more, goes to a segment by pointer, Tab, Enter and Space, never to where you are (which Tab goes past),
 //! shows a segment's tooltip on keyboard focus and puts it away on Esc, folds in the middle or from the start as it narrows, goes
 //! through the «…» menu by keyboard, cuts its last name down to `breadcrumb-min-w` and says it in its tooltip. Then a
@@ -114,6 +114,33 @@ fn ink_peak(headless: &Headless, x: f32, y: f32) -> u8 {
         })
         .max()
         .unwrap_or(0)
+}
+
+/// The middle of a chip's swatch from the chip's start: `chip-pad-x` (8) and half the 8 px `chip-swatch`.
+const SWATCH_MIDDLE: f32 = 8.0 + 4.0;
+/// `Data.colour(video, base)` and `Data.age(y1)` (`crates/dome-ui/ui/tokens/data.slint`).
+const VIDEO_BASE: [u8; 4] = [0xd9, 0x70, 0x4f, 0xff];
+const AGE_Y1: [u8; 4] = [0x8e, 0x64, 0x45, 0xff];
+
+/// A chip given a category or an age bucket draws that one's data colour in its swatch.
+#[test]
+fn a_chips_swatch_is_its_categorys_or_its_ages_colour() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitTextBitsHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    settle(&mut headless);
+    let middle = (harness.get_chips_y() + CONTROL_SM / 2.0) as usize;
+    assert_eq!(
+        headless.pixel((harness.get_swatch_x() + SWATCH_MIDDLE) as usize, middle),
+        VIDEO_BASE,
+        "a `category` swatch: the category's base colour"
+    );
+    assert_eq!(
+        headless.pixel((harness.get_age_x() + SWATCH_MIDDLE) as usize, middle),
+        AGE_Y1,
+        "an `age` swatch: the bucket's colour"
+    );
 }
 
 /// One test: the headless platform is installed once per thread.

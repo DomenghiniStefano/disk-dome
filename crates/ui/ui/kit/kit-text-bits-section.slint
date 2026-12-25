@@ -8,18 +8,16 @@
 
 import {
     Size,
-    Data,
-    DataShade,
     FileCategory,
     AgeBucket,
     Icons,
-    KitState,
     Badge,
     BadgeVariant,
     Kbd,
     KbdGroup,
     Chip,
     ChipVariant,
+    ChipSwatch,
     Breadcrumb,
     BreadcrumbItem,
     BreadcrumbCollapse,
@@ -27,17 +25,18 @@ import {
     ButtonSize,
     SegmentedControl,
     SegmentedItem,
-    SegmentedSize,
+    ControlSize,
     Label,
     TypeStep,
     InkTone,
 } from "@dome-ui";
 import { KitSection, KitRow } from "kit-parts.slint";
+import { KitData } from "kit-data.slint";
 
 struct KitBadge { name: string, variant: BadgeVariant }
-struct KitChipState { name: string, state: KitState, enabled: bool }
 struct KitFilter { text: string, gone: bool }
-struct KitSwatch { name: string, colour: color }
+struct KitCategory { name: string, category: FileCategory }
+struct KitAge { name: string, age: AgeBucket }
 
 global KitTextBitsData {
     out property <[KitBadge]> badges: [
@@ -47,37 +46,30 @@ global KitTextBitsData {
         { name: "danger", variant: BadgeVariant.danger },
         { name: "success", variant: BadgeVariant.success },
     ];
-    out property <[KitChipState]> states: [
-        { name: "rest", state: KitState.live, enabled: true },
-        { name: "hover", state: KitState.hover, enabled: true },
-        { name: "pressed", state: KitState.pressed, enabled: true },
-        { name: "focus", state: KitState.focus, enabled: true },
-        { name: "disabled", state: KitState.live, enabled: false },
-    ];
     // Windows' own Italian key names (`crates/dome-ui/ui/components/kbd/kbd.slint`), and the English ones.
     out property <[string]> keys-it: ["Ctrl", "Maiusc", "Alt", "Canc", "Invio", "Esc", "Tab", "Backspace"];
     out property <[string]> keys-en: ["Ctrl", "Shift", "Alt", "Del", "Enter", "Esc", "Tab", "Backspace"];
-    out property <[KitSwatch]> categories: [
-        { name: "Video", colour: Data.colour(FileCategory.video, DataShade.base) },
-        { name: "Immagini", colour: Data.colour(FileCategory.image, DataShade.base) },
-        { name: "Audio", colour: Data.colour(FileCategory.audio, DataShade.base) },
-        { name: "Documenti", colour: Data.colour(FileCategory.document, DataShade.base) },
-        { name: "Giochi", colour: Data.colour(FileCategory.game, DataShade.base) },
-        { name: "Programmi", colour: Data.colour(FileCategory.app, DataShade.base) },
-        { name: "Dati", colour: Data.colour(FileCategory.data, DataShade.base) },
-        { name: "Codice", colour: Data.colour(FileCategory.code, DataShade.base) },
-        { name: "Compilati", colour: Data.colour(FileCategory.build, DataShade.base) },
-        { name: "Archivi", colour: Data.colour(FileCategory.archive, DataShade.base) },
-        { name: "Sistema", colour: Data.colour(FileCategory.system, DataShade.base) },
-        { name: "Altro", colour: Data.colour(FileCategory.other, DataShade.base) },
+    out property <[KitCategory]> categories: [
+        { name: "Video", category: FileCategory.video },
+        { name: "Immagini", category: FileCategory.image },
+        { name: "Audio", category: FileCategory.audio },
+        { name: "Documenti", category: FileCategory.document },
+        { name: "Giochi", category: FileCategory.game },
+        { name: "Programmi", category: FileCategory.app },
+        { name: "Dati", category: FileCategory.data },
+        { name: "Codice", category: FileCategory.code },
+        { name: "Compilati", category: FileCategory.build },
+        { name: "Archivi", category: FileCategory.archive },
+        { name: "Sistema", category: FileCategory.system },
+        { name: "Altro", category: FileCategory.other },
     ];
-    out property <[KitSwatch]> ages: [
-        { name: "7 giorni", colour: Data.age(AgeBucket.d7) },
-        { name: "1 mese", colour: Data.age(AgeBucket.m1) },
-        { name: "6 mesi", colour: Data.age(AgeBucket.m6) },
-        { name: "1 anno", colour: Data.age(AgeBucket.y1) },
-        { name: "3 anni", colour: Data.age(AgeBucket.y3) },
-        { name: "più vecchi", colour: Data.age(AgeBucket.older) },
+    out property <[KitAge]> ages: [
+        { name: "7 giorni", age: AgeBucket.d7 },
+        { name: "1 mese", age: AgeBucket.m1 },
+        { name: "6 mesi", age: AgeBucket.m6 },
+        { name: "1 anno", age: AgeBucket.y1 },
+        { name: "3 anni", age: AgeBucket.y3 },
+        { name: "più vecchi", age: AgeBucket.older },
     ];
     // The filter bar's chips (§ 6.6); a removed one is gone until «Restore».
     in-out property <[KitFilter]> filters: [
@@ -250,7 +242,7 @@ export component KitTextBitsSection inherits VerticalLayout {
             }
         }
 
-        for state in KitTextBitsData.states: KitRow {
+        for state in KitData.states: KitRow {
             name: state.name;
 
             Chip {
@@ -290,7 +282,7 @@ export component KitTextBitsSection inherits VerticalLayout {
     KitSection {
         title: "Chip · toggle";
 
-        for state in KitTextBitsData.states: KitRow {
+        for state in KitData.states: KitRow {
             name: state.name;
 
             Chip {
@@ -311,7 +303,8 @@ export component KitTextBitsSection inherits VerticalLayout {
             Chip {
                 text: "Video";
                 variant: ChipVariant.toggle;
-                swatch: Data.colour(FileCategory.video, DataShade.base);
+                swatch: ChipSwatch.category;
+                category: FileCategory.video;
                 checked: true;
                 kit-state: state.state;
                 enabled: state.enabled;
@@ -323,7 +316,8 @@ export component KitTextBitsSection inherits VerticalLayout {
             for item in KitTextBitsData.categories: Chip {
                 text: item.name;
                 variant: ChipVariant.toggle;
-                swatch: item.colour;
+                swatch: ChipSwatch.category;
+                category: item.category;
             }
         }
 
@@ -332,7 +326,8 @@ export component KitTextBitsSection inherits VerticalLayout {
             for item in KitTextBitsData.ages: Chip {
                 text: item.name;
                 variant: ChipVariant.toggle;
-                swatch: item.colour;
+                swatch: ChipSwatch.age;
+                age: item.age;
             }
         }
     }
@@ -344,7 +339,7 @@ export component KitTextBitsSection inherits VerticalLayout {
             name: "box, then click";
 
             SegmentedControl {
-                size: SegmentedSize.small;
+                size: ControlSize.small;
                 items: KitTextBitsData.widths;
                 current-index <=> root.width-index;
             }
@@ -395,7 +390,7 @@ export component KitTextBitsSection inherits VerticalLayout {
 
     KitSection {
         title: "Breadcrumb · states";
-        for state in KitTextBitsData.states: KitRow {
+        for state in KitData.states: KitRow {
             name: state.name;
 
             Breadcrumb {

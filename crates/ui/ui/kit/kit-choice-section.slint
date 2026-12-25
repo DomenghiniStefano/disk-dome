@@ -12,20 +12,11 @@ import {
     Switch,
     SwitchLabelSide,
     LabelWrap,
-    KitState,
 } from "@dome-ui";
 import { KitSection, KitRow } from "kit-parts.slint";
-
-struct KitChoiceState { name: string, state: KitState, enabled: bool }
+import { KitData } from "kit-data.slint";
 
 global KitChoiceData {
-    out property <[KitChoiceState]> states: [
-        { name: "rest", state: KitState.live, enabled: true },
-        { name: "hover", state: KitState.hover, enabled: true },
-        { name: "pressed", state: KitState.pressed, enabled: true },
-        { name: "focus", state: KitState.focus, enabled: true },
-        { name: "disabled", state: KitState.live, enabled: false },
-    ];
     out property <[CheckboxState]> checkbox-states: [CheckboxState.unchecked, CheckboxState.checked, CheckboxState.indeterminate];
     out property <[RadioItem]> scope: [
         { text: "All of C:" },
@@ -65,7 +56,7 @@ export component KitChoiceSection inherits VerticalLayout {
 
     KitSection {
         title: "Checkbox · states";
-        for state in KitChoiceData.states: KitRow {
+        for state in KitData.states: KitRow {
             name: state.name;
             for value in KitChoiceData.checkbox-states: Checkbox {
                 text: "Free space";
@@ -155,7 +146,7 @@ export component KitChoiceSection inherits VerticalLayout {
 
     KitSection {
         title: "RadioGroup · states";
-        for state in KitChoiceData.states: KitRow {
+        for state in KitData.states: KitRow {
             name: state.name;
 
             RadioGroup {
@@ -217,7 +208,7 @@ export component KitChoiceSection inherits VerticalLayout {
 
     KitSection {
         title: "Switch · states";
-        for state in KitChoiceData.states: KitRow {
+        for state in KitData.states: KitRow {
             name: state.name;
 
             Switch {

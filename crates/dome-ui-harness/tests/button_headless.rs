@@ -1,8 +1,8 @@
 //! The Button off screen (`crates/dome-ui/ui/components/button/button.slint`), on its test window `KitButtonHarness`:
 //! the minimum width, a label too long for its box (cut, with its full text in the tooltip) and never below the
 //! minimum, the full width with the content in its centre, the leading and the trailing icon, the square icon-only
-//! button, Enter and Space, a button out of the Tab order that a click does not focus, and one drawn as focused for the
-//! control that keeps the focus.
+//! button, Enter and Space, a button out of the Tab order that a click does not focus, one drawn as focused for the
+//! control that keeps the focus, and a link that hugs its word.
 
 use std::time::Duration;
 
@@ -19,6 +19,8 @@ const MIN_WIDTH: f32 = 64.0;
 /// The trailing icon adds the icon (16 at normal density), `label-gap` (6), and takes the 2 px the padding loses on
 /// the side with an icon (`button-pad-x` 10 → `button-pad-x-icon` 8).
 const ICON_END: f32 = 16.0 + 6.0 - 2.0;
+/// A link's two sides are `button-pad-x-link` (4) where a button's are `button-pad-x` (10).
+const LINK_PAD_LOSS: f32 = 2.0 * (10.0 - 4.0);
 /// `Size.control` at normal density: an icon-only button is that square.
 const CONTROL: f32 = 28.0;
 /// `Size.control-hero` and `Size.button-hero-min-w`: the hero button's height and its minimum width.
@@ -164,5 +166,26 @@ fn button_widths_and_overflow() {
     assert!(
         harness.get_held_tooltip(),
         "focused by its control, it says its tooltip at once"
+    );
+}
+
+/// A link hugs its word: `button-pad-x-link` (4) each side instead of `button-pad-x` (10), and no minimum width.
+#[test]
+fn a_link_hugs_its_word() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitButtonHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    headless.frame();
+
+    assert_eq!(
+        harness.get_plain_width() - harness.get_link_width(),
+        LINK_PAD_LOSS,
+        "a link's padding is tighter than a button's, the same label"
+    );
+    assert!(
+        harness.get_short_link_width() < MIN_WIDTH,
+        "a short link is narrower than a button's minimum, got {}",
+        harness.get_short_link_width()
     );
 }

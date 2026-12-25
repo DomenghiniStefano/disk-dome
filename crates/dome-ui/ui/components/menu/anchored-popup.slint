@@ -2,11 +2,15 @@
 // the window: the popup of each menu level and of the SearchField's suggestions. `Placement` puts the frame on the
 // preferred `side` (flipped when there is no room), `margin` inside the window and shortened to the room; the side and
 // the width are taken when it opens and kept while it stays open, so content narrowed meanwhile (a search) shortens it,
-// never moves it. A press outside the frame only says `outside-pressed`: what is under the pointer does not get it, and
-// the wheel there scrolls nothing. `close()` fades the frame out over `Motion.fast` (at once under reduced motion);
-// while it fades it takes no key and no pointer event, and `is-open` is already false; then it says `faded`, and its
-// owner closes the popup with `finish()` (a menu closes its submenus first). What the content asks for a tooltip is
-// drawn over it by its own `TooltipHost` (`tooltip-host`), put away when it closes.
+// never moves it. A press outside the frame says `outside-pressed`; what is under the pointer does not get it (a menu,
+// as Windows'), unless `passes-outside-click`: then the popup closes at once on the release and the click, press and
+// release, is sent again to the window under it (a combo box's list, as Windows': the click lands where it falls).
+// Slint cannot hand it on itself: past a popup that is not one of its own menus, a press reaches no item
+// (`i-slint-core` 1.19.1, `window.rs`, `process_mouse_input`), so Rust sends it again (`PopupPress`,
+// `crates/dome-ui/src/popup.rs`). The wheel outside scrolls nothing. `close()` fades the frame out over `Motion.fast`
+// (at once under reduced motion); while it fades it takes no key and no pointer event, and `is-open` is already
+// false; then it says `faded`, and its owner closes the popup with `finish()` (a menu closes its submenus first). What
+// the content asks for a tooltip is drawn over it by its own `TooltipHost` (`tooltip-host`), put away when it closes.
 //
 // Slint closes a `PopupWindow` at once, so nothing on it could fade: the popup covers the window and the frame sits in
 // it (`docs/slint.md` › Slint 1.19 traps). It needs the window's size from `DomeWindow` (`Viewport`). Place it outside
@@ -28,6 +32,12 @@ import { Wait } from "../../primitives/wait.slint";
 import { TooltipHost } from "../tooltip/tooltip-host.slint";
 import { MenuFrame } from "menu-frame.slint";
 
+// The answer Slint cannot give (`crates/dome-ui/src/popup.rs`): a click outside the popup, sent again to the window
+// once the popup has closed; positions in window coordinates.
+export global PopupPress {
+    callback pass-requested(button: PointerEventButton, press-x: length, press-y: length, release-x: length, release-y: length);
+}
+
 export component AnchoredPopup {
     // In window coordinates.
     in property <PopupAnchor> anchor;
@@ -39,6 +49,9 @@ export component AnchoredPopup {
     in property <length> margin: Size.popup-margin;
     // The frame is never narrower (the SearchField's suggestions are as wide as the field).
     in property <length> least-width;
+    // A click outside closes the popup at once and lands on what is under it (a combo box's list); false, it only
+    // closes, as a menu's.
+    in property <bool> passes-outside-click;
 
     // Open as the user uses it: false as soon as it starts fading out.
     out property <bool> is-open: popup.is-open && !root.leaving;
@@ -61,6 +74,9 @@ export component AnchoredPopup {
     property <bool> leaving;
     // Taken when it opens and kept.
     property <length> wanted-width;
+    // Where a press outside went down, to send it again with its release.
+    property <length> press-x;
+    property <length> press-y;
 
     init => {
         root.tooltip-host = TooltipLayer.take-id();
@@ -129,8 +145,22 @@ export component AnchoredPopup {
 
             TouchArea {
                 pointer-event(event) => {
-                    if (event.kind == PointerEventKind.down) {
+                    if (event.kind == PointerEventKind.down && !root.passes-outside-click) {
                         root.outside-pressed();
+                    }
+                    // The popup sits at the window's corner: its coordinates are the window's.
+                    if (event.kind == PointerEventKind.down) {
+                        root.press-x = self.mouse-x;
+                        root.press-y = self.mouse-y;
+                    }
+                    // Kept open until the release, so the press and the release are sent again together, in order.
+                    if (event.kind == PointerEventKind.up && root.passes-outside-click) {
+                        // Closed first, so the owner's own close finds nothing to fade: a fade started and stopped in
+                        // one handler would still fire (`docs/slint.md` › Slint 1.19 traps, `Timer`'s `running`) and
+                        // close the next opening.
+                        root.finish();
+                        root.outside-pressed();
+                        PopupPress.pass-requested(event.button, root.press-x, root.press-y, self.mouse-x, self.mouse-y);
                     }
                 }
                 scroll-event(event) => {

@@ -35,6 +35,9 @@ export global Size {
     // A button's side padding on a side with text; with an icon on that side, a little tighter.
     out property <length> button-pad-x: 10px;
     out property <length> button-pad-x-icon: 8px;
+    // A `link` button's side padding, tighter than a button's so its word lines up with the text
+    // beside or above it (a toast's row of actions).
+    out property <length> button-pad-x-link: 4px;
     // Icon ↔ text inside a control or a row.
     out property <length> label-gap: 6px;
     // Between the groups of the toolbar, a separator in the middle.
@@ -185,8 +188,9 @@ export global Size {
     out property <length> kbd-h: 18px;
     // The gap between the key caps of a shortcut (shadcn's KbdGroup, 4 px).
     out property <length> kbd-gap: space-4;
-    // The chip's `x`: its own hit area, centred on the chip's right end (`crates/dome-ui/ui/components/chip/chip.slint`).
-    out property <length> chip-remove: 16px;
+    // The small `DismissButton`, the `x` inside a chip or a tab
+    // (`crates/dome-ui/ui/components/dismiss-button/dismiss-button.slint`).
+    out property <length> dismiss-sm: 16px;
     // The colour swatch of a toggle chip (`crates/dome-ui/ui/components/chip/chip.slint`, § 6.6).
     out property <length> chip-swatch: 8px;
     // A chip's side padding: a menu or list item's, a small control of the same density.
@@ -315,8 +319,6 @@ export global Size {
     out property <length> info-bar: compact ? 28px : 32px;
     // The toast sits this far from the right edge of the area it covers and above the bar under it (`docs/slint.md` › Layers and collisions).
     out property <length> notice-margin: 16px;
-    // The toast's close button.
-    out property <length> toast-close: 20px;
     // The toast's text stops after this many lines; the whole text is in its tooltip.
     out property <int> toast-lines: 3;
     // The info bar's side padding: the panels' own.
@@ -326,9 +328,6 @@ export global Size {
     out property <length> toast-pad-y: 6px;
     // The gap between the toast's text and its row of actions under it.
     out property <length> toast-gap: 2px;
-    // The side padding of the actions in that row, tighter than a button's so their words line up
-    // with the text above them.
-    out property <length> toast-action-pad-x: 4px;
 
     // Window (§ 2.1)
     // The window's default size and its minimum.

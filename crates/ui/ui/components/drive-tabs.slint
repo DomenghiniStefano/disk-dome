@@ -4,10 +4,10 @@
 // `Size.icon`, 16, 14 in compact; a 2 px progress ring in place of it while it scans), the letter (`body-strong`) or
 // the folder's name, Windows' label (`caption`, `ink-faint`; `ink-muted` on the current tab), a 24 × 4 usage bar
 // (`bar-fill`, `warning` above 90 %; none for a folder or a drive never scanned, and it stays while a drive is scanned
-// again), and a 16 × 16 `x` when it closes, its own pointer target with no Tab stop. The current tab takes `bg` and
-// joins the toolbar under it, with a `tab-indicator` `accent` mark (`TabMark`) inside its bottom edge, `tab-pad-x` in
-// from either side; the others leave the bar's ground, `ink-muted`, and take `state-hover` on hover, `state-press`
-// pressed (`StateLook`, the `x` too). A drive not scanned yet, or with a problem, is faint (name and icon
+// again), and a small `DismissButton` (16 × 16, with its own tooltip) when it closes, with no Tab stop. The current tab
+// takes `bg` and joins the toolbar under it, with a `tab-indicator` `accent` mark (`TabMark`) inside its bottom edge,
+// `tab-pad-x` in from either side; the others leave the bar's ground, `ink-muted`, and take `state-hover` on hover,
+// `state-press` pressed (`StateLook`). A drive not scanned yet, or with a problem, is faint (name and icon
 // `ink-faint`); while its live updates are paused its bar is `ink-faint`. The bar draws no ground of its own, so it
 // sits in the title bar (decision of 2026-11-25, test 1) or in a toolbar row, as tall as it is given (`titlebar`).
 //
@@ -33,10 +33,11 @@
 
 import {
     ButtonSize,
+    DismissButton,
+    DismissSize,
     FocusRing,
     FocusTarget,
     Icon,
-    IconSize,
     Icons,
     InkTone,
     InputMode,
@@ -115,7 +116,7 @@ component DriveTab {
     // Only a folder's or a network path's name is cut; a letter and «Start» never are.
     property <bool> cuttable: !root.start && (root.drive.kind == DriveKind.folder || root.drive.kind == DriveKind.network);
     // Everything but the name and the label, as `content` lays it out.
-    property <length> parts: Size.tab-pad-x + icon-box.preferred-width + Size.label-gap + (root.has-bar ? Size.label-gap + Size.space-24 : 0) + (root.closable ? Size.label-gap + Size.chip-remove : 0) + root.end-pad;
+    property <length> parts: Size.tab-pad-x + icon-box.preferred-width + Size.label-gap + (root.has-bar ? Size.label-gap + Size.space-24 : 0) + (root.closable ? Size.label-gap + Size.dismiss-sm : 0) + root.end-pad;
     // Without its label: as wide as its name, up to `drive-picker-w` for a name that can be cut.
     property <length> bare: root.cuttable ? min(root.parts + name.preferred-width, Size.drive-picker-w) : root.parts + name.preferred-width;
     property <length> label-room: Size.label-gap + label-measure.preferred-width;
@@ -223,35 +224,19 @@ component DriveTab {
             }
         }
 
-        // The `x`: its own 16 px pointer area, out of the Tab order (Ctrl+W closes from the keyboard).
+        // The `x`: its own pointer area, out of the Tab order (Ctrl+W closes from the keyboard).
         if root.closable: VerticalLayout {
             alignment: center;
 
-            Rectangle {
-                width: Size.chip-remove;
-                height: Size.chip-remove;
-                border-radius: Size.radius-control;
-                background: StateLook.veil(close.hovered, close.pressed);
-                accessible-role: AccessibleRole.button;
-                accessible-label: @tr("Close {0}", DriveLook.title(root.drive));
-                accessible-action-default => {
+            DismissButton {
+                size: DismissSize.small;
+                label: @tr("Close {0}", DriveLook.title(root.drive));
+                focusable: false;
+                changed hovered => {
+                    root.close-hovered = self.hovered;
+                }
+                clicked => {
                     root.close-requested();
-                }
-
-                Icon {
-                    source: Icons.x;
-                    size: IconSize.small;
-                    tone: InkTone.muted;
-                }
-
-                close := Pressable {
-                    focusable: false;
-                    changed hovered => {
-                        root.close-hovered = self.hovered;
-                    }
-                    activated => {
-                        root.close-requested();
-                    }
                 }
             }
         }
@@ -260,7 +245,8 @@ component DriveTab {
     // After the pointer areas: it takes no pointer, and a cut label says the whole name.
     tip := Tooltip {
         text: root.start ? (name.cut ? name.text : "") : DriveLook.tooltip(root.drive);
-        hovered: root.kit-state == KitState.live && root.hovered && !root.hushed;
+        // Over the `x`, the `x` says its own tooltip.
+        hovered: root.kit-state == KitState.live && root.hovered && !root.close-hovered && !root.hushed;
         focused: root.kit-state == KitState.live && root.keyboard-here && !root.hushed;
         pressed: pressable.pressed;
     }

@@ -5,7 +5,8 @@
 //! PgDn move the highlight while the list is open (Home and End move the caret while it is closed); Enter on a disabled
 //! item does nothing, on an item chooses it, with none highlighted applies the search; typing drops the highlight; the
 //! list stays open while the owner still has suggestions; the pointer highlights the row under it and a click chooses
-//! it; Esc closes the list before it clears; Tab, Shift+Tab and a click outside close it; low in the window it opens
+//! it; Esc closes the list before it clears; Tab, Shift+Tab and a click outside close it, that click landing where it
+//! falls (the clear `x`, another field); low in the window it opens
 //! above; the error's tooltip goes to the other side of the list; a disabled suggestion's tooltip shows over the list
 //! and goes when typing takes its row away; the list fades out, at once under reduced motion, and Tab closes it before
 //! the focus moves on; a busy field's ring turns, and stays still with reduced motion.
@@ -48,6 +49,8 @@ const RING: usize = 16;
 /// The tooltip's bubble and the list are looked for this far from the field's edge, at this indent from its start.
 const OUTSIDE: f32 = 14.0;
 const INDENT: f32 = 12.0;
+/// The clear `x`, a small button (24), sits `segment-inset` (2) from the field's end: its centre.
+const CLEAR_FROM_END: f32 = 2.0 + 12.0;
 /// Just inside the field's right edge.
 const EDGE_IN: f32 = 2.0;
 /// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
@@ -338,11 +341,12 @@ fn search_suggestions_keys_pointer_placement_and_busy() {
     assert_eq!(probe.get_chosen(), chosen, "typing dropped the highlight");
     assert_eq!(probe.get_requests(), searches + 1, "Enter searched");
 
-    // The pointer highlights the row under it: Enter chooses that row.
+    // The pointer highlights the row under it: Enter chooses that row. It moves there from the row above: a list
+    // hovers nothing for a pointer that has not moved since it opened.
     type_keys(&mut headless, "w");
     headless.wait(FADE);
     let size_row = row(2);
-    headless.hover(size_row.0, size_row.1);
+    headless.sweep(row(1), size_row, 4);
     settle(&mut headless);
     key(&mut headless, Key::Return);
     assert_eq!(
@@ -479,6 +483,67 @@ fn a_suggestions_tooltip_shows_over_the_list() {
     settle(&mut headless);
     assert!(harness.get_field_open(), "the list stays open on «ext:»");
     assert_eq!(bubble(&harness), None, "the tooltip goes with its row");
+}
+
+/// Opens the list under the field: a click into its text, then a letter.
+fn open_list(headless: &mut Headless, harness: &KitSearchSuggestionsHarness) {
+    let (x, y) = (harness.get_field_x(), harness.get_field_y());
+    headless.click(x + TEXT_X, y + BOX / 2.0);
+    type_keys(headless, "e");
+    headless.wait(FADE);
+    assert!(harness.get_field_open(), "typing opens the suggestions");
+}
+
+/// A click as a user makes it: the press, a frame, the release, then the frames that follow.
+fn click_slowly(headless: &mut Headless, x: f32, y: f32) {
+    headless.press(x, y);
+    headless.frame();
+    headless.release(x, y);
+    settle(headless);
+}
+
+/// A click on the field's clear `x` while the list shows closes the list and clears the field: one click, not two
+/// (Windows: a combo box's list hands on the click outside it).
+#[test]
+fn a_click_on_the_clear_x_over_an_open_list_clears_at_once() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitSearchSuggestionsHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    settle(&mut headless);
+    open_list(&mut headless, &harness);
+    let (x, y) = (harness.get_field_x(), harness.get_field_y());
+    click_slowly(
+        &mut headless,
+        x + harness.get_field_width() - CLEAR_FROM_END,
+        y + BOX / 2.0,
+    );
+    assert!(!harness.get_field_open(), "the list closed");
+    assert_eq!(
+        harness.get_field_text(),
+        "",
+        "the same click cleared the field"
+    );
+    assert!(harness.get_field_focus(), "the text keeps the focus");
+}
+
+/// A click on another control while the list shows lands on it: the busy field takes the focus.
+#[test]
+fn a_click_on_another_control_over_an_open_list_reaches_it() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitSearchSuggestionsHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    settle(&mut headless);
+    open_list(&mut headless, &harness);
+    click_slowly(
+        &mut headless,
+        harness.get_busy_x() + TEXT_X,
+        harness.get_busy_y() + BOX / 2.0,
+    );
+    assert!(!harness.get_field_open(), "the list closed");
+    assert!(harness.get_busy_focus(), "the other field took the focus");
+    assert!(!harness.get_field_focus());
 }
 
 /// The list fades out as a menu does: closed for the user at once, still drawn mid-fade, gone after it, and at once
