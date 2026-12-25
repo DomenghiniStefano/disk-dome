@@ -1,0 +1,7 @@
+// as: dome-ui/components/chip/chip.slint
+// A filled control's steps written again instead of read from `StateLook.control`.
+global BadLook {
+    public pure function fill(hovered: bool, pressed: bool) -> color {
+        return pressed ? Theme.control-pressed : hovered ? Theme.control-hover : Theme.control;
+    }
+}

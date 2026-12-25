@@ -8,6 +8,12 @@ import { Size, Theme, Motion, TypeStep, DataPalette } from "@dome-ui";
 // checks), and Settings › General, which names no doc.
 export struct GoodRow { total-size: string, alignment: TextHorizontalAlignment }
 
+export enum GoodWidth { hug, fill }
+// A variant's look is its Look global's.
+global GoodLook {
+    public pure function fill(width: GoodWidth) -> color { return width == GoodWidth.fill ? Theme.control : Theme.surface; }
+}
+
 export component Good inherits Rectangle {
     height: Size.row;
     width: 0px;
@@ -21,11 +27,17 @@ export component Good inherits Rectangle {
     in property <length> content-y;
     // The data colours' palette is a setting, not a ramp.
     in property <DataPalette> palette: DataPalette.standard;
+    // A size is an enum; a bool whose name only starts like a density is none.
+    in property <ControlSize> size: ControlSize.small;
+    in property <bool> small-print;
+    // The file's own enum on a layout property is no look.
+    in property <GoodWidth> width-mode;
+    max-width: root.width-mode == GoodWidth.fill ? Size.unbounded : Size.row;
     Label { text: @tr("Scan"); step: TypeStep.body; }
     Label { text: ""; }
     Label { text: @tr("See https://example.org"); }
     IconButton { icon: Icons.refresh; accessible-label: @tr("Rescan"); }
-    Pressable { accessible-role: button; }
+    Pressable { accessible-role: button; accessible-label: @tr("Scan"); }
     // A content that scrolls is a `ScrollArea`, never a `Flickable` of the screen's own.
     ScrollArea { Label { text: @tr("Scan"); } }
     // A wait is a `Wait`; a name that ends in «Timer» is not one.
@@ -37,4 +49,6 @@ export component Good inherits Rectangle {
     // A filled control steps its fill; a control with no fill at rest takes the veil, `transparent` at rest.
     function filled(hovered: bool) -> color { return hovered ? Theme.control-hover : Theme.control; }
     function bare(hovered: bool) -> color { return hovered ? Theme.state-hover : transparent; }
+    // A filled control's steps are read from StateLook, not written again.
+    function stepped(hovered: bool, pressed: bool) -> color { return StateLook.control(hovered, pressed); }
 }

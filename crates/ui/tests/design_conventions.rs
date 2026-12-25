@@ -132,6 +132,34 @@ const ALLOWED: &[Allowed] = &[
         count: 1,
         reason: "the running operations' popup is its own `PopupWindow`: Dome UI has no popup panel to build it from yet",
     },
+    Allowed {
+        rule: "variant-look",
+        path: "dome-ui/components/tool-bar/tool-bar-row.slint",
+        hit: "== ButtonSize.small ?",
+        count: 1,
+        reason: "the toolbar's toggles take a `ControlSize` from its `ButtonSize`: the tool bar's look stream",
+    },
+    Allowed {
+        rule: "variant-look",
+        path: "dome-ui/components/tool-bar/tool-bar-row.slint",
+        hit: "== ToolBarButtonVariant.secondary ?",
+        count: 1,
+        reason: "an item's button variant from its toolbar variant: card 111's look stream of the tool bar",
+    },
+    Allowed {
+        rule: "variant-look",
+        path: "dome-ui/components/treemap/treemap.slint",
+        hit: "== TreemapLabelTier.name ?",
+        count: 1,
+        reason: "a map label's type step by its tier: card 111's look stream of the treemap",
+    },
+    Allowed {
+        rule: "variant-look",
+        path: "dome-ui/components/treemap/treemap.slint",
+        hit: "== TreemapLabelTier.name-size ?",
+        count: 1,
+        reason: "a map label's type step by its tier: card 111's look stream of the treemap",
+    },
 ];
 
 /// `dup-block`: how many code lines make a copy.
@@ -712,6 +740,64 @@ const RULES: &[Rule] = &[
                 ),
                 &s.bare,
             )
+        },
+    },
+    // Card 111, the components' look (`docs/slint.md` › Components): one block, helpers and tests at the file's end.
+    Rule {
+        name: "variant-look",
+        check: variant_look,
+    },
+    Rule {
+        name: "state-ladder",
+        check: |s| {
+            // A filled control's fill steps through `StateLook` (`accent`, `danger`, `control`), written once: no
+            // `pressed ? Theme.<x>-pressed : hovered ? Theme.<x>-hover` ladder anywhere else. Blind spots: the steps
+            // under other names (`down`, `over`) or in another order; roles not named `-pressed` / `-hover`.
+            if s.path == STATE_LOOK {
+                return vec![];
+            }
+            hits(
+                r"\bpressed\s*\?\s*Theme\.[\w-]+-pressed\s*:\s*hovered\s*\?\s*Theme\.[\w-]+-hover\b",
+                &s.bare,
+            )
+        },
+    },
+    Rule {
+        name: "density-prop",
+        check: |s| {
+            // Density is `Size.compact`, read by the tokens only, and a control's size is an enum (`ControlSize`): no
+            // component or screen takes a `bool` named like a density (`compact`, `dense`, `small`…) to change its
+            // look. Blind spots: such a switch under another name (`slim`) or of another type; a struct field.
+            if s.in_tokens() || !s.ships() {
+                return vec![];
+            }
+            hits(
+                r"\bproperty\s*<bool>\s*(?:[\w-]+-)?(?:compact|dense|small|large|condensed|tight)\s*[;:<]",
+                &s.bare,
+            )
+        },
+    },
+    Rule {
+        name: "control-label",
+        check: |s| {
+            // A component of Dome UI or a screen that places a control's behaviour (`Pressable`, `FocusTarget`) names
+            // it for Narrator (`accessible-label`), so an icon-only control is never nameless. Blind spots: one label
+            // anywhere in the component covers all of its controls; a label bound to an empty string; a control on a
+            // raw `TouchArea` or `FocusScope`.
+            if !(s.path.starts_with(DOME_UI_COMPONENTS) || s.is_screen()) {
+                return vec![];
+            }
+            let control =
+                Regex::new(r"\b(?:Pressable|FocusTarget)\s*\{").expect("test data is valid");
+            Regex::new(r"(?m)^\s*(?:export\s+)?component\s+[\w-]+[^{]*\{")
+                .expect("test data is valid")
+                .find_iter(&s.bare)
+                .filter(|m| {
+                    let body = block_after(&s.bare, m.end());
+                    control.is_match(body) && !has_property(body, "accessible-label")
+                })
+                .map(|m| m.as_str().trim_end_matches('{').trim().to_owned())
+                .collect()
         },
     },
 ];
@@ -1344,4 +1430,188 @@ fn dup_block_reads_code_lines_only() {
         "import {\n    Button,\n    Label,\n} from \"@dome-ui\";\nx: 1;\n",
     );
     assert_eq!(block_lines(&listed), ["x: 1;"]);
+}
+
+// Card 111, the components' look: the helpers and tests of `variant-look`, `state-ladder`, `density-prop` and
+// `control-label`.
+
+/// The one file that writes the filled controls' state ladders (rule `state-ladder`).
+const STATE_LOOK: &str = "dome-ui/primitives/state-look.slint";
+
+/// The properties a look is drawn with (rule `variant-look`).
+const LOOK_PROPERTY: &str = r"^\s*(?:background|border-color|border-width|border-radius|color|colorize|tone|step|stroke)\s*:";
+
+/// `variant-look`: the look of each variant comes from one pure `*Look` global in the component's file
+/// (`docs/slint.md` › Layers and files), not from ternaries over the elements. Outside a `global …Look`, in Dome UI and
+/// the screens, no ternary decided by a comparison with a value of an enum named `…Variant` or `…Size`, nor with one
+/// of an enum the file declares when the ternary is bound to a look property (`LOOK_PROPERTY`; the file's own enums
+/// also say widths, modes and behaviour, which are not looks). Blind spots: a variant first copied into a `bool`
+/// property (`property <bool> link: variant == …`); a comparison followed by more conditions before the `?`; an `if`
+/// statement in a function.
+fn variant_look(s: &Source) -> Vec<String> {
+    if s.in_tokens() || !s.ships() {
+        return vec![];
+    }
+    let own: Vec<String> = Regex::new(r"\benum\s+([\w-]+)")
+        .expect("test data is valid")
+        .captures_iter(&s.bare)
+        .map(|c| c[1].to_owned())
+        .collect();
+    let looks: Vec<(usize, usize)> = Regex::new(r"\bglobal\s+[\w-]*Look\s*\{")
+        .expect("test data is valid")
+        .find_iter(&s.bare)
+        .map(|m| (m.end(), m.end() + block_after(&s.bare, m.end()).len()))
+        .collect();
+    let look_property = Regex::new(LOOK_PROPERTY).expect("test data is valid");
+    Regex::new(r"[=!]=\s*([A-Z][\w-]*)\.[\w-]+\s*\)?\s*\?")
+        .expect("test data is valid")
+        .captures_iter(&s.bare)
+        .filter_map(|c| {
+            let hit = c.get(0)?;
+            if looks
+                .iter()
+                .any(|(start, end)| (*start..*end).contains(&hit.start()))
+            {
+                return None;
+            }
+            let name = &c[1];
+            // `Size` alone is the token global, not a variant.
+            let variant = ["Variant", "Size"]
+                .iter()
+                .any(|end| name.strip_suffix(*end).is_some_and(|rest| !rest.is_empty()));
+            let statement = s.bare[..hit.start()]
+                .rsplit([';', '{', '}'])
+                .next()
+                .unwrap_or_default();
+            let own_look = own.iter().any(|e| e == name) && look_property.is_match(statement);
+            (variant || own_look).then(|| hit.as_str().to_owned())
+        })
+        .collect()
+}
+
+#[test]
+fn variant_look_reads_variants_and_look_properties() {
+    let rule = rule("variant-look");
+    let count =
+        |code: &str| (rule.check)(&Source::new("dome-ui/components/chip/chip.slint", code)).len();
+    // A variant or a size, on any property, outside a Look global.
+    assert_eq!(
+        count("export component C { x: root.size == ChipSize.small ? 1 : 2; }"),
+        1
+    );
+    assert_eq!(
+        count(
+            "global ChipLook { function f(v: ChipVariant) -> int { return v == ChipVariant.a ? 1 : 2; } }"
+        ),
+        0
+    );
+    // Only a `…Look` global holds the looks.
+    assert_eq!(
+        count(
+            "global ChipNav { function f(v: ChipVariant) -> int { return v == ChipVariant.a ? 1 : 2; } }"
+        ),
+        1
+    );
+    // The file's own enum, on a look property only.
+    let own = "enum ChipMode { a, b }\nexport component C { ";
+    assert_eq!(
+        count(&format!(
+            "{own}background: root.mode == ChipMode.a ? Theme.a : Theme.b; }}"
+        )),
+        1
+    );
+    assert_eq!(
+        count(&format!(
+            "{own}max-width: root.mode == ChipMode.a ? Size.a : Size.b; }}"
+        )),
+        0
+    );
+    // `Size`, the token global, is no variant; the Kit and the test windows are not read.
+    assert_eq!(
+        count("export component C { x: root.w == Size.row ? 1 : 2; }"),
+        0
+    );
+    let kit = Source::new(
+        "kit/kit-chip-section.slint",
+        "export component C { x: root.size == ChipSize.small ? 1 : 2; }",
+    );
+    assert!((rule.check)(&kit).is_empty());
+}
+
+#[test]
+fn state_ladder_spares_state_look_only() {
+    let rule = rule("state-ladder");
+    let ladder =
+        "return pressed ? Theme.accent-pressed : hovered ? Theme.accent-hover : Theme.accent;";
+    let count = |path: &str, code: &str| (rule.check)(&Source::new(path, code)).len();
+    assert_eq!(count("dome-ui/components/chip/chip.slint", ladder), 1);
+    assert_eq!(count("kit/kit-chip-section.slint", ladder), 1);
+    assert_eq!(count(STATE_LOOK, ladder), 0);
+    // The veil is not a filled control's ladder.
+    let veil = "return pressed ? Theme.state-press : hovered ? Theme.state-hover : transparent;";
+    assert_eq!(count("dome-ui/components/chip/chip.slint", veil), 0);
+    assert!(slint_sources().iter().any(|s| s.path == STATE_LOOK));
+}
+
+#[test]
+fn density_prop_reads_bool_names_only() {
+    let rule = rule("density-prop");
+    let count = |path: &str, code: &str| (rule.check)(&Source::new(path, code)).len();
+    let chip = "dome-ui/components/chip/chip.slint";
+    assert_eq!(count(chip, "in property <bool> compact;"), 1);
+    assert_eq!(count(chip, "in property <bool> row-dense: false;"), 1);
+    assert_eq!(
+        count("screens/main/main.slint", "property <bool> small;"),
+        1
+    );
+    assert_eq!(
+        count(chip, "in property <ControlSize> size: ControlSize.small;"),
+        0
+    );
+    assert_eq!(count(chip, "in property <bool> small-print;"), 0);
+    // The switch itself lives in the tokens.
+    assert_eq!(
+        count(
+            "dome-ui/tokens/size.slint",
+            "in-out property <bool> compact: false;"
+        ),
+        0
+    );
+}
+
+#[test]
+fn control_label_reads_each_component() {
+    let rule = rule("control-label");
+    let count = |path: &str, code: &str| (rule.check)(&Source::new(path, code)).len();
+    let chip = "dome-ui/components/chip/chip.slint";
+    assert_eq!(
+        count(
+            chip,
+            "export component C { accessible-role: button; Pressable { } }"
+        ),
+        1
+    );
+    assert_eq!(
+        count(
+            chip,
+            "export component C {\n    accessible-label: root.text;\n    Pressable { }\n}"
+        ),
+        0
+    );
+    // A label on another component does not name this one.
+    assert_eq!(
+        count(
+            chip,
+            "component Item {\n    FocusTarget { }\n}\nexport component C {\n    accessible-label: root.text;\n    Item { }\n}"
+        ),
+        1
+    );
+    assert_eq!(count(chip, "export component C { Label { } }"), 0);
+    assert_eq!(
+        count(
+            "kit/kit-chip-section.slint",
+            "export component C { Pressable { } }"
+        ),
+        0
+    );
 }
