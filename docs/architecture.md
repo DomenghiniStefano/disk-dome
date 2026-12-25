@@ -9,7 +9,7 @@ fields, text).
 | Folder | Package | Role |
 | --- | --- | --- |
 | `crates/core` | `diskdome-core` | data model, folder totals, sorting, per-extension statistics; no OS or UI dependency |
-| `crates/scan-ntfs` | `diskdome-scan-ntfs` | Windows: reads the `$MFT` directly with `windows-rs`, parses it in parallel with `rayon`; empty on other platforms |
+| `crates/scan-ntfs` | `diskdome-scan-ntfs` | Windows: reads the `$MFT` directly with `windows-rs`, parses it in parallel on its own pool of threads; empty on other platforms |
 | `crates/scan-fs` | `diskdome-scan-fs` | other drives, single folders, network paths, the no-admin mode and macOS: parallel directory walk (`getattrlistbulk` on macOS) |
 | `crates/treemap` | `diskdome-treemap` | squarified layout and its rendering into a pixel buffer |
 | `crates/ui` | `diskdome-ui` (binary `diskdome`) | the Slint app: screens, the Kit, a lazy `Model` that serves only the visible rows |

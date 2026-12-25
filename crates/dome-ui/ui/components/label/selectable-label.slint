@@ -49,7 +49,7 @@ export component SelectableLabel {
     glyphs := TextInput {
         width: root.width;
         height: root.height;
-        text: LabelLook.shown(root.text, root.step);
+        text: root.text;
         read-only: true;
         single-line: !root.wrapped;
         // No caret: the text is read, not typed.

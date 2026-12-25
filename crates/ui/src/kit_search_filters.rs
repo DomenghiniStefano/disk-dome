@@ -12,12 +12,11 @@ use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use crate::generated::{
     Icons, KitSearchFiltersData, KitWindow, MenuEntry, MenuEntryKind, SearchFieldChip,
 };
+use crate::table_cells::UNITS;
 
 /// Between a filter's key and its value, and between the words of the text.
 const SEPARATOR: char = ':';
 const SPACE: char = ' ';
-/// The units a size is written in.
-const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
 /// Between the filters of the searched line under the field.
 const JOIN: &str = " · ";
 

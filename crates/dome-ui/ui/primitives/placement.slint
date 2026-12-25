@@ -3,7 +3,8 @@
 // the room on its side, so a longer content scrolls. Menus, select lists, tooltips and popovers all place themselves
 // here.
 //
-// Not a component of the design system: screens never use it (it is not exported from `index.slint`).
+// Not a component of the design system: `index.slint` exports it for an app's own components that place a popup
+// (`ActionProgress`); screens never use it.
 
 import { PopupSide, PopupAlign } from "../popup.slint";
 

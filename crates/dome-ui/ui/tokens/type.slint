@@ -13,13 +13,13 @@ export enum TypeStep {
     body-strong,
     // 12 / 16: secondary text, column headers, status bar, table cells (compact density).
     caption,
-    // 12 / 16 bold: the map's name and size labels, badge text.
+    // 12 / 16 bold: section labels (`ink-muted`), the map's name and size labels, badge text.
     caption-strong,
     // 11 / 13 bold: names on the map's small rectangles (Names: Many, All); the map only.
     map-name,
     // 10 / 11 bold: names on the map's smallest rectangles (Names: All); the map only.
     map-name-xs,
-    // 11 / 14 bold, +0.6 px: uppercase section labels, two words at most.
+    // The same as `caption-strong`: the menus' section titles still name it.
     overline,
     // 12 / 16: regular expressions, hashes.
     mono,
@@ -43,7 +43,7 @@ export global Type {
     // The font size of a step; the first number of its comment on `TypeStep`.
     public pure function size(step: TypeStep) -> length {
         return step == TypeStep.display ? 20px : step == TypeStep.title ? 15px : step == TypeStep.body
-            || step == TypeStep.body-strong ? 13px : step == TypeStep.map-name || step == TypeStep.overline ? 11px
+            || step == TypeStep.body-strong ? 13px : step == TypeStep.map-name ? 11px
             : step == TypeStep.map-name-xs ? 10px : 12px;
     }
 
@@ -51,7 +51,7 @@ export global Type {
     public pure function line(step: TypeStep) -> length {
         return step == TypeStep.display ? 26px : step == TypeStep.title ? 20px : step == TypeStep.body
             || step == TypeStep.body-strong ? 18px : step == TypeStep.map-name ? 13px : step == TypeStep.map-name-xs
-            ? 11px : step == TypeStep.overline ? 14px : 16px;
+            ? 11px : 16px;
     }
 
     // 400 and 700 only (decision 8): Semibold 600's digits are proportional (its «1» is 28 % narrower), so a strong
@@ -65,8 +65,8 @@ export global Type {
             : weight-bold;
     }
 
-    // The letter spacing of a step: −0.2 px on `display`, +0.6 px on `overline`, none on the others.
+    // The letter spacing of a step: −0.2 px on `display`, none on the others.
     public pure function tracking(step: TypeStep) -> length {
-        return step == TypeStep.display ? -0.2px : step == TypeStep.overline ? 0.6px : 0px;
+        return step == TypeStep.display ? -0.2px : 0px;
     }
 }

@@ -3,7 +3,7 @@
 //! filtered by what is typed in its search field. Pure functions over the menu's plain entries; `select_nav!` wires
 //! them to an app's `SelectNav` global.
 
-use crate::menu::{MenuEntry, MenuEntryKind, typeahead_among};
+use crate::menu::{MenuEntry, MenuEntryKind, is_item, typeahead_among};
 
 /// The entries as the Select's list draws them: every item becomes a check box item, checked only at `chosen`, so
 /// the chosen one carries the `check` and screen readers hear which one it is. Separators and titles stay as they
@@ -12,13 +12,16 @@ pub fn marked(entries: &[MenuEntry], chosen: i32) -> Vec<MenuEntry> {
     entries
         .iter()
         .enumerate()
-        .map(|(index, entry)| match entry.kind {
-            MenuEntryKind::Item | MenuEntryKind::Checkbox | MenuEntryKind::Radio => MenuEntry {
-                kind: MenuEntryKind::Checkbox,
-                checked: i32::try_from(index).is_ok_and(|index| index == chosen),
-                ..entry.clone()
-            },
-            MenuEntryKind::Separator | MenuEntryKind::Section => entry.clone(),
+        .map(|(index, entry)| {
+            if is_item(entry) {
+                MenuEntry {
+                    kind: MenuEntryKind::Checkbox,
+                    checked: i32::try_from(index).is_ok_and(|index| index == chosen),
+                    ..entry.clone()
+                }
+            } else {
+                entry.clone()
+            }
         })
         .collect()
 }

@@ -1,13 +1,8 @@
-// The build entry with a development feature, `kit` or `spikes` (`build.rs`): the app, the Kit window
-// (`docs/slint.md` › The Kit) and the throwaway proofs. Never in a release build.
+// The build entry with the development feature `kit` (`build.rs`): the app, the Kit window (`docs/slint.md` › The
+// Kit) and the test windows. Never in a release build.
 
 export * from "app.slint";
 
-// The technical proof of step 3 (card 3c): a table over millions of fake rows.
-export { ProofRow, ProofTableWindow, ProofListWindow } from "proof.slint";
-
-// The title bar spike (card 4.T1): `diskdome --spike-titlebar`.
-export { SpikeTab, TitlebarSpike } from "spike/titlebar.slint";
 export { KitWindow } from "kit/kit.slint";
 // The review board's issues, counted by Rust for the top bar.
 export { KitReview, KitIssueStatus } from "kit/kit-review.slint";

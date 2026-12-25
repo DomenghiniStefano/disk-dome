@@ -55,7 +55,7 @@ Window: default 1280 × 800, minimum 960 × 600, size and splitter positions rem
 
 | Region | Height normal / compact | Ground | Content |
 | --- | --- | --- | --- |
-| Title bar | 32 | `frame` (a step deeper than `bg`) | app mark, **drive tabs** (below, `crates/ui/ui/components/drive-tabs.slint`) and «+», drag area, caption buttons; the active tab takes `bg` and joins the toolbar, with a 2 px `accent` mark under its content. the tabs sit in the title bar (owner, 2026-11-24), if the custom title bar spike passes (§ 12, test 1); otherwise in the toolbar |
+| Title bar | 32 | `frame` (a step deeper than `bg`) | app mark, **drive tabs** (below, `crates/ui/ui/components/drive-tabs.slint`) and «+», drag area, caption buttons; the active tab takes `bg` and joins the toolbar, with a 2 px `accent` mark under its content |
 | Toolbar | 36 / 32 | `bg` | only what works everywhere: Back; «Scan again» (secondary; before the first scan the call to action is in the middle, § 2.2) or «Stop»; search («Search for a file or folder», case and regex toggles) and Filters once the drive is scanned; Settings; «⋯», the app menu (Export…, Command palette, Keyboard shortcuts, Settings, Help, Report a problem, About DiskDome; § 6.19) |
 | Filter bar | 28 / 24, only when a filter is active | `bg` | filter chips, «Clear filters» |
 | Info bar | 32 / 28, only when there is a message | state soft fill | one message with its action (scan mode, errors) |
@@ -95,9 +95,9 @@ The side panel (extensions / categories) sits on the right of the table, 300 px 
 are remembered; the side panel can be hidden from the toolbar and with Ctrl+Alt+P. The panel toggles and the search's
 `Aa` / `.*` are `ToggleButton`s.
 
-**File types panel** (`crates/ui/ui/file-types-panel.slint`): its own header at the tab bar's height, with the overline
-«FILE TYPES» and the `SegmentedControl` «Extensions | Categories», filling the rest of the header. With the map
-coloured by age (§ 4.5) the overline is «FILE AGES», the control is hidden and the rows are the six age buckets. While
+**File types panel** (`crates/ui/ui/file-types-panel.slint`): its own header at the tab bar's height, with the section label
+«File types» and the `SegmentedControl` «Extensions | Categories», filling the rest of the header. With the map
+coloured by age (§ 4.5) the section label is «File ages», the control is hidden and the rows are the six age buckets. While
 a highlight is active, a small ghost button, `x` alone (its name and tooltip «Clear the highlight»: with its text it
 leaves the control 110 of the 300 px), clears it.
 A table with: swatch (10 × 10, radius `swatch`, the exact shade), extension (`.js`, `body`) or category name, size,
@@ -241,7 +241,7 @@ is hovered), the «Free space» `Checkbox` and an `ellipsis` menu with «Map sty
 
 - **Options menu** (owner, 2026-11-25, decision 32): the `ellipsis` button at the right of the map header opens a `Menu`
   (`crates/dome-ui/ui/components/menu/menu.slint`) holding three `SegmentedControl` rows
-  (`crates/dome-ui/ui/components/segmented-control/segmented-control.slint`), labelled with an overline: **Shape**
+  (`crates/dome-ui/ui/components/segmented-control/segmented-control.slint`), labelled with a section label: **Shape**
   Rectangles · Rings · Layers (§ 4.5, § 4.7), **Colours** File type · Age (§ 4.5), **Names** None · Few · Many · All;
   then one line «Style: Vignette» with «Change in Settings». Rings and Layers have no style and no free space: the line
   says so and the «Free space» checkbox is disabled with that reason. Under a separator: «Save as image…» (the export
@@ -309,7 +309,7 @@ WizTree has none of them; WinDirStat has none; DaisyDisk and Filelight have ring
 #### Overview
 
 The first section (Ctrl+1; open decision 16: the first view after scanning a drive). A grid of `Card`s on
-`surface`, 12 px apart, each with an overline title and, on the right of the title, its key number in
+`surface`, 12 px apart, each with a section label as its title and, on the right of the title, its key number in
 `caption-strong`. It scrolls if the window is short; no card has a fixed height.
 
 | Card | Shows | Acts |
@@ -960,8 +960,8 @@ is the guided clean-up of § 4.8: one list in groups, the drive of the tab, noth
   file, no old download. For the largest files look at "To review" or the File list.», with «Open the File list».
 - Filters (§ 6.6) apply here too.
 
-**To review** (owner, 2026-11-25, decision 32): a 380 px column on the right, on `surface` with a left `line`: overline «TO
-REVIEW» and the total, the Big and old chart (§ 4.7) and the five largest folders of its quadrant, each with its
+**To review** (owner, 2026-11-25, decision 32): a 380 px column on the right, on `surface` with a left `line`: section label «To
+review» and the total, the Big and old chart (§ 4.7) and the five largest folders of its quadrant, each with its
 age, size and «Show» (to Explore). One caption: they do not rebuild themselves, look at what they hold, delete them
 from Explore with the usual confirmation. Nothing here has a checkbox. Without such folders the column says
 «Nothing big untouched for over a year»; under 960 px it moves under the table.
@@ -990,7 +990,7 @@ artboard «Scopo».
 Owner, 2026-11-25 (card «Impostazioni»; working in «Main»: the toolbar's `settings` button, Ctrl+,).
 
 A dialog 780 × 560 (at most the window minus 16 px), `raised`, level-3 shadow, over the `scrim`. On the left a 168 px
-column on `bg` with the overline «SETTINGS» and six sections (the current one `control` with a 2 px `accent` mark on
+column on `bg` with the section label «Settings» and six sections (the current one `control` with a 2 px `accent` mark on
 its left); on the right the section, scrolling; at the bottom a 48 px bar. **Changes apply at once**, the window
 behind changes with them: no OK, no Apply, no Save. Esc or «Close» closes it. It opens at General; «Change» next to
 the scan mode (Start, § 6.7), the scan mode and the units in the status bar, and «Change in Settings» in the map's

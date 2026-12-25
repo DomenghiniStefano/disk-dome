@@ -25,7 +25,7 @@ pub struct MenuEntry {
 
 /// Whether the keyboard stops on an entry: every item, enabled or not (Windows highlights a disabled item, so its
 /// reason can be read); never a separator or a section title.
-fn is_item(entry: &MenuEntry) -> bool {
+pub(crate) fn is_item(entry: &MenuEntry) -> bool {
     match entry.kind {
         MenuEntryKind::Item | MenuEntryKind::Checkbox | MenuEntryKind::Radio => true,
         MenuEntryKind::Separator | MenuEntryKind::Section => false,

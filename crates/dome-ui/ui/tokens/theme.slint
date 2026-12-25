@@ -37,8 +37,9 @@ export global Theme {
     out property <color> ink: dark ? #e8eaec : #191c20;
     // Secondary text, column headers, status bar, folder icons (on `surface` 8.1 / 7.1).
     out property <color> ink-muted: dark ? #abaeb3 : #494d54;
-    // Placeholders, disabled text, the dash of a missing value (on `surface` 4.6 / 4.6).
-    out property <color> ink-faint: dark ? #7e8288 : #65696f;
+    // Placeholders, disabled text, the dash of a missing value. Also text on `frame` (the inactive drive tab) and
+    // `control`, so ≥ 4.0 on every ground (`surface` 5.0 / 5.1, `control` 4.3 / 4.3, `frame` 5.5 / 4.1).
+    out property <color> ink-faint: dark ? #84888e : #5f6369;
 
     // Pending design: the title bar's ground, «a step deeper than `bg`» (§ 2.1); the value is provisional.
     out property <color> frame: dark ? #0a0b0d : #d3d5d8;
@@ -97,7 +98,8 @@ export global Theme {
     out property <color> selected-inactive: dark ? #2b2c2e : #d7d8db;
     // The track and the neutral fill of percent and usage bars.
     out property <color> bar-track: dark ? #2b2c2e : #d5d6d9;
-    out property <color> bar-fill: dark ? #6e7072 : #96989b;
+    // ≥ 3:1 on the track (WCAG 1.4.11: 3.5 / 3.0).
+    out property <color> bar-fill: dark ? #7d8084 : #76797d;
     // The scroll bar's thumb, `ink` at 24 % / 22 %; then hovered or dragged.
     out property <color> scroll-thumb: dark ? #e8eaec3d : #191c2038;
     out property <color> scroll-thumb-hover: dark ? #e8eaec66 : #191c205c;
