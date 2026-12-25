@@ -1,0 +1,59 @@
+// The ScrollArea's test window (`tests/scroll_area_headless.rs`, `crates/dome-ui/ui/components/scroll-area/scroll-area.slint`):
+// an area whose rows overflow it four times over, and one whose single row fits, side by side at known points, both
+// with `auto` bars so a bar shows at rest wherever the content overflows. Tests only.
+
+import {
+    DomeWindow,
+    ScrollArea,
+    ScrollBarVisibility,
+    Size,
+    Theme,
+} from "@dome-ui";
+
+// A row of the content: striped, so a scroll changes what is drawn.
+component KitScrollAreaRow inherits Rectangle {
+    in property <int> index;
+
+    height: Size.row;
+    background: Math.mod(root.index, 2) == 0 ? Theme.control : Theme.raised;
+}
+
+export component KitScrollAreaHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // Where the areas are, and how big: the test checks these against its own numbers before using them.
+    out property <length> margin: Size.space-48;
+    out property <length> area-width: Size.dialog-sm / 2;
+    out property <length> area-height: Size.row * root.rows / 4;
+    out property <length> thickness: Size.scrollbar;
+    out property <int> rows: 40;
+
+    // The test reads how far the long content scrolled, and how long it is.
+    out property <length> long-y: long.content-y;
+    out property <length> long-height: long.content-height;
+
+    long := ScrollArea {
+        x: root.margin;
+        y: root.margin;
+        width: root.area-width;
+        height: root.area-height;
+        visibility: ScrollBarVisibility.auto;
+
+        for index in root.rows: KitScrollAreaRow {
+            index: index;
+        }
+    }
+
+    fits := ScrollArea {
+        x: root.margin * 2 + root.area-width;
+        y: root.margin;
+        width: root.area-width;
+        height: root.area-height;
+        visibility: ScrollBarVisibility.auto;
+
+        KitScrollAreaRow {
+            index: 0;
+        }
+    }
+}
