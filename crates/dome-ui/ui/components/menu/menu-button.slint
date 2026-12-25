@@ -17,6 +17,8 @@ export component MenuButton {
     in property <ButtonVariant> variant: ButtonVariant.ghost;
     in property <ButtonSize> size: ButtonSize.normal;
     in property <bool> enabled: true;
+    // False: not a Tab stop of its own, as `Button`'s (a toolbar's roving focus gives it the focus itself).
+    in property <bool> focusable: true;
     in property <KitState> kit-state: KitState.live;
     // The key that opens the menu from anywhere, said in the button's tooltip (the drive tabs' «+», Ctrl+T).
     in property <string> tooltip-shortcut;
@@ -49,7 +51,8 @@ export component MenuButton {
     // As tall as its button, which sets its own height: the menu opens `popup-gap` under what the user sees.
     height: button.height;
 
-    forward-focus: keys;
+    // The button takes the focus; `keys` only hears what it leaves.
+    forward-focus: button;
     accessible-role: AccessibleRole.button;
     accessible-label: root.text;
     accessible-enabled: root.enabled;
@@ -64,6 +67,8 @@ export component MenuButton {
 
     keys := FocusScope {
         enabled: root.enabled;
+        // Not a Tab stop of its own: the button is.
+        focus-on-tab-navigation: false;
         // ↓ and ↑ arrive here unused from the button.
         key-pressed(event) => {
             if (event.text == Key.DownArrow) {
@@ -85,6 +90,7 @@ export component MenuButton {
             variant: root.variant;
             size: root.size;
             enabled: root.enabled;
+            focusable: root.focusable;
             kit-state: root.is-open ? KitState.pressed : root.kit-state;
             tooltip-shortcut: root.tooltip-shortcut;
             accessible-label: root.accessible-label;
