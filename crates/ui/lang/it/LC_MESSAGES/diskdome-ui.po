@@ -469,10 +469,6 @@ msgctxt "OtherDrive"
 msgid "Scan"
 msgstr "Analizza"
 
-msgctxt "PanelHeader"
-msgid "More"
-msgstr "Altro"
-
 msgctxt "ScanModeLine"
 msgid "Change"
 msgstr "Cambia"
@@ -663,7 +659,7 @@ msgctxt "Toast"
 msgid "Close"
 msgstr "Chiudi"
 
-msgctxt "ToolBar"
+msgctxt "ToolBarFrame"
 msgid "More"
 msgstr "Altro"
 

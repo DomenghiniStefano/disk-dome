@@ -91,6 +91,17 @@ global DriveTabLook {
     public pure function fill(chosen: bool, hovered: bool, pressed: bool) -> color {
         return chosen ? Theme.bg : StateLook.veil(hovered, pressed);
     }
+
+    // The icon and the name: `ink-faint` for a drive not scanned yet or not readable now, `ink` on the current tab,
+    // `ink-muted` on the others.
+    public pure function tone(faint: bool, chosen: bool) -> InkTone {
+        return faint ? InkTone.faint : chosen ? InkTone.normal : InkTone.muted;
+    }
+
+    // The usage bar's `ink` while live updates are paused: `ink-faint`, warning or not.
+    public pure function bar(paused: bool, ink: color) -> color {
+        return paused ? Theme.ink-faint : ink;
+    }
 }
 
 // One tab: the Start tab, or a drive's, folder's or network path's.
@@ -215,7 +226,7 @@ component DriveTab {
             }
             if !root.scanning: Icon {
                 source: root.start ? Icons.house : DriveLook.icon(root.drive.kind);
-                tone: root.faint ? InkTone.faint : root.chosen ? InkTone.normal : InkTone.muted;
+                tone: DriveTabLook.tone(root.faint, root.chosen);
             }
         }
 
@@ -224,7 +235,7 @@ component DriveTab {
             horizontal-stretch: 0;
             text: root.start ? DriveLook.menu-texts.start : root.drive.name;
             step: root.start ? TypeStep.body : TypeStep.body-strong;
-            tone: root.faint ? InkTone.faint : root.chosen ? InkTone.normal : InkTone.muted;
+            tone: DriveTabLook.tone(root.faint, root.chosen);
             accessible-role: none;
         }
 
@@ -247,8 +258,8 @@ component DriveTab {
                 value: root.drive.used;
                 maximum: root.drive.total;
                 // Live updates paused: the bar in `ink-faint`.
-                fill-color: root.paused ? Theme.ink-faint : Theme.bar-fill;
-                warning-color: root.paused ? Theme.ink-faint : Theme.warning;
+                fill-color: DriveTabLook.bar(root.paused, Theme.bar-fill);
+                warning-color: DriveTabLook.bar(root.paused, Theme.warning);
                 accessible-role: none;
             }
         }

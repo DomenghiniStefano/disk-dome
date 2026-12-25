@@ -80,7 +80,7 @@ export component TableNameView {
 
             name := Label {
                 text: root.cell.text;
-                tone: root.item.state == TableRowState.ancestor ? InkTone.faint : root.cell.tone;
+                tone: TableLook.name-tone(root.item.state, root.cell.tone);
                 align: TextHorizontalAlignment.left;
                 horizontal-stretch: 1;
                 min-width: 0px;
