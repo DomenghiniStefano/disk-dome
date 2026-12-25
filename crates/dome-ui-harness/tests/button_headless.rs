@@ -2,12 +2,13 @@
 //! the minimum width, a label too long for its box (cut, with its full text in the tooltip) and never below the
 //! minimum, the full width with the content in its centre, the leading and the trailing icon, the square icon-only
 //! button, Enter and Space, a button out of the Tab order that a click does not focus, one drawn as focused for the
-//! control that keeps the focus, and a link that hugs its word.
+//! control that keeps the focus, a link that hugs its word, and a theme switched at run time reaching the fill.
 
 use dome_ui_harness::design_system;
-use dome_ui_harness::generated::KitButtonHarness;
+use dome_ui_harness::generated::{KitButtonHarness, Theme, ThemeMode};
 use dome_ui_headless::Headless;
-use dome_ui_headless::waits::PAST_TOOLTIP_DELAY;
+use dome_ui_headless::pixels::rgba;
+use dome_ui_headless::waits::{PAST_FAST, PAST_TOOLTIP_DELAY};
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -27,6 +28,8 @@ const HERO_HEIGHT: f32 = 40.0;
 const HERO_MIN_WIDTH: f32 = 160.0;
 /// How far the centred content's middle may sit from the button's: a glyph's side bearings.
 const CENTRE_TOLERANCE: f32 = 2.0;
+/// Inside a button, in its left padding and clear of its rounded corners: where only its fill is drawn.
+const FILL_INSET: f32 = 3.0;
 
 /// The test window shown and drawn once.
 fn open() -> (Headless, KitButtonHarness) {
@@ -236,5 +239,29 @@ fn a_link_hugs_its_word() {
         harness.get_short_link_width() < MIN_WIDTH,
         "a short link is narrower than a button's minimum, got {}",
         harness.get_short_link_width()
+    );
+}
+
+/// A theme switched at run time reaches the fill of a secondary button (`Theme.control`): the fill glides to the new
+/// colour in `Motion.fast`, as a hover does, and has arrived past it.
+#[test]
+fn a_theme_switched_at_run_time_reaches_the_fill() {
+    let (mut headless, harness) = open();
+    let (x, y) = (
+        (harness.get_fill_x() + FILL_INSET) as usize,
+        (harness.get_fill_y() + CONTROL / 2.0) as usize,
+    );
+    let theme = harness.global::<Theme>();
+    assert_eq!(
+        headless.pixel(x, y),
+        rgba(theme.get_control()),
+        "the dark fill"
+    );
+    theme.set_mode(ThemeMode::Light);
+    headless.wait(PAST_FAST);
+    assert_eq!(
+        headless.pixel(x, y),
+        rgba(theme.get_control()),
+        "the light fill"
     );
 }
