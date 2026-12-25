@@ -27,6 +27,14 @@
 // the field's own tooltips (the clear `x`, the toggles, the error) when the field sits in a popup (the Combobox's
 // list).
 //
+// Recent searches: while the field is empty (no text, no chip), the same list shows the owner's `recent-searches`
+// instead, under the section title «Recent searches», each row with the `history` icon and an `x` («Remove from recent
+// searches») at its end. It opens as the field takes the focus (a click, Tab, a shortcut), on ↓ ↑, and as the text is
+// emptied; the keys are the suggestions' own. Choosing one (Enter, a click) writes it in the field and searches at once
+// (`recent-search-chosen`, then `search-requested`), and the list closes; Delete on the highlighted row or its `x`
+// asks the owner to drop it (`recent-search-removed`), the highlight staying on the row that takes its place. The field
+// keeps nothing: the owner stores the searches, and typing shows its suggestions again.
+//
 // Chips (`crates/dome-ui/ui/components/chip/chip.slint`, § 6.6): the owner's `chips` lead the text on its line, left
 // out of the Tab order. Space after the text or Enter asks the owner to make a chip of a complete filter; Backspace in
 // an empty text removes the last chip, a chip's `x` that chip. The arrows walk them while the focus stays in the text,
@@ -44,7 +52,7 @@
 // named by its text, its `x` «Remove filter».
 //
 // Not done: the field inside another `PopupWindow` with suggestions (the list's popup covers the window from the
-// window's corner); the recent searches (no design for them).
+// window's corner).
 
 import { Size } from "../../tokens/size.slint";
 import { Motion } from "../../tokens/motion.slint";
@@ -68,7 +76,12 @@ import { ControlSize } from "../../control-size.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
 import { TooltipLayer } from "../../primitives/tooltip-layer.slint";
 import { AnchoredPopup } from "../menu/anchored-popup.slint";
-import { MenuList, MenuEntry, MenuKeys } from "../menu/menu-list.slint";
+import {
+    MenuList,
+    MenuEntry,
+    MenuKeys,
+    MenuNav,
+} from "../menu/menu-list.slint";
 import { Chip, ChipSwatch } from "../chip/chip.slint";
 import { FileCategory, AgeBucket } from "../../tokens/data.slint";
 
@@ -107,6 +120,8 @@ export component SearchField {
     // The owner's suggestions for the text (§ 6.6): items with an optional icon and a `hint` in `ink-faint` (an
     // example), under section titles if it likes. Empty, no list shows.
     in property <[MenuEntry]> suggestions;
+    // The owner's last searches, newest first, shown while the field is empty; empty, no list shows then.
+    in property <[string]> recent-searches;
     // The search behind the field is working (filtering millions of rows): the leading icon turns into a ring.
     in property <bool> busy;
     // Chips before the text, on the same line (§ 6.6): the owner keeps them, on `chip-requested`, `chip-removed` and
@@ -128,6 +143,11 @@ export component SearchField {
     // A suggestion chosen with Enter or a click (`index` in `suggestions`): the owner changes the text (or makes a chip,
     // § 6.6). The caret then goes after the text, and the list stays open while the owner gives suggestions for it.
     callback suggestion-chosen(index: int);
+    // A recent search chosen with Enter or a click (`index` in `recent-searches`): the field already holds it and
+    // searches right after.
+    callback recent-search-chosen(index: int);
+    // Delete on a highlighted recent search, or its `x`: the owner takes it out of `recent-searches`.
+    callback recent-search-removed(index: int);
     // Space with the caret after the text, or Enter: the owner turns a complete filter at the text's end into a chip
     // (it adds the chip and leaves the rest of the text) and answers true; false, and Space types a space.
     callback chip-requested(text: string) -> bool;
@@ -149,9 +169,15 @@ export component SearchField {
     property <int> chip-index: -1;
     // The highlighted suggestion, -1 for none; written by the keys here and by the pointer over the list.
     property <int> highlighted-index: -1;
-    // The user typed (or asked with ↓ ↑) since the list was last closed.
+    property <int> recent-count: root.recent-searches.length;
+    // The empty field lists the recent searches; any text or chip, the owner's suggestions.
+    property <bool> showing-recent: root.empty && root.recent-count > 0;
+    // The recent searches under their title, which is the list's row 0: a recent search's row is its index + 1.
+    property <[MenuEntry]> recent-entries: MenuNav.section(@tr("Recent searches"), root.recent-searches, Icons.history);
+    property <[MenuEntry]> list-entries: root.showing-recent ? root.recent-entries : root.suggestions;
+    // The user typed, focused the empty field or asked with ↓ ↑ since the list was last closed.
     property <bool> list-asked;
-    property <bool> list-wanted: root.enabled && entry.has-focus && root.list-asked && root.suggestions.length > 0;
+    property <bool> list-wanted: root.enabled && entry.has-focus && root.list-asked && root.list-entries.length > 0;
     // Open as the user uses it: false as soon as it starts fading out.
     property <bool> list-open: popup.is-open;
     // The rows PgUp and PgDn move by: as many as the list shows.
@@ -178,7 +204,7 @@ export component SearchField {
     // The error, or else the chip the arrows chose, or else how many chips (filters) it holds; each chip says itself.
     accessible-description: root.error != "" ? root.error : root.chip-index >= 0 ? root.chips[root.chip-index].text : root.has-chips ? @tr("{n} filter" | "{n} filters" % root.chip-count) : "";
     accessible-enabled: root.enabled;
-    accessible-expandable: root.suggestions.length > 0;
+    accessible-expandable: root.showing-recent || root.suggestions.length > 0;
     accessible-expanded: root.list-open;
 
     // Focuses the text with the caret after its last character (a search opened by the letter typed on a combobox).
@@ -210,12 +236,25 @@ export component SearchField {
     changed chip-count => {
         root.chip-index = min(root.chip-index, root.chip-count - 1);
     }
+    // The empty field taking the focus shows the recent searches.
     changed has-focus => {
         if (!self.has-focus) {
             root.chip-index = -1;
+        } else if (root.showing-recent) {
+            root.list-asked = true;
+        }
+    }
+    // A recent search removed leaves the highlight on the row that takes its place, or on the new last one; a tooltip
+    // of the row gone, the field puts away.
+    changed recent-count => {
+        TooltipLayer.clear(popup.tooltip-host);
+        if (root.showing-recent) {
+            root.highlighted-index = min(root.highlighted-index, root.recent-count);
         }
     }
     // Rows gone under the pointer (typing narrowed the suggestions) cannot put their tooltip away: the field does.
+    // Not watched on `list-entries`: a `changed` reads its property as the window is built, before Rust answers
+    // `MenuNav.section` (`docs/slint.md` › Slint 1.19 traps), and the empty answer would stay.
     changed suggestions => {
         TooltipLayer.clear(popup.tooltip-host);
     }
@@ -257,8 +296,30 @@ export component SearchField {
         popup.close();
     }
 
+    // A recent search (its row `index` in the list) is written in the field and searched at once.
+    function choose-recent(index: int) {
+        root.close-list();
+        root.text = root.recent-searches[index - 1];
+        root.recent-search-chosen(index - 1);
+        entry.caret-to-end();
+        root.apply();
+    }
+
+    // Delete or the `x` on a recent search's row (`index` in the list).
+    function remove-recent(index: int) {
+        if (index >= 1 && index <= root.recent-count) {
+            root.recent-search-removed(index - 1);
+        }
+    }
+
     // A disabled suggestion is highlighted but never chosen, as a menu's item.
     function choose(index: int) {
+        if (root.showing-recent) {
+            if (index >= 1 && index <= root.recent-count) {
+                root.choose-recent(index);
+            }
+            return;
+        }
         if (index < 0 || index >= root.suggestions.length || root.suggestions[index].disabled) {
             return;
         }
@@ -339,18 +400,23 @@ export component SearchField {
             if (root.list-open) {
                 if (MenuKeys.moves(event.text)) {
                     InputMode.keyboard = true;
-                    root.highlighted-index = MenuKeys.target(root.suggestions, root.highlighted-index, event.text, root.list-page, true);
+                    root.highlighted-index = MenuKeys.target(root.list-entries, root.highlighted-index, event.text, root.list-page, true);
                     return accept;
                 }
                 if (event.text == Key.Return && root.highlighted-index >= 0) {
                     root.choose(root.highlighted-index);
                     return accept;
                 }
+                // The empty field has no text to delete: Delete takes the highlighted recent search out.
+                if (event.text == Key.Delete && root.showing-recent && root.highlighted-index >= 0) {
+                    root.remove-recent(root.highlighted-index);
+                    return accept;
+                }
                 return reject;
             }
-            if ((event.text == Key.DownArrow || event.text == Key.UpArrow) && root.suggestions.length > 0) {
+            if ((event.text == Key.DownArrow || event.text == Key.UpArrow) && root.list-entries.length > 0) {
                 InputMode.keyboard = true;
-                root.highlighted-index = MenuKeys.target(root.suggestions, -1, event.text, root.list-page, true);
+                root.highlighted-index = MenuKeys.target(root.list-entries, -1, event.text, root.list-page, true);
                 root.list-asked = true;
                 return accept;
             }
@@ -580,7 +646,9 @@ export component SearchField {
         }
 
         MenuList {
-            entries: root.suggestions;
+            entries: root.list-entries;
+            removable: root.showing-recent;
+            remove-label: @tr("Remove from recent searches");
             highlighted-index <=> root.highlighted-index;
             // The pointer over the list highlights without taking the focus: typing always reaches the text.
             takes-focus: false;
@@ -595,6 +663,9 @@ export component SearchField {
             }
             activated(entry, index) => {
                 root.choose(index);
+            }
+            removed(entry, index) => {
+                root.remove-recent(index);
             }
         }
     }
