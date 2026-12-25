@@ -9,7 +9,8 @@ import {
     Label,
     InkTone,
     LabelWrap,
-    ScrollBar,
+    ScrollArea,
+    ScrollAxis,
     ScrollBarArrows,
     ScrollBarTrackClick,
     ScrollBarVisibility,
@@ -92,29 +93,12 @@ export component KitWrap inherits FlexboxLayout {
 
 // A sample at its own width in a frame that scrolls it sideways when the row has less room (a bar at the smallest
 // window): the sample keeps its true size, the page keeps the window's width.
-export component KitSideScroll {
-    min-width: 0;
-    preferred-width: sample.preferred-width;
-    height: sample.preferred-height;
+export component KitSideScroll inherits ScrollArea {
+    axis: ScrollAxis.horizontal;
+    height: self.preferred-height;
 
-    flick := Flickable {
-        width: root.width;
-        height: root.height;
-        // The bar scrolls it, and the wheel; a mouse drag does not (`docs/slint.md`).
-        mouse-drag-pan-enabled: false;
-
-        sample := HorizontalLayout {
-            @children
-        }
-    }
-
-    ScrollBar {
-        orientation: Orientation.horizontal;
-        y: root.height - self.height;
-        width: root.width;
-        value <=> flick.content-x;
-        content-length: flick.content-width;
-        visible-length: flick.width;
+    HorizontalLayout {
+        @children
     }
 }
 
@@ -157,10 +141,10 @@ export component KitPane inherits Rectangle {
     }
 }
 
-// A pane whose content scrolls under a working ScrollBar with the given options
-// (`crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`): numbered lines down a vertical bar, numbered cells
-// along a horizontal one, each line led by the option it shows (`name`). Few enough `lines` to fit show a bar over
-// content that fits.
+// A pane whose content scrolls in a `ScrollArea` (`crates/dome-ui/ui/components/scroll-area/scroll-area.slint`) under a
+// working ScrollBar with the given options (`crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`): numbered lines
+// down a vertical bar, numbered cells along a horizontal one, each line led by the option it shows (`name`). Few enough
+// `lines` to fit show a bar over content that fits.
 export component KitScrollDemo inherits Rectangle {
     in property <Orientation> orientation: Orientation.vertical;
     in property <ScrollBarArrows> arrows: ScrollBarArrows.none;
@@ -179,64 +163,40 @@ export component KitScrollDemo inherits Rectangle {
     border-radius: Size.radius-panel;
     clip: true;
 
-    flick := Flickable {
-        width: parent.width;
-        height: parent.height;
-        interactive: root.enabled;
-        // The bar scrolls it, and the wheel; a mouse drag does not (`docs/slint.md`).
-        mouse-drag-pan-enabled: false;
-        content-height: root.vertical ? column.preferred-height : self.height;
-        content-width: root.vertical ? self.width : row.preferred-width;
+    ScrollArea {
+        width: root.width;
+        height: root.height;
+        axis: root.vertical ? ScrollAxis.vertical : ScrollAxis.horizontal;
+        arrows: root.arrows;
+        track-click: root.track-click;
+        visibility: root.visibility;
+        track-color: root.track-color;
+        enabled: root.enabled;
 
-        column := VerticalLayout {
+        if root.vertical: VerticalLayout {
             padding: Size.space-8;
             alignment: start;
 
-            for index in root.vertical ? root.lines : 0: Label {
+            for index in root.lines: Label {
                 text: root.name + " · " + (index + 1);
                 step: TypeStep.caption;
                 tone: InkTone.muted;
             }
         }
 
-        row := HorizontalLayout {
+        if !root.vertical: HorizontalLayout {
             padding: Size.space-8;
             spacing: Size.space-16;
             alignment: start;
+            // The cells keep their width: the row scrolls rather than squeezes them.
+            min-width: self.preferred-width;
 
-            for index in root.vertical ? 0 : root.lines: Label {
+            for index in root.lines: Label {
                 text: root.name + " · " + (index + 1);
                 step: TypeStep.caption;
                 tone: InkTone.muted;
             }
         }
-    }
-
-    if root.vertical: ScrollBar {
-        x: root.width - self.width;
-        height: root.height;
-        value <=> flick.content-y;
-        content-length: flick.content-height;
-        visible-length: flick.height;
-        arrows: root.arrows;
-        track-click: root.track-click;
-        visibility: root.visibility;
-        track-color: root.track-color;
-        enabled: root.enabled;
-    }
-
-    if !root.vertical: ScrollBar {
-        orientation: Orientation.horizontal;
-        y: root.height - self.height;
-        width: root.width;
-        value <=> flick.content-x;
-        content-length: flick.content-width;
-        visible-length: flick.width;
-        arrows: root.arrows;
-        track-click: root.track-click;
-        visibility: root.visibility;
-        track-color: root.track-color;
-        enabled: root.enabled;
     }
 }
 
