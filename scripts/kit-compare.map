@@ -1,0 +1,15 @@
+# The Kit beside the design canvas (`scripts/kit-compare.mjs`, `docs/slint.md` › The Kit): one pair per line, four
+# fields separated by tabs. name: the pair's file names in the report. kit: a regular expression over the Kit's section
+# titles (the Kit's own search, case sensitive), whose sections are shot together. frame: the canvas frame
+# (`project/<frame>` of the snapshot). heading: the canvas section whose title is this text, or `*` for the whole frame.
+typography	^(Label · steps|Text and digits|Type · families)	Componenti.dc.html	TIPOGRAFIA · SEGOE UI
+buttons	^(Button|ToggleButton|DismissButton) ·	Componenti.dc.html	PULSANTI
+fields	^(TextField|SearchField|Select|Combobox|FieldLabel) ·	Componenti.dc.html	CAMPI
+choices	^(Checkbox|RadioGroup|Switch|SegmentedControl) ·	Componenti.dc.html	SCELTE
+table	^Table ·	Componenti.dc.html	RIGHE DELLA TABELLA
+badges	^(Badge|Chip) ·	Componenti.dc.html	BADGE E FILTRI
+menus	^(MenuList|Menu|Tooltip|Kbd) ·	Componenti.dc.html	MENU, TOOLTIP, TASTI
+messages	^(InfoBar|Toast|Dialog) ·	Componenti.dc.html	MESSAGGI
+measures	^(Sizes ·|Radii|Elevation|Layers|Spacing ·|Borders)	Componenti.dc.html	MISURE, RAGGI, LIVELLI, SPAZI
+palette	^(Data ·|Colour · others)	Palette.dc.html	*
+accent	^Colour · accent	Accento.dc.html	*

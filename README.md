@@ -42,6 +42,7 @@ cargo run -p diskdome-ui --features kit -- --kit   # the design system's Kit win
 ./scripts/slint-format.ps1        # format the interface's .slint files
 ./scripts/translations.ps1        # add new interface strings to the Italian translation
 ./scripts/proof.ps1               # measure a scan of C: and compare it with WizTree (asks for admin)
+node scripts/kit-compare.mjs      # the Kit beside the design canvas, side by side (usage in the script)
 ```
 
 ## Documentation

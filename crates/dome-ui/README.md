@@ -169,7 +169,9 @@ text or regular expression).
 The rules are checked by `crates/ui/tests/design_conventions.rs` and `design_cross_checks.rs` (`docs/slint.md` ›
 Automatic checks); the spacing names and compact ≤ normal by `design_tokens.rs`, the contrasts by
 `design_contrast.rs`, the icon set by `design_icons.rs`; the Kit's keyboard and pointer behaviour off screen by
-`kit_headless.rs` and `kit_gestures_headless.rs` (`DISKDOME_KIT_SHOTS=<folder>` saves screenshots); each component on
+`kit_headless.rs` and `kit_gestures_headless.rs` (`DISKDOME_KIT_SHOTS=<folder>` saves screenshots); the pairs of
+`scripts/kit-compare.map` by `kit_compare_headless.rs` (`DISKDOME_KIT_COMPARE=<folder>` saves their shots for
+`scripts/kit-compare.mjs`, the Kit beside the design canvas); each component on
 its own test window by its test, as the table above says. A component's test round without building the app:
 `cargo test -p dome-ui-harness --test <name>_headless`.
 
