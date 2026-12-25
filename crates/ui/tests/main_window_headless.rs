@@ -3,8 +3,8 @@
 //! «+» menu; the recommended drive's tab is current, with one call to action whose hero asks Rust to scan that drive,
 //! and every other drive in a row of its own; Start shows every drive as a card with one primary button; the section
 //! bar shows only once a drive is scanned; a network drive opened from «+» gets a closable tab and goes back when it
-//! closes; Tab goes from the title bar's tabs to «+», to the toolbar's «⋯» (the app menu, every entry there) and into
-//! the content; the content fills the room between the bars at both window extremes, in both themes and densities, and
+//! closes; Tab goes from the title bar's tabs, a tab list «Drives and folders», to «+», to the toolbar's «⋯» (the app
+//! menu, every entry there) and into the content, where Ctrl+Tab still chooses the next tab; the content fills the room between the bars at both window extremes, in both themes and densities, and
 //! nothing is cut at the bottom.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves Start and the call to action at 960 × 600 and 1920 × 1080, dark and light,
@@ -195,6 +195,14 @@ fn centre(element: &ElementHandle) -> (f32, f32) {
 }
 
 /// A button filled with the accent, at rest or under the pointer: the screen's primary one.
+/// A card's action, named with its drive («Scan D:»).
+fn card_action(window: &MainWindow, label: &str) -> ElementHandle {
+    named(window, label, AccessibleRole::Button)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| panic!("a card's action named «{label}»"))
+}
+
 fn is_primary(headless: &Headless, window: &MainWindow, button: &ElementHandle) -> bool {
     let at = button.absolute_position();
     let size = button.size();
@@ -382,11 +390,9 @@ fn start_shows_every_drive_as_a_card_with_only_cs_action_primary() {
             "{card}'s card"
         );
     }
-    let actions = named(&window, "Scan", AccessibleRole::Button);
-    assert_eq!(actions.len(), 4, "one «Scan» per card");
-    let primary: Vec<bool> = actions
+    let primary: Vec<bool> = ["Scan C:", "Scan D:", "Scan E:", "Scan Z:"]
         .iter()
-        .map(|action| is_primary(&headless, &window, action))
+        .map(|label| is_primary(&headless, &window, &card_action(&window, label)))
         .collect();
     assert_eq!(
         primary,
@@ -399,8 +405,7 @@ fn start_shows_every_drive_as_a_card_with_only_cs_action_primary() {
 fn a_cards_scan_asks_for_its_drive() {
     let (mut headless, window, scans) = open();
     show_start(&mut headless, &window);
-    let actions = named(&window, "Scan", AccessibleRole::Button);
-    let (x, y) = centre(&actions[1]);
+    let (x, y) = centre(&card_action(&window, "Scan D:"));
     headless.click(x, y);
     headless.settle();
     assert_eq!(
@@ -477,6 +482,34 @@ fn tab_goes_from_the_tabs_to_the_picker_the_app_menu_and_the_content() {
         Some("C:"),
         "the content starts at C:'s card"
     );
+}
+
+/// The drive tabs' keys work from the whole window: Ctrl+Tab on Start's first card chooses C:'s tab.
+#[test]
+fn ctrl_tab_from_the_content_chooses_the_next_tab() {
+    let (mut headless, window, scans) = open();
+    show_start(&mut headless, &window);
+    for _ in 0..TAB_LIMIT {
+        headless.press_key(Key::Tab);
+        headless.settle();
+        if probe(&mut headless, &window, &scans) == Stop::Content {
+            break;
+        }
+    }
+    assert_eq!(
+        scans.borrow().last().map(String::as_str),
+        Some("C:"),
+        "the focus is on C:'s card"
+    );
+    headless.press_key_with(Key::Control, Key::Tab);
+    headless.wait(PAST_BASE);
+    assert_eq!(window.global::<DrivesApi>().get_current_index(), 1);
+}
+
+#[test]
+fn a_screen_reader_hears_the_drive_tabs_named() {
+    let (_headless, window, _scans) = open();
+    assert!(!named(&window, "Drives and folders", AccessibleRole::TabList).is_empty());
 }
 
 /// Both extremes, both themes, both densities.

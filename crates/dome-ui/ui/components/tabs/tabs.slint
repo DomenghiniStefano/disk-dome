@@ -6,18 +6,23 @@
 // One Tab stop, on the current tab: ← → move between the tabs, Home and End go to the first and last, skipping
 // disabled tabs, and `wrap-around` goes round the ends (as Radix); ↑ ↓ are left to the screen (a horizontal list, as
 // Radix). `activation` chooses as the arrows arrive (automatic) or only on Enter / Space (manual: the arrows move the
-// focus ring, and leaving the tabs puts it back on the current one). The tabs hear keys only while focused: a screen's
-// shortcuts (Ctrl+1…) set `current-index` from its own key handler. With `current-index` out of range no tab is
+// focus ring, and leaving the tabs puts it back on the current one). Ctrl+Tab / Ctrl+PgDn choose the next enabled tab
+// and Ctrl+Shift+Tab / Ctrl+PgUp the previous one, going round (Windows' property sheets): the tabs answer them while
+// focused, and from anywhere in the dialog or page through `shortcut(event)`, which the screen's key handler calls; a
+// screen's own shortcuts (Ctrl+1…) set `current-index`. With `current-index` out of range no tab is
 // underlined, and an arrow chooses the first (→) or last (←) enabled one. A disabled tab is faded (`disabled`), not
 // clickable, skipped by the keys, and says why in its tooltip. The tooltip (a tab's `tooltip`, or the text of a cut
 // label) shows on hover, and at once for the focused tab under keyboard focus; Esc puts it away. Screen readers hear a
 // tab list with its count, each tab a tab with its place, named by its `text`, selected when current, its `tooltip` as
 // its description (tested on the Kit, `crates/ui/tests/kit_headless.rs`).
 //
-// Short of room the tabs `shrink` down to `tab-min-w`, cutting their labels with «…» (the tooltip says the full
-// text), or keep them whole (`menu`): the bar then ends with a small ghost «⋯» `MenuButton` («More tabs», its own Tab
-// stop) listing every tab as a radio item, the current one checked and a disabled one with its reason, and the tabs
-// slide so the focused one is whole in view. `TabPanel` is the content a screen shows for the current tab.
+// Short of room the tabs keep their labels whole (`menu`, the default, as WinUI's TabView): the bar then ends with a
+// small ghost «⋯» `MenuButton` («More tabs», its own Tab stop) listing every tab as a radio item, the current one
+// checked and a disabled one with its reason, and the tabs slide so the focused one is whole in view; once they have
+// slid, the strip's left edge fades into the bar's `ground` (`tab-min-w` wide), so the hidden tabs show they are there.
+// Or they `shrink` down to `tab-min-w`, cutting their labels with «…» (the tooltip says the full text). The focus ring
+// is drawn inside the tab: the bar is as tall as the tab, and the content under it would cover a ring drawn outside.
+// `TabPanel` is the content a screen shows for the current tab.
 //
 // Not done: vertical tabs (no vertical tab bar in the design); closable tabs and icons (`DriveTabs` is its own
 // component on the same keyboard walk); a link from a panel to its tab for screen readers (Slint 1.19 has no relation
@@ -35,6 +40,8 @@ import { InkTone } from "../../tones.slint";
 import { KitState, KitItem } from "../../kit-state.slint";
 import { PopupAlign } from "../../popup.slint";
 import { Icons } from "../../icons/icons.slint";
+import { Border } from "../../tokens/border.slint";
+import { InputMode } from "../../input-mode.slint";
 import { Pressable } from "../../primitives/pressable.slint";
 import { RovingGroup, RovingAxes } from "../../primitives/roving-group.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
@@ -49,9 +56,9 @@ import { MenuEntry } from "../menu/menu-list.slint";
 // or `manual`, the arrows only move the focus and Enter or Space choose (a tab whose panel is slow to show).
 export enum TabActivation { automatic, manual }
 
-// What the tabs do when they do not fit: `shrink` down to `tab-min-w`, cutting their labels with «…» (the
-// tooltip says the full text), or keep their labels whole and end the bar with a «⋯» `menu` of every tab, sliding so
-// the focused tab stays in view.
+// What the tabs do when they do not fit: keep their labels whole and end the bar with a «⋯» `menu` of every tab,
+// sliding so the focused tab stays in view (the default: a label cut to one letter says nothing), or `shrink` down to
+// `tab-min-w`, cutting their labels with «…» (the tooltip says the full text).
 export enum TabOverflow { shrink, menu }
 
 // One tab. Only `text` is needed.
@@ -74,16 +81,37 @@ export global TabNav {
     pure callback entries(items: [TabItem], current-index: int) -> [MenuEntry];
 }
 
+// The window-wide tab keys of Windows' property sheets, read by `Tabs.shortcut` and by an app's own tab bar (DiskDome's
+// drive tabs), so the rule is written once.
+export global TabKeys {
+    // Ctrl+Tab and Ctrl+PgDn: 1 (the next tab); Ctrl+Shift+Tab and Ctrl+PgUp: -1 (the previous one); 0 for any other
+    // key, Ctrl+Shift+PgUp / PgDn included (a tab bar may move its tab with them).
+    public pure function step(event: KeyEvent) -> int {
+        if (!event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
+            return 0;
+        }
+        if (event.text == Key.Tab || event.text == Key.Backtab) {
+            return event.text == Key.Backtab || event.modifiers.shift ? -1 : 1;
+        }
+        if (!event.modifiers.shift && (event.text == Key.PageDown || event.text == Key.PageUp)) {
+            return event.text == Key.PageUp ? -1 : 1;
+        }
+        return 0;
+    }
+}
+
 export component Tabs {
     in property <[TabItem]> items;
     // Written by the tabs when the user chooses, and by the screen to set the tab (its Ctrl+1…6): both sides write.
     // Out of range, no tab is current.
     in-out property <int> current-index: 0;
     in property <TabActivation> activation: TabActivation.automatic;
-    in property <TabOverflow> overflow-mode: TabOverflow.shrink;
+    in property <TabOverflow> overflow-mode: TabOverflow.menu;
     in property <bool> enabled: true;
     // The arrow keys go round the ends.
     in property <bool> wrap-around: true;
+    // The ground the bar sits on: the strip's slid edge fades into it (`TabOverflow.menu`).
+    in property <color> ground: Theme.bg;
     // The Kit window only (`docs/slint.md` › The Kit): hover and pressed are shown on the tab after the current one.
     in property <KitState> kit-state: KitState.live;
 
@@ -99,12 +127,26 @@ export component Tabs {
     // The user chose another tab.
     callback selected(index: int);
 
+    // Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn and Ctrl+PgUp from anywhere: the screen's key handler calls it and returns
+    // what it answers. They choose the next or previous enabled tab, going round, whatever `activation` says.
+    public function shortcut(event: KeyEvent) -> EventResult {
+        let by = TabKeys.step(event);
+        if (by == 0 || !root.enabled) {
+            return reject;
+        }
+        InputMode.keyboard = true;
+        root.choose(TabNav.step(root.items, root.current-index, by > 0, true));
+        return accept;
+    }
+
     property <bool> menu-mode: root.overflow-mode == TabOverflow.menu;
     property <bool> has-focus: group.has-focus;
     property <int> kit-tab: KitItem.index(root.current-index, root.items.length);
     // Where the focused tab is in the row, copied from it (an element in a `for` cannot be read from outside).
     property <length> focus-x;
     property <length> focus-w;
+    // How far the focus ring reaches outside what it rings.
+    property <length> ring-inset: Border.focus-gap + Border.border-focus;
 
     function choose(index: int) {
         group.choose(index, root.items[index].disabled);
@@ -188,6 +230,9 @@ export component Tabs {
         }
         selected(index) => {
             root.selected(index);
+        }
+        key-pressed(event) => {
+            return root.shortcut(event);
         }
     }
 
@@ -293,13 +338,23 @@ export component Tabs {
                 }
             }
         }
+
+        // Tabs are hidden before the first one shown: the clipped edge fades into the bar's ground.
+        if root.shift > 0: Rectangle {
+            x: 0;
+            width: Size.tab-min-w;
+            height: parent.height;
+            background: @linear-gradient(90deg, root.ground 0%, root.ground.with-alpha(0) 100%);
+        }
     }
 
-    // Outside the strip, so its clip does not cut the ring.
+    // Inside the tab, outside the strip so its clip does not cut the ring: the bar is as tall as its tabs, and the
+    // content under it would cover a ring drawn outside.
     if group.show-focus && root.focus-index >= 0 && root.focus-index < root.items.length: Rectangle {
-        x: strip.x + root.focus-x - root.shift;
-        width: root.focus-w;
-        height: root.height;
+        x: strip.x + root.focus-x - root.shift + root.ring-inset;
+        y: root.ring-inset;
+        width: root.focus-w - 2 * root.ring-inset;
+        height: root.height - 2 * root.ring-inset;
 
         FocusRing {
             radius: Radius.radius-control;

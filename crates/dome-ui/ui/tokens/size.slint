@@ -116,6 +116,8 @@ export global Size {
     out property <length> tab-pad-x: Spacing.button-pad-x;
     // How narrow a tab may get before its label is cut with «…» (`tabs.slint`).
     out property <length> tab-min-w: 40px;
+    // A small meter inside a tab, after its label (a drive's usage bar), short enough to leave the room to the name.
+    out property <length> tab-meter-w: 24px;
 
     // Choice controls (`crates/dome-ui/ui/components/choice/`): the check box, the radio button, the switch.
     // The check box's and the radio button's box, and the 2 px thickness of the indeterminate bar.
@@ -209,6 +211,8 @@ export global Size {
     out property <length> statusbar-pad-x: 4px;
     // How narrow a status bar text may get before it is cut with «…» (`docs/slint.md` › Layers and collisions says it shortens).
     out property <length> statusbar-item-min-w: 48px;
+    // A progress meter inside a status bar item, long enough to read a fraction at a glance.
+    out property <length> status-meter-w: 48px;
     // How far an arrow key moves a splitter (`crates/dome-ui/ui/components/splitter/splitter.slint`).
     out property <length> splitter-step: 16px;
     // One notch of a mouse wheel as Slint reports it (a line is 60 px): Ctrl+wheel on the map zooms one level per notch,

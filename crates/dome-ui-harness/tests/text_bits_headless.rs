@@ -7,7 +7,9 @@
 //! `accent-soft` when on; a swatch in its category's or age bucket's data colour; a long chip that gives way down to `chip-min-w` and says its text; a path that asks its whole
 //! width and no more, goes to a segment by pointer, Tab, Enter and Space, never to where you are (which Tab goes past),
 //! shows a segment's tooltip on keyboard focus and puts it away on Esc, folds in the middle or from the start as it narrows, goes
-//! through the «…» menu by keyboard, cuts its last name down to `breadcrumb-min-w` and says it in its tooltip. Then a
+//! through the «…» menu by keyboard (its chevron on the bar's middle row), gives up its first segment too when tiny,
+//! never drawing past its box nor asking less than the «…», a separator and `breadcrumb-min-w`, cuts its last name
+//! down to `breadcrumb-min-w` and says it in its tooltip. Then a
 //! long badge that gives way and says its text, a key name never cut, and a badge on a button that leaves the click to
 //! the button.
 
@@ -42,7 +44,11 @@ const SWATCH_LEAD: f32 = 8.0 + 6.0;
 /// Six segments: the whole path at the window's width, folded at a narrower one, and the last name alone and cut.
 const SEGMENTS: i32 = 6;
 const NARROW: f32 = 220.0;
-const TINY: f32 = 60.0;
+/// The narrowest a folded path gets: the «…» (`control-sm`, 24), the last segment's 12 px separator and
+/// `breadcrumb-min-w` (48).
+const TINY: f32 = 24.0 + 12.0 + 48.0;
+/// The top rows of a path, above its 12 px icons and chevrons centred on its 24 px height and its text's ink.
+const PATH_TOP: usize = 5;
 /// `chip-min-w` and `breadcrumb-min-w`: how far a long chip and a path's last segment give way.
 const CHIP_MIN_W: f32 = 48.0;
 const BREADCRUMB_MIN_W: f32 = 48.0;
@@ -644,6 +650,40 @@ fn a_tiny_path_keeps_only_its_last_segment_and_cuts_its_name() {
     );
     assert!(harness.get_middle_last_cut(), "the last name is cut");
     assert_eq!(harness.get_start_first(), SEGMENTS - 1);
+}
+
+/// With the first segment kept, «C:», «…» and the last segment at its narrowest would be wider than the box.
+#[test]
+fn a_tiny_path_draws_nothing_past_its_box() {
+    let (mut headless, harness) = open();
+    narrow_to_tiny(&mut headless, &harness);
+    let ground = rgba(harness.global::<Theme>().get_bg());
+    let past = TINY as usize..(TINY + 2.0 * BREADCRUMB_MIN_W) as usize;
+    assert_eq!(
+        headless.ink_columns(past, 0..CONTROL_SM as usize, ground),
+        None,
+        "the middle fold gives up the first segment too, so the path stays in its box"
+    );
+}
+
+#[test]
+fn a_folded_path_asks_for_the_more_button_a_separator_and_the_last_segments_minimum() {
+    let (_headless, harness) = open();
+    assert_eq!(harness.get_free_min(), TINY);
+}
+
+/// The chevron between «C:» and «…» sits on the path's middle row, as the others: nothing is drawn in its top rows.
+#[test]
+fn the_chevron_before_the_more_button_sits_on_the_paths_middle_row() {
+    let (mut headless, harness) = open();
+    harness.set_crumb_width(NARROW);
+    headless.settle();
+    assert!(harness.get_middle_collapsed());
+    let ground = rgba(harness.global::<Theme>().get_bg());
+    assert_eq!(
+        headless.ink_columns(0..NARROW as usize, 0..PATH_TOP, ground),
+        None
+    );
 }
 
 #[test]

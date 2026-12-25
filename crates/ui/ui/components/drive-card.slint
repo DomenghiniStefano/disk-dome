@@ -2,15 +2,20 @@
 // label, with its icon (`hero`; a progress ring while it scans), the letter in `title` and Windows' label (`body`
 // `ink-muted`), how it is read («NTFS · fast scan», «exFAT · folder by folder», `caption` `ink-muted`), a 6 px usage
 // bar (`warning` above 90 % full), «670 GB of 953 GB used» (Windows' numbers, already written by Rust's `size_text`)
-// or «Scanning · 42.0%» (`caption` `ink-muted`), and one action filling the width: «Scan» before a scan, «Open» once
-// scanned or while it scans (its tab shows the progress), «Try again» after a problem (`DriveProblem`: not connected,
+// or, in any state but not scanned and scanned, its state's words wrapping («Scanning · 42.0%», «Scan stopped at 42%:
+// totals are lower than real», «Live updates paused», `caption` `ink-muted`), and one action filling the width: «Scan»
+// before a scan, «Open» once scanned or while it scans (its tab shows the progress), «Try again» after a problem
+// (`DriveProblem`: not connected,
 // locked by BitLocker, not answering, failed), whose reason shows as an error `FieldMessage` in place of the numbers,
 // wrapping. «Scan» and «Try again» say `scan-requested`, «Open» `open-requested`. In a row of cards the room past its
 // content goes above the action, so the headings and the actions of a row stay in line. A label too long is cut with
 // «…» and said whole in its tooltip. The screen makes the recommended drive's action (`primary`) its only `primary`
 // button; the others are `secondary`.
 //
-// Accessibility: a `groupbox` named «label (letter)»; the usage bar is named «… used» and says the space line.
+// A drive not scanned yet or with a problem draws its icon `ink-faint`, as its tab does.
+//
+// Accessibility: a `groupbox` named «label (letter)»; the usage bar is named «… used» and says the space line; the
+// action is named with its drive («Scan C:», «Open C:», «Try again: C:»), so cards tabbed through are told apart.
 //
 // Not done: the design's first sketch drew the drive's icon 20 px; it is `hero` (`icon-hero`, 18 px).
 
@@ -25,6 +30,7 @@ import {
     IconSize,
     InkTone,
     Label,
+    LabelWrap,
     ProgressRing,
     Size,
     Spacing,
@@ -39,10 +45,11 @@ export component DriveCard inherits Card {
     // The recommended drive (§ 6.16): its action is the screen's one `primary` button.
     in property <bool> primary;
 
-    // What its action says.
-    property <string> action-text: root.problem ? @tr("Try again")
-        : root.drive.state == DriveScanState.not-scanned ? @tr("Scan")
-        : @tr("Open");
+    // What its action says, and its name for a screen reader.
+    property <string> action-text: root.problem ? @tr("Try again") : root.scans ? @tr("Scan") : @tr("Open");
+    property <string> action-label: root.problem ? @tr("Try again: {0}", root.drive.name)
+        : root.scans ? @tr("Scan {0}", root.drive.name)
+        : @tr("Open {0}", root.drive.name);
 
     // «Scan» or «Try again»: the screen starts the scan.
     callback scan-requested();
@@ -51,6 +58,10 @@ export component DriveCard inherits Card {
 
     property <bool> problem: root.drive.problem != DriveProblem.none;
     property <bool> scanning: root.drive.state == DriveScanState.scanning;
+    // Its action scans («Scan», «Try again»); otherwise it opens.
+    property <bool> scans: root.problem || root.drive.state == DriveScanState.not-scanned;
+    // Its state says more than its space: scanning, paused, stopped, released.
+    property <bool> says-state: root.drive.state != DriveScanState.not-scanned && root.drive.state != DriveScanState.scanned;
 
     // 240 wide, whatever its row gives.
     min-width: Size.option-card-w;
@@ -73,6 +84,7 @@ export component DriveCard inherits Card {
             if !root.scanning: Icon {
                 source: DriveLook.icon(root.drive.kind);
                 size: IconSize.hero;
+                tone: DriveLook.faint(root.drive) ? InkTone.faint : InkTone.muted;
             }
         }
 
@@ -118,9 +130,12 @@ export component DriveCard inherits Card {
     }
 
     if !root.problem: Label {
-        text: root.scanning ? DriveLook.state(root.drive) : DriveLook.space(root.drive);
+        // A fixed width, as the problem's message below, so the wrapped state never loops through the row's width.
+        width: Size.option-card-w - 2 * root.inset;
+        text: root.says-state ? DriveLook.state(root.drive) : DriveLook.space(root.drive);
         step: TypeStep.caption;
         tone: InkTone.muted;
+        wrap: LabelWrap.word;
     }
 
     if root.problem: FieldMessage {
@@ -140,8 +155,9 @@ export component DriveCard inherits Card {
             text: root.action-text;
             variant: root.primary ? ButtonVariant.primary : ButtonVariant.secondary;
             width-mode: ButtonWidth.fill;
+            accessible-label: root.action-label;
             clicked => {
-                if (root.problem || root.drive.state == DriveScanState.not-scanned) {
+                if (root.scans) {
                     root.scan-requested();
                 } else {
                     root.open-requested();

@@ -1,20 +1,21 @@
 // ToolBar (§ 2.1): the window's main toolbar, `toolbar` tall on `bg`, `normal` controls, as Radix's Toolbar laid out by
 // data. Its `items` (buttons, toggles, links, separators) sit at the start, `tool-gap` apart, `group-gap` around a
-// separator, and the screen's children (the search field, Filters, a stretching gap, Settings) follow; with
-// `items-side: end` they sit at the end instead. When the bar is short of room its children give way first, then the
-// last items fold into a «⋯» menu at the row's end, which also holds `more-entries` (the app menu) after them, behind a
-// separator, when there are any. `items` must take writes (a Slint array, a `VecModel`): the bar writes a toggle's
-// `checked` in its row.
+// separator, the screen's children (the search field, Filters) follow, and its `end-items` (Settings) sit at the end;
+// with `items-side: end` the `items` sit at the end too, before `end-items`. When the bar is short of room its children
+// give way first, then the last of `items` fold into a «⋯» menu, then the last of `end-items`; the menu also holds
+// `more-entries` (the app menu) after them, behind a separator, when there are any. The «⋯» comes last: at the bar's
+// end, after `end-items`, or right after `items` in a bar with no end group. `items` and `end-items` must take writes (a
+// Slint array, a `VecModel`): the bar writes a toggle's `checked` in its row.
 //
 // Toggles sharing a `group` are Radix's Toolbar.ToggleGroup `single` (turning one on turns the other off, and the one on
 // can be turned off; a radio item when folded); toggles without one are its `multiple`. A `link` item is Radix's
 // Toolbar.Link: a ghost button that reports `link-opened`, for the screen to open where it leads.
 //
-// Its items and the «⋯» are one Tab stop, as Radix's Toolbar: Tab enters on the control last used (at first the first
-// one), ← → move between them, skipping separators and disabled items, round from the last to the first unless
-// `wrap-around` is off, and Home and End go to the ends (`tool-bar-row.slint`). The «⋯» opens with ↓ as every
-// `MenuButton`, and `more-label` is its accessible name and tooltip («More»). Slint 1.19 has no toolbar role: the bar is
-// a `groupbox` named by the screen's `accessible-label`, its controls read in turn.
+// Its items of both groups and the «⋯» are one Tab stop, as Radix's Toolbar: Tab enters on the control last used (at
+// first the first one), ← → move between them, skipping separators and disabled items, round from the last to the
+// first unless `wrap-around` is off, and Home and End go to the ends (`tool-bar-row.slint`). The «⋯» opens with ↓ as
+// every `MenuButton`, and `more-label` is its accessible name and tooltip («More»). Slint 1.19 has no toolbar role: the
+// bar is a `groupbox` named by the screen's `accessible-label`, its controls read in turn.
 //
 // With `orientation: vertical` it is a column `toolbar` wide, as Radix's vertical Toolbar: its items stack from the
 // top, separators lie across it, the last items fold into «⋯» as it gets shorter, the menu opens beside it, and ↑ ↓

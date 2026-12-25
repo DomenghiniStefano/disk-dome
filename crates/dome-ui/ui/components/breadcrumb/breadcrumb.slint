@@ -6,8 +6,11 @@
 // `MenuButton` with `ellipsis` whose menu lists the folded ones in order (choosing one says `activated` with its
 // index): those in the middle, keeping the first and as many of the last as fit (`BreadcrumbCollapse.middle`, the
 // default), or those from the start, keeping as many of the last as fit (`start`, the map header, `docs/slint.md` ›
-// Layers and collisions). The last one always stays; when even it does not fit alone, its name is cut with «…» down
-// to `breadcrumb-min-w` and said whole in its tooltip. A segment's tooltip shows on hover and keyboard focus.
+// Layers and collisions). The middle fold gives up the first segment too once it, the «…» and the last segment at its
+// narrowest no longer fit, as Explorer's address bar. The last one always stays; when even it does not fit alone, its
+// name is cut with «…» down to `breadcrumb-min-w` and said whole in its tooltip. Its minimum width is what it then
+// draws: the «…», a separator and `breadcrumb-min-w` (`breadcrumb-min-w` alone for a one-segment path), so its parent
+// never gives it less room than it takes. A segment's tooltip shows on hover and keyboard focus.
 //
 // Keyboard: Tab goes through the segments and the «…»; Enter and Space go; ↓ / ↑ open the «…» menu; Esc puts a tooltip
 // away. Accessibility: a `navigation` landmark named «Breadcrumb»; the segments are buttons named by their text and
@@ -82,6 +85,7 @@ export component Breadcrumb {
     out property <int> first-shown: BreadcrumbFit.first-shown(root.widths, root.items.length, root.available, root.ellipsis-width, root.keep-first);
     // Some segments are folded into «…».
     out property <bool> collapsed: root.keep-first ? root.first-shown > 1 : root.first-shown > 0;
+
     // Whether the last segment's name is cut (the tests read it).
     out property <bool> last-cut;
 
@@ -90,11 +94,16 @@ export component Breadcrumb {
 
     // Each segment's natural width with the separator before it, handed over by the segments.
     property <[length]> widths;
-    property <bool> keep-first: root.collapse == BreadcrumbCollapse.middle;
+    // The first segment stays before the «…» (the middle fold, while there is room for it).
+    property <bool> keep-first: root.collapse == BreadcrumbCollapse.middle && root.available >= root.first-kept;
     property <length> separator: Size.icon-sm;
     // The «…» is a small square icon button; with the fold in the middle, a separator comes before it.
     property <length> more-width: Size.control-sm;
     property <length> ellipsis-width: root.keep-first ? root.separator + root.more-width : root.more-width;
+    // What the middle fold draws at its narrowest: the first segment, the separator and «…», and the last segment
+    // (with its separator) cut down to `breadcrumb-min-w`.
+    property <length> first-kept: root.widths[0] + root.separator + root.more-width
+        + min(root.widths[root.items.length - 1], root.separator + Size.breadcrumb-min-w);
     // The width the fold reads: a copy of `width` taken in `changed`, since a binding to `width` loops through the
     // segments' sizes, which follow the fold, back into the parent's layout.
     property <length> available;
@@ -107,8 +116,9 @@ export component Breadcrumb {
     }
 
     height: Size.control-sm;
-    // The whole path; short of room it folds, so it gives way down to the last segment's minimum.
-    min-width: Size.breadcrumb-min-w;
+    // The whole path; short of room it folds, so it gives way down to the «…», a separator and the last segment's
+    // minimum.
+    min-width: root.items.length > 1 ? root.more-width + root.separator + Size.breadcrumb-min-w : Size.breadcrumb-min-w;
     preferred-width: ChildWidths.total(root.widths, root.items.length);
     // Set, so it is not taken from the row inside, whose width follows the fold, which follows this width.
     max-width: self.preferred-width;
@@ -238,9 +248,12 @@ export component Breadcrumb {
                 }
             }
 
+            // As tall as the bar, its separator on the middle row: a layout puts a shorter child at its top.
             if has-more: HorizontalLayout {
                 x: parent.own;
                 width: root.ellipsis-width;
+                height: parent.height;
+                cross-axis-alignment: center;
 
                 if root.keep-first: BreadcrumbSeparator { }
 

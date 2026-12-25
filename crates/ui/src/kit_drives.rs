@@ -434,6 +434,17 @@ fn cards() -> Vec<Drive> {
         },
         scanning(d_drive(), 0.35),
         e_drive(),
+        // Scanned before: their state's words in place of the space line.
+        Drive {
+            state: DriveScanState::Stopped,
+            progress: 0.62,
+            progress_text: progress_text(0.62),
+            ..volume(VolumeKind::Fixed, "G:", "Giochi", "NTFS", 410.0, 476.0)
+        },
+        Drive {
+            state: DriveScanState::LivePaused,
+            ..volume(VolumeKind::Fixed, "J:", "Foto", "NTFS", 210.0, 476.0)
+        },
         Drive {
             state: DriveScanState::NotScanned,
             problem: DriveProblem::Locked,

@@ -54,10 +54,11 @@ const POINTER_OWNERS: &[&str] = &[
 ];
 
 /// The files that place a `FocusScope`: `FocusTarget` gives a control or an area (the table, the map) its focus and
-/// keys, `FocusSentinel` is a zero-size stop at a focus trap's ends; the others hold the keys of a whole popup, list or
-/// field.
+/// keys, `FocusSentinel` is a zero-size stop at a focus trap's ends; `DomeWindow` hears the keys its content leaves; the
+/// others hold the keys of a whole popup, list or field.
 const FOCUS_OWNERS: &[&str] = &[
     "dome-ui/components/dialog/dialog.slint",
+    "dome-ui/components/dome-window/dome-window.slint",
     "dome-ui/components/menu/anchored-popup.slint",
     "dome-ui/components/menu/context-menu.slint",
     "dome-ui/components/menu/menu-list.slint",

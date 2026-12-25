@@ -2,8 +2,9 @@
 //! `KitDriveCardHarness`: 240 wide whatever its label; «Scan» before a scan, «Open» while it scans and once scanned,
 //! «Try again» after a problem, each asking the screen for the right thing; the recommended card's action is `primary`,
 //! the others `secondary`, filling the width; how it is read and its space line, «Scanning · 42.0%» while it scans, a
-//! problem's reason wrapping in place of the numbers; the usage bar warns above 90 % full; a cut label is said in its
-//! tooltip; in a row the headings and the actions stay in line; a screen reader hears a group and a usage bar.
+//! problem's reason wrapping in place of the numbers; a stopped or paused drive's state in place of them; the icon faint
+//! before a scan; the usage bar warns above 90 % full; a cut label is said in its tooltip; in a row the headings and the
+//! actions stay in line; a screen reader hears a group, a usage bar and an action named with its drive.
 
 #![cfg(feature = "kit")]
 
@@ -28,9 +29,12 @@ const BUTTON: f32 = 28.0;
 /// The header's first line: the `hero` icon's row, a point inside the label's room at the card's inner right end.
 const HEADER_MID: f32 = 9.0;
 const LABEL_END: f32 = 10.0;
+/// The header's icon: `icon-hero` (18) square at the card's padding, within the header's first `HEADER_ROWS` rows.
+const ICON: f32 = 18.0;
+const HEADER_ROWS: f32 = 24.0;
 
-/// What the card's action says, as a screen reader hears it: the window's first button is the card's one (a second
-/// card, when shown, comes after it).
+/// The card's action as a screen reader hears it, its drive in its name: the window's first button is the card's one
+/// (a second card, when shown, comes after it).
 fn action_text(harness: &KitDriveCardHarness) -> String {
     ElementQuery::from_root(harness)
         .match_descendants()
@@ -90,6 +94,19 @@ fn button_fill(headless: &Headless, harness: &KitDriveCardHarness) -> [u8; 4] {
     headless.pixel((INSET + PAD + 3.0) as usize, button_y(harness) as usize)
 }
 
+/// The brightest pixel of the header's icon box, as a channel sum (the dark theme's `ink-faint` is darker than its
+/// `ink-muted`).
+fn icon_peak(headless: &Headless) -> u32 {
+    let left = (INSET + PAD) as usize;
+    let top = (INSET + PAD) as usize;
+    headless
+        .pixels_in(left..left + ICON as usize, top..top + HEADER_ROWS as usize)
+        .iter()
+        .map(|pixel| pixel[..3].iter().map(|&c| u32::from(c)).sum())
+        .max()
+        .unwrap_or(0)
+}
+
 /// Earlier actions replayed: «Scan» clicked on the recommended card, then the card secondary and C: scanned.
 fn scan_asked_then_scanned(headless: &mut Headless, harness: &KitDriveCardHarness) {
     headless.click(INSET + CARD_W / 2.0, button_y(harness));
@@ -138,7 +155,7 @@ fn a_screen_reader_hears_a_group_how_it_is_read_its_space_and_its_usage_bar() {
 fn the_recommended_cards_action_is_a_primary_scan_as_wide_as_the_card() {
     let (mut headless, harness) = open();
     let theme = harness.global::<Theme>();
-    assert_eq!(action_text(&harness), "Scan");
+    assert_eq!(action_text(&harness), "Scan C:");
     assert_eq!(
         button_fill(&headless, &harness),
         rgba(theme.get_accent()),
@@ -171,13 +188,54 @@ fn while_it_scans_the_card_offers_open_and_says_how_far() {
     headless.frame();
     assert_eq!(
         action_text(&harness),
-        "Open",
+        "Open C:",
         "while it scans, its tab shows the progress"
     );
     assert_eq!(
         named(&harness, "Scanning · 42.0%", AccessibleRole::Text).len(),
         1,
         "while it scans, how far in place of the space line"
+    );
+}
+
+/// Stopped, paused or released, its state's words in place of the space line; its action opens.
+#[test]
+fn a_stopped_or_paused_card_says_its_state() {
+    let (mut headless, harness) = open();
+    harness.set_drive(Drive {
+        progress: 0.42,
+        progress_text: "42%".into(),
+        ..c_drive(DriveScanState::Stopped)
+    });
+    headless.frame();
+    assert_eq!(
+        named(
+            &harness,
+            "Scan stopped at 42%: totals are lower than real",
+            AccessibleRole::Text
+        )
+        .len(),
+        1,
+        "a stopped scan says its totals are lower than real"
+    );
+    assert_eq!(action_text(&harness), "Open C:");
+    harness.set_drive(c_drive(DriveScanState::LivePaused));
+    headless.frame();
+    assert_eq!(
+        named(&harness, "Live updates paused", AccessibleRole::Text).len(),
+        1
+    );
+}
+
+#[test]
+fn a_drive_not_scanned_draws_its_icon_faint() {
+    let (mut headless, harness) = open();
+    let faint = icon_peak(&headless);
+    harness.set_drive(c_drive(DriveScanState::Scanned));
+    headless.frame();
+    assert!(
+        icon_peak(&headless) > faint,
+        "scanned, the icon is `ink-muted`; before, `ink-faint`"
     );
 }
 
@@ -189,7 +247,7 @@ fn a_scanned_card_not_recommended_offers_a_secondary_open() {
     // Away from the button, past its fill's fade (`Motion.fast`).
     headless.hover(0.0, 0.0);
     headless.wait(PAST_FAST);
-    assert_eq!(action_text(&harness), "Open");
+    assert_eq!(action_text(&harness), "Open C:");
     assert_eq!(
         button_fill(&headless, &harness),
         rgba(theme.get_control()),
@@ -254,7 +312,7 @@ fn after_a_problem_try_again_asks_for_a_scan() {
         ..c_drive(DriveScanState::NotScanned)
     });
     headless.frame();
-    assert_eq!(action_text(&harness), "Try again");
+    assert_eq!(action_text(&harness), "Try again: C:");
     headless.click(INSET + CARD_W / 2.0, button_y(&harness));
     assert_eq!(
         (harness.get_asked().as_str(), harness.get_asks()),
@@ -367,10 +425,10 @@ fn in_italian_the_actions_are_italian_and_the_card_stays_240_wide() {
         ..c_drive(DriveScanState::NotScanned)
     });
     headless.frame();
-    assert_eq!(action_text(&harness), "Riprova");
+    assert_eq!(action_text(&harness), "Riprova: C:");
     assert_eq!(harness.get_card_width(), CARD_W);
     harness.set_drive(c_drive(DriveScanState::NotScanned));
     headless.frame();
-    assert_eq!(action_text(&harness), "Analizza");
+    assert_eq!(action_text(&harness), "Analizza C:");
     slint::select_bundled_translation("en").expect("English is the source");
 }

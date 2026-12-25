@@ -1,12 +1,17 @@
 // DomeWindow (`docs/slint.md` › Layers and collisions): the window every screen and the Kit inherit. It gives the
 // window its ground, tells the popups its size, so menus and popovers stay inside it and flip when there is no room,
-// and draws the window's one tooltip over all its content (`TooltipHost`), unless a popup draws it over itself.
+// and draws the window's one tooltip over all its content (`TooltipHost`), unless a popup draws it over itself. A key
+// nothing inside takes bubbles up to `key-pressed`, where a window answers its own shortcuts (the main window's Ctrl+Tab
+// and Ctrl+W through its drive tabs' `shortcut`), whatever has the focus.
 
 import { Theme } from "../../tokens/theme.slint";
 import { Viewport } from "../../primitives/placement.slint";
 import { TooltipHost } from "../tooltip/tooltip-host.slint";
 
 export component DomeWindow inherits Window {
+    // A key no element inside took: return `accept` to take it (a window-wide shortcut).
+    callback key-pressed(event: KeyEvent) -> EventResult;
+
     background: Theme.bg;
 
     init => {
@@ -20,7 +25,16 @@ export component DomeWindow inherits Window {
         Viewport.height = self.height;
     }
 
-    @children
+    // Around every content, so the keys it leaves bubble up here; disabled, it never takes the focus, a Tab stop or a
+    // click, and still hears the keys.
+    FocusScope {
+        enabled: false;
+        key-pressed(event) => {
+            return root.key-pressed(event);
+        }
+
+        @children
+    }
 
     // Last, so it is drawn over every content; it has no pointer area, so the pointer goes through it.
     TooltipHost { }

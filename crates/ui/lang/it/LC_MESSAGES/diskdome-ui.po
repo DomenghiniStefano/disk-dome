@@ -31,6 +31,22 @@ msgctxt "Breadcrumb"
 msgid "Show the hidden levels"
 msgstr "Mostra i livelli nascosti"
 
+msgctxt "CaptionButtons"
+msgid "Close"
+msgstr "Chiudi"
+
+msgctxt "CaptionButtons"
+msgid "Maximize"
+msgstr "Ingrandisci"
+
+msgctxt "CaptionButtons"
+msgid "Minimize"
+msgstr "Riduci a icona"
+
+msgctxt "CaptionButtons"
+msgid "Restore"
+msgstr "Ripristina giù"
+
 msgctxt "Chip"
 msgid "Remove"
 msgstr "Rimuovi"
@@ -64,8 +80,16 @@ msgid "{0} used"
 msgstr "Spazio usato su {0}"
 
 msgctxt "DriveCard"
+msgid "Open {0}"
+msgstr "Apri {0}"
+
+msgctxt "DriveCard"
 msgid "Open"
 msgstr "Apri"
+
+msgctxt "DriveCard"
+msgid "Scan {0}"
+msgstr "Analizza {0}"
 
 msgctxt "DriveCard"
 msgid "Scan"
@@ -74,6 +98,10 @@ msgstr "Analizza"
 msgctxt "DriveCard"
 msgid "Try again"
 msgstr "Riprova"
+
+msgctxt "DriveCard"
+msgid "Try again: {0}"
+msgstr "Riprova: {0}"
 
 msgctxt "DriveCard"
 msgid "{0} used"
@@ -164,6 +192,10 @@ msgstr "Chiudi {0}"
 msgctxt "DriveTabs"
 msgid "All tabs"
 msgstr "Tutte le schede"
+
+msgctxt "DriveTabs"
+msgid "Drives and folders"
+msgstr "Unità e cartelle"
 
 msgctxt "FileTypesApi"
 msgid "{n} extension · {}"
@@ -430,6 +462,10 @@ msgid "Stopping…"
 msgstr "Interruzione…"
 
 msgctxt "OperationLook"
+msgid "{0} h {1} min left"
+msgstr "Mancano {0} h {1} min"
+
+msgctxt "OperationLook"
 msgid "{0} of {1} · {2}"
 msgstr "{0} di {1} · {2}"
 
@@ -638,22 +674,6 @@ msgstr "{0}, {1}"
 msgctxt "Tabs"
 msgid "More tabs"
 msgstr "Altre schede"
-
-msgctxt "TitleBar"
-msgid "Close"
-msgstr "Chiudi"
-
-msgctxt "TitleBar"
-msgid "Maximize"
-msgstr "Ingrandisci"
-
-msgctxt "TitleBar"
-msgid "Minimize"
-msgstr "Riduci a icona"
-
-msgctxt "TitleBar"
-msgid "Restore"
-msgstr "Ripristina giù"
 
 msgctxt "Toast"
 msgid "Close"

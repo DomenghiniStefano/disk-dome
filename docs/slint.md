@@ -330,8 +330,8 @@ meet.
   `file`, `file-video`, `file-image`, `file-audio`, `file-text`, `file-archive`, `file-code`, `package`
   (build output), `app-window`, `gamepad-2`, `database`, `cpu` (system), `file-question` (other), `play`,
   `square` (stop), `refresh-cw`, `search`, `case-sensitive`, `regex`, `filter`, `x`, `chevron-right`,
-  `chevron-down`, `arrow-up`, `arrow-down`, `corner-left-up`, `house`, `ellipsis`, `panel-right`,
-  `layout-dashboard`, `settings`, `external-link`, `folder-search`, `terminal`, `copy`, `clipboard-list`,
+  `chevron-down`, `arrow-up`, `arrow-down`, `arrow-left` (Back), `arrow-right` (Forward), `corner-left-up`, `house`,
+  `ellipsis`, `panel-right`, `layout-dashboard`, `settings`, `external-link`, `folder-search`, `terminal`, `copy`, `clipboard-list`,
   `pencil`, `folder-input`, `trash-2`, `info`, `triangle-alert`, `circle-alert`, `shield-alert`, `recycle`
   (rebuildable), `link` (reparse point), `check`, `sun`, `moon`, `monitor`; for the table's special entries
   (§ 4.9) `folder-symlink`, `file-symlink`, `cloud`, `folder-lock`, `link-2`; for exporting (§ 6.18) `share`,

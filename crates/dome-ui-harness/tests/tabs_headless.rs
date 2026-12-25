@@ -4,15 +4,17 @@
 //! tab; with `manual` activation the arrows move the focus, Space and Enter choose, and leaving puts the keyboard back
 //! on the current tab; a click on a disabled tab chooses nothing and resting on it says why; long labels in a narrow
 //! box give way and say their full text in the tooltip, at once from the keyboard, and Esc puts it away; tabs that do
-//! not fit slide to keep the focused one whole in view and list every tab in the «⋯» menu.
+//! not fit slide to keep the focused one whole in view (the default), fade at their hidden edge and list every tab in
+//! the «⋯» menu; the focus ring is drawn inside the tab; Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn and Ctrl+PgUp step the
+//! tabs from the content and from the tabs themselves.
 
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::KitTabsHarness;
 use dome_ui_headless::Headless;
 use dome_ui_headless::pixels::rgba;
 use dome_ui_headless::waits::{PAST_FAST, PAST_TOOLTIP_DELAY};
-use slint::ComponentHandle;
 use slint::platform::Key;
+use slint::{ComponentHandle, SharedString};
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -28,6 +30,12 @@ const FIRST_TAB: f32 = PAD_X + 2.0;
 /// `Size.tool-gap` (4) after the tabs.
 const MORE: f32 = 24.0;
 const MORE_GAP: f32 = 4.0;
+/// The ring's top edge inside the tab: `Border.focus-gap` (1) + `Border.border-focus` (2) in from the edge, drawn
+/// `border-focus` wide outward from there, so its 2 px are the tab's rows 0 and 1.
+const RING_ROW: f32 = 1.0;
+/// How far a pixel may stray from the ground where the fade starts: the gradient's first pixel is 1/40 of the way to
+/// transparent (`Size.tab-min-w` is 40), about 1 % of what lies under it.
+const FADE_TOLERANCE: u8 = 4;
 
 /// The test window shown and settled.
 fn open() -> (Headless, KitTabsHarness) {
@@ -68,6 +76,11 @@ fn tab_to_manual_tabs(headless: &mut Headless, harness: &KitTabsHarness) {
 fn whole_in_view(harness: &KitTabsHarness) -> f32 {
     let strip = harness.get_menu_box() - MORE - MORE_GAP;
     harness.get_menu_preferred() - strip
+}
+
+/// From the content: Ctrl+Tab, the key Windows' property sheets step with.
+fn ctrl_tab(headless: &mut Headless) {
+    headless.press_key_with(Key::Control, Key::Tab);
 }
 
 #[test]
@@ -352,4 +365,87 @@ fn the_more_menu_lists_every_tab() {
         "the menu's last item is the last tab"
     );
     assert_eq!(harness.get_menu_shift(), whole_in_view(&harness));
+}
+
+/// The bar is as tall as its tabs, so a ring outside would run under the content below it: it sits inside.
+#[test]
+fn the_focus_ring_is_drawn_inside_the_tab() {
+    let (mut headless, harness) = open();
+    focus_text_tabs(&mut headless, &harness);
+    // Home on the first tab moves nothing but says the keyboard is in use, so the ring shows.
+    headless.press_key(Key::Home);
+    headless.settle();
+    let row = harness.get_text_y() + RING_ROW;
+    assert_eq!(
+        headless.pixel(FIRST_TAB as usize, row as usize),
+        rgba(harness.get_ring()),
+        "the ring's top edge is the tab's own top rows"
+    );
+}
+
+/// Overview, Explore, Clean-up (disabled), Timeline.
+#[test]
+fn ctrl_tab_from_the_content_chooses_the_next_tab_skipping_a_disabled_one_and_going_round() {
+    let (mut headless, harness) = open();
+    harness.invoke_focus_content();
+    ctrl_tab(&mut headless);
+    assert_eq!(harness.get_text_current_index(), 1, "the next tab");
+    ctrl_tab(&mut headless);
+    assert_eq!(harness.get_text_current_index(), 3, "past the disabled one");
+    ctrl_tab(&mut headless);
+    assert_eq!(harness.get_text_current_index(), 0, "round the end");
+}
+
+#[test]
+fn ctrl_shift_tab_and_ctrl_page_keys_step_the_tabs_from_the_content() {
+    let (mut headless, harness) = open();
+    harness.invoke_focus_content();
+    headless.chord(&[Key::Control, Key::Shift], &SharedString::from(Key::Tab));
+    assert_eq!(
+        harness.get_text_current_index(),
+        3,
+        "Ctrl+Shift+Tab: the previous tab, round the start"
+    );
+    headless.press_key_with(Key::Control, Key::PageUp);
+    assert_eq!(
+        harness.get_text_current_index(),
+        1,
+        "Ctrl+PgUp: the previous one, past the disabled one"
+    );
+    headless.press_key_with(Key::Control, Key::PageDown);
+    assert_eq!(
+        harness.get_text_current_index(),
+        3,
+        "Ctrl+PgDn: the next one"
+    );
+}
+
+#[test]
+fn ctrl_tab_steps_the_tabs_while_they_have_the_focus() {
+    let (mut headless, harness) = open();
+    focus_text_tabs(&mut headless, &harness);
+    ctrl_tab(&mut headless);
+    assert_eq!(harness.get_text_current_index(), 1);
+}
+
+/// Slid to their last tab, the tabs hidden before the first one shown leave a fade: under the pointer, the cut tab's
+/// veil does not reach the strip's left edge.
+#[test]
+fn slid_tabs_fade_into_the_ground_at_their_hidden_edge() {
+    let (mut headless, harness) = open();
+    let middle = harness.get_menu_y() + TABBAR / 2.0;
+    headless.click(FIRST_TAB, middle);
+    headless.press_key(Key::End);
+    headless.settle();
+    assert!(harness.get_menu_shift() > 0.0, "the tabs slid");
+    headless.hover(1.0, middle);
+    headless.wait(PAST_FAST);
+    let edge = headless.pixel(0, middle as usize);
+    let ground = rgba(harness.get_ground());
+    for channel in 0..3 {
+        assert!(
+            edge[channel].abs_diff(ground[channel]) <= FADE_TOLERANCE,
+            "the edge is the ground: {edge:?} against {ground:?}"
+        );
+    }
 }

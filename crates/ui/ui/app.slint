@@ -104,8 +104,13 @@ export component MainWindow inherits DomeWindow {
     min-width: Size.window-min-w;
     min-height: Size.window-min-h;
 
+    // The drive tabs' keys work from the whole window, whatever has the focus.
+    key-pressed(event) => {
+        return title-bar.shortcut(event);
+    }
+
     VerticalLayout {
-        TitleBar { }
+        title-bar := TitleBar { }
 
         MainToolBar { }
 
