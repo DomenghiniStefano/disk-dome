@@ -35,7 +35,7 @@ export global NoticeLook {
     public pure function icon(kind: NoticeKind) -> image {
         return kind == NoticeKind.warning ? Icons.triangle-alert
             : kind == NoticeKind.danger ? Icons.circle-alert
-            : kind == NoticeKind.success ? Icons.check
+            : kind == NoticeKind.success ? Icons.circle-check
             : Icons.info;
     }
 

@@ -7,6 +7,7 @@ import {
     Size,
     Spacing,
     Treemap,
+    TreemapDirection,
     TreemapLabel,
     TreemapRect,
 } from "@dome-ui";
@@ -55,6 +56,9 @@ export component KitTreemapHarness inherits DomeWindow {
     out property <int> zoom-y;
     out property <int> releases;
     out property <bool> release-dragged;
+    out property <int> steps;
+    out property <TreemapDirection> step-direction;
+    out property <bool> step-shift;
     // Whether the map has the keyboard focus (the test reads it through the window's focus item).
     out property <bool> focused: map.has-focus;
 
@@ -115,6 +119,11 @@ export component KitTreemapHarness inherits DomeWindow {
         }
         zoomed-out => {
             root.zoomed-out += 1;
+        }
+        stepped(direction, modifiers) => {
+            root.steps += 1;
+            root.step-direction = direction;
+            root.step-shift = modifiers.shift;
         }
     }
 }

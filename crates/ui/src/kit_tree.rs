@@ -1,7 +1,8 @@
 //! The Kit's sample tree of the Table (`crates/dome-ui/ui/components/table/table.slint`, `docs/slint.md` › The Kit): a
-//! few folders and files, with the states the tree shows (a pending row, an ancestor kept for a search, the badges),
-//! and the special entries (links, online-only files, a hard link, an unreadable folder). Fake data, built in Rust like
-//! `kit_table`: the flat rows the table reads, and what the tree does when the table asks to open or close a folder.
+//! few folders and files, with the states the tree shows (a pending row, an ancestor kept for a search, a cut row, a
+//! row included in a selected folder, the badges), and the special entries (links, online-only files, a hard link, an
+//! unreadable folder). Fake data, built in Rust like `kit_table`: the flat rows the table reads, and what the tree does
+//! when the table asks to open or close a folder.
 //! The walk itself (`FakeTree`) is shared with the tree's off-screen test, which builds its own small sample.
 
 use slint::{ModelRc, SharedString, VecModel};
@@ -115,6 +116,9 @@ impl KitTree {
         items[5].tooltip = "Deleting: 40%";
         items[6].badges = vec![TableBadge::System];
         items[8].state = TableRowState::Ancestor;
+        items[1].state = TableRowState::Cut;
+        items[9].state = TableRowState::Included;
+        items[9].tooltip = "Already included in «Pictures»: counted once";
         Self {
             tree: FakeTree { entries: items },
         }

@@ -198,6 +198,29 @@ export component KitCardsSection inherits VerticalLayout {
         }
 
         KitRow {
+            name: "two actions";
+
+            KitEmptyArea {
+                width: Size.dialog-sm;
+                height: Size.control-lg * 7;
+
+                EmptyState {
+                    icon: Icons.filter;
+                    title: "Nothing passes the filters";
+                    description: "No file on C: matches every filter.";
+                    action: "Change the filters";
+                    second-action: "Clear filters";
+                    action-clicked => {
+                        root.went = "Change the filters pressed";
+                    }
+                    second-action-clicked => {
+                        root.went = "Filters cleared";
+                    }
+                }
+            }
+        }
+
+        KitRow {
             name: "text only, wide";
 
             KitEmptyArea {
@@ -447,6 +470,28 @@ export component KitCardsSection inherits VerticalLayout {
 
                 CardDescription {
                     text: "Where the space goes, folder by folder. Click, or Enter or Space on it.";
+                }
+            }
+        }
+
+        // The header's action sits over the card: its own click and Tab stop; the long title is cut and said whole.
+        KitRow {
+            name: "action, cut title";
+
+            Card {
+                width: Size.side-panel;
+                clickable: true;
+                title: "The map of every folder on this drive, by size";
+                action: "Open the map";
+                clicked => {
+                    root.went = "Map card clicked";
+                }
+                action-clicked => {
+                    root.went = "Open the map pressed";
+                }
+
+                CardDescription {
+                    text: "Click the card, or its action.";
                 }
             }
         }

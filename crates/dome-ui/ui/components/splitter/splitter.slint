@@ -16,9 +16,9 @@
 // does nothing, the other one opens it at its minimum, a double click at the default. The screen closes and opens it
 // with `collapsed` (a toolbar button, a shortcut). Closing and opening are instant, as every long move.
 //
-// Slint 1.19 has no separator role: screen readers get a `slider` over the first pane's length in logical pixels,
-// with its limits and `step`, increment and decrement, named by the screen's `accessible-label` (default «Resize»),
-// and expanded or not when a pane can close.
+// Slint 1.19 has no separator role: screen readers get a `slider` over the first pane's share of `total` in percent
+// (WAI-ARIA's window splitter), with its limits and `step` as percentages too, increment and decrement, named by the
+// screen's `accessible-label` (default «Resize»), and expanded or not when a pane can close.
 //
 // Several panes are splitters nested in each other, each splitting what the one outside leaves (the side panel beside
 // the table, the map under both), rather than one group as react-resizable-panels': Slint 1.19 cannot place the n-th
@@ -28,6 +28,9 @@
 // The screen lays the panes out from `actual-position` (the first pane that long, the line after it, the second pane
 // the rest of `total`) and places the splitter between them, after both or with `z: Layers.z-splitter`, so its hit area
 // takes the pointer over the panes' edges (`docs/slint.md` › Layers and collisions).
+//
+// Not done: Esc during a drag putting the line back (Windows' own splitters): a click does not focus the splitter, and
+// Slint sends keys to the focused element only, so the Esc would need the screen's key handler to hand it over.
 
 import { Size } from "../../tokens/size.slint";
 import { Border } from "../../tokens/border.slint";
@@ -109,6 +112,11 @@ export component Splitter {
         return max(root.low, min(root.high, wanted));
     }
 
+    // A length as a percentage of `total`, as WAI-ARIA's window splitter values it (0 with nothing to split).
+    pure function percent-of(part: length) -> float {
+        return root.total > 0 ? part / root.total * 100 : 0;
+    }
+
     pure function along(x: length, y: length) -> length {
         return root.horizontal ? x : y;
     }
@@ -166,15 +174,16 @@ export component Splitter {
     opacity: StateLook.faded(root.enabled);
 
     forward-focus: focus;
-    // Slint 1.19 has no separator role: a slider over the first pane's length, as WAI-ARIA's window splitter values it.
+    // Slint 1.19 has no separator role: a slider over the first pane's share of `total` in percent, as WAI-ARIA's window
+    // splitter values it (0 to 100), not over logical pixels no user knows.
     accessible-role: slider;
     accessible-label: @tr("Resize");
     accessible-orientation: root.orientation;
     accessible-enabled: root.enabled;
-    accessible-value: Math.round(root.actual-position / Size.unit);
-    accessible-value-minimum: root.low / Size.unit;
-    accessible-value-maximum: root.high / Size.unit;
-    accessible-value-step: root.step / Size.unit;
+    accessible-value: Math.round(root.percent-of(root.actual-position));
+    accessible-value-minimum: root.percent-of(root.low);
+    accessible-value-maximum: root.percent-of(root.high);
+    accessible-value-step: root.percent-of(root.step);
     accessible-expandable: root.collapsible != SplitterCollapsible.none;
     accessible-expanded: !root.closed;
     accessible-action-increment => {
@@ -184,7 +193,7 @@ export component Splitter {
         root.move-to(root.actual-position - root.step);
     }
     accessible-action-set-value(value) => {
-        root.move-to(value.to-float() * Size.unit);
+        root.move-to(value.to-float() / 100 * root.total);
     }
 
     Rectangle {

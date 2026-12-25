@@ -17,6 +17,7 @@
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitCardsHarness, Theme};
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::{bubble, only, press_button};
 use dome_ui_headless::waits::{PAST_FAST, PAST_TOOLTIP_DELAY};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::ComponentHandle;
@@ -51,6 +52,8 @@ const EMPTY_ICON: f32 = 32.0;
 const EMPTY_GAP: f32 = 8.0;
 const SECTION_GAP: f32 = 16.0;
 const CONTROL_LG: f32 = 32.0;
+/// Between the empty state's two actions: `group-gap`.
+const GROUP_GAP: f32 = 8.0;
 /// The texts run no wider than `text-width` (`empty-w`, `dialog-sm`, 400).
 const EMPTY_TEXT_W: f32 = 400.0;
 /// A card: `card-pad` 10, the header as tall as its small action button (`control-sm` 24), `card-gap` 8
@@ -379,9 +382,9 @@ fn an_option_group_is_one_tab_stop() {
     assert_eq!(harness.get_option_index(), 2);
 }
 
-/// The empty state's action sits in the middle of the whole width, not at its start.
+/// The empty state's two actions sit together in the middle of the whole width, not at its start.
 #[test]
-fn an_empty_states_action_is_centred_in_the_whole_area() {
+fn an_empty_states_actions_are_centred_in_the_whole_area() {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = shown(&mut headless);
 
@@ -389,17 +392,52 @@ fn an_empty_states_action_is_centred_in_the_whole_area() {
     headless.click(EMPTY_START_X, button_y);
     headless.settle();
     assert_eq!(
-        harness.get_empty_clicks(),
+        harness.get_empty_clicks() + harness.get_empty_second_clicks(),
         0,
         "nothing at the start of the row"
     );
-    headless.click(WIDTH as f32 / 2.0, button_y);
-    headless.settle();
-    assert_eq!(
-        harness.get_empty_clicks(),
-        1,
-        "the action is centred in the area"
+    let first = only(&harness, "Clear search", AccessibleRole::Button);
+    let second = only(&harness, "Change the search", AccessibleRole::Button);
+    let start = first.absolute_position().x;
+    let end = second.absolute_position().x + second.size().width;
+    assert!(
+        ((start + end) / 2.0 - WIDTH as f32 / 2.0).abs() <= 0.5,
+        "the actions are centred in the area: {start} … {end}"
     );
+    headless.click(start + first.size().width / 2.0, button_y);
+    headless.settle();
+    assert_eq!(harness.get_empty_clicks(), 1, "the first action, there");
+}
+
+/// § 6.6: a ghost second action, `group-gap` after the first, on its line.
+#[test]
+fn an_empty_states_second_action_sits_group_gap_after_the_first() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+
+    let first = only(&harness, "Clear search", AccessibleRole::Button);
+    let second = only(&harness, "Change the search", AccessibleRole::Button);
+    assert_eq!(
+        second.absolute_position().y,
+        first.absolute_position().y,
+        "on the first action's line"
+    );
+    assert_eq!(
+        second.absolute_position().x - (first.absolute_position().x + first.size().width),
+        GROUP_GAP,
+        "`group-gap` after it"
+    );
+    assert_eq!(second.size().height, CONTROL_LG, "as large as the first");
+}
+
+#[test]
+fn a_click_on_an_empty_states_second_action_says_the_second() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+
+    press_button(&mut headless, &harness, "Change the search");
+    assert_eq!(harness.get_empty_second_clicks(), 1);
+    assert_eq!(harness.get_empty_clicks(), 0, "not the first");
 }
 
 /// It asks for its parts, `empty-gap` apart, the action `section-gap` under what precedes it, `inset` from the edges,
@@ -767,4 +805,58 @@ fn empty_state_media_draws_its_icon_on_a_filled_square() {
         "plain: nothing inside the ring"
     );
     assert_eq!(at(plain.0 - pad, plain.1), ground, "plain: no square");
+}
+
+/// The title of the clickable card with a header action.
+const CUT_CLICKY_TITLE: &str = "Where the space goes on every drive of this PC, folder by folder";
+
+/// A point of the clickable card with a header action, inside its left padding, half way down.
+fn cut_clicky_pad(harness: &KitCardsHarness) -> (f32, f32) {
+    (
+        harness.get_cut_clicky_x() + IN_PAD,
+        harness.get_cut_clicky_y() + harness.get_cut_clicky_height() / 2.0,
+    )
+}
+
+/// § 4.5: the map card opens by «a click, or «Open the map»»: the header's action sits over the card.
+#[test]
+fn a_clickable_cards_header_action_takes_its_own_click() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+
+    press_button(&mut headless, &harness, "Show all");
+    assert_eq!(harness.get_cut_clicky_action_clicks(), 1, "the action");
+    assert_eq!(harness.get_cut_clicky_clicks(), 0, "not the card");
+}
+
+#[test]
+fn a_clickable_cards_header_action_is_a_tab_stop_after_the_card() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+    let (x, y) = cut_clicky_pad(&harness);
+
+    headless.click(x, y);
+    headless.settle();
+    assert_eq!(harness.get_cut_clicky_clicks(), 1, "a click on the card");
+    headless.key(Key::Tab);
+    headless.key(Key::Return);
+    assert_eq!(
+        harness.get_cut_clicky_action_clicks(),
+        1,
+        "Tab from the card reaches its action"
+    );
+    assert_eq!(harness.get_cut_clicky_clicks(), 1, "Enter was the action's");
+}
+
+#[test]
+fn a_clickable_cards_cut_title_is_said_whole_in_its_tooltip() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+    let (_, y) = cut_clicky_pad(&harness);
+
+    headless.hover(harness.get_cut_clicky_x() + CARD_PAD + 4.0, y);
+    headless.settle();
+    headless.wait(PAST_TOOLTIP_DELAY);
+    headless.settle();
+    assert_eq!(bubble(&harness).as_deref(), Some(CUT_CLICKY_TITLE));
 }

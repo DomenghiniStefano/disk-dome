@@ -2,11 +2,13 @@
 // fake tree laid out and drawn by `diskdome-treemap` in Vignette (`src/kit_treemap.rs`), working: the pointer outlines
 // the rectangle under it, a click selects it (Ctrl+click adds or removes, Shift+click selects from the anchor in the
 // map's order, Ctrl+Shift+click adds that range), a press on a selected item keeps the selection whole and a click
-// there keeps only that item while a drag leaves it whole, a double click, Enter or Ctrl+wheel forward zooms to its
-// folder, Backspace, Alt+↑ or Ctrl+wheel back goes up, a right click or the Menu key asks for a menu (the line under
-// the map says what it was asked for), the names are placed by `NamePlacer`, and a click on a file type in the side
+// there keeps only that item while a drag leaves it whole, the arrows select the neighbouring rectangle (Shift from the
+// anchor), a double click, Enter or Ctrl+wheel forward zooms to its folder, Backspace, Alt+↑ or Ctrl+wheel back goes
+// up, a right click or the Menu key asks for a menu (the line under the map says what it was asked for), the names are
+// placed by `NamePlacer` (a folder drawn as one piece with the folder icon), and a click on a file type in the side
 // panel at its right (`src/file_types.rs`, `crates/ui/ui/file-types-panel.slint`) dims the map but for that extension or
-// category. The map is drawn again only when its size, the zoom or the theme changes. The map's texts are the Kit's
+// category. The map is drawn again only when its size, the zoom or the theme changes. Under it, the header of a folder
+// in the Folders style, alone (the fake drive is drawn in Vignette). The map's texts are the Kit's
 // own, not translated (rule `untranslated` exempts `kit/`); the panel's are the app's.
 
 import {
@@ -22,7 +24,9 @@ import {
     Spacing,
     Theme,
     Treemap,
+    TreemapDirection,
     TreemapLabel,
+    TreemapLabelTier,
     TreemapRect,
     TypeStep,
 } from "@dome-ui";
@@ -83,6 +87,8 @@ export global KitTreemapData {
     callback zoomed-in();
     callback zoomed-out();
     callback zoomed-in-at(x: int, y: int);
+    // An arrow: select the neighbouring rectangle that way, from the anchor with Shift.
+    callback stepped(direction: TreemapDirection, shift: bool);
     // A filter chip was clicked, or its `x` pressed.
     callback filter-opened(index: int);
     callback filter-removed(index: int);
@@ -154,6 +160,9 @@ export component KitTreemapSection inherits VerticalLayout {
                 zoomed-in-at(x, y) => {
                     KitTreemapData.zoomed-in-at(x, y);
                 }
+                stepped(direction, modifiers) => {
+                    KitTreemapData.stepped(direction, modifiers.shift);
+                }
             }
 
             panel := FileTypesPanel {
@@ -179,6 +188,21 @@ export component KitTreemapSection inherits VerticalLayout {
                     KitTreemapData.filter-removed(index);
                 }
             }
+        }
+
+        // A folder's header in the Folders style (§ 4.4), alone: its name and size on one line, on the header's ground.
+        Treemap {
+            min-height: Size.row;
+            max-height: Size.row;
+            label: "Folders header";
+            labels: [
+                {
+                    text: "Documents",
+                    detail: "12.4 GB",
+                    tier: TreemapLabelTier.header,
+                    rect: { x: 4, y: 2, width: 300, height: 18 },
+                },
+            ];
         }
 
         HorizontalLayout {

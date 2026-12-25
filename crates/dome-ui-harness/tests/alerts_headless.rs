@@ -22,9 +22,10 @@ use std::time::Duration;
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitAlertsHarness, Theme};
 use dome_ui_headless::Headless;
-use dome_ui_headless::access::bubble;
+use dome_ui_headless::access::{bubble, named, only, press_button};
 use dome_ui_headless::pixels::{over, rgba};
 use dome_ui_headless::waits::{PAST_BASE, PAST_FAST, PAST_TOOLTIP_DELAY};
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -712,6 +713,47 @@ fn the_pointer_over_the_card_stops_its_time() {
     assert_eq!(harness.get_timeouts(), 2);
 }
 
+/// A row of actions takes reaching as much as the action beside the text: 3.1 s of reading, raised to 8 s.
+#[test]
+fn a_row_of_actions_gives_the_notice_the_time_to_reach_them() {
+    let (_headless, harness) = alerts();
+    show(&harness, &"x".repeat(10), "", 1, false);
+    assert_eq!(harness.get_toast_time(), 8000);
+}
+
+/// Shown 2 s, the window inactive past the whole time, then 2 s are left; the card stays drawn meanwhile.
+#[test]
+fn a_paused_notice_stays_drawn_and_its_time_stands_still() {
+    let (mut headless, harness) = alerts();
+    let raised = harness.global::<Theme>().get_raised();
+    let half = MIN_TIME / 2;
+    show(&harness, SHORT, "", 0, false);
+    headless.settle();
+    headless.wait(half);
+    harness.set_paused(true);
+    headless.settle();
+    headless.wait(MIN_TIME + MARGIN);
+    assert!(harness.get_toast_shown(), "paused, its time stands still");
+    // Inside the card's left padding.
+    assert_eq!(
+        headless.pixel(
+            (harness.get_card_x() + EDGE + PAD_X / 2.0) as usize,
+            (harness.get_card_y() + harness.get_card_height() / 2.0) as usize,
+        ),
+        rgba(raised),
+        "paused, the card stays drawn"
+    );
+    harness.set_paused(false);
+    headless.settle();
+    headless.wait(half - MARGIN);
+    assert!(harness.get_toast_shown(), "active again, its time goes on");
+    headless.wait(MARGIN * 2);
+    assert!(
+        !harness.get_toast_open(),
+        "it goes when the rest of its time is up"
+    );
+}
+
 /// Shown 2 s, held 1 s, then 4 s again.
 #[test]
 fn a_held_notice_waits_hidden_and_comes_back_with_its_whole_time() {
@@ -1209,5 +1251,88 @@ fn a_bar_draws_the_icon_it_is_given() {
         icon(harness.get_neutral_bar_y()),
         icon(harness.get_neutral_twin_y()),
         "the given icon replaces the kind's own"
+    );
+}
+
+/// Two actions sit on the bar's first line, the second `label-gap` after the first.
+#[test]
+fn a_bars_second_action_sits_after_the_first_on_its_first_line() {
+    let (_headless, harness) = alerts();
+    let first = only(&harness, "Try again", AccessibleRole::Button);
+    let second = only(&harness, "Open the log", AccessibleRole::Button);
+    let (first_at, first_size) = (first.absolute_position(), first.size());
+    let second_at = second.absolute_position();
+    assert_eq!(
+        first_at.y,
+        harness.get_side_bars_y() + BUTTON_INSET,
+        "the first action is centred on the first line"
+    );
+    assert_eq!(
+        second_at.y, first_at.y,
+        "the second action on the same line"
+    );
+    assert_eq!(
+        second_at.x - (first_at.x + first_size.width),
+        GAP,
+        "`label-gap` after the first"
+    );
+}
+
+#[test]
+fn a_click_on_a_bars_second_action_says_the_second() {
+    let (mut headless, harness) = alerts();
+    press_button(&mut headless, &harness, "Open the log");
+    assert_eq!(harness.get_second_of_two_clicks(), 1);
+    assert_eq!(harness.get_first_of_two_clicks(), 0, "not the first");
+}
+
+/// The two «Install» buttons, the one with an icon first.
+fn install_buttons(harness: &KitAlertsHarness) -> Vec<ElementHandle> {
+    let mut buttons = named(harness, "Install", AccessibleRole::Button);
+    assert_eq!(buttons.len(), 2, "the bar with an icon and its twin");
+    buttons.sort_by(|a, b| a.absolute_position().x.total_cmp(&b.absolute_position().x));
+    buttons
+}
+
+/// § 6.10: «Install the service» is the bar's `primary` action.
+#[test]
+fn a_bars_action_takes_the_variant_it_is_given() {
+    let (headless, harness) = alerts();
+    let accent = rgba(harness.global::<Theme>().get_accent());
+    let button = &install_buttons(&harness)[1];
+    let (at, size) = (button.absolute_position(), button.size());
+    // Inside its left padding, half way down: the fill.
+    assert!(
+        near(
+            headless.pixel((at.x + 2.0) as usize, (at.y + size.height / 2.0) as usize),
+            accent
+        ),
+        "a `primary` action is filled with `accent`"
+    );
+}
+
+#[test]
+fn a_bars_action_draws_the_icon_it_is_given() {
+    let (_headless, harness) = alerts();
+    let buttons = install_buttons(&harness);
+    assert!(
+        buttons[0].size().width > buttons[1].size().width,
+        "the icon before the words widens the button"
+    );
+}
+
+/// Q46: a success bar draws `circle-check`, as the twin given that icon does.
+#[test]
+fn a_success_bar_draws_circle_check() {
+    let (headless, harness) = alerts();
+    let columns = INFO_BAR_PAD..INFO_BAR_PAD + ICON;
+    assert_eq!(
+        band(
+            &headless,
+            columns.clone(),
+            icon_rows(harness.get_success_bar_y())
+        ),
+        band(&headless, columns, icon_rows(harness.get_side_bars_y())),
+        "the kind's icon is `circle-check`"
     );
 }

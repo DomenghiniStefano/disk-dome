@@ -1,13 +1,15 @@
 // InfoBar: a full-width message in the bars (under the toolbar, in the filter bar's place), as shadcn's Alert. The
 // `-soft` fill of its kind (`NoticeLook.fill`: `accent-soft` for `info`), the kind's 16 px icon in the kind's colour
 // (`NoticeIcon`: `info` with `info` in `accent-text`, `warning` with `triangle-alert`, `danger` with `circle-alert`,
-// `success` with `check`; `neutral`, plain context, on `control` with `info` in `ink-muted`); `icon`, one of `Icons`,
-// replaces the kind's icon for any kind (a neutral bar about filters takes `filter`, `docs/screens.md` § 6.4). An
-// optional title in `body-strong` before the text, never cut (shadcn's AlertTitle), one sentence of `body` `ink` text
-// that wraps between words (`docs/slint.md` › Typography), an action as a `small` ghost button and, when
-// `dismissible`, a close `x`: a `DismissButton` named `close-label`, as far from the right edge as from the top. The
-// kinds' look and icons are shared with `Toast`. Side padding `info-bar-pad-x`. One line is `info-bar` tall (32 / 28); a longer text grows the bar, and the icon, the action and the `x` stay centred on
-// its first line. It takes the whole width its layout gives. The screen shows it and takes it away (`closed`).
+// `success` with `circle-check`; `neutral`, plain context, on `control` with `info` in `ink-muted`); `icon`, one of
+// `Icons`, replaces the kind's icon for any kind (a neutral bar about filters takes `filter`, `docs/screens.md` § 6.4).
+// An optional title in `body-strong` before the text, never cut (shadcn's AlertTitle), one sentence of `body` `ink`
+// text that wraps between words (`docs/slint.md` › Typography), up to two actions as `small` buttons `label-gap` apart
+// (the first ghost unless `action-variant` says otherwise, with an optional `action-icon`; the second always ghost)
+// and, when `dismissible`, a close `x`: a `DismissButton` named `close-label`, as far from the right edge as from the
+// top. The kinds' look and icons are shared with `Toast`. Side padding `info-bar-pad-x`. One line is `info-bar` tall
+// (32 / 28); a longer text grows the bar, and the icon, the actions and the `x` stay centred on its first line. It
+// takes the whole width its layout gives. The screen shows it and takes it away (`closed`).
 //
 // Accessibility: Slint 1.19 has no alert role, so it is a group named by its text («title: text» with a title) and a
 // live region (polite, assertive for `danger`): Narrator reads it when it appears and when its text changes, without
@@ -33,14 +35,21 @@ export component InfoBar {
     in property <string> title;
     // One sentence: what happened and what to do (§ 6.9).
     in property <string> text;
-    // The action at the end, a ghost button («Retry», «Show»); empty for none.
+    // The action at the end, a small button («Retry», «Show»); empty for none. Ghost by default; a bar whose action is
+    // the way out of what it says takes `primary` and an icon («Install the service» with `shield-alert`, § 6.10).
     in property <string> action-text;
+    in property <ButtonVariant> action-variant: ButtonVariant.ghost;
+    // One of `Icons`, before the action's words; empty for none.
+    in property <image> action-icon;
+    // A second action after the first, a small ghost button («Try again · Open the log», § 6.14); empty for none.
+    in property <string> second-action-text;
     // Whether the close `x` shows: the message can be put away.
     in property <bool> dismissible;
     // The `x`'s name for screen readers and its tooltip.
     in property <string> close-label: @tr("Close");
 
     callback action-clicked;
+    callback second-action-clicked;
     // The `x` was pressed: the screen takes the bar away.
     callback closed;
 
@@ -115,10 +124,25 @@ export component InfoBar {
 
             Button {
                 text: root.action-text;
-                variant: ButtonVariant.ghost;
+                variant: root.action-variant;
+                icon: root.action-icon;
                 size: ButtonSize.small;
                 clicked => {
                     root.action-clicked();
+                }
+            }
+        }
+
+        if root.second-action-text != "": VerticalLayout {
+            alignment: start;
+            padding-top: root.button-pad;
+
+            Button {
+                text: root.second-action-text;
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.small;
+                clicked => {
+                    root.second-action-clicked();
                 }
             }
         }

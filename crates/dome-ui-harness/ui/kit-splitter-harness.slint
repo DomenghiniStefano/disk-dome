@@ -2,7 +2,7 @@
 // `crates/dome-ui/ui/components/splitter/`): a splitter across the whole window, whose first pane keeps 42 % of it as
 // the test resizes the window, with a limit in percent and one in pixels; under it a table and a side panel that
 // closes (the second pane), and beside them two stacked panes whose first one closes. Each sits where the test computes
-// it from the tokens. Tests only.
+// it from the tokens. The first is named «Resize the table», so a test finds it among the three. Tests only.
 
 import {
     DomeWindow,
@@ -52,6 +52,7 @@ export component KitSplitterHarness inherits DomeWindow {
             x: self.actual-position;
             height: parent.height;
             unit: SplitterUnit.percent;
+            accessible-label: "Resize the table";
             total: root.percent-total;
             share <=> root.percent-share;
             default-position: self.total * 42%;

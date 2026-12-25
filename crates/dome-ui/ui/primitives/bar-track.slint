@@ -1,0 +1,32 @@
+// A bar's track and its fill, rounded by `radius-bar`: one look for every bar that shows a share (`UsageBar`, the
+// table's percent cell, `crates/dome-ui/ui/components/table/table-cell.slint`).
+//
+// Not a component of the design system: screens never use it.
+
+import { Radius } from "../tokens/radius.slint";
+
+export component BarTrack {
+    // The share filled, 0 to 1; kept within it here.
+    in property <float> ratio;
+    in property <color> track;
+    in property <color> fill;
+
+    // How wide the fill is drawn (the tests read it through the component that holds it).
+    out property <length> fill-width: fill.width;
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: Radius.radius-bar;
+        background: root.track;
+
+        fill := Rectangle {
+            x: 0;
+            y: 0;
+            width: parent.width * max(0, min(1, root.ratio));
+            height: 100%;
+            border-radius: Radius.radius-bar;
+            background: root.fill;
+        }
+    }
+}

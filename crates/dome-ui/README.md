@@ -76,10 +76,10 @@ fill, the look of a chosen item, the fade of what is disabled), `TabMark` (the c
 tab's `accent` mark), `TextEntry` (the one editable text, which like `Label` sets font properties, and whose Tab out
 turns the keyboard flag on), `placement.slint` (`Viewport` and `Placement`: where a popup goes, `docs/slint.md` ›
 Layers and collisions), `PopupSurface` (the floating surface), `FieldFrame` (a field's box), `Wait` (a one-shot wait,
-the one `Timer` of Dome UI), `Typeahead` (a type-ahead's letters), and the globals `NoticeLook` (a notice's colours,
-icon and announcement), `BarValue` (how much of its track a bar fills) and `TooltipLayer` (the window's one tooltip,
-drawn by `DomeWindow` or by the popup it is in, and put away by `dismiss()`). `KitItem` (in `kit-state.slint`) is a
-group's forced Kit item.
+the one `Timer` of Dome UI), `Typeahead` (a type-ahead's letters), `BarTrack` (a bar's track and fill, `UsageBar`'s
+and the table's), and the globals `NoticeLook` (a notice's colours, icon and announcement), `BarValue` (how much of its
+track a bar fills) and `TooltipLayer` (the window's one tooltip, drawn by `DomeWindow` or by the popup it is in, and
+put away by `dismiss()`). `KitItem` (in `kit-state.slint`) is a group's forced Kit item.
 `index.slint` also exports `Pressable`, `FocusTarget`, `RovingGroup`, `FocusRing`, `ProgressRing`, `StateLook` and
 `TabMark` for an app's own components; screens never use them.
 

@@ -27,8 +27,10 @@ export enum TableGesture { only, toggle, extend, extend-add, all, clear }
 export enum TableEntryKind { folder, file, swatch, folder-link, file-link, online-file, unreadable-folder }
 
 // A row's state: `pending` while the file system works on it (faded, a progress ring for its icon, not
-// selectable), `ancestor` kept only to show the path to a search match (its name in `ink-faint`).
-export enum TableRowState { normal, pending, ancestor }
+// selectable), `ancestor` kept only to show the path to a search match (its name in `ink-faint`), `included` inside a
+// selected folder, so counted once (§ 6.1 «Nested items»: a lighter highlight, its name in `ink-muted`, the screen's
+// tooltip), `cut` until it is pasted or the cut is cancelled (§ 6.5: faded as a pending row, still selectable).
+export enum TableRowState { normal, pending, ancestor, included, cut }
 
 // The badges a name carries after it: `system` (protected), `rebuildable`, `hard-link`, `unreadable`, and
 // `online-content` (a folder holding files kept online only: a small `cloud`, not a pill).

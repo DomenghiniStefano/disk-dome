@@ -10,6 +10,8 @@
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::KitSplitterHarness;
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::only;
+use i_slint_backend_testing::AccessibleRole;
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -538,5 +540,24 @@ fn down_opens_the_closed_first_pane_at_its_minimum() {
         (harness.get_stack_actual(), harness.get_stack_collapsed()),
         (STACK_MIN, false),
         "↓ opens it at its minimum"
+    );
+}
+
+/// WAI-ARIA's window splitter values it 0–100: Narrator hears «42», not the first pane's 403 logical pixels.
+#[test]
+fn a_screen_reader_hears_the_first_panes_share_in_percent() {
+    let (_headless, harness) = open();
+    let splitter = only(&harness, "Resize the table", AccessibleRole::Slider);
+    assert_eq!(splitter.accessible_value().as_deref(), Some("42"));
+    assert_eq!(
+        splitter.accessible_value_minimum(),
+        Some(0.0),
+        "no minimum for the first pane"
+    );
+    assert!(
+        splitter
+            .accessible_value_maximum()
+            .is_some_and(|maximum| (maximum - MAX_SHARE * 100.0).abs() < 0.01),
+        "its 75 % limit, in percent"
     );
 }

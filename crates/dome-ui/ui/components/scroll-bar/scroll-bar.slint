@@ -2,10 +2,11 @@
 // thumb is drawn, `scroll-thumb` thick; under the pointer or while pressed it widens to `scroll-thumb-hover` and shows
 // its track and, if asked, its arrows. When it shows, what a press on the track does, the arrows, and every size,
 // colour and delay are parameters whose defaults are the tokens. The thumb is rounded by half its thickness; by default
-// there are no arrows and no track (`scroll-track` is transparent). When the pointer leaves the bar, or a drag ends off
-// it, the bar keeps the look it had under the pointer (wide thumb and its colour, track, `on-hover` arrows) for
-// `hide-delay`, then all of it goes together, as Windows' overlay bars, so a pointer that slips out for a moment does
-// not make it blink. The `scroll` visibility also fades the bar `hide-delay` after the content last moved or the
+// there are no arrows, and the track is a faint `scroll-track` shown only while the bar is widened. When the pointer
+// leaves the bar, or a drag ends off it, the bar keeps the look it had under the pointer (wide thumb and its colour,
+// track, `on-hover` arrows) for `hide-delay`, then all of it goes together, as Windows' overlay bars, so a pointer that
+// slips out for a moment does not make it blink. The thumb's thickness eases as it widens; its length follows the
+// content at once, as its start does. The `scroll` visibility also fades the bar `hide-delay` after the content last moved or the
 // pointer left. Disabled, it is faded and takes no pointer. It has no accessibility of its own: Slint 1.19 has no
 // scroll bar role, so screen readers and the keyboard scroll the content itself, as with Radix.
 
@@ -125,6 +126,13 @@ export component ScrollBar {
     property <length> thumb-start: root.arrow-room + root.travel * root.progress;
     property <length> thumb-end: root.thumb-start + root.thumb-length;
     property <length> thumb-cross: root.wide-look ? root.thumb-thickness-hover : root.thumb-thickness;
+    // The thickness drawn: it eases as the bar widens. The length is not animated: it changes with the content's length
+    // (a tree expanded, a filter), while the start jumps with it, so an eased end would lag and hang past the track.
+    property <length> shown-cross: root.thumb-cross;
+    animate shown-cross {
+        duration: Motion.base;
+        easing: Motion.ease-out;
+    }
 
     // The press being held, where the thumb was grabbed, and whether a held press has started repeating.
     property <ScrollBarPress> press: ScrollBarPress.none;
@@ -309,16 +317,11 @@ export component ScrollBar {
         thumb := Rectangle {
             x: root.vertical ? (root.width - self.width) / 2 : root.thumb-start;
             y: root.vertical ? root.thumb-start : (root.height - self.height) / 2;
-            width: root.vertical ? root.thumb-cross : root.thumb-length;
-            height: root.vertical ? root.thumb-length : root.thumb-cross;
+            width: root.vertical ? root.shown-cross : root.thumb-length;
+            height: root.vertical ? root.thumb-length : root.shown-cross;
             visible: root.needed;
-            border-radius: root.thumb-cross / 2;
+            border-radius: root.shown-cross / 2;
             background: root.wide-look ? root.thumb-hover-color : root.thumb-color;
-            // The thickness eases as the bar widens; along the bar the thumb only changes with the content's length.
-            animate width, height {
-                duration: Motion.base;
-                easing: Motion.ease-out;
-            }
         }
     }
 

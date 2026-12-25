@@ -3,15 +3,16 @@
 // radius `bar`, a `bar-fill` fill on a `bar-track` track, as wide as its layout gives it; the fill turns `warning`
 // above `usage-warning` of the drive. It shows data, and the data never moves (`docs/slint.md` › Motion): a new value
 // is drawn at once. A colour is never the only sign (`docs/slint.md` › Colour): the screen writes the numbers beside
-// it. It takes no pointer and no focus, so the row or card it sits on keeps its clicks. Its values read as
-// `ProgressBar`'s (`primitives/bar-value.slint`): outside 0…`maximum` empty or full, a `maximum` of 0 or less fills
-// nothing. For screen readers it is a progress indicator (Slint has no meter role) named `label`, its value the number
-// or `value-label`, as `ProgressBar`'s.
+// it, and a warning fill adds «almost full» to what a screen reader says. It takes no pointer and no focus, so the row
+// or card it sits on keeps its clicks. Its values read as `ProgressBar`'s (`primitives/bar-value.slint`): outside
+// 0…`maximum` empty or full, a `maximum` of 0 or less fills nothing. For screen readers it is a progress indicator
+// (Slint has no meter role) named `label`, its value the percentage or `value-label`, as `ProgressBar`'s, followed by
+// «, almost full» while it warns.
 
 import { Size } from "../../tokens/size.slint";
-import { Radius } from "../../tokens/radius.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { BarValue } from "../../primitives/bar-value.slint";
+import { BarTrack } from "../../primitives/bar-track.slint";
 
 // A usage bar's thickness: `small` in the drive picker, `normal` on the drive cards; the same in both densities.
 export enum UsageBarSize { small, normal }
@@ -41,10 +42,12 @@ export component UsageBar {
 
     // Whether the fill warns (the tests read it).
     out property <bool> warning: root.ratio > root.warning-above;
-    // What a screen reader says as the value.
-    property <string> said-value: BarValue.said(root.value, root.maximum, root.value-label);
+    // What a screen reader says as the value; a warning fill adds the word, so the warning is never colour alone
+    // (`docs/slint.md` › Colour).
+    property <string> said-value: root.warning ? @tr("{0}, almost full", BarValue.said(root.value, root.maximum, root.value-label))
+        : BarValue.said(root.value, root.maximum, root.value-label);
     // How wide the fill is drawn (the tests read it).
-    out property <length> fill-width: fill.width;
+    out property <length> fill-width: bar.fill-width;
 
     property <float> ratio: BarValue.ratio(root.value, root.maximum);
 
@@ -59,21 +62,13 @@ export component UsageBar {
     accessible-value-minimum: 0;
     accessible-value-maximum: max(root.maximum, 0);
 
-    Rectangle {
+    bar := BarTrack {
         x: 0;
         y: 0;
         width: root.width;
         height: root.height;
-        border-radius: Radius.radius-bar;
-        background: root.track-color;
-
-        fill := Rectangle {
-            x: 0;
-            y: 0;
-            width: root.width * root.ratio;
-            height: root.height;
-            border-radius: Radius.radius-bar;
-            background: root.warning ? root.warning-color : root.fill-color;
-        }
+        ratio: root.ratio;
+        track: root.track-color;
+        fill: root.warning ? root.warning-color : root.fill-color;
     }
 }

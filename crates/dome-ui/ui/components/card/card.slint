@@ -10,12 +10,12 @@
 // the last child, a row of actions at the card's end.
 //
 // `clickable` makes the whole card one button (a link to a view): one Tab stop, a click, Enter or Space say `clicked`,
-// the hover and press veil of `StateLook` and the focus ring follow the card's radius. Disabled fades the card.
+// the hover and press veil of `StateLook` and the focus ring follow the card's radius; its cut title is said whole in
+// the button's tooltip. Its controls (the header's action, a footer's buttons) sit over it, as shadcn raises the
+// controls nested in a link card: each takes its own press and is a Tab stop after the card («a click, or «Open the
+// map»», § 4.5). Disabled fades the card.
 //
 // Accessibility: a `groupbox` named by its title; a clickable card is a `button` named by its title.
-//
-// Not done: controls inside a clickable card (its header action, buttons in its content or footer): the card takes
-// every press, as shadcn's clickable card is a link wrapping the card; a clickable card's cut title has no tooltip.
 
 import { Size } from "../../tokens/size.slint";
 import { Spacing } from "../../tokens/spacing.slint";
@@ -73,6 +73,8 @@ export component Card {
     property <bool> has-summary: root.summary != "";
     property <bool> has-action: root.action != "" || root.action-icon.width > 0;
     property <bool> has-header: root.has-title || root.has-summary || root.has-action;
+    // The title is cut, copied out of the header's `if` for the clickable card's tooltip.
+    property <bool> title-cut;
 
     min-width: column.min-width;
     preferred-width: column.preferred-width;
@@ -101,6 +103,44 @@ export component Card {
             border-radius: Radius.radius-card;
         }
 
+        // Under the content: a press on the card's text and ground is the card's, while a control laid over it (the
+        // header's action, a footer's buttons) takes its own press and is a Tab stop after the card (as shadcn raises
+        // the controls nested in a link card). Its veil tints the card's ground.
+        if root.clickable: Rectangle {
+            border-radius: Radius.radius-card;
+            background: StateLook.veil(press.hovered, press.pressed);
+            animate background { duration: Motion.fast; }
+            accessible-role: button;
+            accessible-label: root.title;
+            accessible-enabled: root.enabled;
+            accessible-action-default => {
+                root.clicked();
+            }
+
+            // A cut title, said whole: the heading's own tooltip would take the card's press.
+            tip := Tooltip {
+                full-text: root.title;
+                cut: root.title-cut;
+                kit-state: root.kit-state;
+                hovered: press.hovered;
+                focused: press.show-focus;
+                pressed: press.pressed;
+            }
+
+            if press.show-focus: FocusRing {
+                radius: Radius.radius-card;
+            }
+
+            press := Pressable {
+                enabled: root.enabled;
+                kit-state: root.kit-state;
+                tooltip-shown: tip.shown;
+                activated => {
+                    root.clicked();
+                }
+            }
+        }
+
         column := VerticalLayout {
             padding: root.inset;
             spacing: root.gap;
@@ -122,11 +162,18 @@ export component Card {
                         text: root.title;
                         step: TypeStep.caption-strong;
                         tone: InkTone.muted;
+                        init => {
+                            root.title-cut = self.cut;
+                        }
+                        changed cut => {
+                            root.title-cut = self.cut;
+                        }
                     }
 
-                    // Says a cut title whole; it watches the pointer only then, so the header stays free otherwise.
+                    // Says a cut title whole; it watches the pointer only then, so the header stays free otherwise. A
+                    // clickable card says it from its button instead.
                     Tooltip {
-                        text: heading.cut ? root.title : "";
+                        text: !root.clickable && heading.cut ? root.title : "";
                         watch-pointer: self.text != "";
                     }
                 }
@@ -157,31 +204,6 @@ export component Card {
             }
 
             @children
-        }
-
-        // Over the content: it takes every press, and its veil tints the card as a whole.
-        if root.clickable: Rectangle {
-            border-radius: Radius.radius-card;
-            background: StateLook.veil(press.hovered, press.pressed);
-            animate background { duration: Motion.fast; }
-            accessible-role: button;
-            accessible-label: root.title;
-            accessible-enabled: root.enabled;
-            accessible-action-default => {
-                root.clicked();
-            }
-
-            if press.show-focus: FocusRing {
-                radius: Radius.radius-card;
-            }
-
-            press := Pressable {
-                enabled: root.enabled;
-                kit-state: root.kit-state;
-                activated => {
-                    root.clicked();
-                }
-            }
         }
     }
 }

@@ -1,10 +1,16 @@
 // The ScrollArea's test window (`tests/scroll_area_headless.rs`, `crates/dome-ui/ui/components/scroll-area/scroll-area.slint`):
-// an area whose rows overflow it four times over, and one whose single row fits, side by side at known points, both
-// with `auto` bars so a bar shows at rest wherever the content overflows. Tests only.
+// along the top an area whose rows overflow it four times over, one whose single row fits, and a focusable one whose
+// rows end with a button; under them a horizontal area holding one eliding line longer than it, an area that scrolls
+// both ways, and a disabled one. Every area is the same size, at known points, with `auto` bars so a bar shows at rest
+// wherever the content overflows. Tests only; texts are the test's own, not translated.
 
 import {
+    Button,
+    ButtonSize,
     DomeWindow,
+    Label,
     ScrollArea,
+    ScrollAxis,
     ScrollBarVisibility,
     Size,
     Spacing,
@@ -30,9 +36,27 @@ export component KitScrollAreaHarness inherits DomeWindow {
     out property <length> thickness: Size.scrollbar;
     out property <int> rows: 40;
 
-    // The test reads how far the long content scrolled, and how long it is.
-    out property <length> long-y: long.content-y;
+    // How far each area scrolled, and how long its content is. The long one's offset is the test's to write too, as
+    // an owner bringing a part into view.
+    in-out property <length> long-y <=> long.content-y;
     out property <length> long-height: long.content-height;
+    out property <length> keyed-y: keyed.content-y;
+    out property <length> wide-x: wide.content-x;
+    out property <length> wide-content-width: wide.content-width;
+    out property <length> both-x: both.content-x;
+    out property <length> both-y: both.content-y;
+    out property <length> off-y: off.content-y;
+
+    // Puts the keyboard focus on a focusable area, or on the button at the end of the first one's rows.
+    public function focus-keyed() {
+        keyed.focus();
+    }
+    public function focus-far-button() {
+        far.focus();
+    }
+    public function focus-wide() {
+        wide.focus();
+    }
 
     long := ScrollArea {
         x: root.margin;
@@ -55,6 +79,67 @@ export component KitScrollAreaHarness inherits DomeWindow {
 
         KitScrollAreaRow {
             index: 0;
+        }
+    }
+
+    keyed := ScrollArea {
+        x: root.margin * 3 + root.area-width * 2;
+        y: root.margin;
+        width: root.area-width;
+        height: root.area-height;
+        visibility: ScrollBarVisibility.auto;
+        focusable: true;
+        label: "Licences";
+
+        for index in root.rows: KitScrollAreaRow {
+            index: index;
+        }
+
+        far := Button {
+            text: "Far";
+            size: ButtonSize.small;
+        }
+    }
+
+    wide := ScrollArea {
+        x: root.margin;
+        y: root.margin * 2 + root.area-height;
+        width: root.area-width;
+        height: root.area-height;
+        axis: ScrollAxis.horizontal;
+        visibility: ScrollBarVisibility.auto;
+        focusable: true;
+        label: "Path";
+
+        Label {
+            text: "C:\\Users\\someone\\Documents\\Projects\\a folder with a long name\\another one\\file.txt";
+        }
+    }
+
+    both := ScrollArea {
+        x: root.margin * 2 + root.area-width;
+        y: root.margin * 2 + root.area-height;
+        width: root.area-width;
+        height: root.area-height;
+        axis: ScrollAxis.both;
+        visibility: ScrollBarVisibility.auto;
+
+        for index in root.rows: KitScrollAreaRow {
+            min-width: root.area-width * 2;
+            index: index;
+        }
+    }
+
+    off := ScrollArea {
+        x: root.margin * 3 + root.area-width * 2;
+        y: root.margin * 2 + root.area-height;
+        width: root.area-width;
+        height: root.area-height;
+        visibility: ScrollBarVisibility.auto;
+        enabled: false;
+
+        for index in root.rows: KitScrollAreaRow {
+            index: index;
         }
     }
 }

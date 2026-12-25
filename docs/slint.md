@@ -253,7 +253,7 @@ No glass: Slint has no backdrop blur, and the dense interface does not want it.
 
 ### Opacity
 
-`Opacity.disabled`, `pending` and `dimmed` in `crates/dome-ui/ui/tokens/opacity.slint`.
+`Opacity.disabled`, `pending`, `dimmed` and `included` in `crates/dome-ui/ui/tokens/opacity.slint`.
 
 ### Motion
 
@@ -332,7 +332,7 @@ meet.
   `square` (stop), `refresh-cw`, `search`, `case-sensitive`, `regex`, `filter`, `x`, `chevron-right`,
   `chevron-down`, `arrow-up`, `arrow-down`, `arrow-left` (Back), `arrow-right` (Forward), `corner-left-up`, `house`,
   `ellipsis`, `panel-right`, `layout-dashboard`, `settings`, `external-link`, `folder-search`, `terminal`, `copy`, `clipboard-list`,
-  `pencil`, `folder-input`, `trash-2`, `info`, `triangle-alert`, `circle-alert`, `shield-alert`, `recycle`
+  `pencil`, `folder-input`, `trash-2`, `info`, `triangle-alert`, `circle-alert`, `circle-check` (done), `shield-alert`, `recycle`
   (rebuildable), `link` (reparse point), `check`, `sun`, `moon`, `monitor`; for the table's special entries
   (§ 4.9) `folder-symlink`, `file-symlink`, `cloud`, `folder-lock`, `link-2`; for exporting (§ 6.18) `share`,
   `sheet` (CSV), `braces` (JSON), `file-text` (HTML report), `image` (the map as an image); for the app menu and the
@@ -366,7 +366,8 @@ meet.
 - **A content that scrolls goes in a `ScrollArea`** (our bars, one axis or both, never a mouse-drag pan), **a
   popup beside an anchor on an `AnchoredPopup`** (its placement, its press outside and its fade out): in Dome UI only
   they place a `Flickable` and a `PopupWindow` (`FLICKABLE_OWNERS`, `POPUP_OWNERS`; the SearchField's chips line
-  scrolls under its caret, with no bar).
+  scrolls under its caret, with no bar). A content with nothing focusable in it (a long text, the licences) sets the
+  area's `focusable`, so the keyboard scrolls it too.
 - **Text only through `Label`, icons only through `Icon`** with `Icons.*`; colours through `InkTone`. A new
   icon: the SVG from the pinned Lucide version, its property in `icons.slint`, its entry in the Kit
   (`tests/design_icons.rs` checks all three). A label that may be cut tells its control through `cut`; the control

@@ -3,9 +3,11 @@
 //! with many moves scrolls it by the content's length over the bar's, and a content that fits draws no bar.
 
 use dome_ui_harness::design_system;
-use dome_ui_harness::generated::KitScrollAreaHarness;
+use dome_ui_harness::generated::{KitScrollAreaHarness, Theme};
 use dome_ui_headless::Headless;
+use dome_ui_headless::pixels::rgba;
 use slint::ComponentHandle;
+use slint::platform::Key;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -105,5 +107,170 @@ fn content_that_fits_draws_no_bar() {
             .into_iter()
             .any(|column| headless.pixel(column, row) != long_middle),
         "a bar over content that overflows"
+    );
+}
+
+// The second row of areas and the third column, `space-48` apart: the focusable area (its rows end with a `small`
+// button, `control-sm` 24 tall), the horizontal one, the one scrolling both ways and the disabled one.
+const THIRD_X: f32 = MARGIN * 3.0 + AREA_W * 2.0;
+const SECOND_X: f32 = MARGIN * 2.0 + AREA_W;
+const LOWER: f32 = MARGIN * 2.0 + AREA_H;
+const BUTTON: f32 = 24.0;
+const KEYED_RANGE: f32 = CONTENT + BUTTON - AREA_H;
+/// `scroll-step`: one table row.
+const STEP: f32 = ROW;
+
+/// The focusable area's offset after `key`, the keyboard focus on it.
+fn keyed_after(headless: &mut Headless, harness: &KitScrollAreaHarness, key: Key) -> f32 {
+    harness.invoke_focus_keyed();
+    headless.settle();
+    headless.key(key);
+    harness.get_keyed_y()
+}
+
+#[test]
+fn a_focusable_areas_arrows_scroll_it_by_a_step() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = open(&mut headless);
+    assert_eq!(
+        keyed_after(&mut headless, &harness, Key::DownArrow),
+        -STEP,
+        "↓ one step"
+    );
+    assert_eq!(
+        keyed_after(&mut headless, &harness, Key::UpArrow),
+        0.0,
+        "↑ back"
+    );
+}
+
+#[test]
+fn a_focusable_areas_page_keys_scroll_it_by_its_length() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = open(&mut headless);
+    assert_eq!(
+        keyed_after(&mut headless, &harness, Key::PageDown),
+        -AREA_H,
+        "PgDn a page"
+    );
+    assert_eq!(
+        keyed_after(&mut headless, &harness, Key::PageUp),
+        0.0,
+        "PgUp back"
+    );
+}
+
+#[test]
+fn a_focusable_areas_home_and_end_go_to_its_ends() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = open(&mut headless);
+    assert_eq!(
+        keyed_after(&mut headless, &harness, Key::End),
+        -KEYED_RANGE,
+        "End: the last row"
+    );
+    assert_eq!(
+        keyed_after(&mut headless, &harness, Key::Home),
+        0.0,
+        "Home: the first"
+    );
+}
+
+/// Its focus is a frame inside its edge, so what holds it (a dialog's body) cannot cut it.
+#[test]
+fn a_focused_area_draws_its_focus_inside_its_edge() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = open(&mut headless);
+    let focus = rgba(harness.global::<Theme>().get_focus());
+
+    keyed_after(&mut headless, &harness, Key::DownArrow);
+    assert_eq!(
+        headless.pixel(THIRD_X as usize, (MARGIN + AREA_H / 2.0) as usize),
+        focus,
+        "the frame inside the left edge"
+    );
+}
+
+/// A horizontal area lays a line out at its own width, not at its eliding minimum: the line scrolls, whole.
+#[test]
+fn a_horizontal_area_lays_an_eliding_line_out_whole() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = open(&mut headless);
+    assert!(
+        harness.get_wide_content_width() > AREA_W,
+        "the line is wider than the area: {}",
+        harness.get_wide_content_width()
+    );
+}
+
+#[test]
+fn a_focusable_horizontal_areas_side_arrows_scroll_it() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = open(&mut headless);
+    harness.invoke_focus_wide();
+    headless.settle();
+    headless.key(Key::RightArrow);
+    assert_eq!(harness.get_wide_x(), -STEP, "→ one step");
+}
+
+/// Where both axes overflow, the bars stop short of each other: the corner square shows the content.
+#[test]
+fn both_bars_stop_short_of_the_corner() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let _harness = open(&mut headless);
+    let corner = (SECOND_X + AREA_W - BAR / 2.0, LOWER + AREA_H - BAR / 2.0);
+    let beside = headless.pixel((corner.0 - BAR * 3.0) as usize, corner.1 as usize);
+    assert_eq!(
+        headless.pixel(corner.0 as usize, corner.1 as usize),
+        beside,
+        "the corner is the content's"
+    );
+    let above = (corner.0, corner.1 - BAR * 3.0);
+    assert_ne!(
+        headless.pixel(above.0 as usize, above.1 as usize),
+        headless.pixel((above.0 - BAR * 3.0) as usize, above.1 as usize),
+        "the vertical bar is drawn above it"
+    );
+}
+
+#[test]
+fn a_disabled_areas_bar_takes_no_drag() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = open(&mut headless);
+    let x = THIRD_X + AREA_W - BAR / 2.0;
+    let from = (x, LOWER + THUMB / 2.0);
+    headless.drag(from, (x, from.1 + DRAG), DRAG_STEPS);
+    assert_eq!(harness.get_off_y(), 0.0, "a disabled area does not scroll");
+}
+
+/// Its owner brings a part into view by writing the offset (a menu's highlighted row): row 1, `raised`, at the top.
+#[test]
+fn an_offset_written_by_the_owner_scrolls_the_content() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = open(&mut headless);
+    let top = (
+        (MARGIN + AREA_W / 2.0) as usize,
+        (MARGIN + ROW / 2.0) as usize,
+    );
+    harness.set_long_y(-ROW);
+    headless.settle();
+    assert_eq!(
+        headless.pixel(top.0, top.1),
+        rgba(harness.global::<Theme>().get_raised()),
+        "the second row at the top"
+    );
+}
+
+/// The keyboard focus moving to a control out of view scrolls it into view (Slint's own), and the offset says so.
+#[test]
+fn a_focused_child_is_brought_into_view() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = open(&mut headless);
+    harness.invoke_focus_far_button();
+    headless.settle();
+    assert!(
+        harness.get_keyed_y() <= -(KEYED_RANGE - 1.0),
+        "scrolled to the button at the end: {}",
+        harness.get_keyed_y()
     );
 }

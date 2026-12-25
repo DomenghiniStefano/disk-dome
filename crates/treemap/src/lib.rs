@@ -15,6 +15,7 @@
 mod geom;
 mod layout;
 mod names;
+mod nav;
 mod render;
 mod source;
 mod style;
@@ -22,6 +23,7 @@ mod style;
 pub use geom::Rect;
 pub use layout::{Header, Layout, MapRect, RectKind};
 pub use names::{Label, LabelMetrics, NamePlacer, NamesMode, Tier};
+pub use nav::{Direction, neighbour};
 pub use render::{Palette, Renderer, Theme, rgba};
 pub use source::{CoreSource, MapSource, SimpleTree};
 pub use style::{LayoutOptions, MapStyle};

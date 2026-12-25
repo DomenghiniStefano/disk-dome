@@ -2,8 +2,9 @@
 // the hover outline, the selection outlines and the names laid over it. It knows nothing of files or layouts: every
 // position it takes or reports is a pixel of the buffer, and the app finds the rectangle under a point in Rust, on its
 // layout. The buffer is drawn again only when the size reported by `resized` changes or the map itself does (zoom,
-// style, rescan); hover, selection, highlight and names never redraw it. One Tab stop, and no arrows: the selection is
-// moved in the table.
+// style, rescan); hover, selection, highlight and names never redraw it. One Tab stop; the arrows ask the app for the
+// neighbouring rectangle that way (`stepped`, `docs/slint.md` › Accessibility), which it picks on its layout, as the
+// hit-test.
 //
 // The pointer as Windows Explorer has it, where § 4.4 and § 6.1 are silent: Ctrl+wheel zooms (Explorer's and the
 // browsers' zoom gesture), forward into the folder under the pointer, back up one level, one level per notch; a plain
@@ -23,18 +24,36 @@ import { Opacity } from "../../tokens/opacity.slint";
 import { Type, TypeStep } from "../../tokens/type.slint";
 import { FileCategory } from "../../tokens/data.slint";
 import { InkTone } from "../../tones.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Icons } from "../../icons/icons.slint";
+import { Icon, IconSize } from "../icon/icon.slint";
 import { Label } from "../label/label.slint";
 import { MenuKeys } from "../menu/menu-list.slint";
 
 // How a name in the map is drawn (§ 4.4 «Names»), the same three tiers as `diskdome_treemap::Tier`: the name over the
-// size (`caption-strong` over `caption`), the name alone (`map-name`), the small name alone (`map-name-xs`).
-export enum TreemapLabelTier { name-size, name, small }
+// size (`caption-strong` over `caption`), the name alone (`map-name`), the small name alone (`map-name-xs`); and a
+// folder's header of the Folders style (§ 4.4), the name and the size on one line in `ink` and `ink-muted` on the
+// header's ground.
+export enum TreemapLabelTier { name-size, name, small, header }
 
-// Tier → look. One place, so a name's step never disagrees with its tier.
+// Where an arrow key asks the selection to move in the map.
+export enum TreemapDirection { left, right, up, down }
+
+// Tier → look, and arrow → direction. One place, so a name's step never disagrees with its tier.
 global TreemapLook {
     public pure function step(tier: TreemapLabelTier) -> TypeStep {
-        return tier == TreemapLabelTier.name-size ? TypeStep.caption-strong
+        return tier == TreemapLabelTier.name-size || tier == TreemapLabelTier.header ? TypeStep.caption-strong
             : tier == TreemapLabelTier.name ? TypeStep.map-name : TypeStep.map-name-xs;
+    }
+
+    // An arrow key, and the way it points.
+    public pure function is-arrow(key: string) -> bool {
+        return key == Key.LeftArrow || key == Key.RightArrow || key == Key.UpArrow || key == Key.DownArrow;
+    }
+    public pure function direction(key: string) -> TreemapDirection {
+        return key == Key.LeftArrow ? TreemapDirection.left
+            : key == Key.RightArrow ? TreemapDirection.right
+            : key == Key.UpArrow ? TreemapDirection.up : TreemapDirection.down;
     }
 }
 
@@ -47,13 +66,15 @@ export struct TreemapRect {
 }
 
 // A name drawn over the map (§ 4.4): its text at the top left of `rect`, clipped to it, and under it `detail` (the
-// size) for the `name-size` tier. `category` picks the ink that reads on the colour underneath.
+// size) for the `name-size` tier, beside it for `header`. `category` picks the ink that reads on the colour underneath;
+// `folder` puts the folder icon before the name (§ 4.4 «Names»).
 export struct TreemapLabel {
     text: string,
     detail: string,
     tier: TreemapLabelTier,
     category: FileCategory,
     rect: TreemapRect,
+    folder: bool,
 }
 
 // A frame drawn inside `rect`, optionally with the same frame `outset` further out.
@@ -120,6 +141,8 @@ export component Treemap {
     callback zoomed-out();
     // Ctrl+wheel forward over a point: zoom to the folder there, as a double click.
     callback zoomed-in-at(x: int, y: int);
+    // An arrow without Alt: select the neighbouring rectangle that way (Shift extends from the anchor, as the table).
+    callback stepped(direction: TreemapDirection, modifiers: KeyboardModifiers);
 
     // Where the left button went down, and whether the pointer has since moved past `drag-start`.
     property <length> press-x;
@@ -209,15 +232,47 @@ export component Treemap {
             height: label.rect.height * device.value;
             clip: true;
 
-            VerticalLayout {
+            // A folder's header: on the header's own ground, not on a category's colour.
+            if label.tier == TreemapLabelTier.header: HorizontalLayout {
                 alignment: start;
+                spacing: Spacing.space-4;
 
                 Label {
                     text: label.text;
                     step: TreemapLook.step(label.tier);
-                    tone: InkTone.on-data;
-                    category: label.category;
                     accessible-role: none;
+                }
+
+                Label {
+                    horizontal-stretch: 0;
+                    text: label.detail;
+                    step: TypeStep.caption;
+                    tone: InkTone.muted;
+                    accessible-role: none;
+                }
+            }
+
+            if label.tier != TreemapLabelTier.header: VerticalLayout {
+                alignment: start;
+
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: Spacing.space-2;
+
+                    if label.folder: Icon {
+                        source: Icons.folder;
+                        size: IconSize.small;
+                        tone: InkTone.on-data;
+                        category: label.category;
+                    }
+
+                    Label {
+                        text: label.text;
+                        step: TreemapLook.step(label.tier);
+                        tone: InkTone.on-data;
+                        category: label.category;
+                        accessible-role: none;
+                    }
                 }
 
                 if label.tier == TreemapLabelTier.name-size: Label {
@@ -279,6 +334,11 @@ export component Treemap {
             if event.text == Key.Backspace || (event.text == Key.UpArrow && event.modifiers.alt) {
                 InputMode.keyboard = true;
                 root.zoomed-out();
+                return accept;
+            }
+            if !event.modifiers.alt && TreemapLook.is-arrow(event.text) {
+                InputMode.keyboard = true;
+                root.stepped(TreemapLook.direction(event.text), event.modifiers);
                 return accept;
             }
             if MenuKeys.opens-context(event) {

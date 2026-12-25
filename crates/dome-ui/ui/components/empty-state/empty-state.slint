@@ -1,12 +1,13 @@
 // EmptyState: what an area says when it has nothing to show («No matches», a view without its data, a drive not
 // scanned yet), as shadcn's Empty. It takes the whole area it is given and centres its content there, `inset` from the
 // edges: a 32 px (`empty-icon`) icon (alone or on a filled square, its `media`), a `display` title, a `body`
-// `ink-muted` description, one action, then the screen's own content (its children: the drive cards, the scan mode's
-// line, § 6.7, § 6.16). Icon, title, description and content are `empty-gap` apart, the action `section-gap` under
-// the text; each part is left out when empty. Title and description are centred and wrap between words within
+// `ink-muted` description, one or two actions, then the screen's own content (its children: the drive cards, the scan
+// mode's line, § 6.7, § 6.16). Icon, title, description and content are `empty-gap` apart, the actions `section-gap`
+// under the text; each part is left out when empty. Title and description are centred and wrap between words within
 // `text-width`, so a wide area keeps them a readable block; the content under them may be wider. A short area asks for
-// the content's height (the screen scrolls). The action is a `secondary` large button; the screen's call to action
-// takes the `hero` size (`crates/dome-ui/ui/components/button/button.slint`: one per screen).
+// the content's height (the screen scrolls). The action is a `secondary` large button, and a second one a ghost of the
+// same size `group-gap` after it («Change the filters · Clear filters», § 6.6); the screen's call to action takes the
+// `hero` size (`crates/dome-ui/ui/components/button/button.slint`: one per screen).
 //
 // Accessibility: a `groupbox` named by its title and described by its description, a polite live region (screen
 // readers say it when it replaces content that went), tested on the Kit (`crates/ui/tests/kit_notice_headless.rs`;
@@ -63,13 +64,19 @@ export component EmptyState {
     // The room kept around the content, inside the area.
     in property <length> inset: Spacing.section-gap;
 
+    // A second action, a ghost button of the same size `group-gap` after the first («Change the filters · Clear
+    // filters», § 6.6); none when empty.
+    in property <string> second-action;
+
     // The action was pressed.
     callback action-clicked;
+    callback second-action-clicked;
 
     property <bool> has-icon: root.icon.width > 0;
     property <bool> has-title: root.title != "";
     property <bool> has-description: root.description != "";
     property <bool> has-action: root.action != "";
+    property <bool> has-second-action: root.second-action != "";
 
     min-width: frame.min-width;
     preferred-width: frame.preferred-width;
@@ -147,11 +154,12 @@ export component EmptyState {
                 }
 
                 // The action stands apart from the text: `section-gap` above it, in all.
-                if root.has-action: HorizontalLayout {
+                if root.has-action || root.has-second-action: HorizontalLayout {
                     alignment: center;
                     padding-top: Spacing.section-gap - Size.empty-gap;
+                    spacing: Spacing.group-gap;
 
-                    Button {
+                    if root.has-action: Button {
                         text: root.action;
                         icon: root.action-icon;
                         variant: root.action-variant;
@@ -160,6 +168,15 @@ export component EmptyState {
                         tooltip: root.action-tooltip;
                         clicked => {
                             root.action-clicked();
+                        }
+                    }
+
+                    if root.has-second-action: Button {
+                        text: root.second-action;
+                        variant: ButtonVariant.ghost;
+                        size: root.action-size;
+                        clicked => {
+                            root.second-action-clicked();
                         }
                     }
                 }

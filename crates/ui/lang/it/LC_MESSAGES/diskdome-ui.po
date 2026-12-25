@@ -23,6 +23,10 @@ msgctxt "ActionProgressRow"
 msgid "Stop"
 msgstr "Ferma"
 
+msgctxt "BarValue"
+msgid "{0} %"
+msgstr "{0} %"
+
 msgctxt "Breadcrumb"
 msgid "Breadcrumb"
 msgstr "Percorso"
@@ -640,8 +644,32 @@ msgid "Restore the default columns"
 msgstr "Ripristina le colonne predefinite"
 
 msgctxt "TableTexts"
+msgid "already included"
+msgstr "già incluso"
+
+msgctxt "TableTexts"
 msgid "always shown"
 msgstr "sempre visibile"
+
+msgctxt "TableTexts"
+msgid "cut"
+msgstr "tagliato"
+
+msgctxt "TableTexts"
+msgid "file link"
+msgstr "collegamento a un file"
+
+msgctxt "TableTexts"
+msgid "file"
+msgstr "file"
+
+msgctxt "TableTexts"
+msgid "folder link"
+msgstr "collegamento a una cartella"
+
+msgctxt "TableTexts"
+msgid "folder"
+msgstr "cartella"
 
 msgctxt "TableTexts"
 msgid "hard link"
@@ -650,6 +678,18 @@ msgstr "collegamento fisso"
 msgctxt "TableTexts"
 msgid "holds online-only files"
 msgstr "contiene file solo online"
+
+msgctxt "TableTexts"
+msgid "in progress"
+msgstr "in corso"
+
+msgctxt "TableTexts"
+msgid "level {0}"
+msgstr "livello {0}"
+
+msgctxt "TableTexts"
+msgid "online-only file"
+msgstr "file solo online"
 
 msgctxt "TableTexts"
 msgid "rebuildable"
@@ -676,6 +716,10 @@ msgid "system"
 msgstr "sistema"
 
 msgctxt "TableTexts"
+msgid "unreadable folder"
+msgstr "cartella illeggibile"
+
+msgctxt "TableTexts"
 msgid "unreadable"
 msgstr "non leggibile"
 
@@ -694,6 +738,10 @@ msgstr "Chiudi"
 msgctxt "ToolBarFrame"
 msgid "More"
 msgstr "Altro"
+
+msgctxt "UsageBar"
+msgid "{0}, almost full"
+msgstr "{0}, quasi pieno"
 
 msgctxt "ViewSwitch"
 msgid "Both"
