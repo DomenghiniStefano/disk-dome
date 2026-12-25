@@ -60,6 +60,7 @@ import {
     PopupAnchor,
 } from "../../primitives/placement.slint";
 import { ProgressRing } from "../../primitives/progress-ring.slint";
+import { Wait } from "../../primitives/wait.slint";
 import { Icon, IconSize } from "../icon/icon.slint";
 import { Label } from "../label/label.slint";
 import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
@@ -221,15 +222,13 @@ export component SearchField {
     }
 
     function apply() {
-        rest.running = false;
+        rest.stop();
         root.search-requested(root.text);
     }
 
-    // The search applies `rest-delay` after the last call: `restart()` starts a running wait again, `running` a stopped
-    // one (`docs/slint.md` › Slint 1.19 traps).
+    // The search applies `rest-delay` after the last call.
     function wait-for-rest() {
-        rest.running = true;
-        rest.restart();
+        rest.start();
     }
 
     // Empties the field, chips included.
@@ -268,11 +267,11 @@ export component SearchField {
             return;
         }
         root.leaving = true;
-        fade.running = true;
+        fade.start();
     }
 
     function finish-list() {
-        fade.running = false;
+        fade.stop();
         popup.close();
         root.leaving = false;
     }
@@ -537,18 +536,16 @@ export component SearchField {
         focused: root.kit-state == KitState.live && entry.has-focus;
     }
 
-    rest := Timer {
+    rest := Wait {
         interval: root.rest-delay;
-        running: false;
-        triggered => {
+        elapsed => {
             root.apply();
         }
     }
 
-    fade := Timer {
+    fade := Wait {
         interval: Motion.fast;
-        running: false;
-        triggered => {
+        elapsed => {
             root.finish-list();
         }
     }

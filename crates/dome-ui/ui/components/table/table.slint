@@ -29,6 +29,7 @@ import { TypeStep } from "../../tokens/type.slint";
 import { Icons } from "../../icons/icons.slint";
 import { InputMode } from "../../input-mode.slint";
 import { ProgressRing } from "../../primitives/progress-ring.slint";
+import { Wait } from "../../primitives/wait.slint";
 import { InkTone } from "../../tones.slint";
 import { KitState } from "../../kit-state.slint";
 import { PopupAlign } from "../../popup.slint";
@@ -1260,9 +1261,7 @@ export component Table {
             root.glide-from = root.glide + (row - root.first-row) * root.row-height + offset - root.row-offset;
             root.glide-start = animation-tick();
             root.gliding = true;
-            // `restart()` starts a running wait again, `running` a stopped one (`docs/slint.md` › Slint 1.19 traps).
-            glide-end.running = true;
-            glide-end.restart();
+            glide-end.start();
         } else {
             root.gliding = false;
         }
@@ -1808,11 +1807,9 @@ export component Table {
     accessible-enabled: root.enabled;
     forward-focus: scope;
 
-    glide-end := Timer {
+    glide-end := Wait {
         interval: root.glide-duration;
-        running: false;
-        triggered => {
-            self.running = false;
+        elapsed => {
             root.gliding = false;
         }
     }
