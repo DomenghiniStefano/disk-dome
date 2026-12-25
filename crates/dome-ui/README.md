@@ -35,9 +35,16 @@ crates/dome-ui/                  the design system (package `dome-ui`)
                                  with its enums
     tokens/                      typed globals, the only place with literal colours, lengths and durations, and
                                  the source of every value (each token's comment says what it is for):
-      theme.slint                  `Theme`: colours per theme
+      theme.slint                  `Theme`: the colour roles per theme; `Palette`, the primitive ramps, private
       data.slint                   `Data`: file categories and age; `FileCategory`, `DataPalette`, `MapStyle`
-      size.slint                   `Size`: spacing, sizes, density, radii, borders, opacity, layers; `PhysicalPixel`
+      spacing.slint                `Spacing`: the grid and the spacing roles
+      size.slint                   `Size`: control, row, bar, panel and window sizes; the density switch;
+                                   `PhysicalPixel`
+      radius.slint                 `Radius`: corner radii
+      border.slint                 `Border`: edge widths, the focus gap
+      shadow.slint                 `Shadow`: the shadows' offset and blur (their colour is `Theme.shadow`)
+      opacity.slint                `Opacity`: disabled, pending, dimmed
+      layers.slint                 `Layers`: the `z` order inside the content
       type.slint                   `Type`: the font and the steps; `TypeStep`
       motion.slint                 `Motion`: durations and easing
     kit-state.slint, notice.slint, popup.slint
@@ -76,11 +83,12 @@ forced Kit item.
 ## Run-time switches
 
 Set by Rust from the settings; every value that depends on them is a conditional binding in the token file, so
-switching redraws without restarting, and no component reads them to pick a look.
+switching redraws without restarting, and no component reads them to pick a look (rule `switch-branch` for the
+theme and the density).
 
 | Switch | Values | What it changes |
 | --- | --- | --- |
-| `Theme.mode` | `dark` (default), `light`; «System» follows Windows | every colour of `Theme` |
+| `Theme.mode` | `dark` (default), `light`; «System» follows Windows | every colour role of `Theme` (each picks a `Palette` ramp per theme) |
 | `Size.compact` | `false` (normal), `true` | the sizes that have a compact value |
 | `Data.palette` | `standard`, `soft`, `vivid` | the category colours (`DataPalette`'s transform); not wired yet: every palette shows the standard colours |
 | `Data.style` | `vignette` (default) … `folders` | the map's style (`docs/screens.md` § 4.4); not wired yet: nothing reads it, the map is drawn in Vignette |
