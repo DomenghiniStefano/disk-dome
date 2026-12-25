@@ -33,6 +33,7 @@ import { KitState } from "../../kit-state.slint";
 import { InputMode } from "../../input-mode.slint";
 import { Pressable } from "../../primitives/pressable.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
+import { StateLook } from "../../primitives/state-look.slint";
 import { Label } from "../label/label.slint";
 import { Icon, IconSize } from "../icon/icon.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
@@ -51,11 +52,15 @@ export enum ChipSwatch { none, category, age }
 // Variant and state → look, in one place.
 global ChipLook {
     public pure function fill(on: bool, hovered: bool, pressed: bool) -> color {
-        return on ? Theme.accent-soft : pressed ? Theme.control-pressed : hovered ? Theme.control-hover : Theme.control;
+        return on ? Theme.accent-soft : StateLook.control(hovered, pressed);
     }
 
     public pure function tone(variant: ChipVariant, on: bool) -> InkTone {
         return on ? InkTone.accent : variant == ChipVariant.toggle ? InkTone.muted : InkTone.normal;
+    }
+
+    public pure function swatch(swatch: ChipSwatch, category: FileCategory, age: AgeBucket) -> color {
+        return swatch == ChipSwatch.age ? Data.age(age) : Data.colour(category, DataShade.base);
     }
 }
 
@@ -188,7 +193,7 @@ export component Chip {
                 width: Size.chip-swatch;
                 height: Size.chip-swatch;
                 border-radius: Radius.radius-swatch;
-                background: root.swatch == ChipSwatch.age ? Data.age(root.age) : Data.colour(root.category, DataShade.base);
+                background: ChipLook.swatch(root.swatch, root.category, root.age);
             }
         }
 
