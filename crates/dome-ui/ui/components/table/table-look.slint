@@ -1,0 +1,188 @@
+// The table's globals: its own words (`TableTexts`), what Rust answers for it (`TableNav`) and how its parts look and
+// sort (`TableLook`).
+
+import { Size } from "../../tokens/size.slint";
+import { Theme } from "../../tokens/theme.slint";
+import { TypeStep } from "../../tokens/type.slint";
+import { Icons } from "../../icons/icons.slint";
+import {
+    MenuEntry,
+    MenuEntryKind,
+    MenuItemVariant,
+} from "../menu/menu-list.slint";
+import {
+    TableCell,
+    TableColumn,
+    TableColumnKind,
+    TableEntryKind,
+    TableSortDirection,
+} from "table-types.slint";
+
+// Which side a column's text and header sit on: `start` for text, `end` for numbers and dates, so numbers
+// line up on their last digit. Decided by the column's kind (`TableLook.align`), so only the table's files use it.
+export enum TableColumnAlign { start, end }
+
+// The table's own words: the Columns… menu's two actions, the button's name, what a sorted header says, the name of
+// each badge, the empty table's title and the row actions' «…».
+export global TableTexts {
+    out property <string> columns-button: @tr("Columns…");
+    out property <string> fit-columns: @tr("Fit the column widths");
+    out property <string> restore-columns: @tr("Restore the default columns");
+    out property <string> always-shown: @tr("always shown");
+    out property <string> sorted-descending: @tr("sorted largest first");
+    out property <string> sorted-ascending: @tr("sorted smallest first");
+    out property <string> sorted-a-to-z: @tr("sorted A to Z");
+    out property <string> sorted-z-to-a: @tr("sorted Z to A");
+    out property <string> system: @tr("system");
+    out property <string> rebuildable: @tr("rebuildable");
+    out property <string> hard-link: @tr("hard link");
+    out property <string> unreadable: @tr("unreadable");
+    out property <string> online-content: @tr("holds online-only files");
+    out property <string> no-matches: @tr("No matches");
+    out property <string> more-actions: @tr("More actions");
+
+    // A row action as a screen reader names it: the action, then the row it acts on («Open, report.pdf»).
+    public pure function action-name(action: string, row: string) -> string {
+        return @tr("{0}, {1}", action, row);
+    }
+}
+
+// What Slint cannot compute for the table: it has no loops (`dome_ui::table`, wired on every window by `table_nav!`).
+export global TableNav {
+    // The next column from `from` going `step` (1 or -1) that is an `actions` column whose cell in `cells` (a row's)
+    // has an action; -1 for none.
+    pure callback actions-column(columns: [TableColumn], cells: [TableCell], from: int, step: int) -> int;
+    // Where column `at` starts: the widths of the columns before it, from the Name's left edge.
+    pure callback column-x(columns: [TableColumn], at: int) -> length;
+    // `first`, then `second`: Slint cannot join two lists (the Columns… menu: the app's column rows, then the table's
+    // own actions).
+    pure callback joined(first: [MenuEntry], second: [MenuEntry]) -> [MenuEntry];
+}
+
+// How the rows and the header look and sort, in one place.
+export global TableLook {
+    // Row states: selected rows are `accent-soft` while the table has the focus, `selected-inactive`
+    // otherwise; hover is the `hover` fill.
+    public pure function fill(selected: bool, focused: bool, hovered: bool) -> brush {
+        return selected ? (focused ? Theme.accent-soft : Theme.selected-inactive) : hovered ? Theme.hover : transparent;
+    }
+
+    // A row's icon by what it is (special entries).
+    public pure function icon(kind: TableEntryKind) -> image {
+        return kind == TableEntryKind.folder ? Icons.folder
+            : kind == TableEntryKind.folder-link ? Icons.folder-symlink
+            : kind == TableEntryKind.file-link ? Icons.file-symlink
+            : kind == TableEntryKind.online-file ? Icons.cloud
+            : kind == TableEntryKind.unreadable-folder ? Icons.folder-lock
+            : Icons.file;
+    }
+
+    // What a cell's tooltip says: the screen's words (a size's bytes, a date's time, a special entry's
+    // sentence), else the whole of a cut text, a size with its unit.
+    public pure function tip(cell: TableCell, cut: bool) -> string {
+        return cell.tooltip != "" ? cell.tooltip : !cut ? "" : cell.unit != "" ? cell.text + " " + cell.unit : cell.text;
+    }
+
+    // A cell's type step: flags in `caption` (§ 4.1, attributes), the rest `body`.
+    public pure function step(kind: TableColumnKind) -> TypeStep {
+        return kind == TableColumnKind.flags ? TypeStep.caption : TypeStep.body;
+    }
+
+    public pure function text-align(side: TableColumnAlign) -> TextHorizontalAlignment {
+        return side == TableColumnAlign.end ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+    }
+
+    // What a column's kind decides: its side (text and flags on the left, figures on the right, so they line
+    // up on their last digit, and the row actions at the end), the way a first click sorts it (§ 4.3: text ascending,
+    // figures and dates descending, flags and actions not at all) and its narrowest width.
+    public pure function align(kind: TableColumnKind) -> TableColumnAlign {
+        return kind == TableColumnKind.text || kind == TableColumnKind.flags ? TableColumnAlign.start : TableColumnAlign.end;
+    }
+
+    public pure function first-sort(kind: TableColumnKind) -> TableSortDirection {
+        return kind == TableColumnKind.text ? TableSortDirection.ascending
+            : kind == TableColumnKind.flags || kind == TableColumnKind.actions ? TableSortDirection.none
+            : TableSortDirection.descending;
+    }
+
+    // An `actions` cell: at most this many of its actions are buttons, the first ones; Slint has no loops, so
+    // the functions below look at those two by hand.
+    out property <int> inline-max: 2;
+
+    // Whether action `at` may be a button: one of the first two when the cell has no more, else one of the column's
+    // first `inline` (at most two); a plain item, never a destructive one
+    // (`crates/dome-ui/ui/components/button/button.slint`: never icon-only).
+    public pure function may-inline(actions: [MenuEntry], inline: int, at: int) -> bool {
+        return at < (actions.length <= TableLook.inline-max ? actions.length : min(inline, TableLook.inline-max))
+            && actions[at].kind == MenuEntryKind.item && actions[at].variant == MenuItemVariant.normal;
+    }
+
+    // How many `side` square stops fit side by side, `tool-gap` apart, in a cell `width` wide less its padding.
+    public pure function fitting(width: length, side: length) -> int {
+        return max(0, floor((width - 2 * Size.cell-pad-x + Size.tool-gap) / (side + Size.tool-gap)));
+    }
+
+    // How many of a cell's actions are buttons with room for all: those that may be.
+    public pure function wanted(actions: [MenuEntry], inline: int) -> int {
+        return (TableLook.may-inline(actions, inline, 0) ? 1 : 0) + (TableLook.may-inline(actions, inline, 1) ? 1 : 0);
+    }
+
+    // How many stops an actions cell has with room for all: its buttons, and the «…» when an action is left for it.
+    public pure function all-stops(actions: [MenuEntry], inline: int) -> int {
+        let wanted = TableLook.wanted(actions, inline);
+        return wanted + (actions.length > wanted ? 1 : 0);
+    }
+
+    // The width an actions cell takes to show all its stops, `side` squares `tool-gap` apart inside its padding: what
+    // its column fits to (`fitting` turns it back into the same count).
+    public pure function actions-width(actions: [MenuEntry], inline: int, side: length) -> length {
+        let stops = TableLook.all-stops(actions, inline);
+        return stops == 0 ? 0px : 2 * Size.cell-pad-x + stops * side + (stops - 1) * Size.tool-gap;
+    }
+
+    // How many buttons an actions cell shows: those that may be, while they and the «…» (when an action is left for
+    // it) fit; short of room the buttons give way from the end and the «…» takes them.
+    public pure function buttons(actions: [MenuEntry], inline: int, width: length, side: length) -> int {
+        let fit = TableLook.fitting(width, side);
+        return TableLook.all-stops(actions, inline) <= fit ? TableLook.wanted(actions, inline) : max(0, fit - 1);
+    }
+
+    // The «…» shows when an action is not a button; its menu lists every action, the buttons' too.
+    public pure function has-more(actions: [MenuEntry], inline: int, width: length, side: length) -> bool {
+        return actions.length > TableLook.buttons(actions, inline, width, side);
+    }
+
+    // The places the keys move through in an actions cell: its buttons, then its «…».
+    public pure function stops(actions: [MenuEntry], inline: int, width: length, side: length) -> int {
+        return TableLook.buttons(actions, inline, width, side) + (TableLook.has-more(actions, inline, width, side) ? 1 : 0);
+    }
+
+    // The action the button `slot` runs: the first that may be a button, then the second.
+    public pure function action-at(actions: [MenuEntry], inline: int, slot: int) -> int {
+        return slot == 0 && TableLook.may-inline(actions, inline, 0) ? 0 : 1;
+    }
+
+    // The column's own `min-width` when it has one, else its kind's.
+    public pure function min-width(column: TableColumn) -> length {
+        return column.min-width > 0 ? column.min-width
+            : column.kind == TableColumnKind.date ? Size.column-min-date
+            : column.kind == TableColumnKind.percent ? Size.column-min-percent
+            : Size.column-min;
+    }
+
+    // § 4.3: a click on another column sorts it its own first way; a second click on the sorted one reverses.
+    public pure function next-sort(column: TableColumn, sorted: TableSortDirection) -> TableSortDirection {
+        return sorted == TableSortDirection.none ? TableLook.first-sort(column.kind)
+            : sorted == TableSortDirection.descending ? TableSortDirection.ascending
+            : TableSortDirection.descending;
+    }
+
+    // What a sorted header tells a screen reader (§ 4.3). A column that first sorts ascending is text: A to Z; the
+    // others (numbers, dates) read largest or smallest first.
+    public pure function sort-text(column: TableColumn, sorted: TableSortDirection) -> string {
+        return sorted == TableSortDirection.none ? ""
+            : TableLook.first-sort(column.kind) == TableSortDirection.ascending
+            ? (sorted == TableSortDirection.ascending ? TableTexts.sorted-a-to-z : TableTexts.sorted-z-to-a)
+            : (sorted == TableSortDirection.descending ? TableTexts.sorted-descending : TableTexts.sorted-ascending);
+    }
+}

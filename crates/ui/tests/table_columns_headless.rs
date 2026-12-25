@@ -4,18 +4,19 @@
 //! stays first), Shift+← → resizes it by 8 px, Enter sorts, Shift+F10 opens «Columns…» and Esc closes it; a header drag
 //! moves a column and Esc cancels it; a header drag cannot move Name; the columns wider than the table scroll sideways;
 //! a column's kind (or its own `min-width`) sets how narrow it goes and how its first click sorts; a grip's double
-//! click and «Fit the column widths» fit columns to their content in view; the header's keys scroll the column they
+//! click and «Fit the column widths» fit columns to their content in view, and a column with an action's id is ticked
+//! like any other; the header's keys scroll the column they
 //! reach into view; every cell says its tooltip on hover.
 
 #![cfg(feature = "kit")]
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use diskdome_ui::design_system;
 use diskdome_ui::generated::{
-    InkTone, KitTableHarness, TableCell, TableColumn, TableColumnKind, TableEntryKind, TableRow,
-    TableRowState, TableSortDirection,
+    InkTone, KitTableHarness, MenuEntry, MenuEntryKind, TableCell, TableColumn, TableColumnKind,
+    TableEntryKind, TableRow, TableRowState, TableSortDirection,
 };
 use diskdome_ui::kit_table::FakeRows;
 use diskdome_ui::table_columns::{harness_columns, section_columns, wire_harness};
@@ -1090,14 +1091,21 @@ fn a_grip_double_click_fits_its_column_to_the_content_in_view() {
 #[test]
 fn fit_the_column_widths_fits_every_column_and_only_with_resize() {
     let (mut headless, harness) = open();
-    let menu_has_fit = |harness: &KitTableHarness| {
-        harness
-            .get_columns_menu()
-            .iter()
-            .any(|entry| entry.id == "fit")
+    // The item is found by its English name, read from the open menu's accessibility tree, whatever the PC's language.
+    slint::select_bundled_translation("en").expect("English is the source");
+    let menu_has_fit = |headless: &mut Headless, harness: &KitTableHarness, picker_x: f32| {
+        headless.click(picker_x, INSET + PICKER / 2.0);
+        settle(headless);
+        let found = ElementHandle::find_by_accessible_label(harness, "Fit the column widths")
+            .next()
+            .is_some();
+        headless.press_key(Key::Escape);
+        settle(headless);
+        headless.wait(MENU_GONE);
+        found
     };
     assert!(
-        menu_has_fit(&harness),
+        menu_has_fit(&mut headless, &harness, INSET + ROOM + PICKER / 2.0),
         "the menu fits while the columns resize"
     );
     let picker = (INSET + ROOM + PICKER / 2.0, INSET + PICKER / 2.0);
@@ -1119,7 +1127,6 @@ fn fit_the_column_widths_fits_every_column_and_only_with_resize() {
         "every column fitted, the Name taking the rest"
     );
 
-    let with_fit = harness.get_columns_menu();
     // «Restore the default columns», the last item, brings back widths a fit would change.
     headless.wait(MENU_GONE);
     headless.click(picker.0, picker.1);
@@ -1133,11 +1140,15 @@ fn fit_the_column_widths_fits_every_column_and_only_with_resize() {
         100.0,
         "the default widths are back"
     );
-    // Off: the app's menu leaves the item out (it is rebuilt with the room), and a grip's double click fits nothing.
+    // Off: the table's menu leaves the item out, and a grip's double click fits nothing.
     harness.set_column_resize(false);
     harness.set_table_width(KINDS_TABLE);
     settle(&mut headless);
-    assert!(!menu_has_fit(&harness), "no fit in the menu without resize");
+    headless.wait(MENU_GONE);
+    assert!(
+        !menu_has_fit(&mut headless, &harness, INSET + KINDS_TABLE - PICKER / 2.0),
+        "no fit in the menu without resize"
+    );
     let before = shape(&harness);
     headless.double_click(
         INSET + width_of(&harness, "Name") + NUMBER_MIN - GRIP_INSET,
@@ -1145,16 +1156,55 @@ fn fit_the_column_widths_fits_every_column_and_only_with_resize() {
     );
     settle(&mut headless);
     assert_eq!(shape(&harness), before, "no grip without resize");
-    // Nor does the item fit, from a menu that still lists it.
-    harness.set_columns_menu(with_fit);
-    headless.click(INSET + KINDS_TABLE - PICKER / 2.0, picker.1);
+}
+
+/// `crates/dome-ui/ui/components/table/table.slint`: the Columns… menu tells its own actions apart by their place, never
+/// by an id: columns whose ids are `fit` and `restore` are ticked like any other, and nothing is fitted or restored.
+#[test]
+fn a_column_with_an_action_s_id_is_ticked() {
+    let (mut headless, harness) = open();
+    let ticked = Rc::new(RefCell::new(Vec::<String>::new()));
+    let t = ticked.clone();
+    harness.on_column_toggled(move |id| t.borrow_mut().push(id.to_string()));
+    let restored = Rc::new(Cell::new(false));
+    let r = restored.clone();
+    harness.on_columns_restore_requested(move || r.set(true));
+    let column = |id: &str| MenuEntry {
+        id: SharedString::from(id),
+        kind: MenuEntryKind::Checkbox,
+        label: SharedString::from(id),
+        ..Default::default()
+    };
+    harness.set_columns_menu(ModelRc::new(VecModel::from(vec![
+        MenuEntry {
+            kind: MenuEntryKind::Section,
+            label: SharedString::from("Table columns"),
+            ..Default::default()
+        },
+        column("fit"),
+        column("restore"),
+    ])));
     settle(&mut headless);
-    headless.press_key(Key::End);
-    headless.press_key(Key::UpArrow);
-    headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
+    let before = shape(&harness);
+    // The button opens the menu; ↓ and Enter tick its first column, then its second (the menu stays open).
+    headless.click(INSET + ROOM + PICKER / 2.0, INSET + PICKER / 2.0);
     settle(&mut headless);
-    assert_eq!(shape(&harness), before, "no fit without resize");
+    for _ in 0..2 {
+        headless.press_key(Key::DownArrow);
+        headless.press_key(Key::Return);
+        settle(&mut headless);
+    }
+    headless.press_key(Key::Escape);
+    settle(&mut headless);
+    headless.wait(MENU_GONE);
+    settle(&mut headless);
+    assert_eq!(
+        *ticked.borrow(),
+        ["fit", "restore"],
+        "both columns are ticked"
+    );
+    assert_eq!(shape(&harness), before, "no column is fitted");
+    assert!(!restored.get(), "the columns are not restored");
 }
 
 /// `crates/dome-ui/ui/components/table/table.slint`: the header's keys bring the column they reach into view, scrolled

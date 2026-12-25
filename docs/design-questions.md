@@ -11,7 +11,7 @@ Open design questions for the designer: the app does today (or, for a screen not
 - **Q5. Checkbox, Radio, Switch: what happens to a long label?** Now: one line, cut with «…», the full text in a tooltip. Other option: wrap onto more lines (already possible where a screen asks).
 - **Q6. Checkbox: how large is the check inside the box?** Now: `checkbox-check` 12 (the box is 14).
 - **Q7. Checkbox: how long is the «partly checked» bar?** Now: `checkbox-bar-w` 8.
-- **Q8. Radio: how large is the dot of the chosen button?** Now: `radio-mark` 6.
+- **Q8. Radio: how large is the dot of the chosen button?** Now: `radio-dot` 6, the menu's radio item's dot too.
 - **Q9. Checkbox, Radio, Switch: how tall is a row, so it is easy to hit?** Now: `choice-h` 24 / 20 (a small control).
 - **Q10. Radio: what gap between the buttons of a horizontal group?** Now: `choice-gap-x` 16.
 
@@ -30,7 +30,7 @@ Open design questions for the designer: the app does today (or, for a screen not
 - **Q18. Select: how wide is it by default?** Now: as wide as its longest item, so it never moves. Other option: as wide as the chosen item.
 - **Q19. Select: do the arrow keys stop at the ends of the list?** Now: yes (as Radix). Other option: wrap around, as menus.
 - **Q20. Select: how wide is the open list?** Now: never narrower than the Select, and at least 200 (`menu-min`). Other option: exactly as wide as the Select.
-- **Q21. Select: do up and down on a closed Select change the value?** Now: no, they open the list. Other option: change the value, as Windows.
+- **Q21. Select: do up and down on a closed Select change the value?** Now: yes, as Windows (Alt+↓, Alt+↑, F4, Enter and Space open the list). Other option: open the list, as Radix.
 
 ## Tabs
 

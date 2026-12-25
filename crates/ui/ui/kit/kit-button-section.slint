@@ -1,6 +1,6 @@
 // The Kit's Button sections (`crates/dome-ui/ui/components/button/button.slint`, `docs/slint.md` › The Kit): every
-// variant in every state, content and sizes, width and overflow, and the danger button's review issue. Texts are the
-// Kit's own, not translated (rule `untranslated` exempts `kit/`).
+// variant in every state, content and sizes, width and overflow. Texts are the Kit's own, not translated (rule
+// `untranslated` exempts `kit/`).
 
 import {
     Size,
@@ -10,9 +10,8 @@ import {
     ButtonVariant,
     ButtonWidth,
 } from "@dome-ui";
-import { KitSection, KitRow, KitPane } from "kit-parts.slint";
+import { KitSection, KitRow } from "kit-parts.slint";
 import { KitData } from "kit-data.slint";
-import { KitIssue, KitReview } from "kit-review.slint";
 
 struct KitVariant { name: string, variant: ButtonVariant }
 struct KitButtonSize { name: string, size: ButtonSize }
@@ -86,24 +85,6 @@ export component KitButtonSection inherits VerticalLayout {
                 icon: Icons.hard-drive;
                 variant: ButtonVariant.primary;
                 size: ButtonSize.hero;
-            }
-        }
-
-        KitIssue {
-            issue: KitReview.issues[0];
-
-            KitPane {
-                title: "Proposal";
-
-                HorizontalLayout {
-                    spacing: Size.space-8;
-                    for state in KitData.states: Button {
-                        text: state.name;
-                        variant: ButtonVariant.danger;
-                        kit-state: state.state;
-                        enabled: state.enabled;
-                    }
-                }
             }
         }
     }

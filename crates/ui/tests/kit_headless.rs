@@ -19,7 +19,7 @@ use slint::platform::Key;
 const WIDTH: u32 = 1280;
 // Tall enough to show every section of the Kit, tokens included, in one shot, with a little room under the last row
 // (a row added to the page may need a taller frame: draw it at 32000 and read the last row that is not ground).
-const HEIGHT: u32 = 25800;
+const HEIGHT: u32 = 25950;
 
 /// The theme switch's «Dark» segment, in the Kit's top bar (logical pixels).
 const DARK_SEGMENT: (f32, f32) = (125.0, 18.0);
@@ -201,10 +201,11 @@ fn kit_run() {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let kit = kit::open().expect("the Kit compiles");
     kit.show().expect("the Kit shows off screen");
-    // The review board's count in the top bar comes from Rust.
+    // The review board's count in the top bar comes from Rust. The board is empty: its last three issues (danger fills,
+    // segment inset, title bar) were closed by the tokens (card 118).
     let review = kit.global::<KitReview>();
     assert_eq!(review.get_open_count(), 0);
-    assert_eq!(review.get_proposed_count(), 3);
+    assert_eq!(review.get_proposed_count(), 0);
     headless.frame();
     save_shot(&headless, "dark-normal");
     check_what_tabs_tell(&kit);

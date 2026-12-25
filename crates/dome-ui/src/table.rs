@@ -5,7 +5,7 @@
 //! through its own item ids and builds a new one.
 //!
 //! Also what Slint cannot compute for the table, which has no loops (`TableNav`, wired by [`table_nav!`]): the next
-//! column of row actions for the keys, and where a column starts.
+//! column of row actions for the keys, where a column starts, and the Columns… menu joined from its two lists.
 
 use std::ops::Range;
 
@@ -183,7 +183,7 @@ pub fn start_of(widths: &[f32], at: i32) -> f32 {
 }
 
 /// Writes `pub fn install_table_nav(window)`, wiring the window's `TableNav` global (the table's columns and their kind,
-/// from the app's generated code) to [`next_marked`] and [`start_of`].
+/// from the app's generated code) to [`next_marked`] and [`start_of`], and joins two lists of menu entries.
 ///
 /// ```ignore
 /// use crate::generated::{TableColumnKind, TableNav};
@@ -215,6 +215,12 @@ macro_rules! table_nav {
                     .map(|column| column.width)
                     .collect();
                 $crate::table::start_of(&widths, at)
+            });
+            nav.on_joined(|first, second| {
+                let entries: Vec<_> = slint::Model::iter(&first)
+                    .chain(slint::Model::iter(&second))
+                    .collect();
+                slint::ModelRc::new(slint::VecModel::from(entries))
             });
         }
     };

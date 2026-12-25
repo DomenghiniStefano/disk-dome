@@ -1,7 +1,6 @@
 // The Kit's SegmentedControl sections (`crates/dome-ui/ui/components/segmented-control/segmented-control.slint`,
 // `docs/slint.md` › The Kit): sizes in every state, content (icons, a disabled segment, nothing chosen), width and
-// overflow, and the chosen segment's review issue. Texts are the Kit's own, not translated (rule `untranslated` exempts
-// `kit/`).
+// overflow. Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
 
 import {
     Size,
@@ -11,9 +10,8 @@ import {
     ControlSize,
     SegmentedWidth,
 } from "@dome-ui";
-import { KitSection, KitRow, KitPane } from "kit-parts.slint";
+import { KitSection, KitRow } from "kit-parts.slint";
 import { KitData } from "kit-data.slint";
-import { KitIssue, KitReview } from "kit-review.slint";
 
 global KitSegmentedData {
     out property <[SegmentedItem]> two-options: [{ text: "Extensions" }, { text: "Categories" }];
@@ -57,18 +55,6 @@ export component KitSegmentedSection inherits VerticalLayout {
                 kit-state: state.state;
                 enabled: state.enabled;
                 accessible-label: "Theme";
-            }
-        }
-        KitIssue {
-            issue: KitReview.issues[1];
-
-            KitPane {
-                title: "Proposal";
-
-                SegmentedControl {
-                    items: KitSegmentedData.three-options;
-                    accessible-label: "Theme";
-                }
             }
         }
     }

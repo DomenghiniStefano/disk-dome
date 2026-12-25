@@ -16,26 +16,7 @@ export struct KitIssueData {
 
 // One list for the whole board: the sections show an issue by its index, Rust counts them.
 export global KitReview {
-    out property <[KitIssueData]> issues: [
-        {
-            title: "Danger button: hover and pressed fills",
-            spec: "crates/dome-ui/ui/tokens/theme.slint",
-            status: KitIssueStatus.proposed,
-            note: "The spec gives no hover or pressed fill for `danger`. Proposal: a step lighter and darker, as the accent (tokens `danger-hover`, `danger-pressed`).",
-        },
-        {
-            title: "SegmentedControl: the inset of the chosen segment",
-            spec: "crates/dome-ui/ui/components/segmented-control/segmented-control.slint",
-            status: KitIssueStatus.proposed,
-            note: "The spec gives no gap between the frame and the chosen segment. Proposal: 2 px (token `segment-inset`).",
-        },
-        {
-            title: "Title bar: its ground and the close button's hover",
-            spec: "§ 2.1",
-            status: KitIssueStatus.proposed,
-            note: "«A step deeper than bg» has no value yet. Proposal: `frame` as drawn; the close button's hover in Windows' own red (`caption-close`).",
-        },
-    ];
+    out property <[KitIssueData]> issues: [];
     // Set by Rust from `issues` (Slint cannot count over an array).
     in property <int> open-count;
     in property <int> proposed-count;

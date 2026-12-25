@@ -72,7 +72,9 @@ that cannot follow the design is replaced by ours, without waiting for the owner
   from `index.slint` on one line with its variants and sizes, enums declared in the component's own file. An enum a
   primitive needs too cannot live there (the component imports the primitive, and Slint refuses an import cycle): it
   sits in a small file at the root of `ui/` (`kit-state.slint`, `notice.slint`, `popup.slint`; `InkTone` with its
-  colours in `tones.slint`). The look for each variant comes from one
+  colours in `tones.slint`). A component split into parts that need its types keeps them in a file of its folder,
+  re-exported by its main file (`table/table-types.slint`, through `table/table.slint`), for the same reason. The look
+  for each variant comes from one
   pure-function global in the file (as `ButtonLook`), not from ternaries scattered over the elements. A type only
   the file uses (`ScrollBarPress`) stays unexported in it.
 - **A new component** adds files and one line per shared list: `crates/dome-ui/README.md` › How to add a component.
@@ -213,6 +215,9 @@ the Select. The Button keeps its `ButtonSize`, the same three steps plus `hero`.
 
 `Size.radius-*` in `crates/dome-ui/ui/tokens/size.slint`. Almost square; no pills. Round only where the shape is
 round by nature: the live-state dot, the switch's knob and track.
+
+- **Nested corners**: a frame around an inset control takes the inner radius plus the inset (the segmented control's
+  frame: `radius-control` + `segment-inset`), so the gap between the two curves stays even.
 
 ### Borders and focus
 

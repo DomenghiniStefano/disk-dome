@@ -45,11 +45,6 @@ pub struct ColumnSpec {
 /// The Kit's own English for the Columns… menu.
 const MENU_TITLE: &str = "Table columns";
 const MENU_ALWAYS_SHOWN: &str = "always shown";
-const MENU_FIT: &str = "Fit the column widths";
-const MENU_RESTORE: &str = "Restore the default columns";
-/// The menu's ids for its two actions; a column's id is its own.
-const ID_FIT: &str = "fit";
-const ID_RESTORE: &str = "restore";
 
 /// The columns of one table as the Kit shows them. Cheap to clone: the clones share the state.
 #[derive(Clone)]
@@ -193,10 +188,9 @@ impl ColumnsState {
         state.model.total_width(state.room)
     }
 
-    /// The Columns… menu: a section title, one checkable item per column (Name disabled, «always shown»), a separator,
-    /// then «Fit the column widths» when the table's columns `resize`
-    /// (`crates/dome-ui/ui/components/table/table.slint`) and «Restore the default columns».
-    pub fn menu(&self, resize: bool) -> ModelRc<MenuEntry> {
+    /// The Columns… menu's column rows: a section title, one checkable item per column (Name disabled, «always shown»);
+    /// the table adds its own actions after them (`crates/dome-ui/ui/components/table/table.slint`).
+    pub fn menu(&self) -> ModelRc<MenuEntry> {
         let state = self.state();
         let mut entries = vec![MenuEntry {
             kind: MenuEntryKind::Section,
@@ -220,22 +214,6 @@ impl ColumnsState {
                 ..Default::default()
             });
         }
-        entries.push(MenuEntry {
-            kind: MenuEntryKind::Separator,
-            ..Default::default()
-        });
-        if resize {
-            entries.push(MenuEntry {
-                id: SharedString::from(ID_FIT),
-                label: SharedString::from(MENU_FIT),
-                ..Default::default()
-            });
-        }
-        entries.push(MenuEntry {
-            id: SharedString::from(ID_RESTORE),
-            label: SharedString::from(MENU_RESTORE),
-            ..Default::default()
-        });
         ModelRc::new(VecModel::from(entries))
     }
 
@@ -352,7 +330,7 @@ pub fn wire_harness(harness: &KitTableHarness, state: &ColumnsState) {
 fn refresh_harness(harness: &KitTableHarness, state: &ColumnsState) {
     harness.set_columns(state.columns());
     harness.set_columns_width(state.columns_width());
-    harness.set_columns_menu(state.menu(harness.get_column_resize()));
+    harness.set_columns_menu(state.menu());
 }
 
 /// Wires the Kit section's table to `state` (as `wire_harness` does for the test window); a column fitted to its
@@ -417,6 +395,5 @@ fn refresh_section(kit: &KitWindow, state: &ColumnsState) {
     let data = kit.global::<KitTableData>();
     data.set_columns(state.columns());
     data.set_columns_width(state.columns_width());
-    // The section's table resizes its columns.
-    data.set_columns_menu(state.menu(true));
+    data.set_columns_menu(state.menu());
 }

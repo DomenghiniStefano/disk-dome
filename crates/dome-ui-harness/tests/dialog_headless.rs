@@ -23,7 +23,7 @@ const HEIGHT: u32 = 600;
 const MEDIUM: f32 = 520.0;
 const SMALL: f32 = 400.0;
 const LARGE: f32 = 680.0;
-/// `Size.dialog-margin` (pending design, 16).
+/// `Size.dialog-margin` (`space-16`).
 const MARGIN: f32 = 16.0;
 /// Centred: (960 − 520) / 2.
 const MEDIUM_X: f32 = 220.0;

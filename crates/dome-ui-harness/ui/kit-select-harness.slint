@@ -2,8 +2,9 @@
 // in the top-left corner the test drives by pointer and keyboard, counting `selected`; two selects that hug the item
 // they show, to compare the `longest` width with; a disabled one; a small and a large one; one with its text in the
 // centre and one with an icon, whose pixels the test reads; and a long list near the bottom, which must open on its
-// chosen item. On the right: one with nothing chosen that goes round, two with a long placeholder, one filling its row
-// and one squeezed. Tests only; texts are the test's own, not translated.
+// chosen item. In the middle: one with nothing chosen that goes round, two with a long placeholder, one filling its row
+// and one squeezed. At the right edge, item-aligned: one in the middle, one at the window's top and one at its bottom,
+// and a list taller than the window. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -11,6 +12,7 @@ import {
     SelectWidth,
     ControlSize,
     SelectTextAlign,
+    SelectPosition,
     Icons,
     MenuEntry,
     MenuEntryKind,
@@ -99,7 +101,18 @@ export component KitSelectHarness inherits DomeWindow {
     out property <bool> filled-open: filled.is-open;
     out property <length> squeezed-width: squeezed.width;
     out property <int> long-current: long.current-index;
+    out property <length> over-x: over.x;
+    out property <length> over-y: over.y;
+    out property <length> over-width: over.width;
+    out property <length> over-bottom-y: over-bottom.y;
+    out property <length> over-long-x: over-long.x;
+    out property <length> over-long-y: over-long.y;
+    out property <length> over-long-width: over-long.width;
+    out property <bool> over-open: over.is-open;
+    out property <bool> over-top-open: over-top.is-open;
+    out property <int> over-top-current: over-top.current-index;
 
+    // `popper`: the test clicks its rows under it.
     sort := Select {
         x: 0;
         y: 0;
@@ -107,6 +120,7 @@ export component KitSelectHarness inherits DomeWindow {
         height: self.preferred-height;
         entries: KitSelectProbe.entries;
         placeholder: "Sort by";
+        position: SelectPosition.popper;
         selected(index) => {
             KitSelectProbe.selections += 1;
             KitSelectProbe.last-selected = index;
@@ -246,6 +260,46 @@ export component KitSelectHarness inherits DomeWindow {
     long := Select {
         x: parent.width / 2;
         y: parent.height - self.height;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.long;
+        current-index: 25;
+        position: SelectPosition.popper;
+    }
+
+    // Item-aligned, in a column near the right edge, a list's width (`menu-min`) from it so the window's edge moves no
+    // list: in the middle of the window, at its top and at its bottom edge (Type chosen, Type chosen, Size chosen), and
+    // the long list, taller than the window, on Item 25.
+    over := Select {
+        x: parent.width - Size.menu-min - Size.space-16;
+        y: parent.height / 2;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        current-index: 5;
+    }
+
+    over-top := Select {
+        x: over.x;
+        y: 0;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        current-index: 5;
+    }
+
+    over-bottom := Select {
+        x: over.x;
+        y: parent.height - self.height;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        current-index: 0;
+    }
+
+    over-long := Select {
+        x: over.x;
+        y: Size.toolbar * 4;
         width: self.preferred-width;
         height: self.preferred-height;
         entries: KitSelectProbe.long;

@@ -31,10 +31,12 @@ const INSET: f32 = 32.0;
 const ROW: f32 = 22.0;
 const HEADER: f32 = 24.0;
 const CELL_PAD: f32 = 6.0;
-/// `crates/dome-ui/ui/components/table/table.slint`: the progress ring is 16 px, like the icon (and the chevron's slot)
-/// it replaces, 4 px after the chevron's slot (`table-name-gap`).
+/// `crates/dome-ui/ui/components/table/table-name.slint`: the progress ring is 16 px, like the icon (and the chevron's
+/// slot) it replaces, 4 px after the chevron's slot (`space-4`); the name starts 6 px after the icon (`label-gap`, icon ↔
+/// text).
 const RING: f32 = 16.0;
-const NAME_GAP: f32 = 4.0;
+const ICON_GAP: f32 = 4.0;
+const NAME_GAP: f32 = 6.0;
 /// A quarter of the ring's 1 s turn (`Motion.spin`).
 const QUARTER_TURN: Duration = Duration::from_millis(250);
 
@@ -492,7 +494,7 @@ fn a_pending_ring_turns_unless_motion_is_reduced() {
     let rows = vec![flat_row("build.bin", TableRowState::Pending, 0.4, "")];
     let mut window = Window::open(rows, None);
     // The ring sits after the Name's padding, the chevron's 16 px slot and the 4 px gap: 16 px square.
-    let left = (INSET + CELL_PAD + RING + NAME_GAP) as usize;
+    let left = (INSET + CELL_PAD + RING + ICON_GAP) as usize;
     let top = (row_y(0) - RING / 2.0) as usize;
     let ring = |window: &mut Window| {
         window.headless.request_redraw();
@@ -578,7 +580,7 @@ fn each_special_entry_draws_its_own_icon() {
         .collect();
     let window = Window::open(rows, None);
     // The icon's 16 px square: after the Name's padding, the chevron's slot and the gap.
-    let left = (INSET + CELL_PAD + RING + NAME_GAP) as usize;
+    let left = (INSET + CELL_PAD + RING + ICON_GAP) as usize;
     let icon = |slot: usize| {
         let top = (row_y(slot as i32) - RING / 2.0) as usize;
         (top..top + RING as usize)
@@ -701,7 +703,7 @@ fn a_swatch_row_draws_a_colour_square_in_place_of_an_icon() {
     assert!(is_swatch(&window, x0 + 5.0, top + 1.0) && is_swatch(&window, x0 + 5.0, top + 9.0));
     assert!(!is_swatch(&window, x0 + 5.0, top - 1.0) && !is_swatch(&window, x0 + 5.0, top + 11.0));
     // A file row beside it keeps its icon: no square, ink in the 16 px icon slot (as wide as the ring) where the square
-    // sits above, then the bare 4 px gap before its name. Without the icon the name would start in the slot.
+    // sits above, then the bare 6 px gap before its name. Without the icon the name would start in the slot.
     assert!(!is_swatch(&window, x0 + 5.0, row_y(1)));
     let ground = window
         .headless
@@ -716,9 +718,9 @@ fn a_swatch_row_draws_a_colour_square_in_place_of_an_icon() {
         ink(x0, x0 + RING).is_some(),
         "a file row beside it keeps its icon"
     );
-    // The gap's last column left out: the name's first glyph may blend into it.
+    // The whole gap: the name's first glyph ("m") starts on its origin or after it, never before.
     assert_eq!(
-        ink(x0 + RING, x0 + RING + NAME_GAP - 1.0),
+        ink(x0 + RING, x0 + RING + NAME_GAP),
         None,
         "the icon's slot, not the name, holds that ink"
     );

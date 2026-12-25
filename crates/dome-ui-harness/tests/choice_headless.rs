@@ -18,7 +18,7 @@ use slint::platform::Key;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
-/// `Size.choice-h` (pending design: `control-sm`, 24 at normal density) and the row's centre.
+/// `Size.choice-h` (`control-sm`, 24 at normal density) and the row's centre.
 const ROW: f32 = 24.0;
 const MID: f32 = ROW / 2.0;
 /// The box and the circle (`Size.checkbox`, 14 px).

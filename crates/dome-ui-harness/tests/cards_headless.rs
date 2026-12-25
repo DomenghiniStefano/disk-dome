@@ -22,10 +22,10 @@ use slint::platform::Key;
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 800;
 /// An option card on one line (`option-card-group.slint`): `card-pad` 10, the title's `body-strong` line 18, the gap
-/// to the description `option-card-text-gap` 2 (pending design), the description's `caption` line 16, `card-pad` 10:
+/// to the description `option-card-text-gap` 2, the description's `caption` line 16, `card-pad` 10:
 /// 56 tall.
 const OPTION: f32 = 10.0 + 18.0 + 2.0 + 16.0 + 10.0;
-/// Between two option cards: `option-card-gap` (pending design, 8).
+/// Between two option cards: `option-card-gap` (`group-gap`, 8).
 const OPTION_GAP: f32 = 8.0;
 /// The side-by-side group is `dialog-md` (520) wide: two cards that ask `option-card-w` (240) each share the rest
 /// equally, so each is (520 − 8) / 2 = 256 wide, the second starting at 264.
@@ -51,7 +51,7 @@ const CONTROL_LG: f32 = 32.0;
 /// The texts run no wider than `text-width` (`empty-w`, `dialog-sm`, 400).
 const EMPTY_TEXT_W: f32 = 400.0;
 /// A card: `card-pad` 10, the header as tall as its small action button (`control-sm` 24), `card-gap` 8
-/// (pending design), the content (`control-lg` 32), `card-pad` 10 = 84; it is `side-panel` (300) wide.
+/// (`group-gap`), the content (`control-lg` 32), `card-pad` 10 = 84; it is `side-panel` (300) wide.
 const CARD: f32 = 10.0 + 24.0 + 8.0 + 32.0 + 10.0;
 const CARD_WIDTH: f32 = 300.0;
 /// The taller card of the row: 10 + `control-lg` × 2 (64) + 10, with no header.
