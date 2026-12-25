@@ -6,11 +6,11 @@
 // `label-gap` from the text and `field-pad-x` from the edge, side by side and centred in the box when shorter than it.
 //
 // A click on the icon, the text or the label focuses the text and turns the focus ring off; the pointer is a text
-// cursor over the box. Tab out of the text turns the keyboard flag on; Enter reports `accepted`. No Esc of its own: a
-// control built on the field takes the keys it needs around it. Hover changes nothing (as shadcn's input); disabled
-// fades the whole field, label and messages; read-only keeps the look and lets the text be selected and copied
-// (Ctrl+C is the text input's own). `field-w` where the layout sets none, never under `field-w-min`, stretching to
-// fill a dialog's column; a long label is cut with «…».
+// cursor over the box. Tab out of the text turns the keyboard flag on (`TextEntry`, as in the search field); Enter
+// reports `accepted`. No Esc of its own: a control built on the field takes the keys it needs around it. Hover changes
+// nothing (as shadcn's input); disabled fades the whole field, label and messages; read-only keeps the look and lets
+// the text be selected and copied (Ctrl+C is the text input's own). `field-w` where the layout sets none, never under
+// `field-w-min`, stretching to fill a dialog's column; a long label is cut with «…».
 //
 // Accessibility: the text is the `text-input`, named by the label (the placeholder without one), described by the
 // error or else the help, with the placeholder as its placeholder text. Slint 1.19 has no «labelled by», «described
@@ -92,18 +92,8 @@ export component TextField {
             }
         }
 
-        // Tab leaving the text turns the keyboard flag on, so the next control shows its ring (`docs/slint.md` ›
-        // Borders and focus).
-        box := FocusScope {
+        box := Rectangle {
             height: Size.control;
-            focus-on-click: false;
-            focus-on-tab-navigation: false;
-            capture-key-pressed(event) => {
-                if (event.text == Key.Tab || event.text == Key.Backtab) {
-                    InputMode.keyboard = true;
-                }
-                return reject;
-            }
 
             FieldFrame {
                 has-focus: entry.has-focus;

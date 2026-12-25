@@ -62,11 +62,11 @@ crates/ui/ui/components/         DiskDome's own components, built only from `@do
 The primitives (`ui/primitives/`): `FocusTarget` (one keyboard stop), `Pressable` (pointer + keyboard, the states
 of § 5), `FocusRing`, `ProgressRing`, `StateLook` (the one hover and press veil of a control with no fill at rest),
 `TabMark` (the current tab's `accent` mark), `TextEntry` (the one editable text, which like `Label` sets font
-properties), `placement.slint` (`Viewport` and `Placement`: where a popup goes, `docs/slint.md` › Layers and
-collisions), `PopupSurface` (the floating surface), `FieldFrame` (a field's box), `Wait` (a one-shot wait, the one
-`Timer` of Dome UI), `Typeahead` (a type-ahead's letters), and the globals `NoticeLook` (a notice's colours, icon and
-announcement), `BarValue` (how much of its track a bar fills) and `TooltipLayer` (the window's one tooltip, drawn by
-`DomeWindow` or by the popup it is in).
+properties, and whose Tab out turns the keyboard flag on), `placement.slint` (`Viewport` and `Placement`: where a
+popup goes, `docs/slint.md` › Layers and collisions), `PopupSurface` (the floating surface), `FieldFrame` (a field's
+box), `Wait` (a one-shot wait, the one `Timer` of Dome UI), `Typeahead` (a type-ahead's letters), and the globals
+`NoticeLook` (a notice's colours, icon and announcement), `BarValue` (how much of its track a bar fills) and
+`TooltipLayer` (the window's one tooltip, drawn by `DomeWindow` or by the popup it is in).
 `index.slint` also exports `Pressable`, `FocusTarget`, `FocusRing`, `ProgressRing`, `StateLook` and `TabMark` for an
 app's own components; screens never use them.
 
@@ -142,8 +142,9 @@ over, `primitives/child-widths.slint`), `MenuNav` (`menu.rs`, `menu_nav!`), `Pop
 `popup_press!`: a click outside a combo box's list sent again to the window), `OptionCardNav` and `RadioNav`
 (`radio.rs`, `option_card_nav!`, `radio_nav!`), `SegmentedNav` (`segmented.rs`, `segmented_nav!`), `SelectNav`
 (`select.rs`, `select_nav!`), `TableNav` (`table.rs`, `table_nav!`), `TabNav` (`roving.rs`, `tab_nav!`, which also
-builds the tabs' «⋯» menu) and `ToolBarFit` (`tool_bar.rs`, `tool_bar_fit!`). `roving.rs` is the walk the segmented
-control, the radios, the tabs and the toolbar share; `elide.rs` shortens a path in the middle, which Slint cannot.
+builds the tabs' «⋯» menu, `tab_menu_entries`, for any bar of tabs) and `ToolBarFit` (`tool_bar.rs`,
+`tool_bar_fit!`). `roving.rs` is the walk the segmented control, the radios, the tabs and the toolbar share; `elide.rs`
+shortens a path in the middle, which Slint cannot; `to_int` (in `lib.rs`) is the one saturated `usize` → Slint `int`.
 
 DiskDome's own components, in `crates/ui/ui/components/` with their tests in `crates/ui/tests/`: `DriveTabs`,
 `DrivePicker`, `DriveCard` (`kit-drives-section.slint`; `drive_tabs_headless.rs`, `drive_picker_headless.rs`,

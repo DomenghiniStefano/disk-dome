@@ -57,7 +57,6 @@ const POINTER_OWNERS: &[&str] = &[
 /// of a whole popup, list or field.
 const FOCUS_OWNERS: &[&str] = &[
     "dome-ui/components/dialog/dialog.slint",
-    "dome-ui/components/field/text-field.slint",
     "dome-ui/components/menu/anchored-popup.slint",
     "dome-ui/components/menu/context-menu.slint",
     "dome-ui/components/menu/menu-list.slint",
@@ -69,6 +68,7 @@ const FOCUS_OWNERS: &[&str] = &[
     "dome-ui/components/tool-bar/tool-bar-row.slint",
     "dome-ui/components/treemap/treemap.slint",
     "dome-ui/primitives/focus-target.slint",
+    "dome-ui/primitives/text-entry.slint",
 ];
 
 /// The file that places a `PopupWindow`: `AnchoredPopup` is the popup of every menu level and of the SearchField's
