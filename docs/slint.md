@@ -495,7 +495,7 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
 - **What a screen reader is told is read from the accessibility tree**, never from an `out` property added for the
   test: `i_slint_backend_testing::ElementHandle` finds an element by its accessible label and role and reads its
   description (the table's sorted header, `tests/table_headless.rs`), popups included. It needs the generated code's
-  debug info, which `crates/ui/build.rs` turns on for the development builds only (`kit`, `spikes`) and
+  debug info, which `crates/ui/build.rs` turns on for the development builds only (`kit`) and
   `crates/dome-ui-harness/build.rs` always.
 
 ## Automatic checks

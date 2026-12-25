@@ -38,7 +38,6 @@ Requirements: Rust (stable, installed through [rustup](https://rustup.rs/)); on 
 cargo run -p diskdome-ui          # the desktop app
 cargo run -p diskdome-cli         # the command line
 cargo run -p diskdome-ui --features kit -- --kit   # the design system's Kit window (development only)
-cargo run -p diskdome-ui --features spikes -- --spike-titlebar   # the throwaway proofs (development only)
 ./scripts/check.ps1               # every check the CI runs
 ./scripts/slint-format.ps1        # format the interface's .slint files
 ./scripts/translations.ps1        # add new interface strings to the Italian translation

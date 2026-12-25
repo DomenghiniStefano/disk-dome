@@ -457,58 +457,6 @@ msgctxt "PanelHeader"
 msgid "More"
 msgstr "Altro"
 
-msgctxt "ProofListWindow"
-msgid "% of parent"
-msgstr "% della cartella"
-
-msgctxt "ProofListWindow"
-msgid "DiskDome: list proof"
-msgstr "DiskDome: prova dell'elenco"
-
-msgctxt "ProofListWindow"
-msgid "Modified"
-msgstr "Modificato"
-
-msgctxt "ProofListWindow"
-msgid "Name"
-msgstr "Nome"
-
-msgctxt "ProofListWindow"
-msgid "Size"
-msgstr "Dimensione"
-
-msgctxt "ProofStatus"
-msgid "{} rows"
-msgstr "{} righe"
-
-msgctxt "ProofStatus"
-msgid "{} rows, sorted in {} ms"
-msgstr "{} righe, ordinate in {} ms"
-
-msgctxt "ProofStatus"
-msgid "{} rows, sorting…"
-msgstr "{} righe, ordinamento…"
-
-msgctxt "ProofTableWindow"
-msgid "% of parent"
-msgstr "% della cartella"
-
-msgctxt "ProofTableWindow"
-msgid "DiskDome: table proof"
-msgstr "DiskDome: prova della tabella"
-
-msgctxt "ProofTableWindow"
-msgid "Modified"
-msgstr "Modificato"
-
-msgctxt "ProofTableWindow"
-msgid "Name"
-msgstr "Nome"
-
-msgctxt "ProofTableWindow"
-msgid "Size"
-msgstr "Dimensione"
-
 msgctxt "ScanModeLine"
 msgid "Change"
 msgstr "Cambia"
@@ -686,38 +634,6 @@ msgstr "Riduci a icona"
 msgctxt "TitleBar"
 msgid "Restore"
 msgstr "Ripristina giù"
-
-msgctxt "TitlebarSpike"
-msgid "Close"
-msgstr "Chiudi"
-
-msgctxt "TitlebarSpike"
-msgid "DiskDome — title bar test"
-msgstr "DiskDome — prova della barra del titolo"
-
-msgctxt "TitlebarSpike"
-msgid "Maximize"
-msgstr "Ingrandisci"
-
-msgctxt "TitlebarSpike"
-msgid "Minimize"
-msgstr "Riduci a icona"
-
-msgctxt "TitlebarSpike"
-msgid "Restore"
-msgstr "Ripristina giù"
-
-msgctxt "TitlebarSpike"
-msgid "Switch to the dark theme"
-msgstr "Passa al tema scuro"
-
-msgctxt "TitlebarSpike"
-msgid "Switch to the light theme"
-msgstr "Passa al tema chiaro"
-
-msgctxt "TitlebarSpike"
-msgid "Title bar test: drag, double-click, snap, resize from every edge, Alt+Space, two monitors."
-msgstr "Prova della barra del titolo: trascina, doppio clic, aggancia, ridimensiona da ogni bordo, Alt+Spazio, due monitor."
 
 msgctxt "Toast"
 msgid "Close"

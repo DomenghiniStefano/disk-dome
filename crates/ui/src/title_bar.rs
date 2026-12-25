@@ -1,6 +1,6 @@
 //! The window's own title bar (`diskdome_platform::titlebar`, decision of 2026-11-25, `docs/screens.md` § 2.1): takes
-//! Windows' caption away once the native window exists and passes on what Windows does to the parts it keeps. Shared by
-//! the main window (`main_window.rs`) and the title bar spike (`spike.rs`).
+//! Windows' caption away once the native window exists and passes on what Windows does to the parts it keeps. Used by the
+//! main window (`main_window.rs`).
 
 use std::time::Duration;
 
