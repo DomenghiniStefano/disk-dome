@@ -106,8 +106,9 @@ export global Size {
     out property <length> table-columns-button: 22px;
     // The 2 px accent line where a dragged column lands (`crates/dome-ui/ui/components/table/table.slint`).
     out property <length> table-drop-line: 2px;
-    // How far the pointer must move before a press on a header becomes a drag (Windows' `SM_CXDRAG`, 4 px).
-    out property <length> table-drag-start: space-4;
+    // How far the pointer must move before a press becomes a drag: a table's header, a drive tab (Windows'
+    // `SM_CXDRAG`, 4 px).
+    out property <length> drag-start: space-4;
     // The progress ring in place of an icon (a pending row, `crates/dome-ui/ui/components/table/table.slint`; a busy
     // search field, `crates/dome-ui/ui/components/search-field/search-field.slint`): 16 px, a 2 px stroke.
     out property <float> ring-px: 16;
@@ -393,8 +394,9 @@ export global Size {
     out property <length> unit: 1px;
 
     // Layers inside the content (`docs/slint.md` › Layers and collisions), from the bottom: the sticky table header, the splitters' hit areas, the drag
-    // ghost, the notice (over content only), the dialog and its scrim. `z-sticky-header` and `z-drag-ghost` are read by
-    // nothing yet: the table puts its header and its drag ghost above the rows by drawing them later.
+    // ghost (a dragged drive tab over its neighbours), the notice (over content only), the dialog and its scrim.
+    // `z-sticky-header` is read by nothing yet: the table puts its header and its drag ghost above the rows by drawing
+    // them later.
     out property <float> z-sticky-header: 1;
     out property <float> z-splitter: 2;
     out property <float> z-drag-ghost: 3;

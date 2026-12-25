@@ -1,9 +1,10 @@
 // The DriveTabs' test window (`tests/drive_tabs_headless.rs`, `crates/ui/ui/components/drive-tabs.slint`): the tabs in
 // a title bar on `frame` at y = `inset`, `bar-width` wide and `titlebar` tall, with the toolbar's `bg` under it; an
 // area below that holds the focus as a screen's content would and sends the window's keys to the tabs; and what the
-// last event said. Kit only; the texts are the test's own.
+// last event said; a tab moved is handed to the test, which moves it in the tabs as a screen does. Kit only; the texts
+// are the test's own.
 
-import { DomeWindow, Size, Theme } from "@dome-ui";
+import { DomeWindow, Motion, Size, Theme } from "@dome-ui";
 import { Drive, TabFit, TabSize } from "../components/drive.slint";
 import { DriveTabs } from "../components/drive-tabs.slint";
 
@@ -27,8 +28,16 @@ export component KitDriveTabsHarness inherits DomeWindow {
     out property <int> tooltip-index: drive-tabs.tooltip-index;
     out property <bool> picker-open: drive-tabs.picker-open;
     out property <bool> tabs-focused: drive-tabs.has-focus;
-    // «selected 2», «close 3», «reopen», «drive 0»: the last event.
+    // «selected 2», «close 3», «reopen», «drive 0», «moved 1 3»: the last event.
     out property <string> said;
+    // Windows' «Animation effects» off: the test turns it on here, since `Motion` is not exported to Rust.
+    in property <bool> reduced;
+    changed reduced => {
+        Motion.reduced = self.reduced;
+    }
+
+    // A tab moved: the test moves it in `tabs`, as a screen does.
+    callback moved(from: int, to: int);
 
     // The focus in the content, as after a click in a screen's table.
     public function focus-content() {
@@ -59,6 +68,10 @@ export component KitDriveTabsHarness inherits DomeWindow {
                     }
                     reopen-requested => {
                         root.said = "reopen";
+                    }
+                    moved(from, to) => {
+                        root.said = "moved " + from + " " + to;
+                        root.moved(from, to);
                     }
                     drive-chosen(index) => {
                         root.said = "drive " + index;

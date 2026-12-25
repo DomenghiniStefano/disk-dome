@@ -113,6 +113,9 @@ export global DriveNav {
     // way whole from the widest tab, then folder names down to their narrowest, and past that the tabs that do not fit
     // leave the bar for the «⋯» (`more` wide), the current one always shown.
     pure callback fit(sizes: [TabSize], room: length, current-index: int, gap: length, more: length) -> TabFit;
+    // Where the tab dragged from `from` lands with its middle at `centre`: past the middle of each shown tab it
+    // crosses, Start never (`src/drive_fit.rs`).
+    pure callback drop-index(fit: TabFit, from: int, centre: length) -> int;
     // The DrivePicker's menu: the drives with their usage bars, «Recent», then «Choose a folder…» and «Network path…».
     pure callback picker-entries(drives: [Drive], recent: [Drive], texts: DriveMenuTexts) -> [MenuEntry];
     // What the picker entry with `id` stands for.

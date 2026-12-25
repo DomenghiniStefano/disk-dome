@@ -681,6 +681,7 @@ Owner, 2026-11-25 (card «Selezione multipla»; artboard «Selezione», and work
 | Ctrl+Shift+F | the Filters panel (§ 6.6) |
 | Ctrl+Tab, Ctrl+Shift+Tab | next / previous drive tab |
 | Ctrl+T, Ctrl+W, Ctrl+Shift+T | «+» menu, close a folder tab, reopen the last closed one |
+| Ctrl+Shift+PgUp / PgDn | move the current drive tab one place left / right (Edge, Windows Terminal) |
 | Backspace, Alt+↑ | treemap: up one level |
 | Ctrl+Alt+P | show or hide the side panel |
 | Ctrl+, | settings |
@@ -1078,7 +1079,7 @@ another section. A new control is added here before it is drawn; the Kit (`docs/
 | Control | Keys | Does |
 | --- | --- | --- |
 | DiskDome mark | Alt+Space | opens Windows' window menu (move, size, close) |
-| Drive tab | Ctrl+Tab, Ctrl+Shift+Tab | shows that drive with its selection, zoom and section as they were; drag to reorder |
+| Drive tab | Ctrl+Tab, Ctrl+Shift+Tab | shows that drive with its selection, zoom and section as they were; drag to reorder (Ctrl+Shift+PgUp / PgDn from the keyboard; Esc during the drag puts it back) |
 | Drive tab, right-click |  | menu: Scan again · Open in File Explorer · Drive properties · Close (folders only) · Close the others |
 | Tab × (folders and network only) | Ctrl+W, middle-click | closes the tab and frees its memory; Ctrl+Shift+T reopens it |
 | «+» | Ctrl+T | menu: drives not open · Scan a folder… · Network path… · recent folders |

@@ -1,6 +1,6 @@
 // The pointer and keyboard behaviour every clickable control shares (§ 5, states table): hover, press, a click,
-// Enter and Space, a middle click, and the Kit's forced states. A control draws its own look from `hovered`, `pressed`
-// and `show-focus`, and lays this over itself.
+// Enter and Space, a middle click, the pointer's events for a control that drags, and the Kit's forced states. A
+// control draws its own look from `hovered`, `pressed` and `show-focus`, and lays this over itself.
 //
 // Not a component of the design system: screens never use it. `index.slint` exports it only for an app's own
 // components built from Dome UI's (DiskDome's drive tabs, `docs/slint.md` › Layers and files).
@@ -22,11 +22,17 @@ export component Pressable {
     out property <bool> show-focus: focus.show-focus;
     // The keyboard focus is here, shown or not (a notice that stays while one of its buttons has the focus).
     out property <bool> has-focus: focus.has-focus;
+    // Where the pointer is over it, for a control that can be dragged (a drive tab).
+    out property <length> mouse-x: touch.mouse-x;
 
     // A click, Enter or Space.
     callback activated;
     // The middle button let go over it (a tab closes on it, as in every Windows tab bar).
     callback middle-clicked;
+    // Every pointer event, and a move while a button is held, for a control that can be dragged. A release after a
+    // drag says `activated` before its `up` when it is over the control.
+    callback pointer-event(event: PointerEvent);
+    callback moved;
     // Every other key, for controls that move inside (arrows): return `accept` to take it.
     callback key-pressed(event: KeyEvent) -> EventResult;
 
@@ -59,6 +65,10 @@ export component Pressable {
             if (event.kind == PointerEventKind.up && event.button == PointerEventButton.middle && self.has-hover) {
                 root.middle-clicked();
             }
+            root.pointer-event(event);
+        }
+        moved => {
+            root.moved();
         }
         clicked => {
             // A clicked control takes the focus as on Windows; the ring stays hidden until a key moves it.

@@ -7,7 +7,9 @@
 //! the `x` and a middle click ask to close a folder or network tab and never a drive's or Start; Ctrl+Shift+T asks to
 //! reopen and Ctrl+T opens the «+» menu; a narrow bar shows the «⋯» menu and slides to keep the current tab whole; a
 //! screen reader hears a tab list of named, selectable tabs described by their tooltips, and a folder's `x` as a
-//! «Close …» button.
+//! «Close …» button. A tab dragged past its neighbours' middles lands after them, those it passes gliding out of its
+//! way (at once under reduced motion); a press that hardly moves is a click; Esc puts a dragged tab back;
+//! Ctrl+Shift+PgDn / PgUp move the current tab, which a screen reader hears at its new place.
 
 #![cfg(feature = "kit")]
 
@@ -138,18 +140,32 @@ fn tabs() -> Vec<Drive> {
     ]
 }
 
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn drive_tabs_choose_close_and_overflow() {
+/// The test window over `tabs()`, shown; a tab it says moved is moved in its tabs, as a screen does.
+fn open() -> (Headless, KitDriveTabsHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitDriveTabsHarness::new().expect("the harness compiles");
     design_system::install(&harness);
     drives::install(&harness);
     harness.set_tabs(ModelRc::new(VecModel::from(tabs())));
+    let weak = harness.as_weak();
+    harness.on_moved(move |from, to| {
+        if let Some(harness) = weak.upgrade() {
+            let mut rows = drives::rows(&harness.get_tabs());
+            drives::move_tab(&mut rows, from, to);
+            harness.set_tabs(ModelRc::new(VecModel::from(rows)));
+        }
+    });
     // The words are checked in English whatever the PC's language is.
     slint::select_bundled_translation("en").expect("English is the source");
     harness.show().expect("the harness shows off screen");
     settle(&mut headless);
+    (headless, harness)
+}
+
+/// One test: the headless platform is installed once per thread.
+#[test]
+fn drive_tabs_choose_close_and_overflow() {
+    let (mut headless, harness) = open();
     let theme = harness.global::<Theme>();
     let ground = |headless: &Headless, x: f32| headless.pixel(x as usize, GROUND_Y as usize);
 
@@ -528,4 +544,176 @@ fn drive_tabs_choose_close_and_overflow() {
     // No sliver of a tab at the bar's start: Start is whole there.
     assert!(places[0].shown && places[0].x == 0.0);
     save_shot(&headless, "narrow");
+}
+
+/// The order of the tabs after Start, by name.
+const ORDER: [&str; 5] = ["C:", "D:", "E:", "emu-dome", "foto"];
+
+fn names(harness: &KitDriveTabsHarness) -> Vec<String> {
+    harness
+        .get_tabs()
+        .iter()
+        .map(|tab| tab.name.to_string())
+        .collect()
+}
+
+/// The middle of the tab at `index` (a place in the bar), in the window: the bar starts at its left edge.
+fn middle(harness: &KitDriveTabsHarness, index: usize) -> f32 {
+    let place = harness
+        .get_fit()
+        .places
+        .row_data(index)
+        .expect("a tab there");
+    place.x + place.width / 2.0
+}
+
+/// Pointer moves in a drag, a frame after each.
+const DRAG_STEPS: u32 = 12;
+/// Past a tab's middle by this much: the dragged tab's middle has crossed it.
+const PAST: f32 = 10.0;
+/// Under `drag-start` (4): a press that moves this little is a click.
+const JITTER: f32 = 2.0;
+/// Inside `Motion.fast` (90 ms), the others' glide: two frames this far apart differ while it runs.
+const GLIDE_STEP: Duration = Duration::from_millis(20);
+
+/// Dragging C: past the middles of D: and E: lands it after them, still the current tab.
+#[test]
+fn a_tab_dragged_past_its_neighbours_lands_after_them() {
+    let (mut headless, harness) = open();
+    assert_eq!(names(&harness), ORDER);
+    let from = middle(&harness, 1);
+    let to = middle(&harness, 3) + PAST;
+    headless.drag((from, MIDDLE_Y), (to, MIDDLE_Y), DRAG_STEPS);
+    settle(&mut headless);
+    assert_eq!(names(&harness), ["D:", "E:", "C:", "emu-dome", "foto"]);
+    assert_eq!(harness.get_said(), "moved 1 3");
+    assert_eq!(harness.get_current_index(), 3, "it stays the current tab");
+}
+
+/// A press that moves less than `drag-start` is a click: it chooses, and nothing moves.
+#[test]
+fn a_press_that_hardly_moves_chooses_and_moves_nothing() {
+    let (mut headless, harness) = open();
+    let at = middle(&harness, 2);
+    headless.drag((at, MIDDLE_Y), (at + JITTER, MIDDLE_Y), DRAG_STEPS);
+    settle(&mut headless);
+    assert_eq!(names(&harness), ORDER);
+    assert_eq!(harness.get_said(), "selected 2");
+    assert_eq!(harness.get_current_index(), 2);
+}
+
+/// Esc in the middle of a drag puts the tab back: its release moves nothing and chooses nothing.
+#[test]
+fn esc_puts_a_dragged_tab_back() {
+    let (mut headless, harness) = open();
+    let before = strip_at_rest(&mut headless, &harness);
+    let from = middle(&harness, 1);
+    let to = middle(&harness, 3) + PAST;
+    headless.press(from, MIDDLE_Y);
+    headless.frame();
+    headless.sweep((from, MIDDLE_Y), (to, MIDDLE_Y), DRAG_STEPS);
+    headless.press_key(Key::Escape);
+    headless.frame();
+    headless.release(to, MIDDLE_Y);
+    settle(&mut headless);
+    assert_eq!(names(&harness), ORDER, "nothing moved");
+    assert_eq!(harness.get_said(), "", "nothing was said");
+    assert_eq!(harness.get_current_index(), 1);
+    assert_eq!(
+        strip_at_rest(&mut headless, &harness),
+        before,
+        "every tab is back in its place"
+    );
+}
+
+/// The tabs' middle line, the pointer away from the bar and every glide and fade over.
+fn strip_at_rest(headless: &mut Headless, harness: &KitDriveTabsHarness) -> Vec<[u8; 4]> {
+    headless.hover(GROUND_DX, HEIGHT as f32 - 1.0);
+    headless.wait(AFTER_FADE);
+    strip(headless, harness)
+}
+
+/// The tabs' middle line across the window, but E:'s tab (place 3): its progress ring turns with the clock.
+fn strip(headless: &Headless, harness: &KitDriveTabsHarness) -> Vec<[u8; 4]> {
+    let e = harness.get_fit().places.row_data(3).expect("E:'s tab");
+    let turning = e.x as usize..=(e.x + e.width) as usize;
+    (0..WIDTH as usize)
+        .filter(|x| !turning.contains(x))
+        .map(|x| headless.pixel(x, MIDDLE_Y as usize))
+        .collect()
+}
+
+/// Ctrl+Shift+PgDn and Ctrl+Shift+PgUp move the current tab one place, from the window's content or the bar; a screen
+/// reader hears it at its new place.
+#[test]
+fn ctrl_shift_page_keys_move_the_current_tab() {
+    let (mut headless, harness) = open();
+    harness.invoke_focus_content();
+    headless.chord(
+        &[Key::Control, Key::Shift],
+        &SharedString::from(Key::PageDown),
+    );
+    settle(&mut headless);
+    assert_eq!(names(&harness), ["D:", "C:", "E:", "emu-dome", "foto"]);
+    assert_eq!(harness.get_said(), "moved 1 2");
+    assert_eq!(harness.get_current_index(), 2, "it stays the current tab");
+    let c: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(&harness, "Windows (C:)")
+        .filter(|element| element.accessible_role() == Some(AccessibleRole::Tab))
+        .collect();
+    assert_eq!(c.len(), 1, "one tab «Windows (C:)»");
+    assert_eq!(
+        c[0].accessible_item_index(),
+        Some(2),
+        "heard at its new place"
+    );
+
+    headless.click(middle(&harness, 2), MIDDLE_Y);
+    headless.chord(
+        &[Key::Control, Key::Shift],
+        &SharedString::from(Key::PageUp),
+    );
+    settle(&mut headless);
+    assert_eq!(names(&harness), ORDER, "from the bar too");
+    assert_eq!(harness.get_current_index(), 1);
+    headless.chord(
+        &[Key::Control, Key::Shift],
+        &SharedString::from(Key::PageUp),
+    );
+    settle(&mut headless);
+    assert_eq!(names(&harness), ORDER, "never before Start");
+}
+
+/// The strip's pixels after the dragged tab's middle crosses D:'s, twice `GLIDE_STEP` apart: D: glides out of its way.
+fn strip_while_gliding(reduced: bool) -> (Vec<[u8; 4]>, Vec<[u8; 4]>) {
+    let (mut headless, harness) = open();
+    harness.set_reduced(reduced);
+    settle(&mut headless);
+    let from = middle(&harness, 1);
+    let short = middle(&harness, 2) - PAST;
+    headless.press(from, MIDDLE_Y);
+    headless.frame();
+    headless.sweep((from, MIDDLE_Y), (short, MIDDLE_Y), DRAG_STEPS);
+    headless.hover(short + 2.0 * PAST, MIDDLE_Y);
+    headless.advance(GLIDE_STEP);
+    headless.frame();
+    let first = strip(&headless, &harness);
+    headless.advance(GLIDE_STEP);
+    headless.frame();
+    let second = strip(&headless, &harness);
+    headless.release(short + 2.0 * PAST, MIDDLE_Y);
+    (first, second)
+}
+
+/// Mid-drag the tab passed glides to its new place: two frames differ.
+#[test]
+fn the_tab_passed_glides_out_of_the_way() {
+    let (first, second) = strip_while_gliding(false);
+    assert_ne!(first, second, "D: is on its way");
+}
+
+/// Under reduced motion it is there at once: two frames are the same.
+#[test]
+fn under_reduced_motion_the_tab_passed_moves_at_once() {
+    let (first, second) = strip_while_gliding(true);
+    assert_eq!(first, second, "D: is already in its place");
 }

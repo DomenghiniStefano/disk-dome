@@ -439,8 +439,8 @@ meet.
 - The app's own drive components (`crates/ui/ui/components/drive-tabs.slint`,
   `crates/ui/ui/components/drive-picker.slint`, `crates/ui/ui/components/drive-card.slint`) in four sections after the
   treemap, over a fake PC in Rust (`src/kit_drives.rs`): live tabs in a title bar and in a bar too narrow for them,
-  wired to it (they choose, close, reopen and open the «+» menu's drives and recent folders), with «Remove / Plug in the
-  USB drive» and «Advance the scans»; a bar with one tab per state and bars in the hover, pressed and focus states; the
+  wired to it (they choose, close, reopen, move and open the «+» menu's drives and recent folders), with «Remove / Plug
+  in the USB drive» and «Advance the scans»; a bar with one tab per state and bars in the hover, pressed and focus states; the
   «+» full, empty and disabled; a drive card per state, which answer their actions.
 - «Views and operations» (`crates/ui/ui/components/view-switch.slint`, `crates/ui/ui/components/action-progress.slint`),
   after the drives: the ViewSwitch in Explore's bar, wired to a label and to Ctrl+Alt+1 / 2 / 3, and in the hover,
