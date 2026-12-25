@@ -280,7 +280,7 @@ component ToastCard inherits TouchArea {
 }
 
 export component Toast {
-    // The times, each a property whose default is its token, so a test window can stretch them.
+    // The times, each a property whose default is its token (`docs/slint.md` › Before writing): nothing sets them yet.
     in property <duration> read-time: Motion.notice-read;
     in property <duration> per-character: Motion.notice-per-character;
     in property <duration> min-time: Motion.notice-min;
