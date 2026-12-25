@@ -1,9 +1,9 @@
 //! The Select's answers (`crates/dome-ui/ui/components/select/select.slint`, and its searchable form, the Combobox)
 //! that Slint cannot compute: its list with the chosen item marked, the type-ahead and the arrows on the closed
-//! control, and the list filtered by what is typed in its search field. Pure functions over the menu's plain entries; `select_nav!` wires
-//! them to an app's `SelectNav` global.
+//! control, where the item-aligned list opens, and the list filtered by what is typed in its search field. Pure
+//! functions over the menu's plain entries; `select_nav!` wires them to an app's `SelectNav` global.
 
-use crate::menu::{MenuEntry, MenuEntryKind, is_item, step_among, typeahead_among};
+use crate::menu::{MenuEntry, MenuEntryKind, is_item, shown, step_among, typeahead_among};
 
 /// The entries as the Select's list draws them: every item becomes a check box item, checked only at `chosen`, so
 /// the chosen one carries the `check` and screen readers hear which one it is. Separators and titles stay as they
@@ -37,6 +37,54 @@ pub fn typeahead(entries: &[MenuEntry], from: i32, typed: &str) -> i32 {
 /// and ↑ the last, which is also what Home and End choose. -1 if no item is enabled.
 pub fn step(entries: &[MenuEntry], from: i32, by: i32) -> i32 {
     step_among(entries, from, by, false, |entry| !entry.disabled)
+}
+
+/// What places the item-aligned list, in logical pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ListFit {
+    /// The select's top edge, in window coordinates, and its height.
+    pub trigger_y: f32,
+    pub trigger_height: f32,
+    /// A row's height (items and section titles), and a drawn separator's.
+    pub row: f32,
+    pub separator: f32,
+    /// From the list frame's outer edge to its rows: its border and padding.
+    pub inset: f32,
+    /// The window's height, 0 while it is not known (nothing is moved then), and how far the list stays inside it.
+    pub window: f32,
+    pub margin: f32,
+}
+
+/// The top edge of the item-aligned list's frame, in window coordinates: the row at `chosen` (the first row with
+/// nothing chosen) laid over the select, their middles lined up, as Windows' combo box and Radix's `item-aligned`
+/// Select. Near the window's top or bottom edge the list moves to stay `margin` inside it; taller than the window, it
+/// keeps the top margin, and the list scrolls to the chosen row.
+pub fn aligned_top(entries: &[MenuEntry], chosen: i32, fit: ListFit) -> f32 {
+    let height = |(index, entry): (usize, &MenuEntry)| match entry.kind {
+        MenuEntryKind::Separator => {
+            if i32::try_from(index).is_ok_and(|index| shown(entries, index)) {
+                fit.separator
+            } else {
+                0.0
+            }
+        }
+        MenuEntryKind::Item
+        | MenuEntryKind::Checkbox
+        | MenuEntryKind::Radio
+        | MenuEntryKind::Section => fit.row,
+    };
+    let above = |end: usize| -> f32 { entries.iter().enumerate().take(end).map(height).sum() };
+    let at = usize::try_from(chosen)
+        .ok()
+        .filter(|&at| at < entries.len())
+        .unwrap_or(0);
+    // An empty list is one row tall, as `MenuList` is.
+    let list = above(entries.len()).max(fit.row) + 2.0 * fit.inset;
+    let top = fit.trigger_y + (fit.trigger_height - fit.row) / 2.0 - fit.inset - above(at);
+    if fit.window <= 0.0 {
+        return top;
+    }
+    top.min(fit.window - fit.margin - list).max(fit.margin)
 }
 
 /// The places of the entries the searchable Select's list shows for `query`, in order: the items whose label holds
@@ -116,6 +164,31 @@ macro_rules! select_nav {
             nav.on_step(|entries, from, by| {
                 $crate::select::step(&dome_ui_entries(&entries), from, by)
             });
+            nav.on_aligned_top(
+                |entries,
+                 chosen,
+                 trigger_y,
+                 trigger_height,
+                 row,
+                 separator,
+                 inset,
+                 window,
+                 margin| {
+                    $crate::select::aligned_top(
+                        &dome_ui_entries(&entries),
+                        chosen,
+                        $crate::select::ListFit {
+                            trigger_y,
+                            trigger_height,
+                            row,
+                            separator,
+                            inset,
+                            window,
+                            margin,
+                        },
+                    )
+                },
+            );
             nav.on_matches(|entries, query| {
                 let rows: Vec<$entry> = $crate::select::matches(&dome_ui_entries(&entries), &query)
                     .into_iter()
@@ -132,7 +205,10 @@ macro_rules! select_nav {
 
 #[cfg(test)]
 mod tests {
-    use super::{MenuEntry, MenuEntryKind, marked, matches, source_index, step, typeahead};
+    use super::{
+        ListFit, MenuEntry, MenuEntryKind, aligned_top, marked, matches, source_index, step,
+        typeahead,
+    };
 
     fn entry(kind: MenuEntryKind, label: &str, disabled: bool) -> MenuEntry {
         MenuEntry {
@@ -213,6 +289,81 @@ mod tests {
         );
         let none = [entry(MenuEntryKind::Item, "Allocated", true)];
         assert_eq!(step(&none, -1, 1), -1, "no enabled item");
+    }
+
+    /// A 28 px select in a 600 px window: 24 px rows, 9 px separators, the frame's 5 px inset, an 8 px margin.
+    fn fit(trigger_y: f32) -> ListFit {
+        ListFit {
+            trigger_y,
+            trigger_height: 28.0,
+            row: 24.0,
+            separator: 9.0,
+            inset: 5.0,
+            window: 600.0,
+            margin: 8.0,
+        }
+    }
+
+    /// The list `select()` makes: six rows of 24 and one separator of 9, inside 5 px on each side.
+    const LIST: f32 = 6.0 * 24.0 + 9.0 + 2.0 * 5.0;
+
+    #[test]
+    fn the_chosen_row_lies_over_the_select() {
+        // Modified (4) has Size, Name, the separator and the title above it: 3 × 24 + 9 = 81. Its middle on the
+        // select's: 300 + 14 - 12 = its top, 302; the frame 5 + 81 higher.
+        assert_eq!(aligned_top(&select(), 4, fit(300.0)), 302.0 - 5.0 - 81.0);
+        assert_eq!(
+            aligned_top(&select(), 0, fit(300.0)),
+            302.0 - 5.0,
+            "the first item"
+        );
+    }
+
+    #[test]
+    fn with_nothing_chosen_the_first_row_lies_over_the_select() {
+        assert_eq!(aligned_top(&select(), -1, fit(300.0)), 297.0);
+        assert_eq!(aligned_top(&select(), 99, fit(300.0)), 297.0);
+    }
+
+    #[test]
+    fn a_separator_not_drawn_takes_no_room() {
+        let entries = vec![
+            entry(MenuEntryKind::Separator, "", false),
+            entry(MenuEntryKind::Item, "Size", false),
+            entry(MenuEntryKind::Separator, "", false),
+            entry(MenuEntryKind::Separator, "", false),
+            entry(MenuEntryKind::Item, "Name", false),
+        ];
+        // Above Name: Size and one separator; the leading and the repeated one are not drawn.
+        assert_eq!(aligned_top(&entries, 4, fit(300.0)), 297.0 - 24.0 - 9.0);
+    }
+
+    #[test]
+    fn near_the_top_edge_the_list_keeps_the_margin() {
+        assert_eq!(aligned_top(&select(), 6, fit(0.0)), 8.0);
+    }
+
+    #[test]
+    fn near_the_bottom_edge_the_list_keeps_the_margin() {
+        assert_eq!(aligned_top(&select(), 0, fit(572.0)), 600.0 - 8.0 - LIST);
+    }
+
+    #[test]
+    fn a_list_taller_than_the_window_keeps_the_top_margin() {
+        let long: Vec<MenuEntry> = (0..30)
+            .map(|_| entry(MenuEntryKind::Item, "Item", false))
+            .collect();
+        assert_eq!(aligned_top(&long, 25, fit(300.0)), 8.0);
+        assert_eq!(aligned_top(&long, 0, fit(300.0)), 8.0);
+    }
+
+    #[test]
+    fn an_unknown_window_moves_nothing() {
+        let fit = ListFit {
+            window: 0.0,
+            ..fit(0.0)
+        };
+        assert_eq!(aligned_top(&select(), 4, fit), 2.0 - 5.0 - 81.0);
     }
 
     #[test]

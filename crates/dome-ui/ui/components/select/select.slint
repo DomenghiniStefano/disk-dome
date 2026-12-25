@@ -1,6 +1,11 @@
 // Select: a `secondary` button showing the chosen item (or the placeholder, in the button's own ink) with a
-// `chevron-down`, which opens a level-1 list (`Menu`, `menu-item` rows) under it, flipping above near the window's
-// bottom, never narrower than the select, every item drawn as a check box item checked on the chosen one. A click,
+// `chevron-down`, which opens a level-1 list (`Menu`, `menu-item` rows), every item drawn as a check box item checked
+// on the chosen one. `item-aligned` (the default, as Windows' combo box and Radix) lays the list over the select with
+// the chosen row on it (the first row with nothing chosen), the row's text where the select's is, reaching at least
+// to the select's right edge; near the window's edges it moves to stay `popup-margin` inside it (at the left or right
+// edge the texts then no longer line up), and a list taller than the window keeps the top margin and scrolls to the
+// chosen row. `popper` opens it under the select,
+// flipping above near the window's bottom, `side` and `align` as a menu's, never narrower than the select. A click,
 // Enter, Space, Alt+↓, Alt+↑ or F4 opens it on the chosen item, highlighted; with nothing chosen on the first item
 // (the keys) or none (the pointer). In the list the keys are a menu's: ↑ ↓ (stopping at the ends unless
 // `wrap-around`), Home, End, PgUp, PgDn, the type-ahead, Enter and Space choose, Esc and Tab close; a disabled item is
@@ -14,17 +19,15 @@
 // Short of room it gives way down to the button's minimum, cuts the text with «…» and says it whole in the tooltip
 // (the button's own).
 // `searchable` (the Combobox) puts a search field on top of the list: typing there narrows the list to the items
-// holding the text, and typing on the closed select opens it with that text; there ↓ and ↑ open the list too.
+// holding the text, and typing on the closed select opens it with that text; there ↓ and ↑ open the list too, and the
+// list is always `popper`, its field on top.
 //
 // Accessible as a `combobox`: its value the shown text, its name the placeholder unless one is given, expandable and
 // expanded while the list is open.
 //
-// Not done: Radix's `item-aligned` position (the list laid over the select with the chosen item on it, as Windows'
-// combo box): the list always opens under or above it.
-//
-// Slint strings have no prefix test and its functions no loops, so the marked list, the closed type-ahead and arrows
-// and the search are answered by Rust
-// through `SelectNav` (`crates/dome-ui/src/select.rs`, wired by `select_nav!` on every window).
+// Slint strings have no prefix test and its functions no loops, so the marked list, the closed type-ahead and arrows,
+// where the item-aligned list opens and the search are answered by Rust through `SelectNav`
+// (`crates/dome-ui/src/select.rs`, wired by `select_nav!` on every window).
 
 import { Size } from "../../tokens/size.slint";
 import { Icons } from "../../icons/icons.slint";
@@ -44,8 +47,10 @@ import {
     MenuEntry,
     MenuNav,
     MenuEntryKind,
+    MenuLook,
     MenuStart,
 } from "../menu/menu-list.slint";
+import { Viewport } from "../../primitives/placement.slint";
 import { MenuTrigger } from "../menu/menu-trigger.slint";
 
 // `small` sits in a toolbar beside small controls, `normal` in a toolbar or a form, `large` beside a large button;
@@ -61,6 +66,10 @@ export enum SelectWidth { longest, chosen, fill }
 // `start` (the default, as a Radix trigger) or in the `center`.
 export enum SelectTextAlign { start, center }
 
+// Where a select's list opens: laid over it with the chosen row on the select (`item-aligned`, the default, as
+// Windows' combo box and Radix's Select), or beside it as a menu (`popper`, Radix's other position).
+export enum SelectPosition { item-aligned, popper }
+
 // The answers Slint cannot compute (`crates/dome-ui/src/select.rs`).
 export global SelectNav {
     // The entries as the list draws them: every item a check box item, checked only at `chosen-index`.
@@ -74,6 +83,9 @@ export global SelectNav {
     pure callback matches(entries: [MenuEntry], query: string) -> [MenuEntry];
     // The place in `entries` of the row at `at` of `matches(entries, query)`; -1 if none.
     pure callback source-index(entries: [MenuEntry], query: string, at: int) -> int;
+    // The item-aligned list frame's top edge in window coordinates: the row at `chosen-index` (the first with none)
+    // over the select at `trigger-y`, `trigger-height` tall, moved to stay `margin` inside a `window` that tall.
+    pure callback aligned-top(entries: [MenuEntry], chosen-index: int, trigger-y: length, trigger-height: length, row: length, separator: length, inset: length, window: length, margin: length) -> length;
 }
 
 global SelectLook {
@@ -83,6 +95,12 @@ global SelectLook {
 
     public pure function text-align(align: SelectTextAlign) -> TextHorizontalAlignment {
         return align == SelectTextAlign.center ? TextHorizontalAlignment.center : TextHorizontalAlignment.left;
+    }
+
+    // From the select's left edge to its text at the start: the button's padding, tighter beside an icon, then the
+    // icon and its gap (`ButtonContent`'s rule, which it does not expose).
+    public pure function text-x(has-icon: bool) -> length {
+        return has-icon ? Size.button-pad-x-icon + Size.icon + Size.label-gap : Size.button-pad-x;
     }
 }
 
@@ -107,7 +125,9 @@ export component Select {
     // Said on hover and keyboard focus; empty, a cut value says itself whole.
     in property <string> tooltip;
 
-    // The list, as `Menu`'s own properties. It is never narrower than the button.
+    // Where the list opens: over the select (`item-aligned`) or beside it (`popper`); a `searchable` list is `popper`.
+    in property <SelectPosition> position: SelectPosition.item-aligned;
+    // The `popper` list, as `Menu`'s own properties. It is never narrower than the button.
     in property <PopupSide> side: PopupSide.bottom;
     in property <PopupAlign> align: PopupAlign.start;
     in property <length> list-min-width: Size.menu-min;
@@ -126,8 +146,30 @@ export component Select {
 
     // Opens the list on the chosen item; with none, on `start`.
     public function open(start: MenuStart) {
-        menu.open-for(0, 0, root.width, root.height, start);
+        if (!root.aligned) {
+            menu.open-for(0, 0, root.width, root.height, start);
+            return;
+        }
+        // A 0-tall anchor at the frame's top: the list opens right under it, the anchor's right edge on the select's.
+        let top = SelectNav.aligned-top(
+            root.entries,
+            root.current-index,
+            root.absolute-position.y,
+            root.height,
+            Size.menu-item,
+            MenuLook.height(MenuEntryKind.separator, Size.menu-item),
+            root.frame-inset,
+            Viewport.height,
+            Size.popup-margin);
+        menu.open-for(-root.text-shift, top - root.absolute-position.y, root.width + root.text-shift, 0, start);
     }
+
+    property <bool> aligned: root.position == SelectPosition.item-aligned && !root.searchable;
+    // `MenuFrame`'s edge and padding, around the rows.
+    property <length> frame-inset: Size.border-hairline + Size.menu-pad;
+    // How much further from the list's left edge the rows' text starts than the select's text from the select's: the
+    // item-aligned list starts that much to the left, so the two texts line up.
+    property <length> text-shift: root.frame-inset + MenuLook.label-x() - SelectLook.text-x(root.icon.width > 0);
 
     property <bool> chosen: root.current-index >= 0 && root.current-index < root.entries.length;
     property <string> shown: root.chosen ? root.entries[root.current-index].label : root.placeholder;
@@ -281,8 +323,10 @@ export component Select {
         query <=> root.query;
         search-placeholder: root.search-placeholder;
         empty-text: root.searchable ? @tr("No results") : "";
-        side: root.side;
-        align: root.align;
+        // Item-aligned, the list opens right under its anchor at its own top (`open`).
+        side: root.aligned ? PopupSide.bottom : root.side;
+        align: root.aligned ? PopupAlign.start : root.align;
+        gap: root.aligned ? 0 : Size.popup-gap;
         list-min-width: root.list-min-width;
         list-max-width: root.list-max-width;
         match-anchor-width: true;

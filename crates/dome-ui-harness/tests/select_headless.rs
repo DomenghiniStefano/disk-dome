@@ -1,14 +1,17 @@
 //! The Select off screen (`crates/dome-ui/ui/components/select/select.slint`), on its test window `KitSelectHarness`:
 //! its heights and widths (the icon and a long placeholder count in `longest`, `fill` takes its row, squeezed it keeps
 //! the button's minimum), the text in the centre, the leading icon, opening by pointer and keyboard on the chosen item
-//! or, with none, on the first, the last or no item; choosing, disabled items, the arrows stopping at the ends or going
+//! or, with none, on the first or no item; choosing, disabled items, the arrows stopping at the ends or going
 //! round, End, Home, PgDn, PgUp, the type-ahead and Space in the list, Esc and Tab closing it, Esc giving the focus
 //! back, the type-ahead on the closed select (its reset counted from the last letter, one letter repeated walking its
 //! items), Space within a type-ahead as a letter, open or closed, the closed select's arrows, Home and End choosing
-//! without opening, Alt+↓, Alt+↑ and F4 opening, a disabled select, the list never narrower than the select, opening above near the window's bottom, and Tab
-//! landing on the select itself.
+//! without opening, Alt+↓, Alt+↑ and F4 opening, the item-aligned list over the select with the chosen row on it (its
+//! text in line, kept inside the window at its edges, scrolled to the chosen row when taller), a disabled select, the
+//! `popper` list never narrower than the select and opening above near the window's bottom, and Tab landing on the
+//! select itself.
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves the select open and the long list open on its chosen item, for a look.
+//! `DISKDOME_KIT_SHOTS=<folder>` also saves the select open, the long list open on its chosen item, and the
+//! item-aligned lists, for a look.
 
 use std::ops::Range;
 use std::path::PathBuf;
@@ -98,6 +101,48 @@ fn ink(
 
 fn selections(harness: &KitSelectHarness) -> i32 {
     harness.global::<KitSelectProbe>().get_selections()
+}
+
+/// The item-aligned list's frame: its edge and `menu-pad`, around the rows.
+const INSET: f32 = 5.0;
+/// A drawn separator: its 1 px line and `space-4` above and below.
+const SEPARATOR: f32 = 9.0;
+/// `popup-margin`: how far a list stays inside the window.
+const MARGIN: f32 = 8.0;
+/// The item-aligned list starts this far left of its select, so the texts line up: the rows' text is `INSET` + 30 in
+/// from the list's edge (`item-pad-x` 8, the `icon` slot 16, `label-gap` 6), the select's `PAD_X` in from its own.
+const SHIFT: f32 = INSET + 30.0 - PAD_X as f32;
+/// A column inside the item-aligned rows' left padding (they start `INSET` in from the list, `item-pad-x` 8 wide),
+/// left of the select: no text, no check, no scroll bar.
+const PAD_COLUMN: f32 = SHIFT - INSET - 4.0;
+/// Above Type (5) in the harness's entries: Size, Name, Last modified, the separator, Allocated.
+const ABOVE_TYPE: f32 = 4.0 * ROW + SEPARATOR;
+
+/// The rows the highlighted row covers in column `x`, from `y` inside it: the run of its fill around `y`.
+fn highlight_band(headless: &Headless, x: f32, y: f32) -> Range<usize> {
+    let (x, y) = (x as usize, y as usize);
+    let fill = headless.pixel(x, y);
+    let top = (0..=y)
+        .rev()
+        .find(|&row| headless.pixel(x, row) != fill)
+        .map_or(0, |row| row + 1);
+    let bottom = (y..HEIGHT as usize)
+        .find(|&row| headless.pixel(x, row) != fill)
+        .unwrap_or(HEIGHT as usize);
+    top..bottom
+}
+
+/// The item-aligned select at (`x`, `y`) opened from the keyboard, risen into place: a click focuses it (and opens
+/// it), Esc closes it, the pointer leaves for the window's empty bottom-left corner, F4 opens it again. A list that
+/// opens under the pointer highlights the row there, which near an edge is not the chosen one.
+fn open_over(headless: &mut Headless, x: f32, y: f32) {
+    headless.click(x + ROW_X, y + CONTROL / 2.0);
+    headless.frame();
+    headless.press_key(Key::Escape);
+    headless.wait(MENU_FADE);
+    headless.hover(1.0, HEIGHT as f32 - 1.0);
+    headless.press_key(Key::F4);
+    headless.wait(OPENED);
 }
 
 /// One test: the headless platform is installed once per thread.
@@ -534,6 +579,110 @@ fn space_in_an_open_typeahead_is_a_letter() {
         LAST_MODIFIED,
         "«last m» highlighted Last modified"
     );
+}
+
+/// Item-aligned, the list opens over the select with the chosen row on it, their middles lined up: the row's top
+/// `(CONTROL - ROW) / 2` below the select's.
+#[test]
+fn the_list_opens_with_the_chosen_row_over_the_select() {
+    let (mut headless, harness) = start();
+    let (x, y) = (harness.get_over_x(), harness.get_over_y());
+    open_over(&mut headless, x, y);
+    assert!(harness.get_over_open());
+    save_shot(&headless, "over");
+    let top = y + (CONTROL - ROW) / 2.0;
+    assert_eq!(
+        highlight_band(&headless, x - PAD_COLUMN, y + CONTROL / 2.0),
+        top as usize..(top + ROW) as usize,
+        "the chosen row, Type, lies over the select"
+    );
+}
+
+/// Item-aligned, the chosen row's text starts where the select's did.
+#[test]
+fn the_chosen_rows_text_lines_up_with_the_selects() {
+    let (mut headless, harness) = start();
+    let (x, y, width) = (
+        harness.get_over_x(),
+        harness.get_over_y(),
+        harness.get_over_width(),
+    );
+    let ground = headless.pixel((x + 3.0) as usize, (y + CONTROL / 2.0) as usize);
+    let rows = (y + INK_INSET) as usize..(y + CONTROL - INK_INSET) as usize;
+    let text = x as usize + PAD_X - 1..(x + width) as usize - PAD_X_ICON - ICON - GAP;
+    let (closed_start, _) = headless
+        .ink_columns(text.clone(), rows.clone(), ground)
+        .expect("the select's text is drawn");
+
+    open_over(&mut headless, x, y);
+    let fill = headless.pixel((x - PAD_COLUMN) as usize, (y + CONTROL / 2.0) as usize);
+    let (open_start, _) = headless
+        .ink_columns(text, rows, fill)
+        .expect("the row's text is drawn");
+    assert_eq!(
+        open_start, closed_start,
+        "the row's text where the select's was"
+    );
+}
+
+/// At the window's top edge the list keeps `popup-margin` and the chosen row sits lower than the select.
+#[test]
+fn near_the_top_edge_the_list_keeps_the_margin() {
+    let (mut headless, harness) = start();
+    let x = harness.get_over_x();
+    open_over(&mut headless, x, 0.0);
+    save_shot(&headless, "over-top");
+    let top = MARGIN + INSET + ABOVE_TYPE;
+    assert_eq!(
+        highlight_band(&headless, x - PAD_COLUMN, top + ROW / 2.0),
+        top as usize..(top + ROW) as usize,
+        "the list from the margin down, Type in its place"
+    );
+}
+
+/// At the window's bottom edge the list keeps `popup-margin` and the chosen row sits higher than the select.
+#[test]
+fn near_the_bottom_edge_the_list_keeps_the_margin() {
+    let (mut headless, harness) = start();
+    let x = harness.get_over_x();
+    let y = harness.get_over_bottom_y();
+    assert_eq!(y, HEIGHT as f32 - CONTROL);
+    open_over(&mut headless, x, y);
+    // Five rows and the separator, in the frame: it ends `MARGIN` above the window's bottom.
+    let list = 5.0 * ROW + SEPARATOR + 2.0 * INSET;
+    let top = HEIGHT as f32 - MARGIN - list + INSET;
+    assert_eq!(
+        highlight_band(&headless, x - PAD_COLUMN, top + ROW / 2.0),
+        top as usize..(top + ROW) as usize,
+        "the list up from the margin, Size its first row"
+    );
+}
+
+/// A list taller than the window keeps the top margin and scrolls to the chosen row.
+#[test]
+fn a_list_taller_than_the_window_scrolls_to_the_chosen_row() {
+    let (mut headless, harness) = start();
+    let (x, y) = (harness.get_over_long_x(), harness.get_over_long_y());
+    open_over(&mut headless, x, y);
+    save_shot(&headless, "over-long");
+    // The rows' room: from the frame at the top margin to the one at the bottom margin.
+    let room = (MARGIN + INSET) as usize..(HEIGHT as f32 - MARGIN - INSET) as usize;
+    let column = (x - PAD_COLUMN) as usize;
+    let ground = headless.pixel(column, room.start);
+    let lit: Vec<usize> = room
+        .clone()
+        .filter(|&row| headless.pixel(column, row) != ground)
+        .collect();
+    let (Some(&first), Some(&last)) = (lit.first(), lit.last()) else {
+        panic!("the chosen row is in view");
+    };
+    assert_eq!(
+        first..last + 1,
+        first..first + ROW as usize,
+        "one whole row is highlighted"
+    );
+    assert_eq!(lit.len(), ROW as usize, "in one run");
+    assert!(room.start <= first && last < room.end);
 }
 
 /// Tab lands on the select the user sees, and Enter opens its list: the key shell around its button is no Tab stop of

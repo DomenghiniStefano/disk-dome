@@ -110,7 +110,15 @@ export global MenuKeys {
     }
 }
 
-global MenuLook {
+// The look of a menu's rows; the Select reads where a row's label starts and how tall a separator is, to lay its
+// item-aligned list over itself.
+export global MenuLook {
+    // From a row's left edge to its label: the row's padding, the leading slot and the gap after it, as `MenuRow` lays
+    // them out.
+    public pure function label-x() -> length {
+        return Size.item-pad-x + Size.icon + Size.label-gap;
+    }
+
     public pure function interactive(kind: MenuEntryKind) -> bool {
         return kind != MenuEntryKind.separator && kind != MenuEntryKind.section;
     }
