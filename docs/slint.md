@@ -21,7 +21,7 @@ The look itself is the token files (every value, «Tokens» below) and the canva
    more.
 4. **Subtle layers.** A floating element is a slightly lighter fill, a 1 px edge and a soft shadow. Panels
    never float: they are separated by a 1 px line.
-5. **Typography as structure.** Groups are made with type (an overline label, a heading weight, ink vs muted
+5. **Typography as structure.** Groups are made with type (a section label, a heading weight, ink vs muted
    ink), not with boxes and dividers.
 6. **The accent in small doses.** The main action of a view, the selection, the focus, the active state. One
    primary button per view at most.
@@ -183,7 +183,8 @@ The font, the weights and the steps (size / line, weight, tracking, use): `crate
   `font-size`, `font-weight` or `font-family`.
 - `map-name` and `map-name-xs` exist **only for names inside the map** (§ 4.4): there a name is a
   bonus on top of the hover line, which always shows the full name at `caption`. Nowhere else does text go below
-  `overline`.
+  `caption`.
+- A section label is `caption-strong` in `ink-muted`, in sentence case; no text is upper-cased.
 - Line height is the step's: a single-line `Label` is exactly that tall, text centred vertically.
 - **Truncation.** Names and paths are elided, never wrapped, in tables and bars: names at the end («progetto_fin…»),
   paths in the middle («C:\Users\stefa\…\node_modules»); the full text is in the tooltip. Wrapping only in

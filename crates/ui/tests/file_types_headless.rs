@@ -45,8 +45,8 @@ const NAME_X: f32 = INSET + 60.0;
 const CHEVRON_X: f32 = INSET + 6.0 + 8.0;
 /// In the first column but past a short name like «.mkv»: only the row's fill is drawn there.
 const EMPTY_NAME_X: f32 = INSET + 100.0;
-/// Inside the first segment of «Extensions | Categories»: after the overline (about 70 wide) and before the middle of
-/// the rest of the header, whatever font draws the overline.
+/// Inside the first segment of «Extensions | Categories»: after the section label (about 60 wide) and before the middle
+/// of the rest of the header, whatever font draws the label.
 const FIRST_SEGMENT_X: f32 = 150.0;
 /// Past the double-click interval, so a click after it is a new first click.
 const AFTER_CLICKS: Duration = Duration::from_millis(600);

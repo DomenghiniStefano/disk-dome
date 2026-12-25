@@ -14,16 +14,11 @@ export enum Elide { none, end, middle }
 // between words (dialogs, info bars, toasts, empty states), or anywhere, mid-word too (a long path in a dialog).
 export enum LabelWrap { none, word, anywhere }
 
-// The wrap mode and the text a label draws, shared with `SelectableLabel` so both read the same.
+// The wrap mode of a label, shared with `SelectableLabel` so both read the same.
 export global LabelLook {
     public pure function text-wrap(wrap: LabelWrap) -> TextWrap {
         return wrap == LabelWrap.word ? TextWrap.word-wrap
             : wrap == LabelWrap.anywhere ? TextWrap.char-wrap : TextWrap.no-wrap;
-    }
-
-    // Overline is upper-cased here; the translation stays lower-case.
-    public pure function shown(text: string, step: TypeStep) -> string {
-        return step == TypeStep.overline ? text.to-uppercase() : text;
     }
 }
 
@@ -64,7 +59,7 @@ export component Label {
     glyphs := Text {
         width: root.width;
         height: root.height;
-        text: LabelLook.shown(root.text, root.step);
+        text: root.text;
         color: Tones.ink(root.tone, root.category);
         font-family: Type.family-of(root.step);
         font-size: Type.size(root.step);
