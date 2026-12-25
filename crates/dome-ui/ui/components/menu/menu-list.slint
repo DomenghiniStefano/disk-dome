@@ -4,7 +4,7 @@
 // `Menu`, or on its own where a list behaves like a menu (the command palette).
 //
 // The label is `body`; a hint and the shortcut are `caption` `ink-faint`, the shortcut at the row's end; a section
-// title is `overline`. The highlight, from the pointer or the keys, is `control-hover`, not the accent: a menu is not
+// title is `overline`. The highlight, from the pointer or the keys, is `state-hover`, not the accent: a menu is not
 // a selection. A `danger` item has its text and icon in `danger`; a disabled one is faded by `disabled`, highlighted
 // by the keys but never chosen, as in Windows. A long label is cut at `list-max-width`. A disabled item's `reason`, or
 // else a cut label's whole text, shows in the row's tooltip: after the delay on hover, at once on the keys' highlight
@@ -20,11 +20,14 @@ import { TypeStep } from "../../tokens/type.slint";
 import { Icons } from "../../icons/icons.slint";
 import { InkTone } from "../../tones.slint";
 import { InputMode } from "../../input-mode.slint";
+import { StateLook } from "../../primitives/state-look.slint";
 import { Label } from "../label/label.slint";
 import { Icon, IconSize } from "../icon/icon.slint";
 import { ScrollBar } from "../scroll-bar/scroll-bar.slint";
 import { UsageBar, UsageBarSize } from "../usage-bar/usage-bar.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
+import { Wait } from "../../primitives/wait.slint";
+import { Typeahead } from "../../primitives/typeahead.slint";
 
 // What a menu entry is: a plain item, an item with a check box or a radio dot (a group runs between
 // separators or section titles), a separator line, or a section's overline title.
@@ -161,7 +164,7 @@ component MenuRow {
 
     if root.item && root.shown: Rectangle {
         border-radius: Size.radius-item;
-        background: root.highlighted ? Theme.control-hover : transparent;
+        background: StateLook.veil(root.highlighted, false);
         animate background { duration: Motion.fast; }
     }
 
@@ -326,8 +329,6 @@ export component MenuList {
     // A key the list does not use (Esc, ←, Tab): the menu around it decides.
     callback unhandled-key(event: KeyEvent) -> EventResult;
 
-    // Typed letters, for the type-ahead; cleared after `Motion.typeahead-reset`.
-    property <string> typed;
     // The item the pointer rests on, waiting for `Motion.submenu-delay` before its submenu opens.
     property <int> pending: -1;
     property <length> pending-y;
@@ -366,7 +367,7 @@ export component MenuList {
             root.go(MenuKeys.target(root.entries, root.highlighted-index, event.text, root.page, root.wrap-around));
             return accept;
         }
-        if (event.text == Key.Return || (event.text == Key.Space && root.typed == "")) {
+        if (event.text == Key.Return || (event.text == Key.Space && letters.typed == "")) {
             InputMode.keyboard = true;
             root.choose(root.highlighted-index, true);
             return accept;
@@ -391,11 +392,8 @@ export component MenuList {
     }
 
     function type(text: string) {
-        root.typed += text;
-        // `restart()` starts a running wait again, `running` a stopped one (`docs/slint.md` › Slint 1.19 traps).
-        typeahead-reset.running = true;
-        typeahead-reset.restart();
-        root.go(MenuNav.typeahead(root.entries, root.highlighted-index, root.typed));
+        letters.type(text);
+        root.go(MenuNav.typeahead(root.entries, root.highlighted-index, letters.typed));
     }
 
     function has-submenu(index: int) -> bool {
@@ -432,20 +430,12 @@ export component MenuList {
         }
     }
 
-    typeahead-reset := Timer {
-        interval: Motion.typeahead-reset;
-        running: false;
-        triggered => {
-            self.running = false;
-            root.typed = "";
-        }
-    }
+    // Typed letters, for the type-ahead.
+    letters := Typeahead { }
 
-    submenu-wait := Timer {
+    submenu-wait := Wait {
         interval: Motion.submenu-delay;
-        running: false;
-        triggered => {
-            self.running = false;
+        elapsed => {
             if (root.pending >= 0 && root.pending == root.highlighted-index) {
                 root.submenu-requested(root.entries[root.pending], root.pending, root.pending-y);
             }
@@ -499,8 +489,7 @@ export component MenuList {
                         if (entry.submenu && !entry.disabled) {
                             root.pending = index;
                             root.pending-y = self.y + flick.content-y;
-                            submenu-wait.running = true;
-                            submenu-wait.restart();
+                            submenu-wait.start();
                         }
                     }
                     left => {

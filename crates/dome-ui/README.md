@@ -58,13 +58,15 @@ crates/ui/ui/components/         DiskDome's own components, built only from `@do
 ```
 
 The primitives (`ui/primitives/`): `FocusTarget` (one keyboard stop), `Pressable` (pointer + keyboard, the states
-of § 5), `FocusRing`, `ProgressRing`, `TextEntry` (the one editable text, which like `Label` sets font properties),
-`placement.slint` (`Viewport` and `Placement`: where a popup goes, `docs/slint.md` › Layers and collisions),
-`PopupSurface` (the floating surface), `FieldFrame` (a field's box), and the globals `NoticeLook` (a notice's
-colours, icon and announcement), `BarValue` (how much of its track a bar fills) and `TooltipLayer` (the window's one
-tooltip, drawn by `DomeWindow` or by the popup it is in).
-`index.slint` also exports `Pressable`, `FocusTarget`, `FocusRing` and `ProgressRing` for an app's own components;
-screens never use them.
+of § 5), `FocusRing`, `ProgressRing`, `StateLook` (the one hover and press veil of a control with no fill at rest),
+`TabMark` (the current tab's `accent` mark), `TextEntry` (the one editable text, which like `Label` sets font
+properties), `placement.slint` (`Viewport` and `Placement`: where a popup goes, `docs/slint.md` › Layers and
+collisions), `PopupSurface` (the floating surface), `FieldFrame` (a field's box), `Wait` (a one-shot wait, the one
+`Timer` of Dome UI), `Typeahead` (a type-ahead's letters), and the globals `NoticeLook` (a notice's colours, icon and
+announcement), `BarValue` (how much of its track a bar fills) and `TooltipLayer` (the window's one tooltip, drawn by
+`DomeWindow` or by the popup it is in).
+`index.slint` also exports `Pressable`, `FocusTarget`, `FocusRing`, `ProgressRing`, `StateLook` and `TabMark` for an
+app's own components; screens never use them.
 
 ## Run-time switches
 
@@ -119,12 +121,12 @@ header comment and its test.
 | `SearchField` | search with its toggles, chips and suggestions (behaviour: its header comment and its tests, `search_headless.rs`, `search_suggestions_headless.rs`, `search_chips_headless.rs`) | `components/search-field/search-field.slint` | `kit-search-section.slint` | `search_headless.rs` |
 | `SegmentedControl` | one of a few options side by side (walk in `src/segmented.rs`; behaviour: its header comment and its test) | `components/segmented-control/segmented-control.slint` | `kit-segmented-section.slint` | `segmented_headless.rs` |
 | `Select` | one item from a list (answers in `src/select.rs`; behaviour: its header comment and its test) | `components/select/select.slint` | `kit-select-section.slint` | `select_headless.rs` |
-| `Splitter` | the handle between two panels; behaviour: its header comment and its test | `components/splitter/splitter.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
+| `Splitter` | the handle between two panels, in pixels or percent, a pane that can close; behaviour: its header comment and its tests, `bars_headless.rs`, `splitter_headless.rs` | `components/splitter/splitter.slint` | `kit-bars-section.slint` | `splitter_headless.rs` |
 | `StatusBar`, `StatusBarItem` | the bar at the window's bottom and its items; behaviour: its header comment and its test | `components/status-bar/status-bar.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
 | `Table` | the virtual table (selection in `src/table.rs`, columns in `src/table_columns.rs`; behaviour: its header comment and its tests, `crates/ui/tests/table_*_headless.rs`) | `components/table/table.slint` | `kit-table-section.slint` | `crates/ui/tests/table_headless.rs` |
 | `Tabs`, `TabPanel` | tabs and the content of one (walk in `src/roving.rs`; behaviour: its header comment and its test) | `components/tabs/tabs.slint` | `kit-tabs-section.slint` | `tabs_headless.rs` |
 | `ToggleButton` | a button that stays on or off (behaviour: its header comment and its test) | `components/toggle-button/toggle-button.slint` | `kit-toggle-section.slint` | `toggle_headless.rs` |
-| `ToolBar` | a bar of tools whose extra items fold into «⋯» (fit in `src/tool_bar.rs`; behaviour: its header comment and its test) | `components/tool-bar/tool-bar.slint` | `kit-bars-section.slint` | `bars_headless.rs` |
+| `ToolBar` | a bar of tools, horizontal or vertical, one Tab stop walked by the arrows, whose extra items fold into «⋯» (fit and walk in `src/tool_bar.rs`; behaviour: its header comment and its tests, `bars_headless.rs`, `tool_bar_headless.rs`) | `components/tool-bar/tool-bar.slint` | `kit-bars-section.slint` | `tool_bar_headless.rs` |
 | `Tooltip`, `TooltipBubble` | the hint of a control, drawn by `DomeWindow`, or over a popup by its `TooltipHost` (`tooltip-host.slint`) | `components/tooltip/tooltip.slint` | `kit-tooltip-section.slint` | `tooltip_headless.rs` |
 | `Treemap` | the map: an image of the buffer the app draws, with outlines and names (behaviour: its header comment and its test; what a screen reader hears: `crates/ui/tests/kit_gestures_headless.rs`) | `components/treemap/treemap.slint` | `kit-treemap-section.slint` | `treemap_headless.rs` |
 | `UsageBar` | used against free space; behaviour: its header comment and its test | `components/usage-bar/usage-bar.slint` | `kit-progress-section.slint` | `progress_headless.rs` |
@@ -134,8 +136,8 @@ What a component asks Rust for (Slint has no loops, no recursion, no prefix test
 `MenuNav` (`menu.rs`, `menu_nav!`), `OptionCardNav` and `RadioNav` (`radio.rs`, `option_card_nav!`, `radio_nav!`),
 `SegmentedNav` (`segmented.rs`, `segmented_nav!`), `SelectNav` (`select.rs`, `select_nav!`), `TableNav` (`table.rs`,
 `table_nav!`), `TabNav` (`roving.rs`, `tab_nav!`, which also builds the tabs' «⋯» menu) and `ToolBarFit`
-(`tool_bar.rs`, `tool_bar_fit!`). `roving.rs` is the walk the segmented control, the radios and the tabs share;
-`elide.rs` shortens a path in the middle, which Slint cannot.
+(`tool_bar.rs`, `tool_bar_fit!`). `roving.rs` is the walk the segmented control, the radios, the tabs and the toolbar
+share; `elide.rs` shortens a path in the middle, which Slint cannot.
 
 DiskDome's own components, in `crates/ui/ui/components/` with their tests in `crates/ui/tests/`: `DriveTabs`,
 `DrivePicker`, `DriveCard` (`kit-drives-section.slint`; `drive_tabs_headless.rs`, `drive_picker_headless.rs`,

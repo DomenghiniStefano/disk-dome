@@ -33,6 +33,7 @@ import {
     PopupAnchor,
 } from "../../primitives/placement.slint";
 import { TooltipLayer } from "../../primitives/tooltip-layer.slint";
+import { Wait } from "../../primitives/wait.slint";
 import { InputMode } from "../../input-mode.slint";
 import { TooltipHost } from "../tooltip/tooltip-host.slint";
 import { MenuFrame } from "menu-frame.slint";
@@ -122,11 +123,11 @@ component MenuLevel {
             return;
         }
         root.leaving = true;
-        fade.running = true;
+        fade.start();
     }
 
     public function finish() {
-        fade.running = false;
+        fade.stop();
         popup.close();
         root.leaving = false;
     }
@@ -134,11 +135,9 @@ component MenuLevel {
     width: 0;
     height: 0;
 
-    fade := Timer {
+    fade := Wait {
         interval: Motion.fast;
-        running: false;
-        triggered => {
-            self.running = false;
+        elapsed => {
             root.faded();
         }
     }

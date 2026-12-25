@@ -1,7 +1,7 @@
 // Tabs: a row of text tabs that chooses which panel shows (the section bar, a dialog's tabs), `tabbar` tall.
 // Text `body` `ink-muted`, each tab its label with `tab-pad-x` on both sides; the current tab `ink` with a
-// `tab-indicator` `accent` underline inside the bar's bottom, as wide as the label (pending design); hover `hover`,
-// pressed `control-pressed`; no icons. The tabs hug their labels and the screen places them.
+// `tab-indicator` `accent` underline inside the bar's bottom, as wide as the label (pending design); hover
+// `state-hover`, pressed `state-press`; no icons. The tabs hug their labels and the screen places them.
 //
 // One Tab stop, on the current tab: ← → move between the tabs, Home and End go to the first and last, skipping
 // disabled tabs, and `wrap-around` goes round the ends (as Radix); ↑ ↓ are left to the screen (a horizontal list, as
@@ -38,6 +38,8 @@ import { Icons } from "../../icons/icons.slint";
 import { Pressable } from "../../primitives/pressable.slint";
 import { FocusTarget } from "../../primitives/focus-target.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
+import { StateLook } from "../../primitives/state-look.slint";
+import { TabMark } from "../../primitives/tab-mark.slint";
 import { ButtonContent } from "../button/button-content.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
 import { MenuButton } from "../menu/menu-button.slint";
@@ -254,7 +256,7 @@ export component Tabs {
                 min-width: root.menu-mode ? content.preferred-width : min(Size.tab-min-w, content.preferred-width);
                 preferred-width: content.preferred-width;
                 border-radius: Size.radius-control;
-                background: tab.pressed ? Theme.control-pressed : tab.hovered ? Theme.hover : transparent;
+                background: StateLook.veil(tab.hovered, tab.pressed);
                 animate background { duration: Motion.fast; }
 
                 accessible-role: AccessibleRole.tab;
@@ -276,12 +278,7 @@ export component Tabs {
                     opacity: item.disabled ? Size.disabled : 1;
                 }
 
-                if chosen: Rectangle {
-                    x: Size.tab-pad-x;
-                    y: parent.height - self.height;
-                    width: max(0, parent.width - 2 * Size.tab-pad-x);
-                    height: Size.tab-indicator;
-                    background: Theme.accent;
+                if chosen: TabMark {
                     opacity: item.disabled ? Size.disabled : 1;
                 }
 

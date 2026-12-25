@@ -1,0 +1,11 @@
+// as: dome-ui/components/select/select.slint
+// A wait of its own: started again by `running` alone, it keeps its first wait.
+export component Bad inherits Rectangle {
+    reset := Timer {
+        interval: Motion.typeahead-reset;
+        triggered => {
+            self.running = false;
+        }
+    }
+    function typed() { reset.running = true; }
+}

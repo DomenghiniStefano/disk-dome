@@ -14,6 +14,7 @@ import { KitState } from "../../kit-state.slint";
 import { PopupSide } from "../../popup.slint";
 import { Pressable } from "../../primitives/pressable.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
+import { StateLook } from "../../primitives/state-look.slint";
 import { Label } from "../label/label.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
 
@@ -35,10 +36,6 @@ global StatusBarLook {
             : dot == StatusBarDot.warning ? Theme.warning
             : dot == StatusBarDot.danger ? Theme.danger
             : Theme.ink-faint;
-    }
-
-    public pure function fill(hovered: bool, pressed: bool) -> color {
-        return pressed ? Theme.control-pressed : hovered ? Theme.control-hover : transparent;
     }
 }
 
@@ -78,7 +75,7 @@ export component StatusBarItem {
 
     Rectangle {
         border-radius: Size.radius-button;
-        background: StatusBarLook.fill(press.hovered, press.pressed);
+        background: StateLook.veil(press.hovered, press.pressed);
         animate background { duration: Motion.fast; }
     }
 

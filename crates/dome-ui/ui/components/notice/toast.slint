@@ -65,6 +65,8 @@ import { NoticeLook } from "../../primitives/notice-look.slint";
 import { PopupSurface } from "../../primitives/popup-surface.slint";
 import { Pressable } from "../../primitives/pressable.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
+import { Wait } from "../../primitives/wait.slint";
+import { StateLook } from "../../primitives/state-look.slint";
 import { Label, LabelWrap } from "../label/label.slint";
 import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
@@ -118,7 +120,7 @@ component ToastRowAction {
 
     Rectangle {
         border-radius: Size.radius-button;
-        background: press.pressed ? Theme.control-pressed : press.hovered ? Theme.control-hover : transparent;
+        background: StateLook.veil(press.hovered, press.pressed);
         animate background { duration: Motion.fast; }
     }
 
@@ -401,9 +403,12 @@ export component Toast {
         root.left = root.time;
         root.since = animation-tick();
         root.open = true;
-        // Already running for the notice it replaces: its time starts again.
+        // Already running for the notice it replaces: its time starts again. `changed running` sees only the running at
+        // the end of a frame, so a notice that does not run stops the clock a replaced one started in the same frame.
         if (root.running) {
-            clock.restart();
+            clock.start();
+        } else {
+            clock.stop();
         }
     }
 
@@ -434,8 +439,18 @@ export component Toast {
     changed running => {
         if (self.running) {
             root.since = animation-tick();
-        } else if (root.open) {
-            root.left = animation-tick() - root.since < root.left ? root.left - (animation-tick() - root.since) : 0;
+            clock.start();
+        } else {
+            clock.stop();
+            if (root.open) {
+                root.left = animation-tick() - root.since < root.left ? root.left - (animation-tick() - root.since) : 0;
+            }
+        }
+    }
+    // Set again while a fade runs, it keeps running: the fade ends `Motion.fast` after it began.
+    changed leaving => {
+        if (self.leaving) {
+            fade.start();
         }
     }
     // Back from under a popup or a dialog: the full time again.
@@ -467,19 +482,20 @@ export component Toast {
         }
     }
 
-    clock := Timer {
+    clock := Wait {
         interval: root.left;
-        running: root.running;
-        triggered => {
-            root.finish(ToastEnd.timeout, root.focus-in);
+        // Started by `show()`, it outlives a notice that stopped running (closed, held, hovered, focused) in the frame
+        // it was shown, before `changed running` saw it run.
+        elapsed => {
+            if (root.running) {
+                root.finish(ToastEnd.timeout, root.focus-in);
+            }
         }
     }
 
-    // Set again while a fade runs, it keeps running: the fade ends `Motion.fast` after it began.
-    Timer {
+    fade := Wait {
         interval: Motion.fast;
-        running: root.leaving;
-        triggered => {
+        elapsed => {
             root.leaving = false;
         }
     }

@@ -16,12 +16,15 @@ export { Icons } from "icons/icons.slint";
 // Keyboard navigation state and popup placement, for components built on top of these ones.
 export { InputMode } from "input-mode.slint";
 export { Viewport, Placement, PopupAnchor } from "primitives/placement.slint";
-// The behaviour every control shares and the progress ring, for an app's own components built from these ones
-// (DiskDome's drive tabs and cards, `docs/slint.md` › Layers and files); screens never use them.
+// The behaviour every control shares, the progress ring, the veil under the pointer and the current tab's mark, for
+// an app's own components built from these ones (DiskDome's drive tabs and cards, `docs/slint.md` › Layers and files);
+// screens never use them.
 export { FocusRing } from "primitives/focus-ring.slint";
 export { FocusTarget } from "primitives/focus-target.slint";
 export { Pressable } from "primitives/pressable.slint";
 export { ProgressRing } from "primitives/progress-ring.slint";
+export { StateLook } from "primitives/state-look.slint";
+export { TabMark } from "primitives/tab-mark.slint";
 
 // The enums a primitive needs too, which therefore live outside the components: the Kit's forced state, the notice
 // kinds, the popup sides and the ink roles (with their colours). Every other enum comes with its component below.
@@ -131,7 +134,11 @@ export {
     SelectWidth,
     SelectTextAlign,
 } from "components/select/select.slint";
-export { Splitter } from "components/splitter/splitter.slint";
+export {
+    Splitter,
+    SplitterUnit,
+    SplitterCollapsible,
+} from "components/splitter/splitter.slint";
 export { StatusBar } from "components/status-bar/status-bar.slint";
 export {
     StatusBarItem,

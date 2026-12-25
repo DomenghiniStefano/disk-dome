@@ -1,0 +1,183 @@
+// The ToolBar's test window (`tests/tool_bar_headless.rs`; `crates/dome-ui/ui/components/tool-bar/`): a vertical
+// toolbar of icon-only items (a button, a toggle, a separator, two buttons) at the window's left edge, as tall as the
+// test makes it, so its last items fold into «⋯»; a horizontal one between two buttons, for its one Tab stop and its
+// arrows; and one of a toggle group, independent toggles and a link. Tests only; texts are the test's own, not
+// translated.
+
+import {
+    DomeWindow,
+    Size,
+    Icons,
+    Button,
+    ToolBar,
+    ToolBarItem,
+    ToolBarItemKind,
+} from "@dome-ui";
+
+export component KitToolBarHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // The vertical bar: as tall as the test makes it, and what it reports.
+    in-out property <length> column-height: Size.window-min-h;
+    out property <length> column-width: column.width;
+    out property <int> column-shown: column.shown-count;
+    out property <bool> column-overflowing: column.overflowing;
+    in-out property <[ToolBarItem]> column-items: [
+        { id: "up", text: "Up", icon: Icons.corner-left-up, icon-only: true },
+        {
+            id: "panel",
+            kind: ToolBarItemKind.toggle,
+            text: "Panel",
+            icon: Icons.panel-right,
+            icon-only: true
+        },
+        { kind: ToolBarItemKind.separator },
+        { id: "filters", text: "Filters", icon: Icons.filter, icon-only: true },
+        { id: "export", text: "Export", icon: Icons.share, icon-only: true },
+    ];
+
+    // The horizontal bar: as wide as the test makes it, between the buttons `before` and `after`; its third item is
+    // disabled.
+    in-out property <length> row-width: Size.dialog-lg;
+    out property <int> row-shown: row.shown-count;
+    in-out property <[ToolBarItem]> row-items: [
+        { id: "back", text: "Back", icon: Icons.corner-left-up, icon-only: true },
+        {
+            id: "panel",
+            kind: ToolBarItemKind.toggle,
+            text: "Panel",
+            icon: Icons.panel-right,
+            icon-only: true
+        },
+        { id: "delete", text: "Delete", icon: Icons.trash-2, icon-only: true, disabled: true },
+        { kind: ToolBarItemKind.separator },
+        { id: "filters", text: "Filters", icon: Icons.filter, icon-only: true },
+        { id: "export", text: "Export", icon: Icons.share, icon-only: true },
+    ];
+
+    // The bar of a toggle group, as wide as the test makes it.
+    in-out property <length> group-width: Size.dialog-lg;
+    in-out property <[ToolBarItem]> group-items: [
+        {
+            id: "tree",
+            kind: ToolBarItemKind.toggle,
+            text: "Tree",
+            icon: Icons.list-tree,
+            icon-only: true,
+            group: "view"
+        },
+        {
+            id: "map",
+            kind: ToolBarItemKind.toggle,
+            text: "Map",
+            icon: Icons.layout-dashboard,
+            icon-only: true,
+            group: "view"
+        },
+        { kind: ToolBarItemKind.separator },
+        {
+            id: "hidden",
+            kind: ToolBarItemKind.toggle,
+            text: "Hidden files",
+            icon: Icons.file-question,
+            icon-only: true
+        },
+        {
+            id: "system",
+            kind: ToolBarItemKind.toggle,
+            text: "System files",
+            icon: Icons.shield-alert,
+            icon-only: true
+        },
+        {
+            id: "help",
+            kind: ToolBarItemKind.link,
+            text: "Help",
+            icon: Icons.circle-help,
+            icon-only: true
+        },
+    ];
+
+    // What was last chosen, in either bar or by the two buttons (the test clears it).
+    in-out property <string> last-id;
+    out property <bool> last-checked;
+    out property <int> activations;
+
+    column := ToolBar {
+        x: 0;
+        y: 0;
+        height: root.column-height;
+        orientation: Orientation.vertical;
+        items: root.column-items;
+        accessible-label: "Tools";
+        activated(id) => {
+            root.last-id = id;
+            root.activations += 1;
+        }
+        toggled(id, checked) => {
+            root.last-id = id;
+            root.last-checked = checked;
+        }
+    }
+
+    Button {
+        x: Size.dialog-sm;
+        y: 0;
+        text: "Before";
+        clicked => {
+            root.last-id = "before";
+            root.activations += 1;
+        }
+    }
+
+    row := ToolBar {
+        x: Size.dialog-sm;
+        y: Size.toolbar;
+        width: root.row-width;
+        items: root.row-items;
+        accessible-label: "Actions";
+        activated(id) => {
+            root.last-id = id;
+            root.activations += 1;
+        }
+        toggled(id, checked) => {
+            root.last-id = id;
+            root.last-checked = checked;
+        }
+    }
+
+    Button {
+        x: Size.dialog-sm;
+        y: 2 * Size.toolbar;
+        text: "After";
+        clicked => {
+            root.last-id = "after";
+            root.activations += 1;
+        }
+    }
+
+    // A bar of a single-choice group (Tree, Map), two independent toggles and a link, under `After`.
+    out property <string> group-log;
+    in-out property <string> last-link;
+    out property <int> group-shown: group-bar.shown-count;
+
+    group-bar := ToolBar {
+        x: Size.dialog-sm;
+        y: 3 * Size.toolbar;
+        width: root.group-width;
+        items: root.group-items;
+        accessible-label: "View";
+        activated(id) => {
+            root.last-id = id;
+            root.activations += 1;
+        }
+        // Every flip in turn, as «id+» or «id-».
+        toggled(id, checked) => {
+            root.group-log += id + (checked ? "+ " : "- ");
+        }
+        link-opened(id) => {
+            root.last-link = id;
+        }
+    }
+}

@@ -1,6 +1,7 @@
 //! The DriveTabs off screen (`crates/ui/ui/components/drive-tabs.slint`), on the test window `KitDriveTabsHarness`: the
-//! current tab takes `bg` and the others the bar's ground, a hovered one `control-pressed`; a drive's usage bar turns
-//! `ink-faint` while its live updates are paused, and stays while it is scanned again, not in its first scan; a click,
+//! current tab takes `bg` and a 2 px `accent` mark under its content, `tab-pad-x` in from either side, the others the
+//! bar's ground and no mark, a hovered one `state-hover`; a drive's usage bar turns `ink-faint` while its live updates
+//! are paused, and stays while it is scanned again, not in its first scan; a click,
 //! ← → Home End (going round) choose; the current tab's tooltip shows at once from the keyboard and Esc puts it away;
 //! the bar is one Tab stop; Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn / PgUp work from the window's content; Ctrl+W, Ctrl+F4,
 //! the `x` and a middle click ask to close a folder or network tab and never a drive's or Start; Ctrl+Shift+T asks to
@@ -31,6 +32,10 @@ const GROUND_DX: f32 = 6.0;
 const GROUND_Y: f32 = INSET + 5.0;
 /// A tab's middle line, where its usage bar is.
 const MIDDLE_Y: f32 = INSET + BAR / 2.0;
+/// The current tab's mark: `tab-indicator` (2) tall, in the tab's bottom rows; this is the upper one.
+const MARK_Y: f32 = INSET + BAR - 2.0;
+/// How far a translucent fill's pixel may be from its computed blend, per channel (the renderer rounds).
+const BLEND_TOLERANCE: u8 = 2;
 /// A tab's end: `tab-pad-x` (10), or `space-4` (4) before a closable tab's 16 px `x` (`chip-remove`).
 const PAD_X: f32 = 10.0;
 const CLOSE_PAD: f32 = 4.0;
@@ -65,6 +70,28 @@ fn settle(headless: &mut Headless) {
 
 fn rgba(colour: slint::Color) -> [u8; 4] {
     [colour.red(), colour.green(), colour.blue(), colour.alpha()]
+}
+
+/// A translucent `colour` laid over an opaque `ground`, as the renderer blends it.
+fn over(colour: slint::Color, ground: slint::Color) -> [u8; 4] {
+    let alpha = u32::from(colour.alpha());
+    let mix = |top: u8, under: u8| {
+        u8::try_from((u32::from(top) * alpha + u32::from(under) * (255 - alpha)) / 255)
+            .unwrap_or(u8::MAX)
+    };
+    [
+        mix(colour.red(), ground.red()),
+        mix(colour.green(), ground.green()),
+        mix(colour.blue(), ground.blue()),
+        255,
+    ]
+}
+
+/// Whether two pixels are the same colour, give or take the renderer's rounding of a blend.
+fn near(got: [u8; 4], want: [u8; 4]) -> bool {
+    got.iter()
+        .zip(want.iter())
+        .all(|(got, want)| got.abs_diff(*want) <= BLEND_TOLERANCE)
 }
 
 fn drive(name: &str, label: &str, state: DriveScanState, used: f32) -> Drive {
@@ -180,14 +207,75 @@ fn drive_tabs_choose_close_and_overflow() {
         "a tab at rest has no fill"
     );
 
-    // A hovered tab takes `control-pressed`.
+    // The current tab's mark: 2 px of `accent` in its bottom rows, `tab-pad-x` in from either side.
+    let accent = rgba(theme.get_accent());
+    let c_end = c_x + harness.get_current_width();
+    let at = |headless: &Headless, x: f32, y: f32| headless.pixel(x as usize, y as usize);
+    for y in [MARK_Y, MARK_Y + 1.0] {
+        assert_eq!(
+            at(&headless, c_x + PAD_X, y),
+            accent,
+            "the mark starts at `tab-pad-x`"
+        );
+        assert_eq!(
+            at(&headless, c_end - PAD_X - 1.0, y),
+            accent,
+            "the mark ends `tab-pad-x` before the edge"
+        );
+    }
+    assert_eq!(
+        at(&headless, c_x + PAD_X - 1.0, MARK_Y),
+        rgba(theme.get_bg()),
+        "inset by `tab-pad-x`"
+    );
+    assert_eq!(
+        at(&headless, c_end - PAD_X, MARK_Y),
+        rgba(theme.get_bg()),
+        "inset at the end too"
+    );
+    assert_eq!(
+        at(&headless, c_x + PAD_X, MARK_Y - 1.0),
+        rgba(theme.get_bg()),
+        "2 px tall"
+    );
+    assert_eq!(
+        at(&headless, PAD_X, MARK_Y),
+        rgba(theme.get_frame()),
+        "no mark under a tab that is not current"
+    );
+
+    // A folder tab closes: its `x` sits `space-4` from the edge, and its mark still ends `tab-pad-x` before it, under
+    // the `x`, as far in as it starts.
+    harness.set_current_index(4);
+    settle(&mut headless);
+    // Past the fill's fade to `bg`.
+    headless.wait(AFTER_FADE);
+    let folder_end = harness.get_current_x() + harness.get_current_width();
+    assert_eq!(
+        at(&headless, folder_end - PAD_X - 1.0, MARK_Y),
+        accent,
+        "a closable tab's mark ends at `tab-pad-x` too"
+    );
+    assert_eq!(
+        at(&headless, folder_end - PAD_X, MARK_Y),
+        rgba(theme.get_bg()),
+        "not on to the `x`'s end"
+    );
+    harness.set_current_index(1);
+    settle(&mut headless);
+
+    // A hovered tab takes `state-hover` over the bar's ground, and no mark: only the current tab has one. On `frame`
+    // the veil is within a step of the old `control-pressed`, so this check cannot tell them apart; the shared veil is
+    // proved by the tests whose grounds can (`bars`, `action_progress`, `view_switch`, `choice`).
     headless.hover(GROUND_DX, MIDDLE_Y);
     headless.wait(AFTER_FADE);
-    assert_eq!(
-        ground(&headless, GROUND_DX),
-        rgba(theme.get_control_pressed()),
-        "hover"
-    );
+    let hovered = over(theme.get_state_hover(), theme.get_frame());
+    for (got, what) in [
+        (ground(&headless, GROUND_DX), "hover"),
+        (at(&headless, PAD_X, MARK_Y), "no mark on hover"),
+    ] {
+        assert!(near(got, hovered), "{what}: {got:?} against {hovered:?}");
+    }
 
     // C:'s bar: its first half `bar-fill`; D:'s, paused, `ink-faint`.
     let bar_start = |x: f32, width: f32| x + width - PAD_X - USAGE_W;

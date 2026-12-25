@@ -1,0 +1,7 @@
+// as: dome-ui/components/choice/choice-row.slint
+// An empty box with no fill at rest, stepped with the filled controls' colours instead of the veil.
+export global BadLook {
+    public pure function fill(hovered: bool, pressed: bool) -> color {
+        return pressed ? Theme.control-pressed : hovered ? Theme.control-hover : transparent;
+    }
+}

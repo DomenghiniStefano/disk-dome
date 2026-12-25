@@ -32,7 +32,7 @@ const GIB: f32 = diskdome_ui::table_cells::GIB as f32;
 /// The popup is 360 wide and 4 px (`popup-gap`) above the status bar.
 const POPUP_W: f32 = 360.0;
 const POPUP_GAP: f32 = 4.0;
-/// How much the popup's shadow may still darken the item under it, per channel; `control-hover` is 18 away.
+/// How much the popup's shadow may still darken the item under it, per channel; `state-hover` is 9 away.
 const SHADOW_TOLERANCE: u8 = 3;
 /// The popup's hairline edge: its fill starts one pixel in.
 const EDGE: f32 = 1.0;
@@ -58,6 +58,21 @@ fn settle(headless: &mut Headless) {
 
 fn rgba(colour: slint::Color) -> [u8; 4] {
     [colour.red(), colour.green(), colour.blue(), colour.alpha()]
+}
+
+/// A translucent `colour` laid over an opaque `ground`, as the renderer blends it.
+fn over(colour: slint::Color, ground: slint::Color) -> [u8; 4] {
+    let alpha = u32::from(colour.alpha());
+    let mix = |top: u8, under: u8| {
+        u8::try_from((u32::from(top) * alpha + u32::from(under) * (255 - alpha)) / 255)
+            .unwrap_or(u8::MAX)
+    };
+    [
+        mix(colour.red(), ground.red()),
+        mix(colour.green(), ground.green()),
+        mix(colour.blue(), ground.blue()),
+        255,
+    ]
 }
 
 fn moving(id: i32) -> Operation {
@@ -379,7 +394,8 @@ fn action_progress_shows_opens_stops_and_leaves() {
         (item_at.x + EDGE) as usize,
         (item_at.y + harness.get_item_height() - 2.0 * EDGE) as usize,
     );
-    let pressed = rgba(theme.get_control_pressed());
+    // `state-press` over the status bar's `bg`.
+    let pressed = over(theme.get_state_press(), theme.get_bg());
     assert!(
         held.iter()
             .zip(pressed.iter())

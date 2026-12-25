@@ -80,7 +80,7 @@ const DRAG_STEPS: u32 = 10;
 const COLOUR: Duration = Duration::from_millis(200);
 /// The dark theme's `line` (a splitter at rest, a separator) and `ink-faint` (a splitter hovered or dragged).
 const LINE_COLOUR: [u8; 4] = [0x28, 0x2a, 0x2d, 0xff];
-const INK_FAINT: [u8; 4] = [0x7e, 0x82, 0x88, 0xff];
+const INK_FAINT: [u8; 4] = [0x84, 0x88, 0x8e, 0xff];
 /// A double click this far right of the line is inside the 6 px hit area (`splitter-hit`, from 2.5 px before the
 /// line to 3.5 px after its start), this far is outside it.
 const INSIDE_HIT: f32 = 3.0;
@@ -476,8 +476,8 @@ fn splitter_and_bars() {
     );
     assert!(harness.get_bar_overflowing(), "the «⋯» shows");
 
-    // A click on Beta; then Tab reaches the «⋯» (the folded items are no Tab stops), ↓ opens it on Gamma, the first
-    // folded item (the separator is skipped), and Enter flips the toggle in its row of the model.
+    // A click on Beta; then → reaches the «⋯» (the walk skips the folded items), ↓ opens it on Gamma, the first folded
+    // item (the separator is skipped), and Enter flips the toggle in its row of the model.
     headless.click(PAD + BUTTON + GAP + BUTTON / 2.0, bar_mid);
     settle(&mut headless);
     assert_eq!(
@@ -485,7 +485,7 @@ fn splitter_and_bars() {
         ("beta", 2),
         "a click on a button item"
     );
-    headless.press_key(Key::Tab);
+    headless.press_key(Key::RightArrow);
     settle(&mut headless);
     headless.press_key(Key::DownArrow);
     settle(&mut headless);

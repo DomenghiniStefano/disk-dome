@@ -24,7 +24,11 @@ export component Good inherits Rectangle {
     Label { text: @tr("See https://example.org"); }
     IconButton { icon: Icons.refresh; accessible-label: @tr("Rescan"); }
     Pressable { accessible-role: button; }
-    // One timer stopped and another started; a wait started again with `restart()`.
-    function rested() { wait.running = false; fade.running = true; }
-    function typed() { wait.running = true; wait.restart(); }
+    // A wait is a `Wait`; a name that ends in «Timer» is not one.
+    wait := Wait { interval: Motion.fast; }
+    SessionTimer { }
+    function typed() { wait.start(); }
+    // A filled control steps its fill; a control with no fill at rest takes the veil, `transparent` at rest.
+    function filled(hovered: bool) -> color { return hovered ? Theme.control-hover : Theme.control; }
+    function bare(hovered: bool) -> color { return hovered ? Theme.state-hover : transparent; }
 }

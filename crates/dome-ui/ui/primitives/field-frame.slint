@@ -1,8 +1,8 @@
 // The frame every text field shares (`crates/dome-ui/ui/components/field/text-field.slint`,
-// `crates/dome-ui/ui/components/search-field/search-field.slint`): the `field` ground, a 1 px edge in `line`, `focus`
-// while focused and `danger` while the value is invalid, radius `control`, and the keyboard ring (`docs/slint.md` ›
-// Borders and focus) outside it when the keyboard brought the focus. `TextField` and `SearchField` draw it; the content
-// goes on top.
+// `crates/dome-ui/ui/components/search-field/search-field.slint`): the `field` ground, a 1 px edge in `line`,
+// `accent-text` while focused and `danger` while the value is invalid, radius `control`, and the keyboard ring
+// (`docs/slint.md` › Borders and focus, in `focus`) outside it when the keyboard brought the focus. `TextField` and
+// `SearchField` draw it; the content goes on top.
 //
 // Not a component of the design system: screens never use it (it is not exported from `index.slint`).
 
@@ -15,7 +15,7 @@ import { FocusRing } from "focus-ring.slint";
 // The edge's colour: an invalid value wins over the focus, so the error stays visible while typing.
 export global FieldLook {
     public pure function edge(invalid: bool, focused: bool) -> color {
-        return invalid ? Theme.danger : focused ? Theme.focus : Theme.line;
+        return invalid ? Theme.danger : focused ? Theme.accent-text : Theme.line;
     }
 }
 

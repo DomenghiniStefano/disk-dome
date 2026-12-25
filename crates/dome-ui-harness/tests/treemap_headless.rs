@@ -37,10 +37,10 @@ const RED: [u8; 4] = [200, 40, 40, 255];
 const BLUE: [u8; 4] = [40, 40, 200, 255];
 const GREEN: [u8; 4] = [40, 200, 40, 255];
 const HALF: i32 = MAP_W / 2;
-// The theme's colours (dark): `bg` (also `data-gap`), `ink` (`data-hover`, `data-selection`), `focus`.
+// The theme's colours (dark): `bg` (also `data-gap`), `ink` (`data-hover`, `data-selection`, and `focus`).
 const BG: [u8; 4] = [0x0f, 0x11, 0x13, 0xff];
 const INK: [u8; 4] = [0xe8, 0xea, 0xec, 0xff];
-const FOCUS: [u8; 4] = [0x37, 0xc2, 0xbb, 0xff];
+const FOCUS: [u8; 4] = INK;
 
 /// Past the double-click interval the platform keeps, so a click after it is a new first click.
 const AFTER_CLICKS: Duration = Duration::from_millis(600);
