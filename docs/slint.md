@@ -717,10 +717,10 @@ The traps:
   loop. Put the opacity on a child at 100 % holding the rest (`Card`).
 - An element in a `for` can hand what it measured to its component by writing into a model element
   (`sizes[index] = size`: Rust's `VecModel` behind it, from a pure callback), for Rust to lay the instances out
-  (`DriveTabs`, `src/drive_fit.rs`). Rust reads such a model in a binding with `row_data_tracked` and
-  `track_row_count_changes`, or the binding is not run again when a row changes. A `changed` on the model's length
-  misses a count that comes back to an earlier value between two frames (a tab closed and reopened): watch a counter
-  raised by `changed` on the model itself.
+  (`DriveTabs`, `src/drive_fit.rs`). Rust reads a model a binding hands it with `row_data_tracked` and
+  `track_row_count_changes` (`dome_ui::model::tracked`), or the binding is not run again when a row changes (a recent
+  search removed, `MenuNav.section`). A `changed` on the model's length misses a count that comes back to an earlier
+  value between two frames (a tab closed and reopened): watch a counter raised by `changed` on the model itself.
 - A component whose root sets its own `height` (`Button`) still reports its content's `min-height` and
   `max-height`: a wrapper that forwards those is shorter than what it draws (a `MenuButton` was 16 px around a 24 px
   button, its menu opening under the wrong edge). Forward `height` itself.

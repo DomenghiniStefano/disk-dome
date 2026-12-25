@@ -869,6 +869,10 @@ on C:» / «Clear search».
 - **Suggestions** while typing, in a list under the field (`raised`, level-1 shadow): the keys with an example,
   then the values really on the drive (extensions with their size and count, categories, owners, attributes,
   common sizes and ages); click or Enter picks one.
+- **Recent searches** in the same list while the field is empty, as it takes the focus: under «Recent searches»,
+  newest first, each with the `history` icon and an `x` («Remove from recent searches»); click or Enter writes it in
+  the field and searches at once, Delete on the highlighted one or its `x` removes it. The field keeps none: the
+  screen gives them and drops the one removed.
 - **Errors** block nothing: the field's edge turns `danger` and a bubble under it says what is wrong and what to
   write («"sise:" is not a filter. Did you mean "size:"?», «size: a number with its unit, e.g. size:>1GB»); the
   rest of the search works.

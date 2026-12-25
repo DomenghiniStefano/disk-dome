@@ -26,7 +26,8 @@ the designer in `docs/design-questions.md`. This file is the map.
 crates/dome-ui/                  the design system (package `dome-ui`)
   README.md                      this map
   src/                           the Rust half: what Slint cannot compute, as pure functions, one module per
-                                 component with the macro that wires it (`menu.rs` and `menu_nav!`), and
+                                 component with the macro that wires it (`menu.rs` and `menu_nav!`),
+                                 `model.rs` (a model read with tracking, for a binding), and
                                  `install!` in lib.rs, the one list of the globals a window wires
   ui/
     slint-project.json           the library: main file index.slint
@@ -112,7 +113,7 @@ header comment and its test.
 | `Label` | every text, at a `TypeStep` and an `InkTone` (behaviour: its header comment and its test) | `components/label/label.slint` | `kit-label-section.slint` | `label_headless.rs` |
 | `SelectableLabel` | text that can be selected and copied | `components/label/selectable-label.slint` | `kit-label-section.slint` | `label_headless.rs` |
 | `Menu` | the popup menu, three levels (walk in `src/menu.rs`; its popup with the fade out, `anchored-popup.slint`, is the SearchField suggestions' too) | `components/menu/menu.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
-| `MenuList`, `MenuFrame` | the entries from `[MenuEntry]` and the level-1 surface, for a popup of its own | `components/menu/menu-list.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
+| `MenuList`, `MenuFrame` | the entries from `[MenuEntry]` (rows the owner can remove, `removable`) and the level-1 surface, for a popup of its own | `components/menu/menu-list.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
 | `ContextMenu` | a menu on right click, the Menu key or Shift+F10 | `components/menu/context-menu.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
 | `MenuButton` | a button that opens a menu (its key shell, `menu-trigger.slint`, is the Select's too) | `components/menu/menu-button.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
 | `InfoBar` | a message in the bars, with `NoticeIcon` and `primitives/notice-look.slint`; behaviour: its header comment and its test | `components/notice/info-bar.slint` | `kit-alerts-section.slint` | `alerts_headless.rs`, `kit_notice_headless.rs` (`crates/ui`) |
@@ -122,7 +123,7 @@ header comment and its test.
 | `ProgressBar` | progress, measured or not; behaviour: its header comment and its test | `components/progress-bar/progress-bar.slint` | `kit-progress-section.slint` | `progress_headless.rs` |
 | `ScrollArea` | content that scrolls under our bars, one axis or both; behaviour: its header comment and its test | `components/scroll-area/scroll-area.slint` | every `KitScrollDemo` of `kit-scrollbar-section.slint`, the Kit page | `scroll_area_headless.rs` |
 | `ScrollBar` | vertical or horizontal scrolling; behaviour: its header comment and its test | `components/scroll-bar/scroll-bar.slint` | `kit-scrollbar-section.slint` | `scroll_headless.rs` |
-| `SearchField` | search with its toggles, chips and suggestions (behaviour: its header comment and its tests, `search_headless.rs`, `search_suggestions_headless.rs`, `search_chips_headless.rs`) | `components/search-field/search-field.slint` | `kit-search-section.slint` | `search_headless.rs` |
+| `SearchField` | search with its toggles, chips, suggestions and recent searches (behaviour: its header comment and its tests, `search_headless.rs`, `search_suggestions_headless.rs`, `search_chips_headless.rs`, `search_recent_headless.rs`) | `components/search-field/search-field.slint` | `kit-search-section.slint` | `search_headless.rs` |
 | `SegmentedControl` | one of a few options side by side (walk in `src/segmented.rs`; behaviour: its header comment and its test) | `components/segmented-control/segmented-control.slint` | `kit-segmented-section.slint` | `segmented_headless.rs` |
 | `Select` | one item from a list (answers in `src/select.rs`; behaviour: its header comment and its test) | `components/select/select.slint` | `kit-select-section.slint` | `select_headless.rs` |
 | `Splitter` | the handle between two panels, in pixels or percent, a pane that can close; behaviour: its header comment and its tests, `bars_headless.rs`, `splitter_headless.rs` | `components/splitter/splitter.slint` | `kit-bars-section.slint` | `splitter_headless.rs` |
