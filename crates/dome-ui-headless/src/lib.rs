@@ -310,6 +310,16 @@ impl Headless {
         });
     }
 
+    /// A wheel event while a modifier is held (Ctrl+wheel: a zoom).
+    pub fn wheel_with(&self, modifier: slint::platform::Key, x: f32, y: f32, delta_y: f32) {
+        let held = SharedString::from(modifier);
+        self.window
+            .dispatch_event(WindowEvent::KeyPressed { text: held.clone() });
+        self.wheel(x, y, delta_y);
+        self.window
+            .dispatch_event(WindowEvent::KeyReleased { text: held });
+    }
+
     /// Gives the window a new size, as one step of a user dragging its corner, and the buffer with it.
     pub fn resize(&mut self, width: u32, height: u32) {
         self.window.set_size(PhysicalSize::new(width, height));

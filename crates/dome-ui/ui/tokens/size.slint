@@ -248,6 +248,9 @@ export global Size {
     out property <length> statusbar-item-min-w: 48px;
     // How far an arrow key moves a splitter (`crates/dome-ui/ui/components/splitter/splitter.slint`).
     out property <length> splitter-step: 16px;
+    // One notch of a mouse wheel as Slint reports it (a line is 60 px): Ctrl+wheel on the map zooms one level per notch,
+    // and a touchpad's small moves add up to one (`crates/dome-ui/ui/components/treemap/treemap.slint`).
+    out property <length> wheel-notch: 60px;
 
     // Fixed sizes (`docs/slint.md` › Sizes and density)
     // The side panel's default width, its minimum and its maximum.
