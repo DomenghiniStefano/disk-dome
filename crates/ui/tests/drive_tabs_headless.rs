@@ -1,7 +1,7 @@
 //! The DriveTabs off screen (`crates/ui/ui/components/drive-tabs.slint`), on the test window `KitDriveTabsHarness`: the
-//! current tab takes `bg` and a 2 px `accent` mark under its content, from `tab-pad-x` to its end or its `x`'s, the
-//! others the bar's ground and no mark, a hovered one `state-hover`; a drive's usage bar turns
-//! `ink-faint` while its live updates are paused, and stays while it is scanned again, not in its first scan; a click,
+//! current tab takes `bg` and a 2 px `accent` mark under its content, `tab-pad-x` in from either side, the others the
+//! bar's ground and no mark, a hovered one `state-hover`; a drive's usage bar turns `ink-faint` while its live updates
+//! are paused, and stays while it is scanned again, not in its first scan; a click,
 //! ← → Home End (going round) choose; the current tab's tooltip shows at once from the keyboard and Esc puts it away;
 //! the bar is one Tab stop; Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn / PgUp work from the window's content; Ctrl+W, Ctrl+F4,
 //! the `x` and a middle click ask to close a folder or network tab and never a drive's or Start; Ctrl+Shift+T asks to
@@ -207,8 +207,7 @@ fn drive_tabs_choose_close_and_overflow() {
         "a tab at rest has no fill"
     );
 
-    // The current tab's mark: 2 px of `accent` in its bottom rows, from `tab-pad-x` to its content's end; C: does not
-    // close, so its content ends `tab-pad-x` before its edge.
+    // The current tab's mark: 2 px of `accent` in its bottom rows, `tab-pad-x` in from either side.
     let accent = rgba(theme.get_accent());
     let c_end = c_x + harness.get_current_width();
     let at = |headless: &Headless, x: f32, y: f32| headless.pixel(x as usize, y as usize);
@@ -221,7 +220,7 @@ fn drive_tabs_choose_close_and_overflow() {
         assert_eq!(
             at(&headless, c_end - PAD_X - 1.0, y),
             accent,
-            "the mark ends with the content"
+            "the mark ends `tab-pad-x` before the edge"
         );
     }
     assert_eq!(
@@ -245,25 +244,29 @@ fn drive_tabs_choose_close_and_overflow() {
         "no mark under a tab that is not current"
     );
 
-    // A folder tab closes: its mark runs on under the `x`, to `space-4` before its edge.
+    // A folder tab closes: its `x` sits `space-4` from the edge, and its mark still ends `tab-pad-x` before it, under
+    // the `x`, as far in as it starts.
     harness.set_current_index(4);
     settle(&mut headless);
     // Past the fill's fade to `bg`.
     headless.wait(AFTER_FADE);
     let folder_end = harness.get_current_x() + harness.get_current_width();
     assert_eq!(
-        at(&headless, folder_end - CLOSE_PAD - 1.0, MARK_Y),
+        at(&headless, folder_end - PAD_X - 1.0, MARK_Y),
         accent,
-        "the mark reaches the `x`'s end"
+        "a closable tab's mark ends at `tab-pad-x` too"
     );
     assert_eq!(
-        at(&headless, folder_end - CLOSE_PAD, MARK_Y),
-        rgba(theme.get_bg())
+        at(&headless, folder_end - PAD_X, MARK_Y),
+        rgba(theme.get_bg()),
+        "not on to the `x`'s end"
     );
     harness.set_current_index(1);
     settle(&mut headless);
 
-    // A hovered tab takes `state-hover` over the bar's ground, and no mark: only the current tab has one.
+    // A hovered tab takes `state-hover` over the bar's ground, and no mark: only the current tab has one. On `frame`
+    // the veil is within a step of the old `control-pressed`, so this check cannot tell them apart; the shared veil is
+    // proved by the tests whose grounds can (`bars`, `action_progress`, `view_switch`, `choice`).
     headless.hover(GROUND_DX, MIDDLE_Y);
     headless.wait(AFTER_FADE);
     let hovered = over(theme.get_state_hover(), theme.get_frame());
