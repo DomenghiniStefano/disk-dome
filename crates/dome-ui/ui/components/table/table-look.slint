@@ -47,7 +47,8 @@ export global TableTexts {
     }
 }
 
-// What Slint cannot compute for the table: it has no loops (`dome_ui::table`, wired on every window by `table_nav!`).
+// What Slint cannot compute for the table: it has no loops and no substring (`dome_ui::table`, wired on every window by
+// `table_nav!`).
 export global TableNav {
     // The next column from `from` going `step` (1 or -1) that is an `actions` column whose cell in `cells` (a row's)
     // has an action; -1 for none.
@@ -57,6 +58,9 @@ export global TableNav {
     // `first`, then `second`: Slint cannot join two lists (the Columns… menu: the app's column rows, then the table's
     // own actions).
     pure callback joined(first: [MenuEntry], second: [MenuEntry]) -> [MenuEntry];
+    // `text` shortened to at most `max-chars` characters, its start and its end kept around «…» (`dome_ui::elide`): a
+    // `path` cell; Slint elides only at the end.
+    pure callback middle-elided(text: string, max-chars: int) -> string;
 }
 
 // How the rows and the header look and sort, in one place.
@@ -92,15 +96,15 @@ export global TableLook {
         return side == TableColumnAlign.end ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
     }
 
-    // What a column's kind decides: its side (text and flags on the left, figures on the right, so they line
-    // up on their last digit, and the row actions at the end), the way a first click sorts it (§ 4.3: text ascending,
+    // What a column's kind decides: its side (text, paths and flags on the left, figures on the right, so they line
+    // up on their last digit, and the row actions at the end), the way a first click sorts it (§ 4.3: text and paths ascending,
     // figures and dates descending, flags and actions not at all) and its narrowest width.
     public pure function align(kind: TableColumnKind) -> TableColumnAlign {
-        return kind == TableColumnKind.text || kind == TableColumnKind.flags ? TableColumnAlign.start : TableColumnAlign.end;
+        return kind == TableColumnKind.text || kind == TableColumnKind.path || kind == TableColumnKind.flags ? TableColumnAlign.start : TableColumnAlign.end;
     }
 
     public pure function first-sort(kind: TableColumnKind) -> TableSortDirection {
-        return kind == TableColumnKind.text ? TableSortDirection.ascending
+        return kind == TableColumnKind.text || kind == TableColumnKind.path ? TableSortDirection.ascending
             : kind == TableColumnKind.flags || kind == TableColumnKind.actions ? TableSortDirection.none
             : TableSortDirection.descending;
     }

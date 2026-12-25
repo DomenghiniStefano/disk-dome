@@ -1,6 +1,7 @@
 //! Middle elision for a text that does not fit a cell (`docs/screens.md` § 4.1, § 4.9: a path keeps its start
 //! and its end). Slint elides only at the end, so the text arrives already shortened from Rust; the screen says how
-//! many characters the cell has, the font's measure is not known here.
+//! many characters the cell has, the font's measure is not known here (the table's `path` cell works it out from the
+//! widths it measures, `crates/dome-ui/ui/components/table/table-cell.slint`, through `TableNav.middle-elided`).
 
 /// The mark that stands for the cut part.
 const ELLIPSIS: char = '…';

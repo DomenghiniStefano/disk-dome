@@ -13,7 +13,12 @@ import { Badge, BadgeVariant } from "../badge/badge.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
 import { MenuEntry } from "../menu/menu-list.slint";
 import { TableBadge, TableCell, TableColumnKind } from "table-types.slint";
-import { TableColumnAlign, TableLook, TableTexts } from "table-look.slint";
+import {
+    TableColumnAlign,
+    TableLook,
+    TableNav,
+    TableTexts,
+} from "table-look.slint";
 
 // The width a cell's content takes, its padding included: what its column fits to. The text is measured by a
 // `Label` in the cell's own step, never drawn; the parts `TableCellView` lays beside it are added (a size's unit slot,
@@ -39,7 +44,8 @@ export component TableCellFit {
 }
 
 // One cell, drawn as its column's kind says (§ 4.1, § 4.2): the text at the cell padding on the column's side (flags in
-// `caption`); a size's number right-aligned with its unit in a slot of its own; a percent's bar with its number.
+// `caption`); a path that does not fit shortened in the middle; a size's number right-aligned with its unit in a slot of
+// its own; a percent's bar with its number.
 export component TableCellView {
     in property <TableCell> cell;
     in property <TableColumnKind> kind;
@@ -48,6 +54,18 @@ export component TableCellView {
     in property <bool> pressed;
 
     property <TableColumnAlign> side: TableLook.align(root.kind);
+
+    // A `path` too long for its cell keeps its start and its end around «…» (§ 4.9). Slint cannot measure a cut, so the
+    // characters that fit are guessed from the whole text's width, then the guess is measured and scaled once more:
+    // a path's characters are not all as wide. What is still too wide is cut at the end by the `Label`. Only the cells
+    // drawn do this, the rows in view.
+    property <length> text-room: max(0px, root.width - 2 * Size.cell-pad-x);
+    property <length> whole-width: fit.content-width - 2 * Size.cell-pad-x;
+    property <bool> path-cut: root.kind == TableColumnKind.path && root.whole-width > root.text-room;
+    property <int> first-guess: root.path-cut ? floor(root.cell.text.character-count * root.text-room / root.whole-width) : 0;
+    property <length> first-width: first-try.preferred-width;
+    property <int> second-guess: root.first-width > root.text-room ? floor(root.first-guess * root.text-room / root.first-width) : root.first-guess;
+    property <string> shown-text: root.path-cut ? TableNav.middle-elided(root.cell.text, root.second-guess) : root.cell.text;
 
     Rectangle {
         width: 100%;
@@ -61,7 +79,7 @@ export component TableCellView {
                 x: Size.cell-pad-x;
                 width: max(0px, parent.width - 2 * Size.cell-pad-x);
                 height: parent.height;
-                text: root.cell.text;
+                text: root.shown-text;
                 tone: root.cell.tone;
                 step: TableLook.step(root.kind);
                 align: TableLook.text-align(root.side);
@@ -139,6 +157,15 @@ export component TableCellView {
             x: 0;
             cell: root.cell;
             kind: root.kind;
+        }
+
+        // A cut path's first guess, measured; never drawn. Empty, and so free, for every other cell.
+        first-try := Label {
+            x: 0;
+            visible: false;
+            text: root.path-cut ? TableNav.middle-elided(root.cell.text, root.first-guess) : "";
+            step: TableLook.step(root.kind);
+            accessible-role: none;
         }
 
         Tooltip {

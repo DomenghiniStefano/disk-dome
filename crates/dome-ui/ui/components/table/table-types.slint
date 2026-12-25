@@ -5,10 +5,11 @@ import { MenuEntry } from "../menu/menu-list.slint";
 
 // What a table column holds, declared once in its `TableColumn`: the kind decides how its cells are drawn,
 // the side of its header and cells, the way a first click sorts it, what a screen reader says of it and its narrowest
-// width. `text` (left, A to Z), `number` (a count or any figure), `size` (a number and its unit in a slot of its own),
-// `percent` (a share with its bar), `date`, `flags` (letters in `caption`, not sortable), `actions` (the row's actions:
-// small icon buttons and a «…» menu, `TableCell.actions`; not sortable).
-export enum TableColumnKind { text, number, size, percent, date, flags, actions }
+// width. `text` (left, A to Z), `path` (a text shortened in the middle, its start and its end kept: a folder, § 4.9;
+// otherwise as `text`), `number` (a count or any figure), `size` (a number and its unit in a slot of its own), `percent`
+// (a share with its bar), `date`, `flags` (letters in `caption`, not sortable), `actions` (the row's actions: small icon
+// buttons and a «…» menu, `TableCell.actions`; not sortable).
+export enum TableColumnKind { text, path, number, size, percent, date, flags, actions }
 
 // How a table is sorted on a column (§ 4.3): `none` on every column but the sorted one.
 export enum TableSortDirection { none, ascending, descending }
