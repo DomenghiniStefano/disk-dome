@@ -1,7 +1,7 @@
 // The level-1 floating surface (`docs/slint.md` › Elevation): `raised`, a 1 px `edge`, radius `panel`, the level-1
 // shadow, an inner padding, free content. It appears with a fade and a rise from the side its popup opened on, and
-// leaves with a plain fade when told (`docs/slint.md` › Motion). Menus (`MenuFrame`) and tooltips (`TooltipBubble`)
-// are this surface with their own padding.
+// leaves with a plain fade when told (`docs/slint.md` › Motion). Menus (`MenuFrame`), tooltips (`TooltipBubble`) and
+// the toast's card (`Toast`) are this surface with their own padding; its fade out is the only one they have.
 //
 // Not a component of the design system: screens never use it (it is not exported from `index.slint`).
 
@@ -30,11 +30,15 @@ export component PopupSurface {
     // `init`, so it would appear at once. Reading the start values here makes the change below a transition.
     property <float> start-opacity;
     property <length> start-offset;
+    // Set in `init` as well: a surface made already `leaving` (the toast's card kept for its fade, `Toast`) starts
+    // opaque, so its fade runs from there.
+    property <bool> settled;
 
     init => {
         root.start-opacity = surface.opacity;
         root.start-offset = surface.x + surface.y;
         root.entered = true;
+        root.settled = true;
     }
 
     min-width: content.min-width;
@@ -47,7 +51,7 @@ export component PopupSurface {
         y: root.side == PopupSide.bottom ? -root.rise : root.side == PopupSide.top ? root.rise : 0;
         width: root.width;
         height: root.height;
-        opacity: root.entered && !root.leaving ? 1 : 0;
+        opacity: root.entered && !(root.leaving && root.settled) ? 1 : 0;
         background: Theme.raised;
         border-width: Size.border-hairline;
         border-color: Theme.edge;
