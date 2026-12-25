@@ -12,7 +12,8 @@
 // between them; a model with more cells than columns shows the first ones. A column declares its kind once, in its
 // `TableColumn` (its title, width and minimum are its own too), and a cell carries only its data; a width includes the
 // cell padding, and a header title takes its column's side (`TableLook.align`). The grip's pointer is ↔ (`ew-resize`).
-// The Columns… menu is the screen's (`columns-menu`): the table opens it and reports the choice. Dragging the scroll bar
+// The Columns… menu lists the screen's column rows (`columns-menu`), then the table's own «Fit the column widths» and
+// «Restore the default columns»: the table opens it and reports the choice. Dragging the scroll bar
 // moves the rows at once, without a glide. Row actions are `MenuEntry`s in an `actions` cell, never a component passed
 // in (rows with the same actions share one model): at most `TableLook.inline-max` (2) of them are buttons, which take no
 // focus (the table keeps it, and draws the keyboard's ring and tooltip on the stop the keys are on); the «…» stays
@@ -33,7 +34,7 @@ import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
 import { EmptyState } from "../empty-state/empty-state.slint";
 import { ScrollBar } from "../scroll-bar/scroll-bar.slint";
 import { Menu } from "../menu/menu.slint";
-import { MenuEntry, MenuStart } from "../menu/menu-list.slint";
+import { MenuEntry, MenuEntryKind, MenuStart } from "../menu/menu-list.slint";
 import {
     TableColumn,
     TableColumnKind,
@@ -91,9 +92,9 @@ export component Table {
     in property <bool> column-resize: true;
     in property <bool> column-reorder: true;
     in property <bool> column-sort: true;
-    // The Columns… menu: a section title, one checkable item per column (the id is the column's, Name is
-    // disabled), then the items `fit` (only while `column-resize`) and `restore`. The app builds it from its columns and
-    // keeps it up to date.
+    // The Columns… menu's column rows: a section title, one checkable item per column (the id is the column's, Name is
+    // disabled). The app builds them from its columns and keeps them up to date; the table adds its own actions after
+    // them (`column-actions`).
     in property <[MenuEntry]> columns-menu;
     // The width the shown columns take together, from the app's widths: the sideways scroll's content.
     in property <length> columns-width;
@@ -644,6 +645,18 @@ export component Table {
     property <int> fit-request;
     property <int> fit-column: -1;
 
+    // The Columns… menu's own actions after the app's column rows: «Fit the column widths» (only while the columns
+    // resize) and «Restore the default columns», told apart by their place, never by an id a column could have too.
+    property <[MenuEntry]> column-actions: root.column-resize
+        ? [
+        { kind: MenuEntryKind.separator },
+        { label: TableTexts.fit-columns },
+        { label: TableTexts.restore-columns }
+    ]
+        : [{ kind: MenuEntryKind.separator }, { label: TableTexts.restore-columns }];
+    property <int> fit-index: root.column-resize ? root.columns-menu.length + 1 : -1;
+    property <int> restore-index: root.columns-menu.length + root.column-actions.length - 1;
+
     // Fits `column`, or every shown column for -1, as Explorer does: to what is in view, since 14 million rows cannot
     // be measured. Nothing in a table whose columns do not resize.
     function fit(column: int) {
@@ -1112,12 +1125,12 @@ export component Table {
 
         // The Columns… menu: it stays open while columns are ticked, and Esc or a click outside closes it.
         columns-popup := Menu {
-            entries: root.columns-menu;
+            entries: TableNav.joined(root.columns-menu, root.column-actions);
             keep-open-on-check: true;
             activated(entry, index) => {
-                if (entry.id == "fit") {
+                if (index == root.fit-index) {
                     root.fit(-1);
-                } else if (entry.id == "restore") {
+                } else if (index == root.restore-index) {
                     root.columns-restore-requested();
                 } else {
                     root.column-toggled(entry.id);

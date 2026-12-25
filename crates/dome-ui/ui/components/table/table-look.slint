@@ -54,6 +54,9 @@ export global TableNav {
     pure callback actions-column(columns: [TableColumn], cells: [TableCell], from: int, step: int) -> int;
     // Where column `at` starts: the widths of the columns before it, from the Name's left edge.
     pure callback column-x(columns: [TableColumn], at: int) -> length;
+    // `first`, then `second`: Slint cannot join two lists (the Columns… menu: the app's column rows, then the table's
+    // own actions).
+    pure callback joined(first: [MenuEntry], second: [MenuEntry]) -> [MenuEntry];
 }
 
 // How the rows and the header look and sort, in one place.
