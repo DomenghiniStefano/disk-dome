@@ -31,6 +31,10 @@ msgctxt "Breadcrumb"
 msgid "Show the hidden levels"
 msgstr "Mostra i livelli nascosti"
 
+msgctxt "Button"
+msgid "Working"
+msgstr "In corso"
+
 msgctxt "CaptionButtons"
 msgid "Close"
 msgstr "Chiudi"
@@ -46,10 +50,6 @@ msgstr "Riduci a icona"
 msgctxt "CaptionButtons"
 msgid "Restore"
 msgstr "Ripristina giù"
-
-msgctxt "Button"
-msgid "Working"
-msgstr "In corso"
 
 msgctxt "Checkbox"
 msgid "Partly checked"
