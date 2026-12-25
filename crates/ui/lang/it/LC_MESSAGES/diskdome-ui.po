@@ -35,6 +35,30 @@ msgctxt "Chip"
 msgid "Remove"
 msgstr "Rimuovi"
 
+msgctxt "DriveCall"
+msgid "Find out what takes up space on {0}"
+msgstr "Scopri cosa occupa spazio su {0}"
+
+msgctxt "DriveCall"
+msgid "It only reads: nothing is changed."
+msgstr "Legge soltanto: non cambia niente."
+
+msgctxt "DriveCall"
+msgid "Other drives"
+msgstr "Altri dischi"
+
+msgctxt "DriveCall"
+msgid "Scan a folder…"
+msgstr "Analizza una cartella…"
+
+msgctxt "DriveCall"
+msgid "Scan {0}"
+msgstr "Analizza {0}"
+
+msgctxt "DriveCall"
+msgid "{0} used"
+msgstr "Spazio usato su {0}"
+
 msgctxt "DriveCard"
 msgid "Open"
 msgstr "Apri"
@@ -247,6 +271,86 @@ msgctxt "InfoBar"
 msgid "{}: {}"
 msgstr "{}: {}"
 
+msgctxt "MainStatusBar"
+msgid "Drive's index"
+msgstr "Indice del disco"
+
+msgctxt "MainStatusBar"
+msgid "GB"
+msgstr "GB"
+
+msgctxt "MainStatusBar"
+msgid "Scan mode"
+msgstr "Modalità di analisi"
+
+msgctxt "MainStatusBar"
+msgid "Units: like File Explorer"
+msgstr "Unità: come Esplora file"
+
+msgctxt "MainToolBar"
+msgid "About DiskDome"
+msgstr "Informazioni su DiskDome"
+
+msgctxt "MainToolBar"
+msgid "Alt+←"
+msgstr "Alt+←"
+
+msgctxt "MainToolBar"
+msgid "Back"
+msgstr "Indietro"
+
+msgctxt "MainToolBar"
+msgid "Command palette"
+msgstr "Tavolozza dei comandi"
+
+msgctxt "MainToolBar"
+msgid "Ctrl+,"
+msgstr "Ctrl+,"
+
+msgctxt "MainToolBar"
+msgid "Ctrl+K"
+msgstr "Ctrl+K"
+
+msgctxt "MainToolBar"
+msgid "Ctrl+Shift+E"
+msgstr "Ctrl+Maiusc+E"
+
+msgctxt "MainToolBar"
+msgid "Ctrl+\\"
+msgstr "Ctrl+\\"
+
+msgctxt "MainToolBar"
+msgid "Export…"
+msgstr "Esporta…"
+
+msgctxt "MainToolBar"
+msgid "F1"
+msgstr "F1"
+
+msgctxt "MainToolBar"
+msgid "Help"
+msgstr "Guida"
+
+msgctxt "MainToolBar"
+msgid "Keyboard shortcuts"
+msgstr "Scorciatoie da tastiera"
+
+msgctxt "MainToolBar"
+msgid "Report a problem"
+msgstr "Segnala un problema"
+
+msgctxt "MainToolBar"
+msgid "Settings"
+msgstr "Impostazioni"
+
+msgctxt "MainToolBar"
+msgid "Toolbar"
+msgstr "Barra degli strumenti"
+
+msgctxt "MainWindow"
+msgid "DiskDome — {0}"
+msgstr "DiskDome — {0}"
+
 msgctxt "MainWindow"
 msgid "DiskDome"
 msgstr "DiskDome"
@@ -341,6 +445,14 @@ msgid_plural "{n} seconds left"
 msgstr[0] "Manca {n} secondo"
 msgstr[1] "Mancano {n} secondi"
 
+msgctxt "OtherDrive"
+msgid "Scan {0}"
+msgstr "Analizza {0}"
+
+msgctxt "OtherDrive"
+msgid "Scan"
+msgstr "Analizza"
+
 msgctxt "PanelHeader"
 msgid "More"
 msgstr "Altro"
@@ -397,6 +509,14 @@ msgctxt "ProofTableWindow"
 msgid "Size"
 msgstr "Dimensione"
 
+msgctxt "ScanModeLine"
+msgid "Change"
+msgstr "Cambia"
+
+msgctxt "ScanModeLine"
+msgid "DiskDome reads the drive's index: Windows will ask for permission"
+msgstr "DiskDome legge l'indice del disco: Windows ti chiederà il permesso"
+
 msgctxt "SearchField"
 msgid "Clear the search"
 msgstr "Cancella la ricerca"
@@ -427,6 +547,34 @@ msgid_plural "{n} filters"
 msgstr[0] "{n} filtro"
 msgstr[1] "{n} filtri"
 
+msgctxt "SectionBar"
+msgid "Activity"
+msgstr "Attività"
+
+msgctxt "SectionBar"
+msgid "Clean-up"
+msgstr "Pulizia"
+
+msgctxt "SectionBar"
+msgid "Explore"
+msgstr "Esplora"
+
+msgctxt "SectionBar"
+msgid "Overview"
+msgstr "Panoramica"
+
+msgctxt "SectionBar"
+msgid "Sections"
+msgstr "Sezioni"
+
+msgctxt "SectionBar"
+msgid "Statistics"
+msgstr "Statistiche"
+
+msgctxt "SectionBar"
+msgid "Timeline"
+msgstr "Cronologia"
+
 msgctxt "Select"
 msgid "No results"
 msgstr "Nessun risultato"
@@ -438,6 +586,22 @@ msgstr "Cerca"
 msgctxt "Splitter"
 msgid "Resize"
 msgstr "Ridimensiona"
+
+msgctxt "StartScreen"
+msgid "Choose a folder…"
+msgstr "Scegli una cartella…"
+
+msgctxt "StartScreen"
+msgid "Network path…"
+msgstr "Percorso di rete…"
+
+msgctxt "StartScreen"
+msgid "See what takes up space on this PC. DiskDome only reads: nothing is changed."
+msgstr "Guarda cosa occupa spazio su questo PC. DiskDome legge soltanto: non cambia niente."
+
+msgctxt "StartScreen"
+msgid "What do you want to analyze?"
+msgstr "Cosa vuoi analizzare?"
 
 msgctxt "TableTexts"
 msgid "Columns…"
@@ -506,6 +670,22 @@ msgstr "{0}, {1}"
 msgctxt "Tabs"
 msgid "More tabs"
 msgstr "Altre schede"
+
+msgctxt "TitleBar"
+msgid "Close"
+msgstr "Chiudi"
+
+msgctxt "TitleBar"
+msgid "Maximize"
+msgstr "Ingrandisci"
+
+msgctxt "TitleBar"
+msgid "Minimize"
+msgstr "Riduci a icona"
+
+msgctxt "TitleBar"
+msgid "Restore"
+msgstr "Ripristina giù"
 
 msgctxt "TitlebarSpike"
 msgid "Close"
