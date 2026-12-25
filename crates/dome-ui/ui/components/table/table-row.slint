@@ -1,6 +1,8 @@
 // One row of the table in view: its cells at the columns' widths, the Name pinned, its state fill and the cursor frame.
 
 import { Size } from "../../tokens/size.slint";
+import { Border } from "../../tokens/border.slint";
+import { Opacity } from "../../tokens/opacity.slint";
 import { Theme } from "../../tokens/theme.slint";
 import {
     TableColumn,
@@ -44,7 +46,7 @@ export component TableRowView {
     // is open; elsewhere they are not built, so the other rows cost nothing.
     property <bool> actions-shown: touch.has-hover || root.item.selected || root.current || root.menu-column >= 0;
     // The room an action's focus ring takes above and below the row, inside the cells' clip.
-    property <length> ring-room: Size.focus-gap + Size.border-focus;
+    property <length> ring-room: Border.focus-gap + Border.border-focus;
 
     // Whether the pointer is over the cell `left` to `left + width` of the scrolled part, where it shows (right of the
     // Name).
@@ -88,7 +90,7 @@ export component TableRowView {
             y: 0;
             width: root.pinned-width;
             height: 100%;
-            opacity: root.item.state == TableRowState.pending ? Size.pending : 1;
+            opacity: root.item.state == TableRowState.pending ? Opacity.pending : 1;
 
             TableNameView {
                 width: 100%;
@@ -108,7 +110,7 @@ export component TableRowView {
             width: max(0px, root.width - root.pinned-width);
             height: root.height + 2 * root.ring-room;
             clip: true;
-            opacity: root.item.state == TableRowState.pending ? Size.pending : 1;
+            opacity: root.item.state == TableRowState.pending ? Opacity.pending : 1;
 
             Rectangle {
                 x: -root.scroll-x;
@@ -164,7 +166,7 @@ export component TableRowView {
     if root.cursor: Rectangle {
         width: 100%;
         height: 100%;
-        border-width: Size.border-cursor;
+        border-width: Border.border-cursor;
         border-color: Theme.focus;
     }
 }

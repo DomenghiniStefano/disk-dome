@@ -7,6 +7,7 @@ import {
     ScrollArea,
     ScrollBarVisibility,
     Size,
+    Spacing,
     Theme,
 } from "@dome-ui";
 
@@ -23,7 +24,7 @@ export component KitScrollAreaHarness inherits DomeWindow {
     preferred-height: Size.window-min-h;
 
     // Where the areas are, and how big: the test checks these against its own numbers before using them.
-    out property <length> margin: Size.space-48;
+    out property <length> margin: Spacing.space-48;
     out property <length> area-width: Size.dialog-sm / 2;
     out property <length> area-height: Size.row * root.rows / 4;
     out property <length> thickness: Size.scrollbar;

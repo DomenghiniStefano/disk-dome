@@ -17,6 +17,7 @@ import {
     MenuEntry,
     MenuEntryKind,
     Size,
+    Spacing,
 } from "@dome-ui";
 
 export global KitSelectProbe {
@@ -248,7 +249,7 @@ export component KitSelectHarness inherits DomeWindow {
     HorizontalLayout {
         x: parent.width / 2;
         y: Size.toolbar * 9;
-        width: Size.space-16;
+        width: Spacing.space-16;
         height: self.preferred-height;
 
         squeezed := Select {
@@ -271,7 +272,7 @@ export component KitSelectHarness inherits DomeWindow {
     // list: in the middle of the window, at its top and at its bottom edge (Type chosen, Type chosen, Size chosen), and
     // the long list, taller than the window, on Item 25.
     over := Select {
-        x: parent.width - Size.menu-min - Size.space-16;
+        x: parent.width - Size.menu-min - Spacing.space-16;
         y: parent.height / 2;
         width: self.preferred-width;
         height: self.preferred-height;

@@ -91,10 +91,11 @@ fn test_coverage(sources: &[Source], tests: &[Source]) -> Vec<String> {
         .collect()
 }
 
-/// `token-kit-coverage`: every token (an `out` property of a global in Dome UI's `tokens/`) is named on the Kit's
-/// token page (`TOKEN_PAGE`) as `Global.token`; a name in another Kit file does not count. The run-time switches
-/// (`in-out`: the theme, the density, the palette, reduced motion) are set, not shown. Blind spot: a token named on
-/// the page's code but not drawn.
+/// `token-kit-coverage`: every token (an `out` property of an exported global in Dome UI's `tokens/`) is named on the
+/// Kit's token page (`TOKEN_PAGE`) as `Global.token`; a name in another Kit file does not count. The run-time switches
+/// (`in-out`: the theme, the density, the palette, reduced motion) are set, not shown; the primitive ramps (`Palette`,
+/// a global its file keeps to itself) show through the roles that use them. Blind spot: a token named on the page's
+/// code but not drawn.
 fn token_kit_coverage(sources: &[Source]) -> Vec<String> {
     let named = Regex::new(r"\b([A-Z]\w*)\.([\w-]+)").expect("test data is valid");
     let shown: BTreeSet<String> = sources
@@ -107,7 +108,7 @@ fn token_kit_coverage(sources: &[Source]) -> Vec<String> {
                 .collect::<Vec<_>>()
         })
         .collect();
-    let global = Regex::new(r"\bglobal\s+(\w+)\s*\{").expect("test data is valid");
+    let global = Regex::new(r"\bexport\s+global\s+(\w+)\s*\{").expect("test data is valid");
     // Not the `out` of `in-out`.
     let token =
         Regex::new(r"(?:^|[^\w-])out\s+property\s*<[^>]*>\s*([\w-]+)").expect("test data is valid");
@@ -433,6 +434,16 @@ fn token_kit_coverage_skips_the_switches() {
     );
     let kit = Source::new(TOKEN_PAGE, "x: Size.row;");
     assert_eq!(token_kit_coverage(&[tokens, kit]), vec!["Size.row-h"]);
+}
+
+#[test]
+fn token_kit_coverage_skips_the_private_ramps() {
+    let tokens = Source::new(
+        "dome-ui/tokens/theme.slint",
+        "global Palette { out property <color> grey-500: #808080; }\nexport global Theme { out property <color> bg: Palette.grey-500; }",
+    );
+    let kit = Source::new(TOKEN_PAGE, "x: Theme.bg;");
+    assert!(token_kit_coverage(&[tokens, kit]).is_empty());
 }
 
 #[test]

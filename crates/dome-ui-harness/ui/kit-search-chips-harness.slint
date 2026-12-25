@@ -11,6 +11,7 @@ import {
     SearchFieldChip,
     SearchFieldToggles,
     Size,
+    Spacing,
 } from "@dome-ui";
 
 export component KitSearchChipsHarness inherits DomeWindow {
@@ -38,7 +39,7 @@ export component KitSearchChipsHarness inherits DomeWindow {
     callback chips-cleared();
 
     field := SearchField {
-        x: Size.space-32;
+        x: Spacing.space-32;
         y: Size.toolbar * 2;
         width: Size.search-w;
         placeholder: "Search names, types and sizes";
@@ -63,7 +64,7 @@ export component KitSearchChipsHarness inherits DomeWindow {
     }
 
     lone := Chip {
-        x: Size.space-32;
+        x: Spacing.space-32;
         y: Size.toolbar * 4;
         text: root.lone-text;
         focusable: false;

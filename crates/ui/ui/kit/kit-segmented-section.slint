@@ -4,6 +4,7 @@
 
 import {
     Size,
+    Spacing,
     Icons,
     SegmentedControl,
     SegmentedItem,
@@ -134,7 +135,7 @@ export component KitSegmentedSection inherits VerticalLayout {
 
             VerticalLayout {
                 width: Size.side-panel;
-                spacing: Size.group-gap;
+                spacing: Spacing.group-gap;
 
                 SegmentedControl {
                     items: KitSegmentedData.two-options;

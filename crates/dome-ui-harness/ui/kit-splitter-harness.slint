@@ -7,6 +7,8 @@
 import {
     DomeWindow,
     Size,
+    Spacing,
+    Border,
     Splitter,
     SplitterUnit,
     SplitterCollapsible,
@@ -27,15 +29,15 @@ export component KitSplitterHarness inherits DomeWindow {
 
     // The side panel closes: `dialog-lg` split between a table (at least `table-min`) and a side panel (`side-panel`
     // by default, from `side-panel-min` to `side-panel-max`), under the first splitter.
-    out property <length> side-y: root.percent-height + Size.space-8;
+    out property <length> side-y: root.percent-height + Spacing.space-8;
     out property <length> side-total: Size.dialog-lg;
-    in-out property <length> side-position: Size.dialog-lg - Size.side-panel - Size.border-hairline;
+    in-out property <length> side-position: Size.dialog-lg - Size.side-panel - Border.border-hairline;
     in-out property <bool> side-collapsed;
     out property <length> side-actual: side.actual-position;
     out property <int> side-resizes;
 
     // Two stacked panes beside it, the first one at least `space-24` and closing.
-    out property <length> stack-x: Size.dialog-lg + Size.space-8;
+    out property <length> stack-x: Size.dialog-lg + Spacing.space-8;
     out property <length> stack-width: Size.side-panel-min;
     in-out property <bool> stack-collapsed;
     out property <length> stack-actual: stack.actual-position;
@@ -73,7 +75,7 @@ export component KitSplitterHarness inherits DomeWindow {
             height: parent.height;
             total: root.side-total;
             position <=> root.side-position;
-            default-position: Size.dialog-lg - Size.side-panel - Size.border-hairline;
+            default-position: Size.dialog-lg - Size.side-panel - Border.border-hairline;
             min-before: Size.table-min;
             min-after: Size.side-panel-min;
             max-after: Size.side-panel-max;
@@ -96,9 +98,9 @@ export component KitSplitterHarness inherits DomeWindow {
             y: self.actual-position;
             width: parent.width;
             total: parent.height;
-            position: Size.space-48;
-            default-position: Size.space-48;
-            min-before: Size.space-24;
+            position: Spacing.space-48;
+            default-position: Spacing.space-48;
+            min-before: Spacing.space-24;
             collapsible: SplitterCollapsible.before;
             collapsed <=> root.stack-collapsed;
         }

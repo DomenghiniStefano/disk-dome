@@ -49,6 +49,7 @@ import {
     ProgressBarMode,
     ScrollArea,
     Size,
+    Spacing,
     StatusBarGiveWay,
     StatusBarItem,
     StatusBarItemKind,
@@ -82,12 +83,12 @@ component ActionProgressRow {
     accessible-label: root.what;
 
     VerticalLayout {
-        padding-left: Size.item-pad-x;
-        padding-right: Size.item-pad-x;
-        spacing: Size.space-4;
+        padding-left: Spacing.item-pad-x;
+        padding-right: Spacing.item-pad-x;
+        spacing: Spacing.space-4;
 
         HorizontalLayout {
-            spacing: Size.label-gap;
+            spacing: Spacing.label-gap;
 
             // The icon on the first line of a text that may wrap.
             VerticalLayout {
@@ -141,7 +142,7 @@ component ActionProgressRow {
 
         // Nothing known yet (a scan that has just started): no empty line under the bar.
         if root.numbers != "" || root.time-left != "": HorizontalLayout {
-            spacing: Size.label-gap;
+            spacing: Spacing.label-gap;
 
             Label {
                 horizontal-stretch: 1;
@@ -163,8 +164,8 @@ export component ActionProgress {
     // The running operations, oldest first. The screen removes one when it ends and raises its notice.
     in property <[Operation]> operations;
     // The item's bar (48 × 4), the rows' bar (4) and the popup's width (360, as the widest menu).
-    in property <length> bar-width: Size.space-48;
-    in property <length> bar-thickness: Size.space-4;
+    in property <length> bar-width: Spacing.space-48;
+    in property <length> bar-thickness: Spacing.space-4;
     in property <length> popup-width: Size.menu-max;
     // The Kit window only (`docs/slint.md` › The Kit): the item's hover, pressed and focus.
     in property <KitState> kit-state: KitState.live;
@@ -306,12 +307,12 @@ export component ActionProgress {
                 accessible-label: @tr("Running operations");
 
                 VerticalLayout {
-                    spacing: Size.space-4;
+                    spacing: Spacing.space-4;
 
                     HorizontalLayout {
-                        padding-left: Size.item-pad-x;
-                        padding-right: Size.item-pad-x;
-                        padding-top: Size.space-4;
+                        padding-left: Spacing.item-pad-x;
+                        padding-right: Spacing.item-pad-x;
+                        padding-top: Spacing.space-4;
 
                         Label {
                             text: @tr("Running");
@@ -325,7 +326,7 @@ export component ActionProgress {
                         vertical-stretch: 1;
 
                         VerticalLayout {
-                            spacing: Size.group-gap;
+                            spacing: Spacing.group-gap;
 
                             for operation in root.operations: ActionProgressRow {
                                 operation: operation;
@@ -338,9 +339,9 @@ export component ActionProgress {
                     }
 
                     HorizontalLayout {
-                        padding-left: Size.item-pad-x;
-                        padding-right: Size.item-pad-x;
-                        padding-bottom: Size.space-4;
+                        padding-left: Spacing.item-pad-x;
+                        padding-right: Spacing.item-pad-x;
+                        padding-bottom: Spacing.space-4;
 
                         Label {
                             text: @tr("When they end a notice appears in the bottom right. You can keep working.");

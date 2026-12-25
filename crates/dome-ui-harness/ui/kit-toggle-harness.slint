@@ -11,6 +11,7 @@ import {
     ToggleVariant,
     Icons,
     Size,
+    Spacing,
 } from "@dome-ui";
 
 export component KitToggleHarness inherits DomeWindow {
@@ -20,7 +21,7 @@ export component KitToggleHarness inherits DomeWindow {
     // The narrow box the long label must fit in.
     out property <length> narrow-box: Size.button-min-w;
     // A box narrower than a square toggle.
-    out property <length> tiny-box: Size.space-8;
+    out property <length> tiny-box: Spacing.space-8;
 
     out property <length> small-width: small.width;
     out property <length> small-height: small.height;
@@ -47,11 +48,11 @@ export component KitToggleHarness inherits DomeWindow {
 
     VerticalLayout {
         alignment: start;
-        spacing: Size.group-gap;
+        spacing: Spacing.group-gap;
 
         sizes-row := HorizontalLayout {
             alignment: start;
-            spacing: Size.group-gap;
+            spacing: Spacing.group-gap;
 
             small := ToggleButton {
                 icon: Icons.panel-right;

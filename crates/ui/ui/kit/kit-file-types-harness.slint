@@ -2,14 +2,14 @@
 // at x = y = `inset`, `panel-width` by `panel-height`, over the list Rust gives it (`src/file_types.rs`). Kit only;
 // there are no texts of its own.
 
-import { DomeWindow, Size } from "@dome-ui";
+import { DomeWindow, Size, Spacing } from "@dome-ui";
 import { FileTypesPanel } from "../file-types-panel.slint";
 
 export component KitFileTypesHarness inherits DomeWindow {
     preferred-width: Size.window-min-w;
     preferred-height: Size.window-min-h;
 
-    out property <length> inset: Size.space-32;
+    out property <length> inset: Spacing.space-32;
     // The panel's size, which the test changes: its default width and its narrowest.
     in property <length> panel-width: Size.side-panel;
     in property <length> panel-height: Size.dialog-sm;

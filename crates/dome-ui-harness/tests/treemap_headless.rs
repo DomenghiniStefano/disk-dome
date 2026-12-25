@@ -235,7 +235,7 @@ fn treemap_draws_the_buffer_and_overlays_and_reports_pointer_and_keys() {
     settle(&mut headless);
     assert_pixel(&headless, 100, 120, RED, "an empty selection draws nothing");
 
-    // A dimmed map is blended toward `bg`: `Size.dimmed` (0.30) of the colour is left.
+    // A dimmed map is blended toward `bg`: `Opacity.dimmed` (0.30) of the colour is left.
     harness.set_dimmed(true);
     settle(&mut headless);
     let dimmed = |bg: u8, c: u8| (f32::from(bg) * 0.7 + f32::from(c) * 0.3).round() as u8;

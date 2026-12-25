@@ -31,6 +31,8 @@
 // (`crates/dome-ui/src/select.rs`, wired by `select_nav!` on every window).
 
 import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Border } from "../../tokens/border.slint";
 import { Icons } from "../../icons/icons.slint";
 import { KitState } from "../../kit-state.slint";
 import { PopupSide, PopupAlign } from "../../popup.slint";
@@ -98,7 +100,7 @@ global SelectLook {
     // From the select's left edge to its text at the start: the button's padding, tighter beside an icon, then the
     // icon and its gap (`ButtonContent`'s rule, which it does not expose).
     public pure function text-x(has-icon: bool) -> length {
-        return has-icon ? Size.button-pad-x-icon + Size.icon + Size.label-gap : Size.button-pad-x;
+        return has-icon ? Spacing.button-pad-x-icon + Size.icon + Spacing.label-gap : Spacing.button-pad-x;
     }
 }
 
@@ -165,7 +167,7 @@ export component Select {
 
     property <bool> aligned: root.position == SelectPosition.item-aligned && !root.searchable;
     // `MenuFrame`'s edge and padding, around the rows.
-    property <length> frame-inset: Size.border-hairline + Size.menu-pad;
+    property <length> frame-inset: Border.border-hairline + Spacing.menu-pad;
     // How much further from the list's left edge the rows' text starts than the select's text from the select's: the
     // item-aligned list starts that much to the left, so the two texts line up.
     property <length> text-shift: root.frame-inset + MenuLook.label-x() - SelectLook.text-x(root.icon.width > 0);

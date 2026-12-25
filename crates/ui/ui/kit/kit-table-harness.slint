@@ -8,6 +8,7 @@ import {
     DomeWindow,
     Motion,
     Size,
+    Spacing,
     Table,
     TableColumn,
     TableRow,
@@ -52,7 +53,7 @@ export component KitTableHarness inherits DomeWindow {
     // ignored): the table's own `scrolls-sideways`, which a test window of 1000 rows with the picker on agrees with.
     property <bool> sideways: root.columns-width > root.table-width - (root.column-picker ? Size.table-columns-button : 0px);
 
-    out property <length> inset: Size.space-32;
+    out property <length> inset: Spacing.space-32;
     // Rows wholly in view: the table is this many rows tall under its header.
     out property <int> page: 10;
     out property <length> row-height: Size.row;

@@ -1,6 +1,6 @@
 // as: screens/main/main.slint
-// Comments may say #16171a, 22px, 90ms, font-size: 13px, "Scan" and GiB: comments are not checked.
-import { Size, Theme, Motion, TypeStep } from "@dome-ui";
+// Comments may say #16171a, 22px, 90ms, font-size: 13px, "Scan", GiB, Palette and Theme.dark: comments are not checked.
+import { Size, Theme, Motion, TypeStep, DataPalette } from "@dome-ui";
 
 // Near misses of the rules: each line looks like a break and is not one.
 // References that resolve: § 6.6, § 6.2, 6.3, `CLAUDE.md` › «Implementation rules», `docs/slint.md` › Tokens: the
@@ -19,6 +19,8 @@ export component Good inherits Rectangle {
     // Written by the screen and by the user: both sides write.
     in-out property <bool> open;
     in property <length> content-y;
+    // The data colours' palette is a setting, not a ramp.
+    in property <DataPalette> palette: DataPalette.standard;
     Label { text: @tr("Scan"); step: TypeStep.body; }
     Label { text: ""; }
     Label { text: @tr("See https://example.org"); }

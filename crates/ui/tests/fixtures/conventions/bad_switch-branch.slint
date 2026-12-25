@@ -1,0 +1,6 @@
+// as: dome-ui/components/chip/chip.slint
+// A component that picks its own value by the theme and by the density instead of reading a token.
+export component Bad inherits Rectangle {
+    background: Theme.dark ? Theme.raised : Theme.surface;
+    height: Size.compact ? Size.control-sm : Size.control;
+}

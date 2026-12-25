@@ -27,6 +27,7 @@ import {
     Label,
     ProgressRing,
     Size,
+    Spacing,
     Tooltip,
     TypeStep,
     UsageBar,
@@ -61,7 +62,7 @@ export component DriveCard inherits Card {
     HorizontalLayout {
         // Only the room above the action grows: cards side by side keep their headings and actions in line.
         vertical-stretch: 0;
-        spacing: Size.label-gap;
+        spacing: Spacing.label-gap;
 
         VerticalLayout {
             alignment: center;

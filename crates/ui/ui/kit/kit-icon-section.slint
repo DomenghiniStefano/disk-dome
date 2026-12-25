@@ -3,7 +3,15 @@
 // `tests/design_icons.rs` checks that every icon is listed here.
 // Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
 
-import { Size, Icons, Icon, IconSize, InkTone, FileCategory } from "@dome-ui";
+import {
+    Size,
+    Spacing,
+    Icons,
+    Icon,
+    IconSize,
+    InkTone,
+    FileCategory,
+} from "@dome-ui";
 import { KitSection, KitRow } from "kit-parts.slint";
 import { KitData } from "kit-data.slint";
 
@@ -173,17 +181,17 @@ export component KitIconSection inherits VerticalLayout {
 
             Icon {
                 source: Icons.folder;
-                side: Size.space-24;
+                side: Spacing.space-24;
             }
 
             Icon {
                 source: Icons.folder;
-                side: Size.space-32;
+                side: Spacing.space-32;
             }
 
             Icon {
                 source: Icons.folder;
-                side: Size.space-48;
+                side: Spacing.space-48;
             }
         }
     }

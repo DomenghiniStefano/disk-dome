@@ -2,7 +2,16 @@
 // drawn with the real components and a status. Rust counts the open and proposed issues for the top bar (`src/kit.rs`);
 // a decided issue is deleted once the component carries it. Texts are the Kit's own, not translated.
 
-import { Theme, Size, TypeStep, Label, InkTone, LabelWrap } from "@dome-ui";
+import {
+    Theme,
+    Spacing,
+    Radius,
+    Border,
+    TypeStep,
+    Label,
+    InkTone,
+    LabelWrap,
+} from "@dome-ui";
 
 export enum KitIssueStatus { open, proposed, decided }
 
@@ -39,16 +48,16 @@ export component KitIssue inherits Rectangle {
     in property <KitIssueData> issue;
 
     background: Theme.surface;
-    border-width: Size.border-hairline;
+    border-width: Border.border-hairline;
     border-color: Theme.edge;
-    border-radius: Size.radius-panel;
+    border-radius: Radius.radius-panel;
 
     VerticalLayout {
-        padding: Size.card-pad;
-        spacing: Size.space-8;
+        padding: Spacing.card-pad;
+        spacing: Spacing.space-8;
 
         HorizontalLayout {
-            spacing: Size.space-8;
+            spacing: Spacing.space-8;
             alignment: start;
 
             Label {
@@ -76,7 +85,7 @@ export component KitIssue inherits Rectangle {
         }
 
         HorizontalLayout {
-            spacing: Size.space-16;
+            spacing: Spacing.space-16;
             alignment: start;
 
             @children

@@ -1,5 +1,6 @@
-//! Two rules on the token values of `crates/dome-ui/ui/tokens/size.slint`, the source of every value
-//! (`docs/slint.md` › Tokens): a spacing step's name is its value, and no compact size is larger than its normal one.
+//! Two rules on the token values of Dome UI's `tokens/`, the source of every value (`docs/slint.md` › Tokens): a
+//! spacing step's name is its value (`spacing.slint`), and no compact size is larger than its normal one
+//! (`size.slint`).
 //!
 //! Blind spot: a density-dependent size written other than `compact ? <n>px : <n>px` is not compared.
 
@@ -8,19 +9,22 @@ use std::path::Path;
 
 use regex::Regex;
 
-fn size_tokens() -> String {
+/// The text of `crates/dome-ui/ui/tokens/<file>`.
+fn tokens(file: &str) -> String {
     fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../dome-ui/ui/tokens/size.slint"),
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../dome-ui/ui/tokens")
+            .join(file),
     )
     .expect("test data is valid")
 }
 
 #[test]
 fn spacing_grid_names_say_their_value() {
-    let size = size_tokens();
+    let spacing = tokens("spacing.slint");
     let steps: Vec<(String, String)> = Regex::new(r"space-(\d+): (\d+)px;")
         .expect("test data is valid")
-        .captures_iter(&size)
+        .captures_iter(&spacing)
         .map(|c| (c[1].to_owned(), c[2].to_owned()))
         .collect();
     assert!(!steps.is_empty(), "no `space-<n>` token found");
@@ -31,7 +35,7 @@ fn spacing_grid_names_say_their_value() {
 
 #[test]
 fn compact_is_never_larger_than_normal() {
-    let size = size_tokens();
+    let size = tokens("size.slint");
     for c in Regex::new(r"([\w-]+): compact \? (\d+)px : (\d+)px;")
         .expect("test data is valid")
         .captures_iter(&size)

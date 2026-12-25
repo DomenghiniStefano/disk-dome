@@ -12,6 +12,7 @@ import {
     ButtonVariant,
     ButtonSize,
     Size,
+    Spacing,
     Icons,
 } from "@dome-ui";
 
@@ -23,7 +24,7 @@ export component KitTextFieldHarness inherits DomeWindow {
     in property <string> error-text;
 
     // Where the fields start: the column's padding.
-    out property <length> inset: Size.space-16;
+    out property <length> inset: Spacing.space-16;
     out property <length> field-y: field-row.y;
     out property <length> field-box-y: field.box-y;
     out property <length> field-box-height: field.box-height;
@@ -74,7 +75,7 @@ export component KitTextFieldHarness inherits DomeWindow {
         y: root.inset;
         width: Size.field-w * 2;
         alignment: start;
-        spacing: Size.group-gap;
+        spacing: Spacing.group-gap;
 
         HorizontalLayout {
             alignment: start;
@@ -113,7 +114,7 @@ export component KitTextFieldHarness inherits DomeWindow {
 
         HorizontalLayout {
             alignment: start;
-            width: Size.space-16;
+            width: Spacing.space-16;
 
             narrow := TextField { }
         }
@@ -141,7 +142,7 @@ export component KitTextFieldHarness inherits DomeWindow {
     VerticalLayout {
         padding: root.inset;
         alignment: start;
-        spacing: Size.group-gap;
+        spacing: Spacing.group-gap;
 
         field-row := HorizontalLayout {
             alignment: start;

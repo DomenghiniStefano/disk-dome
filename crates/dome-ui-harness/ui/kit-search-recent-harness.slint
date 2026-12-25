@@ -4,7 +4,13 @@
 // suggestions, so typing closes the list. A second field has no recent search. Tests only; texts are the test's own,
 // not translated.
 
-import { DomeWindow, SearchField, SearchFieldToggles, Size } from "@dome-ui";
+import {
+    DomeWindow,
+    SearchField,
+    SearchFieldToggles,
+    Size,
+    Spacing,
+} from "@dome-ui";
 
 export global KitSearchRecentProbe {
     // The owner's recent searches, newest first: the test writes them.
@@ -35,7 +41,7 @@ export component KitSearchRecentHarness inherits DomeWindow {
     out property <bool> bare-open: bare.suggestions-open;
 
     field := SearchField {
-        x: Size.space-32;
+        x: Spacing.space-32;
         y: Size.toolbar * 2;
         width: Size.search-w;
         placeholder: "Search names";

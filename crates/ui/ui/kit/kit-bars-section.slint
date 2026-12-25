@@ -9,6 +9,7 @@
 import {
     Theme,
     Size,
+    Border,
     Icons,
     TypeStep,
     Label,
@@ -170,12 +171,12 @@ export global KitBarsData {
     ];
     // What the last command, toggle or menu choice was.
     in-out property <string> last: "nothing yet";
-    in-out property <length> side-position: Size.dialog-lg - Size.side-panel - Size.border-hairline;
+    in-out property <length> side-position: Size.dialog-lg - Size.side-panel - Border.border-hairline;
     in-out property <length> stack-position: Size.treemap-min;
     // The splitter in percent: the table's part of the Kit's width.
     in-out property <float> percent-share: 42%;
     // The splitter whose side panel closes: its position and whether the panel is closed.
-    in-out property <length> closing-position: Size.dialog-lg - Size.side-panel - Size.border-hairline;
+    in-out property <length> closing-position: Size.dialog-lg - Size.side-panel - Border.border-hairline;
     in-out property <bool> panel-closed;
 }
 
@@ -531,7 +532,7 @@ export component KitBarsSection inherits VerticalLayout {
 
         percent-box := Rectangle {
             height: Size.treemap-min;
-            border-width: Size.border-hairline;
+            border-width: Border.border-hairline;
             border-color: Theme.line;
 
             Rectangle {
@@ -548,7 +549,7 @@ export component KitBarsSection inherits VerticalLayout {
             }
 
             Rectangle {
-                x: percent.actual-position + Size.border-hairline;
+                x: percent.actual-position + Border.border-hairline;
                 width: percent-box.width - self.x;
                 height: parent.height;
                 background: Theme.bg;
@@ -582,7 +583,7 @@ export component KitBarsSection inherits VerticalLayout {
             closing-box := Rectangle {
                 width: Size.dialog-lg;
                 height: Size.treemap-min;
-                border-width: Size.border-hairline;
+                border-width: Border.border-hairline;
                 border-color: Theme.line;
 
                 Rectangle {
@@ -599,7 +600,7 @@ export component KitBarsSection inherits VerticalLayout {
                 }
 
                 Rectangle {
-                    x: closing.actual-position + Size.border-hairline;
+                    x: closing.actual-position + Border.border-hairline;
                     width: max(0, closing-box.width - self.x);
                     height: parent.height;
                     background: Theme.bg;
@@ -616,7 +617,7 @@ export component KitBarsSection inherits VerticalLayout {
                     height: closing-box.height;
                     total: closing-box.width;
                     position <=> KitBarsData.closing-position;
-                    default-position: closing-box.width - Size.side-panel - Size.border-hairline;
+                    default-position: closing-box.width - Size.side-panel - Border.border-hairline;
                     min-before: Size.table-min;
                     min-after: Size.side-panel-min;
                     max-after: Size.side-panel-max;
@@ -644,7 +645,7 @@ export component KitBarsSection inherits VerticalLayout {
             side-box := Rectangle {
                 width: Size.dialog-lg;
                 height: Size.treemap-min;
-                border-width: Size.border-hairline;
+                border-width: Border.border-hairline;
                 border-color: Theme.line;
 
                 Rectangle {
@@ -661,7 +662,7 @@ export component KitBarsSection inherits VerticalLayout {
                 }
 
                 Rectangle {
-                    x: side.actual-position + Size.border-hairline;
+                    x: side.actual-position + Border.border-hairline;
                     width: side-box.width - self.x;
                     height: parent.height;
                     background: Theme.bg;
@@ -679,7 +680,7 @@ export component KitBarsSection inherits VerticalLayout {
                     height: side-box.height;
                     total: side-box.width;
                     position <=> KitBarsData.side-position;
-                    default-position: side-box.width - Size.side-panel - Size.border-hairline;
+                    default-position: side-box.width - Size.side-panel - Border.border-hairline;
                     min-before: Size.table-min;
                     min-after: Size.side-panel-min;
                     max-after: Size.side-panel-max;
@@ -697,7 +698,7 @@ export component KitBarsSection inherits VerticalLayout {
             stack-box := Rectangle {
                 width: Size.side-panel;
                 height: 2 * Size.treemap-min + Size.toolbar;
-                border-width: Size.border-hairline;
+                border-width: Border.border-hairline;
                 border-color: Theme.line;
 
                 Rectangle {
@@ -714,7 +715,7 @@ export component KitBarsSection inherits VerticalLayout {
                 }
 
                 Rectangle {
-                    y: stack.actual-position + Size.border-hairline;
+                    y: stack.actual-position + Border.border-hairline;
                     width: parent.width;
                     height: stack-box.height - self.y;
                     background: Theme.bg;

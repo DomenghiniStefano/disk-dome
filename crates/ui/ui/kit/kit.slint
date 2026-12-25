@@ -10,6 +10,7 @@ import {
     Theme,
     ThemeMode,
     Size,
+    Spacing,
     TypeStep,
     Label,
     ScrollArea,
@@ -111,7 +112,7 @@ export component KitWindow inherits DomeWindow {
             HorizontalLayout {
                 padding-left: Size.panel-pad;
                 padding-right: Size.panel-pad;
-                spacing: Size.group-gap;
+                spacing: Spacing.group-gap;
                 alignment: start;
 
                 VerticalLayout {
@@ -179,7 +180,7 @@ export component KitWindow inherits DomeWindow {
             axis: ScrollAxis.both;
 
             sections := VerticalLayout {
-                padding: Size.space-16;
+                padding: Spacing.space-16;
                 alignment: start;
 
                 text := KitText { }

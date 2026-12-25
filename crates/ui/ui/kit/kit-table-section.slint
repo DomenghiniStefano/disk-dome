@@ -8,6 +8,7 @@
 
 import {
     Size,
+    Spacing,
     Table,
     TableColumn,
     TableRow,
@@ -135,7 +136,7 @@ export component KitTableSection inherits VerticalLayout {
             name: "live";
 
             VerticalLayout {
-                spacing: Size.space-8;
+                spacing: Spacing.space-8;
 
                 live := KitColumnsTable {
                     preferred-width: root.sample-width;
@@ -241,7 +242,7 @@ export component KitTableSection inherits VerticalLayout {
             name: "actions";
 
             VerticalLayout {
-                spacing: Size.space-8;
+                spacing: Spacing.space-8;
 
                 actions := Table {
                     preferred-width: root.actions-columns-width;

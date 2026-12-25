@@ -5,6 +5,9 @@
 import {
     Theme,
     Size,
+    Spacing,
+    Radius,
+    Border,
     TypeStep,
     Label,
     InkTone,
@@ -48,8 +51,8 @@ export component KitSection {
         width: root.width;
         height: root.height;
         visible: root.shown;
-        spacing: Size.space-8;
-        padding-bottom: Size.space-24;
+        spacing: Spacing.space-8;
+        padding-bottom: Spacing.space-24;
 
         Label {
             text: root.title;
@@ -72,7 +75,7 @@ export component KitCaption inherits Label {
 export component KitRow inherits HorizontalLayout {
     in property <string> name;
 
-    spacing: Size.space-16;
+    spacing: Spacing.space-16;
     alignment: start;
 
     KitCaption {
@@ -88,7 +91,7 @@ export component KitWrap inherits FlexboxLayout {
     // A `KitRow` gives each sample its preferred width (`alignment: start`), and a flexbox prefers about two samples'
     // width: asking for everything takes all the room the row has, so the samples wrap only where the window is narrow.
     preferred-width: Size.unbounded;
-    spacing: Size.space-16;
+    spacing: Spacing.space-16;
 }
 
 // A sample at its own width in a frame that scrolls it sideways when the row has less room (a bar at the smallest
@@ -108,8 +111,8 @@ export component KitOnFill inherits Rectangle {
     in property <InkTone> tone;
 
     HorizontalLayout {
-        padding-left: Size.space-4;
-        padding-right: Size.space-4;
+        padding-left: Spacing.space-4;
+        padding-right: Spacing.space-4;
 
         Label {
             text: root.text;
@@ -122,13 +125,13 @@ export component KitOnFill inherits Rectangle {
 export component KitPane inherits Rectangle {
     in property <string> title;
 
-    border-width: Size.border-hairline;
+    border-width: Border.border-hairline;
     border-color: Theme.line;
-    border-radius: Size.radius-panel;
+    border-radius: Radius.radius-panel;
 
     VerticalLayout {
-        padding: Size.card-pad;
-        spacing: Size.space-8;
+        padding: Spacing.card-pad;
+        spacing: Spacing.space-8;
         alignment: start;
 
         Label {
@@ -160,7 +163,7 @@ export component KitScrollDemo inherits Rectangle {
     width: Size.bar-w * 3;
     height: Size.control-lg * 4;
     background: Theme.surface;
-    border-radius: Size.radius-panel;
+    border-radius: Radius.radius-panel;
     clip: true;
 
     ScrollArea {
@@ -174,7 +177,7 @@ export component KitScrollDemo inherits Rectangle {
         enabled: root.enabled;
 
         if root.vertical: VerticalLayout {
-            padding: Size.space-8;
+            padding: Spacing.space-8;
             alignment: start;
 
             for index in root.lines: Label {
@@ -185,8 +188,8 @@ export component KitScrollDemo inherits Rectangle {
         }
 
         if !root.vertical: HorizontalLayout {
-            padding: Size.space-8;
-            spacing: Size.space-16;
+            padding: Spacing.space-8;
+            spacing: Spacing.space-16;
             alignment: start;
             // The cells keep their width: the row scrolls rather than squeezes them.
             min-width: self.preferred-width;
@@ -208,17 +211,17 @@ export component KitTextBox inherits HorizontalLayout {
     in property <LabelWrap> wrap: LabelWrap.none;
     in property <int> max-lines: 0;
 
-    spacing: Size.space-8;
+    spacing: Spacing.space-8;
     alignment: start;
 
     Rectangle {
         width: Size.bar-w * 3;
-        border-width: Size.border-hairline;
+        border-width: Border.border-hairline;
         border-color: Theme.line;
-        border-radius: Size.radius-control;
+        border-radius: Radius.radius-control;
 
         HorizontalLayout {
-            padding: Size.space-4;
+            padding: Spacing.space-4;
 
             sample := Label {
                 text: root.text;

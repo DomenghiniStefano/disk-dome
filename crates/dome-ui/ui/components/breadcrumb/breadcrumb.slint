@@ -19,6 +19,9 @@
 // fold.
 
 import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { Opacity } from "../../tokens/opacity.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { TypeStep } from "../../tokens/type.slint";
@@ -103,7 +106,7 @@ export component Breadcrumb {
     preferred-width: ChildWidths.total(root.widths, root.items.length);
     // Set, so it is not taken from the row inside, whose width follows the fold, which follows this width.
     max-width: self.preferred-width;
-    opacity: root.enabled ? 1 : Size.disabled;
+    opacity: root.enabled ? 1 : Opacity.disabled;
 
     accessible-role: navigation;
     accessible-label: @tr("Breadcrumb");
@@ -149,14 +152,14 @@ export component Breadcrumb {
                 x: parent.lead;
                 width: parent.width - parent.lead - parent.more;
                 visible: parent.shown;
-                border-radius: Size.radius-button;
+                border-radius: Radius.radius-button;
                 background: StateLook.veil(press.hovered, press.pressed);
                 animate background { duration: Motion.fast; }
 
                 content := HorizontalLayout {
                     padding-left: Size.breadcrumb-pad-x;
                     padding-right: Size.breadcrumb-pad-x;
-                    spacing: Size.label-gap;
+                    spacing: Spacing.label-gap;
 
                     if item.icon.width > 0: VerticalLayout {
                         alignment: center;
@@ -204,7 +207,7 @@ export component Breadcrumb {
                 }
 
                 if press.show-focus: FocusRing {
-                    radius: Size.radius-button;
+                    radius: Radius.radius-button;
                 }
 
                 press := Pressable {

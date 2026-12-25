@@ -9,6 +9,9 @@
 // an `expandable` one is expanded while `held`.
 
 import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { Opacity } from "../../tokens/opacity.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { TypeStep } from "../../tokens/type.slint";
@@ -75,7 +78,7 @@ export component StatusBarItem {
     property <bool> is-button: root.kind == StatusBarItemKind.button;
     // What stays whole when the text gives way: the icon and the children, with their gaps.
     property <length> kept: content.preferred-width - 2 * Size.statusbar-pad-x - text-column.preferred-width
-        - (root.dot != StatusBarDot.none ? Size.status-dot + Size.label-gap : 0);
+        - (root.dot != StatusBarDot.none ? Size.status-dot + Spacing.label-gap : 0);
 
     height: Size.statusbar;
     // Whole unless it may give way; then down to the minimum beside what stays whole (or the whole, when smaller).
@@ -85,12 +88,12 @@ export component StatusBarItem {
     // A shrinking row takes from its stretching items first: the `later` ones (no stretch) give way only once the
     // `first` ones are at their minimum.
     horizontal-stretch: root.give-way == StatusBarGiveWay.first ? 1 : 0;
-    opacity: root.enabled ? 1 : Size.disabled;
+    opacity: root.enabled ? 1 : Opacity.disabled;
 
     forward-focus: press;
 
     Rectangle {
-        border-radius: Size.radius-button;
+        border-radius: Radius.radius-button;
         background: StateLook.veil(press.hovered, press.pressed || root.held);
         animate background { duration: Motion.fast; }
     }
@@ -100,7 +103,7 @@ export component StatusBarItem {
         height: root.height;
         padding-left: Size.statusbar-pad-x;
         padding-right: Size.statusbar-pad-x;
-        spacing: Size.label-gap;
+        spacing: Spacing.label-gap;
 
         if root.dot != StatusBarDot.none: VerticalLayout {
             alignment: center;
@@ -177,7 +180,7 @@ export component StatusBarItem {
     }
 
     if press.show-focus: FocusRing {
-        radius: Size.radius-button;
+        radius: Radius.radius-button;
     }
 
     // Only a button item takes the pointer and the focus.

@@ -9,6 +9,7 @@ import {
     IconSize,
     InkTone,
     Size,
+    Spacing,
     Data,
     DataShade,
     FileCategory,
@@ -28,30 +29,30 @@ export component KitIconHarness inherits DomeWindow {
     out property <color> video: Data.colour(FileCategory.video, DataShade.base);
 
     normal := Icon {
-        x: Size.space-16;
-        y: Size.space-16;
+        x: Spacing.space-16;
+        y: Spacing.space-16;
         source: Icons.folder;
     }
 
     small := Icon {
-        x: Size.space-48;
-        y: Size.space-16;
+        x: Spacing.space-48;
+        y: Spacing.space-16;
         source: Icons.folder;
         size: IconSize.small;
     }
 
     hero := Icon {
-        x: Size.space-48 * 2;
-        y: Size.space-16;
+        x: Spacing.space-48 * 2;
+        y: Spacing.space-16;
         source: Icons.folder;
         size: IconSize.hero;
     }
 
     free := Icon {
-        x: Size.space-16;
-        y: Size.space-48 * 2;
+        x: Spacing.space-16;
+        y: Spacing.space-48 * 2;
         source: Icons.square;
-        side: Size.space-48;
+        side: Spacing.space-48;
         tone: InkTone.data;
         category: FileCategory.video;
     }

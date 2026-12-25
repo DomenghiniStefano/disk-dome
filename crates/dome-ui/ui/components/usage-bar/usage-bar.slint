@@ -9,6 +9,7 @@
 // or `value-label`, as `ProgressBar`'s.
 
 import { Size } from "../../tokens/size.slint";
+import { Radius } from "../../tokens/radius.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { BarValue } from "../../primitives/bar-value.slint";
 
@@ -63,7 +64,7 @@ export component UsageBar {
         y: 0;
         width: root.width;
         height: root.height;
-        border-radius: Size.radius-bar;
+        border-radius: Radius.radius-bar;
         background: root.track-color;
 
         fill := Rectangle {
@@ -71,7 +72,7 @@ export component UsageBar {
             y: 0;
             width: root.width * root.ratio;
             height: root.height;
-            border-radius: Size.radius-bar;
+            border-radius: Radius.radius-bar;
             background: root.warning ? root.warning-color : root.fill-color;
         }
     }

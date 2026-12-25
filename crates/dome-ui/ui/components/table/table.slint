@@ -24,6 +24,8 @@
 // the app's.
 
 import { Size } from "../../tokens/size.slint";
+import { Border } from "../../tokens/border.slint";
+import { Shadow } from "../../tokens/shadow.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { Icons } from "../../icons/icons.slint";
@@ -982,7 +984,7 @@ export component Table {
             Rectangle {
                 y: parent.height - self.height;
                 width: 100%;
-                height: Size.border-hairline;
+                height: Border.border-hairline;
                 background: Theme.line;
             }
         }
@@ -1107,8 +1109,8 @@ export component Table {
             height: root.header-height;
             background: Theme.control;
             drop-shadow-color: Theme.shadow;
-            drop-shadow-offset-y: Size.shadow-1-y;
-            drop-shadow-blur: Size.shadow-1-blur;
+            drop-shadow-offset-y: Shadow.shadow-1-y;
+            drop-shadow-blur: Shadow.shadow-1-blur;
 
             TableHeaderCell {
                 width: 100%;

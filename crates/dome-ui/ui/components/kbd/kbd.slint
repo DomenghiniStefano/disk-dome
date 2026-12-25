@@ -5,6 +5,8 @@
 // translates or cuts them. Text, not a control: no pointer, no focus.
 
 import { Size } from "../../tokens/size.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { Border } from "../../tokens/border.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { TypeStep } from "../../tokens/type.slint";
 import { InkTone } from "../../tones.slint";
@@ -24,9 +26,9 @@ export component Kbd {
     accessible-label: root.text;
 
     Rectangle {
-        border-width: Size.border-hairline;
+        border-width: Border.border-hairline;
         border-color: Theme.line;
-        border-radius: Size.radius-badge;
+        border-radius: Radius.radius-badge;
     }
 
     row := HorizontalLayout {

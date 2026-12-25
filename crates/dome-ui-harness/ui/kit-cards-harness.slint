@@ -30,6 +30,7 @@ import {
     Icons,
     Theme,
     Size,
+    Spacing,
 } from "@dome-ui";
 
 export component KitCardsHarness inherits DomeWindow {
@@ -109,7 +110,7 @@ export component KitCardsHarness inherits DomeWindow {
 
     VerticalLayout {
         alignment: start;
-        spacing: Size.group-gap;
+        spacing: Spacing.group-gap;
 
         HorizontalLayout {
             alignment: start;
@@ -195,7 +196,7 @@ export component KitCardsHarness inherits DomeWindow {
 
         HorizontalLayout {
             alignment: start;
-            spacing: Size.group-gap;
+            spacing: Spacing.group-gap;
 
             short := Card {
                 width: Size.side-panel;
@@ -275,7 +276,7 @@ export component KitCardsHarness inherits DomeWindow {
 
         HorizontalLayout {
             alignment: start;
-            width: Size.space-8;
+            width: Spacing.space-8;
 
             squeezed := Card {
                 title: "Largest files of the drive";
@@ -301,11 +302,11 @@ export component KitCardsHarness inherits DomeWindow {
 
     // Last, so the clickable card is the window's last Tab stop.
     VerticalLayout {
-        x: Size.dialog-md + Size.group-gap;
+        x: Size.dialog-md + Spacing.group-gap;
         y: 0;
         width: Size.side-panel;
         alignment: start;
-        spacing: Size.group-gap;
+        spacing: Spacing.group-gap;
 
         described := Card {
             title: "Largest files";
@@ -327,7 +328,7 @@ export component KitCardsHarness inherits DomeWindow {
         }
 
         HorizontalLayout {
-            spacing: Size.group-gap;
+            spacing: Spacing.group-gap;
 
             clicky := Card {
                 clickable: true;

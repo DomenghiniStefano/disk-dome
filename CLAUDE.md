@@ -217,8 +217,11 @@ This project follows the Dome standard (skill `dome-standard`; EmuDome is its re
 mapping and its deviations.
 
 - **Stack mapping** (Slint 1.19):
-  - tokens: one `global` per family in `crates/dome-ui/ui/tokens/` (`theme`, `type`, `size`, `motion`, `data`);
-  - density: the `Size` global's `compact` switch, set from Rust, read by no component;
+  - tokens: one `global` per family in `crates/dome-ui/ui/tokens/`, files named as EmuDome's (`theme`, `data`,
+    `spacing`, `size`, `radius`, `border`, `shadow`, `opacity`, `layers`, `type`, `motion`); colours on two levels,
+    the private ramps (`Palette`) and `Theme`'s roles, the only ones components read (rule `token-primitive`);
+  - theme: `Theme.mode`, set from Rust, read by no component (rule `switch-branch`); no accent switch (one accent);
+  - density: the `Size` global's `compact` switch, set from Rust, read by no component (rule `switch-branch`);
   - components: `crates/dome-ui/ui/components/<name>/` (Dome UI, one folder per component or family) and
     `crates/ui/ui/components/` (DiskDome's own), imported by screens only through `@dome-ui`;
   - variants: enums in the component's file (those a primitive needs too in `kit-state.slint`, `notice.slint`,

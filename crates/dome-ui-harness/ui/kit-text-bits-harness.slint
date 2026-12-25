@@ -24,6 +24,7 @@ import {
     AgeBucket,
     Icons,
     Size,
+    Spacing,
 } from "@dome-ui";
 
 export component KitTextBitsHarness inherits DomeWindow {
@@ -97,7 +98,7 @@ export component KitTextBitsHarness inherits DomeWindow {
     out property <length> badge-long-width: badge-long.width;
     out property <bool> badge-long-tooltip: badge-long.tooltip-shown;
     // A box narrower than any key cap.
-    out property <length> tiny-box: Size.space-8;
+    out property <length> tiny-box: Spacing.space-8;
     out property <length> tiny-key-width: tiny-key.width;
     // The button under a badge, and how many times it said `clicked`.
     out property <length> over-x: over.x;
@@ -108,7 +109,7 @@ export component KitTextBitsHarness inherits DomeWindow {
 
     VerticalLayout {
         alignment: LayoutAlignment.start;
-        spacing: Size.group-gap;
+        spacing: Spacing.group-gap;
 
         HorizontalLayout {
             alignment: LayoutAlignment.start;
@@ -146,7 +147,7 @@ export component KitTextBitsHarness inherits DomeWindow {
 
         HorizontalLayout {
             alignment: LayoutAlignment.start;
-            spacing: Size.group-gap;
+            spacing: Spacing.group-gap;
 
             badge := Badge {
                 text: "system";
@@ -162,7 +163,7 @@ export component KitTextBitsHarness inherits DomeWindow {
 
         HorizontalLayout {
             alignment: LayoutAlignment.start;
-            spacing: Size.group-gap;
+            spacing: Spacing.group-gap;
 
             key := Kbd {
                 text: "F";
@@ -187,7 +188,7 @@ export component KitTextBitsHarness inherits DomeWindow {
 
         chips := HorizontalLayout {
             alignment: LayoutAlignment.start;
-            spacing: Size.group-gap;
+            spacing: Spacing.group-gap;
 
             filter := Chip {
                 text: "Video";

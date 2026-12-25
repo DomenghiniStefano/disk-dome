@@ -1,7 +1,112 @@
-// Colours that change with the theme (`docs/slint.md` › Colour): the source of their values, each token's use beside it.
-// Every literal colour of the interface lives in `tokens/` (rule `literal-colour`).
+// Colours that change with the theme (`docs/slint.md` › Colour), on two levels: the primitive ramps (`Palette`, private
+// to this file) hold the values, and the semantic roles (`Theme`) pick one per theme, each role's use beside it. The
+// theme is one switch, `Theme.mode`, set by Rust; no component reads it (rule `switch-branch`). Every literal colour of
+// the interface lives in `tokens/` (rule `literal-colour`).
 
 export enum ThemeMode { dark, light }
+
+// The primitive ramps (`docs/slint.md` › Colour): every literal colour of the themes, named by its hue and its OKLCH
+// lightness × 1000; `-a<n>` is the same colour at n % alpha. Private to this file, as no `export` says: components
+// and screens use `Theme`'s roles only (rule `token-primitive`).
+global Palette {
+    // Graphite, the neutrals: a cool grey, OKLCH hue 255° at chroma 0.005.
+    out property <color> graphite-149: #0a0b0d;
+    out property <color> graphite-176: #0f1113;
+    out property <color> graphite-204: #161719;
+    out property <color> graphite-225: #191c20;
+    out property <color> graphite-226: #1a1c1f;
+    out property <color> graphite-234: #1c1e20;
+    out property <color> graphite-246: #1f2123;
+    out property <color> graphite-256: #222325;
+    out property <color> graphite-264: #232528;
+    out property <color> graphite-284: #282a2d;
+    out property <color> graphite-293: #2b2c2e;
+    out property <color> graphite-300: #2c2e31;
+    out property <color> graphite-339: #35383c;
+    out property <color> graphite-419: #494d54;
+    out property <color> graphite-498: #5f6369;
+    out property <color> graphite-537: #6b6e73;
+    out property <color> graphite-560: #717579;
+    out property <color> graphite-575: #76797d;
+    out property <color> graphite-599: #7d8084;
+    out property <color> graphite-625: #84888e;
+    out property <color> graphite-750: #abaeb3;
+    out property <color> graphite-800: #bbbec2;
+    out property <color> graphite-825: #c3c6ca;
+    out property <color> graphite-850: #cbced1;
+    out property <color> graphite-856: #cdd0d3;
+    out property <color> graphite-872: #d3d5d8;
+    out property <color> graphite-876: #d5d6d9;
+    out property <color> graphite-882: #d7d8db;
+    out property <color> graphite-885: #d7d9dc;
+    out property <color> graphite-906: #dee0e2;
+    out property <color> graphite-910: #e0e1e3;
+    out property <color> graphite-936: #e8eaec;
+    out property <color> graphite-940: #eaebed;
+    out property <color> graphite-961: #f1f2f4;
+    out property <color> graphite-964: #f2f3f5;
+
+    // The two inks, translucent: the dark theme's (`graphite-936`) and the light theme's (`graphite-225`).
+    out property <color> graphite-936-a8: #e8eaec14;
+    out property <color> graphite-936-a12: #e8eaec1f;
+    out property <color> graphite-936-a24: #e8eaec3d;
+    out property <color> graphite-936-a40: #e8eaec66;
+    out property <color> graphite-225-a8: #191c2014;
+    out property <color> graphite-225-a12: #191c201f;
+    out property <color> graphite-225-a22: #191c2038;
+    out property <color> graphite-225-a36: #191c205c;
+
+    // Shadow and scrim inks: black in the dark theme, a graphite (#1a1c20) in the light one.
+    out property <color> black-a55: #0000008c;
+    out property <color> black-a60: #00000099;
+    out property <color> shade-a20: #1a1c2033;
+    out property <color> shade-a35: #1a1c2059;
+
+    // White: text on the light accent, on the close button's red.
+    out property <color> white: #ffffff;
+
+    // Laguna, the accent: a cyan-teal at OKLCH hue 190°.
+    out property <color> laguna-422: #005a57;
+    out property <color> laguna-451: #006360;
+    out property <color> laguna-490: #006f6d;
+    out property <color> laguna-530: #007c79;
+    out property <color> laguna-679: #12aea8;
+    out property <color> laguna-741: #37c2bb;
+    out property <color> laguna-790: #4dd2cb;
+    out property <color> laguna-530-a16: #007c7929;
+    out property <color> laguna-741-a22: #37c2bb38;
+
+    // Red: danger, and Windows 11's close button (`red-536`).
+    out property <color> red-419: #8c1b1a;
+    out property <color> red-458: #9f1f1e;
+    out property <color> red-499: #b32322;
+    out property <color> red-536: #c42b1c;
+    out property <color> red-652: #e85a54;
+    out property <color> red-700: #f66d67;
+    out property <color> red-739: #f8837e;
+    out property <color> red-499-a14: #b3232224;
+    out property <color> red-700-a14: #f66d6724;
+
+    // Amber: warning.
+    out property <color> amber-490: #8a5100;
+    out property <color> amber-821: #f6b84d;
+    out property <color> amber-490-a14: #8a510024;
+    out property <color> amber-821-a14: #f6b84d24;
+
+    // Green: success.
+    out property <color> green-480: #10703a;
+    out property <color> green-770: #5fcf83;
+    out property <color> green-480-a14: #10703a24;
+    out property <color> green-770-a14: #5fcf8324;
+
+    // Orange: bytes in the charts, and growth.
+    out property <color> orange-580: #ae6626;
+    out property <color> orange-740: #e79551;
+
+    // Cyan: shrinking, in the charts.
+    out property <color> cyan-580: #1c87a5;
+    out property <color> cyan-699: #4caccb;
+}
 
 export global Theme {
     // Set by Rust from Settings › Appearance (and from Windows when the setting is «System»).
@@ -13,56 +118,56 @@ export global Theme {
     // colour on screen. Dark is the default; the light theme is a soft grey, never near-white (white surfaces hurt the
     // eyes): surfaces at L 0.94, the ground at L 0.905. The ratios are `ink` on the colour, dark / light.
     // The deepest ground: toolbar, tab bar, headers, map area, status bar (15.7 / 12.9).
-    out property <color> bg: dark ? #0f1113 : #dee0e2;
+    out property <color> bg: dark ? Palette.graphite-176 : Palette.graphite-906;
     // Content panels: tables, the side panel (14.9 / 14.3).
-    out property <color> surface: dark ? #161719 : #eaebed;
+    out property <color> surface: dark ? Palette.graphite-204 : Palette.graphite-940;
     // Floating: menus, tooltips, dialogs, toasts (13.4 / 15.4).
-    out property <color> raised: dark ? #1f2123 : #f2f3f5;
+    out property <color> raised: dark ? Palette.graphite-246 : Palette.graphite-964;
     // Text fields (13.9 / 15.3).
-    out property <color> field: dark ? #1c1e20 : #f1f2f4;
+    out property <color> field: dark ? Palette.graphite-234 : Palette.graphite-961;
     // Secondary button, segmented control, chips (12.7 / 12.1).
-    out property <color> control: dark ? #232528 : #d7d9dc;
+    out property <color> control: dark ? Palette.graphite-264 : Palette.graphite-885;
     // Hover of controls filled at rest: a secondary button, a chip, a switch (11.3 / 11.0).
-    out property <color> control-hover: dark ? #2c2e31 : #cdd0d3;
+    out property <color> control-hover: dark ? Palette.graphite-300 : Palette.graphite-856;
     // Pressed controls filled at rest (14.2 / 10.0).
-    out property <color> control-pressed: dark ? #1a1c1f : #c3c6ca;
+    out property <color> control-pressed: dark ? Palette.graphite-226 : Palette.graphite-825;
     // 1 px separators between panels, field edges.
-    out property <color> line: dark ? #282a2d : #cbced1;
+    out property <color> line: dark ? Palette.graphite-284 : Palette.graphite-850;
     // Checkbox and radio boxes: ≥ 3:1 on every ground they rest on (`bg`, `surface`, `raised`, `field`, `control`,
     // `hover`).
-    out property <color> line-strong: dark ? #6b6e73 : #717579;
+    out property <color> line-strong: dark ? Palette.graphite-537 : Palette.graphite-560;
     // The edge of popups and dialogs.
-    out property <color> edge: dark ? #35383c : #bbbec2;
+    out property <color> edge: dark ? Palette.graphite-339 : Palette.graphite-800;
     // Text, icons that act (on `surface` 14.9 / 14.3).
-    out property <color> ink: dark ? #e8eaec : #191c20;
+    out property <color> ink: dark ? Palette.graphite-936 : Palette.graphite-225;
     // Secondary text, column headers, status bar, folder icons (on `surface` 8.1 / 7.1).
-    out property <color> ink-muted: dark ? #abaeb3 : #494d54;
+    out property <color> ink-muted: dark ? Palette.graphite-750 : Palette.graphite-419;
     // Placeholders, disabled text, the dash of a missing value. Also text on `frame` (the inactive drive tab) and
     // `control`, so ≥ 4.0 on every ground (`surface` 5.0 / 5.1, `control` 4.3 / 4.3, `frame` 5.5 / 4.1).
-    out property <color> ink-faint: dark ? #84888e : #5f6369;
+    out property <color> ink-faint: dark ? Palette.graphite-625 : Palette.graphite-498;
 
     // The title bar's ground, «a step deeper than `bg`» (§ 2.1); the current drive tab's mark, not this step, says
     // «where you are».
-    out property <color> frame: dark ? #0a0b0d : #d3d5d8;
+    out property <color> frame: dark ? Palette.graphite-149 : Palette.graphite-872;
     // The close button's hover and its glyph on it: Windows 11's own red and white.
-    out property <color> caption-close: #c42b1c;
-    out property <color> on-caption-close: #ffffff;
+    out property <color> caption-close: Palette.red-536;
+    out property <color> on-caption-close: Palette.white;
 
     // Accent: Laguna, a cyan-teal at OKLCH hue 190°, the widest gap among the Dome apps' hues (`docs/decisions.md`);
     // dark at L 0.74, C 0.115. DiskDome's own: no user accent setting. Text on it and the accent as text pass WCAG AA:
     // `on-accent` on `accent` 8.6 / 5.0, `accent-text` on `surface` 8.2 / 6.8 (dark / light).
     // The fill of the primary button, a switch that is on, progress.
-    out property <color> accent: dark ? #37c2bb : #007c79;
+    out property <color> accent: dark ? Palette.laguna-741 : Palette.laguna-530;
     // The fill hovered and pressed.
-    out property <color> accent-hover: dark ? #4dd2cb : #006f6d;
-    out property <color> accent-pressed: dark ? #12aea8 : #006360;
+    out property <color> accent-hover: dark ? Palette.laguna-790 : Palette.laguna-490;
+    out property <color> accent-pressed: dark ? Palette.laguna-679 : Palette.laguna-451;
     // Text and icons on the accent's fill.
-    out property <color> on-accent: dark ? #0f1113 : #ffffff;
+    out property <color> on-accent: dark ? Palette.graphite-176 : Palette.white;
     // The accent as text or icon on a surface: links, the active tab's text, the sort arrow. Light is deep enough for
     // the chosen segment's text on `accent-soft` over any ground (4.6 on `frame`, 5.0 on `bg`, 4.7 on `control`).
-    out property <color> accent-text: dark ? #37c2bb : #005a57;
+    out property <color> accent-text: dark ? Palette.laguna-741 : Palette.laguna-422;
     // The fill of selected rows and of the chosen segment.
-    out property <color> accent-soft: dark ? #37c2bb38 : #007c7929;
+    out property <color> accent-soft: dark ? Palette.laguna-741-a22 : Palette.laguna-530-a16;
     // The focus ring: neutral `ink`, as Windows 11's focus visual, so it never reads as «chosen» and stands apart from
     // an accent fill beside it (15.7 / 12.9 on `bg`; the accent ring was 1.0:1 against a primary button). A focused
     // field's edge stays the accent (`accent-text`).
@@ -71,47 +176,47 @@ export global Theme {
     // States: a state colour always comes with an icon or a word, never colour alone. The `*-soft` fills are the state
     // at 14 % (`24` alpha). Ratios on `bg`, dark / light.
     // Deletion, errors, invalid input (6.6 / 5.0).
-    out property <color> danger: dark ? #f66d67 : #b32322;
+    out property <color> danger: dark ? Palette.red-700 : Palette.red-499;
     // The `danger` button's hover and pressed fills, a step lighter / darker as the accent's; text on them 7.7 / 5.4
     // (dark) and 5.9 / 6.9 (light).
-    out property <color> danger-hover: dark ? #f8837e : #9f1f1e;
-    out property <color> danger-pressed: dark ? #e85a54 : #8c1b1a;
+    out property <color> danger-hover: dark ? Palette.red-739 : Palette.red-458;
+    out property <color> danger-pressed: dark ? Palette.red-652 : Palette.red-419;
     // The fill of danger info bars and badges.
-    out property <color> danger-soft: dark ? #f66d6724 : #b3232224;
+    out property <color> danger-soft: dark ? Palette.red-700-a14 : Palette.red-499-a14;
     // System items, permission and space warnings (10.7 / 4.9).
-    out property <color> warning: dark ? #f6b84d : #8a5100;
+    out property <color> warning: dark ? Palette.amber-821 : Palette.amber-490;
     // The fill of warning info bars and badges.
-    out property <color> warning-soft: dark ? #f6b84d24 : #8a510024;
+    out property <color> warning-soft: dark ? Palette.amber-821-a14 : Palette.amber-490-a14;
     // Live updates, completed actions (9.7 / 4.7).
-    out property <color> success: dark ? #5fcf83 : #10703a;
+    out property <color> success: dark ? Palette.green-770 : Palette.green-480;
     // The fill of success info bars and badges.
-    out property <color> success-soft: dark ? #5fcf8324 : #10703a24;
+    out property <color> success-soft: dark ? Palette.green-770-a14 : Palette.green-480-a14;
 
     // Under the pointer and pressed, for everything with no fill at rest (a ghost button, a toggle that is off, a tab,
     // a menu item, a breadcrumb segment, a status bar item, an empty check box, a sortable column header): `ink` at
     // 8 % / 12 % (EmuDome's values), translucent, so the step is the same on `frame`, `bg`, `surface` and `raised`.
     // Filled controls keep `control-hover` / `control-pressed` (rule `no-fill-hover`); table rows keep `hover`.
-    out property <color> state-hover: dark ? #e8eaec14 : #191c2014;
-    out property <color> state-press: dark ? #e8eaec1f : #191c201f;
+    out property <color> state-hover: dark ? Palette.graphite-936-a8 : Palette.graphite-225-a8;
+    out property <color> state-press: dark ? Palette.graphite-936-a12 : Palette.graphite-225-a12;
     // Row hover: `ink` at 5.5 % / 4.8 % over `surface`.
-    out property <color> hover: dark ? #222325 : #e0e1e3;
+    out property <color> hover: dark ? Palette.graphite-256 : Palette.graphite-910;
     // Selected rows while the table has no focus: `ink` at 10 % / 9 % over `surface`.
-    out property <color> selected-inactive: dark ? #2b2c2e : #d7d8db;
+    out property <color> selected-inactive: dark ? Palette.graphite-293 : Palette.graphite-882;
     // The track and the neutral fill of percent and usage bars.
-    out property <color> bar-track: dark ? #2b2c2e : #d5d6d9;
+    out property <color> bar-track: dark ? Palette.graphite-293 : Palette.graphite-876;
     // ≥ 3:1 on the track (WCAG 1.4.11: 3.5 / 3.0).
-    out property <color> bar-fill: dark ? #7d8084 : #76797d;
+    out property <color> bar-fill: dark ? Palette.graphite-599 : Palette.graphite-575;
     // The scroll bar's thumb, `ink` at 24 % / 22 %; then hovered or dragged.
-    out property <color> scroll-thumb: dark ? #e8eaec3d : #191c2038;
-    out property <color> scroll-thumb-hover: dark ? #e8eaec66 : #191c205c;
+    out property <color> scroll-thumb: dark ? Palette.graphite-936-a24 : Palette.graphite-225-a22;
+    out property <color> scroll-thumb-hover: dark ? Palette.graphite-936-a40 : Palette.graphite-225-a36;
     // The scroll bar's track while it is widened; none, as Windows 11's overlay bar
     // (`crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`).
     out property <color> scroll-track: transparent;
     // Over the window behind a dialog.
-    out property <color> scrim: dark ? #0000008c : #1a1c2059;
-    // The drop shadows of levels 1 and 2 (`Size.shadow-*`), light in the dark theme: there the edge does most of the
+    out property <color> scrim: dark ? Palette.black-a55 : Palette.shade-a35;
+    // The drop shadows of levels 1 and 2 (`Shadow.shadow-*`), light in the dark theme: there the edge does most of the
     // work, and heavy shadows turn to mud on near-black.
-    out property <color> shadow: dark ? #00000099 : #1a1c2033;
+    out property <color> shadow: dark ? Palette.black-a60 : Palette.shade-a20;
     // The gaps between the map's folders (3, 2, 1 px).
     out property <color> data-gap: bg;
     // The map's 1 px hover outline.
@@ -121,8 +226,8 @@ export global Theme {
 
     // Charts (§ 4.7, which gives their contrast).
     // Bytes in every chart: lines, bars, heatmap steps.
-    out property <color> chart-space: dark ? #e79551 : #ae6626;
+    out property <color> chart-space: dark ? Palette.orange-740 : Palette.orange-580;
     // Grown and shrunk, in the diverging bars.
-    out property <color> delta-up: dark ? #e79551 : #ae6626;
-    out property <color> delta-down: dark ? #4caccb : #1c87a5;
+    out property <color> delta-up: dark ? Palette.orange-740 : Palette.orange-580;
+    out property <color> delta-down: dark ? Palette.cyan-699 : Palette.cyan-580;
 }

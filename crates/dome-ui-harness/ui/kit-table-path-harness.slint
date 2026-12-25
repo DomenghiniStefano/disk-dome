@@ -5,6 +5,7 @@
 import {
     DomeWindow,
     Size,
+    Spacing,
     Table,
     TableColumnKind,
     TableEntryKind,
@@ -20,7 +21,7 @@ export component KitTablePathHarness inherits DomeWindow {
     out property <string> short-folder: "D:\\Music\\Albums";
     out property <string> long-folder: "C:\\Users\\stefa\\Projects\\disk-dome\\target\\debug\\build\\diskdome-ui-4f2a9c1e\\out";
     // Where the table is and the Name's width: the test checks them against its own numbers.
-    out property <length> margin: Size.space-48;
+    out property <length> margin: Spacing.space-48;
     out property <length> name-width: Size.column-name;
 
     property <length> folder-width: max(Size.column-min, root.table-width - root.name-width);

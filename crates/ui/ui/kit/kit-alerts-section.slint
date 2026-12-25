@@ -9,6 +9,9 @@
 import {
     Theme,
     Size,
+    Spacing,
+    Radius,
+    Border,
     Motion,
     TypeStep,
     InkTone,
@@ -141,7 +144,7 @@ component KitToastSample inherits Rectangle {
     width: Size.toast-w + 2 * Size.notice-margin;
     height: toast.card-height + 2 * Size.notice-margin;
     background: Theme.surface;
-    border-radius: Size.radius-panel;
+    border-radius: Radius.radius-panel;
 
     init => {
         toast.show(root.notice);
@@ -303,10 +306,10 @@ export component KitAlertsSection inherits VerticalLayout {
                 }
 
                 VerticalLayout {
-                    spacing: Size.space-8;
+                    spacing: Spacing.space-8;
 
                     HorizontalLayout {
-                        spacing: Size.space-8;
+                        spacing: Spacing.space-8;
                         alignment: start;
 
                         // The row's return target: the focus comes back here when a notice that held it goes.
@@ -372,9 +375,9 @@ export component KitAlertsSection inherits VerticalLayout {
                 Rectangle {
                         width: Size.dialog-lg;
                         height: Size.treemap-min * 2;
-                        border-width: Size.border-hairline;
+                        border-width: Border.border-hairline;
                         border-color: Theme.line;
-                        border-radius: Size.radius-panel;
+                        border-radius: Radius.radius-panel;
                         clip: true;
 
                         VerticalLayout {

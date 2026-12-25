@@ -3,7 +3,7 @@
 // focus as a screen's content would and sends the window's keys to the switch; and what the last event said. Kit only;
 // the texts are the test's own.
 
-import { DomeWindow, Size, Theme } from "@dome-ui";
+import { DomeWindow, Size, Spacing, Theme } from "@dome-ui";
 import { ExploreView, ViewSwitch } from "../components/view-switch.slint";
 
 export component KitViewSwitchHarness inherits DomeWindow {
@@ -14,7 +14,7 @@ export component KitViewSwitchHarness inherits DomeWindow {
     in-out property <ExploreView> current: ExploreView.both;
     in property <bool> enabled: true;
 
-    out property <length> inset: Size.space-32;
+    out property <length> inset: Spacing.space-32;
     out property <length> bar-height: Size.tabbar;
     out property <Point> switch-at: switch.absolute-position;
     out property <length> switch-width: switch.width;

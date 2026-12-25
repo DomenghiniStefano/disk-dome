@@ -19,6 +19,7 @@ import {
     InkTone,
     Label,
     Size,
+    Spacing,
     Theme,
     Treemap,
     TreemapLabel,
@@ -109,7 +110,7 @@ export component KitTreemapSection inherits VerticalLayout {
         // The map and, at its right as in the main window (§ 2.1), the side panel of its file types: a click there
         // dims the map but for that extension or category.
         HorizontalLayout {
-            spacing: Size.space-8;
+            spacing: Spacing.space-8;
 
             map := Treemap {
                 height: Size.dialog-sm;
@@ -181,7 +182,7 @@ export component KitTreemapSection inherits VerticalLayout {
         }
 
         HorizontalLayout {
-            spacing: Size.space-16;
+            spacing: Spacing.space-16;
 
             enable := Checkbox {
                 text: "Enabled";

@@ -108,10 +108,18 @@ A name says what a thing holds or does, and the same idea has the same name in e
 ## Tokens
 
 - **The token files are the source of every visual value**: one typed `global` per family in
-  `crates/dome-ui/ui/tokens/`: `theme.slint` (`Theme`: colours per theme), `data.slint` (`Data`: file-category and
-  age colours), `size.slint` (`Size`: spacing, sizes, radii, borders, opacity, layers; density), `type.slint` (`Type`:
-  the font and the type steps), `motion.slint` (`Motion`: durations and easings). Typed (`length`, `color`, `brush`,
-  `duration`, `easing`, `float`, `int`, `string`, `bool`): a wrong token does not compile.
+  `crates/dome-ui/ui/tokens/`, files named as EmuDome's: `theme.slint` (`Theme`: colours per theme), `data.slint`
+  (`Data`: file-category and age colours), `spacing.slint` (`Spacing`: the grid and the spacing roles), `size.slint`
+  (`Size`: the sizes of controls, rows, bars, panels and the window; the density switch), `radius.slint` (`Radius`),
+  `border.slint` (`Border`: edge widths and the focus gap), `shadow.slint` (`Shadow`: the shadows' offset and blur),
+  `opacity.slint` (`Opacity`), `layers.slint` (`Layers`: the `z` order), `type.slint` (`Type`: the font and the type
+  steps), `motion.slint` (`Motion`: durations and easings). A token keeps its full name in its family
+  (`Radius.radius-card`, `Layers.z-dialog`), the name the Kit prints. Typed (`length`, `color`, `brush`, `duration`,
+  `easing`, `float`, `int`, `string`, `bool`): a wrong token does not compile.
+- **Colours have two levels**: the primitive ramps (`Palette` in `theme.slint`: every literal colour, named by hue and
+  OKLCH lightness × 1000, `graphite-176`, `laguna-741`, `-a<n>` for n % alpha) and the semantic roles of `Theme`, which
+  pick a ramp per theme. `Palette` has no `export`: no other file can import it, and nothing outside `tokens/` names
+  it (rule `token-primitive`); components and screens use the roles only. The Kit shows the roles, not the ramps.
 - **Each token says what it is for** in its comment, and why its value is what it is when there is a reason (a
   measured contrast, a decision, a Windows size); a reason for several tokens sits once above their group (rule
   `token-comment`). The Kit's token page shows every token (rule `token-kit-coverage`). A token change shows in the
@@ -120,7 +128,8 @@ A name says what a thing holds or does, and the same idea has the same name in e
   setting is «System»), `Size.compact`, `Data.palette`, `Data.style` (`docs/screens.md` § 4.4; both not wired yet),
   `Motion.reduced` (the table: `crates/dome-ui/README.md` › Run-time switches). Every value that depends on them is a
   conditional binding in the token file, so switching re-renders without restarting; no component reads them to
-  pick a look.
+  pick a look (rule `switch-branch` for the theme and the density). The density switch sits in `Size` because only
+  sizes depend on it; the accent has no switch (DiskDome has one accent).
 - **Names say the role** (`row`, `control`, `panel-pad`, `surface`, `ink-muted`), not the value; only the spacing grid
   has numeric names (`space-8`), each its own value (`tests/design_tokens.rs`).
 - **A value nobody has decided yet** is still a token, under a `// Pending design` comment with what it is for; a
@@ -199,7 +208,7 @@ The font, the weights and the steps (size / line, weight, tracking, use): `crate
 
 ### Spacing
 
-The grid and the spacing roles: `Size` in `crates/dome-ui/ui/tokens/size.slint`. Nothing is off the grid.
+The grid and the spacing roles: `Spacing` in `crates/dome-ui/ui/tokens/spacing.slint`. Nothing is off the grid.
 
 ### Sizes and density
 
@@ -213,7 +222,7 @@ the Select. The Button keeps its `ButtonSize`, the same three steps plus `hero`.
 
 ### Radii
 
-`Size.radius-*` in `crates/dome-ui/ui/tokens/size.slint`. Almost square; no pills. Round only where the shape is
+`Radius.radius-*` in `crates/dome-ui/ui/tokens/radius.slint`. Almost square; no pills. Round only where the shape is
 round by nature: the live-state dot, the switch's knob and track.
 
 - **Nested corners**: a frame around an inset control takes the inner radius plus the inset (the segmented control's
@@ -221,7 +230,7 @@ round by nature: the live-state dot, the switch's knob and track.
 
 ### Borders and focus
 
-`Size.border-*` and `Size.focus-gap` in `crates/dome-ui/ui/tokens/size.slint`.
+`Border.border-*` and `Border.focus-gap` in `crates/dome-ui/ui/tokens/border.slint`.
 
 - **Focus ring**: `border-focus` of `focus`, `focus-gap` outside the control's edge, following its radius plus the
   gap. `focus` is the neutral `ink`, never the accent: the ring shows beside an accent fill and never reads as
@@ -234,7 +243,7 @@ round by nature: the live-state dot, the switch's knob and track.
 
 ### Elevation
 
-The shadows: `Size.shadow-*` and `Theme.shadow`.
+The shadows: `Shadow.shadow-*` in `crates/dome-ui/ui/tokens/shadow.slint` and `Theme.shadow`.
 
 - Level 0 (panels, toolbar, tables): `bg` / `surface`, a `line` between panels, no shadow.
 - Level 1 (menus, select lists, tooltips, toasts): `raised`, an `edge`, the level-1 shadow.
@@ -244,7 +253,7 @@ No glass: Slint has no backdrop blur, and the dense interface does not want it.
 
 ### Opacity
 
-`disabled`, `pending` and `dimmed` in `crates/dome-ui/ui/tokens/size.slint`.
+`Opacity.disabled`, `pending` and `dimmed` in `crates/dome-ui/ui/tokens/opacity.slint`.
 
 ### Motion
 
@@ -269,11 +278,11 @@ notice, the end of an operation) never covers what you opened or are doing:
 
 | Layer | What | How | Rule |
 | --- | --- | --- | --- |
-| Content | tables, map, panels, cards; inside it the sticky table header, the splitters' hit areas, the drag ghost | `Size.z-*` tokens | — |
+| Content | tables, map, panels, cards; inside it the sticky table header, the splitters' hit areas, the drag ghost | `Layers.z-*` tokens | — |
 | Bars | title bar, toolbar, filter bar, info bars, section bar, Clean-up's action bar, status bar | in the layout | the notice never covers them; a popup covers the bars only around its own anchor while it is open (a menu opened from the toolbar, the command palette at the top); the title bar and the status bar are never covered except by a dialog's scrim (the status bar) |
-| Notice | the toast (`crates/dome-ui/ui/components/notice/toast.slint`) | `Size.z-notice` | one at a time, over content only; waits, hidden, while a popup or a dialog is open |
+| Notice | the toast (`crates/dome-ui/ui/components/notice/toast.slint`) | `Layers.z-notice` | one at a time, over content only; waits, hidden, while a popup or a dialog is open |
 | Popup | menus, select lists, other popups (Filters, the status bar's popups, «compared with…», hidden selection), search suggestions, tooltips | Slint `PopupWindow` | one at a time: opening one closes the other; it closes on a click outside, Esc, a dialog opening, typing in search, focus moving elsewhere |
-| Dialog | the scrim and the dialog; Settings is a dialog | `Size.z-dialog` | modal; a notice about what happens in Settings appears inside it, in its footer |
+| Dialog | the scrim and the dialog; Settings is a dialog | `Layers.z-dialog` | modal; a notice about what happens in Settings appears inside it, in its footer |
 
 Windows' own windows (UAC, credentials, file pickers, its notifications) are outside the app: DiskDome waits and
 says so (§ 6.17).
@@ -353,7 +362,7 @@ meet.
   - **A zero-size focus stop** (a focus trap's ends, a first stop): `FocusSentinel`.
 
   A component that needs a variant of one of these adds a parameter there, never a copy. Disabled is one
-  `opacity: Size.disabled` on the component's root.
+  `opacity: Opacity.disabled` on the component's root.
 - **A content that scrolls goes in a `ScrollArea`** (our bars, one axis or both, never a mouse-drag pan), **a
   popup beside an anchor on an `AnchoredPopup`** (its placement, its press outside and its fade out): in Dome UI only
   they place a `Flickable` and a `PopupWindow` (`FLICKABLE_OWNERS`, `POPUP_OWNERS`; the SearchField's chips line
@@ -581,11 +590,13 @@ lists only shrink.
 | `context-key` | no `Key.Menu` outside `components/menu/menu-list.slint` (`MENU_KEY_OWNERS`), everywhere: an area that opens a context menu asks `MenuKeys.opens-context(event)` (the Menu key and Shift+F10) | Shift+F10 tested alone, without the Menu key |
 | `flickable-viewport` | no `viewport-x`, `-y`, `-width`, `-height`, everywhere | – |
 | `no-fill-hover` | no `control-hover` or `control-pressed` in the same statement as `transparent`, everywhere: a control with no fill at rest takes the veil (`StateLook.veil`) | a rest colour held in a property, or `transparent` returned by another statement; a veil written by hand |
+| `token-primitive` | no `Palette` (the primitive ramps) outside Dome UI's `tokens/`, everywhere: components and screens use `Theme`'s roles; `Palette` has no `export`, so the compiler refuses an import too | a ramp's value copied as a literal (that is `literal-colour`'s) |
+| `switch-branch` | in Dome UI and the screens, outside `tokens/`, no `Theme.mode`, `Theme.dark` or `Size.compact`: the tokens follow the switches, components read the tokens | a switch read through a property bound to it elsewhere; the Kit and the test windows, which set the switches |
 | `accessible-role` | a file of Dome UI's `components/` or a screen that places `Pressable` or `FocusTarget` sets `accessible-role` | one role covers the whole file; a control on a raw `TouchArea` or `FocusScope`; the primitives |
 | `sorted-lists` | the files listed by `index.slint` and `harness.slint`, and the names in the multi-line exports of `app.slint` and `harness.slint`, in byte order, each once; a list it expects and does not find fails | the names one file exports in `index.slint`; the Rust lists |
 | `kit-states` | a file of `kit/` other than `kit-data.slint` declares no struct of the same fields as `KitData`'s (`name, state: KitState, enabled`; `name, tone: InkTone`): a section reads `KitData.states` and `KitData.tones` | the same fields in another order, under other names or with one more; a list of bare `KitState` values; the values written out again in a list of another type |
 | `test-coverage` | every component Dome UI exports and every component of the app's `components/` is named outside the comments of a `*_headless.rs`, or placed (not only imported) in a `*-harness.slint` test window that one names | what the test checks; a component drawn only inside another one (`UNTESTED`) |
-| `token-kit-coverage` | every `out` token of Dome UI's `tokens/` is named in `kit/kit-tokens.slint` as `Global.token`, with no exceptions; the `in-out` switches are set, not shown | a token named but not drawn |
+| `token-kit-coverage` | every `out` token of an exported global of Dome UI's `tokens/` is named in `kit/kit-tokens.slint` as `Global.token`, with no exceptions; the `in-out` switches are set, not shown; the private ramps (`Palette`) show through their roles | a token named but not drawn |
 | `test-sleep` | no `sleep(` in the `*_headless.rs` tests, `dome-ui-harness/src` and `dome-ui-headless` | a wait by other means; a helper outside those folders |
 | `dup-block` | in the `.slint` files of Dome UI and the app (the test windows aside), no block of 6 code lines appears twice: lines trimmed, blank lines, comments, lines of brackets alone and the `import` / `export { … }` lists not counted; a pair of files kept on purpose is in `ALLOWED_DUPLICATES` with its reason | a copy with renamed identifiers or lines in another order; a new copy between two files already listed |
 | `spec-ref` | in the `.slint`, `.rs` and `.md` files of `crates/` and the `.md` files at the root, in `docs/` and `.claude/`, comments included: every numbered `§` reference (a range's end and a list's numbers too: `§ 6.17 / 6.5`, `§ 6.2, 6.3`) names a numbered heading of `docs/screens.md`, or of the `.md` path written just before it (beside the file's crate, at the root, or in `docs/`); every `<path>.md › <Heading>` (`«` allowed, the heading free to run on to the next line) names the exact text of a heading of that doc, case included | a `§` by title (`§ Performance targets`) and a `›` with no doc's path; a wrong but existing heading; a `›` heading followed by more words reads as that heading; a list item without a dot; after a doc's path, a later `§` of the sentence is read against `docs/screens.md` |

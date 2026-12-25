@@ -13,6 +13,7 @@ import {
     ControlSize,
     Icons,
     Size,
+    Spacing,
 } from "@dome-ui";
 
 export component KitSegmentedHarness inherits DomeWindow {
@@ -48,7 +49,7 @@ export component KitSegmentedHarness inherits DomeWindow {
 
     VerticalLayout {
         alignment: start;
-        spacing: Size.group-gap;
+        spacing: Spacing.group-gap;
 
         text-row := HorizontalLayout {
             alignment: start;
@@ -95,7 +96,7 @@ export component KitSegmentedHarness inherits DomeWindow {
 
             VerticalLayout {
                 width: root.panel;
-                spacing: Size.group-gap;
+                spacing: Spacing.group-gap;
 
                 hug := SegmentedControl {
                     items: [{ text: "Extensions" }, { text: "Categories" }];

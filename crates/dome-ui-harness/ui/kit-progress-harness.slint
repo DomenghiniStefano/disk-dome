@@ -14,6 +14,7 @@ import {
     UsageBarSize,
     Motion,
     Size,
+    Spacing,
 } from "@dome-ui";
 
 export component KitProgressHarness inherits DomeWindow {
@@ -34,7 +35,7 @@ export component KitProgressHarness inherits DomeWindow {
     in property <float> usage-value: 50;
     in property <string> usage-words;
 
-    out property <length> inset: Size.space-32;
+    out property <length> inset: Spacing.space-32;
     out property <length> bar-width: Size.dialog-sm;
 
     out property <length> progress-x: progress.x;
