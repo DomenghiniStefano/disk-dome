@@ -3,6 +3,7 @@
 
 // What a notice says (`crates/dome-ui/ui/components/notice/info-bar.slint`,
 // `crates/dome-ui/ui/components/notice/toast.slint`): its icon and colour, and how urgently screen readers announce it
-// (assertive for `danger` only, `docs/slint.md` › Accessibility and languages). The same four kinds for the info bar
-// and the toast.
-export enum NoticeKind { info, warning, danger, success }
+// (assertive for `danger` only, `docs/slint.md` › Accessibility and languages). The same kinds for the info bar and the
+// toast; `neutral` is plain context on `control` («something to know» is `info`), its icon `info` unless the info bar
+// is given another (`docs/screens.md` § 6.4, 6.14, 6.17).
+export enum NoticeKind { info, warning, danger, success, neutral }
