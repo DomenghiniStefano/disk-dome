@@ -452,6 +452,14 @@ meet.
 - **Review board**, as in EmuDome: under a section, a `KitIssue` holds a problem with «Now» and «Proposal»
   rendered with the real components and a status (open / proposed / decided); the top bar counts the open ones.
   A decided issue is deleted once the component carries it.
+- **The Kit beside the canvas**, as EmuDome's `compare-design.mjs`: `scripts/kit-compare.mjs` puts each canvas
+  section next to the Kit sections that draw it (pairs in `scripts/kit-compare.map`: a pattern over the Kit's section
+  titles, a canvas frame and its section's title), one pixel per pixel, dark and normal, in one PNG per pair with the
+  share of pixels that differ, listed in a `report.html`. The Kit side comes from `DISKDOME_KIT_COMPARE=<folder> cargo
+  test -p diskdome-ui --features kit --test kit_compare_headless`, which also fails in every run when a pattern shows no
+  section, so the map follows renamed sections; the canvas side from a local copy of the canvas artifact's files, never
+  kept in the repository. A local look for the owner's design sessions: not in `check.ps1` nor the CI. A new section
+  that draws a canvas section gets its pattern in the map.
 - The Kit is where every new component or variant appears first, and where open design points are decided (font,
   renderer, menus).
 - **The Kit works, not only shows**: every interactive component in the Kit is wired so that using it does what it
