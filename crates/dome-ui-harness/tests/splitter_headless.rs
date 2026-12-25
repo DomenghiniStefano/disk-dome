@@ -163,13 +163,15 @@ fn percent_sizes_follow_the_window() {
 const SIDE_MID: f32 = 120.0 + 8.0 + 60.0;
 const SIDE_TOTAL: f32 = 680.0;
 const SIDE_DEFAULT: f32 = SIDE_TOTAL - 300.0 - LINE;
-/// The side panel at `side-panel-min` (220): the line's furthest place while it is open.
-const SIDE_HIGH: f32 = SIDE_TOTAL - LINE - 220.0;
+/// The side panel at `side-panel-min` (266: its columns at their narrowest and the scroll bar): the line's furthest
+/// place while it is open.
+const SIDE_MIN: f32 = 266.0;
+const SIDE_HIGH: f32 = SIDE_TOTAL - LINE - SIDE_MIN;
 /// Closed, the line sits at the side panel's end.
 const SIDE_CLOSED: f32 = SIDE_TOTAL - LINE;
 /// `splitter-step`.
 const STEP: f32 = 16.0;
-/// Where a drag leaves the side panel above half its minimum (110: 159 and 139 px), and below it (79 and 29 px).
+/// Where a drag leaves the side panel above half its minimum (133: 159 and 139 px), and below it (79 and 29 px).
 const SIDE_OPEN_AT: f32 = 520.0;
 const SIDE_CLOSE_AT: f32 = 600.0;
 const SIDE_REOPEN_AT: f32 = 540.0;
@@ -178,7 +180,7 @@ const SIDE_RECLOSE_AT: f32 = 650.0;
 const LEFT_IN_HIT: f32 = 2.0;
 /// The stacked splitter: `dialog-lg` + `space-8` from the left, `side-panel-min` wide, under the first splitter; its
 /// first pane at least `space-24`, so a drag under 12 px closes it.
-const STACK_MID: f32 = 680.0 + 8.0 + 110.0;
+const STACK_MID: f32 = 680.0 + 8.0 + SIDE_MIN / 2.0;
 const STACK_TOP: f32 = 120.0 + 8.0;
 const STACK_MIN: f32 = 24.0;
 const STACK_OPEN_AT: f32 = 20.0;

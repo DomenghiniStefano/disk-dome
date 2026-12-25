@@ -91,9 +91,10 @@ tab not scanned yet shows the «not scanned yet» state of § 2.2.
   shows it as a state, `released`, whose tooltip says § 6.14's «Scanned 10 minutes ago: read again when needed, to
   save memory».
 
-The side panel (extensions / categories) sits on the right of the table, 300 px by default (220–480). Both splitters
-are remembered; the side panel can be hidden from the toolbar and with Ctrl+Alt+P. The panel toggles and the search's
-`Aa` / `.*` are `ToggleButton`s.
+The side panel (extensions / categories) sits on the right of the table, 300 px by default (266–480: at its narrowest
+its four columns are at their own minimums, 72 + 72 + 56 + 56, with the scroll bar's 10 beside them, so it never
+scrolls sideways; `Size.side-panel-min`). Both splitters are remembered; the side panel can be hidden from the toolbar
+and with Ctrl+Alt+P. The panel toggles and the search's `Aa` / `.*` are `ToggleButton`s.
 
 **File types panel** (`crates/ui/ui/file-types-panel.slint`): its own header at the tab bar's height, with the section label
 «File types» and the `SegmentedControl` «Extensions | Categories», filling the rest of the header. With the map
