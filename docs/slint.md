@@ -362,7 +362,7 @@ meet.
   - **A zero-size focus stop** (a focus trap's ends, a first stop): `FocusSentinel`.
 
   A component that needs a variant of one of these adds a parameter there, never a copy. Disabled is one
-  `opacity: Opacity.disabled` on the component's root.
+  `opacity: StateLook.faded(root.enabled)` on the component's root.
 - **A content that scrolls goes in a `ScrollArea`** (our bars, one axis or both, never a mouse-drag pan), **a
   popup beside an anchor on an `AnchoredPopup`** (its placement, its press outside and its fade out): in Dome UI only
   they place a `Flickable` and a `PopupWindow` (`FLICKABLE_OWNERS`, `POPUP_OWNERS`; the SearchField's chips line
@@ -602,6 +602,7 @@ lists only shrink.
 | `spec-ref` | in the `.slint`, `.rs` and `.md` files of `crates/` and the `.md` files at the root, in `docs/` and `.claude/`, comments included: every numbered `§` reference (a range's end and a list's numbers too: `§ 6.17 / 6.5`, `§ 6.2, 6.3`) names a numbered heading of `docs/screens.md`, or of the `.md` path written just before it (beside the file's crate, at the root, or in `docs/`); every `<path>.md › <Heading>` (`«` allowed, the heading free to run on to the next line) names the exact text of a heading of that doc, case included | a `§` by title (`§ Performance targets`) and a `›` with no doc's path; a wrong but existing heading; a `›` heading followed by more words reads as that heading; a list item without a dot; after a doc's path, a later `§` of the sentence is read against `docs/screens.md` |
 | `variant-look` | in Dome UI and the screens, outside a `global …Look`, no ternary decided by a comparison with a value of an enum named `…Variant` or `…Size`, nor, on a look property (`background`, `border-*`, `color`, `colorize`, `tone`, `step`, `stroke`), with one of an enum the file declares: the look per variant is its component's `*Look` global's | a variant first copied into a `bool`; a comparison followed by more conditions before the `?`; an `if` in a function |
 | `state-ladder` | no `pressed ? Theme.<x>-pressed : hovered ? Theme.<x>-hover` outside `primitives/state-look.slint`, everywhere: a filled control's steps are `StateLook.accent`, `danger` or `control` | the steps under other names or in another order |
+| `disabled-fade` | `Opacity.disabled` is read only in `tokens/`, `primitives/state-look.slint` and the Kit's token page: a disabled fade is `StateLook.faded` | the number through another token or a property; the global under another name |
 | `density-prop` | in Dome UI and the screens, outside `tokens/`, no `bool` property named (or ending in) `compact`, `dense`, `small`, `large`, `condensed` or `tight`: density is `Size.compact`, a size is an enum (`ControlSize`) | such a switch under another name or type; a struct field |
 | `control-label` | a component of Dome UI's `components/` or of the screens that places `Pressable` or `FocusTarget` sets `accessible-label`, so an icon-only control is never nameless (`icon-label` checks the buttons' uses) | one label covers every control of the component; a label bound to an empty string; a control on a raw `TouchArea` or `FocusScope` |
 
