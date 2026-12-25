@@ -607,6 +607,34 @@ const RULES: &[Rule] = &[
         },
     },
     Rule {
+        name: "token-primitive",
+        check: |s| {
+            // The primitive ramps (`Palette`) stay inside `tokens/`: everything else reads `Theme`'s roles. `Palette`
+            // has no `export`, so the compiler refuses an import of it; this catches a re-export or a copy of the name
+            // in the Kit or a test window too. Blind spot: a ramp's value copied as a literal (rule `literal-colour`).
+            if s.in_tokens() {
+                return vec![];
+            }
+            hits(r"\bPalette\b", &s.bare)
+        },
+    },
+    Rule {
+        name: "switch-branch",
+        check: |s| {
+            // No component or screen picks a value by the theme or the density: the tokens follow the switches
+            // (`Theme.mode`, `Theme.dark`, `Size.compact`), set by Rust, and the components read the tokens. The Kit and
+            // the test windows set the switches and are not checked. Blind spot: a switch read through a property
+            // bound to it elsewhere.
+            if s.in_tokens() || !s.ships() {
+                return vec![];
+            }
+            hits(
+                r"(?:^|[^\w-])(?:Theme\.(?:mode|dark)|Size\.compact)(?:$|[^\w-])",
+                &s.bare,
+            )
+        },
+    },
+    Rule {
         name: "flickable-viewport",
         check: |s| {
             // `Flickable` takes `content-*`; `viewport-*` is deprecated (`docs/slint.md`, Slint 1.19 traps).
