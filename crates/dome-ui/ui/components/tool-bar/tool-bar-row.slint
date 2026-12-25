@@ -1,28 +1,38 @@
 // The items of a toolbar or a panel header, shared by `ToolBar` and `PanelHeader` through `ToolBarFrame`: buttons,
-// toggles and separators from data, `tool-gap` apart and `group-gap` around a separator. When they do not fit the width
-// their bar gives them, the last ones fold into a «⋯» `MenuButton` at the row's end, as WinUI's CommandBar: a button
-// becomes an item, a toggle a check box item, a separator a separator, each with its icon, its shortcut and, disabled,
-// its reason. `more-entries` (an app menu) always sit in that menu after the folded items, and keep it shown.
+// toggles (alone or in single-choice groups), links and separators from data, in a row or, in a vertical bar, a column,
+// `tool-gap` apart and `group-gap` around a separator. When they do not fit the length their bar gives them, the last
+// ones fold into a «⋯» `MenuButton` at the row's end, as WinUI's CommandBar: a button or a link becomes an item, a
+// toggle a check box item (a radio item in a group), a separator a separator, each with its icon, its shortcut and,
+// disabled, its reason. `more-entries` (an app menu) always sit in that menu after the folded items, and keep it shown.
 //
 // Slint functions have no loops, so the fold is answered by Rust through `ToolBarFit` (`crates/dome-ui/src/tool_bar.rs`,
-// wired by `tool_bar_fit!` on every window): each item measures itself and hands its width over, and Rust says how
-// many fit and builds the menu.
+// wired by `tool_bar_fit!` on every window): each item measures its length along the bar and hands it over, and Rust
+// says how many fit and builds the menu.
+//
+// The row is one Tab stop, as Radix's Toolbar: Tab enters on the control the keyboard was last on (at first the first
+// one), ← → (↑ ↓ in a vertical bar) move between the shown controls and the «⋯», skipping separators and disabled
+// items, round from the last to the first with `wrap-around`, and Home and End go to the ends; a click makes its control
+// the stop. The walk is the one the segmented control, the tabs and the radios share (`crate::roving`), answered through
+// `ToolBarFit`.
 //
 // Not a component of the design system: screens use `ToolBar` and `PanelHeader` (it is not exported from
 // `index.slint`).
 
 import { Size } from "../../tokens/size.slint";
 import { Icons } from "../../icons/icons.slint";
-import { PopupAlign } from "../../popup.slint";
+import { PopupSide, PopupAlign } from "../../popup.slint";
+import { InputMode } from "../../input-mode.slint";
 import { Button, ButtonSize, ButtonVariant } from "../button/button.slint";
 import { ToggleButton, ToggleSize } from "../toggle-button/toggle-button.slint";
 import { MenuButton } from "../menu/menu-button.slint";
 import { MenuEntry } from "../menu/menu-list.slint";
 import { BarSeparator } from "../bar-separator/bar-separator.slint";
 
-// What a toolbar item is: a `button` that reports `activated`, a `toggle` that stays on, or a `separator` between
-// groups. Folded into the «⋯» menu they become an item, a check box item and a separator.
-export enum ToolBarItemKind { button, toggle, separator }
+// What a toolbar item is: a `button` that reports `activated`, a `toggle` that stays on, a `separator` between groups,
+// or a `link` that reports `link-opened` (a place to go, as Radix's Toolbar.Link: help, a web page; drawn as a ghost
+// button). Folded into the «⋯» menu they become an item, a check box item (a radio item in a toggle `group`), a
+// separator and an item.
+export enum ToolBarItemKind { button, toggle, separator, link }
 
 // A toolbar button's look: `ghost` (the default, as every tool) or `secondary` (the bar's main action, as «Scan again»,
 // § 2.1).
@@ -51,6 +61,10 @@ export struct ToolBarItem {
     // A toggle's state. The bar flips it in its row of the model (a click on the toggle, or its item in the «⋯» menu)
     // and says `toggled`; the screen may set it too.
     checked: bool,
+    // Toggles with the same `group` are a single choice, as Radix's ToggleGroup `single`: turning one on turns the
+    // others off (each says `toggled`), and the one on can be turned off. Toggles without one are independent, as
+    // Radix's `multiple`.
+    group: string,
     disabled: bool,
 }
 
@@ -68,18 +82,38 @@ export global ToolBarFit {
     pure callback entries(items: [ToolBarItem], shown-count: int, more-entries: [MenuEntry]) -> [MenuEntry];
     // The index of the folded item with `id`, -1 when the id is one of `more-entries`.
     pure callback folded-index(items: [ToolBarItem], shown-count: int, id: string) -> int;
+    // The keyboard's walk over the shown items and the «⋯» (index `items.length`, there when `more`), skipping
+    // separators and disabled items, as the other rows with one Tab stop (`crate::roving`): the next one from `from`,
+    // and the first or the last one; -1 with none.
+    pure callback step(items: [ToolBarItem], shown-count: int, more: bool, from: int, forward: bool, wrap: bool) -> int;
+    pure callback edge(items: [ToolBarItem], shown-count: int, more: bool, last: bool) -> int;
     // Set by `tool_bar_fit!` once the callbacks above are wired. A window measures its items as it is created, before
     // Rust can wire anything, and an unwired `with-width` answers an empty list: the items hand their widths over
     // again when this turns true, or a bar built with its window would never fold.
     in property <bool> wired;
 }
 
-// How wide the items get: whole when the room allows, otherwise what the children leave them at their own minimum,
-// never below the items' minimum (the «⋯» button alone). So the children give way first, then the items fold.
+// How long the items get along the bar: whole when the room allows, otherwise what the children leave them at their own
+// minimum, never below the items' minimum (the «⋯» button alone). So the children give way first, then the items fold.
 export global ToolBarLayout {
-    public pure function row-width(minimum: length, preferred: length, room: length) -> length {
+    public pure function row-length(minimum: length, preferred: length, room: length) -> length {
         return max(minimum, min(preferred, room));
     }
+}
+
+// One place of the row: exactly `length` along the bar, stretched across it to the bar's thickness.
+component ToolBarCell inherits Rectangle {
+    in property <bool> horizontal: true;
+    in property <length> length;
+
+    min-width: root.horizontal ? root.length : 0;
+    preferred-width: root.horizontal ? root.length : 0;
+    max-width: root.horizontal ? root.length : Size.unbounded;
+    min-height: root.horizontal ? 0 : root.length;
+    preferred-height: root.horizontal ? 0 : root.length;
+    max-height: root.horizontal ? Size.unbounded : root.length;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
 }
 
 export component ToolBarRow {
@@ -88,23 +122,32 @@ export component ToolBarRow {
     // The controls' size: `normal` in a toolbar, `small` in a panel header (`docs/slint.md` › Sizes and density).
     in property <ButtonSize> size: ButtonSize.normal;
     in property <ToolBarItemsSide> side: ToolBarItemsSide.start;
+    // `horizontal`: the items in a row, from the left; `vertical`: in a column, from the top.
+    in property <Orientation> orientation: Orientation.horizontal;
     // The «⋯» button's accessible name and tooltip.
     in property <string> more-label;
+    in property <bool> wrap-around: true;
 
     // How many items show, from the first; the others are in the «⋯» menu.
     out property <int> shown-count: ToolBarFit.shown-count(root.items, root.widths, root.available, Size.tool-gap, root.more-side, root.keep-more);
     // The «⋯» button shows: items are folded, or there are `more-entries`.
     out property <bool> overflowing: root.shown-count < root.items.length || root.keep-more;
+    // The row's length along the bar: short of room every item can fold, leaving the «⋯» alone; whole, every item.
+    out property <length> min-length: root.items.length > 0 || root.keep-more ? root.more-side : 0;
+    out property <length> preferred-length: ToolBarFit.total(root.widths, root.items.length) + (root.keep-more ? root.more-lead + root.more-side : 0);
 
     callback activated(id: string);
     callback toggled(id: string, checked: bool);
+    callback link-opened(id: string);
     callback more-activated(entry: MenuEntry);
 
-    // Each item's natural width with the gap before it, handed over by the items.
+    property <bool> horizontal: root.orientation == Orientation.horizontal;
+    // Each item's natural length along the bar with the gap before it, handed over by the items.
     property <[length]> widths;
-    // The width the fold reads: a copy of `width` taken in `changed`, since a binding to `width` loops through the
+    // The length the fold reads: a copy of the bar's length taken in `changed`, since a binding to it loops through the
     // items' sizes, which follow the fold, back into the bar's layout (as `Breadcrumb`).
     property <length> available;
+    property <length> axis-length: root.horizontal ? root.width : root.height;
     property <bool> keep-more: root.more-entries.length > 0;
     // The «⋯» is a square icon button of the items' size.
     property <length> more-side: root.size == ButtonSize.small ? Size.control-sm : Size.control;
@@ -114,8 +157,50 @@ export component ToolBarRow {
     property <int> flip-index: -1;
     property <int> flip-count;
     property <int> folded: -1;
+    // A grouped toggle turned on: its index, and a count each such turn raises, which the other toggles of its group
+    // watch to turn off.
+    property <int> group-index: -1;
+    property <int> group-count;
+    // Roving focus: the control the keyboard was last on (an item's index, `items.length` for the «⋯»); the one Tab
+    // stop, that control while it can take the focus, else the first that can; and a count each move raises, which the
+    // controls watch (an element inside an `if` cannot be focused from outside).
+    property <int> current-index: -1;
+    property <int> stop-index: root.walkable(root.current-index) ? root.current-index : ToolBarFit.edge(root.items, root.shown-count, root.overflowing, false);
+    property <int> focus-requests;
+    property <string> back-key: root.horizontal ? Key.LeftArrow : Key.UpArrow;
+    property <string> forward-key: root.horizontal ? Key.RightArrow : Key.DownArrow;
 
-    // A choice in the «⋯» menu: a folded button or toggle, or one of `more-entries`.
+    // A shown, enabled control: not a separator, a folded item or an absent «⋯».
+    pure function walkable(index: int) -> bool {
+        return index == root.items.length ? root.overflowing
+            : index >= 0 && index < root.shown-count && root.items[index].kind != ToolBarItemKind.separator && !root.items[index].disabled;
+    }
+
+    // Makes the control at `index` the Tab stop and gives it the focus.
+    function rove(index: int) {
+        root.current-index = index;
+        root.focus-requests += 1;
+    }
+
+    // A button or a link chosen, in the bar or in the «⋯» menu.
+    function activate(index: int) {
+        if (root.items[index].kind == ToolBarItemKind.link) {
+            root.link-opened(root.items[index].id);
+        } else {
+            root.activated(root.items[index].id);
+        }
+    }
+
+    // A toggle flipped, in the bar or in the «⋯» menu (its row of the model already holds `checked`).
+    function flipped(index: int) {
+        root.toggled(root.items[index].id, root.items[index].checked);
+        if (root.items[index].checked && root.items[index].group != "") {
+            root.group-index = index;
+            root.group-count += 1;
+        }
+    }
+
+    // A choice in the «⋯» menu: a folded button, toggle or link, or one of `more-entries`.
     function choose(entry: MenuEntry) {
         root.folded = ToolBarFit.folded-index(root.items, root.shown-count, entry.id);
         if (root.folded < 0) {
@@ -124,143 +209,210 @@ export component ToolBarRow {
             root.flip-index = root.folded;
             root.flip-count += 1;
         } else {
-            root.activated(entry.id);
+            root.activate(root.folded);
         }
     }
 
     init => {
-        root.available = root.width;
+        root.available = root.axis-length;
     }
-    changed width => {
-        root.available = root.width;
+    changed axis-length => {
+        root.available = root.axis-length;
     }
 
-    // Short of room every item can fold, leaving the «⋯» alone.
-    min-width: root.items.length > 0 || root.keep-more ? root.more-side : 0;
-    preferred-width: ToolBarFit.total(root.widths, root.items.length) + (root.keep-more ? root.more-lead + root.more-side : 0);
-    // Set, so it is not taken from the row inside, whose width follows the fold, which follows this width.
-    max-width: self.preferred-width;
+    // Set along the bar, so it is not taken from the row inside, whose length follows the fold, which follows this
+    // length; across it the bar gives the row its thickness.
+    min-width: root.horizontal ? root.min-length : 0;
+    preferred-width: root.horizontal ? root.preferred-length : 0;
+    max-width: root.horizontal ? root.preferred-length : Size.unbounded;
+    min-height: root.horizontal ? 0 : root.min-length;
+    preferred-height: root.horizontal ? 0 : root.preferred-length;
+    max-height: root.horizontal ? Size.unbounded : root.preferred-length;
 
-    HorizontalLayout {
-        width: root.width;
-        height: root.height;
-        alignment: root.side == ToolBarItemsSide.end ? LayoutAlignment.end : LayoutAlignment.start;
-
-        for item[index] in root.items: Rectangle {
-            property <bool> separator: item.kind == ToolBarItemKind.separator;
-            property <bool> after-separator: index > 0 && root.items[index - 1].kind == ToolBarItemKind.separator;
-            // `tool-gap` between two controls; a separator brings its own `group-gap`.
-            property <length> lead: index > 0 && !self.separator && !self.after-separator ? Size.tool-gap : 0;
-            // The control's own width, copied from inside its `if` (an element there cannot be read from outside).
-            property <length> control-width;
-            property <length> natural: self.lead + (self.separator ? Size.group-gap + Size.border-hairline : self.control-width);
-            property <bool> shown: index < root.shown-count;
-            property <int> flips: root.flip-count;
-            property <bool> wired: ToolBarFit.wired;
-
-            init => {
-                root.widths = ToolBarFit.with-width(root.widths, index, self.natural);
+    // The arrows along the bar, Home and End, as they come up unused from the focused control; never a Tab stop itself.
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if (event.text == root.back-key || event.text == root.forward-key) {
+                root.rove(ToolBarFit.step(root.items, root.shown-count, root.overflowing, root.stop-index, event.text == root.forward-key, root.wrap-around));
+            } else if (event.text == Key.Home || event.text == Key.End) {
+                root.rove(ToolBarFit.edge(root.items, root.shown-count, root.overflowing, event.text == Key.End));
+            } else {
+                return reject;
             }
-            changed natural => {
-                root.widths = ToolBarFit.with-width(root.widths, index, self.natural);
-            }
-            changed wired => {
-                root.widths = ToolBarFit.with-width(root.widths, index, self.natural);
-            }
-            changed flips => {
-                if (root.flip-index == index) {
-                    item.checked = !item.checked;
-                    root.toggled(item.id, item.checked);
-                }
-            }
-
-            // A folded item takes no room; it stays measured, so it comes back when the bar widens.
-            min-width: self.shown ? self.natural : 0;
-            preferred-width: self.shown ? self.natural : 0;
-            max-width: self.shown ? self.natural : 0;
-            horizontal-stretch: 0;
-
-            if separator && shown: BarSeparator {
-                x: 0;
-                height: parent.height;
-            }
-
-            // A folded control is hidden and off, so Tab skips it.
-            if item.kind == ToolBarItemKind.button: Button {
-                property <length> natural-width: self.preferred-width;
-
-                x: parent.lead;
-                y: (parent.height - self.height) / 2;
-                width: self.preferred-width;
-                visible: shown;
-                text: item.icon-only ? "" : item.text;
-                icon: item.icon;
-                variant: item.variant == ToolBarButtonVariant.secondary ? ButtonVariant.secondary : ButtonVariant.ghost;
-                size: root.size;
-                enabled: shown && !item.disabled;
-                tooltip: item.tooltip;
-                tooltip-shortcut: item.tooltip-shortcut;
-                accessible-label: item.text;
-                clicked => {
-                    root.activated(item.id);
-                }
-                init => {
-                    parent.control-width = self.natural-width;
-                }
-                changed natural-width => {
-                    parent.control-width = self.natural-width;
-                }
-            }
-
-            if item.kind == ToolBarItemKind.toggle: ToggleButton {
-                property <length> natural-width: self.preferred-width;
-
-                x: parent.lead;
-                y: (parent.height - self.height) / 2;
-                width: self.preferred-width;
-                visible: shown;
-                text: item.icon-only ? "" : item.text;
-                icon: item.icon;
-                size: root.size == ButtonSize.small ? ToggleSize.small : ToggleSize.normal;
-                enabled: shown && !item.disabled;
-                tooltip: item.tooltip;
-                tooltip-shortcut: item.tooltip-shortcut;
-                accessible-label: item.text;
-                // The toggle and the screen both write the state: the row of the model holds it.
-                checked <=> item.checked;
-                toggled(checked) => {
-                    root.toggled(item.id, checked);
-                }
-                init => {
-                    parent.control-width = self.natural-width;
-                }
-                changed natural-width => {
-                    parent.control-width = self.natural-width;
-                }
-            }
+            InputMode.keyboard = true;
+            return accept;
         }
 
-        if root.overflowing: Rectangle {
-            property <length> lead: root.shown-count > 0 ? Size.tool-gap : 0;
+        // One flow for both orientations: a flexbox's direction can change at run time, a box layout's cannot.
+        FlexboxLayout {
+            width: root.width;
+            height: root.height;
+            flex-direction: root.horizontal ? FlexboxLayoutDirection.row : FlexboxLayoutDirection.column;
+            flex-wrap: FlexboxLayoutWrap.no-wrap;
+            alignment: root.side == ToolBarItemsSide.end ? LayoutAlignment.end : LayoutAlignment.start;
 
-            min-width: self.lead + root.more-side;
-            preferred-width: self.lead + root.more-side;
-            max-width: self.lead + root.more-side;
-            horizontal-stretch: 0;
+            for item[index] in root.items: ToolBarCell {
+                property <bool> separator: item.kind == ToolBarItemKind.separator;
+                property <bool> after-separator: index > 0 && root.items[index - 1].kind == ToolBarItemKind.separator;
+                // `tool-gap` between two controls; a separator brings its own `group-gap`.
+                property <length> lead: index > 0 && !self.separator && !self.after-separator ? Size.tool-gap : 0;
+                // The control's own length along the bar, copied from inside its `if` (an element there cannot be
+                // read from outside).
+                property <length> control-length;
+                property <length> natural: self.lead + (self.separator ? Size.group-gap + Size.border-hairline : self.control-length);
+                property <bool> shown: index < root.shown-count;
+                // The one Tab stop of the bar (roving focus).
+                property <bool> stop: index == root.stop-index;
+                property <int> flips: root.flip-count;
+                property <int> group-turns: root.group-count;
+                property <bool> wired: ToolBarFit.wired;
 
-            MenuButton {
-                x: parent.lead;
-                y: (parent.height - self.height) / 2;
-                width: root.more-side;
-                icon: Icons.ellipsis;
-                size: root.size;
-                // At a bar's end the menu lines up on the button's right edge (`docs/slint.md` › Layers and
-                // collisions).
-                align: root.side == ToolBarItemsSide.end ? PopupAlign.end : PopupAlign.start;
-                entries: ToolBarFit.entries(root.items, root.shown-count, root.more-entries);
-                accessible-label: root.more-label;
-                activated(entry) => {
-                    root.choose(entry);
+                init => {
+                    root.widths = ToolBarFit.with-width(root.widths, index, self.natural);
+                }
+                changed natural => {
+                    root.widths = ToolBarFit.with-width(root.widths, index, self.natural);
+                }
+                changed wired => {
+                    root.widths = ToolBarFit.with-width(root.widths, index, self.natural);
+                }
+                changed flips => {
+                    if (root.flip-index == index) {
+                        item.checked = !item.checked;
+                        root.flipped(index);
+                    }
+                }
+                changed group-turns => {
+                    if (index != root.group-index && item.checked && item.group == root.items[root.group-index].group) {
+                        item.checked = false;
+                        root.toggled(item.id, false);
+                    }
+                }
+
+                // A folded item takes no room; it stays measured, so it comes back when the bar widens.
+                horizontal: root.horizontal;
+                length: self.shown ? self.natural : 0;
+
+                if separator && shown: BarSeparator {
+                    x: 0;
+                    y: 0;
+                    width: root.horizontal ? self.preferred-width : parent.width;
+                    height: root.horizontal ? parent.height : self.preferred-height;
+                    orientation: root.orientation;
+                }
+
+                // A folded control is hidden and off, so Tab skips it. Each control takes the focus when a move or a
+                // click makes it the stop. A link is a ghost button that reports `link-opened`.
+                if item.kind == ToolBarItemKind.button || item.kind == ToolBarItemKind.link: Button {
+                    property <length> natural-length: root.horizontal ? self.preferred-width : self.height;
+                    property <int> requests: root.focus-requests;
+
+                    changed requests => {
+                        if (parent.stop) {
+                            self.focus();
+                        }
+                    }
+
+                    x: root.horizontal ? parent.lead : (parent.width - self.width) / 2;
+                    y: root.horizontal ? (parent.height - self.height) / 2 : parent.lead;
+                    width: self.preferred-width;
+                    visible: shown;
+                    text: item.icon-only ? "" : item.text;
+                    icon: item.icon;
+                    variant: item.kind == ToolBarItemKind.button && item.variant == ToolBarButtonVariant.secondary ? ButtonVariant.secondary : ButtonVariant.ghost;
+                    size: root.size;
+                    enabled: shown && !item.disabled;
+                    focusable: parent.stop;
+                    tooltip: item.tooltip;
+                    tooltip-shortcut: item.tooltip-shortcut;
+                    accessible-label: item.text;
+                    clicked => {
+                        root.rove(index);
+                        root.activate(index);
+                    }
+                    init => {
+                        parent.control-length = self.natural-length;
+                    }
+                    changed natural-length => {
+                        parent.control-length = self.natural-length;
+                    }
+                }
+
+                if item.kind == ToolBarItemKind.toggle: ToggleButton {
+                    property <length> natural-length: root.horizontal ? self.preferred-width : self.height;
+                    property <int> requests: root.focus-requests;
+
+                    changed requests => {
+                        if (parent.stop) {
+                            self.focus();
+                        }
+                    }
+
+                    x: root.horizontal ? parent.lead : (parent.width - self.width) / 2;
+                    y: root.horizontal ? (parent.height - self.height) / 2 : parent.lead;
+                    width: self.preferred-width;
+                    visible: shown;
+                    text: item.icon-only ? "" : item.text;
+                    icon: item.icon;
+                    size: root.size == ButtonSize.small ? ToggleSize.small : ToggleSize.normal;
+                    enabled: shown && !item.disabled;
+                    focusable: parent.stop;
+                    tooltip: item.tooltip;
+                    tooltip-shortcut: item.tooltip-shortcut;
+                    accessible-label: item.text;
+                    // The toggle and the screen both write the state: the row of the model holds it.
+                    checked <=> item.checked;
+                    toggled => {
+                        root.rove(index);
+                        root.flipped(index);
+                    }
+                    init => {
+                        parent.control-length = self.natural-length;
+                    }
+                    changed natural-length => {
+                        parent.control-length = self.natural-length;
+                    }
+                }
+            }
+
+            if root.overflowing: ToolBarCell {
+                property <length> lead: root.shown-count > 0 ? Size.tool-gap : 0;
+
+                horizontal: root.horizontal;
+                length: self.lead + root.more-side;
+
+                MenuButton {
+                    property <int> requests: root.focus-requests;
+
+                    changed requests => {
+                        if (root.stop-index == root.items.length) {
+                            self.focus();
+                        }
+                    }
+                    // Opened by a click, it becomes the stop, so the focus can come back to it when the menu closes.
+                    changed is-open => {
+                        if (self.is-open) {
+                            root.current-index = root.items.length;
+                        }
+                    }
+
+                    x: root.horizontal ? parent.lead : (parent.width - self.width) / 2;
+                    y: root.horizontal ? (parent.height - self.height) / 2 : parent.lead;
+                    width: root.more-side;
+                    icon: Icons.ellipsis;
+                    size: root.size;
+                    // A vertical bar's menu opens beside it. At a bar's end the menu lines up on the button's far edge
+                    // (`docs/slint.md` › Layers and collisions).
+                    side: root.horizontal ? PopupSide.bottom : PopupSide.right;
+                    align: root.side == ToolBarItemsSide.end ? PopupAlign.end : PopupAlign.start;
+                    entries: ToolBarFit.entries(root.items, root.shown-count, root.more-entries);
+                    focusable: root.stop-index == root.items.length;
+                    accessible-label: root.more-label;
+                    activated(entry) => {
+                        root.choose(entry);
+                    }
                 }
             }
         }

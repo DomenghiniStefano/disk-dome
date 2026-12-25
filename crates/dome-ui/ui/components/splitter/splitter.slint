@@ -2,13 +2,28 @@
 // handle (react-resizable-panels) and WAI-ARIA's window splitter. Its hit area is `splitter-hit` wide, centred on the
 // line, with the `col-resize` / `row-resize` pointer; the line turns `ink-faint` while hovered or dragged. It keeps
 // both panes inside their minimums and maximums. The keyboard moves it too: one Tab stop, the arrows along its axis by
-// `step`, Home and End to either limit, Enter back to the default; a click does not take the focus; a double click
-// restores the default as well. Disabled, it is faded and takes no pointer and no focus.
+// `step`, Home and End to either limit, Enter back to the default (with a `collapsible` pane, see below); a click does
+// not take the focus; a double click restores the default as well. Disabled, it is faded and takes no pointer and no
+// focus.
+//
+// Sizes in pixels or in percent, as react-resizable-panels': with `unit: percent` the first pane keeps its `share` of
+// `total`, so it follows the window as it is resized; a limit or a default in percent is a binding on `total`
+// (`default-position: self.total * 42%`), so it follows too.
+//
+// A pane can close to nothing, as react-resizable-panels' `collapsible` and WAI-ARIA's window splitter: with
+// `collapsible` set, Enter closes that pane (the line goes to its end) and opens it again at the size it had; a drag
+// that leaves it under half its minimum closes it, and one back past that opens it; an arrow towards the closed pane
+// does nothing, the other one opens it at its minimum, a double click at the default. The screen closes and opens it
+// with `collapsed` (a toolbar button, a shortcut). Closing and opening are instant, as every long move.
 //
 // Slint 1.19 has no separator role: screen readers get a `slider` over the first pane's length in logical pixels,
-// with its limits and `step`, increment and decrement, named by the screen's `accessible-label` (default «Resize»).
-// Not done, none being in the design: collapsing a pane to zero (react-resizable-panels' `collapsible`, WAI-ARIA's
-// Enter), sizes in percent, one group of several panes.
+// with its limits and `step`, increment and decrement, named by the screen's `accessible-label` (default «Resize»),
+// and expanded or not when a pane can close.
+//
+// Several panes are splitters nested in each other, each splitting what the one outside leaves (the side panel beside
+// the table, the map under both), rather than one group as react-resizable-panels': Slint 1.19 cannot place the n-th
+// of a component's children, so a group would draw only the handles and leave every pane to the screen, and pushing
+// the next pane on when one reaches its limit needs a loop its functions cannot write.
 //
 // The screen lays the panes out from `actual-position` (the first pane that long, the line after it, the second pane
 // the rest of `total`) and places the splitter between them, after both or with `z: Size.z-splitter`, so its hit area
@@ -22,6 +37,13 @@ import { InputMode } from "../../input-mode.slint";
 import { FocusTarget } from "../../primitives/focus-target.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
 
+// How the first pane's length is held when `total` changes (a window resized): `pixels` keeps `position`, `percent`
+// keeps `share`, its part of `total`.
+export enum SplitterUnit { pixels, percent }
+
+// Which pane the user can close to nothing: `none`, the first (`before`) or the second (`after`).
+export enum SplitterCollapsible { none, before, after }
+
 export component Splitter {
     // `horizontal`: the panes sit side by side and the line stands upright (`col-resize`), as react-resizable-panels'
     // `direction`; `vertical`: one above the other (the table over the map).
@@ -30,6 +52,11 @@ export component Splitter {
     // remembered one: both sides write. It may sit outside the limits (a window made smaller): `actual-position` is
     // what is shown, and the position comes back when the room does.
     in-out property <length> position;
+    // `pixels`: `position` holds the first pane's length; `percent`: `share` does.
+    in property <SplitterUnit> unit: SplitterUnit.pixels;
+    // With `unit: percent`, the first pane's part of `total`, from 0 to 1 (`42%` is 0.42). Both sides write it, as
+    // `position`.
+    in-out property <float> share;
     // Where a double click and Enter put it.
     in property <length> default-position;
     // The whole length being split: both panes and the line.
@@ -42,12 +69,17 @@ export component Splitter {
     in property <length> max-after: Size.unbounded;
     // How far an arrow key moves it.
     in property <length> step: Size.splitter-step;
+    in property <SplitterCollapsible> collapsible: SplitterCollapsible.none;
+    // The `collapsible` pane is closed. Written by the splitter (Enter, a drag) and by the screen (a toolbar button, a
+    // shortcut): both sides write. Closing keeps `position` and `share`, so opening brings the size back.
+    in-out property <bool> collapsed;
     in property <bool> enabled: true;
     // The Kit window only (`docs/slint.md` › The Kit).
     in property <KitState> kit-state: KitState.live;
 
-    // `position` kept inside both panes' limits: the first pane's length on screen.
-    out property <length> actual-position: root.limited(root.position);
+    // `position` (or `share` of `total`) kept inside both panes' limits, or the closed pane's end: the first pane's
+    // length on screen.
+    out property <length> actual-position: root.closed ? root.closed-position : root.limited(root.percent ? root.total * root.share : root.position);
     // The pointer holds it (the tests read it).
     out property <bool> dragging: root.enabled && (root.kit-state == KitState.pressed || (root.kit-state == KitState.live && touch.pressed));
 
@@ -55,6 +87,10 @@ export component Splitter {
     callback resized(position: length);
 
     property <bool> horizontal: root.orientation == Orientation.horizontal;
+    property <bool> percent: root.unit == SplitterUnit.percent;
+    property <bool> closed: root.collapsed && root.collapsible != SplitterCollapsible.none;
+    // Where the line sits while a pane is closed: at that pane's end.
+    property <length> closed-position: root.collapsible == SplitterCollapsible.before ? 0 : root.total - root.line;
     property <bool> hovered: root.enabled && (root.kit-state == KitState.hover || (root.kit-state == KitState.live && touch.has-hover));
     property <length> line: Size.border-hairline;
     // The first pane's limits, from both panes' own.
@@ -75,11 +111,47 @@ export component Splitter {
         return root.horizontal ? x : y;
     }
 
-    function move-to(wanted: length) {
-        if (root.limited(wanted) != root.actual-position) {
-            root.position = root.limited(wanted);
-            root.resized(root.position);
+    // A move towards the closed pane's end; any other one opens it.
+    pure function toward-closed(wanted: length) -> bool {
+        return root.collapsible == SplitterCollapsible.before ? wanted <= root.closed-position : wanted >= root.closed-position;
+    }
+
+    // A drag to `wanted` leaves the `collapsible` pane under half its own minimum.
+    pure function closes(wanted: length) -> bool {
+        return root.collapsible == SplitterCollapsible.before ? wanted < root.min-before / 2
+            : root.collapsible == SplitterCollapsible.after ? root.total - root.line - wanted < root.min-after / 2
+            : false;
+    }
+
+    // Closes or opens the `collapsible` pane.
+    function close(shut: bool) {
+        if (root.closed != shut) {
+            root.collapsed = shut;
+            root.resized(root.actual-position);
         }
+    }
+
+    function drag-to(wanted: length) {
+        if (root.closes(wanted)) {
+            root.close(true);
+        } else {
+            root.move-to(wanted);
+        }
+    }
+
+    function move-to(wanted: length) {
+        if (root.closed ? root.toward-closed(wanted) : root.limited(wanted) == root.actual-position) {
+            return;
+        }
+        if (root.closed) {
+            root.collapsed = false;
+        }
+        if (!root.percent) {
+            root.position = root.limited(wanted);
+        } else if (root.total > 0) {
+            root.share = root.limited(wanted) / root.total;
+        }
+        root.resized(root.actual-position);
     }
 
     // Upright for side-by-side panes, lying for stacked ones; the length along the line is given where it is placed.
@@ -101,6 +173,8 @@ export component Splitter {
     accessible-value-minimum: root.low / Size.unit;
     accessible-value-maximum: root.high / Size.unit;
     accessible-value-step: root.step / Size.unit;
+    accessible-expandable: root.collapsible != SplitterCollapsible.none;
+    accessible-expanded: !root.closed;
     accessible-action-increment => {
         root.move-to(root.actual-position + root.step);
     }
@@ -132,8 +206,8 @@ export component Splitter {
         focus := FocusTarget {
             enabled: root.enabled;
             kit-state: root.kit-state;
-            // Space does nothing; Enter restores the default (WAI-ARIA's Enter collapses a pane: not done, see the
-            // header).
+            // Space does nothing; Enter closes or opens the `collapsible` pane, as WAI-ARIA's, and without one restores
+            // the default.
             enter-activates: false;
             key-pressed(event) => {
                 if (event.text == root.back-key) {
@@ -144,6 +218,8 @@ export component Splitter {
                     root.move-to(root.low);
                 } else if (event.text == Key.End) {
                     root.move-to(root.high);
+                } else if (event.text == Key.Return && root.collapsible != SplitterCollapsible.none) {
+                    root.close(!root.closed);
                 } else if (event.text == Key.Return) {
                     root.move-to(root.default-position);
                 } else {
@@ -173,7 +249,7 @@ export component Splitter {
                     root.grab = root.along(self.absolute-position.x + self.pressed-x, self.absolute-position.y + self.pressed-y);
                     root.start = root.actual-position;
                 }
-                root.move-to(root.start + root.along(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y) - root.grab);
+                root.drag-to(root.start + root.along(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y) - root.grab);
             }
             double-clicked => {
                 root.move-to(root.default-position);

@@ -1,6 +1,6 @@
 //! The walk over a row of items with one Tab stop (roving focus), shared by the segmented control
-//! (`crates/dome-ui/ui/components/segmented-control/segmented-control.slint`) and the tabs
-//! (`crates/dome-ui/ui/components/tabs/tabs.slint`): the arrow keys, Home and End skip the disabled items, which Slint
+//! (`crates/dome-ui/ui/components/segmented-control/segmented-control.slint`), the tabs
+//! (`crates/dome-ui/ui/components/tabs/tabs.slint`) and the toolbar (`crate::tool_bar`): the arrow keys, Home and End skip the disabled items, which Slint
 //! cannot do itself since its functions have no loops. Pure functions over the items' `disabled` flags;
 //! `segmented_nav!` and `tab_nav!` wire them to an app's `SegmentedNav` and `TabNav` globals.
 

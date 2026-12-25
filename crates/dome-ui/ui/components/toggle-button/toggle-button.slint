@@ -47,6 +47,8 @@ export component ToggleButton {
     in property <ToggleVariant> variant: ToggleVariant.ghost;
     in property <ToggleSize> size: ToggleSize.normal;
     in property <bool> enabled: true;
+    // False: not a Tab stop of its own, as `Button`'s (a toolbar's roving focus gives it the focus itself).
+    in property <bool> focusable: true;
     // The Kit window only (`docs/slint.md` › The Kit).
     in property <KitState> kit-state: KitState.live;
     // Said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); an icon-only button says
@@ -108,6 +110,7 @@ export component ToggleButton {
 
     pressable := Pressable {
         enabled: root.enabled;
+        focusable: root.focusable;
         kit-state: root.kit-state;
         activated => {
             root.flip();
