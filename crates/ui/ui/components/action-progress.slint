@@ -64,11 +64,21 @@ import {
     OperationState,
 } from "operation.slint";
 
+// The bar of one operation or of all of them: 4 px on `bar-track`, waiting without a measure while the whole is not
+// `known`.
+component OperationBar inherits ProgressBar {
+    in property <bool> known;
+
+    thickness: Spacing.space-4;
+    track-color: Theme.bar-track;
+    mode: root.known ? ProgressBarMode.determinate : ProgressBarMode.indeterminate;
+    maximum: 1;
+}
+
 // One operation in the popup: its icon, what it does (two lines at most), «Stop», its bar, its numbers and the time
 // left.
 component ActionProgressRow {
     in property <Operation> operation;
-    in property <length> bar-thickness;
 
     callback stop-requested();
 
@@ -130,12 +140,9 @@ component ActionProgressRow {
             }
         }
 
-        ProgressBar {
-            thickness: root.bar-thickness;
-            track-color: Theme.bar-track;
-            mode: root.figures.known ? ProgressBarMode.determinate : ProgressBarMode.indeterminate;
+        OperationBar {
+            known: root.figures.known;
             value: root.figures.ratio;
-            maximum: 1;
             label: root.what;
             value-label: OperationLook.amount(root.figures);
         }
@@ -163,10 +170,6 @@ component ActionProgressRow {
 export component ActionProgress {
     // The running operations, oldest first. The screen removes one when it ends and raises its notice.
     in property <[Operation]> operations;
-    // The item's bar (48 × 4), the rows' bar (4) and the popup's width (360, as the widest menu).
-    in property <length> bar-width: Spacing.space-48;
-    in property <length> bar-thickness: Spacing.space-4;
-    in property <length> popup-width: Size.menu-max;
     // The Kit window only (`docs/slint.md` › The Kit): the item's hover, pressed and focus.
     in property <KitState> kit-state: KitState.live;
 
@@ -199,6 +202,9 @@ export component ActionProgress {
 
     property <OperationFigures> unknown;
     property <bool> shown: root.operations.length > 0;
+    // The item's bar (48 wide) and the popup's width (360, as the widest menu).
+    property <length> bar-width: Spacing.space-48;
+    property <length> popup-width: Size.menu-max;
     // The item in window coordinates: the popup's anchor.
     property <PopupAnchor> anchor: {
         x: root.absolute-position.x,
@@ -246,14 +252,11 @@ export component ActionProgress {
         VerticalLayout {
             alignment: center;
 
-            bar := ProgressBar {
+            bar := OperationBar {
                 width: root.bar-width;
                 horizontal-stretch: 0;
-                thickness: root.bar-thickness;
-                track-color: Theme.bar-track;
-                mode: root.summary.known ? ProgressBarMode.determinate : ProgressBarMode.indeterminate;
+                known: root.summary.known;
                 value: root.summary.ratio;
-                maximum: 1;
                 accessible-role: none;
             }
         }
@@ -330,7 +333,6 @@ export component ActionProgress {
 
                             for operation in root.operations: ActionProgressRow {
                                 operation: operation;
-                                bar-thickness: root.bar-thickness;
                                 stop-requested => {
                                     root.stop-requested(operation.id);
                                 }
