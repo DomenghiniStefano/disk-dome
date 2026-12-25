@@ -49,8 +49,16 @@ fn both_sizes_take_the_controls_heights() {
     harness.show().expect("the harness shows off screen");
     settle(&mut headless);
 
-    assert_eq!(harness.get_text_height(), NORMAL_HEIGHT, "`normal` is `control` tall");
-    assert_eq!(harness.get_small_height(), SMALL_HEIGHT, "`small` is `control-sm` tall");
+    assert_eq!(
+        harness.get_text_height(),
+        NORMAL_HEIGHT,
+        "`normal` is `control` tall"
+    );
+    assert_eq!(
+        harness.get_small_height(),
+        SMALL_HEIGHT,
+        "`small` is `control-sm` tall"
+    );
 }
 
 #[test]

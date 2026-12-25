@@ -68,8 +68,8 @@ global ButtonLook {
     public pure function height(size: ButtonSize) -> length {
         return size == ButtonSize.hero ? Size.control-hero
             : ControlLook.height(size == ButtonSize.small ? ControlSize.small
-                : size == ButtonSize.large ? ControlSize.large
-                : ControlSize.normal);
+            : size == ButtonSize.large ? ControlSize.large
+            : ControlSize.normal);
     }
 }
 
