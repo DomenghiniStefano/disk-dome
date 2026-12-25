@@ -45,6 +45,8 @@ const POINTER_OWNERS: &[&str] = &[
     "dome-ui/components/scroll-bar/scroll-bar.slint",
     "dome-ui/components/search-field/search-field.slint",
     "dome-ui/components/splitter/splitter.slint",
+    "dome-ui/components/table/table-header.slint",
+    "dome-ui/components/table/table-row.slint",
     "dome-ui/components/table/table.slint",
     "dome-ui/components/tooltip/tooltip.slint",
     "dome-ui/components/treemap/treemap.slint",
