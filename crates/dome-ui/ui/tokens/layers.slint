@@ -1,0 +1,14 @@
+// The stacking order inside the content (`docs/slint.md` › Layers and collisions): the source of their values, each
+// one's use beside it.
+
+export global Layers {
+    // Layers inside the content (`docs/slint.md` › Layers and collisions), from the bottom: the sticky table header, the splitters' hit areas, the drag
+    // ghost (a dragged drive tab over its neighbours), the notice (over content only), the dialog and its scrim.
+    // `z-sticky-header` is read by nothing yet: the table puts its header and its drag ghost above the rows by drawing
+    // them later.
+    out property <float> z-sticky-header: 1;
+    out property <float> z-splitter: 2;
+    out property <float> z-drag-ghost: 3;
+    out property <float> z-notice: 5;
+    out property <float> z-dialog: 10;
+}

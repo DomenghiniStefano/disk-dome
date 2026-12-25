@@ -5,6 +5,7 @@
 // its `tooltip` as the description.
 
 import { Size } from "../../tokens/size.slint";
+import { Radius } from "../../tokens/radius.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { TypeStep } from "../../tokens/type.slint";
 import { InkTone } from "../../tones.slint";
@@ -63,7 +64,7 @@ export component Badge {
     accessible-description: root.tooltip;
 
     Rectangle {
-        border-radius: Size.radius-badge;
+        border-radius: Radius.radius-badge;
         background: BadgeLook.fill(root.variant);
     }
 

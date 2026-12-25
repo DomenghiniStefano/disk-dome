@@ -1,0 +1,11 @@
+// The drop shadows' geometry (`docs/slint.md` › Elevation): the source of their values, each one's use beside it; their
+// colour is `Theme.shadow`.
+
+export global Shadow {
+    // Elevation (`docs/slint.md` › Elevation): the `shadow` of level 1 (menus, select lists, tooltips, toasts) and level 2 (dialogs), each
+    // its y offset and its blur.
+    out property <length> shadow-1-y: 4px;
+    out property <length> shadow-1-blur: 16px;
+    out property <length> shadow-2-y: 16px;
+    out property <length> shadow-2-blur: 48px;
+}

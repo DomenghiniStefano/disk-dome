@@ -1,52 +1,12 @@
-// Spacing, sizes, radii, borders, opacity and layers (`docs/slint.md` › Tokens): the source of their values, each one's
-// use beside it. Every literal length of the interface lives in `tokens/` (rule `literal-length`).
+// The sizes of controls, rows, bars, panels and the window, and the density switch they follow (`docs/slint.md` ›
+// Sizes and density): the source of their values, each one's use beside it. Every literal length of the interface
+// lives in `tokens/` (rule `literal-length`); spacing, radii, borders, shadows, opacity and layers have their own file.
+
+import { Spacing } from "spacing.slint";
 
 export global Size {
     // Set by Rust from Settings › Appearance › Density.
     in-out property <bool> compact: false;
-
-    // Spacing grid (`docs/slint.md` › Spacing): a step's name is its value. 10 is kept (EmuDome's card padding); nothing else is off the
-    // grid.
-    out property <length> space-2: 2px;
-    out property <length> space-4: 4px;
-    out property <length> space-6: 6px;
-    out property <length> space-8: 8px;
-    out property <length> space-10: 10px;
-    out property <length> space-12: 12px;
-    out property <length> space-16: 16px;
-    out property <length> space-20: 20px;
-    out property <length> space-24: 24px;
-    out property <length> space-32: 32px;
-    out property <length> space-48: 48px;
-
-    // Spacing roles (`docs/slint.md` › Spacing)
-    // Inside a card (drive cards, clean-up groups).
-    out property <length> card-pad: 10px;
-    // Inside a dialog, and between its title, body and footer.
-    out property <length> dialog-pad: 16px;
-    // Between the blocks of a dialog's body.
-    out property <length> dialog-gap: 12px;
-    // Inside a menu, around its items.
-    out property <length> menu-pad: 4px;
-    // A menu or list item's side padding.
-    out property <length> item-pad-x: 8px;
-    // A field's side padding.
-    out property <length> field-pad-x: 6px;
-    // A button's side padding on a side with text; with an icon on that side, a little tighter.
-    out property <length> button-pad-x: 10px;
-    out property <length> button-pad-x-icon: 8px;
-    // A `link` button's side padding, tighter than a button's so its word lines up with the text
-    // beside or above it (a toast's row of actions).
-    out property <length> button-pad-x-link: 4px;
-    // Icon ↔ text inside a control or a row.
-    out property <length> label-gap: 6px;
-    // Between the groups of the toolbar, a separator in the middle.
-    out property <length> group-gap: 8px;
-    // Between the sections of a page (settings, empty state).
-    out property <length> section-gap: 16px;
-    // Inside a tooltip, top and bottom / sides.
-    out property <length> tooltip-pad-y: 4px;
-    out property <length> tooltip-pad-x: 8px;
 
     // Density (`docs/slint.md` › Sizes and density): normal / compact. Normal is the owner's compact baseline, from
     // EmuDome, where the first controls were «giant»; compact is WizTree's density, for power users.
@@ -82,7 +42,7 @@ export global Size {
     // The room a table leaves after its last column (`crates/dome-ui/ui/components/table/table.slint`).
     out property <length> table-end-gap: 12px;
     // The gap between a sorted header's label and its arrow.
-    out property <length> table-sort-gap: space-4;
+    out property <length> table-sort-gap: Spacing.space-4;
     // A table column's default width by what it holds, cell padding included (`docs/screens.md` § 4.9, normal
     // density).
     out property <length> column-name: 300px;
@@ -108,7 +68,7 @@ export global Size {
     out property <length> table-drop-line: 2px;
     // How far the pointer must move before a press becomes a drag: a table's header, a drive tab (Windows'
     // `SM_CXDRAG`, 4 px); a touch that moves this far is no long press on a `ContextMenu`.
-    out property <length> drag-start: space-4;
+    out property <length> drag-start: Spacing.space-4;
     // The progress ring in place of an icon (a pending row, `crates/dome-ui/ui/components/table/table.slint`; a busy
     // search field, `crates/dome-ui/ui/components/search-field/search-field.slint`): 16 px, a 2 px stroke.
     out property <float> ring-px: 16;
@@ -121,9 +81,9 @@ export global Size {
     // The unit slot of a size, left-aligned after the number (§ 4.1: 24 px).
     out property <length> table-unit-slot: 24px;
     // The gap between a size's number and its unit slot, a space in `body` (§ 4.1 writes «512 B»).
-    out property <length> table-unit-gap: space-4;
+    out property <length> table-unit-gap: Spacing.space-4;
     // The gap between a percent bar and its number.
-    out property <length> table-bar-gap: space-4;
+    out property <length> table-bar-gap: Spacing.space-4;
     // The slot of a percent's number, right-aligned after its bar, as wide as «100,0 %» in `body` (§ 4.2,
     // `docs/decisions.md`).
     out property <length> table-percent-slot: 44px;
@@ -153,7 +113,7 @@ export global Size {
     // The active tab's underline, drawn inside the bar's bottom (`tabs.slint`).
     out property <length> tab-indicator: 2px;
     // A tab's side padding around its label: a button's, so a tab and a button beside it line up their words.
-    out property <length> tab-pad-x: button-pad-x;
+    out property <length> tab-pad-x: Spacing.button-pad-x;
     // How narrow a tab may get before its label is cut with «…» (`tabs.slint`).
     out property <length> tab-min-w: 40px;
 
@@ -172,7 +132,7 @@ export global Size {
     // How tall a choice row is, so the whole row is an easy target: a small control's height.
     out property <length> choice-h: control-sm;
     // The gap between the radio buttons of a horizontal group: a section's, so each label stays with its own circle.
-    out property <length> choice-gap-x: section-gap;
+    out property <length> choice-gap-x: Spacing.section-gap;
 
     // Badge, Kbd, Chip, Breadcrumb (`crates/dome-ui/ui/components/badge/badge.slint`,
     // `crates/dome-ui/ui/components/kbd/kbd.slint`, `crates/dome-ui/ui/components/chip/chip.slint`,
@@ -181,21 +141,21 @@ export global Size {
     out property <length> badge-h: 16px;
     out property <length> badge-pad-x: 4px;
     // The gap between a badge's icon and its text.
-    out property <length> badge-gap: space-2;
+    out property <length> badge-gap: Spacing.space-2;
     // A key cap's side padding.
     out property <length> kbd-pad-x: 4px;
     // A key cap's height, the caption's line and its two edges, so the text sits inside them; as wide at least, so a
     // one-letter key is square (shadcn's Kbd).
     out property <length> kbd-h: 18px;
     // The gap between the key caps of a shortcut (shadcn's KbdGroup, 4 px).
-    out property <length> kbd-gap: space-4;
+    out property <length> kbd-gap: Spacing.space-4;
     // The small `DismissButton`, the `x` inside a chip or a tab
     // (`crates/dome-ui/ui/components/dismiss-button/dismiss-button.slint`).
     out property <length> dismiss-sm: 16px;
     // The colour swatch of a toggle chip (`crates/dome-ui/ui/components/chip/chip.slint`, § 6.6).
     out property <length> chip-swatch: 8px;
     // A chip's side padding: a menu or list item's, a small control of the same density.
-    out property <length> chip-pad-x: item-pad-x;
+    out property <length> chip-pad-x: Spacing.item-pad-x;
     // How narrow a chip may get before its label is cut with «…».
     out property <length> chip-min-w: 48px;
     // A breadcrumb segment's side padding, tighter than a button's so the path stays compact.
@@ -216,7 +176,7 @@ export global Size {
     // OptionCard (`crates/dome-ui/ui/components/option-card-group/option-card-group.slint`), EmptyState, Card
     // (`crates/dome-ui/ui/components/empty-state/empty-state.slint`, `crates/dome-ui/ui/components/card/card.slint`)
     // The gap between option cards, stacked or side by side: the toolbar groups' gap.
-    out property <length> option-card-gap: group-gap;
+    out property <length> option-card-gap: Spacing.group-gap;
     // The gap between an option card's title line and its description.
     out property <length> option-card-text-gap: 2px;
     // The width an option card asks for (EmuDome's choice cards); side by side the cards share the row equally from it.
@@ -225,14 +185,14 @@ export global Size {
     out property <length> empty-icon: 32px;
     // The room around the empty state's icon on its filled square (`EmptyStateMedia.icon`): shadcn's `EmptyMedia` keeps
     // 8 around its icon, so the square is 48.
-    out property <length> empty-media-pad: space-8;
+    out property <length> empty-media-pad: Spacing.space-8;
     // The gap between the empty state's icon, title, description and content: the toolbar groups' gap.
-    out property <length> empty-gap: group-gap;
+    out property <length> empty-gap: Spacing.group-gap;
     // How wide the empty state's title and description run before they wrap, so a wide area keeps them a readable
     // block (a small dialog's width).
     out property <length> empty-w: dialog-sm;
     // The gap between a card's header and its content, and between the blocks of its content: the toolbar groups' gap.
-    out property <length> card-gap: group-gap;
+    out property <length> card-gap: Spacing.group-gap;
 
     // Splitter and bars (`crates/dome-ui/ui/components/splitter/`, `tool-bar/`, `panel-header/`, `status-bar/`,
     // `bar-separator/`)
@@ -244,7 +204,7 @@ export global Size {
     out property <length> status-dot: 6px;
     // The room on each side of a status bar separator, as the toolbar's `group-gap` / 2
     // (`crates/dome-ui/ui/components/bar-separator/bar-separator.slint`).
-    out property <length> statusbar-gap: group-gap / 2;
+    out property <length> statusbar-gap: Spacing.group-gap / 2;
     // A status bar item's side padding, so a clickable one has room for its hover fill.
     out property <length> statusbar-pad-x: 4px;
     // How narrow a status bar text may get before it is cut with «…» (`docs/slint.md` › Layers and collisions says it shortens).
@@ -297,9 +257,9 @@ export global Size {
     out property <length> dialog-md: 520px;
     out property <length> dialog-lg: 680px;
     // How far a dialog stays inside the window's content; a taller body scrolls.
-    out property <length> dialog-margin: space-16;
+    out property <length> dialog-margin: Spacing.space-16;
     // The gap between the buttons of a dialog's footer: the toolbar groups' gap.
-    out property <length> dialog-button-gap: group-gap;
+    out property <length> dialog-button-gap: Spacing.group-gap;
     // A dialog's buttons: the normal `control-lg` in both densities (dialogs are read, not scanned).
     out property <length> dialog-button: 32px;
     // A menu's minimum and maximum width.
@@ -328,7 +288,7 @@ export global Size {
     // The info bar's side padding: the panels' own.
     out property <length> info-bar-pad-x: panel-pad;
     // The toast's inner padding, on the sides (a card's) and at the top and bottom.
-    out property <length> toast-pad-x: card-pad;
+    out property <length> toast-pad-x: Spacing.card-pad;
     out property <length> toast-pad-y: 6px;
     // The gap between the toast's text and its row of actions under it.
     out property <length> toast-gap: 2px;
@@ -345,68 +305,8 @@ export global Size {
     out property <length> caption-button-w: 46px;
     out property <length> caption-glyph: 10px;
 
-    // Radii (`docs/slint.md` › Radii): almost square, as in EmuDome; no pills. Round only where the shape is round by nature: the live
-    // dot, the switch's knob and track.
-    // Badges, key caps.
-    out property <length> radius-badge: 2px;
-    // Fields, selects, check boxes, chips, a segmented control's segments (its frame nests around them, this radius
-    // plus `segment-inset`).
-    out property <length> radius-control: 2px;
-    // Buttons: a step rounder than fields and controls, as the owner asked («leggermente più rotondi»).
-    out property <length> radius-button: 4px;
-    // The drive tabs' top corners, rounded as Windows 11's tabs (`crates/ui/ui/components/drive-tabs.slint`).
-    out property <length> radius-tab: 4px;
-    // Cards, option cards, drive cards: the panels' step, so the scale has no odd value between 2 and 4.
-    out property <length> radius-card: 4px;
-    // Menus, tooltips, dialogs, toasts.
-    out property <length> radius-panel: 4px;
-    // Category swatches.
-    out property <length> radius-swatch: 2px;
-    // Percent and usage bars.
-    out property <length> radius-bar: 1px;
-    // The highlight of a menu or list item (`crates/dome-ui/ui/components/menu/menu-list.slint`: its colour is
-    // `state-hover`).
-    out property <length> radius-item: 2px;
-
-    // Borders and focus (`docs/slint.md` › Borders and focus)
-    // Separators, field edges, popup edges.
-    out property <length> border-hairline: 1px;
-    // The focus ring.
-    out property <length> border-focus: 2px;
-    // The map's selection outline.
-    out property <length> border-selection: 2px;
-    // The cursor row's frame in tables.
-    out property <length> border-cursor: 1px;
-    // The focus ring sits this far outside the control's edge (`docs/slint.md` › Borders and focus).
-    out property <length> focus-gap: 1px;
-
-    // Elevation (`docs/slint.md` › Elevation): the `shadow` of level 1 (menus, select lists, tooltips, toasts) and level 2 (dialogs), each
-    // its y offset and its blur.
-    out property <length> shadow-1-y: 4px;
-    out property <length> shadow-1-blur: 16px;
-    out property <length> shadow-2-y: 16px;
-    out property <length> shadow-2-blur: 48px;
-
-    // Opacity (`docs/slint.md` › Opacity)
-    // A control that cannot be used now, its reason in the tooltip.
-    out property <float> disabled: 0.40;
-    // A row being deleted or moved, until the file system confirms.
-    out property <float> pending: 0.55;
-    // The map's rectangles outside the current highlight, blended toward `bg`.
-    out property <float> dimmed: 0.30;
-
     // The unit the Kit shows lengths in (`docs/slint.md` › The Kit): a length divided by it is its number of logical pixels.
     out property <length> unit: 1px;
-
-    // Layers inside the content (`docs/slint.md` › Layers and collisions), from the bottom: the sticky table header, the splitters' hit areas, the drag
-    // ghost (a dragged drive tab over its neighbours), the notice (over content only), the dialog and its scrim.
-    // `z-sticky-header` is read by nothing yet: the table puts its header and its drag ghost above the rows by drawing
-    // them later.
-    out property <float> z-sticky-header: 1;
-    out property <float> z-splitter: 2;
-    out property <float> z-drag-ghost: 3;
-    out property <float> z-notice: 5;
-    out property <float> z-dialog: 10;
 }
 
 // One physical pixel (§ 4.4, `crates/dome-ui/ui/components/treemap/treemap.slint`: the map is drawn and hit-tested in

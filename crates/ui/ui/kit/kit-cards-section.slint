@@ -10,6 +10,8 @@
 import {
     Theme,
     Size,
+    Spacing,
+    Radius,
     Icons,
     EmptyState,
     EmptyStateMedia,
@@ -85,7 +87,7 @@ global KitCardsData {
 // An area of a screen with nothing to show: the empty state fills it and centres its content.
 component KitEmptyArea inherits Rectangle {
     background: Theme.surface;
-    border-radius: Size.radius-panel;
+    border-radius: Radius.radius-panel;
     clip: true;
 
     VerticalLayout {
@@ -321,7 +323,7 @@ export component KitCardsSection inherits VerticalLayout {
                 width: Size.bar-w * 4;
 
                 HorizontalLayout {
-                    spacing: Size.label-gap;
+                    spacing: Spacing.label-gap;
                     alignment: start;
 
                     VerticalLayout {
@@ -353,13 +355,13 @@ export component KitCardsSection inherits VerticalLayout {
                 Rectangle {
                     height: Size.bar-h;
                     background: Theme.bar-track;
-                    border-radius: Size.radius-bar;
+                    border-radius: Radius.radius-bar;
 
                     Rectangle {
                         x: 0;
                         width: 70%;
                         background: Theme.bar-fill;
-                        border-radius: Size.radius-bar;
+                        border-radius: Radius.radius-bar;
                     }
                 }
 
@@ -382,7 +384,7 @@ export component KitCardsSection inherits VerticalLayout {
             // Cards of a row end together: the short one grows to the tall one's height.
             HorizontalLayout {
                 width: Size.dialog-md;
-                spacing: Size.space-12;
+                spacing: Spacing.space-12;
 
                 Card {
                     preferred-width: Size.side-panel-min;

@@ -2,7 +2,7 @@
 // gives, and what its action asked; beside it, when the test asks, a second card in the same row. Kit only; the texts
 // are the test's own.
 
-import { DomeWindow, Size } from "@dome-ui";
+import { DomeWindow, Size, Spacing } from "@dome-ui";
 import { Drive } from "../components/drive.slint";
 import { DriveCard } from "../components/drive-card.slint";
 
@@ -15,8 +15,8 @@ export component KitDriveCardHarness inherits DomeWindow {
     in property <Drive> twin-drive;
     in property <bool> twin-shown;
 
-    out property <length> inset: Size.space-32;
-    out property <length> gap: Size.group-gap;
+    out property <length> inset: Spacing.space-32;
+    out property <length> gap: Spacing.group-gap;
     out property <length> card-width: card.width;
     out property <length> card-height: card.height;
     out property <string> action-text: card.action-text;

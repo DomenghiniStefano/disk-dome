@@ -6,6 +6,9 @@
 // quiet way out («Cancel») is `secondary`.
 
 import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { Opacity } from "../../tokens/opacity.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { TypeStep } from "../../tokens/type.slint";
@@ -125,7 +128,7 @@ export component Button {
     min-width: root.has-text ? min(root.min-w, content.preferred-width) : root.height;
     preferred-width: root.has-text ? max(root.min-w, content.preferred-width) : root.height;
     max-width: root.width-mode == ButtonWidth.fill && root.has-text ? Size.unbounded : self.preferred-width;
-    opacity: root.enabled ? 1 : Size.disabled;
+    opacity: root.enabled ? 1 : Opacity.disabled;
 
     forward-focus: pressable;
     accessible-role: button;
@@ -137,7 +140,7 @@ export component Button {
     }
 
     Rectangle {
-        border-radius: Size.radius-button;
+        border-radius: Radius.radius-button;
         background: ButtonLook.fill(root.variant, pressable.hovered, pressable.pressed);
         animate background { duration: Motion.fast; }
     }
@@ -151,13 +154,13 @@ export component Button {
         icon-size: root.hero ? IconSize.hero : IconSize.normal;
         step: ButtonLook.step(root.variant, root.size);
         tone: ButtonLook.tone(root.variant);
-        pad-x: root.hero ? Size.button-pad-x-hero : root.link ? Size.button-pad-x-link : Size.button-pad-x;
+        pad-x: root.hero ? Size.button-pad-x-hero : root.link ? Spacing.button-pad-x-link : Spacing.button-pad-x;
         // The side with an icon is a little tighter (`docs/slint.md` › Spacing), except on the hero button and a link.
-        pad-x-icon: root.hero ? Size.button-pad-x-hero : root.link ? Size.button-pad-x-link : Size.button-pad-x-icon;
+        pad-x-icon: root.hero ? Size.button-pad-x-hero : root.link ? Spacing.button-pad-x-link : Spacing.button-pad-x-icon;
     }
 
     if root.show-focus: FocusRing {
-        radius: Size.radius-button;
+        radius: Radius.radius-button;
     }
 
     pressable := Pressable {

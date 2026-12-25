@@ -9,6 +9,8 @@
 import {
     Theme,
     Size,
+    Spacing,
+    Radius,
     Icons,
     Icon,
     Label,
@@ -72,7 +74,7 @@ global KitDialogData {
 component KitDeleteLine inherits HorizontalLayout {
     in property <KitDeleteRow> item;
 
-    spacing: Size.label-gap;
+    spacing: Spacing.label-gap;
 
     VerticalLayout {
         alignment: center;
@@ -98,7 +100,7 @@ component KitDeleteLine inherits HorizontalLayout {
 component KitWarningLine inherits HorizontalLayout {
     in property <string> text;
 
-    spacing: Size.label-gap;
+    spacing: Spacing.label-gap;
 
     VerticalLayout {
         alignment: start;
@@ -121,9 +123,9 @@ component KitDialogFrame inherits Rectangle {
     in property <DialogSize> size;
 
     width: (root.size == DialogSize.small ? Size.dialog-sm : root.size == DialogSize.large ? Size.dialog-lg : Size.dialog-md) + 2 * Size.dialog-margin;
-    height: Size.space-48 * 4;
+    height: Spacing.space-48 * 4;
     background: Theme.bg;
-    border-radius: Size.radius-panel;
+    border-radius: Radius.radius-panel;
     clip: true;
 
     @children
@@ -300,18 +302,18 @@ export component KitDialogSection inherits VerticalLayout {
 
             Rectangle {
                 width: Size.dialog-md + 2 * Size.dialog-margin;
-                height: Size.space-48 * 8;
+                height: Spacing.space-48 * 8;
                 background: Theme.bg;
-                border-radius: Size.radius-panel;
+                border-radius: Radius.radius-panel;
                 clip: true;
 
                 VerticalLayout {
                     padding: Size.panel-pad;
-                    spacing: Size.space-8;
+                    spacing: Spacing.space-8;
                     alignment: start;
 
                     HorizontalLayout {
-                        spacing: Size.group-gap;
+                        spacing: Spacing.group-gap;
                         alignment: start;
 
                         recycle-button := Button {

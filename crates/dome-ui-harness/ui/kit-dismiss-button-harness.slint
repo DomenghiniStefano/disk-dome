@@ -10,6 +10,7 @@ import {
     DismissSize,
     DomeWindow,
     Size,
+    Spacing,
 } from "@dome-ui";
 
 export component KitDismissButtonHarness inherits DomeWindow {
@@ -17,7 +18,7 @@ export component KitDismissButtonHarness inherits DomeWindow {
     preferred-height: Size.window-min-h;
 
     // Where the row is, from the window's corner.
-    out property <length> margin: Size.space-48;
+    out property <length> margin: Spacing.space-48;
     out property <length> row-height: Size.control-sm;
     out property <length> normal-x: row.x + normal.x;
     out property <length> normal-width: normal.width;
@@ -42,7 +43,7 @@ export component KitDismissButtonHarness inherits DomeWindow {
         x: root.margin;
         y: root.margin;
         height: root.row-height;
-        spacing: Size.group-gap;
+        spacing: Spacing.group-gap;
         alignment: start;
 
         first := Button {

@@ -13,6 +13,8 @@
 // Slint 1.19 exposes the live region as a property and no announcement).
 
 import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Radius } from "../../tokens/radius.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { TypeStep } from "../../tokens/type.slint";
 import { InkTone } from "../../tones.slint";
@@ -59,7 +61,7 @@ export component EmptyState {
     // How wide the title and the description run before they wrap.
     in property <length> text-width: Size.empty-w;
     // The room kept around the content, inside the area.
-    in property <length> inset: Size.section-gap;
+    in property <length> inset: Spacing.section-gap;
 
     // The action was pressed.
     callback action-clicked;
@@ -100,7 +102,7 @@ export component EmptyState {
 
                     Rectangle {
                         background: EmptyStateLook.fill(root.media);
-                        border-radius: Size.radius-card;
+                        border-radius: Radius.radius-card;
 
                         HorizontalLayout {
                             padding: EmptyStateLook.pad(root.media);
@@ -147,7 +149,7 @@ export component EmptyState {
                 // The action stands apart from the text: `section-gap` above it, in all.
                 if root.has-action: HorizontalLayout {
                     alignment: center;
-                    padding-top: Size.section-gap - Size.empty-gap;
+                    padding-top: Spacing.section-gap - Size.empty-gap;
 
                     Button {
                         text: root.action;

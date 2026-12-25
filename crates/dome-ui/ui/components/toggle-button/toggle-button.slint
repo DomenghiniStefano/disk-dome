@@ -4,7 +4,9 @@
 // checkable button (`accessible-checked`). It hugs its content; short of room it gives way down
 // to a square and cuts the label with «…», whose full text the tooltip then says.
 
-import { Size } from "../../tokens/size.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { Border } from "../../tokens/border.slint";
+import { Opacity } from "../../tokens/opacity.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { TypeStep } from "../../tokens/type.slint";
@@ -27,7 +29,7 @@ global ToggleLook {
     }
 
     public pure function edge(variant: ToggleVariant) -> length {
-        return variant == ToggleVariant.outline ? Size.border-hairline : 0;
+        return variant == ToggleVariant.outline ? Border.border-hairline : 0;
     }
 }
 
@@ -64,7 +66,7 @@ export component ToggleButton {
     min-width: root.has-text ? min(root.height, content.preferred-width) : root.height;
     preferred-width: root.has-text ? max(root.height, content.preferred-width) : root.height;
     max-width: self.preferred-width;
-    opacity: root.enabled ? 1 : Size.disabled;
+    opacity: root.enabled ? 1 : Opacity.disabled;
 
     forward-focus: pressable;
     accessible-role: button;
@@ -83,7 +85,7 @@ export component ToggleButton {
     }
 
     Rectangle {
-        border-radius: Size.radius-button;
+        border-radius: Radius.radius-button;
         border-width: ToggleLook.edge(root.variant);
         border-color: Theme.line;
         background: ToggleLook.fill(root.checked, pressable.hovered, pressable.pressed);
@@ -98,7 +100,7 @@ export component ToggleButton {
     }
 
     if pressable.show-focus: FocusRing {
-        radius: Size.radius-button;
+        radius: Radius.radius-button;
     }
 
     pressable := Pressable {

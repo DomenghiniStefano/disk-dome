@@ -9,6 +9,12 @@ import {
     DataShade,
     AgeBucket,
     Size,
+    Spacing,
+    Radius,
+    Border,
+    Shadow,
+    Opacity,
+    Layers,
     Type,
     TypeStep,
     Motion,
@@ -111,33 +117,33 @@ global KitTokenData {
         { name: "on-data-light", colour: Data.on-data-light },
     ];
     out property <[KitLength]> spacing: [
-        { name: "space-2", value: Size.space-2 },
-        { name: "space-4", value: Size.space-4 },
-        { name: "space-6", value: Size.space-6 },
-        { name: "space-8", value: Size.space-8 },
-        { name: "space-10", value: Size.space-10 },
-        { name: "space-12", value: Size.space-12 },
-        { name: "space-16", value: Size.space-16 },
-        { name: "space-20", value: Size.space-20 },
-        { name: "space-24", value: Size.space-24 },
-        { name: "space-32", value: Size.space-32 },
-        { name: "space-48", value: Size.space-48 },
+        { name: "space-2", value: Spacing.space-2 },
+        { name: "space-4", value: Spacing.space-4 },
+        { name: "space-6", value: Spacing.space-6 },
+        { name: "space-8", value: Spacing.space-8 },
+        { name: "space-10", value: Spacing.space-10 },
+        { name: "space-12", value: Spacing.space-12 },
+        { name: "space-16", value: Spacing.space-16 },
+        { name: "space-20", value: Spacing.space-20 },
+        { name: "space-24", value: Spacing.space-24 },
+        { name: "space-32", value: Spacing.space-32 },
+        { name: "space-48", value: Spacing.space-48 },
     ];
     out property <[KitLength]> spacing-roles: [
-        { name: "card-pad", value: Size.card-pad },
-        { name: "dialog-pad", value: Size.dialog-pad },
-        { name: "dialog-gap", value: Size.dialog-gap },
-        { name: "menu-pad", value: Size.menu-pad },
-        { name: "item-pad-x", value: Size.item-pad-x },
-        { name: "field-pad-x", value: Size.field-pad-x },
-        { name: "button-pad-x", value: Size.button-pad-x },
-        { name: "button-pad-x-icon", value: Size.button-pad-x-icon },
-        { name: "button-pad-x-link", value: Size.button-pad-x-link },
-        { name: "label-gap", value: Size.label-gap },
-        { name: "group-gap", value: Size.group-gap },
-        { name: "section-gap", value: Size.section-gap },
-        { name: "tooltip-pad-y", value: Size.tooltip-pad-y },
-        { name: "tooltip-pad-x", value: Size.tooltip-pad-x },
+        { name: "card-pad", value: Spacing.card-pad },
+        { name: "dialog-pad", value: Spacing.dialog-pad },
+        { name: "dialog-gap", value: Spacing.dialog-gap },
+        { name: "menu-pad", value: Spacing.menu-pad },
+        { name: "item-pad-x", value: Spacing.item-pad-x },
+        { name: "field-pad-x", value: Spacing.field-pad-x },
+        { name: "button-pad-x", value: Spacing.button-pad-x },
+        { name: "button-pad-x-icon", value: Spacing.button-pad-x-icon },
+        { name: "button-pad-x-link", value: Spacing.button-pad-x-link },
+        { name: "label-gap", value: Spacing.label-gap },
+        { name: "group-gap", value: Spacing.group-gap },
+        { name: "section-gap", value: Spacing.section-gap },
+        { name: "tooltip-pad-y", value: Spacing.tooltip-pad-y },
+        { name: "tooltip-pad-x", value: Spacing.tooltip-pad-x },
     ];
     out property <[KitLength]> density: [
         { name: "control-sm", value: Size.control-sm },
@@ -294,34 +300,34 @@ global KitTokenData {
         { name: "weight-bold", value: Type.weight-bold },
     ];
     out property <[KitLength]> radii: [
-        { name: "radius-badge", value: Size.radius-badge },
-        { name: "radius-control", value: Size.radius-control },
-        { name: "radius-button", value: Size.radius-button },
-        { name: "radius-tab", value: Size.radius-tab },
-        { name: "radius-card", value: Size.radius-card },
-        { name: "radius-panel", value: Size.radius-panel },
-        { name: "radius-swatch", value: Size.radius-swatch },
-        { name: "radius-bar", value: Size.radius-bar },
-        { name: "radius-item", value: Size.radius-item },
+        { name: "radius-badge", value: Radius.radius-badge },
+        { name: "radius-control", value: Radius.radius-control },
+        { name: "radius-button", value: Radius.radius-button },
+        { name: "radius-tab", value: Radius.radius-tab },
+        { name: "radius-card", value: Radius.radius-card },
+        { name: "radius-panel", value: Radius.radius-panel },
+        { name: "radius-swatch", value: Radius.radius-swatch },
+        { name: "radius-bar", value: Radius.radius-bar },
+        { name: "radius-item", value: Radius.radius-item },
     ];
     out property <[KitLength]> borders: [
-        { name: "border-hairline", value: Size.border-hairline },
-        { name: "border-focus", value: Size.border-focus },
-        { name: "border-selection", value: Size.border-selection },
-        { name: "border-cursor", value: Size.border-cursor },
-        { name: "focus-gap", value: Size.focus-gap },
+        { name: "border-hairline", value: Border.border-hairline },
+        { name: "border-focus", value: Border.border-focus },
+        { name: "border-selection", value: Border.border-selection },
+        { name: "border-cursor", value: Border.border-cursor },
+        { name: "focus-gap", value: Border.focus-gap },
     ];
     out property <[KitFloat]> opacities: [
-        { name: "disabled", value: Size.disabled },
-        { name: "pending", value: Size.pending },
-        { name: "dimmed", value: Size.dimmed },
+        { name: "disabled", value: Opacity.disabled },
+        { name: "pending", value: Opacity.pending },
+        { name: "dimmed", value: Opacity.dimmed },
     ];
     out property <[KitFloat]> layers: [
-        { name: "z-sticky-header", value: Size.z-sticky-header },
-        { name: "z-splitter", value: Size.z-splitter },
-        { name: "z-drag-ghost", value: Size.z-drag-ghost },
-        { name: "z-notice", value: Size.z-notice },
-        { name: "z-dialog", value: Size.z-dialog },
+        { name: "z-sticky-header", value: Layers.z-sticky-header },
+        { name: "z-splitter", value: Layers.z-splitter },
+        { name: "z-drag-ghost", value: Layers.z-drag-ghost },
+        { name: "z-notice", value: Layers.z-notice },
+        { name: "z-dialog", value: Layers.z-dialog },
     ];
     out property <[KitDuration]> durations: [
         { name: "fast", value: Motion.fast },
@@ -351,7 +357,7 @@ global KitTokenData {
 // The narrowest cell of the Kit's grids, and the gap that separates the cells.
 global KitGrid {
     out property <length> pitch: Size.bar-w * 2;
-    out property <length> gap: Size.space-8;
+    out property <length> gap: Spacing.space-8;
 }
 
 // A token's number, in the Kit's mono step, right-aligned in a fixed column.
@@ -366,7 +372,7 @@ component KitValue inherits Label {
 component KitSwatchGrid {
     in property <[KitColour]> colours;
 
-    property <length> cell-h: Size.control-lg + Size.space-4 + Type.line(TypeStep.caption) + KitGrid.gap;
+    property <length> cell-h: Size.control-lg + Spacing.space-4 + Type.line(TypeStep.caption) + KitGrid.gap;
     property <int> columns: Math.max(1, Math.floor(self.width / KitGrid.pitch));
     // The cells share the whole width: no empty band at the right edge.
     property <length> cell-w: self.width / self.columns;
@@ -379,14 +385,14 @@ component KitSwatchGrid {
         y: Math.floor(index / root.columns) * root.cell-h;
         width: root.cell-w - KitGrid.gap;
         height: root.cell-h - KitGrid.gap;
-        spacing: Size.space-4;
+        spacing: Spacing.space-4;
 
         Rectangle {
             height: Size.control-lg;
             background: item.colour;
-            border-width: Size.border-hairline;
+            border-width: Border.border-hairline;
             border-color: Theme.line;
-            border-radius: Size.radius-card;
+            border-radius: Radius.radius-card;
         }
 
         Label {
@@ -418,7 +424,7 @@ component KitCategoryGrid {
             background: Data.colour(item.category, DataShade.base);
 
             HorizontalLayout {
-                padding-left: Size.space-6;
+                padding-left: Spacing.space-6;
 
                 Label {
                     text: item.name;
@@ -450,7 +456,7 @@ component KitCategoryGrid {
 component KitLengths inherits VerticalLayout {
     in property <[KitLength]> lengths;
 
-    spacing: Size.space-2;
+    spacing: Spacing.space-2;
     for item in root.lengths: KitRow {
         name: item.name;
 
@@ -465,7 +471,7 @@ component KitLengths inherits VerticalLayout {
                 width: Math.min(item.value, Size.dialog-lg);
                 height: Size.bar-h;
                 background: Theme.bar-fill;
-                border-radius: Size.radius-bar;
+                border-radius: Radius.radius-bar;
             }
         }
     }
@@ -475,7 +481,7 @@ component KitLengths inherits VerticalLayout {
 component KitTile inherits VerticalLayout {
     in property <string> name;
 
-    spacing: Size.space-4;
+    spacing: Spacing.space-4;
     width: KitGrid.pitch - KitGrid.gap;
 
     @children
@@ -491,7 +497,7 @@ component KitTile inherits VerticalLayout {
 component KitFloats inherits VerticalLayout {
     in property <[KitFloat]> floats;
 
-    spacing: Size.space-8;
+    spacing: Spacing.space-8;
     for item in root.floats: KitRow {
         name: item.name;
 
@@ -510,14 +516,14 @@ component KitTrack inherits Rectangle {
     width: Size.side-panel;
     height: Size.control-sm;
     background: Theme.bar-track;
-    border-radius: Size.radius-bar;
+    border-radius: Radius.radius-bar;
 
     Rectangle {
         x: root.moved ? parent.width - self.width : 0;
         width: Size.control-sm;
         height: parent.height;
         background: Theme.accent;
-        border-radius: Size.radius-bar;
+        border-radius: Radius.radius-bar;
         animate x {
             duration: root.duration;
             easing: root.easing;
@@ -530,7 +536,7 @@ component KitTrack inherits Rectangle {
 component KitMotion inherits VerticalLayout {
     property <bool> moved;
 
-    spacing: Size.space-4;
+    spacing: Spacing.space-4;
 
     KitRow {
         name: "ease-out";
@@ -717,7 +723,7 @@ export component KitTokens inherits VerticalLayout {
                 Rectangle {
                     height: Size.control-lg;
                     background: Theme.raised;
-                    border-width: Size.border-hairline;
+                    border-width: Border.border-hairline;
                     border-color: Theme.edge;
                     border-radius: item.value;
                 }
@@ -738,7 +744,7 @@ export component KitTokens inherits VerticalLayout {
                     height: Size.control-lg;
                     border-width: item.value;
                     border-color: Theme.focus;
-                    border-radius: Size.radius-control;
+                    border-radius: Radius.radius-control;
                 }
             }
         }
@@ -749,8 +755,8 @@ export component KitTokens inherits VerticalLayout {
 
         HorizontalLayout {
             alignment: start;
-            padding-bottom: Size.shadow-2-y;
-            spacing: Size.space-24;
+            padding-bottom: Shadow.shadow-2-y;
+            spacing: Spacing.space-24;
 
             KitTile {
                 name: "level 1 · menus, popovers";
@@ -758,9 +764,9 @@ export component KitTokens inherits VerticalLayout {
                 Rectangle {
                     height: Size.control-lg * 2;
                     background: Theme.raised;
-                    border-radius: Size.radius-panel;
-                    drop-shadow-offset-y: Size.shadow-1-y;
-                    drop-shadow-blur: Size.shadow-1-blur;
+                    border-radius: Radius.radius-panel;
+                    drop-shadow-offset-y: Shadow.shadow-1-y;
+                    drop-shadow-blur: Shadow.shadow-1-blur;
                     drop-shadow-color: Theme.shadow;
                 }
             }
@@ -771,9 +777,9 @@ export component KitTokens inherits VerticalLayout {
                 Rectangle {
                     height: Size.control-lg * 2;
                     background: Theme.raised;
-                    border-radius: Size.radius-panel;
-                    drop-shadow-offset-y: Size.shadow-2-y;
-                    drop-shadow-blur: Size.shadow-2-blur;
+                    border-radius: Radius.radius-panel;
+                    drop-shadow-offset-y: Shadow.shadow-2-y;
+                    drop-shadow-blur: Shadow.shadow-2-blur;
                     drop-shadow-color: Theme.shadow;
                 }
             }

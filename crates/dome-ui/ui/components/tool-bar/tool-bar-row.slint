@@ -19,6 +19,8 @@
 // `index.slint`).
 
 import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Border } from "../../tokens/border.slint";
 import { Icons } from "../../icons/icons.slint";
 import { PopupSide, PopupAlign } from "../../popup.slint";
 import { InputMode } from "../../input-mode.slint";
@@ -257,7 +259,7 @@ export component ToolBarRow {
                 // The control's own length along the bar, copied from inside its `if` (an element there cannot be
                 // read from outside).
                 property <length> control-length;
-                property <length> natural: self.lead + (self.separator ? Size.group-gap + Size.border-hairline : self.control-length);
+                property <length> natural: self.lead + (self.separator ? Spacing.group-gap + Border.border-hairline : self.control-length);
                 property <bool> shown: index < root.shown-count;
                 // The one Tab stop of the bar (roving focus).
                 property <bool> stop: index == root.stop-index;

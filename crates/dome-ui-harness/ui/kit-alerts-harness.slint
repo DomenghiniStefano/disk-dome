@@ -23,6 +23,7 @@ import {
     LabelWrap,
     Motion,
     Size,
+    Spacing,
     TextField,
     Theme,
 } from "@dome-ui";
@@ -252,7 +253,7 @@ export component KitAlertsHarness inherits DomeWindow {
 
         // A text field the user types in: F6 from it still reaches the screen's key handler.
         field := TextField {
-            x: back.width + Size.space-8;
+            x: back.width + Spacing.space-8;
             y: root.height - self.height;
             label-position: FieldLabelPosition.hidden;
             placeholder: "Find";

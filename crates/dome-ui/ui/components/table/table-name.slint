@@ -1,6 +1,8 @@
 // The table's Name cell: the indent, the chevron, the icon, the name, its badges and the text after it.
 
 import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Radius } from "../../tokens/radius.slint";
 import { Icons } from "../../icons/icons.slint";
 import { ProgressRing } from "../../primitives/progress-ring.slint";
 import { InkTone } from "../../tones.slint";
@@ -38,7 +40,7 @@ export component TableNameView {
         parts := HorizontalLayout {
             padding-left: Size.cell-pad-x;
             padding-right: Size.cell-pad-x;
-            spacing: Size.space-4;
+            spacing: Spacing.space-4;
             alignment: LayoutAlignment.start;
 
             Rectangle {
@@ -58,7 +60,7 @@ export component TableNameView {
             VerticalLayout {
                 alignment: center;
                 // Icon ↔ text is a `label-gap`; the row's other gaps stay `space-4`.
-                padding-right: Size.label-gap - Size.space-4;
+                padding-right: Spacing.label-gap - Spacing.space-4;
 
                 if root.item.state != TableRowState.pending && root.item.kind != TableEntryKind.swatch: Icon {
                     source: TableLook.icon(root.item.kind);
@@ -69,7 +71,7 @@ export component TableNameView {
                     width: Size.swatch;
                     height: Size.swatch;
                     background: root.item.swatch;
-                    border-radius: Size.radius-swatch;
+                    border-radius: Radius.radius-swatch;
                 }
                 if root.item.state == TableRowState.pending: ProgressRing {
                     progress: root.item.progress;

@@ -15,6 +15,8 @@
 // What it does not do: a text beside the icon (a closing action with words is a `Button`), a size between the two.
 
 import { Size } from "../../tokens/size.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { Opacity } from "../../tokens/opacity.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { Icons } from "../../icons/icons.slint";
 import { InkTone } from "../../tones.slint";
@@ -35,7 +37,7 @@ global DismissLook {
     }
 
     public pure function radius(size: DismissSize) -> length {
-        return size == DismissSize.small ? Size.radius-control : Size.radius-button;
+        return size == DismissSize.small ? Radius.radius-control : Radius.radius-button;
     }
 
     public pure function icon(size: DismissSize) -> IconSize {
@@ -66,7 +68,7 @@ export component DismissButton {
 
     width: DismissLook.side(root.size);
     height: self.width;
-    opacity: root.enabled ? 1 : Size.disabled;
+    opacity: root.enabled ? 1 : Opacity.disabled;
 
     forward-focus: pressable;
     accessible-role: button;

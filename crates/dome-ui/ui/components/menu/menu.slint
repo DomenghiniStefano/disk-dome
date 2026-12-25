@@ -26,6 +26,8 @@
 // Decision 11 (2026-11-26): ours, since Slint's menu cannot take the tokens.
 
 import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Border } from "../../tokens/border.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { PopupSide, PopupAlign } from "../../popup.slint";
 import { PopupAnchor } from "../../primitives/placement.slint";
@@ -68,7 +70,7 @@ component MenuLevel inherits AnchoredPopup {
     // `MenuFrame`'s padding and edge on both sides: with `match-anchor-width` they sit inside the anchor's width, so
     // the menu is exactly as wide as its button and their edges line up (Radix: the trigger's width is the content's
     // minimum).
-    property <length> frame-edges: 2 * (Size.menu-pad + Size.border-hairline);
+    property <length> frame-edges: 2 * (Spacing.menu-pad + Border.border-hairline);
 
     // Rows gone under the pointer (a search narrowing the list) cannot put their tooltip away: the level does.
     changed entries => {
@@ -86,7 +88,7 @@ component MenuLevel inherits AnchoredPopup {
     callback unhandled-key(event: KeyEvent) -> EventResult;
 
     if root.searchable: VerticalLayout {
-        padding-bottom: Size.menu-pad;
+        padding-bottom: Spacing.menu-pad;
 
         // The field keeps the focus: the keys that move in a list go to it before the text takes them.
                     FocusScope {
@@ -167,7 +169,7 @@ component MenuLevel inherits AnchoredPopup {
                     submenu-requested(entry, index, row-y) => {
             root.submenu-requested(entry, index, {
                 x: root.frame-x,
-                y: self.absolute-position.y + row-y - Size.menu-pad - Size.border-hairline,
+                y: self.absolute-position.y + row-y - Spacing.menu-pad - Border.border-hairline,
                 width: root.frame-width,
                 height: root.row-height,
             });
@@ -393,7 +395,7 @@ export component Menu {
         anchor: root.anchor-2;
         side: PopupSide.right;
         align: PopupAlign.start;
-        gap: -Size.menu-pad;
+        gap: -Spacing.menu-pad;
         margin: root.margin;
         list-min-width: root.list-min-width;
         list-max-width: root.list-max-width;
@@ -434,7 +436,7 @@ export component Menu {
         anchor: root.anchor-3;
         side: PopupSide.right;
         align: PopupAlign.start;
-        gap: -Size.menu-pad;
+        gap: -Spacing.menu-pad;
         margin: root.margin;
         list-min-width: root.list-min-width;
         list-max-width: root.list-max-width;

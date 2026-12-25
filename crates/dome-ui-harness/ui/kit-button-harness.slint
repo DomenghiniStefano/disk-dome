@@ -13,6 +13,7 @@ import {
     ButtonWidth,
     Icons,
     Size,
+    Spacing,
 } from "@dome-ui";
 
 export component KitButtonHarness inherits DomeWindow {
@@ -57,7 +58,7 @@ export component KitButtonHarness inherits DomeWindow {
 
     VerticalLayout {
         alignment: start;
-        spacing: Size.group-gap;
+        spacing: Spacing.group-gap;
 
         // First in the window: Tab would reach it before any other.
         HorizontalLayout {
@@ -116,7 +117,7 @@ export component KitButtonHarness inherits DomeWindow {
 
         HorizontalLayout {
             alignment: start;
-            spacing: Size.group-gap;
+            spacing: Spacing.group-gap;
 
             plain := Button {
                 text: "Columns";

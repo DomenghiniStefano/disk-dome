@@ -2,7 +2,7 @@
 // «+» at x = y = `inset`, over the drives and recent paths the test gives, and what the last choice said. Kit only; the
 // texts are the test's own.
 
-import { DomeWindow, MenuStart, Size } from "@dome-ui";
+import { DomeWindow, MenuStart, Size, Spacing } from "@dome-ui";
 import { Drive } from "../components/drive.slint";
 import { DrivePicker } from "../components/drive-picker.slint";
 
@@ -13,7 +13,7 @@ export component KitDrivePickerHarness inherits DomeWindow {
     in property <[Drive]> drives;
     in property <[Drive]> recent;
 
-    out property <length> inset: Size.space-32;
+    out property <length> inset: Spacing.space-32;
     out property <length> picker-width: picker.width;
     out property <bool> open: picker.is-open;
     // «drive 1», «recent 0», «folder», «network»: the last event.

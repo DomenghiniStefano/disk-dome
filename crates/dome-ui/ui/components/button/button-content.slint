@@ -2,7 +2,7 @@
 // icon, the side with an icon padded a little tighter (`docs/slint.md` › Spacing). Shared by Button, ToggleButton and
 // SegmentedControl so their content, padding and cut label cannot drift apart; not exported from the library.
 
-import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
 import { TypeStep } from "../../tokens/type.slint";
 import { InkTone } from "../../tones.slint";
 import { Label } from "../label/label.slint";
@@ -22,8 +22,8 @@ export component ButtonContent inherits HorizontalLayout {
     // (a select); otherwise the content stays together in the centre.
     in property <bool> spread;
     // The padding on a side with text only, and on a side with an icon.
-    in property <length> pad-x: Size.button-pad-x;
-    in property <length> pad-x-icon: Size.button-pad-x-icon;
+    in property <length> pad-x: Spacing.button-pad-x;
+    in property <length> pad-x-icon: Spacing.button-pad-x-icon;
 
     // The label does not fit: the control says it whole in its tooltip (`docs/slint.md` › Typography).
     out property <bool> cut: root.has-text && root.label-cut;
@@ -36,7 +36,7 @@ export component ButtonContent inherits HorizontalLayout {
 
     // A layout aligned other than `stretch` keeps every item at its preferred width, the label too.
     alignment: root.spread ? LayoutAlignment.stretch : LayoutAlignment.center;
-    spacing: Size.label-gap;
+    spacing: Spacing.label-gap;
     padding-left: !root.has-text ? 0 : root.has-icon ? root.pad-x-icon : root.pad-x;
     padding-right: !root.has-text ? 0 : root.has-icon-end ? root.pad-x-icon : root.pad-x;
 

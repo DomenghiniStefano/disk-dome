@@ -16,6 +16,7 @@
 // announcement, so whether Narrator speaks is not tested.
 
 import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
 import { Type, TypeStep } from "../../tokens/type.slint";
 import { NoticeKind } from "../../notice.slint";
 import { NoticeLook } from "../../primitives/notice-look.slint";
@@ -71,7 +72,7 @@ export component InfoBar {
         padding-left: Size.info-bar-pad-x;
         // The `x` sits as far from the right edge as from the top.
         padding-right: root.button-pad;
-        spacing: Size.label-gap;
+        spacing: Spacing.label-gap;
 
         VerticalLayout {
             alignment: start;

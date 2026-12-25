@@ -20,6 +20,10 @@
 // answered by Rust through `MenuNav` (`crates/dome-ui/src/menu.rs`, wired by `menu_nav!` on every window).
 
 import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { Border } from "../../tokens/border.slint";
+import { Opacity } from "../../tokens/opacity.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { TypeStep } from "../../tokens/type.slint";
@@ -131,7 +135,7 @@ export global MenuLook {
     // From a row's left edge to its label: the row's padding, the leading slot and the gap after it, as `MenuRow` lays
     // them out.
     public pure function label-x() -> length {
-        return Size.item-pad-x + Size.icon + Size.label-gap;
+        return Spacing.item-pad-x + Size.icon + Spacing.label-gap;
     }
 
     public pure function interactive(kind: MenuEntryKind) -> bool {
@@ -139,7 +143,7 @@ export global MenuLook {
     }
 
     public pure function height(kind: MenuEntryKind, row: length) -> length {
-        return kind == MenuEntryKind.separator ? Size.border-hairline + 2 * Size.space-4 : row;
+        return kind == MenuEntryKind.separator ? Border.border-hairline + 2 * Spacing.space-4 : row;
     }
 
     public pure function tone(variant: MenuItemVariant) -> InkTone {
@@ -202,7 +206,7 @@ component MenuRow {
     }
 
     if root.item && root.shown: Rectangle {
-        border-radius: Size.radius-item;
+        border-radius: Radius.radius-item;
         background: StateLook.veil(root.highlighted, false);
         animate background { duration: Motion.fast; }
     }
@@ -214,10 +218,10 @@ component MenuRow {
         width: root.width;
         height: root.height;
         visible: root.item && root.shown;
-        padding-left: Size.item-pad-x;
-        padding-right: Size.item-pad-x;
-        spacing: Size.label-gap;
-        opacity: root.entry.disabled ? Size.disabled : 1;
+        padding-left: Spacing.item-pad-x;
+        padding-right: Spacing.item-pad-x;
+        spacing: Spacing.label-gap;
+        opacity: root.entry.disabled ? Opacity.disabled : 1;
 
         // The leading slot: the check, the radio dot or the icon; empty, it keeps the labels in line.
         Rectangle {
@@ -295,15 +299,15 @@ component MenuRow {
     }
 
     if root.entry.kind == MenuEntryKind.separator && root.shown: Rectangle {
-        y: Size.space-4;
-        height: Size.border-hairline;
+        y: Spacing.space-4;
+        height: Border.border-hairline;
         background: Theme.line;
     }
 
     title := Label {
         visible: root.entry.kind == MenuEntryKind.section && root.shown;
-        x: Size.item-pad-x;
-        width: root.width - 2 * Size.item-pad-x;
+        x: Spacing.item-pad-x;
+        width: root.width - 2 * Spacing.item-pad-x;
         text: root.entry.label;
         step: TypeStep.caption-strong;
         tone: InkTone.muted;
@@ -350,7 +354,7 @@ component MenuRow {
 
         // Inside the pointer's area, so the row keeps its hover over it; its own press removes and chooses nothing.
         if root.removable: DismissButton {
-            x: root.width - Size.item-pad-x - self.width;
+            x: root.width - Spacing.item-pad-x - self.width;
             y: (root.height - self.height) / 2;
             size: DismissSize.small;
             label: root.remove-label;
@@ -577,8 +581,8 @@ export component MenuList {
         }
 
         if root.empty && root.empty-text != "": Label {
-            x: Size.item-pad-x;
-            width: root.width - 2 * Size.item-pad-x;
+            x: Spacing.item-pad-x;
+            width: root.width - 2 * Spacing.item-pad-x;
             height: root.row-height;
             text: root.empty-text;
             tone: InkTone.faint;

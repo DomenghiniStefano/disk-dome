@@ -10,6 +10,7 @@ import {
     SelectableLabel,
     LabelWrap,
     Size,
+    Spacing,
 } from "@dome-ui";
 
 export component KitLabelHarness inherits DomeWindow {
@@ -48,8 +49,8 @@ export component KitLabelHarness inherits DomeWindow {
 
     VerticalLayout {
         alignment: start;
-        padding: Size.space-16;
-        spacing: Size.space-16;
+        padding: Spacing.space-16;
+        spacing: Spacing.space-16;
 
         HorizontalLayout {
             alignment: start;
@@ -118,7 +119,7 @@ export component KitLabelHarness inherits DomeWindow {
 
             pick-row := HorizontalLayout {
                 alignment: start;
-                spacing: Size.space-16;
+                spacing: Spacing.space-16;
 
                 pick := SelectableLabel {
                     text: "Select this whole line of text";

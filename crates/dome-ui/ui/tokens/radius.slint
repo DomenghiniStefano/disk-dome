@@ -1,0 +1,26 @@
+// Corner radii (`docs/slint.md` › Radii): the source of their values, each one's use beside it.
+
+export global Radius {
+    // Radii (`docs/slint.md` › Radii): almost square, as in EmuDome; no pills. Round only where the shape is round by nature: the live
+    // dot, the switch's knob and track.
+    // Badges, key caps.
+    out property <length> radius-badge: 2px;
+    // Fields, selects, check boxes, chips, a segmented control's segments (its frame nests around them, this radius
+    // plus `segment-inset`).
+    out property <length> radius-control: 2px;
+    // Buttons: a step rounder than fields and controls, as the owner asked («leggermente più rotondi»).
+    out property <length> radius-button: 4px;
+    // The drive tabs' top corners, rounded as Windows 11's tabs (`crates/ui/ui/components/drive-tabs.slint`).
+    out property <length> radius-tab: 4px;
+    // Cards, option cards, drive cards: the panels' step, so the scale has no odd value between 2 and 4.
+    out property <length> radius-card: 4px;
+    // Menus, tooltips, dialogs, toasts.
+    out property <length> radius-panel: 4px;
+    // Category swatches.
+    out property <length> radius-swatch: 2px;
+    // Percent and usage bars.
+    out property <length> radius-bar: 1px;
+    // The highlight of a menu or list item (`crates/dome-ui/ui/components/menu/menu-list.slint`: its colour is
+    // `state-hover`).
+    out property <length> radius-item: 2px;
+}

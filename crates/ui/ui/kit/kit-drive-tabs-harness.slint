@@ -4,7 +4,7 @@
 // last event said; a tab moved is handed to the test, which moves it in the tabs as a screen does. Kit only; the texts
 // are the test's own.
 
-import { DomeWindow, Motion, Size, Theme } from "@dome-ui";
+import { DomeWindow, Motion, Size, Spacing, Theme } from "@dome-ui";
 import { Drive, TabFit, TabSize } from "../components/drive.slint";
 import { DriveTabs } from "../components/drive-tabs.slint";
 
@@ -17,7 +17,7 @@ export component KitDriveTabsHarness inherits DomeWindow {
     in property <length> bar-width: Size.window-min-w;
     in-out property <int> current-index: 1;
 
-    out property <length> inset: Size.space-32;
+    out property <length> inset: Spacing.space-32;
     out property <length> bar-height: Size.titlebar;
     out property <bool> overflowing: drive-tabs.overflowing;
     out property <length> tabs-width: drive-tabs.width;

@@ -50,9 +50,10 @@
 // field being typed in. The top layer is drawn over everything with no pointer area, while the notice has buttons, sits
 // under popups and dialogs, must never cover a bar, and in Settings appears inside the dialog: only the screen knows
 // where its bars are. So the screen lays one `Toast` over the area between its bars (`width` and `height` 100 %, last
-// or at `Size.z-notice`); the toast takes no pointer event outside its own card.
+// or at `Layers.z-notice`); the toast takes no pointer event outside its own card.
 
 import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { Type, TypeStep } from "../../tokens/type.slint";
 import { NoticeKind } from "../../notice.slint";
@@ -171,7 +172,7 @@ component ToastCard inherits TouchArea {
             leaving: root.leaving;
 
             HorizontalLayout {
-                spacing: Size.label-gap;
+                spacing: Spacing.label-gap;
 
                 VerticalLayout {
                     alignment: start;
@@ -242,8 +243,8 @@ component ToastCard inherits TouchArea {
             // Under the text, each action's word lined up with the text's start.
             if root.row-count > 0: HorizontalLayout {
                 padding-top: Size.toast-gap;
-                padding-left: Size.icon + Size.label-gap - Size.button-pad-x-link;
-                spacing: Size.label-gap;
+                padding-left: Size.icon + Spacing.label-gap - Spacing.button-pad-x-link;
+                spacing: Spacing.label-gap;
                 alignment: start;
 
                 Button {

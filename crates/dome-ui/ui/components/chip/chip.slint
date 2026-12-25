@@ -16,6 +16,9 @@
 // focus and removes the last chip with Backspace itself, and the `x` still works with the pointer.
 
 import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { Opacity } from "../../tokens/opacity.slint";
 import { Theme } from "../../tokens/theme.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { TypeStep } from "../../tokens/type.slint";
@@ -120,7 +123,7 @@ export component Chip {
     min-width: min(self.preferred-width, Size.chip-min-w);
     preferred-width: row.preferred-width;
     max-width: self.preferred-width;
-    opacity: root.enabled ? 1 : Size.disabled;
+    opacity: root.enabled ? 1 : Opacity.disabled;
 
     forward-focus: pressable;
     accessible-role: button;
@@ -134,13 +137,13 @@ export component Chip {
     }
 
     Rectangle {
-        border-radius: Size.radius-control;
+        border-radius: Radius.radius-control;
         background: ChipLook.fill(root.on, pressable.hovered, pressable.pressed);
         animate background { duration: Motion.fast; }
     }
 
     if pressable.show-focus: FocusRing {
-        radius: Size.radius-control;
+        radius: Radius.radius-control;
     }
 
     pressable := Pressable {
@@ -176,7 +179,7 @@ export component Chip {
     row := HorizontalLayout {
         padding-left: Size.chip-pad-x;
         padding-right: root.removable ? root.remove-inset : Size.chip-pad-x;
-        spacing: Size.label-gap;
+        spacing: Spacing.label-gap;
 
         if root.has-swatch: VerticalLayout {
             alignment: center;
@@ -184,7 +187,7 @@ export component Chip {
             Rectangle {
                 width: Size.chip-swatch;
                 height: Size.chip-swatch;
-                border-radius: Size.radius-swatch;
+                border-radius: Radius.radius-swatch;
                 background: root.swatch == ChipSwatch.age ? Data.age(root.age) : Data.colour(root.category, DataShade.base);
             }
         }

@@ -5,6 +5,8 @@
 // items; a screen places it between its own children.
 
 import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Border } from "../../tokens/border.slint";
 import { Theme } from "../../tokens/theme.slint";
 
 // Which bar a `BarSeparator` sits in: a `toolbar` (or a panel header) or the `statusbar`; each takes its bar's height
@@ -14,7 +16,7 @@ export enum BarSeparatorVariant { toolbar, statusbar }
 global BarSeparatorLook {
     // The room on each side of the line.
     public pure function side(variant: BarSeparatorVariant) -> length {
-        return variant == BarSeparatorVariant.statusbar ? Size.statusbar-gap : Size.group-gap / 2;
+        return variant == BarSeparatorVariant.statusbar ? Size.statusbar-gap : Spacing.group-gap / 2;
     }
 
     public pure function line-height(variant: BarSeparatorVariant) -> length {
@@ -29,7 +31,7 @@ export component BarSeparator {
 
     property <bool> horizontal: root.orientation == Orientation.horizontal;
     // Along the bar: the line and its room; across it: the line's length.
-    property <length> thickness: 2 * BarSeparatorLook.side(root.variant) + Size.border-hairline;
+    property <length> thickness: 2 * BarSeparatorLook.side(root.variant) + Border.border-hairline;
     property <length> line-length: BarSeparatorLook.line-height(root.variant);
 
     min-width: root.horizontal ? root.thickness : root.line-length;
@@ -45,8 +47,8 @@ export component BarSeparator {
     Rectangle {
         x: root.horizontal ? BarSeparatorLook.side(root.variant) : (parent.width - self.width) / 2;
         y: root.horizontal ? (parent.height - self.height) / 2 : BarSeparatorLook.side(root.variant);
-        width: root.horizontal ? Size.border-hairline : root.line-length;
-        height: root.horizontal ? root.line-length : Size.border-hairline;
+        width: root.horizontal ? Border.border-hairline : root.line-length;
+        height: root.horizontal ? root.line-length : Border.border-hairline;
         background: Theme.line;
     }
 }

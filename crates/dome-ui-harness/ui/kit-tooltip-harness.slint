@@ -8,6 +8,7 @@ import {
     Button,
     Icons,
     Size,
+    Spacing,
     ButtonVariant,
 } from "@dome-ui";
 
@@ -35,7 +36,7 @@ export component KitTooltipHarness inherits DomeWindow {
     }
 
     second := Button {
-        x: first.width + Size.group-gap;
+        x: first.width + Spacing.group-gap;
         y: 0;
         text: "Export";
         variant: ButtonVariant.secondary;
@@ -53,7 +54,7 @@ export component KitTooltipHarness inherits DomeWindow {
 
     // Next in the Tab order after Export, with nothing to say.
     plain := Button {
-        x: second.x + second.width + Size.group-gap;
+        x: second.x + second.width + Spacing.group-gap;
         y: 0;
         text: "Plain";
         variant: ButtonVariant.secondary;

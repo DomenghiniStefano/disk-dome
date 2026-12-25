@@ -49,7 +49,7 @@ const MENU_MAX: f32 = 360.0;
 const FRAME: f32 = 1.0 + 4.0;
 /// A separator row: 1 px `line` with `space-4` above and below.
 const SEPARATOR: f32 = 1.0 + 2.0 * 4.0;
-/// `Size.item-pad-x`: a row's text stops this far from the row's edge.
+/// `Spacing.item-pad-x`: a row's text stops this far from the row's edge.
 const ITEM_PAD_X: f32 = 8.0;
 /// How far from its box's end a cut text's «…» may stop: less than two characters.
 const ELLIPSIS_REACH: f32 = 20.0;

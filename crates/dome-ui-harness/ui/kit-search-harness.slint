@@ -4,7 +4,13 @@
 // one with the match-case toggle only, one stretched and one squeezed. Tests only; texts are the test's own, not
 // translated.
 
-import { DomeWindow, SearchField, SearchFieldToggles, Size } from "@dome-ui";
+import {
+    DomeWindow,
+    SearchField,
+    SearchFieldToggles,
+    Size,
+    Spacing,
+} from "@dome-ui";
 
 export component KitSearchHarness inherits DomeWindow {
     preferred-width: Size.window-min-w;
@@ -39,7 +45,7 @@ export component KitSearchHarness inherits DomeWindow {
 
     VerticalLayout {
         alignment: start;
-        spacing: Size.group-gap;
+        spacing: Spacing.group-gap;
 
         field-row := HorizontalLayout {
             alignment: start;
@@ -98,7 +104,7 @@ export component KitSearchHarness inherits DomeWindow {
 
         HorizontalLayout {
             alignment: start;
-            width: Size.space-16;
+            width: Spacing.space-16;
 
             narrow := SearchField { }
         }

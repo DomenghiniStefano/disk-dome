@@ -6,7 +6,7 @@
 // (dropping a folder is not built), and scrolling when the cards are taller than the window (screens place no
 // `Flickable` and Dome UI has no scrolling area yet).
 
-import { Button, EmptyState, Icons, Size } from "@dome-ui";
+import { Button, EmptyState, Icons, Size, Spacing } from "@dome-ui";
 import { DriveCard } from "../components/drive-card.slint";
 import { DrivesApi } from "drives-api.slint";
 import { ScanModeLine } from "scan-mode-line.slint";
@@ -46,7 +46,7 @@ export component StartScreen inherits EmptyState {
 
     HorizontalLayout {
         alignment: center;
-        spacing: Size.group-gap;
+        spacing: Spacing.group-gap;
 
         Button {
             text: @tr("Choose a folder…");

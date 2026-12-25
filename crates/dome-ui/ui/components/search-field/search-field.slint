@@ -55,6 +55,9 @@
 // window's corner).
 
 import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { Opacity } from "../../tokens/opacity.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { TypeStep } from "../../tokens/type.slint";
 import { Icons } from "../../icons/icons.slint";
@@ -196,7 +199,7 @@ export component SearchField {
     max-width: Size.search-w-max;
     horizontal-stretch: 1;
     height: Size.control;
-    opacity: root.enabled ? 1 : Size.disabled;
+    opacity: root.enabled ? 1 : Opacity.disabled;
 
     forward-focus: entry;
     accessible-role: AccessibleRole.search;
@@ -431,7 +434,7 @@ export component SearchField {
 
         HorizontalLayout {
             padding-right: Size.segment-inset;
-            spacing: Size.space-4;
+            spacing: Spacing.space-4;
 
             // The icon and the text: a click anywhere here, the icon too, puts the focus in the text; the pointer
             // over it asks for the error's tooltip.
@@ -445,8 +448,8 @@ export component SearchField {
                 }
 
                 HorizontalLayout {
-                    padding-left: Size.field-pad-x;
-                    spacing: Size.space-4;
+                    padding-left: Spacing.field-pad-x;
+                    spacing: Spacing.space-4;
 
                     if root.has-icon && !root.busy: VerticalLayout {
                         alignment: center;
@@ -491,7 +494,7 @@ export component SearchField {
                             line := HorizontalLayout {
                                 width: strip.content-width;
                                 height: strip.height;
-                                spacing: Size.space-4;
+                                spacing: Spacing.space-4;
 
                                 for chip[index] in root.chips: Rectangle {
                                     // Whole, so the filters can be told apart: the line scrolls instead. Only a chip
@@ -531,7 +534,7 @@ export component SearchField {
                                         y: item.y;
                                         width: item.width;
                                         height: item.height;
-                                        radius: Size.radius-control;
+                                        radius: Radius.radius-control;
                                     }
                                 }
 

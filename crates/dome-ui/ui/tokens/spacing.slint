@@ -1,0 +1,47 @@
+// Spacing: the grid and the spacing roles (`docs/slint.md` › Spacing), the source of their values, each one's use
+// beside it.
+
+export global Spacing {
+    // Spacing grid (`docs/slint.md` › Spacing): a step's name is its value. 10 is kept (EmuDome's card padding); nothing else is off the
+    // grid.
+    out property <length> space-2: 2px;
+    out property <length> space-4: 4px;
+    out property <length> space-6: 6px;
+    out property <length> space-8: 8px;
+    out property <length> space-10: 10px;
+    out property <length> space-12: 12px;
+    out property <length> space-16: 16px;
+    out property <length> space-20: 20px;
+    out property <length> space-24: 24px;
+    out property <length> space-32: 32px;
+    out property <length> space-48: 48px;
+
+    // Spacing roles (`docs/slint.md` › Spacing)
+    // Inside a card (drive cards, clean-up groups).
+    out property <length> card-pad: 10px;
+    // Inside a dialog, and between its title, body and footer.
+    out property <length> dialog-pad: 16px;
+    // Between the blocks of a dialog's body.
+    out property <length> dialog-gap: 12px;
+    // Inside a menu, around its items.
+    out property <length> menu-pad: 4px;
+    // A menu or list item's side padding.
+    out property <length> item-pad-x: 8px;
+    // A field's side padding.
+    out property <length> field-pad-x: 6px;
+    // A button's side padding on a side with text; with an icon on that side, a little tighter.
+    out property <length> button-pad-x: 10px;
+    out property <length> button-pad-x-icon: 8px;
+    // A `link` button's side padding, tighter than a button's so its word lines up with the text
+    // beside or above it (a toast's row of actions).
+    out property <length> button-pad-x-link: 4px;
+    // Icon ↔ text inside a control or a row.
+    out property <length> label-gap: 6px;
+    // Between the groups of the toolbar, a separator in the middle.
+    out property <length> group-gap: 8px;
+    // Between the sections of a page (settings, empty state).
+    out property <length> section-gap: 16px;
+    // Inside a tooltip, top and bottom / sides.
+    out property <length> tooltip-pad-y: 4px;
+    out property <length> tooltip-pad-x: 8px;
+}

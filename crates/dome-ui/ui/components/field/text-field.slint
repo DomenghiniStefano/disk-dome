@@ -18,6 +18,8 @@
 // state is said only by the message.
 
 import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Opacity } from "../../tokens/opacity.slint";
 import { TypeStep } from "../../tokens/type.slint";
 import { InputMode } from "../../input-mode.slint";
 import { InkTone } from "../../tones.slint";
@@ -73,7 +75,7 @@ export component TextField {
     min-width: Size.field-w-min;
     preferred-width: Size.field-w;
     horizontal-stretch: 1;
-    opacity: root.enabled ? 1 : Size.disabled;
+    opacity: root.enabled ? 1 : Opacity.disabled;
 
     forward-focus: entry;
 
@@ -112,7 +114,7 @@ export component TextField {
             }
 
             HorizontalLayout {
-                padding-right: Size.field-pad-x;
+                padding-right: Spacing.field-pad-x;
 
                 // The icon and the text: a click anywhere here puts the focus in the text.
                 TouchArea {
@@ -125,10 +127,10 @@ export component TextField {
                     }
 
                     HorizontalLayout {
-                        padding-left: Size.field-pad-x;
+                        padding-left: Spacing.field-pad-x;
                         // `label-gap` from the box's end children, when it has any (an empty row has no width).
-                        padding-right: end-row.preferred-width > 0 ? Size.label-gap : 0;
-                        spacing: Size.label-gap;
+                        padding-right: end-row.preferred-width > 0 ? Spacing.label-gap : 0;
+                        spacing: Spacing.label-gap;
 
                         if root.has-icon: VerticalLayout {
                             alignment: center;
@@ -179,7 +181,7 @@ export component TextField {
                     alignment: center;
 
                     end-row := HorizontalLayout {
-                        spacing: Size.label-gap;
+                        spacing: Spacing.label-gap;
 
                         @children
                     }

@@ -5,6 +5,7 @@
 import {
     Theme,
     Size,
+    Radius,
     KitState,
     ScrollBar,
     ScrollBarArrows,
@@ -28,7 +29,7 @@ export component KitScrollBarSection inherits VerticalLayout {
                 width: Size.bar-w * 2;
                 height: Size.control-lg * 3;
                 background: Theme.surface;
-                border-radius: Size.radius-panel;
+                border-radius: Radius.radius-panel;
 
                 ScrollBar {
                     x: parent.width - self.width;
