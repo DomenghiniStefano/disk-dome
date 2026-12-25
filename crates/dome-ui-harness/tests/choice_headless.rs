@@ -733,13 +733,16 @@ fn a_screen_reader_hears_a_switch() {
     assert_eq!(switch().accessible_checked(), Some(true), "on, it says so");
 }
 
+/// A control that takes a tooltip host: its name, where the pointer rests, and whether its bubble is in the host.
+type Hosted = (&'static str, f32, fn(&KitChoiceHarness) -> bool);
+
 /// Inside a popup their tooltips go to the popup's host: each shows, and the window draws no bubble under the popup.
 #[test]
 fn inside_a_popup_the_tooltips_go_to_its_host() {
     let (mut headless, harness) = shown();
     let y = harness.get_hosted_y() + MID;
 
-    let hosted: [(&str, f32, fn(&KitChoiceHarness) -> bool); 3] = [
+    let hosted: [Hosted; 3] = [
         ("box", BOX / 2.0, KitChoiceHarness::get_hosted_check_tooltip),
         (
             "radio item",

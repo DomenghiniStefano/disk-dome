@@ -872,13 +872,16 @@ fn a_disabled_toggle_chip_ignores_a_screen_readers_press() {
     assert!(!harness.get_off_chip_checked(), "a disabled chip stays off");
 }
 
+/// A control that takes a tooltip host: its name, where the pointer rests, and whether its bubble is in the host.
+type Hosted = (&'static str, f32, fn(&KitTextBitsHarness) -> bool);
+
 /// Inside a popup a chip's and a badge's tooltips go to the popup's host: each shows, and the window draws no bubble
 /// under the popup.
 #[test]
 fn inside_a_popup_the_tooltips_go_to_its_host() {
     let (mut headless, harness) = open();
     let y = harness.get_hosted_y() + BADGE / 2.0;
-    let hosted: [(&str, f32, fn(&KitTextBitsHarness) -> bool); 2] = [
+    let hosted: [Hosted; 2] = [
         (
             "chip",
             CHIP_FILL_X,
