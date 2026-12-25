@@ -225,6 +225,13 @@ export component SearchField {
         root.search-requested(root.text);
     }
 
+    // The search applies `rest-delay` after the last call: `restart()` starts a running wait again, `running` a stopped
+    // one (`docs/slint.md` › Slint 1.19 traps).
+    function wait-for-rest() {
+        rest.running = true;
+        rest.restart();
+    }
+
     // Empties the field, chips included.
     function clear() {
         root.close-list();
@@ -279,8 +286,7 @@ export component SearchField {
         root.highlighted-index = -1;
         entry.caret-to-end();
         // The text changed as if typed: the search applies once it rests.
-        rest.running = false;
-        rest.running = true;
+        root.wait-for-rest();
     }
 
     // The keys around the text: Esc, and the list's keys while it is open (↓ ↑ also open it).
@@ -319,8 +325,7 @@ export component SearchField {
             }
             // A complete filter followed by Space at the end of the text becomes a chip; elsewhere Space types.
             if (event.text == Key.Space && entry.caret-at-end() && root.request-chip()) {
-                rest.running = false;
-                rest.running = true;
+                root.wait-for-rest();
                 return accept;
             }
             // Enter with no suggestion highlighted makes its chip too, then searches as always.
@@ -454,8 +459,7 @@ export component SearchField {
                                     enabled: root.enabled;
                                     label: root.accessible-label;
                                     edited => {
-                                        rest.running = false;
-                                        rest.running = true;
+                                        root.wait-for-rest();
                                 // Each change shows the owner's suggestions for the new text, none highlighted.
                                 root.highlighted-index = -1;
                                         root.list-asked = true;

@@ -3,8 +3,8 @@
 //! the button's minimum), the text in the centre, the leading icon, opening by pointer and keyboard on the chosen item
 //! or, with none, on the first, the last or no item; choosing, disabled items, the arrows stopping at the ends or going
 //! round, End, Home, PgDn, PgUp, the type-ahead and Space in the list, Esc and Tab closing it, Esc giving the focus
-//! back, the type-ahead on the closed select (one letter repeated walking its items), a disabled select, and the list
-//! never narrower than the select, opening above near the window's bottom.
+//! back, the type-ahead on the closed select (its reset counted from the last letter, one letter repeated walking its
+//! items), a disabled select, and the list never narrower than the select, opening above near the window's bottom.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the select open and the long list open on its chosen item, for a look.
 
@@ -50,6 +50,8 @@ const FIRST_ROW: f32 = 9.0;
 const ROW_X: f32 = 40.0;
 /// Longer than `Motion.typeahead-reset`, 1 s, so the next letter starts a new search.
 const TYPEAHEAD_RESET: Duration = Duration::from_millis(1300);
+/// Short of it; two of them run past it.
+const SHORT_OF_TYPEAHEAD_RESET: Duration = Duration::from_millis(700);
 /// `button-min-w`: the narrowest a button with text goes (`crates/dome-ui/ui/components/button/button.slint`).
 const BUTTON_MIN: f32 = 64.0;
 /// Past the list's rise (`Motion.base`), with a margin.
@@ -262,6 +264,20 @@ fn select_works_by_pointer_and_keyboard() {
         harness.get_current(),
         LAST_MODIFIED,
         "more letters narrow the search"
+    );
+    // Letters each closer than `typeahead-reset` to the last make one search, however long it lasts: «s» Size, «si»
+    // stays, «sin» matches nothing and changes nothing. Were the reset counted from the first letter, «n» alone would
+    // choose Name.
+    headless.wait(TYPEAHEAD_RESET);
+    headless.type_text("s");
+    headless.wait(SHORT_OF_TYPEAHEAD_RESET);
+    headless.type_text("i");
+    headless.wait(SHORT_OF_TYPEAHEAD_RESET);
+    headless.type_text("n");
+    assert_eq!(
+        harness.get_current(),
+        SIZE,
+        "the reset counts from the last letter"
     );
 
     // A disabled select does not open.

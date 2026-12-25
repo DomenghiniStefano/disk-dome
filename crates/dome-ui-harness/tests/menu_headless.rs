@@ -1,10 +1,10 @@
 //! The Menu off screen (`crates/dome-ui/ui/components/menu/menu.slint`, `docs/slint.md` › Layers and collisions), on
 //! its test window `KitMenuHarness`: opening and choosing with the pointer and the keyboard, the type-ahead, submenus
 //! three levels deep, disabled items, the keys going round and paging, the focus coming back to the button, the
-//! context menu, the rows' and the button's sizes, a long label cut, the shortcut in a MenuButton's tooltip, a menu
-//! matching its button's width, PgUp and PgDn on a menu longer than a page, the exit fade, a choice arriving after it
-//! (so a dialog it opens keeps the focus), a row's tooltip over the menu, and where popups go near the window's edges
-//! (`Placement`).
+//! context menu, a submenu opening only once the pointer rests on its row, the rows' and the button's sizes, a long
+//! label cut, the shortcut in a MenuButton's tooltip, a menu matching its button's width, PgUp and PgDn on a menu
+//! longer than a page, the exit fade, a choice arriving after it (so a dialog it opens keeps the focus), a row's
+//! tooltip over the menu, and where popups go near the window's edges (`Placement`).
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the menus open near both corners, for a look.
 
@@ -54,6 +54,13 @@ const ELLIPSIS_REACH: f32 = 20.0;
 const AFTER_TOOLTIP_DELAY: std::time::Duration = std::time::Duration::from_millis(700);
 /// Under a button, inside its tooltip's bubble: `popup-gap` 4 below the button, then the bubble's edge and padding.
 const UNDER_BUTTON: f32 = 4.0 + 6.0;
+/// Short of `Motion.typeahead-reset` (1000 ms); two of them run past it.
+const SHORT_OF_TYPEAHEAD_RESET: std::time::Duration = std::time::Duration::from_millis(700);
+/// `Motion.submenu-delay` is 400 ms: a pointer step, two of which stay short of it; a wait short of it that, after two
+/// steps, runs past it; a wait past it and the submenu's fade in.
+const SUBMENU_STEP: std::time::Duration = std::time::Duration::from_millis(150);
+const SHORT_OF_SUBMENU: std::time::Duration = std::time::Duration::from_millis(250);
+const AFTER_SUBMENU: std::time::Duration = std::time::Duration::from_millis(400);
 
 fn save_shot(headless: &Headless, name: &str) {
     let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
@@ -175,6 +182,21 @@ fn menu_works_by_pointer_and_keyboard() {
     headless.press_key(Key::Return);
     faded_out(&mut headless);
     assert_eq!(chosen(&harness), "copy");
+    // Letters each closer than `typeahead-reset` to the last make one search, however long it lasts: «c» Cut, «co»
+    // Copy, «cop» stays on Copy. Were the reset counted from the first letter, «p» alone would reach Paste.
+    headless.press_key(Key::DownArrow);
+    headless.type_text("c");
+    headless.wait(SHORT_OF_TYPEAHEAD_RESET);
+    headless.type_text("o");
+    headless.wait(SHORT_OF_TYPEAHEAD_RESET);
+    headless.type_text("p");
+    headless.press_key(Key::Return);
+    faded_out(&mut headless);
+    assert_eq!(
+        chosen(&harness),
+        "copy",
+        "the reset counts from the last letter"
+    );
 
     // Submenu: → opens it on its first item, ← closes only it, Enter in it chooses and closes everything.
     headless.press_key(Key::DownArrow);
@@ -247,6 +269,46 @@ fn menu_works_by_pointer_and_keyboard() {
     headless.press_key_with(Key::Shift, Key::F10);
     assert!(harness.get_area_open(), "Shift+F10 opens the context menu");
     headless.press_key(Key::Escape);
+}
+
+/// A submenu opens `submenu-delay` after the pointer last came onto its row: the pointer leaving the row and coming back
+/// within the delay starts the wait afresh.
+#[test]
+fn a_submenu_waits_for_the_pointer_to_rest_on_its_row() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitMenuHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    headless.frame();
+    let button = harness.get_button_height();
+    // Copy, Cut, Paste, a separator, Sort (its submenu's first row level with it), Delete.
+    let paste_row = button + FIRST_ROW + ROW * 2.0 + ROW / 2.0;
+    let sort_row = button + FIRST_ROW + ROW * 3.0 + SEPARATOR + ROW / 2.0;
+    let in_submenu = (ROW_X + MENU_MIN + 2.0 * FRAME + ROW_X, sort_row);
+    headless.click(ROW_X, button / 2.0);
+    headless.wait(FADE);
+    let ground = rgb(&headless, in_submenu.0, in_submenu.1);
+
+    headless.hover(ROW_X, sort_row);
+    headless.wait(SUBMENU_STEP);
+    headless.hover(ROW_X, paste_row);
+    headless.wait(SUBMENU_STEP);
+    headless.hover(ROW_X, sort_row);
+    headless.wait(SHORT_OF_SUBMENU);
+    assert_eq!(
+        rgb(&headless, in_submenu.0, in_submenu.1),
+        ground,
+        "back on its row, the submenu waits the whole delay again"
+    );
+    headless.wait(AFTER_SUBMENU);
+    assert_ne!(
+        rgb(&headless, in_submenu.0, in_submenu.1),
+        ground,
+        "then it opens"
+    );
+    headless.press_key(Key::Escape);
+    headless.press_key(Key::Escape);
+    faded_out(&mut headless);
 }
 
 /// The keys of an open menu beyond the first test's: ↑ going round, Space, PgUp and PgDn, Esc in a submenu, a third

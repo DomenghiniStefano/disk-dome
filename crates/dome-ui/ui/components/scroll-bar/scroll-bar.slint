@@ -201,8 +201,8 @@ export component ScrollBar {
         root.press = press;
         root.repeating = false;
         root.act();
-        repeat.running = false;
         repeat.running = true;
+        repeat.restart();
     }
 
     // One step of a held press. A page stops once the thumb has reached the pointer, as on Windows.

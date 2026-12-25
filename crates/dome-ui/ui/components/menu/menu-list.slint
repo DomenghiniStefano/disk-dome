@@ -393,8 +393,9 @@ export component MenuList {
 
     function type(text: string) {
         root.typed += text;
-        typeahead-reset.running = false;
+        // `restart()` starts a running wait again, `running` a stopped one (`docs/slint.md` › Slint 1.19 traps).
         typeahead-reset.running = true;
+        typeahead-reset.restart();
         root.go(MenuNav.typeahead(root.entries, root.highlighted-index, root.typed));
     }
 
@@ -499,8 +500,8 @@ export component MenuList {
                         if (entry.submenu && !entry.disabled) {
                             root.pending = index;
                             root.pending-y = self.y + flick.content-y;
-                            submenu-wait.running = false;
                             submenu-wait.running = true;
+                            submenu-wait.restart();
                         }
                     }
                     left => {

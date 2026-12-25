@@ -532,6 +532,7 @@ lists only shrink.
 | `in-out-reason` | in a component of Dome UI or the screens, an `in-out` property, or one declared with `<=>`, has a comment on its line, just above it, or above the declarations it is grouped with | what the comment says; a `<=>` on a child element; globals (Rust and Slint both write them); the Kit and the test windows |
 | `token-comment` | every `out` property of a global in Dome UI's `tokens/` has a comment on its line, just above it, or above the declarations it is grouped with | what the comment says; one comment above a group covers every token of the group |
 | `no-transform` | no `transform-rotation`, `transform-scale`, `rotation-angle`, everywhere: the software renderer draws neither («Slint 1.19 traps» below) | – |
+| `timer-restart` | no `<timer>.running = false;` followed at once by `<timer>.running = true` on the same timer, everywhere: it does not restart the wait («Slint 1.19 traps» below) | anything written between the stop and the start; a stop and a start in two functions one handler calls |
 | `flickable-viewport` | no `viewport-x`, `-y`, `-width`, `-height`, everywhere | – |
 | `accessible-role` | a file of Dome UI's `components/` or a screen that places `Pressable` or `FocusTarget` sets `accessible-role` | one role covers the whole file; a control on a raw `TouchArea` or `FocusScope`; the primitives |
 | `sorted-lists` | the files listed by `index.slint` and `harness.slint`, and the names in the multi-line exports of `app.slint` and `harness.slint`, in byte order, each once; a list it expects and does not find fails | the names one file exports in `index.slint`; the Rust lists |
@@ -692,6 +693,11 @@ The traps:
 - The software renderer draws no rotation and no scale (`rotate` and `scale` are empty, `// TODO (#6068)` in
   `i-slint-renderer-software`): `transform-rotation` and `transform-scale-*` do nothing on screen. A chevron that
   turns is two icons; a growing element changes its size.
+- A `Timer`'s `running` is read once the handler has run, so `running = false; running = true` in one handler is no
+  change and a running timer keeps its first wait: a wait meant to count from the last event (a search's rest, a
+  type-ahead's reset, a submenu's delay, a glide's end) fires after the first one instead. `running = true;
+  restart()` starts a stopped timer and starts a running one's wait again (rule `timer-restart`). A change of
+  `interval` on a running timer starts its wait again too.
 - Off-screen shots do not advance time: animations and `Timer`s stay where they started, so a colour caught
   mid-animation in a shot is not a bug.
 - `Text` has no `selectable` in 1.19: only `StyledText` has it, without font weight, letter spacing, wrap modes or
@@ -720,8 +726,9 @@ The traps:
 
 1. The behaviour was listed against Radix / shadcn on the card, and every open design value is a `Pending design`
    token named on the card.
-2. The spec (`docs/screens.md` § 5) has the component's interface table; `crates/dome-ui/README.md` (its row in the
-   component table) and `docs/decisions.md` follow any change of fact or decision.
+2. The component's header comment holds its interface and what it does not do yet, its tests hold the behaviour;
+   `crates/dome-ui/README.md` (its row in the component table) and `docs/decisions.md` follow any change of fact or
+   decision.
 3. The Kit shows every variant and state, working; `HEIGHT` covers it; the shots were looked at in dark / normal
    and light / compact.
 4. A test window and a headless test prove each behaviour, with expectations from the spec, waits by the clock,
