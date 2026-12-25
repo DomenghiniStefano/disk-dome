@@ -14,6 +14,8 @@ use std::time::Duration;
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{DialogFocus, DialogSize, KitDialogHarness, Size, Theme};
 use dome_ui_headless::Headless;
+use dome_ui_headless::pixels::rgba;
+use dome_ui_headless::waits::{PAST_FAST, PAST_TOOLTIP_DELAY};
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -39,7 +41,7 @@ const DIALOG_GAP: f32 = 12.0;
 const CONTROL_LG: f32 = 32.0;
 /// Past the opening (`Motion.slow`, 200 ms) and the closing (`Motion.fast`, 90 ms) fades, with a margin for a busy CI
 /// machine.
-const AFTER_FADE: Duration = Duration::from_millis(500);
+const PAST_OPEN_AND_CLOSE: Duration = Duration::from_millis(500);
 /// A quarter of the opening (`slow`, 200 ms): the surface has grown from 98 % to 98.5 % of 520, so it starts 3.9 px
 /// inside the panel's place; and under half of the closing (`fast`, 90 ms).
 const MID_OPENING: Duration = Duration::from_millis(50);
@@ -60,10 +62,6 @@ const TEXT_SPAN: f32 = 60.0;
 /// A quick turn of the wheel, as the Kit's tests send it.
 const NOTCH: f32 = 60.0;
 const BURST: u32 = 5;
-/// Past `Motion.fast`, a hover's colour.
-const AFTER_FAST: Duration = Duration::from_millis(300);
-/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
-const AFTER_DELAY: Duration = Duration::from_millis(700);
 /// From the footer's inner right edge, past «Cancel» and the gap into the default action, whatever the font.
 const BEFORE_CANCEL: f32 = 130.0;
 /// A point of the window's ground away from every control: the top edge, mid-width.
@@ -76,39 +74,80 @@ const NONE: i32 = -1;
 const LONG: &str = "You can restore them from the Recycle Bin, where they stay until you empty it or Windows needs \
                     the room: until then nothing is lost, and every folder keeps its place.";
 
-/// Two turns of the loop: a timer or a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
-
-fn key(headless: &mut Headless, key: Key) {
-    headless.press_key(key);
-    settle(headless);
-}
-
 fn back_tab(headless: &mut Headless) {
     headless.press_key_with(Key::Shift, Key::Tab);
-    settle(headless);
+    headless.settle();
 }
 
 /// Every pixel of the window.
 fn frame(headless: &Headless) -> Vec<[u8; 4]> {
-    (0..HEIGHT as usize)
-        .flat_map(|y| (0..WIDTH as usize).map(move |x| (x, y)))
-        .map(|(x, y)| headless.pixel(x, y))
-        .collect()
+    headless.pixels_in(0..WIDTH as usize, 0..HEIGHT as usize)
 }
 
-fn rgb(colour: slint::Color) -> [u8; 4] {
-    [colour.red(), colour.green(), colour.blue(), colour.alpha()]
+/// The harness shown off screen.
+fn shown() -> (Headless, KitDialogHarness) {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitDialogHarness::new().expect("the harness compiles");
+    design_system::install(&harness);
+    harness.show().expect("the harness shows off screen");
+    headless.settle();
+    (headless, harness)
+}
+
+/// Past an opening or a closing fade, and the turns of the loop after it.
+fn past_the_fade(headless: &mut Headless) {
+    headless.wait(PAST_OPEN_AND_CLOSE);
+    headless.settle();
+}
+
+/// Opens the dialog by a click on its button, and lets it fade in.
+fn open_by_click(headless: &mut Headless, harness: &KitDialogHarness) {
+    headless.click(10.0, harness.get_trigger_height() / 2.0);
+    headless.settle();
+    past_the_fade(headless);
+}
+
+/// Opens the tall dialog, as a screen would, and lets it fade in.
+fn open_tall(headless: &mut Headless, harness: &KitDialogHarness) {
+    harness.set_tall_open(true);
+    headless.settle();
+    past_the_fade(headless);
+}
+
+/// The button under the scrim.
+fn behind(harness: &KitDialogHarness) -> (f32, f32) {
+    (
+        10.0,
+        harness.get_behind_y() + harness.get_trigger_height() / 2.0,
+    )
+}
+
+/// The middle of the footer's buttons.
+fn footer_y(harness: &KitDialogHarness) -> f32 {
+    harness.get_panel_y() + harness.get_panel_height() - INSET - CONTROL_LG / 2.0
+}
+
+/// Two actions chosen and two closings: the check box ticked from the default action and Enter, then «Cancel» by
+/// Shift+Tab. The box stays ticked, and the focus is back on the opening button.
+fn replay_two_actions(headless: &mut Headless, harness: &KitDialogHarness) {
+    open_by_click(headless, harness);
+    headless.key(Key::Tab);
+    headless.key(Key::Tab);
+    headless.key(Key::Space);
+    headless.key(Key::Return);
+    past_the_fade(headless);
+    reopen_by_keyboard(headless, harness);
+    back_tab(headless);
+    back_tab(headless);
+    headless.key(Key::Space);
+    past_the_fade(headless);
 }
 
 /// Opens the dialog with Space on the focused opening button, and lets it fade in.
 fn reopen_by_keyboard(headless: &mut Headless, harness: &KitDialogHarness) {
-    key(headless, Key::Space);
-    headless.wait(AFTER_FADE);
-    settle(headless);
+    headless.key(Key::Space);
+    headless.wait(PAST_OPEN_AND_CLOSE);
+    headless.settle();
     assert!(
         harness.get_open(),
         "the focus came back to the opening button, and Space on it opens the dialog again"
@@ -118,26 +157,21 @@ fn reopen_by_keyboard(headless: &mut Headless, harness: &KitDialogHarness) {
 /// Closes the dialog from the test, as a screen would, and lets it fade out.
 fn close(headless: &mut Headless, harness: &KitDialogHarness) {
     harness.set_open(false);
-    settle(headless);
-    headless.wait(AFTER_FADE);
-    settle(headless);
+    headless.settle();
+    headless.wait(PAST_OPEN_AND_CLOSE);
+    headless.settle();
 }
 
-/// One test: the headless platform is installed once per thread.
+/// Opens: a click on the button. A quarter into the fade the scrim is on its way and the surface has not reached its
+/// full size: its first pixels are still scrim.
 #[test]
-fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitDialogHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+fn a_click_opens_the_dialog_fading_in_while_its_surface_grows() {
+    let (mut headless, harness) = shown();
     let ground = headless.pixel(GROUND.0, GROUND.1);
-    let raised = rgb(harness.global::<Theme>().get_raised());
+    let raised = rgba(harness.global::<Theme>().get_raised());
 
-    // Opens: a click on the button. A quarter into the fade the scrim is on its way and the surface has not reached
-    // its full size: its first pixels are still scrim.
     headless.click(10.0, harness.get_trigger_height() / 2.0);
-    settle(&mut headless);
+    headless.settle();
     headless.wait(MID_OPENING);
     let top = (harness.get_panel_y() + TOP_PAD) as usize;
     let mid_scrim = headless.pixel(GROUND.0, GROUND.1);
@@ -160,9 +194,25 @@ fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
         headless.pixel((MEDIUM_X + INSIDE) as usize, top),
         "it opens over `slow`: still growing after `fast`"
     );
-    headless.wait(AFTER_FADE);
-    settle(&mut headless);
+    past_the_fade(&mut headless);
     assert!(harness.get_open(), "a click on the button opens it");
+    let scrim = headless.pixel(GROUND.0, GROUND.1);
+    assert_ne!(mid_scrim, scrim, "the scrim was still fading in");
+    assert_eq!(
+        headless.pixel((MEDIUM_X + GROWING_EDGE) as usize, top),
+        raised,
+        "grown, the surface reaches its place's edge"
+    );
+}
+
+/// Medium, centred on a whole pixel; the scrim darkens the window around it, the surface is `raised` to its edge.
+#[test]
+fn an_open_dialog_is_centred_at_its_size_over_a_scrim() {
+    let (mut headless, harness) = shown();
+    let ground = headless.pixel(GROUND.0, GROUND.1);
+    let raised = rgba(harness.global::<Theme>().get_raised());
+    open_by_click(&mut headless, &harness);
+
     assert_eq!(harness.get_panel_width(), MEDIUM, "medium is 520 wide");
     assert_eq!(harness.get_panel_x(), MEDIUM_X, "centred across");
     let (panel_y, panel_height) = (harness.get_panel_y(), harness.get_panel_height());
@@ -173,57 +223,69 @@ fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
     );
     assert_eq!(panel_y, panel_y.round(), "on a whole pixel");
 
-    // The scrim darkens the window around it; the surface is `raised`, to its edge.
     let scrim = headless.pixel(GROUND.0, GROUND.1);
     assert_ne!(scrim, ground, "the scrim covers the window");
-    assert_ne!(mid_scrim, scrim, "the scrim was still fading in");
     let surface = headless.pixel(
         (harness.get_panel_x() + 8.0) as usize,
         (panel_y + panel_height / 2.0) as usize,
     );
     assert_eq!(surface, raised, "the surface is drawn in `raised`");
-    assert_eq!(
-        headless.pixel((MEDIUM_X + GROWING_EDGE) as usize, top),
-        raised,
-        "grown, the surface reaches its place's edge"
-    );
+}
 
-    // The pointer never reaches what is behind: it does not light the button under the scrim, a click does not reach
-    // it, and a click on the scrim does not close the dialog (modal).
-    let behind = (
-        10.0,
-        harness.get_behind_y() + harness.get_trigger_height() / 2.0,
-    );
+/// The pointer never reaches what is behind: it does not light the button under the scrim, a click does not reach it,
+/// and a click on the scrim does not close the dialog (modal).
+#[test]
+fn the_scrim_takes_the_pointer_and_a_click_on_it_leaves_the_dialog_open() {
+    let (mut headless, harness) = shown();
+    open_by_click(&mut headless, &harness);
+
+    let behind = behind(&harness);
     let behind_before = headless.pixel(behind.0 as usize, behind.1 as usize);
     headless.hover(behind.0, behind.1);
-    settle(&mut headless);
-    headless.wait(AFTER_FAST);
+    headless.settle();
+    headless.wait(PAST_FAST);
     assert_eq!(
         headless.pixel(behind.0 as usize, behind.1 as usize),
         behind_before,
         "the scrim takes the hover"
     );
     headless.click(behind.0, behind.1);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_behind_clicks(),
         0,
         "the scrim stops the pointer"
     );
     assert!(harness.get_open(), "a click on the scrim leaves it open");
+}
 
-    // The focus went to the default action: two Tabs pass «Cancel», go round the end and reach the check box, the
-    // first control; Space ticks it. Escaped to the window, the second Tab would land on the buttons behind.
-    key(&mut headless, Key::Tab);
-    key(&mut headless, Key::Tab);
-    key(&mut headless, Key::Space);
+/// The focus went to the default action: two Tabs pass «Cancel», go round the end and reach the check box, the first
+/// control; Space ticks it. Escaped to the window, the second Tab would land on the buttons behind.
+#[test]
+fn tab_goes_round_inside_the_dialog_from_the_default_action() {
+    let (mut headless, harness) = shown();
+    open_by_click(&mut headless, &harness);
+
+    headless.key(Key::Tab);
+    headless.key(Key::Tab);
+    headless.key(Key::Space);
     assert!(
         harness.get_box_checked(),
         "Tab goes round inside the dialog, to its first control"
     );
+}
 
-    // Enter on the check box (which does not take it) chooses the default action, and the dialog closes.
-    key(&mut headless, Key::Return);
+/// Enter on the check box (which does not take it) chooses the default action, and the dialog closes.
+#[test]
+fn enter_from_the_check_box_chooses_the_default_action() {
+    let (mut headless, harness) = shown();
+    open_by_click(&mut headless, &harness);
+    // To the check box, and ticked.
+    headless.key(Key::Tab);
+    headless.key(Key::Tab);
+    headless.key(Key::Space);
+
+    headless.key(Key::Return);
     assert_eq!(harness.get_activations(), 1, "Enter chooses one action");
     assert_eq!(
         harness.get_last_index(),
@@ -232,13 +294,28 @@ fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
     );
     assert!(!harness.get_open(), "an action closes the dialog");
     assert_eq!(harness.get_closings(), 1, "`closed` says it closed");
+}
+
+/// It fades out over `fast`.
+#[test]
+fn a_closing_dialog_fades_out_over_fast() {
+    let (mut headless, harness) = shown();
+    let ground = headless.pixel(GROUND.0, GROUND.1);
+    open_by_click(&mut headless, &harness);
+    let scrim = headless.pixel(GROUND.0, GROUND.1);
+    // The pointer rests away from the opening button, on the one under the scrim.
+    let behind = behind(&harness);
+    headless.hover(behind.0, behind.1);
+    headless.settle();
+    headless.key(Key::Return);
+
     headless.wait(MID_CLOSING);
     let closing = headless.pixel(GROUND.0, GROUND.1);
     assert!(closing != scrim && closing != ground, "the scrim fades out");
     headless.wait(BETWEEN_FADES - MID_CLOSING);
     let closed = frame(&headless);
-    headless.wait(AFTER_FADE);
-    settle(&mut headless);
+    headless.wait(PAST_OPEN_AND_CLOSE);
+    headless.settle();
     // The whole window: the last of the scrim alone rounds to the ground, the last of the text does not.
     assert!(
         closed == frame(&headless),
@@ -249,36 +326,53 @@ fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
         ground,
         "the scrim fades away"
     );
+}
 
-    // Shift+Tab from the default action reaches the check box, then goes round the start to the last action,
-    // «Cancel»; Space chooses it.
-    reopen_by_keyboard(&mut headless, &harness);
+/// Shift+Tab from the default action reaches the check box, then goes round the start to the last action, «Cancel»;
+/// Space chooses it.
+#[test]
+fn shift_tab_goes_round_inside_the_dialog_to_its_last_action() {
+    let (mut headless, harness) = shown();
+    open_by_click(&mut headless, &harness);
+
     back_tab(&mut headless);
     back_tab(&mut headless);
-    key(&mut headless, Key::Space);
+    headless.key(Key::Space);
     assert_eq!(
         harness.get_last_index(),
         CANCEL,
         "Shift+Tab goes round inside the dialog, to its last action"
     );
     assert!(!harness.get_open(), "«Cancel» closes the dialog");
-    headless.wait(AFTER_FADE);
-    settle(&mut headless);
+}
 
-    // Esc chooses the cancel action.
+/// Esc chooses the cancel action.
+#[test]
+fn esc_chooses_the_cancel_action() {
+    let (mut headless, harness) = shown();
+    replay_two_actions(&mut headless, &harness);
     reopen_by_keyboard(&mut headless, &harness);
-    key(&mut headless, Key::Escape);
+
+    headless.key(Key::Escape);
     assert_eq!(harness.get_activations(), 3, "Esc chooses one action");
     assert_eq!(harness.get_last_index(), CANCEL, "Esc chooses «Cancel»");
     assert!(!harness.get_open(), "Esc closes the dialog");
-    headless.wait(AFTER_FADE);
-    settle(&mut headless);
+}
 
-    // A disabled default: the focus goes to the first control, the check box, and Enter does nothing.
-    harness.set_default_disabled(true);
-    settle(&mut headless);
+/// A disabled default: the focus goes to the first control, the check box, and Enter does nothing; Esc still closes it.
+#[test]
+fn a_disabled_default_leaves_enter_without_effect() {
+    let (mut headless, harness) = shown();
+    // Three actions and closings first, the last by Esc; the box stays ticked.
+    replay_two_actions(&mut headless, &harness);
     reopen_by_keyboard(&mut headless, &harness);
-    key(&mut headless, Key::Return);
+    headless.key(Key::Escape);
+    past_the_fade(&mut headless);
+
+    harness.set_default_disabled(true);
+    headless.settle();
+    reopen_by_keyboard(&mut headless, &harness);
+    headless.key(Key::Return);
     assert!(
         harness.get_open(),
         "Enter leaves it open: the default is disabled"
@@ -288,146 +382,252 @@ fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
         3,
         "a disabled default is not chosen"
     );
-    key(&mut headless, Key::Space);
+    headless.key(Key::Space);
     assert!(
         !harness.get_box_checked(),
         "the focus went to the first control: Space unticks the check box"
     );
-    // It says its reason in its tooltip: on the disabled default, left of «Cancel», only the tooltip changes a pixel.
+    headless.key(Key::Escape);
+    assert!(!harness.get_open(), "Esc still closes it");
+    assert_eq!(harness.get_closings(), 4, "every close says `closed`");
+}
+
+/// It says its reason in its tooltip: on the disabled default, left of «Cancel», only the tooltip changes a pixel.
+#[test]
+fn a_disabled_action_says_its_reason_in_its_tooltip() {
+    let (mut headless, harness) = shown();
+    harness.set_default_disabled(true);
+    headless.settle();
+    open_by_click(&mut headless, &harness);
+
     let default_x = MEDIUM_X + MEDIUM - INSET - BEFORE_CANCEL;
-    let footer_y = harness.get_panel_y() + harness.get_panel_height() - INSET - CONTROL_LG / 2.0;
-    headless.hover(default_x, footer_y);
-    settle(&mut headless);
+    headless.hover(default_x, footer_y(&harness));
+    headless.settle();
     // Past any hover's fade, before the tooltip's delay.
-    headless.wait(AFTER_FAST);
+    headless.wait(PAST_FAST);
     let resting = frame(&headless);
-    headless.wait(AFTER_DELAY);
-    settle(&mut headless);
+    headless.wait(PAST_TOOLTIP_DELAY);
+    headless.settle();
     assert!(
         frame(&headless) != resting,
         "a disabled action says its reason in its tooltip"
     );
-    key(&mut headless, Key::Escape);
-    assert!(!harness.get_open(), "Esc still closes it");
-    assert_eq!(harness.get_closings(), 4, "every close says `closed`");
-    headless.wait(AFTER_FADE);
-    settle(&mut headless);
-    harness.set_default_disabled(false);
-    settle(&mut headless);
+}
 
-    // A focused button takes Enter itself: Tab from the default action to «Cancel», then Enter.
-    reopen_by_keyboard(&mut headless, &harness);
-    key(&mut headless, Key::Tab);
-    key(&mut headless, Key::Return);
+/// A focused button takes Enter itself: Tab from the default action to «Cancel», then Enter.
+#[test]
+fn a_focused_button_takes_enter_itself() {
+    let (mut headless, harness) = shown();
+    open_by_click(&mut headless, &harness);
+
+    headless.key(Key::Tab);
+    headless.key(Key::Return);
     assert_eq!(
         harness.get_last_index(),
         CANCEL,
         "a focused button takes Enter itself"
     );
-    headless.wait(AFTER_FADE);
-    settle(&mut headless);
+}
 
-    // The buttons sit at the bottom right in the order given: the last one, «Cancel», ends at the inner right edge.
-    reopen_by_keyboard(&mut headless, &harness);
-    headless.click(
-        MEDIUM_X + MEDIUM - INSET - 4.0,
-        harness.get_panel_y() + harness.get_panel_height() - INSET - CONTROL_LG / 2.0,
-    );
-    settle(&mut headless);
+/// The buttons sit at the bottom right in the order given: the last one, «Cancel», ends at the inner right edge.
+#[test]
+fn the_buttons_sit_at_the_bottom_right_in_the_order_given() {
+    let (mut headless, harness) = shown();
+    open_by_click(&mut headless, &harness);
+
+    headless.click(MEDIUM_X + MEDIUM - INSET - 4.0, footer_y(&harness));
+    headless.settle();
     assert_eq!(
         harness.get_last_index(),
         CANCEL,
         "the buttons are at the bottom right, the last one given last"
     );
-    headless.wait(AFTER_FADE);
-    settle(&mut headless);
+}
 
-    // Modal: no wheel turn and no key reaches the screen behind; Tab still moves the focus inside.
-    reopen_by_keyboard(&mut headless, &harness);
+/// Modal: no wheel turn and no key reaches the screen behind; closed, the wheel reaches it again.
+#[test]
+fn no_wheel_turn_and_no_key_reaches_the_screen_behind() {
+    let (mut headless, harness) = shown();
+    open_by_click(&mut headless, &harness);
+
     let wheel = (harness.get_wheel_x() + CONTROL_LG, CONTROL_LG);
     headless.wheel_burst(wheel.0, wheel.1, -NOTCH, BURST);
     assert_eq!(harness.get_wheels(), 0, "the scrim takes the wheel");
-    key(&mut headless, Key::Delete);
+    headless.key(Key::Delete);
     assert_eq!(
         harness.get_leaked_keys(),
         0,
         "the screen's shortcuts never fire behind it"
     );
-    // The window's close button, `cancel()`, chooses the cancel action.
     harness.invoke_cancel_dialog();
-    settle(&mut headless);
-    assert_eq!(harness.get_last_index(), CANCEL, "`cancel()` is Esc");
-    assert!(!harness.get_open());
-    headless.wait(AFTER_FADE);
-    settle(&mut headless);
+    headless.settle();
+    past_the_fade(&mut headless);
     headless.wheel_burst(wheel.0, wheel.1, -NOTCH, BURST);
     assert!(
         harness.get_wheels() > 0,
         "closed, the wheel reaches the area"
     );
+}
 
-    // `activate-default()` chooses the default action, for a field that takes Enter itself.
-    reopen_by_keyboard(&mut headless, &harness);
+/// The window's close button, `cancel()`, chooses the cancel action.
+#[test]
+fn cancel_chooses_the_cancel_action() {
+    let (mut headless, harness) = shown();
+    open_by_click(&mut headless, &harness);
+
+    harness.invoke_cancel_dialog();
+    headless.settle();
+    assert_eq!(harness.get_last_index(), CANCEL, "`cancel()` is Esc");
+    assert!(!harness.get_open());
+}
+
+/// `activate-default()` chooses the default action, for a field that takes Enter itself.
+#[test]
+fn activate_default_chooses_the_default_action() {
+    let (mut headless, harness) = shown();
+    open_by_click(&mut headless, &harness);
+
     harness.invoke_accept_dialog();
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_last_index(), DEFAULT, "`activate-default()`");
     assert!(!harness.get_open());
-    headless.wait(AFTER_FADE);
-    settle(&mut headless);
+}
 
-    // With no cancel action, Esc closes with -1.
+/// With no cancel action, Esc closes with -1.
+#[test]
+fn esc_with_no_cancel_action_closes_without_one() {
+    let (mut headless, harness) = shown();
     harness.set_cancel_at(NONE);
-    reopen_by_keyboard(&mut headless, &harness);
-    key(&mut headless, Key::Escape);
+    open_by_click(&mut headless, &harness);
+
+    headless.key(Key::Escape);
     assert_eq!(
         harness.get_last_index(),
         NONE,
         "Esc with no cancel action: closed without one"
     );
     assert!(!harness.get_open());
-    headless.wait(AFTER_FADE);
-    settle(&mut headless);
-    harness.set_cancel_at(CANCEL);
+}
 
-    // `close-on-escape: false`: Esc stops at the dialog and leaves it open.
+/// `close-on-escape: false`: Esc stops at the dialog and leaves it open.
+#[test]
+fn esc_leaves_it_open_when_close_on_escape_is_off() {
+    let (mut headless, harness) = shown();
     harness.set_escape_closes(false);
-    reopen_by_keyboard(&mut headless, &harness);
+    open_by_click(&mut headless, &harness);
+
     let chosen = harness.get_activations();
-    key(&mut headless, Key::Escape);
+    headless.key(Key::Escape);
     assert!(harness.get_open(), "Esc does not close it");
     assert_eq!(harness.get_activations(), chosen);
-    close(&mut headless, &harness);
-    harness.set_escape_closes(true);
+}
 
-    // `close-on-scrim`: a click on the scrim cancels, and still reaches nothing behind.
+/// `close-on-scrim`: a click on the scrim cancels, and still reaches nothing behind.
+#[test]
+fn a_click_on_the_scrim_cancels_when_close_on_scrim_is_on() {
+    let (mut headless, harness) = shown();
     harness.set_scrim_closes(true);
-    reopen_by_keyboard(&mut headless, &harness);
+    open_by_click(&mut headless, &harness);
+
+    let behind = behind(&harness);
     headless.click(behind.0, behind.1);
-    settle(&mut headless);
+    headless.settle();
     assert!(!harness.get_open(), "a click on the scrim closes it");
     assert_eq!(harness.get_last_index(), CANCEL);
     assert_eq!(harness.get_behind_clicks(), 0);
-    headless.wait(AFTER_FADE);
-    settle(&mut headless);
-    harness.set_scrim_closes(false);
+}
 
-    // `initial-focus: first`: the focus goes to the first control, though the default is enabled.
+/// `initial-focus: first`: the focus goes to the first control, though the default is enabled.
+#[test]
+fn initial_focus_first_goes_to_the_first_control() {
+    let (mut headless, harness) = shown();
     harness.set_focus_mode(DialogFocus::First);
     let ticked = harness.get_box_checked();
-    reopen_by_keyboard(&mut headless, &harness);
-    key(&mut headless, Key::Space);
+    open_by_click(&mut headless, &harness);
+
+    headless.key(Key::Space);
     assert_ne!(
         harness.get_box_checked(),
         ticked,
         "the focus went to the first control"
     );
-    close(&mut headless, &harness);
-    harness.set_focus_mode(DialogFocus::DefaultAction);
+}
 
-    // Reduced motion: the scrim is there at once, and gone at once.
+/// However it closes (`closed`), the screen's button has the focus again: each reopening is Space on it.
+#[test]
+fn the_focus_goes_back_to_the_opening_button_however_the_dialog_closes() {
+    let (mut headless, harness) = shown();
+    open_by_click(&mut headless, &harness);
+    // Enter on the default action.
+    headless.key(Key::Return);
+    past_the_fade(&mut headless);
+    reopen_by_keyboard(&mut headless, &harness);
+    // Space on «Cancel».
+    back_tab(&mut headless);
+    back_tab(&mut headless);
+    headless.key(Key::Space);
+    past_the_fade(&mut headless);
+    reopen_by_keyboard(&mut headless, &harness);
+    headless.key(Key::Escape);
+    past_the_fade(&mut headless);
+    // Esc from the check box, the default disabled.
+    harness.set_default_disabled(true);
+    headless.settle();
+    reopen_by_keyboard(&mut headless, &harness);
+    headless.key(Key::Escape);
+    past_the_fade(&mut headless);
+    harness.set_default_disabled(false);
+    headless.settle();
+    reopen_by_keyboard(&mut headless, &harness);
+    // Enter on a focused «Cancel».
+    headless.key(Key::Tab);
+    headless.key(Key::Return);
+    past_the_fade(&mut headless);
+    reopen_by_keyboard(&mut headless, &harness);
+    // A click on «Cancel».
+    headless.click(MEDIUM_X + MEDIUM - INSET - 4.0, footer_y(&harness));
+    headless.settle();
+    past_the_fade(&mut headless);
+    reopen_by_keyboard(&mut headless, &harness);
+    harness.invoke_cancel_dialog();
+    headless.settle();
+    past_the_fade(&mut headless);
+    reopen_by_keyboard(&mut headless, &harness);
+    harness.invoke_accept_dialog();
+    headless.settle();
+    past_the_fade(&mut headless);
+    // Esc with no cancel action.
+    harness.set_cancel_at(NONE);
+    reopen_by_keyboard(&mut headless, &harness);
+    headless.key(Key::Escape);
+    past_the_fade(&mut headless);
+    harness.set_cancel_at(CANCEL);
+    reopen_by_keyboard(&mut headless, &harness);
+    // Closed by the screen.
+    close(&mut headless, &harness);
+    // A click on the scrim.
+    harness.set_scrim_closes(true);
+    reopen_by_keyboard(&mut headless, &harness);
+    let behind = behind(&harness);
+    headless.click(behind.0, behind.1);
+    headless.settle();
+    past_the_fade(&mut headless);
+    reopen_by_keyboard(&mut headless, &harness);
+}
+
+/// Reduced motion: the scrim is there at once, and gone at once.
+#[test]
+fn reduced_motion_shows_and_hides_the_scrim_at_once() {
+    let (mut headless, harness) = shown();
+    let ground = headless.pixel(GROUND.0, GROUND.1);
+    // The scrim's colour, from an opening with its motion.
+    open_by_click(&mut headless, &harness);
+    let scrim = headless.pixel(GROUND.0, GROUND.1);
+    close(&mut headless, &harness);
+
     harness.set_reduced(true);
     harness.set_open(true);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(headless.pixel(GROUND.0, GROUND.1), scrim, "at once");
     headless.wait(MID_OPENING);
     assert_eq!(
@@ -436,22 +636,30 @@ fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
         "nothing moves under reduced motion"
     );
     harness.set_open(false);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(headless.pixel(GROUND.0, GROUND.1), ground, "gone at once");
-    harness.set_reduced(false);
-    settle(&mut headless);
+}
 
-    // As tall as its content: a description longer than a line wraps and makes it taller.
+/// As tall as its content: a description longer than a line wraps and makes it taller.
+#[test]
+fn a_long_description_wraps_and_makes_the_dialog_taller() {
+    let (mut headless, harness) = shown();
+
     let short = harness.get_panel_height();
     harness.set_description(LONG.into());
-    settle(&mut headless);
+    headless.settle();
     assert!(
         harness.get_panel_height() > short,
         "a long description wraps"
     );
     assert_eq!(harness.get_panel_width(), MEDIUM, "and keeps the width");
+}
 
-    // `dialog-pad` only around the parts that are there, `dialog-gap` between the body's blocks.
+/// `dialog-pad` only around the parts that are there, `dialog-gap` between the body's blocks.
+#[test]
+fn only_the_parts_there_are_take_the_pads_and_gaps() {
+    let (_headless, harness) = shown();
+
     let title_only = harness.get_title_only_height();
     assert_eq!(
         harness.get_with_action_height() - title_only,
@@ -468,23 +676,28 @@ fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
         DIALOG_GAP + CONTROL_LG,
         "a second block, `dialog-gap` under the first"
     );
+}
 
-    // Never closer than `dialog-margin` to the edges across either.
+/// Never closer than `dialog-margin` to the edges across either.
+#[test]
+fn a_narrow_window_keeps_the_margin_at_both_sides() {
+    let (mut headless, harness) = shown();
+
     headless.resize(NARROW, HEIGHT);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_panel_width(),
         NARROW as f32 - 2.0 * MARGIN,
         "a narrow window keeps the margin at both sides"
     );
-    headless.resize(WIDTH, HEIGHT);
-    settle(&mut headless);
+}
 
-    // A body taller than the window: the dialog keeps its margin from the edges and its body scrolls.
-    harness.set_tall_open(true);
-    settle(&mut headless);
-    headless.wait(AFTER_FADE);
-    settle(&mut headless);
+/// A body taller than the window: the dialog keeps its margin from the edges.
+#[test]
+fn a_tall_dialog_keeps_the_margin_above_and_below() {
+    let (mut headless, harness) = shown();
+    open_tall(&mut headless, &harness);
+
     assert_eq!(harness.get_tall_panel_width(), SMALL, "small is 400 wide");
     assert_eq!(
         harness.get_tall_panel_height(),
@@ -495,6 +708,15 @@ fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
         harness.get_tall_panel_height() + 2.0 * MARGIN <= HEIGHT as f32,
         "inside the window"
     );
+}
+
+/// Its body scrolls, a scroll bar over its right padding.
+#[test]
+fn a_tall_body_scrolls_under_a_bar_over_its_right_padding() {
+    let (mut headless, harness) = shown();
+    let raised = rgba(harness.global::<Theme>().get_raised());
+    open_tall(&mut headless, &harness);
+
     let (tall_x, tall_y) = (harness.get_tall_panel_x(), harness.get_tall_panel_y());
     let body = (tall_x + SMALL / 2.0, tall_y + TALL_HEIGHT / 2.0);
     // A column across the body's text, and the right padding beside it, where the scroll bar is.
@@ -517,18 +739,30 @@ fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
         "a scroll bar over the right padding says the body scrolls"
     );
     headless.wheel_burst(body.0, body.1, -NOTCH, BURST);
-    headless.wait(AFTER_FADE);
+    headless.wait(PAST_OPEN_AND_CLOSE);
     assert!(text(&headless) != text_before, "the body scrolls");
-    // Its first action keeps it open.
-    key(&mut headless, Key::Return);
+}
+
+/// Its first action keeps it open.
+#[test]
+fn a_keep_open_action_leaves_the_dialog_open_until_esc() {
+    let (mut headless, harness) = shown();
+    open_tall(&mut headless, &harness);
+
+    headless.key(Key::Return);
     assert_eq!(harness.get_tall_activations(), 1, "Enter chooses «Apply»");
     assert!(harness.get_tall_open(), "`keep-open` leaves it open");
-    key(&mut headless, Key::Escape);
+    headless.key(Key::Escape);
     assert!(!harness.get_tall_open(), "Esc closes the tall dialog too");
+}
 
-    // Large is 680 wide.
+/// Large is 680 wide.
+#[test]
+fn a_large_dialog_is_680_wide() {
+    let (mut headless, harness) = shown();
+
     harness.set_tall_size(DialogSize::Large);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_tall_panel_width(), LARGE, "large is 680 wide");
 }
 
@@ -536,18 +770,14 @@ fn dialog_opens_traps_the_focus_takes_enter_and_esc_and_gives_the_focus_back() {
 /// and its buttons, is as tall as in normal density.
 #[test]
 fn dialog_buttons_keep_their_height_in_compact_density() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitDialogHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    let (mut headless, harness) = shown();
     let footer = |harness: &KitDialogHarness| {
         harness.get_with_action_height() - harness.get_title_only_height()
     };
     let normal = footer(&harness);
 
     harness.global::<Size>().set_compact(true);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         footer(&harness),
         normal,

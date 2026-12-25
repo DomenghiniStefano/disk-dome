@@ -9,12 +9,12 @@
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the error's tooltip under the field, for a look.
 
 use std::ops::Range;
-use std::path::PathBuf;
 use std::time::Duration;
 
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{InputMode, KitSearchHarness};
 use dome_ui_headless::Headless;
+use dome_ui_headless::waits::PAST_TOOLTIP_DELAY;
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -45,8 +45,6 @@ const GROUND_X: usize = 3;
 const READ_W: usize = 160;
 /// Less than and past `Motion.search-rest` (150 ms): the search waits for the rest, then applies.
 const SHORT_OF_REST: Duration = Duration::from_millis(100);
-/// Past `Motion.tooltip-delay` (500 ms), with a margin: the error's tooltip on hover.
-const TOOLTIP_WAIT: Duration = Duration::from_millis(600);
 /// The toggles' centres from the field's right edge, each a control-sm toggle (24) after the right inset
 /// (`segment-inset`, 2) and `space-4` between them: regular expression, match case, then the clear `x`, a small button
 /// (24).
@@ -75,29 +73,36 @@ fn ink(headless: &Headless, top: f32, columns: Range<usize>) -> Option<(usize, u
     )
 }
 
-fn save_shot(headless: &Headless, name: &str) {
-    let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
-        return;
-    };
-    let path = PathBuf::from(folder).join(format!("search-{name}.bmp"));
-    std::fs::write(&path, headless.bmp()).expect("the shots folder is writable");
-}
+/// The prefix of this test's shots (`Headless::save_shot`).
+const SHOTS: &str = "search";
 
-/// Two turns of the loop: a timer or a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
-
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn search_typing_errors_escape_and_toggles() {
+/// The harness shown off screen, its first frames drawn, on this test's thread.
+fn open() -> (Headless, KitSearchHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitSearchHarness::new().expect("the harness compiles");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
-    let y = harness.get_field_y() + ROW_Y;
+    headless.settle();
+    (headless, harness)
+}
+
+/// Focuses the text at `y`, types «ab» and lets it rest (one search), then types «c» and presses Enter (a second): the
+/// state the tests after Enter start from.
+fn search_abc(headless: &mut Headless, y: f32) {
+    headless.click(TEXT_X, y);
+    headless.type_text("ab");
+    headless.settle();
+    headless.advance(AFTER_REST);
+    headless.settle();
+    headless.type_text("c");
+    headless.press_key(Key::Return);
+    headless.advance(AFTER_REST);
+    headless.settle();
+}
+
+#[test]
+fn the_text_starts_at_the_padding_or_follows_the_icon() {
+    let (headless, harness) = open();
 
     // Without an icon the text starts at the padding (plus its first glyph's side bearing); with the default
     // `search` icon, the icon sits there and the same text moves by the icon and its gap.
@@ -121,6 +126,11 @@ fn search_typing_errors_escape_and_toggles() {
         bare_start + ICON + ICON_GAP,
         "the text follows the icon"
     );
+}
+
+#[test]
+fn the_field_takes_the_search_widths() {
+    let (_headless, harness) = open();
 
     // Widths: `search-w` where the layout sets none, up to `search-w-max` stretched, down to `search-w-min` squeezed.
     assert_eq!(harness.get_field_width(), SEARCH_W, "`search-w` by default");
@@ -134,6 +144,11 @@ fn search_typing_errors_escape_and_toggles() {
         SEARCH_W_MIN,
         "never under `search-w-min`"
     );
+}
+
+#[test]
+fn with_match_case_only_the_one_toggle_is_match_case() {
+    let (mut headless, harness) = open();
 
     // With the match-case toggle only, the toggle at the field's end is match case.
     headless.click(
@@ -144,6 +159,12 @@ fn search_typing_errors_escape_and_toggles() {
         harness.get_case_match() && !harness.get_case_regex(),
         "the one toggle is match case"
     );
+}
+
+#[test]
+fn typing_applies_after_the_rest_from_the_last_key() {
+    let (mut headless, harness) = open();
+    let y = harness.get_field_y() + ROW_Y;
 
     // Typing applies once it rests.
     headless.click(TEXT_X, y);
@@ -152,23 +173,35 @@ fn search_typing_errors_escape_and_toggles() {
         "a click puts the focus in the text"
     );
     headless.type_text("a");
-    settle(&mut headless);
+    headless.settle();
     headless.advance(SHORT_OF_REST);
-    settle(&mut headless);
+    headless.settle();
     headless.type_text("b");
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_requests(), 0, "nothing applies while typing");
     headless.advance(SHORT_OF_REST);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_requests(),
         0,
         "not before the rest: it counts from the last key, not the first"
     );
     headless.advance(SHORT_OF_REST);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_requests(), 1, "the rest applies the search");
     assert_eq!(harness.get_last_request(), "ab");
+}
+
+#[test]
+fn enter_applies_the_search_at_once() {
+    let (mut headless, harness) = open();
+    let y = harness.get_field_y() + ROW_Y;
+    // «ab» typed and rested, one search, as in the test above.
+    headless.click(TEXT_X, y);
+    headless.type_text("ab");
+    headless.settle();
+    headless.advance(AFTER_REST);
+    headless.settle();
 
     // Enter applies at once, and the rest it cut short adds nothing.
     headless.type_text("c");
@@ -176,12 +209,20 @@ fn search_typing_errors_escape_and_toggles() {
     assert_eq!(harness.get_requests(), 2, "Enter applies at once");
     assert_eq!(harness.get_last_request(), "abc");
     headless.advance(AFTER_REST);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_requests(), 2, "no second search after Enter");
+}
+
+#[test]
+fn an_errors_reason_shows_at_once_while_the_field_has_the_focus() {
+    let (mut headless, harness) = open();
+    let y = harness.get_field_y() + ROW_Y;
+    // The focus in a text that has searched.
+    search_abc(&mut headless, y);
 
     // An error's reason shows at once while the field has the focus.
     harness.set_error_text("Not a valid regular expression".into());
-    settle(&mut headless);
+    headless.settle();
     assert!(
         harness.get_error_shown(),
         "the reason shows under the field"
@@ -193,10 +234,18 @@ fn search_typing_errors_escape_and_toggles() {
         DANGER,
         "an error's edge is `danger`"
     );
-    save_shot(&headless, "error");
+    headless.save_shot(SHOTS, "error");
     harness.set_error_text("".into());
-    settle(&mut headless);
+    headless.settle();
     assert!(!harness.get_error_shown(), "no error, no tooltip");
+}
+
+#[test]
+fn esc_clears_the_text_and_a_second_esc_leaves_the_field() {
+    let (mut headless, harness) = open();
+    let y = harness.get_field_y() + ROW_Y;
+    // A text to clear, after two searches.
+    search_abc(&mut headless, y);
 
     // Esc clears and applies; a second Esc leaves the field.
     headless.press_key(Key::Escape);
@@ -209,26 +258,46 @@ fn search_typing_errors_escape_and_toggles() {
         !harness.get_field_focus(),
         "the second Esc leaves the field"
     );
+}
+
+#[test]
+fn without_the_focus_the_errors_reason_waits_for_the_pointer_to_rest() {
+    let (mut headless, harness) = open();
+    let y = harness.get_field_y() + ROW_Y;
 
     // Without the focus, the error's reason waits for the pointer to rest on the text (once `tooltip-skip` has passed
     // since the last tooltip, which would let it show at once).
-    headless.wait(TOOLTIP_WAIT);
+    headless.wait(PAST_TOOLTIP_DELAY);
     harness.set_error_text("Not a valid regular expression".into());
     headless.hover(TEXT_X, y);
-    settle(&mut headless);
+    headless.settle();
     assert!(!harness.get_error_shown(), "not at once on hover");
-    headless.advance(TOOLTIP_WAIT);
-    settle(&mut headless);
+    headless.advance(PAST_TOOLTIP_DELAY);
+    headless.settle();
     assert!(
         harness.get_error_shown(),
         "after the delay on hover over the text"
     );
     harness.set_error_text("".into());
-    settle(&mut headless);
+    headless.settle();
+}
+
+#[test]
+fn a_click_on_the_icon_focuses_the_text() {
+    let (mut headless, harness) = open();
+    let y = harness.get_field_y() + ROW_Y;
 
     // A click on the icon puts the focus back in the text.
     headless.click(ICON_X, y);
     assert!(harness.get_field_focus(), "the icon focuses the text");
+}
+
+#[test]
+fn the_clear_x_shows_only_with_text_on_an_enabled_field() {
+    let (mut headless, harness) = open();
+    let y = harness.get_field_y() + ROW_Y;
+    // The focus in the empty text.
+    headless.click(ICON_X, y);
 
     // The clear `x` shows only with text.
     let width = harness.get_field_width();
@@ -245,7 +314,7 @@ fn search_typing_errors_escape_and_toggles() {
         "no clear `x` when empty"
     );
     headless.type_text("iiii");
-    settle(&mut headless);
+    headless.settle();
     assert!(
         clear_ink(&headless, harness.get_field_y()).is_some(),
         "the clear `x` with text"
@@ -254,6 +323,19 @@ fn search_typing_errors_escape_and_toggles() {
         clear_ink(&headless, harness.get_off_y()).is_none(),
         "no clear `x` on a disabled field"
     );
+}
+
+#[test]
+fn the_toggles_flip_and_search_and_regex_sets_the_mono_step() {
+    let (mut headless, harness) = open();
+    let y = harness.get_field_y() + ROW_Y;
+    let width = harness.get_field_width();
+    // A text typed with the focus kept, after three searches, the last one Esc's.
+    search_abc(&mut headless, y);
+    headless.press_key(Key::Escape);
+    headless.settle();
+    headless.type_text("iiii");
+    headless.settle();
     let body_ink = ink(&headless, harness.get_field_y(), PAD_X + ICON..READ_W);
 
     // The match-case toggle flips and applies, then the regex toggle; with regex on the text is in the mono step.
@@ -263,7 +345,7 @@ fn search_typing_errors_escape_and_toggles() {
     headless.click(width - REGEX_FROM_RIGHT, y);
     assert!(harness.get_field_regex());
     assert_eq!(harness.get_requests(), 5, "a toggle applies the search");
-    settle(&mut headless);
+    headless.settle();
     // Windows only: the mono step's Cascadia Mono, as Segoe UI, is missing on the macOS CI, where both fall back to
     // the same font.
     #[cfg(windows)]
@@ -277,6 +359,23 @@ fn search_typing_errors_escape_and_toggles() {
     }
     #[cfg(not(windows))]
     let _ = body_ink;
+}
+
+#[test]
+fn the_clear_x_empties_the_field_and_searches_keeping_the_focus() {
+    let (mut headless, harness) = open();
+    let y = harness.get_field_y() + ROW_Y;
+    let width = harness.get_field_width();
+    let clear_x = width - CLEAR_FROM_RIGHT;
+    // A text with both toggles on, after five searches: what the tests above leave.
+    search_abc(&mut headless, y);
+    headless.press_key(Key::Escape);
+    headless.settle();
+    headless.type_text("iiii");
+    headless.settle();
+    headless.click(width - CASE_FROM_RIGHT, y);
+    headless.click(width - REGEX_FROM_RIGHT, y);
+    headless.settle();
 
     // The clear `x` empties the field and searches, the focus kept.
     headless.click(clear_x, y);
@@ -284,33 +383,34 @@ fn search_typing_errors_escape_and_toggles() {
     assert_eq!(harness.get_requests(), 6, "clearing searches");
     assert_eq!(harness.get_last_request(), "");
     assert!(harness.get_field_focus(), "the focus stays in the field");
+}
+
+#[test]
+fn a_disabled_field_takes_no_typing() {
+    let (mut headless, harness) = open();
 
     // A disabled field takes no typing.
     headless.click(TEXT_X, harness.get_off_y() + ROW_Y);
     headless.type_text("z");
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_off_text(), "kept");
 }
 
 #[test]
 fn tab_out_of_the_text_turns_the_keyboard_flag_on() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitSearchHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    let (mut headless, harness) = open();
 
     // The pointer brought the focus: no ring. Tab then goes to the next field's text, which sets no flag of its own,
     // so the field Tab leaves turns it on (`docs/slint.md` › Borders and focus), as the TextField does.
     headless.click(TEXT_X, harness.get_plain_y() + ROW_Y);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         harness.get_plain_focus(),
         "a click puts the focus in the text"
     );
     harness.global::<InputMode>().set_keyboard(false);
     headless.press_key(Key::Tab);
-    settle(&mut headless);
+    headless.settle();
     assert!(!harness.get_plain_focus(), "Tab moves to the next field");
     assert!(
         harness.global::<InputMode>().get_keyboard(),

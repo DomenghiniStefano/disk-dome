@@ -6,11 +6,10 @@
 //! the control hugs its segments, or fills its layout's width split equally; `small` and `normal` take the controls'
 //! heights. The Kit forces a hover or a press on the segment after the chosen one.
 
-use std::time::Duration;
-
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::KitSegmentedHarness;
 use dome_ui_headless::Headless;
+use dome_ui_headless::waits::PAST_TOOLTIP_DELAY;
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -20,8 +19,6 @@ const HEIGHT: u32 = 600;
 const INSET: f32 = 2.0;
 /// An icon-only segment is square: `Size.control` (28 at normal density) less the inset above and below.
 const ICON_SEGMENT: f32 = 28.0 - 2.0 * INSET;
-/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
-const AFTER_DELAY: Duration = Duration::from_millis(700);
 
 /// Inside a segment, off its centred label: a pixel of the segment's own fill.
 const FILL_PROBE: f32 = 8.0;
@@ -31,23 +28,36 @@ fn icon_segment(index: u8) -> f32 {
     INSET + ICON_SEGMENT * f32::from(index) + ICON_SEGMENT / 2.0
 }
 
-/// Two turns of the loop: a timer or a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
-
 /// `ControlLook.height` at normal density: `small` `control-sm`, the default `normal` `control`.
 const SMALL_HEIGHT: f32 = 24.0;
 const NORMAL_HEIGHT: f32 = 28.0;
 
-#[test]
-fn both_sizes_take_the_controls_heights() {
+/// The harness shown off screen, its first frames drawn, on this test's thread.
+fn open() -> (Headless, KitSegmentedHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitSegmentedHarness::new().expect("the harness compiles");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    headless.settle();
+    (headless, harness)
+}
+
+/// The icon-only control focused by a click, «System» chosen from the keyboard and its tooltip put away with Esc.
+fn choose_system_by_keyboard(headless: &mut Headless, harness: &KitSegmentedHarness) {
+    let icons_y = harness.get_icons_y() + INSET + 4.0;
+    headless.hover(icon_segment(0), harness.get_icons_y() + 200.0);
+    headless.click(icon_segment(0), icons_y);
+    headless.hover(icon_segment(0), harness.get_icons_y() + 200.0);
+    headless.settle();
+    headless.press_key(Key::RightArrow);
+    headless.settle();
+    headless.press_key(Key::Escape);
+    headless.settle();
+}
+
+#[test]
+fn both_sizes_take_the_controls_heights() {
+    let (_headless, harness) = open();
 
     assert_eq!(
         harness.get_text_height(),
@@ -62,19 +72,21 @@ fn both_sizes_take_the_controls_heights() {
 }
 
 #[test]
-fn segmented_widths_keyboard_pointer_and_tooltips() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitSegmentedHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+fn long_labels_give_way_to_their_box() {
+    let (_headless, harness) = open();
 
-    // Widths: long labels give way to their box; hugging stays narrower than the panel; filling takes it all.
     assert_eq!(
         harness.get_long_width(),
         harness.get_narrow_box(),
         "long labels give way to their box"
     );
+}
+
+#[test]
+fn a_control_hugs_its_segments_or_fills_its_layouts_width_split_equally() {
+    let (headless, harness) = open();
+
+    // Widths: hugging stays narrower than the panel; filling takes it all.
     assert!(
         harness.get_hug_width() < harness.get_panel(),
         "a hugging control keeps its own width"
@@ -95,17 +107,27 @@ fn segmented_widths_keyboard_pointer_and_tooltips() {
         "the first segment reaches the middle"
     );
     assert_ne!(pixel(INSET + half + 2.0), chosen, "and stops there");
+}
+
+#[test]
+fn a_cut_label_says_its_full_text_in_its_tooltip() {
+    let (mut headless, harness) = open();
 
     // A cut label says its full text in the tooltip.
     headless.hover(INSET + FILL_PROBE, harness.get_long_y() + INSET + 4.0);
-    settle(&mut headless);
-    headless.advance(AFTER_DELAY);
-    settle(&mut headless);
+    headless.settle();
+    headless.advance(PAST_TOOLTIP_DELAY);
+    headless.settle();
     assert_eq!(
         harness.get_long_tooltip(),
         0,
         "a cut label says its full text"
     );
+}
+
+#[test]
+fn a_segments_shortcut_shows_in_its_tooltip() {
+    let (mut headless, harness) = open();
 
     // A whole label with a shortcut says the shortcut (Tree, the last text segment): with neither it would say
     // nothing.
@@ -113,14 +135,19 @@ fn segmented_widths_keyboard_pointer_and_tooltips() {
         harness.get_text_width() - INSET - FILL_PROBE,
         harness.get_text_y() + INSET + 4.0,
     );
-    settle(&mut headless);
-    headless.advance(AFTER_DELAY);
-    settle(&mut headless);
+    headless.settle();
+    headless.advance(PAST_TOOLTIP_DELAY);
+    headless.settle();
     assert_eq!(
         harness.get_text_tooltip(),
         3,
         "a segment's shortcut shows in its tooltip"
     );
+}
+
+#[test]
+fn the_arrows_home_and_end_skip_a_disabled_segment_and_go_round() {
+    let (mut headless, harness) = open();
 
     // The keyboard on the text segments: Table, Both (disabled), Map, Tree.
     headless.click(INSET + 4.0, harness.get_text_y() + INSET + 4.0);
@@ -149,6 +176,11 @@ fn segmented_widths_keyboard_pointer_and_tooltips() {
     assert_eq!(harness.get_text_current_index(), 3);
     headless.press_key(Key::Home);
     assert_eq!(harness.get_text_current_index(), 0);
+}
+
+#[test]
+fn icon_only_segments_are_square() {
+    let (_headless, harness) = open();
 
     // Icon-only segments are square: three of them in the frame.
     assert_eq!(
@@ -156,13 +188,23 @@ fn segmented_widths_keyboard_pointer_and_tooltips() {
         3.0 * ICON_SEGMENT + 2.0 * INSET,
         "icon-only segments are square"
     );
+}
+
+#[test]
+fn a_click_on_a_disabled_segment_chooses_nothing() {
+    let (mut headless, harness) = open();
 
     // A click on the disabled icon segment chooses nothing.
     let icons_y = harness.get_icons_y() + INSET + 4.0;
     headless.click(icon_segment(1), icons_y);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_icons_current_index(), 0);
     assert_eq!(harness.get_icons_selections(), 0);
+}
+
+#[test]
+fn resting_on_a_disabled_segment_says_why() {
+    let (mut headless, harness) = open();
 
     // Resting on a disabled segment says why: «Both» is not icon-only and its label is whole, so only its `tooltip`
     // can make one show.
@@ -170,29 +212,46 @@ fn segmented_widths_keyboard_pointer_and_tooltips() {
         harness.get_text_both_x() + FILL_PROBE,
         harness.get_text_y() + INSET + 4.0,
     );
-    settle(&mut headless);
-    headless.advance(AFTER_DELAY);
-    settle(&mut headless);
+    headless.settle();
+    headless.advance(PAST_TOOLTIP_DELAY);
+    headless.settle();
     assert_eq!(harness.get_text_tooltip(), 1, "a disabled segment says why");
+}
+
+#[test]
+fn resting_on_an_icon_only_segment_shows_its_text() {
+    let (mut headless, harness) = open();
+    let icons_y = harness.get_icons_y() + INSET + 4.0;
 
     // Resting on an icon-only segment shows its text.
     headless.hover(icon_segment(2), icons_y);
-    settle(&mut headless);
-    headless.advance(AFTER_DELAY);
-    settle(&mut headless);
+    headless.settle();
+    headless.advance(PAST_TOOLTIP_DELAY);
+    headless.settle();
     assert_eq!(
         harness.get_icons_tooltip(),
         2,
         "an icon-only segment says its text"
     );
+}
+
+#[test]
+fn keyboard_focus_shows_the_chosen_segments_tooltip_and_esc_puts_it_away() {
+    let (mut headless, harness) = open();
+    let icons_y = harness.get_icons_y() + INSET + 4.0;
+    // A tooltip already shown by resting on «System», as in the test above.
+    headless.hover(icon_segment(2), icons_y);
+    headless.settle();
+    headless.advance(PAST_TOOLTIP_DELAY);
+    headless.settle();
 
     // From the keyboard, the chosen segment's tooltip shows at once; Esc puts it away.
     headless.hover(icon_segment(0), harness.get_icons_y() + 200.0);
     headless.click(icon_segment(0), icons_y);
     headless.hover(icon_segment(0), harness.get_icons_y() + 200.0);
-    settle(&mut headless);
+    headless.settle();
     headless.press_key(Key::RightArrow);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_icons_current_index(),
         2,
@@ -205,11 +264,17 @@ fn segmented_widths_keyboard_pointer_and_tooltips() {
         "keyboard focus shows the tooltip"
     );
     headless.press_key(Key::Escape);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_icons_tooltip(), -1, "Esc puts it away");
+}
 
-    // One Tab stop per control: Shift+Tab goes back to the text segments, whose arrows then answer; ↑ and ↓ choose as
-    // ← and →.
+#[test]
+fn each_control_is_one_tab_stop() {
+    let (mut headless, harness) = open();
+    // The focus on the icon-only control, as in the test above.
+    choose_system_by_keyboard(&mut headless, &harness);
+
+    // One Tab stop per control: Shift+Tab goes back to the text segments, whose arrows then answer.
     headless.press_key_with(Key::Shift, Key::Tab);
     headless.press_key(Key::RightArrow);
     assert_eq!(
@@ -217,6 +282,17 @@ fn segmented_widths_keyboard_pointer_and_tooltips() {
         2,
         "Shift+Tab reaches the control before: one Tab stop each"
     );
+}
+
+#[test]
+fn up_and_down_choose_as_left_and_right() {
+    let (mut headless, harness) = open();
+    // Back on the text segments, «Map» chosen, as in the test above.
+    choose_system_by_keyboard(&mut headless, &harness);
+    headless.press_key_with(Key::Shift, Key::Tab);
+    headless.press_key(Key::RightArrow);
+
+    // ↑ and ↓ choose as ← and →.
     headless.press_key(Key::UpArrow);
     assert_eq!(
         harness.get_text_current_index(),
@@ -233,11 +309,7 @@ fn segmented_widths_keyboard_pointer_and_tooltips() {
 
 #[test]
 fn the_kit_forces_the_segment_after_the_chosen_one() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitSegmentedHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    let (headless, harness) = open();
 
     // Three equal segments filling the panel, the first chosen, the Kit's hover forced: it shows on the second only.
     let third = (harness.get_panel() - 2.0 * INSET) / 3.0;

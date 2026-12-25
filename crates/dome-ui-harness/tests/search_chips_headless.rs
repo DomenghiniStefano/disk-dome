@@ -14,13 +14,12 @@
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves a few chips and many, in both themes.
 
 use std::cell::RefCell;
-use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Duration;
 
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitSearchChipsHarness, SearchFieldChip, Theme, ThemeMode};
 use dome_ui_headless::Headless;
+use dome_ui_headless::waits::{PAST_FAST, PAST_SEARCH_REST};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::Key;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -43,10 +42,6 @@ const INTO_TEXT: f32 = 220.0;
 /// The columns looked at just before the clear `x`, and how many chips make the line overflow.
 const END_SPAN: f32 = 60.0;
 const MANY: usize = 10;
-/// Past the colours' change after a theme switch (`Motion.fast`), with room for a busy machine.
-const FADE: Duration = Duration::from_millis(300);
-/// Past the typing's rest (`search-rest`, 150 ms) before a search applies.
-const PAST_REST: Duration = Duration::from_millis(200);
 /// `chip-min-w` (`crates/dome-ui/ui/components/chip/chip.slint`): how narrow a chip would give way to outside a field.
 const CHIP_MIN: f32 = 48.0;
 /// The icon's slot, from `field-pad-x` (6) to the chips' start less its gap `space-4` (4).
@@ -79,32 +74,8 @@ fn texts(chips: &VecModel<SearchFieldChip>) -> Vec<String> {
     chips.iter().map(|chip| chip.text.to_string()).collect()
 }
 
-fn save_shot(headless: &Headless, name: &str) {
-    let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
-        return;
-    };
-    let path = PathBuf::from(folder).join(format!("search-chips-{name}.bmp"));
-    std::fs::write(&path, headless.bmp()).expect("the shots folder is writable");
-}
-
-/// Two turns of the loop: a timer or a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
-
-/// Types text key after key, a frame after each, as a user types.
-fn type_keys(headless: &mut Headless, text: &str) {
-    for c in text.chars() {
-        headless.type_text(&c.to_string());
-        settle(headless);
-    }
-}
-
-fn key(headless: &mut Headless, key: Key) {
-    headless.press_key(key);
-    settle(headless);
-}
+/// The prefix of this test's shots (`Headless::save_shot`).
+const SHOTS: &str = "search-chips";
 
 /// The pixels of a run of columns across the middle of the field.
 fn span(headless: &Headless, from: f32, to: f32, middle: f32) -> Vec<[u8; 4]> {
@@ -112,15 +83,42 @@ fn span(headless: &Headless, from: f32, to: f32, middle: f32) -> Vec<[u8; 4]> {
         .map(|x| headless.pixel(x, middle as usize))
         .collect()
 }
+/// The field's placeholder, which names its text for screen readers.
+const PLACEHOLDER: &str = "Search names, types and sizes";
 
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn search_chips_keys_pointer_and_overflow() {
+/// The test as the owner: it removes a chip, or all of them, when the field asks.
+fn remove_when_asked(harness: &KitSearchChipsHarness, chips: &Rc<VecModel<SearchFieldChip>>) {
+    harness.on_chip_removed({
+        let chips = chips.clone();
+        move |index| {
+            chips.remove(index as usize);
+        }
+    });
+    harness.on_chips_cleared({
+        let chips = chips.clone();
+        move || chips.set_vec(Vec::new())
+    });
+}
+
+/// The test as the owner of the harness's field: its chips, and what the field asked and said.
+struct Owner {
+    headless: Headless,
+    harness: KitSearchChipsHarness,
+    chips: Rc<VecModel<SearchFieldChip>>,
+    asked: Rc<RefCell<Vec<String>>>,
+    clicked: Rc<RefCell<Vec<i32>>>,
+}
+
+/// The harness shown, its field holding these chips and no focus; the test makes, removes and notes chips as the field
+/// asks.
+fn open(held: &[&str]) -> Owner {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitSearchChipsHarness::new().expect("the harness compiles");
     design_system::install(&harness);
 
-    let chips = Rc::new(VecModel::<SearchFieldChip>::default());
+    let chips = Rc::new(VecModel::from(
+        held.iter().map(|text| chip(text)).collect::<Vec<_>>(),
+    ));
     harness.set_chips(ModelRc::from(chips.clone()));
     let asked = Rc::new(RefCell::new(Vec::<String>::new()));
     let clicked = Rc::new(RefCell::new(Vec::<i32>::new()));
@@ -145,8 +143,49 @@ fn search_chips_keys_pointer_and_overflow() {
     });
     harness.set_lone_text("ext:mp4".into());
     harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    headless.settle();
+    Owner {
+        headless,
+        harness,
+        chips,
+        asked,
+        clicked,
+    }
+}
 
+/// The harness shown, its field holding these chips, the focus in the empty text; the test removes chips when the
+/// field asks.
+fn field_with_chips(
+    texts: &[&str],
+) -> (
+    Headless,
+    KitSearchChipsHarness,
+    Rc<VecModel<SearchFieldChip>>,
+) {
+    let Owner {
+        mut headless,
+        harness,
+        chips,
+        ..
+    } = open(texts);
+    // A click on the leading icon puts the focus in the text, wherever the chips end.
+    let (x, y) = (harness.get_field_x(), harness.get_field_y());
+    headless.click(x + ICON_FROM + ICON_GAP, y + BOX / 2.0);
+    headless.settle();
+    assert!(harness.get_field_focus(), "the focus is in the text");
+    (headless, harness, chips)
+}
+
+/// The field's start and width, its vertical middle and where its chips start.
+#[derive(Clone, Copy)]
+struct Place {
+    x: f32,
+    width: f32,
+    middle: f32,
+    strip: f32,
+}
+
+fn place(harness: &KitSearchChipsHarness) -> Place {
     let (x, y, width) = (
         harness.get_field_x(),
         harness.get_field_y(),
@@ -154,11 +193,85 @@ fn search_chips_keys_pointer_and_overflow() {
     );
     let middle = y + BOX / 2.0;
     let strip = x + STRIP_X;
-    // The leading icon's slot, which the scrolled line never covers.
-    let icon_slot = |headless: &Headless| span(headless, x + ICON_FROM, strip - ICON_GAP, middle);
-    let icon_at_rest = icon_slot(&headless);
-    // The placeholder's first letters where the text starts while the field is empty, and the text's room after a
-    // chip as wide as the lone one.
+    Place {
+        x,
+        width,
+        middle,
+        strip,
+    }
+}
+
+/// Focuses the empty text, types a filter and presses Space, which makes its chip, then lets the search's rest pass.
+fn chip_by_space(headless: &mut Headless, at: Place) {
+    headless.click(at.x + INTO_TEXT, at.middle);
+    headless.type_keys("ext:mp4");
+    headless.key(Key::Space);
+    headless.wait(PAST_SEARCH_REST);
+}
+
+/// A chip, then «holiday» with a space after it and one before it.
+fn text_beside_a_chip(headless: &mut Headless, at: Place) {
+    chip_by_space(headless, at);
+    headless.type_keys("holiday");
+    headless.key(Key::Space);
+    headless.caret_to_start();
+    headless.settle();
+    headless.key(Key::Space);
+}
+
+/// The focus in the text, a chip made and dropped with the clear `x`, then many chips: the line overflows.
+fn many_chips(headless: &mut Headless, chips: &VecModel<SearchFieldChip>, at: Place) {
+    headless.click(at.x + INTO_TEXT, at.middle);
+    headless.type_keys("type:video ");
+    headless.click(at.x + at.width - CLEAR_FROM_END, at.middle);
+    headless.settle();
+    chips.set_vec(
+        (0..MANY)
+            .map(|at| chip(&format!("ext:type{at}")))
+            .collect::<Vec<_>>(),
+    );
+    headless.settle();
+}
+
+/// The chip the arrows chose, as a screen reader hears it: the field's description, when it names one of its chips
+/// (otherwise it counts them).
+fn chosen(harness: &KitSearchChipsHarness, chips: &VecModel<SearchFieldChip>) -> Option<String> {
+    ElementHandle::find_by_accessible_label(harness, PLACEHOLDER)
+        .find(|element| element.accessible_role() == Some(AccessibleRole::Search))
+        .and_then(|field| field.accessible_description())
+        .map(|description| description.to_string())
+        .filter(|description| texts(chips).contains(description))
+}
+
+#[test]
+fn the_placeholder_shows_in_an_empty_field() {
+    let Owner {
+        headless, harness, ..
+    } = open(&[]);
+    let Place {
+        x, middle, strip, ..
+    } = place(&harness);
+    let ground = headless.pixel((x + GROUND_IN) as usize, middle as usize);
+    assert!(
+        span(&headless, strip, strip + PLACEHOLDER_SPAN, middle)
+            .iter()
+            .any(|pixel| *pixel != ground),
+        "the placeholder shows in an empty field"
+    );
+}
+
+#[test]
+fn space_after_a_complete_filter_makes_a_chip_and_searches_after_the_rest() {
+    let Owner {
+        mut headless,
+        harness,
+        chips,
+        ..
+    } = open(&[]);
+    let Place {
+        x, middle, strip, ..
+    } = place(&harness);
+    // The text's room after a chip as wide as the lone one.
     let lone = harness.get_lone_width();
     let after_chip = |headless: &Headless| {
         span(
@@ -169,19 +282,13 @@ fn search_chips_keys_pointer_and_overflow() {
         )
     };
     let ground = headless.pixel((x + GROUND_IN) as usize, middle as usize);
-    assert!(
-        span(&headless, strip, strip + PLACEHOLDER_SPAN, middle)
-            .iter()
-            .any(|pixel| *pixel != ground),
-        "the placeholder shows in an empty field"
-    );
 
     // Space after a complete filter makes a chip and types nothing; the search follows after the rest, as after typing.
     headless.click(x + INTO_TEXT, middle);
     assert!(harness.get_field_focus());
-    type_keys(&mut headless, "ext:mp4");
+    headless.type_keys("ext:mp4");
     let searches = harness.get_requests();
-    key(&mut headless, Key::Space);
+    headless.key(Key::Space);
     assert_eq!(texts(&chips), ["ext:mp4"], "a chip");
     assert_eq!(harness.get_field_text(), "", "the filter left the text");
     assert!(
@@ -189,78 +296,178 @@ fn search_chips_keys_pointer_and_overflow() {
         "no placeholder once a chip leads the empty text"
     );
     assert_eq!(harness.get_requests(), searches, "not at once");
-    headless.wait(PAST_REST);
+    headless.wait(PAST_SEARCH_REST);
     assert_eq!(harness.get_requests(), searches + 1, "after the rest");
-    save_shot(&headless, "one");
+    headless.save_shot(SHOTS, "one");
+}
+
+#[test]
+fn space_elsewhere_types_a_space() {
+    let Owner {
+        mut headless,
+        harness,
+        asked,
+        ..
+    } = open(&[]);
+    // A chip made by Space, as in the test above: the field has asked once.
+    chip_by_space(&mut headless, place(&harness));
 
     // After another word Space types; before the text's end it types without asking.
-    type_keys(&mut headless, "holiday");
-    key(&mut headless, Key::Space);
+    headless.type_keys("holiday");
+    headless.key(Key::Space);
     assert_eq!(harness.get_field_text(), "holiday ");
     assert_eq!(asked.borrow().len(), 2, "Space after the text asked");
     headless.caret_to_start();
-    settle(&mut headless);
-    key(&mut headless, Key::Space);
+    headless.settle();
+    headless.key(Key::Space);
     assert_eq!(
         harness.get_field_text(),
         " holiday ",
         "a space at the start"
     );
     assert_eq!(asked.borrow().len(), 2, "not at the end: not asked");
+}
+
+#[test]
+fn esc_empties_the_text_and_the_chips() {
+    let Owner {
+        mut headless,
+        harness,
+        chips,
+        ..
+    } = open(&[]);
+    // A chip and a text to empty.
+    text_beside_a_chip(&mut headless, place(&harness));
 
     // Esc empties the text and the chips, and searches; the focus stays.
+    assert_eq!(chips.row_count(), 1, "a chip to drop");
     let searches = harness.get_requests();
-    key(&mut headless, Key::Escape);
+    headless.key(Key::Escape);
     assert_eq!(harness.get_field_text(), "");
     assert!(chips.row_count() == 0, "Esc dropped the chips");
     assert_eq!(harness.get_requests(), searches + 1);
     assert!(harness.get_field_focus());
+}
+
+#[test]
+fn enter_makes_the_chip_and_searches_what_is_left() {
+    let Owner {
+        mut headless,
+        harness,
+        chips,
+        ..
+    } = open(&[]);
+    // Esc on a chip and a text, as in the test above: the searches are counted from before it.
+    text_beside_a_chip(&mut headless, place(&harness));
+    let searches = harness.get_requests();
+    headless.key(Key::Escape);
 
     // Enter makes the chip and searches what is left.
-    type_keys(&mut headless, "size:>1GB");
-    key(&mut headless, Key::Return);
+    headless.type_keys("size:>1GB");
+    headless.key(Key::Return);
     assert_eq!(texts(&chips), ["size:>1GB"], "Enter made the chip");
     assert_eq!(harness.get_requests(), searches + 2, "and searched");
     assert_eq!(harness.get_last_request(), "");
+}
+
+#[test]
+fn backspace_takes_a_letter_then_the_last_chip() {
+    let (mut headless, _harness, chips) = field_with_chips(&["size:>1GB"]);
 
     // Backspace takes back a letter first, then the last chip once the text is empty.
-    type_keys(&mut headless, "a");
-    key(&mut headless, Key::Backspace);
+    headless.type_keys("a");
+    headless.key(Key::Backspace);
     assert_eq!(
         texts(&chips),
         ["size:>1GB"],
         "the letter went, not the chip"
     );
-    key(&mut headless, Key::Backspace);
+    headless.key(Key::Backspace);
     assert!(chips.row_count() == 0, "then the chip");
+}
 
-    // A click on a chip says so and leaves the focus in the text; a click on its `x` removes it.
-    type_keys(&mut headless, "ext:mp4 ");
+#[test]
+fn a_click_on_a_chip_says_so_and_keeps_the_focus() {
+    let Owner {
+        mut headless,
+        harness,
+        chips,
+        clicked,
+        ..
+    } = open(&[]);
+    let Place {
+        x, middle, strip, ..
+    } = place(&harness);
+    headless.click(x + INTO_TEXT, middle);
+
+    headless.type_keys("ext:mp4 ");
     assert_eq!(texts(&chips), ["ext:mp4"]);
     headless.click(strip + INTO_CHIP, middle);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(*clicked.borrow(), [0], "the chip says it was clicked");
     assert!(harness.get_field_focus(), "the focus is in the text");
+}
+
+#[test]
+fn a_click_on_a_chips_x_removes_it() {
+    let Owner {
+        mut headless,
+        harness,
+        chips,
+        ..
+    } = open(&[]);
+    let Place {
+        x, middle, strip, ..
+    } = place(&harness);
+    // A chip clicked, the focus in the text, as in the test above.
+    headless.click(x + INTO_TEXT, middle);
+    headless.type_keys("ext:mp4 ");
+    headless.click(strip + INTO_CHIP, middle);
+    headless.settle();
+
+    assert_eq!(chips.row_count(), 1, "a chip to remove");
     let chip_end = strip + harness.get_lone_width();
     headless.click(chip_end - CHIP_X_FROM_END, middle);
-    settle(&mut headless);
+    headless.settle();
     assert!(chips.row_count() == 0, "its `x` removed it");
     assert!(harness.get_field_focus(), "the focus stayed in the text");
+}
+
+#[test]
+fn the_clear_x_shows_with_chips_alone_and_empties_the_field() {
+    let Owner {
+        mut headless,
+        harness,
+        chips,
+        ..
+    } = open(&[]);
+    let Place {
+        x, width, middle, ..
+    } = place(&harness);
+    headless.click(x + INTO_TEXT, middle);
 
     // The clear `x` shows with chips alone, and empties the field.
-    type_keys(&mut headless, "type:video ");
+    headless.type_keys("type:video ");
     assert_eq!(harness.get_field_text(), "");
     headless.click(x + width - CLEAR_FROM_END, middle);
-    settle(&mut headless);
+    headless.settle();
     assert!(chips.row_count() == 0, "the clear `x` dropped the chips");
+}
 
-    // Many chips: the field keeps its height; the line scrolls so the typed text shows before the clear `x`.
-    chips.set_vec(
-        (0..MANY)
-            .map(|at| chip(&format!("ext:type{at}")))
-            .collect::<Vec<_>>(),
-    );
-    settle(&mut headless);
+#[test]
+fn many_chips_keep_the_fields_height_and_their_whole_width() {
+    let Owner {
+        mut headless,
+        harness,
+        chips,
+        ..
+    } = open(&[]);
+    let at = place(&harness);
+    let Place {
+        x, middle, strip, ..
+    } = at;
+    many_chips(&mut headless, &chips, at);
+
     assert_eq!(
         harness.get_field_height(),
         BOX,
@@ -285,10 +492,32 @@ fn search_chips_keys_pointer_and_overflow() {
         .all(|pixel| *pixel != ground),
         "the chips keep their whole width"
     );
+}
+
+#[test]
+fn the_line_scrolls_so_the_typed_text_shows_clipped_at_the_icon() {
+    let Owner {
+        mut headless,
+        harness,
+        chips,
+        ..
+    } = open(&[]);
+    let at = place(&harness);
+    let Place {
+        x,
+        width,
+        middle,
+        strip,
+    } = at;
+    // The leading icon's slot, which the scrolled line never covers.
+    let icon_slot = |headless: &Headless| span(headless, x + ICON_FROM, strip - ICON_GAP, middle);
+    let icon_at_rest = icon_slot(&headless);
+    many_chips(&mut headless, &chips, at);
+
     let end_from = x + width - CLEAR_FROM_END - END_SPAN;
     let end_to = x + width - CLEAR_FROM_END - BOX / 2.0;
     let before = span(&headless, end_from, end_to, middle);
-    type_keys(&mut headless, "WWW");
+    headless.type_keys("WWW");
     assert_ne!(
         span(&headless, end_from, end_to, middle),
         before,
@@ -299,16 +528,37 @@ fn search_chips_keys_pointer_and_overflow() {
         icon_at_rest,
         "the scrolled line is clipped at the icon"
     );
-    save_shot(&headless, "many");
+    headless.save_shot(SHOTS, "many");
     harness.global::<Theme>().set_mode(ThemeMode::Light);
-    headless.wait(FADE);
-    save_shot(&headless, "many-light");
+    headless.wait(PAST_FAST);
+    headless.save_shot(SHOTS, "many-light");
     harness.global::<Theme>().set_mode(ThemeMode::Dark);
-    headless.wait(FADE);
+    headless.wait(PAST_FAST);
+}
+
+#[test]
+fn backspace_keeps_the_lines_end_in_view() {
+    let Owner {
+        mut headless,
+        harness,
+        chips,
+        ..
+    } = open(&[]);
+    let at = place(&harness);
+    let Place {
+        x, width, middle, ..
+    } = at;
+    many_chips(&mut headless, &chips, at);
+    let ground = span(&headless, x + 3.0, x + 4.0, middle)[0];
+    let end_from = x + width - CLEAR_FROM_END - END_SPAN;
+    let end_to = x + width - CLEAR_FROM_END - BOX / 2.0;
+    // The typed text at the line's end, at rest.
+    headless.type_keys("WWW");
+    headless.wait(PAST_FAST);
 
     // Backspace takes the letters, then the last chip: the line's end stays in view, a chip before the clear `x`.
     for _ in 0.."WWW".len() + 1 {
-        key(&mut headless, Key::Backspace);
+        headless.key(Key::Backspace);
     }
     assert_eq!(chips.row_count(), MANY - 1);
     assert!(
@@ -317,10 +567,32 @@ fn search_chips_keys_pointer_and_overflow() {
             .any(|pixel| *pixel != ground),
         "the line's end is still in view"
     );
+}
+
+#[test]
+fn fewer_chips_bring_the_line_back_to_its_start() {
+    let Owner {
+        mut headless,
+        harness,
+        chips,
+        ..
+    } = open(&[]);
+    let at = place(&harness);
+    let Place {
+        x, middle, strip, ..
+    } = at;
+    many_chips(&mut headless, &chips, at);
+    let ground = span(&headless, x + 3.0, x + 4.0, middle)[0];
+    // Scrolled to the line's end and back by a chip, as in the tests above.
+    headless.type_keys("WWW");
+    headless.wait(PAST_FAST);
+    for _ in 0.."WWW".len() + 1 {
+        headless.key(Key::Backspace);
+    }
 
     // Fewer chips bring the line back to its start: the first chip shows where the chips start.
     chips.set_vec(vec![chip("ext:mp4")]);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         span(&headless, strip + 2.0, strip + INTO_CHIP, middle)
             .iter()
@@ -329,85 +601,31 @@ fn search_chips_keys_pointer_and_overflow() {
     );
 }
 
-/// The field's placeholder, which names its text for screen readers.
-const PLACEHOLDER: &str = "Search names, types and sizes";
-
-/// The test as the owner: it removes a chip, or all of them, when the field asks.
-fn remove_when_asked(harness: &KitSearchChipsHarness, chips: &Rc<VecModel<SearchFieldChip>>) {
-    harness.on_chip_removed({
-        let chips = chips.clone();
-        move |index| {
-            chips.remove(index as usize);
-        }
-    });
-    harness.on_chips_cleared({
-        let chips = chips.clone();
-        move || chips.set_vec(Vec::new())
-    });
-}
-
-/// The harness shown, its field holding these chips, the focus in the empty text; the test removes chips when the
-/// field asks.
-fn field_with_chips(
-    texts: &[&str],
-) -> (
-    Headless,
-    KitSearchChipsHarness,
-    Rc<VecModel<SearchFieldChip>>,
-) {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitSearchChipsHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    let chips = Rc::new(VecModel::from(
-        texts.iter().map(|text| chip(text)).collect::<Vec<_>>(),
-    ));
-    harness.set_chips(ModelRc::from(chips.clone()));
-    remove_when_asked(&harness, &chips);
-    harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
-    // A click on the leading icon puts the focus in the text, wherever the chips end.
-    let (x, y) = (harness.get_field_x(), harness.get_field_y());
-    headless.click(x + ICON_FROM + ICON_GAP, y + BOX / 2.0);
-    settle(&mut headless);
-    assert!(harness.get_field_focus(), "the focus is in the text");
-    (headless, harness, chips)
-}
-
-/// The chip the arrows chose, as a screen reader hears it: the field's description, when it names one of its chips
-/// (otherwise it counts them).
-fn chosen(harness: &KitSearchChipsHarness, chips: &VecModel<SearchFieldChip>) -> Option<String> {
-    ElementHandle::find_by_accessible_label(harness, PLACEHOLDER)
-        .find(|element| element.accessible_role() == Some(AccessibleRole::Search))
-        .and_then(|field| field.accessible_description())
-        .map(|description| description.to_string())
-        .filter(|description| texts(chips).contains(description))
-}
-
 /// ← at the text's start chooses the last chip, ← → walk the chips (← stops at the first), → past the last one goes
 /// back to the text.
 #[test]
 fn the_arrows_walk_the_chips_from_the_texts_start() {
     let (mut headless, harness, chips) = field_with_chips(&["ext:mp4", "size:>1GB", "type:video"]);
     assert_eq!(chosen(&harness, &chips), None);
-    key(&mut headless, Key::LeftArrow);
+    headless.key(Key::LeftArrow);
     assert_eq!(
         chosen(&harness, &chips).as_deref(),
         Some("type:video"),
         "← chose the last chip"
     );
-    key(&mut headless, Key::LeftArrow);
+    headless.key(Key::LeftArrow);
     assert_eq!(chosen(&harness, &chips).as_deref(), Some("size:>1GB"));
-    key(&mut headless, Key::LeftArrow);
-    key(&mut headless, Key::LeftArrow);
+    headless.key(Key::LeftArrow);
+    headless.key(Key::LeftArrow);
     assert_eq!(
         chosen(&harness, &chips).as_deref(),
         Some("ext:mp4"),
         "← stops at the first chip"
     );
-    key(&mut headless, Key::RightArrow);
-    key(&mut headless, Key::RightArrow);
+    headless.key(Key::RightArrow);
+    headless.key(Key::RightArrow);
     assert_eq!(chosen(&harness, &chips).as_deref(), Some("type:video"));
-    key(&mut headless, Key::RightArrow);
+    headless.key(Key::RightArrow);
     assert_eq!(
         chosen(&harness, &chips),
         None,
@@ -420,15 +638,15 @@ fn the_arrows_walk_the_chips_from_the_texts_start() {
 #[test]
 fn left_inside_the_text_moves_the_caret() {
     let (mut headless, harness, chips) = field_with_chips(&["ext:mp4"]);
-    type_keys(&mut headless, "ab");
-    key(&mut headless, Key::LeftArrow);
+    headless.type_keys("ab");
+    headless.key(Key::LeftArrow);
     assert_eq!(
         chosen(&harness, &chips),
         None,
         "the caret moved, no chip chosen"
     );
-    key(&mut headless, Key::LeftArrow);
-    key(&mut headless, Key::LeftArrow);
+    headless.key(Key::LeftArrow);
+    headless.key(Key::LeftArrow);
     assert_eq!(
         chosen(&harness, &chips).as_deref(),
         Some("ext:mp4"),
@@ -441,29 +659,29 @@ fn left_inside_the_text_moves_the_caret() {
 #[test]
 fn delete_removes_the_chosen_chip_and_the_choice_moves_on() {
     let (mut headless, harness, chips) = field_with_chips(&["ext:mp4", "size:>1GB", "type:video"]);
-    key(&mut headless, Key::LeftArrow);
-    key(&mut headless, Key::LeftArrow);
-    key(&mut headless, Key::Delete);
+    headless.key(Key::LeftArrow);
+    headless.key(Key::LeftArrow);
+    headless.key(Key::Delete);
     assert_eq!(texts(&chips), ["ext:mp4", "type:video"]);
     assert_eq!(
         chosen(&harness, &chips).as_deref(),
         Some("type:video"),
         "the chip after it"
     );
-    key(&mut headless, Key::Backspace);
+    headless.key(Key::Backspace);
     assert_eq!(texts(&chips), ["ext:mp4"]);
     assert_eq!(
         chosen(&harness, &chips).as_deref(),
         Some("ext:mp4"),
         "the last one gone: the chip before it"
     );
-    key(&mut headless, Key::Backspace);
+    headless.key(Key::Backspace);
     assert!(chips.row_count() == 0, "none left");
     assert!(
         harness.get_field_focus(),
         "the text has the focus, and the keys"
     );
-    type_keys(&mut headless, "a");
+    headless.type_keys("a");
     assert_eq!(harness.get_field_text(), "a");
 }
 
@@ -471,12 +689,12 @@ fn delete_removes_the_chosen_chip_and_the_choice_moves_on() {
 #[test]
 fn esc_or_typing_goes_back_to_the_text() {
     let (mut headless, harness, chips) = field_with_chips(&["ext:mp4", "size:>1GB"]);
-    key(&mut headless, Key::LeftArrow);
-    key(&mut headless, Key::Escape);
+    headless.key(Key::LeftArrow);
+    headless.key(Key::Escape);
     assert_eq!(chosen(&harness, &chips), None, "Esc went back to the text");
     assert_eq!(chips.row_count(), 2, "and emptied nothing");
-    key(&mut headless, Key::LeftArrow);
-    type_keys(&mut headless, "a");
+    headless.key(Key::LeftArrow);
+    headless.type_keys("a");
     assert_eq!(chosen(&harness, &chips), None);
     assert_eq!(harness.get_field_text(), "a", "the letter was typed");
     assert_eq!(chips.row_count(), 2);
@@ -487,19 +705,19 @@ fn esc_or_typing_goes_back_to_the_text() {
 fn the_chosen_chip_wears_the_focus_ring() {
     let (mut headless, harness, _chips) = field_with_chips(&["ext:mp4"]);
     harness.set_lone_text("ext:mp4".into());
-    settle(&mut headless);
+    headless.settle();
     let (x, y) = (harness.get_field_x(), harness.get_field_y());
     // Just right of the chip's end, in the gap before the text (the line clips the ring's left side at its start).
     let ring_x = x + STRIP_X + harness.get_lone_width() + RING_OUT;
     let ring_column = |headless: &Headless| span(headless, ring_x, ring_x + 1.0, y + BOX / 2.0);
     let before = ring_column(&headless);
-    key(&mut headless, Key::LeftArrow);
+    headless.key(Key::LeftArrow);
     assert_ne!(
         ring_column(&headless),
         before,
         "a ring beside the chosen chip"
     );
-    key(&mut headless, Key::RightArrow);
+    headless.key(Key::RightArrow);
     assert_eq!(ring_column(&headless), before, "gone with the choice");
 }
 

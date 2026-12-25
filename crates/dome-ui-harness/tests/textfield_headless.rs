@@ -11,7 +11,6 @@
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the window with the error and the ring, for a look.
 
 use std::ops::Range;
-use std::path::PathBuf;
 
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{InputMode, KitTextFieldHarness};
@@ -96,31 +95,65 @@ fn ink(
         .map(|(first, last)| (first - left, last - left))
 }
 
-fn save_shot(headless: &Headless, name: &str) {
-    let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
-        return;
-    };
-    let path = PathBuf::from(folder).join(format!("textfield-{name}.bmp"));
-    std::fs::write(&path, headless.bmp()).expect("the shots folder is writable");
-}
+/// The prefix of this test's shots (`Headless::save_shot`).
+const SHOTS: &str = "textfield";
 
 /// Two turns of the loop, and a fresh frame: a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
+fn settle_redrawn(headless: &mut Headless) {
     headless.frame();
     headless.request_redraw();
     headless.frame();
 }
 
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn textfield_typing_errors_focus_and_disabled() {
+/// The test window shown and drawn.
+fn open() -> (Headless, KitTextFieldHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitTextFieldHarness::new().expect("the harness compiles");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    settle_redrawn(&mut headless);
+    (headless, harness)
+}
 
-    // The label above, the box under it, the help under the box.
+/// The middle height of the first field's box.
+fn box_middle(harness: &KitTextFieldHarness) -> f32 {
+    harness.get_field_y() + harness.get_field_box_y() + BOX / 2.0
+}
+
+/// The pixel of the first field's left edge.
+fn edge(headless: &Headless, harness: &KitTextFieldHarness) -> [u8; 4] {
+    headless.pixel(harness.get_inset() as usize, box_middle(harness) as usize)
+}
+
+/// The pixel where the keyboard ring would be, left of a box at height `y`.
+fn ring(headless: &Headless, harness: &KitTextFieldHarness, y: f32) -> [u8; 4] {
+    headless.pixel((harness.get_inset() - RING_OUT) as usize, y as usize)
+}
+
+/// A click in the first field's text, which gives it the focus.
+fn click_field(headless: &mut Headless, harness: &KitTextFieldHarness) {
+    headless.click(TEXT_X, box_middle(harness));
+    settle_redrawn(headless);
+}
+
+/// The first field focused, with «ab» typed into it.
+fn type_ab(headless: &mut Headless, harness: &KitTextFieldHarness) {
+    click_field(headless, harness);
+    headless.type_text("ab");
+    settle_redrawn(headless);
+}
+
+/// The first field focused, with an error set.
+fn focus_with_error(headless: &mut Headless, harness: &KitTextFieldHarness) {
+    click_field(headless, harness);
+    harness.set_error_text("Too long".into());
+    settle_redrawn(headless);
+}
+
+/// The label above, the box under it, the help under the box.
+#[test]
+fn the_box_sits_between_its_label_and_its_help() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_field_box_y(),
         LABEL + GAP,
@@ -137,12 +170,14 @@ fn textfield_typing_errors_focus_and_disabled() {
         LABEL + GAP + BOX + GAP + MESSAGE,
         "label, box and one line of help"
     );
+}
 
-    let left = harness.get_inset();
-
-    // Without an icon the text starts at the padding (plus its first glyph's side bearing); with one, the icon sits
-    // there and the same text moves by the icon and its gap.
-    let x0 = left as usize;
+/// Without an icon the text starts at the padding (plus its first glyph's side bearing); with one, the icon sits there
+/// and the same text moves by the icon and its gap.
+#[test]
+fn the_text_starts_at_the_padding_or_after_the_leading_icon() {
+    let (headless, harness) = open();
+    let x0 = harness.get_inset() as usize;
     let (plain_start, _) =
         ink(&headless, x0, harness.get_plain_y(), 0..READ_W).expect("the text is drawn");
     assert!(
@@ -163,24 +198,42 @@ fn textfield_typing_errors_focus_and_disabled() {
         plain_start + ICON + ICON_GAP,
         "the text follows the icon"
     );
-    let box_middle = harness.get_field_y() + harness.get_field_box_y() + BOX / 2.0;
-    let edge = |headless: &Headless| headless.pixel(left as usize, box_middle as usize);
-    let ring = |headless: &Headless, y: f32| headless.pixel((left - RING_OUT) as usize, y as usize);
-    assert_eq!(edge(&headless), LINE, "the edge at rest is `line`");
+}
 
-    // A hidden label leaves the box at the field's top; a help wraps between words at the field's width; a long
-    // label does not widen the field; squeezed, a field keeps `field-w-min`; in a column that stretches it, it fills
-    // the column.
+#[test]
+fn the_edge_at_rest_is_line() {
+    let (headless, harness) = open();
+    assert_eq!(
+        edge(&headless, &harness),
+        LINE,
+        "the edge at rest is `line`"
+    );
+}
+
+#[test]
+fn a_hidden_label_takes_no_room() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_hidden_box_y(),
         0.0,
         "a hidden label takes no room"
     );
+}
+
+/// Between words.
+#[test]
+fn a_long_help_wraps_at_the_fields_width() {
+    let (_headless, harness) = open();
     assert_eq!(harness.get_wordy_width(), FIELD_W);
     assert!(
         harness.get_wordy_height() > harness.get_terse_height(),
         "a long help wraps onto more lines at the field's width"
     );
+}
+
+#[test]
+fn a_long_label_is_cut_at_the_fields_edge_and_does_not_widen_it() {
+    let (headless, harness) = open();
     assert_eq!(
         harness.get_long_label_width(),
         FIELD_W,
@@ -197,24 +250,38 @@ fn textfield_typing_errors_focus_and_disabled() {
         (label_end + 1..label_end + CUT_SPAN).all(|x| headless.pixel(x, label_mid) == BG),
         "a long label is cut at the field's edge"
     );
+}
+
+#[test]
+fn a_squeezed_field_keeps_field_w_min() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_narrow_width(),
         FIELD_W_MIN,
         "never under `field-w-min`"
     );
+}
+
+#[test]
+fn a_field_fills_the_column_that_stretches_it() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_stretched_width(),
         harness.get_stretched_room(),
         "it stretches to fill its column"
     );
+}
 
-    // A child goes at the box's end, `field-pad-x` from the edge.
+/// `field-pad-x` from the edge; shorter than the box, it is centred in it, not at its top (a small button is 24 px in
+/// the 28 px box).
+#[test]
+fn a_child_sits_centred_at_the_boxs_end() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_end_x(),
         FIELD_W - PAD_X as f32 - harness.get_end_width(),
         "the child sits at the box's end"
     );
-    // A child shorter than the box is centred in it, not at its top (a small button is 24 px in the 28 px box).
     assert!(
         harness.get_end_height() < harness.get_end_box_height(),
         "the child is shorter than the box, or the centring proves nothing"
@@ -225,82 +292,136 @@ fn textfield_typing_errors_focus_and_disabled() {
             <= CENTRE_TOLERANCE,
         "the child is centred in the box"
     );
+}
 
-    // Hover changes nothing; a disabled field is faded; a read-only one keeps the look.
+#[test]
+fn hover_changes_nothing() {
+    let (mut headless, harness) = open();
+    let x0 = harness.get_inset() as usize;
     let plain_middle = harness.get_plain_y() + BOX / 2.0;
     headless.hover(TEXT_X, plain_middle);
-    settle(&mut headless);
+    settle_redrawn(&mut headless);
     assert_eq!(
         headless.pixel(x0, plain_middle as usize),
         LINE,
         "hover changes nothing"
     );
+}
+
+#[test]
+fn a_disabled_field_is_faded() {
+    let (headless, harness) = open();
+    let x0 = harness.get_inset() as usize;
     let faded = headless.pixel(x0, (harness.get_off_y() + BOX / 2.0) as usize);
     assert!(faded != LINE && faded != BG, "a disabled field is faded");
+}
+
+#[test]
+fn a_read_only_field_keeps_the_look() {
+    let (headless, harness) = open();
+    let x0 = harness.get_inset() as usize;
     assert_eq!(
         headless.pixel(x0, (harness.get_fixed_y() + BOX / 2.0) as usize),
         LINE,
         "a read-only field keeps the look"
     );
+}
 
-    // A click focuses the text: the edge turns `accent-text`, with no ring (the pointer brought the focus).
-    headless.click(TEXT_X, box_middle);
-    settle(&mut headless);
+/// No ring: the pointer brought the focus.
+#[test]
+fn a_click_focuses_the_text_with_an_accent_edge_and_no_ring() {
+    let (mut headless, harness) = open();
+    click_field(&mut headless, &harness);
     assert!(
         harness.get_field_focus(),
         "a click puts the focus in the text"
     );
     assert_eq!(
-        edge(&headless),
+        edge(&headless, &harness),
         ACCENT_TEXT,
         "a focused edge is `accent-text`"
     );
-    assert_eq!(ring(&headless, box_middle), BG, "no ring after a click");
+    assert_eq!(
+        ring(&headless, &harness, box_middle(&harness)),
+        BG,
+        "no ring after a click"
+    );
+}
 
-    // Each edit is reported with the text so far; Enter reports the whole text.
-    headless.type_text("ab");
-    settle(&mut headless);
+#[test]
+fn each_edit_is_reported_with_the_text_so_far() {
+    let (mut headless, harness) = open();
+    type_ab(&mut headless, &harness);
     assert_eq!(harness.get_field_text(), "ab");
     assert_eq!(harness.get_edits(), 2, "one edit per character");
     assert_eq!(harness.get_last_edit(), "ab");
+}
+
+#[test]
+fn enter_reports_the_whole_text() {
+    let (mut headless, harness) = open();
+    type_ab(&mut headless, &harness);
     headless.press_key(Key::Return);
     assert_eq!(harness.get_accepts(), 1, "Enter accepts");
     assert_eq!(harness.get_last_accept(), "ab");
+}
 
-    // No Esc of its own: the text and the focus stay.
+/// The field has no Esc of its own.
+#[test]
+fn esc_leaves_the_text_and_the_focus() {
+    let (mut headless, harness) = open();
+    type_ab(&mut headless, &harness);
     headless.press_key(Key::Escape);
-    settle(&mut headless);
+    settle_redrawn(&mut headless);
     assert_eq!(harness.get_field_text(), "ab", "Esc leaves the text");
     assert!(harness.get_field_focus(), "Esc leaves the focus");
+}
 
-    // An error turns the edge `danger`, over the focus, and adds its line under the help.
-    harness.set_error_text("Too long".into());
-    settle(&mut headless);
-    assert_eq!(edge(&headless), DANGER, "an error's edge is `danger`");
+/// Over the focus, until the error is cleared.
+#[test]
+fn an_error_turns_the_focused_edge_danger() {
+    let (mut headless, harness) = open();
+    focus_with_error(&mut headless, &harness);
+    assert_eq!(
+        edge(&headless, &harness),
+        DANGER,
+        "an error's edge is `danger`"
+    );
+    harness.set_error_text("".into());
+    settle_redrawn(&mut headless);
+    assert_eq!(
+        edge(&headless, &harness),
+        ACCENT_TEXT,
+        "no error, the focus edge again"
+    );
+}
+
+/// The help first, in grey; the error under it, in red.
+#[test]
+fn an_error_adds_a_red_line_under_the_grey_help() {
+    let (mut headless, harness) = open();
+    focus_with_error(&mut headless, &harness);
     assert_eq!(
         harness.get_field_height(),
         LABEL + GAP + BOX + GAP + MESSAGE + GAP + MESSAGE,
         "the error adds a line under the help"
     );
-    // The help first, in grey; the error under it, in red.
+    let left = harness.get_inset();
     let help_top = harness.get_field_y() + LABEL + GAP + BOX + GAP;
     assert!(!red_in(&headless, left, help_top), "the help is first");
     assert!(
         red_in(&headless, left, help_top + MESSAGE + GAP),
         "the error is under the help"
     );
-    save_shot(&headless, "error");
-    harness.set_error_text("".into());
-    settle(&mut headless);
-    assert_eq!(
-        edge(&headless),
-        ACCENT_TEXT,
-        "no error, the focus edge again"
-    );
+    headless.save_shot(SHOTS, "error");
+}
 
-    // Tab out turns the keyboard flag on: the next field shows its ring.
+#[test]
+fn tab_out_turns_the_keyboard_flag_on_and_the_next_field_shows_its_ring() {
+    let (mut headless, harness) = open();
+    click_field(&mut headless, &harness);
     headless.press_key(Key::Tab);
-    settle(&mut headless);
+    settle_redrawn(&mut headless);
     assert!(harness.get_other_focus(), "Tab moves to the next field");
     assert!(
         harness.global::<InputMode>().get_keyboard(),
@@ -308,34 +429,58 @@ fn textfield_typing_errors_focus_and_disabled() {
     );
     let other_middle = harness.get_other_y() + BOX / 2.0;
     assert_eq!(
-        ring(&headless, other_middle),
+        ring(&headless, &harness, other_middle),
         RING,
         "the keyboard ring shows"
     );
-    save_shot(&headless, "ring");
+    headless.save_shot(SHOTS, "ring");
+}
 
-    // A click on the label puts the focus back in its text, and the ring goes with the pointer.
+/// The ring goes with the pointer.
+#[test]
+fn a_click_on_the_label_focuses_its_field_with_no_ring() {
+    let (mut headless, harness) = open();
+    // Tab out first, so the keyboard flag is on and the focus elsewhere.
+    click_field(&mut headless, &harness);
+    headless.press_key(Key::Tab);
+    settle_redrawn(&mut headless);
     headless.click(TEXT_X, harness.get_field_y() + LABEL / 2.0);
-    settle(&mut headless);
+    settle_redrawn(&mut headless);
     assert!(harness.get_field_focus(), "the label focuses its field");
     assert!(!harness.global::<InputMode>().get_keyboard());
     assert_eq!(
-        ring(&headless, box_middle),
+        ring(&headless, &harness, box_middle(&harness)),
         BG,
         "no ring after the label's click"
     );
+}
 
-    // A disabled field takes no typing; a read-only one neither.
+#[test]
+fn a_disabled_field_takes_no_typing() {
+    let (mut headless, harness) = open();
     headless.click(TEXT_X, harness.get_off_y() + BOX / 2.0);
     headless.type_text("z");
-    settle(&mut headless);
+    settle_redrawn(&mut headless);
     assert_eq!(harness.get_off_text(), "kept");
+}
+
+#[test]
+fn a_read_only_field_takes_no_typing() {
+    let (mut headless, harness) = open();
     headless.click(TEXT_X, harness.get_fixed_y() + BOX / 2.0);
     headless.type_text("z");
-    settle(&mut headless);
+    settle_redrawn(&mut headless);
     assert_eq!(harness.get_fixed_text(), "fixed");
+}
 
-    // The read-only text can be selected: a double click marks its word.
+/// A double click marks its word.
+#[test]
+fn a_read_only_text_can_be_selected() {
+    let (mut headless, harness) = open();
+    let x0 = harness.get_inset() as usize;
+    // The focus is in the read-only text before the double click.
+    headless.click(TEXT_X, harness.get_fixed_y() + BOX / 2.0);
+    settle_redrawn(&mut headless);
     let fixed_middle = (harness.get_fixed_y() + BOX / 2.0) as usize;
     let text_row = |headless: &Headless| -> Vec<[u8; 4]> {
         (x0..x0 + READ_W)
@@ -353,18 +498,21 @@ fn textfield_typing_errors_focus_and_disabled() {
     };
     assert!(!selected(&headless), "nothing is selected before");
     headless.double_click(x0 as f32 + PAD_X as f32 + 4.0, fixed_middle as f32);
-    settle(&mut headless);
+    settle_redrawn(&mut headless);
     assert!(
         selected(&headless),
         "a double click selects the read-only text: its `accent-soft` fill"
     );
+}
 
-    // A click on the leading icon puts the focus in the text.
+#[test]
+fn a_click_on_the_leading_icon_focuses_the_text() {
+    let (mut headless, harness) = open();
     headless.click(
-        x0 as f32 + (PAD_X + ICON / 2) as f32,
+        harness.get_inset() + (PAD_X + ICON / 2) as f32,
         harness.get_iconed_y() + BOX / 2.0,
     );
-    settle(&mut headless);
+    settle_redrawn(&mut headless);
     assert!(
         harness.get_iconed_focus(),
         "a click on the icon focuses the text"

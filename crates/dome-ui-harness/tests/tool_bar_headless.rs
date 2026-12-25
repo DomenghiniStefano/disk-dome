@@ -5,11 +5,10 @@
 //! along it (↑ ↓ when vertical), Home and End walk its controls and the «⋯», and it remembers the last one. Toggles of a
 //! `group` are a single choice, others independent, and a link item reports `link-opened`, in the bar and folded.
 
-use std::time::Duration;
-
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::KitToolBarHarness;
 use dome_ui_headless::Headless;
+use dome_ui_headless::waits::{PAST_BASE, PAST_FAST};
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -41,28 +40,37 @@ const MORE_Y: f32 = PAD + 2.0 * CONTROL + GAP + GAP + CONTROL / 2.0;
 /// Probes for the «⋯» menu: beside the bar it covers this point; under the bar it covers nothing.
 const BESIDE: (f32, f32) = (TOOLBAR + 40.0, MORE_Y + 20.0);
 const UNDER: (f32, f32) = (MIDDLE_X, SHORT + 40.0);
-/// Longer than `Motion.base` (140 ms), the menu's fade.
-const FADE: Duration = Duration::from_millis(250);
-/// Past a closed menu's exit fade (`Motion.fast`, 90 ms), with a margin.
-const MENU_FADE: Duration = Duration::from_millis(150);
 /// The dark theme's `line`.
 const LINE_COLOUR: [u8; 4] = [0x28, 0x2a, 0x2d, 0xff];
 
-/// Two turns of the loop: a timer or a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
-
-#[test]
-fn a_vertical_bar_stacks_and_folds() {
+/// The test window shown and settled.
+fn open() -> (Headless, KitToolBarHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitToolBarHarness::new().expect("the harness compiles");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    headless.settle();
+    (headless, harness)
+}
 
-    // `toolbar` wide; at the window's height every item shows.
+/// Makes the vertical bar `SHORT`, so its last items fold.
+fn shorten_column(headless: &mut Headless, harness: &KitToolBarHarness) {
+    harness.set_column_height(SHORT);
+    headless.settle();
+}
+
+/// A click on the short vertical bar's «⋯», and its menu settles.
+fn click_column_more(headless: &mut Headless) {
+    headless.click(MIDDLE_X, MORE_Y);
+    headless.settle();
+    headless.wait(PAST_BASE);
+    headless.settle();
+}
+
+/// `toolbar` wide; at the window's height every item shows.
+#[test]
+fn a_vertical_bar_is_toolbar_wide_and_shows_every_item() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_column_width(),
         TOOLBAR,
@@ -70,29 +78,35 @@ fn a_vertical_bar_stacks_and_folds() {
     );
     assert_eq!(harness.get_column_shown(), 5, "every item shows");
     assert!(!harness.get_column_overflowing(), "no «⋯»");
+}
 
-    // The items stack from `panel-pad`, centred on the bar's width: a click on each middle reaches it.
+/// From `panel-pad`, centred on the bar's width: a click on each middle reaches it.
+#[test]
+fn a_vertical_bars_items_stack_from_the_top_centred_on_its_width() {
+    let (mut headless, harness) = open();
     headless.click(MIDDLE_X, UP_Y);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_last_id().as_str(), "up", "Up is first");
     headless.click(MIDDLE_X, PANEL_Y);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         (harness.get_last_id().as_str(), harness.get_last_checked()),
         ("panel", true),
         "the toggle is `tool-gap` under it"
     );
     headless.click(MIDDLE_X, FILTERS_Y);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_last_id().as_str(),
         "filters",
         "Filters right after the separator"
     );
+}
 
-    // The separator lies across the bar: a 16 × 1 `line` centred on its width, `group-gap` / 2 after Panel.
-    headless.hover(WIDTH as f32 / 2.0, HEIGHT as f32 / 2.0);
-    settle(&mut headless);
+/// A 16 × 1 `line` centred on the bar's width, `group-gap` / 2 after Panel.
+#[test]
+fn a_separator_lies_across_a_vertical_bar() {
+    let (headless, _harness) = open();
     let row = SEPARATOR_Y as usize;
     let lines: Vec<usize> = (0..TOOLBAR as usize)
         .filter(|&x| headless.pixel(x, row) == LINE_COLOUR)
@@ -108,26 +122,31 @@ fn a_vertical_bar_stacks_and_folds() {
             && headless.pixel(x, row + 1) != LINE_COLOUR),
         "1 px tall"
     );
+}
 
-    // Shorter, the last items fold; the separator does not end the column.
-    harness.set_column_height(SHORT);
-    settle(&mut headless);
+/// The separator does not end the column.
+#[test]
+fn a_shorter_vertical_bar_folds_its_last_items() {
+    let (mut headless, harness) = open();
+    shorten_column(&mut headless, &harness);
     assert_eq!(
         harness.get_column_shown(),
         2,
         "Up and Panel show, the rest fold"
     );
     assert!(harness.get_column_overflowing(), "the «⋯» shows");
+}
 
-    // The «⋯» opens its menu beside the bar, not under it; ↓ and Enter choose the first folded item.
+/// Beside the bar, not under it.
+#[test]
+fn a_vertical_bars_more_menu_opens_beside_it() {
+    let (mut headless, harness) = open();
+    shorten_column(&mut headless, &harness);
     let before = (
         headless.pixel(BESIDE.0 as usize, BESIDE.1 as usize),
         headless.pixel(UNDER.0 as usize, UNDER.1 as usize),
     );
-    headless.click(MIDDLE_X, MORE_Y);
-    settle(&mut headless);
-    headless.wait(FADE);
-    settle(&mut headless);
+    click_column_more(&mut headless);
     let open = (
         headless.pixel(BESIDE.0 as usize, BESIDE.1 as usize),
         headless.pixel(UNDER.0 as usize, UNDER.1 as usize),
@@ -136,11 +155,19 @@ fn a_vertical_bar_stacks_and_folds() {
         open.0 != before.0 && open.1 == before.1,
         "a vertical bar's menu opens beside it"
     );
+}
+
+/// ↓ and Enter choose the first folded item.
+#[test]
+fn a_folded_item_is_chosen_from_a_vertical_bars_more_menu() {
+    let (mut headless, harness) = open();
+    shorten_column(&mut headless, &harness);
+    click_column_more(&mut headless);
     let activations = harness.get_activations();
     headless.press_key(Key::DownArrow);
-    settle(&mut headless);
+    headless.settle();
     headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(
         (harness.get_last_id().as_str(), harness.get_activations()),
         ("filters", activations + 1),
@@ -159,48 +186,66 @@ const BEFORE: (f32, f32) = (ROW_X + 10.0, TOOLBAR / 2.0);
 /// 150 wide: 134 for the items (161 whole); three (92) with the «⋯» (4 + 28) fit, four would end on the separator.
 const NARROW: f32 = 150.0;
 
-/// A key, then the change handlers it starts.
-fn key(headless: &mut Headless, key: Key) {
-    headless.press_key(key);
-    settle(headless);
-}
-
 /// Which control has the focus, told by what Enter (a button) or Space (a toggle) chooses: the id it reports.
 fn chosen(headless: &mut Headless, harness: &KitToolBarHarness, with: Key) -> String {
     harness.set_last_id(slint::SharedString::default());
-    key(headless, with);
+    headless.key(with);
     harness.get_last_id().to_string()
 }
 
-#[test]
-fn a_bar_is_one_tab_stop_walked_by_the_arrows() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitToolBarHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
-
-    // From `Before`, Tab enters the bar on its first control, and the next Tab leaves it for `After`.
+/// A click on `Before`, then Tab: the focus is in the horizontal bar.
+fn tab_into_row(headless: &mut Headless) {
     headless.click(BEFORE.0, BEFORE.1);
-    settle(&mut headless);
+    headless.settle();
+    headless.key(Key::Tab);
+}
+
+/// Enter on the focused «⋯», and its menu settles.
+fn open_more_with_enter(headless: &mut Headless) {
+    headless.key(Key::Return);
+    headless.wait(PAST_BASE);
+    headless.settle();
+}
+
+/// The narrow bar's first folded item chosen by keyboard, then Tab into the bar again from `Before`: the stop is the
+/// «⋯».
+fn tab_back_onto_more(headless: &mut Headless, harness: &KitToolBarHarness) {
+    tab_into_row(headless);
+    harness.set_row_width(NARROW);
+    headless.settle();
+    headless.key(Key::End);
+    open_more_with_enter(headless);
+    headless.key(Key::Return);
+    headless.wait(PAST_FAST);
+    tab_into_row(headless);
+}
+
+#[test]
+fn a_bar_is_one_tab_stop_entered_on_its_first_control() {
+    let (mut headless, harness) = open();
+    headless.click(BEFORE.0, BEFORE.1);
+    headless.settle();
     assert_eq!(harness.get_last_id().as_str(), "before");
-    key(&mut headless, Key::Tab);
+    headless.key(Key::Tab);
     assert_eq!(
         chosen(&mut headless, &harness, Key::Return),
         "back",
         "Tab enters on the first control"
     );
-    key(&mut headless, Key::Tab);
+    headless.key(Key::Tab);
     assert_eq!(
         chosen(&mut headless, &harness, Key::Return),
         "after",
         "one Tab stop: the next Tab leaves the bar"
     );
+}
 
-    // → walks the controls: Panel, then past the disabled Delete and the separator to Filters, Export, round to Back.
-    headless.press_key_with(Key::Shift, Key::Tab);
-    settle(&mut headless);
-    key(&mut headless, Key::RightArrow);
+/// Panel, then past the disabled Delete and the separator to Filters.
+#[test]
+fn the_arrows_walk_a_bar_past_a_disabled_item_and_a_separator() {
+    let (mut headless, harness) = open();
+    tab_into_row(&mut headless);
+    headless.key(Key::RightArrow);
     assert_eq!(
         (
             chosen(&mut headless, &harness, Key::Space),
@@ -209,93 +254,138 @@ fn a_bar_is_one_tab_stop_walked_by_the_arrows() {
         ("panel".to_string(), true),
         "→ moves to the toggle"
     );
-    key(&mut headless, Key::RightArrow);
+    headless.key(Key::RightArrow);
     assert_eq!(
         chosen(&mut headless, &harness, Key::Return),
         "filters",
         "→ skips a disabled item and a separator"
     );
-    key(&mut headless, Key::RightArrow);
-    key(&mut headless, Key::RightArrow);
+}
+
+#[test]
+fn the_arrows_go_round_the_ends_of_a_bar() {
+    let (mut headless, harness) = open();
+    // Two steps from Back reach Filters; Export and Back follow.
+    tab_into_row(&mut headless);
+    headless.key(Key::RightArrow);
+    headless.key(Key::RightArrow);
+    headless.key(Key::RightArrow);
+    headless.key(Key::RightArrow);
     assert_eq!(
         chosen(&mut headless, &harness, Key::Return),
         "back",
         "→ on the last goes round to the first"
     );
-    key(&mut headless, Key::LeftArrow);
+    headless.key(Key::LeftArrow);
     assert_eq!(
         chosen(&mut headless, &harness, Key::Return),
         "export",
         "← on the first goes round to the last"
     );
-    key(&mut headless, Key::Home);
+}
+
+#[test]
+fn home_and_end_reach_the_ends_of_a_bar() {
+    let (mut headless, harness) = open();
+    // From the last control, so Home has somewhere to go.
+    tab_into_row(&mut headless);
+    headless.key(Key::LeftArrow);
+    headless.key(Key::Home);
     assert_eq!(chosen(&mut headless, &harness, Key::Return), "back", "Home");
-    key(&mut headless, Key::End);
+    headless.key(Key::End);
     assert_eq!(
         chosen(&mut headless, &harness, Key::Return),
         "export",
         "End"
     );
-    key(&mut headless, Key::DownArrow);
+}
+
+#[test]
+fn down_is_not_a_horizontal_bars() {
+    let (mut headless, harness) = open();
+    tab_into_row(&mut headless);
+    headless.key(Key::End);
+    headless.key(Key::DownArrow);
     assert_eq!(
         chosen(&mut headless, &harness, Key::Return),
         "export",
         "↓ is not a horizontal bar's"
     );
+}
 
-    // The bar remembers its control: Tab out and back lands on Export again.
-    key(&mut headless, Key::Tab);
+#[test]
+fn tab_comes_back_to_the_control_the_bar_was_left_on() {
+    let (mut headless, harness) = open();
+    tab_into_row(&mut headless);
+    headless.key(Key::End);
+    headless.key(Key::Tab);
     headless.press_key_with(Key::Shift, Key::Tab);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         chosen(&mut headless, &harness, Key::Return),
         "export",
         "Tab comes back to the last control"
     );
+}
 
-    // A click makes its control the stop.
+#[test]
+fn a_click_makes_its_control_the_stop() {
+    let (mut headless, harness) = open();
     headless.click(ROW_PANEL_X, ROW_MIDDLE_Y);
-    settle(&mut headless);
-    key(&mut headless, Key::Tab);
+    headless.settle();
+    headless.key(Key::Tab);
     headless.press_key_with(Key::Shift, Key::Tab);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         chosen(&mut headless, &harness, Key::Space),
         "panel",
         "a clicked control is the stop"
     );
+}
 
-    // Narrower, Filters and Export fold: End reaches the «⋯», Enter opens its menu, Enter chooses Filters.
+/// Narrower, Filters and Export fold: End reaches the «⋯», Enter opens its menu, Enter chooses Filters.
+#[test]
+fn end_reaches_the_more_button_whose_menu_chooses_a_folded_item() {
+    let (mut headless, harness) = open();
+    tab_into_row(&mut headless);
     harness.set_row_width(NARROW);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_row_shown(), 3, "Back, Panel and Delete show");
-    key(&mut headless, Key::End);
-    key(&mut headless, Key::Return);
-    headless.wait(FADE);
-    settle(&mut headless);
+    headless.key(Key::End);
+    open_more_with_enter(&mut headless);
     let activations = harness.get_activations();
-    key(&mut headless, Key::Return);
-    headless.wait(MENU_FADE);
+    headless.key(Key::Return);
+    headless.wait(PAST_FAST);
     assert_eq!(
         (harness.get_last_id().as_str(), harness.get_activations()),
         ("filters", activations + 1),
         "End reaches the «⋯»"
     );
-    // The «⋯» as the stop is one Tab stop too: Tab from `Before` lands on its button, which Enter opens.
-    headless.click(BEFORE.0, BEFORE.1);
-    settle(&mut headless);
-    key(&mut headless, Key::Tab);
-    key(&mut headless, Key::Return);
-    headless.wait(FADE);
-    settle(&mut headless);
-    key(&mut headless, Key::Return);
-    headless.wait(MENU_FADE);
+}
+
+/// The «⋯» as the stop is one Tab stop too: Tab from `Before` lands on its button, which Enter opens.
+#[test]
+fn tab_enters_on_the_more_button_the_bar_was_left_on() {
+    let (mut headless, harness) = open();
+    tab_back_onto_more(&mut headless, &harness);
+    open_more_with_enter(&mut headless);
+    headless.key(Key::Return);
+    headless.wait(PAST_FAST);
     assert_eq!(
         harness.get_last_id().as_str(),
         "filters",
         "Tab enters on the «⋯» it was last on"
     );
-    key(&mut headless, Key::Home);
+}
+
+#[test]
+fn the_more_menu_gives_the_focus_back_to_its_button() {
+    let (mut headless, harness) = open();
+    tab_back_onto_more(&mut headless, &harness);
+    open_more_with_enter(&mut headless);
+    headless.key(Key::Return);
+    headless.wait(PAST_FAST);
+    headless.key(Key::Home);
     assert_eq!(
         chosen(&mut headless, &harness, Key::Return),
         "back",
@@ -305,28 +395,23 @@ fn a_bar_is_one_tab_stop_walked_by_the_arrows() {
 
 #[test]
 fn a_vertical_bar_walks_down() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitToolBarHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
-
+    let (mut headless, harness) = open();
     headless.click(MIDDLE_X, UP_Y);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_last_id().as_str(), "up");
-    key(&mut headless, Key::DownArrow);
+    headless.key(Key::DownArrow);
     assert_eq!(
         chosen(&mut headless, &harness, Key::Space),
         "panel",
         "↓ moves down a vertical bar"
     );
-    key(&mut headless, Key::RightArrow);
+    headless.key(Key::RightArrow);
     assert_eq!(
         chosen(&mut headless, &harness, Key::Space),
         "panel",
         "→ is not a vertical bar's"
     );
-    key(&mut headless, Key::UpArrow);
+    headless.key(Key::UpArrow);
     assert_eq!(
         chosen(&mut headless, &harness, Key::Return),
         "up",
@@ -346,98 +431,124 @@ const HELP_X: f32 = SYSTEM_X + CONTROL + GAP;
 /// the «⋯» (4 + 28) fits, Tree and Map (60) with it do not.
 const ONE_SHOWN: f32 = 84.0;
 
+/// Tree on, then Map turns it off; Map again turns itself off.
 #[test]
-fn toggle_groups_and_links_are_items() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitToolBarHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
-
-    // A single-choice group: Tree on, then Map turns it off; Map again turns itself off.
+fn a_toggle_group_is_a_single_choice_that_may_be_empty() {
+    let (mut headless, harness) = open();
     headless.click(TREE_X, GROUP_Y);
-    settle(&mut headless);
+    headless.settle();
     headless.click(MAP_X, GROUP_Y);
-    settle(&mut headless);
+    headless.settle();
     let on = |index| {
         slint::Model::row_data(&harness.get_group_items(), index).is_some_and(|item| item.checked)
     };
     assert!(!on(0) && on(1), "Map on turns Tree off in the model");
     headless.click(MAP_X, GROUP_Y);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_group_log().as_str(),
         "tree+ map+ tree- map- ",
         "one of a group on at a time, and none possible"
     );
+}
 
-    // Toggles without a group are independent.
+#[test]
+fn toggles_without_a_group_are_independent() {
+    let (mut headless, harness) = open();
+    // The group's flips first: the log holds every flip in turn.
+    for x in [TREE_X, MAP_X, MAP_X] {
+        headless.click(x, GROUP_Y);
+        headless.settle();
+    }
     headless.click(HIDDEN_X, GROUP_Y);
-    settle(&mut headless);
+    headless.settle();
     headless.click(SYSTEM_X, GROUP_Y);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_group_log().as_str(),
         "tree+ map+ tree- map- hidden+ system+ ",
         "independent toggles stay on together"
     );
+}
 
-    // A link reports `link-opened`, not `activated`.
+#[test]
+fn a_link_item_reports_link_opened_not_activated() {
+    let (mut headless, harness) = open();
     let activations = harness.get_activations();
     headless.click(HELP_X, GROUP_Y);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         (harness.get_last_link().as_str(), harness.get_activations()),
         ("help", activations),
         "a link opens"
     );
+}
 
-    // Both are in the walk: from Help, Home reaches Tree, → Map, Space turns it on; End and Enter open the link.
+/// From Help, Home reaches Tree, → Map, Space turns it on; End and Enter open the link.
+#[test]
+fn groups_and_links_are_in_the_arrows_walk() {
+    let (mut headless, harness) = open();
+    headless.click(HELP_X, GROUP_Y);
+    headless.settle();
     harness.set_last_link(slint::SharedString::default());
-    key(&mut headless, Key::Home);
-    key(&mut headless, Key::Space);
-    key(&mut headless, Key::RightArrow);
-    key(&mut headless, Key::Space);
+    headless.key(Key::Home);
+    headless.key(Key::Space);
+    headless.key(Key::RightArrow);
+    headless.key(Key::Space);
     assert!(
         harness.get_group_log().ends_with("tree+ map+ tree- "),
         "the arrows walk a group, which Space flips: {}",
         harness.get_group_log()
     );
-    key(&mut headless, Key::End);
-    key(&mut headless, Key::Return);
+    headless.key(Key::End);
+    headless.key(Key::Return);
     assert_eq!(
         harness.get_last_link().as_str(),
         "help",
         "End, Enter on the link"
     );
+}
 
-    // Folded, the group's Map is a radio item: with Tree turned on (Map off), choosing Map turns Tree off as in the
-    // bar; the link opens from the menu.
+/// Folded, the group's Map is a radio item: with Tree turned on (Map off), choosing Map turns Tree off as in the bar.
+#[test]
+fn a_folded_group_toggle_turns_the_others_off() {
+    let (mut headless, harness) = open();
+    // Map on and the focus on the link, which folds away with it.
+    headless.click(MAP_X, GROUP_Y);
+    headless.settle();
+    headless.click(HELP_X, GROUP_Y);
+    headless.settle();
     harness.set_group_width(ONE_SHOWN);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_group_shown(), 1, "only Tree shows");
     // The focused link folded away with the focus: a click on Tree gives it back.
     headless.click(TREE_X, GROUP_Y);
-    settle(&mut headless);
-    key(&mut headless, Key::End);
-    key(&mut headless, Key::Return);
-    headless.wait(FADE);
-    settle(&mut headless);
-    key(&mut headless, Key::Return);
-    headless.wait(MENU_FADE);
-    settle(&mut headless);
+    headless.settle();
+    headless.key(Key::End);
+    open_more_with_enter(&mut headless);
+    headless.key(Key::Return);
+    headless.wait(PAST_FAST);
+    headless.settle();
     assert!(
         harness.get_group_log().ends_with("tree+ map- map+ tree- "),
         "a folded group toggle turns the others off: {}",
         harness.get_group_log()
     );
-    harness.set_last_link(slint::SharedString::default());
-    key(&mut headless, Key::Return);
-    headless.wait(FADE);
-    settle(&mut headless);
-    key(&mut headless, Key::UpArrow);
-    key(&mut headless, Key::Return);
-    headless.wait(MENU_FADE);
+}
+
+#[test]
+fn a_folded_link_opens_from_the_menu() {
+    let (mut headless, harness) = open();
+    harness.set_group_width(ONE_SHOWN);
+    headless.settle();
+    // A click on Tree gives the bar the focus, End the «⋯».
+    headless.click(TREE_X, GROUP_Y);
+    headless.settle();
+    headless.key(Key::End);
+    open_more_with_enter(&mut headless);
+    headless.key(Key::UpArrow);
+    headless.key(Key::Return);
+    headless.wait(PAST_FAST);
     assert_eq!(
         harness.get_last_link().as_str(),
         "help",

@@ -507,8 +507,9 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
 
 - **One test window per component**: `kit-<component>-harness.slint` in `crates/dome-ui-harness/ui/`, exported from
   its `harness.slint`, with the component placed at points the test can compute and the values it reads as `out`
-  properties. Positions and sizes come from tokens; the test asserts them against its own constants before using
-  them.
+  properties: geometry and state flags. What the component shows or says is read from the pixels or the
+  accessibility tree, never from a string an `out` property hands over. Positions and sizes come from tokens; the
+  test asserts them against its own constants before using them.
 - **The test windows have their own crate**, `crates/dome-ui-harness`: its build compiles only them, not the app or
   the Kit, so a component's test round (`cargo test -p dome-ui-harness --test <component>_headless`) does not
   rebuild the app's interface. Its tests run with the app's translation (`build.rs` copies the app's `.po` into the build folder). The
@@ -523,6 +524,19 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   about 10 GB, a harness test round about 20 s: iterate on the harness, build the Kit once at the end.
 - Expected values come from the spec (the token files give the sizes), and a test that passes at once is
   proved by a mutation: both rules are in `CLAUDE.md` › Implementation rules.
+- **One behaviour per `#[test]`**, named after it: each test opens its own window through the file's opener (every
+  `#[test]` runs on its own thread and installs the headless platform there); a test that needs an earlier state
+  replays its gestures, not its asserts. The Kit's tests are the exception: one journey per file, since each builds
+  the whole Kit on the app's stack (`tests/support/kit.rs` › `on_kit_thread`).
+- **The helpers have one home** (`CLAUDE.md` › Implementation rules), checked by `test-helper-home`, `test-waits`
+  and `dup-block` (`docs/slint.md` › Automatic checks): `Headless` holds the gestures, the frames (`settle`, `key`,
+  `type_keys`), the pixels (`pixel`, `pixels_in`, `count_pixels`, `ink_columns`) and the shots (`save_shot`);
+  `dome_ui_headless::pixels` the colours (`rgba`, `over` as the renderer blends); `dome_ui_headless::access`,
+  behind the `testing` feature, the accessibility queries (`named`, `only`, `description`, `value`, `bubble`,
+  `press_button`); `dome_ui_headless::waits` the waits, each named after the token it waits past
+  (`PAST_FAST`, `PAST_TOOLTIP_DELAY`…). The fixtures several test files of `crates/ui` share are in its
+  `tests/support/`: `table.rs` (the Table's test window over fake rows) and `kit.rs` (the Kit's thread, a section
+  brought up by the search, the four looks of its shots).
 - **Time is simulated**: the headless platform gives Slint its own clock, which moves only by `Headless::wait`
   (exactly that long, a frame every 25 ms so a repeating timer fires at its pace), `Headless::advance` (no frame)
   and the gestures `sweep`, `drag` and `wheel_burst` (16 ms per event, the pace a pointer sends them, so a popup
@@ -537,7 +551,8 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
   / `touch_up` a finger, which Slint numbers and no mouse press is (`touch-finger-id`: a long press).
 - **An interaction test sends the events a real user sends, never one step**: a drag is a press, many moves and a
   release (`Headless::drag`, or `sweep` between `press` and `release` to check the state mid-drag), a turn of the
-  wheel is a burst (`wheel_burst`), a double click is two clicks (`double_click`), a window resized is many sizes
+  wheel is a burst (`wheel_burst`), a click is a press, a frame and a release (`click`), a double click is two clicks
+  (`double_click`), a window resized is many sizes
   (`resize`), typing is key after key, each with a frame between the events. A jump from the press to the release
   skips the frames where the bugs live: a grip that followed only the first move, a glide that asked the model for
   every row at each frame. `tests/kit_gestures_headless.rs` drives the whole Kit that way and checks the state after
@@ -548,8 +563,9 @@ UI tests run off screen (`crates/dome-ui-headless`: Slint's software renderer in
 - **Anything that animates is tested as two frames that differ**, read some milliseconds apart, **and as two frames
   that do not under reduced motion** (`Motion.reduced`): one frame proves the end state, not the movement.
 - **What a screen reader is told is read from the accessibility tree**, never from an `out` property added for the
-  test: `i_slint_backend_testing::ElementHandle` finds an element by its accessible label and role and reads its
-  description (the table's sorted header, `tests/table_headless.rs`), popups included. It needs the generated code's
+  test: `i_slint_backend_testing::ElementHandle` (through `dome_ui_headless::access`) finds an element by its
+  accessible label and role and reads its description (the table's sorted header, `tests/table_headless.rs`) or its
+  value (a progress bar's, `progress_headless.rs`), popups included. It needs the generated code's
   debug info, which `crates/ui/build.rs` turns on for the development builds only (`kit`) and
   `crates/dome-ui-harness/build.rs` always.
 
@@ -598,7 +614,9 @@ lists only shrink.
 | `test-coverage` | every component Dome UI exports and every component of the app's `components/` is named outside the comments of a `*_headless.rs`, or placed (not only imported) in a `*-harness.slint` test window that one names | what the test checks; a component drawn only inside another one (`UNTESTED`) |
 | `token-kit-coverage` | every `out` token of an exported global of Dome UI's `tokens/` is named in `kit/kit-tokens.slint` as `Global.token`, with no exceptions; the `in-out` switches are set, not shown; the private ramps (`Palette`) show through their roles | a token named but not drawn |
 | `test-sleep` | no `sleep(` in the `*_headless.rs` tests, `dome-ui-harness/src` and `dome-ui-headless` | a wait by other means; a helper outside those folders |
-| `dup-block` | in the `.slint` files of Dome UI and the app (the test windows aside), no block of 6 code lines appears twice: lines trimmed, blank lines, comments, lines of brackets alone and the `import` / `export { … }` lists not counted; a pair of files kept on purpose is in `ALLOWED_DUPLICATES` with its reason | a copy with renamed identifiers or lines in another order; a new copy between two files already listed |
+| `dup-block` | in the `.slint` files of Dome UI and the app (the test windows aside), no block of 6 code lines appears twice: lines trimmed, blank lines, comments, lines of brackets alone and the `import` / `export { … }` lists not counted; a pair of files kept on purpose is in `ALLOWED_DUPLICATES` with its reason. The same over the `*_headless.rs` tests and `crates/ui/tests/support/` (`design_cross_checks.rs`), where the `use` lists, attributes, `mod` lines, gestures (lines starting `headless.`) and the line opening the window are not counted either; kept pairs in `ALLOWED_TEST_DUPLICATES` | a copy with renamed identifiers or lines in another order; a new copy between two files already listed |
+| `test-helper-home` | no `*_headless.rs` writes a top-level `fn` named like a helper of `dome-ui-headless` or `tests/support/` (`HOMED_HELPERS`: `settle`, `save_shot`, `named`, `rgba`…) | the same helper under another name; a closure doing its job |
+| `test-waits` | no `*_headless.rs` declares a `Duration` const named like a wait of `dome_ui_headless::waits` or one it replaced (`WAIT_NAMES`) | a wait under a new name; a duration written at the call |
 | `spec-ref` | in the `.slint`, `.rs` and `.md` files of `crates/` and the `.md` files at the root, in `docs/` and `.claude/`, comments included: every numbered `§` reference (a range's end and a list's numbers too: `§ 6.17 / 6.5`, `§ 6.2, 6.3`) names a numbered heading of `docs/screens.md`, or of the `.md` path written just before it (beside the file's crate, at the root, or in `docs/`); every `<path>.md › <Heading>` (`«` allowed, the heading free to run on to the next line) names the exact text of a heading of that doc, case included | a `§` by title (`§ Performance targets`) and a `›` with no doc's path; a wrong but existing heading; a `›` heading followed by more words reads as that heading; a list item without a dot; after a doc's path, a later `§` of the sentence is read against `docs/screens.md` |
 | `variant-look` | in Dome UI and the screens, outside a `global …Look`, no ternary decided by a comparison with a value of an enum named `…Variant` or `…Size`, nor, on a look property (`background`, `border-*`, `color`, `colorize`, `tone`, `step`, `stroke`), with one of an enum the file declares: the look per variant is its component's `*Look` global's | a variant first copied into a `bool`; a comparison followed by more conditions before the `?`; an `if` in a function |
 | `state-ladder` | no `pressed ? Theme.<x>-pressed : hovered ? Theme.<x>-hover` outside `primitives/state-look.slint`, everywhere: a filled control's steps are `StateLook.accent`, `danger` or `control` | the steps under other names or in another order |

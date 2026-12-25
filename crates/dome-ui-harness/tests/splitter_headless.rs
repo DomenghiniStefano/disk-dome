@@ -37,12 +37,6 @@ const EPSILON: f32 = 0.5;
 /// A share read back from a length divided by the total.
 const SHARE_EPSILON: f32 = 0.001;
 
-/// Two turns of the loop: a timer or a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
-
 fn near(actual: f32, expected: f32) -> bool {
     (actual - expected).abs() <= EPSILON
 }
@@ -57,7 +51,7 @@ fn resize_through(
 ) {
     for &width in widths {
         headless.resize(width, HEIGHT);
-        settle(headless);
+        headless.settle();
         assert!(
             near(harness.get_percent_actual(), share * width as f32),
             "at {width} the first pane keeps {share} of the window: {}",
@@ -66,13 +60,44 @@ fn resize_through(
     }
 }
 
-#[test]
-fn percent_sizes_follow_the_window() {
+/// The harness shown off screen, its first frames drawn, on this test's thread.
+fn open() -> (Headless, KitSplitterHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitSplitterHarness::new().expect("the harness compiles");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    headless.settle();
+    (headless, harness)
+}
+
+/// Drags the first pane's line `DRAG` to the right in a window narrowed to the last of `NARROWER`, and returns where
+/// the line was and that width.
+fn drag_first_line(headless: &mut Headless) -> (f32, f32) {
+    let narrow = NARROWER[NARROWER.len() - 1] as f32;
+    let from = SHARE * narrow;
+    headless.press(from + LINE / 2.0, MID);
+    headless.settle();
+    headless.sweep(
+        (from + LINE / 2.0, MID),
+        (from + DRAG + LINE / 2.0, MID),
+        DRAG_STEPS,
+    );
+    headless.settle();
+    headless.release(from + DRAG + LINE / 2.0, MID);
+    headless.settle();
+    (from, narrow)
+}
+
+/// The window narrowed and the first pane's line dragged, then the new share it took.
+fn narrow_and_drag(headless: &mut Headless, harness: &KitSplitterHarness) -> f32 {
+    resize_through(headless, harness, &NARROWER, SHARE);
+    let (from, narrow) = drag_first_line(headless);
+    (from + DRAG) / narrow
+}
+
+#[test]
+fn the_first_pane_takes_its_share_of_the_window() {
+    let (_headless, harness) = open();
 
     // The harness's constants are the spec's: the splitter spans the window, its first pane 42 % of it.
     assert_eq!(
@@ -85,6 +110,11 @@ fn percent_sizes_follow_the_window() {
         "42 % of the window: {}",
         harness.get_percent_actual()
     );
+}
+
+#[test]
+fn the_first_pane_keeps_its_share_as_the_window_narrows_without_resized() {
+    let (mut headless, harness) = open();
 
     // The window narrows: the first pane keeps 42 % at every step, and the screen is not told `resized`.
     resize_through(&mut headless, &harness, &NARROWER, SHARE);
@@ -97,20 +127,15 @@ fn percent_sizes_follow_the_window() {
         0,
         "no `resized` for a window resized"
     );
+}
+
+#[test]
+fn a_drag_writes_a_new_share_and_says_resized() {
+    let (mut headless, harness) = open();
+    resize_through(&mut headless, &harness, &NARROWER, SHARE);
 
     // A drag gives it a new share, which `resized` reports as a length.
-    let narrow = NARROWER[NARROWER.len() - 1] as f32;
-    let from = SHARE * narrow;
-    headless.press(from + LINE / 2.0, MID);
-    settle(&mut headless);
-    headless.sweep(
-        (from + LINE / 2.0, MID),
-        (from + DRAG + LINE / 2.0, MID),
-        DRAG_STEPS,
-    );
-    settle(&mut headless);
-    headless.release(from + DRAG + LINE / 2.0, MID);
-    settle(&mut headless);
+    let (from, narrow) = drag_first_line(&mut headless);
     let dragged = (from + DRAG) / narrow;
     assert!(
         near(harness.get_percent_actual(), from + DRAG),
@@ -126,32 +151,65 @@ fn percent_sizes_follow_the_window() {
         near(harness.get_percent_last_resize(), from + DRAG),
         "`resized` says the length"
     );
+}
+
+#[test]
+fn the_new_share_follows_the_window_as_it_widens() {
+    let (mut headless, harness) = open();
+    // A share dragged in a narrow window, as in the test above.
+    let dragged = narrow_and_drag(&mut headless, &harness);
 
     // The window widens back: the new share follows it.
+    resize_through(&mut headless, &harness, &WIDER, dragged);
+}
+
+#[test]
+fn a_double_click_on_the_line_puts_the_default_back() {
+    let (mut headless, harness) = open();
+    // A dragged share in the window at its first width, as in the test above.
+    let dragged = narrow_and_drag(&mut headless, &harness);
     resize_through(&mut headless, &harness, &WIDER, dragged);
 
     // A double click on the line puts it back at the default, 42 % of the window at this size.
     let at = harness.get_percent_actual();
     headless.double_click(at + INSIDE_HIT, MID);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         near(harness.get_percent_actual(), SHARE * WIDTH as f32),
         "a double click: back to 42 %"
     );
+}
 
-    // The keyboard: End reaches the limit in percent, which follows the window; Enter puts it back at 42 % of the
-    // window at its new size.
+#[test]
+fn end_reaches_the_limit_in_percent_which_follows_the_window() {
+    let (mut headless, harness) = open();
+
+    // The keyboard: End reaches the limit in percent, which follows the window.
     headless.press_key(Key::Tab);
-    settle(&mut headless);
+    headless.settle();
     headless.press_key(Key::End);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         near(harness.get_percent_actual(), MAX_SHARE * WIDTH as f32),
         "End: 75 % of the window"
     );
     resize_through(&mut headless, &harness, &NARROWER, MAX_SHARE);
+}
+
+#[test]
+fn enter_puts_the_default_back_at_the_windows_new_size() {
+    let (mut headless, harness) = open();
+    let narrow = NARROWER[NARROWER.len() - 1] as f32;
+    // At the limit in a narrowed window, as in the test above.
+    headless.press_key(Key::Tab);
+    headless.settle();
+    headless.press_key(Key::End);
+    headless.settle();
+    resize_through(&mut headless, &harness, &NARROWER, MAX_SHARE);
+
+    // Enter puts it back at 42 % of the window at its new size.
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         near(harness.get_percent_actual(), SHARE * narrow),
         "Enter: 42 % of the window at its new size"
@@ -195,7 +253,7 @@ fn drag_side(
     legs: &[(f32, f32, bool)],
 ) {
     headless.press(from + LINE / 2.0, SIDE_MID);
-    settle(headless);
+    headless.settle();
     let mut at = from;
     for &(to, line, closed) in legs {
         headless.sweep(
@@ -203,7 +261,7 @@ fn drag_side(
             (to + LINE / 2.0, SIDE_MID),
             DRAG_STEPS,
         );
-        settle(headless);
+        headless.settle();
         assert_eq!(
             (harness.get_side_actual(), harness.get_side_collapsed()),
             (line, closed),
@@ -212,16 +270,42 @@ fn drag_side(
         at = to;
     }
     headless.release(at + LINE / 2.0, SIDE_MID);
-    settle(headless);
+    headless.settle();
+}
+
+/// Tabs to the side panel's line, the window's second Tab stop.
+fn focus_side(headless: &mut Headless) {
+    headless.press_key(Key::Tab);
+    headless.press_key(Key::Tab);
+    headless.settle();
+}
+
+/// The side panel closed with Enter, its line focused.
+fn close_side(headless: &mut Headless) {
+    focus_side(headless);
+    headless.press_key(Key::Return);
+    headless.settle();
+}
+
+/// The side panel closed with Enter and opened with ←, at its minimum.
+fn open_side_at_minimum(headless: &mut Headless) {
+    close_side(headless);
+    headless.press_key(Key::LeftArrow);
+    headless.settle();
+}
+
+/// The first of the stacked panes closed with Enter, its line focused: one Tab on from the side panel's.
+fn close_stack(headless: &mut Headless) {
+    focus_side(headless);
+    headless.press_key(Key::Tab);
+    headless.settle();
+    headless.press_key(Key::Return);
+    headless.settle();
 }
 
 #[test]
-fn collapsible_panes_close_and_open() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitSplitterHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+fn the_side_panel_opens_at_side_panel() {
+    let (_headless, harness) = open();
 
     assert_eq!(
         (harness.get_side_total(), harness.get_side_actual()),
@@ -230,21 +314,35 @@ fn collapsible_panes_close_and_open() {
     );
     let side_y = harness.get_side_y();
     assert_eq!(side_y + 60.0, SIDE_MID, "the side splitter's middle");
+}
 
-    // Enter on the focused line closes the side panel, and opens it again at the size it had.
+#[test]
+fn enter_closes_the_side_panel() {
+    let (mut headless, harness) = open();
+
+    // Enter on the focused line closes the side panel.
     headless.press_key(Key::Tab);
     headless.press_key(Key::Tab);
-    settle(&mut headless);
+    headless.settle();
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         (harness.get_side_actual(), harness.get_side_collapsed()),
         (SIDE_CLOSED, true),
         "Enter closes the side panel"
     );
     assert_eq!(harness.get_side_resizes(), 1, "closing says `resized`");
+}
+
+#[test]
+fn enter_opens_the_closed_side_panel_again_at_the_size_it_had() {
+    let (mut headless, harness) = open();
+    // The side panel closed with Enter, as in the test above.
+    close_side(&mut headless);
+
+    // Enter opens it again, at the size it had.
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         (
             harness.get_side_actual(),
@@ -255,23 +353,27 @@ fn collapsible_panes_close_and_open() {
         "Enter opens it again, and says `resized`"
     );
     headless.press_key(Key::LeftArrow);
-    settle(&mut headless);
+    headless.settle();
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         (harness.get_side_actual(), harness.get_side_collapsed()),
         (SIDE_DEFAULT - STEP, false),
         "closed and opened, it is back at the size it had"
     );
+}
 
-    // Closed, the arrow towards the closed panel does nothing; the other one opens it at its minimum.
-    headless.press_key(Key::Return);
-    settle(&mut headless);
+#[test]
+fn an_arrow_towards_the_closed_panel_does_nothing() {
+    let (mut headless, harness) = open();
+    close_side(&mut headless);
+
+    // Closed, the arrow towards the closed panel does nothing.
     let resizes = harness.get_side_resizes();
     headless.press_key(Key::RightArrow);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         (
             harness.get_side_actual(),
@@ -281,30 +383,51 @@ fn collapsible_panes_close_and_open() {
         (SIDE_CLOSED, true, resizes),
         "→ towards the closed panel does nothing"
     );
+}
+
+#[test]
+fn the_arrow_away_from_the_closed_panel_opens_it_at_its_minimum() {
+    let (mut headless, harness) = open();
+    close_side(&mut headless);
+
+    // Closed, the other arrow opens it at its minimum.
     headless.press_key(Key::LeftArrow);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         (harness.get_side_actual(), harness.get_side_collapsed()),
         (SIDE_HIGH, false),
         "← opens it at its minimum"
     );
+}
+
+#[test]
+fn the_screen_closes_and_opens_the_side_panel_without_resized() {
+    let (mut headless, harness) = open();
+    // Open at its minimum, as the test above leaves it.
+    open_side_at_minimum(&mut headless);
 
     // The screen closes and opens it (a toolbar button) without `resized`.
     let resizes = harness.get_side_resizes();
     harness.set_side_collapsed(true);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_side_actual(),
         SIDE_CLOSED,
         "the screen closes it"
     );
     harness.set_side_collapsed(false);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         (harness.get_side_actual(), harness.get_side_resizes()),
         (SIDE_HIGH, resizes),
         "and opens it, without `resized`"
     );
+}
+
+#[test]
+fn a_drag_holds_the_side_panel_at_its_minimum_closes_it_under_half_and_opens_it_past() {
+    let (mut headless, harness) = open();
+    open_side_at_minimum(&mut headless);
 
     // A drag: held at the side panel's minimum, closed under half of it, open again past it, closed when let go.
     drag_side(
@@ -322,31 +445,55 @@ fn collapsible_panes_close_and_open() {
         harness.get_side_collapsed(),
         "let go closed, it stays closed"
     );
+}
+
+#[test]
+fn a_double_click_on_the_closed_line_opens_it_at_the_default() {
+    let (mut headless, harness) = open();
+    close_side(&mut headless);
+    assert!(
+        harness.get_side_collapsed(),
+        "a closed line to double-click"
+    );
 
     // A double click on the closed line opens it at the default.
     headless.double_click(SIDE_CLOSED - LEFT_IN_HIT, SIDE_MID);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         (harness.get_side_actual(), harness.get_side_collapsed()),
         (SIDE_DEFAULT, false),
         "a double click opens it at the default"
     );
+}
 
-    // The first pane closes the same way, at the start: Enter, then a drag past half its minimum and back under it.
+#[test]
+fn enter_closes_the_first_pane_to_the_start() {
+    let (mut headless, harness) = open();
+    focus_side(&mut headless);
+
+    // The first pane closes the same way, at the start.
     headless.press_key(Key::Tab);
-    settle(&mut headless);
+    headless.settle();
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         (harness.get_stack_actual(), harness.get_stack_collapsed()),
         (0.0, true),
         "Enter closes the first pane: the line at the start"
     );
+}
+
+#[test]
+fn a_drag_past_half_its_minimum_opens_the_first_pane_and_under_it_closes() {
+    let (mut headless, harness) = open();
+    // The first pane closed with Enter, as in the test above.
+    close_stack(&mut headless);
+
     let on_stack = |y: f32| (STACK_MID, STACK_TOP + y + LINE / 2.0);
     headless.press(on_stack(0.0).0, on_stack(0.0).1);
-    settle(&mut headless);
+    headless.settle();
     headless.sweep(on_stack(0.0), on_stack(STACK_OPEN_AT), DRAG_STEPS);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         (harness.get_stack_actual(), harness.get_stack_collapsed()),
         (STACK_MIN, false),
@@ -357,22 +504,36 @@ fn collapsible_panes_close_and_open() {
         on_stack(STACK_CLOSE_AT),
         DRAG_STEPS,
     );
-    settle(&mut headless);
+    headless.settle();
     headless.release(on_stack(STACK_CLOSE_AT).0, on_stack(STACK_CLOSE_AT).1);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         (harness.get_stack_actual(), harness.get_stack_collapsed()),
         (0.0, true),
         "under half its minimum it closes"
     );
+}
+
+#[test]
+fn up_towards_the_closed_first_pane_does_nothing() {
+    let (mut headless, harness) = open();
+    close_stack(&mut headless);
+
     headless.press_key(Key::UpArrow);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         harness.get_stack_collapsed(),
         "↑ towards the closed pane does nothing"
     );
+}
+
+#[test]
+fn down_opens_the_closed_first_pane_at_its_minimum() {
+    let (mut headless, harness) = open();
+    close_stack(&mut headless);
+
     headless.press_key(Key::DownArrow);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         (harness.get_stack_actual(), harness.get_stack_collapsed()),
         (STACK_MIN, false),

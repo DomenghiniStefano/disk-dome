@@ -14,11 +14,10 @@
 //! veiled under the pointer, one button for a screen reader named by its title, and disabled faded and deaf; an empty
 //! state's `icon` media drawing its icon over a `control` square, `empty-media-pad` around it, the `plain` one none.
 
-use std::time::Duration;
-
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitCardsHarness, Theme};
 use dome_ui_headless::Headless;
+use dome_ui_headless::waits::{PAST_FAST, PAST_TOOLTIP_DELAY};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::ComponentHandle;
 use slint::platform::Key;
@@ -75,10 +74,6 @@ const BADGE_INSET: f32 = 2.0;
 const ACCENT_SOFT_ON_SURFACE: [u8; 4] = [29, 61, 61, 0xff];
 /// `label-gap` between a card's title and its summary.
 const LABEL_GAP: f32 = 6.0;
-/// Past `Motion.fast` (90 ms), so colours have arrived.
-const AFTER_FAST: Duration = Duration::from_millis(300);
-/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
-const AFTER_DELAY: Duration = Duration::from_millis(700);
 /// A point far from every block, where the pointer rests to leave no hover.
 const AWAY: (f32, f32) = (900.0, 790.0);
 /// The described card and the clickable one: a column `dialog-md` (520) + `group-gap` (8) from the left, `side-panel`
@@ -91,50 +86,47 @@ const ON_RING: f32 = 2.0;
 /// Inside a card's padding corner, past its radius (`radius-card`, 4): no text there.
 const IN_PAD: f32 = 5.0;
 
-/// Two turns of the loop: a timer or a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
-
-/// How many pixels of the window are `raised`: a tooltip's bubble adds some.
-fn raised_pixels(headless: &Headless, raised: [u8; 4]) -> usize {
-    let (width, height) = headless.size();
-    (0..height)
-        .flat_map(|y| (0..width).map(move |x| (x, y)))
-        .filter(|&(x, y)| headless.pixel(x, y) == raised)
-        .count()
-}
-
 /// Moves the pointer away and lets the colours arrive, so a pixel shows the rest look.
 fn rest(headless: &mut Headless) {
     headless.hover(AWAY.0, AWAY.1);
-    settle(headless);
-    headless.wait(AFTER_FAST);
+    headless.settle();
+    headless.wait(PAST_FAST);
 }
 
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn option_cards_choose_cards_hold_content_and_empty_states_centre() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitCardsHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
-    let ground = headless.pixel(AWAY.0 as usize, AWAY.1 as usize);
+/// The top of the stacked group's card at `index`.
+fn option_top(harness: &KitCardsHarness, index: f32) -> f32 {
+    harness.get_option_y() + index * (OPTION + OPTION_GAP)
+}
 
-    // Option cards: three of the spec's height, `option-card-gap` apart; nothing chosen, the keyboard stop is the
-    // first enabled card.
+fn option_mid(harness: &KitCardsHarness, index: f32) -> f32 {
+    option_top(harness, index) + OPTION / 2.0
+}
+
+/// A click near the end of the stacked group's card at `index`.
+fn click_option(headless: &mut Headless, harness: &KitCardsHarness, index: f32) {
+    headless.click(
+        harness.get_option_width() - 20.0,
+        option_mid(harness, index),
+    );
+    headless.settle();
+}
+
+/// Option cards: three of the spec's height, `option-card-gap` apart; nothing chosen, the keyboard stop is the first
+/// enabled card.
+#[test]
+fn option_cards_start_unchosen_at_the_specs_height() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+    let top = |index: f32| option_top(&harness, index);
+    let mid = |index: f32| option_mid(&harness, index);
+
     assert_eq!(
         harness.get_option_height(),
         3.0 * OPTION + 2.0 * OPTION_GAP,
         "three one-line option cards and their gaps"
     );
-    let top = |index: f32| harness.get_option_y() + index * (OPTION + OPTION_GAP);
-    let mid = |index: f32| top(index) + OPTION / 2.0;
     assert_eq!(harness.get_option_index(), -1);
     assert_eq!(harness.get_option_focus(), 0);
-    rest(&mut headless);
     assert_eq!(
         headless.pixel(0, mid(0.0) as usize),
         LINE,
@@ -148,10 +140,16 @@ fn option_cards_choose_cards_hold_content_and_empty_states_centre() {
         SURFACE,
         "a card's fill at rest"
     );
+}
 
-    // A click anywhere on a card chooses it; its edge turns `accent`.
-    headless.click(harness.get_option_width() - 20.0, mid(2.0));
-    settle(&mut headless);
+/// A click anywhere on a card chooses it; its edge turns `accent`.
+#[test]
+fn a_click_chooses_an_option_card_and_turns_its_edge_accent() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+    let mid = |index: f32| option_mid(&harness, index);
+
+    click_option(&mut headless, &harness, 2.0);
     assert_eq!(harness.get_option_index(), 2, "a click chooses a card");
     assert_eq!(harness.get_option_picks(), 1);
     rest(&mut headless);
@@ -161,84 +159,135 @@ fn option_cards_choose_cards_hold_content_and_empty_states_centre() {
         "the chosen card's edge"
     );
     assert_eq!(headless.pixel(0, mid(0.0) as usize), LINE);
+}
 
-    // ↓ goes round the end; ↓ again skips the disabled card; ↑ comes back; ← goes round the other way.
+/// ↓ goes round the end; ↓ again skips the disabled card; ↑ comes back; ← goes round the other way.
+#[test]
+fn the_arrows_choose_option_cards_round_the_ends_past_the_disabled_one() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+    // The click gives the group the focus and chooses the last card, where the arrows start from.
+    click_option(&mut headless, &harness, 2.0);
+
     headless.press_key(Key::DownArrow);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_option_index(),
         0,
         "the arrows go round the ends"
     );
     headless.press_key(Key::DownArrow);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_option_index(),
         2,
         "the arrows skip a disabled card"
     );
     headless.press_key(Key::UpArrow);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_option_index(), 0);
     headless.press_key(Key::LeftArrow);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_option_index(), 2);
     headless.press_key(Key::RightArrow);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_option_index(), 0, "→ chooses the next card");
     headless.press_key(Key::LeftArrow);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_option_index(), 2);
     assert_eq!(
         harness.get_option_picks(),
         7,
         "every new choice says `selected`"
     );
-    // Enter does nothing (a radio's, as Radix); Space on the chosen card changes nothing.
+}
+
+/// Enter does nothing (a radio's, as Radix); Space on the chosen card changes nothing.
+#[test]
+fn enter_and_space_change_nothing_on_the_chosen_option_card() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+    // Seven picks, ending on the last card: the click, then every arrow.
+    click_option(&mut headless, &harness, 2.0);
+    for arrow in [
+        Key::DownArrow,
+        Key::DownArrow,
+        Key::UpArrow,
+        Key::LeftArrow,
+        Key::RightArrow,
+        Key::LeftArrow,
+    ] {
+        headless.key(arrow);
+    }
+
     headless.press_key(Key::Return);
     headless.press_key(Key::Space);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_option_index(), 2);
     assert_eq!(harness.get_option_picks(), 7);
+}
 
-    // The disabled card is not chosen by a click, and says why on hover.
-    headless.click(harness.get_option_width() - 20.0, mid(1.0));
-    settle(&mut headless);
+/// The disabled card is not chosen by a click, and says why on hover.
+#[test]
+fn a_disabled_option_card_is_not_chosen_and_says_why() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+    let mid = |index: f32| option_mid(&harness, index);
+    // The last card chosen first, so a click that did choose would show.
+    click_option(&mut headless, &harness, 2.0);
+    rest(&mut headless);
+
+    click_option(&mut headless, &harness, 1.0);
     assert_eq!(
         harness.get_option_index(),
         2,
         "a disabled card is not chosen"
     );
     headless.hover(harness.get_option_width() - 20.0, mid(1.0));
-    settle(&mut headless);
-    headless.wait(AFTER_DELAY);
-    settle(&mut headless);
+    headless.settle();
+    headless.wait(PAST_TOOLTIP_DELAY);
+    headless.settle();
     assert_eq!(harness.get_option_tooltip(), 1, "a disabled card says why");
+}
+
+/// The first card's title is cut before its badge and said whole in the tooltip; Esc puts it away.
+#[test]
+fn a_cut_option_title_is_said_in_the_tooltip_and_esc_puts_it_away() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+    let mid = |index: f32| option_mid(&harness, index);
+    // Esc is heard only by the focused group: a click on another card gives it the focus.
+    click_option(&mut headless, &harness, 2.0);
     rest(&mut headless);
 
-    // The first card's title is cut before its badge and said whole in the tooltip; Esc puts it away.
     headless.hover(harness.get_option_width() - 20.0, mid(0.0));
-    settle(&mut headless);
-    headless.wait(AFTER_DELAY);
-    settle(&mut headless);
+    headless.settle();
+    headless.wait(PAST_TOOLTIP_DELAY);
+    headless.settle();
     assert_eq!(
         harness.get_option_tooltip(),
         0,
         "a cut title says itself in the tooltip"
     );
     headless.press_key(Key::Escape);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_option_tooltip(),
         -1,
         "Esc puts the tooltip away"
     );
-    rest(&mut headless);
-    // The cut title leaves the badge whole at the card's inner right end: its `accent-soft` fill, over the card's
-    // `surface`, is there on the title's line (the badge's own padding keeps its text off this pixel).
+}
+
+/// The cut title leaves the badge whole at the card's inner right end: its `accent-soft` fill, over the card's
+/// `surface`, is there on the title's line (the badge's own padding keeps its text off this pixel).
+#[test]
+fn a_cut_option_title_leaves_its_badge_whole() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+
     let badge = headless.pixel(
         (harness.get_option_width() - CARD_PAD - BADGE_INSET) as usize,
-        (top(0.0) + CARD_PAD + TITLE_LINE / 2.0) as usize,
+        (option_top(&harness, 0.0) + CARD_PAD + TITLE_LINE / 2.0) as usize,
     );
     for (channel, (&got, &want)) in badge.iter().zip(ACCENT_SOFT_ON_SURFACE.iter()).enumerate() {
         assert!(
@@ -246,8 +295,15 @@ fn option_cards_choose_cards_hold_content_and_empty_states_centre() {
             "a cut title leaves the badge visible (channel {channel}: {got} against {want})"
         );
     }
+}
 
-    // Side by side: the two cards share the row equally and end together, the short one grown to the tall one.
+/// Side by side: the two cards share the row equally and end together, the short one grown to the tall one.
+#[test]
+fn side_by_side_option_cards_share_the_row_equally_and_end_together() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+    let ground = headless.pixel(AWAY.0 as usize, AWAY.1 as usize);
+
     assert_eq!(harness.get_pair_width(), PAIR_WIDTH);
     assert!(
         harness.get_pair_height() > OPTION,
@@ -287,44 +343,72 @@ fn option_cards_choose_cards_hold_content_and_empty_states_centre() {
         SURFACE,
         "the short card ends with the tall one"
     );
+}
+
+#[test]
+fn a_side_by_side_group_is_no_taller_than_its_cards_ask() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+
     assert!(
         harness.get_pair_height() < harness.get_pair_box(),
         "the group is never taller than its cards ask"
     );
+}
 
-    // The stacked group is one Tab stop: Tab reaches the side-by-side group, where Enter does nothing and Space
-    // chooses the card the keyboard is on, the first.
+/// The stacked group is one Tab stop: Tab reaches the side-by-side group, where Enter does nothing and Space chooses
+/// the card the keyboard is on, the first.
+#[test]
+fn an_option_group_is_one_tab_stop() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+    // The click focuses the stacked group, its last card chosen.
+    click_option(&mut headless, &harness, 2.0);
+
     headless.press_key(Key::Tab);
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_pair_index(), -1, "Enter does nothing");
     headless.press_key(Key::Space);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_pair_index(),
         0,
         "one Tab leaves the group; Space chooses the card the keyboard is on"
     );
     assert_eq!(harness.get_option_index(), 2);
+}
 
-    // The empty state's action sits in the middle of the whole width, not at its start.
+/// The empty state's action sits in the middle of the whole width, not at its start.
+#[test]
+fn an_empty_states_action_is_centred_in_the_whole_area() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+
     let button_y = harness.get_empty_y() + EMPTY_BUTTON_Y;
     headless.click(EMPTY_START_X, button_y);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_empty_clicks(),
         0,
         "nothing at the start of the row"
     );
     headless.click(WIDTH as f32 / 2.0, button_y);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_empty_clicks(),
         1,
         "the action is centred in the area"
     );
-    // It asks for its parts, `empty-gap` apart, the action `section-gap` under what precedes it, `inset` from the
-    // edges, and a part left empty takes no room. Read from variants without text, so no font moves the sizes.
+}
+
+/// It asks for its parts, `empty-gap` apart, the action `section-gap` under what precedes it, `inset` from the edges,
+/// and a part left empty takes no room. Read from variants without text, so no font moves the sizes.
+#[test]
+fn an_empty_state_asks_only_for_the_parts_it_has() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+
     let iconed = harness.get_iconed_preferred_height();
     let acting = harness.get_acting_preferred_height();
     let both = harness.get_both_preferred_height();
@@ -343,14 +427,28 @@ fn option_cards_choose_cards_hold_content_and_empty_states_centre() {
         SECTION_GAP + CONTROL_LG,
         "the action `section-gap` below, in all"
     );
-    // A title alone is its line inside the inset, the line read from a twin label.
+}
+
+/// A title alone is its line inside the inset, the line read from a twin label.
+#[test]
+fn an_empty_state_with_a_title_alone_is_its_line_inside_the_inset() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+
     let bare = harness.get_bare_preferred_height();
     let title_line = harness.get_title_line_height();
     assert!(
         (bare - (2.0 * EMPTY_INSET + title_line)).abs() < 0.5,
         "a title alone ({bare}, its line {title_line})"
     );
-    // A long text wraps between words within `text-width`.
+}
+
+/// A long text wraps between words within `text-width`.
+#[test]
+fn an_empty_states_long_text_wraps_within_text_width() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+
     assert_eq!(
         harness.get_wordy_preferred_width(),
         2.0 * EMPTY_INSET + EMPTY_TEXT_W,
@@ -360,15 +458,20 @@ fn option_cards_choose_cards_hold_content_and_empty_states_centre() {
         harness.get_wordy_preferred_height() > harness.get_terse_preferred_height(),
         "a long text wraps"
     );
+}
 
-    // The card: header and content at the spec's sizes, `line` edge, `surface` fill, the action at the header's end.
+/// The card: header and content at the spec's sizes, `line` edge, `surface` fill.
+#[test]
+fn a_card_is_the_specs_size_with_a_line_edge_on_surface() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+
     assert_eq!(harness.get_card_width(), CARD_WIDTH);
     assert_eq!(
         harness.get_card_height(),
         CARD,
         "pad, header, gap, content, pad"
     );
-    rest(&mut headless);
     let card_y = harness.get_card_y();
     assert_eq!(
         headless.pixel(0, (card_y + CARD / 2.0) as usize),
@@ -380,39 +483,65 @@ fn option_cards_choose_cards_hold_content_and_empty_states_centre() {
         SURFACE,
         "the card's fill"
     );
-    // The action is a small button ending `card-pad` before the card's right edge, on the header's line.
-    headless.click(CARD_WIDTH - 10.0 - 8.0, card_y + 10.0 + 12.0);
-    settle(&mut headless);
-    assert_eq!(harness.get_card_clicks(), 1, "the header's action works");
+}
 
-    // A title too long for its card is cut and said whole in its tooltip.
-    rest(&mut headless);
+/// The action is a small button ending `card-pad` before the card's right edge, on the header's line.
+#[test]
+fn a_cards_header_action_works_at_the_headers_end() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+    let card_y = harness.get_card_y();
+
+    headless.click(CARD_WIDTH - 10.0 - 8.0, card_y + 10.0 + 12.0);
+    headless.settle();
+    assert_eq!(harness.get_card_clicks(), 1, "the header's action works");
+}
+
+/// A title too long for its card is cut and said whole in its tooltip.
+#[test]
+fn a_cut_card_title_is_said_whole_in_its_tooltip() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+    let card_y = harness.get_card_y();
+
     let raised = {
         let colour = harness.global::<Theme>().get_raised();
         [colour.red(), colour.green(), colour.blue(), colour.alpha()]
     };
-    let calm = raised_pixels(&headless, raised);
+    let calm = headless.count_pixels(raised);
     headless.hover(
         harness.get_named_x() + CARD_PAD + 4.0,
         card_y + CARD_PAD + 6.0,
     );
-    settle(&mut headless);
-    headless.wait(AFTER_DELAY);
-    settle(&mut headless);
+    headless.settle();
+    headless.wait(PAST_TOOLTIP_DELAY);
+    headless.settle();
     assert!(
-        raised_pixels(&headless, raised) > calm,
+        headless.count_pixels(raised) > calm,
         "a cut title is said whole in its tooltip"
     );
-    rest(&mut headless);
-    // The summary is never cut: in a box too narrow for anything the card keeps it whole (its twin label's width), the
-    // title giving way to nothing.
+}
+
+/// The summary is never cut: in a box too narrow for anything the card keeps it whole (its twin label's width), the
+/// title giving way to nothing.
+#[test]
+fn a_cards_summary_is_never_cut() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+
     assert_eq!(
         harness.get_squeezed_width(),
         2.0 * CARD_PAD + LABEL_GAP + harness.get_summary_twin_width(),
         "the summary is never cut"
     );
+}
 
-    // Cards of a row end together: the shorter content's card grows to the taller one's height.
+/// Cards of a row end together: the shorter content's card grows to the taller one's height.
+#[test]
+fn cards_of_a_row_grow_to_the_tallest() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = shown(&mut headless);
+
     assert_eq!(harness.get_tall_height(), TALL);
     assert_eq!(
         harness.get_short_height(),
@@ -428,11 +557,6 @@ fn shown(headless: &mut Headless) -> KitCardsHarness {
     harness.show().expect("the harness shows off screen");
     rest(headless);
     harness
-}
-
-fn key(headless: &mut Headless, key: Key) {
-    headless.press_key(key);
-    settle(headless);
 }
 
 /// The clickable card's centre, where a click lands, and a point of its padding with no text.
@@ -485,11 +609,11 @@ fn clickable_card_says_clicked_on_click_space_and_enter() {
     let (x, y) = clicky_centre(&harness);
 
     headless.click(x, y);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_clicky_clicks(), 1, "a click");
-    key(&mut headless, Key::Space);
+    headless.key(Key::Space);
     assert_eq!(harness.get_clicky_clicks(), 2, "Space on the clicked card");
-    key(&mut headless, Key::Return);
+    headless.key(Key::Return);
     assert_eq!(harness.get_clicky_clicks(), 3, "Enter");
 }
 
@@ -507,15 +631,15 @@ fn clickable_card_is_one_tab_stop_with_its_focus_ring() {
     };
 
     headless.click(x, y);
-    settle(&mut headless);
+    headless.settle();
     assert_ne!(ring(&headless), focus, "a click shows no ring");
     // Away and back by the keyboard: the card is a stop of its own, and the ring shows.
-    key(&mut headless, Key::Tab);
+    headless.key(Key::Tab);
     assert_ne!(ring(&headless), focus, "the focus left the card");
     headless.press_key_with(Key::Shift, Key::Tab);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(ring(&headless), focus, "the ring at the card's edge");
-    key(&mut headless, Key::Return);
+    headless.key(Key::Return);
     assert_eq!(
         harness.get_clicky_clicks(),
         2,
@@ -535,8 +659,8 @@ fn clickable_card_is_veiled_under_the_pointer_and_disabled_fades() {
         "`surface` at rest"
     );
     headless.hover(x, y);
-    settle(&mut headless);
-    headless.wait(AFTER_FAST);
+    headless.settle();
+    headless.wait(PAST_FAST);
     assert_ne!(clicky_pad(&headless, &harness), SURFACE, "the hover veil");
     rest(&mut headless);
     assert_eq!(
@@ -552,7 +676,7 @@ fn clickable_card_is_veiled_under_the_pointer_and_disabled_fades() {
         "a disabled card fades"
     );
     headless.click(off.0, off.1);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_off_clicks(), 0, "and says nothing");
 }
 

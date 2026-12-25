@@ -6,11 +6,10 @@
 
 #![cfg(feature = "kit")]
 
-use std::time::Duration;
-
 use diskdome_ui::generated::{Drive, DriveKind, KitDrivePickerHarness, Theme};
 use diskdome_ui::{design_system, drives};
 use dome_ui_headless::Headless;
+use dome_ui_headless::waits::{PAST_BASE, PAST_FAST};
 use slint::platform::Key;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
@@ -26,20 +25,9 @@ const FIRST_ROW_TOP: f32 = INSET + BUTTON + 4.0 + 1.0 + 4.0;
 const ROW: f32 = 24.0;
 /// The menu is at least `drive-picker-w` (232) wide from the button's left edge: its rows are searched across it.
 const MENU_WIDTH: usize = 232;
-/// Past the menu's rise (`Motion.base`), with a margin.
-const OPENED: Duration = Duration::from_millis(300);
-/// Past a closed menu's exit fade (`Motion.fast`, 90 ms), with a margin: its popup is gone and a choice made in it has
-/// arrived.
-const MENU_FADE: Duration = Duration::from_millis(150);
 
-/// `DISKDOME_KIT_SHOTS=<folder>` saves the open menu, for a look.
-fn save_shot(headless: &Headless, name: &str) {
-    let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
-        return;
-    };
-    let path = std::path::PathBuf::from(folder).join(format!("drive-picker-{name}.bmp"));
-    std::fs::write(&path, headless.bmp()).expect("the shots folder is writable");
-}
+/// The prefix of this test's shots (`Headless::save_shot`).
+const SHOTS: &str = "drive-picker";
 
 fn row_centre(row: usize) -> f32 {
     FIRST_ROW_TOP + row as f32 * ROW + ROW / 2.0
@@ -64,9 +52,8 @@ fn drive(kind: DriveKind, name: &str, label: &str, used: f32, total: f32) -> Dri
     }
 }
 
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn picker_lists_drives_with_their_bars_and_says_each_choice() {
+/// The test window over two drives and one recent folder, shown in English.
+fn open() -> (Headless, KitDrivePickerHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitDrivePickerHarness::new().expect("the harness compiles");
     // The words are checked in English whatever the PC's language is; the selection belongs to this test's thread.
@@ -85,20 +72,53 @@ fn picker_lists_drives_with_their_bars_and_says_each_choice() {
     }])));
     harness.show().expect("the harness shows off screen");
     headless.frame();
+    (headless, harness)
+}
 
+/// A click on the «+», and the menu risen under it: the rows are Z:, Y:, a separator (9 px), «Recent», emu-dome, a
+/// separator, «Choose a folder…», «Network path…».
+fn click_open(headless: &mut Headless) {
+    let button = INSET + BUTTON / 2.0;
+    headless.click(button, button);
+    headless.wait(PAST_BASE);
+}
+
+/// The menu opened as Ctrl+T in the tabs opens it: on its first item.
+fn open_from_keyboard(headless: &mut Headless, harness: &KitDrivePickerHarness) {
+    harness.invoke_open_from_keyboard();
+    headless.wait(PAST_BASE);
+}
+
+/// The type-ahead to «Choose a folder…», chosen.
+fn type_ahead_to_the_folder(headless: &mut Headless, harness: &KitDrivePickerHarness) {
+    open_from_keyboard(headless, harness);
+    headless.type_text("c");
+    headless.press_key(Key::Return);
+    headless.wait(PAST_FAST);
+}
+
+#[test]
+fn the_plus_is_a_small_square_button() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_picker_width(),
         BUTTON,
         "the «+» is a small square button"
     );
+}
 
-    // A click opens the menu under it: the rows are Z:, Y:, a separator (9 px), «Recent», emu-dome, a separator,
-    // «Choose a folder…», «Network path…».
-    let button = INSET + BUTTON / 2.0;
-    headless.click(button, button);
-    headless.wait(OPENED);
-    save_shot(&headless, "open");
+#[test]
+fn a_click_opens_the_menu_under_the_button() {
+    let (mut headless, harness) = open();
+    click_open(&mut headless);
+    headless.save_shot(SHOTS, "open");
     assert!(harness.get_open(), "a click opens the menu");
+}
+
+#[test]
+fn a_drives_row_has_its_usage_bar_which_warns_over_90_percent() {
+    let (mut headless, harness) = open();
+    click_open(&mut headless);
     let theme = harness.global::<Theme>();
     assert!(
         row_has(&headless, 0, theme.get_bar_fill()),
@@ -112,50 +132,62 @@ fn picker_lists_drives_with_their_bars_and_says_each_choice() {
         !row_has(&headless, 0, theme.get_warning()),
         "a drive under 90 % does not"
     );
+}
 
-    // A click on the second row chooses that drive and closes the menu.
+#[test]
+fn a_click_on_a_row_chooses_that_drive_and_closes_the_menu() {
+    let (mut headless, harness) = open();
+    click_open(&mut headless);
     headless.click(INSET + 40.0, row_centre(1));
     headless.frame();
     assert!(!harness.get_open(), "a choice closes the menu");
     // The choice arrives once the menu has faded out.
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(harness.get_chosen(), "drive 1");
+}
 
-    // From the keyboard (Ctrl+T in the tabs): on the first item; ↓ ↓ skip the separator and the section title.
-    harness.invoke_open_from_keyboard();
-    headless.wait(OPENED);
+#[test]
+fn the_arrows_walk_the_items_past_the_separators_and_the_section_title() {
+    let (mut headless, harness) = open();
+    // On the first item; ↓ ↓ skip the separator and the section title.
+    open_from_keyboard(&mut headless, &harness);
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(
         harness.get_chosen(),
         "recent 0",
         "↓ walks over the menu's items only"
     );
+}
 
-    // End reaches «Network path…».
-    harness.invoke_open_from_keyboard();
-    headless.wait(OPENED);
+#[test]
+fn end_reaches_network_path() {
+    let (mut headless, harness) = open();
+    open_from_keyboard(&mut headless, &harness);
     headless.press_key(Key::End);
     headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(harness.get_chosen(), "network");
+}
 
-    // The type-ahead reaches «Choose a folder…».
-    harness.invoke_open_from_keyboard();
-    headless.wait(OPENED);
-    headless.type_text("c");
-    headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
+#[test]
+fn the_type_ahead_reaches_choose_a_folder() {
+    let (mut headless, harness) = open();
+    type_ahead_to_the_folder(&mut headless, &harness);
     assert_eq!(harness.get_chosen(), "folder");
+}
 
-    // Esc closes it without a choice.
-    harness.invoke_open_from_keyboard();
-    headless.wait(OPENED);
+#[test]
+fn esc_closes_the_menu_without_a_choice() {
+    let (mut headless, harness) = open();
+    // A choice made first, so that «chooses nothing» has a last event to leave as it was.
+    type_ahead_to_the_folder(&mut headless, &harness);
+    open_from_keyboard(&mut headless, &harness);
     assert!(harness.get_open());
     headless.press_key(Key::Escape);
-    headless.wait(OPENED);
+    headless.wait(PAST_BASE);
     assert!(!harness.get_open(), "Esc closes the menu");
     assert_eq!(harness.get_chosen(), "folder", "and chooses nothing");
 }

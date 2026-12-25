@@ -1,5 +1,6 @@
 //! What the design-rule tests share (`docs/slint.md` › Automatic checks): the `.slint` sources read as text, with their
-//! comments and strings blanked, the fixtures of `tests/fixtures/conventions/`, and the allow lists' arithmetic.
+//! comments and strings blanked, the fixtures of `tests/fixtures/conventions/`, the allow lists' arithmetic, and how
+//! `dup-block` reads a copy (in `.slint` files and in the tests).
 //!
 //! Paths: the app's files relative to `crates/ui/ui`; the design system's (Dome UI) as `dome-ui/` plus their path in
 //! `crates/dome-ui/ui`; the components' test windows as `dome-ui-harness/` plus their path in
@@ -8,6 +9,7 @@
 // Each test file that includes this module uses only part of it.
 #![allow(dead_code)]
 
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -278,4 +280,81 @@ pub fn fixture(name: &str) -> Source {
         .strip_prefix("// as: ")
         .unwrap_or_else(|| panic!("{}: starts with `// as: <path>`", path.display()));
     Source::new(as_path.trim(), rest)
+}
+
+/// `dup-block`: how many code lines make a copy.
+pub const DUP_BLOCK: usize = 6;
+
+/// `dup-block`: the lines a copy is made of in `source`, trimmed. Not counted: blank lines, comments, lines of brackets
+/// alone and the `import` / `export { … }` / `use …;` lists (what a file uses or re-exports is not a copy of
+/// behaviour). In a Rust test (`.rs`) neither are its attributes, its `mod` lines, the gestures (a line that starts
+/// with `headless.`, `.headless` or `window.headless.`) and the line that opens its window (a `let` binding
+/// `headless`): a test is a script of gestures, and two tests may well press the same keys; what must not repeat is
+/// the code around them.
+pub fn block_lines(source: &Source) -> Vec<&str> {
+    let rust = source.path.ends_with(".rs");
+    let mut lines = vec![];
+    let mut in_list = false;
+    for line in source.code.lines().map(str::trim) {
+        if in_list
+            || line.starts_with("import ")
+            || line.starts_with("export {")
+            || (rust && (line.starts_with("use ") || line.starts_with("pub use ")))
+        {
+            in_list = !line.ends_with(';');
+            continue;
+        }
+        if rust && is_gesture_or_frame(line) {
+            continue;
+        }
+        if !line.chars().all(|c| "{}()[];,".contains(c)) {
+            lines.push(line);
+        }
+    }
+    lines
+}
+
+/// `dup-block`, in a Rust test: a line that is no copy of code (see `block_lines`).
+fn is_gesture_or_frame(line: &str) -> bool {
+    // `let (mut headless, harness) = open();`: `headless` among the names bound, before the `=`.
+    let opens_window = line.starts_with("let ")
+        && line.split_once('=').is_some_and(|(bound, _)| {
+            bound
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .any(|word| word == "headless")
+        });
+    line.starts_with("#[")
+        || line.starts_with("#![")
+        || (line.starts_with("mod ") && line.ends_with(';'))
+        || line.starts_with("headless.")
+        || line.starts_with(".headless")
+        || line.starts_with("window.headless.")
+        || opens_window
+}
+
+/// `dup-block`: every pair of files (`first | second`, in byte order; a file with itself for a repeat inside it) whose
+/// code shares a block of `DUP_BLOCK` lines (`block_lines`), with the first such block. A block is paired with the
+/// first file holding it in byte order, so the pairs do not depend on the order the files are read in. Blind spots: a
+/// copy with renamed identifiers or lines in another order; a new copy between two files already listed.
+pub fn duplicate_blocks(sources: &[Source]) -> BTreeMap<String, String> {
+    let mut sorted: Vec<&Source> = sources.iter().collect();
+    sorted.sort_by(|a, b| a.path.cmp(&b.path));
+    let mut first_holder: HashMap<String, &str> = HashMap::new();
+    let mut pairs = BTreeMap::new();
+    for source in sorted {
+        for window in block_lines(source).windows(DUP_BLOCK) {
+            let block = window.join("\n");
+            match first_holder.get(&block) {
+                Some(first) => {
+                    pairs
+                        .entry(format!("{first} | {}", source.path))
+                        .or_insert(block);
+                }
+                None => {
+                    first_holder.insert(block, &source.path);
+                }
+            }
+        }
+    }
+    pairs
 }

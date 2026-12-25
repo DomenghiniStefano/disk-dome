@@ -279,8 +279,8 @@ fn say(kit: &slint::Weak<KitWindow>, text: String) {
     }
 }
 
-/// A flat row of the Kit's tables: no tree, no state, no badge.
-fn flat_row(cells: ModelRc<TableCell>, selected: bool) -> TableRow {
+/// A flat row of the Kit's tables (and of the Table's tests): no tree, no state, no badge.
+pub fn flat_row(cells: ModelRc<TableCell>, selected: bool) -> TableRow {
     TableRow {
         cells,
         selected,

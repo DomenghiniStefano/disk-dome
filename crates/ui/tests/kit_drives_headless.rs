@@ -11,17 +11,17 @@
 
 #![cfg(feature = "kit")]
 
-use std::path::PathBuf;
-use std::time::Duration;
+mod support;
 
 use diskdome_ui::generated::{
-    Drive, DriveProblem, DriveScanState, KitDrivesData, KitSearch, KitWindow, Size, Theme,
-    ThemeMode,
+    Drive, DriveProblem, DriveScanState, KitDrivesData, KitSearch, KitWindow,
 };
 use diskdome_ui::kit;
 use dome_ui_headless::Headless;
+use dome_ui_headless::waits::PAST_BASE;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model, SharedString};
+use support::kit::{LOOKS, on_kit_thread, show_sections, wear};
 
 /// The Kit at its preferred size (`docs/slint.md` › Sizes and density: `window-w` × `window-h`), and the smallest
 /// window (`window-min-w` × `window-min-h`).
@@ -34,48 +34,13 @@ const BAR: f32 = 32.0;
 const INSIDE_X: f32 = 12.0;
 /// Inside a card: `card-pad` (10), then half its `control` action from its bottom.
 const CARD_PAD: f32 = 10.0;
-/// Past a menu's rise (`Motion.base`), with room for a busy machine.
-const OPENED: Duration = Duration::from_millis(300);
-/// The stack the Kit is built on, as in `tests/kit_headless.rs`.
-const KIT_STACK: usize = 8 << 20;
 
-fn save_shot(headless: &Headless, name: &str) {
-    let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
-        return;
-    };
-    let path = PathBuf::from(folder).join(format!("kit-drives-{name}.bmp"));
-    std::fs::write(&path, headless.bmp()).expect("the shots folder is writable");
-}
-
-/// Two turns of the loop: a timer or a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
-
-fn search(headless: &mut Headless, kit: &KitWindow, query: &str) {
-    headless.click(
-        kit.get_search_at().x + INSIDE_X,
-        kit.get_search_at().y + CONTROL / 2.0,
-    );
-    headless.frame();
-    headless.press_text_with(Key::Control, "a");
-    for c in query.chars() {
-        headless.type_text(&c.to_string());
-        headless.frame();
-    }
-    settle(headless);
-    assert_eq!(kit.global::<KitSearch>().get_query(), query);
-}
-
-fn key(headless: &mut Headless, key: Key) {
-    headless.press_key(key);
-    settle(headless);
-}
+/// The prefix of this test's shots (`Headless::save_shot`).
+const SHOTS: &str = "kit-drives";
 
 fn ctrl(headless: &mut Headless, text: &str) {
     headless.press_text_with(Key::Control, text);
-    settle(headless);
+    headless.settle();
 }
 
 /// The live tabs' names, Start left out.
@@ -97,7 +62,7 @@ fn current(kit: &KitWindow) -> i32 {
 
 fn click_button(headless: &mut Headless, at: slint::LogicalPosition) {
     headless.click(at.x + INSIDE_X, at.y + CONTROL / 2.0);
-    settle(headless);
+    headless.settle();
 }
 
 /// A click on the live bar's current tab: the focus goes to the bar.
@@ -107,35 +72,28 @@ fn focus_bar(headless: &mut Headless, kit: &KitWindow) {
         at.x + kit.get_drives_current_x() + INSIDE_X,
         at.y + BAR / 2.0,
     );
-    settle(headless);
+    headless.settle();
 }
 
-/// One test: the headless platform is installed once per thread.
 #[test]
 fn the_kit_drives_answer_a_users_gestures() {
-    std::thread::Builder::new()
-        .name("kit".into())
-        .stack_size(KIT_STACK)
-        .spawn(drives)
-        .expect("the Kit's thread starts")
-        .join()
-        .expect("the Kit's checks pass");
+    on_kit_thread(drives);
 }
 
 fn drives() {
     let mut headless = Headless::install(WIDE.0, WIDE.1).expect("headless platform");
     let kit = kit::open().expect("the Kit compiles");
     kit.show().expect("the Kit shows off screen");
-    settle(&mut headless);
+    headless.settle();
 
     // The search brings the two DriveTabs sections up, the live one first.
-    search(&mut headless, &kit, "DriveTabs");
+    show_sections(&mut headless, &kit, "DriveTabs");
     let at = kit.get_drives_at();
     assert!(
         at.y + BAR < WIDE.1 as f32,
         "the live tabs are in the window"
     );
-    save_shot(&headless, "tabs-1280");
+    headless.save_shot(SHOTS, "tabs-1280");
     assert_eq!(names(&kit), ["C:", "D:", "F:", "emu-dome", "musica"]);
     assert_eq!(current(&kit), 1);
     let rescanned = kit
@@ -162,14 +120,14 @@ fn drives() {
 
     // A click on Start chooses it, and the arrows walk from there, going round.
     headless.click(at.x + INSIDE_X, at.y + BAR / 2.0);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!((current(&kit), went(&kit).as_str()), (0, "Selected Start"));
-    key(&mut headless, Key::RightArrow);
-    key(&mut headless, Key::RightArrow);
+    headless.key(Key::RightArrow);
+    headless.key(Key::RightArrow);
     assert_eq!(current(&kit), 2);
-    key(&mut headless, Key::LeftArrow);
-    key(&mut headless, Key::LeftArrow);
-    key(&mut headless, Key::LeftArrow);
+    headless.key(Key::LeftArrow);
+    headless.key(Key::LeftArrow);
+    headless.key(Key::LeftArrow);
     assert_eq!(current(&kit), 5, "← from Start goes round to the last tab");
 
     // Ctrl+W closes the network path's tab; the one before takes its place; Ctrl+Shift+T brings it back.
@@ -177,7 +135,7 @@ fn drives() {
     assert_eq!(names(&kit), ["C:", "D:", "F:", "emu-dome"]);
     assert_eq!((current(&kit), went(&kit).as_str()), (4, "Closed musica"));
     headless.chord(&[Key::Control, Key::Shift], "T");
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(names(&kit), ["C:", "D:", "F:", "emu-dome", "musica"]);
     assert_eq!(current(&kit), 5, "the tab reopened is the current one");
     // Back to as many tabs as before, each measured again into the new places: the last one is laid out last.
@@ -187,8 +145,8 @@ fn drives() {
     );
 
     // Ctrl+W on a drive's tab closes nothing.
-    key(&mut headless, Key::Home);
-    key(&mut headless, Key::RightArrow);
+    headless.key(Key::Home);
+    headless.key(Key::RightArrow);
     ctrl(&mut headless, "w");
     assert_eq!(names(&kit).len(), 5, "a drive's tab never closes");
 
@@ -198,7 +156,7 @@ fn drives() {
     assert_eq!(names(&kit), ["C:", "D:", "emu-dome", "musica"]);
     assert_eq!(current(&kit), 1, "the current tab stays where it was");
     focus_bar(&mut headless, &kit);
-    key(&mut headless, Key::End);
+    headless.key(Key::End);
     assert_eq!(current(&kit), 4);
     click_button(&mut headless, kit.get_drives_usb_at());
     assert_eq!(names(&kit), ["C:", "D:", "F:", "emu-dome", "musica"]);
@@ -214,9 +172,9 @@ fn drives() {
     // Plugged in with D: current, the tab just before its place: D: is still the current one.
     click_button(&mut headless, kit.get_drives_usb_at());
     focus_bar(&mut headless, &kit);
-    key(&mut headless, Key::Home);
-    key(&mut headless, Key::RightArrow);
-    key(&mut headless, Key::RightArrow);
+    headless.key(Key::Home);
+    headless.key(Key::RightArrow);
+    headless.key(Key::RightArrow);
     click_button(&mut headless, kit.get_drives_usb_at());
     assert_eq!(names(&kit), ["C:", "D:", "F:", "emu-dome", "musica"]);
     assert_eq!(current(&kit), 2, "a tab before the new one does not shift");
@@ -224,18 +182,18 @@ fn drives() {
     // Ctrl+T opens the «+» menu on its first item; Enter opens E: in a tab, the current one.
     focus_bar(&mut headless, &kit);
     ctrl(&mut headless, "t");
-    headless.wait(OPENED);
-    save_shot(&headless, "picker-1280");
-    key(&mut headless, Key::Return);
-    headless.wait(OPENED);
+    headless.wait(PAST_BASE);
+    headless.save_shot(SHOTS, "picker-1280");
+    headless.key(Key::Return);
+    headless.wait(PAST_BASE);
     assert_eq!(names(&kit), ["C:", "D:", "F:", "emu-dome", "musica", "E:"]);
     assert_eq!(current(&kit), 6);
 
     // Removed while it is the current tab: it stays, says it is gone, and closes.
     focus_bar(&mut headless, &kit);
-    key(&mut headless, Key::Home);
+    headless.key(Key::Home);
     for _ in 0..3 {
-        key(&mut headless, Key::RightArrow);
+        headless.key(Key::RightArrow);
     }
     assert_eq!(current(&kit), 3);
     click_button(&mut headless, kit.get_drives_usb_at());
@@ -245,7 +203,7 @@ fn drives() {
         .row_data(2)
         .expect("the USB tab stays");
     assert_eq!((usb.problem, usb.closable), (DriveProblem::Gone, true));
-    save_shot(&headless, "usb-gone-1280");
+    headless.save_shot(SHOTS, "usb-gone-1280");
     focus_bar(&mut headless, &kit);
     ctrl(&mut headless, "w");
     assert_eq!(names(&kit), ["C:", "D:", "emu-dome", "musica", "E:"]);
@@ -263,18 +221,18 @@ fn drives() {
 
     // The smallest window: the bar stays in it, the page does not scroll sideways.
     headless.resize(NARROW.0, NARROW.1);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         kit.get_drives_at().x + kit.get_drives_width() <= NARROW.0 as f32,
         "the live bar fits the smallest window"
     );
     assert_eq!(kit.get_page_x(), 0.0);
-    save_shot(&headless, "tabs-960");
+    headless.save_shot(SHOTS, "tabs-960");
     headless.resize(WIDE.0, WIDE.1);
-    settle(&mut headless);
+    headless.settle();
 
     // A card's action: C: is not scanned, its «Scan» starts the scan.
-    search(&mut headless, &kit, "DriveCard");
+    show_sections(&mut headless, &kit, "DriveCard");
     let card = kit.get_drives_card_at();
     let height = kit.get_drives_card_height();
     assert!(
@@ -285,7 +243,7 @@ fn drives() {
         card.x + CARD_PAD + INSIDE_X,
         card.y + height - CARD_PAD - CONTROL / 2.0,
     );
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(went(&kit), "Scan Windows (C:)");
     let c = kit
         .global::<KitDrivesData>()
@@ -293,7 +251,7 @@ fn drives() {
         .row_data(0)
         .expect("C:'s card");
     assert_eq!(c.state, DriveScanState::Scanning);
-    save_shot(&headless, "cards-1280");
+    headless.save_shot(SHOTS, "cards-1280");
 
     // A first scan has no earlier one, however far it gets; a drive scanned before keeps it, scanned again.
     let data = kit.global::<KitDrivesData>();
@@ -322,18 +280,12 @@ fn drives() {
         let query = kit.global::<KitSearch>();
         query.set_regex(true);
         query.set_query("Drive(Tabs|Picker|Card)".into());
-        for (mode, compact, name) in [
-            (ThemeMode::Dark, false, "dark-normal"),
-            (ThemeMode::Light, true, "light-compact"),
-            (ThemeMode::Light, false, "light-normal"),
-            (ThemeMode::Dark, true, "dark-compact"),
-        ] {
-            kit.global::<Theme>().set_mode(mode);
-            kit.global::<Size>().set_compact(compact);
+        for (mode, compact, name) in LOOKS {
+            wear(&kit, mode, compact);
             for (width, height) in [WIDE, NARROW] {
                 headless.resize(width, height);
-                headless.wait(OPENED);
-                save_shot(&headless, &format!("all-{name}-{width}"));
+                headless.wait(PAST_BASE);
+                headless.save_shot(SHOTS, &format!("all-{name}-{width}"));
             }
         }
     }

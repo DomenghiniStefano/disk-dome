@@ -15,12 +15,12 @@
 //! item-aligned lists, for a look.
 
 use std::ops::Range;
-use std::path::PathBuf;
 use std::time::Duration;
 
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitSelectHarness, KitSelectProbe};
 use dome_ui_headless::Headless;
+use dome_ui_headless::waits::{PAST_BASE, PAST_FAST};
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -60,11 +60,6 @@ const TYPEAHEAD_RESET: Duration = Duration::from_millis(1300);
 const SHORT_OF_TYPEAHEAD_RESET: Duration = Duration::from_millis(700);
 /// `button-min-w`: the narrowest a button with text goes (`crates/dome-ui/ui/components/button/button.slint`).
 const BUTTON_MIN: f32 = 64.0;
-/// Past the list's rise (`Motion.base`), with a margin.
-const OPENED: Duration = Duration::from_millis(300);
-/// Past a closed list's exit fade (`Motion.fast`, 90 ms), with a margin: its popup is gone and a choice made in it has
-/// arrived.
-const MENU_FADE: Duration = Duration::from_millis(150);
 /// Just inside the list's frame, from an edge of the select.
 const EDGE_IN: f32 = 2.0;
 /// Above the select, inside the list that opens there: past `popup-gap` (4) and the frame's edge.
@@ -76,13 +71,8 @@ const NAME: i32 = 1;
 const LAST_MODIFIED: i32 = 2;
 const TYPE: i32 = 5;
 
-fn save_shot(headless: &Headless, name: &str) {
-    let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
-        return;
-    };
-    let path = PathBuf::from(folder).join(format!("select-{name}.bmp"));
-    std::fs::write(&path, headless.bmp()).expect("the shots folder is writable");
-}
+/// The prefix of this test's shots (`Headless::save_shot`).
+const SHOTS: &str = "select";
 
 /// The first and last inked column of the select at `top`, `height` tall, within `columns` of it.
 fn ink(
@@ -136,39 +126,122 @@ fn highlight_band(headless: &Headless, x: f32, y: f32) -> Range<usize> {
 /// The item-aligned select at (`x`, `y`) opened by a click, risen into place; the pointer stays where it clicked.
 fn open_over(headless: &mut Headless, x: f32, y: f32) {
     headless.click(x + ROW_X, y + CONTROL / 2.0);
-    headless.wait(OPENED);
+    headless.wait(PAST_BASE);
 }
 
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn select_works_by_pointer_and_keyboard() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitSelectHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    headless.frame();
-    let row = |index: f32| CONTROL + FIRST_ROW + ROW * index + ROW / 2.0;
+/// The middle of row `index` of `sort`'s list, under it, from the window's top.
+fn row(index: f32) -> f32 {
+    CONTROL + FIRST_ROW + ROW * index + ROW / 2.0
+}
 
-    // Size: a normal button's height. Width `longest`: as wide as a select that hugs its longest item, wider than
-    // one that hugs a short item, and it does not move when the choice changes.
+/// Where the text of a select that hugs «Size» starts: what the other texts are compared with.
+fn plain_text_start(headless: &Headless, harness: &KitSelectHarness) -> usize {
+    let plain_top = harness.get_hug_short_y();
+    let (plain_start, _) =
+        ink(headless, plain_top, CONTROL, 0..WIDTH as usize / 2).expect("the text is drawn");
+    plain_start
+}
+
+/// «Name» chosen in `sort` by two clicks; the focus is back on it.
+fn choose_name(headless: &mut Headless) {
+    headless.click(ROW_X, CONTROL / 2.0);
+    headless.frame();
+    headless.click(ROW_X, row(1.0));
+    headless.wait(PAST_FAST);
+}
+
+/// «Last modified» chosen after «Name», from the keyboard.
+fn choose_last_modified(headless: &mut Headless) {
+    choose_name(headless);
+    headless.press_key_with(Key::Alt, Key::DownArrow);
+    headless.press_key(Key::DownArrow);
+    headless.press_key(Key::Return);
+    headless.wait(PAST_FAST);
+}
+
+/// «Type» chosen after «Last modified», going past the disabled item.
+fn choose_type(headless: &mut Headless) {
+    choose_last_modified(headless);
+    headless.press_key(Key::Space);
+    headless.press_key(Key::DownArrow);
+    headless.press_key(Key::Return);
+    headless.press_key(Key::DownArrow);
+    headless.press_key(Key::DownArrow);
+    headless.press_key(Key::Return);
+    headless.wait(PAST_FAST);
+}
+
+/// `sort`'s list opened by a click, then by Enter: the first `choices` of End (Type), Home (Size), PgDn (Type) and PgUp
+/// with Space (Size), one after the other. The state the list's key tests after them start from.
+fn choose_in_list(headless: &mut Headless, choices: usize) {
+    let keys = [
+        (Key::End, Key::Return),
+        (Key::Home, Key::Return),
+        (Key::PageDown, Key::Return),
+        (Key::PageUp, Key::Space),
+    ];
+    headless.click(ROW_X, CONTROL / 2.0);
+    headless.frame();
+    for (index, (movement, choosing)) in keys.into_iter().take(choices).enumerate() {
+        if index > 0 {
+            headless.press_key(Key::Return);
+        }
+        headless.press_key(movement);
+        headless.press_key(choosing);
+        headless.wait(PAST_FAST);
+    }
+}
+
+/// `fresh`, nothing chosen, opened by a click and closed with Esc: the focus is on it.
+fn focus_fresh(headless: &mut Headless, harness: &KitSelectHarness) {
+    headless.click(
+        harness.get_fresh_x() + ROW_X,
+        harness.get_fresh_y() + CONTROL / 2.0,
+    );
+    headless.frame();
+    headless.press_key(Key::Return);
+    headless.press_key(Key::Escape);
+}
+
+#[test]
+fn a_select_takes_the_buttons_heights() {
+    let (_headless, harness) = start();
+
+    // A normal button's height.
     assert_eq!(harness.get_sort_height(), CONTROL);
-    let longest = harness.get_sort_width();
-    assert_eq!(longest, harness.get_hug_longest_width());
-    assert!(harness.get_hug_short_width() < longest);
-    assert_eq!(harness.get_current(), -1, "nothing chosen: the placeholder");
 
     // Sizes: the button's heights of the same name.
     assert_eq!(harness.get_small_height(), CONTROL_SM);
     assert_eq!(harness.get_large_height(), CONTROL_LG);
+}
+
+#[test]
+fn the_longest_width_fits_the_longest_item() {
+    let (_headless, harness) = start();
+
+    // Width `longest`: as wide as a select that hugs its longest item, wider than one that hugs a short item.
+    let longest = harness.get_sort_width();
+    assert_eq!(longest, harness.get_hug_longest_width());
+    assert!(harness.get_hug_short_width() < longest);
+    assert_eq!(harness.get_current(), -1, "nothing chosen: the placeholder");
+}
+
+#[test]
+fn the_text_starts_at_the_padding() {
+    let (headless, harness) = start();
 
     // The text at the start: it begins at the padding (plus its first glyph's side bearing).
-    let plain_top = harness.get_hug_short_y();
-    let (plain_start, _) =
-        ink(&headless, plain_top, CONTROL, 0..WIDTH as usize / 2).expect("the text is drawn");
+    let plain_start = plain_text_start(&headless, &harness);
     assert!(
         (PAD_X..PAD_X + 3).contains(&plain_start),
         "the text starts at the padding, not at {plain_start}"
     );
+}
+
+#[test]
+fn the_leading_icon_sits_in_its_slot_and_moves_the_text() {
+    let (headless, harness) = start();
+    let plain_start = plain_text_start(&headless, &harness);
 
     // The leading icon: its ink sits in its slot after the tighter padding, and the same text moves by the icon and
     // the gap, less the padding the icon's side loses.
@@ -187,6 +260,12 @@ fn select_works_by_pointer_and_keyboard() {
         plain_start + ICON + GAP - (PAD_X - PAD_X_ICON),
         "the text follows the icon"
     );
+}
+
+#[test]
+fn the_icon_counts_in_the_longest_width() {
+    let (_headless, harness) = start();
+
     // The icon counts in the `longest` width: the same items, without it, are narrower by the icon and its gap, less
     // the padding the icon's side loses.
     assert_eq!(
@@ -194,25 +273,48 @@ fn select_works_by_pointer_and_keyboard() {
         (ICON + GAP - (PAD_X - PAD_X_ICON)) as f32,
         "the icon counts in the `longest` width"
     );
+}
 
-    // A placeholder longer than every item gives the `longest` width; `fill` takes its layout's width; squeezed, a
-    // select gives way down to the button's minimum.
+#[test]
+fn a_placeholder_longer_than_every_item_gives_the_longest_width() {
+    let (_headless, harness) = start();
+    let longest = harness.get_sort_width();
+
+    // A placeholder longer than every item gives the `longest` width.
     assert_eq!(
         harness.get_wordy_width(),
         harness.get_wordy_hug_width(),
         "the placeholder counts in the `longest` width"
     );
     assert!(harness.get_wordy_width() > longest);
+}
+
+#[test]
+fn fill_takes_its_layouts_width() {
+    let (_headless, harness) = start();
+
     assert_eq!(
         harness.get_filled_width(),
         harness.get_filled_room(),
         "`fill` takes its layout's width"
     );
+}
+
+#[test]
+fn squeezed_a_select_gives_way_down_to_the_buttons_minimum() {
+    let (_headless, harness) = start();
+
     assert_eq!(
         harness.get_squeezed_width(),
         BUTTON_MIN,
         "squeezed, it gives way down to the button's minimum"
     );
+}
+
+#[test]
+fn the_centred_text_sits_in_the_centre_of_its_room() {
+    let (headless, harness) = start();
+    let plain_start = plain_text_start(&headless, &harness);
 
     // The text in the centre of its room, between the padding and the chevron with its gap.
     let centred_top = harness.get_centred_y();
@@ -226,21 +328,34 @@ fn select_works_by_pointer_and_keyboard() {
         "the text's centre {ink_centre} is the room's {room_centre}"
     );
     assert!(first > plain_start, "centred, not at the start");
+}
+
+#[test]
+fn a_click_opens_the_list_and_a_click_on_an_item_chooses_it() {
+    let (mut headless, harness) = start();
+    let longest = harness.get_sort_width();
 
     // Pointer: a click opens the list, a click on an item chooses it and closes the list.
     headless.click(ROW_X, CONTROL / 2.0);
     headless.frame();
     assert!(harness.get_sort_open(), "a click opens the list");
-    save_shot(&headless, "open");
+    headless.save_shot(SHOTS, "open");
     headless.click(ROW_X, row(1.0));
     // The choice arrives once the list has faded out.
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(harness.get_current(), NAME);
     assert_eq!(selections(&harness), 1);
     assert_eq!(harness.global::<KitSelectProbe>().get_last_selected(), NAME);
     assert!(!harness.get_sort_open(), "choosing closes the list");
     headless.frame();
     assert_eq!(harness.get_sort_width(), longest, "the width never jumps");
+}
+
+#[test]
+fn alt_down_opens_the_list_on_the_chosen_item() {
+    let (mut headless, harness) = start();
+    // «Name» chosen by pointer, as in the test above.
+    choose_name(&mut headless);
 
     // Keyboard: the focus came back to the select. Alt+↓ opens on the chosen item, Name, so ↓ then Enter is the next
     // one.
@@ -248,38 +363,83 @@ fn select_works_by_pointer_and_keyboard() {
     assert!(harness.get_sort_open(), "Alt+↓ opens the list");
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(
         harness.get_current(),
         LAST_MODIFIED,
         "the list opens on the chosen item"
     );
     assert_eq!(selections(&harness), 2);
+}
 
-    // Space opens too, on Last modified. ↓ skips the separator to Allocated, disabled: Enter does nothing. ↓ reaches
-    // Type, the last item, and ↓ again stays there (no wrap, as Radix).
+#[test]
+fn space_opens_the_list() {
+    let (mut headless, harness) = start();
+    // «Last modified» chosen, as in the test above.
+    choose_last_modified(&mut headless);
+
+    // Space opens too, on Last modified.
     headless.press_key(Key::Space);
     assert!(harness.get_sort_open(), "Space opens the list");
+}
+
+#[test]
+fn enter_on_a_disabled_item_does_nothing() {
+    let (mut headless, harness) = start();
+    choose_last_modified(&mut headless);
+    // Space opens the list on Last modified, as in the test above.
+    headless.press_key(Key::Space);
+
+    // ↓ skips the separator to Allocated, disabled: Enter does nothing.
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Return);
     assert!(
         harness.get_sort_open(),
         "Enter on a disabled item does nothing"
     );
+}
+
+#[test]
+fn the_arrows_in_the_list_stop_at_its_end() {
+    let (mut headless, harness) = start();
+    choose_last_modified(&mut headless);
+    // On the disabled Allocated, Enter having done nothing, as in the test above.
+    headless.press_key(Key::Space);
+    headless.press_key(Key::DownArrow);
+    headless.press_key(Key::Return);
+
+    // ↓ reaches Type, the last item, and ↓ again stays there (no wrap, as Radix).
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(harness.get_current(), TYPE, "the arrows stop at the end");
     assert_eq!(selections(&harness), 3);
+}
+
+#[test]
+fn enter_on_the_chosen_item_closes_the_list_without_selected() {
+    let (mut headless, harness) = start();
+    // «Type» chosen, as in the test above.
+    choose_type(&mut headless);
 
     // Enter on the chosen item closes the list without a new `selected`.
     headless.press_key(Key::Return);
     assert!(harness.get_sort_open(), "Enter opens the list");
     headless.press_key(Key::Return);
     assert!(!harness.get_sort_open());
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(selections(&harness), 3, "choosing the same item again");
+}
+
+#[test]
+fn esc_closes_the_list_without_choosing_and_gives_the_focus_back() {
+    let (mut headless, harness) = start();
+    // «Type» chosen and chosen again, as in the test above.
+    choose_type(&mut headless);
+    headless.press_key(Key::Return);
+    headless.press_key(Key::Return);
+    headless.wait(PAST_FAST);
 
     // Esc closes the list without choosing and gives the focus back: typing on the closed select chooses.
     headless.press_key_with(Key::Alt, Key::UpArrow);
@@ -291,6 +451,13 @@ fn select_works_by_pointer_and_keyboard() {
     assert_eq!(harness.get_current(), NAME, "typing on the closed select");
     assert!(!harness.get_sort_open(), "typing does not open the list");
     assert_eq!(selections(&harness), 4);
+}
+
+#[test]
+fn the_closed_typeahead_skips_a_disabled_item() {
+    let (mut headless, harness) = start();
+    // The focus on the closed select with «Name» chosen.
+    choose_name(&mut headless);
 
     // The closed type-ahead skips a disabled item: «a» finds only Allocated, so nothing changes.
     headless.wait(TYPEAHEAD_RESET);
@@ -300,6 +467,14 @@ fn select_works_by_pointer_and_keyboard() {
         NAME,
         "a disabled item is never chosen"
     );
+}
+
+#[test]
+fn more_letters_narrow_the_closed_typeahead() {
+    let (mut headless, harness) = start();
+    // The focus on the closed select with «Name» chosen.
+    choose_name(&mut headless);
+
     headless.wait(TYPEAHEAD_RESET);
     headless.type_text("la");
     assert_eq!(
@@ -307,6 +482,14 @@ fn select_works_by_pointer_and_keyboard() {
         LAST_MODIFIED,
         "more letters narrow the search"
     );
+}
+
+#[test]
+fn the_typeahead_reset_counts_from_the_last_letter() {
+    let (mut headless, harness) = start();
+    // The focus on the closed select with «Name» chosen.
+    choose_name(&mut headless);
+
     // Letters each closer than `typeahead-reset` to the last make one search, however long it lasts: «s» Size, «si»
     // stays, «sin» matches nothing and changes nothing. Were the reset counted from the first letter, «n» alone would
     // choose Name.
@@ -321,11 +504,21 @@ fn select_works_by_pointer_and_keyboard() {
         SIZE,
         "the reset counts from the last letter"
     );
+}
+
+#[test]
+fn a_disabled_select_does_not_open() {
+    let (mut headless, harness) = start();
 
     // A disabled select does not open.
     headless.click(ROW_X, harness.get_disabled_y() + CONTROL / 2.0);
     headless.frame();
     assert!(!harness.get_disabled_open(), "a disabled select stays shut");
+}
+
+#[test]
+fn near_the_bottom_a_long_list_opens_above_the_select() {
+    let (mut headless, harness) = start();
 
     // A long list near the bottom opens above, cut to the room, on its chosen item (looked at in the shot).
     let ground = headless.pixel(WIDTH as usize - 2, HEIGHT as usize / 2);
@@ -333,7 +526,7 @@ fn select_works_by_pointer_and_keyboard() {
         WIDTH as f32 / 2.0 + ROW_X,
         harness.get_long_y() + CONTROL / 2.0,
     );
-    headless.wait(OPENED);
+    headless.wait(PAST_BASE);
     assert!(harness.get_long_open());
     assert_ne!(
         headless.pixel(
@@ -343,7 +536,19 @@ fn select_works_by_pointer_and_keyboard() {
         ground,
         "near the window's bottom the list opens above"
     );
-    save_shot(&headless, "long");
+    headless.save_shot(SHOTS, "long");
+    headless.press_key(Key::Escape);
+}
+
+#[test]
+fn a_letter_repeated_walks_the_items_starting_with_it() {
+    let (mut headless, harness) = start();
+    // The long list opened and closed, as in the test above: the focus is on its select.
+    headless.click(
+        WIDTH as f32 / 2.0 + ROW_X,
+        harness.get_long_y() + CONTROL / 2.0,
+    );
+    headless.wait(PAST_BASE);
     headless.press_key(Key::Escape);
 
     // One letter repeated goes through the items starting with it: from Item 25, «i» is Item 26, «i» again Item 27.
@@ -355,15 +560,19 @@ fn select_works_by_pointer_and_keyboard() {
         27,
         "a letter repeated goes to the next item with it"
     );
+}
 
-    // The list is never narrower than its select. The last list closed fades out first (`Motion.fast`): until then its
-    // popup takes the click.
-    headless.wait(MENU_FADE);
+#[test]
+fn the_list_is_never_narrower_than_its_select() {
+    let (mut headless, harness) = start();
+    let ground = headless.pixel(WIDTH as usize - 2, HEIGHT as usize / 2);
+
+    // The list is never narrower than its select.
     headless.click(
         harness.get_filled_x() + ROW_X,
         harness.get_filled_y() + CONTROL / 2.0,
     );
-    headless.wait(OPENED);
+    headless.wait(PAST_BASE);
     assert!(harness.get_filled_open());
     assert_ne!(
         headless.pixel(
@@ -374,10 +583,14 @@ fn select_works_by_pointer_and_keyboard() {
         "the list is as wide as the select"
     );
     headless.press_key(Key::Escape);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
+}
 
-    // Nothing chosen: the pointer opens the list on no item, so Enter chooses nothing; Enter, Space and F4 open it on
-    // the first item; with `wrap-around`, ↑ from the first item goes round to the last.
+#[test]
+fn with_nothing_chosen_the_pointer_opens_the_list_on_no_item() {
+    let (mut headless, harness) = start();
+
+    // Nothing chosen: the pointer opens the list on no item, so Enter chooses nothing.
     let fresh = (
         harness.get_fresh_x() + ROW_X,
         harness.get_fresh_y() + CONTROL / 2.0,
@@ -392,6 +605,15 @@ fn select_works_by_pointer_and_keyboard() {
         "the pointer opens it on no item"
     );
     headless.press_key(Key::Escape);
+}
+
+#[test]
+fn with_nothing_chosen_enter_space_and_f4_open_on_the_first_item() {
+    let (mut headless, harness) = start();
+    // The focus on `fresh`, as the test above leaves it.
+    focus_fresh(&mut headless, &harness);
+
+    // Enter, Space and F4 open it on the first item.
     for (opening, says) in [
         (Key::Return, "Enter opens it on the first item"),
         (Key::Space, "Space opens it on the first item"),
@@ -401,59 +623,110 @@ fn select_works_by_pointer_and_keyboard() {
         headless.press_key(opening);
         assert!(harness.get_fresh_open());
         headless.press_key(Key::Return);
-        headless.wait(MENU_FADE);
+        headless.wait(PAST_FAST);
         assert_eq!(harness.get_fresh_current(), SIZE, "{says}");
     }
+}
+
+#[test]
+fn with_wrap_around_up_from_the_first_item_goes_to_the_last() {
+    let (mut headless, harness) = start();
+    focus_fresh(&mut headless, &harness);
+
+    // With `wrap-around`, ↑ from the first item goes round to the last.
     harness.set_fresh_current(-1);
     headless.press_key(Key::F4);
     headless.press_key(Key::UpArrow);
     headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(
         harness.get_fresh_current(),
         TYPE,
         "`wrap-around` goes round"
     );
+}
 
-    // The menu's keys in the list: End, Home, PgDn, PgUp, the type-ahead; Space chooses; Tab closes. The last list
-    // closed fades out first; each choice arrives after the fade.
-    headless.wait(MENU_FADE);
+#[test]
+fn end_in_the_list_reaches_the_last_item() {
+    let (mut headless, harness) = start();
+
+    // The menu's keys in the list; each choice arrives after the fade.
     headless.click(ROW_X, CONTROL / 2.0);
     headless.frame();
     assert!(harness.get_sort_open());
     headless.press_key(Key::End);
     headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(harness.get_current(), TYPE, "End reaches the last item");
+}
+
+#[test]
+fn home_in_the_list_reaches_the_first_item() {
+    let (mut headless, harness) = start();
+    // «Type» chosen with End, as in the test above.
+    choose_in_list(&mut headless, 1);
+
     headless.press_key(Key::Return);
     headless.press_key(Key::Home);
     headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(harness.get_current(), SIZE, "Home reaches the first item");
+}
+
+#[test]
+fn page_down_in_the_list_goes_a_page_down() {
+    let (mut headless, harness) = start();
+    // «Size» chosen with Home, as in the test above.
+    choose_in_list(&mut headless, 2);
+
     headless.press_key(Key::Return);
     headless.press_key(Key::PageDown);
     headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(harness.get_current(), TYPE, "PgDn goes a page down");
+}
+
+#[test]
+fn page_up_in_the_list_goes_a_page_up_and_space_chooses() {
+    let (mut headless, harness) = start();
+    // «Type» chosen with PgDn, as in the test above.
+    choose_in_list(&mut headless, 3);
+
     headless.press_key(Key::Return);
     headless.press_key(Key::PageUp);
     headless.press_key(Key::Space);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(
         harness.get_current(),
         SIZE,
         "PgUp goes a page up, Space chooses"
     );
     assert!(!harness.get_sort_open());
+}
+
+#[test]
+fn typing_in_the_list_jumps_to_the_item() {
+    let (mut headless, harness) = start();
+    // «Size» chosen with PgUp, as in the test above.
+    choose_in_list(&mut headless, 4);
+
     headless.press_key(Key::Return);
     headless.type_text("n");
     headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(
         harness.get_current(),
         NAME,
         "typing in the list jumps to the item"
     );
+}
+
+#[test]
+fn tab_closes_the_list() {
+    let (mut headless, harness) = start();
+    // «Name» chosen, the focus on the closed select.
+    choose_name(&mut headless);
+
     headless.press_key(Key::Return);
     assert!(harness.get_sort_open());
     headless.press_key(Key::Tab);
@@ -518,11 +791,11 @@ fn alt_arrows_and_f4_open_the_list() {
     headless.press_key_with(Key::Alt, Key::DownArrow);
     assert!(harness.get_sort_open(), "Alt+↓ opens the list");
     headless.press_key(Key::Escape);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     headless.press_key_with(Key::Alt, Key::UpArrow);
     assert!(harness.get_sort_open(), "Alt+↑ opens the list");
     headless.press_key(Key::Escape);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     headless.press_key(Key::F4);
     assert!(harness.get_sort_open(), "F4 opens the list");
     assert_eq!(harness.get_current(), -1, "opening chooses nothing");
@@ -560,14 +833,14 @@ fn space_in_an_open_typeahead_is_a_letter() {
     headless.type_text("last");
     headless.press_key(Key::Space);
     headless.type_text("m");
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert!(
         harness.get_sort_open(),
         "Space within the search does not choose"
     );
     assert_eq!(harness.get_current(), -1);
     headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(
         harness.get_current(),
         LAST_MODIFIED,
@@ -583,7 +856,7 @@ fn the_list_opens_with_the_chosen_row_over_the_select() {
     let (x, y) = (harness.get_over_x(), harness.get_over_y());
     open_over(&mut headless, x, y);
     assert!(harness.get_over_open());
-    save_shot(&headless, "over");
+    headless.save_shot(SHOTS, "over");
     let top = y + (CONTROL - ROW) / 2.0;
     assert_eq!(
         highlight_band(&headless, x - PAD_COLUMN, y + CONTROL / 2.0),
@@ -625,7 +898,7 @@ fn near_the_top_edge_the_list_keeps_the_margin() {
     let (mut headless, harness) = start();
     let x = harness.get_over_x();
     open_over(&mut headless, x, 0.0);
-    save_shot(&headless, "over-top");
+    headless.save_shot(SHOTS, "over-top");
     let top = MARGIN + INSET + ABOVE_TYPE;
     assert_eq!(
         highlight_band(&headless, x - PAD_COLUMN, top + ROW / 2.0),
@@ -642,7 +915,7 @@ fn a_list_opened_under_a_still_pointer_keeps_the_chosen_row() {
     let x = harness.get_over_x();
     open_over(&mut headless, x, 0.0);
     headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert!(!harness.get_over_top_open());
     assert_eq!(
         harness.get_over_top_current(),
@@ -661,7 +934,7 @@ fn a_move_after_opening_highlights_the_row_under_the_pointer() {
     let name = MARGIN + INSET + ROW + ROW / 2.0;
     headless.sweep((x + ROW_X, CONTROL / 2.0), (x + ROW_X, name), 4);
     headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(
         harness.get_over_top_current(),
         NAME,
@@ -693,7 +966,7 @@ fn a_list_taller_than_the_window_scrolls_to_the_chosen_row() {
     let (mut headless, harness) = start();
     let (x, y) = (harness.get_over_long_x(), harness.get_over_long_y());
     open_over(&mut headless, x, y);
-    save_shot(&headless, "over-long");
+    headless.save_shot(SHOTS, "over-long");
     // The rows' room: from the frame at the top margin to the one at the bottom margin.
     let room = (MARGIN + INSET) as usize..(HEIGHT as f32 - MARGIN - INSET) as usize;
     let column = (x - PAD_COLUMN) as usize;
@@ -724,7 +997,7 @@ fn tab_lands_on_the_visible_select() {
     headless.press_key(Key::Tab);
     headless.frame();
     headless.press_key(Key::Return);
-    headless.wait(OPENED);
+    headless.wait(PAST_BASE);
     assert!(
         harness.get_sort_open(),
         "one Tab reaches the select, and Enter opens it"

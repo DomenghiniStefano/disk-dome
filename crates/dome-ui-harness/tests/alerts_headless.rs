@@ -17,17 +17,16 @@
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the window with a toast, for a look.
 
 use std::ops::Range;
-use std::path::PathBuf;
 use std::time::Duration;
 
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitAlertsHarness, Theme};
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::bubble;
+use dome_ui_headless::pixels::{over, rgba};
+use dome_ui_headless::waits::{PAST_BASE, PAST_FAST, PAST_TOOLTIP_DELAY};
 use slint::ComponentHandle;
 use slint::platform::Key;
-use support::bubble;
-
-mod support;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -77,10 +76,6 @@ const TOLERANCE: u8 = 3;
 const ICON_TOLERANCE: u8 = 16;
 /// How far the first ink of the row's action may be from the text's: two letters' own side bearings.
 const BEARING: usize = 2;
-/// Past `Motion.fast` (90 ms), so a hover colour has arrived.
-const AFTER_FAST: Duration = Duration::from_millis(300);
-/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
-const AFTER_DELAY: Duration = Duration::from_millis(700);
 
 /// A notice of a few words: 2.5 s + 14 × 60 ms = 3.34 s, under the minimum, so it stays 4 s (`ToastClock`).
 const SHORT: &str = "Copied 3 items";
@@ -89,39 +84,20 @@ const CLOSE_LABEL: &str = "Close";
 const MIN_TIME: Duration = Duration::from_millis(4000);
 /// How far from the end of a notice's time the test looks: well inside it, and well past it, for a busy CI machine.
 const MARGIN: Duration = Duration::from_millis(600);
-/// Longer than `Motion.base` (140 ms), the card's fade and rise.
-const FADE: Duration = Duration::from_millis(300);
 /// Well inside `Motion.fast` (90 ms), the leaving fade.
 const FADE_STEP: Duration = Duration::from_millis(30);
 /// A point of the toast's area away from the card.
 const NOWHERE_X: f32 = 100.0;
 
-fn save_shot(headless: &Headless, name: &str) {
-    let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
-        return;
-    };
-    let path = PathBuf::from(folder).join(format!("alerts-{name}.bmp"));
-    std::fs::write(&path, headless.bmp()).expect("the shots folder is writable");
-}
+/// The prefix of this test's shots (`Headless::save_shot`).
+const SHOTS: &str = "alerts";
 
-fn rgb(colour: slint::Color) -> [u8; 4] {
-    [colour.red(), colour.green(), colour.blue(), 255]
-}
-
-/// A translucent `colour` laid over an opaque `ground`, as the renderer blends it.
-fn over(colour: slint::Color, ground: slint::Color) -> [u8; 4] {
-    let alpha = u32::from(colour.alpha());
-    let mix = |top: u8, under: u8| {
-        u8::try_from((u32::from(top) * alpha + u32::from(under) * (255 - alpha)) / 255)
-            .unwrap_or(u8::MAX)
-    };
-    [
-        mix(colour.red(), ground.red()),
-        mix(colour.green(), ground.green()),
-        mix(colour.blue(), ground.blue()),
-        255,
-    ]
-}
+/// The middle of a one-line bar.
+const BAR_MIDDLE: f32 = INFO_BAR / 2.0;
+/// The bar's `x`: `control-sm` (24) square, as far from the right edge as from the top ((32 − 24) / 2 = 4).
+const BAR_CLOSE_X: f32 = WIDTH as f32 - 4.0 - LINE_BOX / 2.0;
+/// Where the bar's action ends: before its `x` and the gap.
+const BAR_ACTION_END: f32 = WIDTH as f32 - 4.0 - LINE_BOX - GAP;
 
 fn near(got: [u8; 4], want: [u8; 4]) -> bool {
     near_within(got, want, TOLERANCE)
@@ -144,17 +120,10 @@ fn holds(headless: &Headless, columns: Range<f32>, rows: Range<f32>, colour: [u8
 
 /// Every pixel of a box, to see whether anything was drawn over it.
 fn band(headless: &Headless, columns: Range<f32>, rows: Range<f32>) -> Vec<[u8; 4]> {
-    let columns = columns.start as usize..columns.end as usize;
-    (rows.start as usize..rows.end as usize)
-        .flat_map(|y| columns.clone().map(move |x| (x, y)))
-        .map(|(x, y)| headless.pixel(x, y))
-        .collect()
-}
-
-/// Two turns of the loop: a timer or a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
+    headless.pixels_in(
+        columns.start as usize..columns.end as usize,
+        rows.start as usize..rows.end as usize,
+    )
 }
 
 fn show(harness: &KitAlertsHarness, text: &str, action: &str, rows: i32, sticky: bool) {
@@ -167,16 +136,131 @@ fn time_of(harness: &KitAlertsHarness, text: &str, action: &str, sticky: bool) -
     harness.get_toast_time()
 }
 
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn info_bars_and_toasts() {
+/// The alerts' test window shown off screen.
+fn alerts() -> (Headless, KitAlertsHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitAlertsHarness::new().expect("the harness compiles");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    headless.settle();
+    (headless, harness)
+}
 
-    // InfoBar: one line is `info-bar` tall; a long text wraps and grows the bar; the area starts under both.
+/// The middle of the shown card's first line.
+fn first_line(harness: &KitAlertsHarness) -> f32 {
+    harness.get_card_y() + EDGE + PAD_Y + LINE_BOX / 2.0
+}
+
+/// The middle of the shown card's `x`.
+fn close_x(harness: &KitAlertsHarness) -> f32 {
+    harness.get_card_x() + TOAST_W - EDGE - PAD_X - CLOSE / 2.0
+}
+
+/// A point inside the left padding of a one-line card.
+fn inside_card(harness: &KitAlertsHarness) -> (usize, usize) {
+    (
+        (harness.get_card_x() + EDGE + PAD_X / 2.0) as usize,
+        (harness.get_card_y() + ONE_LINE_CARD / 2.0) as usize,
+    )
+}
+
+/// The middle of the row of actions under a one-line text.
+fn row_middle(harness: &KitAlertsHarness) -> f32 {
+    harness.get_card_y() + EDGE + PAD_Y + LINE_BOX + ROW_GAP + LINE_BOX / 2.0
+}
+
+/// Shows and closes `count` notices: the dismissals a later count starts from.
+fn dismiss_notices(harness: &KitAlertsHarness, count: usize) {
+    for _ in 0..count {
+        show(harness, SHORT, "", 0, true);
+        harness.invoke_close_notice();
+    }
+}
+
+/// Lets `count` notices go by the clock: the timeouts a later count starts from.
+fn let_notices_time_out(headless: &mut Headless, harness: &KitAlertsHarness, count: usize) {
+    for _ in 0..count {
+        show(harness, SHORT, "", 0, false);
+        headless.settle();
+        headless.wait(MIN_TIME + MARGIN);
+    }
+}
+
+/// A notice closed by Enter on its `x`, reached by Tab: the focus ends on «Back».
+fn close_by_enter_on_the_x(headless: &mut Headless, harness: &KitAlertsHarness) {
+    show(harness, SHORT, "", 0, false);
+    headless.settle();
+    headless.press_key(Key::Tab);
+    headless.settle();
+    headless.press_key(Key::Return);
+    headless.settle();
+}
+
+/// A notice closed by Esc from one of its buttons, reached by Tab: the focus ends on «Back».
+fn close_by_esc(headless: &mut Headless, harness: &KitAlertsHarness) {
+    show(harness, "Moved 3 items", "Undo", 0, false);
+    headless.settle();
+    headless.press_key(Key::Tab);
+    headless.settle();
+    headless.press_key(Key::Escape);
+    headless.settle();
+}
+
+/// A click on the action right of the text (Undo, left of the `x` and the gap).
+fn click_undo(headless: &mut Headless, harness: &KitAlertsHarness) {
+    show(harness, "Moved 3 items", "Undo", 0, false);
+    headless.settle();
+    headless.wait(PAST_BASE);
+    let undo_end = harness.get_card_x() + TOAST_W - EDGE - PAD_X - CLOSE - GAP;
+    headless.click(undo_end - GAP, first_line(harness));
+    headless.settle();
+}
+
+/// A click on the first action of the row under the text.
+fn click_first_row_action(headless: &mut Headless, harness: &KitAlertsHarness) {
+    show(harness, "Exported C.csv", "", 2, false);
+    headless.settle();
+    headless.wait(PAST_BASE);
+    headless.click(
+        harness.get_card_x() + EDGE + PAD_X + ROW_START + GAP,
+        row_middle(harness),
+    );
+    headless.settle();
+}
+
+/// A click on the wrapped bar's action, which leaves the focus there.
+fn focus_the_long_bars_action(headless: &mut Headless, harness: &KitAlertsHarness) {
+    headless.click(
+        BAR_ACTION_END - GAP,
+        harness.get_long_bar_y() + INFO_BAR / 2.0,
+    );
+    headless.settle();
+}
+
+/// A notice reached by F6 and its action chosen by Enter: the focus ends on «Back».
+fn choose_the_action_by_f6(headless: &mut Headless, harness: &KitAlertsHarness) {
+    show(harness, "Moved 3 items", "Undo", 0, false);
+    headless.settle();
+    headless.press_key(Key::F6);
+    headless.settle();
+    headless.press_key(Key::Return);
+    headless.settle();
+}
+
+/// A notice reached by F6 and left by F6 again: it stays.
+fn reach_and_leave_by_f6(headless: &mut Headless, harness: &KitAlertsHarness) {
+    show(harness, "Moved 3 items", "Undo", 0, false);
+    headless.settle();
+    headless.press_key(Key::F6);
+    headless.settle();
+    headless.press_key(Key::F6);
+    headless.settle();
+}
+
+#[test]
+fn an_info_bar_is_one_line_tall_and_a_long_text_grows_its_bar() {
+    let (_headless, harness) = alerts();
+    // One line is `info-bar` tall; a long text wraps and grows the bar; the area starts under both.
     assert_eq!(harness.get_bar_height(), INFO_BAR);
     assert!(
         harness.get_long_bar_height() > INFO_BAR + BODY_LINE / 2.0,
@@ -204,15 +288,23 @@ fn info_bars_and_toasts() {
         harness.get_area_y(),
         harness.get_neutral_twin_y() + INFO_BAR
     );
+}
+
+#[test]
+fn an_info_bar_asks_no_more_width_than_its_minimum() {
+    let (_headless, harness) = alerts();
     assert_eq!(
         harness.get_bar_preferred_width(),
         harness.get_bar_min_width(),
         "its own preferred width is its minimum, so a long text wraps instead of widening what holds it"
     );
-    assert_eq!(harness.get_status_y(), HEIGHT as f32 - STATUS_BAR);
+}
 
-    // The toast's time (`ToastClock`): 2.5 s + 60 ms a character, at least 4 s (8 s with an action), at most 10 s;
-    // a sticky one stays until closed (0).
+#[test]
+fn a_notices_time_follows_its_length_and_its_action() {
+    let (_headless, harness) = alerts();
+    // `ToastClock`: 2.5 s + 60 ms a character, at least 4 s (8 s with an action), at most 10 s; a sticky one stays
+    // until closed (0).
     let ten = "x".repeat(10);
     let hundred = "x".repeat(100);
     let two_hundred = "x".repeat(200);
@@ -226,34 +318,60 @@ fn info_bars_and_toasts() {
     assert_eq!(time_of(&harness, &ten, "Undo", false), 8000);
     assert_eq!(time_of(&harness, &hundred, "Undo", false), 8500);
     assert_eq!(time_of(&harness, &ten, "Show details", true), 0);
-    // Each notice replaced the one before; closing says so.
+}
+
+#[test]
+fn a_new_notice_replaces_the_one_shown() {
+    let (mut headless, harness) = alerts();
+    // Six notices, each in place of the one before; closing says so.
+    for _ in 0..6 {
+        show(&harness, SHORT, "", 0, false);
+    }
     assert_eq!(harness.get_replacements(), 5);
     harness.invoke_close_notice();
     assert!(!harness.get_toast_open(), "close() puts the notice away");
     assert_eq!(harness.get_dismissals(), 1);
 
-    // A sticky notice does not go by itself.
+    // One at a time. The five dismissals more are where the count below starts from.
+    dismiss_notices(&harness, 5);
+    show(&harness, "First", "", 0, false);
+    show(&harness, "Second", "", 0, false);
+    headless.settle();
+    assert_eq!(harness.get_replacements(), 6);
+    assert_eq!(harness.get_toast_text(), "Second");
+    assert!(harness.get_toast_shown());
+    harness.invoke_close_notice();
+    assert_eq!(harness.get_dismissals(), 7);
+}
+
+#[test]
+fn a_sticky_notice_does_not_go_by_itself() {
+    let (mut headless, harness) = alerts();
+    dismiss_notices(&harness, 1);
     show(&harness, SHORT, "", 0, true);
-    settle(&mut headless);
-    headless.wait(FADE);
+    headless.settle();
+    headless.wait(PAST_BASE);
     assert!(harness.get_toast_shown(), "a sticky notice stays");
     harness.invoke_close_notice();
     assert_eq!(harness.get_dismissals(), 2);
+}
 
-    // The keyboard focus in the toast stops its time: Tab reaches its `x` (the toast's buttons are the first stops; the
-    // card of the notice just closed, still fading under it, is none), and the notice stays past its time; Enter on the
-    // `x` closes it.
+/// The toast's buttons are the first Tab stops; the card of a notice just closed, still fading under it, is none.
+#[test]
+fn the_focus_in_the_toast_stops_its_time_and_enter_on_its_x_gives_it_back() {
+    let (mut headless, harness) = alerts();
+    dismiss_notices(&harness, 2);
     show(&harness, SHORT, "", 0, false);
-    settle(&mut headless);
+    headless.settle();
     headless.press_key(Key::Tab);
-    settle(&mut headless);
+    headless.settle();
     headless.wait(MIN_TIME + MARGIN);
     assert!(
         harness.get_toast_shown(),
         "the focus in the toast stops its time"
     );
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         !harness.get_toast_open(),
         "Enter on the x closes the notice"
@@ -265,52 +383,55 @@ fn info_bars_and_toasts() {
         harness.get_back_focused(),
         "the focus goes back to the screen's return target"
     );
+}
 
-    // Esc from a button of the toast closes it, and the focus goes back. Tab goes round from «Back» to the toast.
+#[test]
+fn esc_from_a_button_of_the_toast_closes_it_and_gives_the_focus_back() {
+    let (mut headless, harness) = alerts();
+    // A first notice closed from its `x` leaves the focus on «Back», from which Tab goes round to the toast.
+    dismiss_notices(&harness, 2);
+    close_by_enter_on_the_x(&mut headless, &harness);
     show(&harness, "Moved 3 items", "Undo", 0, false);
-    settle(&mut headless);
+    headless.settle();
     headless.press_key(Key::Tab);
-    settle(&mut headless);
+    headless.settle();
     assert!(!harness.get_back_focused());
     headless.press_key(Key::Escape);
-    settle(&mut headless);
+    headless.settle();
     assert!(!harness.get_toast_open(), "Esc closes the notice");
     assert_eq!(harness.get_dismissals(), 4);
     assert_eq!(harness.get_focus_returns(), 2);
     assert!(harness.get_back_focused(), "Esc gives the focus back");
+}
 
-    // A notice that never had the focus leaves it where it is.
+#[test]
+fn a_notice_that_never_had_the_focus_leaves_it_where_it_is() {
+    let (mut headless, harness) = alerts();
+    // Two notices closed with the focus in them leave it on «Back», and give the count below.
+    close_by_enter_on_the_x(&mut headless, &harness);
+    close_by_esc(&mut headless, &harness);
     show(&harness, SHORT, "", 0, false);
-    settle(&mut headless);
+    headless.settle();
     harness.invoke_close_notice();
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_focus_returns(),
         2,
         "a notice without the focus does not ask for it back"
     );
     assert!(harness.get_back_focused());
-    // Its leaving fade ends before the next notice comes in its place.
-    headless.wait(FADE);
+}
 
-    // Placement (`docs/slint.md` › Layers and collisions): 360 wide, 16 px from the right edge and 16 px above the
-    // status bar.
+#[test]
+fn the_card_sits_in_the_corner_above_the_status_bar() {
+    let (mut headless, harness) = alerts();
+    assert_eq!(harness.get_status_y(), HEIGHT as f32 - STATUS_BAR);
     show(&harness, "Moved 3 items", "Undo", 0, false);
-    settle(&mut headless);
+    headless.settle();
     let card_x = harness.get_card_x();
     let card_y = harness.get_card_y();
-    let raised = harness.global::<Theme>().get_raised();
-    let inside = (
-        (card_x + EDGE + PAD_X / 2.0) as usize,
-        (card_y + ONE_LINE_CARD / 2.0) as usize,
-    );
-    // It fades in (`animate-in`): its first frame is not the card yet.
-    assert_ne!(
-        headless.pixel(inside.0, inside.1),
-        rgb(raised),
-        "the card fades in"
-    );
-    headless.wait(FADE);
+    headless.wait(PAST_BASE);
+    // `docs/slint.md` › Layers and collisions: 360 wide, 16 px from the right edge and 16 px above the status bar.
     assert_eq!(harness.get_card_width(), TOAST_W);
     assert_eq!(card_x, WIDTH as f32 - NOTICE_MARGIN - TOAST_W);
     assert_eq!(harness.get_card_height(), ONE_LINE_CARD);
@@ -318,41 +439,73 @@ fn info_bars_and_toasts() {
         card_y + harness.get_card_height(),
         harness.get_status_y() - NOTICE_MARGIN
     );
+}
+
+#[test]
+fn the_card_fades_in() {
+    let (mut headless, harness) = alerts();
+    show(&harness, "Moved 3 items", "Undo", 0, false);
+    headless.settle();
+    let raised = harness.global::<Theme>().get_raised();
+    let inside = inside_card(&harness);
+    // It fades in (`animate-in`): its first frame is not the card yet.
+    assert_ne!(
+        headless.pixel(inside.0, inside.1),
+        rgba(raised),
+        "the card fades in"
+    );
+    headless.wait(PAST_BASE);
     // It is drawn: the level-1 fill inside its padding.
     assert_eq!(
         headless.pixel(inside.0, inside.1),
-        rgb(raised),
+        rgba(raised),
         "the card is drawn in `raised`"
     );
-    // The kind's icon in the kind's colour (the harness's notices are `success`), centred on the first line.
-    let icon_x = card_x + EDGE + PAD_X;
-    let icon_y = card_y + EDGE + PAD_Y + (LINE_BOX - ICON) / 2.0;
+}
+
+#[test]
+fn the_card_shows_its_kinds_icon_in_its_colour() {
+    let (mut headless, harness) = alerts();
+    show(&harness, "Moved 3 items", "Undo", 0, false);
+    headless.settle();
+    headless.wait(PAST_BASE);
+    // The harness's notices are `success`; the icon is centred on the first line.
+    let icon_x = harness.get_card_x() + EDGE + PAD_X;
+    let icon_y = harness.get_card_y() + EDGE + PAD_Y + (LINE_BOX - ICON) / 2.0;
     assert!(
         holds(
             &headless,
             icon_x..icon_x + ICON,
             icon_y..icon_y + ICON,
-            rgb(harness.global::<Theme>().get_success())
+            rgba(harness.global::<Theme>().get_success())
         ),
         "the card shows its kind's icon in its colour"
     );
-    save_shot(&headless, "toast");
+    headless.save_shot(SHOTS, "toast");
+}
 
-    // A click on Undo (left of the `x` and the gap) chooses it: the action is said and the notice goes.
-    let first_line = card_y + EDGE + PAD_Y + LINE_BOX / 2.0;
-    let close_x = card_x + TOAST_W - EDGE - PAD_X - CLOSE / 2.0;
-    let undo_end = card_x + TOAST_W - EDGE - PAD_X - CLOSE - GAP;
-    headless.click(undo_end - GAP, first_line);
-    settle(&mut headless);
+#[test]
+fn a_click_on_the_action_chooses_it_and_closes_the_notice() {
+    let (mut headless, harness) = alerts();
+    click_undo(&mut headless, &harness);
     assert_eq!(harness.get_action_clicks(), 1);
     assert_eq!(harness.get_actions(), 1);
     assert!(!harness.get_toast_open(), "an action closes the notice");
+}
 
-    // The `x` by the pointer.
+#[test]
+fn a_click_on_the_x_closes_the_notice_and_a_clicked_button_gives_the_focus_back() {
+    let (mut headless, harness) = alerts();
+    // The dismissals and the focus returns the counts below start from: three notices closed without the focus, two
+    // with it, and one by its action.
+    dismiss_notices(&harness, 3);
+    close_by_enter_on_the_x(&mut headless, &harness);
+    close_by_esc(&mut headless, &harness);
+    click_undo(&mut headless, &harness);
     show(&harness, SHORT, "", 0, false);
-    settle(&mut headless);
-    headless.click(close_x, first_line);
-    settle(&mut headless);
+    headless.settle();
+    headless.click(close_x(&harness), first_line(&harness));
+    headless.settle();
     assert!(!harness.get_toast_open(), "the x closes the notice");
     assert_eq!(harness.get_dismissals(), 6);
     // A click on Undo, then on the `x`, put the focus on them: both gave it back.
@@ -361,11 +514,26 @@ fn info_bars_and_toasts() {
         4,
         "a clicked button had the focus: it goes back"
     );
+}
 
-    // It fades out (`Motion.fast`): still drawn as it goes, two frames apart it differs, then the ground. For the user
-    // it went at once (closed above): meanwhile a click on its `x` does nothing, and one beside its buttons reaches
-    // what is under it.
-    let surface = rgb(harness.global::<Theme>().get_surface());
+/// It fades out over `Motion.fast`; for the user it went at once, so meanwhile a click on its `x` does nothing, and
+/// one beside its buttons reaches what is under it.
+#[test]
+fn a_closed_card_fades_out_while_it_answers_no_click() {
+    let (mut headless, harness) = alerts();
+    dismiss_notices(&harness, 5);
+    headless.settle();
+    headless.wait(PAST_BASE);
+    show(&harness, SHORT, "", 0, false);
+    headless.settle();
+    let close_x = close_x(&harness);
+    let first_line = first_line(&harness);
+    let inside = inside_card(&harness);
+    headless.click(close_x, first_line);
+    headless.settle();
+
+    // Still drawn as it goes, two frames apart it differs, then the ground.
+    let surface = rgba(harness.global::<Theme>().get_surface());
     let leaving = headless.pixel(inside.0, inside.1);
     assert_ne!(leaving, surface, "the card is still drawn as it goes");
     headless.advance(FADE_STEP);
@@ -376,43 +544,47 @@ fn info_bars_and_toasts() {
         "the card fades out ({leaving:?}, then {fading:?})"
     );
     headless.click(close_x, first_line);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_dismissals(),
         6,
         "a fading card's x does nothing"
     );
     headless.click(inside.0 as f32, inside.1 as f32);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_area_clicks(),
         1,
         "a click on a fading card reaches what is under it"
     );
-    headless.wait(FADE);
+    headless.wait(PAST_BASE);
     assert_eq!(
         headless.pixel(inside.0, inside.1),
         surface,
         "the card has gone"
     );
+}
 
-    // The row under the text: its first action, by the pointer.
+#[test]
+fn a_row_of_actions_sits_under_the_text_and_lines_up_with_it() {
+    let (mut headless, harness) = alerts();
+    let raised = harness.global::<Theme>().get_raised();
     show(&harness, "Exported C.csv", "", 2, false);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_card_height(),
         ONE_LINE_CARD + ROW_GAP + LINE_BOX
     );
-    let row_y = harness.get_card_y() + EDGE + PAD_Y + LINE_BOX + ROW_GAP + LINE_BOX / 2.0;
+    let row_y = row_middle(&harness);
     // Each action's word lines up with the text above it.
-    headless.wait(FADE);
-    let inner = (card_x + EDGE + PAD_X) as usize;
+    headless.wait(PAST_BASE);
+    let inner = (harness.get_card_x() + EDGE + PAD_X) as usize;
     let text_top = (harness.get_card_y() + EDGE + PAD_Y + TEXT_PAD) as usize;
     let text_start = headless
         .ink_columns(
             inner + ICON as usize..inner + TOAST_W as usize / 2,
             text_top..text_top + BODY_LINE as usize,
-            rgb(raised),
+            rgba(raised),
         )
         .expect("the text is drawn")
         .0;
@@ -420,7 +592,7 @@ fn info_bars_and_toasts() {
         .ink_columns(
             inner..inner + TOAST_W as usize / 2,
             (row_y - BODY_LINE / 2.0) as usize..(row_y + BODY_LINE / 2.0) as usize,
-            rgb(raised),
+            rgba(raised),
         )
         .expect("the row is drawn")
         .0;
@@ -428,21 +600,34 @@ fn info_bars_and_toasts() {
         text_start.abs_diff(row_start) <= BEARING,
         "the row's actions line up with the text ({row_start} against {text_start})"
     );
-    headless.click(card_x + EDGE + PAD_X + ROW_START + GAP, row_y);
-    settle(&mut headless);
+}
+
+#[test]
+fn a_click_on_a_row_action_says_its_index() {
+    let (mut headless, harness) = alerts();
+    // The action the count below starts from; its card has faded before the next notice.
+    click_undo(&mut headless, &harness);
+    headless.wait(PAST_BASE);
+    click_first_row_action(&mut headless, &harness);
     assert_eq!(harness.get_row_clicks(), 1);
     assert_eq!(harness.get_last_row_index(), 0);
     assert_eq!(harness.get_actions(), 2);
+}
 
-    // The row's second action, by the keyboard: the `x`, then the row's two actions are the next Tab stops.
+/// By the keyboard: the `x`, then the row's two actions are the next Tab stops.
+#[test]
+fn a_rows_second_action_is_chosen_by_keyboard() {
+    let (mut headless, harness) = alerts();
+    // A click on the row's first action leaves the focus on «Back», and gives the count below.
+    click_first_row_action(&mut headless, &harness);
     show(&harness, "Exported C.csv", "", 2, false);
-    settle(&mut headless);
+    headless.settle();
     for _ in 0..3 {
         headless.press_key(Key::Tab);
-        settle(&mut headless);
+        headless.settle();
     }
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_row_clicks(), 2);
     assert_eq!(
         harness.get_last_row_index(),
@@ -450,51 +635,59 @@ fn info_bars_and_toasts() {
         "the row's second action says its index"
     );
     assert!(!harness.get_toast_open(), "a row action closes the notice");
+}
 
-    // One at a time: a new notice replaces the one shown.
-    show(&harness, "First", "", 0, false);
-    show(&harness, "Second", "", 0, false);
-    settle(&mut headless);
-    assert_eq!(harness.get_replacements(), 6);
-    assert_eq!(harness.get_toast_text(), "Second");
-    assert!(harness.get_toast_shown());
-    harness.invoke_close_notice();
-    assert_eq!(harness.get_dismissals(), 7);
-
-    // Outside its card the toast takes no pointer event: a click beside it reaches the area under it.
+#[test]
+fn a_click_beside_the_card_reaches_what_is_under_it() {
+    let (mut headless, harness) = alerts();
+    let beside_y = harness.get_area_y() + NOTICE_MARGIN;
+    // A first click on the area, with no notice: the count below starts from it.
+    headless.click(NOWHERE_X, beside_y);
+    headless.settle();
     show(&harness, SHORT, "", 0, false);
-    settle(&mut headless);
-    headless.click(NOWHERE_X, harness.get_area_y() + NOTICE_MARGIN);
-    settle(&mut headless);
+    headless.settle();
+    headless.click(NOWHERE_X, beside_y);
+    headless.settle();
     assert_eq!(
         harness.get_area_clicks(),
         2,
         "a click beside the card reaches what is under it"
     );
     assert!(harness.get_toast_shown(), "and leaves the notice");
-    harness.invoke_close_notice();
-    // In an area narrower than the card and its margins, the card is the area's width less the margins.
+}
+
+#[test]
+fn a_narrow_area_gives_the_card_its_width_less_the_margins() {
+    let (_headless, harness) = alerts();
     assert_eq!(
         harness.get_narrow_card_width(),
         TOAST_W - 2.0 * NOTICE_MARGIN,
         "a narrow area gives the card its width less the margins"
     );
+}
 
-    // By the clock: a notice of a few words stays its 4 s, then goes by itself.
+#[test]
+fn a_notice_goes_by_itself_after_its_time() {
+    let (mut headless, harness) = alerts();
+    // A notice of a few words stays its 4 s.
     show(&harness, SHORT, "", 0, false);
-    settle(&mut headless);
+    headless.settle();
     headless.wait(MIN_TIME - MARGIN);
     assert!(harness.get_toast_shown(), "the notice stays its time");
     headless.wait(MARGIN * 2);
     assert!(!harness.get_toast_open(), "the notice goes by itself");
     assert_eq!(harness.get_timeouts(), 1);
+}
 
-    // Under the pointer its time stops, and goes on from where it was when the pointer leaves: shown 2 s, hovered
-    // past the whole time, then 2 s are left.
+/// Shown 2 s, hovered past the whole time, then 2 s are left.
+#[test]
+fn the_pointer_over_the_card_stops_its_time() {
+    let (mut headless, harness) = alerts();
+    let_notices_time_out(&mut headless, &harness, 1);
     let half = MIN_TIME / 2;
     let away_y = harness.get_area_y() + NOTICE_MARGIN;
     show(&harness, SHORT, "", 0, false);
-    settle(&mut headless);
+    headless.settle();
     headless.wait(half);
     headless.hover(
         harness.get_card_x() + TOAST_W / 2.0,
@@ -517,32 +710,37 @@ fn info_bars_and_toasts() {
         "the rest of its time, not the whole time again"
     );
     assert_eq!(harness.get_timeouts(), 2);
+}
 
-    // Held by a popup it hides and its time stands still; it comes back with its whole time: shown 2 s,
-    // held 1 s, then 4 s again.
+/// Shown 2 s, held 1 s, then 4 s again.
+#[test]
+fn a_held_notice_waits_hidden_and_comes_back_with_its_whole_time() {
+    let (mut headless, harness) = alerts();
+    let_notices_time_out(&mut headless, &harness, 2);
+    let raised = harness.global::<Theme>().get_raised();
     show(&harness, SHORT, "", 0, false);
-    settle(&mut headless);
-    headless.wait(half);
+    headless.settle();
+    headless.wait(MIN_TIME / 2);
     // Inside the card's left padding.
     let covered = (
         (harness.get_card_x() + EDGE + PAD_X / 2.0) as usize,
         (harness.get_card_y() + harness.get_card_height() / 2.0) as usize,
     );
-    assert_eq!(headless.pixel(covered.0, covered.1), rgb(raised));
+    assert_eq!(headless.pixel(covered.0, covered.1), rgba(raised));
     harness.set_held(true);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         harness.get_toast_open() && !harness.get_toast_shown(),
         "held, the notice waits hidden"
     );
     assert_eq!(
         headless.pixel(covered.0, covered.1),
-        rgb(harness.global::<Theme>().get_surface()),
+        rgba(harness.global::<Theme>().get_surface()),
         "held, the card is not drawn"
     );
     headless.wait(Duration::from_millis(1000));
     harness.set_held(false);
-    settle(&mut headless);
+    headless.settle();
     headless.wait(MIN_TIME - MARGIN);
     assert!(
         harness.get_toast_shown(),
@@ -551,13 +749,19 @@ fn info_bars_and_toasts() {
     headless.wait(MARGIN * 2);
     assert!(!harness.get_toast_open());
     assert_eq!(harness.get_timeouts(), 3);
+}
 
-    // A long text stops after three lines, and the tooltip over it says it whole (drawn above the card: no room
-    // under it).
-    let long = "Moved 214 items from Downloads to the Archive folder on drive Z: ".repeat(6);
-    show(&harness, &long, "", 0, false);
-    settle(&mut headless);
-    headless.wait(FADE);
+/// A text far longer than three lines.
+fn long_text() -> String {
+    "Moved 214 items from Downloads to the Archive folder on drive Z: ".repeat(6)
+}
+
+#[test]
+fn a_long_text_stops_after_three_lines() {
+    let (mut headless, harness) = alerts();
+    show(&harness, &long_text(), "", 0, false);
+    headless.settle();
+    headless.wait(PAST_BASE);
     let card_height = harness.get_card_height();
     assert!(
         card_height > ONE_LINE_CARD,
@@ -570,6 +774,16 @@ fn info_bars_and_toasts() {
             < 0.5,
         "the text stops after `toast-lines` ({card_height}, a line {line})"
     );
+}
+
+/// The tooltip is drawn above the card: no room under it.
+#[test]
+fn a_cut_text_is_said_whole_in_its_tooltip() {
+    let (mut headless, harness) = alerts();
+    show(&harness, &long_text(), "", 0, false);
+    headless.settle();
+    headless.wait(PAST_BASE);
+    let card_height = harness.get_card_height();
     let card_x = harness.get_card_x();
     let card_y = harness.get_card_y();
     let above = |headless: &Headless| {
@@ -584,22 +798,28 @@ fn info_bars_and_toasts() {
         card_x + EDGE + PAD_X + ICON + GAP + TOAST_W / 4.0,
         card_y + card_height / 2.0,
     );
-    settle(&mut headless);
-    headless.wait(AFTER_DELAY);
-    settle(&mut headless);
+    headless.settle();
+    headless.wait(PAST_TOOLTIP_DELAY);
+    headless.settle();
     assert_ne!(
         above(&headless),
         before,
         "a cut text is said whole in its tooltip"
     );
-    headless.hover(NOWHERE_X, away_y);
-    settle(&mut headless);
-    headless.wait(AFTER_FAST);
+}
 
-    // A newer notice takes its place at once, drawn over it, while it fades out: above the shorter card the long one
-    // still shows, then goes.
+/// The newer notice takes its place at once, drawn over it: above the shorter card the long one still shows, then goes.
+#[test]
+fn a_replaced_notice_fades_out_under_the_newer_one() {
+    let (mut headless, harness) = alerts();
+    let surface = rgba(harness.global::<Theme>().get_surface());
+    show(&harness, &long_text(), "", 0, false);
+    headless.settle();
+    headless.wait(PAST_BASE);
+    let card_x = harness.get_card_x();
+    let card_y = harness.get_card_y();
     show(&harness, SHORT, "", 0, false);
-    settle(&mut headless);
+    headless.settle();
     let long_top = (
         (card_x + EDGE + PAD_X / 2.0) as usize,
         (card_y + EDGE + PAD_Y / 2.0) as usize,
@@ -613,21 +833,32 @@ fn info_bars_and_toasts() {
         surface,
         "a replaced notice fades out under the newer one"
     );
-    headless.wait(FADE);
+    headless.wait(PAST_BASE);
     assert_eq!(headless.pixel(long_top.0, long_top.1), surface, "and goes");
-    harness.invoke_close_notice();
-    settle(&mut headless);
-    headless.wait(FADE);
+}
 
-    // Reduced motion leaves the reading time whole, and the card comes and goes at once, without its fades.
+#[test]
+fn reduced_motion_leaves_the_reading_time_whole() {
+    let (mut headless, harness) = alerts();
+    let hundred = "x".repeat(100);
     harness.set_reduced(true);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         time_of(&harness, &hundred, "", false),
         8500,
         "reduced motion does not shorten the time"
     );
-    settle(&mut headless);
+}
+
+#[test]
+fn under_reduced_motion_the_card_comes_and_goes_at_once() {
+    let (mut headless, harness) = alerts();
+    harness.set_reduced(true);
+    headless.settle();
+    let raised = harness.global::<Theme>().get_raised();
+    let surface = rgba(harness.global::<Theme>().get_surface());
+    show(&harness, &"x".repeat(100), "", 0, false);
+    headless.settle();
     let card_x = harness.get_card_x();
     let card_y = harness.get_card_y();
     let reduced_inside = (
@@ -636,34 +867,36 @@ fn info_bars_and_toasts() {
     );
     assert_eq!(
         headless.pixel(reduced_inside.0, reduced_inside.1),
-        rgb(raised),
+        rgba(raised),
         "under reduced motion the card is there at once"
     );
     harness.invoke_close_notice();
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         headless.pixel(reduced_inside.0, reduced_inside.1),
         surface,
         "under reduced motion the card goes at once"
     );
-    harness.set_reduced(false);
-    settle(&mut headless);
+}
 
-    // The info bar's buttons, by the pointer: the `x` at the right end, the action just before it.
-    let bar_middle = INFO_BAR / 2.0;
-    // The `x`: `control-sm` (24) square, as far from the right edge as from the top ((32 − 24) / 2 = 4).
-    let bar_close_x = WIDTH as f32 - 4.0 - LINE_BOX / 2.0;
-    headless.click(bar_close_x, bar_middle);
-    settle(&mut headless);
+/// The `x` at the right end, the action just before it.
+#[test]
+fn an_info_bars_x_and_action_answer_a_click() {
+    let (mut headless, harness) = alerts();
+    headless.click(BAR_CLOSE_X, BAR_MIDDLE);
+    headless.settle();
     assert_eq!(harness.get_bar_closes(), 1);
-    let bar_action_end = WIDTH as f32 - 4.0 - LINE_BOX - GAP;
-    headless.click(bar_action_end - GAP, bar_middle);
-    settle(&mut headless);
+    headless.click(BAR_ACTION_END - GAP, BAR_MIDDLE);
+    headless.settle();
     assert_eq!(harness.get_bar_actions(), 1);
+}
 
+#[test]
+fn each_kind_fills_its_bar_and_shows_its_icon_in_its_colour() {
+    let (headless, harness) = alerts();
     let theme = harness.global::<Theme>();
     let ground = theme.get_bg();
-    // Each kind fills its bar with its `-soft` colour and shows its icon in its colour, on the first line.
+    // The `-soft` colour fills the bar; the icon sits on the first line.
     let long_y = harness.get_long_bar_y();
     let plain_y = harness.get_plain_bar_y();
     let success_y = harness.get_success_bar_y();
@@ -696,7 +929,7 @@ fn info_bars_and_toasts() {
         assert!(
             near(
                 headless.pixel(WIDTH as usize / 2, top as usize + 1),
-                over(soft, ground)
+                over(rgba(soft), rgba(ground))
             ),
             "a {kind} bar is filled with its `-soft` colour"
         );
@@ -706,7 +939,7 @@ fn info_bars_and_toasts() {
                 &headless,
                 INFO_BAR_PAD..INFO_BAR_PAD + ICON,
                 icon_y..icon_y + ICON,
-                rgb(ink)
+                rgba(ink)
             ),
             "a {kind} bar shows its icon in its colour on the first line"
         );
@@ -723,41 +956,52 @@ fn info_bars_and_toasts() {
             "a {kind} bar keeps `info-bar-pad-x` before its icon ({ink_start:?})"
         );
     }
+}
 
-    // A bar whose text wraps keeps its action and its `x` on the first line.
-    let long_line = long_y + INFO_BAR / 2.0;
-    headless.click(bar_close_x, long_line);
-    settle(&mut headless);
+#[test]
+fn a_wrapped_bar_keeps_its_action_and_its_x_on_the_first_line() {
+    let (mut headless, harness) = alerts();
+    let long_line = harness.get_long_bar_y() + INFO_BAR / 2.0;
+    headless.click(BAR_CLOSE_X, long_line);
+    headless.settle();
     assert_eq!(
         harness.get_long_bar_closes(),
         1,
         "a wrapped bar's x is on its first line"
     );
-    headless.click(bar_action_end - GAP, long_line);
-    settle(&mut headless);
+    headless.click(BAR_ACTION_END - GAP, long_line);
+    headless.settle();
     assert_eq!(
         harness.get_long_bar_actions(),
         1,
         "a wrapped bar's action is on its first line"
     );
+}
 
-    // A bar that cannot be dismissed has no `x`.
-    headless.click(bar_close_x, plain_y + INFO_BAR / 2.0);
-    settle(&mut headless);
+#[test]
+fn a_bar_that_cannot_be_dismissed_has_no_x() {
+    let (mut headless, harness) = alerts();
+    headless.click(BAR_CLOSE_X, harness.get_plain_bar_y() + INFO_BAR / 2.0);
+    headless.settle();
     assert_eq!(
         harness.get_plain_bar_closes(),
         0,
         "no x on a bar that cannot be dismissed"
     );
+}
 
-    // The warning bar's `x` sits as far from the right edge as from the top: its hover fill ends `BUTTON_INSET` from
-    // both.
-    let warning_fill = over(theme.get_warning_soft(), ground);
-    headless.hover(bar_close_x, bar_middle);
-    settle(&mut headless);
-    headless.wait(AFTER_FAST);
+/// Its hover fill ends `BUTTON_INSET` from both edges.
+#[test]
+fn a_bars_x_sits_as_far_from_the_right_edge_as_from_the_top() {
+    let (mut headless, harness) = alerts();
+    let bar_middle = BAR_MIDDLE;
+    let theme = harness.global::<Theme>();
+    let warning_fill = over(rgba(theme.get_warning_soft()), rgba(theme.get_bg()));
+    headless.hover(BAR_CLOSE_X, bar_middle);
+    headless.settle();
+    headless.wait(PAST_FAST);
     let right = WIDTH as f32 - BUTTON_INSET;
-    let column = bar_close_x as usize;
+    let column = BAR_CLOSE_X as usize;
     assert!(
         !near(
             headless.pixel(right as usize - 1, bar_middle as usize),
@@ -776,13 +1020,18 @@ fn info_bars_and_toasts() {
             ),
         "the x starts as far from the top as from the right edge"
     );
+}
 
-    // F6 (`docs/screens.md` § 6.2), handed to the toast by the screen's key handler. With no notice shown it is not
-    // the toast's: from the wrapped bar's action (clicked above, so the focus is there) it goes on to the screen.
+/// F6 (`docs/screens.md` § 6.2) is handed to the toast by the screen's key handler; with no notice shown, or with
+/// Shift, it is not the toast's.
+#[test]
+fn f6_that_is_not_the_toasts_goes_on_to_the_screen() {
+    let (mut headless, harness) = alerts();
+    // The screen's handler hears the keys from where the focus is: the wrapped bar's action.
+    focus_the_long_bars_action(&mut headless, &harness);
     let returns = harness.get_focus_returns();
-    let action_clicks = harness.get_action_clicks();
     headless.press_key(Key::F6);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_f6_passed_on(),
         1,
@@ -790,17 +1039,26 @@ fn info_bars_and_toasts() {
     );
     assert_eq!(harness.get_focus_returns(), returns);
     assert!(!harness.get_back_focused());
-    // With one, F6 moves the focus to its first button, the action: Enter chooses it, and the focus goes back. Shift+F6
-    // is not the toast's.
     show(&harness, "Moved 3 items", "Undo", 0, false);
-    settle(&mut headless);
+    headless.settle();
     headless.press_key_with(Key::Shift, Key::F6);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_f6_passed_on(), 2, "Shift+F6 is not the toast's");
+}
+
+/// The first button is the action: Enter chooses it, and the focus goes back.
+#[test]
+fn f6_moves_the_focus_to_the_notices_first_button() {
+    let (mut headless, harness) = alerts();
+    focus_the_long_bars_action(&mut headless, &harness);
+    let returns = harness.get_focus_returns();
+    let action_clicks = harness.get_action_clicks();
+    show(&harness, "Moved 3 items", "Undo", 0, false);
+    headless.settle();
     headless.press_key(Key::F6);
-    settle(&mut headless);
+    headless.settle();
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_action_clicks(),
         action_clicks + 1,
@@ -808,41 +1066,67 @@ fn info_bars_and_toasts() {
     );
     assert_eq!(harness.get_focus_returns(), returns + 1);
     assert!(harness.get_back_focused());
-    // F6 again, from inside the notice, gives the focus back; the notice stays.
+}
+
+#[test]
+fn f6_again_from_inside_the_notice_gives_the_focus_back_and_leaves_it() {
+    let (mut headless, harness) = alerts();
+    focus_the_long_bars_action(&mut headless, &harness);
+    let returns = harness.get_focus_returns();
+    // A first notice reached by F6 leaves the focus on «Back», and counts one return.
+    choose_the_action_by_f6(&mut headless, &harness);
     show(&harness, "Moved 3 items", "Undo", 0, false);
-    settle(&mut headless);
+    headless.settle();
     headless.press_key(Key::F6);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         !harness.get_back_focused(),
         "F6 takes the focus to the notice"
     );
     headless.press_key(Key::F6);
-    settle(&mut headless);
+    headless.settle();
     assert!(harness.get_back_focused(), "F6 again gives it back");
     assert!(harness.get_toast_shown(), "and leaves the notice");
     assert_eq!(harness.get_focus_returns(), returns + 2);
-    // Esc there closes it and gives the focus back too.
+}
+
+#[test]
+fn esc_closes_the_notice_f6_reached_and_gives_the_focus_back() {
+    let (mut headless, harness) = alerts();
+    focus_the_long_bars_action(&mut headless, &harness);
+    let returns = harness.get_focus_returns();
+    // Two returns first, and the second notice still shown with the focus back on «Back».
+    choose_the_action_by_f6(&mut headless, &harness);
+    reach_and_leave_by_f6(&mut headless, &harness);
     headless.press_key(Key::F6);
-    settle(&mut headless);
+    headless.settle();
     headless.press_key(Key::Escape);
-    settle(&mut headless);
+    headless.settle();
     assert!(
         !harness.get_toast_open(),
         "Esc closes the notice F6 reached"
     );
     assert!(harness.get_back_focused());
     assert_eq!(harness.get_focus_returns(), returns + 3);
-    // From a text field being typed in, F6 is not typed: it reaches the screen's handler and the notice.
+}
+
+/// F6 is not typed into the field: it reaches the screen's handler and the notice.
+#[test]
+fn f6_from_a_text_field_moves_the_focus_to_the_notice() {
+    let (mut headless, harness) = alerts();
+    focus_the_long_bars_action(&mut headless, &harness);
+    let action_clicks = harness.get_action_clicks();
+    // The first action click the count below starts from.
+    choose_the_action_by_f6(&mut headless, &harness);
     headless.click(harness.get_field_centre_x(), harness.get_field_centre_y());
-    settle(&mut headless);
+    headless.settle();
     assert!(harness.get_field_focused(), "a click focuses the field");
     show(&harness, "Moved 3 items", "Undo", 0, false);
-    settle(&mut headless);
+    headless.settle();
     headless.press_key(Key::F6);
-    settle(&mut headless);
+    headless.settle();
     headless.press_key(Key::Return);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_action_clicks(),
         action_clicks + 2,
@@ -859,34 +1143,24 @@ fn esc_closes_a_toast_while_its_x_says_its_tooltip() {
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
     harness.set_close_label(CLOSE_LABEL.into());
-    settle(&mut headless);
+    headless.settle();
 
     // The screen's key handler hands F6 on from where the focus is: the field.
     headless.click(harness.get_field_centre_x(), harness.get_field_centre_y());
     show(&harness, SHORT, "", 0, true);
-    settle(&mut headless);
+    headless.settle();
     headless.press_key(Key::F6);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         bubble(&harness).as_deref(),
         Some(CLOSE_LABEL),
         "F6 focuses the x, which says its tooltip at once"
     );
     headless.press_key(Key::Escape);
-    settle(&mut headless);
+    headless.settle();
     assert!(!harness.get_toast_open(), "one Esc closes the notice");
     assert_eq!(bubble(&harness), None, "the tooltip goes with it");
     assert!(harness.get_back_focused(), "the focus goes back");
-}
-
-/// The alerts' test window shown off screen.
-fn alerts() -> (Headless, KitAlertsHarness) {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitAlertsHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
-    (headless, harness)
 }
 
 /// The rows of a bar's icon, centred on its first line.
@@ -904,7 +1178,7 @@ fn a_neutral_bar_is_filled_with_control() {
     assert!(
         near(
             headless.pixel(WIDTH as usize / 2, top as usize + 1),
-            rgb(theme.get_control())
+            rgba(theme.get_control())
         ),
         "a neutral bar is filled with `control`"
     );
@@ -920,7 +1194,7 @@ fn a_neutral_bar_draws_its_icon_in_ink_muted() {
             &headless,
             INFO_BAR_PAD..INFO_BAR_PAD + ICON,
             icon_rows(harness.get_neutral_bar_y()),
-            rgb(theme.get_ink_muted())
+            rgba(theme.get_ink_muted())
         ),
         "a neutral bar draws its icon in `ink-muted`"
     );

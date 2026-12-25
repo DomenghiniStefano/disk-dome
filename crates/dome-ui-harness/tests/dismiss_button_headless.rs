@@ -10,12 +10,12 @@ use std::time::Duration;
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitDismissButtonHarness, Theme};
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::bubble;
+use dome_ui_headless::pixels::rgba;
+use dome_ui_headless::waits::{PAST_FAST, PAST_TOOLTIP_DELAY};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::ComponentHandle;
 use slint::platform::Key;
-use support::bubble;
-
-mod support;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -30,10 +30,6 @@ const SMALL: f32 = 16.0;
 /// `icon`: the `normal` size's icon, centred, leaving (24 − 16) / 2 of fill around it.
 const ICON: f32 = 16.0;
 
-/// Past `Motion.fast` (90 ms), so a hover colour has arrived.
-const PAST_FAST: Duration = Duration::from_millis(300);
-/// Past `Motion.tooltip-delay` (500 ms).
-const PAST_TOOLTIP_DELAY: Duration = Duration::from_millis(700);
 /// Well inside `Motion.tooltip-delay`.
 const BEFORE_TOOLTIP_DELAY: Duration = Duration::from_millis(200);
 
@@ -45,10 +41,6 @@ fn open(headless: &mut Headless) -> KitDismissButtonHarness {
     assert_eq!(harness.get_margin(), MARGIN);
     assert_eq!(harness.get_row_height(), NORMAL);
     harness
-}
-
-fn rgb(colour: slint::Color) -> [u8; 4] {
-    [colour.red(), colour.green(), colour.blue(), 255]
 }
 
 /// The middle of the row, where every button of the harness is centred.
@@ -143,7 +135,7 @@ fn the_pointer_lays_the_veil_and_a_stronger_ink() {
     let x = harness.get_normal_x();
     // Inside the fill, above the icon.
     let fill = ((x + NORMAL / 2.0) as usize, (MARGIN + 1.0) as usize);
-    let bg = rgb(harness.global::<Theme>().get_bg());
+    let bg = rgba(harness.global::<Theme>().get_bg());
     assert_eq!(
         headless.pixel(fill.0, fill.1),
         bg,

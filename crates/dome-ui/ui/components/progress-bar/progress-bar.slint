@@ -42,8 +42,8 @@ export component ProgressBar {
     out property <ProgressBarState> state: root.mode == ProgressBarMode.indeterminate ? ProgressBarState.indeterminate
         : root.ratio >= 1 ? ProgressBarState.complete
         : ProgressBarState.loading;
-    // What a screen reader says as the value: nothing while indeterminate (the tests read it).
-    out property <string> said-value: root.mode == ProgressBarMode.indeterminate ? "" : BarValue.said(root.value, root.maximum, root.value-label);
+    // What a screen reader says as the value: nothing while indeterminate.
+    property <string> said-value: root.mode == ProgressBarMode.indeterminate ? "" : BarValue.said(root.value, root.maximum, root.value-label);
     // How wide the determinate fill is drawn, mid-ease included (the tests read it).
     out property <length> fill-width: fill.width;
     out property <length> segment-width: root.width * root.segment;

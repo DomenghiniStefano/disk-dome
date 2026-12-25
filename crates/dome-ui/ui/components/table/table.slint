@@ -129,9 +129,6 @@ export component Table {
     out property <length> rows-height: root.body-height;
     // Whether the columns are wider than the room: the sideways bar shows in its band.
     out property <bool> scrolls-sideways: root.scroll-max > 0;
-    // The Name's tooltip of the cursor's row (the tests read it: what the Name's tooltip shows).
-    out property <string> cursor-tooltip: root.has-cursor-row && root.rows[root.cursor-row].cells.length > 0
-        ? root.rows[root.cursor-row].cells[0].tooltip : "";
     // Whether the EmptyState shows (the tests read it).
     out property <bool> empty-shown: empty-state.visible;
 

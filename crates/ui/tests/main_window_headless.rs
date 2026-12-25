@@ -13,9 +13,7 @@
 #![cfg(feature = "kit")]
 
 use std::cell::RefCell;
-use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Duration;
 
 use diskdome_platform::VolumeSpace;
 use diskdome_platform::volumes::{Volume, VolumeKind};
@@ -24,6 +22,9 @@ use diskdome_ui::generated::{
 };
 use diskdome_ui::main_window;
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::{named, only};
+use dome_ui_headless::pixels::rgba;
+use dome_ui_headless::waits::PAST_BASE;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
@@ -31,8 +32,6 @@ use slint::{ComponentHandle, Model};
 /// The window's smallest and a large size (§ 2.1: 1280 × 800 at first, never under 960 × 600).
 const SMALL: (u32, u32) = (960, 600);
 const LARGE: (u32, u32) = (1920, 1080);
-/// Past a menu's rise and the colours' fades.
-const OPENED: Duration = Duration::from_millis(300);
 /// Into a button from its start, past its rounded corner and before its icon or text: its fill.
 const FILL_DX: f32 = 2.0;
 
@@ -107,26 +106,8 @@ fn this_pc() -> Vec<Volume> {
     ]
 }
 
-fn save_shot(headless: &Headless, name: &str) {
-    let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
-        return;
-    };
-    let path = PathBuf::from(folder).join(format!("main-window-{name}.bmp"));
-    std::fs::write(&path, headless.bmp()).expect("the shots folder is writable");
-}
-
-/// Two turns of the loop: a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
-
-fn named(window: &MainWindow, label: &str, role: AccessibleRole) -> Vec<ElementHandle> {
-    ElementQuery::from_root(window)
-        .match_accessible_role(role)
-        .match_accessible_label(label)
-        .find_all()
-}
+/// The prefix of this test's shots (`Headless::save_shot`).
+const SHOTS: &str = "main-window";
 
 /// The menu button named `label`: a `MenuButton`'s root and its inner button both carry the name, and only the root
 /// says it opens a menu.
@@ -171,14 +152,14 @@ const APP_MENU: [&str; 7] = [
 fn probe(headless: &mut Headless, window: &MainWindow, scans: &RefCell<Vec<String>>) -> Stop {
     let api = window.global::<DrivesApi>();
     headless.press_key(Key::RightArrow);
-    settle(headless);
+    headless.settle();
     if api.get_current_index() != 0 {
         headless.press_key(Key::LeftArrow);
-        headless.wait(OPENED);
+        headless.wait(PAST_BASE);
         return Stop::Tabs;
     }
     headless.press_key(Key::DownArrow);
-    headless.wait(OPENED);
+    headless.wait(PAST_BASE);
     let picker = menu_button(window, "Open a drive or folder").accessible_expanded() == Some(true);
     let app_menu = menu_button(window, "More").accessible_expanded() == Some(true);
     if app_menu {
@@ -194,12 +175,12 @@ fn probe(headless: &mut Headless, window: &MainWindow, scans: &RefCell<Vec<Strin
     }
     if picker || app_menu {
         headless.press_key(Key::Escape);
-        headless.wait(OPENED);
+        headless.wait(PAST_BASE);
         return if picker { Stop::Picker } else { Stop::AppMenu };
     }
     let asked = scans.borrow().len();
     headless.press_key(Key::Space);
-    settle(headless);
+    headless.settle();
     if scans.borrow().len() > asked {
         Stop::Content
     } else {
@@ -207,20 +188,10 @@ fn probe(headless: &mut Headless, window: &MainWindow, scans: &RefCell<Vec<Strin
     }
 }
 
-fn one(window: &MainWindow, label: &str, role: AccessibleRole) -> ElementHandle {
-    let found = named(window, label, role);
-    assert_eq!(found.len(), 1, "one {role:?} «{label}»");
-    found.into_iter().next().expect("one element")
-}
-
 fn centre(element: &ElementHandle) -> (f32, f32) {
     let at = element.absolute_position();
     let size = element.size();
     (at.x + size.width / 2.0, at.y + size.height / 2.0)
-}
-
-fn rgba(colour: slint::Color) -> [u8; 4] {
-    [colour.red(), colour.green(), colour.blue(), colour.alpha()]
 }
 
 /// A button filled with the accent, at rest or under the pointer: the screen's primary one.
@@ -245,7 +216,7 @@ fn is_primary(headless: &Headless, window: &MainWindow, button: &ElementHandle) 
 /// bottom.
 fn check_fills(window: &MainWindow, screen: &Screen, (width, height): (u32, u32), shot: &str) {
     let size = window.global::<Size>();
-    let content = one(window, screen.title, AccessibleRole::Groupbox);
+    let content = only(window, screen.title, AccessibleRole::Groupbox);
     let top = content.absolute_position().y;
     let bottom = top + content.size().height;
     assert_eq!(
@@ -263,7 +234,7 @@ fn check_fills(window: &MainWindow, screen: &Screen, (width, height): (u32, u32)
         width as f32,
         "{shot}: the content is as wide as the window"
     );
-    let last = one(window, screen.last, AccessibleRole::Button);
+    let last = only(window, screen.last, AccessibleRole::Button);
     assert!(
         last.absolute_position().y + last.size().height <= bottom,
         "{shot}: «{}» is not cut",
@@ -289,89 +260,121 @@ fn check_every_look(headless: &mut Headless, window: &MainWindow, screens: &[Scr
                 window
                     .global::<DrivesApi>()
                     .set_current_index(screen.current);
-                headless.wait(OPENED);
+                headless.wait(PAST_BASE);
                 let shot = format!("{}-{look}-{}x{}", screen.shot, extreme.0, extreme.1);
                 check_fills(window, screen, extreme, &shot);
-                save_shot(headless, &shot);
+                headless.save_shot(SHOTS, &shot);
             }
         }
     }
 }
 
-#[test]
-fn the_main_window_shows_this_pcs_drives() {
+/// The main window over `this_pc()`, shown in English, and the drives its «Scan» buttons asked to scan.
+fn open() -> (Headless, MainWindow, Rc<RefCell<Vec<String>>>) {
     let mut headless = Headless::install(SMALL.0, SMALL.1).expect("the headless platform");
     let window = MainWindow::new().expect("the main window");
     slint::select_bundled_translation("en").expect("English is the source");
     main_window::install(&window);
     let scans: Rc<RefCell<Vec<String>>> = Rc::default();
     let heard = scans.clone();
-    let api = window.global::<DrivesApi>();
     // The real answer only logs: the test listens in its place.
-    api.on_scan_requested(move |drive| heard.borrow_mut().push(drive.name.to_string()));
+    window
+        .global::<DrivesApi>()
+        .on_scan_requested(move |drive| heard.borrow_mut().push(drive.name.to_string()));
     main_window::show_volumes(&window, &this_pc());
     window.show().expect("shown");
-    headless.wait(OPENED);
+    headless.wait(PAST_BASE);
+    (headless, window, scans)
+}
 
-    // The local drives are tabs, the network drive waits in «+», and C:, the system drive, is current.
-    let names = |model: slint::ModelRc<Drive>| -> Vec<String> {
-        model.iter().map(|drive| drive.name.to_string()).collect()
-    };
+/// The drives' names, in order.
+fn names(model: slint::ModelRc<Drive>) -> Vec<String> {
+    model.iter().map(|drive| drive.name.to_string()).collect()
+}
+
+/// The Start tab chosen.
+fn show_start(headless: &mut Headless, window: &MainWindow) {
+    window.global::<DrivesApi>().set_current_index(0);
+    headless.wait(PAST_BASE);
+}
+
+#[test]
+fn local_drives_are_tabs_the_network_drive_waits_in_the_picker_and_c_is_current() {
+    let (_headless, window, _scans) = open();
+    let api = window.global::<DrivesApi>();
     assert_eq!(names(api.get_tabs()), ["C:", "D:", "E:"]);
     assert_eq!(names(api.get_picker_drives()), ["Z:"]);
     assert_eq!(api.get_recommended(), "C:");
     assert_eq!(api.get_current_index(), 1, "C:'s tab");
+}
 
-    // C: not scanned yet: one call to action, its hero the only primary button, asking to scan C:.
-    let hero = one(&window, "Scan C:", AccessibleRole::Button);
+/// C: not scanned yet: one call to action.
+#[test]
+fn the_call_to_actions_hero_is_the_only_primary_button() {
+    let (headless, window, _scans) = open();
+    let hero = only(&window, "Scan C:", AccessibleRole::Button);
     assert!(is_primary(&headless, &window, &hero), "the hero is primary");
     for other in ["Scan D:", "Scan E:", "Scan Z:"] {
         assert!(
             !is_primary(
                 &headless,
                 &window,
-                &one(&window, other, AccessibleRole::Button)
+                &only(&window, other, AccessibleRole::Button)
             ),
             "{other} is not primary"
         );
     }
-    assert!(
-        named(&window, "Sections", AccessibleRole::TabList).is_empty(),
-        "no section bar before a scan"
-    );
-    let (x, y) = centre(&hero);
+}
+
+#[test]
+fn each_scan_of_the_call_to_action_asks_for_its_own_drive() {
+    let (mut headless, window, scans) = open();
+    let (x, y) = centre(&only(&window, "Scan C:", AccessibleRole::Button));
     headless.click(x, y);
-    settle(&mut headless);
-    let (x, y) = centre(&one(&window, "Scan Z:", AccessibleRole::Button));
+    headless.settle();
+    let (x, y) = centre(&only(&window, "Scan Z:", AccessibleRole::Button));
     headless.click(x, y);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         *scans.borrow(),
         ["C:", "Z:"],
         "each «Scan» asks for its own drive"
     );
-    check_fills(&window, &CALL_ON_C, SMALL, "call");
+}
 
-    // A scanned drive shows the section bar.
+#[test]
+fn the_call_to_action_fills_the_room_between_the_bars() {
+    let (_headless, window, _scans) = open();
+    check_fills(&window, &CALL_ON_C, SMALL, "call");
+}
+
+#[test]
+fn the_section_bar_shows_only_once_the_drive_is_scanned() {
+    let (mut headless, window, _scans) = open();
+    let api = window.global::<DrivesApi>();
+    assert!(
+        named(&window, "Sections", AccessibleRole::TabList).is_empty(),
+        "no section bar before a scan"
+    );
     let c = api.get_tabs().row_data(0).expect("C:");
     api.get_tabs().set_row_data(
         0,
         Drive {
             state: DriveScanState::Scanned,
-            ..c.clone()
+            ..c
         },
     );
-    settle(&mut headless);
+    headless.settle();
     assert!(
         !named(&window, "Sections", AccessibleRole::TabList).is_empty(),
         "the section bar once scanned"
     );
-    api.get_tabs().set_row_data(0, c);
-    settle(&mut headless);
+}
 
-    // Start: every drive as a card, the recommended one's action the only primary button.
-    api.set_current_index(0);
-    headless.wait(OPENED);
+#[test]
+fn start_shows_every_drive_as_a_card_with_only_cs_action_primary() {
+    let (mut headless, window, _scans) = open();
+    show_start(&mut headless, &window);
     for card in ["Windows (C:)", "Dati (D:)", "USB (E:)", "foto (Z:)"] {
         assert_eq!(
             named(&window, card, AccessibleRole::Groupbox).len(),
@@ -390,19 +393,36 @@ fn the_main_window_shows_this_pcs_drives() {
         [true, false, false, false],
         "only C:'s card holds the primary button"
     );
+}
+
+#[test]
+fn a_cards_scan_asks_for_its_drive() {
+    let (mut headless, window, scans) = open();
+    show_start(&mut headless, &window);
+    let actions = named(&window, "Scan", AccessibleRole::Button);
     let (x, y) = centre(&actions[1]);
     headless.click(x, y);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         scans.borrow().last().map(String::as_str),
         Some("D:"),
         "a card asks for its drive"
     );
-    check_fills(&window, &START, SMALL, "start");
+}
 
-    // A network drive opened from «+» gets a closable tab and is current; closed, it goes back to «+».
+#[test]
+fn start_fills_the_room_between_the_bars() {
+    let (mut headless, window, _scans) = open();
+    show_start(&mut headless, &window);
+    check_fills(&window, &START, SMALL, "start");
+}
+
+#[test]
+fn a_network_drive_from_the_picker_gets_a_closable_tab_and_goes_back_when_closed() {
+    let (mut headless, window, _scans) = open();
+    let api = window.global::<DrivesApi>();
     api.invoke_drive_chosen(0);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(names(api.get_tabs()), ["C:", "D:", "E:", "Z:"]);
     assert!(
         api.get_tabs().row_data(3).expect("Z:").closable,
@@ -411,26 +431,35 @@ fn the_main_window_shows_this_pcs_drives() {
     assert_eq!(api.get_picker_drives().row_count(), 0, "«+» holds no drive");
     assert_eq!(api.get_current_index(), 4);
     api.invoke_close_requested(4);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(names(api.get_tabs()), ["C:", "D:", "E:"]);
     assert_eq!(names(api.get_picker_drives()), ["Z:"]);
     assert!(!api.get_picker_drives().row_data(0).expect("Z:").closable);
     assert_eq!(api.get_current_index(), 3, "the tab before it");
+}
+
+#[test]
+fn a_drives_tab_never_closes() {
+    let (_headless, window, _scans) = open();
+    let api = window.global::<DrivesApi>();
     api.invoke_close_requested(1);
     assert_eq!(
         names(api.get_tabs()),
         ["C:", "D:", "E:"],
         "a drive's tab never closes"
     );
+}
 
-    // Tab order from Start: the title bar's tabs, «+», the toolbar's «⋯» (the app menu, every entry there and waiting
-    // for its card), then the content, C:'s card first.
-    api.set_current_index(0);
-    headless.wait(OPENED);
+/// From Start: the title bar's tabs, «+», the toolbar's «⋯» (the app menu, every entry there and waiting for its card),
+/// then the content, C:'s card first.
+#[test]
+fn tab_goes_from_the_tabs_to_the_picker_the_app_menu_and_the_content() {
+    let (mut headless, window, scans) = open();
+    show_start(&mut headless, &window);
     let mut order = Vec::new();
     for _ in 0..TAB_LIMIT {
         headless.press_key(Key::Tab);
-        settle(&mut headless);
+        headless.settle();
         let stop = probe(&mut headless, &window, &scans);
         if order.last() != Some(&stop) {
             order.push(stop);
@@ -448,9 +477,19 @@ fn the_main_window_shows_this_pcs_drives() {
         Some("C:"),
         "the content starts at C:'s card"
     );
+}
 
-    // Both extremes, both themes, both densities, in English and in Italian, whose words are longer.
+/// Both extremes, both themes, both densities.
+#[test]
+fn both_screens_fill_the_window_in_every_look() {
+    let (mut headless, window, _scans) = open();
     check_every_look(&mut headless, &window, &[START, CALL_ON_C]);
+}
+
+/// Italian words are longer.
+#[test]
+fn in_italian_both_screens_fill_the_window_in_every_look() {
+    let (mut headless, window, _scans) = open();
     slint::select_bundled_translation("it").expect("Italian is bundled");
     check_every_look(&mut headless, &window, &[START_IT, CALL_ON_C_IT]);
     assert_eq!(

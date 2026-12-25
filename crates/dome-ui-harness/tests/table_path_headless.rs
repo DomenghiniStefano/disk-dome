@@ -22,12 +22,6 @@ const NARROWER: f32 = 560.0;
 const KEPT: usize = 4;
 const ELLIPSIS: char = '…';
 
-/// Two turns of the loop: a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
-
 /// The text the folder cell of a row shows: the `Label` a screen reader reads (the measures are hidden from it) whose
 /// text starts like that folder.
 fn shown(harness: &KitTablePathHarness, folder: &str) -> String {
@@ -42,23 +36,38 @@ fn shown(harness: &KitTablePathHarness, folder: &str) -> String {
     texts[0].clone()
 }
 
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn a_path_too_long_for_its_cell_keeps_its_start_and_its_end() {
+/// The harness with its table wide enough for both folders.
+fn open() -> (Headless, KitTablePathHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitTablePathHarness::new().expect("the harness compiles");
     design_system::install(&harness);
+    harness.set_table_width(WIDE);
+    harness.show().expect("the harness shows off screen");
+    headless.settle();
+    (headless, harness)
+}
+
+/// The harness's short and long folders.
+fn folders(harness: &KitTablePathHarness) -> (String, String) {
+    (
+        harness.get_short_folder().to_string(),
+        harness.get_long_folder().to_string(),
+    )
+}
+
+/// The end of a path that a cut one keeps at least.
+fn end_of(path: &str) -> String {
+    path.chars().skip(path.chars().count() - KEPT).collect()
+}
+
+#[test]
+fn a_folder_that_fits_its_cell_is_shown_whole() {
+    let (mut headless, harness) = open();
     assert_eq!(
         (harness.get_margin(), harness.get_name_width()),
         (MARGIN, NAME)
     );
-    let (short, long) = (
-        harness.get_short_folder().to_string(),
-        harness.get_long_folder().to_string(),
-    );
-    harness.set_table_width(WIDE);
-    harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    let (short, long) = folders(&harness);
 
     assert_eq!(
         shown(&harness, &short),
@@ -72,14 +81,23 @@ fn a_path_too_long_for_its_cell_keeps_its_start_and_its_end() {
     );
 
     harness.set_table_width(NARROW);
-    settle(&mut headless);
-    let narrow = shown(&harness, &long);
+    headless.settle();
     assert_eq!(
         shown(&harness, &short),
         short,
         "the short folder still fits"
     );
-    let tail: String = long.chars().skip(long.chars().count() - KEPT).collect();
+}
+
+#[test]
+fn a_path_too_long_for_its_cell_keeps_its_start_and_its_end() {
+    let (mut headless, harness) = open();
+    let (_, long) = folders(&harness);
+
+    harness.set_table_width(NARROW);
+    headless.settle();
+    let narrow = shown(&harness, &long);
+    let tail = end_of(&long);
     assert!(
         narrow.contains(ELLIPSIS) && !narrow.ends_with(ELLIPSIS) && narrow.ends_with(&tail),
         "cut in the middle, its end kept: {narrow}"
@@ -88,10 +106,21 @@ fn a_path_too_long_for_its_cell_keeps_its_start_and_its_end() {
         narrow.chars().count() < long.chars().count(),
         "shorter than the whole: {narrow}"
     );
+}
+
+#[test]
+fn a_narrower_column_keeps_less_of_a_cut_path() {
+    let (mut headless, harness) = open();
+    let (_, long) = folders(&harness);
+    // What the narrow table keeps, to compare with.
+    harness.set_table_width(NARROW);
+    headless.settle();
+    let narrow = shown(&harness, &long);
 
     harness.set_table_width(NARROWER);
-    settle(&mut headless);
+    headless.settle();
     let narrower = shown(&harness, &long);
+    let tail = end_of(&long);
     assert!(
         narrower.contains(ELLIPSIS) && narrower.ends_with(&tail),
         "still cut in the middle: {narrower}"

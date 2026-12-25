@@ -7,10 +7,16 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+# The accessibility queries of the tests (`access`): what a screen reader is told, read with Slint's test API.
+testing = ["dep:i-slint-backend-testing"]
+
 [dependencies]
 slint.workspace = true
 # A touch, which Slint's public events cannot send (`Headless::touch_down`).
 i-slint-core.workspace = true
+# Slint's own test API, for the `testing` feature only: the measurements need none of it.
+i-slint-backend-testing = { workspace = true, optional = true }
 
 [lints]
 workspace = true

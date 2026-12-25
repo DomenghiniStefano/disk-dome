@@ -9,17 +9,15 @@
 
 #![cfg(feature = "kit")]
 
+mod support;
+
 use std::time::Duration;
 
-use diskdome_ui::design_system;
-use diskdome_ui::generated::KitTableHarness;
 use diskdome_ui::kit_table::{FakeRows, KIT_ROWS};
 use diskdome_ui::table_columns::{section_columns, wire_harness};
-use dome_ui_headless::Headless;
 use slint::{ComponentHandle, ModelRc};
+use support::table::harness;
 
-const WIDTH: u32 = 960;
-const HEIGHT: u32 = 600;
 /// The Kit section's columns (804) and the Columns… button (22).
 const TABLE_WIDTH: f32 = 826.0;
 /// A point over the rows: x = y = `space-32` puts the table at 32, its header is 24 tall.
@@ -50,9 +48,7 @@ fn median(mut times: Vec<Duration>) -> Duration {
 
 #[test]
 fn a_glide_frame_costs_no_more_than_a_still_frame() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitTableHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
+    let (mut headless, harness) = harness();
     let columns = section_columns();
     harness.set_rows(ModelRc::from(FakeRows::new(KIT_ROWS, &columns)));
     harness.set_table_width(TABLE_WIDTH);

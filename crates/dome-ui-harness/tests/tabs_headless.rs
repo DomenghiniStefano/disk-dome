@@ -6,11 +6,11 @@
 //! box give way and say their full text in the tooltip, at once from the keyboard, and Esc puts it away; tabs that do
 //! not fit slide to keep the focused one whole in view and list every tab in the «⋯» menu.
 
-use std::time::Duration;
-
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::KitTabsHarness;
 use dome_ui_headless::Headless;
+use dome_ui_headless::pixels::rgba;
+use dome_ui_headless::waits::{PAST_FAST, PAST_TOOLTIP_DELAY};
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -28,44 +28,65 @@ const FIRST_TAB: f32 = PAD_X + 2.0;
 /// `Size.tool-gap` (4) after the tabs.
 const MORE: f32 = 24.0;
 const MORE_GAP: f32 = 4.0;
-/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
-const AFTER_DELAY: Duration = Duration::from_millis(700);
-/// Past a closed menu's exit fade (`Motion.fast`, 90 ms), with a margin: its popup is gone and a choice made in it has
-/// arrived.
-const MENU_FADE: Duration = Duration::from_millis(150);
 
-/// Two turns of the loop: a timer or a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
-
-/// The colour as the frame holds it (opaque, so premultiplied is plain).
-fn rgba(colour: slint::Color) -> [u8; 4] {
-    [colour.red(), colour.green(), colour.blue(), colour.alpha()]
-}
-
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn tabs_keyboard_pointer_overflow_and_underline() {
+/// The test window shown and settled.
+fn open() -> (Headless, KitTabsHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitTabsHarness::new().expect("the harness compiles");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    headless.settle();
+    (headless, harness)
+}
 
+/// The pixel under the first text tab in the bar's last row, where its underline is.
+fn underline(headless: &Headless, harness: &KitTabsHarness) -> [u8; 4] {
+    let bottom = harness.get_text_y() + TABBAR - 1.0;
+    headless.pixel(FIRST_TAB as usize, bottom as usize)
+}
+
+/// A click on the first text tab, which gives the text tabs the focus.
+fn focus_text_tabs(headless: &mut Headless, harness: &KitTabsHarness) {
+    headless.click(FIRST_TAB, harness.get_text_y() + TABBAR / 2.0);
+}
+
+/// A click on the first manual tab, which is disabled.
+fn click_disabled_tab(headless: &mut Headless, harness: &KitTabsHarness) {
+    headless.click(FIRST_TAB, harness.get_manual_y() + TABBAR / 2.0);
+    headless.settle();
+}
+
+/// From the text tabs, past a click on the disabled manual tab, Tab lands on the manual tabs.
+fn tab_to_manual_tabs(headless: &mut Headless, harness: &KitTabsHarness) {
+    focus_text_tabs(headless, harness);
+    click_disabled_tab(headless, harness);
+    headless.press_key(Key::Tab);
+    headless.settle();
+}
+
+/// How far the overflowing tabs slide to show the last one whole: the strip is the box less the «⋯» and its gap.
+fn whole_in_view(harness: &KitTabsHarness) -> f32 {
+    let strip = harness.get_menu_box() - MORE - MORE_GAP;
+    harness.get_menu_preferred() - strip
+}
+
+#[test]
+fn the_bar_is_tabbar_tall() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_text_height(),
         TABBAR,
         "the bar is `tabbar` tall"
     );
+}
 
-    // The underline: `accent`, the bar's last 2 px, under the current tab only.
+/// `accent`, the bar's last 2 px, under the current tab only.
+#[test]
+fn the_underline_marks_the_current_tab_and_moves_with_it() {
+    let (mut headless, harness) = open();
     let accent = rgba(harness.get_accent());
-    let bottom = harness.get_text_y() + TABBAR - 1.0;
-    let underline = |headless: &Headless| headless.pixel(FIRST_TAB as usize, bottom as usize);
     assert_eq!(
-        underline(&headless),
+        underline(&headless, &harness),
         accent,
         "the current tab is underlined"
     );
@@ -75,9 +96,21 @@ fn tabs_keyboard_pointer_overflow_and_underline() {
         accent,
         "the underline is 2 px tall"
     );
+    focus_text_tabs(&mut headless, &harness);
+    headless.press_key(Key::RightArrow);
+    headless.settle();
+    assert_ne!(
+        underline(&headless, &harness),
+        accent,
+        "the underline moves with it"
+    );
+}
 
-    // The keyboard: Overview, Explore, Clean-up (disabled), Timeline.
-    headless.click(FIRST_TAB, harness.get_text_y() + TABBAR / 2.0);
+/// Overview, Explore, Clean-up (disabled), Timeline.
+#[test]
+fn the_arrows_choose_the_neighbour_skipping_a_disabled_tab_and_going_round() {
+    let (mut headless, harness) = open();
+    focus_text_tabs(&mut headless, &harness);
     assert_eq!(harness.get_text_current_index(), 0);
     headless.press_key(Key::RightArrow);
     assert_eq!(
@@ -85,8 +118,7 @@ fn tabs_keyboard_pointer_overflow_and_underline() {
         1,
         "→ chooses the next tab"
     );
-    settle(&mut headless);
-    assert_ne!(underline(&headless), accent, "the underline moves with it");
+    headless.settle();
     headless.press_key(Key::RightArrow);
     assert_eq!(
         harness.get_text_current_index(),
@@ -107,10 +139,26 @@ fn tabs_keyboard_pointer_overflow_and_underline() {
     );
     headless.press_key(Key::LeftArrow);
     assert_eq!(harness.get_text_current_index(), 1, "← skips it too");
+}
+
+#[test]
+fn home_and_end_reach_the_first_and_last_tab() {
+    let (mut headless, harness) = open();
+    // From the second tab, so Home has somewhere to go.
+    focus_text_tabs(&mut headless, &harness);
+    headless.press_key(Key::RightArrow);
+    headless.settle();
     headless.press_key(Key::Home);
     assert_eq!(harness.get_text_current_index(), 0);
     headless.press_key(Key::End);
     assert_eq!(harness.get_text_current_index(), 3);
+}
+
+#[test]
+fn up_and_down_are_not_the_tabs() {
+    let (mut headless, harness) = open();
+    focus_text_tabs(&mut headless, &harness);
+    headless.press_key(Key::End);
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::UpArrow);
     assert_eq!(
@@ -118,25 +166,62 @@ fn tabs_keyboard_pointer_overflow_and_underline() {
         3,
         "↑ ↓ are not the tabs' (a horizontal tab list, as Radix)"
     );
-    assert_eq!(harness.get_text_selections(), 7);
+}
 
-    // Manual activation: Off (disabled), General (current), Appearance. A click on the disabled tab chooses nothing.
-    let manual_y = harness.get_manual_y() + TABBAR / 2.0;
-    headless.click(FIRST_TAB, manual_y);
-    settle(&mut headless);
+/// A click on the tab already current says nothing: only the seven changes of the walk do.
+#[test]
+fn selected_is_said_once_for_each_change_of_tab() {
+    let (mut headless, harness) = open();
+    focus_text_tabs(&mut headless, &harness);
+    headless.press_key(Key::RightArrow);
+    headless.settle();
+    for key in [
+        Key::RightArrow,
+        Key::RightArrow,
+        Key::LeftArrow,
+        Key::LeftArrow,
+        Key::Home,
+        Key::End,
+        Key::DownArrow,
+        Key::UpArrow,
+    ] {
+        headless.press_key(key);
+    }
+    assert_eq!(harness.get_text_selections(), 7);
+}
+
+/// Off (disabled), General (current), Appearance.
+#[test]
+fn a_click_on_a_disabled_tab_chooses_nothing() {
+    let (mut headless, harness) = open();
+    click_disabled_tab(&mut headless, &harness);
     assert_eq!(
         harness.get_manual_current_index(),
         1,
         "a disabled tab is not chosen"
     );
-    // Resting on it says why.
-    headless.advance(AFTER_DELAY);
-    settle(&mut headless);
+}
+
+#[test]
+fn resting_on_a_disabled_tab_says_why() {
+    let (mut headless, harness) = open();
+    click_disabled_tab(&mut headless, &harness);
+    headless.advance(PAST_TOOLTIP_DELAY);
+    headless.settle();
     assert_eq!(harness.get_manual_tooltip(), 0, "a disabled tab says why");
-    headless.press_key(Key::Tab);
-    settle(&mut headless);
-    // Tab from the text tabs lands on these, on the current tab.
+}
+
+#[test]
+fn tab_enters_a_bar_on_its_current_tab() {
+    let (mut headless, harness) = open();
+    tab_to_manual_tabs(&mut headless, &harness);
     assert_eq!(harness.get_manual_focus_index(), 1);
+}
+
+#[test]
+fn with_manual_activation_the_arrows_move_the_focus_and_choose_nothing() {
+    let (mut headless, harness) = open();
+    tab_to_manual_tabs(&mut headless, &harness);
     headless.press_key(Key::RightArrow);
     assert_eq!(harness.get_manual_focus_index(), 2, "→ moves the focus");
     assert_eq!(
@@ -150,84 +235,121 @@ fn tabs_keyboard_pointer_overflow_and_underline() {
         1,
         "round the end, skipping the disabled first tab"
     );
+}
+
+#[test]
+fn with_manual_activation_space_and_enter_choose() {
+    let (mut headless, harness) = open();
+    tab_to_manual_tabs(&mut headless, &harness);
     headless.press_key(Key::End);
     headless.press_key(Key::Space);
     assert_eq!(harness.get_manual_current_index(), 2, "Space chooses");
     headless.press_key(Key::Home);
     headless.press_key(Key::Return);
     assert_eq!(harness.get_manual_current_index(), 1, "Enter chooses");
+}
 
-    // Leaving the tabs with the focus on another tab puts the keyboard back on the current one.
+#[test]
+fn leaving_the_tabs_puts_the_keyboard_back_on_the_current_tab() {
+    let (mut headless, harness) = open();
+    tab_to_manual_tabs(&mut headless, &harness);
     headless.press_key(Key::RightArrow);
     assert_eq!(harness.get_manual_focus_index(), 2);
     headless.press_key(Key::Tab);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(
         harness.get_manual_focus_index(),
         1,
         "leaving the tabs puts the keyboard back on the current tab"
     );
+}
 
-    // Tab reached the long labels: the current tab's cut label shows its tooltip at once; Esc puts it away. One more
-    // Tab moves on, so the pointer alone asks for these tooltips below.
+#[test]
+fn keyboard_focus_shows_a_cut_labels_tooltip_at_once_and_esc_puts_it_away() {
+    let (mut headless, harness) = open();
+    // One more Tab from the manual tabs reaches the long labels.
+    tab_to_manual_tabs(&mut headless, &harness);
+    headless.press_key(Key::Tab);
+    headless.settle();
     assert_eq!(
         harness.get_long_tooltip(),
         0,
         "keyboard focus shows the tooltip at once"
     );
     headless.press_key(Key::Escape);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_long_tooltip(), -1, "Esc puts it away");
-    headless.press_key(Key::Tab);
-    settle(&mut headless);
+}
 
-    // Long labels give way to their box, and a cut one says its full text.
+#[test]
+fn long_labels_give_way_to_their_box() {
+    let (_headless, harness) = open();
     assert_eq!(
         harness.get_long_width(),
         harness.get_narrow_box(),
         "long labels give way to their box"
     );
+}
+
+#[test]
+fn resting_on_a_cut_label_says_its_full_text() {
+    let (mut headless, harness) = open();
     headless.hover(FIRST_TAB, harness.get_long_y() + TABBAR / 2.0);
-    settle(&mut headless);
-    headless.advance(AFTER_DELAY);
-    settle(&mut headless);
+    headless.settle();
+    headless.advance(PAST_TOOLTIP_DELAY);
+    headless.settle();
     assert_eq!(
         harness.get_long_tooltip(),
         0,
         "a cut label says its full text"
     );
+}
 
-    // Tabs that do not fit: the «⋯» shows, and the last tab slides whole into view.
-    let menu_y = harness.get_menu_y() + TABBAR / 2.0;
+#[test]
+fn tabs_that_do_not_fit_show_the_more_button() {
+    let (_headless, harness) = open();
     assert_eq!(harness.get_menu_width(), harness.get_menu_box());
     assert!(harness.get_menu_preferred() > harness.get_menu_box());
     assert!(harness.get_menu_overflowing(), "the menu shows");
     assert_eq!(harness.get_menu_shift(), 0.0);
-    headless.click(FIRST_TAB, menu_y);
+}
+
+#[test]
+fn the_focused_tab_slides_whole_into_view() {
+    let (mut headless, harness) = open();
+    headless.click(FIRST_TAB, harness.get_menu_y() + TABBAR / 2.0);
     headless.press_key(Key::End);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_menu_current_index(), 5);
-    let strip = harness.get_menu_box() - MORE - MORE_GAP;
-    let whole_in_view = harness.get_menu_preferred() - strip;
     assert_eq!(
         harness.get_menu_shift(),
-        whole_in_view,
+        whole_in_view(&harness),
         "the last tab slides whole into view"
     );
     headless.press_key(Key::Home);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_menu_shift(), 0.0, "and back for the first");
+}
 
-    // The «⋯» menu lists every tab: its last item chooses the last tab.
+#[test]
+fn the_more_menu_lists_every_tab() {
+    let (mut headless, harness) = open();
+    let menu_y = harness.get_menu_y() + TABBAR / 2.0;
+    // The bar has had the focus on its last tab and is back on its first before the menu opens.
+    headless.click(FIRST_TAB, menu_y);
+    headless.press_key(Key::End);
+    headless.settle();
+    headless.press_key(Key::Home);
+    headless.settle();
     headless.click(harness.get_menu_box() - MORE / 2.0, menu_y);
-    settle(&mut headless);
+    headless.settle();
     headless.press_key(Key::End);
     headless.press_key(Key::Return);
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(
         harness.get_menu_current_index(),
         5,
         "the menu's last item is the last tab"
     );
-    assert_eq!(harness.get_menu_shift(), whole_in_view);
+    assert_eq!(harness.get_menu_shift(), whole_in_view(&harness));
 }

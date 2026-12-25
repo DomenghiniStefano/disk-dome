@@ -167,7 +167,8 @@ Clean code, small components, one source of truth. They apply to Rust and Slint 
 - **Test helpers have one home.** Pointer, keys, frames, pixels, shots and the waits derived from Motion tokens live
   in `crates/dome-ui-headless`; fixtures shared by several test files of one crate in its `tests/support/`. A
   `*_headless.rs` defines only what is specific to its component. A wait is named after its token, not the gesture.
-  One behaviour per `#[test]`: each test installs the headless platform on its own thread.
+  One behaviour per `#[test]`: each test installs the headless platform on its own thread. The checks `test-helper-home`,
+  `test-waits` and `dup-block` (`crates/ui/tests/design_cross_checks.rs`) keep the copies from coming back.
 - **One fact, one language.** A rule both Rust and Slint need (a title, an icon, a unit) is computed on one side and
   called from the other (`invoke_*`, a `Nav` callback); the Kit's fake data goes through the app's real builders and
   formatters. A comment «the same rule as …» is the sign of a copy.

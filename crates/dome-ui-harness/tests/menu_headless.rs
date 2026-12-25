@@ -9,18 +9,15 @@
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the menus open near both corners, for a look.
 
-use std::path::PathBuf;
-
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{
     KitMenuHarness, KitMenuProbe, Placement, PopupAlign, PopupAnchor, PopupSide, Viewport,
 };
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::bubble;
+use dome_ui_headless::waits::{PAST_BASE, PAST_TOOLTIP_DELAY};
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
-use support::bubble;
-
-mod support;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -33,8 +30,6 @@ const ROW_X: f32 = 40.0;
 /// The same window size `DomeWindow` tells the popups.
 const MARGIN: f32 = 8.0;
 const GAP: f32 = 4.0;
-/// Longer than `Motion.base`, 140 ms, with a margin.
-const FADE: std::time::Duration = std::time::Duration::from_millis(250);
 /// A part of the menu's fade (`Motion.base`, 140 ms, in `PopupSurface`): the menu shows, not yet at its final colour.
 const INTO_FADE: std::time::Duration = std::time::Duration::from_millis(30);
 /// A part of the exit fade (`Motion.fast`, 90 ms): the menu still shows, fading.
@@ -53,8 +48,6 @@ const SEPARATOR: f32 = 1.0 + 2.0 * 4.0;
 const ITEM_PAD_X: f32 = 8.0;
 /// How far from its box's end a cut text's «…» may stop: less than two characters.
 const ELLIPSIS_REACH: f32 = 20.0;
-/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
-const AFTER_TOOLTIP_DELAY: std::time::Duration = std::time::Duration::from_millis(700);
 /// Under a button, inside its tooltip's bubble: `popup-gap` 4 below the button, then the bubble's edge and padding.
 const UNDER_BUTTON: f32 = 4.0 + 6.0;
 /// Short of `Motion.typeahead-reset` (1000 ms); two of them run past it.
@@ -71,18 +64,13 @@ const PAST_LONG_PRESS: std::time::Duration = std::time::Duration::from_millis(30
 const DRAG_START: f32 = 4.0;
 const UNDER_DRAG_START: f32 = 3.0;
 
-fn save_shot(headless: &Headless, name: &str) {
-    let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
-        return;
-    };
-    let path = PathBuf::from(folder).join(format!("menu-{name}.bmp"));
-    std::fs::write(&path, headless.bmp()).expect("the shots folder is writable");
-}
+/// The prefix of this test's shots (`Headless::save_shot`).
+const SHOTS: &str = "menu";
 
 /// Lets a closing menu finish its exit fade (`Motion.fast`): until then its popup is still shown and takes the
 /// pointer, as a click in the window would reach it.
 fn faded_out(headless: &mut Headless) {
-    headless.advance(FADE);
+    headless.advance(PAST_BASE);
     headless.frame();
 }
 
@@ -100,62 +88,102 @@ fn anchor(x: f32, y: f32, width: f32, height: f32) -> PopupAnchor {
 }
 
 /// A pixel as red, green, blue, without the alpha.
-fn rgb(headless: &Headless, x: f32, y: f32) -> [u8; 3] {
+fn colour_at(headless: &Headless, x: f32, y: f32) -> [u8; 3] {
     let [r, g, b, _] = headless.pixel(x as usize, y as usize);
     [r, g, b]
 }
 
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn menu_works_by_pointer_and_keyboard() {
+fn open() -> (Headless, KitMenuHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitMenuHarness::new().expect("the harness compiles");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
     headless.frame();
-    let button = harness.get_button_height();
-    let row = |index: f32| button + FIRST_ROW + ROW * index + ROW / 2.0;
+    (headless, harness)
+}
 
-    // An empty menu keeps one row for its text: a row, the frame's 1 px edges and its 4 px padding.
+/// The middle of the corner menu's row `index`, counted from its first one, above the separator.
+fn corner_row(harness: &KitMenuHarness, index: f32) -> f32 {
+    harness.get_button_height() + FIRST_ROW + ROW * index + ROW / 2.0
+}
+
+/// Leaves the keyboard focus on the corner button, its menu closed: a click opens it and Esc closes it.
+fn focus_button(headless: &mut Headless, harness: &KitMenuHarness) {
+    headless.click(ROW_X, harness.get_button_height() / 2.0);
+    headless.frame();
+    headless.press_key(Key::Escape);
+    faded_out(headless);
+}
+
+#[test]
+fn an_empty_menu_keeps_one_row_for_its_text() {
+    let (_headless, harness) = open();
+
+    // A row, the frame's 1 px edges and its 4 px padding.
     assert_eq!(harness.get_empty_height(), ROW + 2.0 * (1.0 + 4.0));
+}
 
-    // Pointer: the button opens the menu, a click on an item chooses it and closes the menu. It fades in
-    // (`docs/slint.md` › Motion): the first frame is not yet the menu's final colour, the frame after the fade is.
-    let inside = (ROW_X, row(2.0));
-    let before = rgb(&headless, inside.0, inside.1);
+/// The fade in of `docs/slint.md` › Motion: the first frame is not yet the menu's final colour, the frame after the
+/// fade is.
+#[test]
+fn a_click_opens_the_menu_and_it_fades_in() {
+    let (mut headless, harness) = open();
+    let button = harness.get_button_height();
+
+    let inside = (ROW_X, corner_row(&harness, 2.0));
+    let before = colour_at(&headless, inside.0, inside.1);
     headless.click(ROW_X, button / 2.0);
     // A part of the fade passes first: at its very start the menu is not drawn at all.
     headless.advance(INTO_FADE);
     headless.frame();
-    let first = rgb(&headless, inside.0, inside.1);
-    headless.advance(FADE);
+    let first = colour_at(&headless, inside.0, inside.1);
+    headless.advance(PAST_BASE);
     headless.frame();
-    let last = rgb(&headless, inside.0, inside.1);
+    let last = colour_at(&headless, inside.0, inside.1);
     assert!(
         first != last && first != before,
         "the menu fades in: {before:?} → {first:?} → {last:?}"
     );
     assert!(harness.get_corner_open(), "a click opens the menu");
-    save_shot(&headless, "corner");
-    headless.click(ROW_X, row(1.0));
+    headless.save_shot(SHOTS, "corner");
+}
+
+#[test]
+fn a_click_on_an_item_chooses_it_and_closes_the_menu() {
+    let (mut headless, harness) = open();
+    headless.click(ROW_X, harness.get_button_height() / 2.0);
+    headless.advance(PAST_BASE);
+    headless.frame();
+
+    headless.click(ROW_X, corner_row(&harness, 1.0));
     assert!(!harness.get_corner_open(), "choosing closes the menu");
     assert_eq!(harness.global::<KitMenuProbe>().get_closed(), 1);
     // The choice arrives once the menu has faded out.
     faded_out(&mut headless);
     assert_eq!(chosen(&harness), "cut");
+}
 
-    // A disabled item does nothing and the menu stays open; Esc closes it.
-    headless.click(ROW_X, button / 2.0);
+#[test]
+fn a_disabled_item_keeps_the_menu_open_until_esc() {
+    let (mut headless, harness) = open();
+
+    headless.click(ROW_X, harness.get_button_height() / 2.0);
     headless.frame();
-    headless.click(ROW_X, row(4.0) + FIRST_ROW);
+    headless.click(ROW_X, corner_row(&harness, 4.0) + FIRST_ROW);
     assert!(
         harness.get_corner_open(),
         "a disabled item keeps the menu open"
     );
     headless.press_key(Key::Escape);
     assert!(!harness.get_corner_open(), "Esc closes the menu");
+}
 
-    // Keyboard: the focus came back to the button, so ↓ opens on the first item and Enter chooses.
+#[test]
+fn down_on_the_button_opens_on_the_first_item_and_enter_chooses() {
+    let (mut headless, harness) = open();
+    // Esc gave the focus back to the button.
+    focus_button(&mut headless, &harness);
+
     headless.press_key(Key::DownArrow);
     assert!(harness.get_corner_open(), "↓ on the button opens the menu");
     headless.press_key(Key::DownArrow);
@@ -163,9 +191,15 @@ fn menu_works_by_pointer_and_keyboard() {
     headless.press_key(Key::Return);
     faded_out(&mut headless);
     assert_eq!(chosen(&harness), "paste", "↓ twice from Copy reaches Paste");
+}
 
-    // ↑ opens on the last item, Delete; it is disabled, so Enter does nothing. ↑ goes to Sort, ↑ again skips the
-    // separator to Paste.
+/// The last item, Delete, is disabled, so Enter does nothing there; ↑ goes to Sort, ↑ again skips the separator to
+/// Paste.
+#[test]
+fn up_on_the_button_opens_on_the_last_item_and_skips_the_separator() {
+    let (mut headless, harness) = open();
+    focus_button(&mut headless, &harness);
+
     headless.press_key(Key::UpArrow);
     assert!(harness.get_corner_open());
     headless.press_key(Key::Return);
@@ -178,8 +212,14 @@ fn menu_works_by_pointer_and_keyboard() {
     headless.press_key(Key::Return);
     faded_out(&mut headless);
     assert_eq!(chosen(&harness), "paste", "↑ skips the separator");
+}
 
-    // Type-ahead. ↓ opens on Copy; «c» moves to the next item starting with c, Cut.
+#[test]
+fn a_typed_letter_moves_to_the_next_item_starting_with_it_and_goes_round() {
+    let (mut headless, harness) = open();
+    focus_button(&mut headless, &harness);
+
+    // ↓ opens on Copy; «c» moves to the next item starting with c, Cut.
     headless.press_key(Key::DownArrow);
     headless.type_text("c");
     headless.press_key(Key::Return);
@@ -191,8 +231,15 @@ fn menu_works_by_pointer_and_keyboard() {
     headless.press_key(Key::Return);
     faded_out(&mut headless);
     assert_eq!(chosen(&harness), "copy");
-    // Letters each closer than `typeahead-reset` to the last make one search, however long it lasts: «c» Cut, «co»
-    // Copy, «cop» stays on Copy. Were the reset counted from the first letter, «p» alone would reach Paste.
+}
+
+/// Letters each closer than `typeahead-reset` to the last make one search, however long it lasts: «c» Cut, «co» Copy,
+/// «cop» stays on Copy. Were the reset counted from the first letter, «p» alone would reach Paste.
+#[test]
+fn letters_closer_than_the_typeahead_reset_make_one_search() {
+    let (mut headless, harness) = open();
+    focus_button(&mut headless, &harness);
+
     headless.press_key(Key::DownArrow);
     headless.type_text("c");
     headless.wait(SHORT_OF_TYPEAHEAD_RESET);
@@ -206,13 +253,19 @@ fn menu_works_by_pointer_and_keyboard() {
         "copy",
         "the reset counts from the last letter"
     );
+}
 
-    // Submenu: → opens it on its first item, ← closes only it, Enter in it chooses and closes everything.
+/// → opens a submenu on its first item, ← closes only it.
+#[test]
+fn left_closes_the_submenu_only_and_gives_the_focus_back_to_the_top_level() {
+    let (mut headless, harness) = open();
+    focus_button(&mut headless, &harness);
+
     headless.press_key(Key::DownArrow);
     headless.type_text("s");
     headless.press_key(Key::RightArrow);
     headless.frame();
-    save_shot(&headless, "submenu");
+    headless.save_shot(SHOTS, "submenu");
     headless.press_key(Key::LeftArrow);
     assert!(harness.get_corner_open(), "← closes the submenu only");
     // The focus is back on the top level: Esc closes the whole menu. Were ← to do nothing, the focus would still be
@@ -222,6 +275,13 @@ fn menu_works_by_pointer_and_keyboard() {
         !harness.get_corner_open(),
         "after ← the focus is on the top level, so Esc closes the menu"
     );
+}
+
+#[test]
+fn enter_in_a_submenu_chooses_and_closes_the_whole_menu() {
+    let (mut headless, harness) = open();
+    focus_button(&mut headless, &harness);
+
     headless.press_key(Key::DownArrow);
     headless.type_text("s");
     headless.press_key(Key::RightArrow);
@@ -233,26 +293,38 @@ fn menu_works_by_pointer_and_keyboard() {
         !harness.get_corner_open(),
         "choosing in a submenu closes the menu"
     );
+}
 
-    // Tab closes the menu too.
+#[test]
+fn tab_closes_the_menu() {
+    let (mut headless, harness) = open();
+    focus_button(&mut headless, &harness);
+
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Tab);
     assert!(!harness.get_corner_open(), "Tab closes the menu");
-    faded_out(&mut headless);
+}
 
-    // The far corner: the menu opens above the button and inside the window.
+/// The far corner: the menu opens above the button and inside the window.
+#[test]
+fn a_button_in_the_far_corner_opens_its_menu() {
+    let (mut headless, harness) = open();
+
     let far = (
         harness.get_far_x() + 4.0,
-        harness.get_far_y() + button / 2.0,
+        harness.get_far_y() + harness.get_button_height() / 2.0,
     );
     headless.click(far.0, far.1);
     headless.frame();
     assert!(harness.get_far_open());
-    save_shot(&headless, "far-corner");
-    headless.press_key(Key::Escape);
-    faded_out(&mut headless);
+    headless.save_shot(SHOTS, "far-corner");
+}
 
-    // The context menu: a right click opens it at the pointer.
+#[test]
+fn a_right_click_opens_the_context_menu() {
+    let (mut headless, harness) = open();
+
+    // At the pointer.
     let area_y = harness.get_area_y() + ROW;
     headless.right_click(ROW_X, area_y);
     headless.frame();
@@ -264,8 +336,13 @@ fn menu_works_by_pointer_and_keyboard() {
     headless.press_key(Key::Return);
     faded_out(&mut headless);
     assert_eq!(chosen(&harness), "copy");
+}
 
-    // With the focus inside the area, the Menu key and Shift+F10 open it too.
+#[test]
+fn the_menu_key_opens_the_context_menu_and_esc_closes_it() {
+    let (headless, harness) = open();
+
+    // With the focus inside the area.
     harness.invoke_focus_area();
     headless.press_key(Key::Menu);
     assert!(
@@ -274,6 +351,12 @@ fn menu_works_by_pointer_and_keyboard() {
     );
     headless.press_key(Key::Escape);
     assert!(!harness.get_area_open());
+}
+
+#[test]
+fn shift_f10_opens_the_context_menu() {
+    let (mut headless, harness) = open();
+
     harness.invoke_focus_area();
     headless.press_key_with(Key::Shift, Key::F10);
     assert!(harness.get_area_open(), "Shift+F10 opens the context menu");
@@ -281,7 +364,8 @@ fn menu_works_by_pointer_and_keyboard() {
 }
 
 /// With `passes-outside-click` (a select's list), a press outside closes the menu and also reaches what it falls on:
-/// the button pressed there opens its own menu (without it, it only closes: `a_menu_fades_out_before_it_closes`).
+/// the button pressed there opens its own menu (without it, it only closes:
+/// `a_press_outside_fades_the_menu_out_and_does_only_that`).
 #[test]
 fn a_press_outside_a_passing_menu_reaches_what_it_falls_on() {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
@@ -310,19 +394,15 @@ fn a_press_outside_a_passing_menu_reaches_what_it_falls_on() {
 /// within the delay starts the wait afresh.
 #[test]
 fn a_submenu_waits_for_the_pointer_to_rest_on_its_row() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitMenuHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    headless.frame();
+    let (mut headless, harness) = open();
     let button = harness.get_button_height();
     // Copy, Cut, Paste, a separator, Sort (its submenu's first row level with it), Delete.
     let paste_row = button + FIRST_ROW + ROW * 2.0 + ROW / 2.0;
     let sort_row = button + FIRST_ROW + ROW * 3.0 + SEPARATOR + ROW / 2.0;
     let in_submenu = (ROW_X + MENU_MIN + 2.0 * FRAME + ROW_X, sort_row);
     headless.click(ROW_X, button / 2.0);
-    headless.wait(FADE);
-    let ground = rgb(&headless, in_submenu.0, in_submenu.1);
+    headless.wait(PAST_BASE);
+    let ground = colour_at(&headless, in_submenu.0, in_submenu.1);
 
     headless.hover(ROW_X, sort_row);
     headless.wait(SUBMENU_STEP);
@@ -331,13 +411,13 @@ fn a_submenu_waits_for_the_pointer_to_rest_on_its_row() {
     headless.hover(ROW_X, sort_row);
     headless.wait(SHORT_OF_SUBMENU);
     assert_eq!(
-        rgb(&headless, in_submenu.0, in_submenu.1),
+        colour_at(&headless, in_submenu.0, in_submenu.1),
         ground,
         "back on its row, the submenu waits the whole delay again"
     );
     headless.wait(AFTER_SUBMENU);
     assert_ne!(
-        rgb(&headless, in_submenu.0, in_submenu.1),
+        colour_at(&headless, in_submenu.0, in_submenu.1),
         ground,
         "then it opens"
     );
@@ -346,21 +426,14 @@ fn a_submenu_waits_for_the_pointer_to_rest_on_its_row() {
     faded_out(&mut headless);
 }
 
-/// The keys of an open menu beyond the first test's: ↑ going round, Space, PgUp and PgDn, Esc in a submenu, a third
-/// level, Shift+Tab; and `keep-open-on-check`.
 #[test]
-fn menu_keys_go_round_page_and_reach_the_third_level() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitMenuHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    headless.frame();
-    let open = |harness: &KitMenuHarness| harness.get_corner_open();
+fn up_on_the_first_item_goes_round_to_the_last() {
+    let (mut headless, harness) = open();
 
     // A click opens the menu and Esc closes it: the focus is on its button.
     headless.click(ROW_X, harness.get_button_height() / 2.0);
     headless.press_key(Key::Escape);
-    assert!(!open(&harness));
+    assert!(!harness.get_corner_open());
 
     // ↓ opens on Copy; ↑ goes round to Delete, then Sort, then past the separator to Paste.
     headless.press_key(Key::DownArrow);
@@ -370,23 +443,41 @@ fn menu_keys_go_round_page_and_reach_the_third_level() {
     headless.press_key(Key::Return);
     faded_out(&mut headless);
     assert_eq!(chosen(&harness), "paste", "↑ on the first item goes round");
+}
 
-    // Space chooses: ↓ opens on Copy, ↓ is Cut.
+#[test]
+fn space_chooses_the_highlighted_item() {
+    let (mut headless, harness) = open();
+    focus_button(&mut headless, &harness);
+
+    // ↓ opens on Copy, ↓ is Cut.
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Space);
-    assert!(!open(&harness));
+    assert!(!harness.get_corner_open());
     faded_out(&mut headless);
     assert_eq!(chosen(&harness), "cut", "Space chooses");
+}
 
-    // ↑ opens on Delete, the last item; PgUp goes a page up, stopping on the first item, Copy.
+/// ↑ opens on Delete, the last item; PgUp goes a page up, stopping on the first item, Copy.
+#[test]
+fn pgup_stops_on_the_first_item() {
+    let (mut headless, harness) = open();
+    focus_button(&mut headless, &harness);
+
     headless.press_key(Key::UpArrow);
     headless.press_key(Key::PageUp);
     headless.press_key(Key::Return);
     faded_out(&mut headless);
     assert_eq!(chosen(&harness), "copy", "PgUp");
+}
 
-    // PgDn from Copy stops on the last item, Delete; ↑ ↑ from there is Paste.
+/// PgDn from Copy stops on the last item, Delete; ↑ ↑ from there is Paste.
+#[test]
+fn pgdn_stops_on_the_last_item() {
+    let (mut headless, harness) = open();
+    focus_button(&mut headless, &harness);
+
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::PageDown);
     headless.press_key(Key::UpArrow);
@@ -394,18 +485,32 @@ fn menu_keys_go_round_page_and_reach_the_third_level() {
     headless.press_key(Key::Return);
     faded_out(&mut headless);
     assert_eq!(chosen(&harness), "paste", "PgDn");
+}
 
-    // Esc in a submenu closes that level only; Esc again closes the menu.
+#[test]
+fn esc_closes_one_level_at_a_time() {
+    let (mut headless, harness) = open();
+    focus_button(&mut headless, &harness);
+
     headless.press_key(Key::DownArrow);
     headless.type_text("s");
     headless.press_key(Key::RightArrow);
     headless.press_key(Key::Escape);
-    assert!(open(&harness), "Esc closes the submenu only");
+    assert!(harness.get_corner_open(), "Esc closes the submenu only");
     headless.press_key(Key::Escape);
-    assert!(!open(&harness), "Esc on the top level closes the menu");
+    assert!(
+        !harness.get_corner_open(),
+        "Esc on the top level closes the menu"
+    );
+}
 
-    // A third level: Sort's last item, More, opens the same list again, where ↓ is By name. Without the third level,
-    // ↓ would go round Sort's own list to By size.
+/// Sort's last item, More, opens the same list again, where ↓ is By name. Without the third level, ↓ would go round
+/// Sort's own list to By size.
+#[test]
+fn a_choice_in_the_third_level_closes_every_level() {
+    let (mut headless, harness) = open();
+    focus_button(&mut headless, &harness);
+
     headless.press_key(Key::DownArrow);
     headless.type_text("s");
     headless.press_key(Key::RightArrow);
@@ -413,18 +518,30 @@ fn menu_keys_go_round_page_and_reach_the_third_level() {
     headless.press_key(Key::RightArrow);
     headless.press_key(Key::DownArrow);
     headless.press_key(Key::Return);
-    assert!(!open(&harness), "choosing there closes every level");
+    assert!(
+        !harness.get_corner_open(),
+        "choosing there closes every level"
+    );
     faded_out(&mut headless);
     assert_eq!(chosen(&harness), "by-name", "chosen in the third level");
+}
 
-    // Shift+Tab closes the menu.
+#[test]
+fn shift_tab_closes_the_menu() {
+    let (mut headless, harness) = open();
+    focus_button(&mut headless, &harness);
+
     headless.press_key(Key::DownArrow);
-    assert!(open(&harness));
+    assert!(harness.get_corner_open());
     headless.press_key(Key::Backtab);
-    assert!(!open(&harness), "Shift+Tab closes the menu");
-    faded_out(&mut headless);
+    assert!(!harness.get_corner_open(), "Shift+Tab closes the menu");
+}
 
-    // With `keep-open-on-check`, choosing a radio item leaves the menu open: a click opens it, ↓ is By size.
+/// With `keep-open-on-check`, choosing a radio item leaves the menu open: a click opens it, ↓ is By size.
+#[test]
+fn a_radio_item_leaves_a_keep_open_on_check_menu_open() {
+    let (mut headless, harness) = open();
+
     headless.click(
         harness.get_hinted_x() + ROW_X,
         harness.get_button_height() / 2.0,
@@ -440,29 +557,33 @@ fn menu_keys_go_round_page_and_reach_the_third_level() {
     headless.press_key(Key::Escape);
 }
 
-/// The sizes a menu takes: its button's height, a long label cut at the list's maximum width, and every kind of row.
-/// And a MenuButton's `tooltip-shortcut` gives its button a tooltip.
+/// As tall as its button, so the menu opens `popup-gap` under what the user sees.
 #[test]
-fn menu_rows_and_button_take_their_sizes() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitMenuHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    headless.frame();
+fn a_menu_button_is_as_tall_as_a_control() {
+    let (_headless, harness) = open();
 
-    // As tall as its button, so the menu opens `popup-gap` under what the user sees.
     assert_eq!(harness.get_button_height(), CONTROL);
+}
 
-    // The long label stops the list at `menu-max`. The rows: the long item, one separator (the leading, the repeated
-    // and the trailing ones take no room), the section title and the last item.
+/// The long label stops the list at `menu-max`. The rows: the long item, one separator (the leading, the repeated and
+/// the trailing ones take no room), the section title and the last item.
+#[test]
+fn a_list_stops_at_menu_max_and_gives_stray_separators_no_room() {
+    let (_headless, harness) = open();
+
     assert_eq!(harness.get_kinds_width(), MENU_MAX + 2.0 * FRAME);
     assert_eq!(
         harness.get_kinds_height(),
         3.0 * ROW + SEPARATOR + 2.0 * FRAME
     );
+}
 
-    // The long label is cut inside its row: its ink ends at the row's right padding, with the «…» reaching it, and
-    // never runs on into the padding, which a label that could not shrink would.
+/// The long label is cut inside its row: its ink ends at the row's right padding, with the «…» reaching it, and never
+/// runs on into the padding, which a label that could not shrink would.
+#[test]
+fn a_long_label_is_cut_inside_its_row() {
+    let (headless, harness) = open();
+
     let row_left = harness.get_kinds_x() + FRAME;
     let row_right = row_left + MENU_MAX;
     let row_top = harness.get_kinds_y() + FRAME;
@@ -485,18 +606,24 @@ fn menu_rows_and_button_take_their_sizes() {
         last_ink as f32 > row_right - ITEM_PAD_X - ELLIPSIS_REACH,
         "the cut label reaches the padding with its «…», ended at {last_ink}"
     );
+}
 
-    // Its text fits, so only its shortcut makes the button say something after a rest: the bubble under it.
+/// A MenuButton's `tooltip-shortcut` gives its button a tooltip: its text fits, so only the shortcut makes the button
+/// say something after a rest, in the bubble under it.
+#[test]
+fn a_tooltip_shortcut_shows_in_the_menu_buttons_tooltip() {
+    let (mut headless, harness) = open();
+
     let under = (
         harness.get_hinted_x() + harness.get_hinted_width() / 2.0,
         harness.get_button_height() + UNDER_BUTTON,
     );
-    let ground = rgb(&headless, under.0, under.1);
+    let ground = colour_at(&headless, under.0, under.1);
     headless.hover(under.0, harness.get_button_height() / 2.0);
-    headless.wait(AFTER_TOOLTIP_DELAY);
+    headless.wait(PAST_TOOLTIP_DELAY);
     headless.frame();
     assert_ne!(
-        rgb(&headless, under.0, under.1),
+        colour_at(&headless, under.0, under.1),
         ground,
         "the shortcut shows in the button's tooltip"
     );
@@ -514,14 +641,10 @@ fn menu_rows_and_button_take_their_sizes() {
 }
 
 /// `match-anchor-width`: a menu under a button wider than `menu-min` is exactly as wide as the button, its frame
-/// inside the button's width so both edges line up; under a narrower button it still takes what its entries need.
+/// inside the button's width so both edges line up.
 #[test]
-fn a_menu_matching_its_anchor_is_exactly_as_wide_as_the_button() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitMenuHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    headless.frame();
+fn a_menu_matching_its_anchor_is_exactly_as_wide_as_a_wide_button() {
+    let (mut headless, harness) = open();
     let (x, y, width) = (
         harness.get_wide_x(),
         harness.get_wide_y(),
@@ -537,25 +660,27 @@ fn a_menu_matching_its_anchor_is_exactly_as_wide_as_the_button() {
     // column after it is outside the menu.
     let row_y = y + CONTROL + FIRST_ROW + ROW / 2.0;
     headless.click(x + width / 2.0, y + CONTROL / 2.0);
-    headless.advance(FADE);
+    headless.advance(PAST_BASE);
     headless.frame();
     assert!(harness.get_wide_open(), "a click opens the menu");
-    let edge = rgb(&headless, x, row_y);
+    let edge = colour_at(&headless, x, row_y);
     assert_eq!(
-        rgb(&headless, x + width - 1.0, row_y),
+        colour_at(&headless, x + width - 1.0, row_y),
         edge,
         "the menu's right edge is the button's last column"
     );
     assert_ne!(
-        rgb(&headless, x + width, row_y),
+        colour_at(&headless, x + width, row_y),
         edge,
         "the menu ends with the button: the frame is not added to its width"
     );
-    headless.press_key(Key::Escape);
-    headless.advance(FADE);
-    headless.frame();
+}
 
-    // A button narrower than `menu-min`: its menu keeps the list's minimum and runs past the button.
+/// Under a button narrower than `menu-min`, a menu matching its anchor still takes what its entries need and runs
+/// past the button.
+#[test]
+fn a_menu_matching_a_narrow_button_keeps_the_lists_minimum() {
+    let (mut headless, harness) = open();
     let (x, y, width) = (
         harness.get_matched_x(),
         harness.get_matched_y(),
@@ -563,25 +688,25 @@ fn a_menu_matching_its_anchor_is_exactly_as_wide_as_the_button() {
     );
     assert!(width < MENU_MIN, "the button is narrower than a menu");
     let row_y = y + CONTROL + FIRST_ROW + ROW / 2.0;
-    let ground_at_edge = rgb(&headless, x, row_y);
+    let ground_at_edge = colour_at(&headless, x, row_y);
     let past_button = x + MENU_MIN;
-    let before = rgb(&headless, past_button, row_y);
+    let before = colour_at(&headless, past_button, row_y);
     headless.click(x + width / 2.0, y + CONTROL / 2.0);
-    headless.advance(FADE);
+    headless.advance(PAST_BASE);
     headless.frame();
     assert!(harness.get_matched_open(), "a click opens the menu");
-    let edge_open = rgb(&headless, x, row_y);
+    let edge_open = colour_at(&headless, x, row_y);
     assert_ne!(
         edge_open, ground_at_edge,
         "the menu's left edge is on the button's"
     );
     assert_ne!(
-        rgb(&headless, past_button, row_y),
+        colour_at(&headless, past_button, row_y),
         before,
         "the menu runs past the narrow button to `menu-min`"
     );
     assert_eq!(
-        rgb(&headless, x + MENU_MIN + 2.0 * FRAME - 1.0, row_y),
+        colour_at(&headless, x + MENU_MIN + 2.0 * FRAME - 1.0, row_y),
         edge_open,
         "the menu is `menu-min` and its frame wide"
     );
@@ -591,11 +716,7 @@ fn a_menu_matching_its_anchor_is_exactly_as_wide_as_the_button() {
 /// neither one item nor the whole list.
 #[test]
 fn pgup_and_pgdn_move_a_page_in_a_menu_longer_than_one() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitMenuHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    headless.frame();
+    let (mut headless, harness) = open();
     let last = 29;
     // The item the keys reach, read from what was chosen: Enter chooses and closes.
     let index = |harness: &KitMenuHarness| -> usize {
@@ -636,16 +757,27 @@ fn pgup_and_pgdn_move_a_page_in_a_menu_longer_than_one() {
     assert_eq!(index(&harness), last, "PgDn stops on the last item");
 }
 
-#[test]
-fn popups_flip_and_stay_inside_the_window() {
-    let _headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+/// The menu harness, not shown, with an 800 × 600 window told to `Placement`.
+fn placement_window() -> (Headless, KitMenuHarness) {
+    let headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitMenuHarness::new().expect("the harness compiles");
     let viewport = harness.global::<Viewport>();
     viewport.set_width(800.0);
     viewport.set_height(600.0);
+    (headless, harness)
+}
+
+/// A button at the window's bottom right, with no room below it.
+fn bottom_right() -> PopupAnchor {
+    anchor(720.0, 572.0, 80.0, 28.0)
+}
+
+#[test]
+fn a_popup_takes_its_preferred_side_when_it_fits_there() {
+    let (_headless, harness) = placement_window();
     let place = harness.global::<Placement>();
 
-    // Room below: the preferred side.
+    // Room below.
     let top_left = anchor(10.0, 10.0, 80.0, 28.0);
     let side = place.invoke_side(
         top_left.clone(),
@@ -667,9 +799,14 @@ fn popups_flip_and_stay_inside_the_window() {
         ),
         42.0
     );
+}
 
-    // No room below a button at the bottom: it flips up.
-    let bottom_right = anchor(720.0, 572.0, 80.0, 28.0);
+#[test]
+fn a_popup_with_no_room_below_flips_up() {
+    let (_headless, harness) = placement_window();
+    let place = harness.global::<Placement>();
+
+    let bottom_right = bottom_right();
     let side = place.invoke_side(
         bottom_right.clone(),
         200.0,
@@ -690,6 +827,15 @@ fn popups_flip_and_stay_inside_the_window() {
         ),
         268.0
     );
+}
+
+#[test]
+fn a_popup_stays_inside_the_window_however_it_is_aligned() {
+    let (_headless, harness) = placement_window();
+    let place = harness.global::<Placement>();
+    let bottom_right = bottom_right();
+    let side = PopupSide::Top;
+
     // Lined up on the button's start edge it would leave the window: moved back to the margin.
     assert_eq!(
         place.invoke_x(
@@ -718,9 +864,15 @@ fn popups_flip_and_stay_inside_the_window() {
         place.invoke_x(bottom_right, 60.0, side, PopupAlign::Center, GAP, MARGIN),
         730.0
     );
+}
 
-    // Taller than the room on either side (310 px below, 238 above): the side with more room, cut to it, so the
-    // list scrolls.
+/// Taller than the room on either side (310 px below, 238 above): the side with more room, cut to it, so the list
+/// scrolls.
+#[test]
+fn a_popup_taller_than_either_side_is_cut_to_the_roomier_one() {
+    let (_headless, harness) = placement_window();
+    let place = harness.global::<Placement>();
+
     let middle = anchor(100.0, 250.0, 80.0, 28.0);
     let side = place.invoke_side(middle.clone(), 200.0, 900.0, PopupSide::Bottom, GAP, MARGIN);
     assert_eq!(side, PopupSide::Bottom);
@@ -728,8 +880,13 @@ fn popups_flip_and_stay_inside_the_window() {
         place.invoke_fitted_height(middle, 900.0, side, GAP, MARGIN),
         310.0
     );
+}
 
-    // A submenu at the right edge opens to the left.
+#[test]
+fn a_submenu_at_the_right_edge_opens_to_the_left() {
+    let (_headless, harness) = placement_window();
+    let place = harness.global::<Placement>();
+
     let item = anchor(600.0, 100.0, 200.0, 24.0);
     let side = place.invoke_side(item.clone(), 220.0, 100.0, PopupSide::Right, -4.0, MARGIN);
     assert_eq!(side, PopupSide::Left);
@@ -739,61 +896,83 @@ fn popups_flip_and_stay_inside_the_window() {
     );
 }
 
-/// The exit fade: a menu fades out over `Motion.fast` before its popup closes, whatever closes it (Esc, a choice, a
-/// click outside, a submenu's ←). For the user it is closed at once: `is-open`, `closed` and the focus have left it,
-/// a click in it does nothing, and ↓ on the button reopens it afresh. Under reduced motion it closes at once.
-#[test]
-fn a_menu_fades_out_before_it_closes() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitMenuHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
+// The exit fade: a menu fades out over `Motion.fast` before its popup closes, whatever closes it (Esc, a choice, a
+// click outside, a submenu's ←). For the user it is closed at once: `is-open`, `closed` and the focus have left it, a
+// click in it does nothing, and ↓ on the button reopens it afresh. Under reduced motion it closes at once.
+
+/// Opens the corner menu with a click and lets it fade in.
+fn open_by_click(headless: &mut Headless, harness: &KitMenuHarness) {
+    headless.click(ROW_X, harness.get_button_height() / 2.0);
+    headless.advance(PAST_BASE);
     headless.frame();
-    let button = harness.get_button_height();
-    // Inside Paste's row, which nothing highlights here.
-    let inside = (ROW_X, button + FIRST_ROW + ROW * 2.0 + ROW / 2.0);
-    let ground = rgb(&headless, inside.0, inside.1);
-    let open_by_click = |headless: &mut Headless| {
-        headless.click(ROW_X, button / 2.0);
-        headless.advance(FADE);
-        headless.frame();
-    };
-    let mid_exit = |headless: &mut Headless| {
-        headless.advance(INTO_EXIT);
-        headless.frame();
-        rgb(headless, inside.0, inside.1)
-    };
-    open_by_click(&mut headless);
-    let menu = rgb(&headless, inside.0, inside.1);
+}
+
+/// The colour at `at` part of the way through an exit fade.
+fn mid_exit(headless: &mut Headless, at: (f32, f32)) -> [u8; 3] {
+    headless.advance(INTO_EXIT);
+    headless.frame();
+    colour_at(headless, at.0, at.1)
+}
+
+/// Inside Paste's row of the corner menu, which nothing highlights in these tests.
+fn in_paste_row(harness: &KitMenuHarness) -> (f32, f32) {
+    (ROW_X, corner_row(harness, 2.0))
+}
+
+#[test]
+fn esc_closes_the_menu_at_once_and_it_fades_out() {
+    let (mut headless, harness) = open();
+    let inside = in_paste_row(&harness);
+    let ground = colour_at(&headless, inside.0, inside.1);
+    open_by_click(&mut headless, &harness);
+    let menu = colour_at(&headless, inside.0, inside.1);
     assert_ne!(menu, ground, "the menu is drawn");
 
-    // Esc: closed for the user at once, still drawn, fading, in the next frame.
+    // Closed for the user at once, still drawn, fading, in the next frame.
     headless.press_key(Key::Escape);
     assert!(!harness.get_corner_open(), "Esc closes the menu at once");
     assert_eq!(harness.global::<KitMenuProbe>().get_closed(), 1);
-    let fading = mid_exit(&mut headless);
+    let fading = mid_exit(&mut headless, inside);
     assert!(
         fading != menu && fading != ground,
         "the menu fades out: {menu:?} → {fading:?} → {ground:?}"
     );
-    // The focus came back to the button at once: ↓ during the fade reopens the menu afresh, fully drawn after its
-    // fade in.
+}
+
+/// The focus comes back to the button at once: ↓ during the fade reopens the menu afresh, fully drawn after its fade
+/// in.
+#[test]
+fn down_during_the_exit_fade_reopens_the_menu_whole() {
+    let (mut headless, harness) = open();
+    let inside = in_paste_row(&harness);
+    open_by_click(&mut headless, &harness);
+    let menu = colour_at(&headless, inside.0, inside.1);
+    headless.press_key(Key::Escape);
+    let _ = mid_exit(&mut headless, inside);
+
     headless.press_key(Key::DownArrow);
     assert!(
         harness.get_corner_open(),
         "↓ during the fade reopens the menu"
     );
-    headless.advance(FADE);
+    headless.advance(PAST_BASE);
     headless.frame();
     assert_eq!(
-        rgb(&headless, inside.0, inside.1),
+        colour_at(&headless, inside.0, inside.1),
         menu,
         "the reopened menu is whole"
     );
+}
 
-    // A click in a fading menu does nothing; once the fade ends, the popup is gone.
+#[test]
+fn a_fading_menu_takes_no_click_and_is_gone_after_the_fade() {
+    let (mut headless, harness) = open();
+    let inside = in_paste_row(&harness);
+    let ground = colour_at(&headless, inside.0, inside.1);
+    open_by_click(&mut headless, &harness);
+
     headless.press_key(Key::Escape);
-    let _ = mid_exit(&mut headless);
+    let _ = mid_exit(&mut headless, inside);
     headless.click(inside.0, inside.1);
     assert_eq!(
         chosen(&harness),
@@ -802,19 +981,27 @@ fn a_menu_fades_out_before_it_closes() {
     );
     faded_out(&mut headless);
     assert_eq!(
-        rgb(&headless, inside.0, inside.1),
+        colour_at(&headless, inside.0, inside.1),
         ground,
         "the popup closes at the end of the fade"
     );
+}
 
-    // A choice fades out too, and arrives once the fade has ended.
-    open_by_click(&mut headless);
+#[test]
+fn a_chosen_menu_fades_out_before_the_choice_arrives() {
+    let (mut headless, harness) = open();
+    let button = harness.get_button_height();
+    let inside = in_paste_row(&harness);
+    let ground = colour_at(&headless, inside.0, inside.1);
+    open_by_click(&mut headless, &harness);
+    let menu = colour_at(&headless, inside.0, inside.1);
+
     headless.click(ROW_X, button + FIRST_ROW + ROW / 2.0 + ROW);
     assert!(
         !harness.get_corner_open(),
         "choosing closes the menu at once"
     );
-    let fading = mid_exit(&mut headless);
+    let fading = mid_exit(&mut headless, inside);
     assert!(
         fading != menu && fading != ground,
         "a chosen menu fades out"
@@ -822,9 +1009,17 @@ fn a_menu_fades_out_before_it_closes() {
     assert_eq!(chosen(&harness), "", "the choice waits for the fade");
     faded_out(&mut headless);
     assert_eq!(chosen(&harness), "cut", "the choice arrives after the fade");
+}
 
-    // A press outside fades it out, and does only that: the button pressed there does not open its own menu.
-    open_by_click(&mut headless);
+/// And does only that: the button pressed there does not open its own menu.
+#[test]
+fn a_press_outside_fades_the_menu_out_and_does_only_that() {
+    let (mut headless, harness) = open();
+    let inside = in_paste_row(&harness);
+    let ground = colour_at(&headless, inside.0, inside.1);
+    open_by_click(&mut headless, &harness);
+    let menu = colour_at(&headless, inside.0, inside.1);
+
     headless.click(
         harness.get_hinted_x() + ROW_X,
         harness.get_button_height() / 2.0,
@@ -837,29 +1032,31 @@ fn a_menu_fades_out_before_it_closes() {
         !harness.get_hinted_open(),
         "a press outside only closes the menu"
     );
-    let fading = mid_exit(&mut headless);
+    let fading = mid_exit(&mut headless, inside);
     assert!(
         fading != menu && fading != ground,
         "a menu closed by a press outside fades out"
     );
-    faded_out(&mut headless);
+}
 
-    // A submenu closed with ← fades out too, the top level staying.
+/// The top level stays.
+#[test]
+fn a_submenu_closed_with_left_fades_out() {
+    let (mut headless, harness) = open();
+    let button = harness.get_button_height();
     let sort_row = button + FIRST_ROW + ROW * 4.0 + SEPARATOR + ROW / 2.0;
     let in_submenu = (ROW_X + MENU_MIN + 2.0 * FRAME + ROW_X, sort_row);
-    let submenu_ground = rgb(&headless, in_submenu.0, in_submenu.1);
+    let submenu_ground = colour_at(&headless, in_submenu.0, in_submenu.1);
     headless.click(ROW_X, button / 2.0);
     headless.press_key(Key::DownArrow);
     headless.type_text("s");
     headless.press_key(Key::RightArrow);
-    headless.advance(FADE);
+    headless.advance(PAST_BASE);
     headless.frame();
-    let submenu = rgb(&headless, in_submenu.0, in_submenu.1);
+    let submenu = colour_at(&headless, in_submenu.0, in_submenu.1);
     assert_ne!(submenu, submenu_ground, "the submenu is drawn");
     headless.press_key(Key::LeftArrow);
-    headless.advance(INTO_EXIT);
-    headless.frame();
-    let fading = rgb(&headless, in_submenu.0, in_submenu.1);
+    let fading = mid_exit(&mut headless, in_submenu);
     assert!(
         fading != submenu && fading != submenu_ground,
         "a submenu fades out: {submenu:?} → {fading:?} → {submenu_ground:?}"
@@ -867,21 +1064,34 @@ fn a_menu_fades_out_before_it_closes() {
     assert!(harness.get_corner_open(), "← closes the submenu only");
     headless.press_key(Key::Escape);
     faded_out(&mut headless);
+}
 
-    // Reduced motion: no fade, the popup is gone in the very next frame.
+/// No fade: the popup is gone in the very next frame.
+#[test]
+fn under_reduced_motion_the_menu_opens_and_closes_at_once() {
+    let (mut headless, harness) = open();
+    let button = harness.get_button_height();
+    let inside = in_paste_row(&harness);
+    let ground = colour_at(&headless, inside.0, inside.1);
+    // The colour of the open menu, seen once with motion.
+    open_by_click(&mut headless, &harness);
+    let menu = colour_at(&headless, inside.0, inside.1);
+    headless.press_key(Key::Escape);
+    faded_out(&mut headless);
+
     harness.set_reduced(true);
     headless.frame();
     headless.click(ROW_X, button / 2.0);
     headless.frame();
     assert_eq!(
-        rgb(&headless, inside.0, inside.1),
+        colour_at(&headless, inside.0, inside.1),
         menu,
         "under reduced motion the menu is whole at once"
     );
     headless.press_key(Key::Escape);
     headless.frame();
     assert_eq!(
-        rgb(&headless, inside.0, inside.1),
+        colour_at(&headless, inside.0, inside.1),
         ground,
         "under reduced motion the menu closes at once"
     );
@@ -894,7 +1104,6 @@ fn a_menu_fades_out_before_it_closes() {
         "under reduced motion the next click reaches the window at once"
     );
     headless.press_key(Key::Escape);
-    harness.set_reduced(false);
 }
 
 /// A choice that closes the menu runs once its fade has ended and its popup has closed, as Windows runs a menu's
@@ -902,11 +1111,7 @@ fn a_menu_fades_out_before_it_closes() {
 /// (`window.rs`, close_popup_impl), so a dialog opened earlier would lose it to the button behind it.
 #[test]
 fn a_dialog_opened_by_a_choice_keeps_the_focus() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitMenuHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    headless.frame();
+    let (mut headless, harness) = open();
     let (x, y, button) = (
         harness.get_opener_x(),
         harness.get_opener_y(),
@@ -915,7 +1120,7 @@ fn a_dialog_opened_by_a_choice_keeps_the_focus() {
 
     // The pointer chooses «Ask…»: the menu is closed at once, the dialog opens once it has faded out.
     headless.click(x + ROW_X, y + button / 2.0);
-    headless.advance(FADE);
+    headless.advance(PAST_BASE);
     headless.frame();
     assert!(harness.get_opener_open(), "a click opens the menu");
     headless.click(x + ROW_X, y + button + FIRST_ROW + ROW / 2.0);
@@ -976,22 +1181,31 @@ fn area(
     pixels
 }
 
-/// A menu row's tooltip, drawn over the menu: a disabled item says why after the delay, a cut label says its whole
-/// text, a label that fits says nothing; the keys' highlight shows it at once, and closing the menu takes it away.
-#[test]
-fn a_menu_rows_tooltip_shows_over_the_menu() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitMenuHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    headless.frame();
-    let (x, y, button) = (
-        harness.get_tipped_x(),
-        harness.get_tipped_y(),
-        harness.get_button_height(),
+/// The top of row `index` in the menu whose rows have tooltips.
+fn tipped_row_top(harness: &KitMenuHarness, index: f32) -> f32 {
+    harness.get_tipped_y() + harness.get_button_height() + FIRST_ROW + ROW * index
+}
+
+/// A point on that row: 0 is the disabled «Gone», 1 a cut label, 2 one that fits.
+fn tipped_row(harness: &KitMenuHarness, index: f32) -> (f32, f32) {
+    (
+        harness.get_tipped_x() + ROW_X,
+        tipped_row_top(harness, index) + ROW / 2.0,
+    )
+}
+
+/// Opens that menu with a click on its button and lets it fade in.
+fn open_tipped(headless: &mut Headless, harness: &KitMenuHarness) {
+    headless.click(
+        harness.get_tipped_x() + ROW_X,
+        harness.get_tipped_y() + harness.get_button_height() / 2.0,
     );
-    let row_top = |index: f32| y + button + FIRST_ROW + ROW * index;
-    let row = |index: f32| (x + ROW_X, row_top(index) + ROW / 2.0);
+    headless.advance(PAST_BASE);
+    headless.frame();
+}
+
+/// Why the disabled row is disabled, and the whole text of the cut label.
+fn tipped_texts(harness: &KitMenuHarness) -> (String, String) {
     let entries = harness.global::<KitMenuProbe>().get_tipped();
     let cut_label = entries
         .row_data(1)
@@ -1003,26 +1217,31 @@ fn a_menu_rows_tooltip_shows_over_the_menu() {
         .expect("the disabled entry")
         .reason
         .to_string();
+    (reason, cut_label)
+}
 
-    headless.click(x + ROW_X, y + button / 2.0);
-    headless.advance(FADE);
-    headless.frame();
+#[test]
+fn a_disabled_rows_reason_shows_over_the_menu_after_the_delay() {
+    let (mut headless, harness) = open();
+    let x = harness.get_tipped_x();
+    let (reason, _) = tipped_texts(&harness);
+    open_tipped(&mut headless, &harness);
     assert!(harness.get_tipped_open(), "the menu is open");
 
-    // The disabled «Gone»: after the delay its reason shows under it, over the rows below, so drawn over the menu.
-    let (gone_x, gone_y) = row(0.0);
+    // Under the row, over the rows below, so drawn over the menu.
+    let (gone_x, gone_y) = tipped_row(&harness, 0.0);
     headless.hover(gone_x, gone_y);
     headless.frame();
     let below = |headless: &Headless| {
         area(
             headless,
             x + FRAME..x + MENU_MIN - FRAME,
-            row_top(1.0)..row_top(3.0),
+            tipped_row_top(&harness, 1.0)..tipped_row_top(&harness, 3.0),
         )
     };
     let menu_only = below(&headless);
     assert_eq!(bubble(&harness), None, "no tooltip before the delay");
-    headless.wait(AFTER_TOOLTIP_DELAY);
+    headless.wait(PAST_TOOLTIP_DELAY);
     headless.frame();
     assert_eq!(
         bubble(&harness).as_deref(),
@@ -1034,25 +1253,43 @@ fn a_menu_rows_tooltip_shows_over_the_menu() {
         menu_only,
         "the reason's bubble is drawn over the menu, not under it"
     );
-    save_shot(&headless, "row-tooltip-reason");
+    headless.save_shot(SHOTS, "row-tooltip-reason");
+}
 
-    // The cut label says its whole text; the label that fits says nothing.
-    let (cut_x, cut_y) = row(1.0);
+#[test]
+fn only_a_cut_label_says_its_whole_text_in_a_tooltip() {
+    let (mut headless, harness) = open();
+    let (_, cut_label) = tipped_texts(&harness);
+    open_tipped(&mut headless, &harness);
+
+    let (cut_x, cut_y) = tipped_row(&harness, 1.0);
     headless.hover(cut_x, cut_y);
-    headless.wait(AFTER_TOOLTIP_DELAY);
+    headless.wait(PAST_TOOLTIP_DELAY);
     headless.frame();
     assert_eq!(
         bubble(&harness).as_deref(),
         Some(cut_label.as_str()),
         "the cut label says its whole text"
     );
-    let (fits_x, fits_y) = row(2.0);
+    let (fits_x, fits_y) = tipped_row(&harness, 2.0);
     headless.hover(fits_x, fits_y);
-    headless.wait(AFTER_TOOLTIP_DELAY);
+    headless.wait(PAST_TOOLTIP_DELAY);
     headless.frame();
     assert_eq!(bubble(&harness), None, "a label that fits has no tooltip");
+}
 
-    // The keys' highlight on the cut label shows its tooltip at once, as keyboard focus does.
+/// As keyboard focus does.
+#[test]
+fn the_keys_highlight_shows_a_rows_tooltip_at_once() {
+    let (mut headless, harness) = open();
+    let (_, cut_label) = tipped_texts(&harness);
+    open_tipped(&mut headless, &harness);
+    // The pointer on the row under the cut label puts the highlight there, so ↑ reaches that label.
+    let (fits_x, fits_y) = tipped_row(&harness, 2.0);
+    headless.hover(fits_x, fits_y);
+    headless.wait(PAST_TOOLTIP_DELAY);
+    headless.frame();
+
     headless.press_key(Key::UpArrow);
     headless.frame();
     assert_eq!(
@@ -1060,16 +1297,41 @@ fn a_menu_rows_tooltip_shows_over_the_menu() {
         Some(cut_label.as_str()),
         "the highlight from the keys shows the tooltip at once"
     );
+}
 
-    // Closing the menu takes its tooltip away at once, while the menu still fades out.
+/// At once, while the menu still fades out.
+#[test]
+fn closing_the_menu_takes_its_rows_tooltip_away() {
+    let (mut headless, harness) = open();
+    open_tipped(&mut headless, &harness);
+    // A tooltip up, from the keys' highlight on the cut label.
+    let (fits_x, fits_y) = tipped_row(&harness, 2.0);
+    headless.hover(fits_x, fits_y);
+    headless.wait(PAST_TOOLTIP_DELAY);
+    headless.frame();
+    headless.press_key(Key::UpArrow);
+    headless.frame();
+
     headless.press_key(Key::Escape);
     headless.frame();
     assert_eq!(bubble(&harness), None, "the tooltip goes with its menu");
     faded_out(&mut headless);
+}
 
-    // Opened from the keys, the menu highlights «Gone»: its reason shows once the menu has risen into place, and stays.
+/// Opened from the keys, the menu highlights «Gone»: its reason shows once the menu has risen into place, and stays.
+#[test]
+fn a_menu_opened_by_the_keys_shows_its_first_rows_reason() {
+    let (mut headless, harness) = open();
+    let (reason, _) = tipped_texts(&harness);
+    // The focus on the button, from a menu opened and closed, the pointer left over a row that fits.
+    open_tipped(&mut headless, &harness);
+    let (fits_x, fits_y) = tipped_row(&harness, 2.0);
+    headless.hover(fits_x, fits_y);
+    headless.press_key(Key::Escape);
+    faded_out(&mut headless);
+
     headless.press_key(Key::Return);
-    headless.advance(FADE);
+    headless.advance(PAST_BASE);
     headless.frame();
     assert!(
         harness.get_tipped_open(),
@@ -1086,11 +1348,7 @@ fn a_menu_rows_tooltip_shows_over_the_menu() {
 
 /// The headless window with the menu harness shown, and the point of the context menu's area a touch goes down on.
 fn touch_harness() -> (Headless, KitMenuHarness, (f32, f32)) {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitMenuHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    headless.frame();
+    let (headless, harness) = open();
     let point = (ROW_X, harness.get_area_y() + ROW);
     (headless, harness, point)
 }
@@ -1112,7 +1370,7 @@ fn a_long_touch_opens_the_context_menu_where_it_went_down() {
         "a touch held `long-press` opens the context menu"
     );
     headless.touch_up(x + UNDER_DRAG_START, y + UNDER_DRAG_START);
-    headless.wait(FADE);
+    headless.wait(PAST_BASE);
     assert!(harness.get_area_open(), "lifting the finger leaves it open");
     assert_eq!(chosen(&harness), "", "and chooses nothing");
 

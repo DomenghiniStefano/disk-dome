@@ -41,8 +41,8 @@ export component UsageBar {
 
     // Whether the fill warns (the tests read it).
     out property <bool> warning: root.ratio > root.warning-above;
-    // What a screen reader says as the value (the tests read it).
-    out property <string> said-value: BarValue.said(root.value, root.maximum, root.value-label);
+    // What a screen reader says as the value.
+    property <string> said-value: BarValue.said(root.value, root.maximum, root.value-label);
     // How wide the fill is drawn (the tests read it).
     out property <length> fill-width: fill.width;
 

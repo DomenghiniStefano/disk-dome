@@ -20,25 +20,28 @@ const FREE: f32 = 48.0;
 /// from the edge, so 6 px in is the middle of the stroke, fully covered.
 const STROKE_MIDDLE: f32 = 6.0;
 
-/// Two turns of the loop: a change is drawn in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
-}
-
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn icon_sizes_side_and_data_tone() {
+fn open() -> (Headless, KitIconHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitIconHarness::new().expect("the harness compiles");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
-    settle(&mut headless);
+    headless.settle();
+    (headless, harness)
+}
+
+#[test]
+fn an_icon_takes_its_token_size_or_a_side_of_its_own() {
+    let (_headless, harness) = open();
 
     assert_eq!(harness.get_normal_side(), NORMAL);
     assert_eq!(harness.get_small_side(), SMALL);
     assert_eq!(harness.get_hero_side(), HERO);
     assert_eq!(harness.get_free_side(), FREE);
+}
+
+#[test]
+fn the_data_tone_draws_the_categorys_colour() {
+    let (headless, harness) = open();
 
     // `InkTone.data` draws the category's own colour.
     let x = (harness.get_free_x() + STROKE_MIDDLE) as usize;
@@ -51,10 +54,14 @@ fn icon_sizes_side_and_data_tone() {
         "the stroke is the category's colour: drawn {:?}, wanted {video:?}",
         [r, g, b, a]
     );
+}
 
-    // Compact density narrows the token size only.
+#[test]
+fn compact_density_narrows_the_token_size_only() {
+    let (mut headless, harness) = open();
+
     harness.global::<Size>().set_compact(true);
-    settle(&mut headless);
+    headless.settle();
     assert_eq!(harness.get_normal_side(), NORMAL_COMPACT);
     assert_eq!(harness.get_free_side(), FREE, "a side of its own stays");
 }

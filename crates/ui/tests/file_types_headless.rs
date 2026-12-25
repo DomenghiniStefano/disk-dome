@@ -9,7 +9,6 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::Duration;
 
 use diskdome_core::stats::Extension;
 use diskdome_core::{Entry, FileCategory, Tree, flag, stats};
@@ -20,7 +19,9 @@ use diskdome_ui::generated::{
 };
 use diskdome_ui::{design_system, table_cells};
 use dome_ui_headless::Headless;
-use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+use dome_ui_headless::access::named;
+use dome_ui_headless::waits::PAST_DOUBLE_CLICK;
+use i_slint_backend_testing::AccessibleRole;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
 
@@ -48,17 +49,9 @@ const EMPTY_NAME_X: f32 = INSET + 100.0;
 /// Inside the first segment of «Extensions | Categories»: after the section label (about 60 wide) and before the middle
 /// of the rest of the header, whatever font draws the label.
 const FIRST_SEGMENT_X: f32 = 150.0;
-/// Past the double-click interval, so a click after it is a new first click.
-const AFTER_CLICKS: Duration = Duration::from_millis(600);
 
 fn row_y(row: usize) -> f32 {
     INSET + TABBAR + HEADER + row as f32 * ROW + ROW / 2.0
-}
-
-/// Two turns of the loop: a change handler is seen in the next one.
-fn settle(headless: &mut Headless) {
-    headless.frame();
-    headless.frame();
 }
 
 /// A tree of five extensions: `a.mp4` and `b.mp4` (6 and 2 MB), `c.mkv` (1 MB), `d.png` (0.5 MB), `e.txt` (1.5 MB) and
@@ -124,7 +117,7 @@ impl Window {
             move |target, filter| f.borrow_mut().push((target, filter)),
         );
         harness.show().expect("the harness shows off screen");
-        settle(&mut headless);
+        headless.settle();
         Self {
             headless,
             harness,
@@ -181,10 +174,6 @@ impl Window {
         self.highlights.borrow().last().copied().flatten()
     }
 
-    fn settle(&mut self) {
-        settle(&mut self.headless);
-    }
-
     /// The pixels of the header's last 24 px, where the clear button goes: they differ with it and without it.
     fn header_end(&self) -> Vec<[u8; 4]> {
         let right = (INSET + PANEL_WIDTH - PAD) as usize;
@@ -197,36 +186,77 @@ impl Window {
 
     /// A click on the name of `row`, as a first click.
     fn click_row(&mut self, row: usize) {
-        self.headless.wait(AFTER_CLICKS);
+        self.headless.wait(PAST_DOUBLE_CLICK);
         self.headless.click(NAME_X, row_y(row));
-        self.settle();
+        self.headless.settle();
     }
 }
 
 /// How many buttons a screen reader finds named `label`.
 fn buttons(harness: &KitFileTypesHarness, label: &str) -> usize {
-    ElementHandle::find_by_accessible_label(harness, label)
-        .filter(|element| element.accessible_role() == Some(AccessibleRole::Button))
-        .count()
+    named(harness, label, AccessibleRole::Button).len()
 }
 
 fn mkv() -> Highlight {
     Highlight::Extension(Extension::of("c.mkv"), FileCategory::Video)
 }
 
-/// One test, as the headless platform is installed once per thread (`docs/slint.md` › Off-screen tests): each part
-/// goes on from where the one before left the panel.
-#[test]
-fn the_side_panel_lists_highlights_filters_groups_and_empties() {
-    let mut window = Window::open(&tree());
-    extensions_highlight_and_clear(&mut window);
-    a_double_click_or_enter_asks_for_a_filter(&mut window);
-    categories_group_the_rows_and_open_onto_their_extensions(&mut window);
-    a_scan_with_no_files_lists_nothing_and_has_no_footer(&window);
+/// The Categories mode, picked on the control.
+fn switch_to_categories(window: &mut Window) {
+    // The second segment of the control, at the right end of the header.
+    window
+        .headless
+        .click(INSET + PANEL_WIDTH - PAD - 20.0, INSET + TABBAR / 2.0);
+    window.headless.settle();
 }
 
-/// The extensions are listed with their totals; a click or a key highlights, and clearing takes it away.
-fn extensions_highlight_and_clear(window: &mut Window) {
+/// The panel in the Categories mode.
+fn open_categories() -> Window {
+    let mut window = Window::open(&tree());
+    switch_to_categories(&mut window);
+    window
+}
+
+/// A click on the chevron of the first row, Video.
+fn click_chevron(window: &mut Window) {
+    window.headless.click(CHEVRON_X, row_y(0));
+    window.headless.settle();
+}
+
+/// The panel in the Categories mode, Video open and highlighted whole, the cursor on it.
+fn open_on_the_video_category() -> Window {
+    let mut window = open_categories();
+    click_chevron(&mut window);
+    window.click_row(2);
+    window.click_row(0);
+    window
+}
+
+/// The second row, `.txt`, clicked.
+fn open_with_txt_highlighted() -> Window {
+    let mut window = Window::open(&tree());
+    window.click_row(1);
+    window
+}
+
+/// The pixel of the third row's fill.
+fn fill(window: &Window) -> [u8; 4] {
+    window
+        .headless
+        .pixel(EMPTY_NAME_X as usize, row_y(2) as usize)
+}
+
+/// ↓ from the highlighted `.txt` to `.mkv`, then Esc.
+fn highlight_the_next_row_and_clear(window: &mut Window) {
+    window.headless.press_key(Key::DownArrow);
+    window.headless.settle();
+    window.headless.press_key(Key::Escape);
+    window.headless.settle();
+}
+
+#[test]
+fn the_columns_follow_one_list_and_the_header_is_fixed() {
+    let window = Window::open(&tree());
     assert_eq!(
         window.columns(),
         [
@@ -246,10 +276,20 @@ fn extensions_highlight_and_clear(window: &mut Window) {
         0,
         "the header is fixed: its titles are no buttons"
     );
+}
+
+#[test]
+fn the_extensions_are_listed_largest_first() {
+    let window = Window::open(&tree());
     assert_eq!(
         window.names(),
         [".mp4", ".txt", ".mkv", ".png", "(no extension)"]
     );
+}
+
+#[test]
+fn a_row_says_its_size_share_and_files_in_its_categorys_colour() {
+    let window = Window::open(&tree());
     let mp4 = window.rows().remove(0);
     let cells: Vec<(String, String)> = mp4
         .cells
@@ -274,6 +314,11 @@ fn extensions_highlight_and_clear(window: &mut Window) {
         mp4.swatch, colour,
         "the swatch is the category's base colour"
     );
+}
+
+#[test]
+fn the_footer_counts_the_extensions_in_the_interfaces_language() {
+    let window = Window::open(&tree());
     assert_eq!(window.api().get_footer(), "5 extensions · 10.5 MB");
     slint::select_bundled_translation("it").expect("Italian is bundled");
     assert_eq!(
@@ -281,14 +326,15 @@ fn extensions_highlight_and_clear(window: &mut Window) {
         "5 estensioni · 10.5 MB",
         "the plural follows the language"
     );
-    slint::select_bundled_translation("en").expect("English is the source");
+}
+
+#[test]
+fn a_click_highlights_its_row_and_only_that_one() {
+    let mut window = Window::open(&tree());
     assert!(
         !window.api().get_highlighted(),
         "nothing is highlighted yet"
     );
-    let bare_header = window.header_end();
-
-    // A click highlights its row, and only that one.
     window.click_row(1);
     assert_eq!(
         window.last_highlight(),
@@ -297,6 +343,15 @@ fn extensions_highlight_and_clear(window: &mut Window) {
             FileCategory::Document
         ))
     );
+    let selected: Vec<bool> = window.rows().iter().map(|row| row.selected).collect();
+    assert_eq!(selected, [false, true, false, false, false]);
+}
+
+#[test]
+fn a_highlight_shows_a_named_clear_button() {
+    let mut window = Window::open(&tree());
+    let bare_header = window.header_end();
+    window.click_row(1);
     assert!(window.api().get_highlighted(), "the clear button shows");
     assert_ne!(
         window.header_end(),
@@ -308,28 +363,29 @@ fn extensions_highlight_and_clear(window: &mut Window) {
         1,
         "the clear button is named «Clear the highlight»"
     );
-    let selected: Vec<bool> = window.rows().iter().map(|row| row.selected).collect();
-    assert_eq!(selected, [false, true, false, false, false]);
+}
 
-    // The arrows move the highlight with the cursor, and the table draws it: the list tells it which rows changed.
-    let fill = |window: &Window| {
-        window
-            .headless
-            .pixel(EMPTY_NAME_X as usize, row_y(2) as usize)
-    };
-    let unselected = fill(window);
+/// The arrows move the highlight with the cursor, and the table draws it: the list tells it which rows changed.
+#[test]
+fn the_arrows_move_the_highlight_with_the_cursor() {
+    let mut window = open_with_txt_highlighted();
+    let unselected = fill(&window);
     window.headless.press_key(Key::DownArrow);
-    window.settle();
+    window.headless.settle();
     assert_eq!(
         window.last_highlight(),
         Some(mkv()),
         "↓ highlights the next row"
     );
-    assert_ne!(fill(window), unselected, "the new row is drawn selected");
+    assert_ne!(fill(&window), unselected, "the new row is drawn selected");
+}
 
-    // Esc clears it.
-    window.headless.press_key(Key::Escape);
-    window.settle();
+#[test]
+fn escape_clears_the_highlight() {
+    let mut window = Window::open(&tree());
+    let bare_header = window.header_end();
+    window.click_row(1);
+    highlight_the_next_row_and_clear(&mut window);
     assert_eq!(window.highlights.borrow().last(), Some(&None));
     assert!(!window.api().get_highlighted());
     assert_eq!(
@@ -338,15 +394,21 @@ fn extensions_highlight_and_clear(window: &mut Window) {
         "Esc takes the button away with the highlight"
     );
     assert!(window.rows().iter().all(|row| !row.selected));
+}
 
-    // The «Highlight» button, at the header's end, clears it too.
+/// The «Highlight» button, at the header's end.
+#[test]
+fn the_clear_button_clears_the_highlight_once() {
+    let mut window = open_with_txt_highlighted();
+    // Four highlights and a clear before it, so the count of what the screen was told is known.
+    highlight_the_next_row_and_clear(&mut window);
     window.click_row(2);
     assert_eq!(window.last_highlight(), Some(mkv()));
-    window.headless.wait(AFTER_CLICKS);
+    window.headless.wait(PAST_DOUBLE_CLICK);
     window
         .headless
         .click(INSET + PANEL_WIDTH - PAD - 10.0, INSET + TABBAR / 2.0);
-    window.settle();
+    window.headless.settle();
     assert_eq!(window.highlights.borrow().last(), Some(&None));
     assert!(
         !window.api().get_highlighted(),
@@ -359,10 +421,11 @@ fn extensions_highlight_and_clear(window: &mut Window) {
     );
 }
 
-fn a_double_click_or_enter_asks_for_a_filter(window: &mut Window) {
-    window.headless.wait(AFTER_CLICKS);
+#[test]
+fn a_double_click_asks_for_a_filter_on_the_extension() {
+    let mut window = Window::open(&tree());
     window.headless.double_click(NAME_X, row_y(3));
-    window.settle();
+    window.headless.settle();
     let png = Highlight::Extension(Extension::of("d.png"), FileCategory::Image);
     assert_eq!(window.filters.borrow().len(), 1, "one filter asked");
     assert_eq!(
@@ -370,10 +433,14 @@ fn a_double_click_or_enter_asks_for_a_filter(window: &mut Window) {
         Some((png, "Extension: .png".to_owned())),
         "a double click on .png: its chip says «Extension: .png»"
     );
+}
 
+#[test]
+fn enter_asks_for_a_filter_on_the_extension() {
+    let mut window = Window::open(&tree());
     window.click_row(2);
     window.headless.press_key(Key::Return);
-    window.settle();
+    window.headless.settle();
     assert_eq!(
         window.last_filter(),
         Some((mkv(), "Extension: .mkv".to_owned())),
@@ -381,17 +448,16 @@ fn a_double_click_or_enter_asks_for_a_filter(window: &mut Window) {
     );
 }
 
-fn categories_group_the_rows_and_open_onto_their_extensions(window: &mut Window) {
-    // Esc first: the filter's clicks left a highlight, and its clear button would take the click meant for the control.
+#[test]
+fn the_categories_control_groups_the_rows_by_category() {
+    let mut window = Window::open(&tree());
+    // Esc first: a highlight's clear button would take the click meant for the control.
+    window.click_row(2);
     window.headless.press_key(Key::Escape);
-    window.settle();
+    window.headless.settle();
     assert!(!window.api().get_highlighted());
 
-    // The second segment of the control, at the right end of the header.
-    window
-        .headless
-        .click(INSET + PANEL_WIDTH - PAD - 20.0, INSET + TABBAR / 2.0);
-    window.settle();
+    switch_to_categories(&mut window);
     assert_eq!(window.api().get_mode(), FileTypesMode::Categories);
     assert_eq!(
         window.columns()[0],
@@ -403,11 +469,13 @@ fn categories_group_the_rows_and_open_onto_their_extensions(window: &mut Window)
     assert_eq!(window.names(), ["Video", "Documents", "Images", "Other"]);
     assert_eq!(window.text(0, 1), "8.58", "9 000 000 bytes");
     assert_eq!(window.text(0, 3), "3", "three video files");
+}
 
-    // The chevron opens a category without highlighting it.
+#[test]
+fn a_chevron_opens_a_category_without_highlighting_it() {
+    let mut window = open_categories();
     let highlights = window.highlights.borrow().len();
-    window.headless.click(CHEVRON_X, row_y(0));
-    window.settle();
+    click_chevron(&mut window);
     assert_eq!(
         window.names(),
         ["Video", ".mp4", ".mkv", "Documents", "Images", "Other"]
@@ -424,19 +492,31 @@ fn categories_group_the_rows_and_open_onto_their_extensions(window: &mut Window)
         ".mp4 hangs from Video"
     );
     assert!(rows[0].expanded && rows[0].expandable && !rows[1].expandable);
+}
 
-    // A click on an extension inside highlights it, on the category all of it.
+#[test]
+fn a_click_on_an_extension_inside_a_category_highlights_it() {
+    let mut window = open_categories();
+    click_chevron(&mut window);
     window.click_row(2);
     assert_eq!(window.last_highlight(), Some(mkv()));
-    window.click_row(0);
+}
+
+#[test]
+fn a_click_on_a_category_highlights_all_of_it() {
+    let window = open_on_the_video_category();
     assert_eq!(
         window.last_highlight(),
         Some(Highlight::Category(FileCategory::Video))
     );
+}
 
-    // Enter on a category asks for the whole category: its chip says «Type: Video».
+/// The filter is for the whole category: its chip says «Type: Video».
+#[test]
+fn enter_on_a_category_asks_for_a_filter_on_its_type() {
+    let mut window = open_on_the_video_category();
     window.headless.press_key(Key::Return);
-    window.settle();
+    window.headless.settle();
     assert_eq!(
         window.last_filter(),
         Some((
@@ -444,20 +524,27 @@ fn categories_group_the_rows_and_open_onto_their_extensions(window: &mut Window)
             "Type: Video".to_owned()
         ))
     );
+}
 
-    // ← closes the open category the cursor is on, → opens it again.
+#[test]
+fn left_closes_an_open_category_and_right_opens_it_again() {
+    let mut window = open_on_the_video_category();
     window.headless.press_key(Key::LeftArrow);
-    window.settle();
+    window.headless.settle();
     assert_eq!(window.names(), ["Video", "Documents", "Images", "Other"]);
     window.headless.press_key(Key::RightArrow);
-    window.settle();
+    window.headless.settle();
     assert_eq!(window.names().len(), 6);
+}
 
-    // Back to the extensions: the first segment, left of the middle of the control that fills the rest of the header.
+#[test]
+fn the_extensions_control_brings_back_the_extensions_without_a_highlight() {
+    let mut window = open_on_the_video_category();
+    // The first segment, left of the middle of the control that fills the rest of the header.
     window
         .headless
         .click(INSET + FIRST_SEGMENT_X, INSET + TABBAR / 2.0);
-    window.settle();
+    window.headless.settle();
     assert_eq!(window.api().get_mode(), FileTypesMode::Extensions);
     assert_eq!(window.names().len(), 5);
     assert!(
@@ -467,7 +554,9 @@ fn categories_group_the_rows_and_open_onto_their_extensions(window: &mut Window)
 }
 
 /// A new scan installs a new list on the same panel, as the app will.
-fn a_scan_with_no_files_lists_nothing_and_has_no_footer(window: &Window) {
+#[test]
+fn a_scan_with_no_files_lists_nothing_and_has_no_footer() {
+    let window = Window::open(&tree());
     let mut empty = Tree {
         cluster_size: 4096,
         ..Tree::default()
@@ -505,7 +594,7 @@ fn at_its_narrowest_the_panel_never_scrolls_sideways() {
     assert_eq!(window.harness.get_panel_min(), PANEL_MIN);
     window.harness.set_panel_height(SHORT);
     window.harness.set_panel_width(PANEL_MIN);
-    settle(&mut window.headless);
+    window.headless.settle();
     let (room, columns) = (window.api().get_room(), window.api().get_columns_width());
     assert!(
         room < PANEL_MIN,
@@ -517,7 +606,7 @@ fn at_its_narrowest_the_panel_never_scrolls_sideways() {
     );
 
     window.harness.set_panel_width(PANEL_MIN - 1.0);
-    settle(&mut window.headless);
+    window.headless.settle();
     let (room, columns) = (window.api().get_room(), window.api().get_columns_width());
     assert!(
         columns > room,

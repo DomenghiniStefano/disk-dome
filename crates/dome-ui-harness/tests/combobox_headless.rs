@@ -12,18 +12,14 @@
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the combobox closed, open, filtered, empty and opened above, in both
 //! themes, for a look.
 
-use std::path::PathBuf;
-use std::time::Duration;
-
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitComboboxHarness, KitComboboxProbe, Theme, ThemeMode};
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::bubble;
+use dome_ui_headless::waits::{PAST_BASE, PAST_FAST, PAST_TOOLTIP_DELAY};
 use i_slint_backend_testing::ElementHandle;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
-use support::bubble;
-
-mod support;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
@@ -43,15 +39,8 @@ const LIST_MIN: f32 = 200.0;
 const MARGIN: f32 = 8.0;
 /// A point inside the list's rows and the field's text, away from the frame's edge.
 const ROW_X: f32 = 40.0;
-/// Past the popup's fade-in (`Motion.base`), with room for a busy machine.
-const FADE: Duration = Duration::from_millis(300);
-/// Past a closed list's exit fade (`Motion.fast`, 90 ms), with a margin: its popup is gone and a choice made in it has
-/// arrived.
-const MENU_FADE: Duration = Duration::from_millis(150);
 /// How many moves the pointer's sweep over the list takes.
 const STEPS: u32 = 10;
-/// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
-const AFTER_DELAY: Duration = Duration::from_millis(700);
 /// How far into a tooltip's bubble its pixels are read, from its top and either side of its middle: well inside even
 /// the smallest bubble (`tooltip-bubble.slint`).
 const BUBBLE_IN: f32 = 6.0;
@@ -73,13 +62,8 @@ const ITEM_0: i32 = 0;
 const ITEM_15: i32 = 15;
 const ITEM_21: i32 = 21;
 
-fn save_shot(headless: &Headless, name: &str) {
-    let Some(folder) = std::env::var_os("DISKDOME_KIT_SHOTS") else {
-        return;
-    };
-    let path = PathBuf::from(folder).join(format!("combobox-{name}.bmp"));
-    std::fs::write(&path, headless.bmp()).expect("the shots folder is writable");
-}
+/// The prefix of this test's shots (`Headless::save_shot`).
+const SHOTS: &str = "combobox";
 
 /// How far, summed over red, green and blue, a pixel of the window's ground may be from it under the fading edge of a
 /// popup's shadow; the popup's own surface (`raised` on `bg`) is three times as far.
@@ -100,53 +84,160 @@ fn selections(harness: &KitComboboxHarness) -> i32 {
     harness.global::<KitComboboxProbe>().get_selections()
 }
 
-/// Types text key after key, a frame after each, as a user types.
-fn type_keys(headless: &mut Headless, text: &str) {
-    for c in text.chars() {
-        headless.type_text(&c.to_string());
-        headless.frame();
-    }
-}
-
-/// A key and a frame, so a change handler it sets off has run before the next key.
-fn key(headless: &mut Headless, key: Key) {
-    headless.press_key(key);
-    headless.frame();
-    headless.frame();
-}
-
 /// Enter on the highlighted row: the list closes at once, and the choice arrives after its exit fade.
 fn choose(headless: &mut Headless) {
-    key(headless, Key::Return);
-    headless.wait(MENU_FADE);
+    headless.key(Key::Return);
+    headless.wait(PAST_FAST);
 }
 
 /// The top combobox opened by a click, its fade run. A list closed just before fades out first (`Motion.fast`): until
 /// then its popup takes the click.
 fn open_by_click(headless: &mut Headless, harness: &KitComboboxHarness) {
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     headless.click(ROW_X, CONTROL / 2.0);
-    headless.wait(FADE);
+    headless.wait(PAST_BASE);
     assert!(harness.get_pick_open(), "a click opens the list");
 }
 
-/// One test: the headless platform is installed once per thread.
-#[test]
-fn combobox_searches_by_keyboard_and_pointer() {
+/// The harness shown off screen.
+fn shown() -> (Headless, KitComboboxHarness) {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let harness = KitComboboxHarness::new().expect("the harness compiles");
     design_system::install(&harness);
     harness.show().expect("the harness shows off screen");
     headless.frame();
-    // The window's ground, read where nothing is drawn.
-    let ground_at = (WIDTH as usize - 2, HEIGHT as usize / 2);
-    let ground = headless.pixel(ground_at.0, ground_at.1);
-    let field_y = CONTROL + FIELD_TOP + CONTROL / 2.0;
-    let row = |index: f32| CONTROL + FIELD_TOP + CONTROL + FIELD_GAP + ROW * index + ROW / 2.0;
-    save_shot(&headless, "closed");
+    (headless, harness)
+}
 
-    // Closed, it is the Select's button: a normal button's height, and a Select with the same items and choice is
-    // drawn pixel for pixel the same.
+/// The window's ground, read where nothing is drawn.
+fn ground(headless: &Headless) -> [u8; 4] {
+    headless.pixel(WIDTH as usize - 2, HEIGHT as usize / 2)
+}
+
+/// The centre of the row at `index` in the top combobox's list, under its search field.
+fn row_y(index: f32) -> f32 {
+    CONTROL + FIELD_TOP + CONTROL + FIELD_GAP + ROW * index + ROW / 2.0
+}
+
+/// «jp» typed in the list a click opens: it leaves the Image title, .jpg and .jpeg.
+fn search_jp(headless: &mut Headless, harness: &KitComboboxHarness) {
+    open_by_click(headless, harness);
+    headless.type_keys("jp");
+    headless.wait(PAST_BASE);
+}
+
+/// End reaches the last match, ↓ stops there, Enter chooses it.
+fn choose_the_last_match(headless: &mut Headless) {
+    headless.key(Key::End);
+    headless.key(Key::DownArrow);
+    choose(headless);
+}
+
+/// .jpeg chosen through the search «jp».
+fn choose_jpeg(headless: &mut Headless, harness: &KitComboboxHarness) {
+    search_jp(headless, harness);
+    choose_the_last_match(headless);
+}
+
+/// The pointer swept over the open list, then «gi» typed and chosen: .gif.
+fn choose_gif_past_the_pointer(headless: &mut Headless, harness: &KitComboboxHarness) {
+    open_by_click(headless, harness);
+    headless.sweep((ROW_X, CONTROL / 2.0), (ROW_X, row_y(2.0)), STEPS);
+    headless.type_keys("gi");
+    choose(headless);
+}
+
+/// «p», End, then Home and Enter: .mp4.
+fn choose_by_home(headless: &mut Headless, harness: &KitComboboxHarness) {
+    open_by_click(headless, harness);
+    headless.type_keys("p");
+    headless.key(Key::End);
+    headless.key(Key::Home);
+    choose(headless);
+}
+
+/// «p», End, then PgUp and Enter: from .psd up to .mp4.
+fn choose_by_page_up(headless: &mut Headless, harness: &KitComboboxHarness) {
+    open_by_click(headless, harness);
+    headless.type_keys("p");
+    headless.key(Key::End);
+    headless.key(Key::PageUp);
+    choose(headless);
+}
+
+/// The choices the later tests count from: .jpeg, .mov, .gif and .mp4, four `selected`, then .mp4 again by PgUp.
+fn replay_the_choices(headless: &mut Headless, harness: &KitComboboxHarness) {
+    choose_jpeg(headless, harness);
+    headless.type_keys("mo");
+    choose(headless);
+    choose_gif_past_the_pointer(headless, harness);
+    choose_by_home(headless, harness);
+    choose_by_page_up(headless, harness);
+}
+
+/// «zz», which matches nothing, typed in the list a click opens.
+fn search_nothing(headless: &mut Headless, harness: &KitComboboxHarness) {
+    open_by_click(headless, harness);
+    headless.type_keys("zz");
+    headless.wait(PAST_BASE);
+}
+
+/// The choices, then a search with no match, put away by two Escs.
+fn replay_to_the_closed_empty_search(headless: &mut Headless, harness: &KitComboboxHarness) {
+    replay_the_choices(headless, harness);
+    search_nothing(headless, harness);
+    headless.key(Key::Return);
+    headless.key(Key::Escape);
+    headless.key(Key::Escape);
+}
+
+/// A point of the long list inside its button's column.
+fn long_x(harness: &KitComboboxHarness) -> f32 {
+    harness.get_long_x() + ROW_X
+}
+
+/// Opens the long list. An open may follow a list that closed: it fades out first (`Motion.fast`), and until then its
+/// popup takes the click.
+fn open_long(headless: &mut Headless, harness: &KitComboboxHarness) {
+    headless.wait(PAST_FAST);
+    headless.click(long_x(harness), harness.get_long_y() + CONTROL / 2.0);
+    headless.wait(PAST_BASE);
+    assert!(harness.get_long_open());
+}
+
+/// Just above the long combobox's button: the list, when it opened above.
+fn just_above(harness: &KitComboboxHarness) -> (usize, usize) {
+    (
+        long_x(harness) as usize,
+        harness.get_long_y() as usize - FIELD_TOP as usize - 2,
+    )
+}
+
+/// Just below the long combobox's button: the list, had it opened below.
+fn just_below(harness: &KitComboboxHarness) -> (usize, usize) {
+    (
+        long_x(harness) as usize,
+        (harness.get_long_y() + CONTROL) as usize + FIELD_TOP as usize + 2,
+    )
+}
+
+/// The column the long list's rows are read at: right of the select above the list, which is drawn there too.
+fn long_row_x(harness: &KitComboboxHarness) -> usize {
+    (harness.get_long_x() + LIST_MIN * 3.0 / 4.0) as usize
+}
+
+/// The top of the long list when it goes up to the window's margin.
+fn high_up(harness: &KitComboboxHarness) -> (usize, usize) {
+    (long_row_x(harness), (MARGIN + FIELD_GAP) as usize)
+}
+
+/// Closed, it is the Select's button: a normal button's height, and a Select with the same items and choice is drawn
+/// pixel for pixel the same.
+#[test]
+fn the_closed_combobox_is_drawn_as_a_select() {
+    let (headless, harness) = shown();
+    headless.save_shot(SHOTS, "closed");
+
     assert_eq!(harness.get_pick_height(), CONTROL);
     let width = harness.get_twin_select_width();
     assert_eq!(harness.get_twin_combobox_width(), width);
@@ -164,24 +255,33 @@ fn combobox_searches_by_keyboard_and_pointer() {
             );
         }
     }
+}
 
-    // A click opens it with the search field on top, the list at least `menu-min` wide.
+/// A click opens it with the search field on top, the list at least `menu-min` wide.
+#[test]
+fn a_click_opens_the_list_at_least_menu_min_wide() {
+    let (mut headless, harness) = shown();
+    let ground = ground(&headless);
+    let field_y = CONTROL + FIELD_TOP + CONTROL / 2.0;
+
     open_by_click(&mut headless, &harness);
-    save_shot(&headless, "open");
+    headless.save_shot(SHOTS, "open");
     assert_ne!(
         headless.pixel((MARGIN + LIST_MIN) as usize - 2, field_y as usize),
         ground,
         "the popup is at least as wide as the list's minimum"
     );
+}
 
-    // Typing goes into the field: «jp» leaves the Image title, .jpg and .jpeg. End reaches .jpeg, Enter chooses it by
-    // its place in the whole list, closes the list and gives the focus back.
-    type_keys(&mut headless, "jp");
-    headless.wait(FADE);
-    save_shot(&headless, "filtered");
-    key(&mut headless, Key::End);
-    key(&mut headless, Key::DownArrow);
-    choose(&mut headless);
+/// Typing goes into the field: «jp» leaves the Image title, .jpg and .jpeg. End reaches .jpeg, Enter chooses it by its
+/// place in the whole list, closes the list and gives the focus back.
+#[test]
+fn enter_chooses_in_the_narrowed_list_and_closes_it() {
+    let (mut headless, harness) = shown();
+
+    search_jp(&mut headless, &harness);
+    headless.save_shot(SHOTS, "filtered");
+    choose_the_last_match(&mut headless);
     assert_eq!(
         harness.get_current(),
         JPEG,
@@ -193,29 +293,43 @@ fn combobox_searches_by_keyboard_and_pointer() {
         JPEG
     );
     assert!(!harness.get_pick_open(), "choosing closes the list");
+}
 
-    // ↓ opens on the chosen item; ↓ reaches .psd, disabled: Enter does nothing. Esc closes without choosing.
-    key(&mut headless, Key::DownArrow);
+/// ↓ opens on the chosen item; ↓ reaches .psd, disabled: Enter does nothing. Esc closes without choosing.
+#[test]
+fn a_disabled_item_is_never_chosen() {
+    let (mut headless, harness) = shown();
+    // .jpeg chosen first: .psd is the row under it, and the focus is back on the button.
+    choose_jpeg(&mut headless, &harness);
+
+    headless.key(Key::DownArrow);
     assert!(harness.get_pick_open(), "↓ on the button opens the list");
-    key(&mut headless, Key::DownArrow);
-    key(&mut headless, Key::Return);
+    headless.key(Key::DownArrow);
+    headless.key(Key::Return);
     assert!(
         harness.get_pick_open(),
         "Enter on a disabled item does nothing"
     );
-    key(&mut headless, Key::Escape);
+    headless.key(Key::Escape);
     assert!(!harness.get_pick_open(), "Esc closes the list");
     assert_eq!(harness.get_current(), JPEG);
     assert_eq!(selections(&harness), 1);
+}
 
-    // Typing on the closed combobox opens it with that letter in the field, the caret after it: «m», then «o», is
-    // «mo», whose first match .mov Enter chooses.
-    type_keys(&mut headless, "m");
+/// Typing on the closed combobox opens it with that letter in the field, the caret after it: «m», then «o», is «mo»,
+/// whose first match .mov Enter chooses.
+#[test]
+fn typing_on_the_closed_combobox_opens_it_with_that_text() {
+    let (mut headless, harness) = shown();
+    // One choice first: the focus is on the closed button.
+    choose_jpeg(&mut headless, &harness);
+
+    headless.type_keys("m");
     assert!(
         harness.get_pick_open(),
         "a letter on the closed combobox opens it"
     );
-    type_keys(&mut headless, "o");
+    headless.type_keys("o");
     choose(&mut headless);
     assert_eq!(
         harness.get_current(),
@@ -223,48 +337,68 @@ fn combobox_searches_by_keyboard_and_pointer() {
         "the search goes on after the first letter"
     );
     assert_eq!(selections(&harness), 2);
+}
 
-    // The pointer over the list highlights a row but leaves the focus in the field: «gi» still types there.
-    open_by_click(&mut headless, &harness);
-    headless.sweep((ROW_X, CONTROL / 2.0), (ROW_X, row(2.0)), STEPS);
-    type_keys(&mut headless, "gi");
+/// The pointer over the list highlights a row but leaves the focus in the field: «gi» still types there.
+#[test]
+fn typing_goes_to_the_field_after_the_pointer_crossed_the_list() {
+    let (mut headless, harness) = shown();
+    // Two choices first, .jpeg and .mov.
+    choose_jpeg(&mut headless, &harness);
+    headless.type_keys("mo");
     choose(&mut headless);
+
+    choose_gif_past_the_pointer(&mut headless, &harness);
     assert_eq!(
         harness.get_current(),
         GIF,
         "typing after the pointer crossed the list"
     );
     assert_eq!(selections(&harness), 3);
+}
 
-    // Home and End in the field move in the list: «p» leaves .mp4 … .psd; End, then Home, is .mp4.
-    open_by_click(&mut headless, &harness);
-    type_keys(&mut headless, "p");
-    key(&mut headless, Key::End);
-    key(&mut headless, Key::Home);
+/// Home and End in the field move in the list: «p» leaves .mp4 … .psd; End, then Home, is .mp4.
+#[test]
+fn home_and_end_in_the_field_move_in_the_list() {
+    let (mut headless, harness) = shown();
+    // Three choices first, .jpeg, .mov and .gif.
+    choose_jpeg(&mut headless, &harness);
+    headless.type_keys("mo");
     choose(&mut headless);
+    choose_gif_past_the_pointer(&mut headless, &harness);
+
+    choose_by_home(&mut headless, &harness);
     assert_eq!(
         harness.get_current(),
         MP4,
         "Home goes back to the first match"
     );
     assert_eq!(selections(&harness), 4);
+}
 
-    // PgUp in the field moves a page up the list: from .psd, disabled, to .mp4, which Enter chooses again (no new
-    // `selected`, the list closes).
-    open_by_click(&mut headless, &harness);
-    type_keys(&mut headless, "p");
-    key(&mut headless, Key::End);
-    key(&mut headless, Key::PageUp);
-    choose(&mut headless);
+/// PgUp in the field moves a page up the list: from .psd, disabled, to .mp4, which Enter chooses again (no new
+/// `selected`, the list closes).
+#[test]
+fn page_up_in_the_field_moves_a_page_up_the_list() {
+    let (mut headless, harness) = shown();
+    // .mp4 chosen first, so PgUp chooses it again.
+    choose_by_home(&mut headless, &harness);
+
+    choose_by_page_up(&mut headless, &harness);
     assert!(!harness.get_pick_open(), "PgUp went up to an enabled item");
     assert_eq!(harness.get_current(), MP4);
+}
 
-    // Nothing matches: «No results» shows in the list's first row, and Enter chooses nothing.
-    open_by_click(&mut headless, &harness);
-    type_keys(&mut headless, "zz");
-    headless.wait(FADE);
-    save_shot(&headless, "empty");
-    let first_row = row(0.0) as usize;
+/// Nothing matches: «No results» shows in the list's first row, and Enter chooses nothing.
+#[test]
+fn a_search_with_no_match_says_so_and_chooses_nothing() {
+    let (mut headless, harness) = shown();
+    // Four `selected` first, the last step choosing .mp4 again: the count shows that said nothing.
+    replay_the_choices(&mut headless, &harness);
+
+    search_nothing(&mut headless, &harness);
+    headless.save_shot(SHOTS, "empty");
+    let first_row = row_y(0.0) as usize;
     let list_ground = headless.pixel(MARGIN as usize + 4, first_row);
     assert!(
         headless
@@ -276,53 +410,78 @@ fn combobox_searches_by_keyboard_and_pointer() {
             .is_some(),
         "the list says there is nothing"
     );
-    key(&mut headless, Key::Return);
+    headless.key(Key::Return);
     assert!(harness.get_pick_open(), "Enter with no match does nothing");
-    key(&mut headless, Key::Escape);
-    key(&mut headless, Key::Escape);
+    headless.key(Key::Escape);
+    headless.key(Key::Escape);
     assert_eq!(selections(&harness), 4);
+}
 
-    // Closing dropped the search: ↓ opens on the whole list, on .mp4, and ↓ is .mkv.
-    key(&mut headless, Key::DownArrow);
-    key(&mut headless, Key::DownArrow);
+/// Closing dropped the search: ↓ opens on the whole list, on .mp4, and ↓ is .mkv.
+#[test]
+fn closing_drops_the_search() {
+    let (mut headless, harness) = shown();
+    replay_to_the_closed_empty_search(&mut headless, &harness);
+
+    headless.key(Key::DownArrow);
+    headless.key(Key::DownArrow);
     choose(&mut headless);
     assert_eq!(harness.get_current(), MKV, "the list opens whole again");
     assert_eq!(selections(&harness), 5);
+}
 
-    // Space edits the text: «jp» Space «e» is «jp e», which matches nothing, so Enter chooses nothing. (The query is
-    // trimmed, so «jp » alone could not tell a typed Space from a swallowed one; with it swallowed «jpe» would match
-    // .jpeg.)
+/// Space edits the text: «jp» Space «e» is «jp e», which matches nothing, so Enter chooses nothing. (The query is
+/// trimmed, so «jp » alone could not tell a typed Space from a swallowed one; with it swallowed «jpe» would match
+/// .jpeg.)
+#[test]
+fn space_types_into_the_search() {
+    let (mut headless, harness) = shown();
+    // Five `selected` first, the last one .mkv.
+    replay_to_the_closed_empty_search(&mut headless, &harness);
+    headless.key(Key::DownArrow);
+    headless.key(Key::DownArrow);
+    choose(&mut headless);
+
     open_by_click(&mut headless, &harness);
-    type_keys(&mut headless, "jp");
-    key(&mut headless, Key::Space);
+    headless.type_keys("jp");
+    headless.key(Key::Space);
     assert!(harness.get_pick_open(), "Space types, it does not choose");
-    type_keys(&mut headless, "e");
-    key(&mut headless, Key::Return);
+    headless.type_keys("e");
+    headless.key(Key::Return);
     assert!(
         harness.get_pick_open(),
         "«jp e» matches nothing: Enter leaves the list open"
     );
     assert_ne!(harness.get_current(), JPEG, "the Space was typed, not lost");
     assert_eq!(selections(&harness), 5, "Enter chose nothing");
-    key(&mut headless, Key::Escape);
-    key(&mut headless, Key::Escape);
+    headless.key(Key::Escape);
+    headless.key(Key::Escape);
     assert_eq!(selections(&harness), 5);
     // Without the stray Space, the first match of «jp» is what Enter chooses.
     open_by_click(&mut headless, &harness);
-    type_keys(&mut headless, "jp");
+    headless.type_keys("jp");
     choose(&mut headless);
     assert_eq!(harness.get_current(), JPG, "the first match of «jp»");
     assert_eq!(selections(&harness), 6);
+}
 
-    // Tab and Shift+Tab close the list too.
+/// Tab and Shift+Tab close the list too.
+#[test]
+fn tab_and_shift_tab_close_the_list() {
+    let (mut headless, harness) = shown();
+
     open_by_click(&mut headless, &harness);
-    key(&mut headless, Key::Tab);
+    headless.key(Key::Tab);
     assert!(!harness.get_pick_open(), "Tab closes the list");
     open_by_click(&mut headless, &harness);
-    key(&mut headless, Key::Backtab);
+    headless.key(Key::Backtab);
     assert!(!harness.get_pick_open(), "Shift+Tab closes the list");
+}
 
-    // A disabled combobox does not open.
+#[test]
+fn a_disabled_combobox_does_not_open() {
+    let (mut headless, harness) = shown();
+
     headless.click(
         WIDTH as f32 / 2.0 + ROW_X,
         harness.get_disabled_y() + CONTROL / 2.0,
@@ -332,28 +491,19 @@ fn combobox_searches_by_keyboard_and_pointer() {
         !harness.get_disabled_open(),
         "a disabled combobox stays shut"
     );
+}
 
-    // A long list low in the window has more room above: it opens above its button, cut to the room up to the
-    // window's margin, and scrolls.
-    let long_x = harness.get_long_x() + ROW_X;
-    let long_y = harness.get_long_y();
-    // Each open follows a list that closed: it fades out first (`Motion.fast`), and until then its popup takes the click.
-    let open_long = |headless: &mut Headless| {
-        headless.wait(MENU_FADE);
-        headless.click(long_x, long_y + CONTROL / 2.0);
-        headless.wait(FADE);
-        assert!(harness.get_long_open());
-    };
-    open_long(&mut headless);
-    save_shot(&headless, "above");
-    let just_above = (long_x as usize, long_y as usize - FIELD_TOP as usize - 2);
-    let just_below = (
-        long_x as usize,
-        (long_y + CONTROL) as usize + FIELD_TOP as usize + 2,
-    );
-    // Right of the select above the list, which is drawn there too.
-    let row_x = (harness.get_long_x() + LIST_MIN * 3.0 / 4.0) as usize;
-    let high_up = (row_x, (MARGIN + FIELD_GAP) as usize);
+/// A long list low in the window has more room above: it opens above its button, cut to the room up to the window's
+/// margin, and scrolls.
+#[test]
+fn a_long_list_low_in_the_window_opens_above_up_to_the_margin() {
+    let (mut headless, harness) = shown();
+    let ground = ground(&headless);
+    let just_above = just_above(&harness);
+    let high_up = high_up(&harness);
+
+    open_long(&mut headless, &harness);
+    headless.save_shot(SHOTS, "above");
     assert_ne!(
         headless.pixel(just_above.0, just_above.1),
         ground,
@@ -364,11 +514,17 @@ fn combobox_searches_by_keyboard_and_pointer() {
         ground,
         "up to the margin"
     );
+}
 
-    // End scrolls to the last item, highlighted at the list's bottom; a search then shows its first match at the top
-    // of the list, highlighted, and the rows under it plain.
-    key(&mut headless, Key::End);
-    let last_bottom = long_y - FIELD_TOP;
+/// End scrolls to the last item, highlighted at the list's bottom.
+#[test]
+fn end_scrolls_a_long_list_to_its_last_item() {
+    let (mut headless, harness) = shown();
+    let row_x = long_row_x(&harness);
+    open_long(&mut headless, &harness);
+
+    headless.key(Key::End);
+    let last_bottom = harness.get_long_y() - FIELD_TOP;
     let above_button = |headless: &Headless, rows: f32| {
         headless.pixel(row_x, (last_bottom - ROW * rows + ROW / 2.0) as usize)
     };
@@ -377,8 +533,19 @@ fn combobox_searches_by_keyboard_and_pointer() {
         above_button(&headless, 2.0),
         "End shows the last item, highlighted"
     );
-    type_keys(&mut headless, "item");
-    headless.wait(FADE);
+}
+
+/// A search then shows its first match at the top of the list, highlighted, and the rows under it plain.
+#[test]
+fn a_search_in_a_scrolled_list_shows_its_first_match_at_the_top() {
+    let (mut headless, harness) = shown();
+    let row_x = long_row_x(&harness);
+    // Scrolled to the last item first.
+    open_long(&mut headless, &harness);
+    headless.key(Key::End);
+
+    headless.type_keys("item");
+    headless.wait(PAST_BASE);
     // The popup's top is at the margin; its field starts after the edge and the padding.
     let first_top = MARGIN + FIELD_TOP - POPUP_GAP + CONTROL + FIELD_GAP;
     let at_row = |headless: &Headless, index: f32| {
@@ -400,12 +567,20 @@ fn combobox_searches_by_keyboard_and_pointer() {
         ITEM_0,
         "the first match was the one at the top"
     );
+}
 
-    // «1» leaves twelve items: the list shortens toward its button and stays above it. PgDn goes a page, to the end.
-    open_long(&mut headless);
-    type_keys(&mut headless, "1");
-    headless.wait(FADE);
-    save_shot(&headless, "above-filtered");
+/// «1» leaves twelve items: the list shortens toward its button and stays above it.
+#[test]
+fn a_search_shortens_a_list_above_toward_its_button() {
+    let (mut headless, harness) = shown();
+    let ground = ground(&headless);
+    let just_above = just_above(&harness);
+    let high_up = high_up(&harness);
+
+    open_long(&mut headless, &harness);
+    headless.type_keys("1");
+    headless.wait(PAST_BASE);
+    headless.save_shot(SHOTS, "above-filtered");
     assert_ne!(
         headless.pixel(just_above.0, just_above.1),
         ground,
@@ -415,18 +590,36 @@ fn combobox_searches_by_keyboard_and_pointer() {
         on_ground(headless.pixel(high_up.0, high_up.1), ground),
         "shorter, from the top"
     );
-    key(&mut headless, Key::PageDown);
+}
+
+/// PgDn goes a page in the twelve items «1» leaves, to the end.
+#[test]
+fn page_down_in_a_narrowed_list_goes_a_page() {
+    let (mut headless, harness) = shown();
+    open_long(&mut headless, &harness);
+    headless.type_keys("1");
+    headless.wait(PAST_BASE);
+
+    headless.key(Key::PageDown);
     choose(&mut headless);
     assert_eq!(
         harness.get_long_current(),
         ITEM_21,
         "PgDn in the narrowed list"
     );
+}
 
-    // «15» leaves one item, which would fit below: the list keeps the side it opened on.
-    open_long(&mut headless);
-    type_keys(&mut headless, "15");
-    headless.wait(FADE);
+/// «15» leaves one item, which would fit below: the list keeps the side it opened on.
+#[test]
+fn a_shortened_list_keeps_the_side_it_opened_on() {
+    let (mut headless, harness) = shown();
+    let ground = ground(&headless);
+    let just_above = just_above(&harness);
+    let just_below = just_below(&harness);
+
+    open_long(&mut headless, &harness);
+    headless.type_keys("15");
+    headless.wait(PAST_BASE);
     assert_ne!(
         headless.pixel(just_above.0, just_above.1),
         ground,
@@ -438,42 +631,46 @@ fn combobox_searches_by_keyboard_and_pointer() {
     );
     choose(&mut headless);
     assert_eq!(harness.get_long_current(), ITEM_15, "the one match");
+}
 
-    // The light theme, for a look.
+/// The light theme, for a look.
+#[test]
+fn the_light_theme_shows_the_combobox_closed_and_filtered() {
+    let (mut headless, harness) = shown();
+    // A choice first, so the closed shot shows a value.
+    search_jp(&mut headless, &harness);
+    choose(&mut headless);
+
     harness.global::<Theme>().set_mode(ThemeMode::Light);
-    headless.wait(FADE);
-    save_shot(&headless, "light-closed");
+    headless.wait(PAST_BASE);
+    headless.save_shot(SHOTS, "light-closed");
     open_by_click(&mut headless, &harness);
-    type_keys(&mut headless, "jp");
-    headless.wait(FADE);
-    save_shot(&headless, "light-filtered");
-    key(&mut headless, Key::Escape);
+    headless.type_keys("jp");
+    headless.wait(PAST_BASE);
+    headless.save_shot(SHOTS, "light-filtered");
+    headless.key(Key::Escape);
 }
 
 /// Esc in two steps, as Windows and Radix: with text, the first clears it and the list stays open on the whole list;
 /// on the empty field the second closes it, choosing nothing.
 #[test]
 fn the_first_esc_clears_the_search_and_the_second_closes() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitComboboxHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    headless.frame();
+    let (mut headless, harness) = shown();
 
     open_by_click(&mut headless, &harness);
-    type_keys(&mut headless, "jp");
-    key(&mut headless, Key::Escape);
+    headless.type_keys("jp");
+    headless.key(Key::Escape);
     assert!(harness.get_pick_open(), "the first Esc keeps the list open");
     // Cleared: the whole list's first item is highlighted, where «jp» had .jpg.
     choose(&mut headless);
     assert_eq!(harness.get_current(), MP4, "the search was cleared");
 
     open_by_click(&mut headless, &harness);
-    type_keys(&mut headless, "jp");
-    key(&mut headless, Key::Escape);
-    key(&mut headless, Key::Escape);
+    headless.type_keys("jp");
+    headless.key(Key::Escape);
+    headless.key(Key::Escape);
     assert!(!harness.get_pick_open(), "the second Esc closes the list");
-    headless.wait(MENU_FADE);
+    headless.wait(PAST_FAST);
     assert_eq!(harness.get_current(), MP4, "nothing chosen");
     assert_eq!(selections(&harness), 1);
 }
@@ -482,14 +679,10 @@ fn the_first_esc_clears_the_search_and_the_second_closes() {
 /// «screenshot», so .png is the first and only match Enter chooses.
 #[test]
 fn the_search_finds_an_item_by_its_keywords() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitComboboxHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    headless.frame();
+    let (mut headless, harness) = shown();
 
     open_by_click(&mut headless, &harness);
-    type_keys(&mut headless, "SHOT");
+    headless.type_keys("SHOT");
     choose(&mut headless);
     assert_eq!(
         harness.get_current(),
@@ -502,12 +695,7 @@ fn the_search_finds_an_item_by_its_keywords() {
 /// put it away itself.
 #[test]
 fn typing_that_removes_a_row_takes_its_tooltip_away() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitComboboxHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    headless.frame();
-    let row = |index: f32| CONTROL + FIELD_TOP + CONTROL + FIELD_GAP + ROW * index + ROW / 2.0;
+    let (mut headless, harness) = shown();
     let reason = harness
         .global::<KitComboboxProbe>()
         .get_entries()
@@ -518,9 +706,9 @@ fn typing_that_removes_a_row_takes_its_tooltip_away() {
 
     // «p» leaves 0 «Video», 1 .mp4, 2 «Image», 3 .png, 4 .jpg, 5 .jpeg, 6 .psd: the pointer rests on .psd.
     open_by_click(&mut headless, &harness);
-    type_keys(&mut headless, "p");
-    headless.sweep((ROW_X, CONTROL / 2.0), (ROW_X, row(6.0)), STEPS);
-    headless.wait(AFTER_DELAY);
+    headless.type_keys("p");
+    headless.sweep((ROW_X, CONTROL / 2.0), (ROW_X, row_y(6.0)), STEPS);
+    headless.wait(PAST_TOOLTIP_DELAY);
     assert_eq!(
         bubble(&harness).as_deref(),
         Some(reason.as_str()),
@@ -528,7 +716,7 @@ fn typing_that_removes_a_row_takes_its_tooltip_away() {
     );
 
     // «pg» leaves «Image» and .jpg: the list stays open, and .psd's tooltip has gone with its row.
-    type_keys(&mut headless, "g");
+    headless.type_keys("g");
     headless.frame();
     assert!(harness.get_pick_open(), "the list stays open");
     assert_eq!(bubble(&harness), None, "the tooltip goes with its row");
@@ -537,15 +725,10 @@ fn typing_that_removes_a_row_takes_its_tooltip_away() {
 /// The search field's own tooltips are drawn over the list as its rows' are: the clear «x»'s, under it, after the delay.
 #[test]
 fn the_search_fields_clear_tooltip_shows_over_the_list() {
-    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    let harness = KitComboboxHarness::new().expect("the harness compiles");
-    design_system::install(&harness);
-    harness.show().expect("the harness shows off screen");
-    headless.frame();
-    let row = |index: f32| CONTROL + FIELD_TOP + CONTROL + FIELD_GAP + ROW * index + ROW / 2.0;
+    let (mut headless, harness) = shown();
     open_by_click(&mut headless, &harness);
-    type_keys(&mut headless, "p");
-    headless.wait(FADE);
+    headless.type_keys("p");
+    headless.wait(PAST_BASE);
 
     // The one button in the popup, left of the other comboboxes: the field's clear «x».
     let clear = ElementHandle::find_by_element_type_name(&harness, "Button")
@@ -565,11 +748,11 @@ fn the_search_fields_clear_tooltip_shows_over_the_list() {
             .map(|(column, row)| headless.pixel(column, row))
             .collect()
     };
-    headless.sweep((ROW_X, row(1.0)), centre, STEPS);
+    headless.sweep((ROW_X, row_y(1.0)), centre, STEPS);
     headless.frame();
     let list_only = below(&headless);
     assert_eq!(bubble(&harness), None, "no tooltip before the delay");
-    headless.wait(AFTER_DELAY);
+    headless.wait(PAST_TOOLTIP_DELAY);
     assert!(
         bubble(&harness).is_some(),
         "the clear «x» says what it does"
