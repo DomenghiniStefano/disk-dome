@@ -4,16 +4,16 @@ Open design questions for the designer: the app does today (or, for a screen not
 
 ## Checkbox, Radio, Switch
 
-- **Q1. Checkbox: what fills an empty box at rest?** Now: nothing, it is transparent. Other option: the text field's fill (`field`).
-- **Q2. Switch: does the track need a border when off?** Now: `control` fill without a border, under 3:1 contrast on the background. Other option: a `line-strong` border.
-- **Q3. Checkbox, Radio, Switch: where does the focus ring go?** Now: around the mark only (as Radix). Other option: around the whole row (as Windows).
-- **Q4. Switch: which side is the label on by default?** Now: right. Other option: left, with the switch at the row's end, in settings.
-- **Q5. Checkbox, Radio, Switch: what happens to a long label?** Now: one line, cut with «…», the full text in a tooltip. Other option: wrap onto more lines (already possible where a screen asks).
-- **Q6. Checkbox: how large is the check inside the box?** Now: `checkbox-check` 12 (the box is 14).
-- **Q7. Checkbox: how long is the «partly checked» bar?** Now: `checkbox-bar-w` 8.
-- **Q8. Radio: how large is the dot of the chosen button?** Now: `radio-dot` 6, the menu's radio item's dot too.
-- **Q9. Checkbox, Radio, Switch: how tall is a row, so it is easy to hit?** Now: `choice-h` 24 / 20 (a small control).
-- **Q10. Radio: what gap between the buttons of a horizontal group?** Now: `choice-gap-x` 16.
+- **Q1. Checkbox: what fills an empty box at rest?** Now: nothing, it is transparent. Other option: the text field's fill (`field`). PM pick: keep; Windows 11's empty box is nearly clear, a box on a selected row takes the row's fill, and the `line-strong` edge already passes 3:1.
+- **Q2. Switch: does the track need a border when off?** Now: `control` fill with a `line-strong` border when off; on, the border is the `accent` fill. Other option: no border. PM pick: change; the fill alone is under 3:1 on the background (`docs/slint.md` › Accessibility, WCAG 1.4.11), and Windows 11 draws a strong outline when off.
+- **Q3. Checkbox, Radio, Switch: where does the focus ring go?** Now: around the mark only (as Radix). Other option: around the whole row (as Windows). PM pick: keep; radio rows sit 0 apart, so a ring around the row would overlap the next label.
+- **Q4. Switch: which side is the label on by default?** Now: right. Other option: left, with the switch at the row's end, in settings. PM pick: keep; settings rows put their label on the left themselves (`left` exists).
+- **Q5. Checkbox, Radio, Switch: what happens to a long label?** Now: Checkbox and Switch wrap onto more lines beside the mark (`wrap: word` by default); Radio stays on one line, cut with «…», the full text in a tooltip. Other option: one line everywhere, cut (`wrap: none`, still possible where a screen asks). PM pick: change; a wrap only happens when the layout is narrower than the label, and a cut sentence in a dialog or Settings hides its meaning behind a tooltip; Windows' CheckBox wraps.
+- **Q6. Checkbox: how large is the check inside the box?** Now: `checkbox-check` 12 (the box is 14). PM pick: keep, in proportion with Windows 11's glyph.
+- **Q7. Checkbox: how long is the «partly checked» bar?** Now: `checkbox-bar-w` 8. PM pick: keep, in proportion with Windows 11's glyph.
+- **Q8. Radio: how large is the dot of the chosen button?** Now: `radio-dot` 6, the menu's radio item's dot too. PM pick: keep, in proportion with Windows 11's glyph.
+- **Q9. Checkbox, Radio, Switch: how tall is a row, so it is easy to hit?** Now: `choice-h` 24 / 20 (a small control). PM pick: keep; a small control's height, easy to hit.
+- **Q10. Radio: what gap between the buttons of a horizontal group?** Now: `choice-gap-x` 16. PM pick: keep; each label stays visibly with its own circle.
 
 ## TextField
 
@@ -42,19 +42,19 @@ Open design questions for the designer: the app does today (or, for a screen not
 
 ## Badge, Chip, Breadcrumb, Key caps, Segmented control
 
-- **Q27. Badge: which text style?** Now: `caption`. Other option: `caption-strong`.
-- **Q28. Badge: what gap between icon and text?** Now: `badge-gap` 2.
-- **Q29. Filter chip: what colour is its text?** Now: `ink`. Other option: `ink-muted`.
-- **Q30. Chip: how much room on each side?** Now: `chip-pad-x` 8.
-- **Q31. Chip: how narrow before the label is cut with «…»?** Now: `chip-min-w` 48.
+- **Q27. Badge: which text style?** Now: `caption`. Other option: `caption-strong`. PM pick: keep; badges sit beside body text, and 700 at 12 px would shout.
+- **Q28. Badge: what gap between icon and text?** Now: `badge-gap` 2. PM pick: keep; Lucide's own margin at 12 px adds about 2, so the visible gap is already about 4.
+- **Q29. Filter chip: what colour is its text?** Now: `ink`. Other option: `ink-muted`. PM pick: keep; a filter chip states an active filter, which has to read at a glance.
+- **Q30. Chip: how much room on each side?** Now: `chip-pad-x` 8. PM pick: keep; the same as a list item at the same density.
+- **Q31. Chip: how narrow before the label is cut with «…»?** Now: `chip-min-w` 48. PM pick: keep; about four characters and «…».
 - **Q32. Breadcrumb: can the last level be clicked?** Now: no, it is where you are. Other option: clickable.
 - **Q33. Breadcrumb: which levels fold into «…» when the path does not fit?** Now: the middle ones; in the map header, those from the start. Other option: always fold from the start.
 - **Q34. Breadcrumb: how much room on each side of a segment?** Now: `breadcrumb-pad-x` 4.
 - **Q35. Breadcrumb: how narrow can the last segment get before it is cut?** Now: `breadcrumb-min-w` 48.
-- **Q36. Key caps: how tall is a key?** Now: `kbd-h` 18, at least as wide as tall.
-- **Q37. Key caps: what gap between the keys of a shortcut?** Now: `kbd-gap` 4.
-- **Q38. Segmented control: what gap between its frame and the chosen segment?** Now: `segment-inset` 2.
-- **Q39. Segmented control: how narrow can a text segment get before it is cut with «…»?** Now: `segment-min-w` 40.
+- **Q36. Key caps: how tall is a key?** Now: `kbd-h` 18, at least as wide as tall. PM pick: keep; it fits a 22 row and a menu line.
+- **Q37. Key caps: what gap between the keys of a shortcut?** Now: `kbd-gap` 4. PM pick: keep, as shadcn.
+- **Q38. Segmented control: what gap between its frame and the chosen segment?** Now: `segment-inset` 2. PM pick: keep; the even gap of the nested corners reads well at 24 and 28.
+- **Q39. Segmented control: how narrow can a text segment get before it is cut with «…»?** Now: `segment-min-w` 40. PM pick: keep; the cut label is still recognisable, and the tooltip says it whole.
 
 ## Dialog
 
@@ -85,12 +85,12 @@ Open design questions for the designer: the app does today (or, for a screen not
 
 ## Option cards, Empty state, Card
 
-- **Q58. Option card: where does the badge go?** Now: right after the title. Other option: bottom right.
-- **Q59. Option card: does it show the radio circle?** Now: yes. Other option: no, the edge and fill alone say the choice.
-- **Q60. Option card: what fills on hover and press?** Now: `hover` and `control-pressed`; a chosen card keeps `accent-soft`.
-- **Q61. Option card: what gap between cards?** Now: `option-card-gap` 8.
-- **Q62. Option card: what gap between title and description?** Now: `option-card-text-gap` 2.
-- **Q63. Option card: how wide does a card ask to be?** Now: `option-card-w` 240; side by side the cards share the row equally.
+- **Q58. Option card: where does the badge go?** Now: right after the title. Other option: bottom right. PM pick: keep; it is read with the name.
+- **Q59. Option card: does it show the radio circle?** Now: yes. Other option: no, the edge and fill alone say the choice. PM pick: keep; Windows users read «one of these» from the circle at once (a `tile` card has none, its picture is the card).
+- **Q60. Option card: what fills on hover and press?** Now: `hover` and `control-pressed`; a chosen card keeps `accent-soft`. PM pick: keep; a click on a chosen card does nothing.
+- **Q61. Option card: what gap between cards?** Now: `option-card-gap` 8. PM pick: keep.
+- **Q62. Option card: what gap between title and description?** Now: `option-card-text-gap` 2. PM pick: keep; the title and its description stay one block.
+- **Q63. Option card: how wide does a card ask to be?** Now: `option-card-w` 240; side by side the cards share the row equally. PM pick: keep; three cards fit a 720 row.
 - **Q64. Empty state: which button style for its action?** Now: a large secondary button; a screen's main action uses the 40-tall primary one.
 - **Q65. Empty state: what gap between icon, title, description and content?** Now: `empty-gap` 8.
 - **Q66. Empty state: where does its text wrap?** Now: `empty-w` 400 (a small dialog's width).

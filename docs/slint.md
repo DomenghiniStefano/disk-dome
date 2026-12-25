@@ -822,6 +822,14 @@ The traps:
 - A large window built in a debug build needs a deep stack: the Kit overflowed Windows' 1 MB main thread while the
   off-screen tests (2 MB test threads) passed. `crates/ui/build.rs` links the binary with an 8 MB stack on MSVC; a
   test passing off screen does not prove the window opens.
+- A layout merges its items' sizes across its other axis by the smallest maximum (`box_layout_info_ortho`): a control
+  that caps its `max-height` (or `max-width`) to its preferred size caps every neighbour in a row (or a column) to it.
+  A one-line check box beside a wrapped one cut the wrapped one to one line, and a short label over a long one
+  narrowed the column. A control that hugs its content takes `horizontal-stretch: 0` / `vertical-stretch: 0` instead,
+  keeps its content at the top left when given more, and limits its pointer area to the content (`ChoiceRow`'s
+  `hit-width`, `hit-height`).
+- `TextInput` tells no focus reason, so it cannot set `InputMode.keyboard` on a Tab: a non-focusable `FocusScope`
+  around it hears the Tab's release, which goes to the new focus (`SelectableLabel`).
 
 ## Checklist before «done»
 
