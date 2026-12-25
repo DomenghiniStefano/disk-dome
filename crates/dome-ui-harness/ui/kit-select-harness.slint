@@ -4,7 +4,8 @@
 // centre and one with an icon, whose pixels the test reads; and a long list near the bottom, which must open on its
 // chosen item. In the middle: one with nothing chosen that goes round, two with a long placeholder, one filling its row
 // and one squeezed. At the right edge, item-aligned: one in the middle, one at the window's top and one at its bottom,
-// and a list taller than the window. Tests only; texts are the test's own, not translated.
+// and a list taller than the window. In the middle, also a bare focus target a click outside a list lands on. Tests
+// only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -111,6 +112,9 @@ export component KitSelectHarness inherits DomeWindow {
     out property <length> over-long-width: over-long.width;
     out property <bool> over-open: over.is-open;
     out property <bool> over-top-open: over-top.is-open;
+    out property <length> elsewhere-x: elsewhere.x;
+    out property <length> elsewhere-y: elsewhere.y;
+    out property <bool> elsewhere-focus: elsewhere.has-focus;
     out property <int> over-top-current: over-top.current-index;
 
     // `popper`: the test clicks its rows under it.
@@ -120,6 +124,7 @@ export component KitSelectHarness inherits DomeWindow {
         width: self.preferred-width;
         height: self.preferred-height;
         entries: KitSelectProbe.entries;
+        label: "Order";
         placeholder: "Sort by";
         position: SelectPosition.popper;
         selected(index) => {
@@ -305,5 +310,15 @@ export component KitSelectHarness inherits DomeWindow {
         height: self.preferred-height;
         entries: KitSelectProbe.long;
         current-index: 25;
+    }
+
+    // Another control, which takes the focus on a click: a click outside an open list lands here.
+    elsewhere := FocusScope {
+        x: parent.width / 2;
+        y: Size.toolbar * 2;
+        width: Size.menu-min;
+        height: Size.control;
+        // Off the Tab order, which the tests walk.
+        focus-on-tab-navigation: false;
     }
 }

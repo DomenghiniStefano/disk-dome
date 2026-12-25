@@ -3,7 +3,7 @@
 //! control, where the item-aligned list opens, and the list filtered by what is typed in its search field. Pure
 //! functions over the menu's plain entries; `select_nav!` wires them to an app's `SelectNav` global.
 
-use crate::menu::{MenuEntry, MenuEntryKind, is_item, shown, step_among, typeahead_among};
+use crate::menu::{MenuEntry, MenuEntryKind, fold, is_item, shown, step_among, typeahead_among};
 
 /// The entries as the Select's list draws them: every item becomes a check box item, checked only at `chosen`, so
 /// the chosen one carries the `check` and screen readers hear which one it is. Separators and titles stay as they
@@ -88,11 +88,11 @@ pub fn aligned_top(entries: &[MenuEntry], chosen: i32, fit: ListFit) -> f32 {
 }
 
 /// The places of the entries the searchable Select's list shows for `query`, in order: the items whose label or
-/// `keywords` hold it, ignoring case and the spaces around it (cmdk searches its `keywords` too); a section title
-/// only when an item under it (before the next title) is shown; no separator, as cmdk hides them while searching. An
-/// empty query shows every entry.
+/// `keywords` hold it, ignoring case, accents (`menu::fold`) and the spaces around it (cmdk searches its `keywords`
+/// too); a section title only when an item under it (before the next title) is shown; no separator, as cmdk hides them
+/// while searching. An empty query shows every entry.
 pub fn matches(entries: &[MenuEntry], query: &str) -> Vec<usize> {
-    let query = query.trim().to_lowercase();
+    let query = fold(query.trim());
     if query.is_empty() {
         return (0..entries.len()).collect();
     }
@@ -103,7 +103,7 @@ pub fn matches(entries: &[MenuEntry], query: &str) -> Vec<usize> {
             MenuEntryKind::Section => title = Some(index),
             MenuEntryKind::Separator => {}
             MenuEntryKind::Item | MenuEntryKind::Checkbox | MenuEntryKind::Radio => {
-                let holds = |text: &str| text.to_lowercase().contains(&query);
+                let holds = |text: &str| fold(text).contains(&query);
                 if holds(&entry.label) || holds(&entry.keywords) {
                     shown.extend(title.take());
                     shown.push(index);
@@ -435,5 +435,18 @@ mod tests {
         );
         assert_eq!(source_index(&select(), "e", 6), -1, "past the end");
         assert_eq!(source_index(&select(), "e", -1), -1);
+    }
+
+    /// § 6.19: «perche» finds «Perché», «e» finds «Èxtra», and an accent typed finds the plain word.
+    #[test]
+    fn the_search_ignores_accents() {
+        let entries = vec![
+            entry(MenuEntryKind::Item, "Perché", false),
+            entry(MenuEntryKind::Item, "Èxtra", false),
+            entry(MenuEntryKind::Item, "Size", false),
+        ];
+        assert_eq!(matches(&entries, "perche"), [0]);
+        assert_eq!(matches(&entries, "EX"), [1]);
+        assert_eq!(matches(&entries, "sìze"), [2]);
     }
 }

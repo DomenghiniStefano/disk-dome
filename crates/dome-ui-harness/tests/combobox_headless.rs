@@ -7,7 +7,8 @@
 //! text; a disabled combobox; and a long list low in the window opening above,
 //! showing a search's first match at its top, and staying above, attached to its button, while the search shortens it;
 //! a row's tooltip going when typing takes the row out of the list, and the field's clear «x» saying what it does over
-//! the list.
+//! the list; a click on another control over the open list keeping the focus there; «No results» announced; the
+//! search field named by its placeholder and the highlighted row said as the selected list item.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the combobox closed, open, filtered, empty and opened above, in both
 //! themes, for a look.
@@ -15,9 +16,9 @@
 use dome_ui_harness::design_system;
 use dome_ui_harness::generated::{KitComboboxHarness, KitComboboxProbe, Theme, ThemeMode};
 use dome_ui_headless::Headless;
-use dome_ui_headless::access::bubble;
+use dome_ui_headless::access::{bubble, named, only};
 use dome_ui_headless::waits::{PAST_BASE, PAST_FAST, PAST_TOOLTIP_DELAY};
-use i_slint_backend_testing::ElementHandle;
+use i_slint_backend_testing::{AccessibleLiveness, AccessibleRole, ElementHandle};
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
 
@@ -761,5 +762,61 @@ fn the_search_fields_clear_tooltip_shows_over_the_list() {
         below(&headless),
         list_only,
         "its bubble is drawn over the list, not under it"
+    );
+}
+
+/// A click on another control while the list is open closes the list and leaves the focus there.
+#[test]
+fn a_click_on_another_control_over_an_open_list_keeps_the_focus_there() {
+    let (mut headless, harness) = shown();
+    open_by_click(&mut headless, &harness);
+    let (x, y) = (
+        harness.get_elsewhere_x() + ROW_X,
+        harness.get_elsewhere_y() + CONTROL / 2.0,
+    );
+    headless.press(x, y);
+    headless.frame();
+    headless.release(x, y);
+    headless.wait(PAST_BASE);
+    assert!(!harness.get_pick_open(), "the list closed");
+    assert!(
+        harness.get_elsewhere_focus(),
+        "the other control keeps the focus"
+    );
+}
+
+/// A search that leaves nothing says so as it happens: «No results» is a polite live region.
+#[test]
+fn no_results_is_announced() {
+    let (mut headless, harness) = shown();
+    open_by_click(&mut headless, &harness);
+    headless.type_keys("zzz");
+    headless.wait(PAST_BASE);
+    let said = named(&harness, "No results", AccessibleRole::Text);
+    assert_eq!(said.len(), 1, "«No results» shows");
+    assert_eq!(
+        said[0].accessible_live_region(),
+        Some(AccessibleLiveness::Polite)
+    );
+}
+
+/// The field is a search named by its placeholder; the highlighted row is the selected list item (Slint 1.19 has no
+/// active descendant).
+#[test]
+fn a_screen_reader_hears_the_search_and_the_highlighted_row() {
+    let (mut headless, harness) = shown();
+    open_by_click(&mut headless, &harness);
+    only(&harness, "Search", AccessibleRole::Search);
+    headless.key(Key::DownArrow);
+    let row =
+        |label: &str| only(&harness, label, AccessibleRole::ListItem).accessible_item_selected();
+    assert_eq!(row(".mp4"), Some(true), "the highlighted row is selected");
+    assert_eq!(row(".mkv"), Some(false));
+    headless.key(Key::DownArrow);
+    assert_eq!(row(".mp4"), Some(false));
+    assert_eq!(
+        row(".mkv"),
+        Some(true),
+        "the selection follows the highlight"
     );
 }

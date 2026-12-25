@@ -89,9 +89,9 @@ pub(crate) fn step_among(
     }
 }
 
-/// The next item whose label starts with what was typed, ignoring case, going round from `from`. More letters
-/// narrow the search and keep the current item while it still matches; one letter typed again («s», «s») moves to
-/// the next item starting with it. -1 if none matches.
+/// The next item whose label starts with what was typed, ignoring case and accents (`fold`), going round from
+/// `from`. More letters narrow the search and keep the current item while it still matches; one letter typed again
+/// («s», «s») moves to the next item starting with it. -1 if none matches.
 pub fn typeahead(entries: &[MenuEntry], from: i32, typed: &str) -> i32 {
     typeahead_among(entries, from, typed, |_| true)
 }
@@ -104,7 +104,7 @@ pub(crate) fn typeahead_among(
     typed: &str,
     stops: impl Fn(&MenuEntry) -> bool,
 ) -> i32 {
-    let typed = typed.to_lowercase();
+    let typed = fold(typed);
     let mut letters = typed.chars();
     let Some(first) = letters.next() else {
         return -1;
@@ -138,9 +138,39 @@ pub(crate) fn typeahead_among(
             usize::try_from(index)
                 .ok()
                 .and_then(|i| entries.get(i))
-                .is_some_and(|entry| entry.label.to_lowercase().starts_with(&search))
+                .is_some_and(|entry| fold(&entry.label).starts_with(&search))
         })
         .unwrap_or(-1)
+}
+
+/// A text as a search compares it: lowercase, its accents dropped, so «e» finds «Èxtra» and «perche» finds «perché»
+/// (§ 6.19: case and accents do not matter).
+/// shortcut: Latin-1's accented letters and the combining accents only (Italian, French, German, Spanish,
+/// Portuguese); a full fold (`unicode-normalization`'s NFD) when a language outside them needs it.
+pub(crate) fn fold(text: &str) -> String {
+    text.to_lowercase()
+        .chars()
+        .filter(|c| !COMBINING_ACCENTS.contains(c))
+        .map(base_letter)
+        .collect()
+}
+
+/// Unicode's block of combining diacritical marks: an accent written after its letter.
+const COMBINING_ACCENTS: std::ops::RangeInclusive<char> = '\u{0300}'..='\u{036F}';
+
+/// A lowercase Latin-1 letter without its accent; any other character as it is.
+fn base_letter(c: char) -> char {
+    match c {
+        'à'..='å' => 'a',
+        'ç' => 'c',
+        'è'..='ë' => 'e',
+        'ì'..='ï' => 'i',
+        'ñ' => 'n',
+        'ò'..='ö' | 'ø' => 'o',
+        'ù'..='ü' => 'u',
+        'ý' | 'ÿ' => 'y',
+        other => other,
+    }
 }
 
 /// Whether a key's text goes to the type-ahead: one character, not a control character, and not one of Slint's
@@ -313,7 +343,7 @@ macro_rules! menu_nav {
 #[cfg(test)]
 mod tests {
     use super::{MenuEntry, MenuEntryKind};
-    use super::{edge, printable, shown, step, toggled, typeahead};
+    use super::{edge, fold, printable, shown, step, toggled, typeahead};
 
     fn entry(kind: MenuEntryKind, label: &str) -> MenuEntry {
         MenuEntry {
@@ -497,5 +527,30 @@ mod tests {
         assert_eq!(checked(&toggled(&m, "locked")), [true, false]);
         assert_eq!(checked(&toggled(&m, "open")), [true, false]);
         assert_eq!(checked(&toggled(&m, "nope")), [true, false]);
+    }
+
+    /// § 6.19: case and accents do not matter, typed either way round.
+    #[test]
+    fn typeahead_ignores_accents() {
+        let m = vec![item("Èxtra"), item("Perché"), item("extra")];
+        assert_eq!(typeahead(&m, -1, "e"), 0, "«e» finds «Èxtra»");
+        assert_eq!(typeahead(&m, -1, "perche"), 1);
+        assert_eq!(
+            typeahead(&m, -1, "è"),
+            0,
+            "an accent typed finds the plain letter's item too"
+        );
+    }
+
+    #[test]
+    fn fold_drops_case_and_accents() {
+        assert_eq!(fold("Perché"), "perche");
+        assert_eq!(fold("ÀÉÎÕÜÇÑ"), "aeioucn");
+        assert_eq!(fold("e\u{0301}"), "e", "a combining accent goes too");
+        assert_eq!(
+            fold("Straße"),
+            "straße",
+            "a letter that is not an accented one stays"
+        );
     }
 }
