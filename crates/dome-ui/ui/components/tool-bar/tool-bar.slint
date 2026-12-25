@@ -5,17 +5,20 @@
 // «⋯» menu at the row's end, which also holds `more-entries` (the app menu) after them, behind a separator, when there
 // are any. `items` must take writes (a Slint array, a `VecModel`): the bar writes a toggle's `checked` in its row.
 //
-// Every control is its own Tab stop, as the children are; the «⋯» opens with ↓ as every `MenuButton`, and `more-label`
-// is its accessible name and tooltip («More»). Slint 1.19 has no toolbar role: the bar is a `groupbox` named by the
-// screen's `accessible-label`, its controls read in turn.
+// Its items and the «⋯» are one Tab stop, as Radix's Toolbar: Tab enters on the control last used (at first the first
+// one), ← → move between them, skipping separators and disabled items, round from the last to the first unless
+// `wrap-around` is off, and Home and End go to the ends (`tool-bar-row.slint`). The «⋯» opens with ↓ as every
+// `MenuButton`, and `more-label` is its accessible name and tooltip («More»). Slint 1.19 has no toolbar role: the bar is
+// a `groupbox` named by the screen's `accessible-label`, its controls read in turn.
 //
 // With `orientation: vertical` it is a column `toolbar` wide, as Radix's vertical Toolbar: its items stack from the
-// top, separators lie across it, the last items fold into «⋯» as it gets shorter, and the menu opens beside it. It
-// holds only its items, icon-only ones being the ones that fit its width; the screen's children are not shown
-// (`tool-bar-frame.slint`).
+// top, separators lie across it, the last items fold into «⋯» as it gets shorter, the menu opens beside it, and ↑ ↓
+// walk it. It holds only its items, icon-only ones being the ones that fit its width; the screen's children are not
+// shown (`tool-bar-frame.slint`).
 //
-// Not done: Radix Toolbar's roving focus (one Tab stop, arrows between the controls), since Slint cannot walk the
-// focus over a screen's children; links and toggle groups as items (a `SegmentedControl` goes in the children).
+// Not done: the screen's children stay Tab stops of their own, outside the arrows' walk, since Slint cannot walk the
+// focus over children it does not know (Radix walks every control of the bar); links and toggle groups as items (a
+// `SegmentedControl` goes in the children).
 
 import { Size } from "../../tokens/size.slint";
 import { ButtonSize } from "../button/button.slint";

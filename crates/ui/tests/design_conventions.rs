@@ -67,6 +67,7 @@ const FOCUS_OWNERS: &[&str] = &[
     "dome-ui/components/search-field/search-field.slint",
     "dome-ui/components/select/select.slint",
     "dome-ui/components/table/table.slint",
+    "dome-ui/components/tool-bar/tool-bar-row.slint",
     "dome-ui/components/treemap/treemap.slint",
     "dome-ui/primitives/focus-target.slint",
 ];

@@ -1,12 +1,13 @@
-// The ToolBar's test window for its vertical bars (`tests/tool_bar_headless.rs`;
-// `crates/dome-ui/ui/components/tool-bar/`): a vertical toolbar of icon-only items (a button, a toggle, a separator,
-// two buttons) at the window's left edge, as tall as the test makes it, so its last items fold into «⋯». Tests only;
-// texts are the test's own, not translated.
+// The ToolBar's test window (`tests/tool_bar_headless.rs`; `crates/dome-ui/ui/components/tool-bar/`): a vertical
+// toolbar of icon-only items (a button, a toggle, a separator, two buttons) at the window's left edge, as tall as the
+// test makes it, so its last items fold into «⋯»; and a horizontal one between two buttons, for its one Tab stop and
+// its arrows. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
     Size,
     Icons,
+    Button,
     ToolBar,
     ToolBarItem,
     ToolBarItemKind,
@@ -34,7 +35,28 @@ export component KitToolBarHarness inherits DomeWindow {
         { id: "filters", text: "Filters", icon: Icons.filter, icon-only: true },
         { id: "export", text: "Export", icon: Icons.share, icon-only: true },
     ];
-    out property <string> last-id;
+
+    // The horizontal bar: as wide as the test makes it, between the buttons `before` and `after`; its third item is
+    // disabled.
+    in-out property <length> row-width: Size.dialog-lg;
+    out property <int> row-shown: row.shown-count;
+    in-out property <[ToolBarItem]> row-items: [
+        { id: "back", text: "Back", icon: Icons.corner-left-up, icon-only: true },
+        {
+            id: "panel",
+            kind: ToolBarItemKind.toggle,
+            text: "Panel",
+            icon: Icons.panel-right,
+            icon-only: true
+        },
+        { id: "delete", text: "Delete", icon: Icons.trash-2, icon-only: true, disabled: true },
+        { kind: ToolBarItemKind.separator },
+        { id: "filters", text: "Filters", icon: Icons.filter, icon-only: true },
+        { id: "export", text: "Export", icon: Icons.share, icon-only: true },
+    ];
+
+    // What was last chosen, in either bar or by the two buttons (the test clears it).
+    in-out property <string> last-id;
     out property <bool> last-checked;
     out property <int> activations;
 
@@ -52,6 +74,42 @@ export component KitToolBarHarness inherits DomeWindow {
         toggled(id, checked) => {
             root.last-id = id;
             root.last-checked = checked;
+        }
+    }
+
+    Button {
+        x: Size.dialog-sm;
+        y: 0;
+        text: "Before";
+        clicked => {
+            root.last-id = "before";
+            root.activations += 1;
+        }
+    }
+
+    row := ToolBar {
+        x: Size.dialog-sm;
+        y: Size.toolbar;
+        width: root.row-width;
+        items: root.row-items;
+        accessible-label: "Actions";
+        activated(id) => {
+            root.last-id = id;
+            root.activations += 1;
+        }
+        toggled(id, checked) => {
+            root.last-id = id;
+            root.last-checked = checked;
+        }
+    }
+
+    Button {
+        x: Size.dialog-sm;
+        y: 2 * Size.toolbar;
+        text: "After";
+        clicked => {
+            root.last-id = "after";
+            root.activations += 1;
         }
     }
 }

@@ -2,7 +2,7 @@
 //! `PanelHeader`'s items show before the rest fold into its «⋯» menu, which Slint cannot work out itself since its
 //! functions have no loops. Pure functions over the items' natural widths, measured by the Slint half; `tool_bar_fit!`
 //! wires them to an app's `ToolBarFit` global, with [`crate::breadcrumb::with_width`] and [`crate::breadcrumb::total`]
-//! for the widths.
+//! for the widths. Its keyboard walk (one Tab stop) is [`crate::roving`]'s, over the places [`skipped`] lists.
 
 use std::ops::Range;
 
@@ -58,6 +58,20 @@ pub fn folded_index(ids: &[&str], shown_count: i32, id: &str) -> i32 {
     folded(shown_count, ids.len())
         .find(|&index| ids[index] == id)
         .map_or(-1, to_index)
+}
+
+/// The places of the keyboard's walk, one per item and then the «⋯» button, each `true` where the walk skips it: a
+/// separator, a disabled item, a folded one (it is in the menu), and the «⋯» when it does not show (`more` false).
+/// [`crate::roving::step`] and [`crate::roving::edge`] read them as their `disabled` flags.
+pub fn skipped(separators: &[bool], disabled: &[bool], shown_count: i32, more: bool) -> Vec<bool> {
+    let folded = folded(shown_count, separators.len());
+    separators
+        .iter()
+        .zip(disabled)
+        .enumerate()
+        .map(|(index, (&separator, &off))| separator || off || folded.contains(&index))
+        .chain(std::iter::once(!more))
+        .collect()
 }
 
 /// A count or an index for Slint.
@@ -163,6 +177,20 @@ macro_rules! tool_bar_fit {
                 let ids: Vec<&str> = ids.iter().map(slint::SharedString::as_str).collect();
                 $crate::tool_bar::folded_index(&ids, shown_count, &id)
             });
+
+            /// The walk's places, as `dome_ui::roving` reads them.
+            fn skipped(items: &slint::ModelRc<$item>, shown_count: i32, more: bool) -> Vec<bool> {
+                let disabled: Vec<bool> = slint::Model::iter(items)
+                    .map(|item| item.disabled)
+                    .collect();
+                $crate::tool_bar::skipped(&separators(items), &disabled, shown_count, more)
+            }
+            fit.on_step(|items, shown_count, more, from, forward, wrap| {
+                $crate::roving::step(&skipped(&items, shown_count, more), from, forward, wrap)
+            });
+            fit.on_edge(|items, shown_count, more, last| {
+                $crate::roving::edge(&skipped(&items, shown_count, more), last)
+            });
             // Last: the items measured as the window was created hand their widths over again, now answered.
             fit.set_wired(true);
         }
@@ -171,7 +199,7 @@ macro_rules! tool_bar_fit {
 
 #[cfg(test)]
 mod tests {
-    use super::{folded, folded_index, shown_count};
+    use super::{folded, folded_index, shown_count, skipped};
 
     /// Four buttons 60 wide (40 for the first, which has no gap before it), then a separator (9) and a button.
     const WIDTHS: [f32; 6] = [40.0, 60.0, 60.0, 60.0, 9.0, 40.0];
@@ -250,5 +278,21 @@ mod tests {
         );
         assert_eq!(folded_index(&ids, 2, "about"), -1, "an app menu entry");
         assert_eq!(folded_index(&ids, -1, "back"), 0);
+    }
+
+    #[test]
+    fn the_walk_skips_separators_disabled_and_folded_items() {
+        // A button, a disabled one, a separator, two buttons of which the last is folded, then the «⋯».
+        let separators = [false, false, true, false, false];
+        let disabled = [false, true, false, false, false];
+        assert_eq!(
+            skipped(&separators, &disabled, 4, true),
+            [false, true, true, false, true, false]
+        );
+        assert_eq!(
+            skipped(&separators, &disabled, 5, false),
+            [false, true, true, false, false, true],
+            "everything shows, no «⋯»"
+        );
     }
 }

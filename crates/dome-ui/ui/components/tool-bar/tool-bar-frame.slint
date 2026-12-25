@@ -30,6 +30,8 @@ export component ToolBarFrame {
     in property <Orientation> orientation: Orientation.horizontal;
     // The «⋯» button's accessible name and tooltip.
     in property <string> more-label;
+    // The arrows go round from the last control to the first (Radix Toolbar's `loop`).
+    in property <bool> wrap-around: true;
     // Set by `ToolBar` and `PanelHeader`: the bar's height (a vertical bar's width) and its controls' size
     // (`docs/slint.md` › Sizes and density).
     in property <length> bar-height;
@@ -84,6 +86,7 @@ export component ToolBarFrame {
         side: root.items-side;
         orientation: root.orientation;
         more-label: root.more-label;
+        wrap-around: root.wrap-around;
         activated(id) => {
             root.activated(id);
         }
