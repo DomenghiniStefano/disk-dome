@@ -41,9 +41,10 @@ export global Theme {
     // `control`, so ≥ 4.0 on every ground (`surface` 5.0 / 5.1, `control` 4.3 / 4.3, `frame` 5.5 / 4.1).
     out property <color> ink-faint: dark ? #84888e : #5f6369;
 
-    // Pending design: the title bar's ground, «a step deeper than `bg`» (§ 2.1); the value is provisional.
+    // The title bar's ground, «a step deeper than `bg`» (§ 2.1); the current drive tab's mark, not this step, says
+    // «where you are».
     out property <color> frame: dark ? #0a0b0d : #d3d5d8;
-    // Pending design: the close button's hover, Windows' own red until the design says otherwise.
+    // The close button's hover and its glyph on it: Windows 11's own red and white.
     out property <color> caption-close: #c42b1c;
     out property <color> on-caption-close: #ffffff;
 
@@ -71,8 +72,8 @@ export global Theme {
     // at 14 % (`24` alpha). Ratios on `bg`, dark / light.
     // Deletion, errors, invalid input (6.6 / 5.0).
     out property <color> danger: dark ? #f66d67 : #b32322;
-    // Pending design: the `danger` button's hover and pressed fills (the design gives none), a step lighter / darker
-    // as the accent's.
+    // The `danger` button's hover and pressed fills, a step lighter / darker as the accent's; text on them 7.7 / 5.4
+    // (dark) and 5.9 / 6.9 (light).
     out property <color> danger-hover: dark ? #f8837e : #9f1f1e;
     out property <color> danger-pressed: dark ? #e85a54 : #8c1b1a;
     // The fill of danger info bars and badges.
@@ -103,7 +104,7 @@ export global Theme {
     // The scroll bar's thumb, `ink` at 24 % / 22 %; then hovered or dragged.
     out property <color> scroll-thumb: dark ? #e8eaec3d : #191c2038;
     out property <color> scroll-thumb-hover: dark ? #e8eaec66 : #191c205c;
-    // Pending design: the scroll bar's track while it is widened; none, since the design draws no track
+    // The scroll bar's track while it is widened; none, as Windows 11's overlay bar
     // (`crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`).
     out property <color> scroll-track: transparent;
     // Over the window behind a dialog.

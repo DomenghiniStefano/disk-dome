@@ -209,6 +209,9 @@ normal density and `caption` in compact.
 `Size.radius-*` in `crates/dome-ui/ui/tokens/size.slint`. Almost square; no pills. Round only where the shape is
 round by nature: the live-state dot, the switch's knob and track.
 
+- **Nested corners**: a frame around an inset control takes the inner radius plus the inset (the segmented control's
+  frame: `radius-control` + `segment-inset`), so the gap between the two curves stays even.
+
 ### Borders and focus
 
 `Size.border-*` and `Size.focus-gap` in `crates/dome-ui/ui/tokens/size.slint`.

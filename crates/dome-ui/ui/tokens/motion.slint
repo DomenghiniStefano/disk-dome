@@ -15,27 +15,26 @@ export global Motion {
     // `crates/dome-ui/ui/components/progress-bar/progress-bar.slint`); 0 with reduced motion, and the segment stays
     // still.
     out property <duration> progress-sweep: slow * 6;
-    // Pending design: one turn of the progress ring of a pending row (`crates/dome-ui/ui/components/table/table.slint`)
+    // One turn of the progress ring of a pending row (`crates/dome-ui/ui/components/table/table.slint`)
     // or a busy search field (`crates/dome-ui/ui/components/search-field/search-field.slint`), which turns at an even
     // pace while the work goes on; 0 with reduced motion, and the ring stays still.
     out property <duration> spin: reduced ? 0ms : 1000ms;
     // The search applies after the typing rests this long; Enter applies at once
     // (`crates/dome-ui/ui/components/search-field/search-field.slint`).
     out property <duration> search-rest: 150ms;
-    // Pending design: how long the scroll bar stays after the scrolling stops, or keeps its hovered look after the
-    // pointer leaves it (`crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`; the design says only «while
-    // scrolling»).
+    // How long the scroll bar stays after the scrolling stops, or keeps its hovered look after the pointer leaves it
+    // (`crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`), about as long as Windows 11's overlay bar.
     out property <duration> scrollbar-linger: 1000ms;
-    // Pending design: a held scroll bar arrow or track starts repeating after this, then repeats every interval.
+    // A held scroll bar arrow or track starts repeating after this, then repeats every interval (Windows-like).
     out property <duration> repeat-delay: 400ms;
     out property <duration> repeat-interval: 50ms;
     // The mouse rest before a tooltip, even with reduced motion; on keyboard focus it shows at once.
     out property <duration> tooltip-delay: 500ms;
-    // Pending design: after a tooltip closes, another one within this time opens without waiting (Radix's 300 ms).
+    // After a tooltip closes, another one within this time opens without waiting (Radix's 300 ms).
     out property <duration> tooltip-skip: 300ms;
-    // Pending design: how long the pointer rests on an item before its submenu opens (Windows' default, 400 ms).
+    // How long the pointer rests on an item before its submenu opens (Windows' default, 400 ms).
     out property <duration> submenu-delay: 400ms;
-    // Pending design: letters typed within this time make one search in a menu; a longer pause starts a new one.
+    // Letters typed within this time make one search in a menu; a longer pause starts a new one (Windows' own reset).
     out property <duration> typeahead-reset: 1000ms;
     // How long a toast stays (`crates/dome-ui/ui/components/notice/toast.slint`): `notice-read` plus
     // `notice-per-character` for each character of its text, at least `notice-min` (`notice-min-action` with an action,

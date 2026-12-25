@@ -18,7 +18,7 @@ use slint::platform::Key;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 600;
-/// 22 px in Explore's bar (`bar-control`), 20 in compact (pending design).
+/// 22 px in Explore's bar (`bar-control`), 20 in compact.
 const SWITCH_H: f32 = 22.0;
 const SWITCH_H_COMPACT: f32 = 20.0;
 /// `Size.segment-inset`: the frame around the segments.
