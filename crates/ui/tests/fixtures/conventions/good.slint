@@ -28,4 +28,7 @@ export component Good inherits Rectangle {
     wait := Wait { interval: Motion.fast; }
     SessionTimer { }
     function typed() { wait.start(); }
+    // A filled control steps its fill; a control with no fill at rest takes the veil, `transparent` at rest.
+    function filled(hovered: bool) -> color { return hovered ? Theme.control-hover : Theme.control; }
+    function bare(hovered: bool) -> color { return hovered ? Theme.state-hover : transparent; }
 }

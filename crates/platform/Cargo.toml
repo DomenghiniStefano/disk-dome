@@ -1,6 +1,6 @@
 [package]
 name = "diskdome-platform"
-description = "Operating-system services DiskDome needs outside the scanners: process memory, later the shell actions."
+description = "Operating-system services DiskDome needs outside the scanners: process memory, the volumes, the own title bar, later the shell actions."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

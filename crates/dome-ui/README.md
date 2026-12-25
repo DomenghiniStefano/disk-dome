@@ -5,8 +5,9 @@ Nothing in it is specific to DiskDome; it moves to its own repository with the s
 https://trello.com/c/9yiz5cgx), and the name is provisional.
 
 Where each kind of fact lives: a value, with its use and reason, in its token file (`ui/tokens/`); the rules, the
-checks with their blind spots and the Slint traps in `docs/slint.md`; what a component does, until its behaviour moves
-to its tests, in `docs/screens.md` § 5; the look on the canvas «DiskDome — design system»
+checks with their blind spots and the Slint traps in `docs/slint.md`; what a component does in its tests and the
+header comment of its file (its interface and what it does not do yet); the shared states in `docs/screens.md` § 5;
+the look on the canvas «DiskDome — design system»
 (https://claude.ai/artifact/9uEkqjsB82zrQAAr9x97CD); the reasons in `docs/decisions.md`; open design questions for
 the designer in `docs/design-questions.md`. This file is the map.
 
@@ -57,14 +58,15 @@ crates/ui/ui/components/         DiskDome's own components, built only from `@do
 ```
 
 The primitives (`ui/primitives/`): `FocusTarget` (one keyboard stop), `Pressable` (pointer + keyboard, the states
-of § 5), `FocusRing`, `ProgressRing`, `TextEntry` (the one editable text, which like `Label` sets font properties),
-`placement.slint` (`Viewport` and `Placement`: where a popup goes, `docs/slint.md` › Layers and collisions),
-`PopupSurface` (the floating surface), `FieldFrame` (a field's box), `Wait` (a one-shot wait, the one `Timer` of Dome
-UI), `Typeahead` (a type-ahead's letters), and the globals `NoticeLook` (a notice's
-colours, icon and announcement), `BarValue` (how much of its track a bar fills) and `TooltipLayer` (the window's one
-tooltip, drawn by `DomeWindow` or by the popup it is in).
-`index.slint` also exports `Pressable`, `FocusTarget`, `FocusRing` and `ProgressRing` for an app's own components;
-screens never use them.
+of § 5), `FocusRing`, `ProgressRing`, `StateLook` (the one hover and press veil of a control with no fill at rest),
+`TabMark` (the current tab's `accent` mark), `TextEntry` (the one editable text, which like `Label` sets font
+properties), `placement.slint` (`Viewport` and `Placement`: where a popup goes, `docs/slint.md` › Layers and
+collisions), `PopupSurface` (the floating surface), `FieldFrame` (a field's box), `Wait` (a one-shot wait, the one
+`Timer` of Dome UI), `Typeahead` (a type-ahead's letters), and the globals `NoticeLook` (a notice's colours, icon and
+announcement), `BarValue` (how much of its track a bar fills) and `TooltipLayer` (the window's one tooltip, drawn by
+`DomeWindow` or by the popup it is in).
+`index.slint` also exports `Pressable`, `FocusTarget`, `FocusRing`, `ProgressRing`, `StateLook` and `TabMark` for an
+app's own components; screens never use them.
 
 ## Run-time switches
 
@@ -83,8 +85,8 @@ switching redraws without restarting, and no component reads them to pick a look
 ## Components
 
 One line per component: what it is for · its file under `ui/` · its Kit section in `crates/ui/ui/kit/` · its
-off-screen test (in `crates/dome-ui-harness/tests/` unless a path says otherwise). Spec: `docs/screens.md` § 5; a row
-without a § holds its behaviour in the component's header comment and its test.
+off-screen test (in `crates/dome-ui-harness/tests/` unless a path says otherwise). A component's behaviour is in its
+header comment and its test.
 
 | Component | What for | File | Kit section | Test |
 | --- | --- | --- | --- | --- |

@@ -12,6 +12,7 @@ import { InkTone } from "../../tones.slint";
 import { KitState } from "../../kit-state.slint";
 import { Pressable } from "../../primitives/pressable.slint";
 import { FocusRing } from "../../primitives/focus-ring.slint";
+import { StateLook } from "../../primitives/state-look.slint";
 import { ButtonContent } from "../button/button-content.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
 
@@ -24,8 +25,7 @@ export enum ToggleVariant { ghost, outline }
 
 global ToggleLook {
     public pure function fill(checked: bool, hovered: bool, pressed: bool) -> color {
-        return checked ? Theme.accent-soft : pressed ? Theme.control-pressed : hovered ? Theme.control-hover
-            : transparent;
+        return checked ? Theme.accent-soft : StateLook.veil(hovered, pressed);
     }
 
     public pure function edge(variant: ToggleVariant) -> length {

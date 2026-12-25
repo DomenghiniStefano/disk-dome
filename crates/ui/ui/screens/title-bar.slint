@@ -1,0 +1,152 @@
+// The title bar (§ 2.1, decision of 2026-11-25), `titlebar` tall on `frame`: the app mark, the drive tabs with their
+// «+», the drag area and the caption buttons. Windows takes the caption away and asks this bar where its controls are
+// (`WindowApi`, `src/title_bar.rs`): the rest drags the window, a double click maximises it, a right click opens
+// Windows' window menu. The caption buttons are not Tab stops, as Windows' own.
+//
+// Not done here, waiting for Dome UI (design cards): Windows' caption buttons (46 wide, the bar's height, a red Close
+// on hover, Windows' glyphs) are ghost icon `Button`s, Minimize with `chevron-down` (Lucide's `minus` is not in the
+// set); the mark is the favicon drawn by `Icon`, tinted `accent` (no full-colour image component).
+
+import {
+    Button,
+    ButtonVariant,
+    Icon,
+    Icons,
+    InkTone,
+    Size,
+    Theme,
+} from "@dome-ui";
+import { DriveTabs } from "../components/drive-tabs.slint";
+import { DrivesApi } from "drives-api.slint";
+
+// The window's caption, answered by Rust (`src/main_window.rs`, `src/title_bar.rs`).
+export global WindowApi {
+    // The window is maximised: the middle caption button restores it.
+    in property <bool> maximized;
+    // Where the bar's own controls are, for Windows' hit test: the bar's height, the tabs from `tabs-start` to
+    // `tabs-end`, the caption buttons from `captions-start` to the window's end. Written by the bar, read by Rust.
+    in-out property <length> bar-height;
+    in-out property <length> tabs-start;
+    in-out property <length> tabs-end;
+    in-out property <length> captions-start;
+
+    callback minimize-requested();
+    callback maximize-requested();
+    callback close-requested();
+    // The bar moved its controls: Windows' hit test follows them.
+    callback regions-placed();
+}
+
+// One caption button, centred on the bar's height, out of the Tab order.
+component CaptionButton inherits VerticalLayout {
+    in property <image> icon;
+    // Its accessible name and tooltip.
+    in property <string> label;
+
+    callback clicked();
+
+    alignment: center;
+
+    Button {
+        icon: root.icon;
+        variant: ButtonVariant.ghost;
+        focusable: false;
+        accessible-label: root.label;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component TitleBar inherits Rectangle {
+    property <length> tabs-start: tabs.x;
+    property <length> tabs-end: tabs.x + tabs.width;
+    property <length> captions-start: captions.x;
+
+    function place() {
+        WindowApi.bar-height = root.height;
+        WindowApi.tabs-start = root.tabs-start;
+        WindowApi.tabs-end = root.tabs-end;
+        WindowApi.captions-start = root.captions-start;
+        WindowApi.regions-placed();
+    }
+
+    init => {
+        root.place();
+    }
+    changed tabs-start => {
+        root.place();
+    }
+    changed tabs-end => {
+        root.place();
+    }
+    changed captions-start => {
+        root.place();
+    }
+
+    height: Size.titlebar;
+    background: Theme.frame;
+
+    HorizontalLayout {
+        padding-left: Size.space-8;
+        spacing: Size.space-8;
+
+        VerticalLayout {
+            alignment: center;
+
+            Icon {
+                source: @image-url("../assets/brand/favicon.svg");
+                tone: InkTone.accent;
+            }
+        }
+
+        tabs := DriveTabs {
+            tabs: DrivesApi.tabs;
+            current-index <=> DrivesApi.current-index;
+            picker-drives: DrivesApi.picker-drives;
+            drive-chosen(index) => {
+                DrivesApi.drive-chosen(index);
+            }
+            close-requested(index) => {
+                DrivesApi.close-requested(index);
+            }
+            choose-folder-requested => {
+                DrivesApi.choose-folder-requested();
+            }
+            network-path-requested => {
+                DrivesApi.network-path-requested();
+            }
+        }
+
+        // The drag area: everything the tabs and the buttons leave.
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+
+        captions := HorizontalLayout {
+            CaptionButton {
+                icon: Icons.chevron-down;
+                label: @tr("Minimize");
+                clicked => {
+                    WindowApi.minimize-requested();
+                }
+            }
+
+            CaptionButton {
+                icon: WindowApi.maximized ? Icons.copy : Icons.square;
+                label: WindowApi.maximized ? @tr("Restore") : @tr("Maximize");
+                clicked => {
+                    WindowApi.maximize-requested();
+                }
+            }
+
+            CaptionButton {
+                icon: Icons.x;
+                label: @tr("Close");
+                clicked => {
+                    WindowApi.close-requested();
+                }
+            }
+        }
+    }
+}

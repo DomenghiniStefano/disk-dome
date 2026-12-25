@@ -309,6 +309,10 @@ fn badge_kbd_chip_and_breadcrumb() {
     headless.click(4.0, free_y);
     settle(&mut headless);
     assert_eq!((harness.get_free_index(), harness.get_free_count()), (0, 1));
+    // The segment's hover fill settled first: `state-hover` over the dark `bg` blends to `raised`, so a fill mid-fade
+    // would change the count.
+    headless.wait(AFTER_FAST);
+    settle(&mut headless);
     let calm = raised_pixels(&headless, raised);
     headless.press_key(Key::Tab);
     settle(&mut headless);

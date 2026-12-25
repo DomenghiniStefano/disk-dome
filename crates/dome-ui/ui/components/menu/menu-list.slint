@@ -4,7 +4,7 @@
 // `Menu`, or on its own where a list behaves like a menu (the command palette).
 //
 // The label is `body`; a hint and the shortcut are `caption` `ink-faint`, the shortcut at the row's end; a section
-// title is `overline`. The highlight, from the pointer or the keys, is `control-hover`, not the accent: a menu is not
+// title is `overline`. The highlight, from the pointer or the keys, is `state-hover`, not the accent: a menu is not
 // a selection. A `danger` item has its text and icon in `danger`; a disabled one is faded by `disabled`, highlighted
 // by the keys but never chosen, as in Windows. A long label is cut at `list-max-width`. A disabled item's `reason`, or
 // else a cut label's whole text, shows in the row's tooltip: after the delay on hover, at once on the keys' highlight
@@ -20,6 +20,7 @@ import { TypeStep } from "../../tokens/type.slint";
 import { Icons } from "../../icons/icons.slint";
 import { InkTone } from "../../tones.slint";
 import { InputMode } from "../../input-mode.slint";
+import { StateLook } from "../../primitives/state-look.slint";
 import { Label } from "../label/label.slint";
 import { Icon, IconSize } from "../icon/icon.slint";
 import { ScrollBar } from "../scroll-bar/scroll-bar.slint";
@@ -163,7 +164,7 @@ component MenuRow {
 
     if root.item && root.shown: Rectangle {
         border-radius: Size.radius-item;
-        background: root.highlighted ? Theme.control-hover : transparent;
+        background: StateLook.veil(root.highlighted, false);
         animate background { duration: Motion.fast; }
     }
 

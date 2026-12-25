@@ -160,4 +160,4 @@ Open design questions for the designer: the app does today (or, for a screen not
 
 ## Chosen, tell us if you disagree
 
-- **Q103. Drive tabs: how does the current tab stand out?** Its fill and the hover fill barely differ (1.04:1 dark, 1.11:1 light). Chosen: a 2 px `accent` line under the current tab only (9.00:1 dark, 3.43:1 light); not in the app yet, which only gives the tab the `bg` fill. Other options: a lighter fill for the current tab; a `line` border on three sides.
+- **Q103. Drive tabs: how does the current tab stand out?** Its fill and the hover fill barely differ (1.04:1 dark, 1.11:1 light). Chosen: a 2 px `accent` line under the current tab only (9.00:1 dark, 3.43:1 light), over its `bg` fill. Other options: a lighter fill for the current tab; a `line` border on three sides.

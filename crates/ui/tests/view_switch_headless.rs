@@ -1,5 +1,6 @@
 //! The ViewSwitch off screen (`crates/ui/ui/components/view-switch.slint`), on the test window `KitViewSwitchHarness`:
-//! 22 px tall in Explore's 28 px bar (20 in compact); «Both» chosen first; a click chooses, the arrows, Home and End
+//! 22 px tall in Explore's 28 px bar (20 in compact); «Both» chosen first; a click chooses, the chosen segment in
+//! `accent-soft` and a hovered one in `state-hover`, which differ; the arrows, Home and End
 //! choose going round; Ctrl+Alt+1 / 2 / 3 choose from the window's content and the other chords pass on; a layout the
 //! screen sets shows; a segment's tooltip shows on rest and at once from the keyboard; a screen reader hears a radio
 //! group «Layout» of three radio buttons, the chosen one checked.
@@ -24,6 +25,8 @@ const SWITCH_H_COMPACT: f32 = 20.0;
 const INSET: f32 = 2.0;
 /// Inside a segment, past its rounded corner and off its centred content: a pixel of its own fill.
 const FILL_PROBE: f32 = 4.0;
+/// How far a translucent fill's pixel may be from its computed blend, per channel (the renderer rounds).
+const BLEND_TOLERANCE: u8 = 2;
 /// Past `Motion.fast` (90 ms), the segments' fade.
 const AFTER_FADE: Duration = Duration::from_millis(150);
 /// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
@@ -37,6 +40,28 @@ fn settle(headless: &mut Headless) {
 
 fn rgba(colour: slint::Color) -> [u8; 4] {
     [colour.red(), colour.green(), colour.blue(), colour.alpha()]
+}
+
+/// A translucent `colour` laid over an opaque `ground`, as the renderer blends it.
+fn over(colour: slint::Color, ground: slint::Color) -> [u8; 4] {
+    let alpha = u32::from(colour.alpha());
+    let mix = |top: u8, under: u8| {
+        u8::try_from((u32::from(top) * alpha + u32::from(under) * (255 - alpha)) / 255)
+            .unwrap_or(u8::MAX)
+    };
+    [
+        mix(colour.red(), ground.red()),
+        mix(colour.green(), ground.green()),
+        mix(colour.blue(), ground.blue()),
+        255,
+    ]
+}
+
+/// Whether two pixels are the same colour, give or take the renderer's rounding of a blend.
+fn near(got: [u8; 4], want: [u8; 4]) -> bool {
+    got.iter()
+        .zip(want.iter())
+        .all(|(got, want)| got.abs_diff(*want) <= BLEND_TOLERANCE)
 }
 
 /// One test: the headless platform is installed once per thread.
@@ -65,21 +90,43 @@ fn view_switch_chooses_by_pointer_keys_and_shortcuts() {
     let middle_y = at.y + SWITCH_H / 2.0;
     let first_x = at.x + INSET + FILL_PROBE;
     let last_x = at.x + width - INSET - FILL_PROBE;
-    let raised = rgba(harness.global::<Theme>().get_raised());
+    let theme = harness.global::<Theme>();
+    let frame = rgba(theme.get_control());
+    let chosen = over(theme.get_accent_soft(), theme.get_control());
+    let hovered = over(theme.get_state_hover(), theme.get_control());
     let fill =
         |headless: &Headless, x: f32| headless.pixel(x as usize, (at.y + INSET + 2.0) as usize);
 
-    // A click on «Map» chooses it: its segment takes `raised`.
+    // A click on «Map» chooses it: its segment takes `accent-soft` over the frame's `control`, under the pointer too.
     headless.click(last_x, middle_y);
     headless.wait(AFTER_FADE);
     assert_eq!(harness.get_current(), ExploreView::Map);
     assert_eq!(harness.get_said(), "selected map");
-    assert_eq!(
-        fill(&headless, last_x),
-        raised,
-        "the chosen segment is raised"
+    let got = fill(&headless, last_x);
+    assert!(
+        near(got, chosen),
+        "the chosen segment is `accent-soft` ({got:?} against {chosen:?})"
     );
-    assert_ne!(fill(&headless, first_x), raised, "the others are not");
+    assert_eq!(
+        fill(&headless, first_x),
+        frame,
+        "the others have no fill of their own"
+    );
+
+    // Another segment under the pointer takes `state-hover`, which reads apart from the chosen one.
+    headless.hover(first_x, middle_y);
+    headless.wait(AFTER_FADE);
+    let got = fill(&headless, first_x);
+    assert!(
+        near(got, hovered),
+        "a hovered segment is `state-hover` ({got:?} against {hovered:?})"
+    );
+    assert!(
+        !near(got, fill(&headless, last_x)),
+        "hovered and chosen differ"
+    );
+    headless.hover(last_x, middle_y);
+    headless.wait(AFTER_FADE);
 
     // The arrows, Home and End, going round.
     headless.press_key(Key::RightArrow);
@@ -138,9 +185,8 @@ fn view_switch_chooses_by_pointer_keys_and_shortcuts() {
     // A layout the screen sets, after the user's own choices, shows.
     harness.set_current(ExploreView::Table);
     headless.wait(AFTER_FADE);
-    assert_eq!(
-        fill(&headless, first_x),
-        raised,
+    assert!(
+        near(fill(&headless, first_x), chosen),
         "the layout the screen sets is the chosen segment"
     );
 
