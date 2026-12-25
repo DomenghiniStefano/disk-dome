@@ -36,7 +36,8 @@ const OPENED: Duration = Duration::from_millis(300);
 /// Into a button from its start, past its rounded corner and before its icon or text: its fill.
 const FILL_DX: f32 = 2.0;
 
-const GIB: u64 = 1 << 30;
+/// `table_cells::GIB` as a volume's `u64` bytes.
+const GIB: u64 = diskdome_ui::table_cells::GIB as u64;
 
 /// A content screen as the test finds it: its tab, its title (the empty state's accessible name), the label of its
 /// lowest control, and the name of its shots.

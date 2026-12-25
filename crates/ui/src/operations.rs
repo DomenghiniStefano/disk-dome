@@ -102,8 +102,10 @@ fn tooltip(look: &OperationLook<'_>, operations: &ModelRc<Operation>) -> SharedS
 mod tests {
     use super::{figures, summary};
     use crate::generated::Operation;
+    use crate::table_cells;
 
-    const GIB: f32 = (1u64 << 30) as f32;
+    /// `table_cells::GIB` as an operation's `f32` bytes.
+    const GIB: f32 = table_cells::GIB as f32;
 
     fn operation(done: f32, total: f32) -> Operation {
         Operation {

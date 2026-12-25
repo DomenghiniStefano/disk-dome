@@ -982,7 +982,6 @@ dependencies = [
  "dome-ui-headless",
  "i-slint-backend-testing",
  "raw-window-handle",
- "rayon",
  "regex",
  "slint",
  "slint-build",

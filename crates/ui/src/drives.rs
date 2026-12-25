@@ -1,19 +1,20 @@
 //! The answers DiskDome's drive components cannot compute in Slint (`ui/components/drive.slint`,
 //! `crates/ui/ui/components/drive-tabs.slint`, `crates/ui/ui/components/drive-picker.slint`): the DrivePicker's menu
-//! and what its entries stand for, the tabs' «⋯» menu, and where the current tab goes when one closes; and the plain
-//! `Drive` rows themselves: a volume of this PC as a row, a tab opened or closed. Pure functions over the rows;
-//! `install` wires them on a window. The main window (`main_window.rs`) and the Kit's fake PC (`kit_drives.rs`) both
-//! build on them.
+//! and what its entries stand for, the tabs' «⋯» menu, and where the current tab goes when one closes; a drive's name,
+//! written here once for these menus and for Slint (`DriveLook.title`); and the plain `Drive` rows themselves: a volume
+//! of this PC as a row, a tab opened or closed. Pure functions over the rows; `install` wires them on a window. The
+//! main window (`main_window.rs`) and the Kit's fake PC (`kit_drives.rs`) both build on them.
 
 use diskdome_platform::volumes::{Volume, VolumeKind};
-use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString};
 
 use crate::drive_fit;
 use crate::table_cells::size_text;
+use crate::{model, to_int};
 
 use crate::generated::{
-    Drive, DriveKind, DriveMenuTexts, DriveNav, DrivePick, DrivePickKind, DriveScanState,
-    MenuEntry, MenuEntryKind,
+    Drive, DriveKind, DriveLook, DriveMenuTexts, DriveNav, DrivePick, DrivePickKind,
+    DriveScanState, MenuEntry, MenuEntryKind,
 };
 
 /// The file system whose index DiskDome reads (the fast scan, § 6.7).
@@ -28,16 +29,25 @@ const NETWORK_PATH_ID: &str = "network-path";
 const DOT: &str = " · ";
 
 /// Wires the window's `DriveNav` global: call it once per window that shows the drive components.
-pub fn install<'a, T>(window: &'a T)
+pub fn install<T>(window: &T)
 where
-    T: ComponentHandle,
-    DriveNav<'a>: slint::Global<'a, T>,
+    T: ComponentHandle + 'static,
+    for<'a> DriveNav<'a>: slint::Global<'a, T>,
+    for<'a> DriveLook<'a>: slint::Global<'a, T>,
 {
     let nav = window.global::<DriveNav>();
-    nav.on_picker_entries(|drives, recent, texts| {
-        model(picker_entries(&rows(&drives), &rows(&recent), &texts))
+    let weak = window.as_weak();
+    nav.on_picker_entries(move |drives, recent, texts| {
+        // The icons are Slint's assets: each entry takes its drive's from `DriveLook.icon`.
+        let icon = |kind| {
+            weak.upgrade()
+                .map(|window| window.global::<DriveLook>().invoke_icon(kind))
+                .unwrap_or_default()
+        };
+        model(picker_entries(&rows(&drives), &rows(&recent), &texts, icon))
     });
     nav.on_pick(|id| pick(&id));
+    nav.on_title(|drive| title(&drive).into());
     nav.on_tab_entries(|tabs, current, texts| model(tab_entries(&rows(&tabs), current, &texts)));
     nav.on_slots(drive_fit::slots);
     nav.on_room(|sizes, gap, more| drive_fit::room(&drive_fit::tracked(&sizes), gap, more));
@@ -48,22 +58,9 @@ where
     nav.set_wired(true);
 }
 
-/// The rows of a drives model, to change and give back with `drives_model`.
+/// The rows of a drives model, to change and give back with `crate::model`.
 pub fn rows(model: &ModelRc<Drive>) -> Vec<Drive> {
     model.iter().collect()
-}
-
-pub fn drives_model(drives: Vec<Drive>) -> ModelRc<Drive> {
-    ModelRc::new(VecModel::from(drives))
-}
-
-fn model(entries: Vec<MenuEntry>) -> ModelRc<MenuEntry> {
-    ModelRc::new(VecModel::from(entries))
-}
-
-/// A count as Slint's `int`.
-pub fn to_int(count: usize) -> i32 {
-    i32::try_from(count).unwrap_or(i32::MAX)
 }
 
 /// A place in `items` (a picker's drives, Start's cards) as an index, if it is one.
@@ -124,22 +121,13 @@ pub fn close_tab(tabs: &mut Vec<Drive>, current: i32, index: i32) -> Option<(Dri
     Some((tabs.remove(at), after_close(current, index, count)))
 }
 
-/// The name as This PC writes it, «Windows (C:)»; a folder or a network path by its name. The same rule as
-/// `DriveLook.title` in Slint, which words the tabs and cards.
+/// The name as This PC writes it, «Windows (C:)»; a folder or a network path by its name. The tabs and cards show it
+/// through `DriveNav.title`.
 pub fn title(drive: &Drive) -> String {
     if drive.label.is_empty() {
         drive.name.to_string()
     } else {
         format!("{} ({})", drive.label, drive.name)
-    }
-}
-
-fn icon(kind: DriveKind, texts: &DriveMenuTexts) -> Image {
-    match kind {
-        DriveKind::Fixed => texts.fixed_icon.clone(),
-        DriveKind::Removable => texts.removable_icon.clone(),
-        DriveKind::Network => texts.network_icon.clone(),
-        DriveKind::Folder => texts.folder_icon.clone(),
     }
 }
 
@@ -164,11 +152,13 @@ fn item(id: String, label: SharedString, icon: Image) -> MenuEntry {
 
 /// The DrivePicker's menu (`crates/ui/ui/components/drive-picker.slint`): the drives that have no tab with their usage
 /// bar, file system and fast scan; a separator and «Recent» with the recent folders and network paths, their path as
-/// hint; a separator, «Choose a folder…» and «Network path…». The menu hides a separator that would lead.
+/// hint; a separator, «Choose a folder…» and «Network path…». The menu hides a separator that would lead. `icon` is a
+/// drive kind's icon (`DriveLook.icon`).
 pub fn picker_entries(
     drives: &[Drive],
     recent: &[Drive],
     texts: &DriveMenuTexts,
+    icon: impl Fn(DriveKind) -> Image,
 ) -> Vec<MenuEntry> {
     let mut entries: Vec<MenuEntry> = drives
         .iter()
@@ -180,7 +170,7 @@ pub fn picker_entries(
             ..item(
                 format!("{DRIVE_ID}{index}"),
                 title(drive).into(),
-                icon(drive.kind, texts),
+                icon(drive.kind),
             )
         })
         .collect();
@@ -196,7 +186,7 @@ pub fn picker_entries(
             ..item(
                 format!("{RECENT_ID}{index}"),
                 title(path).into(),
-                icon(path.kind, texts),
+                icon(path.kind),
             )
         }));
     }
@@ -209,7 +199,7 @@ pub fn picker_entries(
     entries.push(item(
         NETWORK_PATH_ID.to_owned(),
         texts.network_path.clone(),
-        texts.network_icon.clone(),
+        icon(DriveKind::Network),
     ));
     entries
 }
@@ -276,14 +266,29 @@ mod tests {
     use diskdome_platform::VolumeSpace;
     use diskdome_platform::volumes::{Volume, VolumeKind};
 
+    use slint::{Image, SharedPixelBuffer};
+
     use super::{
         after_close, close_tab, from_volume, open_tab, pick, picker_entries, tab_entries, title,
     };
     use crate::generated::{
         Drive, DriveKind, DriveMenuTexts, DrivePickKind, DriveScanState, MenuEntry, MenuEntryKind,
     };
+    use crate::table_cells;
 
-    const GIB: u64 = 1 << 30;
+    /// `table_cells::GIB` as a volume's `u64` bytes.
+    const GIB: u64 = table_cells::GIB as u64;
+
+    /// A kind's stand-in for `DriveLook.icon`, told apart by its width.
+    fn icon(kind: DriveKind) -> Image {
+        let width = match kind {
+            DriveKind::Fixed => 1,
+            DriveKind::Removable => 2,
+            DriveKind::Network => 3,
+            DriveKind::Folder => 4,
+        };
+        Image::from_rgba8(SharedPixelBuffer::new(width, 1))
+    }
 
     fn volume(kind: VolumeKind, file_system: &str) -> Volume {
         Volume {
@@ -404,7 +409,7 @@ mod tests {
             path: "D:\\Projects\\emu-dome".into(),
             ..drive("emu-dome", "")
         };
-        let entries = picker_entries(&[network, fast], &[recent], &texts());
+        let entries = picker_entries(&[network, fast], &[recent], &texts(), icon);
         assert_eq!(
             labels(&entries),
             [
@@ -434,6 +439,15 @@ mod tests {
             "a recent path says where it is"
         );
         assert_eq!(entries[4].meter_max, 0.0, "a folder has no usage bar");
+        let icons: Vec<u32> = entries
+            .iter()
+            .map(|entry| entry.icon.size().width)
+            .collect();
+        assert_eq!(
+            icons,
+            [3, 1, 0, 0, 4, 0, 0, 3],
+            "each entry takes its kind's icon; «Network path…» the network's"
+        );
         let picks: Vec<(DrivePickKind, i32)> = entries
             .iter()
             .map(|entry| {
@@ -455,7 +469,7 @@ mod tests {
 
     #[test]
     fn without_drives_or_recent_the_picker_keeps_the_two_ways() {
-        let entries = picker_entries(&[], &[], &texts());
+        let entries = picker_entries(&[], &[], &texts(), icon);
         assert_eq!(labels(&entries), ["", "Choose a folder…", "Network path…"]);
         assert_eq!(
             entries[0].kind,

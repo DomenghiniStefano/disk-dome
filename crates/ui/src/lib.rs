@@ -1,5 +1,5 @@
 //! DiskDome's desktop interface. The binary (`src/main.rs`) only opens the window; the code lives here so the
-//! examples and tests can reach it.
+//! tests can reach it.
 
 // The Rust that Slint generates from the .slint files does not follow the workspace's lints.
 #[allow(
@@ -34,11 +34,17 @@ pub mod kit_tree;
 pub mod kit_treemap;
 pub mod main_window;
 pub mod operations;
-#[cfg(feature = "spikes")]
-pub mod proof;
-#[cfg(feature = "spikes")]
-pub mod spike;
 pub mod table_cells;
 #[cfg(feature = "kit")]
 pub mod table_columns;
 pub mod title_bar;
+
+/// Rows as a model for Slint, to change and give back whole.
+pub fn model<T: Clone + 'static>(rows: Vec<T>) -> slint::ModelRc<T> {
+    slint::ModelRc::new(slint::VecModel::from(rows))
+}
+
+/// A count or a place as Slint's `int`: saturated rather than a panic if it ever did not fit.
+pub fn to_int(count: usize) -> i32 {
+    i32::try_from(count).unwrap_or(i32::MAX)
+}

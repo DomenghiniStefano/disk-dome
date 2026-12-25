@@ -7,9 +7,12 @@ use slint::{ModelRc, SharedString};
 
 use crate::generated::{InkTone, TableCell};
 
-const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+/// The units a size is written in.
+pub const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
 /// Sizes step by 1024 (labelled as File Explorer does); counts by 1000.
 const SIZE_STEP: f64 = 1024.0;
+/// One GiB in bytes, the unit File Explorer calls GB.
+pub const GIB: f64 = SIZE_STEP * SIZE_STEP * SIZE_STEP;
 const COUNT_STEP: f64 = 1000.0;
 const COUNT_UNITS: [&str; 4] = ["", "K", "M", "B"];
 /// A size or a count shows three significant figures (§ 4.1)...
@@ -175,7 +178,7 @@ pub fn exact_percent_text(part: u64, whole: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        bytes_text, count_text, exact_percent_text, percent_text, size_cell, size_of_text,
+        GIB, bytes_text, count_text, exact_percent_text, percent_text, size_cell, size_of_text,
         size_text,
     };
     use crate::generated::InkTone;
@@ -184,7 +187,6 @@ mod tests {
     /// decimals.
     #[test]
     fn a_part_is_written_in_its_wholes_unit() {
-        const GIB: f64 = (1u64 << 30) as f64;
         assert_eq!(
             size_of_text(1.2 * GIB, 4.2 * GIB),
             ("1.20".into(), "4.20 GB".into())
