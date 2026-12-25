@@ -600,7 +600,7 @@ States, with the same meaning everywhere:
 | State | Look |
 | --- | --- |
 | rest | as specified per component |
-| hover | a control with no fill at rest (a ghost button, a toggle that is off, a tab, a segment, a menu item): `state-hover`, laid over its ground (`StateLook`, `crates/dome-ui/ui/primitives/state-look.slint`); a filled one: its next fill (`control-hover`, `accent-hover`); a table row: `hover`; `fast` |
+| hover | a control with no fill at rest (a ghost button, a toggle that is off, a tab, a segment, a menu item, an empty check box, a sortable column header): `state-hover`, laid over its ground (`StateLook`, `crates/dome-ui/ui/primitives/state-look.slint`); a filled one: its next fill (`control-hover`, `accent-hover`); a table row: `hover`; `fast` |
 | pressed | `state-press`, `control-pressed` or `accent-pressed`, by the same rule; no scaling (desktop, dense) |
 | focused (keyboard) | focus ring in `focus`, the neutral `ink` (`docs/slint.md` › Borders and focus); a focused field's edge is `accent-text` |
 | disabled | `disabled` opacity on the whole control, no hover, reason in the tooltip |

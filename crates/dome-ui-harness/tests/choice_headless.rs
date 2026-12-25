@@ -1,16 +1,17 @@
 //! The choice controls off screen (`crates/dome-ui/ui/components/choice/`), on their test window
-//! `KitChoiceHarness`: a check box's row and its `line-strong` edge, a click and Space flipping it (Enter does not),
-//! the indeterminate box ticked by a click and by Space and `toggled` never saying `indeterminate`, a long label cut
-//! and said whole in the tooltip (on hover, on keyboard focus, put away by Esc) or wrapped onto more lines beside the
-//! box, a disabled box that does not flip and says why; a radio group of one Tab stop, chosen by Space, click and
-//! every arrow, skipping its disabled item (which says why) and going round the ends, Enter doing nothing; a switch
-//! flipped by click, Space and Enter with its knob sliding, a radio item and the switch saying their tooltip on keyboard
-//! focus and putting it away on Esc, and a switch whose label on the left puts it at the end of its row.
+//! `KitChoiceHarness`: a check box's row and its `line-strong` edge, the veil when it is hovered or pressed empty, a
+//! click and Space flipping it (Enter does not), the indeterminate box ticked by a click and by Space and `toggled`
+//! never saying `indeterminate`, a long label cut and said whole in the tooltip (on hover, on keyboard focus, put away
+//! by Esc) or wrapped onto more lines beside the box, a disabled box that does not flip and says why; a radio group of
+//! one Tab stop, chosen by Space, click and every arrow, skipping its disabled item (which says why) and going round
+//! the ends, Enter doing nothing; a switch flipped by click, Space and Enter with its knob sliding, a radio item and
+//! the switch saying their tooltip on keyboard focus and putting it away on Esc, and a switch whose label on the left
+//! puts it at the end of its row.
 
 use std::time::Duration;
 
 use dome_ui_harness::design_system;
-use dome_ui_harness::generated::{CheckboxState, KitChoiceHarness};
+use dome_ui_harness::generated::{CheckboxState, KitChoiceHarness, Theme};
 use dome_ui_headless::Headless;
 use slint::ComponentHandle;
 use slint::platform::Key;
@@ -39,8 +40,31 @@ const AFTER_FAST: Duration = Duration::from_millis(300);
 const HALF_FAST: Duration = Duration::from_millis(45);
 /// Past `Motion.tooltip-delay` (500 ms), with a margin for a busy CI machine.
 const AFTER_DELAY: Duration = Duration::from_millis(700);
+/// How far a translucent fill's pixel may be from its computed blend, per channel (the renderer rounds).
+const BLEND_TOLERANCE: u8 = 2;
 /// A point far from every control, where the pointer rests to leave no hover.
 const AWAY: (f32, f32) = (900.0, 580.0);
+
+/// `colour` laid over `ground` by its alpha, channel by channel.
+fn over(colour: slint::Color, ground: [u8; 4]) -> [u8; 4] {
+    let alpha = f32::from(colour.alpha()) / 255.0;
+    let mix = |top: u8, under: u8| {
+        (f32::from(top) * alpha + f32::from(under) * (1.0 - alpha)).round() as u8
+    };
+    [
+        mix(colour.red(), ground[0]),
+        mix(colour.green(), ground[1]),
+        mix(colour.blue(), ground[2]),
+        0xff,
+    ]
+}
+
+/// Whether a pixel is a blend, give or take the renderer's rounding (`BLEND_TOLERANCE` per channel).
+fn near(got: [u8; 4], want: [u8; 4]) -> bool {
+    got.iter()
+        .zip(want)
+        .all(|(&a, b)| a.abs_diff(b) <= BLEND_TOLERANCE)
+}
 
 /// Two turns of the loop: a timer or a change handler is seen in the next one.
 fn settle(headless: &mut Headless) {
@@ -101,6 +125,29 @@ fn checkbox_radio_and_switch_flip_choose_and_say_why() {
         "Enter does not flip a check box"
     );
     assert_eq!(harness.get_check_flips(), 2);
+
+    // Hovered and pressed, an empty box takes the veil over its ground, as every control with no fill at rest; let go
+    // away from it, it does not flip.
+    let theme = harness.global::<Theme>();
+    headless.hover(BOX / 2.0, harness.get_check_y() + MID);
+    settle(&mut headless);
+    headless.wait(AFTER_FAST);
+    let hovered = over(theme.get_state_hover(), ground);
+    assert!(
+        near(headless.pixel(1, check_mid), hovered),
+        "a hovered empty box shows the veil"
+    );
+    headless.press(BOX / 2.0, harness.get_check_y() + MID);
+    settle(&mut headless);
+    headless.wait(AFTER_FAST);
+    let pressed = over(theme.get_state_press(), ground);
+    assert!(
+        near(headless.pixel(1, check_mid), pressed),
+        "a pressed empty box shows the stronger veil"
+    );
+    headless.release(AWAY.0, AWAY.1);
+    rest(&mut headless);
+    assert_eq!(harness.get_check_state(), CheckboxState::Unchecked);
 
     // A click on an indeterminate box ticks it, and `toggled` says `checked`, never `indeterminate`; Space ticks it
     // too.

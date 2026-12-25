@@ -4,7 +4,8 @@
 //! on the cursor (Ctrl moves it alone); the selected rows are `accent-soft` while the table has the focus and
 //! `selected-inactive` without it; the wheel moves by the pixels it reports and the rows glide there from where they
 //! were, a step mid-glide for its whole glide (at once with reduced motion); a right click selects the row and asks
-//! for the menu; a header click asks for its column's sort; 14 million rows reach the last one exactly.
+//! for the menu; a sortable header under the pointer takes the veil and a click on it asks for its column's sort; 14
+//! million rows reach the last one exactly.
 
 #![cfg(feature = "kit")]
 
@@ -13,7 +14,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use diskdome_ui::design_system;
-use diskdome_ui::generated::{KitTableHarness, TableRow, TableSortDirection};
+use diskdome_ui::generated::{KitTableHarness, TableRow, TableSortDirection, Theme, ThemeMode};
 use diskdome_ui::kit_table::{FakeRows, KIT_ROWS};
 use diskdome_ui::table_columns::{harness_columns, wire_harness};
 use dome_ui_headless::Headless;
@@ -47,6 +48,10 @@ const NAME_X: f32 = INSET + 40.0;
 /// The dark theme's colours (`docs/slint.md` › Colour): `accent-soft` (translucent) and `selected-inactive`.
 const ACCENT_SOFT: [u8; 4] = [0x37, 0xc2, 0xbb, 0x38];
 const SELECTED_INACTIVE: [u8; 3] = [0x2b, 0x2c, 0x2e];
+/// The light theme's `state-hover` veil, `ink` at 8 %.
+const STATE_HOVER_LIGHT: [u8; 4] = [0x19, 0x1c, 0x20, 0x14];
+/// A point of the Name header past its title and short of its resize grip.
+const HEADER_BLANK_X: f32 = INSET + NAME - 40.0;
 /// The window's wheel step for one notch of a mouse wheel (Slint's winit backend: 60 px per line).
 const NOTCH: f32 = 60.0;
 /// The harness glides in `Motion.fast` × 10 (900 ms), so a debug build sees where the rows start; past it, with a
@@ -365,6 +370,25 @@ fn table_selects_scrolls_and_sorts_by_pointer_and_keyboard() {
     assert_eq!(harness.get_glide(), 0.0, "no glide with reduced motion");
     harness.set_reduced(false);
     assert_eq!(harness.get_cursor_row(), 12, "the wheel leaves the cursor");
+
+    // A sortable header under the pointer takes the veil over its ground: the hover says a click sorts. In the light
+    // theme, where the veil and the rows' `hover` are far apart (dark, on `bg`, they are within the rounding).
+    let theme = harness.global::<Theme>();
+    theme.set_mode(ThemeMode::Light);
+    settle(&mut headless);
+    let header_blank = (HEADER_BLANK_X as usize, (INSET + 2.0) as usize);
+    let header_ground = headless.pixel(header_blank.0, header_blank.1);
+    headless.hover(NAME_X, INSET + HEADER / 2.0);
+    settle(&mut headless);
+    assert!(
+        near(
+            headless.pixel(header_blank.0, header_blank.1),
+            over(STATE_HOVER_LIGHT, header_ground)
+        ),
+        "a hovered sortable header is `state-hover` over its ground"
+    );
+    theme.set_mode(ThemeMode::Dark);
+    settle(&mut headless);
 
     // A header click asks for its column's sort (§ 4.3): Name ascending first; Size, sorted largest first, reverses.
     headless.click(NAME_X, INSET + HEADER / 2.0);

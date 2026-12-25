@@ -1,10 +1,11 @@
 //! The colour tokens against the contrast rules of `docs/slint.md` › Accessibility and languages and `docs/slint.md` ›
 //! Automatic checks (card 4.T9), in the dark and the light theme, read from the compiled `Theme` and `Data` globals
 //! (WCAG 2.1 contrast, OKLab distance): text ≥ 4.5:1 on `bg`, `surface` and `raised`, and on a selected row
-//! (`accent-soft` over `surface`, with the ratios the spec quotes); `ink-faint` ≥ 4.0:1; the focus ring and the
-//! checkbox edge ≥ 3:1 on every ground at rest, the focus ring also on `frame` and on a selected row; `on-accent` on
-//! `accent`, `on-data` on every category and the age labels ≥ 4.5:1; the chart marks ≥ 3:1 on their grounds; two
-//! categories at least ΔE OK 0.09 apart.
+//! (`accent-soft` over `surface`, with the ratios the spec quotes); a chosen segment's `accent-text` on `accent-soft`
+//! over `bg`, `frame` and `control` ≥ 4.5:1; `ink-faint` ≥ 4.0:1; the focus ring and the checkbox edge ≥ 3:1 on
+//! every ground at rest, the focus ring also on `frame` and on a selected row; `on-accent` on `accent`, `on-data` on
+//! every category and the age labels ≥ 4.5:1; the chart marks ≥ 3:1 on their grounds; two categories at least ΔE OK
+//! 0.09 apart.
 //!
 //! Blind spot: the Soft and Vivid palettes (`docs/slint.md` › Colour) are not computed yet (`Data.palette` shows the
 //! standard colours); they join this test with their transform.
@@ -197,6 +198,24 @@ fn colour_tokens_meet_the_contrast_rules() {
                 GRAPHIC,
             );
         }
+
+        // A chosen segment, toggle or tab: `accent-text` on `accent-soft` laid over the ground the control sits on.
+        for (ground, g) in [
+            ("bg", theme.get_bg()),
+            ("frame", theme.get_frame()),
+            ("control", theme.get_control()),
+        ] {
+            report.at_least(
+                &format!("{name}: accent-text on accent-soft over {ground}"),
+                theme.get_accent_text(),
+                over(theme.get_accent_soft(), g),
+                TEXT,
+            );
+        }
+
+        // Not checked: an empty box's edge against its own veiled inside while hovered or pressed (2.3 to 2.8:1, as
+        // the `control-hover` / `control-pressed` fill before it, 2.7 to 3.3). The edge that says «a box» is the one
+        // against the ground outside, which hover never changes, and that is checked above (WCAG 1.4.11).
         for (text, t, quoted) in [
             ("ink", theme.get_ink(), ink_on_selected),
             ("ink-muted", theme.get_ink_muted(), muted_on_selected),
