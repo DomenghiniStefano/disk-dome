@@ -46,6 +46,7 @@ import {
     MenuEntry,
     MenuEntryKind,
     MenuItemVariant,
+    MenuKeys,
     MenuStart,
 } from "../menu/menu-list.slint";
 
@@ -1544,7 +1545,7 @@ export component Table {
             root.header-cursor = 0;
             return accept;
         }
-        if ((event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift)) && root.cursor-row >= 0) {
+        if (MenuKeys.opens-context(event) && root.cursor-row >= 0) {
             InputMode.keyboard = true;
             root.reveal(root.cursor-row);
             // Under the row where it ends up, not where it is drawn while gliding there.
@@ -1586,7 +1587,7 @@ export component Table {
             root.header-cursor = -1;
             return accept;
         }
-        if (event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift)) {
+        if (MenuKeys.opens-context(event)) {
             root.open-columns-menu(root.width - Size.table-columns-button, root.header-height);
             return accept;
         }

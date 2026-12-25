@@ -111,7 +111,7 @@ header comment and its test.
 | `Menu` | the popup menu, three levels (walk in `src/menu.rs`) | `components/menu/menu.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
 | `MenuList`, `MenuFrame` | the entries from `[MenuEntry]` and the level-1 surface, for a popup of its own | `components/menu/menu-list.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
 | `ContextMenu` | a menu on right click, the Menu key or Shift+F10 | `components/menu/context-menu.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
-| `MenuButton` | a button that opens a menu | `components/menu/menu-button.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
+| `MenuButton` | a button that opens a menu (its key shell, `menu-trigger.slint`, is the Select's too) | `components/menu/menu-button.slint` | `kit-menu-section.slint` | `menu_headless.rs` |
 | `InfoBar` | a message in the bars, with `NoticeIcon` and `primitives/notice-look.slint`; behaviour: its header comment and its test | `components/notice/info-bar.slint` | `kit-alerts-section.slint` | `alerts_headless.rs`, `kit_notice_headless.rs` (`crates/ui`) |
 | `Toast` | a notice over the content, timed by `ToastClock`; behaviour: its header comment and its test | `components/notice/toast.slint` | `kit-alerts-section.slint` | `alerts_headless.rs`, `kit_notice_headless.rs` (`crates/ui`) |
 | `OptionCardGroup` | a choice among cards; behaviour: its header comment and its test | `components/option-card-group/option-card-group.slint` | `kit-cards-section.slint` | `cards_headless.rs` |

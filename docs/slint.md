@@ -534,6 +534,7 @@ lists only shrink.
 | `token-comment` | every `out` property of a global in Dome UI's `tokens/` has a comment on its line, just above it, or above the declarations it is grouped with | what the comment says; one comment above a group covers every token of the group |
 | `no-transform` | no `transform-rotation`, `transform-scale`, `rotation-angle`, everywhere: the software renderer draws neither («Slint 1.19 traps» below) | – |
 | `raw-timer` | no `Timer` outside `primitives/wait.slint` (`TIMER_OWNERS`), everywhere: a wait is a `Wait`, which starts a running one again («Slint 1.19 traps» below) | – |
+| `context-key` | no `Key.Menu` outside `components/menu/menu-list.slint` (`MENU_KEY_OWNERS`), everywhere: an area that opens a context menu asks `MenuKeys.opens-context(event)` (the Menu key and Shift+F10) | Shift+F10 tested alone, without the Menu key |
 | `flickable-viewport` | no `viewport-x`, `-y`, `-width`, `-height`, everywhere | – |
 | `no-fill-hover` | no `control-hover` or `control-pressed` in the same statement as `transparent`, everywhere: a control with no fill at rest takes the veil (`StateLook.veil`) | a rest colour held in a property, or `transparent` returned by another statement; a veil written by hand |
 | `accessible-role` | a file of Dome UI's `components/` or a screen that places `Pressable` or `FocusTarget` sets `accessible-role` | one role covers the whole file; a control on a raw `TouchArea` or `FocusScope`; the primitives |

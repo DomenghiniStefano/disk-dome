@@ -1,0 +1,10 @@
+// as: dome-ui/components/treemap/treemap.slint
+// The context-menu keys tested by hand: a copy of `MenuKeys.opens-context`.
+export component Bad inherits FocusScope {
+    key-pressed(event) => {
+        if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
+            return accept;
+        }
+        return reject;
+    }
+}
