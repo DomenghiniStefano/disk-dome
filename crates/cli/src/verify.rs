@@ -1,6 +1,6 @@
 //! `diskdome-cli verify --dump FILE`: for a sample of files, the values read from the `$MFT`
-//! against what Windows reports for the same file (File Explorer's Properties): last-modified date,
-//! size, size on disk, attributes, hard links. Card 4.T12.
+//! against what Windows reports for the same file (File Explorer's Properties): last-modified and
+//! created dates, size, size on disk, attributes, hard links. Card 4.T12.
 //!
 //! The dump is a snapshot: a file whose date differs was changed since, and is counted apart rather
 //! than compared.
@@ -64,6 +64,7 @@ pub fn run(tree: &Tree, records: u64, drive: char, sample: usize) {
     let mut missing = 0u64;
     let mut changed = 0u64;
     let mut mtime = Field::default();
+    let mut ctime = Field::default();
     let mut size = Field::default();
     let mut alloc = Field::default();
     // Size on disk that differs from `AllocationSize` for a known reason.
@@ -90,6 +91,11 @@ pub fn run(tree: &Tree, records: u64, drive: char, sample: usize) {
             changed += 1;
             continue;
         }
+        ctime.check(
+            &path,
+            u64::from(tree.ctime[i as usize]),
+            u64::from(info.ctime),
+        );
         size.check(&path, tree.size[i as usize], info.size);
         let ours = tree.alloc_bytes(i);
         let cluster = u64::from(tree.cluster_size);
@@ -124,6 +130,7 @@ pub fn run(tree: &Tree, records: u64, drive: char, sample: usize) {
         files.len()
     );
     mtime.print("last modified (all opened)");
+    ctime.print("created");
     size.print("size");
     alloc.print("size on disk");
     println!("    + resident in the MFT, 0 like Explorer: {resident}");
