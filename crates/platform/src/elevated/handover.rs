@@ -249,12 +249,25 @@ fn check_indices(tree: &Tree) -> Result<(), HandoverError> {
     let ok = inside(tree.root)
         && starts_ok
         && tree.children.iter().all(|&c| inside(c))
-        && tree.parent.iter().all(|&p| p == NONE || inside(p));
+        && tree.parent.iter().all(|&p| p == NONE || inside(p))
+        && is_a_tree(tree);
     if ok {
         Ok(())
     } else {
         Err(HandoverError::BadIndex)
     }
+}
+
+/// Every child is listed once, in its own parent's list, and the root in none: no walk from the root can loop or
+/// visit a subtree twice. Call it once the indices are known to be inside their arrays.
+fn is_a_tree(tree: &Tree) -> bool {
+    let mut listed = vec![false; tree.len()];
+    (0..tree.len() as u32).all(|p| {
+        tree.children(p).iter().all(|&c| {
+            let first = !std::mem::replace(&mut listed[c as usize], true);
+            first && c != tree.root && tree.parent[c as usize] == p
+        })
+    })
 }
 
 #[cfg(test)]
@@ -382,6 +395,25 @@ mod tests {
                 read_tree(&bytes).err(),
                 Some(HandoverError::BadIndex),
                 "array {field} set to {value}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_hand_over_that_is_not_a_tree_is_rejected() {
+        let tree = sample();
+        let good = encode(&tree);
+        let children = field_at(&tree, 11);
+        // The root listed as its own child (a cycle), then the root's first child listed twice.
+        let first = tree.children[0];
+        for (slot, value) in [(0, tree.root), (1, first)] {
+            let mut bytes = good.clone();
+            let at = children + slot * 4;
+            bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+            assert_eq!(
+                read_tree(&bytes).err(),
+                Some(HandoverError::BadIndex),
+                "child {slot} set to {value}"
             );
         }
     }
