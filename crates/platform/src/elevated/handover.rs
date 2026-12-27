@@ -7,7 +7,7 @@
 //! The reader trusts nothing: every length and offset is checked against the bytes before anything is allocated, and
 //! every index against its array before the tree is handed out.
 
-use diskdome_core::{Derived, NONE, Names, Tree};
+use diskdome_core::{Derived, NONE, Names, Tree, flag};
 
 const MAGIC: u32 = u32::from_le_bytes(*b"DDtr");
 /// 2: `ctime` after `mtime`.
@@ -265,20 +265,31 @@ fn check_indices(tree: &Tree) -> Result<(), HandoverError> {
 }
 
 /// Every child is listed once, in its own parent's list, and the root in none: no walk from the root can loop or
-/// visit a subtree twice. Call it once the indices are known to be inside their arrays.
+/// visit a subtree twice. Every entry flagged linked is the root or listed: the model reads a linked entry's parent as
+/// an index (a filter's folder bits), and an unlisted one may have none. Call it once the indices are known to be
+/// inside their arrays.
 fn is_a_tree(tree: &Tree) -> bool {
     let mut listed = vec![false; tree.len()];
-    (0..tree.len() as u32).all(|p| {
+    let listed_once = (0..tree.len() as u32).all(|p| {
         tree.children(p).iter().all(|&c| {
             let first = !std::mem::replace(&mut listed[c as usize], true);
             first && c != tree.root && tree.parent[c as usize] == p
         })
-    })
+    });
+    listed_once
+        && tree
+            .flags
+            .iter()
+            .zip(&listed)
+            .enumerate()
+            .all(|(i, (&flags, &in_a_list))| {
+                flags & flag::LINKED == 0 || in_a_list || i == tree.root as usize
+            })
 }
 
 #[cfg(test)]
 mod tests {
-    use diskdome_core::{Entry, Tree, flag};
+    use diskdome_core::{Entry, NONE, Tree, flag};
 
     use super::{
         AT_ENTRIES, AT_MAGIC, AT_VERSION, HEADER, HandoverError, Lengths, encoded_len, layout,
@@ -424,6 +435,35 @@ mod tests {
                 "child {slot} set to {value}"
             );
         }
+    }
+
+    #[test]
+    fn a_linked_entry_listed_nowhere_is_rejected() {
+        // The review's forged tree: a file with no parent, in no folder's list, still flagged linked. A filter would
+        // read its folder's bits at index `NONE`.
+        let mut tree = sample();
+        let forged = tree.push(Entry {
+            name_off: 0,
+            name_len: 0,
+            parent: NONE,
+            size: 1,
+            alloc: 1,
+            mtime: 0,
+            ctime: 0,
+            flags: flag::PRESENT,
+            attrs: 0,
+            security: 0,
+        });
+        tree.finish(tree.root);
+        assert!(
+            read_tree(&encode(&tree)).is_ok(),
+            "unlinked, as `finish` leaves it: an honest orphan"
+        );
+        tree.flags[forged as usize] |= flag::LINKED;
+        assert_eq!(
+            read_tree(&encode(&tree)).err(),
+            Some(HandoverError::BadIndex)
+        );
     }
 
     #[test]
