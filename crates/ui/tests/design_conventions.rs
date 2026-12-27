@@ -10,7 +10,7 @@ mod conventions;
 use regex::Regex;
 
 use conventions::{
-    APP_COMPONENTS, DOME_UI, DOME_UI_COMPONENTS, HARNESS, KIT, Source, against_allowed,
+    APP_COMPONENTS, DOME_UI, DOME_UI_COMPONENTS, HARNESS, KIT, SCREENS, Source, against_allowed,
     block_after, block_lines, duplicate_blocks, fixture, hits, library_components, names,
     out_of_order, slint_sources,
 };
@@ -724,6 +724,24 @@ const RULES: &[Rule] = &[
     Rule {
         name: "inlined-root",
         check: inlined_root,
+    },
+    Rule {
+        name: "button-tone",
+        check: |s| {
+            // A screen never restyles a Button (`docs/slint.md` › Components): its ink is its variant's
+            // (`ButtonLook.tone`); `tone` is for Dome UI's controls built on it (the Select's). Only `screens/` and
+            // `app.slint`. Blind spots: the app's `components/`; `MenuButton`, `ToggleButton` and `IconButton`; a tone
+            // set inside a child of the Button.
+            if !s.path.starts_with(SCREENS) && s.path != "app.slint" {
+                return vec![];
+            }
+            Regex::new(r"\bButton\s*\{")
+                .expect("test data is valid")
+                .find_iter(&s.bare)
+                .filter(|m| has_property(block_after(&s.bare, m.end()), "tone"))
+                .map(|m| m.as_str().to_owned())
+                .collect()
+        },
     },
 ];
 

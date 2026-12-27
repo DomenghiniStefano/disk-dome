@@ -669,6 +669,7 @@ lists only shrink.
 | `density-prop` | in Dome UI and the screens, outside `tokens/`, no `bool` property named (or ending in) `compact`, `dense`, `small`, `large`, `condensed` or `tight`: density is `Size.compact`, a size is an enum (`ControlSize`) | such a switch under another name or type; a struct field |
 | `control-label` | a component of Dome UI's `components/` or of the screens that places `Pressable` or `FocusTarget` sets `accessible-label`, so an icon-only control is never nameless (`icon-label` checks the buttons' uses) | one label covers every control of the component; a label bound to an empty string; a control on a raw `TouchArea` or `FocusScope` |
 | `inlined-root` | no component of Dome UI's `components/` or of the app's `components/` puts on its root `opacity`, `visible`, a shadow, `backdrop-blur`, `cache-rendering-hint`, a `%` `width` or `height`, an `animate` of a property that is not its own private or `out` one, or a `Flickable` base («Slint 1.19 traps» below) | a state setting one of them on the root; a base breaking the rule; the primitives, the Kit and the test windows; what the use site does |
+| `button-tone` | in `screens/` and `app.slint`, no `Button` sets `tone`: its ink is its variant's, and screens never restyle a component | the app's `components/`; `MenuButton`, `ToggleButton`, `IconButton`; a tone set inside a child of the Button |
 
 The screens, for these rules: `screens/`, the app's `components/` and the `.slint` files at the root of
 `crates/ui/ui`.
