@@ -195,7 +195,10 @@ export component MainWindow inherits DomeWindow {
     VerticalLayout {
         title-bar := TitleBar { }
 
-        MainToolBar { }
+        MainToolBar {
+            drive: root.current;
+            scanned: root.scanned;
+        }
 
         // A drive scanned again keeps its last scan on screen, with the new one's progress as a line under the toolbar
         // (§ 2.2 «Scanning»).

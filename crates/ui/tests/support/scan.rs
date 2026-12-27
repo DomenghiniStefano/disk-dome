@@ -168,6 +168,8 @@ pub fn scan_to_the_end(headless: &mut Headless, window: &MainWindow, at: usize) 
     window
         .global::<DrivesApi>()
         .invoke_scan_requested(tab(window, at));
-    wait_until(headless, || tab(window, at).state == DriveScanState::Scanned);
+    wait_until(headless, || {
+        tab(window, at).state == DriveScanState::Scanned
+    });
     headless.wait(PAST_BASE);
 }

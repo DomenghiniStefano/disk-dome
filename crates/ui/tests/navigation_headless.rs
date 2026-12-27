@@ -3,14 +3,15 @@
 //! drive's scan opens Overview, a folder's Explore; Back and Forward (Alt+← / →) return to the section, the selection and
 //! the zoom left, also with the focus on the section bar or the toolbar, whose arrows leave Alt alone; the toolbar's
 //! Back is disabled with nowhere to go back to; the section bar's summary opens Statistics; a new scan starts a new
-//! history.
+//! history; the toolbar scans again and stops.
 
 #![cfg(feature = "kit")]
 
 mod support;
 
 use diskdome_ui::generated::{
-    Drive, DriveKind, DrivesApi, ExploreApi, MainWindow, NavApi, Section, TableGesture,
+    Drive, DriveKind, DriveScanState, DrivesApi, ExploreApi, MainWindow, NavApi, Section,
+    TableGesture,
 };
 use diskdome_ui::table_cells::size_text;
 use dome_ui_headless::Headless;
@@ -20,7 +21,7 @@ use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
 use support::scan::{
-    CAPACITY, FREE, PAGEFILE_ROW, ROOT_ROW, USERS_ROW, open_main, scan_to_the_end, tab,
+    CAPACITY, FREE, PAGEFILE_ROW, ROOT_ROW, USERS_ROW, open_main, scan_to_the_end, tab, wait_until,
 };
 
 /// The sections in the bar's order, which is Ctrl+1…6's, by their names.
@@ -248,4 +249,42 @@ fn a_new_scan_starts_a_new_history() {
     scan_to_the_end(&mut headless, &window, 0);
     assert_eq!(section(&window), Section::Overview);
     assert!(!window.global::<NavApi>().get_can_back());
+}
+
+/// The toolbar's button standing beside Back named `name`.
+fn tool_button(window: &MainWindow, name: &str) -> Option<ElementHandle> {
+    let row = back_button(window).absolute_position().y;
+    named(window, name, AccessibleRole::Button)
+        .into_iter()
+        .find(|button| button.absolute_position().y == row)
+}
+
+/// § 6.11: «Scan again» in the toolbar once the drive is scanned, «Stop» while it is scanned again.
+#[test]
+fn the_toolbar_scans_again_and_stops() {
+    let (mut headless, window, walks) = open_main();
+    assert!(
+        tool_button(&window, "Scan again").is_none(),
+        "not before the first scan"
+    );
+    scan_to_the_end(&mut headless, &window, 0);
+
+    walks.hold();
+    let (x, y) = middle(&tool_button(&window, "Scan again").expect("Scan again"));
+    headless.click(x, y);
+    wait_until(&mut headless, || {
+        tab(&window, 0).state == DriveScanState::Scanning
+    });
+    headless.settle();
+    assert!(tool_button(&window, "Scan again").is_none());
+
+    let (x, y) = middle(&tool_button(&window, "Stop").expect("Stop while scanning again"));
+    headless.click(x, y);
+    wait_until(&mut headless, || {
+        tab(&window, 0).state != DriveScanState::Scanning
+    });
+    headless.settle();
+    assert!(tool_button(&window, "Stop").is_none());
+    assert!(tool_button(&window, "Scan again").is_some());
+    walks.open();
 }

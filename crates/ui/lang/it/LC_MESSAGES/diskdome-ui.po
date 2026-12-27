@@ -490,8 +490,16 @@ msgid "Report a problem"
 msgstr "Segnala un problema"
 
 msgctxt "MainToolBar"
+msgid "Scan again"
+msgstr "Analizza di nuovo"
+
+msgctxt "MainToolBar"
 msgid "Settings"
 msgstr "Impostazioni"
+
+msgctxt "MainToolBar"
+msgid "Stop"
+msgstr "Ferma"
 
 msgctxt "MainToolBar"
 msgid "Toolbar"
