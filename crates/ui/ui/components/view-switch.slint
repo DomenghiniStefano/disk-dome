@@ -18,6 +18,32 @@ import {
 // Explore's layouts (§ 2.1): the table alone, the table over the map, the map alone.
 export enum ExploreView { table, both, map }
 
+// Explore's window-wide keys (§ 6.2), read by the switch and by Explore's screen (`ExploreApi.shortcut`): Ctrl+Alt
+// with 1 / 2 / 3 or P and no other modifier, so AltGr's own characters pass on.
+export global ViewKeys {
+    pure function chord(event: KeyEvent) -> bool {
+        return event.modifiers.control && event.modifiers.alt && !event.modifiers.shift && !event.modifiers.meta;
+    }
+
+    // The layout Ctrl+Alt+1 / 2 / 3 asks for, in the switch's order; -1 for any other key.
+    public pure function view-index(event: KeyEvent) -> int {
+        if (!ViewKeys.chord(event)) {
+            return -1;
+        }
+        return event.text == "1" ? 0 : event.text == "2" ? 1 : event.text == "3" ? 2 : -1;
+    }
+
+    // Ctrl+Alt+P: show or hide the side panel.
+    public pure function panel(event: KeyEvent) -> bool {
+        return ViewKeys.chord(event) && (event.text == "p" || event.text == "P");
+    }
+
+    // The layout at `index` in the switch's order, which is also the shortcut's digit less one.
+    public pure function view-at(index: int) -> ExploreView {
+        return index == 0 ? ExploreView.table : index == 1 ? ExploreView.both : ExploreView.map;
+    }
+}
+
 export component ViewSwitch {
     // The layout shown. Written by the switch when the user chooses, and by the screen (the layout remembered, the
     // shortcut from another section): both sides write.
@@ -36,15 +62,11 @@ export component ViewSwitch {
     // Ctrl+Alt+1 / 2 / 3 from the whole window: the screen's key handler calls it and returns what it answers. Any
     // other key, and AltGr's own characters, pass on.
     public function shortcut(event: KeyEvent) -> EventResult {
-        if (!root.enabled || !event.modifiers.control || !event.modifiers.alt || event.modifiers.shift
-            || event.modifiers.meta) {
+        if (!root.enabled || ViewKeys.view-index(event) < 0) {
             return reject;
         }
-        if (event.text == "1" || event.text == "2" || event.text == "3") {
-            root.choose(root.view-at(event.text.to-float() - 1));
-            return accept;
-        }
-        return reject;
+        root.choose(ViewKeys.view-at(ViewKeys.view-index(event)));
+        return accept;
     }
 
     function choose(view: ExploreView) {
@@ -56,11 +78,6 @@ export component ViewSwitch {
 
     pure function index-of(view: ExploreView) -> int {
         return view == ExploreView.table ? 0 : view == ExploreView.both ? 1 : 2;
-    }
-
-    // The segment's order and the shortcut's digit (less one) name the same layouts.
-    pure function view-at(index: int) -> ExploreView {
-        return index == 0 ? ExploreView.table : index == 1 ? ExploreView.both : ExploreView.map;
     }
 
     property <[SegmentedItem]> items: [
@@ -106,7 +123,7 @@ export component ViewSwitch {
         kit-state: root.kit-state;
         accessible-label: @tr("Layout");
         selected(index) => {
-            root.choose(root.view-at(index));
+            root.choose(ViewKeys.view-at(index));
         }
     }
 }

@@ -1,33 +1,23 @@
 //! The Kit's Treemap (`crates/dome-ui/ui/components/treemap/treemap.slint`, `docs/slint.md` › The Kit): a fake drive
-//! laid out and drawn by `diskdome-treemap` in the default style (Vignette) and shown by the component. What the
-//! component leaves to the app is here: the hit-test on the layout, the selection, the zoom and the placement of the
-//! names.
+//! laid out and drawn by `diskdome-treemap` in the default style (Vignette) and shown by the component, through the
+//! app's own map (`src/map_view.rs`: the hit-test, the selection, the zoom and the placement of the names). Here: the
+//! fake drive, the section's wiring and what the line under the map says.
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
-use diskdome_core::stats::{Extension, Stats};
+use diskdome_core::stats::Stats;
 use diskdome_core::{Entry, FileCategory, Tree, flag};
-use diskdome_treemap::{
-    CATEGORIES, Dim, Direction, Label, LabelMetrics, Layout, MapRect, MapSource, MapStyle,
-    NamePlacer, NamesMode, Palette, RectKind, Renderer, SHADES, SimpleTree, Theme, Tier, neighbour,
-};
+use diskdome_treemap::{CATEGORIES, MapSource, SHADES, Theme};
 use slint::{
-    Color, ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel,
-    Weak,
+    ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel, Weak,
 };
 
-use crate::file_types::{Highlight, Look, WindowLook, shade_slot, shaded_extensions, ui_category};
-use crate::generated::{
-    FileCategory as UiCategory, FileTypesFilter, KitTreemapData, KitWindow, TreemapDirection,
-    TreemapLabel, TreemapLabelTier, TreemapRect,
-};
+use crate::file_types::{Highlight, WindowLook};
+use crate::generated::{FileTypesFilter, KitTreemapData, KitWindow};
+use crate::map_view::{Colours, EMPTY_RECT, MapView, TreeDrive, map_direction, rect, rgb};
 use crate::table_cells::size_text;
-
-/// The map's style: the default (§ 4.4).
-const STYLE: MapStyle = MapStyle::Vignette;
-/// How many names the Kit asks for: the default (§ 4.4 «Names»).
-const NAMES: NamesMode = NamesMode::Many;
 
 const TOP_FOLDERS: [&str; 8] = [
     "Users",
@@ -40,7 +30,7 @@ const TOP_FOLDERS: [&str; 8] = [
     "Backups",
 ];
 /// Three extensions by category, in the order of `FileCategory`, so a category's largest take their three shades (§ 2.1);
-/// the core's own table must agree (a test checks it), so the map's colours and the side panel's totals say the same.
+/// the core's own table must agree (a test checks it), so each top folder favours the categories it was made for.
 /// System files have no extension of their own: they are named by `SYSTEM_NAMES`.
 const EXTENSIONS: [[&str; SHADES]; CATEGORIES] = [
     ["mp4", "mkv", "mov"],
@@ -68,12 +58,6 @@ const MAX_SHIFT: u64 = 24;
 /// Each top folder favours a few categories, so the map has colour areas as a real drive has.
 const FAVOURED: u64 = 4;
 const SEED: u64 = 0x5eed;
-const EMPTY_RECT: TreemapRect = TreemapRect {
-    x: 0,
-    y: 0,
-    width: 0,
-    height: 0,
-};
 
 /// A small deterministic generator, so the fake drive is the same on every run.
 struct Rng(u64);
@@ -88,109 +72,43 @@ impl Rng {
     }
 }
 
-/// The fake drive: the tree the map is drawn from, and the same entries as the scanned tree the side panel totals
-/// (`diskdome_core::stats`), which also holds the names and the parents. Both number their entries alike.
-struct FakeDrive {
-    tree: SimpleTree,
-    core: Tree,
-    /// The side panel's totals of `core`, and where the map's shades come from.
-    stats: Stats,
+/// Adds an entry named `name` under `parent` to the fake scan.
+fn push(tree: &mut Tree, name: &str, parent: u32, size: u64, dir: bool) -> u32 {
+    let name_off = tree.names.push(name.as_bytes());
+    tree.push(Entry {
+        name_off,
+        name_len: u16::try_from(name.len()).unwrap_or(u16::MAX),
+        parent,
+        size,
+        alloc: u32::try_from(size.div_ceil(u64::from(CLUSTER))).unwrap_or(u32::MAX),
+        flags: flag::PRESENT | if dir { flag::DIR } else { 0 },
+        ..Entry::default()
+    })
 }
 
-impl FakeDrive {
-    fn new() -> Self {
-        let mut drive = Self {
-            tree: SimpleTree::new(),
-            core: Tree {
-                cluster_size: CLUSTER,
-                ..Tree::default()
-            },
-            stats: Stats::default(),
-        };
-        drive.push_core("C:\\", SimpleTree::ROOT, 0, true);
-        let mut rng = Rng(SEED);
-        for (top, name) in (0u64..).zip(TOP_FOLDERS) {
-            let folder = drive.add_dir(SimpleTree::ROOT, name.to_owned());
-            for sub in 0..SUBFOLDERS {
-                let parent = drive.add_dir(folder, format!("{name} {sub}"));
-                for file in 0..FILES_PER_FOLDER {
-                    let category =
-                        ((top * FAVOURED + rng.next() % FAVOURED) % CATEGORIES as u64) as u8;
-                    let size = (1 + rng.next() % SIZE_SPREAD) << (rng.next() % MAX_SHIFT);
-                    drive.add_file(parent, file_name(file, category), size, category);
-                }
+/// The fake drive's map, and the side panel's totals of the same scan (`diskdome_core::stats`), where the map's shades
+/// come from.
+fn fake_map() -> (MapView, Stats) {
+    let mut tree = Tree {
+        cluster_size: CLUSTER,
+        ..Tree::default()
+    };
+    let root = push(&mut tree, "C:\\", 0, 0, true);
+    let mut rng = Rng(SEED);
+    for (top, name) in (0u64..).zip(TOP_FOLDERS) {
+        let folder = push(&mut tree, name, root, 0, true);
+        for sub in 0..SUBFOLDERS {
+            let parent = push(&mut tree, &format!("{name} {sub}"), folder, 0, true);
+            for file in 0..FILES_PER_FOLDER {
+                let category = ((top * FAVOURED + rng.next() % FAVOURED) % CATEGORIES as u64) as u8;
+                let size = (1 + rng.next() % SIZE_SPREAD) << (rng.next() % MAX_SHIFT);
+                push(&mut tree, &file_name(file, category), parent, size, false);
             }
         }
-        drive.tree.finish();
-        drive.core.finish(SimpleTree::ROOT);
-        drive.stats = diskdome_core::stats(&drive.core);
-        drive.shade_files();
-        drive
     }
-
-    /// Gives every file the shade its extension has in the side panel (`shaded_extensions`, § 2.1 «the exact shade»).
-    fn shade_files(&mut self) {
-        let shaded = shaded_extensions(&self.stats);
-        let shades: Vec<(u32, u8)> = (0..self.core.len() as u32)
-            .filter(|&entry| !self.core.is_dir(entry))
-            .map(|entry| {
-                let extension = Extension::of(self.name(entry));
-                let category = FileCategory::ALL.get(usize::from(self.tree.category(entry)));
-                let shade = shaded
-                    .iter()
-                    .find(|(row, _)| row.extension == extension && Some(&row.category) == category)
-                    .map_or(0, |&(_, shade)| shade_slot(shade));
-                (entry, u8::try_from(shade).unwrap_or(0))
-            })
-            .collect();
-        for (entry, shade) in shades {
-            self.tree.set_shade(entry, shade);
-        }
-    }
-
-    fn push_core(&mut self, name: &str, parent: u32, size: u64, dir: bool) {
-        let name_off = self.core.names.push(name.as_bytes());
-        self.core.push(Entry {
-            name_off,
-            name_len: u16::try_from(name.len()).unwrap_or(u16::MAX),
-            parent,
-            size,
-            alloc: u32::try_from(size.div_ceil(u64::from(CLUSTER))).unwrap_or(u32::MAX),
-            flags: flag::PRESENT | if dir { flag::DIR } else { 0 },
-            ..Entry::default()
-        });
-    }
-
-    fn add_dir(&mut self, parent: u32, name: String) -> u32 {
-        self.push_core(&name, parent, 0, true);
-        self.tree.add_dir(parent, chars(&name))
-    }
-
-    fn add_file(&mut self, parent: u32, name: String, size: u64, category: u8) {
-        self.push_core(&name, parent, size, false);
-        self.tree.add_file(parent, size, category, chars(&name));
-    }
-
-    fn name(&self, entry: u32) -> &str {
-        if (entry as usize) < self.core.len() {
-            self.core.name(entry)
-        } else {
-            ""
-        }
-    }
-
-    /// The folder a zoom on `entry` goes to: itself for a folder, its folder for a file.
-    fn folder_of(&self, entry: u32) -> u32 {
-        if self.tree.is_dir(entry) {
-            entry
-        } else {
-            self.core
-                .parent
-                .get(entry as usize)
-                .copied()
-                .unwrap_or(SimpleTree::ROOT)
-        }
-    }
+    tree.finish(root);
+    let stats = diskdome_core::stats(&tree);
+    (MapView::new(TreeDrive::new(Arc::new(tree), &stats)), stats)
 }
 
 /// The name of file number `file` of a folder, in `category`: its extension, or for System one of Windows' own files.
@@ -203,443 +121,54 @@ fn file_name(file: usize, category: u8) -> String {
     }
 }
 
-fn chars(name: &str) -> u16 {
-    u16::try_from(name.chars().count()).unwrap_or(u16::MAX)
+/// What the Kit says its theme and its data colours look like now.
+fn kit_colours(kit: &KitWindow) -> Colours {
+    let data = kit.global::<KitTreemapData>();
+    let theme = Theme {
+        bg: rgb(data.get_bg()),
+        ink: rgb(data.get_ink()),
+        surface: rgb(data.get_surface()),
+        line: rgb(data.get_line()),
+    };
+    Colours::new(theme, data.get_dimmed(), &WindowLook(kit.as_weak()))
 }
 
-/// The colours the buffer is drawn with, `0xRRGGBB`.
-struct Colours {
-    theme: Theme,
-    palette: Palette,
-    /// What a rectangle the highlight dims keeps of its colour over `bg` (`Opacity.dimmed`).
-    dimmed: f32,
+/// «Name · size · share of the zoom root»: the Kit's own line, untranslated (Explore's is built by its screen).
+fn describe(map: &MapView, entry: u32) -> String {
+    let size = map.drive.size(entry);
+    let whole = map.drive.size(map.root()).max(1);
+    format!(
+        "{} · {} · {:.1} %",
+        map.drive.name(entry),
+        size_text(size as f64),
+        size as f64 * 100.0 / whole as f64
+    )
 }
 
-fn rgb(colour: Color) -> u32 {
-    u32::from(colour.red()) << 16 | u32::from(colour.green()) << 8 | u32::from(colour.blue())
-}
-
-impl Colours {
-    /// `theme` and its `dimmed` opacity, and every shade of every category as `look` gives it: the side panel's own
-    /// look, so a swatch and its rectangles are one colour (§ 2.1 «the exact shade»).
-    fn new(theme: Theme, dimmed: f32, look: &dyn Look) -> Self {
-        let mut palette = Palette::flat([0; CATEGORIES]);
-        for (row, &category) in palette.0.iter_mut().zip(FileCategory::ALL.iter()) {
-            for (slot, &shade) in row.iter_mut().zip(crate::file_types::SHADES.iter()) {
-                *slot = rgb(look.colour(category, shade));
-            }
-        }
-        Self {
-            theme,
-            palette,
-            dimmed,
-        }
-    }
-
-    /// What the Kit says its theme and its data colours look like now.
-    fn read(kit: &KitWindow) -> Self {
-        let data = kit.global::<KitTreemapData>();
-        let theme = Theme {
-            bg: rgb(data.get_bg()),
-            ink: rgb(data.get_ink()),
-            surface: rgb(data.get_surface()),
-            line: rgb(data.get_line()),
-        };
-        Self::new(theme, data.get_dimmed(), &WindowLook(kit.as_weak()))
-    }
-}
-
-fn rect(rect: diskdome_treemap::Rect) -> TreemapRect {
-    TreemapRect {
-        x: rect.x0,
-        y: rect.y0,
-        width: rect.width(),
-        height: rect.height(),
-    }
-}
-
-/// The map's state: what is laid out, selected and under the pointer. No Slint in it, so the tests reach it.
-struct KitMap {
-    drive: FakeDrive,
-    layout: Layout,
-    renderer: Renderer,
-    placer: NamePlacer,
-    pixels: Vec<u32>,
-    /// The zoom roots, the current one last.
-    zoom: Vec<u32>,
-    selected: Vec<u32>,
-    /// The item a Shift+click extends from: the last plain or Ctrl click (§ 6.1).
-    anchor: Option<u32>,
-    /// The item the arrows move from: the last one clicked or reached by an arrow.
-    cursor: Option<u32>,
-    /// A plain press on an item selected with others: the selection stays whole until the release says it was no drag.
-    pressed: Option<u32>,
-    hover: Option<MapRect>,
-    /// What the side panel highlights.
-    highlight: Option<Highlight>,
-    size: (u32, u32),
-}
-
-impl KitMap {
-    fn new() -> Self {
-        Self {
-            drive: FakeDrive::new(),
-            layout: Layout::new(),
-            renderer: Renderer::new(),
-            placer: NamePlacer::new(),
-            pixels: Vec::new(),
-            zoom: vec![SimpleTree::ROOT],
-            selected: Vec::new(),
-            anchor: None,
-            cursor: None,
-            pressed: None,
-            hover: None,
-            highlight: None,
-            size: (0, 0),
-        }
-    }
-
-    fn root(&self) -> u32 {
-        self.zoom.last().copied().unwrap_or(SimpleTree::ROOT)
-    }
-
-    /// Lays the zoom root out over the current size and draws it.
-    fn draw(&mut self, colours: &Colours) -> SharedPixelBuffer<Rgba8Pixel> {
-        let (width, height) = self.size;
-        self.layout.compute(
-            &self.drive.tree,
-            self.root(),
-            width,
-            height,
-            &STYLE.layout_options(),
-        );
-        self.hover = None;
-        self.paint(colours)
-    }
-
-    /// Draws the layout, every rectangle the side panel's highlight leaves out blended toward `bg` (§ 4.4): the only
-    /// place the buffer is made. One redraw however many files the highlight keeps (card 219).
-    fn paint(&mut self, colours: &Colours) -> SharedPixelBuffer<Rgba8Pixel> {
-        let (width, height) = self.size;
-        let kept = self.kept();
-        let dim = kept.as_deref().map(|keep| Dim {
-            keep,
-            opacity: colours.dimmed,
-        });
-        self.pixels.clear();
-        self.pixels.resize(width as usize * height as usize, 0);
-        self.renderer.render(
-            &self.layout,
-            STYLE,
-            &colours.theme,
-            &colours.palette,
-            dim.as_ref(),
-            &mut self.pixels,
-        );
-        let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
-        for (bytes, pixel) in buffer
-            .make_mut_bytes()
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(&self.pixels)
-        {
-            *bytes = pixel.to_le_bytes();
-        }
-        buffer
-    }
-
-    /// The names the layout has room for, at the screen's `scale` (the window's scale factor: the layout is in
-    /// physical pixels, the names' sizes in logical ones, § 4.4), faded on the rectangles the highlight dims.
-    fn labels(&mut self, scale: f32) -> Vec<TreemapLabel> {
-        let kept = self.kept();
-        let placed = self
-            .placer
-            .place(
-                &self.layout,
-                &self.drive.tree,
-                NAMES,
-                &LabelMetrics::at_scale(scale),
-            )
-            .to_vec();
-        placed
-            .iter()
-            .map(|label| {
-                let faded = kept
-                    .as_ref()
-                    .is_some_and(|keep| !keep.get(label.item as usize).copied().unwrap_or(false));
-                self.treemap_label(label, faded)
-            })
-            .collect()
-    }
-
-    fn treemap_label(&self, label: &Label, faded: bool) -> TreemapLabel {
-        let item = self.layout.rects().get(label.item as usize);
-        let category = item.map_or(0, |item| item.category);
-        let (tier, detail) = match label.tier {
-            Tier::NameSize => (
-                TreemapLabelTier::NameSize,
-                size_text(self.drive.tree.size(label.entry) as f64),
-            ),
-            Tier::Name => (TreemapLabelTier::Name, String::new()),
-            Tier::Small => (TreemapLabelTier::Small, String::new()),
-        };
-        TreemapLabel {
-            text: SharedString::from(self.drive.name(label.entry)),
-            detail: SharedString::from(detail),
-            tier,
-            category: FileCategory::ALL
-                .get(usize::from(category))
-                .map_or(UiCategory::Other, |&category| ui_category(category)),
-            rect: rect(label.rect),
-            // A folder drawn as one piece is named with the folder icon (§ 4.4 «Names»).
-            folder: item.is_some_and(|item| item.kind == RectKind::Piece),
-            faded,
-        }
-    }
-
-    /// The rectangle drawn last (on top) that covers the pixel; a folder's frame is only a backdrop.
-    fn hit(&self, x: i32, y: i32) -> Option<MapRect> {
-        self.layout
-            .rects()
-            .iter()
-            .rev()
-            .find(|r| {
-                r.kind != RectKind::Frame
-                    && (r.rect.x0..r.rect.x1).contains(&x)
-                    && (r.rect.y0..r.rect.y1).contains(&y)
-            })
-            .copied()
-    }
-
-    /// Every drawn piece of the selected items.
-    fn selected_rects(&self) -> Vec<TreemapRect> {
-        self.layout
-            .rects()
-            .iter()
-            .filter(|r| r.kind != RectKind::Frame && self.selected.contains(&r.entry))
-            .map(|r| rect(r.rect))
-            .collect()
-    }
-
-    /// Per rectangle of the layout, in its order, whether the side panel's highlight keeps its colour: the files of its
-    /// extension or category (§ 4.4: choosing one there dims the rest); none when nothing is highlighted.
-    fn kept(&self) -> Option<Vec<bool>> {
-        let highlight = self.highlight?;
-        Some(
-            self.layout
-                .rects()
-                .iter()
-                .map(|r| r.kind == RectKind::File && self.covered_by(highlight, r))
-                .collect(),
-        )
-    }
-
-    /// Whether the file drawn as `r` is one of `highlight`'s: by its extension and the category its colour says.
-    fn covered_by(&self, highlight: Highlight, r: &MapRect) -> bool {
-        FileCategory::ALL
-            .get(usize::from(r.category))
-            .is_some_and(|&category| {
-                highlight.covers(&Extension::of(self.drive.name(r.entry)), category)
-            })
-    }
-
-    /// § 6.1 on a press: a click selects the item under it, Ctrl+click adds or removes it, a click on nothing clears.
-    /// Where § 6.1 is silent, Windows Explorer's rules: Shift+click selects from the anchor to the item in the map's
-    /// order, Ctrl+Shift+click adds that range, and a plain press on an item selected with others keeps them all until
-    /// the release (`release`), so a drag would take them all.
-    fn click(&mut self, x: i32, y: i32, control: bool, shift: bool) {
-        self.pressed = None;
-        let Some(entry) = self.hit(x, y).map(|hit| hit.entry) else {
-            if !control && !shift {
-                self.selected.clear();
-                self.anchor = None;
-                self.cursor = None;
-            }
-            return;
-        };
-        self.cursor = Some(entry);
-        if !control && !shift && self.selected.len() > 1 && self.selected.contains(&entry) {
-            self.pressed = Some(entry);
-            self.anchor = Some(entry);
-            return;
-        }
-        self.select(entry, control, shift);
-    }
-
-    /// The selection gestures a click and a key share: alone, only `entry`; Ctrl adds or removes it; Shift selects from
-    /// the anchor to it in the map's order, Ctrl+Shift adds that range. Shift keeps the anchor, the others move it.
-    fn select(&mut self, entry: u32, control: bool, shift: bool) {
-        if shift {
-            let range = self.range(self.anchor.unwrap_or(entry), entry);
-            if control {
-                for item in range {
-                    if !self.selected.contains(&item) {
-                        self.selected.push(item);
-                    }
-                }
-            } else {
-                self.selected = range;
-            }
-            return;
-        }
-        if control {
-            match self.selected.iter().position(|&e| e == entry) {
-                Some(at) => {
-                    self.selected.remove(at);
-                }
-                None => self.selected.push(entry),
-            }
-        } else {
-            self.selected = vec![entry];
-        }
-        self.anchor = Some(entry);
-    }
-
-    /// Space on the cursor (§ 6.1, the table's rule): selects it as a click would, Ctrl+Space adds or removes it,
-    /// Shift+Space extends from the anchor. False with no cursor.
-    fn select_cursor(&mut self, control: bool, shift: bool) -> bool {
-        let Some(entry) = self.cursor else {
-            return false;
-        };
-        self.select(entry, control, shift);
-        true
-    }
-
-    /// An arrow (`docs/slint.md` › Accessibility and languages): selects the rectangle next to the cursor that way,
-    /// the first drawn when there is no cursor; with Shift, from the anchor to it, as a Shift+click; with Ctrl alone,
-    /// moves only the cursor (§ 6.1, the table's rule: the cursor is not the selection). False at the map's edge.
-    fn step(&mut self, direction: Direction, control: bool, shift: bool) -> bool {
-        let rects = self.layout.rects();
-        let from = self.cursor.and_then(|entry| {
-            rects
-                .iter()
-                .position(|r| r.entry == entry && r.kind != RectKind::Frame)
-        });
-        let to = match from {
-            Some(from) => neighbour(rects, from, direction),
-            None => rects.iter().position(|r| r.kind != RectKind::Frame),
-        };
-        let Some(entry) = to.and_then(|to| rects.get(to)).map(|r| r.entry) else {
-            return false;
-        };
-        self.cursor = Some(entry);
-        if !control || shift {
-            self.select(entry, control, shift);
-        }
-        true
-    }
-
-    /// The cursor's first drawn piece, for its ring; none when it is not drawn (no cursor, or left in another zoom).
-    fn cursor_rect(&self) -> Option<TreemapRect> {
-        let entry = self.cursor?;
-        self.layout
-            .rects()
-            .iter()
-            .find(|r| r.entry == entry && r.kind != RectKind::Frame)
-            .map(|r| rect(r.rect))
-    }
-
-    /// The release of a press: a click on an item selected with others keeps only it; a drag leaves them all.
-    fn release(&mut self, dragged: bool) {
-        if let (Some(entry), false) = (self.pressed.take(), dragged) {
-            self.selected = vec![entry];
-        }
-    }
-
-    /// The items from `from` to `to`, both in, in the order the layout draws them (largest first in each folder); only
-    /// `to` when `from` is not drawn (an anchor left in another zoom).
-    fn range(&self, from: u32, to: u32) -> Vec<u32> {
-        let drawn: Vec<u32> = self
-            .layout
-            .rects()
-            .iter()
-            .filter(|r| r.kind != RectKind::Frame)
-            .map(|r| r.entry)
-            .collect();
-        let at = |entry: u32| drawn.iter().position(|&e| e == entry);
-        let (Some(start), Some(end)) = (at(from), at(to)) else {
-            return vec![to];
-        };
-        let mut range = Vec::new();
-        for &entry in &drawn[start.min(end)..=start.max(end)] {
-            if !range.contains(&entry) {
-                range.push(entry);
-            }
-        }
-        range
-    }
-
-    /// § 6.1: a right click selects the item under it unless it is already selected; returns it.
-    fn context_menu(&mut self, x: i32, y: i32) -> Option<u32> {
-        let hit = self.hit(x, y)?;
-        if !self.selected.contains(&hit.entry) {
-            self.selected = vec![hit.entry];
-        }
-        Some(hit.entry)
-    }
-
-    /// Zooms to the folder of `entry`; false when that is where the map already is.
-    fn zoom_to(&mut self, entry: u32) -> bool {
-        let folder = self.drive.folder_of(entry);
-        if folder == self.root() || self.drive.tree.size(folder) == 0 {
-            return false;
-        }
-        self.zoom.push(folder);
-        self.selected.clear();
-        self.anchor = None;
-        self.cursor = None;
-        true
-    }
-
-    /// Up one level; false at the drive.
-    fn zoom_out(&mut self) -> bool {
-        if self.zoom.len() <= 1 {
-            return false;
-        }
-        self.zoom.pop();
-        self.selected.clear();
-        self.anchor = None;
-        true
-    }
-
-    /// «Name · size · share of the zoom root».
-    fn describe(&self, entry: u32) -> String {
-        let size = self.drive.tree.size(entry);
-        let whole = self.drive.tree.size(self.root()).max(1);
-        format!(
-            "{} · {} · {:.1} %",
-            self.drive.name(entry),
-            size_text(size as f64),
-            size as f64 * 100.0 / whole as f64
-        )
-    }
-
-    /// What a screen reader says the map shows, and the cursor when Ctrl moved it off the selection.
-    fn description(&self) -> String {
-        let root = self.drive.name(self.root());
-        let selection = match self.selected.as_slice() {
-            [] => format!("{root}, nothing selected"),
-            [one] => format!("{root}, selected: {}", self.describe(*one)),
-            many => format!("{root}, {} items selected", many.len()),
-        };
-        match self.cursor.filter(|entry| !self.selected.contains(entry)) {
-            Some(entry) => format!("{selection}; at {}", self.describe(entry)),
-            None => selection,
-        }
+/// What a screen reader says the map shows, and the cursor when Ctrl moved it off the selection.
+fn description(map: &MapView) -> String {
+    let root = map.drive.name(map.root());
+    let selection = match map.selected.as_slice() {
+        [] => format!("{root}, nothing selected"),
+        [one] => format!("{root}, selected: {}", describe(map, *one)),
+        many => format!("{root}, {} items selected", many.len()),
+    };
+    match map.cursor.filter(|entry| !map.selected.contains(entry)) {
+        Some(entry) => format!("{selection}; at {}", describe(map, entry)),
+        None => selection,
     }
 }
 
 /// The map and the window it is shown in, cloned into each callback.
 #[derive(Clone)]
 struct Wired {
-    map: Rc<RefCell<KitMap>>,
+    map: Rc<RefCell<MapView>>,
     kit: Weak<KitWindow>,
 }
 
 impl Wired {
     /// Runs `change` on the map, then shows what it changed.
-    fn run(&self, change: impl FnOnce(&mut KitMap, &KitTreemapData<'_>) -> Show) {
+    fn run(&self, change: impl FnOnce(&mut MapView, &KitTreemapData<'_>) -> Show) {
         let Some(kit) = self.kit.upgrade() else {
             return;
         };
@@ -650,11 +179,11 @@ impl Wired {
             Show::Hover => show_hover(&map, &data),
             Show::Selection => show_selection(&map, &data),
             Show::Highlight => {
-                let buffer = map.paint(&Colours::read(&kit));
+                let buffer = map.paint(&kit_colours(&kit));
                 show_drawn(&mut map, &kit, &data, buffer);
             }
             Show::Map => {
-                let buffer = map.draw(&Colours::read(&kit));
+                let buffer = map.draw(&kit_colours(&kit));
                 show_drawn(&mut map, &kit, &data, buffer);
                 show_hover(&map, &data);
                 show_selection(&map, &data);
@@ -676,7 +205,7 @@ enum Show {
 
 /// A buffer just drawn, and the names over it (faded where the buffer is dimmed).
 fn show_drawn(
-    map: &mut KitMap,
+    map: &mut MapView,
     kit: &KitWindow,
     data: &KitTreemapData<'_>,
     buffer: SharedPixelBuffer<Rgba8Pixel>,
@@ -687,17 +216,17 @@ fn show_drawn(
     )));
 }
 
-fn show_hover(map: &KitMap, data: &KitTreemapData<'_>) {
+fn show_hover(map: &MapView, data: &KitTreemapData<'_>) {
     data.set_hover_rect(map.hover.map_or(EMPTY_RECT, |hit| rect(hit.rect)));
     data.set_hovered(map.hover.map_or_else(SharedString::new, |hit| {
-        SharedString::from(map.describe(hit.entry))
+        SharedString::from(describe(map, hit.entry))
     }));
 }
 
-fn show_selection(map: &KitMap, data: &KitTreemapData<'_>) {
+fn show_selection(map: &MapView, data: &KitTreemapData<'_>) {
     data.set_selected_rects(ModelRc::new(VecModel::from(map.selected_rects())));
     data.set_cursor_rect(map.cursor_rect().unwrap_or(EMPTY_RECT));
-    data.set_description(SharedString::from(map.description()));
+    data.set_description(SharedString::from(description(map)));
 }
 
 fn say(data: &KitTreemapData<'_>, text: String) {
@@ -706,8 +235,9 @@ fn say(data: &KitTreemapData<'_>, text: String) {
 
 /// Wires the Kit's Treemap: the size it asks for, the pointer, the selection, the zoom and the menu.
 pub fn install(kit: &KitWindow) {
+    let (map, stats) = fake_map();
     let wired = Wired {
-        map: Rc::new(RefCell::new(KitMap::new())),
+        map: Rc::new(RefCell::new(map)),
         kit: kit.as_weak(),
     };
     let data = kit.global::<KitTreemapData>();
@@ -715,15 +245,11 @@ pub fn install(kit: &KitWindow) {
     let w = wired.clone();
     data.on_resized(move |width, height| {
         w.run(|map, _| {
-            let size = (
-                u32::try_from(width).unwrap_or(0),
-                u32::try_from(height).unwrap_or(0),
-            );
-            if size == map.size || size.0 == 0 || size.1 == 0 {
-                return Show::Nothing;
+            if map.resize(width, height) {
+                Show::Map
+            } else {
+                Show::Nothing
             }
-            map.size = size;
-            Show::Map
         });
     });
     let w = wired.clone();
@@ -817,7 +343,6 @@ pub fn install(kit: &KitWindow) {
     });
     // The side panel totals the same drive the map draws; its clicks highlight in the map, its double clicks add a chip
     // to the filter bar (the map does not filter yet).
-    let stats = wired.map.borrow().drive.stats.clone();
     let (highlighting, filtering) = (wired.clone(), wired.clone());
     crate::file_types::install(
         kit,
@@ -874,7 +399,7 @@ pub fn install(kit: &KitWindow) {
     data.on_context_menu(move |x, y| {
         w.run(|map, data| {
             let text = match map.context_menu(x, y) {
-                Some(entry) => format!("menu asked on {}", map.describe(entry)),
+                Some(entry) => format!("menu asked on {}", describe(map, entry)),
                 None => "menu asked on nothing".to_owned(),
             };
             say(data, text);
@@ -887,16 +412,6 @@ pub fn install(kit: &KitWindow) {
 }
 
 /// What the line under the map calls a highlight: `.mp4`, or the category's name.
-/// The arrow's way, as the layout names it.
-fn map_direction(direction: TreemapDirection) -> Direction {
-    match direction {
-        TreemapDirection::Left => Direction::Left,
-        TreemapDirection::Right => Direction::Right,
-        TreemapDirection::Up => Direction::Up,
-        TreemapDirection::Down => Direction::Down,
-    }
-}
-
 fn highlight_name(highlight: Highlight) -> String {
     match highlight {
         Highlight::Extension(extension, _) => format!(".{}", extension.as_str()),
@@ -905,7 +420,7 @@ fn highlight_name(highlight: Highlight) -> String {
 }
 
 /// Zooms to `entry`'s folder and says so.
-fn zoom_in(map: &mut KitMap, data: &KitTreemapData<'_>, entry: u32) -> Show {
+fn zoom_in(map: &mut MapView, data: &KitTreemapData<'_>, entry: u32) -> Show {
     if map.zoom_to(entry) {
         say(data, format!("zoomed to {}", map.drive.name(map.root())));
         Show::Map
@@ -916,7 +431,7 @@ fn zoom_in(map: &mut KitMap, data: &KitTreemapData<'_>, entry: u32) -> Show {
 }
 
 /// Zooms to the folder of the item at a pixel (a double click, Ctrl+wheel forward); nothing there, nothing to do.
-fn zoom_at(map: &mut KitMap, data: &KitTreemapData<'_>, x: i32, y: i32) -> Show {
+fn zoom_at(map: &mut MapView, data: &KitTreemapData<'_>, x: i32, y: i32) -> Show {
     match map.hit(x, y) {
         Some(hit) => zoom_in(map, data, hit.entry),
         None => Show::Nothing,
@@ -926,6 +441,8 @@ fn zoom_at(map: &mut KitMap, data: &KitTreemapData<'_>, x: i32, y: i32) -> Show 
 #[cfg(test)]
 mod tests {
     use diskdome_core::category_of;
+    use diskdome_core::stats::Extension;
+    use diskdome_treemap::{Direction, MapRect, RectKind, neighbour};
 
     use super::*;
     use crate::file_types::FileTypes;
@@ -949,15 +466,15 @@ mod tests {
         )
     }
 
-    fn drawn() -> KitMap {
-        let mut map = KitMap::new();
+    fn drawn() -> MapView {
+        let (mut map, _) = fake_map();
         map.size = SIZE;
         map.draw(&colours());
         map
     }
 
     /// A pixel in the middle of the first file's rectangle.
-    fn first_file(map: &KitMap) -> (MapRect, i32, i32) {
+    fn first_file(map: &MapView) -> (MapRect, i32, i32) {
         let file = *map
             .layout
             .rects()
@@ -973,7 +490,7 @@ mod tests {
 
     #[test]
     fn the_buffer_has_the_size_asked_for() {
-        let mut map = KitMap::new();
+        let (mut map, _) = fake_map();
         map.size = SIZE;
         let buffer = map.draw(&colours());
         assert_eq!((buffer.width(), buffer.height()), SIZE);
@@ -1026,7 +543,7 @@ mod tests {
     }
 
     /// The first drawn rectangle's item, a way it has a neighbour in, and that neighbour's item.
-    fn first_and_neighbour(map: &KitMap) -> (u32, Direction, u32) {
+    fn first_and_neighbour(map: &MapView) -> (u32, Direction, u32) {
         let ways = [
             Direction::Right,
             Direction::Down,
@@ -1072,9 +589,9 @@ mod tests {
         assert_eq!(map.cursor, Some(next), "the cursor moved");
         assert!(map.cursor_rect().is_some(), "the map rings the cursor");
         assert!(
-            map.description().contains("; at "),
+            description(&map).contains("; at "),
             "the screen reader hears where the cursor is: {}",
-            map.description()
+            description(&map)
         );
     }
 
@@ -1115,7 +632,8 @@ mod tests {
         let mut map = drawn();
         let (file, _, _) = first_file(&map);
         let folder = map.drive.folder_of(file.entry);
-        assert_ne!(folder, SimpleTree::ROOT);
+        let drive = map.drive.root();
+        assert_ne!(folder, drive);
         assert!(map.zoom_to(file.entry));
         assert_eq!(map.root(), folder);
         assert!(!map.zoom_to(file.entry), "already there");
@@ -1128,19 +646,42 @@ mod tests {
             "only the folder's own files are drawn"
         );
         assert!(map.zoom_out());
-        assert_eq!(map.root(), SimpleTree::ROOT);
+        assert_eq!(map.root(), drive);
         assert!(!map.zoom_out(), "the drive has no level above");
     }
 
+    /// The breadcrumb: the trail runs from the drive to the zoom root; going back to a folder above keeps the levels
+    /// above it and drops the rest, and the drive itself is the first level.
+    #[test]
+    fn the_trail_leads_down_to_the_zoom_root_and_back_to_goes_up_it() {
+        let mut map = drawn();
+        let (file, _, _) = first_file(&map);
+        let folder = map.drive.folder_of(file.entry);
+        let drive = map.drive.root();
+        assert_eq!(map.trail(), [drive]);
+        assert!(map.zoom_to(file.entry));
+        let trail = map.trail();
+        assert_eq!(trail.first(), Some(&drive));
+        assert_eq!(trail.last(), Some(&folder));
+        assert_eq!(trail.len(), 3, "C:\\, a top folder, one of its folders");
+
+        assert!(map.zoom_back_to(trail[1]), "up to the top folder");
+        assert_eq!(map.root(), trail[1]);
+        assert!(!map.zoom_back_to(trail[1]), "already there");
+        assert!(map.zoom_back_to(drive));
+        assert_eq!(map.root(), drive);
+        assert!(!map.zoom_out(), "back at the drive, no level is left above");
+    }
+
     /// How many rectangles the highlight keeps undimmed.
-    fn kept_files(map: &KitMap) -> usize {
+    fn kept_files(map: &MapView) -> usize {
         map.kept()
             .map_or(0, |keep| keep.iter().filter(|&&kept| kept).count())
     }
 
     /// The first file of `.mp4` and the first of another extension, each at least 6 px a side (where Vignette keeps
     /// its full colour at the centre, see `every_extension_is_drawn_in_its_swatchs_colour`), with that centre pixel.
-    fn mp4_and_other(map: &KitMap) -> ((i32, i32), (i32, i32)) {
+    fn mp4_and_other(map: &MapView) -> ((i32, i32), (i32, i32)) {
         const LARGE: i32 = 6;
         let centre = |mp4: bool| {
             let r = map
@@ -1279,7 +820,7 @@ mod tests {
     }
 
     /// A pixel of the map as `0xRRGGBB`.
-    fn pixel_rgb(map: &KitMap, x: i32, y: i32) -> u32 {
+    fn pixel_rgb(map: &MapView, x: i32, y: i32) -> u32 {
         let [r, g, b, _] = map.pixels[y as usize * SIZE.0 as usize + x as usize].to_le_bytes();
         u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b)
     }
@@ -1291,8 +832,10 @@ mod tests {
     #[test]
     fn every_extension_is_drawn_in_its_swatchs_colour() {
         const LARGE: i32 = 6;
-        let map = drawn();
-        let panel = FileTypes::new(&map.drive.stats, Box::new(Stub));
+        let (mut map, stats) = fake_map();
+        map.size = SIZE;
+        map.draw(&colours());
+        let panel = FileTypes::new(&stats, Box::new(Stub));
         let (mut checked, mut shaded) = (0, 0);
         for row in 0..panel.row_count() {
             let Some(highlight @ Highlight::Extension(..)) = panel.target(row) else {
@@ -1327,24 +870,22 @@ mod tests {
         );
     }
 
+    /// The fake names land in the categories they were made for (the core's own table), so each top folder favours its
+    /// categories; and the side panel counts every file the map draws.
     #[test]
-    fn the_core_tree_and_the_map_agree_on_every_category() {
-        let drive = FakeDrive::new();
-        let mut files = 0;
-        for entry in 0..drive.core.len() as u32 {
-            if drive.core.is_dir(entry) {
-                continue;
+    fn the_fake_names_are_in_their_categories_and_the_panel_counts_every_file() {
+        for (category, extensions) in EXTENSIONS.iter().enumerate() {
+            for file in 0..extensions.len() {
+                let name = file_name(file, category as u8);
+                assert_eq!(category_of(&name) as usize, category, "{name}");
             }
-            files += 1;
-            assert_eq!(
-                category_of(drive.name(entry)) as u8,
-                drive.tree.category(entry),
-                "{}",
-                drive.name(entry)
-            );
         }
+        let (map, stats) = fake_map();
+        let tree = map.drive.tree();
+        let files = (0..tree.len() as u32)
+            .filter(|&entry| !tree.is_dir(entry))
+            .count();
         assert_eq!(files, TOP_FOLDERS.len() * SUBFOLDERS * FILES_PER_FOLDER);
-        let stats = diskdome_core::stats(&drive.core);
         let counted: u64 = stats.categories.iter().map(|totals| totals.files).sum();
         assert_eq!(
             counted as usize, files,
@@ -1379,7 +920,7 @@ mod tests {
 
     /// The first `count` items drawn (frames aside), in the layout's order, each with a pixel in the middle of its first
     /// piece.
-    fn items(map: &KitMap, count: usize) -> Vec<(u32, i32, i32)> {
+    fn items(map: &MapView, count: usize) -> Vec<(u32, i32, i32)> {
         let mut items: Vec<(u32, i32, i32)> = Vec::new();
         for r in map
             .layout

@@ -15,6 +15,8 @@ pub mod generated {
 pub mod design_system;
 pub mod drive_fit;
 pub mod drives;
+pub mod explore;
+pub mod explore_tree;
 pub mod file_types;
 #[cfg(feature = "kit")]
 pub mod kit;
@@ -33,6 +35,7 @@ pub mod kit_tree;
 #[cfg(feature = "kit")]
 pub mod kit_treemap;
 pub mod main_window;
+pub mod map_view;
 pub mod operations;
 pub mod scan;
 pub mod scan_time;

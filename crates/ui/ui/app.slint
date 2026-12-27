@@ -20,7 +20,7 @@ import { MainToolBar } from "screens/main-tool-bar.slint";
 import { SectionBar } from "screens/section-bar.slint";
 import { StartScreen } from "screens/start-screen.slint";
 import { DriveCall } from "screens/drive-call.slint";
-import { ExploreScreen } from "screens/explore.slint";
+import { ExploreApi, ExploreScreen } from "screens/explore.slint";
 import { MainStatusBar } from "screens/main-status-bar.slint";
 import {
     ScanApi,
@@ -139,6 +139,9 @@ export component MainWindow inherits DomeWindow {
 
     // The drive tabs' keys work from the whole window, whatever has the focus.
     key-pressed(event) => {
+        if root.state == WindowState.explore && ExploreApi.shortcut(event) == EventResult.accept {
+            return accept;
+        }
         return title-bar.shortcut(event);
     }
 

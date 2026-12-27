@@ -221,6 +221,60 @@ msgctxt "DriveTabs"
 msgid "Drives and folders"
 msgstr "Unità e cartelle"
 
+msgctxt "ExploreApi"
+msgid "% of the folder"
+msgstr "% della cartella"
+
+msgctxt "ExploreApi"
+msgid "Allocated"
+msgstr "Spazio occupato"
+
+msgctxt "ExploreApi"
+msgid "Name"
+msgstr "Nome"
+
+msgctxt "ExploreApi"
+msgid "Size"
+msgstr "Dimensione"
+
+msgctxt "ExploreScreen"
+msgid "Ctrl+Alt+P"
+msgstr "Ctrl+Alt+P"
+
+msgctxt "ExploreScreen"
+msgid "Explore"
+msgstr "Esplora"
+
+msgctxt "ExploreScreen"
+msgid "File types panel"
+msgstr "Pannello dei tipi di file"
+
+msgctxt "ExploreScreen"
+msgid "Go up a level"
+msgstr "Sali di un livello"
+
+msgctxt "ExploreScreen"
+msgid "Map"
+msgstr "Mappa"
+
+msgctxt "ExploreScreen"
+msgid "Resize the map"
+msgstr "Ridimensiona la mappa"
+
+msgctxt "ExploreScreen"
+msgid "Resize the side panel"
+msgstr "Ridimensiona il pannello laterale"
+
+msgctxt "ExploreScreen"
+msgid "Tree"
+msgstr "Albero"
+
+msgctxt "ExploreScreen"
+msgid "{n} item selected"
+msgid_plural "{n} items selected"
+msgstr[0] "{n} elemento selezionato"
+msgstr[1] "{n} elementi selezionati"
+
 msgctxt "FileTypesApi"
 msgid "{n} extension · {}"
 msgid_plural "{n} extensions · {}"

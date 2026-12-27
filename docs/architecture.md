@@ -149,7 +149,9 @@ Redrawn only on resize, zoom or a change of style: the CPU draws into an RGBA bu
 `SharedPixelBuffer` (stable API). Hover, selection and names are drawn by Slint on top. wgpu (Slint's
 integration sits behind an `unstable-wgpu-*` feature) only where the profiler asks for it.
 
-`diskdome-treemap`, reading any tree through `MapSource` (`CoreSource` reads `diskdome_core::Tree` in place):
+`diskdome-treemap`, reading any tree through `MapSource` (`CoreSource` reads `diskdome_core::Tree` in place; the
+interface's `TreeDrive`, `crates/ui/src/map_view.rs`, owns the scan's `Arc<Tree>` and keeps a copy of the two colour
+bytes per entry `CoreSource` computes, since a borrowing source cannot sit beside the `Arc`):
 
 - `layout`: squarified, files only, with an explicit stack; what is under 2 px becomes the folder's remainder,
   coloured with its largest category; the gaps, the «Folders» frames and the free-space block of
