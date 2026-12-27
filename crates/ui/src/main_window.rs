@@ -221,6 +221,7 @@ fn regions(window: &MainWindow) -> Regions {
 fn on_title_bar_event(window: &MainWindow, event: Event) {
     match event {
         Event::Maximized(on) => window.global::<WindowApi>().set_maximized(on),
+        Event::Active(on) => window.global::<WindowApi>().set_active(on),
         // Windows keeps no caption button of ours.
         Event::MaximizeHover(_) | Event::MaximizePressed(_) => {}
     }

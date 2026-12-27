@@ -22,6 +22,8 @@ export component KitCaptionButtonsHarness inherits DomeWindow {
 
     // The test sets it, as Windows' maximised state.
     in property <bool> window-maximized;
+    // The test sets it, as Windows' activation (`WM_ACTIVATE`).
+    in property <bool> window-active: true;
 
     out property <length> captions-x: captions.x;
     out property <length> captions-width: captions.width;
@@ -57,6 +59,7 @@ export component KitCaptionButtonsHarness inherits DomeWindow {
 
                 captions := CaptionButtons {
                     maximized: root.window-maximized;
+                    active: root.window-active;
                     minimize-requested => {
                         root.minimize-count += 1;
                     }

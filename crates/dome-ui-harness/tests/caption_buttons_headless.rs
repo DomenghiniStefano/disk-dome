@@ -1,7 +1,8 @@
 //! The CaptionButtons off screen (`crates/dome-ui/ui/components/caption-buttons/caption-buttons.slint`), on their test
 //! window `KitCaptionButtonsHarness`: three cells `caption-button-w` wide as tall as the bar, a click says what each
 //! asks and takes no focus, Tab goes past them, Close turns `caption-close` under the pointer and
-//! `caption-close-pressed` pressed, and the others take the veil, the glyph is a 10 px `ink` line, and a screen reader
+//! `caption-close-pressed` pressed, and the others take the veil, the glyph is a 10 px `ink` line, `ink-faint` at rest
+//! while the window is inactive, and a screen reader
 //! hears three buttons, the middle one «Restore» once the window is maximised; with a dialog open, Close cancels the
 //! dialog instead of asking to close the window, the newer of two first, and a dialog removed while open no longer
 //! counts.
@@ -9,7 +10,7 @@
 use crate::generated::{KitCaptionButtonsHarness, Theme};
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::only;
-use dome_ui_headless::pixels::{over, rgba};
+use dome_ui_headless::pixels::{near, over, rgba};
 use dome_ui_headless::waits::{PAST_FAST, PAST_MODAL_WATCH};
 use i_slint_backend_testing::AccessibleRole;
 use slint::ComponentHandle;
@@ -187,6 +188,46 @@ fn the_glyph_is_a_ten_pixel_line_in_the_cells_middle() {
     assert_eq!(
         (first - left, last - first + 1),
         (((CELL - GLYPH) / 2.0) as usize, GLYPH as usize)
+    );
+}
+
+/// The minimise dash's pixels: its glyph box across the cell's middle row and the rows beside it.
+fn dash_pixels(headless: &Headless, harness: &KitCaptionButtonsHarness) -> Vec<[u8; 4]> {
+    let start = (harness.get_captions_x() + (CELL - GLYPH) / 2.0) as usize;
+    let middle = (BAR / 2.0) as usize;
+    headless.pixels_in(start..start + GLYPH as usize, middle - 1..middle + 2)
+}
+
+/// § 2.1, as Windows 11 dims an inactive window's caption: the glyphs turn `ink-faint` at rest, nothing else moves, and
+/// the pointer brings `ink` back. Anti-aliasing only blends the ink toward the bar, so a faint glyph never reaches `ink`.
+#[test]
+fn the_glyphs_turn_ink_faint_while_the_window_is_inactive() {
+    let (mut headless, harness) = open();
+    let theme = harness.global::<Theme>();
+    let (ink, faint) = (rgba(theme.get_ink()), rgba(theme.get_ink_faint()));
+    assert!(
+        dash_pixels(&headless, &harness)
+            .iter()
+            .any(|&pixel| near(pixel, ink)),
+        "active: the dash is `ink`"
+    );
+    harness.set_window_active(false);
+    headless.settle();
+    let dimmed = dash_pixels(&headless, &harness);
+    assert!(
+        !dimmed.iter().any(|&pixel| near(pixel, ink)),
+        "inactive: no pixel of the dash in `ink`"
+    );
+    assert!(
+        dimmed.iter().any(|&pixel| near(pixel, faint)),
+        "inactive: the dash is `ink-faint`"
+    );
+    hover_cell(&mut headless, &harness, 0);
+    assert!(
+        dash_pixels(&headless, &harness)
+            .iter()
+            .any(|&pixel| near(pixel, ink)),
+        "under the pointer the dash is `ink` again"
     );
 }
 

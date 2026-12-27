@@ -737,7 +737,7 @@ export component KitBarsSection inherits VerticalLayout {
     }
 
     KitSection {
-        title: "CaptionButtons · rest, hover, pressed, maximised";
+        title: "CaptionButtons · rest, hover, pressed, maximised, inactive";
 
         KitRow {
             name: "rest (live: hover Close)";
@@ -791,6 +791,18 @@ export component KitBarsSection inherits VerticalLayout {
 
                 CaptionButtons {
                     maximized: true;
+                }
+            }
+        }
+
+        KitRow {
+            name: "inactive window (live: hover brings the ink back)";
+
+            Rectangle {
+                background: Theme.frame;
+
+                CaptionButtons {
+                    active: false;
                 }
             }
         }

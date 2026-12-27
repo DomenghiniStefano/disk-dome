@@ -8,7 +8,9 @@
 // stop. The current tab takes `bg` and joins the toolbar under it, with a `tab-indicator` `accent` mark (`TabMark`)
 // inside its bottom edge, `tab-pad-x` in from either side; the others leave the bar's ground, `ink-muted`, and take
 // `state-hover` on hover, `state-press` pressed (`StateLook`). A drive not scanned yet, or with a problem, is faint
-// (name and icon `ink-faint`); while its live updates are paused its bar is `ink-faint`. The bar draws no ground of its own, so it
+// (name and icon `ink-faint`); while its live updates are paused its bar is `ink-faint`. While the window is not the
+// active one (`active` false) every tab's name, label and icon are `ink-faint`, as Windows 11 dims an inactive
+// caption; fills, marks and bars stay. The bar draws no ground of its own, so it
 // sits in the title bar (decision of 2026-11-25, test 1) or in a toolbar row, as tall as it is given (`titlebar`).
 //
 // The tooltip says the path or «label (letter)», then «file system · used of total», then the state (a `released`
@@ -100,10 +102,15 @@ global DriveTabLook {
         return chosen ? Theme.bg : StateLook.veil(hovered, pressed);
     }
 
-    // The icon and the name: `ink-faint` for a drive not scanned yet or not readable now, `ink` on the current tab,
-    // `ink-muted` on the others.
-    public pure function tone(faint: bool, chosen: bool) -> InkTone {
-        return faint ? InkTone.faint : chosen ? InkTone.normal : InkTone.muted;
+    // The icon and the name: `ink-faint` for a drive not scanned yet or not readable now, or while the window is not
+    // the active one (Windows 11 dims an inactive caption's text), `ink` on the current tab, `ink-muted` on the others.
+    public pure function tone(faint: bool, chosen: bool, active: bool) -> InkTone {
+        return faint || !active ? InkTone.faint : chosen ? InkTone.normal : InkTone.muted;
+    }
+
+    // Windows' label: `ink-muted` on the current tab of the active window, `ink-faint` otherwise.
+    public pure function label(chosen: bool, active: bool) -> InkTone {
+        return chosen && active ? InkTone.muted : InkTone.faint;
     }
 
     // The usage bar's `ink` while live updates are paused: `ink-faint`, warning or not.
@@ -122,6 +129,8 @@ component DriveTab {
     in property <bool> keyboard-here;
     // The bar gives it the room for its label (`TabPlace.labelled`): the label shows whole or not at all.
     in property <bool> labelled;
+    // The window is the active one: inactive, the texts and the icon are faint.
+    in property <bool> active;
 
     out property <bool> tooltip-shown: tip.shown;
     // Its widths, for the bar to lay it out: whole (its label shows only if the whole tab is at most
@@ -234,7 +243,7 @@ component DriveTab {
             }
             if !root.scanning: Icon {
                 source: root.start ? Icons.house : DriveLook.icon(root.drive.kind);
-                tone: DriveTabLook.tone(root.faint, root.chosen);
+                tone: DriveTabLook.tone(root.faint, root.chosen, root.active);
             }
         }
 
@@ -243,7 +252,7 @@ component DriveTab {
             horizontal-stretch: 0;
             text: root.start ? DriveLook.menu-texts.start : root.drive.name;
             step: root.start ? TypeStep.body : TypeStep.body-strong;
-            tone: DriveTabLook.tone(root.faint, root.chosen);
+            tone: DriveTabLook.tone(root.faint, root.chosen, root.active);
             accessible-role: none;
         }
 
@@ -252,7 +261,7 @@ component DriveTab {
             horizontal-stretch: 1;
             text: root.drive.label;
             step: TypeStep.caption;
-            tone: root.chosen ? InkTone.muted : InkTone.faint;
+            tone: DriveTabLook.label(root.chosen, root.active);
             accessible-role: none;
         }
 
@@ -315,6 +324,9 @@ export component DriveTabs {
     // The Kit window only (`docs/slint.md` › The Kit): hover and pressed are shown on the tab after the current one,
     // focus on the bar.
     in property <KitState> kit-state: KitState.live;
+    // The window is the active one; false draws every tab's name, label and icon in `ink-faint`, as Windows 11 dims an
+    // inactive caption: only the ink changes.
+    in property <bool> active: true;
 
     // Where each tab goes (`src/drive_fit.rs`); the tests read it.
     out property <TabFit> fit: DriveNav.fit(root.sizes, root.width - root.plus-room, root.current-index, Spacing.space-2, root.more-w);
@@ -546,6 +558,7 @@ export component DriveTabs {
         height: root.height;
         visible: root.fit.places[index].shown;
         labelled: root.fit.places[index].labelled;
+        active: root.active;
         start: index == 0;
         drive: root.tabs[index - 1];
         chosen: self.here;

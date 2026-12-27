@@ -59,6 +59,8 @@ component KitDriveBar {
     in property <[Drive]> picker-drives;
     in property <[Drive]> recent;
     in property <KitState> kit-state: KitState.live;
+    // The window it stands for is the active one.
+    in property <bool> active: true;
     // Wired to the fake PC; the still samples answer nothing.
     in property <bool> live;
 
@@ -87,6 +89,7 @@ component KitDriveBar {
                         picker-drives: root.picker-drives;
                         recent: root.recent;
                         kit-state: root.kit-state;
+                        active: root.active;
                         selected(index) => {
                             if (root.live) {
                                 KitDrivesData.selected(index);
@@ -251,6 +254,16 @@ export component KitDrivesSection inherits VerticalLayout {
                 tabs: KitDrivesData.few-tabs;
                 current-index: 1;
                 kit-state: KitState.focus;
+            }
+        }
+
+        KitRow {
+            name: "inactive window";
+
+            KitDriveBar {
+                tabs: KitDrivesData.state-tabs;
+                current-index: 1;
+                active: false;
             }
         }
     }

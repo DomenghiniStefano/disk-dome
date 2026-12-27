@@ -2,7 +2,8 @@
 //! current tab takes `bg` and a 2 px `accent` mark under its content, `tab-pad-x` in from either side, which the
 //! keyboard's ring, drawn inside the tab, ends above; the others the
 //! bar's ground and no mark, a hovered one `state-hover`; a drive's usage bar turns `ink-faint` while its live updates
-//! are paused, and stays while it is scanned again, not in its first scan; a click,
+//! are paused, and stays while it is scanned again, not in its first scan; while the window is inactive the texts
+//! are `ink-faint`; a click,
 //! ← → Home End (going round) choose; the current tab's tooltip shows at once from the keyboard and Esc puts it away;
 //! the bar is one Tab stop; Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn / PgUp work from the window's content; Ctrl+W, Ctrl+F4,
 //! the `x` and a middle click ask to close a folder or network tab and never a drive's or Start, nor with Shift;
@@ -38,6 +39,8 @@ const BAR: f32 = 32.0;
 /// A point in a tab under its rounded top corners (`radius-tab`, 4) and above its text.
 const GROUND_DX: f32 = 6.0;
 const GROUND_Y: f32 = INSET + 5.0;
+/// Rows of a tab's texts: this far inside its top edge and above its mark.
+const TEXT_INSET: f32 = 4.0;
 /// A tab's middle line, where its usage bar is.
 const MIDDLE_Y: f32 = INSET + BAR / 2.0;
 /// The current tab's mark: `tab-indicator` (2) tall, in the tab's bottom rows; this is the upper one.
@@ -306,6 +309,48 @@ fn a_usage_bar_is_bar_fill_and_faint_while_live_updates_are_paused() {
         headless.pixel((d_bar + 3.0) as usize, MIDDLE_Y as usize),
         rgba(theme.get_ink_faint()),
         "live updates paused: the bar is faint"
+    );
+}
+
+/// The current tab's icon, name and label: from its padding to its usage bar, above its mark.
+fn current_content(headless: &Headless, harness: &KitDriveTabsHarness) -> Vec<[u8; 4]> {
+    let (x, width) = (harness.get_current_x(), harness.get_current_width());
+    headless.pixels_in(
+        (x + PAD_X) as usize..bar_start(x, width) as usize,
+        (INSET + TEXT_INSET) as usize..(INSET + BAR - TEXT_INSET) as usize,
+    )
+}
+
+/// § 2.1, as Windows 11 dims an inactive window's caption: the current tab's name and icon, `ink` while the window is
+/// active, turn `ink-faint` once another window takes over, with nothing else moved. Anti-aliasing only blends the ink
+/// toward the tab's fill, so a faint text never reaches `ink`.
+#[test]
+fn an_inactive_window_draws_the_tabs_texts_in_ink_faint() {
+    let (mut headless, harness) = open();
+    let theme = harness.global::<Theme>();
+    let (ink, faint) = (rgba(theme.get_ink()), rgba(theme.get_ink_faint()));
+    let (x, width) = (harness.get_current_x(), harness.get_current_width());
+    assert!(
+        current_content(&headless, &harness)
+            .iter()
+            .any(|&pixel| near(pixel, ink)),
+        "active: the current tab's name is `ink`"
+    );
+    harness.set_window_active(false);
+    headless.settle();
+    let dimmed = current_content(&headless, &harness);
+    assert!(
+        !dimmed.iter().any(|&pixel| near(pixel, ink)),
+        "inactive: no pixel of the tab in `ink`"
+    );
+    assert!(
+        dimmed.iter().any(|&pixel| near(pixel, faint)),
+        "inactive: its texts are `ink-faint`"
+    );
+    assert_eq!(
+        (harness.get_current_x(), harness.get_current_width()),
+        (x, width),
+        "only the ink changes"
     );
 }
 
