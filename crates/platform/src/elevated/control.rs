@@ -3,13 +3,17 @@
 //! code reads it in shared memory and, in the tests, in an ordinary allocation.
 
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use diskdome_core::ScanProgress;
 
 const MAGIC: u32 = u32::from_le_bytes(*b"DDsc");
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 /// A hand-over object's name: this prefix and 128 random bits in hexadecimal, in the session's own namespace.
 const NAME_PREFIX: &str = r"Local\DiskDome-";
+/// How long the scanner keeps going while the interface's heartbeat stands still: the interface beats every 50 ms,
+/// so this many seconds mean it is gone (closed or crashed), and the scanner stops and exits.
+pub const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(5);
 const NAME_RANDOM_BYTES: usize = 16;
 /// The tree's mapping is named after the control block's.
 const TREE_SUFFIX: &str = "-tree";
@@ -62,6 +66,8 @@ pub struct Control {
     stop: AtomicU32,
     /// Interface → scanner: non-zero once the interface holds the tree's mapping, so the scanner may exit.
     taken: AtomicU32,
+    /// Interface → scanner: moves while the interface waits; see [`HEARTBEAT_TIMEOUT`].
+    heartbeat: AtomicU64,
     files: AtomicU64,
     folders: AtomicU64,
     bytes: AtomicU64,
@@ -138,6 +144,42 @@ impl Control {
     pub fn is_taken(&self) -> bool {
         self.taken.load(Ordering::Acquire) != 0
     }
+
+    /// Interface: says it is still there, at each poll.
+    pub fn beat(&self) {
+        self.heartbeat.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Scanner: the heartbeat's current value.
+    pub fn heartbeat(&self) -> u64 {
+        self.heartbeat.load(Ordering::Relaxed)
+    }
+}
+
+/// The scanner's watch on the interface's heartbeat.
+#[derive(Debug)]
+pub struct Pulse {
+    last: u64,
+    since: Instant,
+}
+
+impl Pulse {
+    /// Starts watching from the heartbeat's value `beat` at `now`.
+    pub fn new(beat: u64, now: Instant) -> Self {
+        Self {
+            last: beat,
+            since: now,
+        }
+    }
+
+    /// The interface is there: its heartbeat moved less than [`HEARTBEAT_TIMEOUT`] before `now`.
+    pub fn alive(&mut self, beat: u64, now: Instant) -> bool {
+        if beat != self.last {
+            self.last = beat;
+            self.since = now;
+        }
+        now.saturating_duration_since(self.since) < HEARTBEAT_TIMEOUT
+    }
 }
 
 /// What the scanner was asked to do.
@@ -188,9 +230,11 @@ pub fn parse_args(args: &[String]) -> Option<ScannerArgs> {
 mod tests {
     use diskdome_core::ScanProgress;
 
+    use std::time::{Duration, Instant};
+
     use super::{
-        Control, ScannerArgs, Seen, Status, handover_name, parse_args, scanner_parameters,
-        tree_name,
+        Control, HEARTBEAT_TIMEOUT, Pulse, ScannerArgs, Seen, Status, handover_name, parse_args,
+        scanner_parameters, tree_name,
     };
 
     fn args(list: &[&str]) -> Vec<String> {
@@ -289,5 +333,29 @@ mod tests {
         assert!(block.is_taken());
         block.status.store(99, std::sync::atomic::Ordering::Relaxed);
         assert_eq!(block.status(), None, "a code no scanner writes");
+    }
+
+    #[test]
+    fn a_heartbeat_that_stands_still_is_given_up() {
+        let block = Control::default();
+        block.start();
+        let start = Instant::now();
+        let mut pulse = Pulse::new(block.heartbeat(), start);
+        let almost = HEARTBEAT_TIMEOUT - Duration::from_millis(1);
+        assert!(
+            pulse.alive(block.heartbeat(), start + almost),
+            "still within the timeout"
+        );
+        block.beat();
+        let later = start + HEARTBEAT_TIMEOUT;
+        assert!(
+            pulse.alive(block.heartbeat(), later),
+            "a beat starts the timeout again"
+        );
+        assert!(pulse.alive(block.heartbeat(), later + almost));
+        assert!(
+            !pulse.alive(block.heartbeat(), later + HEARTBEAT_TIMEOUT),
+            "no beat for the whole timeout"
+        );
     }
 }

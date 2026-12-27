@@ -2,7 +2,7 @@
 //! block, start the scanner with a UAC prompt, mirror its counters and pass a stop request on while it runs, then take
 //! its tree and read it back, checking every byte.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use diskdome_core::{ScanProgress, Tree};
 
@@ -13,6 +13,9 @@ use super::mapping::{Access, MapError, Mapping};
 
 /// How often the interface mirrors the counters and passes a stop request on while the scanner runs.
 const POLL: Duration = Duration::from_millis(50);
+/// How long a scanner asked to stop may take to end on its own before it is ended: a chunk read on a slow drive takes
+/// well under this, a read stuck on a failing or sleeping drive never ends.
+const STOP_GRACE: Duration = Duration::from_secs(5);
 
 /// Why an elevated scan gave no tree. Codes only: the interface words them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,11 +60,18 @@ pub fn scan_volume(letter: char, progress: &ScanProgress) -> Result<Tree, Elevat
     let scanner = Scanner::start(&control::scanner_parameters(letter, &name))?;
     let mut seen = Seen::default();
     let mut tree_mapping = None;
+    let mut grace = StopGrace::default();
     loop {
         let exited = scanner.wait(POLL);
+        block.beat();
         block.mirror(progress, &mut seen);
         if progress.stop_requested() {
             block.request_stop();
+        }
+        if !exited && grace.over(progress.stop_requested(), Instant::now()) {
+            // Our own child, ended through the handle Windows gave us: never by name or number.
+            scanner.terminate();
+            return Err(ElevatedError::Stopped);
         }
         // Taken before the scanner exits: the tree's mapping lives as long as one of the two holds it.
         if tree_mapping.is_none() && block.status() == Some(Status::Done) {
@@ -95,6 +105,22 @@ pub fn scan_volume(letter: char, progress: &ScanProgress) -> Result<Tree, Elevat
     }
 }
 
+/// When the interface first asked the scan to stop, and whether [`STOP_GRACE`] has passed since.
+#[derive(Debug, Default)]
+struct StopGrace {
+    since: Option<Instant>,
+}
+
+impl StopGrace {
+    fn over(&mut self, stop_requested: bool, now: Instant) -> bool {
+        if !stop_requested {
+            return false;
+        }
+        let since = *self.since.get_or_insert(now);
+        now.saturating_duration_since(since) >= STOP_GRACE
+    }
+}
+
 fn setup_error(error: MapError) -> ElevatedError {
     match error {
         MapError::Unsupported => ElevatedError::Unsupported,
@@ -106,9 +132,28 @@ fn setup_error(error: MapError) -> ElevatedError {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use diskdome_core::ScanProgress;
 
-    use super::{ElevatedError, scan_volume};
+    use super::{ElevatedError, STOP_GRACE, StopGrace, scan_volume};
+
+    #[test]
+    fn a_stuck_scanner_is_ended_once_the_grace_has_passed() {
+        let mut grace = StopGrace::default();
+        let start = Instant::now();
+        assert!(
+            !grace.over(false, start + STOP_GRACE * 2),
+            "no stop asked: never ended"
+        );
+        assert!(
+            !grace.over(true, start),
+            "the grace starts at the first request"
+        );
+        let almost = STOP_GRACE - Duration::from_millis(1);
+        assert!(!grace.over(true, start + almost));
+        assert!(grace.over(true, start + STOP_GRACE), "the grace has passed");
+    }
 
     #[test]
     fn only_a_drive_letter_starts_a_scan() {

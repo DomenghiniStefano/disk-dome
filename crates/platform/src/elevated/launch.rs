@@ -20,7 +20,9 @@ mod imp {
     use windows_sys::Win32::Security::Cryptography::{
         BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
     };
-    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, TerminateProcess, WaitForSingleObject,
+    };
     use windows_sys::Win32::UI::Shell::{
         SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
     };
@@ -30,6 +32,8 @@ mod imp {
 
     const SCANNER_EXE: &str = "diskdome-scanner.exe";
     const NAME_BITS: usize = 16;
+    /// The exit code of a scanner ended by [`Scanner::terminate`]: none of its own.
+    const TERMINATED: u32 = 1;
 
     /// The running scanner's process, closed on drop.
     pub struct Scanner {
@@ -93,6 +97,12 @@ mod imp {
             // SAFETY: a process handle owned by `self`; `code` receives the exit code.
             (unsafe { GetExitCodeProcess(self.process, &mut code) } != 0).then_some(code)
         }
+
+        /// Ends the scanner now, through the handle `start` got: a stop it could not reach (a read stuck on the drive).
+        pub fn terminate(&self) {
+            // SAFETY: a process handle owned by `self`; ShellExecuteExW's handle carries the right to end it.
+            unsafe { TerminateProcess(self.process, TERMINATED) };
+        }
     }
 
     impl Drop for Scanner {
@@ -143,6 +153,8 @@ mod stub {
         pub fn exit_code(&self) -> Option<u32> {
             None
         }
+
+        pub fn terminate(&self) {}
     }
 
     pub fn random_name_bits() -> Result<[u8; 16], ElevatedError> {

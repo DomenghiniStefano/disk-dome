@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 use diskdome_core::{ScanProgress, Tree};
 
 use super::control::{
-    self, Control, EXIT_BAD_ARGUMENTS, EXIT_CALLER_REJECTED, EXIT_NO_CONTROL, EXIT_OK, Status,
+    self, Control, EXIT_BAD_ARGUMENTS, EXIT_CALLER_REJECTED, EXIT_NO_CONTROL, EXIT_OK, Pulse,
+    Status,
 };
 use super::handover;
 use super::mapping::{Access, MapError, Mapping};
@@ -17,8 +18,6 @@ use super::mapping::{Access, MapError, Mapping};
 const PUBLISH_EVERY: Duration = Duration::from_millis(50);
 /// How often the scanner looks whether the interface took the tree.
 const TAKEN_POLL: Duration = Duration::from_millis(10);
-/// How long the scanner keeps the tree for an interface that never takes it (it crashed): then it exits.
-const TAKEN_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Runs the scanner: `args` are its command-line arguments, `scan` reads drive `letter` into a finished tree,
 /// counting into the progress it is given and ending with [`Status::Stopped`] when that progress asks to stop.
@@ -44,6 +43,8 @@ pub fn serve(
     let result = scan_publishing(block, &progress, || scan(args.letter, &progress));
     block.publish(&progress);
     match result {
+        // Stopped at the very end, or the interface is gone: the tree is not written out.
+        Ok(_) if progress.stop_requested() => block.finish(Status::Stopped),
         Ok(tree) => match write_tree(&args.name, &tree) {
             Ok(tree_mapping) => {
                 drop(tree);
@@ -58,13 +59,18 @@ pub fn serve(
     EXIT_OK
 }
 
-/// Runs `scan` while a second thread publishes the counters into `block` (and passes its stop request on).
+/// Runs `scan` while a second thread publishes the counters into `block`, passes its stop request on, and stops the
+/// scan when the interface's heartbeat stands still (the interface is gone).
 fn scan_publishing<T>(block: &Control, progress: &ScanProgress, scan: impl FnOnce() -> T) -> T {
     let done = AtomicBool::new(false);
     std::thread::scope(|scope| {
         scope.spawn(|| {
+            let mut pulse = Pulse::new(block.heartbeat(), Instant::now());
             while !done.load(Ordering::Relaxed) {
                 block.publish(progress);
+                if !pulse.alive(block.heartbeat(), Instant::now()) {
+                    progress.request_stop();
+                }
                 std::thread::sleep(PUBLISH_EVERY);
             }
         });
@@ -82,10 +88,10 @@ fn write_tree(name: &str, tree: &Tree) -> Result<Mapping, MapError> {
     Ok(mapping)
 }
 
-/// Keeps the tree's mapping alive until the interface holds it too, or [`TAKEN_TIMEOUT`] has passed.
+/// Keeps the tree's mapping alive until the interface holds it too, or its heartbeat stands still (it is gone).
 fn wait_until_taken(block: &Control) {
-    let start = Instant::now();
-    while !block.is_taken() && start.elapsed() < TAKEN_TIMEOUT {
+    let mut pulse = Pulse::new(block.heartbeat(), Instant::now());
+    while !block.is_taken() && pulse.alive(block.heartbeat(), Instant::now()) {
         std::thread::sleep(TAKEN_POLL);
     }
 }
