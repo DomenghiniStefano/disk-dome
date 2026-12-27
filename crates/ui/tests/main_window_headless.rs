@@ -948,3 +948,26 @@ fn the_progress_view_fills_the_window_in_every_look() {
     let (mut headless, window, _fake) = scanning_c();
     check_every_look(&mut headless, &window, &[PROGRESS_ON_C]);
 }
+
+/// A closed tab keeps no scan: Z:, scanned from its tab, goes back to «+» as not scanned.
+#[test]
+fn a_closed_tab_drops_its_scan() {
+    let (mut headless, window, fake) = open_scanning();
+    let api = window.global::<DrivesApi>();
+    api.invoke_drive_chosen(0);
+    headless.settle();
+    let z = api.get_tabs().row_data(3).expect("Z:'s tab");
+    api.invoke_scan_requested(z);
+    fake.finish(Outcome::Done);
+    poll_until(&mut headless, || {
+        api.get_tabs()
+            .row_data(3)
+            .is_some_and(|z| z.state == DriveScanState::Scanned)
+    });
+
+    api.invoke_close_requested(4);
+    headless.settle();
+    let z = api.get_picker_drives().row_data(0).expect("Z: back in «+»");
+    assert_eq!(z.state, DriveScanState::NotScanned);
+    assert!(!z.has_scan);
+}

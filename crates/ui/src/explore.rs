@@ -1,12 +1,15 @@
 //! Explore on a scanned drive (`crates/ui/ui/screens/explore.slint`, `docs/screens.md` § 2.1, § 4.4, § 4.9, § 6.1): the
 //! tree's rows as the Table's Slint `Model` (`explore_tree::TreeRows`, only the rows in view built), the columns laid out
-//! in the table's room (`dome_ui::table_columns`), the sort, the map under the table (`map_view::MapView`: drawn again
+//! in the table's room (`crate::table_columns`), the sort, the map under the table (`map_view::MapView`: drawn again
 //! only on a resize, a zoom or a new theme) with its breadcrumb, and the one selection both share, kept by entry so it
-//! survives a folder opened, a sort or a redraw. `install` wires the screen's `ExploreApi` once; `show` gives it a scan
-//! (the scan's worker calls it when a scan ends, `crate::scan`).
+//! survives a folder opened, a sort or a redraw. Each scanned drive keeps its own Explore (§ 2.1: «switching tab is
+//! instant: each scanned tab keeps its model, selection, expanded folders and zoom»), its side panel's list included;
+//! the columns and the sort are the window's, one table look for every drive (§ 4.9). `install` wires the screen's
+//! `ExploreApi` once; `show` gives it a drive's scan (the poll timer of `crate::scan` calls it when the current tab's
+//! scan ends or the tab becomes current), `forget` drops a drive's (its tree replaced, or its tab closed).
 
 use std::any::Any;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -19,13 +22,14 @@ use slint::{
 };
 
 use crate::explore_tree::{Sort, SortKey, TreeRows};
-use crate::file_types::{Highlight, Look, WindowLook};
+use crate::file_types::{FileTypes, Highlight, Look, WindowLook};
 use crate::generated::{
     BreadcrumbItem, ExploreApi, FileTypesFilter, InkTone, MainWindow, TableCell, TableColumn,
     TableEntryKind, TableGesture, TableRow, TableSortDirection, TableTreeAction,
 };
 use crate::map_view::{Colours, EMPTY_RECT, MapView, TreeDrive, map_direction, rect, rgb};
 use crate::table_cells::{cell, flat_row, percent_cell, percent_text, size_cell, size_text};
+use crate::table_columns::{ColumnSpec, ColumnsState};
 
 /// The columns' ids, in the order of `ExploreApi.column-specs`: Name, Size, % of the folder, Allocated.
 const NAME: &str = "name";
@@ -39,8 +43,10 @@ pub trait ExploreWindow: ComponentHandle + 'static {
     fn api(&self) -> ExploreApi<'_>;
     /// The window's data colours, which the map is drawn with (the side panel's swatches').
     fn look(&self) -> Box<dyn Look>;
-    /// Gives the window's side panel the file types of `stats`; a click on one is heard by `on_highlight`.
-    fn file_types(&self, stats: &Stats, on_highlight: Box<dyn Fn(Option<Highlight>)>);
+    /// The side panel's list of the file types of `stats`, in the panel's mode now.
+    fn file_types(&self, stats: &Stats) -> Rc<FileTypes>;
+    /// Gives the window's side panel `types`; a click on one is heard by `on_highlight`.
+    fn show_file_types(&self, types: Rc<FileTypes>, on_highlight: Box<dyn Fn(Option<Highlight>)>);
 }
 
 macro_rules! explore_window {
@@ -54,11 +60,19 @@ macro_rules! explore_window {
                 Box::new(WindowLook(self.as_weak()))
             }
 
-            fn file_types(&self, stats: &Stats, on_highlight: Box<dyn Fn(Option<Highlight>)>) {
+            fn file_types(&self, stats: &Stats) -> Rc<FileTypes> {
+                crate::file_types::list(self, stats)
+            }
+
+            fn show_file_types(
+                &self,
+                types: Rc<FileTypes>,
+                on_highlight: Box<dyn Fn(Option<Highlight>)>,
+            ) {
                 // The filter bar a double click adds a chip to is not built yet (§ 6.6, its own card).
-                crate::file_types::install(
+                crate::file_types::attach(
                     self,
-                    stats,
+                    types,
                     on_highlight,
                     |_: Highlight, _: FileTypesFilter| {},
                 );
@@ -82,107 +96,91 @@ pub fn install(window: &MainWindow) {
     install_on(window);
 }
 
-/// Shows `tree` in the main window's Explore: a new scan, its root open, nothing selected.
-pub fn show(window: &MainWindow, tree: Arc<Tree>) {
-    show_on(window, tree);
+/// Shows `drive`'s scan `tree` in the main window's Explore: as the user left it when Explore has shown this tree for
+/// the drive before, else a new scan, its root open, nothing selected.
+pub fn show(window: &MainWindow, drive: &str, tree: Arc<Tree>) {
+    show_on(window, drive, tree);
+}
+
+/// Drops `drive`'s Explore in the main window, and with it its hold on the tree.
+pub fn forget(drive: &str) {
+    forget_on::<MainWindow>(drive);
 }
 
 /// [`install`] on any window that shows Explore.
 pub fn install_on<C: ExploreWindow>(window: &C) {
+    let api = window.api();
     let explorer = Rc::new(Explorer {
         window: window.as_weak(),
-        state: RefCell::new(None),
+        columns: columns_of(api.get_column_specs()),
+        sort: Cell::new(Sort::DEFAULT),
+        scans: RefCell::default(),
         notify: ModelNotify::default(),
     });
+    api.set_sort_column(explorer.columns.position_of(SIZE));
+    api.set_sort_direction(TableSortDirection::Descending);
     Explorer::wire(&explorer, window);
     let any: Rc<dyn Any> = explorer;
     EXPLORER.set(Some(any));
 }
 
 /// [`show`] on any window that shows Explore; wires it first if [`install_on`] was not called.
-pub fn show_on<C: ExploreWindow>(window: &C, tree: Arc<Tree>) {
-    let explorer = || {
-        EXPLORER
-            .with_borrow(Clone::clone)
-            .and_then(|any| any.downcast::<Explorer<C>>().ok())
-    };
-    if explorer().is_none() {
+pub fn show_on<C: ExploreWindow>(window: &C, drive: &str, tree: Arc<Tree>) {
+    if explorer::<C>().is_none() {
         install_on(window);
     }
-    if let Some(explorer) = explorer() {
-        explorer.show(window, tree);
+    if let Some(explorer) = explorer::<C>() {
+        explorer.show(window, drive, tree);
     }
 }
 
-/// One scan as Explore shows it.
+/// [`forget`] on any window that shows Explore.
+pub fn forget_on<C: ExploreWindow>(drive: &str) {
+    if let Some(explorer) = explorer::<C>() {
+        explorer.forget(drive);
+    }
+}
+
+/// This thread's explorer, if it was installed on a window of type `C`.
+fn explorer<C: ExploreWindow>() -> Option<Rc<Explorer<C>>> {
+    EXPLORER
+        .with_borrow(Clone::clone)
+        .and_then(|any| any.downcast::<Explorer<C>>().ok())
+}
+
+/// One drive's scan as Explore shows it.
 struct Explore {
+    /// The drive it belongs to («C:»).
+    drive: SharedString,
     rows: TreeRows,
-    columns: TableColumns,
-    /// What each column is, in the order of `COLUMNS`.
-    specs: Vec<TableColumn>,
     /// The selected entries, sorted (§ 6.1: one selection, kept by entry).
     selected: Vec<u32>,
     /// The entry a Shift gesture extends from.
     anchor: Option<u32>,
+    /// The table's cursor while another drive is shown, by entry.
+    cursor: Option<u32>,
     /// The map under the table; its `selected` follows `selected` (§ 6.1: one selection).
     map: MapView,
+    /// The side panel's list of the same scan, with its mode, open categories and highlight.
+    types: Rc<FileTypes>,
 }
 
 impl Explore {
-    fn new(tree: Arc<Tree>, stats: &Stats, specs: Vec<TableColumn>) -> Self {
-        let columns = TableColumns::new(
-            COLUMNS
-                .iter()
-                .zip(&specs)
-                .enumerate()
-                .map(|(at, (&id, spec))| {
-                    if at == 0 {
-                        Column::elastic(id, spec.width, spec.min_width, true)
-                    } else {
-                        Column::new(id, spec.width, true)
-                    }
-                })
-                .collect(),
-        );
+    fn new(drive: &str, tree: Arc<Tree>, stats: &Stats, types: Rc<FileTypes>) -> Self {
         Self {
+            drive: SharedString::from(drive),
             map: MapView::new(TreeDrive::new(tree.clone(), stats)),
             rows: TreeRows::new(tree),
-            columns,
-            specs,
             selected: Vec::new(),
             anchor: None,
+            cursor: None,
+            types,
         }
     }
 
-    /// The shown columns laid out in `room`, and their width together.
-    fn laid_out(&self, room: f32) -> (Vec<TableColumn>, f32) {
-        let columns = self
-            .columns
-            .displayed(room)
-            .into_iter()
-            .filter_map(|(id, width)| {
-                let at = COLUMNS.iter().position(|&known| known == id)?;
-                self.specs.get(at).map(|spec| TableColumn {
-                    width,
-                    ..spec.clone()
-                })
-            })
-            .collect();
-        (columns, self.columns.total_width(room))
-    }
-
-    /// The id of the shown column at visible position `column`.
-    fn column_id(&self, column: i32, room: f32) -> Option<&'static str> {
-        let at = usize::try_from(column).ok()?;
-        self.columns.displayed(room).get(at).map(|&(id, _)| id)
-    }
-
-    /// The visible position of the column `id`, -1 while hidden.
-    fn position_of(&self, id: &str) -> i32 {
-        self.columns
-            .visible()
-            .position(|column| column.id == id)
-            .map_or(-1, dome_ui::to_int)
+    /// Whether this is a scan of `tree` itself.
+    fn shows(&self, tree: &Tree) -> bool {
+        std::ptr::eq(self.rows.tree(), tree)
     }
 
     fn is_selected(&self, entry: u32) -> bool {
@@ -263,7 +261,7 @@ impl Explore {
     }
 
     /// Row `row` as the table draws it: its cells in the shown columns' order, its place in the tree, its selection.
-    fn row(&self, row: usize) -> Option<TableRow> {
+    fn row(&self, row: usize, columns: &ColumnsState) -> Option<TableRow> {
         let entry = self.rows.entry(row)?;
         let tree = self.rows.tree();
         let size = tree.size[entry as usize];
@@ -272,7 +270,7 @@ impl Explore {
             .parent(row)
             .and_then(|parent| self.rows.entry(parent))
             .map_or(size, |parent| tree.size[parent as usize]);
-        let cells = self.columns.shown_cells(|id| match id {
+        let cells = columns.cells(|id| match id {
             NAME => cell(tree.name(entry).to_owned(), InkTone::Normal),
             SIZE => size_cell(size, InkTone::Normal),
             SHARE => percent_cell(size, folder_size),
@@ -289,15 +287,85 @@ impl Explore {
             } else {
                 TableEntryKind::File
             },
-            ..flat_row(ModelRc::new(VecModel::from(cells)), self.is_selected(entry))
+            ..flat_row(cells, self.is_selected(entry))
         })
+    }
+}
+
+/// Explore's columns from what its screen says each one is (`ExploreApi.column-specs`, in the order of `COLUMNS`):
+/// Name takes the room the others leave.
+fn columns_of(specs: ModelRc<TableColumn>) -> ColumnsState {
+    let specs: Vec<TableColumn> = specs.iter().collect();
+    let model = TableColumns::new(
+        COLUMNS
+            .iter()
+            .zip(&specs)
+            .map(|(&id, spec)| {
+                if id == NAME {
+                    Column::elastic(id, spec.width, spec.min_width, true)
+                } else {
+                    Column::new(id, spec.width, true).with_min(spec.min_width)
+                }
+            })
+            .collect(),
+    );
+    let specs = COLUMNS
+        .iter()
+        .zip(specs)
+        .map(|(&id, spec)| ColumnSpec {
+            id,
+            title: spec.title,
+            kind: spec.kind,
+        })
+        .collect();
+    ColumnsState::new(model, specs)
+}
+
+/// Every scanned drive's Explore, and the one the window shows.
+#[derive(Default)]
+struct Scans {
+    list: Vec<Explore>,
+    shown: Option<usize>,
+}
+
+impl Scans {
+    fn shown(&self) -> Option<&Explore> {
+        self.list.get(self.shown?)
+    }
+
+    fn shown_mut(&mut self) -> Option<&mut Explore> {
+        let at = self.shown?;
+        self.list.get_mut(at)
+    }
+
+    fn position(&self, drive: &str) -> Option<usize> {
+        self.list.iter().position(|explore| explore.drive == drive)
+    }
+
+    /// Drops `drive`'s Explore; whether it was the one shown.
+    fn forget(&mut self, drive: &str) -> bool {
+        let Some(at) = self.position(drive) else {
+            return false;
+        };
+        self.list.remove(at);
+        let was_shown = self.shown == Some(at);
+        self.shown = match self.shown {
+            Some(shown) if shown == at => None,
+            Some(shown) if shown > at => Some(shown - 1),
+            other => other,
+        };
+        was_shown
     }
 }
 
 /// Explore's state in a window, the table's model, and the window it answers.
 struct Explorer<C: ExploreWindow> {
     window: Weak<C>,
-    state: RefCell<Option<Explore>>,
+    /// The table's columns, the window's: one table look for every drive (§ 4.9).
+    columns: ColumnsState,
+    /// The table's sort, the window's too: a drive shown again is sorted by it.
+    sort: Cell<Sort>,
+    scans: RefCell<Scans>,
     notify: ModelNotify,
 }
 
@@ -305,14 +373,14 @@ impl<C: ExploreWindow> Model for Explorer<C> {
     type Data = TableRow;
 
     fn row_count(&self) -> usize {
-        self.state
+        self.scans
             .borrow()
-            .as_ref()
+            .shown()
             .map_or(0, |explore| explore.rows.len())
     }
 
     fn row_data(&self, row: usize) -> Option<TableRow> {
-        self.state.borrow().as_ref()?.row(row)
+        self.scans.borrow().shown()?.row(row, &self.columns)
     }
 
     fn model_tracker(&self) -> &dyn ModelTracker {
@@ -329,8 +397,8 @@ impl<C: ExploreWindow> Explorer<C> {
         };
         let api = window.api();
         {
-            let mut state = self.state.borrow_mut();
-            let Some(explore) = state.as_mut() else {
+            let mut scans = self.scans.borrow_mut();
+            let Some(explore) = scans.shown_mut() else {
                 return;
             };
             change(explore, &api);
@@ -348,8 +416,8 @@ impl<C: ExploreWindow> Explorer<C> {
         };
         let api = window.api();
         {
-            let mut state = self.state.borrow_mut();
-            let Some(explore) = state.as_mut() else {
+            let mut scans = self.scans.borrow_mut();
+            let Some(explore) = scans.shown_mut() else {
                 return;
             };
             match change(&mut explore.map) {
@@ -377,33 +445,67 @@ impl<C: ExploreWindow> Explorer<C> {
     }
 
     /// The columns laid out in the room the screen last reported.
-    fn show_columns(&self, api: &ExploreApi<'_>, explore: &Explore) {
-        let (columns, width) = explore.laid_out(api.get_room());
-        api.set_columns(ModelRc::new(VecModel::from(columns)));
-        api.set_columns_width(width);
+    fn show_columns(&self, api: &ExploreApi<'_>) {
+        self.columns.set_room(api.get_room());
+        api.set_columns(self.columns.columns());
+        api.set_columns_width(self.columns.columns_width());
     }
 
-    fn show(self: &Rc<Self>, window: &C, tree: Arc<Tree>) {
+    /// `drive`'s Explore in the window: the one kept for this very tree, else a new one in its place.
+    fn show(self: &Rc<Self>, window: &C, drive: &str, tree: Arc<Tree>) {
         let api = window.api();
-        let stats = diskdome_core::stats(&tree);
-        let explore = Explore::new(tree, &stats, api.get_column_specs().iter().collect());
-        self.show_columns(&api, &explore);
-        api.set_sort_column(explore.position_of(SIZE));
-        api.set_sort_direction(TableSortDirection::Descending);
-        api.set_cursor_row(-1);
-        show_selection(&api, &explore);
-        show_hover(&api, &explore.map);
-        show_trail(&api, &explore.map);
-        // The map is drawn when the screen hands its size over again (`shown`, below).
+        let types = {
+            let mut scans = self.scans.borrow_mut();
+            let found = scans.position(drive);
+            let kept = found.filter(|&at| scans.list[at].shows(&tree));
+            if kept.is_some() && kept == scans.shown {
+                return;
+            }
+            if let Some(shown) = scans.shown_mut() {
+                shown.cursor = cursor_entry(shown, &api);
+            }
+            let at = kept.unwrap_or_else(|| {
+                let stats = diskdome_core::stats(&tree);
+                let explore = Explore::new(drive, tree, &stats, window.file_types(&stats));
+                match found {
+                    Some(at) => {
+                        scans.list[at] = explore;
+                        at
+                    }
+                    None => {
+                        scans.list.push(explore);
+                        scans.list.len() - 1
+                    }
+                }
+            });
+            scans.shown = Some(at);
+            let explore = &mut scans.list[at];
+            if explore.rows.sort() != self.sort.get() {
+                explore.rows.sort_by(self.sort.get());
+            }
+            // The map is drawn when the screen hands its size over again (`shown`, below): a size it never had.
+            explore.map.size = (0, 0);
+            explore.map.hover = None;
+            api.set_cursor_row(
+                explore
+                    .cursor
+                    .and_then(|entry| explore.rows.row_of(entry))
+                    .map_or(-1, dome_ui::to_int),
+            );
+            show_selection(&api, explore);
+            show_hover(&api, &explore.map);
+            show_trail(&api, &explore.map);
+            explore.types.clone()
+        };
+        self.show_columns(&api);
         api.set_map_buffer(Image::default());
         api.set_map_labels(ModelRc::default());
-        *self.state.borrow_mut() = Some(explore);
         api.set_rows(ModelRc::from(self.clone()));
         self.notify.reset();
         // The side panel totals the same scan; a click there dims the map but for that extension or category (§ 4.4).
         let e = self.clone();
-        window.file_types(
-            &stats,
+        window.show_file_types(
+            types,
             Box::new(move |highlight| {
                 e.map_change(|map| {
                     map.highlight = highlight;
@@ -412,6 +514,14 @@ impl<C: ExploreWindow> Explorer<C> {
             }),
         );
         api.set_shown(api.get_shown().wrapping_add(1));
+    }
+
+    /// Drops `drive`'s Explore; the table empties if it was the one shown.
+    fn forget(&self, drive: &str) {
+        let was_shown = self.scans.borrow_mut().forget(drive);
+        if was_shown {
+            self.notify.reset();
+        }
     }
 
     fn wire(this: &Rc<Self>, window: &C) {
@@ -429,14 +539,16 @@ impl<C: ExploreWindow> Explorer<C> {
         let e = this.clone();
         api.on_sort_requested(move |column, direction| {
             e.change(|explore, api| {
-                let Some(key) = explore.column_id(column, api.get_room()).map(sort_key) else {
+                let Some(key) = e.columns.id_at(column).map(sort_key) else {
                     return;
                 };
                 let cursor = cursor_entry(explore, api);
-                explore.rows.sort_by(Sort {
+                let sort = Sort {
                     key,
                     descending: direction == TableSortDirection::Descending,
-                });
+                };
+                e.sort.set(sort);
+                explore.rows.sort_by(sort);
                 api.set_sort_column(column);
                 api.set_sort_direction(direction);
                 put_cursor(explore, api, cursor);
@@ -444,22 +556,15 @@ impl<C: ExploreWindow> Explorer<C> {
         });
         let e = this.clone();
         api.on_room_reported(move |_| {
-            if let (Some(window), Some(explore)) = (e.window.upgrade(), e.state.borrow().as_ref()) {
-                e.show_columns(&window.api(), explore);
+            if let Some(window) = e.window.upgrade() {
+                e.show_columns(&window.api());
             }
         });
         let e = this.clone();
         api.on_column_resized(move |column, width| {
-            let Some(window) = e.window.upgrade() else {
-                return;
-            };
-            let api = window.api();
-            let mut state = e.state.borrow_mut();
-            if let Some(explore) = state.as_mut() {
-                if let Some(id) = explore.column_id(column, api.get_room()) {
-                    explore.columns.set_width(id, width);
-                }
-                e.show_columns(&api, explore);
+            if let Some(window) = e.window.upgrade() {
+                e.columns.resize(column, width);
+                e.show_columns(&window.api());
             }
         });
         Self::wire_map(this, &api);

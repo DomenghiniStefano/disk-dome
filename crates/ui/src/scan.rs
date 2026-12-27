@@ -93,8 +93,6 @@ struct Scans {
     running: Vec<Running>,
     records: Vec<Record>,
     next_id: i32,
-    /// The tree Explore shows now, so the same one is not handed over twice.
-    shown: Option<Arc<Tree>>,
 }
 
 impl Scans {
@@ -133,9 +131,38 @@ struct Shared {
     ended: Receiver<Ended>,
 }
 
+/// The window's scans, for what the rest of the window asks of them.
+pub struct Scanner(Rc<Shared>);
+
+impl Scanner {
+    /// `drive`'s tab closed: its scan, its notice and its Explore are dropped, and its row says it is not scanned, unless
+    /// a walk of it runs (a closed tab's drive keeps scanning in the «+» menu's list and keeps what that walk reads).
+    pub fn forget(&self, drive: &str) {
+        let Some(window) = self.0.window.upgrade() else {
+            return;
+        };
+        {
+            let mut scans = self.0.scans.borrow_mut();
+            if scans.running.iter().any(|running| running.drive == drive) {
+                return;
+            }
+            scans.records.retain(|record| record.drive != drive);
+        }
+        crate::explore::forget(drive);
+        update_drive(&window, drive, |row| Drive {
+            state: DriveScanState::NotScanned,
+            has_scan: false,
+            progress: 0.0,
+            progress_text: SharedString::default(),
+            ..row
+        });
+        changed(&self.0);
+    }
+}
+
 /// Wires the window's scans: «Scan» on a drive (`DrivesApi.scan-requested`), the progress view and the info bars
 /// (`ScanApi`), the status bar's «Stop» (`OperationsApi.stop-requested`). `walk` walks a drive's folders.
-pub fn install(window: &MainWindow, walk: Walk) {
+pub fn install(window: &MainWindow, walk: Walk) -> Scanner {
     let (sender, ended) = channel();
     let operations = Rc::new(VecModel::default());
     window
@@ -148,7 +175,6 @@ pub fn install(window: &MainWindow, walk: Walk) {
             running: Vec::new(),
             records: Vec::new(),
             next_id: 1,
-            shown: None,
         }),
         operations,
         timer: Timer::default(),
@@ -172,12 +198,13 @@ pub fn install(window: &MainWindow, walk: Walk) {
     });
     let on = shared.clone();
     api.on_drive_shown(move |drive| show_tree(&on, &drive.name));
-    let on = shared;
+    let on = shared.clone();
     window
         .global::<OperationsApi>()
         .on_stop_requested(move |id| stop(&on, |running| running.id == id));
     // Last: the bindings that asked `view` before it was wired ask again.
     api.set_tick(api.get_tick() + 1);
+    Scanner(shared)
 }
 
 /// «Scan» on a drive: its walk starts on a worker thread, unless one already runs for it. A drive of the «+» menu
@@ -375,6 +402,9 @@ fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<FolderScan,
                     ScanNotice::None
                 };
             }
+            // The tree just replaced leaves memory now, not when its tab is opened again; the current tab shows the
+            // new one below.
+            crate::explore::forget(&running.drive);
             update_drive(window, &running.drive, |row| Drive {
                 state: if scan.stopped {
                     DriveScanState::Stopped
@@ -438,27 +468,19 @@ fn stop(shared: &Shared, which: impl Fn(&Running) -> bool) {
     }
 }
 
-/// Hands the drive's tree to Explore, unless it shows that tree already.
+/// Hands the drive's tree to Explore, which shows the drive as it was left when it has shown this tree before.
 fn show_tree(shared: &Shared, drive: &str) {
     let Some(window) = shared.window.upgrade() else {
         return;
     };
-    let tree = {
-        let mut scans = shared.scans.borrow_mut();
-        let Some(tree) = scans.record(drive).and_then(|record| record.tree.clone()) else {
-            return;
-        };
-        if scans
-            .shown
-            .as_ref()
-            .is_some_and(|shown| Arc::ptr_eq(shown, &tree))
-        {
-            return;
-        }
-        scans.shown = Some(tree.clone());
-        tree
-    };
-    crate::explore::show(&window, tree);
+    let tree = shared
+        .scans
+        .borrow()
+        .record(drive)
+        .and_then(|record| record.tree.clone());
+    if let Some(tree) = tree {
+        crate::explore::show(&window, drive, tree);
+    }
 }
 
 /// Whether `drive` is the current tab's.

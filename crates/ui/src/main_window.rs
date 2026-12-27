@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use diskdome_platform::titlebar::{Event, Regions};
 use diskdome_platform::volumes::{Volume, VolumeKind};
-use slint::{ComponentHandle, Weak};
+use slint::{ComponentHandle, SharedString, Weak};
 
 use crate::drives::{self, close_tab, from_volume, item_at, rows};
 use crate::generated::{Drive, DrivesApi, MainWindow, WindowApi};
@@ -47,7 +47,7 @@ pub fn install_with(window: &MainWindow, walk: scan::Walk) {
     table_cells::follow_language(window);
     drives::install(window);
     operations::install(window);
-    scan::install(window, walk);
+    let scanner = scan::install(window, walk);
     explore::install(window);
 
     let api = window.global::<DrivesApi>();
@@ -58,7 +58,15 @@ pub fn install_with(window: &MainWindow, walk: scan::Walk) {
         eprintln!("network path requested: network paths are not built yet");
     });
     api.on_drive_chosen(with_api(window.as_weak(), open_picked));
-    api.on_close_requested(with_api(window.as_weak(), close_picked));
+    let weak = window.as_weak();
+    api.on_close_requested(move |index| {
+        if let Some(window) = weak.upgrade()
+            && let Some(drive) = close_picked(&window.global::<DrivesApi>(), index)
+        {
+            // A closed tab keeps no scan (its tree is hundreds of MB): opened again, it is scanned again.
+            scanner.forget(&drive);
+        }
+    });
     let weak = window.as_weak();
     api.on_moved(move |from, to| {
         if let Some(window) = weak.upgrade() {
@@ -168,12 +176,11 @@ fn open_picked(api: &DrivesApi<'_>, index: i32) {
     api.set_current_index(current);
 }
 
-/// A tab opened from the «+» menu closed: its drive goes back to the menu, in the letters' order.
-fn close_picked(api: &DrivesApi<'_>, index: i32) {
+/// A tab opened from the «+» menu closed: its drive goes back to the menu, in the letters' order; the drive's name.
+fn close_picked(api: &DrivesApi<'_>, index: i32) -> Option<SharedString> {
     let mut tabs = rows(&api.get_tabs());
-    let Some((drive, current)) = close_tab(&mut tabs, api.get_current_index(), index) else {
-        return;
-    };
+    let (drive, current) = close_tab(&mut tabs, api.get_current_index(), index)?;
+    let name = drive.name.clone();
     let mut picker = rows(&api.get_picker_drives());
     picker.push(Drive {
         closable: false,
@@ -183,6 +190,7 @@ fn close_picked(api: &DrivesApi<'_>, index: i32) {
     api.set_tabs(model(tabs));
     api.set_picker_drives(model(picker));
     api.set_current_index(current);
+    Some(name)
 }
 
 /// The title bar's own controls for Windows' hit test, from where the bar placed them (`WindowApi`).

@@ -2,8 +2,8 @@
 //! the rows of the Table, by extension or by category with the categories opening onto their extensions, the highlight
 //! a click puts on one of them, the columns (their order here, laid out by `dome_ui::table_columns` in the table's
 //! room), and the wiring of `FileTypesApi`. The list is built once from the `Stats` it is given (a new scan builds a
-//! new one): every row's texts and colours then, the rows when the mode or an open category changes, and a highlight
-//! only marks the rows whose selection changes.
+//! new one, another drive's tab attaches its own again): every row's texts and colours then, the rows when the mode or
+//! an open category changes, and a highlight only marks the rows whose selection changes.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -238,6 +238,10 @@ impl FileTypes {
 
     pub fn highlight(&self) -> Option<Highlight> {
         self.state.borrow().highlight
+    }
+
+    pub fn mode(&self) -> FileTypesMode {
+        self.state.borrow().mode
     }
 
     /// Groups the rows by extension or by category.
@@ -510,9 +514,7 @@ where
     api.set_columns_width(width);
 }
 
-/// Wires the panel of `window` to a list built from `stats`: the rows, the footer's figures, a click that highlights
-/// (`on_highlight` hears it, `None` when the highlight goes) and a double click or Enter that asks for a filter
-/// (`on_filter`: what it stands for, and the filter its chip shows).
+/// Wires the panel of `window` to a list built from `stats` ([`list`], then [`attach`]).
 pub fn install<C>(
     window: &C,
     stats: &Stats,
@@ -525,9 +527,42 @@ where
     for<'a> FileTypesTexts<'a>: Global<'a, C>,
     for<'a> Data<'a>: Global<'a, C>,
 {
+    let types = list(window, stats);
+    attach(window, types.clone(), on_highlight, on_filter);
+    types
+}
+
+/// The list of `stats` in `window`'s look, grouped as the panel's mode says now: a new scan keeps the mode the user
+/// chose, and starts with nothing highlighted.
+pub fn list<C>(window: &C, stats: &Stats) -> Rc<FileTypes>
+where
+    C: ComponentHandle + 'static,
+    for<'a> FileTypesApi<'a>: Global<'a, C>,
+    for<'a> FileTypesTexts<'a>: Global<'a, C>,
+    for<'a> Data<'a>: Global<'a, C>,
+{
     let types = FileTypes::new(stats, Box::new(WindowLook(window.as_weak())));
+    types.set_mode(window.global::<FileTypesApi>().get_mode());
+    types
+}
+
+/// Wires the panel of `window` to `types`, a new list or one shown before (another drive's, § 2.1): the rows, the
+/// panel's mode and highlight as the list has them, the footer's figures, a click that highlights (`on_highlight` hears
+/// it, `None` when the highlight goes) and a double click or Enter that asks for a filter (`on_filter`: what it stands
+/// for, and the filter its chip shows).
+pub fn attach<C>(
+    window: &C,
+    types: Rc<FileTypes>,
+    on_highlight: impl Fn(Option<Highlight>) + 'static,
+    on_filter: impl Fn(Highlight, FileTypesFilter) + 'static,
+) where
+    C: ComponentHandle + 'static,
+    for<'a> FileTypesApi<'a>: Global<'a, C>,
+{
     let api = window.global::<FileTypesApi>();
     api.set_rows(ModelRc::from(types.clone()));
+    api.set_mode(types.mode());
+    api.set_highlighted(types.highlight().is_some());
     api.set_extension_count(crate::to_int(types.extension_count()));
     api.set_total_size(SharedString::from(size_text(types.total_size() as f64)));
 
@@ -587,7 +622,6 @@ where
     // The room the panel kept from an earlier list; the first one comes once `wired` is set, so this goes last.
     show_columns(window, &types, api.get_room());
     api.set_wired(true);
-    types
 }
 
 #[cfg(test)]
