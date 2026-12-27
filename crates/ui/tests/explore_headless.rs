@@ -621,6 +621,28 @@ fn the_tree_shows_files_and_modified_and_hides_created() {
     );
 }
 
+/// § 4.9's widths: Size 100, % 120, Allocated 112, Files 80, Modified 128; Name takes the room left, never under the
+/// Tree's 200 (the test window leaves it less), and Files, a count, never goes under 48.
+#[test]
+fn the_columns_take_the_widths_and_minimums_of_section_4_9() {
+    const DEFAULT_TOTAL: f32 = 200.0 + 100.0 + 120.0 + 112.0 + 80.0 + 128.0;
+    let window = Window::open();
+    assert!(
+        window.api().get_room() < DEFAULT_TOTAL,
+        "the room leaves Name its minimum"
+    );
+    let columns: Vec<(f32, f32)> = window
+        .api()
+        .get_columns()
+        .iter()
+        .map(|column| (column.width, column.min_width))
+        .collect();
+    let widths: Vec<f32> = columns.iter().map(|&(width, _)| width).collect();
+    assert_eq!(widths, [200.0, 100.0, 120.0, 112.0, 80.0, 128.0]);
+    assert_eq!(columns[0].1, 200.0, "the Tree's Name");
+    assert_eq!(columns[FILES_CELL].1, 48.0, "a count");
+}
+
 /// § 4.9: Files counts the files inside a folder at every level; a file has none (§ 4.1: a dash).
 #[test]
 fn files_counts_what_a_folder_holds_and_a_file_shows_a_dash() {
