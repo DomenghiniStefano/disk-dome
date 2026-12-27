@@ -11,6 +11,7 @@
 //! folder and sums the folder totals bottom-up.
 
 pub mod attr;
+mod calendar;
 pub mod category;
 mod derived;
 mod filter;
@@ -25,8 +26,10 @@ pub mod stats;
 mod summary;
 mod summary_compare;
 mod summary_file;
+mod summary_prune;
 mod tree;
 
+pub use calendar::civil_from_days;
 pub use category::{FileCategory, category_of};
 pub use derived::Derived;
 pub use filter::{AttrState, Attribute, Filter, Inherited};
@@ -39,6 +42,7 @@ pub use stats::{Extension, ExtensionRow, Stats, Totals, stats};
 pub use summary::{Summary, SummaryFolder};
 pub use summary_compare::{Change, Comparison, compare};
 pub use summary_file::SummaryError;
+pub use summary_prune::to_prune;
 pub use tree::{Entry, NONE, SECURITY_OTHER, Tree};
 
 /// Builds small trees for the tests of every module.
