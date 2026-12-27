@@ -1165,9 +1165,11 @@ fn a_finished_scan_fills_explores_table() {
     assert_eq!(explore_names(&window), ["C:\\", "pagefile.sys"]);
 }
 
-/// Where C:'s walk starts, as the window names it on this platform.
+/// Where C:'s walk starts: the fake drive's own path.
 fn c_root() -> String {
-    format!("C:{}", std::path::MAIN_SEPARATOR)
+    // The fake PC's drives are Windows drives on every system, so their root is the path the fake gives, never one
+    // built with the host's separator.
+    "C:\\".to_owned()
 }
 
 /// § 4.8: a drive read to its end leaves its summary, once, saved on the worker after the window has the tree.
