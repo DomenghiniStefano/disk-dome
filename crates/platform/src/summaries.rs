@@ -78,13 +78,13 @@ mod tests {
         // A folder of the test's own, never the real local application data.
         let base = std::env::temp_dir().join(format!("diskdome-summaries-{}", std::process::id()));
         let folder = scans_folder_in(&base, 0x1A2B_003C);
-        let made = folder.as_ref().map(|folder| folder.is_dir());
+        let made = folder.as_ref().is_ok_and(|folder| folder.is_dir());
         let _ = std::fs::remove_dir_all(&base);
         assert_eq!(
             folder.ok(),
             Some(base.join("DiskDome").join("scans").join("1A2B003C"))
         );
-        assert_eq!(made.ok(), Some(true));
+        assert!(made, "the folder was not made");
     }
 
     #[test]
