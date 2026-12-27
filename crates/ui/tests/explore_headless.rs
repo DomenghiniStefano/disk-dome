@@ -1,0 +1,227 @@
+//! Explore off screen (`crates/ui/ui/screens/explore.slint`, `src/explore.rs`), on the test window `KitExploreHarness`
+//! over a small scan the test builds: the root's rows largest first, a folder opened and closed by its chevron and by
+//! → ←, the sort by a header's click, and the selection by clicks and keys (§ 6.1).
+
+#![cfg(feature = "kit")]
+
+mod support;
+
+use std::sync::Arc;
+
+use diskdome_core::Tree;
+use diskdome_ui::design_system;
+use diskdome_ui::explore::{install_on, show_on};
+use diskdome_ui::generated::{ExploreApi, KitExploreHarness, TableRow};
+use dome_ui_headless::Headless;
+use dome_ui_headless::waits::PAST_DOUBLE_CLICK;
+use slint::platform::Key;
+use slint::{ComponentHandle, Model};
+use support::table::{HEADER, HEIGHT, ROW, WIDTH, cell_text};
+use support::tree::{add, empty};
+
+/// Where the table starts in the window: the screen fills it.
+const TABLE_TOP: f32 = 0.0;
+/// A level's indent (`indent`, 16), and the middle of a top-level row's chevron: the Name's padding 6, half of its
+/// 16 px slot (`docs/slint.md` › Sizes and density, normal density).
+const INDENT: f32 = 16.0;
+const CHEVRON_X: f32 = 6.0 + 8.0;
+/// A point well inside a row's name.
+const NAME_X: f32 = 80.0;
+
+fn row_y(row: usize) -> f32 {
+    TABLE_TOP + HEADER + row as f32 * ROW + ROW / 2.0
+}
+
+/// `C:\` holding `Users` (11 MB: `a.txt` 9 MB, `b2.txt` and `b10.txt` 1 MB each), `Games` (8 MB in `big.pak`) and
+/// `notes.txt` (2 MB): 21 MB. By size `Users`, `Games`, `notes.txt`; by name `Games`, `Users`, `notes.txt`.
+fn scan() -> Arc<Tree> {
+    let mut tree = empty();
+    let root = add(&mut tree, "C:\\", 0, 0, true);
+    let users = add(&mut tree, "Users", root, 0, true);
+    add(&mut tree, "a.txt", users, 9_000_000, false);
+    add(&mut tree, "b10.txt", users, 1_000_000, false);
+    add(&mut tree, "b2.txt", users, 1_000_000, false);
+    let games = add(&mut tree, "Games", root, 0, true);
+    add(&mut tree, "big.pak", games, 8_000_000, false);
+    add(&mut tree, "notes.txt", root, 2_000_000, false);
+    tree.finish(root);
+    Arc::new(tree)
+}
+
+/// The screen in its window over `scan()`.
+struct Window {
+    headless: Headless,
+    harness: KitExploreHarness,
+}
+
+impl Window {
+    fn open() -> Self {
+        let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+        let harness = KitExploreHarness::new().expect("the harness compiles");
+        slint::select_bundled_translation("en").expect("a bundled language");
+        design_system::install(&harness);
+        install_on(&harness);
+        show_on(&harness, scan());
+        harness.show().expect("the harness shows off screen");
+        headless.settle();
+        Self { headless, harness }
+    }
+
+    fn api(&self) -> ExploreApi<'_> {
+        self.harness.global::<ExploreApi>()
+    }
+
+    fn rows(&self) -> Vec<TableRow> {
+        self.api().get_rows().iter().collect()
+    }
+
+    /// The names of the rows, top to bottom; with `only_selected`, of the selected ones.
+    fn names_where(&self, only_selected: bool) -> Vec<String> {
+        self.rows()
+            .iter()
+            .filter(|row| row.selected || !only_selected)
+            .map(|row| cell_text(row, 0))
+            .collect()
+    }
+
+    fn names(&self) -> Vec<String> {
+        self.names_where(false)
+    }
+
+    fn selected(&self) -> Vec<String> {
+        self.names_where(true)
+    }
+
+    fn text(&self, row: usize, cell: usize) -> String {
+        cell_text(&self.rows()[row], cell)
+    }
+
+    /// The middle of the header of the shown column `column`, from the widths Rust laid out.
+    fn header_x(&self, column: usize) -> f32 {
+        let widths: Vec<f32> = self.api().get_columns().iter().map(|c| c.width).collect();
+        widths[..column].iter().sum::<f32>() + widths[column] / 2.0
+    }
+
+    /// A click on the name of `row`, as a first click.
+    fn click_row(&mut self, row: usize) {
+        self.headless.wait(PAST_DOUBLE_CLICK);
+        self.headless.click(NAME_X, row_y(row));
+        self.headless.settle();
+    }
+
+    fn click_header(&mut self, column: usize) {
+        self.headless.wait(PAST_DOUBLE_CLICK);
+        self.headless
+            .click(self.header_x(column), TABLE_TOP + HEADER / 2.0);
+        self.headless.settle();
+    }
+}
+
+#[test]
+fn the_root_opens_on_its_entries_largest_first() {
+    let window = Window::open();
+    assert_eq!(window.names(), ["C:\\", "Users", "Games", "notes.txt"]);
+    let rows = window.rows();
+    assert!(rows[0].expanded && rows[0].expandable, "the root is open");
+    assert_eq!((rows[1].depth, rows[1].parent), (1, 0));
+    assert!(!rows[3].expandable, "a file has no chevron");
+    // Users: 11 of 21 MB, 10.5 MB, as § 4.1 and § 4.2 write them.
+    assert_eq!(window.text(1, 1), "10.5");
+    assert_eq!(window.text(1, 2), "52.4%");
+    assert_eq!(window.text(0, 2), "100%", "the root is the whole");
+    assert_eq!(window.api().get_sort_column(), 1, "sorted by size");
+}
+
+#[test]
+fn the_chevron_opens_a_folder_and_closes_it() {
+    let mut window = Window::open();
+    window.headless.click(CHEVRON_X + INDENT, row_y(1));
+    window.headless.settle();
+    assert_eq!(
+        window.names(),
+        [
+            "C:\\",
+            "Users",
+            "a.txt",
+            "b2.txt",
+            "b10.txt",
+            "Games",
+            "notes.txt"
+        ]
+    );
+    assert_eq!(window.rows()[2].parent, 1);
+    window.headless.wait(PAST_DOUBLE_CLICK);
+    window.headless.click(CHEVRON_X + INDENT, row_y(1));
+    window.headless.settle();
+    assert_eq!(window.names(), ["C:\\", "Users", "Games", "notes.txt"]);
+}
+
+#[test]
+fn right_and_left_open_and_close_the_cursors_folder() {
+    let mut window = Window::open();
+    window.click_row(2);
+    window.headless.key(Key::RightArrow);
+    assert_eq!(window.names().len(), 5, "Games opens on big.pak");
+    assert_eq!(window.text(3, 0), "big.pak");
+    window.headless.key(Key::LeftArrow);
+    assert_eq!(window.names().len(), 4, "and closes");
+    assert_eq!(
+        window.api().get_cursor_row(),
+        2,
+        "the cursor stays on Games"
+    );
+}
+
+#[test]
+fn a_header_click_sorts_by_name_and_another_back_by_size() {
+    let mut window = Window::open();
+    window.click_row(1);
+    window.click_header(0);
+    assert_eq!(
+        window.names(),
+        ["C:\\", "Games", "Users", "notes.txt"],
+        "A to Z, folders first"
+    );
+    assert_eq!(window.api().get_sort_column(), 0);
+    assert_eq!(
+        window.api().get_cursor_row(),
+        2,
+        "the cursor follows Users to its new row"
+    );
+    assert_eq!(window.selected(), ["Users"], "the selection stays on Users");
+    window.click_header(1);
+    assert_eq!(window.names(), ["C:\\", "Users", "Games", "notes.txt"]);
+}
+
+#[test]
+fn clicks_select_ctrl_adds_and_esc_clears() {
+    let mut window = Window::open();
+    window.click_row(1);
+    assert_eq!(window.selected(), ["Users"]);
+    assert!(window.api().get_has_selection());
+    window.headless.wait(PAST_DOUBLE_CLICK);
+    window.headless.click_with(Key::Control, NAME_X, row_y(3));
+    window.headless.settle();
+    assert_eq!(window.selected(), ["Users", "notes.txt"]);
+    window.headless.key(Key::Escape);
+    assert!(window.selected().is_empty());
+    assert!(!window.api().get_has_selection());
+}
+
+#[test]
+fn shift_click_selects_from_the_anchor_and_ctrl_a_the_level() {
+    let mut window = Window::open();
+    window.click_row(1);
+    window.headless.wait(PAST_DOUBLE_CLICK);
+    window.headless.click_with(Key::Shift, NAME_X, row_y(3));
+    window.headless.settle();
+    assert_eq!(window.selected(), ["Users", "Games", "notes.txt"]);
+    window.click_row(2);
+    window.headless.chord(&[Key::Control], "a");
+    window.headless.settle();
+    assert_eq!(
+        window.selected(),
+        ["Users", "Games", "notes.txt"],
+        "the entries of the root, not the root"
+    );
+}

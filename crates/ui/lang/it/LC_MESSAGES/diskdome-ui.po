@@ -221,6 +221,26 @@ msgctxt "DriveTabs"
 msgid "Drives and folders"
 msgstr "Unità e cartelle"
 
+msgctxt "ExploreApi"
+msgid "% of the folder"
+msgstr "% della cartella"
+
+msgctxt "ExploreApi"
+msgid "Allocated"
+msgstr "Spazio occupato"
+
+msgctxt "ExploreApi"
+msgid "Name"
+msgstr "Nome"
+
+msgctxt "ExploreApi"
+msgid "Size"
+msgstr "Dimensione"
+
+msgctxt "ExploreScreen"
+msgid "Tree"
+msgstr "Albero"
+
 msgctxt "FileTypesApi"
 msgid "{n} extension · {}"
 msgid_plural "{n} extensions · {}"

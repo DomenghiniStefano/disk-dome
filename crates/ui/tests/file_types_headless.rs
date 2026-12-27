@@ -7,11 +7,13 @@
 
 #![cfg(feature = "kit")]
 
+mod support;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use diskdome_core::stats::Extension;
-use diskdome_core::{Entry, FileCategory, Tree, flag, stats};
+use diskdome_core::{FileCategory, Tree, stats};
 use diskdome_ui::file_types::{Highlight, install};
 use diskdome_ui::generated::{
     Data, DataShade, FileCategory as UiCategory, FileTypesApi, FileTypesFilter, FileTypesMode,
@@ -57,21 +59,9 @@ fn row_y(row: usize) -> f32 {
 /// A tree of five extensions: `a.mp4` and `b.mp4` (6 and 2 MB), `c.mkv` (1 MB), `d.png` (0.5 MB), `e.txt` (1.5 MB) and
 /// a file with no extension (10 bytes): 11 000 010 bytes, 72.7 % of them `.mp4`.
 fn tree() -> Tree {
-    let mut tree = Tree {
-        cluster_size: 4096,
-        ..Tree::default()
-    };
+    let mut tree = support::tree::empty();
     let mut add = |name: &str, parent: u32, size: u64, dir: bool| {
-        let name_off = tree.names.push(name.as_bytes());
-        tree.push(Entry {
-            name_off,
-            name_len: u16::try_from(name.len()).expect("a short name"),
-            parent,
-            size,
-            alloc: u32::try_from(size.div_ceil(4096)).expect("a small file"),
-            flags: flag::PRESENT | if dir { flag::DIR } else { 0 },
-            ..Entry::default()
-        })
+        support::tree::add(&mut tree, name, parent, size, dir)
     };
     let root = add("C:\\", 0, 0, true);
     let videos = add("Videos", root, 0, true);
@@ -136,12 +126,7 @@ impl Window {
 
     /// The text of a row's cell `cell`.
     fn text(&self, row: usize, cell: usize) -> String {
-        self.rows()[row]
-            .cells
-            .row_data(cell)
-            .expect("a cell")
-            .text
-            .to_string()
+        support::table::cell_text(&self.rows()[row], cell)
     }
 
     /// Each column's title and width, as the table gets them.
@@ -557,17 +542,8 @@ fn the_extensions_control_brings_back_the_extensions_without_a_highlight() {
 #[test]
 fn a_scan_with_no_files_lists_nothing_and_has_no_footer() {
     let window = Window::open(&tree());
-    let mut empty = Tree {
-        cluster_size: 4096,
-        ..Tree::default()
-    };
-    let name_off = empty.names.push(b"C:\\");
-    let root = empty.push(Entry {
-        name_off,
-        name_len: 3,
-        flags: flag::PRESENT | flag::DIR,
-        ..Entry::default()
-    });
+    let mut empty = support::tree::empty();
+    let root = support::tree::add(&mut empty, "C:\\", 0, 0, true);
     empty.finish(root);
     install(&window.harness, &stats(&empty), |_| {}, |_, _| {});
     assert!(window.rows().is_empty());

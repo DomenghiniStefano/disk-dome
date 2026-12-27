@@ -7,12 +7,12 @@
 use std::rc::Rc;
 
 use diskdome_ui::design_system;
-use diskdome_ui::generated::KitTableHarness;
+use diskdome_ui::generated::{KitTableHarness, TableRow};
 use diskdome_ui::kit_table::FakeRows;
 use diskdome_ui::table_columns::{harness_columns, wire_harness};
 use dome_ui_headless::Headless;
 use slint::platform::Key;
-use slint::{ComponentHandle, ModelRc};
+use slint::{ComponentHandle, Model, ModelRc};
 
 pub const WIDTH: u32 = 960;
 pub const HEIGHT: u32 = 600;
@@ -25,6 +25,11 @@ pub const ROW: f32 = 22.0;
 /// The middle of the row drawn `slot` rows under the header.
 pub fn row_y(slot: usize) -> f32 {
     INSET + HEADER + slot as f32 * ROW + ROW / 2.0
+}
+
+/// The text of a table row's cell `cell` (in the shown columns' order).
+pub fn cell_text(row: &TableRow, cell: usize) -> String {
+    row.cells.row_data(cell).expect("a cell").text.to_string()
 }
 
 /// The headless platform and the harness with Dome UI's globals installed; nothing set, not shown.

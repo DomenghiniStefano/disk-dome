@@ -1,0 +1,122 @@
+// ExploreScreen (§ 2.1, § 4.9, § 6.1): the Explore section of a scanned drive, the tree of the whole scan in Dome UI's
+// `Table` (Name, Size, % of the folder, Allocated). Every row, the columns laid out in the table's room, the sort and the
+// selection come from Rust (`src/explore.rs`, over `src/explore_tree.rs`) through `ExploreApi`; only the rows in view
+// are built. A click on a header sorts (§ 4.3), a chevron or → ← opens and closes a folder, Num * opens a subtree, Enter
+// or a double click on a folder opens or closes it.
+//
+// Not built here: the File list, the Columns… menu and moving columns (the columns stay as set here, widths
+// resizable), the Files and Modified columns (the engine has no per-folder file count; a date needs the local time),
+// file actions and the context menu (rule 3: their own cards).
+
+import {
+    Size,
+    Table,
+    TableColumn,
+    TableColumnKind,
+    TableGesture,
+    TableRow,
+    TableSortDirection,
+    TableTreeAction,
+    Theme,
+} from "@dome-ui";
+
+// What Rust gives the screen and hears from it.
+export global ExploreApi {
+    // The tree's rows in view (a Rust `Model`: only the rows asked for are built).
+    in property <[TableRow]> rows;
+    // What each column is, in the order Rust knows them by (`COLUMNS` in `src/explore.rs`): Name, Size, % of the
+    // folder, Allocated. Rust lays them out in the table's room (Name takes what the others leave) and gives back
+    // `columns`. Name's narrowest is `column-min`: the Tree's 200 (§ 4.9) has no token yet.
+    out property <[TableColumn]> column-specs: [
+        {
+            title: @tr("Name"),
+            width: Size.column-name,
+            kind: TableColumnKind.text,
+            min-width: Size.column-min
+        },
+        { title: @tr("Size"), width: Size.column-size, kind: TableColumnKind.size },
+        {
+            title: @tr("% of the folder"),
+            width: Size.column-percent,
+            kind: TableColumnKind.percent
+        },
+        { title: @tr("Allocated"), width: Size.column-size, kind: TableColumnKind.size },
+    ];
+    in property <[TableColumn]> columns;
+    in property <length> columns-width;
+    // The sorted column (a visible position) and its way, as Rust last sorted.
+    in property <int> sort-column: -1;
+    in property <TableSortDirection> sort-direction: TableSortDirection.none;
+    in property <bool> has-selection;
+    // The keyboard cursor. Both sides write it: the table as keys and clicks move it, Rust when the rows change under
+    // it (a sort, a folder closed over it).
+    in-out property <int> cursor-row: -1;
+    // The room the table gives the columns, kept here by the screen so Rust reads it when a scan is shown.
+    in property <length> room;
+    // Raised by Rust each time it shows a scan: the screen hands its sizes over again, measured before Rust listened.
+    in property <int> shown;
+
+    // A click or a key asks the selection to change on `row` (§ 6.1).
+    callback select(row: int, gesture: TableGesture);
+    // A header was clicked: sort `column` this way (§ 4.3).
+    callback sort-requested(column: int, direction: TableSortDirection);
+    // A folder is asked to open or close (its chevron, → ←, Num *).
+    callback tree-requested(row: int, action: TableTreeAction);
+    // Enter or a double click on `row`.
+    callback activated(row: int);
+    // The room changed (`room` already holds it): Rust lays the columns out again.
+    callback room-reported(room: length);
+    // A column's grip, a key or a fit asked for a width.
+    callback column-resized(column: int, width: length);
+}
+
+export component ExploreScreen inherits Rectangle {
+    property <int> shown: ExploreApi.shown;
+
+    function hand-over() {
+        ExploreApi.room = table.room;
+        ExploreApi.room-reported(table.room);
+    }
+
+    init => {
+        root.hand-over();
+    }
+    changed shown => {
+        root.hand-over();
+    }
+
+    background: Theme.surface;
+
+    table := Table {
+        width: root.width;
+        height: root.height;
+        label: @tr("Tree");
+        tree: true;
+        rows: ExploreApi.rows;
+        columns: ExploreApi.columns;
+        columns-width: ExploreApi.columns-width;
+        sort-column: ExploreApi.sort-column;
+        sort-direction: ExploreApi.sort-direction;
+        has-selection: ExploreApi.has-selection;
+        cursor-row <=> ExploreApi.cursor-row;
+        column-reorder: false;
+        select(row, gesture) => {
+            ExploreApi.select(row, gesture);
+        }
+        sort-requested(column, direction) => {
+            ExploreApi.sort-requested(column, direction);
+        }
+        tree-requested(row, action) => {
+            ExploreApi.tree-requested(row, action);
+        }
+        activated(row) => {
+            ExploreApi.activated(row);
+        }
+        room-reported => {
+            root.hand-over();
+        }
+        column-resized(column, width) => {
+            ExploreApi.column-resized(column, width);
+        }
+    }
+}

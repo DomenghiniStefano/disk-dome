@@ -5,9 +5,9 @@
 
 use std::cell::Cell;
 
-use slint::{ComponentHandle, Global, ModelRc, SharedString};
+use slint::{Color, ComponentHandle, Global, ModelRc, SharedString};
 
-use crate::generated::{InkTone, NumberTexts, TableCell};
+use crate::generated::{InkTone, NumberTexts, TableCell, TableEntryKind, TableRow, TableRowState};
 
 /// The units a size is written in.
 pub const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
@@ -97,6 +97,40 @@ pub fn cell(text: String, tone: InkTone) -> TableCell {
         unit: SharedString::default(),
         share: 0.0,
         actions: ModelRc::default(),
+    }
+}
+
+/// A percent's cell (§ 4.2): `part` of `whole` as a number and as the bar's fill, its tooltip the exact share
+/// (`crates/dome-ui/ui/components/table/table.slint`).
+pub fn percent_cell(part: u64, whole: u64) -> TableCell {
+    let share = if whole == 0 {
+        0.0
+    } else {
+        (part as f64 / whole as f64).min(1.0) as f32
+    };
+    TableCell {
+        share,
+        tooltip: SharedString::from(exact_percent_text(part, whole)),
+        ..cell(percent_text(part, whole), InkTone::Normal)
+    }
+}
+
+/// A row with no tree, no state and no badge: a flat list's (the Kit's tables, the Table's tests), or the start of a
+/// tree's row (Explore's).
+pub fn flat_row(cells: ModelRc<TableCell>, selected: bool) -> TableRow {
+    TableRow {
+        cells,
+        selected,
+        depth: 0,
+        parent: -1,
+        expandable: false,
+        expanded: false,
+        kind: TableEntryKind::File,
+        swatch: Color::default(),
+        state: TableRowState::Normal,
+        progress: 0.0,
+        after: SharedString::default(),
+        badges: ModelRc::default(),
     }
 }
 

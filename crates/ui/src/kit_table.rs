@@ -9,18 +9,17 @@ use std::rc::{Rc, Weak};
 use dome_ui::table::{TableGesture as Gesture, TableSelection};
 
 use crate::kit_tree::KitTree;
-use crate::table_cells::{cell, exact_percent_text, percent_text, size_cell};
+// A flat row moved to the app's cells with Explore's table; the Kit's callers keep this path.
+pub use crate::table_cells::flat_row;
+use crate::table_cells::{cell, percent_cell, size_cell};
 use crate::table_columns::{
     COLUMN_ATTRIBUTES, COLUMN_FILES, COLUMN_MODIFIED, COLUMN_NAME, COLUMN_SHARE, COLUMN_SIZE,
     ColumnsState, section_columns,
 };
-use slint::{
-    Color, ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel,
-};
+use slint::{ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel};
 
 use crate::generated::{
-    InkTone, KitTableData, KitWindow, TableCell, TableEntryKind, TableGesture, TableRow,
-    TableRowState, TableSortDirection,
+    InkTone, KitTableData, KitWindow, TableCell, TableGesture, TableRow, TableSortDirection,
 };
 
 /// How many rows the Kit's table holds: as many entries as the largest drive of the targets (§ Performance).
@@ -342,24 +341,6 @@ fn install_rename(kit: &KitWindow) {
     });
 }
 
-/// A flat row of the Kit's tables (and of the Table's tests): no tree, no state, no badge.
-pub fn flat_row(cells: ModelRc<TableCell>, selected: bool) -> TableRow {
-    TableRow {
-        cells,
-        selected,
-        depth: 0,
-        parent: -1,
-        expandable: false,
-        expanded: false,
-        kind: TableEntryKind::File,
-        swatch: Color::default(),
-        state: TableRowState::Normal,
-        progress: 0.0,
-        after: SharedString::default(),
-        badges: ModelRc::default(),
-    }
-}
-
 /// Row `item` of the fake drive, its cells in the order of `columns`.
 fn fake_row(item: u32, selected: bool, columns: &ColumnsState) -> TableRow {
     flat_row(columns.cells(|id| fake_cell(item, id)), selected)
@@ -391,18 +372,9 @@ fn fake_cell(item: u32, id: &str) -> TableCell {
     }
 }
 
-/// A percent's cell (§ 4.2): the share of the parent as a number and as the bar's fill, its tooltip the exact share
-/// (`crates/dome-ui/ui/components/table/table.slint`).
+/// A percent's cell (§ 4.2), in steps of 1 / `SHARE_STEPS` of the parent.
 fn share_cell(item: u32) -> TableCell {
-    let part = item % SHARE_STEPS;
-    TableCell {
-        share: (f64::from(part) / f64::from(SHARE_STEPS)) as f32,
-        tooltip: SharedString::from(exact_percent_text(u64::from(part), u64::from(SHARE_STEPS))),
-        ..cell(
-            percent_text(u64::from(part), u64::from(SHARE_STEPS)),
-            InkTone::Normal,
-        )
-    }
+    percent_cell(u64::from(item % SHARE_STEPS), u64::from(SHARE_STEPS))
 }
 
 /// A date's cell (§ 4.1): the day and the minute, its tooltip the full date and time down to the second

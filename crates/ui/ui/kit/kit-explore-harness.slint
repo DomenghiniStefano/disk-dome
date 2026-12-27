@@ -1,0 +1,15 @@
+// The test window of Explore (`tests/explore_headless.rs`, `crates/ui/ui/screens/explore.slint`): the screen filling
+// the window, over the scan Rust gives it (`src/explore.rs`). Kit only; there are no texts of its own.
+
+import { DomeWindow, Size } from "@dome-ui";
+import { ExploreScreen } from "../screens/explore.slint";
+
+export component KitExploreHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    ExploreScreen {
+        width: root.width;
+        height: root.height;
+    }
+}
