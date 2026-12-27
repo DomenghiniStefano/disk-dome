@@ -230,11 +230,12 @@ pub fn parse_args(args: &[String]) -> Option<ScannerArgs> {
 mod tests {
     use diskdome_core::ScanProgress;
 
+    use std::sync::atomic::Ordering;
     use std::time::{Duration, Instant};
 
     use super::{
-        Control, HEARTBEAT_TIMEOUT, Pulse, ScannerArgs, Seen, Status, handover_name, parse_args,
-        scanner_parameters, tree_name,
+        Control, HEARTBEAT_TIMEOUT, Pulse, ScannerArgs, Seen, Status, VERSION, handover_name,
+        parse_args, scanner_parameters, tree_name,
     };
 
     fn args(list: &[&str]) -> Vec<String> {
@@ -284,6 +285,8 @@ mod tests {
     fn a_block_is_ours_only_once_started() {
         let block = Control::default();
         assert!(!block.is_ours());
+        block.version.store(VERSION, Ordering::Relaxed);
+        assert!(!block.is_ours(), "the version alone does not make it ours");
         block.start();
         assert!(block.is_ours());
         assert_eq!(block.status(), Some(Status::Running));
