@@ -490,8 +490,16 @@ msgid "Toolbar"
 msgstr "Barra degli strumenti"
 
 msgctxt "MainWindow"
+msgid "Alt+F4"
+msgstr "Alt+F4"
+
+msgctxt "MainWindow"
 msgid "Analysis of {0}"
 msgstr "Analisi di {0}"
+
+msgctxt "MainWindow"
+msgid "Close"
+msgstr "Chiudi"
 
 msgctxt "MainWindow"
 msgid "DiskDome — {0}"
@@ -500,6 +508,26 @@ msgstr "DiskDome — {0}"
 msgctxt "MainWindow"
 msgid "DiskDome"
 msgstr "DiskDome"
+
+msgctxt "MainWindow"
+msgid "Maximize"
+msgstr "Ingrandisci"
+
+msgctxt "MainWindow"
+msgid "Minimize"
+msgstr "Riduci a icona"
+
+msgctxt "MainWindow"
+msgid "Move"
+msgstr "Sposta"
+
+msgctxt "MainWindow"
+msgid "Restore"
+msgstr "Ripristina"
+
+msgctxt "MainWindow"
+msgid "Size"
+msgstr "Ridimensiona"
 
 msgctxt "MenuList"
 msgid "Remove"

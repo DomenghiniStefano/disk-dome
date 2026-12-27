@@ -1,10 +1,12 @@
 //! DiskDome's own title bar on Windows (card 4.T1; `docs/screens.md` § 2.1, § 12 test 1).
 //!
 //! The window keeps its native frame styles (caption, thick frame, system menu), so Windows still gives it Aero Snap,
-//! Snap Layouts, the Alt+Space menu, the minimise / maximise animations and the resize borders; only the caption is
-//! taken away (`WM_NCCALCSIZE`) and the interface draws its own bar in that space. `WM_NCHITTEST` then tells Windows
-//! which parts of that bar are the caption (drag, double-click, right-click menu), which are the maximise button
-//! (Snap Layouts on Windows 11) and which belong to the interface (tabs, minimise, close).
+//! Snap Layouts, the minimise / maximise animations and the resize borders; only the caption is taken away
+//! (`WM_NCCALCSIZE`) and the interface draws its own bar in that space. `WM_NCHITTEST` then tells Windows which parts
+//! of that bar are the caption (drag, double-click, right-click menu), which are the maximise button (Snap Layouts on
+//! Windows 11) and which belong to the interface (tabs, minimise, close). Alt+Space and a right click on the caption
+//! open the interface's own window menu instead of Windows' (`docs/decisions.md`, 2026-11-25), which hands Move and
+//! Size back to Windows ([`run_native`]), so moving and sizing with the arrows stay Windows' own.
 //!
 //! On other systems [`install`] does nothing and returns `false`: the window keeps its native title bar.
 
@@ -30,6 +32,27 @@ pub enum Event {
     /// The window became the active one (`true`) or another window took over (`false`): an inactive window dims
     /// its caption, as Windows 11 does.
     Active(bool),
+    /// The pointer is no longer the window's and its release will never come: the window lost the mouse capture with
+    /// a button held (Alt+Tab in the middle of a drag) or another window took over. A drag in progress ends here.
+    PointerLost,
+    /// The window menu is wanted (Alt+Space, a right click on the caption), where [`MenuPlace`] says.
+    WindowMenu(MenuPlace),
+}
+
+/// Where the window menu opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuPlace {
+    /// At the pointer (a right click on the caption), in physical pixels from the client area's top-left corner.
+    Pointer { x: i32, y: i32 },
+    /// Under the app mark (Alt+Space), where Windows opens its own menu under the window's icon.
+    Mark,
+}
+
+/// A command of the window menu that Windows runs itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NativeCommand {
+    Move,
+    Size,
 }
 
 /// Takes over the title bar of the window. Returns `false` where there is nothing to do (not Windows, not a
@@ -43,15 +66,23 @@ pub fn set_regions(regions: Regions) {
     imp::set_regions(regions);
 }
 
+/// Hands `command` to Windows (`WM_SYSCOMMAND`), which then moves or sizes the window with the arrows, as from its
+/// own menu. Does nothing where [`install`] did not take the title bar over.
+pub fn run_native(command: NativeCommand) {
+    imp::run_native(command);
+}
+
 #[cfg(not(windows))]
 mod imp {
-    use super::{Event, RawWindowHandle, Regions};
+    use super::{Event, NativeCommand, RawWindowHandle, Regions};
 
     pub fn install(_: RawWindowHandle, _: Box<dyn Fn(Event)>) -> bool {
         false
     }
 
     pub fn set_regions(_: Regions) {}
+
+    pub fn run_native(_: NativeCommand) {}
 }
 
 #[cfg(windows)]
@@ -65,26 +96,31 @@ mod imp {
     use windows_sys::Win32::UI::Controls::{MARGINS, WM_MOUSELEAVE};
     use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        TME_HOVER, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
+        GetAsyncKeyState, TME_HOVER, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
+        VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
     };
     use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetClientRect, GetForegroundWindow, HTCAPTION, HTCLIENT, HTMAXBUTTON, HTTOP, HTTOPLEFT,
-        HTTOPRIGHT, IsZoomed, MINMAXINFO, NCCALCSIZE_PARAMS, SIZE_MAXIMIZED, SM_CXPADDEDBORDER,
-        SM_CYCAPTION, SM_CYSIZEFRAME, SW_MAXIMIZE, SW_RESTORE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, ShowWindow, WA_INACTIVE, WM_ACTIVATE,
-        WM_GETMINMAXINFO, WM_MOUSEMOVE, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST,
-        WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSEHOVER, WM_NCMOUSELEAVE,
-        WM_NCMOUSEMOVE, WM_SETCURSOR, WM_SIZE, WM_SYSCOMMAND,
+        HTTOPRIGHT, IsZoomed, MINMAXINFO, NCCALCSIZE_PARAMS, PostMessageW, SC_KEYMENU, SC_MOVE,
+        SC_SIZE, SIZE_MAXIMIZED, SM_CXPADDEDBORDER, SM_CYCAPTION, SM_CYSIZEFRAME, SW_MAXIMIZE,
+        SW_RESTORE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+        SetWindowPos, ShowWindow, WA_INACTIVE, WM_ACTIVATE, WM_CAPTURECHANGED, WM_GETMINMAXINFO,
+        WM_MOUSEMOVE, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK,
+        WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSEHOVER, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE,
+        WM_NCRBUTTONDOWN, WM_NCRBUTTONUP, WM_SETCURSOR, WM_SIZE, WM_SYSCOMMAND,
     };
 
-    use super::{Event, RawWindowHandle, Regions};
+    use super::{Event, MenuPlace, NativeCommand, RawWindowHandle, Regions};
 
     const SUBCLASS_ID: usize = 0x4444_5442; // "DDTB"
     /// The system hover time (`HOVER_DEFAULT`).
     const HOVER_DEFAULT: u32 = 0xFFFF_FFFF;
+    /// The bits of `WM_SYSCOMMAND`'s `wParam` that name the command: Windows keeps the low four for itself.
+    const SC_MASK: WPARAM = 0xFFF0;
 
     struct State {
+        hwnd: HWND,
         regions: Regions,
         on_event: Box<dyn Fn(Event)>,
         hovered: bool,
@@ -129,6 +165,7 @@ mod imp {
         };
         let hwnd = win32.hwnd.get() as HWND;
         STATE.set(Some(State {
+            hwnd,
             regions: Regions::default(),
             on_event,
             hovered: false,
@@ -172,6 +209,105 @@ mod imp {
         (msg == WM_ACTIVATE).then_some(Event::Active((wparam & 0xffff) as u32 != WA_INACTIVE))
     }
 
+    /// Whether a message takes the pointer away from the window for good, so that a drag in progress never gets its
+    /// release: the window lost the mouse capture while a button was `held` (Alt+Tab in the middle of a drag; the
+    /// release goes to the window Windows switched to), or another window became the active one. A capture given up
+    /// by a release (nothing held) leaves the pointer where it is.
+    fn pointer_lost(msg: u32, wparam: WPARAM, held: bool) -> bool {
+        match msg {
+            WM_CAPTURECHANGED => held,
+            WM_ACTIVATE => activation(msg, wparam) == Some(Event::Active(false)),
+            _ => false,
+        }
+    }
+
+    /// A mouse button is down now: the physical state, since the release of a lost capture never reaches this
+    /// window's queue.
+    fn button_held() -> bool {
+        [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]
+            .into_iter()
+            .any(|button| {
+                // SAFETY: a plain query of the mouse state.
+                let state = unsafe { GetAsyncKeyState(i32::from(button)) };
+                // The high bit, a negative value, says the button is down.
+                state < 0
+            })
+    }
+
+    /// What a message asks of the window menu.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum MenuRequest {
+        /// Alt+Space.
+        Keys,
+        /// A right button released on the caption, at this screen point.
+        Pointer((i32, i32)),
+    }
+
+    /// Alt+Space arrives as `SC_KEYMENU` with the space in `lParam`; Alt alone (0) and Alt with a letter (that letter)
+    /// are left to Windows. A right click on the caption arrives as `WM_NCRBUTTONUP` on `HTCAPTION`.
+    fn menu_request(msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<MenuRequest> {
+        match msg {
+            WM_SYSCOMMAND
+                if wparam & SC_MASK == SC_KEYMENU as WPARAM && lparam == LPARAM::from(b' ') =>
+            {
+                Some(MenuRequest::Keys)
+            }
+            WM_NCRBUTTONUP if wparam == HTCAPTION as WPARAM => {
+                Some(MenuRequest::Pointer(screen_point(lparam)))
+            }
+            _ => None,
+        }
+    }
+
+    /// Where the menu a request asks for opens.
+    fn menu_place(hwnd: HWND, request: MenuRequest) -> MenuPlace {
+        match request {
+            MenuRequest::Keys => MenuPlace::Mark,
+            MenuRequest::Pointer(at) => {
+                let point = client_point(hwnd, at);
+                MenuPlace::Pointer {
+                    x: point.x,
+                    y: point.y,
+                }
+            }
+        }
+    }
+
+    /// The screen point a mouse message carries in `lParam` (Windows' `GET_X_LPARAM`, `GET_Y_LPARAM`: signed, a
+    /// monitor left of or above the main one has negative coordinates).
+    fn screen_point(lparam: LPARAM) -> (i32, i32) {
+        (
+            i32::from((lparam & 0xffff) as u16 as i16),
+            i32::from(((lparam >> 16) & 0xffff) as u16 as i16),
+        )
+    }
+
+    /// A screen point in the window's client coordinates, in physical pixels.
+    fn client_point(hwnd: HWND, (x, y): (i32, i32)) -> POINT {
+        let mut point = POINT { x, y };
+        // SAFETY: a plain query on a live window, into a local value.
+        unsafe {
+            ScreenToClient(hwnd, &mut point);
+        }
+        point
+    }
+
+    pub fn run_native(command: NativeCommand) {
+        let Some(hwnd) = STATE.with_borrow(|s| s.as_ref().map(|s| s.hwnd)) else {
+            return;
+        };
+        let code = match command {
+            NativeCommand::Move => SC_MOVE,
+            NativeCommand::Size => SC_SIZE,
+        };
+        // Posted, not sent: Windows' move and size loop runs until the user ends it, and the menu's handler that asks
+        // for it must return to the event loop first.
+        // SAFETY: a message posted to the live window the state belongs to, on its own thread.
+        if unsafe { PostMessageW(hwnd, WM_SYSCOMMAND, code as WPARAM, 0) } == 0 {
+            eprintln!("title bar: could not hand {command:?} to Windows");
+        }
+    }
+
     pub fn set_regions(regions: Regions) {
         STATE.with_borrow_mut(|s| {
             if let Some(s) = s {
@@ -191,10 +327,7 @@ mod imp {
     }
 
     fn hit_test(hwnd: HWND, lparam: LPARAM) -> Option<u32> {
-        let mut point = POINT {
-            x: i32::from((lparam & 0xffff) as u16 as i16),
-            y: i32::from(((lparam >> 16) & 0xffff) as u16 as i16),
-        };
+        let point = client_point(hwnd, screen_point(lparam));
         let mut client = RECT {
             left: 0,
             top: 0,
@@ -203,7 +336,6 @@ mod imp {
         };
         // SAFETY: plain queries on a live window, into local values.
         let (dpi, zoomed) = unsafe {
-            ScreenToClient(hwnd, &mut point);
             GetClientRect(hwnd, &mut client);
             (GetDpiForWindow(hwnd), IsZoomed(hwnd) != 0)
         };
@@ -304,6 +436,14 @@ mod imp {
             if let Some(event) = activation(msg, wparam) {
                 emit(event);
             }
+            if pointer_lost(msg, wparam, msg == WM_CAPTURECHANGED && button_held()) {
+                emit(Event::PointerLost);
+            }
+            // Answered: Windows would open its own menu, which does not take the interface's theme.
+            if let Some(request) = menu_request(msg, wparam, lparam) {
+                emit(Event::WindowMenu(menu_place(hwnd, request)));
+                return 0;
+            }
             // DWM gets the first look at every message of a window with a custom frame (Microsoft, «Custom Window
             // Frame Using DWM»).
             let mut dwm: LRESULT = 0;
@@ -393,6 +533,9 @@ mod imp {
                     }
                     0
                 }
+                // Windows' own answer to a right press on the caption waits for the release itself and opens its
+                // menu (`SC_MOUSEMENU`): kept from it, the release arrives as `WM_NCRBUTTONUP` (`menu_request`).
+                WM_NCRBUTTONDOWN if wparam == HTCAPTION as WPARAM => 0,
                 WM_SIZE => {
                     emit(Event::Maximized(wparam == SIZE_MAXIMIZED as WPARAM));
                     DefSubclassProc(hwnd, msg, wparam, lparam)
@@ -409,12 +552,14 @@ mod imp {
 
     #[cfg(test)]
     mod tests {
-        use windows_sys::Win32::Foundation::WPARAM;
+        use windows_sys::Win32::Foundation::{LPARAM, WPARAM};
         use windows_sys::Win32::UI::WindowsAndMessaging::{
-            WA_ACTIVE, WA_CLICKACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_NCACTIVATE, WM_SIZE,
+            HTCAPTION, HTCLIENT, SC_CLOSE, SC_KEYMENU, WA_ACTIVE, WA_CLICKACTIVE, WA_INACTIVE,
+            WM_ACTIVATE, WM_CAPTURECHANGED, WM_LBUTTONUP, WM_NCACTIVATE, WM_NCRBUTTONUP, WM_SIZE,
+            WM_SYSCOMMAND,
         };
 
-        use super::{Event, activation};
+        use super::{Event, MenuRequest, activation, menu_request, pointer_lost};
 
         /// `WM_ACTIVATE`'s high word: the window is minimised.
         const MINIMIZED: WPARAM = 1 << 16;
@@ -450,6 +595,84 @@ mod imp {
         fn other_messages_say_nothing_about_activation() {
             assert_eq!(activation(WM_SIZE, WA_ACTIVE as WPARAM), None);
             assert_eq!(activation(WM_NCACTIVATE, 1), None);
+        }
+
+        #[test]
+        fn a_capture_lost_with_a_button_held_loses_the_pointer() {
+            assert!(
+                pointer_lost(WM_CAPTURECHANGED, 0, true),
+                "Alt+Tab in the middle of a drag"
+            );
+            assert!(
+                !pointer_lost(WM_CAPTURECHANGED, 0, false),
+                "a capture given up by a release keeps the pointer"
+            );
+        }
+
+        #[test]
+        fn another_window_taking_over_loses_the_pointer() {
+            assert!(pointer_lost(WM_ACTIVATE, WA_INACTIVE as WPARAM, false));
+            assert!(
+                pointer_lost(WM_ACTIVATE, WA_INACTIVE as WPARAM | MINIMIZED, false),
+                "minimised: the low word still says inactive"
+            );
+            assert!(
+                !pointer_lost(WM_ACTIVATE, WA_ACTIVE as WPARAM, false),
+                "becoming active keeps it"
+            );
+            assert!(!pointer_lost(WM_ACTIVATE, WA_CLICKACTIVE as WPARAM, true));
+        }
+
+        #[test]
+        fn other_messages_keep_the_pointer() {
+            assert!(!pointer_lost(WM_LBUTTONUP, 0, true));
+            assert!(!pointer_lost(WM_NCACTIVATE, 0, true));
+        }
+
+        /// `SC_KEYMENU` as Windows sends it, with one of the low bits it keeps for itself set.
+        const KEYMENU: WPARAM = SC_KEYMENU as WPARAM | 0x2;
+
+        #[test]
+        fn alt_space_asks_for_the_window_menu() {
+            assert_eq!(
+                menu_request(WM_SYSCOMMAND, SC_KEYMENU as WPARAM, LPARAM::from(b' ')),
+                Some(MenuRequest::Keys)
+            );
+            assert_eq!(
+                menu_request(WM_SYSCOMMAND, KEYMENU, LPARAM::from(b' ')),
+                Some(MenuRequest::Keys),
+                "the low four bits are Windows' own"
+            );
+        }
+
+        #[test]
+        fn alt_alone_or_with_a_letter_is_left_to_windows() {
+            assert_eq!(menu_request(WM_SYSCOMMAND, KEYMENU, 0), None, "Alt alone");
+            assert_eq!(
+                menu_request(WM_SYSCOMMAND, KEYMENU, LPARAM::from(b'f')),
+                None,
+                "Alt+F"
+            );
+            assert_eq!(
+                menu_request(WM_SYSCOMMAND, SC_CLOSE as WPARAM, LPARAM::from(b' ')),
+                None,
+                "another command"
+            );
+        }
+
+        #[test]
+        fn a_right_click_on_the_caption_asks_for_the_window_menu_at_its_point() {
+            // x = -20 (a monitor left of the main one), y = 300.
+            let lparam: LPARAM = (300 << 16) | 0xffec;
+            assert_eq!(
+                menu_request(WM_NCRBUTTONUP, HTCAPTION as WPARAM, lparam),
+                Some(MenuRequest::Pointer((-20, 300)))
+            );
+            assert_eq!(
+                menu_request(WM_NCRBUTTONUP, HTCLIENT as WPARAM, lparam),
+                None,
+                "not on the caption"
+            );
         }
     }
 }

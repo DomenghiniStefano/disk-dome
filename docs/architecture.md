@@ -270,7 +270,11 @@ Measured (cards 4.T4 and 4.T10, `cargo run -p diskdome-treemap --release --examp
   a drive's call to action, status bar), which talk to Rust through their globals (`DrivesApi`, `WindowApi`,
   `OperationsApi`), answered in `src/main_window.rs`. This PC's volumes are read on a worker thread and become the
   drive tabs (local drives) and the «+» menu (network drives), as the same `Drive` rows the Kit's fake PC uses
-  (`src/drives.rs`). The own title bar is taken over once the native window exists (`src/title_bar.rs`).
+  (`src/drives.rs`). The own title bar is taken over once the native window exists (`src/title_bar.rs`). Alt+Space
+  and a right click on its drag area open the app's own window menu (`ui/app.slint`), Windows' items with its names;
+  Move and Size go back to Windows (`WM_SYSCOMMAND`), so moving and sizing with the arrows stay native. A window that
+  loses the pointer in the middle of a drag (its mouse capture taken with a button held, another window activated)
+  tells Slint the pointer left it, which ends the drag.
 - Renderer: Slint's software renderer, the only one compiled in (workspace `Cargo.toml`, decision 9):
   no GPU or driver involved, the lightest in memory. femtovg and Skia were compared in the Kit
   (`docs/screens.md` § 12 test 7).

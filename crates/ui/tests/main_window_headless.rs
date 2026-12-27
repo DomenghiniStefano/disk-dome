@@ -7,7 +7,9 @@
 //! works before any click; Tab goes from those tabs, a tab list «Drives and folders», to
 //! «+», to the toolbar's «⋯» (the app menu, every entry there) and into the content, where Ctrl+Tab still chooses the
 //! next tab, as it does from the section bar; the content fills the room between the bars at both window extremes, in
-//! both themes and densities, and nothing is cut at the bottom.
+//! both themes and densities, and nothing is cut at the bottom. The window menu, asked for by Windows (Alt+Space, a
+//! right click on the title bar), opens under the app mark or at the pointer with Windows' items, enabled as Windows
+//! enables them in a restored and a maximised window, and its «Close» closes the window.
 //!
 //! The scans (`src/scan.rs`, § 2.2, § 6.17), over a fake walk the test drives instead of the real drive: «Scan C:»
 //! shows the progress view with its percentage, what it does and its counters, the tab's ring and the status bar's
@@ -39,6 +41,7 @@ use diskdome_core::{ScanProgress, Summary, Tree};
 use diskdome_platform::VolumeSpace;
 use diskdome_platform::clock::local_offset_seconds;
 use diskdome_platform::elevated::{ElevatedError, Owner};
+use diskdome_platform::titlebar::{Event, MenuPlace};
 use diskdome_platform::volumes::{Volume, VolumeKind};
 use diskdome_scan_fs::{FolderScan, ScanError};
 use diskdome_ui::generated::{
@@ -1470,4 +1473,95 @@ fn the_call_to_action_scrolls_when_the_modes_do_not_fit() {
         last.absolute_position().y + last.size().height <= status_bar,
         "scrolled into view, above the status bar"
     );
+}
+
+/// The window menu's items (`docs/decisions.md`, 2026-11-25), each enabled or not in a restored and in a maximised
+/// window: Windows disables Restore and Maximize where they would do nothing, and Move and Size while maximised.
+const WINDOW_MENU: [(&str, bool, bool); 6] = [
+    ("Restore", false, true),
+    ("Move", true, false),
+    ("Size", true, false),
+    ("Minimize", true, true),
+    ("Maximize", true, false),
+    ("Close", true, true),
+];
+
+/// The window menu is open, every item enabled as Windows would in a window `maximized` or not.
+fn check_window_menu(window: &MainWindow, maximized: bool) {
+    for (label, when_restored, when_maximized) in WINDOW_MENU {
+        let enabled = if maximized {
+            when_maximized
+        } else {
+            when_restored
+        };
+        assert_eq!(
+            only(window, label, AccessibleRole::ListItem).accessible_enabled(),
+            Some(enabled),
+            "«{label}», maximised: {maximized}"
+        );
+    }
+}
+
+/// Where the window menu's first item is.
+fn window_menu_top(window: &MainWindow) -> (f32, f32) {
+    let at = only(window, "Restore", AccessibleRole::ListItem).absolute_position();
+    (at.x, at.y)
+}
+
+/// The window's own title bar asks for the window menu (`src/title_bar.rs` hands Windows' events to
+/// `on_title_bar_event`), and the menu has opened.
+fn ask_window_menu(headless: &mut Headless, window: &MainWindow, place: MenuPlace) {
+    assert!(
+        named(window, "Move", AccessibleRole::ListItem).is_empty(),
+        "no window menu before Windows asks"
+    );
+    main_window::on_title_bar_event(window, Event::WindowMenu(place));
+    headless.wait(PAST_BASE);
+}
+
+#[test]
+fn alt_space_opens_the_window_menu_under_the_app_mark() {
+    let (mut headless, window, _scans) = open();
+    ask_window_menu(&mut headless, &window, MenuPlace::Mark);
+    check_window_menu(&window, false);
+    let (_, top) = window_menu_top(&window);
+    assert!(
+        top >= window.global::<Size>().get_titlebar(),
+        "under the title bar, as Windows opens its own under the window's icon"
+    );
+}
+
+#[test]
+fn a_right_click_on_the_title_bar_opens_the_window_menu_at_the_pointer() {
+    let (mut headless, window, _scans) = open();
+    // The headless window's scale is 1: physical pixels are logical ones.
+    let (x, y) = (400, 16);
+    ask_window_menu(&mut headless, &window, MenuPlace::Pointer { x, y });
+    check_window_menu(&window, false);
+    let (left, top) = window_menu_top(&window);
+    assert!(
+        left >= x as f32 && top >= y as f32,
+        "the menu opens at the pointer: its first item at ({left}, {top})"
+    );
+}
+
+#[test]
+fn maximised_the_window_menu_offers_restore_minimize_and_close() {
+    let (mut headless, window, _scans) = open();
+    main_window::on_title_bar_event(&window, Event::Maximized(true));
+    headless.settle();
+    ask_window_menu(&mut headless, &window, MenuPlace::Mark);
+    check_window_menu(&window, true);
+}
+
+#[test]
+fn the_window_menus_close_closes_the_window() {
+    let (mut headless, window, _scans) = open();
+    ask_window_menu(&mut headless, &window, MenuPlace::Mark);
+    assert!(window.window().is_visible());
+    let (x, y) = centre(&only(&window, "Close", AccessibleRole::ListItem));
+    headless.click(x, y);
+    // The choice reaches the window after the menu's fade.
+    headless.wait(PAST_BASE);
+    assert!(!window.window().is_visible(), "«Close» closes the window");
 }

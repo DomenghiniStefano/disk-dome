@@ -1,7 +1,7 @@
 // The title bar (§ 2.1, decision of 2026-11-25), `titlebar` tall on `frame`: the app mark, the drive tabs with their
 // «+», the drag area and Dome UI's `CaptionButtons`. Windows takes the caption away and asks this bar where its
 // controls are (`WindowApi`, `src/title_bar.rs`): the rest drags the window, a double click maximises it, a right click
-// opens Windows' window menu.
+// opens the window menu (`app.slint`).
 //
 // Not done here, waiting for Dome UI (design cards): the mark is the favicon drawn by `Icon`, tinted `accent` (no
 // full-colour image component).
@@ -33,6 +33,9 @@ export global WindowApi {
     callback minimize-requested();
     callback maximize-requested();
     callback close-requested();
+    // The window menu's Move and Size: Windows moves or sizes the window with the arrows.
+    callback move-requested();
+    callback size-requested();
     // The bar moved its controls: Windows' hit test follows them.
     callback regions-placed();
 }

@@ -5,8 +5,9 @@
 
 use std::sync::Arc;
 
-use diskdome_platform::titlebar::{Event, Regions};
+use diskdome_platform::titlebar::{self, Event, MenuPlace, NativeCommand, Regions};
 use diskdome_platform::volumes::{Volume, VolumeKind};
+use slint::platform::WindowEvent;
 use slint::{ComponentHandle, SharedString, Weak};
 
 use crate::drives::{self, close_tab, from_volume, item_at, rows};
@@ -102,8 +103,10 @@ pub fn install_with(window: &MainWindow, engines: scan::Engines) {
             eprintln!("window: could not close: {error}");
         }
     }));
+    caption.on_move_requested(|| titlebar::run_native(NativeCommand::Move));
+    caption.on_size_requested(|| titlebar::run_native(NativeCommand::Size));
     caption.on_regions_placed(with_window(window.as_weak(), |window| {
-        diskdome_platform::titlebar::set_regions(regions(window));
+        titlebar::set_regions(regions(window));
     }));
 }
 
@@ -219,10 +222,18 @@ fn regions(window: &MainWindow) -> Regions {
     }
 }
 
-fn on_title_bar_event(window: &MainWindow, event: Event) {
+/// What Windows does to the parts of the title bar it keeps, shown by the window.
+pub fn on_title_bar_event(window: &MainWindow, event: Event) {
     match event {
         Event::Maximized(on) => window.global::<WindowApi>().set_maximized(on),
         Event::Active(on) => window.global::<WindowApi>().set_active(on),
+        // As the pointer leaving the window: a drag in progress (a splitter's) ends there.
+        Event::PointerLost => window.window().dispatch_event(WindowEvent::PointerExited),
+        Event::WindowMenu(MenuPlace::Mark) => window.invoke_open_window_menu(),
+        Event::WindowMenu(MenuPlace::Pointer { x, y }) => {
+            let scale = window.window().scale_factor();
+            window.invoke_open_window_menu_at(x as f32 / scale, y as f32 / scale);
+        }
         // Windows keeps no caption button of ours.
         Event::MaximizeHover(_) | Event::MaximizePressed(_) => {}
     }
