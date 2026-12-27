@@ -9,6 +9,11 @@ publish.workspace = true
 
 [dependencies]
 diskdome-core.workspace = true
+diskdome-platform.workspace = true
+
+# The tests mark a file offline (`SetFileAttributesW`), as a cloud provider does.
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { workspace = true }
 
 [lints]
 workspace = true

@@ -10,7 +10,7 @@ fields, text).
 | --- | --- | --- |
 | `crates/core` | `diskdome-core` | data model, folder totals, sorting, per-extension statistics; no OS or UI dependency |
 | `crates/scan-ntfs` | `diskdome-scan-ntfs` | Windows: reads the `$MFT` directly with `windows-rs`, parses it in parallel on its own pool of threads; empty on other platforms |
-| `crates/scan-fs` | `diskdome-scan-fs` | other drives, single folders, network paths, the no-admin mode and macOS: parallel directory walk with `std::fs` on up to 8 threads; symlinks and junctions listed, never followed; size on disk estimated in 4 KiB clusters (`diskdome-cli walk FOLDER` measures it) |
+| `crates/scan-fs` | `diskdome-scan-fs` | other drives, single folders, network paths, the no-admin mode and macOS: parallel directory walk on up to 8 threads, listing each folder without opening its files (`diskdome-platform`'s `listing`: on NTFS Windows' own listing with each file's record number, elsewhere `std::fs`); symlinks and junctions listed, never followed; a file with several names (hard links) takes its clusters once on NTFS; an online-only file (offline, recalled from the cloud) takes none; size on disk estimated in 4 KiB clusters (`diskdome-cli walk FOLDER` measures it) |
 | `crates/treemap` | `diskdome-treemap` | squarified layout and its rendering into a pixel buffer |
 | `crates/ui` | `diskdome-ui` (binary `diskdome`) | the Slint app: screens, the Kit, a lazy `Model` that serves only the visible rows |
 | `crates/dome-ui` | `dome-ui` | the design system, Dome UI: tokens, primitives and components as a Slint library (`ui/`, imported as `@dome-ui`) and their Rust half; no DiskDome screen, drive or scan, for every Dome app (its file family, data colours, Treemap, the Table's entry kinds, is about files on purpose: `crates/dome-ui/README.md`) |
@@ -18,7 +18,7 @@ fields, text).
 | `crates/dome-ui-headless` | `dome-ui-headless` | the off-screen Slint platform (software renderer into a buffer) of the UI tests and measurements, and the tests' shared helpers: gestures, pixels, waits named after the Motion tokens, accessibility queries |
 | `crates/cli` | `diskdome-cli` | scan benchmarks and exports; every engine change is measured here |
 | `crates/scanner` | `diskdome-scanner` | the small elevated component of scan mode 1: reads one volume's `$MFT` and hands the tree to the interface (§ Administrator rights); no cfg of its own |
-| `crates/platform` | `diskdome-platform` | OS services outside the scanners: process memory, this PC's volumes as This PC names them (`volumes`) and a volume's free space (`GetDiskFreeSpaceExW`), Windows' own tools for «Windows' space» (opened never elevated), the window's own title bar, the elevated scan's launch and hand-over (`elevated`), the shell actions later |
+| `crates/platform` | `diskdome-platform` | OS services outside the scanners: process memory, this PC's volumes as This PC names them (`volumes`) and a volume's free space (`GetDiskFreeSpaceExW`), Windows' own tools for «Windows' space» (opened never elevated), the window's own title bar, the directory walk's folder listing (`listing`, with NTFS record numbers), the elevated scan's launch and hand-over (`elevated`), the shell actions later |
 
 Packages are prefixed `diskdome-` because `core` is the name of Rust's own core library.
 

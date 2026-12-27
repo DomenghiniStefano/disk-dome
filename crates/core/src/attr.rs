@@ -44,14 +44,34 @@ pub fn from_windows(a: u32) -> u16 {
         .fold(0, |acc, (_, ours)| acc | ours)
 }
 
+/// Whether Windows' attributes, as the API reports them, say the content is not on this drive: offline, or
+/// downloaded from the cloud when opened or read. Such a file takes no space here (`docs/screens.md` § 4.9).
+/// For the API, not for NTFS on disk, where `0x0004_0000` means something else (see [`from_windows`]).
+pub fn online_only(a: u32) -> bool {
+    const OFFLINE: u32 = 0x0000_1000;
+    const RECALL_ON_OPEN: u32 = 0x0004_0000;
+    const RECALL_ON_DATA_ACCESS: u32 = 0x0040_0000;
+    a & (OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS) != 0
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{HIDDEN, RECALL_ON_DATA_ACCESS, SYSTEM, from_windows};
+    use super::{HIDDEN, RECALL_ON_DATA_ACCESS, SYSTEM, from_windows, online_only};
 
     #[test]
     fn windows_attributes_map_to_ours() {
         // Hidden + system + recall on data access (an online-only OneDrive file) + a bit we drop.
         let a = from_windows(0x2 | 0x4 | 0x40_0000 | 0x8000_0000);
         assert_eq!(a, HIDDEN | SYSTEM | RECALL_ON_DATA_ACCESS);
+    }
+
+    #[test]
+    fn offline_and_recalled_files_are_online_only() {
+        // Offline, recall on open, recall on data access: each alone is enough.
+        for a in [0x1000, 0x4_0000, 0x40_0000] {
+            assert!(online_only(a | 0x20), "{a:#x}");
+        }
+        // Archive + hidden + pinned (kept on this device): local.
+        assert!(!online_only(0x20 | 0x2 | 0x8_0000));
     }
 }

@@ -4,17 +4,23 @@
 //! "no administrator rights" scan mode, and macOS. Walks folders in parallel and
 //! fills the same data model as the NTFS scanner. See `docs/architecture.md`.
 //!
-//! Portable `std::fs` only: on Windows `DirEntry::metadata` comes from the directory listing, without
-//! opening each file. Symlinks and junctions are listed (size 0, [`attr::REPARSE_POINT`]) and never
-//! followed, so a cycle or a second path to the same folder is not counted twice. Hard links on Unix
-//! count once per link. The other attributes and the security descriptor stay 0.
+//! Folders are listed by [`diskdome_platform::listing`]: from the folder itself, without opening each
+//! file. Symlinks and junctions are listed (size 0, [`attr::REPARSE_POINT`]) and never followed, so a
+//! cycle or a second path to the same folder is not counted twice. A file with several names (hard
+//! links, many in `Windows\WinSxS` and `System32`) is listed under each with its size, and on NTFS its
+//! clusters are counted once, as the `$MFT` scan does ([`flag::EXTRA_LINK`] on the names met after the
+//! first, which alone does not know it has others). Off NTFS (macOS, FAT, ReFS) each name still takes
+//! its clusters. Attributes are Windows' own where the listing has them (0 elsewhere, but for links);
+//! an online-only file (offline, or downloaded from the cloud when opened or read) takes no clusters
+//! (`docs/screens.md` § 4.9). The security descriptor stays 0.
 
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
-use std::{fs, io};
 
 use diskdome_core::{Entry, ScanProgress, Tree, attr, flag};
+use diskdome_platform::listing::{ItemKind, Lister};
 
 /// Size on disk is estimated as the logical size rounded up to clusters of this many bytes: a folder
 /// walk does not know the volume's real cluster size portably.
@@ -71,6 +77,8 @@ pub fn scan(root: &Path, progress: &ScanProgress) -> Result<FolderScan, ScanErro
         }),
         ready: Condvar::new(),
         progress,
+        lister: Lister::new(root),
+        counted: Mutex::new(Vec::new()),
     };
     let parts: Vec<Part> = std::thread::scope(|scope| {
         let walk = &walk;
@@ -127,6 +135,13 @@ struct Walk<'a> {
     queue: Mutex<Queue>,
     ready: Condvar,
     progress: &'a ScanProgress,
+    /// Cloned by each worker.
+    lister: Lister,
+    /// One bit per NTFS record number: set once a name of that file took its clusters. The listing gives
+    /// every file's record number but not its number of names, so every file is checked; the record
+    /// number is a dense index (at most the `$MFT`'s records, an eighth of a byte each), which no hash
+    /// set would beat.
+    counted: Mutex<Vec<u64>>,
 }
 
 impl Walk<'_> {
@@ -137,12 +152,38 @@ impl Walk<'_> {
     /// Lists folders until the walk is over, into a part of its own.
     fn work(&self, id: u16) -> Part {
         let mut part = Part::default();
+        let mut lister = self.lister.clone();
+        let mut named = Vec::new();
         while let Some(job) = self.next() {
             let mut found = Vec::new();
-            list(&job, id, &mut part, &mut found, self.progress);
+            self.list(&job, id, &mut part, &mut lister, &mut named, &mut found);
+            self.count_once(&mut part, &mut named);
             self.done(found);
         }
         part
+    }
+
+    /// Leaves a file's clusters on the first of its names the walk met: the others, `(entry, record)` in
+    /// `named` (emptied), get [`flag::EXTRA_LINK`] and no clusters. Locked once per folder.
+    fn count_once(&self, part: &mut Part, named: &mut Vec<(u32, u32)>) {
+        if named.is_empty() {
+            return;
+        }
+        let bits = u64::BITS as usize;
+        let mut counted = self.counted.lock().unwrap_or_else(PoisonError::into_inner);
+        for (index, record) in named.drain(..) {
+            let (word, bit) = (record as usize / bits, 1u64 << (record as usize % bits));
+            if word >= counted.len() {
+                counted.resize(word + 1, 0);
+            }
+            if counted[word] & bit != 0 {
+                let e = &mut part.entries[index as usize];
+                e.alloc = 0;
+                e.flags |= flag::EXTRA_LINK | flag::HARD_LINKS;
+            } else {
+                counted[word] |= bit;
+            }
+        }
     }
 
     /// The next folder to list, or `None` when everything is listed or a stop was requested.
@@ -177,58 +218,66 @@ impl Walk<'_> {
         drop(q);
         self.ready.notify_all();
     }
-}
 
-/// Lists one folder into `part` (worker `id`); its sub-folders go to `found`.
-fn list(job: &Job, id: u16, part: &mut Part, found: &mut Vec<Job>, progress: &ScanProgress) {
-    let Ok(dir) = fs::read_dir(&job.path) else {
-        part.unreadable += 1;
-        return;
-    };
-    let (mut files, mut folders, mut bytes) = (0, 0, 0);
-    for item in dir.flatten() {
-        let Ok(kind) = item.file_type() else {
-            continue;
-        };
-        let link = kind.is_symlink();
-        let is_dir = kind.is_dir() && !link;
-        let meta = item.metadata().ok();
-        let size = if is_dir || link {
-            0
-        } else {
-            meta.as_ref().map_or(0, fs::Metadata::len)
-        };
-        // A temporary per entry, not kept: the bytes go straight into the worker's names page.
-        let name = item.file_name();
-        let name = name.to_string_lossy();
-        let index = part.entries.len() as u32;
-        let name_off = part.names.len() as u32;
-        part.names.extend_from_slice(name.as_bytes());
-        part.entries.push(Entry {
-            name_off,
-            name_len: u16::try_from(name.len()).unwrap_or(u16::MAX),
-            parent: job.folder.index,
-            size,
-            alloc: clusters(size),
-            mtime: meta.as_ref().map_or(0, |m| unix_seconds(m.modified())),
-            ctime: meta.as_ref().map_or(0, |m| unix_seconds(m.created())),
-            flags: flag::PRESENT | if is_dir { flag::DIR } else { 0 },
-            attrs: if link { attr::REPARSE_POINT } else { 0 },
-            security: 0,
-        });
-        part.parent_part.push(job.folder.part);
-        if is_dir {
-            folders += 1;
-            found.push(Job {
-                path: item.path(),
-                folder: Ref { part: id, index },
+    /// Lists one folder into `part` (worker `id`); its sub-folders go to `found`, its files with a record
+    /// number to `named`, `(entry, record)`.
+    fn list(
+        &self,
+        job: &Job,
+        id: u16,
+        part: &mut Part,
+        lister: &mut Lister,
+        named: &mut Vec<(u32, u32)>,
+        found: &mut Vec<Job>,
+    ) {
+        let (mut files, mut folders, mut bytes) = (0, 0, 0);
+        let listed = lister.list(&job.path, |item| {
+            let (is_dir, link) = match item.kind {
+                ItemKind::File => (false, false),
+                ItemKind::Dir => (true, false),
+                ItemKind::Link => (false, true),
+            };
+            let size = if is_dir || link { 0 } else { item.size };
+            let index = part.entries.len() as u32;
+            let name_off = part.names.len() as u32;
+            part.names.extend_from_slice(item.name.as_bytes());
+            part.entries.push(Entry {
+                name_off,
+                name_len: u16::try_from(item.name.len()).unwrap_or(u16::MAX),
+                parent: job.folder.index,
+                size,
+                alloc: if attr::online_only(item.attributes) {
+                    0
+                } else {
+                    clusters(size)
+                },
+                mtime: unix_seconds(item.modified),
+                ctime: unix_seconds(item.created),
+                flags: flag::PRESENT | if is_dir { flag::DIR } else { 0 },
+                attrs: attr::from_windows(item.attributes)
+                    | if link { attr::REPARSE_POINT } else { 0 },
+                security: 0,
             });
-        } else {
-            files += 1;
-            bytes += size;
+            part.parent_part.push(job.folder.part);
+            if is_dir {
+                folders += 1;
+                found.push(Job {
+                    path: job.path.join(item.name),
+                    folder: Ref { part: id, index },
+                });
+            } else {
+                files += 1;
+                bytes += size;
+                if !link && let Some(record) = item.record {
+                    named.push((index, record));
+                }
+            }
+        });
+        if listed.is_err() {
+            part.unreadable += 1;
         }
+        self.progress.add(files, folders, bytes);
     }
-    progress.add(files, folders, bytes);
 }
 
 /// Joins the workers' parts behind the root into one tree and finishes it.
@@ -245,8 +294,8 @@ fn assemble(root: &Path, meta: &fs::Metadata, parts: Vec<Part>, stopped: bool) -
         name_off,
         name_len: u16::try_from(name.len()).unwrap_or(u16::MAX),
         parent: 0,
-        mtime: unix_seconds(meta.modified()),
-        ctime: unix_seconds(meta.created()),
+        mtime: unix_seconds(meta.modified().ok()),
+        ctime: unix_seconds(meta.created().ok()),
         flags: flag::PRESENT | flag::DIR,
         ..Entry::default()
     });
@@ -286,11 +335,9 @@ fn clusters(bytes: u64) -> u32 {
     u32::try_from(bytes.div_ceil(u64::from(ESTIMATED_CLUSTER))).unwrap_or(u32::MAX)
 }
 
-/// A time of `Metadata` in Unix seconds, the model's encoding; 0 when unknown (`created` on some
-/// Unix file systems).
-fn unix_seconds(time: io::Result<SystemTime>) -> u32 {
-    time.ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+/// A time in Unix seconds, the model's encoding; 0 when unknown (`created` on some Unix file systems).
+fn unix_seconds(time: Option<SystemTime>) -> u32 {
+    time.and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .and_then(|d| u32::try_from(d.as_secs()).ok())
         .unwrap_or(0)
 }

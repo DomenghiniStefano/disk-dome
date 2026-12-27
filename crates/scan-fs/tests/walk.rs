@@ -141,6 +141,62 @@ fn a_file_root_is_not_a_folder() {
     assert_eq!(r.err(), Some(ScanError::RootNotFolder));
 }
 
+/// On NTFS (the temp folder's drive on Windows) every name of a file shows its size; its clusters count once.
+#[cfg(windows)]
+#[test]
+fn two_names_of_one_file_take_its_space_once() {
+    use diskdome_core::flag::EXTRA_LINK;
+
+    let t = TempTree::new("hard-link");
+    t.file("a/f", 5000);
+    t.dir("b");
+    fs::hard_link(t.0.join("a/f"), t.0.join("b/g")).expect("make a hard link");
+    let s = walk(&t.0);
+    let tree = &s.tree;
+    let (f, g) = (at(tree, "a/f") as usize, at(tree, "b/g") as usize);
+    assert_eq!(tree.size[f], 5000);
+    assert_eq!(tree.size[g], 5000, "every name shows the file's size");
+    // 5000 B takes 2 clusters of 4 KiB, on one of the two names.
+    assert_eq!(tree.alloc[f] + tree.alloc[g], 2);
+    assert_eq!(tree.alloc[tree.root as usize], 2);
+    let extra = |i: usize| tree.flags[i] & EXTRA_LINK != 0;
+    assert_ne!(extra(f), extra(g), "exactly one name is the extra link");
+}
+
+/// An offline file (its content elsewhere, as a cloud provider marks it) keeps its size and takes no space here.
+#[cfg(windows)]
+#[test]
+fn an_offline_file_takes_no_space_on_disk() {
+    use diskdome_core::attr::OFFLINE;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_ARCHIVE, FILE_ATTRIBUTE_OFFLINE, SetFileAttributesW,
+    };
+
+    let t = TempTree::new("offline");
+    t.file("cloud", 5000);
+    let wide: Vec<u16> =
+        t.0.join("cloud")
+            .to_string_lossy()
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+    // SAFETY: `wide` is a NUL-terminated path that outlives the call.
+    let ok = unsafe {
+        SetFileAttributesW(
+            wide.as_ptr(),
+            FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_OFFLINE,
+        )
+    };
+    assert_ne!(ok, 0, "mark the file offline");
+    let s = walk(&t.0);
+    let tree = &s.tree;
+    let cloud = at(tree, "cloud") as usize;
+    assert_eq!(tree.size[cloud], 5000, "the declared size stays");
+    assert_eq!(tree.alloc[cloud], 0);
+    assert_eq!(tree.alloc[tree.root as usize], 0);
+    assert_ne!(tree.attrs[cloud] & OFFLINE, 0, "the attribute is kept");
+}
+
 #[cfg(unix)]
 fn link_dir(target: &Path, link: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(target, link)

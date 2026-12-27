@@ -1,14 +1,22 @@
 //! Operating-system services outside the scanners. For now: the process's memory, which every
 //! benchmark reports, a volume's free space, the volumes of this PC ([`volumes`]), Windows' own tools
 //! ([`windows_tools`]), the window's own title bar ([`titlebar`]), the local time zone ([`clock`]),
-//! and the elevated scan's launch and hand-over ([`elevated`]). The shell actions (Recycle Bin,
-//! Explorer, Properties) will live here too, so no other crate needs `#[cfg(windows)]`.
+//! the folder listing of the directory walk ([`listing`]), and the elevated scan's launch and
+//! hand-over ([`elevated`]). The shell actions (Recycle Bin, Explorer, Properties) will live here
+//! too, so no other crate needs `#[cfg(windows)]`.
 
 pub mod clock;
 pub mod elevated;
+pub mod listing;
 pub mod titlebar;
 pub mod volumes;
 pub mod windows_tools;
+
+/// A FILETIME counts 100 ns steps since 1601-01-01; Unix seconds start 11,644,473,600 s later.
+#[cfg(windows)]
+const FILETIME_STEPS_PER_SECOND: u64 = 10_000_000;
+#[cfg(windows)]
+const UNIX_FROM_1601: u64 = 11_644_473_600;
 
 /// Memory of the current process, in bytes.
 #[derive(Debug, Clone, Copy, Default)]
@@ -106,7 +114,8 @@ pub fn file_info(path: &str) -> Option<FileInfo> {
     let compressed = (u64::from(high) << 32) | u64::from(low);
     // FILETIME (100 ns since 1601) to the model's Unix seconds.
     let unix = |ft: i64| {
-        let secs = (u64::try_from(ft).unwrap_or(0) / 10_000_000).saturating_sub(11_644_473_600);
+        let secs = (u64::try_from(ft).unwrap_or(0) / FILETIME_STEPS_PER_SECOND)
+            .saturating_sub(UNIX_FROM_1601);
         u32::try_from(secs).unwrap_or(u32::MAX)
     };
     Some(FileInfo {
