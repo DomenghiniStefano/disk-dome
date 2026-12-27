@@ -3,14 +3,15 @@
 //!
 //! Little-endian. A header (magic, version, root, cluster size, then the four lengths), then every array of the
 //! [`Tree`] one after the other, each starting on a multiple of 8 bytes: the names as one UTF-8 block, `name_off`,
-//! `name_len`, `parent`, `size`, `alloc`, `mtime`, `flags`, `attrs`, `security`, `child_start`, `children`.
+//! `name_len`, `parent`, `size`, `alloc`, `mtime`, `ctime`, `flags`, `attrs`, `security`, `child_start`, `children`.
 //! The reader trusts nothing: every length and offset is checked against the bytes before anything is allocated, and
 //! every index against its array before the tree is handed out.
 
 use diskdome_core::{NONE, Names, Tree};
 
 const MAGIC: u32 = u32::from_le_bytes(*b"DDtr");
-const VERSION: u32 = 1;
+/// 2: `ctime` after `mtime`.
+const VERSION: u32 = 2;
 /// Every array starts on a multiple of this.
 const ALIGN: usize = 8;
 /// Magic, version, root and cluster size (`u32`), then entries, names, child starts and children (`u64`).
@@ -25,7 +26,7 @@ const AT_NAMES: usize = 24;
 const AT_CHILD_START: usize = 32;
 const AT_CHILDREN: usize = 40;
 /// The arrays after the header.
-const FIELDS: usize = 12;
+const FIELDS: usize = 13;
 
 /// Why a hand-over could not be written or read. Codes only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +91,7 @@ impl Lengths {
             tree.size.len(),
             tree.alloc.len(),
             tree.mtime.len(),
+            tree.ctime.len(),
             tree.attrs.len(),
             tree.security.len(),
         ];
@@ -112,6 +114,7 @@ fn layout(l: &Lengths) -> Option<([(usize, usize); FIELDS], usize)> {
         (l.entries, u16::WIDTH),
         (l.entries, u32::WIDTH),
         (l.entries, u64::WIDTH),
+        (l.entries, u32::WIDTH),
         (l.entries, u32::WIDTH),
         (l.entries, u32::WIDTH),
         (l.entries, u8::WIDTH),
@@ -176,11 +179,12 @@ pub fn write_tree(tree: &Tree, out: &mut [u8]) -> Result<(), HandoverError> {
     put_array(out, f[4], &tree.size);
     put_array(out, f[5], &tree.alloc);
     put_array(out, f[6], &tree.mtime);
-    put_array(out, f[7], &tree.flags);
-    put_array(out, f[8], &tree.attrs);
-    put_array(out, f[9], &tree.security);
-    put_array(out, f[10], &tree.child_start);
-    put_array(out, f[11], &tree.children);
+    put_array(out, f[7], &tree.ctime);
+    put_array(out, f[8], &tree.flags);
+    put_array(out, f[9], &tree.attrs);
+    put_array(out, f[10], &tree.security);
+    put_array(out, f[11], &tree.child_start);
+    put_array(out, f[12], &tree.children);
     Ok(())
 }
 
@@ -222,11 +226,12 @@ pub fn read_tree(bytes: &[u8]) -> Result<Tree, HandoverError> {
         alloc: get_array(bytes, f[5]),
         cluster_size: u32::get(&head[AT_CLUSTER..AT_CLUSTER + 4]),
         mtime: get_array(bytes, f[6]),
-        flags: get_array(bytes, f[7]),
-        attrs: get_array(bytes, f[8]),
-        security: get_array(bytes, f[9]),
-        child_start: get_array(bytes, f[10]),
-        children: get_array(bytes, f[11]),
+        ctime: get_array(bytes, f[7]),
+        flags: get_array(bytes, f[8]),
+        attrs: get_array(bytes, f[9]),
+        security: get_array(bytes, f[10]),
+        child_start: get_array(bytes, f[11]),
+        children: get_array(bytes, f[12]),
         root: u32::get(&head[AT_ROOT..AT_ROOT + 4]),
     };
     check_indices(&tree)?;
@@ -293,6 +298,7 @@ mod tests {
             size,
             alloc: 3,
             mtime: 1_700_000_000,
+            ctime: 1_600_000_000,
             flags,
             attrs: 0x21,
             security: 7,
@@ -330,6 +336,7 @@ mod tests {
         assert_eq!(b.alloc, a.alloc);
         assert_eq!(b.cluster_size, 512);
         assert_eq!(b.mtime, a.mtime);
+        assert_eq!(b.ctime, a.ctime);
         assert_eq!(b.flags, a.flags);
         assert_eq!(b.attrs, a.attrs);
         assert_eq!(b.security, a.security);
@@ -365,7 +372,7 @@ mod tests {
         bytes[AT_MAGIC] ^= 1;
         assert_eq!(read_tree(&bytes).err(), Some(HandoverError::BadMagic));
         let mut bytes = good;
-        bytes[AT_VERSION] = 2;
+        bytes[AT_VERSION] ^= 1;
         assert_eq!(read_tree(&bytes).err(), Some(HandoverError::BadVersion));
     }
 
@@ -387,7 +394,7 @@ mod tests {
         let good = encode(&tree);
         let n = tree.len() as u32;
         // A child, a parent and a child start past the end.
-        for (field, value) in [(11, n), (3, n), (10, 99)] {
+        for (field, value) in [(12, n), (3, n), (11, 99)] {
             let mut bytes = good.clone();
             let at = field_at(&tree, field);
             bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
@@ -403,7 +410,7 @@ mod tests {
     fn a_hand_over_that_is_not_a_tree_is_rejected() {
         let tree = sample();
         let good = encode(&tree);
-        let children = field_at(&tree, 11);
+        let children = field_at(&tree, 12);
         // The root listed as its own child (a cycle), then the root's first child listed twice.
         let first = tree.children[0];
         for (slot, value) in [(0, tree.root), (1, first)] {
