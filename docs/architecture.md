@@ -76,9 +76,8 @@ change takes 110 to 135 ms on 8 cores (`diskdome-cli filter`); the first one als
 search field's written filters (`ext:mp4 size:>1GB`) are read by `diskdome_core::parse_search`, which returns the
 `Filter`, the name to search and the errors as codes with byte spans. `diskdome-cli filter` times a recompute.
 
-Measured on a generated drive of 14.3 million records (13.9 million entries, `scan --synthetic`): 817 MB,
-61.5 bytes per entry (names 286 MB) with every field above but `ctime` and `files`, which add 4 bytes per entry each;
-peak private memory of the whole scan 0.89 GB.
+Measured on a generated drive of 14.3 million records (13.9 million entries, `scan --synthetic`): 926 MB,
+69.7 bytes per entry (names 286 MB) with every field above; peak private memory of the whole scan 1.00 GB.
 On the owner's C: (3.4 million entries, card 4.T13): 266 MB, 82 bytes per entry (a quarter of the MFT's
 records are free or extension records, whose slots stay empty), peak 0.39 GB. WizTree: 6.2 GB on the
 reference drive.
