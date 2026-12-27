@@ -258,9 +258,13 @@ fn kit_run() {
         with(KitIssueStatus::Proposed),
         "the proposed count"
     );
-    shoot_the_page(&mut headless, &kit, "dark-normal");
+    // The accessibility checks read samples all over the page, and Slint leaves out of the tree what a clip hides
+    // (`ItemRc::is_visible`): they run with the window as tall as the whole page, never drawn at that height (the
+    // renderer works in `i16`, `SHOT_PIECE`).
+    headless.resize(WIDTH, kit.get_full_height().ceil() as u32);
     check_what_tabs_tell(&kit);
     check_what_the_dialog_family_tells(&kit);
+    shoot_the_page(&mut headless, &kit, "dark-normal");
 
     // Tab reaches the theme switch and shows the keyboard focus; the arrow moves the choice.
     headless.press_key(Key::Tab);

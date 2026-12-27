@@ -295,25 +295,22 @@ fn kit_page(headless: &mut Headless, kit: &KitWindow) {
     headless.settle();
     assert_eq!(kit.get_page_y(), 0.0, "and back to the top");
 
-    // Far down the page (over the captions, where no sample takes the wheel), then the search, which applies as it is
-    // typed and leaves the page much shorter.
+    // Far down the page (over the captions, where no sample takes the wheel), then a search typed key after key, which
+    // applies as it is typed and leaves the page much shorter. Every prefix of «14 million» matches the Table's section,
+    // so the page never empties on the way: the typo below matches nothing, which leaves no room and sends the page to
+    // the top.
     let caption = (KIT_PAD + MAP_GAP, HEIGHT as f32 / 2.0);
     headless.wheel_burst(caption.0, caption.1, -NOTCH, FAR_DOWN);
     headless.settle();
-    let field = at(kit.get_search_at(), NAME_X, CONTROL / 2.0);
-    headless.click(field.0, field.1);
-    headless.frame();
-    headless.type_keys("14 milion");
-    for _ in 0..3 {
-        headless.press_key(Key::Backspace);
-        headless.frame();
-    }
-    headless.type_keys("lion");
-    headless.settle();
-    assert_eq!(kit.global::<KitSearch>().get_query(), "14 million");
+    assert_eq!(
+        kit.get_page_y(),
+        -NOTCH * FAR_DOWN as f32,
+        "the wheel over the captions scrolls the page"
+    );
+    search(headless, kit, "14 million");
 
     // The page stops at the end of what the search left, with no empty band under it, and stays there at the next
-    // pointer move; Enter, the search applied, brings it back to the top.
+    // pointer move.
     let end = (HEIGHT as f32 - kit.get_full_height()).min(0.0);
     assert!(
         near(kit.get_page_y(), end),
@@ -327,6 +324,19 @@ fn kit_page(headless: &mut Headless, kit: &KitWindow) {
         "and stays there at the next move: {} against {end}",
         kit.get_page_y()
     );
+
+    // The field takes a typo and its Backspaces; Enter, the search applied, brings the page back to the top.
+    headless.press_text_with(Key::Control, "a");
+    headless.press_key(Key::Backspace);
+    headless.frame();
+    headless.type_keys("14 milion");
+    for _ in 0..3 {
+        headless.press_key(Key::Backspace);
+        headless.frame();
+    }
+    headless.type_keys("lion");
+    headless.settle();
+    assert_eq!(kit.global::<KitSearch>().get_query(), "14 million");
     headless.key(Key::Return);
     assert_eq!(kit.get_page_y(), 0.0, "Enter brings it back to the top");
     assert!(
