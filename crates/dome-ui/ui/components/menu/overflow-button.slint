@@ -1,0 +1,26 @@
+// OverflowButton: the «⋯» of a bar short of room (`Tabs`' hidden tabs, `Breadcrumb`'s folded segments): a small ghost
+// `MenuButton` with `ellipsis` whose menu lists what the bar cannot show. Each entry's `id` is the index of what it
+// stands for, and choosing one says `chosen` with that index. It sits inside its bar's `Faded`, so it does not fade
+// again (`fades-disabled` false). Icon only: its user names what it holds in its `accessible-label` («More tabs»); the
+// default, «More», keeps it from being nameless.
+//
+// Not a component of the design system: screens never use it (it is not exported from `index.slint`).
+
+import { Icons } from "../../icons/icons.slint";
+import { ButtonSize, ButtonVariant } from "../button/button.slint";
+import { MenuButton } from "menu-button.slint";
+
+export component OverflowButton inherits MenuButton {
+    // The index carried by the chosen entry's `id`.
+    callback chosen(index: int);
+
+    icon: Icons.ellipsis;
+    size: ButtonSize.small;
+    variant: ButtonVariant.ghost;
+    fades-disabled: false;
+    accessible-label: @tr("More");
+
+    activated(entry) => {
+        root.chosen(Math.round(entry.id.to-float()));
+    }
+}

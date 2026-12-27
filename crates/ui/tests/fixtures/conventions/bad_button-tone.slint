@@ -1,0 +1,10 @@
+// as: screens/main/main.slint
+// A screen that gives a Button another ink than its variant's.
+import { Button, InkTone } from "@dome-ui";
+
+export component BadButtonTone inherits Rectangle {
+    Button {
+        text: @tr("Scan");
+        tone: InkTone.muted;
+    }
+}

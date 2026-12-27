@@ -37,6 +37,9 @@ export component Good inherits Rectangle {
     Label { text: ""; }
     Label { text: @tr("See https://example.org"); }
     IconButton { icon: Icons.refresh; accessible-label: @tr("Rescan"); }
+    // A Button takes its variant's ink; a Label's tone is its own to set.
+    Button { text: @tr("Scan"); }
+    Label { text: @tr("Scan"); tone: InkTone.muted; }
     Pressable { accessible-role: button; accessible-label: @tr("Scan"); }
     // A content that scrolls is a `ScrollArea`, never a `Flickable` of the screen's own.
     ScrollArea { Label { text: @tr("Scan"); } }

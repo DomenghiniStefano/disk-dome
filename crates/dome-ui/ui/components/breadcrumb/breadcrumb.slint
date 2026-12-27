@@ -3,7 +3,7 @@
 // (`activated`, on a click, Enter or Space); the last one is where you are (`ink`, a text: no hover, not a Tab stop, as
 // shadcn's BreadcrumbPage). A 12 px `chevron-right` in `ink-faint` separates them. Its preferred width is the whole
 // path, and it never asks for more. When the path does not fit, the fewest segments fold into «…», a small ghost
-// `MenuButton` with `ellipsis` whose menu lists the folded ones in order (choosing one says `activated` with its
+// `OverflowButton` whose menu lists the folded ones in order (choosing one says `activated` with its
 // index): those in the middle, keeping the first and as many of the last as fit (`BreadcrumbCollapse.middle`, the
 // default), or those from the start, keeping as many of the last as fit (`start`, the map header, `docs/slint.md` ›
 // Layers and collisions). The middle fold gives up the first segment too once it, the «…» and the last segment at its
@@ -29,7 +29,6 @@ import { Theme } from "../../tokens/theme.slint";
 import { Motion } from "../../tokens/motion.slint";
 import { TypeStep } from "../../tokens/type.slint";
 import { Icons } from "../../icons/icons.slint";
-import { ButtonSize, ButtonVariant } from "../button/button.slint";
 import { InkTone } from "../../tones.slint";
 import { KitState } from "../../kit-state.slint";
 import { Pressable } from "../../primitives/pressable.slint";
@@ -40,7 +39,7 @@ import { ChildWidths } from "../../primitives/child-widths.slint";
 import { Label } from "../label/label.slint";
 import { Icon, IconSize } from "../icon/icon.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
-import { MenuButton } from "../menu/menu-button.slint";
+import { OverflowButton } from "../menu/overflow-button.slint";
 import { MenuEntry } from "../menu/menu-list.slint";
 
 // Which segments a breadcrumb folds into «…» when it does not fit: the `middle` ones, keeping the first and as
@@ -264,17 +263,12 @@ export component Breadcrumb {
 
                     if root.keep-first: BreadcrumbSeparator { }
 
-                    MenuButton {
-                        icon: Icons.ellipsis;
-                        size: ButtonSize.small;
-                        variant: ButtonVariant.ghost;
+                    OverflowButton {
                         enabled: root.enabled;
-                        // The path fades it already.
-                        fades-disabled: false;
                         accessible-label: root.more-label;
                         entries: BreadcrumbFit.hidden(root.items, root.first-shown, root.keep-first);
-                        activated(entry) => {
-                            root.activated(Math.round(entry.id.to-float()));
+                        chosen(index) => {
+                            root.activated(index);
                         }
                     }
                 }
