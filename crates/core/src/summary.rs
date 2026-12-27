@@ -70,7 +70,19 @@ impl Summary {
 
     /// The file a summary is saved as, named by its time so the names sort as the scans do.
     pub fn file_name(&self) -> String {
-        format!("{:010}.{EXTENSION}", self.time)
+        Self::name_at(self.time)
+    }
+
+    /// The name of the file of a summary scanned at `time`.
+    pub fn name_at(time: u64) -> String {
+        format!("{time:010}.{EXTENSION}")
+    }
+
+    /// The scan's time in a summary file's name; none for any name [`Self::name_at`] does not write, so a file that is
+    /// not DiskDome's is never taken for one.
+    pub fn time_of(name: &str) -> Option<u64> {
+        let time = name.split_once('.')?.0.parse().ok()?;
+        (Self::name_at(time) == name).then_some(time)
     }
 
     /// Every folder's path below the root, `separator` between the names, in the order of `folders` (the root's is
@@ -218,5 +230,23 @@ pub(crate) mod tests {
     #[test]
     fn a_summary_file_is_named_by_its_time() {
         assert_eq!(summary_of(&nested(1)).file_name(), "1700000000.ddsum");
+    }
+
+    #[test]
+    fn only_a_summary_file_name_gives_its_time() {
+        assert_eq!(Summary::time_of("1700000000.ddsum"), Some(1_700_000_000));
+        assert_eq!(Summary::time_of("0000000042.ddsum"), Some(42));
+        for foreign in [
+            "42.ddsum",
+            "01700000000.ddsum",
+            "+700000000.ddsum",
+            "1700000000.DDSUM",
+            "1700000000.txt",
+            "1700000000.ddsum.bak",
+            "1700000000",
+            "holiday.ddsum",
+        ] {
+            assert_eq!(Summary::time_of(foreign), None, "{foreign}");
+        }
     }
 }
