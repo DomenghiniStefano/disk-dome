@@ -64,7 +64,11 @@ mod tests {
 
     /// `.` holding `Videos\{a.mp4 (100), b.mp4 (50)}`, `Docs\{c.txt (5)}` and `d.mkv (30)`.
     fn drive() -> (Tree, [u32; 3]) {
-        let mut t = Tree::default();
+        // Sizes on disk are clusters times this: without it every extension ties at 0 and sorts by name.
+        let mut t = Tree {
+            cluster_size: 1,
+            ..Tree::default()
+        };
         let root = add(&mut t, ".", 0, 0, true);
         let videos = add(&mut t, "Videos", root, 0, true);
         add(&mut t, "a.mp4", videos, 100, false);

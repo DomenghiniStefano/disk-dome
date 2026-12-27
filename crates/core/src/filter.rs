@@ -264,8 +264,10 @@ mod tests {
     #[test]
     fn size_and_date_include_both_ends() {
         let mut t = drive();
-        t.mtime[index(&t, "a.mp4")] = 100;
-        t.mtime[index(&t, "b.txt")] = 200;
+        let at = index(&t, "a.mp4");
+        t.mtime[at] = 100;
+        let at = index(&t, "b.txt");
+        t.mtime[at] = 200;
         let by_size = Filter {
             size: 200..=1000,
             ..Filter::default()
@@ -297,7 +299,8 @@ mod tests {
     #[test]
     fn owners_are_security_numbers() {
         let mut t = drive();
-        t.security[index(&t, "b.txt")] = 7;
+        let at = index(&t, "b.txt");
+        t.security[at] = 7;
         let filter = Filter {
             owners: vec![7, 9],
             ..Filter::default()
@@ -308,7 +311,8 @@ mod tests {
     #[test]
     fn a_hidden_folder_hides_what_it_holds() {
         let mut t = drive();
-        t.attrs[index(&t, "Downloads")] = attr::HIDDEN;
+        let at = index(&t, "Downloads");
+        t.attrs[at] = attr::HIDDEN;
         let mut only = Filter::default();
         only.attributes[Attribute::Hidden as usize] = AttrState::Only;
         assert_eq!(passing(&t, &only), ["a.mp4", "b.txt"]);
@@ -320,8 +324,10 @@ mod tests {
     #[test]
     fn system_and_compressed_pass_down_too() {
         let mut t = drive();
-        t.attrs[index(&t, "Windows")] = attr::SYSTEM;
-        t.attrs[index(&t, "stefa")] = attr::COMPRESSED;
+        let at = index(&t, "Windows");
+        t.attrs[at] = attr::SYSTEM;
+        let at = index(&t, "stefa");
+        t.attrs[at] = attr::COMPRESSED;
         let mut filter = Filter::default();
         filter.attributes[Attribute::System as usize] = AttrState::Without;
         filter.attributes[Attribute::Compressed as usize] = AttrState::Only;
@@ -331,9 +337,12 @@ mod tests {
     #[test]
     fn online_and_link_are_the_files_own() {
         let mut t = drive();
-        t.attrs[index(&t, "Downloads")] = attr::RECALL_ON_DATA_ACCESS | attr::REPARSE_POINT;
-        t.attrs[index(&t, "b.txt")] = attr::RECALL_ON_DATA_ACCESS;
-        t.attrs[index(&t, "notepad.exe")] = attr::REPARSE_POINT;
+        let at = index(&t, "Downloads");
+        t.attrs[at] = attr::RECALL_ON_DATA_ACCESS | attr::REPARSE_POINT;
+        let at = index(&t, "b.txt");
+        t.attrs[at] = attr::RECALL_ON_DATA_ACCESS;
+        let at = index(&t, "notepad.exe");
+        t.attrs[at] = attr::REPARSE_POINT;
         let mut online = Filter::default();
         online.attributes[Attribute::Online as usize] = AttrState::Only;
         assert_eq!(passing(&t, &online), ["b.txt"]);
