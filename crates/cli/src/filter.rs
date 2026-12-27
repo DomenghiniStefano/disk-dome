@@ -38,8 +38,8 @@ pub fn run(tree: &Tree, entries: u32, text: &str) -> Result<(), String> {
     let root = tree.root as usize;
     println!(
         "filter {text:?} on {entries} entries: {} files pass, {:.3} GB",
-        totals.files[root],
-        totals.size[root] as f64 / 1e9
+        totals.passed[root].files,
+        totals.passed[root].size as f64 / 1e9
     );
     let best = rounds.iter().skip(1).min().copied().unwrap_or_default();
     println!(

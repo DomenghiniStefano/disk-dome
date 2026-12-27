@@ -172,12 +172,19 @@ impl Source for MemorySource {
 }
 
 /// A generated drive: `records` MFT records shaped like a real system drive (one folder every 8
-/// records, ~3% free records, names of 6–30 characters with some non-ASCII, sizes spread over
-/// several orders of magnitude, small files resident). Deterministic.
+/// records, ~3% free records, names of 6–30 characters with some non-ASCII, one of [`EXTENSIONS`]
+/// per file, sizes spread over several orders of magnitude, small files resident). Deterministic.
 pub struct SyntheticSource {
     pub records: u64,
     pub record_size: usize,
 }
+
+/// The files' extensions, one picked per file: several categories, so a type filter lets some files
+/// through, and three letters each, so the names keep the length they had with `.dat` alone.
+pub const EXTENSIONS: [&str; 16] = [
+    "dll", "exe", "dat", "log", "txt", "pdf", "doc", "jpg", "png", "mp4", "mkv", "mp3", "zip",
+    "cab", "tmp", "xml",
+];
 
 pub struct SyntheticReader {
     record_size: usize,
@@ -267,7 +274,9 @@ impl ChunkReader for SyntheticReader {
                     self.name.push_str("_è");
                 }
                 if !dir {
-                    self.name.push_str(".dat");
+                    self.name.push('.');
+                    self.name
+                        .push_str(EXTENSIONS[(h >> 40) as usize % EXTENSIONS.len()]);
                 }
             }
             let names = [(parent, self.name.as_str(), NS_WIN32)];

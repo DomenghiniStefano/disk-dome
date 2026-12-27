@@ -7,7 +7,7 @@
 //! The reader trusts nothing: every length and offset is checked against the bytes before anything is allocated, and
 //! every index against its array before the tree is handed out.
 
-use diskdome_core::{NONE, Names, Tree};
+use diskdome_core::{Derived, NONE, Names, Tree};
 
 const MAGIC: u32 = u32::from_le_bytes(*b"DDtr");
 /// 2: `ctime` after `mtime`.
@@ -233,6 +233,7 @@ pub fn read_tree(bytes: &[u8]) -> Result<Tree, HandoverError> {
         child_start: get_array(bytes, f[11]),
         children: get_array(bytes, f[12]),
         root: u32::get(&head[AT_ROOT..AT_ROOT + 4]),
+        derived: Derived::default(),
     };
     check_indices(&tree)?;
     Ok(tree)

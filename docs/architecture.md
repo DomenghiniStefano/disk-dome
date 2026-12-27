@@ -42,7 +42,8 @@ flags:       Vec<u8>   present, folder, extra hard link, linked to the root, has
 attrs:       Vec<u16>  file attributes, our own 16 bits (`diskdome_core::attr`)
 security:    Vec<u16>  number of the security descriptor; the owner is resolved from it later
 child_start: Vec<u32>  + children: Vec<u32>  (CSR: the children of i are children[child_start[i]..child_start[i+1]])
-ext:         Vec<u16>  interned extensions (not yet: arrives with the extension statistics)
+derived:     built on first use, dropped by `finish`: the folders in breadth-first order (Vec<u32>) and every file's
+             extension number (Vec<u16>, its row in the table of the distinct extensions with their category)
 ```
 
 An entry's index is the scanner's own dense number: for NTFS, the MFT record number. The scanner writes each
@@ -50,20 +51,27 @@ record straight into its slot and nothing is copied or renumbered afterwards; fr
 (a few percent). Extra hard links are appended after the last record. `Tree::finish` builds the CSR arrays and
 sums the totals in one breadth-first pass.
 
-Filters (`docs/screens.md` § 6.6) never touch the tree. `diskdome_core::FilteredTotals` holds three arrays parallel
-to it, owned by the caller and reused on every filter change (no allocation once they have the tree's length):
+Filters (`docs/screens.md` § 6.6) never touch the tree. `diskdome_core::FilteredTotals` holds one array parallel to
+it, a 16-byte record per entry (`Passed`), owned by the caller and reused on every filter change (no allocation once
+it has the tree's length):
 
 ```
-size:   Vec<u64>  bytes that pass: a file its own size, a folder the sum of what passes below it
-alloc:  Vec<u32>  the same, size on disk in clusters
-files:  Vec<u32>  files that pass (a file: 1 or 0); a folder with 0 is hidden by the filter
+size:   u64  bytes that pass: a file its own size, a folder the sum of what passes below it
+alloc:  u32  the same, size on disk in clusters
+files:  u32  files that pass (a file: 1 or 0); a folder with 0 is hidden by the filter
 ```
 
-A recompute is two passes over the breadth-first order: top down, one byte per entry says what its folders pass
-down (hidden, system, compressed, inside an included or an excluded folder; the drive's root passes nothing); bottom
-up, `Filter::passes` decides each file without allocating and the totals are added to the parents. The statistics
-per extension and per category of what passes (`FilteredTotals::stats`) reuse `stats`' loop. Together 21 bytes per
-entry with the inherited byte and the order (~290 MB on 13.8 million entries). The
+A recompute reads the tree in index order wherever it can, and splits those passes between the cores (one chunk per
+core, `std::thread::scope`): each folder's own byte (hidden, system, compressed, inside an included or an excluded
+folder), then down the folders' breadth-first order what the folders pass down (the drive's root passes nothing);
+every file decided by `Filter::passes` without allocating, its own fields first and its folder's byte last; each
+folder's files summed from its children; last the folders added to their parents in reverse breadth-first order. The
+type is read from the file's extension number, so no name is parsed again, and the statistics per extension and per
+category of what passes (`FilteredTotals::stats`) add each file to its extension's row by that number. Together about
+21.5 bytes per entry: the record 16, the folders' bytes 1, the folders' own sums 2 (16 per folder), and on the tree the
+extension numbers 2 and the folder order 0.5 (~300 MB on 13.9 million entries). On the generated drive below a filter
+change takes 110 to 135 ms on 8 cores (`diskdome-cli filter`); the first one also builds the tree's derived data, about
+0.75 s, most of it the extension numbers, which the first statistics of a scan paid before as well. The
 search field's written filters (`ext:mp4 size:>1GB`) are read by `diskdome_core::parse_search`, which returns the
 `Filter`, the name to search and the errors as codes with byte spans. `diskdome-cli filter` times a recompute.
 

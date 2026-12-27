@@ -1,6 +1,6 @@
 //! Linking the children of every folder and summing the folder totals, `Tree::finish` (`docs/architecture.md`, data model).
 
-use crate::{NONE, Tree, flag};
+use crate::{Derived, NONE, Tree, flag};
 
 /// What [`Tree::finish`] found.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +23,7 @@ impl Tree {
     pub fn finish(&mut self, root: u32) -> FinishStats {
         let n = self.len();
         self.root = root;
+        self.derived = Derived::default();
         let mut stats = FinishStats::default();
         if (root as usize) >= n {
             return stats;
@@ -55,7 +56,7 @@ impl Tree {
 
         // 3. Breadth-first from the root: every reachable entry once, parents before children.
         let mut order: Vec<u32> = Vec::with_capacity(n);
-        self.visit_order(&mut order);
+        self.visit_order(&mut order, |_| true);
         for &node in &order {
             self.flags[node as usize] |= flag::LINKED;
         }
@@ -89,10 +90,10 @@ impl Tree {
         stats
     }
 
-    /// Fills `order` with the entries reachable from the root, breadth-first: each once, parents before children
-    /// (empty before `finish` links the children, but for the root). Every linked entry hangs from one parent and the
-    /// root from none, so the walk needs no visited mark; `order` is reused, so a filter recompute allocates nothing.
-    pub(crate) fn visit_order(&self, order: &mut Vec<u32>) {
+    /// Fills `order` with the entries reachable from the root through entries `keep` accepts, breadth-first: each once,
+    /// parents before children (empty before `finish` links the children, but for the root). Every linked entry hangs
+    /// from one parent and the root from none, so the walk needs no visited mark.
+    pub(crate) fn visit_order(&self, order: &mut Vec<u32>, keep: impl Fn(u32) -> bool) {
         order.clear();
         if (self.root as usize) >= self.len() {
             return;
@@ -102,7 +103,7 @@ impl Tree {
         while head < order.len() {
             let node = order[head];
             head += 1;
-            order.extend_from_slice(self.children(node));
+            order.extend(self.children(node).iter().copied().filter(|&c| keep(c)));
         }
     }
 
