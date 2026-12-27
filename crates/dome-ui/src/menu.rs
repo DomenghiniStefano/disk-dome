@@ -194,19 +194,9 @@ pub fn typeahead_over(
     typed: &str,
     label: impl Fn(i32) -> Option<String>,
 ) -> i32 {
-    let typed = fold(typed);
-    let mut letters = typed.chars();
-    let Some(first) = letters.next() else {
+    let Some((search, starts_after)) = search_of(typed) else {
         return -1;
     };
-    let repeated = letters.clone().next().is_some() && letters.all(|c| c == first);
-    let search: String = if repeated {
-        first.to_string()
-    } else {
-        typed.clone()
-    };
-    // A new search, or one letter repeated, starts after the current item; a longer search starts on it.
-    let starts_after = repeated || typed.chars().count() == 1;
     let start = first_where(count, |k| {
         if starts_after {
             at(k) > from
@@ -224,6 +214,23 @@ pub fn typeahead_over(
         .unwrap_or(-1)
 }
 
+/// What the letters typed look for, folded ([`fold`]), and whether the search starts after the current item rather
+/// than on it; `None` for nothing typed. One letter repeated looks for that letter, the next item on each press.
+pub(crate) fn search_of(typed: &str) -> Option<(String, bool)> {
+    let typed = fold(typed);
+    let mut letters = typed.chars();
+    let first = letters.next()?;
+    let repeated = letters.clone().next().is_some() && letters.all(|c| c == first);
+    let search: String = if repeated {
+        first.to_string()
+    } else {
+        typed.clone()
+    };
+    // A new search, or one letter repeated, starts after the current item; a longer search starts on it.
+    let starts_after = repeated || typed.chars().count() == 1;
+    Some((search, starts_after))
+}
+
 /// A text as a search compares it: lowercase, its accents dropped, so «e» finds «Èxtra» and «perche» finds «perché»
 /// (§ 6.19: case and accents do not matter).
 /// shortcut: Latin-1's accented letters and the combining accents only (Italian, French, German, Spanish,
@@ -232,18 +239,13 @@ pub(crate) fn fold(text: &str) -> String {
     folded(text).collect()
 }
 
-/// [`fold`]'s characters one by one, so a comparison stops at the first that differs and copies nothing.
-fn folded(text: &str) -> impl Iterator<Item = char> + '_ {
+/// [`fold`]'s characters one by one, so a comparison stops at the first that differs and copies nothing. Each
+/// character is folded on its own, so a text can be folded in pieces (`crate::table_typeahead`).
+pub(crate) fn folded(text: &str) -> impl Iterator<Item = char> + '_ {
     text.chars()
         .flat_map(char::to_lowercase)
         .filter(|c| !COMBINING_ACCENTS.contains(c))
         .map(base_letter)
-}
-
-/// The first character of a text as a search compares it ([`fold`]): the group a name falls in
-/// (`crate::table_typeahead`).
-pub(crate) fn first_folded(text: &str) -> Option<char> {
-    folded(text).next()
 }
 
 /// Whether `text`, folded, starts with `search` (already folded).
@@ -524,8 +526,8 @@ macro_rules! menu_nav {
 mod tests {
     use super::{MenuEntry, MenuEntryKind};
     use super::{
-        edge, first_folded, first_where, fold, folded_starts_with, index_at, printable, shown,
-        step, toggled, top_of, typeahead,
+        edge, first_where, fold, folded, folded_starts_with, index_at, printable, shown, step,
+        toggled, top_of, typeahead,
     };
 
     fn entry(kind: MenuEntryKind, label: &str) -> MenuEntry {
@@ -801,8 +803,8 @@ mod tests {
             !folded_starts_with("Pe", "perche"),
             "a name shorter than the search"
         );
-        assert_eq!(first_folded("Èxtra"), Some('e'));
-        assert_eq!(first_folded(""), None);
+        assert_eq!(folded("Èxtra").next(), Some('e'));
+        assert_eq!(folded("").next(), None);
     }
 
     /// The start of the search, found by halving: the first candidate past the point.
