@@ -14,6 +14,8 @@
 //! diskdome-cli verify --dump FILE [--top N] [--drive X]       MFT values vs Windows' for N files
 //! diskdome-cli inspect --dump FILE --path "C:\dir" [--top N]  a folder's children and their records
 //! diskdome-cli filter (C: | --dump FILE | --synthetic RECORDS) [TEXT]  time a filter recompute
+//! diskdome-cli summary (C: | FOLDER | --synthetic RECORDS) --out FILE  write, time and read a scan summary
+//! diskdome-cli summary-compare OLDER NEWER [--top N]         what changed between two summaries
 //! ```
 
 mod compare;
@@ -22,6 +24,7 @@ mod export;
 mod filter;
 mod inspect;
 mod space;
+mod summary;
 mod tools;
 mod verify;
 
@@ -45,6 +48,8 @@ usage:
   diskdome-cli inspect --dump FILE --path FOLDER [--top N]
   diskdome-cli verify --dump FILE [--top N] [--drive X]
   diskdome-cli filter (C: | --dump FILE | --synthetic RECORDS) [TEXT]
+  diskdome-cli summary (C: | FOLDER | --synthetic RECORDS) --out FILE
+  diskdome-cli summary-compare OLDER NEWER [--top N]
   diskdome-cli space PATH
   diskdome-cli windows-tool (performance | power | protection | cleanup | recycle-bin)
 
@@ -53,6 +58,8 @@ elevated-scan runs from a normal prompt: it asks for administrator rights (UAC) 
 scan C: also checks the bytes it found plus Windows' free space against the capacity (within 1 %).
 walk reads a folder and everything below it with the directory walker: no admin rights, size on disk estimated.
 filter scans, then times a recompute of the written filter TEXT (the search field's syntax) over the tree.
+summary walks a drive or folder (no admin rights) or generates a drive, writes its scan summary to FILE, prints
+  its size and the write and read times; summary-compare prints the largest changes between two such files.
 space prints a volume's capacity and free space, for a drive, a folder or a network share.
 windows-tool opens one of Windows' own tools, never elevated (a tool that needs it asks itself).";
 
@@ -61,6 +68,7 @@ struct Args {
     threads: Option<usize>,
     chunk_mb: Option<usize>,
     export: Option<PathBuf>,
+    out: Option<PathBuf>,
     dump: Option<PathBuf>,
     synthetic: Option<u64>,
     drive: Option<char>,
@@ -74,6 +82,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         threads: None,
         chunk_mb: None,
         export: None,
+        out: None,
         dump: None,
         synthetic: None,
         drive: None,
@@ -96,6 +105,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--threads" => args.threads = Some(number(a, value(a)?)? as usize),
             "--chunk-mb" => args.chunk_mb = Some(number(a, value(a)?)? as usize),
             "--export" => args.export = Some(PathBuf::from(value(a)?)),
+            "--out" => args.out = Some(PathBuf::from(value(a)?)),
             "--dump" => args.dump = Some(PathBuf::from(value(a)?)),
             "--synthetic" => args.synthetic = Some(number(a, value(a)?)?),
             "--top" => args.top = number(a, value(a)?)? as usize,
@@ -325,6 +335,38 @@ fn cmd_filter(args: &Args) -> Result<(), String> {
     filter::run(&tree, report.tree.linked, text)
 }
 
+fn cmd_summary(args: &Args) -> Result<(), String> {
+    let out = args.out.as_deref().ok_or("summary needs --out FILE")?;
+    if let Some(records) = args.synthetic {
+        let source = SyntheticSource {
+            records,
+            record_size: 1024,
+        };
+        let (tree, _) = scan(&source, &options(args)).map_err(|e| e.to_string())?;
+        return summary::run(&tree, None, out);
+    }
+    let given = args
+        .positional
+        .get(1)
+        .ok_or(r"which drive or folder? e.g. C: or C:\Users")?;
+    // «C:» alone is the drive's current folder for Windows; its root is meant.
+    let root = if given.len() == 2 && given.ends_with(':') && drive_letter(given).is_some() {
+        format!("{given}{}", std::path::MAIN_SEPARATOR)
+    } else {
+        given.clone()
+    };
+    let progress = diskdome_core::ScanProgress::default();
+    let start = Instant::now();
+    let walk = diskdome_scan_fs::scan(Path::new(&root), &progress).map_err(|e| format!("{e:?}"))?;
+    println!(
+        "walked {root} in {:.2} s: {} entries",
+        secs(start.elapsed()),
+        walk.tree.len()
+    );
+    let space = diskdome_platform::volume_space(&root).map(|space| (space.capacity, space.free));
+    summary::run(&walk.tree, space, out)
+}
+
 fn cmd_inspect(args: &Args) -> Result<(), String> {
     let dump = args.dump.as_ref().ok_or("inspect needs --dump FILE")?;
     let path = args.path.as_deref().ok_or("inspect needs --path FOLDER")?;
@@ -376,6 +418,8 @@ fn main() -> ExitCode {
         Some("inspect") => cmd_inspect(&args),
         Some("verify") => cmd_verify(&args),
         Some("filter") => cmd_filter(&args),
+        Some("summary") => cmd_summary(&args),
+        Some("summary-compare") => summary::run_compare(&args.positional[1..], args.top),
         Some("compare") => compare::run(&args.positional[1..], args.top),
         Some("windows-tool") => tools::run(args.positional.get(1).map(String::as_str)),
         Some("space") => args

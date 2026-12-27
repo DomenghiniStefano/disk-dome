@@ -1,13 +1,14 @@
 //! Operating-system services outside the scanners. For now: the process's memory, which every
 //! benchmark reports, a volume's free space, the volumes of this PC ([`volumes`]), Windows' own tools
 //! ([`windows_tools`]), the window's own title bar ([`titlebar`]), the local time zone ([`clock`]),
-//! the folder listing of the directory walk ([`listing`]), and the elevated scan's launch and
-//! hand-over ([`elevated`]). The shell actions (Recycle Bin, Explorer, Properties) will live here
-//! too, so no other crate needs `#[cfg(windows)]`.
+//! the folder listing of the directory walk ([`listing`]), the elevated scan's launch and
+//! hand-over ([`elevated`]), and where the scan summaries go ([`summaries`]). The shell actions
+//! (Recycle Bin, Explorer, Properties) will live here too, so no other crate needs `#[cfg(windows)]`.
 
 pub mod clock;
 pub mod elevated;
 pub mod listing;
+pub mod summaries;
 pub mod titlebar;
 pub mod volumes;
 pub mod windows_tools;
@@ -17,6 +18,32 @@ pub mod windows_tools;
 const FILETIME_STEPS_PER_SECOND: u64 = 10_000_000;
 #[cfg(windows)]
 const UNIX_FROM_1601: u64 = 11_644_473_600;
+
+/// A Windows known folder's path (`SHGetKnownFolderPath`), `None` when Windows cannot say.
+#[cfg(windows)]
+pub(crate) fn known_folder(id: &windows_sys::core::GUID) -> Option<std::path::PathBuf> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+    use std::ptr::null_mut;
+
+    use windows_sys::Win32::System::Com::CoTaskMemFree;
+    use windows_sys::Win32::UI::Shell::{KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+
+    let mut path = null_mut();
+    // SAFETY: a known folder id; `path` receives a NUL-terminated string freed below, even on failure.
+    let result = unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT as u32, null_mut(), &mut path) };
+    let folder = (result >= 0 && !path.is_null()).then(|| {
+        // SAFETY: `path` is NUL-terminated.
+        let len = (0..).take_while(|&i| unsafe { *path.add(i) } != 0).count();
+        // SAFETY: `len` characters before the NUL.
+        std::path::PathBuf::from(OsString::from_wide(unsafe {
+            std::slice::from_raw_parts(path, len)
+        }))
+    });
+    // SAFETY: allocated by SHGetKnownFolderPath for the caller to free; null is allowed.
+    unsafe { CoTaskMemFree(path.cast()) };
+    folder
+}
 
 /// Memory of the current process, in bytes.
 #[derive(Debug, Clone, Copy, Default)]

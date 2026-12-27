@@ -8,7 +8,8 @@
 //! (`OperationsApi`), and takes the scans that ended from a channel, each tree already prepared for Explore by its worker
 //! (the passes over every entry stay off the interface's thread). Per drive it keeps the last tree and when it was read:
 //! a stopped walk keeps what it read, a stopped index read or an error keeps the previous tree. What a scan says
-//! (stopped, an error, unreadable folders) is a code that Slint words (`ScanLook`); paths only go to the log.
+//! (stopped, an error, unreadable folders) is a code that Slint words (`ScanLook`); paths only go to the log. A drive read to
+//! its end leaves its summary (§ 4.8), written by its worker once the window has the tree (`Engines.save`).
 //!
 //! Every piece of state lives on the interface's thread in one `Rc`; the workers own only their scan, its counters
 //! and the sending end of the channel. A borrow of that state never spans a call into Slint, which may ask `view`.
@@ -20,7 +21,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
-use diskdome_core::{ScanProgress, Tree};
+use diskdome_core::{ScanProgress, Summary, Tree};
 use diskdome_platform::elevated::{ElevatedError, Owner};
 use diskdome_scan_fs::{FolderScan, ScanError};
 use raw_window_handle::HasWindowHandle;
@@ -42,12 +43,17 @@ pub type Walk = Arc<dyn Fn(&Path, &ScanProgress) -> Result<FolderScan, ScanError
 pub type IndexScan =
     Arc<dyn Fn(char, Option<Owner>, &ScanProgress) -> Result<Tree, ElevatedError> + Send + Sync>;
 
-/// How the window scans: its two ways, and whether the drive's index may be read (`ScanApi.index-offered`), which
-/// also makes it the mode at launch.
+/// What a drive read to its end leaves (`docs/screens.md` § 4.8): its summary, saved by [`save_summary`] in the app,
+/// recorded in the tests, which never write into the user's folders. Called on the scan's worker with the drive's root.
+pub type Save = Arc<dyn Fn(&Path, &Summary) + Send + Sync>;
+
+/// How the window scans: its two ways, whether the drive's index may be read (`ScanApi.index-offered`), which also
+/// makes it the mode at launch, and how a finished scan's summary is saved.
 pub struct Engines {
     pub walk: Walk,
     pub index: IndexScan,
     pub index_offered: bool,
+    pub save: Save,
 }
 
 /// How often the running walks' counters are read: often enough for numbers that visibly grow, rarely enough to cost
@@ -201,6 +207,7 @@ struct Record {
 struct Scans {
     walk: Walk,
     index: IndexScan,
+    save: Save,
     running: Vec<Running>,
     records: Vec<Record>,
     next_id: i32,
@@ -292,6 +299,7 @@ pub fn install(window: &MainWindow, engines: Engines) -> Scanner {
         scans: RefCell::new(Scans {
             walk: engines.walk,
             index: engines.index,
+            save: engines.save,
             running: Vec::new(),
             records: Vec::new(),
             next_id: 1,
@@ -367,7 +375,7 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
         Read::Folders
     };
     let progress = Arc::new(ScanProgress::default());
-    let (id, has_scan, walk, index) = {
+    let (id, has_scan, walk, index, save) = {
         let mut scans = shared.scans.borrow_mut();
         // A scan of a closed tab still stopping counts too: two reads of one drive never run together (§ 6.17).
         if scans
@@ -397,10 +405,18 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
         record.notice = ScanNotice::None;
         record.unreadable = 0;
         let has_scan = record.tree.is_some();
-        (id, has_scan, scans.walk.clone(), scans.index.clone())
+        (
+            id,
+            has_scan,
+            scans.walk.clone(),
+            scans.index.clone(),
+            scans.save.clone(),
+        )
     };
 
     let root = root_of(drive);
+    // Summaries are kept per volume: a folder or a network path leaves none (§ 4.8).
+    let whole_drive = letter_of(drive).is_some();
     // shortcut: the worker is detached; a window closed mid-scan lets it finish into a channel nobody reads.
     let sender = shared.sender.clone();
     let worker_progress = progress;
@@ -417,11 +433,25 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
             },
             Read::Folders => walked(&worker_progress),
         };
+        // A stopped walk is not the drive: only a scan read to its end leaves a summary.
+        let finished = match &result {
+            Ok(walked) if whole_drive && !walked.stopped => {
+                Some((walked.tree.clone(), walked.prepared.stats().clone()))
+            }
+            Ok(_) | Err(_) => None,
+        };
         if sender.send((id, result)).is_err() {
             eprintln!(
                 "scan: the window closed before the scan of {} ended",
                 root.display()
             );
+        }
+        // After the hand-over: the window shows the tree while the summary is written.
+        if let Some((tree, stats)) = finished {
+            let space = diskdome_platform::volume_space(&root.to_string_lossy())
+                .map(|space| (space.capacity, space.free));
+            let time = u64::try_from(scan_time::now()).unwrap_or(0);
+            save(&root, &Summary::of(&tree, &stats, time, space));
         }
     });
 
@@ -449,6 +479,21 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
             .start(TimerMode::Repeated, POLL, move || poll(&weak));
     }
     changed(shared);
+}
+
+/// Saves `summary` of the drive at `root` among its volume's summaries (`%LOCALAPPDATA%\DiskDome\scans\<volume
+/// serial>\`, § 4.8), never over an existing file; a failure goes to the log only.
+pub fn save_summary(root: &Path, summary: &Summary) {
+    let saved = diskdome_platform::summaries::scans_folder(&root.to_string_lossy())
+        .and_then(|folder| std::fs::File::create_new(folder.join(summary.file_name())))
+        .map_err(|error| error.to_string())
+        .and_then(|file| summary.write_to(file).map_err(|error| format!("{error:?}")));
+    if let Err(error) = saved {
+        eprintln!(
+            "scan: the summary of {} was not saved: {error}",
+            root.display()
+        );
+    }
 }
 
 /// A drive's letter, from its name («C:»); none for a folder or a network path.

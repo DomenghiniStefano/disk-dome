@@ -116,6 +116,13 @@ pub struct Prepared {
     rows: TreeRows,
 }
 
+impl Prepared {
+    /// The totals per file type, which the scan's summary keeps too (`crate::scan`).
+    pub fn stats(&self) -> &Stats {
+        &self.stats
+    }
+}
+
 /// [`Prepared`] for `tree`: seconds on a large drive, so off the interface's thread.
 pub fn prepare(tree: Arc<Tree>) -> Prepared {
     let stats = diskdome_core::stats(&tree);

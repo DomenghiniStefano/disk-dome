@@ -45,6 +45,7 @@ pub fn install(window: &MainWindow) {
             walk: Arc::new(diskdome_scan_fs::scan),
             index: Arc::new(diskdome_platform::elevated::scan_volume),
             index_offered: diskdome_platform::elevated::runs_from_protected_folder(),
+            save: Arc::new(scan::save_summary),
         },
     );
 }

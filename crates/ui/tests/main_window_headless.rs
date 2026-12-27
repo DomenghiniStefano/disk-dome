@@ -14,7 +14,8 @@
 //! operation; a second «Scan» of the same drive starts nothing; «Stop» keeps what was read, shown in Explore under a
 //! warning info bar whose «Resume» reads the drive again while the partial scan stays; a walk that ends shows the
 //! section bar and «scanned today at …» in the status bar; a walk that cannot start brings the call to action back
-//! under a danger info bar. In the drive's-index mode, over a fake index read (never a UAC prompt), an NTFS drive's
+//! under a danger info bar; a walk read to its end saves the drive's summary, a stopped one none (§ 4.8, recorded by the
+//! test, never written). In the drive's-index mode, over a fake index read (never a UAC prompt), an NTFS drive's
 //! index is read and an exFAT drive walked; a stopped index read says nothing, a declined prompt or a missing scanner
 //! offers «Scan folder by folder», a drive not NTFS after all is walked; «Change» shows the three modes and the one
 //! chosen applies to the next scan, the index only when the app runs from a protected folder.
@@ -34,7 +35,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use diskdome_core::{ScanProgress, Tree};
+use diskdome_core::{ScanProgress, Summary, Tree};
 use diskdome_platform::VolumeSpace;
 use diskdome_platform::clock::local_offset_seconds;
 use diskdome_platform::elevated::{ElevatedError, Owner};
@@ -644,11 +645,16 @@ enum Outcome<E> {
     Fail(E),
 }
 
-/// The test's side of a fake scan: its word to the scan, the scan's word that it returned, and how many scans ran.
+/// A summary the window saved, as the test's save records it: the drive's root and the size of the summary's root.
+type Saved = (String, u64);
+
+/// The test's side of a fake scan: its word to the scan, the scan's word that it returned, how many scans ran, and
+/// the summaries the window saved (shared by the walk and the index read of one window).
 struct Fake<E> {
     outcomes: Sender<Outcome<E>>,
     returned: Receiver<()>,
     runs: Arc<AtomicUsize>,
+    saved: Arc<Mutex<Vec<Saved>>>,
 }
 
 type FakeWalk = Fake<ScanError>;
@@ -672,6 +678,10 @@ impl<E> Fake<E> {
 
     fn runs(&self) -> usize {
         self.runs.load(Ordering::SeqCst)
+    }
+
+    fn saved(&self) -> Vec<Saved> {
+        self.saved.lock().expect("the saves' record").clone()
     }
 }
 
@@ -728,6 +738,7 @@ fn fake<E>() -> (Heard<E>, Fake<E>) {
             outcomes,
             returned,
             runs,
+            saved: Arc::default(),
         },
     )
 }
@@ -802,13 +813,24 @@ fn open_with(index_offered: bool) -> (Headless, MainWindow, FakeWalk, FakeIndex)
     let window = MainWindow::new().expect("the main window");
     slint::select_bundled_translation("en").expect("English is the source");
     let (walk, walks) = fake_walk();
-    let (index, reads) = fake_index();
+    let (index, mut reads) = fake_index();
+    reads.saved = walks.saved.clone();
+    // Recorded, never written: a test does not touch the user's local data.
+    let saved = walks.saved.clone();
+    let save: scan::Save = Arc::new(move |root: &Path, summary: &Summary| {
+        let size = summary.folders.first().map_or(0, |top| top.totals.size);
+        saved
+            .lock()
+            .expect("the saves' record")
+            .push((root.display().to_string(), size));
+    });
     main_window::install_with(
         &window,
         scan::Engines {
             walk,
             index,
             index_offered,
+            save,
         },
     );
     main_window::show_volumes(&window, &this_pc());
@@ -1138,6 +1160,34 @@ fn scanned_c() -> (Headless, MainWindow, FakeWalk) {
 fn a_finished_scan_fills_explores_table() {
     let (_headless, window, _fake) = scanned_c();
     assert_eq!(explore_names(&window), ["C:\\", "pagefile.sys"]);
+}
+
+/// Where C:'s walk starts, as the window names it on this platform.
+fn c_root() -> String {
+    format!("C:{}", std::path::MAIN_SEPARATOR)
+}
+
+/// § 4.8: a drive read to its end leaves its summary, once, saved on the worker after the window has the tree.
+#[test]
+fn a_finished_scan_saves_the_drives_summary() {
+    let (mut headless, _window, fake) = scanned_c();
+    poll_until(&mut headless, || !fake.saved().is_empty());
+    assert_eq!(fake.saved(), [(c_root(), GIB)], "the first walk's 1 GB");
+}
+
+/// § 4.8: a stopped walk is not the drive and leaves no summary; the walk resumed to its end does.
+#[test]
+fn a_stopped_scan_saves_no_summary() {
+    let (mut headless, window, fake) = stopped_c();
+    let (x, y) = centre(&only(&window, "Resume", AccessibleRole::Button));
+    headless.click(x, y);
+    fake.finish(Outcome::Done);
+    poll_until(&mut headless, || !fake.saved().is_empty());
+    assert_eq!(
+        fake.saved(),
+        [(c_root(), 2 * GIB)],
+        "only the second walk's 2 GB"
+    );
 }
 
 /// A rescan of the current drive replaces Explore's rows with the new tree's (the fake walk finds 1 GB more).

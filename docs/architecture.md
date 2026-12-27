@@ -8,7 +8,7 @@ fields, text).
 
 | Folder | Package | Role |
 | --- | --- | --- |
-| `crates/core` | `diskdome-core` | data model, folder totals, sorting, per-extension statistics; no OS or UI dependency |
+| `crates/core` | `diskdome-core` | data model, folder totals, sorting, per-extension statistics, the scan summaries (§ Saved scan summaries); no OS or UI dependency |
 | `crates/scan-ntfs` | `diskdome-scan-ntfs` | Windows: reads the `$MFT` directly with `windows-rs`, parses it in parallel on its own pool of threads; empty on other platforms |
 | `crates/scan-fs` | `diskdome-scan-fs` | other drives, single folders, network paths, the no-admin mode and macOS: parallel directory walk on up to 8 threads, listing each folder without opening its files (`diskdome-platform`'s `listing`: on NTFS Windows' own listing with each file's record number, elsewhere `std::fs`); symlinks and junctions listed, never followed; a file with several names (hard links) takes its clusters once on NTFS; an online-only file (offline, recalled from the cloud) takes none; size on disk estimated in 4 KiB clusters (`diskdome-cli walk FOLDER` measures it) |
 | `crates/treemap` | `diskdome-treemap` | squarified layout and its rendering into a pixel buffer |
@@ -18,7 +18,7 @@ fields, text).
 | `crates/dome-ui-headless` | `dome-ui-headless` | the off-screen Slint platform (software renderer into a buffer) of the UI tests and measurements, and the tests' shared helpers: gestures, pixels, waits named after the Motion tokens, accessibility queries |
 | `crates/cli` | `diskdome-cli` | scan benchmarks and exports; every engine change is measured here |
 | `crates/scanner` | `diskdome-scanner` | the small elevated component of scan mode 1: reads one volume's `$MFT` and hands the tree to the interface (§ Administrator rights); no cfg of its own |
-| `crates/platform` | `diskdome-platform` | OS services outside the scanners: process memory, this PC's volumes as This PC names them (`volumes`) and a volume's free space (`GetDiskFreeSpaceExW`), Windows' own tools for «Windows' space» (opened never elevated), the window's own title bar, the directory walk's folder listing (`listing`, with NTFS record numbers), the elevated scan's launch and hand-over (`elevated`), the shell actions later |
+| `crates/platform` | `diskdome-platform` | OS services outside the scanners: process memory, this PC's volumes as This PC names them (`volumes`) and a volume's free space (`GetDiskFreeSpaceExW`), Windows' own tools for «Windows' space» (opened never elevated), the window's own title bar, the directory walk's folder listing (`listing`, with NTFS record numbers), the elevated scan's launch and hand-over (`elevated`), the scan summaries' folder by volume serial (`summaries`), the shell actions later |
 
 Packages are prefixed `diskdome-` because `core` is the name of Rust's own core library.
 
@@ -121,6 +121,26 @@ totals compared with WizTree's on the same drive.
 
 Crates worth reading before writing our own parser: `ntfs-reader` (MFT in memory + USN journal), `ntfs`
 (Colin Finck), `mft`.
+
+## Saved scan summaries
+
+What Compare, History and the next launch read of a past scan (`docs/screens.md` § 4.8, § 12 test 14). A drive read
+to its end (by its index or its folders; not a stopped walk, a folder or a network path) leaves one summary,
+`diskdome_core::Summary`: the folders at most 6 levels deep that hold at least 0.01 % of the root's size on disk,
+each with its parent and its files, size and size on disk; the totals per extension and per category; the drive's
+used and free space; the scan's time. Never a file's name or content. The scan's worker builds it from the tree and
+the statistics it already computed for Explore, after the window has the tree, and writes it to
+`%LOCALAPPDATA%\DiskDome\scans\<volume serial in 8 hex digits>\<Unix seconds>.ddsum` (`diskdome_platform::summaries`,
+`crates/ui/src/scan.rs`), never over an existing file; a failure goes to the log only.
+
+The file is DiskDome's own little-endian binary (`crates/core/src/summary_file.rs`): the mark `DDSUMMRY`, a `u16`
+version (1), the file's `u64` length; the time, used and free space; the folders, each its parent's index (every
+parent before its children), its name and its totals; the extension rows, each its extension, its category and its
+totals; the twelve category totals; an FNV-1a check sum of everything before it. Reading gives `NotASummary`,
+`Version`, `Truncated` or `Corrupt` instead of a summary, never a panic, and no count makes it allocate more than the
+file holds. `diskdome_core::compare` matches two summaries' folders by path and their extensions and categories by
+key, and lists what grew and what shrank, the largest change on disk first. `diskdome-cli summary` writes, times and
+reads one; `diskdome-cli summary-compare` compares two.
 
 ## Keeping the model current
 

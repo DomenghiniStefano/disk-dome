@@ -22,6 +22,9 @@ mod names;
 mod parallel;
 mod progress;
 pub mod stats;
+mod summary;
+mod summary_compare;
+mod summary_file;
 mod tree;
 
 pub use category::{FileCategory, category_of};
@@ -33,6 +36,9 @@ pub use finish::FinishStats;
 pub use names::Names;
 pub use progress::ScanProgress;
 pub use stats::{Extension, ExtensionRow, Stats, Totals, stats};
+pub use summary::{Summary, SummaryFolder};
+pub use summary_compare::{Change, Comparison, compare};
+pub use summary_file::SummaryError;
 pub use tree::{Entry, NONE, SECURITY_OTHER, Tree};
 
 /// Builds small trees for the tests of every module.
