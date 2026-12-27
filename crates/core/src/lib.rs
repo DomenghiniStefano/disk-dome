@@ -4,7 +4,7 @@
 //! names in UTF-8 pages addressed by one global offset, children in one CSR array, no full paths
 //! stored.
 //! Scanners write into it; the interface, the treemap and the CLI read from it without copying.
-//! See `docs/architecture.md` for the layout and the memory budget (~65 bytes per entry).
+//! See `docs/architecture.md` for the layout and the memory budget (~66 bytes per entry).
 //!
 //! A scanner fills the per-entry arrays (an entry's index is the scanner's own dense number, the
 //! MFT record number for NTFS), then calls [`Tree::finish`], which links the children of every

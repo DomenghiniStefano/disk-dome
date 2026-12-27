@@ -71,6 +71,7 @@ fn builds_the_tree_with_totals() {
                 names: &[(16, "big.bin", NS_WIN32_AND_DOS)],
                 size: Some((10_000, 12_288)),
                 mtime_unix: 1_650_000_000,
+                ctime_unix: 1_550_000_000,
                 ..RecordSpec::default()
             },
         ),
@@ -90,6 +91,7 @@ fn builds_the_tree_with_totals() {
             &RecordSpec {
                 names: &[(16, "link-a", NS_WIN32), (5, "link-b", NS_WIN32)],
                 size: Some((5_000, 8_192)),
+                ctime_unix: 1_560_000_000,
                 ..RecordSpec::default()
             },
         ),
@@ -161,6 +163,7 @@ fn builds_the_tree_with_totals() {
     );
     assert_eq!(tree.name(20), "fragmented.vhdx");
     assert_eq!(tree.mtime[17], 1_650_000_000);
+    assert_eq!(tree.ctime[17], 1_550_000_000);
     assert_eq!(tree.size[20], 1_000_000);
     assert_eq!(tree.flags[21] & flag::PRESENT, 0);
     assert_eq!(tree.flags[22] & flag::PRESENT, 0);
@@ -189,6 +192,10 @@ fn builds_the_tree_with_totals() {
     assert_ne!(tree.flags[extra as usize] & flag::EXTRA_LINK, 0);
     assert_eq!(tree.size[extra as usize], 5_000);
     assert_eq!(tree.alloc[extra as usize], 0);
+    assert_eq!(
+        tree.ctime[extra as usize], 1_560_000_000,
+        "the extra link is the same file, created once"
+    );
     assert_ne!(tree.flags[extra as usize] & flag::HARD_LINKS, 0);
     assert_ne!(tree.flags[19] & flag::HARD_LINKS, 0);
 }

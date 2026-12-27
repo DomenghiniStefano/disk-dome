@@ -32,6 +32,8 @@ pub struct FileInfo {
     pub compressed: u64,
     /// Last modification, Unix seconds.
     pub mtime: u32,
+    /// Creation, Unix seconds.
+    pub ctime: u32,
     /// `FILE_ATTRIBUTE_*`.
     pub attributes: u32,
     /// Number of hard links.
@@ -102,13 +104,17 @@ pub fn file_info(path: &str) -> Option<FileInfo> {
     // SAFETY: `wide` is NUL-terminated; `high` receives the upper 32 bits.
     let low = unsafe { GetCompressedFileSizeW(wide.as_ptr(), &mut high) };
     let compressed = (u64::from(high) << 32) | u64::from(low);
-    let ft = u64::try_from(basic.LastWriteTime).unwrap_or(0);
-    let mtime = (ft / 10_000_000).saturating_sub(11_644_473_600);
+    // FILETIME (100 ns since 1601) to the model's Unix seconds.
+    let unix = |ft: i64| {
+        let secs = (u64::try_from(ft).unwrap_or(0) / 10_000_000).saturating_sub(11_644_473_600);
+        u32::try_from(secs).unwrap_or(u32::MAX)
+    };
     Some(FileInfo {
         size: u64::try_from(standard.EndOfFile).unwrap_or(0),
         alloc: u64::try_from(standard.AllocationSize).unwrap_or(0),
         compressed,
-        mtime: u32::try_from(mtime).unwrap_or(u32::MAX),
+        mtime: unix(basic.LastWriteTime),
+        ctime: unix(basic.CreationTime),
         attributes: basic.FileAttributes,
         links: standard.NumberOfLinks,
     })
@@ -231,6 +237,31 @@ mod tests {
         };
         assert!(!open.quota_limited());
         assert!(quota.quota_limited());
+    }
+
+    #[test]
+    fn file_info_reads_the_creation_time_on_windows() {
+        use std::time::{Duration, UNIX_EPOCH};
+        let path =
+            std::env::temp_dir().join(format!("diskdome-platform-created-{}", std::process::id()));
+        let file = std::fs::File::create(&path).expect("make the file");
+        // An old modification time, so a creation time read from it instead would show.
+        file.set_modified(UNIX_EPOCH + Duration::from_secs(1_000_000_000))
+            .expect("set the modification time");
+        drop(file);
+        let created = std::fs::metadata(&path)
+            .and_then(|m| m.created())
+            .map(|t| t.duration_since(UNIX_EPOCH).expect("after 1970").as_secs());
+        let info = super::file_info(&path.to_string_lossy());
+        let _ = std::fs::remove_file(&path);
+        if cfg!(windows) {
+            let info = info.expect("available on Windows");
+            assert_eq!(info.mtime, 1_000_000_000);
+            assert_eq!(
+                u64::from(info.ctime),
+                created.expect("NTFS keeps creation times")
+            );
+        }
     }
 
     #[test]

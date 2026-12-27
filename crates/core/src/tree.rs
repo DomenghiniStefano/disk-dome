@@ -15,6 +15,7 @@ pub struct Entry {
     /// Clusters.
     pub alloc: u32,
     pub mtime: u32,
+    pub ctime: u32,
     pub flags: u8,
     pub attrs: u16,
     pub security: u16,
@@ -42,6 +43,8 @@ pub struct Tree {
     pub cluster_size: u32,
     /// Last modification, Unix seconds (seconds, not minutes: equal to what Explorer shows).
     pub mtime: Vec<u32>,
+    /// Creation, Unix seconds, encoded as `mtime` (NTFS: `$STANDARD_INFORMATION`'s, the one Explorer shows).
+    pub ctime: Vec<u32>,
     pub flags: Vec<u8>,
     /// File attributes, see [`crate::attr`].
     pub attrs: Vec<u16>,
@@ -66,6 +69,7 @@ impl Tree {
             alloc: vec![0; len],
             cluster_size: 4096,
             mtime: vec![0; len],
+            ctime: vec![0; len],
             flags: vec![0; len],
             attrs: vec![0; len],
             security: vec![0; len],
@@ -92,6 +96,7 @@ impl Tree {
         self.size.reserve_exact(extra);
         self.alloc.reserve_exact(extra);
         self.mtime.reserve_exact(extra);
+        self.ctime.reserve_exact(extra);
         self.flags.reserve_exact(extra);
         self.attrs.reserve_exact(extra);
         self.security.reserve_exact(extra);
@@ -106,6 +111,7 @@ impl Tree {
         self.size.push(e.size);
         self.alloc.push(e.alloc);
         self.mtime.push(e.mtime);
+        self.ctime.push(e.ctime);
         self.flags.push(e.flags);
         self.attrs.push(e.attrs);
         self.security.push(e.security);
@@ -167,10 +173,36 @@ impl Tree {
             + self.size.capacity() * 8
             + self.alloc.capacity() * 4
             + self.mtime.capacity() * 4
+            + self.ctime.capacity() * 4
             + self.flags.capacity()
             + self.attrs.capacity() * 2
             + self.security.capacity() * 2
             + self.child_start.capacity() * 4
             + self.children.capacity() * 4
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Entry, Tree};
+
+    #[test]
+    fn an_entry_keeps_its_creation_time_beside_its_modification_time() {
+        let mut t = Tree::default();
+        let i = t.push(Entry {
+            mtime: 1_700_000_000,
+            ctime: 1_600_000_000,
+            ..Entry::default()
+        });
+        assert_eq!(t.mtime[i as usize], 1_700_000_000);
+        assert_eq!(t.ctime[i as usize], 1_600_000_000);
+    }
+
+    #[test]
+    fn the_creation_time_costs_four_bytes_per_entry() {
+        let mut t = Tree::with_slots(10);
+        let with = t.heap_bytes();
+        t.ctime = Vec::new();
+        assert_eq!(with - t.heap_bytes(), 10 * 4);
     }
 }
