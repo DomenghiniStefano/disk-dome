@@ -12,6 +12,7 @@
 // file actions and the context menu (rule 3: their own cards).
 
 import {
+    Border,
     Breadcrumb,
     BreadcrumbCollapse,
     BreadcrumbItem,
@@ -21,6 +22,9 @@ import {
     Opacity,
     PanelHeader,
     Size,
+    Splitter,
+    SplitterCollapsible,
+    SplitterUnit,
     Table,
     TableColumn,
     TableColumnKind,
@@ -30,6 +34,7 @@ import {
     TableTreeAction,
     Theme,
     ToolBarItem,
+    ToolBarItemKind,
     Treemap,
     TreemapDirection,
     TreemapLabel,
@@ -37,6 +42,12 @@ import {
     TypeStep,
 } from "@dome-ui";
 import { TextJoin } from "../components/text-join.slint";
+import {
+    ExploreView,
+    ViewKeys,
+    ViewSwitch,
+} from "../components/view-switch.slint";
+import { FileTypesPanel } from "../file-types-panel.slint";
 
 // What Rust gives the screen and hears from it.
 export global ExploreApi {
@@ -129,15 +140,61 @@ export global ExploreApi {
     callback map-cursor-selected(control: bool, shift: bool);
     // A breadcrumb segment: back up to that folder of `trail`.
     callback trail-activated(index: int);
+
+    // The layout and the panes, remembered for the session (no settings file yet): kept here, so a new scan or another
+    // drive's Explore finds them as the user left them. The table's share of the content's height under the bar in
+    // «Both» (the map, its header included, has the rest: `map-default` until the user moves the splitter), the side
+    // panel's width, and whether it is hidden.
+    in-out property <ExploreView> view: ExploreView.both;
+    out property <percent> map-default: 42%;
+    in-out property <float> table-share: 100% - ExploreApi.map-default;
+    in-out property <length> panel-width: Size.side-panel;
+    in-out property <bool> panel-hidden;
+
+    // Explore's keys from the whole window (§ 6.2), which the window's key handler calls while Explore shows:
+    // Ctrl+Alt+1 / 2 / 3 choose the layout, Ctrl+Alt+P shows or hides the side panel; any other key passes on.
+    public function shortcut(event: KeyEvent) -> EventResult {
+        if (ViewKeys.panel(event)) {
+            ExploreApi.panel-hidden = !ExploreApi.panel-hidden;
+            return accept;
+        }
+        if (ViewKeys.view-index(event) < 0) {
+            return reject;
+        }
+        ExploreApi.view = ViewKeys.view-at(ViewKeys.view-index(event));
+        return accept;
+    }
 }
 
 export component ExploreScreen inherits Rectangle {
     property <int> shown: ExploreApi.shown;
     // The ground of the map's buffer: when it changes the theme did.
     property <color> ground: Theme.bg;
-    // The map's share of the screen's height under the table (the card: 42 %).
-    property <percent> map-share: 42%;
-    property <length> table-height: root.height - root.height * root.map-share;
+    property <length> line: Border.border-hairline;
+    property <bool> both: ExploreApi.view == ExploreView.both;
+    property <bool> table-on: ExploreApi.view != ExploreView.map;
+    property <bool> map-on: ExploreApi.view != ExploreView.table;
+    // Under the bar: the top region holds the table («Map»: the map) with the side panel at its right; in «Both» the
+    // map runs the full width under it.
+    property <length> content-y: bar.height;
+    property <length> content-h: root.height - root.content-y;
+    property <length> top-h: root.both ? rows.actual-position : root.content-h;
+    property <length> left-w: side.actual-position;
+    property <length> panel-x: root.left-w + root.line;
+    property <length> map-y: root.both ? root.content-y + root.top-h + root.line : root.content-y;
+    property <length> map-w: root.both ? root.width : root.left-w;
+    property <length> map-h: !root.map-on ? 0 : root.both ? root.content-h - root.top-h - root.line : root.content-h;
+    property <[ToolBarItem]> panel-toggle: [
+        {
+            id: "panel",
+            kind: ToolBarItemKind.toggle,
+            text: @tr("File types panel"),
+            icon: Icons.panel-right,
+            icon-only: true,
+            tooltip-shortcut: @tr("Ctrl+Alt+P"),
+            checked: !ExploreApi.panel-hidden,
+        },
+    ];
     property <[ToolBarItem]> up: [
         {
             id: "up",
@@ -166,9 +223,28 @@ export component ExploreScreen inherits Rectangle {
 
     background: Theme.surface;
 
-    table := Table {
+    // Explore's bar (§ 2.1): the layout, and the side panel's toggle. The Tree / File list switch and the selection's
+    // actions come with their own cards.
+    bar := PanelHeader {
+        y: 0;
         width: root.width;
-        height: root.table-height;
+        accessible-label: @tr("Explore");
+        items: root.panel-toggle;
+        toggled(id, checked) => {
+            ExploreApi.panel-hidden = !checked;
+        }
+
+        ViewSwitch {
+            current <=> ExploreApi.view;
+        }
+    }
+
+    table := Table {
+        x: 0;
+        y: root.content-y;
+        width: root.left-w;
+        height: root.table-on ? root.top-h : 0;
+        visible: root.table-on;
         label: @tr("Tree");
         tree: true;
         rows: ExploreApi.rows;
@@ -199,10 +275,21 @@ export component ExploreScreen inherits Rectangle {
         }
     }
 
+    // The side panel's file types of the whole scan (§ 2.1); a click highlights them in the map.
+    FileTypesPanel {
+        x: root.panel-x;
+        y: root.content-y;
+        width: root.width - root.panel-x;
+        height: root.top-h;
+        visible: !ExploreApi.panel-hidden;
+    }
+
     VerticalLayout {
-        y: root.table-height;
-        width: root.width;
-        height: root.height - root.table-height;
+        x: 0;
+        y: root.map-y;
+        width: root.map-w;
+        height: root.map-h;
+        visible: root.map-on;
 
         PanelHeader {
             accessible-label: @tr("Map");
@@ -274,5 +361,45 @@ export component ExploreScreen inherits Rectangle {
                 ExploreApi.map-cursor-selected(modifiers.control, modifiers.shift);
             }
         }
+    }
+
+    // The splitters, after the panes so their hit areas take the pointer over the panes' edges. The side panel's: its
+    // width is what is remembered, so a window resized keeps the panel and gives the table the change.
+    side := Splitter {
+        x: self.actual-position;
+        y: root.content-y;
+        height: root.top-h;
+        total: root.width;
+        position: self.total - root.line - ExploreApi.panel-width;
+        default-position: self.total - root.line - Size.side-panel;
+        min-before: root.table-on ? Size.table-min : Size.treemap-min;
+        min-after: Size.side-panel-min;
+        max-after: Size.side-panel-max;
+        collapsible: SplitterCollapsible.after;
+        collapsed <=> ExploreApi.panel-hidden;
+        label: @tr("Resize the side panel");
+        resized(position) => {
+            ExploreApi.panel-width = self.total - root.line - position;
+        }
+        changed total => {
+            self.position = self.total - root.line - ExploreApi.panel-width;
+        }
+    }
+
+    // «Both»: the table over the map, in percent so the map keeps its share as the window changes; a double click or
+    // Enter puts it back at `map-default`.
+    rows := Splitter {
+        orientation: Orientation.vertical;
+        y: root.content-y + self.actual-position;
+        width: root.width;
+        visible: root.both;
+        enabled: root.both;
+        total: root.content-h;
+        unit: SplitterUnit.percent;
+        share <=> ExploreApi.table-share;
+        default-position: self.total * (100% - ExploreApi.map-default);
+        min-before: Size.table-min;
+        min-after: Size.treemap-min;
+        label: @tr("Resize the map");
     }
 }

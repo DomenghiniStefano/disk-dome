@@ -19,10 +19,10 @@ use slint::{
 };
 
 use crate::explore_tree::{Sort, SortKey, TreeRows};
-use crate::file_types::{Look, WindowLook};
+use crate::file_types::{Highlight, Look, WindowLook};
 use crate::generated::{
-    BreadcrumbItem, ExploreApi, InkTone, MainWindow, TableCell, TableColumn, TableEntryKind,
-    TableGesture, TableRow, TableSortDirection, TableTreeAction,
+    BreadcrumbItem, ExploreApi, FileTypesFilter, InkTone, MainWindow, TableCell, TableColumn,
+    TableEntryKind, TableGesture, TableRow, TableSortDirection, TableTreeAction,
 };
 use crate::map_view::{Colours, EMPTY_RECT, MapView, TreeDrive, map_direction, rect, rgb};
 use crate::table_cells::{cell, flat_row, percent_cell, percent_text, size_cell, size_text};
@@ -39,6 +39,8 @@ pub trait ExploreWindow: ComponentHandle + 'static {
     fn api(&self) -> ExploreApi<'_>;
     /// The window's data colours, which the map is drawn with (the side panel's swatches').
     fn look(&self) -> Box<dyn Look>;
+    /// Gives the window's side panel the file types of `stats`; a click on one is heard by `on_highlight`.
+    fn file_types(&self, stats: &Stats, on_highlight: Box<dyn Fn(Option<Highlight>)>);
 }
 
 macro_rules! explore_window {
@@ -50,6 +52,16 @@ macro_rules! explore_window {
 
             fn look(&self) -> Box<dyn Look> {
                 Box::new(WindowLook(self.as_weak()))
+            }
+
+            fn file_types(&self, stats: &Stats, on_highlight: Box<dyn Fn(Option<Highlight>)>) {
+                // The filter bar a double click adds a chip to is not built yet (§ 6.6, its own card).
+                crate::file_types::install(
+                    self,
+                    stats,
+                    on_highlight,
+                    |_: Highlight, _: FileTypesFilter| {},
+                );
             }
         }
     };
@@ -347,11 +359,13 @@ impl<C: ExploreWindow> Explorer<C> {
                     return;
                 }
                 Show::Selection => {}
+                Show::Highlight => {
+                    let buffer = explore.map.paint(&map_colours(&api, &*window.look()));
+                    show_drawn(&api, &window, &mut explore.map, buffer);
+                }
                 Show::Map => {
                     let buffer = explore.map.draw(&map_colours(&api, &*window.look()));
-                    api.set_map_buffer(Image::from_rgba8(buffer));
-                    let labels = explore.map.labels(window.window().scale_factor());
-                    api.set_map_labels(ModelRc::new(VecModel::from(labels)));
+                    show_drawn(&api, &window, &mut explore.map, buffer);
                     show_hover(&api, &explore.map);
                     show_trail(&api, &explore.map);
                 }
@@ -386,6 +400,17 @@ impl<C: ExploreWindow> Explorer<C> {
         *self.state.borrow_mut() = Some(explore);
         api.set_rows(ModelRc::from(self.clone()));
         self.notify.reset();
+        // The side panel totals the same scan; a click there dims the map but for that extension or category (§ 4.4).
+        let e = self.clone();
+        window.file_types(
+            &stats,
+            Box::new(move |highlight| {
+                e.map_change(|map| {
+                    map.highlight = highlight;
+                    Show::Highlight
+                });
+            }),
+        );
         api.set_shown(api.get_shown().wrapping_add(1));
     }
 
@@ -542,6 +567,8 @@ enum Show {
     Hover,
     /// The outlines, and the table's selection.
     Selection,
+    /// The buffer drawn again over the same layout, the side panel's highlight dimming the rest, and the names.
+    Highlight,
     /// The buffer, the names, the breadcrumb, and everything over them.
     Map,
 }
@@ -563,6 +590,18 @@ fn show_selection(api: &ExploreApi<'_>, explore: &Explore) {
     api.set_selected_count(dome_ui::to_int(explore.selected.len()));
     api.set_map_selected_rects(ModelRc::new(VecModel::from(explore.map.selected_rects())));
     api.set_map_cursor_rect(explore.map.cursor_rect().unwrap_or(EMPTY_RECT));
+}
+
+/// A buffer just drawn, and the names over it at the window's scale (faded where the buffer is dimmed).
+fn show_drawn(
+    api: &ExploreApi<'_>,
+    window: &impl ComponentHandle,
+    map: &mut MapView,
+    buffer: slint::SharedPixelBuffer<slint::Rgba8Pixel>,
+) {
+    api.set_map_buffer(Image::from_rgba8(buffer));
+    let labels = map.labels(window.window().scale_factor());
+    api.set_map_labels(ModelRc::new(VecModel::from(labels)));
 }
 
 /// The item under the pointer: its outline, and its name, size and share of the map's root for the header.

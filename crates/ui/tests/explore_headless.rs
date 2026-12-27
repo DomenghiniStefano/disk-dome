@@ -1,7 +1,8 @@
 //! Explore off screen (`crates/ui/ui/screens/explore.slint`, `src/explore.rs`), on the test window `KitExploreHarness`
 //! over a small scan the test builds: the root's rows largest first, a folder opened and closed by its chevron and by
 //! → ←, the sort by a header's click, the selection by clicks and keys (§ 6.1), one selection shared by the table and
-//! the map, and the map's zoom with its breadcrumb (§ 4.4).
+//! the map, the map's zoom with its breadcrumb (§ 4.4), the layouts, the splitter back at 42 %, Ctrl+Alt+P and the side
+//! panel's highlight in the map (§ 2.1).
 
 #![cfg(feature = "kit")]
 
@@ -12,18 +13,22 @@ use std::sync::Arc;
 use diskdome_core::Tree;
 use diskdome_ui::design_system;
 use diskdome_ui::explore::{install_on, show_on};
-use diskdome_ui::generated::{ExploreApi, KitExploreHarness, TableRow, TreemapRect};
+use diskdome_ui::generated::{
+    ExploreApi, ExploreView, FileTypesApi, KitExploreHarness, TableRow, TreemapRect,
+};
 use dome_ui_headless::Headless;
-use dome_ui_headless::access::{only, press_button};
+use dome_ui_headless::access::{named, only, press_button};
 use dome_ui_headless::waits::PAST_DOUBLE_CLICK;
-use i_slint_backend_testing::AccessibleRole;
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
 use support::table::{HEADER, HEIGHT, ROW, WIDTH, cell_text};
 use support::tree::{add, empty};
 
-/// Where the table starts in the window: the screen fills it.
-const TABLE_TOP: f32 = 0.0;
+/// Where the table starts in the window: under Explore's bar, `tabbar` (28) tall.
+const TABLE_TOP: f32 = 28.0;
+/// The table's share of the content under the bar in «Both», until the splitter moves: the map has 42 %.
+const TABLE_SHARE: f32 = 0.58;
 /// A level's indent (`indent`, 16), and the middle of a top-level row's chevron: the Name's padding 6, half of its
 /// 16 px slot (`docs/slint.md` › Sizes and density, normal density).
 const INDENT: f32 = 16.0;
@@ -124,6 +129,26 @@ impl Window {
             at.x + rect.x as f32 + rect.width as f32 / 2.0,
             at.y + rect.y as f32 + rect.height as f32 / 2.0,
         )
+    }
+
+    /// The map's image as a screen reader finds it: none or a zero-high one while the layout has no map.
+    fn maps(&self) -> Vec<ElementHandle> {
+        named(&self.harness, "Map", AccessibleRole::Image)
+            .into_iter()
+            .filter(|map| map.size().height >= 1.0)
+            .collect()
+    }
+
+    /// The middle of the splitter a screen reader finds named `label`.
+    fn splitter(&self, label: &str) -> (f32, f32) {
+        let splitter = only(&self.harness, label, AccessibleRole::Slider);
+        let (at, size) = (splitter.absolute_position(), splitter.size());
+        (at.x + size.width / 2.0, at.y + size.height / 2.0)
+    }
+
+    fn chord(&mut self, key: &str) {
+        self.headless.chord(&[Key::Control, Key::Alt], key);
+        self.headless.settle();
     }
 
     /// The breadcrumb's segments.
@@ -312,4 +337,96 @@ fn the_breadcrumb_goes_back_up_to_the_drive() {
     window.zoom_into_users();
     press_button(&mut window.headless, &window.harness, "C:\\");
     assert_eq!(window.trail(), ["C:\\"]);
+}
+
+/// § 2.1: Ctrl+Alt+1 shows the table alone, with no map; Ctrl+Alt+3 the map alone, in the table's place beside the side
+/// panel.
+#[test]
+fn ctrl_alt_1_and_3_show_the_table_alone_and_the_map_alone() {
+    let mut window = Window::open();
+    assert_eq!(window.maps().len(), 1, "«Both» shows the map");
+    window.click_row(1);
+    window.chord("1");
+    assert_eq!(window.api().get_view(), ExploreView::Table);
+    assert!(window.maps().is_empty(), "«Table» has no map");
+    window.chord("3");
+    assert_eq!(window.api().get_view(), ExploreView::Map);
+    let maps = window.maps();
+    assert_eq!(maps.len(), 1, "«Map» shows the map");
+    assert!(
+        maps[0].absolute_position().y < TABLE_TOP + 2.0 * HEADER + ROW,
+        "the map starts under the bar and its own header, where the table was: {}",
+        maps[0].absolute_position().y
+    );
+}
+
+/// § 2.1, the card: in «Both» the map has 42 % of the content until the splitter moves; a double click on the splitter
+/// puts it back there.
+#[test]
+fn a_double_click_on_the_splitter_puts_the_map_back_at_42_percent() {
+    let mut window = Window::open();
+    assert!((window.api().get_table_share() - TABLE_SHARE).abs() < 1e-3);
+    let (x, y) = window.splitter("Resize the map");
+    window.headless.drag((x, y), (x, y - 3.0 * ROW), 6);
+    window.headless.settle();
+    let dragged = window.api().get_table_share();
+    assert!(
+        dragged < TABLE_SHARE - 0.05,
+        "the drag moved it up: {dragged}"
+    );
+
+    let (x, y) = window.splitter("Resize the map");
+    window.headless.wait(PAST_DOUBLE_CLICK);
+    window.headless.double_click(x, y);
+    window.headless.settle();
+    let back = window.api().get_table_share();
+    assert!((back - TABLE_SHARE).abs() < 1e-3, "back at 58 / 42: {back}");
+}
+
+/// § 2.1, § 6.2: Ctrl+Alt+P hides the side panel, and the table takes its room; again shows it at the same width.
+#[test]
+fn ctrl_alt_p_hides_the_side_panel_and_the_table_takes_its_room() {
+    let mut window = Window::open();
+    window.click_row(1);
+    let room = window.api().get_room();
+    window.chord("p");
+    assert!(window.api().get_panel_hidden());
+    let wider = window.api().get_room();
+    assert!(
+        wider > room + 200.0,
+        "the table grew by the panel: {room} to {wider}"
+    );
+    window.chord("p");
+    assert!(!window.api().get_panel_hidden());
+    assert_eq!(window.api().get_room(), room);
+}
+
+/// § 4.4: a file type chosen in the side panel dims the rest of the map, and the names there fade with it.
+#[test]
+fn a_file_type_chosen_in_the_side_panel_fades_the_other_names_in_the_map() {
+    let mut window = Window::open();
+    let faded = |window: &Window| -> Vec<bool> {
+        window
+            .api()
+            .get_map_labels()
+            .iter()
+            .map(|label| label.faded)
+            .collect()
+    };
+    assert!(
+        faded(&window).iter().all(|&faded| !faded),
+        "no highlight yet"
+    );
+    // The panel's first row: `.txt`, the largest type (13 of 21 MB).
+    window.harness.global::<FileTypesApi>().invoke_select(0);
+    window.headless.settle();
+    let names = faded(&window);
+    assert!(
+        names.iter().any(|&faded| faded),
+        "big.pak's name fades: {names:?}"
+    );
+    assert!(
+        names.iter().any(|&faded| !faded),
+        "the .txt files' names do not: {names:?}"
+    );
 }
