@@ -6,7 +6,7 @@ use crate::pipeline::{
     DEFAULT_CHUNK_BYTES, DEFAULT_THREADS, Options, ScanError, scan, scan_with_progress,
 };
 use crate::record::{NS_DOS, NS_POSIX, NS_WIN32, NS_WIN32_AND_DOS};
-use crate::synthetic::{MemorySource, RecordSpec, SyntheticSource, write_record};
+use crate::synthetic::{EXTENSIONS, MemorySource, RecordSpec, SyntheticSource, write_record};
 
 const RS: usize = 1024;
 
@@ -227,6 +227,26 @@ fn chunking_does_not_change_the_result() {
         .map(|i| a.size[i as usize])
         .sum();
     assert_eq!(a.size[5], files);
+}
+
+/// A type filter measured on the generated drive lets files through: every extension of the list is there.
+#[test]
+fn generated_files_carry_every_listed_extension() {
+    let src = SyntheticSource {
+        records: 5_000,
+        record_size: RS,
+    };
+    let (tree, _) = scan(&src, &small_options()).expect("scan");
+    let stats = diskdome_core::stats(&tree);
+    let mut found: Vec<&str> = stats
+        .extensions
+        .iter()
+        .map(|row| row.extension.as_str())
+        .collect();
+    found.sort_unstable();
+    let mut listed = EXTENSIONS.to_vec();
+    listed.sort_unstable();
+    assert_eq!(found, listed);
 }
 
 #[test]
