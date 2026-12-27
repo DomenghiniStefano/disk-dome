@@ -9,9 +9,7 @@ pub fn local_offset_seconds() -> i32 {
     use windows_sys::Win32::Foundation::FILETIME;
     use windows_sys::Win32::Storage::FileSystem::FileTimeToLocalFileTime;
 
-    /// A FILETIME counts 100 ns steps since 1601-01-01; Unix seconds start 11,644,473,600 s later.
-    const STEPS_PER_SECOND: u64 = 10_000_000;
-    const UNIX_FROM_1601: u64 = 11_644_473_600;
+    use crate::{FILETIME_STEPS_PER_SECOND as STEPS_PER_SECOND, UNIX_FROM_1601};
 
     let Ok(now) = SystemTime::now().duration_since(UNIX_EPOCH) else {
         return 0;

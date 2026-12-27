@@ -112,7 +112,7 @@ Full description: `docs/architecture.md`.
 | `crates/dome-ui-headless` | `dome-ui-headless` | the off-screen Slint platform of every UI test and measurement: the software renderer into a buffer |
 | `crates/cli` | `diskdome-cli` | benchmarks and export |
 | `crates/scanner` | `diskdome-scanner` | the small elevated component of scan mode 1: reads one volume's `$MFT`, hands the tree back through shared memory |
-| `crates/platform` | `diskdome-platform` | OS services outside the scanners (process memory, this PC's volumes and their free space, Windows' own tools, the own title bar, the elevated scan's launch and hand-over; later the shell actions) |
+| `crates/platform` | `diskdome-platform` | OS services outside the scanners (process memory, this PC's volumes and their free space, Windows' own tools, the own title bar, the directory walk's folder listing, the elevated scan's launch and hand-over; later the shell actions) |
 
 - Data flows one way: scanners write into `core`; `ui`, `treemap` and `cli` read without copying.
 - The data model is one array per field with `u32` indices (for NTFS the index is the MFT record number),
@@ -139,7 +139,7 @@ and after, and the numbers go in the PR.
 ## Project rules
 
 - **OS-specific code** (`#[cfg(windows)]`, `#[cfg(target_os)]`, Windows APIs) only in `crates/scan-ntfs` and
-  `crates/platform` (process memory, the volumes and the title bar now; the shell actions — Recycle Bin, Explorer, Properties — later). The CI builds
+  `crates/platform` (process memory, the volumes, the title bar and the walk's folder listing now; the shell actions — Recycle Bin, Explorer, Properties — later). The CI builds
   on macOS too, so nothing Windows-only leaks elsewhere. Tests and `crates/dome-ui-headless` may branch on the OS
   where the platform under them differs (Segoe UI missing on macOS, Slint's Apple keys).
 - **No `unwrap()` outside tests, no `_ =>` on an enum, no glob imports**: workspace lints in the root

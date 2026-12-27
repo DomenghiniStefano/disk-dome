@@ -140,6 +140,28 @@ fn a_file_root_is_not_a_folder() {
     assert_eq!(r.err(), Some(ScanError::RootNotFolder));
 }
 
+/// On NTFS (the temp folder's drive on Windows) every name of a file shows its size; its clusters count once.
+#[cfg(windows)]
+#[test]
+fn two_names_of_one_file_take_its_space_once() {
+    use diskdome_core::flag::EXTRA_LINK;
+
+    let t = TempTree::new("hard-link");
+    t.file("a/f", 5000);
+    t.dir("b");
+    fs::hard_link(t.0.join("a/f"), t.0.join("b/g")).expect("make a hard link");
+    let s = walk(&t.0);
+    let tree = &s.tree;
+    let (f, g) = (at(tree, "a/f") as usize, at(tree, "b/g") as usize);
+    assert_eq!(tree.size[f], 5000);
+    assert_eq!(tree.size[g], 5000, "every name shows the file's size");
+    // 5000 B takes 2 clusters of 4 KiB, on one of the two names.
+    assert_eq!(tree.alloc[f] + tree.alloc[g], 2);
+    assert_eq!(tree.alloc[tree.root as usize], 2);
+    let extra = |i: usize| tree.flags[i] & EXTRA_LINK != 0;
+    assert_ne!(extra(f), extra(g), "exactly one name is the extra link");
+}
+
 #[cfg(unix)]
 fn link_dir(target: &Path, link: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(target, link)

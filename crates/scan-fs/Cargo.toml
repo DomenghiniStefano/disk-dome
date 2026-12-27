@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 diskdome-core.workspace = true
+diskdome-platform.workspace = true
 
 [lints]
 workspace = true
