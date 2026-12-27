@@ -42,6 +42,17 @@ fn row_y(row: usize) -> f32 {
     TABLE_TOP + HEADER + row as f32 * ROW + ROW / 2.0
 }
 
+/// `scan()`'s rows with Users open, in natural order (`b2` before `b10`).
+const USERS_OPEN: [&str; 7] = [
+    "C:\\",
+    "Users",
+    "a.txt",
+    "b2.txt",
+    "b10.txt",
+    "Games",
+    "notes.txt",
+];
+
 /// `C:\` holding `Users` (11 MB: `a.txt` 9 MB, `b2.txt` and `b10.txt` 1 MB each), `Games` (8 MB in `big.pak`) and
 /// `notes.txt` (2 MB): 21 MB. By size `Users`, `Games`, `notes.txt`; by name `Games`, `Users`, `notes.txt`.
 fn scan() -> Arc<Tree> {
@@ -259,18 +270,7 @@ fn the_chevron_opens_a_folder_and_closes_it() {
     let mut window = Window::open();
     window.headless.click(CHEVRON_X + INDENT, row_y(1));
     window.headless.settle();
-    assert_eq!(
-        window.names(),
-        [
-            "C:\\",
-            "Users",
-            "a.txt",
-            "b2.txt",
-            "b10.txt",
-            "Games",
-            "notes.txt"
-        ]
-    );
+    assert_eq!(window.names(), USERS_OPEN);
     assert_eq!(window.rows()[2].parent, 1);
     window.headless.wait(PAST_DOUBLE_CLICK);
     window.headless.click(CHEVRON_X + INDENT, row_y(1));
@@ -502,19 +502,7 @@ fn another_drive_and_back_keeps_the_open_folders_the_selection_and_the_cursor() 
     assert!(window.selected().is_empty(), "D: has its own selection");
 
     window.show_c();
-    assert_eq!(
-        window.names(),
-        [
-            "C:\\",
-            "Users",
-            "a.txt",
-            "b2.txt",
-            "b10.txt",
-            "Games",
-            "notes.txt"
-        ],
-        "Users still open"
-    );
+    assert_eq!(window.names(), USERS_OPEN, "Users still open");
     assert_eq!(window.selected(), ["a.txt"]);
     assert_eq!(window.api().get_cursor_row(), 2, "the cursor back on a.txt");
 }
