@@ -112,12 +112,15 @@ pub fn install(window: &MainWindow) {
 pub struct Prepared {
     stats: Stats,
     drive: TreeDrive,
+    /// The table's rows, which count every folder's folders once (`TreeRows::new`).
+    rows: TreeRows,
 }
 
 /// [`Prepared`] for `tree`: seconds on a large drive, so off the interface's thread.
 pub fn prepare(tree: Arc<Tree>) -> Prepared {
     let stats = diskdome_core::stats(&tree);
     Prepared {
+        rows: TreeRows::new(tree.clone()),
         drive: TreeDrive::new(tree, &stats),
         stats,
     }
@@ -143,7 +146,6 @@ pub fn install_on<C: ExploreWindow>(window: &C) {
         columns: columns_of(api.get_column_specs()),
         sort: Cell::new(Sort::DEFAULT),
         sorted: Cell::new(SIZE),
-        offset: diskdome_platform::clock::local_offset_seconds(),
         scans: RefCell::default(),
         notify: ModelNotify::default(),
     });
@@ -201,11 +203,11 @@ struct Explore {
 }
 
 impl Explore {
-    fn new(drive: &str, tree: Arc<Tree>, map: TreeDrive, types: Rc<FileTypes>) -> Self {
+    fn new(drive: &str, rows: TreeRows, map: TreeDrive, types: Rc<FileTypes>) -> Self {
         Self {
             drive: SharedString::from(drive),
             map: MapView::new(map),
-            rows: TreeRows::new(tree),
+            rows,
             selected: Vec::new(),
             anchor: None,
             cursor: None,
@@ -248,12 +250,7 @@ impl Explore {
                 self.anchor = None;
             }
             (TableGesture::All | TableGesture::Level, Some(row), _) => {
-                let folder = self.rows.parent(row);
-                let level = (0..self.rows.len())
-                    .filter(|&other| self.rows.parent(other) == folder)
-                    .filter_map(|other| self.rows.entry(other))
-                    .collect();
-                self.set_selected(level);
+                self.set_selected(self.rows.level_entries(row));
             }
             (TableGesture::Only, _, Some(entry)) => {
                 self.selected = vec![entry];
@@ -295,31 +292,29 @@ impl Explore {
         }
     }
 
-    /// Row `row` as the table draws it: its cells in the shown columns' order (dates `offset` seconds east of UTC), its
-    /// place in the tree, its selection.
-    fn row(&self, row: usize, columns: &ColumnsState, offset: i32) -> Option<TableRow> {
-        let entry = self.rows.entry(row)?;
+    /// Row `row` as the table draws it: its cells in the shown columns' order, its place in the tree, its selection.
+    fn row(&self, row: usize, columns: &ColumnsState) -> Option<TableRow> {
+        let place = self.rows.locate(row)?;
+        let entry = place.entry;
         let tree = self.rows.tree();
         let at = entry as usize;
         let size = tree.size[at];
-        let folder_size = self
-            .rows
-            .parent(row)
-            .and_then(|parent| self.rows.entry(parent))
-            .map_or(size, |parent| tree.size[parent as usize]);
+        let folder_size = place
+            .folder
+            .map_or(size, |folder| tree.size[folder as usize]);
         let cells = columns.cells(|id| match id {
             NAME => cell(tree.name(entry).to_owned(), InkTone::Normal),
             SIZE => size_cell(size, InkTone::Normal),
             SHARE => percent_cell(size, folder_size),
             ALLOCATED => size_cell(tree.alloc_bytes(entry), InkTone::Normal),
             FILES => count_cell(tree.files_inside(entry)),
-            MODIFIED => date_cell(tree.mtime[at], offset),
-            CREATED => date_cell(tree.ctime[at], offset),
+            MODIFIED => date_cell(tree.mtime[at]),
+            CREATED => date_cell(tree.ctime[at]),
             _ => TableCell::default(),
         });
         Some(TableRow {
-            depth: i32::try_from(self.rows.depth(row)).unwrap_or(i32::MAX),
-            parent: self.rows.parent(row).map_or(-1, dome_ui::to_int),
+            depth: i32::try_from(place.depth).unwrap_or(i32::MAX),
+            parent: place.parent.map_or(-1, dome_ui::to_int),
             expandable: self.rows.expandable(row),
             expanded: self.rows.expanded(row),
             kind: if tree.is_dir(entry) {
@@ -407,8 +402,6 @@ struct Explorer<C: ExploreWindow> {
     sort: Cell<Sort>,
     /// The column the rows are sorted by, which keeps its header's arrow wherever the user moves it.
     sorted: Cell<&'static str>,
-    /// The local time zone's offset from UTC, read once: every date of the tables is written in it.
-    offset: i32,
     scans: RefCell<Scans>,
     notify: ModelNotify,
 }
@@ -424,10 +417,7 @@ impl<C: ExploreWindow> Model for Explorer<C> {
     }
 
     fn row_data(&self, row: usize) -> Option<TableRow> {
-        self.scans
-            .borrow()
-            .shown()?
-            .row(row, &self.columns, self.offset)
+        self.scans.borrow().shown()?.row(row, &self.columns)
     }
 
     fn model_tracker(&self) -> &dyn ModelTracker {
@@ -535,7 +525,7 @@ impl<C: ExploreWindow> Explorer<C> {
                     .filter(|parts| std::ptr::eq(parts.drive.tree(), &*tree))
                     .unwrap_or_else(|| prepare(tree.clone()));
                 let types = window.file_types(&prepared.stats);
-                let explore = Explore::new(drive, tree, prepared.drive, types);
+                let explore = Explore::new(drive, prepared.rows, prepared.drive, types);
                 match found {
                     Some(at) => {
                         scans.list[at] = explore;

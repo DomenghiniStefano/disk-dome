@@ -6,6 +6,7 @@
 
 use std::cell::Cell;
 
+use diskdome_platform::clock::offset_at;
 use slint::{Color, ComponentHandle, Global, ModelRc, SharedString};
 
 use crate::generated::{InkTone, NumberTexts, TableCell, TableEntryKind, TableRow, TableRowState};
@@ -119,13 +120,14 @@ pub fn count_cell(count: Option<u32>) -> TableCell {
     })
 }
 
-/// A date's cell (§ 4.1) of `unix` seconds, `offset` seconds east of UTC: `MISSING` for 0, the value a file system
-/// without that date leaves.
-pub fn date_cell(unix: u32, offset: i32) -> TableCell {
+/// A date's cell (§ 4.1) of `unix` seconds in local time, with the daylight saving of that moment (a July date stays at
+/// its summer hour in January): `MISSING` for 0, the value a file system without that date leaves.
+pub fn date_cell(unix: u32) -> TableCell {
     if unix == 0 {
         return missing_cell();
     }
-    local_date_cell(&local_time(i64::from(unix), offset))
+    let unix = i64::from(unix);
+    local_date_cell(&local_time(unix, offset_at(unix)))
 }
 
 /// A date's cell of a local moment: the day and the minute, its tooltip down to the second.
@@ -333,6 +335,8 @@ mod tests {
         whole_count_text,
     };
     use crate::generated::InkTone;
+    use crate::scan_time::local_time;
+    use diskdome_platform::clock::offset_at;
 
     /// § 4.1: a count keeps every digit in a table; a file has none, a dash in `ink-faint`.
     #[test]
@@ -346,15 +350,18 @@ mod tests {
         assert_eq!((none.text.as_str(), none.tone), (MISSING, InkTone::Faint));
     }
 
-    /// § 4.1: a date is the local day and minute, its tooltip down to the second; 0 is a date the file system does not
-    /// have.
+    /// § 4.1: a date is the local day and minute at that moment's own offset, its tooltip down to the second; 0 is a
+    /// date the file system does not have.
     #[test]
     fn a_date_cell_reads_in_the_local_zone_and_zero_is_missing() {
-        // 2026-11-12 21:14:05 UTC, in Rome in winter.
-        let cell = date_cell(1_794_441_600 + 21 * 3600 + 14 * 60 + 5, 3600);
-        assert_eq!(cell.text, "2026-11-12 22:14");
-        assert_eq!(cell.tooltip, "2026-11-12 22:14:05");
-        let none = date_cell(0, 3600);
+        // 2026-07-15 21:14:05 UTC: summer time where the zone has one, whatever the season of the test.
+        const MOMENT: u32 = 1_784_073_600 + 21 * 3600 + 14 * 60 + 5;
+        let moment = i64::from(MOMENT);
+        let local = local_time(moment, offset_at(moment));
+        let cell = date_cell(MOMENT);
+        assert_eq!(cell.text, local.date_time_text());
+        assert_eq!(cell.tooltip, local.exact_text());
+        let none = date_cell(0);
         assert_eq!((none.text.as_str(), none.tone), (MISSING, InkTone::Faint));
     }
 

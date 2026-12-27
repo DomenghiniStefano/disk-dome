@@ -12,8 +12,9 @@ diskdome-core.workspace = true
 raw-window-handle.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-# SystemServices: the integrity levels the tree's mandatory label is checked against.
-windows-sys = { workspace = true, features = ["Win32_System_SystemServices"] }
+# SystemServices: the integrity levels the tree's mandatory label is checked against. Time: a moment's local offset
+# with that year's daylight saving rules (`clock`).
+windows-sys = { workspace = true, features = ["Win32_System_SystemServices", "Win32_System_Time"] }
 
 [lints]
 workspace = true
