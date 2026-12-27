@@ -9,5 +9,5 @@ mod launch;
 mod mapping;
 mod serve;
 
-pub use client::{ElevatedError, scan_volume};
+pub use client::{ElevatedError, Owner, scan_volume};
 pub use serve::serve;

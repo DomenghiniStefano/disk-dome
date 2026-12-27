@@ -15,9 +15,9 @@ pub struct ScanProgress {
 impl ScanProgress {
     /// Counts what a scanner thread just read: called once per batch, not per entry.
     pub fn add(&self, files: u64, folders: u64, bytes: u64) {
-        self.files.fetch_add(files, Ordering::Relaxed);
-        self.folders.fetch_add(folders, Ordering::Relaxed);
-        self.bytes.fetch_add(bytes, Ordering::Relaxed);
+        saturating_add(&self.files, files);
+        saturating_add(&self.folders, folders);
+        saturating_add(&self.bytes, bytes);
     }
 
     pub fn files(&self) -> u64 {
@@ -43,9 +43,27 @@ impl ScanProgress {
     }
 }
 
+/// Adds `n` to `counter`, stopping at `u64::MAX`: a corrupt size read from disk must not wrap a counter to a small
+/// number (`fetch_add` wraps).
+fn saturating_add(counter: &AtomicU64, n: u64) {
+    // The closure always answers `Some`, so the update cannot fail.
+    let _ = counter.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |now| {
+        Some(now.saturating_add(n))
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::ScanProgress;
+
+    #[test]
+    fn a_count_past_the_largest_number_stays_at_it() {
+        let progress = ScanProgress::default();
+        progress.add(0, 0, u64::MAX - 1);
+        progress.add(1, 1, 10);
+        assert_eq!(progress.bytes(), u64::MAX, "saturated, not wrapped");
+        assert_eq!(progress.files(), 1);
+    }
 
     #[test]
     fn counts_from_many_threads_add_up() {

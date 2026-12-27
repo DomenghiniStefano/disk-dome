@@ -11,14 +11,17 @@ pub use stub::{Scanner, random_name_bits};
 #[cfg(windows)]
 mod imp {
     use std::os::windows::ffi::OsStrExt;
-    use std::ptr::null_mut;
+    use std::ptr::{null, null_mut};
     use std::time::Duration;
 
     use windows_sys::Win32::Foundation::{
-        CloseHandle, ERROR_CANCELLED, GetLastError, HANDLE, WAIT_TIMEOUT,
+        CloseHandle, ERROR_CANCELLED, GetLastError, HANDLE, HWND, WAIT_TIMEOUT,
     };
     use windows_sys::Win32::Security::Cryptography::{
         BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
+    };
+    use windows_sys::Win32::System::Com::{
+        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
     };
     use windows_sys::Win32::System::Threading::{
         GetExitCodeProcess, TerminateProcess, WaitForSingleObject,
@@ -45,8 +48,9 @@ mod imp {
     }
 
     impl Scanner {
-        /// Starts the scanner elevated with `parameters`: Windows shows the UAC prompt.
-        pub fn start(parameters: &str) -> Result<Self, ElevatedError> {
+        /// Starts the scanner elevated with `parameters`: Windows shows the UAC prompt, in front of the window `owner`
+        /// (an `HWND`) when there is one.
+        pub fn start(parameters: &str, owner: Option<isize>) -> Result<Self, ElevatedError> {
             let exe = std::env::current_exe()
                 .map_err(|_| ElevatedError::ScannerMissing)?
                 .with_file_name(SCANNER_EXE);
@@ -56,9 +60,13 @@ mod imp {
             let file = wide(exe.as_os_str());
             let parameters = wide(parameters.as_ref());
             let verb = wide("runas".as_ref());
+            // ShellExecuteExW may hand the verb to a shell extension, which needs COM on this thread (MSDN).
+            let _com = Com::init();
             let mut info = SHELLEXECUTEINFOW {
                 cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
                 fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
+                // Owned by the app's window, the prompt comes up in front of it, not behind it in the taskbar.
+                hwnd: owner.map_or(null_mut(), |hwnd| hwnd as HWND),
                 lpVerb: verb.as_ptr(),
                 lpFile: file.as_ptr(),
                 lpParameters: parameters.as_ptr(),
@@ -105,6 +113,36 @@ mod imp {
         }
     }
 
+    /// COM initialised on this thread for as long as it lives, if this call is the one that did it.
+    struct Com {
+        initialised: bool,
+    }
+
+    impl Com {
+        fn init() -> Self {
+            // SAFETY: no reserved pointer; a thread that runs COM already in another mode answers an error, kept as is.
+            let result = unsafe {
+                CoInitializeEx(
+                    null(),
+                    (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
+                )
+            };
+            // S_OK and S_FALSE (already initialised the same way) both ask for one CoUninitialize.
+            Self {
+                initialised: result >= 0,
+            }
+        }
+    }
+
+    impl Drop for Com {
+        fn drop(&mut self) {
+            if self.initialised {
+                // SAFETY: pairs the successful CoInitializeEx of `init`, on the same thread (`Com` is a local of `start`).
+                unsafe { CoUninitialize() };
+            }
+        }
+    }
+
     impl Drop for Scanner {
         fn drop(&mut self) {
             // SAFETY: the handle came from ShellExecuteExW and is closed once.
@@ -142,7 +180,7 @@ mod stub {
     pub struct Scanner;
 
     impl Scanner {
-        pub fn start(_parameters: &str) -> Result<Self, ElevatedError> {
+        pub fn start(_parameters: &str, _owner: Option<isize>) -> Result<Self, ElevatedError> {
             Err(ElevatedError::Unsupported)
         }
 

@@ -12,7 +12,7 @@ use super::control::{
     Status,
 };
 use super::handover;
-use super::mapping::{Access, MapError, Mapping};
+use super::mapping::{Access, Label, MapError, Mapping};
 
 /// How often the counters reach the interface: smooth enough for a progress line.
 const PUBLISH_EVERY: Duration = Duration::from_millis(50);
@@ -83,7 +83,8 @@ fn scan_publishing<T>(block: &Control, progress: &ScanProgress, scan: impl FnOnc
 /// The tree in a new mapping named after the control block's, owned by this user.
 fn write_tree(name: &str, tree: &Tree) -> Result<Mapping, MapError> {
     let len = handover::encoded_len(tree).ok_or(MapError::Os)?;
-    let mut mapping = Mapping::create(&control::tree_name(name), len)?;
+    // Read-only for the interface: it only needs to read, and nothing below high integrity can change the bytes it reads.
+    let mut mapping = Mapping::create(&control::tree_name(name), len, Label::ReadOnlyBelowHigh)?;
     handover::write_tree(tree, mapping.bytes_mut()).map_err(|_| MapError::Os)?;
     Ok(mapping)
 }

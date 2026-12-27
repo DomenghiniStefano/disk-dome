@@ -25,7 +25,7 @@ pub fn run(args: &Args) -> Result<(), String> {
     let mut first_counts = None;
     let (result, wall) = std::thread::scope(|scope| {
         let worker = scope.spawn(|| {
-            let result = scan_volume(letter, &progress);
+            let result = scan_volume(letter, None, &progress);
             (result, launch.elapsed())
         });
         let mut polls = 0u32;

@@ -340,7 +340,8 @@ fn parse_chunk(
             out.folders += 1;
         } else {
             out.files += 1;
-            out.bytes += slots.size[k];
+            // A corrupt record may give a size near `u64::MAX`: the live count saturates instead of overflowing.
+            out.bytes = out.bytes.saturating_add(slots.size[k]);
         }
         let streams = if first_record + k as u64 == BADCLUS_RECORD {
             0

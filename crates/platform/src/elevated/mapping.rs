@@ -22,6 +22,30 @@ pub enum MapError {
     Unsupported,
 }
 
+/// The mandatory integrity label a new mapping carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Label {
+    /// None: the creator's own level, so the interface (medium) can write the control block it creates.
+    Unlabelled,
+    /// Processes below high integrity, the interface included, may only read it: the elevated scanner's tree.
+    ReadOnlyBelowHigh,
+}
+
+/// The security descriptor of a new mapping as SDDL: owned by `sid` (also when the creator is elevated, whose default
+/// owner is Administrators), open to `sid` only, nothing inherited, with `label`'s integrity label.
+#[cfg_attr(
+    not(windows),
+    allow(dead_code, reason = "only Windows' half creates mappings")
+)]
+pub fn descriptor(sid: &str, label: Label) -> String {
+    let dacl = format!("O:{sid}D:P(A;;GA;;;{sid})");
+    match label {
+        Label::Unlabelled => dacl,
+        // No write up: a lower-integrity process gets no write right, whatever the DACL grants.
+        Label::ReadOnlyBelowHigh => format!("{dacl}S:(ML;;NW;;;HI)"),
+    }
+}
+
 /// What the opener may do with a mapping.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
@@ -70,7 +94,7 @@ mod imp {
     };
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
-    use super::{Access, MapError};
+    use super::{Access, Label, MapError, descriptor};
 
     /// A mapped view of a named mapping, unmapped and closed on drop.
     pub struct Mapping {
@@ -153,12 +177,10 @@ mod imp {
     }
 
     impl Mapping {
-        /// A new mapping of `len` bytes named `name`, owned by this user and open to this user only.
-        pub fn create(name: &str, len: usize) -> Result<Self, MapError> {
+        /// A new mapping of `len` bytes named `name`, owned by this user, open to this user only, labelled `label`.
+        pub fn create(name: &str, len: usize, label: Label) -> Result<Self, MapError> {
             let sid = User::current()?.sid_string()?;
-            // Owner: this user (also when the creator is elevated, whose default owner is Administrators). Access:
-            // this user only, nothing inherited.
-            let sddl = wide(&format!("O:{sid}D:P(A;;GA;;;{sid})"));
+            let sddl = wide(&descriptor(&sid, label));
             let mut sd: PSECURITY_DESCRIPTOR = null_mut();
             // SAFETY: `sddl` is NUL-terminated; `sd` receives a descriptor freed by `Local`.
             let ok = unsafe {
@@ -256,7 +278,8 @@ mod imp {
             self.len
         }
 
-        /// The mapping's bytes. Read them only once the other process is done writing (`Status::Done`).
+        /// The mapping's bytes. Read them only once the other process is done writing (`Status::Done`), and each value
+        /// once: another process of this user may still change them, so values are checked after they are copied.
         pub fn bytes(&self) -> &[u8] {
             // SAFETY: the view holds `len` mapped bytes for as long as `self` lives.
             unsafe { std::slice::from_raw_parts(self.view, self.len) }
@@ -312,13 +335,13 @@ mod imp {
 
 #[cfg(not(windows))]
 mod stub {
-    use super::{Access, MapError};
+    use super::{Access, Label, MapError};
 
     /// No shared memory on this platform: every constructor fails.
     pub struct Mapping;
 
     impl Mapping {
-        pub fn create(_name: &str, _len: usize) -> Result<Self, MapError> {
+        pub fn create(_name: &str, _len: usize, _label: Label) -> Result<Self, MapError> {
             Err(MapError::Unsupported)
         }
 
@@ -341,5 +364,25 @@ mod stub {
         pub fn bytes_mut(&mut self) -> &mut [u8] {
             &mut []
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Label, descriptor};
+
+    const SID: &str = "S-1-5-21-1-2-3-1001";
+
+    #[test]
+    fn the_tree_is_read_only_below_high_integrity_and_the_control_block_unlabelled() {
+        assert_eq!(
+            descriptor(SID, Label::ReadOnlyBelowHigh),
+            format!("O:{SID}D:P(A;;GA;;;{SID})S:(ML;;NW;;;HI)")
+        );
+        assert_eq!(
+            descriptor(SID, Label::Unlabelled),
+            format!("O:{SID}D:P(A;;GA;;;{SID})"),
+            "the interface writes the control block it creates"
+        );
     }
 }
