@@ -17,7 +17,8 @@ fields, text).
 | `crates/dome-ui-harness` | `dome-ui-harness` | the components' test windows and their off-screen tests, compiled without the app or the Kit so a component's test builds fast |
 | `crates/dome-ui-headless` | `dome-ui-headless` | the off-screen Slint platform (software renderer into a buffer) of the UI tests and measurements, and the tests' shared helpers: gestures, pixels, waits named after the Motion tokens, accessibility queries |
 | `crates/cli` | `diskdome-cli` | scan benchmarks and exports; every engine change is measured here |
-| `crates/platform` | `diskdome-platform` | OS services outside the scanners: process memory, this PC's volumes as This PC names them (`volumes`) and a volume's free space (`GetDiskFreeSpaceExW`), Windows' own tools for «Windows' space» (opened never elevated), the window's own title bar, the shell actions later |
+| `crates/scanner` | `diskdome-scanner` | the small elevated component of scan mode 1: reads one volume's `$MFT` and hands the tree to the interface (§ Administrator rights); no cfg of its own |
+| `crates/platform` | `diskdome-platform` | OS services outside the scanners: process memory, this PC's volumes as This PC names them (`volumes`) and a volume's free space (`GetDiskFreeSpaceExW`), Windows' own tools for «Windows' space» (opened never elevated), the window's own title bar, the elevated scan's launch and hand-over (`elevated`), the shell actions later |
 
 Packages are prefixed `diskdome-` because `core` is the name of Rust's own core library.
 
@@ -111,6 +112,26 @@ once. Changes made outside the app arrive through the USN change journal, with n
   2. fast, without prompts: a service installed once (as Everything does);
   3. without administrator rights: directory walk, slower.
 
+Mode 1 (`diskdome_platform::elevated`, the binary `diskdome-scanner` of `crates/scanner`):
+
+- The interface calls `scan_volume(letter, &ScanProgress)` on a worker thread. It creates a control block, a named
+  mapping of a few atomics (magic, version, status, stop, taken, files, folders, bytes), under a random name
+  `Local\DiskDome-<32 hex>` (128 bits from `BCryptGenRandom`), and starts `diskdome-scanner.exe` from its own folder
+  with `ShellExecuteExW` and the `runas` verb: the UAC prompt. «No» is `ElevatedError::Declined`.
+- The scanner takes exactly an upper-case drive letter and that name (`control::parse_args`): no path is ever
+  accepted. It opens the control block only if this user owns it, reads the volume as `scan` does (read-only, no
+  file written, deleted or moved), publishes its counters every 50 ms and turns the block's stop flag into the scan's
+  stop request (checked before each chunk).
+- At the end it writes the tree into a second mapping, `<name>-tree`, of exactly the tree's size, in the flat format
+  of `elevated::handover` (a header, then every array of the model 8-aligned, the name pages end to end), sets the
+  status and waits until the interface has opened it (at most 30 s), then exits.
+- Both mappings carry the descriptor `O:<user>D:P(A;;GA;;;<user>)`: owned by this user and open to this user only;
+  creating over an existing name fails. Each side checks the owner of the mapping it opens (`GetSecurityInfo`,
+  `EqualSid`): a scanner elevated as another account refuses (`CallerRejected`).
+- The interface checks every length, offset and index of the tree before building it (`handover::read_tree`).
+
+The interface's side measured with `diskdome-cli elevated-scan C:` (`./scripts/proof.ps1 -ScannerPath`).
+
 ## Treemap
 
 Redrawn only on resize, zoom or a change of style: the CPU draws into an RGBA buffer, handed to Slint as a
@@ -197,4 +218,6 @@ count, so no change is expected); merge and totals, single-threaded, are now ~2.
 once, reads the `$MFT` alone three times (`mft-read`), scans three times (`scan`), exports the folder totals,
 has WizTree export the same drive and compares the two (`compare`). Report in
 `%TEMP%\diskdome-proof\<date-time>\report.txt`. With `-Dump` it also saves the `$MFT` to a file, so the
-parser can be measured and debugged later without administrator rights (`scan --dump`).
+parser can be measured and debugged later without administrator rights (`scan --dump`). With `-ScannerPath` it
+also scans through mode 1 as the app does (`elevated-scan`, a second UAC prompt): the CLI stays unelevated like the
+interface, prints its own memory and compares the scanner's folder totals with WizTree's (`scanner-path.txt`).
