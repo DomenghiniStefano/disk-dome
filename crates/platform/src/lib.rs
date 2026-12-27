@@ -3,6 +3,7 @@
 //! ([`windows_tools`]), and the window's own title bar ([`titlebar`]). The shell actions (Recycle Bin,
 //! Explorer, Properties) will live here too, so no other crate needs `#[cfg(windows)]`.
 
+pub mod clock;
 pub mod titlebar;
 pub mod volumes;
 pub mod windows_tools;
