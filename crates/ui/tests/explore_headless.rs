@@ -334,19 +334,10 @@ fn num_star_opens_everything_under_the_root_and_left_closes_it() {
     window.click_row(0);
     window.headless.type_text("*");
     window.headless.settle();
-    assert_eq!(
-        window.names(),
-        [
-            "C:\\",
-            "Users",
-            "a.txt",
-            "b2.txt",
-            "b10.txt",
-            "Games",
-            "big.pak",
-            "notes.txt"
-        ]
-    );
+    // Users open, and Games open too: its `big.pak` comes right after it.
+    let mut everything = USERS_OPEN.to_vec();
+    everything.insert(6, "big.pak");
+    assert_eq!(window.names(), everything);
     let rows = window.rows();
     assert_eq!((rows[2].depth, rows[2].parent), (2, 1), "a.txt under Users");
     assert_eq!(rows[6].parent, 5, "big.pak under Games");
