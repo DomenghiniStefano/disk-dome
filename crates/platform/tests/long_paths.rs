@@ -37,7 +37,9 @@ fn a_path_over_260_characters_is_renamed_moved_and_deleted() {
     let into = deep.join("into");
     fs::create_dir(&into).expect("make the destination");
     let progress = FileProgress::default();
-    let moved = move_item(&renamed, &into, Conflict::KeepBoth, &progress).expect("moved");
+    let moved = move_item(&renamed, &into, Conflict::KeepBoth, &progress)
+        .expect("moved")
+        .path;
     assert_eq!(fs::read(&moved).expect("read the moved file"), b"abc");
     assert_eq!(delete_permanently(&top, &progress), Ok(()));
     assert!(

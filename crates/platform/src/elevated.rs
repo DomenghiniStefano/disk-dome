@@ -7,7 +7,7 @@ mod client;
 pub mod control;
 pub mod handover;
 mod launch;
-mod mapping;
+pub(crate) mod mapping;
 mod protected;
 mod serve;
 

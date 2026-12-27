@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{Conflict, FileError, FileProgress, Recycled};
+use super::{Conflict, FileError, FileProgress, Moved, Recycled};
 
 const UNSUPPORTED: FileError = FileError::Other(0);
 
@@ -31,7 +31,7 @@ pub fn move_item(
     _into: &Path,
     _conflict: Conflict,
     _progress: &FileProgress,
-) -> Result<PathBuf, FileError> {
+) -> Result<Moved, FileError> {
     Err(UNSUPPORTED)
 }
 
@@ -40,7 +40,7 @@ pub fn copy_item(
     _into: &Path,
     _conflict: Conflict,
     _progress: &FileProgress,
-) -> Result<PathBuf, FileError> {
+) -> Result<Moved, FileError> {
     Err(UNSUPPORTED)
 }
 

@@ -1,6 +1,6 @@
 //! The file actions' tests (`docs/screens.md` § 6.4, § 6.5, rules 3 and 4). Each works in a folder of its own under
 //! the system's temporary folder, removed at the end, and checks that the folder beside its work folder did not
-//! change. None touches the user's Recycle Bin, except the two marked `#[ignore]`, run on demand.
+//! change. None touches the user's Recycle Bin, except those marked `#[ignore]`, run on demand.
 
 use super::{NameProblem, check_name};
 
@@ -46,6 +46,7 @@ fn every_character_windows_refuses_is_named() {
 
 #[cfg(windows)]
 mod windows {
+    use std::ffi::OsStr;
     use std::fs::{self, OpenOptions};
     use std::os::windows::ffi::OsStrExt;
     use std::os::windows::fs::OpenOptionsExt;
@@ -54,14 +55,13 @@ mod windows {
     use std::process::Command;
     use std::sync::atomic::Ordering;
 
-    use super::super::recycle::{
-        bin_folder, newest_record, parse_record, restore_from, shell_path,
-    };
-    use super::super::transfer::{Route, Way, transfer};
+    use super::super::recycle::{newest_record, parse_record, restore_from, shell_path};
+    use super::super::transfer::{Naming, Route, Way, copy_tree, free_name, transfer};
     use super::super::win::item_parent;
     use super::super::{
-        Conflict, FileError, FileProgress, Recycled, conflict_at, copy_item, delete_permanently,
-        fits_recycle_bin, move_item, recycle, rename, restore_recycled, same_volume,
+        Conflict, FileError, FileProgress, MAX_NAME_UNITS, NameProblem, Recycled, conflict_at,
+        copy_item, delete_permanently, fits_recycle_bin, move_item, recycle, rename,
+        restore_recycled, same_volume,
     };
 
     /// `FILE_SHARE_READ`: a handle that lets others read, not delete.
@@ -73,6 +73,8 @@ mod windows {
     const INVALID_PARAMETER: i32 = 87;
     const T1: u64 = 133_000_000_000_000_000;
     const T2: u64 = T1 + 10_000_000;
+    /// A deletion time in the 2390s: no record Windows wrote for a delete.
+    const FUTURE: u64 = 250_000_000_000_000_000;
 
     /// A test's own folder under the system's temporary folder: `work` for the test, `outside` beside it with a file
     /// that must not change, removed on drop.
@@ -125,13 +127,18 @@ mod windows {
 
         /// A junction at `relative` under `work` to the outside folder.
         fn junction(&self, relative: &str) -> PathBuf {
+            self.junction_to(relative, &self.target())
+        }
+
+        /// A junction at `relative` under `work` to `target`.
+        fn junction_to(&self, relative: &str, target: &Path) -> PathBuf {
             let link = self.work().join(relative);
             let made = Command::new("cmd")
                 .arg("/C")
                 .arg("mklink")
                 .arg("/J")
                 .arg(&link)
-                .arg(self.target())
+                .arg(target)
                 .creation_flags(CREATE_NO_WINDOW)
                 .output()
                 .expect("run mklink");
@@ -180,6 +187,11 @@ mod windows {
         fs::symlink_metadata(path).is_ok()
     }
 
+    /// `path` in the long form, so a name Win32 would rewrite is read and written as itself.
+    fn verbatim(path: &Path) -> PathBuf {
+        PathBuf::from(format!(r"\\?\{}", path.display()))
+    }
+
     /// A Windows 10 record (`$I…`) of `original`, deleted at `deleted_at`.
     fn record_10(original: &Path, deleted_at: u64) -> Vec<u8> {
         let wide: Vec<u16> = original.as_os_str().encode_wide().chain([0]).collect();
@@ -194,11 +206,10 @@ mod windows {
         bytes
     }
 
-    /// A fake bin under `work`: one user's folder with `entries` (record name after `$I`, original, time, content).
+    /// A fake bin under `work`: one user's folder, returned, with `entries` (record name after `$I`, original, time,
+    /// content).
     fn fake_bin(sandbox: &Sandbox, entries: &[(&str, &Path, u64, &[u8])]) -> PathBuf {
-        let bin = sandbox.folder("$Recycle.Bin");
-        let user = bin.join("S-1-5-21-0-0-0-1001");
-        fs::create_dir_all(&user).expect("make the user's folder");
+        let user = sandbox.folder(r"$Recycle.Bin\S-1-5-21-0-0-0-1001");
         for (name, original, deleted_at, content) in entries {
             fs::write(
                 user.join(format!("$I{name}")),
@@ -207,7 +218,7 @@ mod windows {
             .expect("write the record");
             fs::write(user.join(format!("$R{name}")), content).expect("write the content");
         }
-        bin
+        user
     }
 
     #[test]
@@ -215,6 +226,13 @@ mod windows {
         assert!(item_parent(Path::new("report.txt")).is_err());
         assert!(item_parent(Path::new(r"C:\Users\..\Windows")).is_err());
         assert!(item_parent(Path::new(r"C:\Users\.\a")).is_err());
+        assert!(item_parent(Path::new("C:/Users/./a")).is_err());
+        assert!(item_parent(Path::new(r"C:\Users\a\.")).is_err());
+        assert!(item_parent(Path::new(r"C:\Users\a\..")).is_err());
+        assert!(item_parent(Path::new("C:/Users/../a")).is_err());
+        assert!(item_parent(Path::new(r"\\?\C:\Users\.\a")).is_err());
+        // A NUL ends the path for Windows: `C:\Users\a` would be what it acts on.
+        assert!(item_parent(Path::new("C:\\Users\\a\0b")).is_err());
         assert!(item_parent(Path::new(r"C:\")).is_err());
         assert!(item_parent(Path::new(r"\\?\C:\")).is_err());
         assert_eq!(
@@ -351,7 +369,7 @@ mod windows {
         let file = sandbox.file("a.txt", b"abc");
         assert_eq!(
             rename(&file, "a:b"),
-            Err(FileError::NameInvalid(super::NameProblem::Character(':')))
+            Err(FileError::NameInvalid(NameProblem::Character(':')))
         );
         assert!(file.is_file());
     }
@@ -371,8 +389,9 @@ mod windows {
         let sandbox = Sandbox::new("move");
         let from = sandbox.file(r"from\a.txt", b"abc");
         let into = sandbox.folder("into");
-        let moved =
-            move_item(&from, &into, Conflict::KeepBoth, &FileProgress::default()).expect("moved");
+        let moved = move_item(&from, &into, Conflict::KeepBoth, &FileProgress::default())
+            .expect("moved")
+            .path;
         assert_eq!(moved, into.join("a.txt"));
         assert!(!exists(&from));
         assert_eq!(read(&moved), b"abc");
@@ -385,8 +404,9 @@ mod windows {
         let from = sandbox.file(r"from\a.txt", b"new");
         let existing = sandbox.file(r"into\a.txt", b"old");
         let into = sandbox.work().join("into");
-        let moved =
-            move_item(&from, &into, Conflict::KeepBoth, &FileProgress::default()).expect("moved");
+        let moved = move_item(&from, &into, Conflict::KeepBoth, &FileProgress::default())
+            .expect("moved")
+            .path;
         assert_eq!(moved, into.join("a (2).txt"));
         assert_eq!(read(&moved), b"new");
         assert_eq!(read(&existing), b"old");
@@ -399,7 +419,7 @@ mod windows {
         let existing = sandbox.file(r"into\a.txt", b"old");
         let into = sandbox.work().join("into");
         let result = move_item(&from, &into, Conflict::Skip, &FileProgress::default());
-        assert_eq!(result, Ok(from.clone()));
+        assert_eq!(result.map(|moved| moved.path), Ok(from.clone()));
         assert_eq!(read(&from), b"new");
         assert_eq!(read(&existing), b"old");
     }
@@ -412,8 +432,9 @@ mod windows {
         sandbox.file(r"into\photos\x.jpg", b"old");
         let from = sandbox.work().join("from").join("photos");
         let into = sandbox.work().join("into");
-        let merged =
-            move_item(&from, &into, Conflict::Merge, &FileProgress::default()).expect("merged");
+        let merged = move_item(&from, &into, Conflict::Merge, &FileProgress::default())
+            .expect("merged")
+            .path;
         assert_eq!(merged, into.join("photos"));
         assert_eq!(read(&merged.join("x.jpg")), b"old");
         assert_eq!(read(&merged.join("x (2).jpg")), b"new");
@@ -466,7 +487,8 @@ mod windows {
             Way::Move,
             Route::ThroughCopy,
         )
-        .expect("moved");
+        .expect("moved")
+        .path;
         assert_eq!(read(&moved.join("a.txt")), b"abc");
         assert_eq!(read(&moved.join("sub").join("b.txt")), b"12345");
         assert!(!exists(&from), "the originals and their folders are gone");
@@ -519,7 +541,9 @@ mod windows {
         let from = sandbox.file(r"from\a.txt", b"abc");
         let into = sandbox.folder("into");
         let progress = FileProgress::default();
-        let copied = copy_item(&from, &into, Conflict::KeepBoth, &progress).expect("copied");
+        let copied = copy_item(&from, &into, Conflict::KeepBoth, &progress)
+            .expect("copied")
+            .path;
         assert_eq!(read(&copied), b"abc");
         assert_eq!(read(&from), b"abc");
         assert_eq!(progress.done.load(Ordering::Relaxed), 3);
@@ -530,10 +554,12 @@ mod windows {
         let sandbox = Sandbox::new("copy-same-folder");
         let from = sandbox.file("a.txt", b"abc");
         let progress = FileProgress::default();
-        let first =
-            copy_item(&from, &sandbox.work(), Conflict::KeepBoth, &progress).expect("copied");
-        let second =
-            copy_item(&from, &sandbox.work(), Conflict::KeepBoth, &progress).expect("copied again");
+        let first = copy_item(&from, &sandbox.work(), Conflict::KeepBoth, &progress)
+            .expect("copied")
+            .path;
+        let second = copy_item(&from, &sandbox.work(), Conflict::KeepBoth, &progress)
+            .expect("copied again")
+            .path;
         assert_eq!(first, sandbox.work().join("a - Copy.txt"));
         assert_eq!(second, sandbox.work().join("a - Copy (2).txt"));
     }
@@ -560,8 +586,31 @@ mod windows {
         assert!(!fits_recycle_bin(&long, 0));
         assert_eq!(
             shell_path(Path::new(r"C:\Users\*")),
-            Err(FileError::Other(INVALID_PARAMETER))
+            Err(FileError::NameInvalid(NameProblem::Character('*')))
         );
+    }
+
+    #[test]
+    fn the_bin_refuses_a_name_windows_would_rewrite() {
+        let sandbox = Sandbox::new("bin-rewritten");
+        let plain = sandbox.file("a", b"plain");
+        let dotted = sandbox.work().join("a.");
+        // Only the long form makes `a.`: the plain one would write `a`.
+        fs::write(verbatim(&dotted), b"dotted").expect("write `a.`");
+        assert_eq!(
+            shell_path(&dotted),
+            Err(FileError::NameInvalid(NameProblem::TrailingDotOrSpace))
+        );
+        assert_eq!(
+            shell_path(&sandbox.work().join("NUL.txt").join("b.txt")),
+            Err(FileError::NameInvalid(NameProblem::Reserved))
+        );
+        assert_eq!(
+            recycle(&dotted),
+            Err(FileError::NameInvalid(NameProblem::TrailingDotOrSpace))
+        );
+        assert_eq!(read(&plain), b"plain", "the item the shell would reach");
+        assert_eq!(read(&verbatim(&dotted)), b"dotted");
     }
 
     #[test]
@@ -611,20 +660,19 @@ mod windows {
                 ("CD34.txt", stranger.as_path(), T1, b"theirs".as_slice()),
             ],
         );
-        let user = bin.join("S-1-5-21-0-0-0-1001");
         let item = Recycled {
             original: original.clone(),
             deleted_at: T1,
         };
         assert_eq!(restore_from(&bin, &item), Ok(()));
         assert_eq!(read(&original), b"mine", "back in its folder, made again");
-        assert!(!exists(&user.join("$IAB12.txt")));
-        assert!(!exists(&user.join("$RAB12.txt")));
+        assert!(!exists(&bin.join("$IAB12.txt")));
+        assert!(!exists(&bin.join("$RAB12.txt")));
         assert!(
-            exists(&user.join("$ICD34.txt")),
+            exists(&bin.join("$ICD34.txt")),
             "another item's record stays"
         );
-        assert_eq!(read(&user.join("$RCD34.txt")), b"theirs");
+        assert_eq!(read(&bin.join("$RCD34.txt")), b"theirs");
         sandbox.assert_outside_kept();
     }
 
@@ -636,15 +684,129 @@ mod windows {
             &sandbox,
             &[("AB12.txt", original.as_path(), T1, b"old".as_slice())],
         );
-        let user = bin.join("S-1-5-21-0-0-0-1001");
         let item = Recycled {
             original: original.clone(),
             deleted_at: T1,
         };
         assert_eq!(restore_from(&bin, &item), Err(FileError::Changed));
         assert_eq!(read(&original), b"new");
-        assert_eq!(read(&user.join("$RAB12.txt")), b"old");
-        assert!(exists(&user.join("$IAB12.txt")));
+        assert_eq!(read(&bin.join("$RAB12.txt")), b"old");
+        assert!(exists(&bin.join("$IAB12.txt")));
+    }
+    #[test]
+    fn a_record_dated_in_the_future_is_never_followed() {
+        let sandbox = Sandbox::new("bin-future");
+        let original = sandbox.work().join("gone").join("a.txt");
+        let bin = fake_bin(
+            &sandbox,
+            &[(
+                "AB12.txt",
+                original.as_path(),
+                FUTURE,
+                b"planted".as_slice(),
+            )],
+        );
+        assert_eq!(newest_record(&bin, &original, T1), None);
+        let item = Recycled {
+            original: original.clone(),
+            deleted_at: FUTURE,
+        };
+        assert_eq!(restore_from(&bin, &item), Err(FileError::NotFound));
+        assert!(!exists(&original));
+        assert!(exists(&bin.join("$RAB12.txt")));
+    }
+
+    #[test]
+    fn a_bin_folder_that_is_a_link_holds_no_record() {
+        let sandbox = Sandbox::new("bin-link");
+        let original = sandbox.work().join("gone").join("a.txt");
+        let bin = fake_bin(
+            &sandbox,
+            &[("AB12.txt", original.as_path(), T1, b"planted".as_slice())],
+        );
+        let link = sandbox.junction_to("link", &bin);
+        assert_eq!(newest_record(&link, &original, T1), None);
+        let item = Recycled {
+            original: original.clone(),
+            deleted_at: T1,
+        };
+        assert_eq!(restore_from(&link, &item), Err(FileError::NotFound));
+        assert!(!exists(&original));
+        assert!(exists(&bin.join("$RAB12.txt")));
+    }
+
+    #[test]
+    fn a_move_into_a_link_to_its_own_folder_stays_put() {
+        let sandbox = Sandbox::new("move-alias");
+        let from = sandbox.file(r"from\a.txt", b"mine");
+        let alias = sandbox.junction_to("alias", &sandbox.work().join("from"));
+        // Read by its spelling, `alias\a.txt` is an item in the way; it is `from` itself, so «Replace» must not send it
+        // to the bin.
+        let moved = move_item(&from, &alias, Conflict::Replace, &FileProgress::default())
+            .expect("nothing to do");
+        assert_eq!(moved.path, from);
+        assert_eq!(moved.replaced, None);
+        assert_eq!(read(&from), b"mine");
+        sandbox.assert_outside_kept();
+    }
+
+    #[test]
+    fn a_copy_into_a_link_to_its_own_folder_takes_explorers_name() {
+        let sandbox = Sandbox::new("copy-alias");
+        let from = sandbox.file(r"from\a.txt", b"mine");
+        let alias = sandbox.junction_to("alias", &sandbox.work().join("from"));
+        let copied = copy_item(&from, &alias, Conflict::KeepBoth, &FileProgress::default())
+            .expect("copied")
+            .path;
+        assert_eq!(copied, alias.join("a - Copy.txt"));
+        assert_eq!(read(&from), b"mine");
+    }
+
+    #[test]
+    fn a_move_into_a_link_below_the_item_is_refused() {
+        let sandbox = Sandbox::new("move-into-alias");
+        let folder = sandbox.folder("dir");
+        sandbox.folder(r"dir\sub");
+        let alias = sandbox.junction_to("alias", &folder.join("sub"));
+        let result = move_item(
+            &folder,
+            &alias,
+            Conflict::KeepBoth,
+            &FileProgress::default(),
+        );
+        assert_eq!(result, Err(FileError::Other(INVALID_PARAMETER)));
+        assert!(folder.join("sub").is_dir());
+    }
+
+    #[test]
+    fn a_copy_into_its_own_subfolder_copies_what_was_there() {
+        let sandbox = Sandbox::new("copy-tree-inside");
+        let folder = sandbox.folder("dir");
+        sandbox.file(r"dir\a.txt", b"abc");
+        let target = folder.join("copy");
+        assert_eq!(
+            copy_tree(&folder, &target, &FileProgress::default(), Way::Copy),
+            Ok(())
+        );
+        assert_eq!(read(&target.join("a.txt")), b"abc");
+        assert!(
+            !exists(&target.join("copy")),
+            "the copy is not copied into itself"
+        );
+    }
+
+    #[test]
+    fn a_free_name_over_the_name_limit_is_an_error() {
+        let sandbox = Sandbox::new("free-name-long");
+        let name = format!("{}.txt", "a".repeat(MAX_NAME_UNITS - ".txt".len()));
+        assert_eq!(
+            free_name(&sandbox.work(), OsStr::new(&name), false, Naming::Numbered),
+            Err(FileError::NameInvalid(NameProblem::TooLong))
+        );
+        assert_eq!(
+            free_name(&sandbox.work(), OsStr::new(&name), false, Naming::Copy),
+            Err(FileError::NameInvalid(NameProblem::TooLong))
+        );
     }
 
     #[test]
@@ -661,6 +823,19 @@ mod windows {
 
     #[test]
     #[ignore = "uses the user's real Recycle Bin: run on demand"]
+    fn recycling_a_junction_takes_only_the_link() {
+        let sandbox = Sandbox::new("bin-junction");
+        let link = sandbox.junction("link");
+        let recycled = recycle(&link).expect("recycled");
+        assert!(!exists(&link));
+        sandbox.assert_outside_kept();
+        assert_eq!(restore_recycled(&recycled), Ok(()));
+        assert!(exists(&link), "the link is back");
+        sandbox.assert_outside_kept();
+    }
+
+    #[test]
+    #[ignore = "uses the user's real Recycle Bin: run on demand"]
     fn replace_sends_the_existing_item_to_the_bin() {
         let sandbox = Sandbox::new("bin-replace");
         let from = sandbox.file(r"from\a.txt", b"new");
@@ -668,17 +843,36 @@ mod windows {
         let into = sandbox.work().join("into");
         let moved =
             move_item(&from, &into, Conflict::Replace, &FileProgress::default()).expect("moved");
-        assert_eq!(read(&moved), b"new");
-        let bin = bin_folder(&existing).expect("the volume's bin");
-        let deleted_at = newest_record(&bin, &existing, 0).expect("the old one is in the bin");
+        assert_eq!(read(&moved.path), b"new");
+        let replaced = moved.replaced.expect("the old one is in the bin");
+        assert_eq!(replaced.original, existing);
         // Back out of the user's bin, then into the sandbox, which goes with it.
-        let renamed = rename(&moved, "b.txt").expect("make room");
-        let item = Recycled {
-            original: existing.clone(),
-            deleted_at,
-        };
-        assert_eq!(restore_recycled(&item), Ok(()));
+        let renamed = rename(&moved.path, "b.txt").expect("make room");
+        assert_eq!(restore_recycled(&replaced), Ok(()));
         assert_eq!(read(&existing), b"old");
         assert!(renamed.is_file());
+    }
+
+    #[test]
+    #[ignore = "uses the user's real Recycle Bin: run on demand"]
+    fn a_failed_replace_puts_the_existing_item_back() {
+        let sandbox = Sandbox::new("bin-replace-fails");
+        let from = sandbox.file(r"from\a.txt", b"new");
+        let existing = sandbox.file(r"into\a.txt", b"old");
+        let into = sandbox.work().join("into");
+        // Held without shared delete: the move fails once the existing item is in the bin.
+        let held = OpenOptions::new()
+            .read(true)
+            .share_mode(SHARE_READ_ONLY)
+            .open(&from)
+            .expect("hold the file");
+        let result = move_item(&from, &into, Conflict::Replace, &FileProgress::default());
+        drop(held);
+        assert!(
+            matches!(result, Err(FileError::InUse { .. })),
+            "the move's own error, the existing item back: {result:?}"
+        );
+        assert_eq!(read(&existing), b"old");
+        assert_eq!(read(&from), b"new");
     }
 }
