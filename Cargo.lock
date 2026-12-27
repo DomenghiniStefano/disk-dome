@@ -954,6 +954,8 @@ name = "diskdome-scan-fs"
 version = "0.1.0"
 dependencies = [
  "diskdome-core",
+ "diskdome-platform",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -162,6 +162,40 @@ fn two_names_of_one_file_take_its_space_once() {
     assert_ne!(extra(f), extra(g), "exactly one name is the extra link");
 }
 
+/// An offline file (its content elsewhere, as a cloud provider marks it) keeps its size and takes no space here.
+#[cfg(windows)]
+#[test]
+fn an_offline_file_takes_no_space_on_disk() {
+    use diskdome_core::attr::OFFLINE;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_ARCHIVE, FILE_ATTRIBUTE_OFFLINE, SetFileAttributesW,
+    };
+
+    let t = TempTree::new("offline");
+    t.file("cloud", 5000);
+    let wide: Vec<u16> =
+        t.0.join("cloud")
+            .to_string_lossy()
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+    // SAFETY: `wide` is a NUL-terminated path that outlives the call.
+    let ok = unsafe {
+        SetFileAttributesW(
+            wide.as_ptr(),
+            FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_OFFLINE,
+        )
+    };
+    assert_ne!(ok, 0, "mark the file offline");
+    let s = walk(&t.0);
+    let tree = &s.tree;
+    let cloud = at(tree, "cloud") as usize;
+    assert_eq!(tree.size[cloud], 5000, "the declared size stays");
+    assert_eq!(tree.alloc[cloud], 0);
+    assert_eq!(tree.alloc[tree.root as usize], 0);
+    assert_ne!(tree.attrs[cloud] & OFFLINE, 0, "the attribute is kept");
+}
+
 #[cfg(unix)]
 fn link_dir(target: &Path, link: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(target, link)
