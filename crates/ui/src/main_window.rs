@@ -165,12 +165,8 @@ fn open_picked(api: &DrivesApi<'_>, index: i32) {
     let Some(at) = item_at(&picker, index) else {
         return;
     };
-    let drive = Drive {
-        closable: true,
-        ..picker.remove(at)
-    };
     let mut tabs = rows(&api.get_tabs());
-    let current = drives::open_tab(&mut tabs, drive);
+    let current = drives::open_picked(&mut tabs, &mut picker, at);
     api.set_picker_drives(model(picker));
     api.set_tabs(model(tabs));
     api.set_current_index(current);

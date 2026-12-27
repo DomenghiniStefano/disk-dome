@@ -113,6 +113,16 @@ pub fn open_tab(tabs: &mut Vec<Drive>, drive: Drive) -> i32 {
     to_int(tabs.len())
 }
 
+/// Moves the «+» menu's drive at `from` (a place in `picker`, which the caller checked) into a tab of its own after the
+/// others, closable as a drive opened from there is (§ 2.1): the new tab's place, for the caller to make current or not.
+pub fn open_picked(tabs: &mut Vec<Drive>, picker: &mut Vec<Drive>, from: usize) -> i32 {
+    let drive = Drive {
+        closable: true,
+        ..picker.remove(from)
+    };
+    open_tab(tabs, drive)
+}
+
 /// Closes the tab at `index` (a place in the bar, Start is 0) of the bar whose current tab is `current`: the drive it
 /// held and the current tab after it (`after_close`); nothing for Start, a drive's tab (only a folder's or a network
 /// drive's closes, § 2.1) or a place past the tabs.
@@ -276,8 +286,8 @@ mod tests {
     use slint::{Image, SharedPixelBuffer};
 
     use super::{
-        after_close, close_tab, from_volume, move_tab, open_tab, pick, picker_entries, tab_entries,
-        title,
+        after_close, close_tab, from_volume, move_tab, open_picked, open_tab, pick, picker_entries,
+        tab_entries, title,
     };
     use crate::generated::{
         Drive, DriveKind, DriveMenuTexts, DrivePickKind, DriveScanState, MenuEntry, MenuEntryKind,
@@ -342,6 +352,21 @@ mod tests {
             ("", 0.0, 0.0),
             "no space known: no numbers and no bar"
         );
+    }
+
+    #[test]
+    fn a_drive_of_the_picker_leaves_it_for_a_closable_tab_after_the_others() {
+        let mut tabs = vec![drive("C:", "Windows")];
+        let mut picker = vec![drive("Y:", "backup"), drive("Z:", "foto")];
+        assert_eq!(
+            open_picked(&mut tabs, &mut picker, 1),
+            2,
+            "the new tab's place"
+        );
+        assert_eq!(tabs[1].name, "Z:");
+        assert!(tabs[1].closable, "a drive opened from «+» closes");
+        assert_eq!(picker.len(), 1);
+        assert_eq!(picker[0].name, "Y:");
     }
 
     #[test]
