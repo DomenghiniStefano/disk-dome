@@ -1,0 +1,304 @@
+// The choice controls' test window (`tests/choice_headless.rs`, `crates/dome-ui/ui/components/choice/`): a check box
+// flipped by pointer and keyboard, an indeterminate one the test can set back, a long Italian label cut in a narrow box
+// and one wrapped there, a disabled box with its reason, a radio group with a disabled item, a switch, and a switch
+// with its label on the left in a wide box; then the Kit's nesting (a one-line box beside a wrapped one, a short
+// label over a long one), a box without text in a table row, a disabled switch, a box, a group and a switch whose
+// tooltips go to a popup's host, a group stretched by a taller neighbour (beside it a group without `wrap-around`,
+// one whose chosen item is disabled and a disabled box that does not fade), a long item wrapped by default, and a
+// disabled group; the test can turn reduced motion on. Every row starts at x = 0 and the rows are stacked without
+// gaps, so the test computes where each one is. Tests only; texts are the test's own, not translated.
+
+import {
+    DomeWindow,
+    Checkbox,
+    CheckboxState,
+    RadioGroup,
+    RadioItem,
+    Switch,
+    SwitchLabelSide,
+    LabelWrap,
+    Motion,
+    Size,
+} from "@dome-ui";
+
+export component KitChoiceHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-h;
+
+    // The narrow box the long labels must fit in, and the wide one the left-label switch fills.
+    out property <length> narrow-box: Size.button-min-w * 2;
+    out property <length> wide-box: Size.side-panel;
+    // Windows' «Animation effects» off: the test turns it on here, since `Motion` is not exported to Rust.
+    in property <bool> reduced;
+    changed reduced => {
+        Motion.reduced = self.reduced;
+    }
+
+    out property <length> check-y: check.y;
+    out property <length> check-height: check.height;
+    out property <CheckboxState> check-state: check.state;
+    out property <int> check-flips;
+    out property <CheckboxState> last-state;
+    out property <length> mixed-y: mixed.y;
+    // The test sets it back to `indeterminate` to tick it again by keyboard.
+    in-out property <CheckboxState> mixed-state: CheckboxState.indeterminate;
+    out property <CheckboxState> mixed-said;
+    out property <length> long-y: long-row.y;
+    out property <length> long-width: long.width;
+    out property <bool> long-tooltip: long.tooltip-shown;
+    out property <length> wrapped-y: wrapped-row.y;
+    out property <length> wrapped-height: wrapped.height;
+    out property <length> off-y: off.y;
+    out property <CheckboxState> off-state: off.state;
+    out property <bool> off-tooltip: off.tooltip-shown;
+    out property <length> radio-y: radio.y;
+    out property <int> radio-index: radio.current-index;
+    out property <int> radio-focus: radio.focus-index;
+    out property <int> radio-tooltip: radio.tooltip-index;
+    out property <int> radio-picks;
+    out property <length> switch-y: switch.y;
+    out property <bool> switch-on: switch.checked;
+    out property <bool> switch-tooltip: switch.tooltip-shown;
+    out property <length> knob-x: switch.knob-x;
+    out property <int> switch-flips;
+    out property <length> left-y: left-row.y;
+    out property <length> left-width: left.width;
+    out property <length> nest-y: nest-row.y;
+    out property <length> nested-height: nested.height;
+    out property <length> nested-preferred: nested.preferred-height;
+    out property <length> column-long-width: column-long.width;
+    out property <length> column-long-preferred: column-long.preferred-width;
+    out property <length> bare-height: bare.height;
+    out property <length> off-switch-y: off-switch.y;
+    out property <bool> off-switch-on: off-switch.checked;
+    out property <bool> off-switch-tooltip: off-switch.tooltip-shown;
+    out property <int> off-switch-flips;
+    out property <length> hosted-y: hosted-row.y;
+    out property <bool> hosted-check-tooltip: hosted-check.tooltip-shown;
+    out property <length> hosted-radio-x: hosted-radio.x;
+    out property <length> hosted-switch-x: hosted-switch.x;
+    out property <int> hosted-radio-tooltip: hosted-radio.tooltip-index;
+    out property <bool> hosted-switch-tooltip: hosted-switch.tooltip-shown;
+    // Twice a three-item group's height: the neighbour that stretches `spread`.
+    out property <length> tall-neighbour: Size.choice-h * 6;
+    out property <length> spread-height: spread.height;
+    out property <length> wrapped-radio-height: wrapped-radio.height;
+    out property <int> off-radio-index: off-radio.current-index;
+    out property <int> off-radio-picks;
+    out property <int> stopping-radio-index: stopping-radio.current-index;
+    out property <int> stuck-radio-focus: stuck-radio.focus-index;
+    out property <length> unfaded-x: unfaded.absolute-position.x;
+    out property <length> unfaded-y: unfaded.absolute-position.y;
+
+    // The keys on the group without `wrap-around`, as a Tab would put them.
+    public function focus-stopping-radio() {
+        stopping-radio.focus();
+    }
+
+    VerticalLayout {
+        alignment: start;
+
+        check := Checkbox {
+            text: "Show hidden files";
+            toggled(state) => {
+                root.check-flips += 1;
+                root.last-state = state;
+            }
+        }
+
+        mixed := Checkbox {
+            text: "All copies";
+            state <=> root.mixed-state;
+            toggled(state) => {
+                root.mixed-said = state;
+            }
+        }
+
+        long-row := HorizontalLayout {
+            alignment: start;
+            width: root.narrow-box;
+
+            long := Checkbox {
+                text: "Includi anche gli elementi nascosti dai filtri";
+                wrap: LabelWrap.none;
+            }
+        }
+
+        wrapped-row := HorizontalLayout {
+            alignment: start;
+            width: root.narrow-box;
+
+            wrapped := Checkbox {
+                text: "Includi anche gli elementi nascosti dai filtri";
+                wrap: LabelWrap.word;
+            }
+        }
+
+        off := Checkbox {
+            text: "Free space";
+            enabled: false;
+            tooltip: "The free space shows on a whole drive only";
+        }
+
+        radio := RadioGroup {
+            items: [
+                { text: "All of C:", tooltip: "Every file on the drive" },
+                {
+                    text: "The folder open in the map",
+                    disabled: true,
+                    tooltip: "Zoom the map into a folder first"
+                },
+                { text: "The selection" },
+            ];
+            selected => {
+                root.radio-picks += 1;
+            }
+        }
+
+        switch := Switch {
+            text: "Live updates";
+            tooltip: "The list follows the disk as it changes";
+            toggled => {
+                root.switch-flips += 1;
+            }
+        }
+
+        left-row := HorizontalLayout {
+            width: root.wide-box;
+
+            left := Switch {
+                text: "Live updates";
+                label-side: SwitchLabelSide.start;
+            }
+        }
+
+        // The Kit's nesting: a row of boxes, each in its own narrow box, a one-line one beside a wrapped one.
+        nest-row := HorizontalLayout {
+            alignment: start;
+
+            HorizontalLayout {
+                width: root.narrow-box;
+
+                Checkbox {
+                    text: "Includi anche gli elementi nascosti dai filtri";
+                    wrap: LabelWrap.none;
+                }
+            }
+
+            HorizontalLayout {
+                width: root.narrow-box;
+
+                nested := Checkbox {
+                    text: "Includi anche gli elementi nascosti dai filtri";
+                }
+            }
+
+            // A short label over a long one, on one line: the long one keeps its whole width.
+            VerticalLayout {
+                Checkbox {
+                    text: "C:";
+                }
+
+                column-long := Checkbox {
+                    text: "Program Files";
+                    wrap: LabelWrap.none;
+                }
+            }
+        }
+
+        // A table row: the box alone, as tall as the row.
+        HorizontalLayout {
+            alignment: start;
+            height: Size.row;
+
+            bare := Checkbox {
+                accessible-label: "Select the row";
+            }
+        }
+
+        off-switch := Switch {
+            text: "Follow changes";
+            enabled: false;
+            tooltip: "Needs the service";
+            toggled => {
+                root.off-switch-flips += 1;
+            }
+        }
+
+        // As in a popup: their tooltips go to the popup's host (1), which this window does not have.
+        hosted-row := HorizontalLayout {
+            alignment: start;
+            spacing: Size.choice-gap-x;
+
+            hosted-check := Checkbox {
+                text: "Hosted box";
+                tooltip: "Said in its popup";
+                tooltip-host: 1;
+            }
+
+            hosted-radio := RadioGroup {
+                items: [{ text: "Hosted item", tooltip: "Said in its popup" }];
+                tooltip-host: 1;
+            }
+
+            hosted-switch := Switch {
+                text: "Hosted switch";
+                tooltip: "Said in its popup";
+                tooltip-host: 1;
+            }
+        }
+
+        // A group beside a taller neighbour (a wrapped description in a Settings row): the row stretches the group.
+        HorizontalLayout {
+            alignment: start;
+
+            spread := RadioGroup {
+                items: [{ text: "Spread first" }, { text: "Spread second" }, { text: "Spread third" }];
+            }
+
+            Rectangle {
+                width: root.narrow-box;
+                height: root.tall-neighbour;
+            }
+
+            // Beside it, taking no row of their own: a group without `wrap-around`, one whose chosen item is
+            // disabled, and a disabled box that does not fade.
+            stopping-radio := RadioGroup {
+                items: [{ text: "Stop first" }, { text: "Stop middle" }, { text: "Stop last" }];
+                wrap-around: false;
+            }
+
+            stuck-radio := RadioGroup {
+                items: [{ text: "Stuck first" }, { text: "Stuck chosen", disabled: true }];
+                current-index: 1;
+            }
+
+            // Disabled inside what fades it already (a disabled card): it does not fade again.
+            unfaded := Checkbox {
+                text: "Unfaded";
+                state: CheckboxState.checked;
+                enabled: false;
+                fades-disabled: false;
+            }
+        }
+
+        // A long item in a narrow box, with the default `wrap`.
+        HorizontalLayout {
+            alignment: start;
+            width: root.narrow-box;
+
+            wrapped-radio := RadioGroup {
+                items: [{ text: "Includi anche gli elementi nascosti dai filtri" }];
+            }
+        }
+
+        // A disabled group: nothing chooses an item, a screen reader's press neither.
+        off-radio := RadioGroup {
+            enabled: false;
+            items: [{ text: "Off item" }];
+            selected => {
+                root.off-radio-picks += 1;
+            }
+        }
+    }
+}

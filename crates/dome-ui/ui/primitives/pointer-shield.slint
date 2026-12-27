@@ -1,0 +1,15 @@
+// A pointer area that takes every press, hover and wheel turn over it, so nothing under it hears the pointer: a
+// dialog's scrim and its surface (`Dialog`), an app's own title bar while a dialog is open (`Modal`, DiskDome's drive
+// tabs). Draws nothing; `clicked` says a click on it. It covers the element it is placed in.
+//
+// Not a component of the design system: screens never use it. `index.slint` exports it only for an app's own
+// components built from Dome UI's (`docs/slint.md` › Layers and files).
+
+export component PointerShield inherits TouchArea {
+    width: 100%;
+    height: 100%;
+
+    scroll-event(event) => {
+        return accept;
+    }
+}

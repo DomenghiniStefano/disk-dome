@@ -1,0 +1,55 @@
+// DomeWindow (`docs/slint.md` › Layers and collisions): the window every screen and the Kit inherit. It gives the
+// window its ground, tells the popups its size, so every popup stays inside it and flip when there is no room,
+// and draws the window's one tooltip over all its content (`TooltipHost`), unless a popup draws it over itself. A key
+// nothing inside takes bubbles up to `key-pressed`, where a window answers its own shortcuts (the main window's Ctrl+Tab
+// and Ctrl+W through its drive tabs' `shortcut`), whatever has the focus. An Esc while the pointer holds a drag
+// (`PointerDrag`: a splitter's) cancels the drag first, before the focused element hears it. It checks that the dialogs
+// counted open are still there (`ModalWatch`, `crates/dome-ui/ui/modal.slint`).
+
+import { Theme } from "../../tokens/theme.slint";
+import { PointerDrag } from "../../primitives/pointer-drag.slint";
+import { Viewport } from "../../primitives/placement.slint";
+import { TooltipHost } from "../tooltip/tooltip-host.slint";
+import { ModalWatch } from "../../modal.slint";
+
+export component DomeWindow inherits Window {
+    // A key no element inside took: return `accept` to take it (a window-wide shortcut).
+    callback key-pressed(event: KeyEvent) -> EventResult;
+
+    background: Theme.bg;
+
+    init => {
+        Viewport.width = self.width;
+        Viewport.height = self.height;
+    }
+    changed width => {
+        Viewport.width = self.width;
+    }
+    changed height => {
+        Viewport.height = self.height;
+    }
+
+    // Around every content, so the keys it leaves bubble up here; disabled, it never takes the focus, a Tab stop or a
+    // click, and still hears the keys.
+    FocusScope {
+        enabled: false;
+        // Esc during a drag puts the drag back before any element hears it (`PointerDrag`).
+        capture-key-pressed(event) => {
+            if (event.text == Key.Escape && PointerDrag.cancel()) {
+                return accept;
+            }
+            return reject;
+        }
+        key-pressed(event) => {
+            return root.key-pressed(event);
+        }
+
+        @children
+    }
+
+    // Keeps `Modal` true to the dialogs still there (a dialog removed while open).
+    ModalWatch { }
+
+    // Last, so it is drawn over every content; it has no pointer area, so the pointer goes through it.
+    TooltipHost { }
+}

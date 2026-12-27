@@ -1,0 +1,674 @@
+// The Kit's Dialog section (`docs/slint.md` › The Kit, `crates/dome-ui/ui/components/dialog/dialog.slint`): the three
+// sizes, the delete confirmations of § 6.4 (the default on «Cancel» for what cannot be undone, the primary disabled
+// with its reason), a long text that wraps, a body that scrolls and three long actions, drawn as still pictures in
+// frames the size of a window's content; the parts of the larger dialogs (Settings, the shortcuts, About, § 6.10,
+// § 6.19); and a working one: the Recycle Bin confirmation that asks twice for system items, and the permanent delete,
+// opened from buttons and answered with the keyboard or the pointer. Kit only; texts are the Kit's own, not translated
+// (rule `untranslated` exempts `kit/`); the long ones are Italian, ~25 % longer than English (`docs/slint.md` ›
+// Typography).
+
+import {
+    Theme,
+    Size,
+    Spacing,
+    Radius,
+    Border,
+    Type,
+    TypeStep,
+    Icons,
+    Icon,
+    Label,
+    InkTone,
+    LabelWrap,
+    KitState,
+    Button,
+    ButtonVariant,
+    Checkbox,
+    CheckboxState,
+    Dialog,
+    DialogAction,
+    DialogSize,
+    DialogLook,
+    DialogBodyLayout,
+    Kbd,
+    ScrollArea,
+    Tabs,
+    TabItem,
+    TabPanel,
+} from "@dome-ui";
+import { KitSection, KitRow, KitWrap, KitSideScroll } from "kit-parts.slint";
+
+struct KitDeleteRow { name: string, size: string, icon: image }
+
+// A row of the larger dialogs' samples: Settings' label and value, a shortcut's action and keys.
+struct KitSettingRow { label: string, value: string }
+
+global KitDialogData {
+    out property <[DialogAction]> ok-cancel: [
+        { text: "Open 12 items", variant: ButtonVariant.primary },
+        { text: "Cancel", variant: ButtonVariant.secondary },
+    ];
+    out property <[DialogAction]> permanent: [
+        { text: "Delete permanently", variant: ButtonVariant.danger },
+        { text: "Cancel", variant: ButtonVariant.secondary },
+    ];
+    out property <[DialogAction]> only-system: [
+        {
+            text: "Move to Recycle Bin",
+            variant: ButtonVariant.primary,
+            disabled: true,
+            reason: "Only system items are selected",
+        },
+        { text: "Cancel", variant: ButtonVariant.secondary },
+    ];
+    out property <[DialogAction]> italian: [
+        { text: "Sposta nel Cestino", variant: ButtonVariant.primary },
+        { text: "Annulla", variant: ButtonVariant.secondary },
+    ];
+    // Three long Italian actions in a small dialog: too wide for a row, they stack full width.
+    out property <[DialogAction]> italian-three: [
+        { text: "Elimina definitivamente", variant: ButtonVariant.danger },
+        { text: "Sposta nel Cestino", variant: ButtonVariant.secondary },
+        { text: "Annulla", variant: ButtonVariant.secondary },
+    ];
+    out property <[DialogAction]> close: [{ text: "Close", variant: ButtonVariant.secondary }];
+    // Settings' bar (§ 6.10): «Restore the defaults…» asks in the bar, so it keeps the dialog open.
+    out property <[DialogAction]> restore: [
+        { text: "Restore the defaults…", variant: ButtonVariant.ghost, keep-open: true },
+    ];
+    out property <[string]> settings-sections: [
+        "General",
+        "Appearance",
+        "Scan",
+        "Saved summaries",
+        "Columns",
+        "File Explorer",
+    ];
+    out property <[KitSettingRow]> settings-rows: [
+        { label: "Language", value: "Like Windows (Italian)" },
+        { label: "Units", value: "Like File Explorer" },
+        { label: "CSV files", value: "Like Windows ( ; )" },
+        {
+            label: "Notifications",
+            value: "Tell me when a scan ends and DiskDome is not in front"
+        },
+    ];
+    out property <[KitSettingRow]> shortcuts-general: [
+        { label: "Command palette", value: "Ctrl+K" },
+        { label: "Keyboard shortcuts", value: "Ctrl+\\" },
+        { label: "Settings", value: "Ctrl+," },
+    ];
+    out property <[KitSettingRow]> shortcuts-explore: [
+        { label: "Search", value: "Ctrl+F" },
+        { label: "Scan again", value: "F5" },
+        { label: "Back", value: "Alt+←" },
+    ];
+    out property <[TabItem]> about: [{ text: "DiskDome" }, { text: "Licence" }, { text: "Third-party components" }];
+    out property <[DialogAction]> system: [
+        { text: "Delete system files", variant: ButtonVariant.danger },
+        { text: "Cancel", variant: ButtonVariant.secondary },
+    ];
+    out property <[KitDeleteRow]> selection: [
+        { name: "Montaggio vacanze 2025.mp4", size: "3.9 GB", icon: Icons.file-video },
+        { name: "pagefile.sys", size: "16.0 GB", icon: Icons.cpu },
+        { name: "hiberfil.sys", size: "6.4 GB", icon: Icons.cpu },
+    ];
+    out property <[KitDeleteRow]> system-items: [
+        { name: "pagefile.sys", size: "16.0 GB", icon: Icons.cpu },
+        { name: "hiberfil.sys", size: "6.4 GB", icon: Icons.cpu },
+    ];
+    out property <string> long-title: "Spostare nel Cestino i 3 elementi selezionati nella cartella Download?";
+    out property <string> long-text: "Gli elementi restano nel Cestino finché non lo svuoti: puoi ripristinarli da lì o con Annulla nella notifica che compare quando l'azione è finita.";
+    out property <string> body-line: "Ogni elemento si apre con il proprio programma: potrebbero aprirsi molte finestre.";
+}
+
+// One row of a deleted item: icon, name, size.
+component KitDeleteLine inherits HorizontalLayout {
+    in property <KitDeleteRow> item;
+
+    spacing: Spacing.label-gap;
+
+    VerticalLayout {
+        alignment: center;
+
+        Icon {
+            source: root.item.icon;
+        }
+    }
+
+    Label {
+        text: root.item.name;
+        horizontal-stretch: 1;
+    }
+
+    Label {
+        text: root.item.size;
+        tone: InkTone.muted;
+    }
+}
+
+// A stand-in for the built `warning` InfoBar (`crates/dome-ui/ui/components/notice/info-bar.slint`): its icon and its
+// sentence.
+component KitWarningLine inherits HorizontalLayout {
+    in property <string> text;
+
+    spacing: Spacing.label-gap;
+
+    VerticalLayout {
+        alignment: start;
+
+        Icon {
+            source: Icons.triangle-alert;
+            tone: InkTone.warning;
+        }
+    }
+
+    Label {
+        text: root.text;
+        wrap: LabelWrap.word;
+        horizontal-stretch: 1;
+    }
+}
+
+// A column of the shortcuts' sample: each row its action and its keys.
+component KitShortcutColumn inherits VerticalLayout {
+    in property <[KitSettingRow]> rows;
+
+    spacing: Spacing.space-8;
+    horizontal-stretch: 1;
+
+    for row in root.rows: HorizontalLayout {
+        Label {
+            text: row.label;
+            horizontal-stretch: 1;
+        }
+
+        Kbd {
+            text: row.value;
+        }
+    }
+}
+
+// A frame the size of a window's content around one dialog, which covers it.
+component KitDialogFrame inherits Rectangle {
+    in property <DialogSize> size;
+    // The dialog's width: its size's, or the fixed width it is given.
+    in property <length> panel-width: DialogLook.width(root.size);
+
+    width: root.panel-width + 2 * Size.dialog-margin;
+    height: Spacing.space-48 * 4;
+    background: Theme.bg;
+    border-radius: Radius.radius-panel;
+    clip: true;
+
+    @children
+}
+
+// A dialog drawn open and still in its frame, its focus ring shown on the default action: the samples' pictures.
+component KitStillDialog inherits Dialog {
+    open: true;
+    kit-state: KitState.focus;
+}
+
+export component KitDialogSection inherits VerticalLayout {
+    // The working dialogs and what was chosen.
+    property <bool> recycle-open;
+    property <bool> system-open;
+    property <bool> permanent-open;
+    // The «Include system items» box: ticked, the system items join and a second dialog asks again.
+    property <CheckboxState> system-state;
+    property <bool> include-system: root.system-state == CheckboxState.checked;
+    property <string> chosen: "nothing yet";
+
+    KitSection {
+        title: "Dialog · sizes";
+
+        KitRow {
+            name: "small, normal";
+
+            KitWrap {
+                KitDialogFrame {
+                    size: DialogSize.small;
+
+                    KitStillDialog {
+                        size: DialogSize.small;
+                        title: "Open 12 items?";
+                        description: "Each one opens with its program: there may be 12 windows.";
+                        actions: KitDialogData.ok-cancel;
+                        default-index: 0;
+                        cancel-index: 1;
+                    }
+                }
+
+                KitDialogFrame {
+                    size: DialogSize.normal;
+
+                    KitStillDialog {
+                        title: "Move 3 items to the Recycle Bin?";
+                        description: "You can restore them from the Recycle Bin, or with Undo in the notice.";
+                        actions: KitDialogData.italian;
+                        default-index: 0;
+                        cancel-index: 1;
+                    }
+                }
+            }
+        }
+
+        KitRow {
+            name: "large";
+
+            KitDialogFrame {
+                size: DialogSize.large;
+
+                KitStillDialog {
+                    size: DialogSize.large;
+                    title: "About DiskDome";
+                    description: "A fast, lightweight disk space analyzer. Licensed under the GPL, version 3 or later.";
+                    actions: KitDialogData.close;
+                    default-index: 0;
+                    cancel-index: 0;
+                }
+            }
+        }
+    }
+
+    KitSection {
+        title: "Dialog · delete confirmations (§ 6.4)";
+
+        KitRow {
+            name: "permanent, only system";
+
+            KitWrap {
+                KitDialogFrame {
+                    size: DialogSize.normal;
+
+                    // Irreversible: Enter does not delete, «Cancel» is the default.
+                KitStillDialog {
+                        title: "Delete 3 items permanently?";
+                        description: "You won't be able to recover them.";
+                        actions: KitDialogData.permanent;
+                        default-index: 1;
+                        cancel-index: 1;
+                    }
+                }
+
+                KitDialogFrame {
+                    size: DialogSize.normal;
+
+                    KitStillDialog {
+                        title: "Move 2 items to the Recycle Bin?";
+                        actions: KitDialogData.only-system;
+                        default-index: 0;
+                        cancel-index: 1;
+
+                        KitWarningLine {
+                            text: "2 items are system files: Windows may stop working.";
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    KitSection {
+        title: "Dialog · overflow";
+
+        KitRow {
+            name: "wraps, scrolls";
+
+            KitWrap {
+                KitDialogFrame {
+                    size: DialogSize.small;
+
+                    KitStillDialog {
+                        size: DialogSize.small;
+                        title: KitDialogData.long-title;
+                        description: KitDialogData.long-text;
+                        actions: KitDialogData.italian;
+                        default-index: 0;
+                        cancel-index: 1;
+                    }
+                }
+
+                KitDialogFrame {
+                    size: DialogSize.small;
+
+                    // Taller than its frame: the body scrolls between the title and the buttons.
+                KitStillDialog {
+                        size: DialogSize.small;
+                        title: "Aprire 12 elementi?";
+                        actions: KitDialogData.italian;
+                        default-index: 0;
+                        cancel-index: 1;
+
+                        for line in KitDialogData.selection: KitDeleteLine {
+                            item: line;
+                        }
+
+                        for line in KitDialogData.selection: KitDeleteLine {
+                            item: line;
+                        }
+
+                        Label {
+                            text: KitDialogData.body-line;
+                            wrap: LabelWrap.word;
+                        }
+                    }
+                }
+
+                // Three long actions, wider than the panel: they stack full width, each label whole; the frame is as
+                // tall as the dialog: its margins, its edge and padding above and below, the one-line title, the
+                // footer's padding, then three buttons and the two gaps between them.
+                KitDialogFrame {
+                    size: DialogSize.small;
+                    height: 2 * (Size.dialog-margin + Border.border-hairline + Spacing.dialog-pad)
+                        + Type.line(TypeStep.title) + Spacing.dialog-pad
+                        + KitDialogData.italian-three.length * Size.dialog-button
+                        + (KitDialogData.italian-three.length - 1) * Size.dialog-button-gap;
+
+                    KitStillDialog {
+                        size: DialogSize.small;
+                        title: "Eliminare 3 elementi?";
+                        actions: KitDialogData.italian-three;
+                        default-index: 2;
+                        cancel-index: 2;
+                    }
+                }
+            }
+        }
+    }
+
+    // The parts of the larger dialogs (§ 6.10, § 6.19), as still pictures at their true size, each scrolled sideways in
+    // its own frame where the row is narrower: samples of the parts, not the screens.
+    KitSection {
+        title: "Dialog · parts: Settings, shortcuts, About";
+
+        KitRow {
+            name: "Settings: fixed, flush, no title, the bar's start";
+
+            KitSideScroll {
+                KitDialogFrame {
+                    panel-width: Size.dialog-settings-w;
+                    height: Size.dialog-settings-h + 2 * Size.dialog-margin;
+
+                    KitStillDialog {
+                        fixed-width: Size.dialog-settings-w;
+                        fixed-height: Size.dialog-settings-h;
+                        body-layout: DialogBodyLayout.flush;
+                        title-shown: false;
+                        title: "Settings";
+                        start-actions: KitDialogData.restore;
+                        footer-note: "Changes apply at once: nothing to save.";
+                        actions: KitDialogData.close;
+                        default-index: 0;
+                        cancel-index: 0;
+
+                        HorizontalLayout {
+                            vertical-stretch: 1;
+
+                            Rectangle {
+                                width: Size.settings-nav-w;
+                                background: Theme.bg;
+
+                                VerticalLayout {
+                                    padding: Spacing.dialog-pad;
+                                    spacing: Spacing.space-8;
+                                    alignment: start;
+
+                                    Label {
+                                        text: "Settings";
+                                        step: TypeStep.caption-strong;
+                                        tone: InkTone.muted;
+                                    }
+
+                                    for section in KitDialogData.settings-sections: Label {
+                                        text: section;
+                                    }
+                                }
+                            }
+
+                            ScrollArea {
+                                horizontal-stretch: 1;
+
+                                VerticalLayout {
+                                    padding: Spacing.dialog-pad;
+                                    spacing: Spacing.dialog-gap;
+
+                                    Label {
+                                        text: "General";
+                                        step: TypeStep.title;
+                                    }
+
+                                    for row in KitDialogData.settings-rows: HorizontalLayout {
+                                        spacing: Spacing.dialog-gap;
+
+                                        Label {
+                                            width: Size.form-label-w;
+                                            text: row.label;
+                                        }
+
+                                        Label {
+                                            text: row.value;
+                                            tone: InkTone.muted;
+                                            wrap: LabelWrap.word;
+                                            horizontal-stretch: 1;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        KitRow {
+            name: "shortcuts: a search field in the title row, a note";
+
+            KitSideScroll {
+                KitDialogFrame {
+                    panel-width: Size.dialog-settings-w;
+                    // Taller than a confirmation's frame: the title row, three shortcuts and the note's two lines.
+                    height: Spacing.space-48 * 6;
+
+                    KitStillDialog {
+                        fixed-width: Size.dialog-settings-w;
+                        title: "Keyboard shortcuts";
+                        search-placeholder: "Search an action or a key";
+                        footer-note: "Windows' shortcuts work here too. In menus and in the palette every command shows its own.";
+                        actions: KitDialogData.close;
+                        default-index: 0;
+                        cancel-index: 0;
+
+                        HorizontalLayout {
+                            spacing: Spacing.dialog-pad;
+
+                            KitShortcutColumn {
+                                rows: KitDialogData.shortcuts-general;
+                            }
+
+                            KitShortcutColumn {
+                                rows: KitDialogData.shortcuts-explore;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        KitRow {
+            name: "About: fixed, flush, tabs of one height";
+
+            KitDialogFrame {
+                panel-width: Size.dialog-about-w;
+                height: Size.dialog-about-h + 2 * Size.dialog-margin;
+
+                KitStillDialog {
+                    fixed-width: Size.dialog-about-w;
+                    fixed-height: Size.dialog-about-h;
+                    body-layout: DialogBodyLayout.flush;
+                    title: "About DiskDome";
+                    actions: KitDialogData.close;
+                    default-index: 0;
+                    cancel-index: 0;
+
+                    about-tabs := Tabs {
+                        items: KitDialogData.about;
+                        ground: Theme.raised;
+                        accessible-label: "About DiskDome";
+                    }
+
+                    TabPanel {
+                        vertical-stretch: 1;
+                        accessible-label: KitDialogData.about[about-tabs.current-index].text;
+
+                        VerticalLayout {
+                            padding: Spacing.dialog-pad;
+                            spacing: Spacing.dialog-gap;
+                            alignment: start;
+
+                            Label {
+                                text: "DiskDome";
+                                step: TypeStep.title;
+                            }
+
+                            Label {
+                                text: "A fast, lightweight disk space analyzer. Licensed under the GPL, version 3 or later.";
+                                wrap: LabelWrap.word;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    KitSection {
+        title: "Dialog · working";
+
+        KitRow {
+            name: "asks twice";
+
+            // The stage grows to hold a dialog only while one is open: closed, it is as tall as its buttons and line.
+            Rectangle {
+                width: Size.dialog-md + 2 * Size.dialog-margin;
+                height: root.recycle-open || root.system-open || root.permanent-open ? Spacing.space-48 * 8 : stage-content.preferred-height;
+                background: Theme.bg;
+                border-radius: Radius.radius-panel;
+                clip: true;
+
+                stage-content := VerticalLayout {
+                    padding: Size.panel-pad;
+                    spacing: Spacing.space-8;
+                    alignment: start;
+
+                    HorizontalLayout {
+                        spacing: Spacing.group-gap;
+                        alignment: start;
+
+                        recycle-button := Button {
+                            text: "Move to Recycle Bin…";
+                            icon: Icons.trash-2;
+                            clicked => {
+                                root.system-state = CheckboxState.unchecked;
+                                root.recycle-open = true;
+                            }
+                        }
+
+                        permanent-button := Button {
+                            text: "Delete permanently…";
+                            variant: ButtonVariant.danger-ghost;
+                            clicked => {
+                                root.permanent-open = true;
+                            }
+                        }
+                    }
+
+                    Label {
+                        text: "chosen: " + root.chosen;
+                        tone: InkTone.muted;
+                    }
+                }
+
+                // Unticked, the system items are left out and the button says so; ticked, it reads «Continue» and a
+                // second dialog asks again.
+                Dialog {
+                    open <=> root.recycle-open;
+                    title: root.include-system ? "Move 3 items to the Recycle Bin?" : "Move 1 item to the Recycle Bin?";
+                    actions: [
+                        {
+                            text: root.include-system ? "Continue" : "Move the other 1 to the Recycle Bin",
+                            variant: ButtonVariant.primary,
+                        },
+                        { text: "Cancel", variant: ButtonVariant.secondary },
+                    ];
+                    default-index: 0;
+                    cancel-index: 1;
+                    activated(index) => {
+                        if (index == 0 && root.include-system) {
+                            root.system-open = true;
+                        } else {
+                            root.chosen = index == 0 ? "moved 1 to the Recycle Bin" : "cancelled";
+                        }
+                    }
+                    closed => {
+                        if (!root.system-open) {
+                            recycle-button.focus();
+                        }
+                    }
+
+                    for line in KitDialogData.selection: KitDeleteLine {
+                        item: line;
+                    }
+
+                    KitWarningLine {
+                        text: "2 items are system files: Windows may stop working.";
+                    }
+
+                    Checkbox {
+                        text: "Include system items";
+                        state <=> root.system-state;
+                    }
+                }
+
+                Dialog {
+                    open <=> root.system-open;
+                    title: "Delete system files?";
+                    description: "pagefile.sys and hiberfil.sys are usually locked while Windows runs: to shrink them, use Windows' own settings (virtual memory, hibernation).";
+                    actions: KitDialogData.system;
+                    default-index: 1;
+                    cancel-index: 1;
+                    activated(index) => {
+                        root.chosen = index == 0 ? "deleted the system files" : "cancelled at the second question";
+                    }
+                    closed => {
+                        recycle-button.focus();
+                    }
+
+                    for line in KitDialogData.system-items: KitDeleteLine {
+                        item: line;
+                    }
+                }
+
+                Dialog {
+                    open <=> root.permanent-open;
+                    title: "Delete 3 items permanently?";
+                    description: "You won't be able to recover them.";
+                    actions: KitDialogData.permanent;
+                    default-index: 1;
+                    cancel-index: 1;
+                    activated(index) => {
+                        root.chosen = index == 0 ? "deleted permanently" : "cancelled";
+                    }
+                    closed => {
+                        permanent-button.focus();
+                    }
+
+                    for line in KitDialogData.selection: KitDeleteLine {
+                        item: line;
+                    }
+                }
+            }
+        }
+    }
+}

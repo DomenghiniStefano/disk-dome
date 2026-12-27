@@ -1,0 +1,221 @@
+// The Popup's test window (`tests/popup_headless.rs`): «Options» in the top-left corner opens a popup with a check box
+// and «Apply»; «About» in the bottom-left corner opens one with a long text and no control, which has no room below
+// and opens above; «Details», at the top in the middle, opens one that takes the focus on its panel (`auto-focus:
+// panel`) over «First» and «Last»; «Behind», in the bottom-right corner, counts the clicks that reach it and can take
+// the focus when the options close. «Tall», in the middle of the left half, opens one with a content taller than the
+// window; on the right, an area scrolls a long content. Tests only; texts are the test's own, not translated.
+
+import {
+    DomeWindow,
+    Popup,
+    PopupFocus,
+    PopupSide,
+    Button,
+    ButtonVariant,
+    Checkbox,
+    CheckboxState,
+    Label,
+    LabelWrap,
+    Size,
+    Theme,
+    Motion,
+    ScrollArea,
+} from "@dome-ui";
+
+export component KitPopupHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // The options' popup: a click outside also reaches what it falls on; Esc closes it.
+    in property <bool> passes;
+    in property <bool> escape-closes: true;
+    // The options' `closed` moves the focus to «Behind», as a screen moves it to what the popup's action opens.
+    in property <bool> focus-behind-on-close;
+    // Windows' «Animation effects» off.
+    in property <bool> reduced;
+    changed reduced => {
+        Motion.reduced = self.reduced;
+    }
+
+    out property <bool> options-open: options.is-open;
+    out property <bool> about-open: about.is-open;
+    out property <bool> about-above: about.placed == PopupSide.top;
+    out property <length> options-frame-x: options.frame-x;
+    out property <length> options-frame-width: options.frame-width;
+    out property <length> about-frame-width: about.frame-width;
+    out property <length> trigger-height: options-trigger.height;
+    out property <length> about-y: about-anchor.y;
+    out property <length> behind-x: behind.x;
+    out property <length> behind-y: behind.y;
+    // Copied from the check box, which sits in the popup and cannot be read from outside it.
+    out property <bool> box-checked;
+    // How many times «Apply» was clicked, how many times the options' popup closed, clicks that reached «Behind».
+    out property <int> applied;
+    out property <int> closings;
+    out property <int> behind-clicks;
+    // The details' popup and the presses of its two controls.
+    out property <bool> details-open: details.is-open;
+    out property <length> details-x: details-anchor.x;
+    out property <int> first-presses;
+    out property <int> last-presses;
+    // The tall popup's element and panel.
+    out property <length> tall-x: tall-anchor.x;
+    out property <length> tall-y: tall-anchor.y;
+    out property <length> tall-frame-x: tall.frame-x;
+    out property <length> tall-frame-y: tall.frame-y;
+    out property <length> tall-frame-height: tall.frame-height;
+    // The scrolled area behind the popups: where it is, and how far it scrolled.
+    out property <length> scrolled-x: scrolled.x;
+    out property <length> scrolled-y: scrolled.y;
+    out property <length> scrolled-offset: scrolled.content-y;
+
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: options-trigger.width;
+        height: options-trigger.height;
+
+        options-trigger := Button {
+            text: "Options";
+            variant: ButtonVariant.secondary;
+            clicked => {
+                options.open();
+            }
+        }
+
+        options := Popup {
+            label: "Map options";
+            passes-outside-click: root.passes;
+            close-on-escape: root.escape-closes;
+            closed => {
+                root.closings += 1;
+                if (root.focus-behind-on-close) {
+                    behind.focus();
+                }
+            }
+
+            Checkbox {
+                text: "Show names";
+                changed state => {
+                    root.box-checked = self.state == CheckboxState.checked;
+                }
+            }
+
+            Button {
+                text: "Apply";
+                clicked => {
+                    root.applied += 1;
+                }
+            }
+        }
+    }
+
+    about-anchor := Rectangle {
+        x: 0;
+        y: root.height - self.height;
+        width: about-trigger.width;
+        height: about-trigger.height;
+
+        about-trigger := Button {
+            text: "About";
+            variant: ButtonVariant.secondary;
+            clicked => {
+                about.open();
+            }
+        }
+
+        about := Popup {
+            label: "About this drive";
+
+            Label {
+                text: "Live updates follow every change on this drive through its journal, so the totals stay right while you work.";
+                wrap: LabelWrap.word;
+            }
+        }
+    }
+
+    details-anchor := Rectangle {
+        x: root.width / 2;
+        y: 0;
+        width: details-trigger.width;
+        height: details-trigger.height;
+
+        details-trigger := Button {
+            text: "Details";
+            variant: ButtonVariant.secondary;
+            clicked => {
+                details.open();
+            }
+        }
+
+        details := Popup {
+            label: "Scan details";
+            auto-focus: PopupFocus.panel;
+
+            Button {
+                text: "First";
+                clicked => {
+                    root.first-presses += 1;
+                }
+            }
+
+            Button {
+                text: "Last";
+                clicked => {
+                    root.last-presses += 1;
+                }
+            }
+        }
+    }
+
+    tall-anchor := Rectangle {
+        x: root.width / 4;
+        y: root.height / 2;
+        width: tall-trigger.width;
+        height: tall-trigger.height;
+
+        tall-trigger := Button {
+            text: "Tall";
+            variant: ButtonVariant.secondary;
+            clicked => {
+                tall.open();
+            }
+        }
+
+        tall := Popup {
+            label: "Every folder";
+
+            // A mark at the top of a content taller than the window: a scroll moves it away.
+            Rectangle {
+                height: Size.control;
+                background: Theme.accent;
+            }
+
+            Rectangle {
+                height: Size.window-min-h * 2;
+            }
+        }
+    }
+
+    // Behind the popups, a content longer than its area, which the wheel scrolls when no popup is open.
+    scrolled := ScrollArea {
+        x: root.width * 3 / 4;
+        y: root.height / 4;
+        width: Size.popup-width / 2;
+        height: Size.control * 4;
+
+        Rectangle {
+            height: Size.window-min-h;
+        }
+    }
+
+    behind := Button {
+        x: root.width - self.width;
+        y: root.height - self.height;
+        width: self.preferred-width;
+        text: "Behind";
+        clicked => {
+            root.behind-clicks += 1;
+        }
+    }
+}

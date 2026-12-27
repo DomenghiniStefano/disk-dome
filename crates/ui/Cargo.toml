@@ -1,0 +1,49 @@
+[package]
+name = "diskdome-ui"
+description = "DiskDome's desktop interface, built with Slint."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[lib]
+name = "diskdome_ui"
+path = "src/lib.rs"
+
+[[bin]]
+name = "diskdome"
+path = "src/main.rs"
+
+[dependencies]
+diskdome-core.workspace = true
+# The design system (Dome UI): its Slint half is imported as `@dome-ui` (`build.rs`).
+dome-ui.workspace = true
+diskdome-treemap.workspace = true
+slint = { workspace = true, features = ["raw-window-handle-06"] }
+# This PC's volumes and the own title bar (Windows).
+diskdome-platform.workspace = true
+# The window's native handle, for the own title bar.
+raw-window-handle.workspace = true
+# The Kit's search with regular expressions (MIT OR Apache-2.0); the app's own search will use it too.
+regex = { version = "1", optional = true }
+
+[build-dependencies]
+slint-build.workspace = true
+
+[features]
+# The Kit window of the design system (`docs/slint.md` › The Kit): development only, never in a release.
+kit = ["dep:regex"]
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+# The off-screen platform of the tests and the measurements.
+dome-ui-headless = { workspace = true, features = ["testing"] }
+# Slint's own test API: the tests read what a screen reader is told (an element's accessible role, label and
+# description).
+i-slint-backend-testing.workspace = true
+# The design rules test reads the .slint sources (MIT OR Apache-2.0).
+regex = "1"

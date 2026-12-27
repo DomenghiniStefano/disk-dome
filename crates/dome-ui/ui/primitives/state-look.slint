@@ -1,0 +1,59 @@
+// The fills under the pointer and pressed (`docs/screens.md` § 5, the states table), written once: the veil for
+// everything with no fill at rest (a ghost button, a toggle that is off, a tab, a segment, a menu item, a breadcrumb
+// segment, a status bar item), the steps of each filled control's fill, the look of a chosen item, and the fade of
+// what is disabled.
+//
+// Not a component of the design system: screens never use it. `index.slint` exports it only for an app's own
+// components built from Dome UI's (DiskDome's drive tabs and operations item, `docs/slint.md` › Layers and files).
+
+import { Theme } from "../tokens/theme.slint";
+import { InkTone } from "../tones.slint";
+import { Opacity } from "../tokens/opacity.slint";
+
+export global StateLook {
+    // A disabled control, or a disabled item of one, fades whole: one opacity on its container, never per colour.
+    public pure function faded(enabled: bool) -> float {
+        return enabled ? 1 : Opacity.disabled;
+    }
+
+    // An item of a group that fades whole while disabled (a radio, a segment, an option card, a chip of a group): a
+    // disabled item fades on its own only while its group does not, so in a disabled group it fades once, as its
+    // siblings (`docs/slint.md` › Components).
+    public pure function item-faded(item-enabled: bool, group-enabled: bool) -> float {
+        return faded(item-enabled || !group-enabled);
+    }
+
+    // The translucent veil over whatever ground the control sits on: `state-press`, `state-hover`, or none.
+    public pure function veil(hovered: bool, pressed: bool) -> color {
+        return pressed ? Theme.state-press : hovered ? Theme.state-hover : transparent;
+    }
+
+    // A filled control's fill: its rest colour, its `-hover` step under the pointer, its `-pressed` step pressed.
+    public pure function accent(hovered: bool, pressed: bool) -> color {
+        return pressed ? Theme.accent-pressed : hovered ? Theme.accent-hover : Theme.accent;
+    }
+
+    public pure function danger(hovered: bool, pressed: bool) -> color {
+        return pressed ? Theme.danger-pressed : hovered ? Theme.danger-hover : Theme.danger;
+    }
+
+    public pure function control(hovered: bool, pressed: bool) -> color {
+        return pressed ? Theme.control-pressed : hovered ? Theme.control-hover : Theme.control;
+    }
+
+    // A chosen item with no fill at rest (a checked toggle, the chosen segment): `accent-soft` whatever the pointer
+    // (a toggle lays `chosen-veil` over it), with `accent-text`; the others take the veil, in `ink-muted`.
+    public pure function chosen-fill(chosen: bool, hovered: bool, pressed: bool) -> color {
+        return chosen ? Theme.accent-soft : veil(hovered, pressed);
+    }
+
+    // Laid over `chosen-fill` where a click on the chosen item undoes it (a checked toggle, a toggle chip that is on):
+    // the veil under the pointer, so it still answers; nothing on the others, which `chosen-fill` already veils.
+    public pure function chosen-veil(chosen: bool, hovered: bool, pressed: bool) -> color {
+        return chosen ? veil(hovered, pressed) : transparent;
+    }
+
+    public pure function chosen-tone(chosen: bool) -> InkTone {
+        return chosen ? InkTone.accent : InkTone.muted;
+    }
+}

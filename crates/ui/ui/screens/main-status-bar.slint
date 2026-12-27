@@ -1,0 +1,52 @@
+// The status bar (§ 2.1, § 6.11): before the first scan, the running operations (ActionProgress, which takes no room
+// with none), the scan mode and the unit at the right. The drive's counts, the selection and «Live» join it with the
+// scan. The mode and the unit open Settings and switch the units once those exist: plain texts until then.
+
+import {
+    BarSeparator,
+    BarSeparatorVariant,
+    StatusBar,
+    StatusBarItem,
+} from "@dome-ui";
+import { ActionProgress } from "../components/action-progress.slint";
+import { Operation } from "../components/operation.slint";
+
+// The running operations (`crates/ui/ui/components/action-progress.slint`), fed by Rust once scans and file actions
+// run.
+export global OperationsApi {
+    in property <[Operation]> operations;
+
+    // «Stop» on an operation.
+    callback stop-requested(id: int);
+}
+
+export component MainStatusBar inherits StatusBar {
+    Rectangle {
+        horizontal-stretch: 1;
+    }
+
+    ActionProgress {
+        operations: OperationsApi.operations;
+        stop-requested(id) => {
+            OperationsApi.stop-requested(id);
+        }
+    }
+
+    if OperationsApi.operations.length > 0: BarSeparator {
+        variant: BarSeparatorVariant.statusbar;
+    }
+
+    StatusBarItem {
+        text: @tr("Drive's index");
+        tooltip: @tr("Scan mode");
+    }
+
+    BarSeparator {
+        variant: BarSeparatorVariant.statusbar;
+    }
+
+    StatusBarItem {
+        text: @tr("GB");
+        tooltip: @tr("Units: like File Explorer");
+    }
+}

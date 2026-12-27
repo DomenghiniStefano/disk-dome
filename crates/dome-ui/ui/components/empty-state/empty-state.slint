@@ -1,0 +1,247 @@
+// EmptyState: what an area says when it has nothing to show («No matches», a view without its data, a drive not
+// scanned yet), as shadcn's Empty. It takes the whole area it is given and centres its content there, `inset` from the
+// edges: a 32 px (`empty-icon`) icon (alone or on a filled square, its `media`), a `display` title, a `body`
+// `ink-muted` description, one or two actions, then the screen's own content (its children: the drive cards, the scan
+// mode's line, § 6.7, § 6.16). Icon, title, description and content are `empty-gap` apart, the actions `section-gap`
+// under the text; each part is left out when empty. Title and description are centred and wrap between words within
+// `text-width`, so a wide area keeps them a readable block; the content under them may be wider. A short area asks for
+// the content's height (the screen scrolls). The action is a `secondary` large button, and a second one a ghost of the
+// same size `group-gap` after it («Change the filters · Clear filters», § 6.6), each with its own `enabled` and the
+// tooltip that says why it is off; in an area narrower than the pair (the
+// side panel) the two go one under the other, `group-gap` apart, each centred, so the pair never sets the state's
+// minimum width (only the wider action does). The screen's call to action takes the `hero` size
+// (`crates/dome-ui/ui/components/button/button.slint`: one per screen).
+//
+// Accessibility: a `groupbox` named by its title and described by its description, a polite live region (screen
+// readers say it when it replaces content that went), tested on the Kit (`crates/ui/tests/kit_notice_headless.rs`;
+// Slint 1.19 exposes the live region as a property and no announcement).
+
+import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { Theme } from "../../tokens/theme.slint";
+import { TypeStep } from "../../tokens/type.slint";
+import { InkTone } from "../../tones.slint";
+import { Label, LabelWrap } from "../label/label.slint";
+import { Icon } from "../icon/icon.slint";
+import { Button, ButtonSize, ButtonVariant } from "../button/button.slint";
+
+// How the icon is drawn, as shadcn's `EmptyMedia` variants: `plain`, the icon alone in `ink-faint`; `icon`, the icon in
+// `ink-muted` centred on a `control` square (`radius-card`), `empty-media-pad` around it.
+export enum EmptyStateMedia { plain, icon }
+
+// Media → look. One place, so the Kit and the screens can never disagree.
+global EmptyStateLook {
+    public pure function fill(media: EmptyStateMedia) -> color {
+        return media == EmptyStateMedia.icon ? Theme.control : transparent;
+    }
+
+    public pure function pad(media: EmptyStateMedia) -> length {
+        return media == EmptyStateMedia.icon ? Size.empty-media-pad : 0;
+    }
+
+    public pure function tone(media: EmptyStateMedia) -> InkTone {
+        return media == EmptyStateMedia.icon ? InkTone.muted : InkTone.faint;
+    }
+}
+
+export component EmptyState {
+    // One of `Icons`; none when empty.
+    in property <image> icon;
+    // How the icon is drawn: alone (`plain`) or on a filled square (`icon`).
+    in property <EmptyStateMedia> media: EmptyStateMedia.plain;
+    in property <string> title;
+    // What happened and what to do, in one sentence (§ 6.9).
+    in property <string> description;
+    // The action's text; no action when empty.
+    in property <string> action;
+    in property <image> action-icon;
+    in property <ButtonVariant> action-variant: ButtonVariant.secondary;
+    // `large` (`docs/slint.md` › Sizes and density: empty-state actions); `hero` for the screen's call to action.
+    in property <ButtonSize> action-size: ButtonSize.large;
+    in property <bool> action-enabled: true;
+    // On a disabled action, why.
+    in property <string> action-tooltip;
+    // How wide the title and the description run before they wrap.
+    in property <length> text-width: Size.empty-w;
+    // The room kept around the content, inside the area.
+    in property <length> inset: Spacing.section-gap;
+
+    // A second action, a ghost button of the same size `group-gap` after the first («Change the filters · Clear
+    // filters», § 6.6); none when empty. Off as the first one, saying why (nothing to clear).
+    in property <string> second-action;
+    in property <bool> second-action-enabled: true;
+    in property <string> second-action-tooltip;
+
+    // The action was pressed.
+    callback action-clicked;
+    callback second-action-clicked;
+
+    property <bool> has-icon: root.icon.width > 0;
+    property <bool> has-title: root.title != "";
+    property <bool> has-description: root.description != "";
+    property <bool> has-action: root.action != "";
+    property <bool> has-second-action: root.second-action != "";
+    // The actions' own widths and height, copied out of their `if`s by their handlers (`docs/slint.md` › Slint 1.19
+    // traps), and the pair's width side by side.
+    property <length> measured-first-width;
+    property <length> measured-second-width;
+    property <length> measured-height;
+    property <length> first-width: root.has-action ? root.measured-first-width : 0;
+    property <length> second-width: root.has-second-action ? root.measured-second-width : 0;
+    property <length> action-height: root.measured-height;
+    property <length> pair-width: root.first-width + root.second-width + (root.has-action && root.has-second-action ? Spacing.group-gap : 0);
+
+    min-width: frame.min-width;
+    preferred-width: frame.preferred-width;
+    min-height: frame.min-height;
+    preferred-height: frame.preferred-height;
+    // It takes the whole area and centres its content there.
+    max-width: Size.unbounded;
+    max-height: Size.unbounded;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+
+    accessible-role: groupbox;
+    accessible-label: root.title;
+    accessible-description: root.description;
+    // It usually appears in place of content that went (a search with no match): screen readers say it.
+    accessible-live-region: AccessibleLiveness.polite;
+
+    frame := VerticalLayout {
+        padding: root.inset;
+        alignment: center;
+
+        HorizontalLayout {
+            alignment: center;
+
+            VerticalLayout {
+                spacing: Size.empty-gap;
+
+                if root.has-icon: HorizontalLayout {
+                    alignment: center;
+
+                    Rectangle {
+                        background: EmptyStateLook.fill(root.media);
+                        border-radius: Radius.radius-card;
+
+                        HorizontalLayout {
+                            padding: EmptyStateLook.pad(root.media);
+
+                            Icon {
+                                source: root.icon;
+                                side: Size.empty-icon;
+                                tone: EmptyStateLook.tone(root.media);
+                            }
+                        }
+                    }
+                }
+
+                // The texts stop at `text-width`; the content under them may be wider (a row of drive cards).
+                if root.has-title: HorizontalLayout {
+                    alignment: center;
+
+                    Label {
+                        max-width: root.text-width;
+                        text: root.title;
+                        step: TypeStep.display;
+                        align: TextHorizontalAlignment.center;
+                        wrap: LabelWrap.word;
+                        // The empty state carries it as its accessible name.
+                        accessible-role: none;
+                    }
+                }
+
+                if root.has-description: HorizontalLayout {
+                    alignment: center;
+
+                    Label {
+                        max-width: root.text-width;
+                        text: root.description;
+                        step: TypeStep.body;
+                        tone: InkTone.muted;
+                        align: TextHorizontalAlignment.center;
+                        wrap: LabelWrap.word;
+                        // The empty state carries it as its accessible description.
+                        accessible-role: none;
+                    }
+                }
+
+                // The action stands apart from the text: `section-gap` above it, in all.
+                if root.has-action || root.has-second-action: HorizontalLayout {
+                    alignment: center;
+                    padding-top: Spacing.section-gap - Size.empty-gap;
+
+                    // Placed by hand, not by a layout: the pair side by side when the area gives it its width, else
+                    // one under the other. Only the wider action sets the minimum width, so the pair never widens the
+                    // state, and the height follows the width as a wrapped text's does.
+                    actions := Rectangle {
+                        property <bool> stacked: self.width < root.pair-width;
+                        property <length> tall: self.stacked && root.has-action && root.has-second-action
+                            ? 2 * root.action-height + Spacing.group-gap
+                            : root.action-height;
+
+                        min-width: max(root.first-width, root.second-width);
+                        preferred-width: root.pair-width;
+                        max-width: root.pair-width;
+                        horizontal-stretch: 0;
+                        min-height: self.tall;
+                        preferred-height: self.tall;
+                        max-height: self.tall;
+
+                        if root.has-action: Button {
+                            x: actions.stacked ? (parent.width - root.first-width) / 2 : 0;
+                            y: 0;
+                            width: root.first-width;
+                            text: root.action;
+                            icon: root.action-icon;
+                            variant: root.action-variant;
+                            size: root.action-size;
+                            enabled: root.action-enabled;
+                            tooltip: root.action-tooltip;
+                            init => {
+                                root.measured-first-width = self.preferred-width;
+                                root.measured-height = self.height;
+                            }
+                            changed preferred-width => {
+                                root.measured-first-width = self.preferred-width;
+                            }
+                            changed height => {
+                                root.measured-height = self.height;
+                            }
+                            clicked => {
+                                root.action-clicked();
+                            }
+                        }
+
+                        if root.has-second-action: Button {
+                            x: actions.stacked ? (parent.width - root.second-width) / 2 : parent.width - root.second-width;
+                            y: actions.stacked && root.has-action ? root.action-height + Spacing.group-gap : 0;
+                            width: root.second-width;
+                            text: root.second-action;
+                            variant: ButtonVariant.ghost;
+                            size: root.action-size;
+                            enabled: root.second-action-enabled;
+                            tooltip: root.second-action-tooltip;
+                            init => {
+                                root.measured-second-width = self.preferred-width;
+                                root.measured-height = self.height;
+                            }
+                            changed preferred-width => {
+                                root.measured-second-width = self.preferred-width;
+                            }
+                            changed height => {
+                                root.measured-height = self.height;
+                            }
+                            clicked => {
+                                root.second-action-clicked();
+                            }
+                        }
+                    }
+                }
+
+                @children
+            }
+        }
+    }
+}

@@ -1,0 +1,114 @@
+// The Tooltip's test window (`tests/tooltip_headless.rs`): two buttons side by side in the top-left corner
+// (an icon-only one that says its label, one with its own text), a disabled one in the bottom-right corner, where the
+// tooltip must flip and shift, one after them with nothing to say, one in a list that scrolls, and one in the top-right
+// corner with a long Italian reason, and one under the top row the test removes while its tooltip shows. Tests only;
+// texts are the test's own, not translated.
+
+import {
+    DomeWindow,
+    Button,
+    Icons,
+    Size,
+    Spacing,
+    ButtonVariant,
+    Motion,
+} from "@dome-ui";
+
+export component KitTooltipHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // Windows' «Animation effects» off: the test turns it on and off here, since `Motion` is not exported to Rust.
+    in property <bool> reduced;
+    changed reduced => {
+        Motion.reduced = self.reduced;
+    }
+
+    out property <bool> first-shown: first.tooltip-shown;
+    out property <bool> second-shown: second.tooltip-shown;
+    out property <bool> far-shown: far.tooltip-shown;
+    out property <length> second-x: second.x;
+    out property <length> far-x: far.x;
+    out property <length> far-y: far.y;
+    out property <length> button-height: first.height;
+    out property <bool> scrolled-shown: scrolled.tooltip-shown;
+    // Where the scrolled button starts, before any scroll.
+    out property <length> scrolled-y: scroller.y + Size.toolbar;
+    out property <length> scroller-content-y: scroller.content-y;
+    out property <length> wordy-x: wordy.x;
+    // A button the test removes while its tooltip shows (card #227), and where it stands.
+    in property <bool> removable-there: true;
+    out property <length> removable-y: Size.toolbar * 2;
+
+    first := Button {
+        x: 0;
+        y: 0;
+        icon: Icons.refresh-cw;
+        accessible-label: "Scan again";
+    }
+
+    second := Button {
+        x: first.width + Spacing.group-gap;
+        y: 0;
+        text: "Export";
+        variant: ButtonVariant.secondary;
+        tooltip: "Save the scan as CSV, JSON or an HTML report";
+    }
+
+    far := Button {
+        x: parent.width - self.width;
+        y: parent.height - self.height;
+        text: "Rename";
+        variant: ButtonVariant.secondary;
+        enabled: false;
+        tooltip: "Select one item to rename it";
+    }
+
+    // Next in the Tab order after Export, with nothing to say.
+    plain := Button {
+        x: second.x + second.width + Spacing.group-gap;
+        y: 0;
+        text: "Plain";
+        variant: ButtonVariant.secondary;
+    }
+
+    // Last in the Tab order: a button in a list that scrolls, as in the Kit's page; a scroll that moves it closes its
+    // tooltip.
+    scroller := Flickable {
+        x: 0;
+        y: Size.toolbar * 4;
+        width: Size.menu-min;
+        height: Size.toolbar * 3;
+        content-height: Size.toolbar * 12;
+        mouse-drag-pan-enabled: false;
+
+        scrolled := Button {
+            x: 0;
+            y: Size.toolbar;
+            text: "Scrolled";
+            variant: ButtonVariant.secondary;
+            tooltip: "Moves with the list";
+        }
+    }
+
+    // In the top-right corner, a reason longer than `tooltip-max` in Italian: it wraps and stays inside the window.
+    // Out of the Tab order the tests walk.
+    wordy := Button {
+        x: parent.width - self.width;
+        y: 0;
+        text: "Rinomina";
+        variant: ButtonVariant.secondary;
+        focusable: false;
+        tooltip: "Seleziona un solo elemento per rinominarlo: con più elementi selezionati la rinomina non è disponibile";
+    }
+
+    // Under the top row, out of the Tab order: removed by the test while its tooltip shows, it takes the bubble with it.
+    if root.removable-there: Button {
+        x: 0;
+        y: root.removable-y;
+        text: "Removable";
+        variant: ButtonVariant.secondary;
+        focusable: false;
+        tooltip: "Goes away";
+    }
+}

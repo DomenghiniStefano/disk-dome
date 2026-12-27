@@ -1,0 +1,453 @@
+// The Kit's sections of the small text components (`docs/slint.md` › The Kit): Badge
+// (`crates/dome-ui/ui/components/badge/badge.slint`), Kbd (`crates/dome-ui/ui/components/kbd/kbd.slint`), Chip
+// (`crates/dome-ui/ui/components/chip/chip.slint`), ChipGroup (`crates/dome-ui/ui/components/chip/chip-group.slint`)
+// and Breadcrumb
+// (`crates/dome-ui/ui/components/breadcrumb/breadcrumb.slint`), in every variant and state, working: chips go when
+// removed and flip when toggled, the path goes to the segment chosen and folds as its box narrows. Texts are the Kit's
+// own, not translated (rule `untranslated` exempts `kit/`); the long ones are Italian, ~25 % longer than English
+// (`docs/slint.md` › Typography).
+
+import {
+    Size,
+    FileCategory,
+    AgeBucket,
+    Icons,
+    Badge,
+    BadgeVariant,
+    Kbd,
+    KbdGroup,
+    Chip,
+    ChipVariant,
+    ChipSwatch,
+    ChipGroup,
+    ChipGroupItem,
+    Breadcrumb,
+    BreadcrumbItem,
+    BreadcrumbCollapse,
+    Button,
+    ButtonSize,
+    SegmentedControl,
+    SegmentedItem,
+    ControlSize,
+    Label,
+    TypeStep,
+    InkTone,
+} from "@dome-ui";
+import { KitSection, KitRow } from "kit-parts.slint";
+import { KitData } from "kit-data.slint";
+
+struct KitBadge { name: string, variant: BadgeVariant }
+
+global KitTextBitsData {
+    out property <[KitBadge]> badges: [
+        { name: "neutral", variant: BadgeVariant.neutral },
+        { name: "accent", variant: BadgeVariant.accent },
+        { name: "warning", variant: BadgeVariant.warning },
+        { name: "danger", variant: BadgeVariant.danger },
+        { name: "success", variant: BadgeVariant.success },
+    ];
+    // Windows' own Italian key names (`crates/dome-ui/ui/components/kbd/kbd.slint`), and the English ones.
+    out property <[string]> keys-it: ["Ctrl", "Maiusc", "Alt", "Canc", "Invio", "Esc", "Tab", "Backspace"];
+    out property <[string]> keys-en: ["Ctrl", "Shift", "Alt", "Del", "Enter", "Esc", "Tab", "Backspace"];
+    // The Filters panel's groups (§ 6.6): the twelve categories and the six ages, as chip groups.
+    out property <[ChipGroupItem]> categories: [
+        { text: "Video", swatch: ChipSwatch.category, category: FileCategory.video },
+        { text: "Immagini", swatch: ChipSwatch.category, category: FileCategory.image },
+        { text: "Audio", swatch: ChipSwatch.category, category: FileCategory.audio },
+        { text: "Documenti", swatch: ChipSwatch.category, category: FileCategory.document },
+        { text: "Giochi", swatch: ChipSwatch.category, category: FileCategory.game },
+        { text: "Programmi", swatch: ChipSwatch.category, category: FileCategory.app },
+        { text: "Dati", swatch: ChipSwatch.category, category: FileCategory.data },
+        { text: "Codice", swatch: ChipSwatch.category, category: FileCategory.code },
+        { text: "Compilati", swatch: ChipSwatch.category, category: FileCategory.build },
+        { text: "Archivi", swatch: ChipSwatch.category, category: FileCategory.archive },
+        { text: "Sistema", swatch: ChipSwatch.category, category: FileCategory.system },
+        { text: "Altro", swatch: ChipSwatch.category, category: FileCategory.other },
+    ];
+    out property <[ChipGroupItem]> ages: [
+        { text: "7 giorni", swatch: ChipSwatch.age, age: AgeBucket.d7 },
+        { text: "1 mese", swatch: ChipSwatch.age, age: AgeBucket.m1 },
+        { text: "6 mesi", swatch: ChipSwatch.age, age: AgeBucket.m6 },
+        { text: "1 anno", swatch: ChipSwatch.age, age: AgeBucket.y1 },
+        { text: "3 anni", swatch: ChipSwatch.age, age: AgeBucket.y3 },
+        { text: "più vecchi", swatch: ChipSwatch.age, age: AgeBucket.older },
+    ];
+    // The filter bar's chips (§ 6.6); a removed one is gone until «Restore» puts them all back.
+    out property <[ChipGroupItem]> all-filters: [
+        { text: "Tipo: Video" },
+        { text: "Dimensione: ≥ 1 GB" },
+        { text: "Modificati: più di un anno fa" },
+        { text: "Senza elementi di sistema" },
+        { text: "Percorso: Download" },
+    ];
+    in-out property <[ChipGroupItem]> filters: root.all-filters;
+
+    // `list` without its item `at`, as a screen takes a removed chip out: Slint cannot slice an array, so each length
+    // the bar can have is written out; item k of the result is the list's k, or k + 1 from `at` on.
+    public pure function without(list: [ChipGroupItem], at: int) -> [ChipGroupItem] {
+        return list.length >= 5 ? [list[at <= 0 ? 1 : 0], list[at <= 1 ? 2 : 1], list[at <= 2 ? 3 : 2], list[at <= 3 ? 4 : 3]]
+            : list.length == 4 ? [list[at <= 0 ? 1 : 0], list[at <= 1 ? 2 : 1], list[at <= 2 ? 3 : 2]]
+            : list.length == 3 ? [list[at <= 0 ? 1 : 0], list[at <= 1 ? 2 : 1]]
+            : list.length == 2 ? [list[at <= 0 ? 1 : 0]]
+            : [];
+    }
+    out property <[SegmentedItem]> widths: [{ text: "wide" }, { text: "medium" }, { text: "narrow" }, { text: "tiny" }];
+
+    // The path down to `depth` segments: Slint cannot slice an array, so each depth is written out.
+    public pure function path(depth: int) -> [BreadcrumbItem] {
+        return depth <= 1 ? [{ text: "C:", icon: Icons.hard-drive }]
+            : depth == 2 ? [{ text: "C:", icon: Icons.hard-drive }, { text: "Utenti" }]
+            : depth == 3 ? [
+            { text: "C:", icon: Icons.hard-drive },
+            { text: "Utenti", tooltip: "C:\\Utenti" },
+            { text: "stefa" }
+        ]
+            : depth == 4 ? [
+            { text: "C:", icon: Icons.hard-drive },
+            { text: "Utenti" },
+            { text: "stefa" },
+            { text: "Documenti condivisi" },
+        ]
+            : depth == 5 ? [
+            { text: "C:", icon: Icons.hard-drive },
+            { text: "Utenti" },
+            { text: "stefa" },
+            { text: "Documenti condivisi" },
+            { text: "Progetti personali 2026" },
+        ]
+            : [
+            { text: "C:", icon: Icons.hard-drive },
+            { text: "Utenti" },
+            { text: "stefa" },
+            { text: "Documenti condivisi" },
+            { text: "Progetti personali 2026" },
+            { text: "Fotografie delle vacanze in montagna" },
+        ];
+    }
+
+    // The box the working breadcrumbs sit in.
+    public pure function box(index: int) -> length {
+        return index == 0 ? Size.dialog-lg : index == 1 ? Size.dialog-sm : index == 2 ? Size.side-panel-min : Size.bar-w * 2;
+    }
+}
+
+export component KitTextBitsSection inherits VerticalLayout {
+    // The working breadcrumbs: how deep the path goes, and the box they sit in.
+    property <int> depth: 6;
+    property <int> width-index: 1;
+    property <string> went;
+
+    KitSection {
+        title: "Badge · variants";
+        for row in KitTextBitsData.badges: KitRow {
+            name: row.name;
+
+            Badge {
+                text: "Consigliato";
+                variant: row.variant;
+            }
+
+            Badge {
+                text: "di sistema";
+                icon: Icons.shield-alert;
+                variant: row.variant;
+            }
+
+            Badge {
+                text: "3";
+                variant: row.variant;
+            }
+
+            Badge {
+                text: "128";
+                variant: row.variant;
+                tooltip: "Filters active";
+            }
+        }
+
+        KitRow {
+            name: "cut, hover it";
+
+            HorizontalLayout {
+                width: Size.bar-w;
+                alignment: start;
+
+                Badge {
+                    text: "Ricostruibile in automatico";
+                    variant: BadgeVariant.success;
+                }
+            }
+        }
+    }
+
+    KitSection {
+        title: "Kbd · keys and shortcuts";
+
+        KitRow {
+            name: "Italian";
+            for key in KitTextBitsData.keys-it: Kbd {
+                text: key;
+            }
+        }
+
+        KitRow {
+            name: "English";
+            for key in KitTextBitsData.keys-en: Kbd {
+                text: key;
+            }
+        }
+
+        KitRow {
+            name: "one letter, shortcut";
+
+            Kbd {
+                text: "F";
+            }
+
+            KbdGroup {
+                keys: ["Ctrl", "Maiusc", "F"];
+                label: "Ctrl+Maiusc+F";
+            }
+
+            KbdGroup {
+                keys: ["Ctrl", "K"];
+                label: "Ctrl+K";
+            }
+        }
+    }
+
+    KitSection {
+        title: "Chip · filter";
+
+        // The filter bar (§ 6.6): one Tab stop, ← → between the chips; after Delete the keys are on the next chip, or
+        // the one before, and with none left on «Restore».
+        KitRow {
+            name: "bar: click, x, Del, ← →";
+
+            ChipGroup {
+                accessible-label: "Filtri";
+                variant: ChipVariant.filter;
+                remove-label: "Remove filter";
+                items: KitTextBitsData.filters;
+                clicked(index) => {
+                    root.went = "Open the panel at «" + KitTextBitsData.filters[index].text + "»";
+                }
+                removed(index) => {
+                    root.went = "Removed «" + KitTextBitsData.filters[index].text + "»";
+                    KitTextBitsData.filters = KitTextBitsData.without(KitTextBitsData.filters, index);
+                    if (KitTextBitsData.filters.length == 0) {
+                        restore.focus();
+                    }
+                }
+            }
+
+            restore := Button {
+                text: "Restore";
+                size: ButtonSize.small;
+                clicked => {
+                    KitTextBitsData.filters = KitTextBitsData.all-filters;
+                }
+            }
+        }
+
+        for state in KitData.states: KitRow {
+            name: state.name;
+
+            Chip {
+                text: "Tipo: Video";
+                kit-state: state.state;
+                enabled: state.enabled;
+                tooltip: state.enabled ? "" : "Not while the scan is running";
+            }
+
+            Chip {
+                text: "Salvato: File grandi";
+                icon: Icons.bookmark;
+                editable: true;
+                actions-on-hover: true;
+                kit-state: state.state;
+                enabled: state.enabled;
+            }
+
+            // The saved filter in use; its `pencil` and `x` show under the pointer.
+            Chip {
+                text: "Salvato: Video vecchi";
+                icon: Icons.bookmark;
+                active: true;
+                editable: true;
+                actions-on-hover: true;
+                kit-state: state.state;
+                enabled: state.enabled;
+            }
+        }
+
+        KitRow {
+            name: "cut, not a Tab stop";
+
+            HorizontalLayout {
+                width: Size.bar-w * 2;
+                alignment: start;
+
+                Chip {
+                    text: "Modificati: più di un anno fa";
+                }
+            }
+
+            Chip {
+                text: "In a field: pointer only";
+                focusable: false;
+            }
+        }
+    }
+
+    KitSection {
+        title: "Chip · toggle";
+
+        for state in KitData.states: KitRow {
+            name: state.name;
+
+            Chip {
+                text: "Off";
+                variant: ChipVariant.toggle;
+                kit-state: state.state;
+                enabled: state.enabled;
+            }
+
+            Chip {
+                text: "On";
+                variant: ChipVariant.toggle;
+                checked: true;
+                kit-state: state.state;
+                enabled: state.enabled;
+            }
+
+            Chip {
+                text: "Video";
+                variant: ChipVariant.toggle;
+                swatch: ChipSwatch.category;
+                category: FileCategory.video;
+                checked: true;
+                kit-state: state.state;
+                enabled: state.enabled;
+            }
+        }
+    }
+
+    KitSection {
+        title: "ChipGroup · toggles";
+
+        KitRow {
+            name: "categories, ← → Space";
+
+            ChipGroup {
+                accessible-label: "Tipo";
+                items: KitTextBitsData.categories;
+            }
+        }
+
+        KitRow {
+            name: "ages, click";
+
+            ChipGroup {
+                accessible-label: "Modificati";
+                items: KitTextBitsData.ages;
+            }
+        }
+
+        // Forced on the chip after the keys' one; the third chip disabled says why.
+        for state in KitData.states: KitRow {
+            name: state.name;
+
+            ChipGroup {
+                accessible-label: "Tipo";
+                kit-state: state.state;
+                enabled: state.enabled;
+                items: [
+                    {
+                        text: "Video",
+                        swatch: ChipSwatch.category,
+                        category: FileCategory.video,
+                        checked: true
+                    },
+                    { text: "Immagini", swatch: ChipSwatch.category, category: FileCategory.image },
+                    {
+                        text: "Audio",
+                        swatch: ChipSwatch.category,
+                        category: FileCategory.audio,
+                        disabled: true,
+                        tooltip: "No audio files on this drive",
+                    },
+                ];
+            }
+        }
+    }
+
+    KitSection {
+        title: "Breadcrumb · fold, go";
+
+        KitRow {
+            name: "box, then click";
+
+            SegmentedControl {
+                size: ControlSize.small;
+                items: KitTextBitsData.widths;
+                current-index <=> root.width-index;
+            }
+
+            Button {
+                text: "Deepest";
+                size: ButtonSize.small;
+                clicked => {
+                    root.depth = 6;
+                    root.went = "";
+                }
+            }
+
+            Label {
+                text: root.went;
+                step: TypeStep.caption;
+                tone: InkTone.muted;
+            }
+        }
+
+        KitRow {
+            name: "middle";
+
+            Breadcrumb {
+                width: KitTextBitsData.box(root.width-index);
+                items: KitTextBitsData.path(root.depth);
+                activated(index) => {
+                    root.depth = index + 1;
+                    root.went = "Went to level " + (index + 1);
+                }
+            }
+        }
+
+        KitRow {
+            name: "start";
+
+            Breadcrumb {
+                width: KitTextBitsData.box(root.width-index);
+                items: KitTextBitsData.path(root.depth);
+                collapse: BreadcrumbCollapse.start;
+                activated(index) => {
+                    root.depth = index + 1;
+                    root.went = "Went to level " + (index + 1);
+                }
+            }
+        }
+    }
+
+    KitSection {
+        title: "Breadcrumb · states";
+        for state in KitData.states: KitRow {
+            name: state.name;
+
+            Breadcrumb {
+                items: KitTextBitsData.path(3);
+                kit-state: state.state;
+                enabled: state.enabled;
+            }
+        }
+    }
+}

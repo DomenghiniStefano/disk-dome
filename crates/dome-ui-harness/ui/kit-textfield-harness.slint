@@ -1,0 +1,294 @@
+// The TextField's test window (`tests/textfield_headless.rs`, `crates/dome-ui/ui/components/field/text-field.slint`): a
+// labelled field with help whose error the test sets and whose edits it counts, a second field to move the focus to, a
+// disabled one with a tooltip, a read-only one, and two holding the same text with and without a leading icon, whose
+// pixels the test reads, then a field holding a text longer than its box, one with its label at its start, a disabled
+// twin of it and a small one; beside them, a field with its label hidden, one whose help wraps, one with a long label,
+// one squeezed, one stretched, and one with a button at its end, and one whose error, set by the test, shows in a
+// bubble. Tests only; texts are the test's own, not translated.
+
+import {
+    DomeWindow,
+    TextField,
+    FieldLabelPosition,
+    FieldErrorPlacement,
+    Button,
+    ButtonVariant,
+    ButtonSize,
+    ControlSize,
+    Size,
+    Spacing,
+    Icons,
+} from "@dome-ui";
+
+export component KitTextFieldHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // Set by the test, as the owner of a field does when the value is wrong.
+    in property <string> error-text;
+
+    // Where the fields start: the column's padding.
+    out property <length> inset: Spacing.space-16;
+    out property <length> field-y: field-row.y;
+    out property <length> field-box-y: field.box-y;
+    out property <length> field-box-height: field.box-height;
+    out property <length> field-height: field.height;
+    out property <length> field-width: field.width;
+    out property <string> field-text: field.text;
+    out property <bool> field-focus: field.has-focus;
+    // The edits and Enters the field reported, and the last text of each.
+    out property <int> edits;
+    out property <string> last-edit;
+    out property <int> accepts;
+    out property <string> last-accept;
+
+    out property <length> other-y: other-row.y + other.box-y;
+    out property <bool> other-focus: other.has-focus;
+
+    out property <length> off-y: off-row.y + off.box-y;
+    out property <string> off-text: off.text;
+
+    out property <length> fixed-y: fixed-row.y + fixed.box-y;
+    out property <string> fixed-text: fixed.text;
+
+    out property <length> plain-y: plain-row.y + plain.box-y;
+    out property <length> iconed-y: iconed-row.y + iconed.box-y;
+    out property <bool> iconed-focus: iconed.has-focus;
+
+    out property <length> long-text-y: long-text-row.y + long-text.box-y;
+    out property <length> beside-y: beside-row.y + beside.box-y;
+    out property <length> beside-box-y: beside.box-y;
+    out property <bool> beside-focus: beside.has-focus;
+    out property <length> beside-off-y: beside-off-row.y + beside-off.box-y;
+    out property <bool> beside-off-focus: beside-off.has-focus;
+    out property <length> small-box-height: small.box-height;
+
+    // As the owner of a rename does: the whole text, or its first `caret` bytes.
+    public function select-all-plain() {
+        plain.select-all();
+    }
+
+    public function select-plain-start(caret: int) {
+        plain.select-range(0, caret);
+    }
+
+    // The second column: a hidden label, a help that wraps, a long label, a field squeezed and one stretched, and a
+    // button at the box's end.
+    out property <length> hidden-box-y: hidden.box-y;
+    out property <length> wordy-width: wordy.width;
+    out property <length> wordy-height: wordy.height;
+    out property <length> terse-height: terse.height;
+    out property <length> long-label-width: long-label.width;
+    out property <length> long-label-x: long-label.absolute-position.x;
+    out property <length> long-label-y: long-label.absolute-position.y;
+    out property <length> narrow-width: narrow.width;
+    out property <length> stretched-width: stretched.width;
+    out property <length> stretched-room: stretched-row.width;
+    // The button's place inside the box: x from the field's left, y from the box's top (a label would push it down).
+    out property <length> end-x: end.absolute-position.x - ended.absolute-position.x;
+    out property <length> end-y: end.absolute-position.y - ended.absolute-position.y - ended.box-y;
+    out property <length> end-width: end.width;
+    out property <length> end-height: end.height;
+    out property <length> end-box-height: ended.box-height;
+    // Where that field's box starts in the window: its edge is read there.
+    out property <length> ended-x: ended.absolute-position.x;
+    out property <length> ended-box-top: ended.absolute-position.y + ended.box-y;
+    // Its width (its box's, as it has no label beside), and whether its text has the focus: a click on the box's
+    // right padding, after the end child, gives it.
+    out property <length> ended-width: ended.width;
+    out property <bool> ended-focus: ended.has-focus;
+    // A field whose error shows in a bubble (a rename in a table row): its error, set by the test, its place, height
+    // and focus, and whether its bubble shows.
+    in property <string> bubble-error;
+    out property <length> bubbled-x: bubbled.absolute-position.x;
+    out property <length> bubbled-y: bubbled.absolute-position.y;
+    out property <length> bubbled-height: bubbled.height;
+    out property <bool> bubbled-focus: bubbled.has-focus;
+    out property <bool> bubbled-shown: bubbled.error-shown;
+
+    VerticalLayout {
+        x: Size.field-w * 2;
+        y: root.inset;
+        width: Size.field-w * 2;
+        alignment: start;
+        spacing: Spacing.group-gap;
+
+        HorizontalLayout {
+            alignment: start;
+
+            hidden := TextField {
+                label: "Hidden";
+                label-position: FieldLabelPosition.hidden;
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+
+            wordy := TextField {
+                help: "A help long enough to need more than one line at the width of the field it sits under";
+            }
+        }
+
+        // Its twin with a one-line help, in a row of its own (a row gives its children its height): the wrap is read
+        // against it, whatever the font's line height.
+        HorizontalLayout {
+            alignment: start;
+
+            terse := TextField {
+                help: "Short";
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+
+            long-label := TextField {
+                label: "A label much longer than the width of the field it names";
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            width: Spacing.space-16;
+
+            narrow := TextField { }
+        }
+
+        stretched-row := HorizontalLayout {
+            stretched := TextField { }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+
+            ended := TextField {
+                text: "2048";
+
+                end := Button {
+                    icon: Icons.x;
+                    variant: ButtonVariant.ghost;
+                    size: ButtonSize.small;
+                    accessible-label: "Clear";
+                }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+
+            bubbled := TextField {
+                text: "report";
+                error: root.bubble-error;
+                error-placement: FieldErrorPlacement.bubble;
+            }
+        }
+    }
+
+    VerticalLayout {
+        padding: root.inset;
+        alignment: start;
+        spacing: Spacing.group-gap;
+
+        field-row := HorizontalLayout {
+            alignment: start;
+
+            field := TextField {
+                label: "Name";
+                placeholder: "Folder name";
+                help: "Shown in the list";
+                error: root.error-text;
+                edited(text) => {
+                    root.edits += 1;
+                    root.last-edit = text;
+                }
+                accepted(text) => {
+                    root.accepts += 1;
+                    root.last-accept = text;
+                }
+            }
+        }
+
+        other-row := HorizontalLayout {
+            alignment: start;
+
+            other := TextField {
+                placeholder: "Other";
+            }
+        }
+
+        off-row := HorizontalLayout {
+            alignment: start;
+
+            off := TextField {
+                text: "kept";
+                enabled: false;
+                tooltip: "Locked while scanning";
+            }
+        }
+
+        fixed-row := HorizontalLayout {
+            alignment: start;
+
+            fixed := TextField {
+                text: "fixed";
+                read-only: true;
+            }
+        }
+
+        plain-row := HorizontalLayout {
+            alignment: start;
+
+            plain := TextField {
+                text: "node";
+            }
+        }
+
+        iconed-row := HorizontalLayout {
+            alignment: start;
+
+            iconed := TextField {
+                text: "node";
+                icon: Icons.folder;
+            }
+        }
+
+        long-text-row := HorizontalLayout {
+            alignment: start;
+
+            long-text := TextField {
+                text: "C:\\Utenti\\stefa\\Documenti\\Esportazioni\\Analisi del disco di sistema";
+            }
+        }
+
+        beside-row := HorizontalLayout {
+            alignment: start;
+
+            beside := TextField {
+                label: "From";
+                label-position: FieldLabelPosition.start;
+                text: "10";
+            }
+        }
+
+        beside-off-row := HorizontalLayout {
+            alignment: start;
+
+            beside-off := TextField {
+                label: "To";
+                label-position: FieldLabelPosition.start;
+                text: "20";
+                enabled: false;
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+
+            small := TextField {
+                text: "report.csv";
+                size: ControlSize.small;
+            }
+        }
+    }
+}

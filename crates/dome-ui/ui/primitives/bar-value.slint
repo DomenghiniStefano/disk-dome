@@ -1,0 +1,24 @@
+// The value of a bar (`crates/dome-ui/ui/components/progress-bar/progress-bar.slint`,
+// `crates/dome-ui/ui/components/usage-bar/usage-bar.slint`): how much of its track it fills and what a screen reader
+// says, shared by `ProgressBar` and `UsageBar` so both read `value` of `maximum` the same way.
+//
+// Not a component of the design system: screens never use it (it is not exported from `index.slint`).
+
+export global BarValue {
+    // The share of the track filled, from 0 to 1: a value below 0 fills nothing, one past the maximum fills it all,
+    // and a maximum of 0 or less (nothing to measure) fills nothing.
+    public pure function ratio(value: float, maximum: float) -> float {
+        return maximum > 0 ? clamp(value / maximum, 0.0, 1.0) : 0.0;
+    }
+
+    // What a screen reader says as the value: the screen's own words when it gives them («1.2 of 4.2 GB», as Radix's
+    // `getValueLabel`), else the filled share as a whole percentage («62 %», `docs/slint.md` › Accessibility and
+    // languages), never the raw number: a third would read «33.333332», a byte count twelve digits. Rounded down, so a
+    // scan still running never says «100 %», and up to 1 below 1 %, so one that has started never says «0 %».
+    public pure function said(value: float, maximum: float, value-label: string) -> string {
+        // Multiplied before the division: `ratio(53, 100) * 100` is 52.999996 in `float`, floored to 52; 5300 / 100 is
+        // exactly 53.
+        let percent = maximum > 0 ? clamp(value * 100 / maximum, 0.0, 100.0) : 0.0;
+        return value-label != "" ? value-label : @tr("{0} %", percent > 0 && percent < 1 ? 1 : floor(percent));
+    }
+}

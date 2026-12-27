@@ -1,0 +1,375 @@
+// The Menu's test window (`tests/menu_headless.rs`): a MenuButton in the top-left corner and one in the
+// bottom-right corner, where the menu must flip and shift, an area with a context menu, a list with every kind of row,
+// a MenuButton whose tooltip says only its shortcut, one wider than the menu's minimum that the menu must match, one
+// narrower than its menu that also matches, one whose rows have tooltips, one with a menu of more than a page, one
+// whose item opens a Dialog, a disabled one with a tooltip, what was chosen, a focus stop the corner
+// button's `closed` may send the focus to, and a disabled context area around a focus stop.
+// Tests only; texts are the test's own, not translated.
+
+import {
+    DomeWindow,
+    MenuButton,
+    MenuFrame,
+    MenuList,
+    ContextMenu,
+    Menu,
+    MenuEntry,
+    MenuEntryKind,
+    ButtonVariant,
+    Dialog,
+    Motion,
+    Size,
+    Theme,
+} from "@dome-ui";
+
+export global KitMenuProbe {
+    in-out property <string> chosen;
+    // The chosen item's place in its level, as the corner MenuButton tells it.
+    in-out property <int> chosen-index: -1;
+    in-out property <int> closed;
+    // What the corner MenuButton said, in order: «activated;» and «closed;».
+    in-out property <string> order;
+    // The corner MenuButton's `closed` moves the focus to `elsewhere`, as a screen may.
+    in-out property <bool> close-elsewhere;
+    out property <[MenuEntry]> entries: [
+        { id: "copy", label: "Copy", shortcut: "Ctrl+C" },
+        { id: "cut", label: "Cut", shortcut: "Ctrl+X" },
+        { id: "paste", label: "Paste", shortcut: "Ctrl+V" },
+        { kind: MenuEntryKind.separator },
+        { id: "sort", label: "Sort", submenu: true },
+        { id: "delete", label: "Delete", disabled: true, reason: "Nothing selected" },
+    ];
+    out property <[MenuEntry]> sort: [
+        { id: "by-size", kind: MenuEntryKind.radio, label: "By size", checked: true },
+        { id: "by-name", kind: MenuEntryKind.radio, label: "By name" },
+        // Its submenu is this list again: a third level.
+        { id: "more", label: "More", submenu: true },
+    ];
+    // Every kind of row: the leading, repeated and trailing separators are not drawn, the long label is cut.
+    out property <[MenuEntry]> kinds: [
+        { kind: MenuEntryKind.separator },
+        {
+            id: "long",
+            label: "A label far longer than the widest menu lets a row be, so the list stops at its maximum"
+        },
+        { kind: MenuEntryKind.separator },
+        { kind: MenuEntryKind.separator },
+        { kind: MenuEntryKind.section, label: "Group" },
+        { id: "last", label: "Last" },
+        { kind: MenuEntryKind.separator },
+    ];
+    // Tooltips in a menu: a disabled item with its reason, a label too long for the menu, one that fits.
+    out property <[MenuEntry]> tipped: [
+        { id: "gone", label: "Gone", disabled: true, reason: "Nothing selected" },
+        {
+            id: "cut",
+            label: "A label far longer than the widest menu lets a row be, so its row says it in a tooltip"
+        },
+        { id: "fits", label: "Fits" },
+    ];
+    // An item that opens a dialog, as «Delete…» opens its confirmation.
+    out property <[MenuEntry]> asking: [{ id: "ask", label: "Ask…" }];
+    // Longer than the window has room for: the menu scrolls and PgUp / PgDn move by a page that is not the whole list.
+    out property <[MenuEntry]> paged: [
+        { id: "item-0", label: "Item 0" },
+        { id: "item-1", label: "Item 1" },
+        { id: "item-2", label: "Item 2" },
+        { id: "item-3", label: "Item 3" },
+        { id: "item-4", label: "Item 4" },
+        { id: "item-5", label: "Item 5" },
+        { id: "item-6", label: "Item 6" },
+        { id: "item-7", label: "Item 7" },
+        { id: "item-8", label: "Item 8" },
+        { id: "item-9", label: "Item 9" },
+        { id: "item-10", label: "Item 10" },
+        { id: "item-11", label: "Item 11" },
+        { id: "item-12", label: "Item 12" },
+        { id: "item-13", label: "Item 13" },
+        { id: "item-14", label: "Item 14" },
+        { id: "item-15", label: "Item 15" },
+        { id: "item-16", label: "Item 16" },
+        { id: "item-17", label: "Item 17" },
+        { id: "item-18", label: "Item 18" },
+        { id: "item-19", label: "Item 19" },
+        { id: "item-20", label: "Item 20" },
+        { id: "item-21", label: "Item 21" },
+        { id: "item-22", label: "Item 22" },
+        { id: "item-23", label: "Item 23" },
+        { id: "item-24", label: "Item 24" },
+        { id: "item-25", label: "Item 25" },
+        { id: "item-26", label: "Item 26" },
+        { id: "item-27", label: "Item 27" },
+        { id: "item-28", label: "Item 28" },
+        { id: "item-29", label: "Item 29" }
+    ];
+}
+
+export component KitMenuHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // Windows' «Animation effects» off: the test turns it on and off here, since `Motion` is not exported to Rust.
+    in property <bool> reduced;
+    changed reduced => {
+        Motion.reduced = self.reduced;
+    }
+
+    // The context menu's press outside also reaches what it falls on, as a select's list.
+    in property <bool> area-passes;
+
+    // For the test: where things are and whether the menus are open.
+    out property <bool> corner-open: corner.is-open;
+    out property <bool> far-open: far.is-open;
+    out property <bool> area-open: area-menu.is-open;
+    out property <bool> hinted-open: hinted.is-open;
+    out property <length> far-x: far.x;
+    out property <length> far-y: far.y;
+    out property <length> button-height: corner.height;
+    out property <length> area-y: area.y;
+    // A menu with no entries keeps one row for its «empty» text.
+    out property <length> empty-height: empty-frame.preferred-height;
+    out property <length> kinds-width: kinds-frame.preferred-width;
+    out property <length> kinds-height: kinds-frame.preferred-height;
+    out property <length> kinds-x: kinds-frame.x;
+    out property <length> kinds-y: kinds-frame.y;
+    out property <length> hinted-x: hinted.x;
+    out property <length> hinted-width: hinted.width;
+    out property <bool> wide-open: wide.is-open;
+    out property <length> wide-x: wide.x;
+    out property <length> wide-y: wide.y;
+    out property <length> wide-width: wide.width;
+    out property <bool> matched-open: matched.is-open;
+    out property <length> matched-x: matched.x;
+    out property <length> matched-y: matched.y;
+    out property <length> matched-width: matched.width;
+    out property <length> paged-x: paged.x;
+    out property <bool> tipped-open: tipped.is-open;
+    out property <bool> off-open: off.is-open;
+    out property <bool> elsewhere-focus: elsewhere.has-focus;
+    // How many times the disabled context area asked for a menu.
+    out property <int> off-area-requests;
+    // The disabled button's middle.
+    out property <length> off-x: off.x + off.width / 2;
+    out property <length> off-y: off.y + off.height / 2;
+    out property <length> tipped-x: tipped.x;
+    out property <length> tipped-y: tipped.y;
+    out property <bool> opener-open: opener.is-open;
+    out property <length> opener-x: opener.x;
+    out property <length> opener-y: opener.y;
+    out property <bool> asking: confirm.open;
+    // How many times the dialog's actions were chosen.
+    out property <int> answers;
+
+    // The keyboard reaches the context area the way a focused table inside it would.
+    public function focus-area() {
+        area.focus();
+    }
+
+    // The focus inside the disabled context area.
+    public function focus-off-area() {
+        off-child.focus();
+    }
+
+    // Out of the way of the menus, at the bottom-left corner.
+    empty-frame := MenuFrame {
+        x: 0;
+        y: parent.height - self.height;
+        animate-in: false;
+        height: self.preferred-height;
+
+        MenuList {
+            empty-text: "Nothing to show";
+        }
+    }
+
+    // Beside it, out of the way of the menus: every kind of row.
+    kinds-frame := MenuFrame {
+        x: empty-frame.width;
+        y: parent.height - self.height;
+        animate-in: false;
+        width: self.preferred-width;
+        height: self.preferred-height;
+
+        MenuList {
+            entries: KitMenuProbe.kinds;
+        }
+    }
+
+    corner := MenuButton {
+        x: 0;
+        y: 0;
+        text: "Corner";
+        variant: ButtonVariant.secondary;
+        entries: KitMenuProbe.entries;
+        submenu(entry) => {
+            return KitMenuProbe.sort;
+        }
+        activated(entry, index) => {
+            KitMenuProbe.chosen = entry.id;
+            KitMenuProbe.chosen-index = index;
+            KitMenuProbe.order += "activated;";
+        }
+        closed => {
+            KitMenuProbe.closed += 1;
+            KitMenuProbe.order += "closed;";
+            if (KitMenuProbe.close-elsewhere) {
+                elsewhere.focus();
+            }
+        }
+    }
+
+    far := MenuButton {
+        x: parent.width - self.width;
+        y: parent.height - self.height;
+        text: "Far";
+        variant: ButtonVariant.secondary;
+        entries: KitMenuProbe.entries;
+        activated(entry) => {
+            KitMenuProbe.chosen = entry.id;
+        }
+    }
+
+    area := ContextMenu {
+        x: 0;
+        y: Size.toolbar * 2;
+        width: parent.width;
+        height: Size.toolbar * 4;
+        requested(x, y) => {
+            area-menu.open-at(x, y);
+        }
+
+        Rectangle {
+            background: Theme.surface;
+        }
+
+        area-menu := Menu {
+            entries: KitMenuProbe.entries;
+            passes-outside-click: root.area-passes;
+            activated(entry) => {
+                KitMenuProbe.chosen = entry.id;
+            }
+        }
+    }
+
+    // Its text fits, so only its shortcut gives it something to say on rest. Its radio items leave it open.
+    hinted := MenuButton {
+        x: parent.width / 2;
+        y: 0;
+        text: "Hinted";
+        variant: ButtonVariant.secondary;
+        tooltip-shortcut: "Ctrl+T";
+        entries: KitMenuProbe.sort;
+        keep-open-on-check: true;
+        activated(entry) => {
+            KitMenuProbe.chosen = entry.id;
+        }
+    }
+
+    // Wider than `menu-min`, with `match-anchor-width`: its menu is exactly as wide.
+    // Away from the window's edge, so the popup's margin does not move the menu.
+    wide := MenuButton {
+        x: Size.toolbar;
+        y: Size.toolbar * 8;
+        width: Size.menu-max;
+        text: "Wide";
+        variant: ButtonVariant.secondary;
+        entries: KitMenuProbe.sort;
+        match-anchor-width: true;
+    }
+
+    // Narrower than `menu-min`, with `match-anchor-width`: its menu still takes the width its entries need.
+    matched := MenuButton {
+        x: Size.toolbar * 12;
+        y: Size.toolbar * 8;
+        text: "Matched";
+        variant: ButtonVariant.secondary;
+        entries: KitMenuProbe.sort;
+        match-anchor-width: true;
+    }
+
+    // Its menu's rows say a disabled item's reason and a cut label's whole text in a tooltip over the menu.
+    tipped := MenuButton {
+        x: Size.toolbar * 14;
+        y: Size.toolbar * 11;
+        text: "Tipped";
+        variant: ButtonVariant.secondary;
+        entries: KitMenuProbe.tipped;
+    }
+
+    // A menu of 30 items: more than a page.
+    paged := MenuButton {
+        x: parent.width * 3 / 4;
+        y: 0;
+        text: "Paged";
+        variant: ButtonVariant.secondary;
+        entries: KitMenuProbe.paged;
+        activated(entry) => {
+            KitMenuProbe.chosen = entry.id;
+        }
+    }
+
+    // Its item opens the dialog, which must keep the focus once the menu has closed.
+    opener := MenuButton {
+        x: Size.toolbar;
+        y: Size.toolbar * 11;
+        text: "Opener";
+        variant: ButtonVariant.secondary;
+        entries: KitMenuProbe.asking;
+        activated(entry) => {
+            confirm.open = true;
+        }
+    }
+
+    // Disabled: a screen reader's press must not open it.
+    off := MenuButton {
+        x: parent.width * 3 / 4;
+        y: Size.toolbar * 8;
+        text: "Off";
+        variant: ButtonVariant.secondary;
+        entries: KitMenuProbe.entries;
+        enabled: false;
+        tooltip: "Locked while scanning";
+    }
+
+    // A disabled context area of no size around a focus stop: its keys must ask for no menu.
+    off-area := ContextMenu {
+        x: 0;
+        y: 0;
+        width: 0;
+        height: 0;
+        enabled: false;
+        requested(x, y) => {
+            root.off-area-requests += 1;
+        }
+
+        off-child := FocusScope {
+            focus-on-tab-navigation: false;
+        }
+    }
+
+    // A focus stop of no size, where the corner MenuButton's `closed` may send the focus.
+    elsewhere := FocusScope {
+        x: 0;
+        y: 0;
+        width: 0;
+        height: 0;
+        focus-on-tab-navigation: false;
+    }
+
+    // Last, over everything: the dialog the opener's item opens.
+    confirm := Dialog {
+        title: "Go ahead?";
+        actions: [
+            { text: "Go", variant: ButtonVariant.primary },
+            { text: "Cancel", variant: ButtonVariant.secondary },
+        ];
+        default-index: 0;
+        cancel-index: 1;
+        activated(index) => {
+            root.answers += 1;
+        }
+        closed => {
+            opener.focus();
+        }
+    }
+}

@@ -1,0 +1,19 @@
+// FieldIcon: the icon that leads a field's text (`TextField`, `SearchField`): decorative, `icon` size, `ink-faint`,
+// centred in the box's height.
+//
+// Not a component of the design system: screens never use it (it is not exported from `index.slint`).
+
+import { InkTone } from "../../tones.slint";
+import { Icon, IconSize } from "../icon/icon.slint";
+
+export component FieldIcon inherits VerticalLayout {
+    in property <image> source;
+
+    alignment: center;
+
+    Icon {
+        source: root.source;
+        size: IconSize.normal;
+        tone: InkTone.faint;
+    }
+}

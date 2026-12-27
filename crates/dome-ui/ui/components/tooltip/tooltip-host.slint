@@ -1,0 +1,90 @@
+// TooltipHost (`docs/slint.md` › Layers and collisions): draws the window's one tooltip (`TooltipLayer`) when it
+// belongs to this host, placed like every popup against the window. `DomeWindow` holds the window's host (0) as its
+// last layer; a popup holding controls with tooltips (a menu, the SearchField's suggestions) holds its own, with its own
+// id, so their bubble is drawn over the popup and not under it. Such a popup covers the window from its corner, so
+// positions in it are the window's. It covers the element it sits in and has no pointer area. A bubble whose tooltip
+// has hidden stays `Motion.fast` longer, fading out (`TooltipLayer.leaving`) and saying nothing to a screen reader. While
+// one shows, it checks every `Motion.tooltip-watch` that its tooltip is still there, and puts away the bubble of a
+// control removed under it.
+//
+// Not a component of the design system: screens never use it (it is not exported from `index.slint`).
+
+import { Motion } from "../../tokens/motion.slint";
+import { PopupSide } from "../../popup.slint";
+import { Placement } from "../../primitives/placement.slint";
+import { TooltipLayer } from "../../primitives/tooltip-layer.slint";
+import { Wait } from "../../primitives/wait.slint";
+import { TooltipBubble } from "tooltip-bubble.slint";
+
+// A `Rectangle`, so it covers the element it sits in (a `%` size on the root would copy it into every use,
+// `docs/slint.md` › Slint 1.19 traps).
+export component TooltipHost inherits Rectangle {
+    // Which tooltips it draws: 0 for the window's, a popup's id for that popup's (`TooltipLayer.host`).
+    in property <int> host;
+
+    property <bool> mine: TooltipLayer.host == root.host;
+    // A tooltip of this host shows.
+    property <bool> showing: root.mine && TooltipLayer.owner > 0;
+    // Its bubble fades out after its tooltip hid.
+    property <bool> fading: root.mine && TooltipLayer.owner == 0 && TooltipLayer.leaving;
+
+    changed fading => {
+        if (self.fading) {
+            fade.start();
+        } else {
+            fade.stop();
+        }
+    }
+
+    fade := Wait {
+        interval: Motion.fast;
+        elapsed => {
+            if (root.fading) {
+                TooltipLayer.leaving = false;
+            }
+        }
+    }
+
+    changed showing => {
+        if (self.showing) {
+            watch.start();
+        } else {
+            watch.stop();
+        }
+    }
+
+    // Is the tooltip showing still there? It copies each beat into `answer`; removed with its control, it does not, and
+    // its bubble goes at once (`TooltipLayer.beat`).
+    watch := Wait {
+        interval: Motion.tooltip-watch;
+        elapsed => {
+            if (!root.showing) {
+                return;
+            }
+            if (TooltipLayer.answer != TooltipLayer.beat) {
+                TooltipLayer.clear(root.host);
+                return;
+            }
+            TooltipLayer.beat += 1;
+            self.start();
+        }
+    }
+
+    if root.showing || root.fading: TooltipBubble {
+        // The width does not depend on the side, so the wrapped text's height can decide the side.
+        property <length> wanted-width: Placement.limit-width(min(self.preferred-width, TooltipLayer.max-width), TooltipLayer.margin);
+        property <PopupSide> placed: Placement.side(TooltipLayer.anchor, self.wanted-width, self.preferred-height, TooltipLayer.side, TooltipLayer.gap, TooltipLayer.margin);
+
+        text: TooltipLayer.text;
+        shortcut: TooltipLayer.shortcut;
+        leaving: root.fading;
+        // Fading out, it is no longer the tooltip showing: a screen reader hears nothing of it.
+        accessible-label: root.fading ? "" : TooltipLayer.text;
+        accessible-description: root.fading ? "" : TooltipLayer.shortcut;
+        side: self.placed;
+        width: self.wanted-width;
+        height: Placement.fitted-height(TooltipLayer.anchor, self.preferred-height, self.placed, TooltipLayer.gap, TooltipLayer.margin);
+        x: Placement.x(TooltipLayer.anchor, self.width, self.placed, TooltipLayer.align, TooltipLayer.gap, TooltipLayer.margin);
+        y: Placement.y(TooltipLayer.anchor, self.height, self.placed, TooltipLayer.align, TooltipLayer.gap, TooltipLayer.margin);
+    }
+}

@@ -1,0 +1,138 @@
+// The ScrollBar's test window (`tests/scroll_headless.rs`, `crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`):
+// bars placed at known points, each with other options: arrows and paging through the track, a horizontal bar that
+// jumps, the default bar that hides at rest, arrows that appear under the pointer, a disabled bar, one always shown and
+// one `auto` over content that fits, and one over a content so long that its thumb is held at its shortest. Tests only.
+
+import {
+    DomeWindow,
+    ScrollBar,
+    ScrollBarArrows,
+    ScrollBarTrackClick,
+    ScrollBarVisibility,
+    Size,
+    Spacing,
+    Theme,
+    Motion,
+} from "@dome-ui";
+
+export component KitScrollHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // Where the bars are, and how long: the test checks these against its own numbers before using them.
+    out property <length> margin: Spacing.space-48;
+    out property <length> lower: Spacing.space-48 * 6;
+    out property <length> vertical-length: Size.dialog-sm / 2;
+    out property <length> horizontal-length: Size.dialog-sm * 3 / 4;
+    out property <length> step: Size.scroll-step;
+    out property <length> thickness: Size.scrollbar;
+
+    // The test sets the offsets as a screen would, and reads what the bars did with them.
+    in-out property <length> arrows-value <=> arrows.value;
+    in-out property <length> wide-value <=> wide.value;
+    in-out property <length> rest-value <=> rest.value;
+    in-out property <length> disabled-value <=> disabled.value;
+    // The content's length under the bar with arrows: the test changes it, as a tree expanded would.
+    in property <length> arrows-content: root.vertical-length * 5;
+    // How many times the bar with arrows said the user scrolled with it.
+    out property <int> arrows-scrolled;
+    // How long the default bar stays after the content moves.
+    out property <duration> rest-hide-delay: rest.hide-delay;
+
+    // Arrows always, paging through the track, always shown while the content overflows, with a track to see.
+    arrows := ScrollBar {
+        x: root.margin;
+        y: root.margin;
+        height: root.vertical-length;
+        content-length: root.arrows-content;
+        visible-length: root.vertical-length;
+        arrows: ScrollBarArrows.always;
+        visibility: ScrollBarVisibility.auto;
+        track-color: Theme.control;
+        scrolled => {
+            root.arrows-scrolled += 1;
+        }
+    }
+
+    // Horizontal, a press on the track jumps the thumb there. Its track is the default, `scroll-track`.
+    wide := ScrollBar {
+        orientation: Orientation.horizontal;
+        x: root.margin * 2;
+        y: root.margin;
+        width: root.horizontal-length;
+        content-length: root.horizontal-length * 3;
+        visible-length: root.horizontal-length;
+        track-click: ScrollBarTrackClick.jump;
+        visibility: ScrollBarVisibility.auto;
+    }
+
+    // Every default but the delay and the track: hidden until the content moves or the pointer comes over it. It stays
+    // three times the token's delay, so a slow machine still catches it shown before it fades; no track, so the tests
+    // count the thumb's own pixels.
+    rest := ScrollBar {
+        hide-delay: Motion.scrollbar-linger * 3;
+        track-color: transparent;
+        x: root.margin;
+        y: root.lower;
+        height: root.vertical-length;
+        content-length: root.vertical-length * 5;
+        visible-length: root.vertical-length;
+    }
+
+    // Arrows that appear while the bar is widened under the pointer; no track, so the tests count the thumb's own pixels.
+    hover-arrows := ScrollBar {
+        track-color: transparent;
+        x: root.margin * 2;
+        y: root.lower;
+        height: root.vertical-length;
+        content-length: root.vertical-length * 5;
+        visible-length: root.vertical-length;
+        arrows: ScrollBarArrows.on-hover;
+        visibility: ScrollBarVisibility.auto;
+    }
+
+    disabled := ScrollBar {
+        x: root.margin * 3;
+        y: root.lower;
+        height: root.vertical-length;
+        content-length: root.vertical-length * 5;
+        visible-length: root.vertical-length;
+        track-click: ScrollBarTrackClick.jump;
+        visibility: ScrollBarVisibility.auto;
+        enabled: false;
+    }
+
+    // Always shown, over content that fits: the track and the arrows, no thumb.
+    ScrollBar {
+        x: root.margin * 4;
+        y: root.lower;
+        height: root.vertical-length;
+        content-length: root.vertical-length;
+        visible-length: root.vertical-length;
+        arrows: ScrollBarArrows.always;
+        visibility: ScrollBarVisibility.always;
+        track-color: Theme.control;
+    }
+
+    // A hundred times the visible length: the thumb would be 2 px, `thumb-min` holds it longer.
+    ScrollBar {
+        x: root.margin * 5;
+        y: root.lower;
+        height: root.vertical-length;
+        content-length: root.vertical-length * 100;
+        visible-length: root.vertical-length;
+        visibility: ScrollBarVisibility.auto;
+    }
+
+    // `auto` over content that fits: nothing to draw, not even the arrows and the track it has.
+    ScrollBar {
+        x: root.margin * 6;
+        y: root.lower;
+        height: root.vertical-length;
+        content-length: root.vertical-length;
+        visible-length: root.vertical-length;
+        arrows: ScrollBarArrows.always;
+        visibility: ScrollBarVisibility.auto;
+        track-color: Theme.control;
+    }
+}

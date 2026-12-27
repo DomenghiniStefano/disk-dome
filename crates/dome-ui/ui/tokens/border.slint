@@ -1,0 +1,16 @@
+// Edge widths and the focus ring's gap (`docs/slint.md` › Borders and focus): the source of their values, each one's
+// use beside it.
+
+export global Border {
+    // Borders and focus (`docs/slint.md` › Borders and focus)
+    // Separators, field edges, popup edges.
+    out property <length> border-hairline: 1px;
+    // The focus ring.
+    out property <length> border-focus: 2px;
+    // The map's selection outline.
+    out property <length> border-selection: 2px;
+    // The cursor row's frame in tables.
+    out property <length> border-cursor: 1px;
+    // The focus ring sits this far outside the control's edge (`docs/slint.md` › Borders and focus).
+    out property <length> focus-gap: 1px;
+}

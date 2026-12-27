@@ -1,0 +1,798 @@
+// The Kit's Splitter and bars sections (`crates/dome-ui/ui/components/splitter/`, `tool-bar/`, `panel-header/`,
+// `status-bar/`, `docs/slint.md` › The Kit): the toolbar, a panel header and the status bar at the smallest window's
+// width, at the Kit's whole width (the largest the window gives) and in a narrow box where their items fold into «⋯» or
+// their texts shorten; a bar with a toggle group and a link; a vertical palette, whole and folded; the separators;
+// every state of a status bar button item and of the splitter; and four working splitters, side by side, stacked, in
+// percent of the Kit's width and with a side panel that closes, with their panes' limits. Every sample works: the last
+// command, toggle or menu choice shows under the bars; then the window's caption buttons on `frame`, at rest, under the
+// pointer, pressed and maximised, the live row working. Texts are the Kit's own, not translated (rule `untranslated`
+// exempts `kit/`).
+
+import {
+    Theme,
+    Size,
+    Border,
+    Icons,
+    TypeStep,
+    Label,
+    InkTone,
+    Button,
+    ButtonSize,
+    ButtonVariant,
+    SearchField,
+    SegmentedControl,
+    SegmentedItem,
+    ControlSize,
+    Breadcrumb,
+    BreadcrumbItem,
+    MenuEntry,
+    MenuEntryKind,
+    Splitter,
+    SplitterUnit,
+    SplitterCollapsible,
+    ToolBar,
+    ToolBarItem,
+    ToolBarItemKind,
+    ToolBarButtonVariant,
+    BarSeparator,
+    BarSeparatorVariant,
+    CaptionButtons,
+    KitState,
+    PanelHeader,
+    StatusBar,
+    StatusBarItem,
+    StatusBarDot,
+    StatusBarGiveWay,
+    StatusBarItemKind,
+} from "@dome-ui";
+import { KitSection, KitRow, KitCaption, KitSideScroll } from "kit-parts.slint";
+import { KitData } from "kit-data.slint";
+
+// The bars' items and the samples' state; the gesture test reads the splitters' (`tests/kit_gestures_headless.rs`).
+export global KitBarsData {
+    // The main toolbar's items (§ 2.1); written by its toggle, so every sample shares one state.
+    in-out property <[ToolBarItem]> toolbar: [
+        {
+            id: "back",
+            text: "Back",
+            icon: Icons.arrow-left,
+            icon-only: true,
+            tooltip-shortcut: "Alt+←"
+        },
+        {
+            id: "up",
+            text: "Up one level",
+            icon: Icons.corner-left-up,
+            icon-only: true,
+            tooltip-shortcut: "Alt+↑"
+        },
+        {
+            id: "scan",
+            text: "Scan again",
+            icon: Icons.refresh-cw,
+            variant: ToolBarButtonVariant.secondary
+        },
+        { kind: ToolBarItemKind.separator },
+        { id: "filters", text: "Filters", icon: Icons.filter },
+        {
+            id: "panel",
+            kind: ToolBarItemKind.toggle,
+            text: "Side panel",
+            icon: Icons.panel-right,
+            icon-only: true,
+            checked: true,
+            tooltip-shortcut: "Ctrl+Alt+P"
+        },
+        {
+            id: "export",
+            text: "Export",
+            icon: Icons.share,
+            disabled: true,
+            tooltip: "Scan a drive first"
+        },
+    ];
+    // The main toolbar's end group (§ 2.1): Settings, after the search field, before «⋯»; it folds last.
+    in-out property <[ToolBarItem]> toolbar-end: [
+        {
+            // The app menu keeps `settings`: ids are unique in the bar and its menu.
+            id: "bar-settings",
+            text: "Settings",
+            icon: Icons.settings,
+            icon-only: true,
+            tooltip-shortcut: "Ctrl+,"
+        },
+    ];
+    // The app menu, always in «⋯» after the folded items (§ 6.19).
+    out property <[MenuEntry]> app-menu: [
+        { id: "palette", label: "Command palette", icon: Icons.command, shortcut: "Ctrl+K" },
+        { id: "shortcuts", label: "Keyboard shortcuts", icon: Icons.keyboard },
+        { id: "settings", label: "Settings", icon: Icons.settings, shortcut: "Ctrl+," },
+        { kind: MenuEntryKind.separator },
+        { id: "about", label: "About DiskDome", icon: Icons.info },
+    ];
+    // The map header's actions (§ 2.1) and its options menu.
+    in-out property <[ToolBarItem]> map-actions: [
+        { id: "free", kind: ToolBarItemKind.toggle, text: "Free space", icon: Icons.hard-drive },
+        {
+            id: "names",
+            kind: ToolBarItemKind.toggle,
+            text: "Names",
+            icon: Icons.file-text,
+            checked: true
+        },
+    ];
+    out property <[MenuEntry]> map-options: [
+        { id: "style", label: "Style…", icon: Icons.layers },
+        { id: "colours", label: "Colours…", icon: Icons.image },
+    ];
+    // The side panel header's actions.
+    in-out property <[ToolBarItem]> panel-actions: [
+        { id: "copy", text: "Copy the list", icon: Icons.copy, icon-only: true },
+        {
+            id: "hide",
+            text: "Hide the panel",
+            icon: Icons.x,
+            icon-only: true,
+            tooltip-shortcut: "Ctrl+Alt+P"
+        },
+    ];
+    out property <[SegmentedItem]> panel-lists: [{ text: "Extensions" }, { text: "Categories" }];
+    out property <[BreadcrumbItem]> path: [
+        { text: "C:", icon: Icons.hard-drive },
+        { text: "Users" },
+        { text: "stefa" },
+        { text: "Documents" },
+    ];
+    // A vertical tool palette: icon-only items, as a vertical bar holds.
+    in-out property <[ToolBarItem]> palette: [
+        { id: "up", text: "Up one level", icon: Icons.corner-left-up, icon-only: true },
+        {
+            id: "panel",
+            kind: ToolBarItemKind.toggle,
+            text: "Side panel",
+            icon: Icons.panel-right,
+            icon-only: true
+        },
+        { kind: ToolBarItemKind.separator },
+        { id: "filters", text: "Filters", icon: Icons.filter, icon-only: true },
+        { id: "export", text: "Export", icon: Icons.share, icon-only: true },
+    ];
+    // A view bar: a single-choice group (table or map), two independent toggles and a link.
+    in-out property <[ToolBarItem]> view-items: [
+        {
+            id: "table",
+            kind: ToolBarItemKind.toggle,
+            text: "Table",
+            icon: Icons.list-tree,
+            icon-only: true,
+            checked: true,
+            group: "view"
+        },
+        {
+            id: "map",
+            kind: ToolBarItemKind.toggle,
+            text: "Map",
+            icon: Icons.layout-dashboard,
+            icon-only: true,
+            group: "view"
+        },
+        { kind: ToolBarItemKind.separator },
+        {
+            id: "hidden",
+            kind: ToolBarItemKind.toggle,
+            text: "Hidden files",
+            icon: Icons.file-question
+        },
+        {
+            id: "system",
+            kind: ToolBarItemKind.toggle,
+            text: "System files",
+            icon: Icons.shield-alert
+        },
+        { id: "help", kind: ToolBarItemKind.link, text: "Help", icon: Icons.circle-help },
+    ];
+    // What the last command, toggle or menu choice was.
+    in-out property <string> last: "nothing yet";
+    in-out property <length> side-position: Size.dialog-lg - Size.side-panel - Border.border-hairline;
+    in-out property <length> stack-position: Size.treemap-min;
+    // The splitter in percent: the table's part of the Kit's width.
+    in-out property <float> percent-share: 42%;
+    // The splitter whose side panel closes: its position and whether the panel is closed.
+    in-out property <length> closing-position: Size.dialog-lg - Size.side-panel - Border.border-hairline;
+    in-out property <bool> panel-closed;
+}
+
+// The main toolbar (§ 2.1): Back and its items, then the search field and a gap, Settings at the end and «⋯» last,
+// one arrows' walk; short of room the items fold first, then Settings.
+component KitMainToolBar inherits ToolBar {
+    items: KitBarsData.toolbar;
+    end-items: KitBarsData.toolbar-end;
+    more-entries: KitBarsData.app-menu;
+    accessible-label: "Toolbar";
+    activated(id) => {
+        KitBarsData.last = "toolbar: " + id;
+    }
+    toggled(id, checked) => {
+        KitBarsData.last = "toolbar: " + id + (checked ? " on" : " off");
+    }
+    more-activated(entry) => {
+        KitBarsData.last = "app menu: " + entry.id;
+    }
+
+    SearchField {
+        placeholder: "Search for a file or folder";
+    }
+
+    Rectangle {
+        horizontal-stretch: 1;
+    }
+}
+
+// A vertical tool palette: a column of icon-only items, folding into «⋯» when short.
+component KitPalette inherits ToolBar {
+    orientation: Orientation.vertical;
+    items: KitBarsData.palette;
+    accessible-label: "Tools";
+    activated(id) => {
+        KitBarsData.last = "palette: " + id;
+    }
+    toggled(id, checked) => {
+        KitBarsData.last = "palette: " + id + (checked ? " on" : " off");
+    }
+}
+
+// A view bar: Table and Map are one choice, the two file toggles independent, Help a link.
+component KitViewBar inherits ToolBar {
+    items: KitBarsData.view-items;
+    accessible-label: "View";
+    toggled(id, checked) => {
+        KitBarsData.last = "view: " + id + (checked ? " on" : " off");
+    }
+    link-opened(id) => {
+        KitBarsData.last = "view: open " + id;
+    }
+}
+
+// The map header (§ 2.1): home, the breadcrumb and the hovered item lead; the actions and the options at the end.
+component KitMapHeader inherits PanelHeader {
+    items: KitBarsData.map-actions;
+    more-entries: KitBarsData.map-options;
+    more-label: "Map options";
+    accessible-label: "Map";
+    activated(id) => {
+        KitBarsData.last = "map: " + id;
+    }
+    toggled(id, checked) => {
+        KitBarsData.last = "map: " + id + (checked ? " on" : " off");
+    }
+    more-activated(entry) => {
+        KitBarsData.last = "map options: " + entry.id;
+    }
+
+    Button {
+        icon: Icons.house;
+        variant: ButtonVariant.ghost;
+        size: ButtonSize.small;
+        accessible-label: "The drive's root";
+        clicked => {
+            KitBarsData.last = "map: home";
+        }
+    }
+
+    Breadcrumb {
+        items: KitBarsData.path;
+        activated(index) => {
+            KitBarsData.last = "map: go to " + KitBarsData.path[index].text;
+        }
+    }
+
+    BarSeparator { }
+
+    Label {
+        text: "docker_data.vhdx · 48,5 GB";
+        step: TypeStep.caption;
+        tone: InkTone.muted;
+        horizontal-stretch: 1;
+    }
+}
+
+// The side panel's header (§ 2.1): its two lists, its actions at the end.
+component KitSidePanelHeader inherits PanelHeader {
+    items: KitBarsData.panel-actions;
+    accessible-label: "File types";
+    activated(id) => {
+        KitBarsData.last = "side panel: " + id;
+    }
+
+    SegmentedControl {
+        items: KitBarsData.panel-lists;
+        size: ControlSize.small;
+        accessible-label: "Side panel list";
+    }
+
+    Rectangle {
+        horizontal-stretch: 1;
+    }
+}
+
+// The status bar (§ 2.1, `crates/dome-ui/ui/components/status-bar/status-bar.slint`): the left texts shorten first,
+// then the operation's label; the rest stays.
+component KitStatusBar inherits StatusBar {
+    StatusBarItem {
+        text: "3.789.066 files · scanned today at 21:14";
+        give-way: StatusBarGiveWay.first;
+    }
+
+    BarSeparator {
+        variant: BarSeparatorVariant.statusbar;
+    }
+
+    StatusBarItem {
+        text: "1 selected · 48,5 GB";
+        give-way: StatusBarGiveWay.first;
+    }
+
+    Rectangle {
+        horizontal-stretch: 1;
+    }
+
+    StatusBarItem {
+        text: "Moving 3 files to the Recycle Bin · 42%";
+        give-way: StatusBarGiveWay.later;
+    }
+
+    BarSeparator {
+        variant: BarSeparatorVariant.statusbar;
+    }
+
+    StatusBarItem {
+        text: "Live";
+        dot: StatusBarDot.success;
+        kind: StatusBarItemKind.button;
+        tooltip: "Live updates: changes on the drive show at once";
+        clicked => {
+            KitBarsData.last = "status: live";
+        }
+    }
+
+    BarSeparator {
+        variant: BarSeparatorVariant.statusbar;
+    }
+
+    StatusBarItem {
+        text: "Fast scan";
+    }
+
+    BarSeparator {
+        variant: BarSeparatorVariant.statusbar;
+    }
+
+    StatusBarItem {
+        text: "GB";
+    }
+}
+
+// Two panes either side of a splitter at `position`, framed: the table's `surface` before it, the panel's or the map's
+// `bg` after it, each with its caption. The splitter is the child, placed after the panes so its hit area takes the
+// pointer over their edges.
+component KitSplitPanes inherits Rectangle {
+    in property <Orientation> orientation: Orientation.horizontal;
+    in property <length> position;
+    in property <string> before;
+    in property <string> after;
+
+    // The pane after the splitter, along its axis (a caption says it).
+    out property <length> after-length: (root.vertical ? root.height : root.width) - root.position - Border.border-hairline;
+
+    property <bool> vertical: root.orientation == Orientation.vertical;
+
+    border-width: Border.border-hairline;
+    border-color: Theme.line;
+
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.vertical ? root.width : root.position;
+        height: root.vertical ? root.position : root.height;
+        background: Theme.surface;
+
+        Label {
+            text: root.before;
+            step: TypeStep.caption;
+            tone: InkTone.muted;
+        }
+    }
+
+    Rectangle {
+        x: root.vertical ? 0 : root.position + Border.border-hairline;
+        y: root.vertical ? root.position + Border.border-hairline : 0;
+        width: root.vertical ? root.width : max(0, root.after-length);
+        height: root.vertical ? max(0, root.after-length) : root.height;
+        background: Theme.bg;
+
+        Label {
+            text: root.after;
+            step: TypeStep.caption;
+            tone: InkTone.muted;
+        }
+    }
+
+    @children
+}
+
+export component KitBarsSection inherits VerticalLayout {
+    KitSection {
+        title: "ToolBar · smallest window, whole width, narrow, groups and links, vertical";
+
+        KitRow {
+            name: "960 (window min)";
+
+            KitSideScroll {
+                KitMainToolBar {
+                    width: Size.window-min-w;
+                }
+            }
+        }
+
+        KitCaption {
+            text: "whole width";
+        }
+
+        KitMainToolBar { }
+
+        KitRow {
+            name: "narrow: folds";
+
+            KitMainToolBar {
+                width: Size.side-panel;
+            }
+        }
+
+        KitRow {
+            name: "toggle group, link";
+
+            KitViewBar { }
+        }
+
+        KitRow {
+            name: "group, link: folds";
+
+            KitViewBar {
+                width: Size.side-panel-min;
+            }
+        }
+
+        KitRow {
+            name: "vertical, short: folds";
+
+            KitPalette { }
+
+            KitPalette {
+                height: Size.treemap-min;
+            }
+        }
+
+        KitRow {
+            name: "separator";
+
+            Rectangle {
+                height: Size.toolbar;
+                background: Theme.bg;
+
+                HorizontalLayout {
+                    padding-left: Size.panel-pad;
+                    padding-right: Size.panel-pad;
+                    cross-axis-alignment: center;
+
+                    Button {
+                        text: "Scan again";
+                        icon: Icons.refresh-cw;
+                    }
+
+                    BarSeparator { }
+
+                    Button {
+                        text: "Filters";
+                        icon: Icons.filter;
+                        variant: ButtonVariant.ghost;
+                    }
+                }
+            }
+        }
+
+        KitRow {
+            name: "last action";
+
+            Label {
+                text: KitBarsData.last;
+                step: TypeStep.caption;
+                tone: InkTone.muted;
+            }
+        }
+    }
+
+    KitSection {
+        title: "PanelHeader · map header and side panel";
+
+        KitRow {
+            name: "960 (window min)";
+
+            KitSideScroll {
+                KitMapHeader {
+                    width: Size.window-min-w;
+                }
+            }
+        }
+
+        KitCaption {
+            text: "whole width";
+        }
+
+        KitMapHeader { }
+
+        KitRow {
+            name: "narrow: folds";
+
+            KitMapHeader {
+                width: Size.side-panel;
+            }
+        }
+
+        KitRow {
+            name: "side panel";
+
+            KitSidePanelHeader {
+                width: Size.side-panel;
+            }
+        }
+
+        KitRow {
+            name: "side panel, min";
+
+            KitSidePanelHeader {
+                width: Size.side-panel-min;
+            }
+        }
+    }
+
+    KitSection {
+        title: "StatusBar · smallest window, whole width, narrow, states";
+
+        KitRow {
+            name: "960 (window min)";
+
+            KitSideScroll {
+                KitStatusBar {
+                    width: Size.window-min-w;
+                }
+            }
+        }
+
+        KitCaption {
+            text: "whole width";
+        }
+
+        KitStatusBar { }
+
+        KitRow {
+            name: "narrow: shortens";
+
+            KitStatusBar {
+                width: Size.dialog-md;
+            }
+        }
+
+        for state in KitData.states: KitRow {
+            name: "button · " + state.name;
+
+            StatusBarItem {
+                text: "Live updates paused";
+                dot: StatusBarDot.faint;
+                kind: StatusBarItemKind.button;
+                kit-state: state.state;
+                enabled: state.enabled;
+            }
+        }
+    }
+
+    KitSection {
+        title: "Splitter · in percent, closing, side by side, stacked, states";
+
+        KitCaption {
+            text: "in percent: the table keeps its part of the Kit's width (42 % by default)";
+        }
+
+        percent-box := KitSplitPanes {
+            height: Size.treemap-min;
+            position: percent.actual-position;
+            before: "table, 42 % by default, at most 75 %: " + Math.round(100 * percent.actual-position / percent-box.width) + " %";
+            after: "map, at least 120";
+
+            percent := Splitter {
+                x: self.actual-position;
+                height: percent-box.height;
+                total: percent-box.width;
+                unit: SplitterUnit.percent;
+                share <=> KitBarsData.percent-share;
+                default-position: self.total * 42%;
+                max-before: self.total * 75%;
+                min-after: Size.treemap-min;
+                label: "Resize the table";
+                resized(position) => {
+                    KitBarsData.last = "splitter: " + Math.round(100 * KitBarsData.percent-share) + " %";
+                }
+            }
+        }
+
+        KitRow {
+            name: "side panel closes";
+
+            closing-box := KitSplitPanes {
+                // As wide as the row: no band beside it.
+                horizontal-stretch: 1;
+                height: Size.treemap-min;
+                position: closing.actual-position;
+                before: "table";
+                after: "side panel: Enter or a drag past half of 220 closes it";
+
+                closing := Splitter {
+                    x: self.actual-position;
+                    height: closing-box.height;
+                    total: closing-box.width;
+                    position <=> KitBarsData.closing-position;
+                    default-position: closing-box.width - Size.side-panel - Border.border-hairline;
+                    min-before: Size.table-min;
+                    min-after: Size.side-panel-min;
+                    max-after: Size.side-panel-max;
+                    collapsible: SplitterCollapsible.after;
+                    collapsed <=> KitBarsData.panel-closed;
+                    label: "Resize the side panel that closes";
+                    resized(position) => {
+                        KitBarsData.last = "splitter: " + (KitBarsData.panel-closed ? "panel closed" : Math.round(position / Size.unit));
+                    }
+                }
+            }
+
+            Button {
+                text: KitBarsData.panel-closed ? "Open the panel" : "Close the panel";
+                variant: ButtonVariant.secondary;
+                clicked => {
+                    KitBarsData.panel-closed = !KitBarsData.panel-closed;
+                }
+            }
+        }
+
+        KitRow {
+            name: "side by side";
+
+            side-box := KitSplitPanes {
+                horizontal-stretch: 1;
+                height: Size.treemap-min;
+                position: side.actual-position;
+                before: "table, at least 120: " + Math.round(side.actual-position / Size.unit);
+                after: "side panel, 220 to 480: " + Math.round(side-box.after-length / Size.unit);
+
+                side := Splitter {
+                    x: self.actual-position;
+                    height: side-box.height;
+                    total: side-box.width;
+                    position <=> KitBarsData.side-position;
+                    default-position: side-box.width - Size.side-panel - Border.border-hairline;
+                    min-before: Size.table-min;
+                    min-after: Size.side-panel-min;
+                    max-after: Size.side-panel-max;
+                    label: "Resize the side panel";
+                    resized(position) => {
+                        KitBarsData.last = "splitter: " + Math.round(position / Size.unit);
+                    }
+                }
+            }
+        }
+
+        KitRow {
+            name: "stacked";
+
+            stack-box := KitSplitPanes {
+                horizontal-stretch: 1;
+                height: 2 * Size.treemap-min + Size.toolbar;
+                orientation: Orientation.vertical;
+                position: stack.actual-position;
+                before: "table: " + Math.round(stack.actual-position / Size.unit);
+                after: "map, at least 120: " + Math.round(stack-box.after-length / Size.unit);
+
+                stack := Splitter {
+                    orientation: Orientation.vertical;
+                    y: self.actual-position;
+                    width: stack-box.width;
+                    total: stack-box.height;
+                    position <=> KitBarsData.stack-position;
+                    default-position: Size.treemap-min;
+                    min-before: Size.table-min;
+                    min-after: Size.treemap-min;
+                    label: "Resize the map";
+                    resized(position) => {
+                        KitBarsData.last = "splitter: " + Math.round(position / Size.unit);
+                    }
+                }
+            }
+        }
+
+        for state in KitData.states: KitRow {
+            name: state.name;
+
+            Rectangle {
+                width: Size.control-lg;
+                height: Size.control-lg;
+
+                Splitter {
+                    x: (parent.width - self.width) / 2;
+                    height: parent.height;
+                    total: parent.width;
+                    position: parent.width / 2;
+                    kit-state: state.state;
+                    enabled: state.enabled;
+                }
+            }
+        }
+    }
+
+    KitSection {
+        title: "CaptionButtons · rest, hover, pressed, maximised";
+
+        KitRow {
+            name: "rest (live: hover Close)";
+
+            Rectangle {
+                background: Theme.frame;
+
+                CaptionButtons {
+                    minimize-requested => {
+                        KitBarsData.last = "caption: minimize";
+                    }
+                    maximize-requested => {
+                        KitBarsData.last = "caption: maximize";
+                    }
+                    close-requested => {
+                        KitBarsData.last = "caption: close";
+                    }
+                }
+            }
+        }
+
+        KitRow {
+            name: "hover";
+
+            Rectangle {
+                background: Theme.frame;
+
+                CaptionButtons {
+                    kit-state: KitState.hover;
+                }
+            }
+        }
+
+        KitRow {
+            name: "pressed";
+
+            Rectangle {
+                background: Theme.frame;
+
+                CaptionButtons {
+                    kit-state: KitState.pressed;
+                }
+            }
+        }
+
+        KitRow {
+            name: "maximised";
+
+            Rectangle {
+                background: Theme.frame;
+
+                CaptionButtons {
+                    maximized: true;
+                }
+            }
+        }
+    }
+}

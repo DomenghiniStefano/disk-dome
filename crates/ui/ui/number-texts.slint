@@ -1,0 +1,10 @@
+// NumberTexts: the separators the interface language writes numbers with (`docs/screens.md` § 4.1: «1.23 KB»,
+// «13,817,523» in English, «1,23 KB», «13.817.523» in Italian). The language lives in the interface; Rust's formatters
+// (`src/table_cells.rs`) read these once, in `table_cells::follow_language`, when a window opens.
+
+export global NumberTexts {
+    // The mark between a number's whole part and its decimals.
+    out property <string> decimal: @tr("decimal separator" => ".");
+    // The mark between a long number's groups of three digits.
+    out property <string> thousands: @tr("thousands separator" => ",");
+}

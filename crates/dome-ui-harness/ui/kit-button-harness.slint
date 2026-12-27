@@ -1,0 +1,254 @@
+// The Button's test window (`tests/button_headless.rs`, `crates/dome-ui/ui/components/button/button.slint`): a button
+// out of the Tab order before the others, a short label that keeps the minimum width, a long one in a box too narrow
+// for it and in one narrower than the minimum (beside it as a link), a full-width one, the same label plain, with a
+// leading and with a trailing icon, the same label and a short one as links, an icon-only one, a hero one, and one
+// whose control keeps the focus for it; a busy one the test sets working (and one with a count and a chevron), a
+// disabled one with its reason, one with a count badge that opens a panel, and the four filled and ghost variants side
+// by side. Tests only; texts are the test's own, not translated.
+
+import {
+    DomeWindow,
+    Button,
+    ButtonSize,
+    ButtonVariant,
+    ButtonWidth,
+    Icons,
+    Size,
+    Spacing,
+} from "@dome-ui";
+
+export component KitButtonHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // The narrow box the long label must fit in, and the full-width row.
+    out property <length> narrow-box: Size.button-min-w * 1.5;
+    out property <length> fill-box: Size.side-panel;
+    // The box narrower than the minimum width.
+    out property <length> tiny-box: Size.button-min-w / 2;
+    // The test sets it: the control that keeps the focus has its keys on `held`.
+    in property <bool> hold;
+    // The test sets them: the busy button works, the panel the counted button opens is open.
+    in property <bool> working;
+    in property <bool> panel-open;
+
+    out property <length> short-width: short.width;
+    out property <length> long-width: long.width;
+    out property <length> long-y: long.y + narrow.y;
+    out property <bool> long-tooltip: long.tooltip-shown;
+    out property <length> fill-width: fill.width;
+    out property <length> fill-x: fill.x + fill-row.x;
+    out property <length> fill-y: fill.y + fill-row.y;
+    out property <length> tiny-width: tiny.width;
+    out property <length> tiny-link-width: tiny-link.width;
+    out property <length> link-min: Size.button-link-min-w;
+    out property <length> lead-width: lead.width;
+    out property <length> square-width: square.width;
+    out property <length> square-height: square.height;
+    out property <length> square-x: square.absolute-position.x;
+    out property <length> square-y: square.absolute-position.y;
+    // The icon-only button has no `tooltip` and no shortcut: what it says is its `accessible-label`.
+    out property <bool> square-tooltip: square.tooltip-shown;
+    out property <length> hero-width: hero.width;
+    out property <length> hero-height: hero.height;
+    out property <bool> short-focused: short.has-focus;
+    out property <bool> skip-focused: skip.has-focus;
+    out property <bool> held-tooltip: held.tooltip-shown;
+    // How many times `short` and `skip` said `clicked`.
+    out property <int> short-clicks;
+    out property <int> skip-clicks;
+    out property <length> plain-width: plain.width;
+    out property <length> end-width: end.width;
+    out property <length> link-width: link.width;
+    out property <length> short-link-width: short-link.width;
+    out property <length> states-y: states-row.y;
+    out property <length> busy-width: busy.width;
+    out property <length> busy-x: busy.x;
+    out property <int> busy-clicks;
+    out property <length> busy-end-x: busy-end.x;
+    out property <length> busy-end-width: busy-end.width;
+    out property <length> off-x: off.x;
+    out property <int> off-clicks;
+    out property <length> count-width: count.width;
+    out property <length> fills-y: fills-row.y;
+    out property <length> primary-x: primary.x;
+    out property <length> secondary-x: secondary.x;
+    out property <length> ghost-x: ghost.x;
+    out property <length> danger-x: danger.x;
+
+    VerticalLayout {
+        alignment: start;
+        spacing: Spacing.group-gap;
+
+        // First in the window: Tab would reach it before any other.
+        HorizontalLayout {
+            alignment: start;
+
+            skip := Button {
+                text: "Skip";
+                focusable: false;
+                clicked => {
+                    root.skip-clicks += 1;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+
+            short := Button {
+                text: "OK";
+                clicked => {
+                    root.short-clicks += 1;
+                }
+            }
+        }
+
+        narrow := HorizontalLayout {
+            alignment: start;
+            width: root.narrow-box;
+
+            long := Button {
+                text: "Move everything to the Recycle Bin";
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            width: root.tiny-box;
+
+            tiny := Button {
+                text: "Move everything to the Recycle Bin";
+            }
+
+            // A link in the same box: it gives way down to its own minimum, never to nothing.
+            tiny-link := Button {
+                text: "Move everything to the Recycle Bin";
+                variant: ButtonVariant.link;
+            }
+        }
+
+        fill-row := HorizontalLayout {
+            alignment: start;
+
+            VerticalLayout {
+                width: root.fill-box;
+
+                fill := Button {
+                    text: "Continue";
+                    width-mode: ButtonWidth.fill;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            spacing: Spacing.group-gap;
+
+            plain := Button {
+                text: "Columns";
+            }
+
+            link := Button {
+                text: "Columns";
+                variant: ButtonVariant.link;
+            }
+
+            short-link := Button {
+                text: "OK";
+                variant: ButtonVariant.link;
+            }
+
+            end := Button {
+                text: "Columns";
+                icon-end: Icons.chevron-down;
+            }
+
+            lead := Button {
+                text: "Columns";
+                icon: Icons.filter;
+            }
+
+            square := Button {
+                icon: Icons.filter;
+                accessible-label: "Filters";
+            }
+
+            hero := Button {
+                text: "Scan";
+                variant: ButtonVariant.primary;
+                size: ButtonSize.hero;
+            }
+
+            held := Button {
+                text: "Open";
+                focusable: false;
+                focused: root.hold;
+                tooltip: "Open the file";
+            }
+        }
+
+        states-row := HorizontalLayout {
+            alignment: start;
+            spacing: Spacing.group-gap;
+
+            busy := Button {
+                text: "Export the list";
+                busy: root.working;
+                clicked => {
+                    root.busy-clicks += 1;
+                }
+            }
+
+            // Busy with a count and a chevron and no leading icon: they hide with the label under the ring. The label is long
+            // enough to put the count clear of the centred ring, where a count left shown would be seen.
+            busy-end := Button {
+                text: "Sort the files";
+                badge: "3";
+                icon-end: Icons.chevron-down;
+                busy: root.working;
+            }
+
+            off := Button {
+                text: "Delete";
+                enabled: false;
+                tooltip: "Nothing is selected";
+                clicked => {
+                    root.off-clicks += 1;
+                }
+            }
+
+            // The same label as `plain`, with a count.
+            count := Button {
+                text: "Columns";
+                badge: "3";
+                expandable: true;
+                expanded: root.panel-open;
+            }
+        }
+
+        fills-row := HorizontalLayout {
+            alignment: start;
+            spacing: Spacing.group-gap;
+
+            primary := Button {
+                text: "Fill";
+                variant: ButtonVariant.primary;
+            }
+
+            secondary := Button {
+                text: "Fill";
+            }
+
+            ghost := Button {
+                text: "Fill";
+                variant: ButtonVariant.ghost;
+            }
+
+            danger := Button {
+                text: "Fill";
+                variant: ButtonVariant.danger;
+            }
+        }
+    }
+}

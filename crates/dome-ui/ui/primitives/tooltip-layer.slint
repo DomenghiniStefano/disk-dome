@@ -1,0 +1,68 @@
+// The window's one tooltip (`docs/slint.md` › Layers and collisions): which control owns it, what it says, where it
+// goes and who draws it. `Tooltip` writes it; `DomeWindow` draws it over every content as its last layer, or a popup
+// over itself when the control is in that popup (`TooltipHost`). Not a `PopupWindow`: Slint
+// gives a popup the keyboard focus (`window.rs`, show_popup), so a tooltip there would take it from the control it
+// describes and from a field being typed in.
+//
+// Not a component of the design system: screens never use it (it is not exported from `index.slint`).
+
+import { PopupSide, PopupAlign } from "../popup.slint";
+import { PopupAnchor } from "placement.slint";
+
+export global TooltipLayer {
+    // The `Tooltip` showing, by its id; 0 for none.
+    in-out property <int> owner;
+    // The last id given (`take-id`).
+    property <int> last-id;
+    // Which `TooltipHost` draws the bubble: 0, `DomeWindow`'s, over the window's content; a popup's id, its own, over
+    // the popup (Slint draws every popup over the window, so the window's bubble would be under it).
+    in-out property <int> host;
+    // A tooltip has just closed: the next one skips its delay until `cooled`.
+    in-out property <bool> warm;
+    // The `Tooltip` Esc put away (`dismiss`), until it has heard it; 0 for none.
+    in-out property <int> dismissed-id;
+    // The bubble of the tooltip that has just hidden is fading out (`Motion.fast`, `docs/slint.md` › Motion): its host
+    // keeps drawing it, saying nothing to a screen reader, until the fade ends. `clear` puts it away at once instead.
+    in-out property <bool> leaving;
+    // Is the tooltip showing still there? Its host raises `beat` every `Motion.tooltip-watch`, and the `Tooltip` showing
+    // copies it into `answer`; a control removed takes its tooltip with it, so no one answers, and the host puts the
+    // bubble away (`clear`). Slint tells no one when an element is removed.
+    in-out property <int> beat;
+    in-out property <int> answer;
+
+    in-out property <string> text;
+    in-out property <string> shortcut;
+    in-out property <PopupAnchor> anchor;
+    in-out property <PopupSide> side;
+    in-out property <PopupAlign> align;
+    in-out property <length> gap;
+    in-out property <length> margin;
+    in-out property <length> max-width;
+
+    // A new id: each `Tooltip` takes one, and so does each popup that draws its own tooltips (its `TooltipHost`).
+    public function take-id() -> int {
+        self.last-id += 1;
+        return self.last-id;
+    }
+
+    // Esc: the tooltip showing goes until the pointer and the focus have left its control, as Radix's; false with none
+    // showing, so the key goes on to whoever wants it (`FocusTarget` asks for an Esc its control leaves while its own
+    // tooltip shows).
+    public function dismiss() -> bool {
+        if (self.owner == 0) {
+            return false;
+        }
+        self.dismissed-id = self.owner;
+        return true;
+    }
+
+    // Puts the bubble away at once when `host` draws it (its popup closing, its rows changing under it, its control
+    // moved, or gone), with no fade, and the skip delay with it: the next tooltip waits its full delay.
+    public function clear(host: int) {
+        if (self.host == host) {
+            self.owner = 0;
+            self.warm = false;
+            self.leaving = false;
+        }
+    }
+}

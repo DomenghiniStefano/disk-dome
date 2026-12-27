@@ -1,0 +1,231 @@
+// AnchoredPopup (`docs/slint.md` › Layers and collisions): a `MenuFrame` beside an anchor, on a `PopupWindow` that covers
+// the window: the popup of each menu level, of the SearchField's suggestions and of a `Popup`. `Placement` puts the
+// frame on the preferred `side` (flipped when there is no room), `margin` inside the window and shortened to the room;
+// the side and the width are taken when it opens and kept while it stays open, so content narrowed meanwhile (a search)
+// shortens it, never moves it. A press outside the frame says `outside-pressed`; what is under the pointer does not get
+// it (a menu, as Windows'), unless `passes-outside-click`: then the popup closes at once on the release and the click,
+// press and release, is sent again to the window under it (a combo box's list, as Windows': the click lands where it
+// falls).
+// Slint cannot hand it on itself: past a popup that is not one of its own menus, a press reaches no item
+// (`i-slint-core` 1.19.1, `window.rs`, `process_mouse_input`), so Rust sends it again (`PopupPress`,
+// `crates/dome-ui/src/popup.rs`). The wheel outside scrolls nothing: Slint's own rule (the same `process_mouse_input`
+// gives nothing past the popup either), so nothing here accepts it. `close()` fades the frame out over `Motion.fast`
+// (at once under reduced motion); while it fades it takes no key and no pointer event, and `is-open` is already
+// false; then it says `faded`, and its owner closes the popup with `finish()` (a menu closes its submenus first), which
+// says `closed` once Slint has given the focus back. What the content asks for a tooltip is drawn over it by its own
+// `TooltipHost` (`tooltip-host`), put away when it closes.
+//
+// Slint closes a `PopupWindow` at once, so nothing on it could fade: the popup covers the window and the frame sits in
+// it (`docs/slint.md` › Slint 1.19 traps). It needs the window's size from `DomeWindow` (`Viewport`). Place it outside
+// any layout: positions are window coordinates. The content cannot be read from outside the popup: its owner keeps the
+// state, and the content writes back what it measures.
+//
+// Not a component of the design system: screens never use it (it is not exported from `index.slint`).
+
+import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Motion } from "../../tokens/motion.slint";
+import { PopupSide, PopupAlign } from "../../popup.slint";
+import {
+    Viewport,
+    Placement,
+    PopupAnchor,
+} from "../../primitives/placement.slint";
+import { TooltipLayer } from "../../primitives/tooltip-layer.slint";
+import { Wait } from "../../primitives/wait.slint";
+import { TooltipHost } from "../tooltip/tooltip-host.slint";
+import { MenuFrame } from "menu-frame.slint";
+
+// The answer Slint cannot give (`crates/dome-ui/src/popup.rs`): a click outside the popup, sent again to the window
+// once the popup has closed; positions in window coordinates.
+export global PopupPress {
+    callback pass-requested(button: PointerEventButton, press-x: length, press-y: length, release-x: length, release-y: length);
+}
+
+export component AnchoredPopup {
+    // In window coordinates.
+    in property <PopupAnchor> anchor;
+    in property <PopupSide> side: PopupSide.bottom;
+    in property <PopupAlign> align: PopupAlign.start;
+    // Between the anchor and the frame.
+    in property <length> gap: Size.popup-gap;
+    // How far the frame stays inside the window's edges.
+    in property <length> margin: Size.popup-margin;
+    // The frame is never narrower (the SearchField's suggestions are as wide as the field).
+    in property <length> least-width;
+    // The frame's padding, inside its edge: a menu's `menu-pad` by default; a `Popup`'s free content takes more.
+    in property <length> inset: Spacing.menu-pad;
+    // A click outside closes the popup at once and lands on what is under it (a combo box's list); false, it only
+    // closes, as a menu's.
+    in property <bool> passes-outside-click;
+
+    // Open as the user uses it: false as soon as it starts fading out.
+    out property <bool> is-open: popup.is-open && !root.leaving;
+    // The side it opened on, taken when it opens.
+    out property <PopupSide> placed;
+    // The frame's left edge and width, in window coordinates (a submenu opens beside them).
+    out property <length> frame-x: Placement.x(root.anchor, root.frame-width, root.placed, root.align, root.gap, root.margin);
+    out property <length> frame-width: Placement.fitted-width(root.anchor, root.wanted-width, root.placed, root.gap, root.margin);
+    // The frame's top edge and height, in window coordinates, copied out of the popup: a press is told from one on the
+    // frame (`frame-holds`).
+    out property <length> frame-y;
+    out property <length> frame-height;
+    // The frame has risen into place (`PopupSurface`'s `risen`), copied out of the popup.
+    out property <bool> risen;
+    // The id of its `TooltipHost`, which draws the content's tooltips over the frame.
+    out property <int> tooltip-host;
+
+    // A press outside the frame, which closes it.
+    callback outside-pressed();
+    // The fade has run its time: the owner closes the popup with `finish()`.
+    callback faded();
+    // The popup has really closed (`finish()`, or at once under reduced motion), and Slint has given the focus back to
+    // what had it when it opened: the owner may move it now.
+    callback closed();
+
+    // Fading out: the popup stays `Motion.fast` longer, taking no input, then closes.
+    property <bool> leaving;
+    // Taken when it opens and kept.
+    property <length> wanted-width;
+    // Where a press outside went down, to send it again with its release.
+    property <length> press-x;
+    property <length> press-y;
+
+    init => {
+        root.tooltip-host = TooltipLayer.take-id();
+    }
+
+    // Opens it; one still fading out is closed first, so it opens afresh.
+    public function open() {
+        root.finish();
+        root.risen = false;
+        popup.show();
+    }
+
+    // Fades the frame out (`Motion.fast`), then says `faded`; at once under reduced motion.
+    public function close() {
+        if (!root.is-open) {
+            return;
+        }
+        // A tooltip of its content goes with it at once.
+        TooltipLayer.clear(root.tooltip-host);
+        if (Motion.instant(Motion.fast)) {
+            root.finish();
+            return;
+        }
+        root.leaving = true;
+        fade.start();
+    }
+
+    // Whether a point in window coordinates is on the frame (a press on a menu under a submenu).
+    public pure function frame-holds(x: length, y: length) -> bool {
+        return x >= root.frame-x && x < root.frame-x + root.frame-width && y >= root.frame-y && y < root.frame-y + root.frame-height;
+    }
+
+    // Closes the popup now, faded or not; says `closed` when it was showing.
+    public function finish() {
+        fade.stop();
+        if (popup.is-open) {
+            popup.close();
+            root.leaving = false;
+            root.closed();
+        }
+    }
+
+    width: 0;
+    height: 0;
+
+    fade := Wait {
+        interval: Motion.fast;
+        elapsed => {
+            root.faded();
+        }
+    }
+
+    popup := PopupWindow {
+        close-policy: PopupClosePolicy.no-auto-close;
+
+        init => {
+            root.wanted-width = max(root.least-width, frame.preferred-width);
+            root.placed = Placement.side(root.anchor, root.wanted-width, frame.preferred-height, root.side, root.gap, root.margin);
+        }
+
+        // At the window's top-left corner: inside, positions are window coordinates.
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: Viewport.width;
+        height: Viewport.height;
+
+        // Fading out, the content takes no key (the focus may still be in it).
+        FocusScope {
+            width: 100%;
+            height: 100%;
+            enabled: false;
+            capture-key-pressed(event) => {
+                return root.leaving ? accept : reject;
+            }
+
+            TouchArea {
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.down && !root.passes-outside-click) {
+                        root.outside-pressed();
+                    }
+                    // The popup sits at the window's corner: its coordinates are the window's.
+                    if (event.kind == PointerEventKind.down) {
+                        root.press-x = self.mouse-x;
+                        root.press-y = self.mouse-y;
+                    }
+                    // Kept open until the release, so the press and the release are sent again together, in order.
+                    if (event.kind == PointerEventKind.up && root.passes-outside-click) {
+                        // Closed first, so the owner's own close finds nothing to fade: a fade started and stopped in
+                        // one handler would still fire (`docs/slint.md` › Slint 1.19 traps, `Timer`'s `running`) and
+                        // close the next opening.
+                        root.finish();
+                        root.outside-pressed();
+                        PopupPress.pass-requested(event.button, root.press-x, root.press-y, self.mouse-x, self.mouse-y);
+                    }
+                }
+            }
+
+            frame := MenuFrame {
+                x: root.frame-x;
+                y: Placement.y(root.anchor, self.height, root.placed, root.align, root.gap, root.margin);
+                width: root.frame-width;
+                height: Placement.fitted-height(root.anchor, self.preferred-height, root.placed, root.gap, root.margin);
+                side: root.placed;
+                leaving: root.leaving;
+                inset-x: root.inset;
+                inset-y: root.inset;
+
+                init => {
+                    root.risen = self.risen;
+                    root.frame-y = self.y;
+                    root.frame-height = self.height;
+                }
+                changed risen => {
+                    root.risen = self.risen;
+                }
+                changed y => {
+                    root.frame-y = self.y;
+                }
+                changed height => {
+                    root.frame-height = self.height;
+                }
+
+                @children
+            }
+
+            // Over the frame: its content's tooltips.
+            TooltipHost {
+                host: root.tooltip-host;
+            }
+
+            // Fading out, the content takes no pointer event: a click in it does nothing.
+            if root.leaving: TouchArea {
+                scroll-event(event) => {
+                    return accept;
+                }
+            }
+        }
+    }
+}

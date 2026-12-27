@@ -1,0 +1,48 @@
+// FieldErrorBubble: a field's error in a bubble under its box, lined up with its start (§ 6.6), where there is no room
+// for a line under the field (the SearchField in a toolbar, a rename in a table row, as Explorer's balloon): a
+// `Tooltip`, shown at once while the field has the focus and after the delay on hover. Narrator says the error as it
+// appears (a polite live region): the bubble shows only on focus or hover, and the field's description is read only
+// when asked. It covers the field it sits in, as a tooltip does, and takes no pointer event.
+//
+// Not a component of the design system: screens never use it (it is not exported from `index.slint`).
+
+import { PopupSide, PopupAlign } from "../../popup.slint";
+import { KitState } from "../../kit-state.slint";
+import { Tooltip } from "../tooltip/tooltip.slint";
+
+// A `Rectangle`, so it covers the field it sits in (a `%` size on the root would copy it into every use,
+// `docs/slint.md` › Slint 1.19 traps).
+export component FieldErrorBubble inherits Rectangle {
+    // What is wrong and what to do; empty when the value is valid.
+    in property <string> text;
+    // Who draws the bubble (`TooltipLayer.host`): 0, the window; inside a popup, the popup's `TooltipHost` id.
+    in property <int> host;
+    // Under the field; above it while something else takes the room below (the SearchField's suggestions).
+    in property <PopupSide> side: PopupSide.bottom;
+    // The field's state: the pointer over its text, its focus, and its Kit state (`docs/slint.md` › The Kit).
+    in property <bool> hovered;
+    in property <bool> focused;
+    in property <KitState> kit-state: KitState.live;
+
+    // Whether the bubble shows (the tests read it).
+    out property <bool> shown: tip.shown;
+
+    tip := Tooltip {
+        text: root.text;
+        host: root.host;
+        side: root.side;
+        align: PopupAlign.start;
+        kit-state: root.kit-state;
+        hovered: root.hovered;
+        focused: root.focused;
+    }
+
+    // Nothing drawn: the live region Narrator hears.
+    if root.text != "": Rectangle {
+        width: 0;
+        height: 0;
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.text;
+        accessible-live-region: AccessibleLiveness.polite;
+    }
+}

@@ -1,0 +1,10 @@
+// What a screen reader says after a control's name, written once: its tooltip and the keys that do the same as the
+// tooltip shows them (`tooltip-shortcut`), so a keyboard user hears the shortcut a mouse user reads (`docs/slint.md`
+// › Components). Used by the buttons, the toggles, the segments, the dismiss buttons and the chips.
+
+export global Described {
+    // The tooltip, then the keys, as one description; either may be empty.
+    public pure function with-keys(tooltip: string, keys: string) -> string {
+        return tooltip == "" ? keys : keys == "" ? tooltip : tooltip + ", " + keys;
+    }
+}

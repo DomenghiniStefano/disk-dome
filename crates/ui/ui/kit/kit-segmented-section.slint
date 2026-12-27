@@ -1,0 +1,169 @@
+// The Kit's SegmentedControl sections (`crates/dome-ui/ui/components/segmented-control/segmented-control.slint`,
+// `docs/slint.md` › The Kit): sizes in every state, content (icons, a disabled segment, nothing chosen), width and
+// overflow. Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
+
+import {
+    Size,
+    Spacing,
+    Icons,
+    SegmentedControl,
+    SegmentedItem,
+    ControlSize,
+    SegmentedWidth,
+} from "@dome-ui";
+import { KitSection, KitRow } from "kit-parts.slint";
+import { KitData } from "kit-data.slint";
+
+global KitSegmentedData {
+    out property <[SegmentedItem]> two-options: [{ text: "Extensions" }, { text: "Categories" }];
+    out property <[SegmentedItem]> three-options: [{ text: "Dark" }, { text: "Light" }, { text: "System" }];
+    // Italian labels, longer than the English ones (`docs/slint.md` › Typography): in a narrow box they are cut.
+    out property <[SegmentedItem]> long-options: [{ text: "Estensioni per dimensione" }, { text: "Categorie per tipo" }];
+    out property <[SegmentedItem]> theme-icons: [
+        { text: "Dark", icon: Icons.moon },
+        { text: "Light", icon: Icons.sun },
+        { text: "System", icon: Icons.monitor },
+    ];
+    out property <[SegmentedItem]> theme-icons-only: [
+        { text: "Dark", icon: Icons.moon, icon-only: true },
+        { text: "Light", icon: Icons.sun, icon-only: true },
+        { text: "System", icon: Icons.monitor, icon-only: true },
+    ];
+    // A segment that cannot be chosen yet says why.
+    out property <[SegmentedItem]> with-disabled: [
+        { text: "Table" },
+        { text: "Both" },
+        { text: "Map", disabled: true, tooltip: "The map needs a finished scan" },
+    ];
+}
+
+export component KitSegmentedSection inherits VerticalLayout {
+    KitSection {
+        title: "SegmentedControl · sizes × states";
+        for state in KitData.states: KitRow {
+            name: state.name;
+
+            SegmentedControl {
+                items: KitSegmentedData.two-options;
+                size: ControlSize.small;
+                kit-state: state.state;
+                enabled: state.enabled;
+                accessible-label: "Side panel list";
+            }
+
+            SegmentedControl {
+                items: KitSegmentedData.three-options;
+                kit-state: state.state;
+                enabled: state.enabled;
+                accessible-label: "Theme";
+            }
+
+            // Large, with a disabled segment: in the disabled row it fades once, as its siblings.
+            SegmentedControl {
+                items: KitSegmentedData.with-disabled;
+                size: ControlSize.large;
+                kit-state: state.state;
+                enabled: state.enabled;
+                accessible-label: "View";
+            }
+        }
+    }
+
+    KitSection {
+        title: "SegmentedControl · content";
+
+        KitRow {
+            name: "icon and text";
+
+            SegmentedControl {
+                items: KitSegmentedData.theme-icons;
+                accessible-label: "Theme";
+            }
+
+            SegmentedControl {
+                items: KitSegmentedData.theme-icons;
+                size: ControlSize.small;
+                accessible-label: "Theme";
+            }
+        }
+
+        KitRow {
+            name: "icon only";
+
+            SegmentedControl {
+                items: KitSegmentedData.theme-icons-only;
+                accessible-label: "Theme";
+            }
+
+            SegmentedControl {
+                items: KitSegmentedData.theme-icons-only;
+                size: ControlSize.small;
+                accessible-label: "Theme";
+            }
+        }
+
+        KitRow {
+            name: "disabled segment";
+
+            SegmentedControl {
+                items: KitSegmentedData.with-disabled;
+                accessible-label: "View";
+            }
+        }
+
+        KitRow {
+            name: "nothing chosen";
+
+            SegmentedControl {
+                items: KitSegmentedData.three-options;
+                current-index: -1;
+                accessible-label: "Theme";
+            }
+        }
+    }
+
+    KitSection {
+        title: "SegmentedControl · width and overflow";
+
+        KitRow {
+            name: "narrow box";
+
+            HorizontalLayout {
+                alignment: start;
+                width: Size.segment-min-w * 3;
+
+                SegmentedControl {
+                    items: KitSegmentedData.long-options;
+                    accessible-label: "Side panel list";
+                }
+            }
+        }
+
+        KitRow {
+            name: "hug, fill";
+
+            VerticalLayout {
+                width: Size.side-panel;
+                spacing: Spacing.group-gap;
+
+                SegmentedControl {
+                    items: KitSegmentedData.two-options;
+                    accessible-label: "Side panel list";
+                }
+
+                SegmentedControl {
+                    items: KitSegmentedData.two-options;
+                    width-mode: SegmentedWidth.fill;
+                    accessible-label: "Side panel list";
+                }
+
+                SegmentedControl {
+                    items: KitSegmentedData.theme-icons;
+                    width-mode: SegmentedWidth.fill;
+                    size: ControlSize.small;
+                    accessible-label: "Theme";
+                }
+            }
+        }
+    }
+}

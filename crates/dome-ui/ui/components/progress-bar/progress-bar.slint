@@ -1,0 +1,126 @@
+// ProgressBar: the scan line under the toolbar, as Radix's Progress. `progress-h` tall, `accent` on a transparent
+// track, as wide as its layout gives it. Determinate (the MFT size known), it fills `value` of `maximum` from the start
+// and eases to each new value (`base`, `ease-out`, `docs/slint.md` › Motion); indeterminate, a segment
+// `progress-segment` of the track slides across it from just off the start to just off the end, at an even pace, every
+// `progress-sweep` (`slow` × 6), and starts over; with reduced motion it stays still over the start. Outside
+// 0…`maximum` it shows empty or full; a `maximum` of 0 or less fills nothing. The software renderer draws no scale: the
+// fill changes its width and the segment its `x`, clipped by the track. It shows, it takes no pointer and no focus. For
+// screen readers it is a progress indicator named `label`, its value the filled share as a whole percentage («62 %»)
+// or `value-label`, none while indeterminate; minimum 0, maximum 100. Its `tone` says the work stopped short, as
+// Fluent's ShowPaused / ShowError: `paused` fills in `warning`, `danger` in `danger`, and an indeterminate bar in either
+// stops sliding and fills its whole track (WinUI's IndeterminatePaused / IndeterminateError); a screen reader hears
+// «Paused» or «Error» as its description, so the tone is never colour alone.
+
+import { Size } from "../../tokens/size.slint";
+import { Theme } from "../../tokens/theme.slint";
+import { Motion } from "../../tokens/motion.slint";
+import { BarValue } from "../../primitives/bar-value.slint";
+
+// Whether a progress bar knows how far along it is: `determinate` (the default), it fills `value` of `maximum`, or
+// `indeterminate` (Radix's `value={null}`: the total is not known yet, the MFT size before it is read), a segment
+// slides across it.
+export enum ProgressBarMode { determinate, indeterminate }
+
+// Where a progress bar stands, as Radix's `data-state`: `indeterminate`, `loading` (short of its maximum) or `complete`.
+export enum ProgressBarState { indeterminate, loading, complete }
+
+// Whether the work behind a progress bar runs (`normal`), waits (`paused`) or stopped on a failure (`danger`, the
+// name every tone of the system gives it).
+export enum ProgressBarTone { normal, paused, danger }
+
+// Tone → fill, in one place.
+global ProgressBarLook {
+    public pure function fill(tone: ProgressBarTone) -> color {
+        return tone == ProgressBarTone.paused ? Theme.warning
+            : tone == ProgressBarTone.danger ? Theme.danger
+            : Theme.accent;
+    }
+}
+
+export component ProgressBar {
+    // How far along, out of `maximum` (Radix's default, 100). Outside 0…maximum the bar shows empty or full.
+    in property <float> value;
+    in property <float> maximum: 100;
+    in property <ProgressBarMode> mode: ProgressBarMode.determinate;
+    in property <ProgressBarTone> tone: ProgressBarTone.normal;
+    // What a screen reader calls the bar («Analysis of C:»); nothing is drawn.
+    in property <string> label;
+    // What a screen reader says as the value instead of the number («1.2 of 4.2 GB»), as Radix's `getValueLabel`.
+    in property <string> value-label;
+    in property <length> thickness: Size.progress-h;
+    in property <color> fill-color: ProgressBarLook.fill(root.tone);
+    in property <color> track-color: transparent;
+    // The share of the track the indeterminate segment covers, and the time it takes to cross it: 0 stands it still.
+    // Reduced motion stills it through `Motion.progress-sweep` only; a screen passing its own `sweep` gives a `Motion`
+    // token, which turns 0 with it, never a bare duration.
+    in property <float> segment: Size.progress-segment;
+    in property <duration> sweep: Motion.progress-sweep;
+    // How long the fill takes to reach a new value.
+    in property <duration> ease-duration: Motion.base;
+
+    out property <ProgressBarState> state: root.mode == ProgressBarMode.indeterminate ? ProgressBarState.indeterminate
+        : root.ratio >= 1 ? ProgressBarState.complete
+        : ProgressBarState.loading;
+    // What a screen reader says as the value: nothing while indeterminate.
+    property <string> said-value: root.mode == ProgressBarMode.indeterminate ? "" : BarValue.said(root.value, root.maximum, root.value-label);
+    // How wide the determinate fill is drawn, mid-ease included (the tests read it).
+    out property <length> fill-width: fill.width;
+    // A paused or failed indeterminate bar does not slide: its segment is the whole track.
+    property <bool> sweeping: root.mode == ProgressBarMode.indeterminate && root.tone == ProgressBarTone.normal;
+    out property <length> segment-width: root.sweeping ? root.width * root.segment : root.width;
+    // Where the indeterminate segment is, from the track's start: it crosses from `-segment-width` to the track's end
+    // and starts over; with no time to cross in (reduced motion), or while paused or failed, it stays at the start. The
+    // segment sits inside an `if`, so its place is computed here, where the tests can read it.
+    out property <length> segment-x: root.sweeping && !Motion.instant(root.sweep)
+        ? -root.segment-width + (root.width + root.segment-width) * (mod(animation-tick(), root.sweep) / root.sweep)
+        : 0;
+
+    property <float> ratio: BarValue.ratio(root.value, root.maximum);
+    // The share drawn: it eases to each new value rather than jumping.
+    property <float> shown: root.ratio;
+    animate shown {
+        duration: root.ease-duration;
+        easing: Motion.ease-out;
+    }
+
+    height: root.thickness;
+    preferred-width: Size.bar-w;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+
+    accessible-role: progress-indicator;
+    accessible-label: root.label;
+    accessible-value: root.said-value;
+    accessible-description: root.tone == ProgressBarTone.paused ? @tr("Paused")
+        : root.tone == ProgressBarTone.danger ? @tr("Error")
+        : "";
+    accessible-value-minimum: 0;
+    // The share in percent, as the value is said («62 %»), not the screen's units (a byte count).
+    accessible-value-maximum: 100;
+
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: root.track-color;
+        clip: true;
+
+        fill := Rectangle {
+            x: 0;
+            y: 0;
+            width: root.width * root.shown;
+            height: root.height;
+            visible: root.mode == ProgressBarMode.determinate;
+            background: root.fill-color;
+        }
+
+        if root.mode == ProgressBarMode.indeterminate: Rectangle {
+            x: root.segment-x;
+            y: 0;
+            width: root.segment-width;
+            height: root.height;
+            background: root.fill-color;
+        }
+    }
+}

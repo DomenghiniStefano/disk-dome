@@ -1,0 +1,218 @@
+// Card (§ 4.5): a block of content on `surface`, 1 px `line` edge, radius `card`, `inset` (`card-pad`) inside, as
+// shadcn's Card. A header shows when a `title`, `summary` or `action` is given: the title as a section label, then at
+// its end the card's key number (`caption-strong`) and an optional small ghost action («All», «Open the map»;
+// shadcn's CardAction; icon only, it is named by `action-label`), `label-gap` apart. The content is the card's
+// children, stacked `gap` (`card-gap`) apart under the header; the card asks for its content, grows with what its
+// layout gives it (a grid row ends together) and never has a height of its own. A title that does not fit is cut with
+// «…» and said whole in its tooltip; the key number is never cut (`docs/slint.md` › Layers and collisions). The app
+// sets the width of its own cards, built on it (`DriveCard`: a card 240 wide, with its content as children).
+// Its parts, as shadcn's: `CardDescription`, the first child, a muted caption under the title that wraps; `CardFooter`,
+// the last child, a row of actions at the card's end.
+//
+// `clickable` makes the whole card one button (a link to a view): one Tab stop, a click, Enter or Space say `clicked`,
+// the hover and press veil of `StateLook` and the focus ring follow the card's radius; its cut title is said whole in
+// the button's tooltip. Its controls (the header's action, a footer's buttons) sit over it, as shadcn raises the
+// controls nested in a link card: each takes its own press and is a Tab stop after the card («a click, or «Open the
+// map»», § 4.5). Disabled fades the card, and turns off its press and the header's action (no click, no Tab stop).
+//
+// Accessibility: a `groupbox` named by its title; a clickable card is a `button` named by its title.
+
+import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { Border } from "../../tokens/border.slint";
+import { Theme } from "../../tokens/theme.slint";
+import { Motion } from "../../tokens/motion.slint";
+import { TypeStep } from "../../tokens/type.slint";
+import { InkTone } from "../../tones.slint";
+import { KitState } from "../../kit-state.slint";
+import { Pressable } from "../../primitives/pressable.slint";
+import { FocusRing } from "../../primitives/focus-ring.slint";
+import { StateLook } from "../../primitives/state-look.slint";
+import { Faded } from "../../primitives/faded.slint";
+import { Label, Elide, LabelWrap } from "../label/label.slint";
+import { Button, ButtonSize, ButtonVariant } from "../button/button.slint";
+import { Tooltip } from "../tooltip/tooltip.slint";
+
+// The card's description (shadcn's CardDescription): a muted caption under the title, wrapped. Its first child.
+export component CardDescription inherits Label {
+    step: TypeStep.caption;
+    tone: InkTone.muted;
+    wrap: LabelWrap.word;
+}
+
+// The card's footer (shadcn's CardFooter): its actions in a row at the end, `group-gap` apart. Its last child.
+export component CardFooter inherits HorizontalLayout {
+    alignment: end;
+    spacing: Spacing.group-gap;
+}
+
+export component Card {
+    // The header's title, a section label; with no title, no summary and no action there is no header.
+    in property <string> title;
+    // The card's key number, at the header's end (§ 4.5: «on the right of the title, its key number»).
+    in property <string> summary;
+    // A small ghost button at the header's end, after the summary (shadcn's CardAction); none when empty.
+    in property <string> action;
+    in property <image> action-icon;
+    // An icon-only action's name: its tooltip, and what a screen reader calls it.
+    in property <string> action-label;
+    // The room inside the edge, and between the header and the content's blocks.
+    in property <length> inset: Spacing.card-pad;
+    in property <length> gap: Size.card-gap;
+    // Where a card its row grows (to the tallest of the row) leaves the extra room: at its end, its parts at the top, as
+    // shadcn's; `stretch` hands it to the content that stretches (a room kept above an action at the bottom).
+    in property <LayoutAlignment> content-alignment: LayoutAlignment.start;
+    // The whole card is one button (`clicked`).
+    in property <bool> clickable;
+    in property <bool> enabled: true;
+    // The Kit window only (`docs/slint.md` › The Kit): a clickable card drawn hovered, pressed or focused.
+    in property <KitState> kit-state: KitState.live;
+
+    // The header's action was pressed.
+    callback action-clicked;
+    // A clickable card was clicked, or Enter or Space pressed on it.
+    callback clicked;
+
+    property <bool> has-title: root.title != "";
+    property <bool> has-summary: root.summary != "";
+    property <bool> has-action: root.action != "" || root.action-icon.width > 0;
+    property <bool> has-header: root.has-title || root.has-summary || root.has-action;
+    // The title is cut, copied out of the header's `if` for the clickable card's tooltip.
+    property <bool> title-cut;
+
+    min-width: column.min-width;
+    preferred-width: column.preferred-width;
+    min-height: column.min-height;
+    preferred-height: column.preferred-height;
+    // Its layout may give it more than it asks: the content grows into it, never a band beside the card.
+    max-width: Size.unbounded;
+    max-height: Size.unbounded;
+
+    // A clickable card's button carries the title: said once, not by the group too.
+    accessible-role: groupbox;
+    accessible-label: root.clickable ? "" : root.title;
+
+    // On a child: on the root its opacity makes a binding loop in a card its row sizes (`DriveCard`).
+    Faded {
+        enabled: root.enabled;
+
+        Rectangle {
+            width: 100%;
+            height: 100%;
+            background: Theme.surface;
+            border-width: Border.border-hairline;
+            border-color: Theme.line;
+            border-radius: Radius.radius-card;
+        }
+
+        // Under the content: a press on the card's text and ground is the card's, while a control laid over it (the
+        // header's action, a footer's buttons) takes its own press and is a Tab stop after the card (as shadcn raises
+        // the controls nested in a link card). Its veil tints the card's ground.
+        if root.clickable: Rectangle {
+            border-radius: Radius.radius-card;
+            background: StateLook.veil(press.hovered, press.pressed);
+            animate background { duration: Motion.fast; }
+            accessible-role: button;
+            accessible-label: root.title;
+            accessible-enabled: root.enabled;
+            accessible-action-default => {
+                root.clicked();
+            }
+
+            // A cut title, said whole: the heading's own tooltip would take the card's press.
+            tip := Tooltip {
+                full-text: root.title;
+                cut: root.title-cut;
+                kit-state: root.kit-state;
+                hovered: press.hovered;
+                focused: press.show-focus;
+                pressed: press.pressed;
+            }
+
+            if press.show-focus: FocusRing {
+                radius: Radius.radius-card;
+            }
+
+            press := Pressable {
+                enabled: root.enabled;
+                kit-state: root.kit-state;
+                tooltip-shown: tip.shown;
+                activated => {
+                    root.clicked();
+                }
+            }
+        }
+
+        // A card its row grows leaves the extra room as `content-alignment` says.
+        column := VerticalLayout {
+            alignment: root.content-alignment;
+            padding: root.inset;
+            spacing: root.gap;
+
+            if root.has-header: HorizontalLayout {
+                spacing: Spacing.label-gap;
+
+                // The title takes what the summary and the action leave, and is cut there.
+                Rectangle {
+                    horizontal-stretch: 1;
+                    min-width: 0;
+                    preferred-width: heading.preferred-width;
+                    min-height: heading.min-height;
+                    preferred-height: heading.preferred-height;
+
+                    heading := Label {
+                        width: 100%;
+                        height: 100%;
+                        text: root.title;
+                        step: TypeStep.caption-strong;
+                        tone: InkTone.muted;
+                        init => {
+                            root.title-cut = self.cut;
+                        }
+                        changed cut => {
+                            root.title-cut = self.cut;
+                        }
+                    }
+
+                    // Says a cut title whole; it watches the pointer only then, so the header stays free otherwise. A
+                    // clickable card says it from its button instead.
+                    Tooltip {
+                        full-text: root.title;
+                        cut: !root.clickable && heading.cut;
+                        watch-pointer: self.cut;
+                    }
+                }
+
+                if root.has-summary: Label {
+                    // A value is never cut (`docs/slint.md` › Layers and collisions: in cards the values never wrap,
+                    // the labels shorten).
+                    min-width: self.preferred-width;
+                    horizontal-stretch: 0;
+                    text: root.summary;
+                    step: TypeStep.caption-strong;
+                    align: TextHorizontalAlignment.right;
+                    elide: Elide.none;
+                }
+
+                if root.has-action: Button {
+                    horizontal-stretch: 0;
+                    text: root.action;
+                    icon: root.action-icon;
+                    variant: ButtonVariant.ghost;
+                    size: ButtonSize.small;
+                    tooltip: root.action-label;
+                    accessible-label: root.action != "" ? root.action : root.action-label;
+                    // Off with the card, so no click and no Tab stop; the card fades as a whole, the button not again.
+                    enabled: root.enabled;
+                    fades-disabled: false;
+                    clicked => {
+                        root.action-clicked();
+                    }
+                }
+            }
+
+            @children
+        }
+    }
+}

@@ -1,0 +1,12 @@
+// The keys that move the focus, read the same way by every component that hears them itself (`docs/slint.md` ›
+// Slint 1.19 traps): Shift+Tab arrives as `Backtab` from some platforms and as Tab with Shift held from others
+// (winit on Windows, and the off-screen tests' `press_key_with`); Slint's window takes both as «previous».
+//
+// Not a component of the design system: screens never use it.
+
+export global FocusKeys {
+    // Whether the key moves the focus backwards: Shift+Tab, in either form.
+    public pure function backwards(event: KeyEvent) -> bool {
+        return event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift);
+    }
+}

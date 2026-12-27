@@ -1,0 +1,21 @@
+// NoticeIcon: the kind's icon in the kind's colour, named by its word («Warning», «Error»…), so a
+// screen reader exploring a notice hears what kind it is and the state never rests on colour alone (`docs/slint.md` ›
+// Colour). Used by `InfoBar` and `Toast`; not exported from `index.slint`.
+
+import { NoticeKind } from "../../notice.slint";
+import { NoticeLook } from "../../primitives/notice-look.slint";
+import { Icon } from "../icon/icon.slint";
+
+export component NoticeIcon inherits Icon {
+    in property <NoticeKind> kind: NoticeKind.info;
+    // A name in place of the kind's word, for an icon that is not the kind's (an info bar's funnel, «Filter»); empty for
+    // the word.
+    in property <string> own-label;
+
+    source: NoticeLook.icon(root.kind);
+    tone: NoticeLook.tone(root.kind);
+    label: root.own-label != "" ? root.own-label : root.kind == NoticeKind.warning ? @tr("Warning")
+        : root.kind == NoticeKind.danger ? @tr("Error")
+        : root.kind == NoticeKind.success ? @tr("Done")
+        : @tr("Information");
+}

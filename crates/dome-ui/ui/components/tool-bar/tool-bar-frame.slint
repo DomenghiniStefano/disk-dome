@@ -1,0 +1,134 @@
+// The frame `ToolBar` and `PanelHeader` share: a bar of a fixed height on `bg`, `panel-pad` at its ends, its items
+// (`ToolBarRow`, folding into «⋯») at one end, its `end-items` at the end, and the screen's own children (a search
+// field, a breadcrumb, a segmented control, a stretching gap) in the room between, centred on the bar's height,
+// `tool-gap` apart, `group-gap` from the items on either side. Short of room the children give way to their minimum
+// first, then the items fold. A vertical bar (`orientation`) is `bar-height` wide and holds only its items, in a column
+// from the top (or from the bottom with `items-side: end`), its `end-items` at the bottom, folding as the bar gets
+// shorter: Slint places the screen's children in one layout, whose direction cannot change at run time, so a vertical
+// bar shows none.
+//
+// Not a component of the design system: screens use `ToolBar` and `PanelHeader`, which inherit it (it is not exported
+// from `index.slint`).
+
+import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Theme } from "../../tokens/theme.slint";
+import { ButtonSize } from "../button/button.slint";
+import { MenuEntry } from "../menu/menu-list.slint";
+import {
+    ToolBarRow,
+    ToolBarItem,
+    ToolBarLayout,
+    ToolBarItemsSide,
+} from "tool-bar-row.slint";
+
+export component ToolBarFrame {
+    // A model that takes writes (a Slint array, a `VecModel`): the bar writes a toggle's `checked` in its row.
+    in property <[ToolBarItem]> items;
+    // At the bar's end, after the children, the «⋯» after them; they fold once every item of `items` has (the main
+    // toolbar's Settings, § 2.1). A model that takes writes, as `items`.
+    in property <[ToolBarItem]> end-items;
+    // Always in the «⋯» menu, after the folded items (the app menu, § 2.1); with any, the «⋯» always shows.
+    in property <[MenuEntry]> more-entries;
+    in property <ToolBarItemsSide> items-side: ToolBarItemsSide.start;
+    // `horizontal`: a row, as the window's toolbar; `vertical`: a column of items, as a tool palette.
+    in property <Orientation> orientation: Orientation.horizontal;
+    // The «⋯» button's accessible name and tooltip.
+    in property <string> more-label: @tr("More");
+    // The arrows go round from the last control to the first (Radix Toolbar's `loop`).
+    in property <bool> wrap-around: true;
+    // Set by `ToolBar` and `PanelHeader`: the bar's height (a vertical bar's width) and its controls' size
+    // (`docs/slint.md` › Sizes and density).
+    in property <length> bar-height;
+    in property <ButtonSize> control-size: ButtonSize.normal;
+
+    // How many items show, from the first, of `items` and of `end-items`; the others are in the «⋯» menu (the tests
+    // read them).
+    out property <int> shown-count: row.shown-count;
+    out property <int> end-shown-count: row.end-shown-count;
+    // The «⋯» button shows.
+    out property <bool> overflowing: row.overflowing;
+
+    // A button item was clicked, or chosen in the «⋯» menu.
+    callback activated(id: string);
+    // A toggle item was flipped, in the bar or in the «⋯» menu; its row of `items` already holds `checked`. Turning on
+    // a toggle of a `group` also turns the one on before off, each saying it.
+    callback toggled(id: string, checked: bool);
+    // A link item was clicked, or chosen in the «⋯» menu: the screen opens where it leads.
+    callback link-opened(id: string);
+    // One of `more-entries` was chosen.
+    callback more-activated(entry: MenuEntry);
+
+    property <bool> horizontal: root.orientation == Orientation.horizontal;
+    property <bool> at-end: root.items-side == ToolBarItemsSide.end;
+    property <bool> has-items: root.items.length > 0 || root.end-items.length > 0 || root.more-entries.length > 0;
+    // Items before the children (and the «⋯» there, with no end group), and after them; a vertical bar has no children.
+    property <bool> has-lead: root.horizontal && !root.at-end
+        && (root.items.length > 0 || (root.end-items.length == 0 && root.more-entries.length > 0));
+    property <bool> has-trail: root.horizontal && root.has-items && (root.at-end || root.end-items.length > 0);
+    // The room between the items and the children, on each side that has items.
+    property <length> gap: (root.has-lead ? Spacing.group-gap : 0) + (root.has-trail ? Spacing.group-gap : 0);
+    property <length> slot-min: root.horizontal ? slot.min-width : 0;
+    property <length> inner: (root.horizontal ? root.width : root.height) - 2 * Size.panel-pad;
+    property <length> row-length: ToolBarLayout.row-length(row.min-length, row.preferred-length, root.inner - root.gap - root.slot-min);
+    // The gaps the children keep from what is shown on each side.
+    property <length> lead-gap: row.lead-length > 0 ? Spacing.group-gap : 0;
+    property <length> trail-gap: row.trail-length > 0 ? Spacing.group-gap : 0;
+    property <length> min-length: 2 * Size.panel-pad + row.min-length + root.gap + root.slot-min;
+    property <length> preferred-length: 2 * Size.panel-pad + row.preferred-length + root.gap + (root.horizontal ? slot.preferred-width : 0);
+
+    min-width: root.horizontal ? root.min-length : root.bar-height;
+    preferred-width: root.horizontal ? root.preferred-length : root.bar-height;
+    max-width: root.horizontal ? Size.unbounded : root.bar-height;
+    min-height: root.horizontal ? root.bar-height : root.min-length;
+    preferred-height: root.horizontal ? root.bar-height : root.preferred-length;
+    max-height: root.horizontal ? root.bar-height : Size.unbounded;
+
+    // Slint 1.19 has no toolbar role: a named group, its controls each read in turn.
+    accessible-role: groupbox;
+    accessible-orientation: root.orientation;
+
+    Rectangle {
+        background: Theme.bg;
+    }
+
+    // Across the whole bar: it leaves the room between its groups to the children.
+    row := ToolBarRow {
+        x: root.horizontal ? Size.panel-pad : 0;
+        y: root.horizontal ? 0 : Size.panel-pad;
+        width: root.horizontal ? root.inner : root.width;
+        height: root.horizontal ? root.height : root.inner;
+        room: root.row-length;
+        items: root.items;
+        end-items: root.end-items;
+        more-entries: root.more-entries;
+        size: root.control-size;
+        side: root.items-side;
+        orientation: root.orientation;
+        more-label: root.more-label;
+        wrap-around: root.wrap-around;
+        activated(id) => {
+            root.activated(id);
+        }
+        toggled(id, checked) => {
+            root.toggled(id, checked);
+        }
+        link-opened(id) => {
+            root.link-opened(id);
+        }
+        more-activated(entry) => {
+            root.more-activated(entry);
+        }
+    }
+
+    slot := HorizontalLayout {
+        x: Size.panel-pad + row.lead-length + root.lead-gap;
+        width: max(0, root.inner - row.lead-length - root.lead-gap - row.trail-length - root.trail-gap);
+        height: root.height;
+        visible: root.horizontal;
+        spacing: Size.tool-gap;
+        cross-axis-alignment: center;
+
+        @children
+    }
+}

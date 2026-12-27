@@ -1,0 +1,176 @@
+//! The tree model and its access: one array per field, indexed by entry (`docs/architecture.md`, data model).
+
+use crate::{Names, flag};
+
+/// `Tree::security` value for a security descriptor number that does not fit in 16 bits.
+pub const SECURITY_OTHER: u16 = u16::MAX;
+
+/// One entry, for [`Tree::push`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Entry {
+    pub name_off: u32,
+    pub name_len: u16,
+    pub parent: u32,
+    pub size: u64,
+    /// Clusters.
+    pub alloc: u32,
+    pub mtime: u32,
+    pub flags: u8,
+    pub attrs: u16,
+    pub security: u16,
+}
+
+/// Sentinel for "no entry" in `u32` index arrays.
+pub const NONE: u32 = u32::MAX;
+
+/// The scanned tree.
+///
+/// Every `Vec` indexed by entry has the same length (`len()`); `child_start` has one more element.
+#[derive(Debug, Default)]
+pub struct Tree {
+    /// Every name, UTF-8.
+    pub names: Names,
+    pub name_off: Vec<u32>,
+    pub name_len: Vec<u16>,
+    /// Parent entry; the root is its own parent.
+    pub parent: Vec<u32>,
+    /// Logical size (folders: the sum of everything below, after `finish`).
+    pub size: Vec<u64>,
+    /// Size on disk in clusters of `cluster_size` bytes (folders: the sum of everything below, after
+    /// `finish`). An NTFS volume has at most 2^32 clusters, so a `u32` holds a whole drive.
+    pub alloc: Vec<u32>,
+    pub cluster_size: u32,
+    /// Last modification, Unix seconds (seconds, not minutes: equal to what Explorer shows).
+    pub mtime: Vec<u32>,
+    pub flags: Vec<u8>,
+    /// File attributes, see [`crate::attr`].
+    pub attrs: Vec<u16>,
+    /// Number of the file's security descriptor (NTFS `security_id`), [`SECURITY_OTHER`] above 16 bits.
+    /// The owner is resolved from it later, through a table of descriptors.
+    pub security: Vec<u16>,
+    /// CSR: the children of entry `i` are `children[child_start[i]..child_start[i + 1]]`.
+    pub child_start: Vec<u32>,
+    pub children: Vec<u32>,
+    pub root: u32,
+}
+
+impl Tree {
+    /// A tree with `len` empty slots.
+    pub fn with_slots(len: usize) -> Self {
+        Self {
+            names: Names::default(),
+            name_off: vec![0; len],
+            name_len: vec![0; len],
+            parent: vec![NONE; len],
+            size: vec![0; len],
+            alloc: vec![0; len],
+            cluster_size: 4096,
+            mtime: vec![0; len],
+            flags: vec![0; len],
+            attrs: vec![0; len],
+            security: vec![0; len],
+            child_start: Vec::new(),
+            children: Vec::new(),
+            root: 0,
+        }
+    }
+
+    /// Number of slots (present or not).
+    pub fn len(&self) -> usize {
+        self.flags.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.flags.is_empty()
+    }
+
+    /// Makes room for `extra` more entries without growing the arrays by doubling.
+    pub fn reserve_exact(&mut self, extra: usize) {
+        self.name_off.reserve_exact(extra);
+        self.name_len.reserve_exact(extra);
+        self.parent.reserve_exact(extra);
+        self.size.reserve_exact(extra);
+        self.alloc.reserve_exact(extra);
+        self.mtime.reserve_exact(extra);
+        self.flags.reserve_exact(extra);
+        self.attrs.reserve_exact(extra);
+        self.security.reserve_exact(extra);
+    }
+
+    /// Appends an entry and returns its index.
+    pub fn push(&mut self, e: Entry) -> u32 {
+        let index = u32::try_from(self.flags.len()).unwrap_or(NONE);
+        self.name_off.push(e.name_off);
+        self.name_len.push(e.name_len);
+        self.parent.push(e.parent);
+        self.size.push(e.size);
+        self.alloc.push(e.alloc);
+        self.mtime.push(e.mtime);
+        self.flags.push(e.flags);
+        self.attrs.push(e.attrs);
+        self.security.push(e.security);
+        index
+    }
+
+    /// Size on disk of entry `i` in bytes.
+    pub fn alloc_bytes(&self, i: u32) -> u64 {
+        u64::from(self.alloc[i as usize]) * u64::from(self.cluster_size)
+    }
+
+    /// The name of entry `i` (empty if the bytes are not valid UTF-8, which a scanner never writes).
+    pub fn name(&self, i: u32) -> &str {
+        let bytes = self
+            .names
+            .get(self.name_off[i as usize], self.name_len[i as usize]);
+        std::str::from_utf8(bytes).unwrap_or("")
+    }
+
+    pub fn is_dir(&self, i: u32) -> bool {
+        self.flags[i as usize] & flag::DIR != 0
+    }
+
+    /// The children of entry `i` (empty before `finish`).
+    pub fn children(&self, i: u32) -> &[u32] {
+        let i = i as usize;
+        match (self.child_start.get(i), self.child_start.get(i + 1)) {
+            (Some(&start), Some(&end)) => &self.children[start as usize..end as usize],
+            (Some(_), None) | (None, Some(_)) | (None, None) => &[],
+        }
+    }
+
+    /// The path of entry `i` below the root, with `separator` between names (the root's own name is
+    /// not included). Walks up the parents: nothing stores full paths.
+    pub fn path(&self, i: u32, separator: char) -> String {
+        let mut chain = Vec::new();
+        let mut node = i;
+        while node != self.root && node != NONE && chain.len() < 4096 {
+            chain.push(node);
+            node = self.parent[node as usize];
+        }
+        let mut out = String::new();
+        for (k, node) in chain.iter().rev().enumerate() {
+            if k > 0 {
+                out.push(separator);
+            }
+            out.push_str(self.name(*node));
+        }
+        out
+    }
+
+    /// Bytes held by the model's arrays (capacity, not length): the number the memory budget is
+    /// about.
+    pub fn heap_bytes(&self) -> usize {
+        self.names.heap_bytes()
+            + self.name_off.capacity() * 4
+            + self.name_len.capacity() * 2
+            + self.parent.capacity() * 4
+            + self.size.capacity() * 8
+            + self.alloc.capacity() * 4
+            + self.mtime.capacity() * 4
+            + self.flags.capacity()
+            + self.attrs.capacity() * 2
+            + self.security.capacity() * 2
+            + self.child_start.capacity() * 4
+            + self.children.capacity() * 4
+    }
+}

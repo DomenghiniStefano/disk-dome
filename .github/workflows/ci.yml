@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Build and test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows is the v1 platform; macOS is built from day one so nothing Windows-only leaks
+        # outside crates/scan-ntfs.
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      # rustup reads rust-toolchain.toml on the first cargo call.
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: Test
+        run: cargo test --workspace --all-features
+
+  slint-format:
+    name: Slint format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # Caches ~/.cargo/bin too, so the formatter is built once.
+      - uses: Swatinem/rust-cache@v2
+      - name: Install the formatter (the version of Slint, no live preview)
+        run: cargo install slint-lsp --version 1.19.1 --locked --no-default-features
+      - name: Check
+        shell: pwsh
+        run: ./scripts/slint-format.ps1 -Check
+
+  licenses:
+    name: Licences and advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: EmbarkStudios/cargo-deny-action@v2

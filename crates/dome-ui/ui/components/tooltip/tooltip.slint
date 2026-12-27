@@ -1,0 +1,190 @@
+// Tooltip (`docs/slint.md` › Layers and collisions): what a control says on hover and keyboard focus. It opens
+// after `delay` with the pointer resting on the control, at once on keyboard focus, and at once again when another
+// tooltip has just closed (`skip-delay`, as Radix); it closes when the pointer leaves and the focus goes, on a press,
+// with Esc (`TooltipLayer.dismiss`, asked by `FocusTarget` for an Esc its control leaves while the control says this
+// tooltip shows, `tooltip-shown`), and at once when a scroll moves the control. Placed like every popup: the preferred
+// side, flipped when there is no room, kept `margin` inside the window, never over the control. It works on a disabled
+// control, to say why. The bubble fades in with a rise over `base`, as every popup, and out over `fast` (at once under
+// reduced motion, and on a scroll). A control removed while its tooltip shows (a row gone, a button behind an `if`)
+// takes the bubble with it within two `Motion.tooltip-watch` (`TooltipHost`).
+//
+// It sits inside the control, covering it, and is told the control's state; `Button` and `ToggleButton` have it
+// through their `tooltip` and `tooltip-shortcut` properties: an icon-only one says its `accessible-label` when
+// `tooltip` is empty, and its `tooltip` and `tooltip-shortcut` are its `accessible-description`
+// (`Described.with-keys`). A control's own `text` wins; without one it says `full-text` when `cut` (a label cut with
+// «…», an icon-only control's name). In the Kit a control drawn in a forced state (`kit-state`) asks for no tooltip by
+// hover or focus. The bubble itself is drawn by
+// `DomeWindow` (`TooltipLayer`, `TooltipHost`), over every content and with no pointer area, so there is one at a time
+// and it never takes the focus; inside a popup (a menu item's reason) `host` names the popup's own `TooltipHost`,
+// which draws it over the popup. Decision 11 (2026-11-26): ours, since Slint's opens on hover only.
+
+import { Size } from "../../tokens/size.slint";
+import { Motion } from "../../tokens/motion.slint";
+import { PopupSide, PopupAlign } from "../../popup.slint";
+import { TooltipLayer } from "../../primitives/tooltip-layer.slint";
+import { Wait } from "../../primitives/wait.slint";
+import { KitState } from "../../kit-state.slint";
+
+// A `Rectangle`, so it covers the control it sits in (a `%` size on the root would copy it into every use,
+// `docs/slint.md` › Slint 1.19 traps); it takes no pointer event unless it watches the pointer for a disabled control.
+export component Tooltip inherits Rectangle {
+    // Said when set; empty, `full-text` is said when `cut`.
+    in property <string> text;
+    in property <string> full-text;
+    in property <bool> cut;
+    in property <string> shortcut;
+    in property <bool> enabled: true;
+    // The control's state: the pointer over it, its keyboard focus (shown with the ring), a press on it.
+    in property <bool> hovered;
+    in property <bool> focused;
+    in property <bool> pressed;
+    // The control's Kit state: a forced one (`docs/slint.md` › The Kit) hears neither `hovered` nor `focused`.
+    in property <KitState> kit-state: KitState.live;
+    // A disabled control's own pointer area is off: the tooltip then watches the pointer itself.
+    in property <bool> watch-pointer;
+    in property <PopupSide> side: PopupSide.bottom;
+    in property <PopupAlign> align: PopupAlign.center;
+    in property <length> gap: Size.popup-gap;
+    in property <length> margin: Size.popup-margin;
+    in property <length> max-bubble-width: Size.tooltip-max;
+    in property <duration> delay: Motion.tooltip-delay;
+    in property <duration> skip-delay: Motion.tooltip-skip;
+    // Who draws the bubble (`TooltipLayer.host`): 0, the window; inside a popup, the popup's `TooltipHost` id.
+    in property <int> host;
+
+    out property <bool> shown: root.id > 0 && TooltipLayer.owner == root.id;
+
+    property <int> id;
+    // A press or Esc put it away until the pointer and the focus have left.
+    property <bool> dismissed;
+    property <bool> live: root.kit-state == KitState.live;
+    property <string> said: root.text != "" ? root.text : root.cut ? root.full-text : "";
+    property <bool> pointer: (root.live && root.hovered) || (root.watch-pointer && area.has-hover);
+    property <bool> asked: root.pointer || (root.live && root.focused);
+    property <bool> wanted: root.enabled && (root.said != "" || root.shortcut != "") && root.asked && !root.dismissed
+        && TooltipLayer.dismissed-id != root.id;
+    // Where the control is while its tooltip shows, read only then: a scroll that moves it closes the tooltip.
+    property <length> shown-x: root.shown ? root.absolute-position.x : 0;
+    property <length> shown-y: root.shown ? root.absolute-position.y : 0;
+    // While it shows, it answers its host's beat (`TooltipLayer.answer`): removed with its control, it answers no more,
+    // and the host puts its bubble away.
+    property <int> beat: root.shown ? TooltipLayer.beat : 0;
+
+    init => {
+        root.id = TooltipLayer.take-id();
+    }
+
+    changed wanted => {
+        if (!self.wanted) {
+            // Esc reached it through `TooltipLayer.dismiss`: kept here, so the layer is free for the next Esc.
+            if (TooltipLayer.dismissed-id == root.id) {
+                root.dismissed = true;
+                TooltipLayer.dismissed-id = 0;
+            }
+            wait.stop();
+            root.hide();
+        } else if ((root.live && root.focused) || TooltipLayer.warm) {
+            root.show();
+        } else {
+            wait.start();
+        }
+    }
+    changed pressed => {
+        if (self.pressed) {
+            root.dismissed = true;
+        }
+    }
+    changed asked => {
+        if (!self.asked) {
+            root.dismissed = false;
+        }
+    }
+    // The text can change while it shows (a reason that changes), and the side (a field's error moves out of the way of
+    // its suggestions).
+    changed said => {
+        if (root.shown) {
+            TooltipLayer.text = self.said;
+        }
+    }
+    changed side => {
+        if (root.shown) {
+            TooltipLayer.side = self.side;
+        }
+    }
+    changed shown-x => {
+        root.follow-anchor();
+    }
+    changed shown-y => {
+        root.follow-anchor();
+    }
+    // Only the tooltip showing answers: the one it took over from drops its beat to 0 in the same turn of the loop,
+    // in either order, and its 0 must not overwrite the answer.
+    changed beat => {
+        if (root.shown) {
+            TooltipLayer.answer = self.beat;
+        }
+    }
+
+    // The control moved under its tooltip (a page or a list scrolled, by the wheel, a scroll bar or the keys): the
+    // tooltip goes at once, as Windows and Radix do, and comes back only once the pointer and the focus have left and
+    // returned, after the full delay. Watched here, once for every scrolling container, since Slint tells no
+    // component that an ancestor scrolled.
+    function follow-anchor() {
+        if (root.shown && (root.shown-x != TooltipLayer.anchor.x || root.shown-y != TooltipLayer.anchor.y)) {
+            TooltipLayer.clear(root.host);
+            cool.stop();
+        }
+    }
+
+    function show() {
+        TooltipLayer.text = root.said;
+        TooltipLayer.shortcut = root.shortcut;
+        TooltipLayer.anchor = {
+            x: root.absolute-position.x,
+            y: root.absolute-position.y,
+            width: root.width,
+            height: root.height,
+        };
+        TooltipLayer.side = root.side;
+        TooltipLayer.align = root.align;
+        TooltipLayer.gap = root.gap;
+        TooltipLayer.margin = root.margin;
+        TooltipLayer.max-width = root.max-bubble-width;
+        TooltipLayer.host = root.host;
+        TooltipLayer.owner = root.id;
+        TooltipLayer.warm = true;
+        TooltipLayer.leaving = false;
+        cool.stop();
+    }
+
+    // The bubble fades out over `fast` (`docs/slint.md` › Motion); with no motion it goes at once.
+    function hide() {
+        if (root.shown) {
+            TooltipLayer.owner = 0;
+            TooltipLayer.leaving = !Motion.instant(Motion.fast);
+            cool.start();
+        }
+    }
+
+    wait := Wait {
+        interval: root.delay;
+        elapsed => {
+            if (root.wanted) {
+                root.show();
+            }
+        }
+    }
+
+    cool := Wait {
+        interval: root.skip-delay;
+        elapsed => {
+            if (TooltipLayer.owner == 0) {
+                TooltipLayer.warm = false;
+            }
+        }
+    }
+
+    area := TouchArea {
+        enabled: root.watch-pointer;
+    }
+}

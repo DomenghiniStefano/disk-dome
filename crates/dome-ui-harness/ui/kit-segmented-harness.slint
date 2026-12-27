@@ -1,0 +1,209 @@
+// The SegmentedControl's test window (`tests/segmented_headless.rs`,
+// `crates/dome-ui/ui/components/segmented-control/segmented-control.slint`): text segments with a disabled one the
+// arrow keys skip and one with a shortcut, icon-only segments (square, their text in the tooltip) with a disabled one,
+// long labels in a box too narrow for them, the same control hugging and filling a panel's width, a filling one in the
+// Kit's forced hover, a small one and a large one for their heights, one without `wrap-around`, one with nothing
+// chosen, one whose tooltips go to a popup's host, and a disabled one. Tests only; texts are the test's own, not
+// translated.
+
+import {
+    DomeWindow,
+    KitState,
+    SegmentedControl,
+    SegmentedItem,
+    SegmentedWidth,
+    ControlSize,
+    Icons,
+    Size,
+    Spacing,
+} from "@dome-ui";
+
+export component KitSegmentedHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    out property <int> text-current-index: text.current-index;
+    out property <length> text-y: text-row.y;
+    out property <length> text-width: text.width;
+    out property <length> text-height: text.height;
+    out property <length> small-height: small.height;
+    out property <length> large-height: large.height;
+    out property <int> text-tooltip: text.tooltip-index;
+    // Where the disabled «Both» starts: after the frame's inset and the first segment.
+    out property <length> text-both-x: text.x + first-only.preferred-width - Size.segment-inset;
+    out property <int> icons-current-index: icons.current-index;
+    out property <length> icons-y: icons-row.y;
+    out property <length> icons-width: icons.width;
+    out property <int> icons-tooltip: icons.tooltip-index;
+    // How many times `selected` was called on the icon-only control.
+    out property <int> icons-selections;
+
+    // The narrow box the long labels must fit in, and the panel the hugging and filling controls sit in.
+    out property <length> narrow-box: Size.segment-min-w * 2 + Size.segment-inset * 2;
+    out property <length> panel: Size.side-panel;
+    out property <length> long-width: long.width;
+    out property <length> long-y: narrow-row.y;
+    out property <int> long-tooltip: long.tooltip-index;
+    out property <length> hug-width: hug.width;
+    out property <length> fill-width: fill.width;
+    out property <length> fill-y: fill-row.y + fill.y;
+    out property <length> forced-x: forced-row.x + forced.x;
+    out property <length> forced-y: forced-row.y + forced.y;
+    out property <length> hosted-y: hosted-row.y;
+    out property <int> hosted-tooltip: hosted.tooltip-index;
+    out property <int> off-current-index: off.current-index;
+    out property <int> off-selections;
+    out property <length> stopping-y: stopping-row.y;
+    out property <int> stopping-current-index: stopping.current-index;
+    out property <int> unchosen-current-index: unchosen.current-index;
+
+    // The keys on the control with nothing chosen, as a Tab would put them.
+    public function focus-unchosen() {
+        unchosen.focus();
+    }
+
+    VerticalLayout {
+        alignment: start;
+        spacing: Spacing.group-gap;
+
+        text-row := HorizontalLayout {
+            alignment: start;
+
+            text := SegmentedControl {
+                items: [
+                    { text: "Table" },
+                    { text: "Both", disabled: true, tooltip: "Not now" },
+                    { text: "Map" },
+                    { text: "Tree", tooltip-shortcut: "Ctrl+4" },
+                ];
+                accessible-label: "View";
+            }
+        }
+
+        icons-row := HorizontalLayout {
+            alignment: start;
+
+            icons := SegmentedControl {
+                items: [
+                    { text: "Dark", icon: Icons.moon, icon-only: true },
+                    { text: "Light", icon: Icons.sun, icon-only: true, disabled: true, tooltip: "Not now" },
+                    { text: "System", icon: Icons.monitor, icon-only: true },
+                ];
+                accessible-label: "Theme";
+                selected => {
+                    root.icons-selections += 1;
+                }
+            }
+        }
+
+        narrow-row := HorizontalLayout {
+            alignment: start;
+            width: root.narrow-box;
+
+            long := SegmentedControl {
+                items: [{ text: "Extensions by size" }, { text: "Categories by type" }];
+                accessible-label: "Side panel list";
+            }
+        }
+
+        fill-row := HorizontalLayout {
+            alignment: start;
+
+            VerticalLayout {
+                width: root.panel;
+                spacing: Spacing.group-gap;
+
+                hug := SegmentedControl {
+                    items: [{ text: "Extensions" }, { text: "Categories" }];
+                    accessible-label: "Side panel list";
+                }
+
+                fill := SegmentedControl {
+                    items: [{ text: "Extensions" }, { text: "Categories" }];
+                    width-mode: SegmentedWidth.fill;
+                    accessible-label: "Side panel list";
+                }
+            }
+        }
+
+        // The Kit's forced hover, three equal segments, the first chosen: the hover shows on the second.
+        forced-row := HorizontalLayout {
+            alignment: start;
+
+            forced := SegmentedControl {
+                width: root.panel;
+                items: [{ text: "One" }, { text: "Two" }, { text: "Six" }];
+                width-mode: SegmentedWidth.fill;
+                kit-state: KitState.hover;
+                accessible-label: "Forced";
+            }
+        }
+
+        // As in a popup: its tooltips go to the popup's host (1), which this window does not have, so none is drawn.
+        hosted-row := HorizontalLayout {
+            alignment: start;
+
+            hosted := SegmentedControl {
+                items: [{ text: "Hosted", tooltip: "Said in its popup" }];
+                tooltip-host: 1;
+                accessible-label: "Hosted";
+            }
+        }
+
+        // A disabled control: nothing chooses its other segment, a screen reader's press neither.
+        HorizontalLayout {
+            alignment: start;
+
+            off := SegmentedControl {
+                enabled: false;
+                items: [{ text: "Off first" }, { text: "Off second" }];
+                accessible-label: "Off";
+                selected => {
+                    root.off-selections += 1;
+                }
+            }
+        }
+
+        // Without `wrap-around`: the arrows stop at the ends.
+        stopping-row := HorizontalLayout {
+            alignment: start;
+
+            stopping := SegmentedControl {
+                items: [{ text: "Stop first" }, { text: "Stop middle" }, { text: "Stop last" }];
+                wrap-around: false;
+                accessible-label: "Stopping";
+            }
+        }
+
+        // Nothing chosen, the first segment disabled: Space or Enter chooses the first enabled one.
+        HorizontalLayout {
+            alignment: start;
+
+            unchosen := SegmentedControl {
+                items: [{ text: "Pick first", disabled: true }, { text: "Pick second" }, { text: "Pick third" }];
+                current-index: -1;
+                accessible-label: "Unchosen";
+            }
+        }
+
+        // The text control's first segment alone, never shown: a segment inside a control cannot be read from outside,
+        // and this twin's width says where the second starts.
+        first-only := SegmentedControl {
+            visible: false;
+            items: [{ text: "Table" }];
+        }
+
+        // A small one and a large one, never shown, for their heights.
+        small := SegmentedControl {
+            visible: false;
+            size: ControlSize.small;
+            items: [{ text: "Table" }];
+        }
+
+        large := SegmentedControl {
+            visible: false;
+            size: ControlSize.large;
+            items: [{ text: "Table" }];
+        }
+    }
+}

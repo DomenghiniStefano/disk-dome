@@ -1,0 +1,118 @@
+// The ChipGroup's test window (`tests/chip_group_headless.rs`, `crates/dome-ui/ui/components/chip/chip-group.slint`): a
+// group of toggle chips with the second one disabled (the test can disable the group or stop its wrap-around), a
+// button after it, a group of filter chips whose list the test owns (it takes a removed chip out, as a screen does),
+// then two long toggle chips in a group too narrow for both on one line, and a group of long chips beside a button
+// with a long label, in a row only as wide as the group asks. Tests only; texts are the test's own, not translated.
+
+import {
+    DomeWindow,
+    Button,
+    ChipGroup,
+    ChipGroupItem,
+    ChipVariant,
+    Size,
+    Spacing,
+} from "@dome-ui";
+
+export component KitChipGroupHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // Set by the test; the filter chips.
+    in property <[ChipGroupItem]> filters: [{ text: "Type: Video" }, { text: "Size: ≥ 1 GB" }, { text: "Path: Downloads" }];
+    // Set by the test: the toggle group's own switches.
+    in property <bool> toggles-enabled: true;
+    in property <bool> toggles-wrap: true;
+
+    out property <int> toggles-focus: toggles.focus-index;
+    out property <int> filters-focus: filters.focus-index;
+    // The toggle chips as the group holds them: a flip by the user is written back here.
+    out property <[ChipGroupItem]> toggle-items: toggles.items;
+    // How many times a toggle chip was flipped.
+    out property <int> toggled-count;
+    // The filter chip last asked to open, -1 before any.
+    out property <int> filter-opened: -1;
+    out property <bool> after-focused: after.has-focus;
+    // The narrow group's height, and a chip line's height and the gap between lines (its tokens).
+    out property <length> narrow-height: narrow.height;
+    out property <length> line-height: Size.control-sm;
+    out property <length> line-gap: Size.tool-gap;
+    // The button beside a group in a row short of the button's width: its width and the width it asks.
+    out property <length> clear-width: clear.width;
+    out property <length> clear-preferred: clear.preferred-width;
+
+    // A filter chip's `x`, Delete or Backspace: the test takes it out of `filters`.
+    callback filter-removed(index: int);
+
+    VerticalLayout {
+        alignment: start;
+        spacing: Spacing.group-gap;
+
+        toggles := ChipGroup {
+            accessible-label: "Types";
+            enabled: root.toggles-enabled;
+            wrap-around: root.toggles-wrap;
+            items: [
+                { text: "Video" },
+                { text: "Images", disabled: true, tooltip: "Not on this drive" },
+                { text: "Audio" },
+                { text: "Documents", tooltip: "Office files and PDFs" },
+            ];
+            toggled => {
+                root.toggled-count += 1;
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+
+            after := Button {
+                text: "After";
+            }
+        }
+
+        filters := ChipGroup {
+            accessible-label: "Filters";
+            variant: ChipVariant.filter;
+            items: root.filters;
+            clicked(index) => {
+                root.filter-opened = index;
+            }
+            removed(index) => {
+                root.filter-removed(index);
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+
+            // Two chips at their narrowest (`chip-min-w` each) and a gap do not fit, whatever the font: they wrap.
+            narrow := ChipGroup {
+                accessible-label: "Narrow";
+                width: 2 * Size.chip-min-w;
+                items: [{ text: "Compressed archives" }, { text: "Executable programs" }];
+            }
+        }
+
+        // A filter bar: a group with long chips, then a button with a long label, in a row only as wide as the group asks
+        // alone, so the row is short of the button's whole width whatever the font. The group gives way first; the
+        // button keeps its whole label.
+        HorizontalLayout {
+            width: crowded.preferred-width;
+
+            crowded := ChipGroup {
+                accessible-label: "Crowded";
+                items: [
+                    { text: "Documents, spreadsheets and presentations of any size" },
+                    { text: "Photos, videos and songs from every phone and camera" },
+                    { text: "Archives, disk images and installers downloaded once" },
+                    { text: "Caches, logs and temporary files left by programs" },
+                ];
+            }
+
+            clear := Button {
+                text: "Clear every filter of this view";
+            }
+        }
+    }
+}

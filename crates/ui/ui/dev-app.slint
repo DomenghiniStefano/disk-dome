@@ -1,0 +1,52 @@
+// The build entry with the development feature `kit` (`build.rs`): the app, the Kit window (`docs/slint.md` › The
+// Kit) and the test windows. Never in a release build.
+
+export * from "app.slint";
+
+export { KitWindow } from "kit/kit.slint";
+// The review board's issues, counted by Rust for the top bar.
+export { KitReview, KitIssueStatus } from "kit/kit-review.slint";
+// The search over the sections, answered by Rust.
+export { KitSearch } from "kit/kit-parts.slint";
+// The Kit table's fake rows (`src/kit_table.rs`).
+export { KitTableData } from "kit/kit-table-section.slint";
+// The columns of the Kit's tables and of the Table's test window (`src/table_columns.rs`).
+export { KitColumns } from "kit/kit-columns.slint";
+// The Kit treemap's fake drive, drawn by `diskdome-treemap` (`src/kit_treemap.rs`).
+export { KitTreemapData } from "kit/kit-treemap-section.slint";
+// The Kit bars' samples, whose splitters the gesture test reads (`tests/kit_gestures_headless.rs`).
+export { KitBarsData } from "kit/kit-bars-section.slint";
+// The Kit menus' entries and last choice, read by the gesture test (`tests/kit_gestures_headless.rs`).
+export { KitMenuData } from "kit/kit-menu-section.slint";
+// The Kit Combobox's two hundred extensions (`src/kit_combobox.rs`) and its choice, read by its test.
+export { KitComboboxData } from "kit/kit-combobox-section.slint";
+// The Kit's written filters, answered by a fake parser (`src/kit_search_filters.rs`).
+export { KitSearchFiltersData } from "kit/kit-search-filters-section.slint";
+// The Kit's fake PC under the drive tabs, «+» menu and cards (`src/kit_drives.rs`).
+export { KitDrivesData } from "kit/kit-drives-section.slint";
+// The Kit's fake queue of operations under ActionProgress (`src/kit_operations.rs`).
+export { KitOperationsData } from "kit/kit-views-section.slint";
+
+// The run-time switches, so the Kit's headless test can read what the keyboard changed; the icons, for the Kit's fake
+// suggestions; the colour tokens and the data colours, for the contrast test (`tests/design_contrast.rs`).
+export { Theme, Size, Type, Icons } from "@dome-ui";
+export { AgeBucket } from "@dome-ui";
+export { InputMode } from "@dome-ui";
+// How a line joins its parts, for the Kit's searched line (`src/kit_search_filters.rs`).
+export { TextJoin } from "components/text-join.slint";
+// The Table's test window (`tests/table_headless.rs`), kept with the app: its tests drive it with the Kit table's
+// fake rows and columns (`src/kit_table.rs`, `src/table_columns.rs`). Every other component's test window is in
+// `crates/dome-ui-harness`.
+export { KitTableHarness } from "kit/kit-table-harness.slint";
+// The side panel's test window (`tests/file_types_headless.rs`).
+export { KitFileTypesHarness } from "kit/kit-file-types-harness.slint";
+// The drive components' test windows (`tests/drive_*_headless.rs`).
+export { KitDrivePickerHarness } from "kit/kit-drive-picker-harness.slint";
+export { KitDriveTabsHarness } from "kit/kit-drive-tabs-harness.slint";
+export { KitDriveCardHarness } from "kit/kit-drive-card-harness.slint";
+// The ViewSwitch's test window (`tests/view_switch_headless.rs`).
+export { KitViewSwitchHarness } from "kit/kit-view-switch-harness.slint";
+// The ActionProgress' test window (`tests/action_progress_headless.rs`).
+export {
+    KitActionProgressHarness,
+} from "kit/kit-action-progress-harness.slint";

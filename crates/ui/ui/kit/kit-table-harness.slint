@@ -1,0 +1,243 @@
+// The test window of the Table (`tests/table_headless.rs`, `tests/table_columns_headless.rs`,
+// `crates/dome-ui/ui/components/table/table.slint`): one table at x = y = `inset` in a page that can scroll, a Name and
+// a Size column, exactly `page` rows tall, over the rows the test gives (the Kit's fake rows, `src/kit_table.rs`). The
+// columns, their menu and the drop slot come from Rust (`src/table_columns.rs`) in `KitColumns`. The table's state and
+// the last thing each callback said are `out` properties the test reads; a rename's owner refuses the name the test
+// says. Kit only; texts are the Kit's own, not translated.
+
+import {
+    DomeWindow,
+    Motion,
+    Size,
+    Spacing,
+    TableRow,
+    TableSortDirection,
+    TableGesture,
+    TableTreeAction,
+} from "@dome-ui";
+import { KitColumns, KitColumnsTable } from "kit-columns.slint";
+
+export component KitTableHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    in property <[TableRow]> rows;
+    // Windows' «Animation effects» off: the test turns it on and off here, since `Motion` is not exported to Rust.
+    in property <bool> reduced;
+    changed reduced => {
+        Motion.reduced = self.reduced;
+    }
+    in property <int> sort-column: 1;
+    in property <TableSortDirection> sort-direction: TableSortDirection.descending;
+    // The Columns… button, on as DiskDome's tables have it; a test turns it off to see the table without its band.
+    in property <bool> column-picker: true;
+    // The header's features, on as the table has them; a test turns each off.
+    in property <bool> column-resize: true;
+    in property <bool> column-reorder: true;
+    in property <bool> column-sort: true;
+    // The table off: a test turns it off to see it take no pointer and no key.
+    in property <bool> table-enabled: true;
+    // The rows still coming, and the empty state's description and actions: a test sets them on an empty table.
+    in property <bool> busy;
+    in property <string> empty-description;
+    in property <string> empty-action;
+    in property <string> empty-second-action;
+    // The rows are a tree: each says its level. A test over a tree turns it on.
+    in property <bool> tree;
+    // How many times the empty state's action, and its second one, was clicked.
+    out property <int> empty-actions;
+    out property <int> empty-second-actions;
+    // From the default widths, not the drawn ones (the stretch Name takes the room, so the drawn widths follow this):
+    // the three columns fit, Name 300. A test sets a narrower one to make them overflow.
+    in property <length> table-width: Size.column-name + Size.column-size + Size.column-count + Size.table-columns-button;
+
+    // Whether the table grows by the sideways bar's band while it shows, so a page stays `page` rows; a test turns it
+    // off to let the band take its height from the rows.
+    in property <bool> page-above-band: true;
+
+    // Whether the columns are wider than the table's room (the Columns… button's band taken off, the vertical bar's
+    // ignored): the table's own `scrolls-sideways`, which a test window of 1000 rows with the picker on agrees with.
+    property <bool> sideways: KitColumns.columns-width > root.table-width - (root.column-picker ? Size.table-columns-button : 0px);
+
+    out property <length> inset: Spacing.space-32;
+    // Rows wholly in view: the table is this many rows tall under its header.
+    out property <int> page: 10;
+    out property <length> row-height: Size.row;
+    out property <length> header-height: Size.header-row;
+    // The widths the table draws, as Rust gave them (Name 300 and Size 100 by default).
+    out property <length> name-width: KitColumns.columns.length > 0 ? KitColumns.columns[0].width : 0px;
+    out property <length> size-width: KitColumns.columns.length > 1 ? KitColumns.columns[1].width : 0px;
+
+    out property <int> first-row: table.first-row;
+    out property <int> cursor-row: table.cursor-row;
+    out property <int> page-rows: table.page-rows;
+    out property <length> row-offset: table.row-offset;
+    out property <length> glide: table.glide;
+    // Ten times the table's own glide, so a test still sees the rows where they started a few frames later.
+    out property <duration> glide-duration: Motion.fast * 10;
+    out property <bool> focused: table.has-focus;
+    out property <int> header-cursor: table.header-cursor;
+    out property <int> dragged-from: table.drag-from;
+    out property <int> pressed-index: table.press-index;
+    out property <int> dropped-slot: KitColumns.drop-slot;
+    out property <bool> columns-menu-open: table.columns-menu-open;
+    out property <length> scroll-x: table.scroll-x;
+    out property <bool> empty-shown: table.empty-shown;
+    out property <length> rows-height: table.rows-height;
+    out property <bool> scrolls-sideways: table.scrolls-sideways;
+    out property <length> table-height: table.height;
+    // The room the columns have: the first one never comes through `room-reported`, so Rust reads it once.
+    out property <length> room: table.room;
+
+    // What the callbacks said last; -1 before they say anything.
+    out property <int> sorted-column: -1;
+    out property <TableSortDirection> sorted-direction;
+    out property <int> opened-row: -1;
+    out property <int> menu-row: -1;
+    out property <length> menu-y;
+    // How many times the table asked for a row's menu.
+    out property <int> menu-requests;
+    // The last action a row ran (`crates/dome-ui/ui/components/table/table.slint`, an `actions` column): its row, its
+    // column and its id.
+    out property <int> acted-row: -1;
+    out property <int> acted-column: -1;
+    out property <string> acted-id;
+    // How many actions the rows ran in all.
+    out property <int> actions-run;
+    // Where the keys are in the cursor row's actions (-1 on the row), and whether the «…» menu is open.
+    out property <int> action-column: table.action-column;
+    out property <int> action-stop: table.action-stop;
+    out property <bool> actions-menu-open: table.actions-menu-open;
+
+    // The rename (§ 6.5): the error the owner gives a committed name (a test sets it to refuse the name; empty, the
+    // name is taken), the row being renamed, and what the table reported last; -1 before it says anything.
+    in property <string> error-on-commit;
+    property <string> rename-error;
+    out property <int> editing-row: table.editing-row;
+    out property <int> committed-row: -1;
+    out property <string> committed-text;
+    out property <int> cancelled-row: -1;
+    out property <string> edited-text;
+
+    // Whether a row is selected: the test wires it to the fake rows' selection (`tests/support/table.rs`); left alone,
+    // a table whose app says nothing.
+    in property <bool> has-selection: true;
+    // The keys that went past the table on to the window: Tab, ←, →, Enter and Esc, as the window's own chords
+    // (§ 6.2: Ctrl+Tab, Alt+← →, Alt+Enter) and the Esc that closes a notice arrive there.
+    out property <int> window-keys;
+    key-pressed(event) => {
+        if (event.text == Key.Tab || event.text == Key.LeftArrow || event.text == Key.RightArrow || event.text == Key.Return
+            || event.text == Key.Escape) {
+            root.window-keys += 1;
+        }
+        return reject;
+    }
+
+    callback select(row: int, gesture: TableGesture);
+    callback room-reported(room: length);
+    callback tree-requested(row: int, action: TableTreeAction);
+
+    // The page the table sits in, as the Kit's sections sit in the Kit's: as large as the window unless a test makes it
+    // larger (`tests/table_in_page_headless.rs`), so a drag or the wheel over the table meets a parent that scrolls.
+    in property <length> page-width;
+    in property <length> page-height;
+    out property <length> page-x: page.content-x;
+    out property <length> page-y: page.content-y;
+
+    // Moves the focus away from the table, to see its selection go inactive.
+    public function blur() {
+        elsewhere.focus();
+    }
+
+    // Starts a rename of `row` as an app's «Rename» does, by setting the row the table renames.
+    public function rename(row: int) {
+        table.editing-row = row;
+    }
+
+    page := Flickable {
+        width: 100%;
+        height: 100%;
+        content-width: max(self.width, root.page-width);
+        content-height: max(self.height, root.page-height);
+        // As every page of the app and the Kit (`docs/slint.md`).
+        mouse-drag-pan-enabled: false;
+
+        elsewhere := FocusScope {
+            x: 0;
+            y: 0;
+            width: Size.unit;
+            height: Size.unit;
+        }
+
+        table := KitColumnsTable {
+            x: root.inset;
+            y: root.inset;
+            width: root.table-width;
+            // The sideways bar's band comes on top while it shows, so a page stays `page` rows. Worked out here from
+            // the inputs and not read from the table: its room reads its height when `column-picker` is off.
+        height: root.header-height + root.page * root.row-height + (root.page-above-band && root.sideways ? Size.scrollbar : 0px);
+            label: "Test rows";
+            column-picker: root.column-picker;
+            column-resize: root.column-resize;
+            column-reorder: root.column-reorder;
+            column-sort: root.column-sort;
+            glide-duration: root.glide-duration;
+            enabled: root.table-enabled;
+            busy: root.busy;
+            empty-description: root.empty-description;
+            empty-action: root.empty-action;
+            empty-second-action: root.empty-second-action;
+            tree: root.tree;
+            empty-action-clicked => {
+                root.empty-actions += 1;
+            }
+            empty-second-action-clicked => {
+                root.empty-second-actions += 1;
+            }
+            rows: root.rows;
+            has-selection: root.has-selection;
+            sort-column: root.sort-column;
+            sort-direction: root.sort-direction;
+            select(row, gesture) => {
+                root.select(row, gesture);
+            }
+            sort-requested(column, direction) => {
+                root.sorted-column = column;
+                root.sorted-direction = direction;
+            }
+            activated(row) => {
+                root.opened-row = row;
+            }
+            context-menu-requested(row, x, y) => {
+                root.menu-row = row;
+                root.menu-y = y;
+                root.menu-requests += 1;
+            }
+            room-reported(room) => {
+                root.room-reported(room);
+            }
+            cell-action(row, column, id) => {
+                root.acted-row = row;
+                root.acted-column = column;
+                root.acted-id = id;
+                root.actions-run += 1;
+            }
+            tree-requested(row, action) => {
+                root.tree-requested(row, action);
+            }
+            rename-error: root.rename-error;
+            rename-edited(row, text) => {
+                root.edited-text = text;
+                root.rename-error = "";
+            }
+            rename-committed(row, text) => {
+                root.committed-row = row;
+                root.committed-text = text;
+                root.rename-error = root.error-on-commit;
+            }
+            rename-cancelled(row) => {
+                root.cancelled-row = row;
+            }
+        }
+    }
+}

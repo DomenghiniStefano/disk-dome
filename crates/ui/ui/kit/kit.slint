@@ -1,0 +1,249 @@
+// The Kit window (`docs/slint.md` › The Kit): every token and every component in every variant, size and state, side by
+// side, with the real components, and the review board under the sections it concerns. Opened with `cargo run -p
+// diskdome-ui --features kit -- --kit`.
+//
+// An index: each component's sections live in their own file, `kit-<component>-section.slint`, and appear here as one
+// import and one line below, in the order they are drawn. Texts are the Kit's own and not translated (rule
+// `untranslated` exempts `kit/`).
+
+import {
+    Theme,
+    ThemeMode,
+    Size,
+    Spacing,
+    TypeStep,
+    Label,
+    ScrollArea,
+    ScrollAxis,
+    SearchField,
+    SegmentedControl,
+    DomeWindow,
+} from "@dome-ui";
+import { KitSearch } from "kit-parts.slint";
+import { KitTokens } from "kit-tokens.slint";
+import { KitText } from "kit-text.slint";
+import { KitReviewCount } from "kit-review.slint";
+import { KitAlertsSection } from "kit-alerts-section.slint";
+import { KitBarsSection } from "kit-bars-section.slint";
+import { KitButtonSection } from "kit-button-section.slint";
+import { KitCardsSection } from "kit-cards-section.slint";
+import { KitChoiceSection } from "kit-choice-section.slint";
+import { KitComboboxSection } from "kit-combobox-section.slint";
+import { KitDialogSection } from "kit-dialog-section.slint";
+import { KitDismissButtonSection } from "kit-dismiss-button-section.slint";
+import { KitDrivesSection } from "kit-drives-section.slint";
+import { KitIconSection } from "kit-icon-section.slint";
+import { KitLabelSection } from "kit-label-section.slint";
+import { KitMenuSection } from "kit-menu-section.slint";
+import { KitPopupSection } from "kit-popup-section.slint";
+import { KitProgressSection } from "kit-progress-section.slint";
+import { KitScrollBarSection } from "kit-scrollbar-section.slint";
+import { KitSearchSection } from "kit-search-section.slint";
+import { KitSearchFiltersSection } from "kit-search-filters-section.slint";
+import { KitSegmentedSection } from "kit-segmented-section.slint";
+import { KitSelectSection } from "kit-select-section.slint";
+import { KitTableSection } from "kit-table-section.slint";
+import { KitTabsSection } from "kit-tabs-section.slint";
+import { KitTextBitsSection } from "kit-text-bits-section.slint";
+import { KitTextFieldSection } from "kit-textfield-section.slint";
+import { KitToggleSection } from "kit-toggle-section.slint";
+import { KitTooltipSection } from "kit-tooltip-section.slint";
+import { KitTreemapSection } from "kit-treemap-section.slint";
+import { KitViewsSection } from "kit-views-section.slint";
+
+export component KitWindow inherits DomeWindow {
+    title: "DiskDome Kit";
+    preferred-width: Size.window-w;
+    preferred-height: Size.window-h;
+    min-width: Size.window-min-w;
+    min-height: Size.window-min-h;
+
+    // Read by the headless test (test 7).
+    out property <bool> regular-tabular: text.regular-tabular;
+    out property <bool> strong-tabular: text.strong-tabular;
+    // Read by the gesture test (`tests/kit_gestures_headless.rs`): where the samples it drives are, and how far the
+    // Kit and its live table are scrolled.
+    out property <Point> search-at: search.absolute-position;
+    out property <Point> table-at: table-section.live-at;
+    out property <int> table-first-row: table-section.live-first-row;
+    out property <length> table-scroll-x: table-section.live-scroll-x;
+    out property <Point> table-actions-at: table-section.actions-at;
+    out property <Point> map-at: treemap-section.map-at;
+    out property <length> map-width: treemap-section.map-width;
+    out property <Point> panel-at: treemap-section.panel-at;
+    out property <Point> menu-at: menu-section.more-at;
+    out property <length> page-y: flick.content-y;
+    out property <length> page-x: flick.content-x;
+    // The window's height that shows the whole page under the top bar: the headless test's shots take it.
+    out property <length> full-height: flick.y + sections.preferred-height;
+    // Read by the Combobox's Kit test (`tests/kit_combobox_headless.rs`).
+    out property <Point> combobox-at: combobox-section.live-at;
+    out property <bool> combobox-open: combobox-section.live-open;
+    // Read by the written filters' Kit test (`tests/kit_search_filters_headless.rs`).
+    out property <Point> filters-at: search-filters-section.live-at;
+    out property <bool> filters-open: search-filters-section.live-open;
+    out property <string> filters-error: search-filters-section.live-error;
+    out property <Point> filters-busy-at: search-filters-section.busy-at;
+    out property <Point> filters-reduced-at: search-filters-section.reduced-at;
+    // Read by the Kit's width test (`tests/kit_gestures_headless.rs`): rows of samples use the window's room.
+    out property <bool> filters-one-line: search-filters-section.fields-one-line;
+    out property <bool> cards-one-line: cards-section.plain-row-one-line;
+    // Read by the drives' Kit test (`tests/kit_drives_headless.rs`).
+    out property <Point> drives-at: drives-section.live-at;
+    out property <length> drives-current-x: drives-section.live-current-x;
+    out property <length> drives-current-width: drives-section.live-current-width;
+    out property <length> drives-width: drives-section.live-width;
+    out property <Point> drives-usb-at: drives-section.usb-at;
+    out property <Point> drives-advance-at: drives-section.advance-at;
+    out property <Point> drives-card-at: drives-section.card-at;
+    out property <length> drives-card-height: drives-section.card-height;
+    // Read by the views and operations Kit test (`tests/kit_views_headless.rs`).
+    out property <Point> views-switch-at: views-section.switch-at;
+    out property <length> views-switch-width: views-section.switch-width;
+    out property <string> views-current: views-section.view;
+    out property <Point> views-item-at: views-section.item-at;
+    out property <length> views-item-width: views-section.item-width;
+    out property <bool> views-popup-open: views-section.popup-open;
+    out property <string> views-notice: views-section.notice;
+
+    VerticalLayout {
+        // The run-time switches (`docs/slint.md` › Tokens).
+        Rectangle {
+            height: Size.toolbar;
+            background: Theme.surface;
+
+            HorizontalLayout {
+                padding-left: Size.panel-pad;
+                padding-right: Size.panel-pad;
+                spacing: Spacing.group-gap;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Label {
+                        text: "DiskDome Kit";
+                        step: TypeStep.body-strong;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    SegmentedControl {
+                        items: [{ text: "Dark" }, { text: "Light" }];
+                        current-index: Theme.mode == ThemeMode.dark ? 0 : 1;
+                        selected(index) => {
+                            Theme.mode = index == 0 ? ThemeMode.dark : ThemeMode.light;
+                        }
+                        accessible-label: "Theme";
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    SegmentedControl {
+                        items: [{ text: "Normal" }, { text: "Compact" }];
+                        current-index: Size.compact ? 1 : 0;
+                        selected(index) => {
+                            Size.compact = index == 1;
+                        }
+                        accessible-label: "Density";
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    KitReviewCount { }
+                }
+
+                // The Kit's search over the sections' titles.
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+
+                    search := SearchField {
+                        placeholder: "Search sections";
+                        text <=> KitSearch.query;
+                        match-case <=> KitSearch.match-case;
+                        regex <=> KitSearch.regex;
+                        error: KitSearch.valid(KitSearch.query, KitSearch.regex) ? "" : "Not a valid regular expression";
+                        search-requested => {
+                            flick.content-y = 0;
+                        }
+                    }
+                }
+            }
+        }
+
+        // The page follows the window down to the shown sections' minimum, and scrolls sideways below it.
+        flick := ScrollArea {
+            axis: ScrollAxis.both;
+
+            sections := VerticalLayout {
+                padding: Spacing.space-16;
+                alignment: start;
+
+                text := KitText { }
+
+                KitTokens { }
+
+                KitLabelSection { }
+
+                KitIconSection { }
+
+                KitButtonSection { }
+
+                KitSegmentedSection { }
+
+                KitTabsSection { }
+
+                KitToggleSection { }
+
+                KitChoiceSection { }
+
+                KitSearchSection { }
+
+                search-filters-section := KitSearchFiltersSection { }
+
+                KitTextFieldSection { }
+
+                menu-section := KitMenuSection { }
+
+                KitSelectSection { }
+
+                combobox-section := KitComboboxSection { }
+
+                KitBarsSection { }
+
+                KitTooltipSection { }
+
+                KitPopupSection { }
+
+                KitTextBitsSection { }
+
+                KitDialogSection { }
+
+                KitAlertsSection { }
+
+                KitDismissButtonSection { }
+
+                cards-section := KitCardsSection { }
+
+                KitScrollBarSection { }
+
+                KitProgressSection { }
+
+                table-section := KitTableSection { }
+
+                treemap-section := KitTreemapSection { }
+
+                drives-section := KitDrivesSection { }
+
+                views-section := KitViewsSection { }
+            }
+        }
+    }
+}

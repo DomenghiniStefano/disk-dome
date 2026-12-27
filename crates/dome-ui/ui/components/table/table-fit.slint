@@ -1,0 +1,76 @@
+// Measures one table column for a fit to its content: its header and its cells in view, never drawn.
+
+import { TableColumn, TableRow, TableSortDirection } from "table-types.slint";
+import { TableCellFit } from "table-cell.slint";
+import { TableHeaderCell } from "table-header.slint";
+import { TableNameView } from "table-name.slint";
+
+// Measures one column for a fit: its header and its cells in the rows in view, each measured as it is drawn,
+// the widest taken by the layout. Slint has no loops: the measures exist only while a fit asks for this column, and the
+// window builds them after the click or key that asked; the width is told once they are built, never asked again until
+// a new request.
+export component TableColumnFit {
+    in property <TableColumn> column;
+    in property <int> index;
+    in property <TableSortDirection> direction;
+    // The rows in view: `count` from `start`, and their height (an actions cell's side).
+    in property <[TableRow]> rows;
+    in property <int> start;
+    in property <int> count;
+    in property <length> row-height;
+    // The table's fit requests, counted; `asked` when the last one is for this column.
+    in property <int> request;
+    in property <bool> asked;
+
+    callback fitted(width: length);
+
+    // The request this column last answered: it measures only for a newer one. A column shown later starts answered.
+    property <int> answered;
+    property <bool> measuring: root.asked && root.request > root.answered;
+    property <length> measured: measures.preferred-width;
+
+    init => {
+        root.answered = root.request;
+    }
+    changed measured => {
+        if (root.measuring && root.measured > 0) {
+            root.answered = root.request;
+            root.fitted(root.measured);
+        }
+    }
+
+    // Each measure is placed, so its own size does not reach the layout: only the `preferred-width` it is given.
+    measures := VerticalLayout {
+        if root.measuring: Rectangle {
+            preferred-width: header.content-width;
+
+            header := TableHeaderCell {
+                x: 0;
+                column: root.column;
+                direction: root.direction;
+                index: root.index;
+                ghost: true;
+            }
+        }
+        for slot in root.measuring && root.index == 0 ? root.count : 0: Rectangle {
+            preferred-width: name.content-width;
+
+            name := TableNameView {
+                x: 0;
+                item: root.rows[root.start + slot];
+                cell: root.rows[root.start + slot].cells[0];
+            }
+        }
+        for slot in root.measuring && root.index > 0 ? root.count : 0: Rectangle {
+            preferred-width: fit.content-width;
+
+            fit := TableCellFit {
+                x: 0;
+                cell: root.rows[root.start + slot].cells[root.index];
+                kind: root.column.kind;
+                inline: root.column.inline-actions;
+                side: root.row-height;
+            }
+        }
+    }
+}

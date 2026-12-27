@@ -1,0 +1,102 @@
+// The CaptionButtons' test window (`tests/caption_buttons_headless.rs`,
+// `crates/dome-ui/ui/components/caption-buttons/caption-buttons.slint`): a title bar of `titlebar` on `frame` with a
+// button for Tab to start from, the caption buttons at its end counting what each asks, and a button after them for
+// Tab to reach; a dialog under the bar, which the test opens, counts how it was closed. A second one sits in an `if`,
+// for the test to remove while it is open, or to open over the first. Tests only; texts are the test's own, not
+// translated.
+
+import {
+    Button,
+    ButtonSize,
+    ButtonVariant,
+    CaptionButtons,
+    Dialog,
+    DomeWindow,
+    Size,
+    Theme,
+} from "@dome-ui";
+
+export component KitCaptionButtonsHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // The test sets it, as Windows' maximised state.
+    in property <bool> window-maximized;
+
+    out property <length> captions-x: captions.x;
+    out property <length> captions-width: captions.width;
+    out property <length> captions-height: captions.height;
+    out property <bool> first-focus: first.has-focus;
+    out property <bool> last-focus: last.has-focus;
+    // How many times each was asked.
+    out property <int> minimize-count;
+    out property <int> maximize-count;
+    out property <int> close-count;
+    // Both sides write: the test opens the dialog, the dialog closes itself.
+    in-out property <bool> dialog-open;
+    // The last action the dialog said (-2 none yet; -1 closed without one).
+    out property <int> dialog-index: -2;
+    // A second dialog the test removes while it is open (its `if` turned off), as a screen that goes.
+    in property <bool> doomed-there: true;
+    in-out property <bool> doomed-open;
+
+    VerticalLayout {
+        alignment: start;
+
+        Rectangle {
+            height: Size.titlebar;
+            background: Theme.frame;
+
+            HorizontalLayout {
+                alignment: end;
+
+                first := Button {
+                    text: "Start";
+                    size: ButtonSize.small;
+                }
+
+                captions := CaptionButtons {
+                    maximized: root.window-maximized;
+                    minimize-requested => {
+                        root.minimize-count += 1;
+                    }
+                    maximize-requested => {
+                        root.maximize-count += 1;
+                    }
+                    close-requested => {
+                        root.close-count += 1;
+                    }
+                }
+            }
+        }
+
+        last := Button {
+            text: "After";
+            size: ButtonSize.small;
+        }
+    }
+
+    // Under the title bar, as a screen places it.
+    Dialog {
+        y: Size.titlebar;
+        height: root.height - Size.titlebar;
+        open <=> root.dialog-open;
+        title: "Delete 3 items permanently?";
+        actions: [
+            { text: "Delete permanently", variant: ButtonVariant.danger },
+            { text: "Cancel", variant: ButtonVariant.secondary },
+        ];
+        default-index: 1;
+        cancel-index: 1;
+        activated(index) => {
+            root.dialog-index = index;
+        }
+    }
+
+    if root.doomed-there: Dialog {
+        y: Size.titlebar;
+        height: root.height - Size.titlebar;
+        open <=> root.doomed-open;
+        title: "Settings";
+    }
+}

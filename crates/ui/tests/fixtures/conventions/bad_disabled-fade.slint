@@ -1,0 +1,6 @@
+// as: dome-ui/components/chip/chip.slint
+// The disabled fade written again instead of read from `StateLook.faded`.
+export component BadFade {
+    in property <bool> enabled;
+    opacity: root.enabled ? 1 : Opacity.disabled;
+}

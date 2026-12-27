@@ -1,0 +1,290 @@
+// The Kit's Select section (`docs/slint.md` › The Kit, `crates/dome-ui/ui/components/select/select.slint`): every
+// state, position, size, text alignment and width, with and without an icon, working (a choice shows in the select and
+// in the row's caption), and the open list as it looks, drawn in place. Kit only; texts are the Kit's own, not
+// translated.
+
+import {
+    Select,
+    SelectNav,
+    SelectPosition,
+    ControlSize,
+    SelectWidth,
+    SelectTextAlign,
+    Icons,
+    MenuFrame,
+    MenuList,
+    MenuEntry,
+    MenuEntryKind,
+    Label,
+    InkTone,
+    KitState,
+    Size,
+} from "@dome-ui";
+import { KitSection, KitRow } from "kit-parts.slint";
+
+global KitSelectData {
+    out property <[MenuEntry]> sort: [
+        { label: "Size" },
+        { label: "Name" },
+        { label: "Modified" },
+        { kind: MenuEntryKind.separator },
+        { kind: MenuEntryKind.section, label: "Not scanned" },
+        { label: "Allocated", disabled: true, reason: "Not scanned" },
+        { label: "Owner" },
+    ];
+    out property <[MenuEntry]> italian: [
+        { label: "Dimensione" },
+        { label: "Dimensione allocata su disco" },
+        { label: "Data dell'ultima modifica" },
+        { label: "Numero di file contenuti" },
+    ];
+    in-out property <int> sort-index: 1;
+    in-out property <int> italian-index: 1;
+    in-out property <int> fresh-index: -1;
+    in-out property <string> chosen;
+}
+
+export component KitSelectSection inherits VerticalLayout {
+    KitSection {
+        title: "Select · states, sizes and widths";
+
+        KitRow {
+            name: "states";
+
+            live := Select {
+                entries: KitSelectData.sort;
+                current-index <=> KitSelectData.sort-index;
+                selected(index) => {
+                    KitSelectData.chosen = KitSelectData.sort[index].label;
+                }
+            }
+
+            Select {
+                entries: KitSelectData.sort;
+                current-index: 1;
+                kit-state: KitState.hover;
+            }
+
+            Select {
+                entries: KitSelectData.sort;
+                current-index: 1;
+                kit-state: KitState.pressed;
+            }
+
+            Select {
+                entries: KitSelectData.sort;
+                current-index: 1;
+                kit-state: KitState.focus;
+            }
+
+            Select {
+                entries: KitSelectData.sort;
+                current-index: 1;
+                enabled: false;
+            }
+        }
+
+        KitRow {
+            name: "placeholder";
+
+            Select {
+                entries: KitSelectData.sort;
+                placeholder: "Sort by";
+                current-index <=> KitSelectData.fresh-index;
+                selected(index) => {
+                    KitSelectData.chosen = KitSelectData.sort[index].label;
+                }
+            }
+
+            Label {
+                text: "chosen: " + KitSelectData.chosen;
+                tone: InkTone.muted;
+            }
+        }
+
+        KitRow {
+            name: "item-aligned";
+
+            Select {
+                entries: KitSelectData.sort;
+                current-index <=> KitSelectData.sort-index;
+                selected(index) => {
+                    KitSelectData.chosen = KitSelectData.sort[index].label;
+                }
+            }
+        }
+
+        KitRow {
+            name: "popper";
+
+            Select {
+                entries: KitSelectData.sort;
+                position: SelectPosition.popper;
+                current-index <=> KitSelectData.sort-index;
+                selected(index) => {
+                    KitSelectData.chosen = KitSelectData.sort[index].label;
+                }
+            }
+        }
+
+        KitRow {
+            name: "sizes, text: start";
+
+            Select {
+                entries: KitSelectData.sort;
+                current-index: 1;
+                size: ControlSize.small;
+            }
+
+            Select {
+                entries: KitSelectData.sort;
+                current-index: 1;
+                size: ControlSize.normal;
+            }
+
+            Select {
+                entries: KitSelectData.sort;
+                current-index: 1;
+                size: ControlSize.large;
+            }
+        }
+
+        KitRow {
+            name: "sizes, text: centre";
+
+            Select {
+                entries: KitSelectData.sort;
+                current-index: 1;
+                size: ControlSize.small;
+                text-align: SelectTextAlign.center;
+            }
+
+            Select {
+                entries: KitSelectData.sort;
+                current-index: 1;
+                size: ControlSize.normal;
+                text-align: SelectTextAlign.center;
+            }
+
+            Select {
+                entries: KitSelectData.sort;
+                current-index: 1;
+                size: ControlSize.large;
+                text-align: SelectTextAlign.center;
+            }
+        }
+
+        KitRow {
+            name: "icon, text: start";
+
+            Select {
+                entries: KitSelectData.sort;
+                current-index: 1;
+                size: ControlSize.small;
+                icon: Icons.arrow-down;
+            }
+
+            Select {
+                entries: KitSelectData.sort;
+                current-index: 1;
+                size: ControlSize.normal;
+                icon: Icons.arrow-down;
+            }
+
+            Select {
+                entries: KitSelectData.sort;
+                current-index: 1;
+                size: ControlSize.large;
+                icon: Icons.arrow-down;
+            }
+        }
+
+        KitRow {
+            name: "icon, text: centre";
+
+            Select {
+                entries: KitSelectData.sort;
+                current-index: 1;
+                size: ControlSize.small;
+                icon: Icons.arrow-down;
+                text-align: SelectTextAlign.center;
+            }
+
+            Select {
+                entries: KitSelectData.sort;
+                current-index: 1;
+                size: ControlSize.normal;
+                icon: Icons.arrow-down;
+                text-align: SelectTextAlign.center;
+            }
+
+            Select {
+                entries: KitSelectData.sort;
+                current-index: 1;
+                size: ControlSize.large;
+                icon: Icons.arrow-down;
+                text-align: SelectTextAlign.center;
+            }
+        }
+
+        KitRow {
+            name: "width: longest, chosen";
+
+            Select {
+                entries: KitSelectData.italian;
+                current-index <=> KitSelectData.italian-index;
+                selected(index) => {
+                    KitSelectData.chosen = KitSelectData.italian[index].label;
+                }
+            }
+
+            Select {
+                entries: KitSelectData.italian;
+                width-mode: SelectWidth.chosen;
+                current-index <=> KitSelectData.italian-index;
+                selected(index) => {
+                    KitSelectData.chosen = KitSelectData.italian[index].label;
+                }
+            }
+        }
+
+        KitRow {
+            name: "width: fill, cut";
+
+            Select {
+                width: Size.search-w;
+                entries: KitSelectData.italian;
+                width-mode: SelectWidth.fill;
+                current-index <=> KitSelectData.italian-index;
+            }
+
+            Select {
+                width: Size.button-min-w * 2;
+                entries: KitSelectData.italian;
+                current-index <=> KitSelectData.italian-index;
+            }
+        }
+
+        KitRow {
+            name: "open list";
+
+            // As the real list: as wide as its select (the first «states» one) or as its rows, no floor of its own.
+            MenuFrame {
+                animate-in: false;
+                width: max(live.preferred-width, self.preferred-width);
+                height: self.preferred-height;
+
+                MenuList {
+                    list-min-width: 0;
+                    entries: SelectNav.marked(KitSelectData.sort, KitSelectData.sort-index);
+                    highlighted-index: KitSelectData.sort-index;
+                    wrap-around: false;
+                    activated(entry, index) => {
+                        KitSelectData.sort-index = index;
+                        KitSelectData.chosen = entry.label;
+                    }
+                }
+            }
+        }
+    }
+}

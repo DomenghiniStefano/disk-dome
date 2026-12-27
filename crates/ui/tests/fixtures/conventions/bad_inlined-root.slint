@@ -1,0 +1,8 @@
+// as: dome-ui/components/chip/chip.slint
+// A disabled fade on the root: Slint copies the whole component into every place using it.
+export component BadInlinedRoot {
+    in property <bool> enabled;
+    opacity: StateLook.faded(root.enabled);
+
+    Rectangle { }
+}

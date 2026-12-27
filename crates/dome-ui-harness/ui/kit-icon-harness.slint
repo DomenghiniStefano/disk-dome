@@ -1,0 +1,67 @@
+// The Icon's test window (`tests/icon_headless.rs`, `docs/slint.md` › Icons): the three token sizes, a side of its own,
+// and a large square in a category's colour (`InkTone.data`) whose stroke is wide enough to read its colour from a
+// pixel, and a labelled icon among decorative ones. Tests only.
+
+import {
+    DomeWindow,
+    Icon,
+    Icons,
+    IconSize,
+    InkTone,
+    Size,
+    Spacing,
+    Data,
+    DataShade,
+    FileCategory,
+} from "@dome-ui";
+
+export component KitIconHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    out property <length> normal-side: normal.width;
+    out property <length> small-side: small.width;
+    out property <length> hero-side: hero.width;
+    out property <length> free-side: free.width;
+    // Where the large square is, and the colour its stroke must have.
+    out property <length> free-x: free.x;
+    out property <length> free-y: free.y;
+    out property <color> video: Data.colour(FileCategory.video, DataShade.base);
+
+    normal := Icon {
+        x: Spacing.space-16;
+        y: Spacing.space-16;
+        source: Icons.folder;
+    }
+
+    small := Icon {
+        x: Spacing.space-48;
+        y: Spacing.space-16;
+        source: Icons.folder;
+        size: IconSize.small;
+    }
+
+    hero := Icon {
+        x: Spacing.space-48 * 2;
+        y: Spacing.space-16;
+        source: Icons.folder;
+        size: IconSize.hero;
+    }
+
+    // Labelled: a screen reader hears an image named by its label; the others are decorative and skipped.
+    Icon {
+        x: Spacing.space-48 * 3;
+        y: Spacing.space-16;
+        source: Icons.shield-alert;
+        label: "Protected";
+    }
+
+    free := Icon {
+        x: Spacing.space-16;
+        y: Spacing.space-48 * 2;
+        source: Icons.square;
+        side: Spacing.space-48;
+        tone: InkTone.data;
+        category: FileCategory.video;
+    }
+}

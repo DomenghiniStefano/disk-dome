@@ -1,0 +1,151 @@
+// The Kit's Popup section (`docs/slint.md` › The Kit, `crates/dome-ui/ui/components/popup/popup.slint`): working
+// popups opened from buttons, as a screen opens them: one with controls (the focus goes to the first, Tab goes round,
+// a control's tooltip is drawn over the panel), one of text only aligned on its button's end (the panel takes the
+// focus, so Esc closes it), and one whose click outside lands where it falls; then the open panel drawn in place, as
+// a still (`MenuFrame` with `card-pad` inside at `popup-width`, the popup's own surface). Kit only; texts are the Kit's
+// own, not translated (rule `untranslated` exempts `kit/`).
+
+import {
+    Icons,
+    Label,
+    LabelWrap,
+    InkTone,
+    TypeStep,
+    Button,
+    ButtonVariant,
+    Checkbox,
+    Switch,
+    MenuFrame,
+    Popup,
+    PopupAlign,
+    Size,
+    Spacing,
+} from "@dome-ui";
+import { KitSection, KitRow } from "kit-parts.slint";
+
+// The map's options: the content of the live popup and of its still.
+component KitMapOptions inherits VerticalLayout {
+    // Where the reset button's tooltip is drawn: over the popup's panel when live.
+    in property <int> tooltip-host;
+
+    spacing: Spacing.group-gap;
+
+    Label {
+        text: "Map options";
+        step: TypeStep.body-strong;
+    }
+
+    Checkbox {
+        text: "Show names in the map";
+    }
+
+    Switch {
+        text: "Shade by age";
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: Spacing.group-gap;
+
+        Button {
+            icon: Icons.refresh-cw;
+            variant: ButtonVariant.ghost;
+            accessible-label: "Reset to defaults";
+            tooltip-host: root.tooltip-host;
+        }
+
+        Button {
+            text: "Apply";
+            variant: ButtonVariant.primary;
+        }
+    }
+}
+
+// A button that opens a popup of the content it holds, the button saying whether it is open.
+component KitPopupSample {
+    in property <string> text;
+    in property <string> label;
+    in property <PopupAlign> align: PopupAlign.start;
+    in property <bool> passes-outside-click;
+    // For a control inside: its tooltip is drawn over the panel.
+    out property <int> tooltip-host: popup.tooltip-host;
+
+    min-width: button.min-width;
+    preferred-width: button.preferred-width;
+    height: button.height;
+
+    button := Button {
+        text: root.text;
+        variant: ButtonVariant.secondary;
+        expandable: true;
+        expanded: popup.is-open;
+        clicked => {
+            popup.open();
+        }
+    }
+
+    popup := Popup {
+        label: root.label;
+        align: root.align;
+        passes-outside-click: root.passes-outside-click;
+
+        @children
+    }
+}
+
+export component KitPopupSection inherits VerticalLayout {
+    KitSection {
+        title: "Popup";
+
+        KitRow {
+            name: "live";
+
+            options := KitPopupSample {
+                text: "Map options";
+                label: "Map options";
+
+                KitMapOptions {
+                    tooltip-host: options.tooltip-host;
+                }
+            }
+
+            KitPopupSample {
+                text: "Live updates";
+                label: "Live updates paused";
+                align: PopupAlign.end;
+
+                Label {
+                    text: "Live updates are paused: the journal of this drive overflowed while DiskDome was busy. Scan again to see the changes made since.";
+                    wrap: LabelWrap.word;
+                }
+            }
+
+            KitPopupSample {
+                text: "Click-through";
+                label: "Click-through";
+                passes-outside-click: true;
+
+                Label {
+                    text: "A click outside closes this popup and also reaches what it falls on.";
+                    wrap: LabelWrap.word;
+                    tone: InkTone.muted;
+                }
+            }
+        }
+
+        // The panel as it opens: the popup's surface with `card-pad` inside, `popup-width` wide.
+        KitRow {
+            name: "open panel";
+
+            MenuFrame {
+                animate-in: false;
+                inset-x: Spacing.card-pad;
+                inset-y: Spacing.card-pad;
+                width: Size.popup-width;
+                height: self.preferred-height;
+
+                KitMapOptions { }
+            }
+        }
+    }
+}

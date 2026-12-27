@@ -1,0 +1,63 @@
+// The test window of a long list (`tests/long_list_headless.rs`): a Select, a Combobox and a MenuButton fed with
+// thousands of entries the test builds, whose open lists build only the rows in view
+// (`crates/dome-ui/ui/components/menu/menu-list.slint`). The Select and the Combobox `fill` their width, so neither
+// measures every entry for `longest`.
+// Tests only; texts are the test's own, not translated.
+
+import {
+    DomeWindow,
+    Combobox,
+    Select,
+    SelectWidth,
+    MenuButton,
+    MenuEntry,
+    Size,
+} from "@dome-ui";
+
+export global KitLongListProbe {
+    // Set by the test.
+    in-out property <[MenuEntry]> entries;
+    // The Select's chosen entry, set by the test before it opens.
+    in-out property <int> chosen-index: -1;
+}
+
+export component KitLongListHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    out property <bool> select-open: select.is-open;
+    out property <bool> combobox-open: combobox.is-open;
+    out property <length> combobox-x: combobox.x;
+    out property <bool> menu-open: menu.is-open;
+    out property <length> menu-y: menu.y;
+
+    select := Select {
+        x: 0;
+        y: 0;
+        width: Size.menu-min;
+        height: self.preferred-height;
+        width-mode: SelectWidth.fill;
+        entries: KitLongListProbe.entries;
+        current-index <=> KitLongListProbe.chosen-index;
+        placeholder: "Pick one";
+    }
+
+    // Right of the Select's list, so neither opens over the other.
+    combobox := Combobox {
+        x: parent.width / 2;
+        y: 0;
+        width: Size.menu-min;
+        height: self.preferred-height;
+        entries: KitLongListProbe.entries;
+        placeholder: "Find one";
+    }
+
+    // A menu's list reads the test's own model, where a Select and a Combobox read a copy (`SelectNav`): the test sees
+    // which rows it reads.
+    menu := MenuButton {
+        x: 0;
+        y: parent.height - self.height;
+        text: "Open";
+        entries: KitLongListProbe.entries;
+    }
+}

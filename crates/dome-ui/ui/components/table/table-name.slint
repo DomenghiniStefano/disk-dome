@@ -1,0 +1,167 @@
+// The table's Name cell: the indent, the chevron, the icon, the name (or the field that renames it), its badges and the
+// text after it.
+
+import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { Icons } from "../../icons/icons.slint";
+import { ProgressRing } from "../../primitives/progress-ring.slint";
+import { InkTone } from "../../tones.slint";
+import { Label } from "../label/label.slint";
+import { Icon, IconSize } from "../icon/icon.slint";
+import { Tooltip } from "../tooltip/tooltip.slint";
+import { ControlSize } from "../../control-size.slint";
+import {
+    TextField,
+    FieldLabelPosition,
+    FieldErrorPlacement,
+} from "../field/text-field.slint";
+import {
+    TableCell,
+    TableColumnKind,
+    TableEntryKind,
+    TableRow,
+    TableRowState,
+} from "table-types.slint";
+import { TableLook, TableNav, TableTexts } from "table-look.slint";
+import { TableBadgeView } from "table-cell.slint";
+
+// The Name's cell: the indent of its depth, the chevron of a folder with children (in a slot every row
+// has, so the icons line up), the icon (a colour swatch for a `swatch` row) or the progress ring of a pending row, the
+// name, its badges and the text after it. Its tooltip shows while the pointer is over the Name: the screen's words, else
+// the whole name when it is cut. While the row is renamed (§ 6.5) a `small` TextField takes the name's place, its text
+// where the name's was, the name selected without its extension (a folder's whole), its error in a bubble under it;
+// it takes the focus, and reports each edit, Enter, and its focus leaving (a click elsewhere), which cancels.
+export component TableNameView {
+    in property <TableRow> item;
+    in property <TableCell> cell;
+    in property <bool> hovered;
+    in property <bool> pressed;
+    // The row is renamed: the field shows, with the owner's `error` (empty while the name is valid).
+    in property <bool> editing;
+    in property <string> error;
+
+    // The width all of it takes, its padding included: what the Name fits to.
+    out property <length> content-width: parts.preferred-width;
+
+    // The rename's field: each change, Enter, and the focus gone elsewhere.
+    callback rename-edited(text: string);
+    callback rename-committed(text: string);
+    callback rename-cancelled();
+
+    property <length> chevron-left: Size.indent * root.item.depth;
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+
+        parts := HorizontalLayout {
+            padding-left: Size.cell-pad-x;
+            padding-right: Size.cell-pad-x;
+            spacing: Spacing.space-4;
+            alignment: LayoutAlignment.start;
+
+            Rectangle {
+                min-width: root.chevron-left + Size.icon;
+                max-width: root.chevron-left + Size.icon;
+                preferred-width: root.chevron-left + Size.icon;
+
+                if root.item.expandable: Icon {
+                    x: root.chevron-left;
+                    y: (parent.height - self.height) / 2;
+                    source: root.item.expanded ? Icons.chevron-down : Icons.chevron-right;
+                    size: IconSize.normal;
+                    tone: InkTone.muted;
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                // Icon ↔ text is a `label-gap`; the row's other gaps stay `space-4`.
+                padding-right: Spacing.label-gap - Spacing.space-4;
+
+                if root.item.state != TableRowState.pending && root.item.kind != TableEntryKind.swatch: Icon {
+                    source: TableLook.icon(root.item.kind);
+                    size: IconSize.normal;
+                    tone: InkTone.muted;
+                }
+                if root.item.state != TableRowState.pending && root.item.kind == TableEntryKind.swatch: Rectangle {
+                    width: Size.swatch;
+                    height: Size.swatch;
+                    background: root.item.swatch;
+                    border-radius: Radius.radius-swatch;
+                }
+                if root.item.state == TableRowState.pending: ProgressRing {
+                    progress: root.item.progress;
+                }
+            }
+
+            // The name's place: the name, or the field that renames it over it.
+            Rectangle {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                preferred-width: name.preferred-width;
+
+                name := Label {
+                    width: 100%;
+                    height: 100%;
+                    visible: !root.editing;
+                    text: root.cell.text;
+                    tone: TableLook.name-tone(root.item.state, root.cell.tone);
+                    step: TableLook.step(TableColumnKind.text);
+                    align: TextHorizontalAlignment.left;
+                }
+
+                // Its text where the name's is: the box starts its padding before it, and stands 1 px out of the row
+                // above and below (`small`).
+                if root.editing: TextField {
+                    x: -Spacing.field-pad-x;
+                    y: (parent.height - self.height) / 2;
+                    width: parent.width + Spacing.field-pad-x;
+                    height: self.preferred-height;
+                    text: root.cell.text;
+                    label: TableTexts.new-name;
+                    label-position: FieldLabelPosition.hidden;
+                    size: ControlSize.small;
+                    error: root.error;
+                    error-placement: FieldErrorPlacement.bubble;
+                    init => {
+                        self.focus();
+                        if (TableLook.keeps-extension(root.item.kind)) {
+                            self.select-range(0, TableNav.stem-end(root.cell.text));
+                        } else {
+                            self.select-all();
+                        }
+                    }
+                    edited(text) => {
+                        root.rename-edited(text);
+                    }
+                    accepted(text) => {
+                        root.rename-committed(text);
+                    }
+                    changed has-focus => {
+                        if (!self.has-focus) {
+                            root.rename-cancelled();
+                        }
+                    }
+                }
+            }
+
+            for badge in root.item.badges: TableBadgeView {
+                kind: badge;
+            }
+            if root.item.after != "": Label {
+                text: root.item.after;
+                tone: InkTone.faint;
+                step: TableLook.step(TableColumnKind.text);
+                min-width: 0px;
+            }
+        }
+
+        Tooltip {
+            text: root.hovered && !root.editing ? TableLook.tip(root.cell, name.cut) : "";
+            hovered: root.hovered;
+            pressed: root.hovered && root.pressed;
+        }
+    }
+}

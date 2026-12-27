@@ -1,0 +1,153 @@
+// The one editable text of the design system: Slint's `TextInput` with a type step's font and the theme's ink and
+// selection (`docs/slint.md` › Typography; the fields using it: `crates/dome-ui/ui/components/field/text-field.slint`,
+// `crates/dome-ui/ui/components/search-field/search-field.slint`). Like `Label`, it is allowed to set font properties
+// (rule `font-literal`, `docs/slint.md` › Automatic checks). Tab out of the text turns the keyboard flag on, for every
+// field, and a click in it turns the flag off. A text longer than the entry is clipped at its edges and slides sideways
+// to keep the caret in view, as Windows' text box (Slint's `TextInput` does neither on its own); an entry as wide as
+// its text (the SearchField's, whose line scrolls instead) never slides.
+//
+// Not a component of the design system: screens never use it (it is not exported from `index.slint`).
+
+import { Type, TypeStep } from "../tokens/type.slint";
+import { Theme } from "../tokens/theme.slint";
+import { InputMode } from "../input-mode.slint";
+
+export component TextEntry {
+    // The inner input's own: the user's typing and the field that owns it both write the text.
+    in-out property <string> text <=> input.text;
+    in property <TypeStep> step: TypeStep.body;
+    in property <bool> enabled <=> input.enabled;
+    // The text can be selected and copied, not changed.
+    in property <bool> read-only <=> input.read-only;
+    // `password` hides the characters.
+    in property <InputType> input-type <=> input.input-type;
+    // What the field is for, for Narrator.
+    in property <string> label;
+    // For Narrator: the hint shown while the field is empty, and the help or error said after the name.
+    in property <string> placeholder;
+    in property <string> description;
+    // The pointer is over the text: the owner's pointer area around the entry says it (the text takes every press
+    // itself, so no area can hear the click).
+    in property <bool> hovered;
+    out property <bool> has-focus: input.has-focus;
+    // The width the text needs, and the caret's: a field that scrolls its text sideways keeps both in view.
+    out property <length> text-width: input.preferred-width;
+    out property <length> caret-width: input.text-cursor-width;
+
+    // Every change of the text, and Enter.
+    callback edited();
+    callback accepted();
+
+    // Puts the caret after the last character, nothing selected: a text given before the field showed (a typed
+    // first letter) goes on from there.
+    public function caret-to-end() {
+        input.select-all();
+        input.clear-selection();
+    }
+
+    // Whether the caret is after the last character with nothing selected. Slint has no byte length of a string to
+    // compare the caret's offset with: the end is read by selecting all, then the selection is put back.
+    public function caret-at-end() -> bool {
+        let anchor = input.anchor-position-byte-offset;
+        let caret = input.cursor-position-byte-offset;
+        input.select-all();
+        let end = input.cursor-position-byte-offset;
+        input.set-selection-offsets(anchor, caret);
+        return anchor == caret && caret == end;
+    }
+
+    // Whether the caret is before the first character with nothing selected (← there leaves the text for the chips).
+    public function caret-at-start() -> bool {
+        return input.anchor-position-byte-offset == 0 && input.cursor-position-byte-offset == 0;
+    }
+
+    // Selects the whole text, the caret after it (Ctrl+F on a search, a field that opens to be replaced).
+    public function select-all() {
+        input.select-all();
+    }
+
+    // Selects from `anchor` to `caret`, byte offsets in the UTF-8 text, the caret at `caret` (a file's name without its
+    // extension, for a rename).
+    public function select-range(anchor: int, caret: int) {
+        input.set-selection-offsets(anchor, caret);
+    }
+
+    min-height: Type.line(root.step);
+    forward-focus: input;
+
+    // A click in the text turns the keyboard flag off, as any press does (`docs/slint.md` › Borders and focus). The
+    // `TextInput` takes the press and tells no focus reason (`docs/slint.md` › Slint 1.19 traps), so the focus arriving
+    // under the pointer is the click; a `focus()` from code leaves the flag as it is. A Tab into a text under the
+    // pointer is seen that way too, and its release, which goes to the new focus, sets the flag back.
+    changed has-focus => {
+        if (self.has-focus && root.hovered) {
+            InputMode.keyboard = false;
+        }
+    }
+
+    // Tab leaving the text turns the keyboard flag on, so the next control shows its ring even when it is another
+    // text, which sets no flag of its own (`docs/slint.md` › Borders and focus). The Tab arriving says so too, on its
+    // release.
+    FocusScope {
+        width: 100%;
+        height: 100%;
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        capture-key-pressed(event) => {
+            if (event.text == Key.Tab || event.text == Key.Backtab) {
+                InputMode.keyboard = true;
+            }
+            return reject;
+        }
+        capture-key-released(event) => {
+            if (event.text == Key.Tab || event.text == Key.Backtab) {
+                InputMode.keyboard = true;
+            }
+            return reject;
+        }
+
+        // The text's edges: a text longer than the entry slides under them.
+        Rectangle {
+            width: 100%;
+            height: 100%;
+            clip: true;
+
+            input := TextInput {
+                // How far the text has slid left to keep the caret in view; 0 while it fits.
+                property <length> slide;
+
+                // Never narrower than its text, so the input itself neither wraps nor cuts it; the caret's room stays
+                // inside the entry at the text's end.
+                x: min(0, max(root.width - self.width - self.text-cursor-width, self.slide));
+                width: max(root.width - self.text-cursor-width, self.preferred-width);
+                height: root.height;
+                vertical-alignment: center;
+                single-line: true;
+                accessible-label: root.label;
+                accessible-placeholder-text: root.placeholder;
+                accessible-description: root.description;
+                color: Theme.ink;
+                selection-background-color: Theme.accent-soft;
+                selection-foreground-color: Theme.ink;
+                font-family: Type.family-of(root.step);
+                font-size: Type.size(root.step);
+                font-weight: Type.weight(root.step);
+                letter-spacing: Type.tracking(root.step);
+                // Slides by the least that brings the caret back inside the entry, as Slint's own `LineEdit`.
+                cursor-position-changed(position) => {
+                    if (position.x + self.slide < 0) {
+                        self.slide = -position.x;
+                    } else if (position.x + self.slide > root.width - self.text-cursor-width) {
+                        self.slide = root.width - self.text-cursor-width - position.x;
+                    }
+                }
+                edited => {
+                    root.edited();
+                }
+                accepted => {
+                    root.accepted();
+                }
+            }
+        }
+    }
+}

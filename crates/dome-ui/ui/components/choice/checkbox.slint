@@ -1,0 +1,143 @@
+// Checkbox: a box of `checkbox` side, radius `control`, a 1 px `line-strong` edge; checked, an `accent` fill
+// with a `check` in `on-accent`; indeterminate, the same fill with a 2 px bar. The label on its right (`body`), its
+// content clickable. Space flips it, Enter does not (it belongs to the dialog's default button), as WAI-ARIA and
+// Radix; a click on an indeterminate box ticks it, and a screen reader hears «Partly checked» as its value. A long
+// label wraps beside the box (`wrap`, `word` by default); on one line (`none`) it is cut with «…» and said whole in the
+// tooltip. Without a text it is the box alone, sized by its cell (a table row), and needs an `accessible-label`.
+
+import { Size } from "../../tokens/size.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { Border } from "../../tokens/border.slint";
+import { Faded } from "../../primitives/faded.slint";
+import { Theme } from "../../tokens/theme.slint";
+import { Motion } from "../../tokens/motion.slint";
+import { Icons } from "../../icons/icons.slint";
+import { InkTone } from "../../tones.slint";
+import { KitState } from "../../kit-state.slint";
+import { LabelWrap } from "../label/label.slint";
+import { Pressable } from "../../primitives/pressable.slint";
+import { FocusRing } from "../../primitives/focus-ring.slint";
+import { ChoiceRow, ChoiceLook } from "choice-row.slint";
+import { Icon } from "../icon/icon.slint";
+import { Tooltip } from "../tooltip/tooltip.slint";
+
+// A check box's state. `indeterminate` says that only some of what the box stands for is ticked (a group's
+// box over its rows); a click on it ticks the box, as Radix.
+export enum CheckboxState { unchecked, checked, indeterminate }
+
+export component Checkbox {
+    in property <string> text;
+    // Written by the box when the user flips it, and by the screen to set it (a group's box follows its rows): both
+    // sides write.
+    in-out property <CheckboxState> state: CheckboxState.unchecked;
+    in property <bool> enabled: true;
+    // False where what holds it fades it already (a disabled card): disabled, it does not fade again.
+    in property <bool> fades-disabled: true;
+    in property <LabelWrap> wrap: LabelWrap.word;
+    // The Kit window only (`docs/slint.md` › The Kit).
+    in property <KitState> kit-state: KitState.live;
+    // Said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); a cut label says its
+    // text. On a disabled box, the reason.
+    in property <string> tooltip;
+    // Who draws its tooltip (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
+    in property <int> tooltip-host;
+
+    // Whether its tooltip is showing (the tests read it).
+    out property <bool> tooltip-shown: tip.shown;
+
+    // The user flipped it: `checked` or `unchecked`, never `indeterminate`.
+    callback toggled(state: CheckboxState);
+
+    property <bool> marked: root.state != CheckboxState.unchecked;
+
+    function flip() {
+        if (root.enabled) {
+            root.state = root.state == CheckboxState.checked ? CheckboxState.unchecked : CheckboxState.checked;
+            root.toggled(root.state);
+        }
+    }
+
+    min-width: row.min-width;
+    preferred-width: row.preferred-width;
+    min-height: row.min-height;
+    preferred-height: row.preferred-height;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+
+    forward-focus: pressable;
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    // Slint 1.19 has no «mixed» state: an indeterminate box is not checked, and says so in its value.
+    accessible-checked: root.state == CheckboxState.checked;
+    accessible-value: root.state == CheckboxState.indeterminate ? @tr("Partly checked") : "";
+    accessible-enabled: root.enabled;
+    accessible-description: root.tooltip;
+    accessible-action-default => {
+        root.flip();
+    }
+
+    Faded {
+        enabled: root.enabled || !root.fades-disabled;
+
+        row := ChoiceRow {
+            width: 100%;
+            height: 100%;
+            text: root.text;
+            wrap: root.wrap;
+            mark-width: Size.checkbox;
+            mark-height: Size.checkbox;
+
+            Rectangle {
+                border-radius: Radius.radius-control;
+                border-width: Border.border-hairline;
+                border-color: ChoiceLook.edge(root.marked, pressable.hovered, pressable.pressed);
+                background: ChoiceLook.fill(root.marked, pressable.hovered, pressable.pressed);
+                animate background, border-color { duration: Motion.fast; }
+
+                if root.state == CheckboxState.checked: Icon {
+                    source: Icons.check;
+                    side: Size.checkbox-check;
+                    tone: InkTone.on-accent;
+                }
+
+                if root.state == CheckboxState.indeterminate: Rectangle {
+                    width: Size.checkbox-bar-w;
+                    height: Size.checkbox-bar-h;
+                    background: Theme.on-accent;
+                }
+            }
+
+            if pressable.show-focus: FocusRing {
+                radius: Radius.radius-control;
+            }
+        }
+
+        pressable := Pressable {
+            x: 0;
+            y: 0;
+            width: row.hit-width;
+            height: row.hit-height;
+            tooltip-shown: tip.shown;
+            enabled: root.enabled;
+            kit-state: root.kit-state;
+            enter-activates: false;
+            activated => {
+                root.flip();
+            }
+        }
+
+        // After the pointer area, so over a disabled box it can watch the pointer itself.
+        tip := Tooltip {
+            text: root.tooltip;
+            full-text: root.text;
+            cut: row.cut;
+            host: root.tooltip-host;
+            kit-state: root.kit-state;
+            hovered: pressable.hovered;
+            focused: pressable.show-focus;
+            pressed: pressable.pressed;
+            watch-pointer: !root.enabled;
+        }
+    }
+}

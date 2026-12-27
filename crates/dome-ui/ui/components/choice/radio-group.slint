@@ -1,0 +1,230 @@
+// RadioGroup: one choice among its items, each a circle of `checkbox` side with a 1 px `line-strong` edge;
+// the chosen one an `accent` fill with an `on-accent` dot. Stacked (the default) or in a row. One Tab stop, as Radix:
+// Tab lands on the chosen item (the first enabled one with none chosen, or with a disabled one chosen), and a screen
+// reader with it; the arrow keys choose the previous / next enabled item and `wrap-around` goes round the ends, Home
+// and End the first and last enabled one (Radix's roving focus), Space chooses the focused item, Enter does nothing
+// (it belongs to the dialog's default button), Esc puts the tooltip away; a click chooses an item. A disabled item is
+// faded (once, in a disabled group), skipped by the keyboard, and says why in its tooltip. Labels as the check box's:
+// wrapped beside the circle (`wrap`, `word` by default), or on one line (`none`), cut with «…» and said whole in the
+// tooltip.
+// Given more height than its items ask (a taller neighbour in a row), the items stay together at the top.
+//
+// Slint functions have no loops, so skipping the disabled items is answered by Rust through `RadioNav`
+// (`crates/dome-ui/src/radio.rs`, wired by `radio_nav!` on every window).
+
+import { Size } from "../../tokens/size.slint";
+import { StateLook } from "../../primitives/state-look.slint";
+import { Faded } from "../../primitives/faded.slint";
+import { KitState, KitItem } from "../../kit-state.slint";
+import { LabelWrap } from "../label/label.slint";
+import { Pressable } from "../../primitives/pressable.slint";
+import { RovingGroup } from "../../primitives/roving-group.slint";
+import { FocusRing } from "../../primitives/focus-ring.slint";
+import { ChoiceRow } from "choice-row.slint";
+import { RadioMark } from "radio-mark.slint";
+import { Tooltip } from "../tooltip/tooltip.slint";
+
+// One item. Only `text` is needed.
+export struct RadioItem {
+    // Shown, and its accessible name.
+    text: string,
+    // Said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); on a disabled item, why.
+    tooltip: string,
+    disabled: bool,
+}
+
+// The answers Slint cannot compute (`crates/dome-ui/src/radio.rs`).
+export global RadioNav {
+    // The nearest enabled item after `from` (`forward`) or before it; `wrap` goes round the ends, otherwise the
+    // choice stays. With `from` out of range, the first (forward) or last enabled one. -1 with none enabled.
+    pure callback step(items: [RadioItem], from: int, forward: bool, wrap: bool) -> int;
+    // The first or the last enabled item, -1 with none.
+    pure callback edge(items: [RadioItem], last: bool) -> int;
+}
+
+// One item of the group: its circle and label, its pointer area and its tooltip. The group owns the focus.
+component RadioGroupItem {
+    in property <RadioItem> item;
+    in property <bool> chosen;
+    // The group's keyboard focus is on this item: the ring shows around its circle.
+    in property <bool> focused;
+    in property <bool> group-enabled;
+    in property <LabelWrap> wrap;
+    in property <KitState> kit-state;
+    in property <int> tooltip-host;
+    // Its place in the group, said by a screen reader («2 of 3»).
+    in property <int> index;
+
+    out property <bool> tooltip-shown: tip.shown;
+
+    callback clicked;
+
+    property <bool> live: root.group-enabled && !root.item.disabled;
+
+    min-width: row.min-width;
+    preferred-width: row.preferred-width;
+    min-height: row.min-height;
+    preferred-height: row.preferred-height;
+
+    accessible-role: radio-button;
+    accessible-item-index: root.index;
+    accessible-label: root.item.text;
+    accessible-description: root.item.tooltip;
+    accessible-enabled: root.live;
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    row := ChoiceRow {
+        width: 100%;
+        height: 100%;
+        text: root.item.text;
+        wrap: root.wrap;
+        mark-width: Size.checkbox;
+        mark-height: Size.checkbox;
+        opacity: StateLook.item-faded(!root.item.disabled, root.group-enabled);
+
+        RadioMark {
+            chosen: root.chosen;
+            hovered: press.hovered;
+            pressed: press.pressed;
+        }
+
+        if root.focused: FocusRing {
+            radius: Size.checkbox / 2;
+        }
+    }
+
+    press := Pressable {
+        x: 0;
+        y: 0;
+        width: row.hit-width;
+        height: row.hit-height;
+        enabled: root.live;
+        focusable: false;
+        kit-state: root.kit-state;
+        activated => {
+            root.clicked();
+        }
+    }
+
+    // After the pointer area, so over a disabled item it can watch the pointer itself.
+    tip := Tooltip {
+        text: root.item.tooltip;
+        full-text: root.item.text;
+        cut: row.cut;
+        host: root.tooltip-host;
+        kit-state: root.kit-state;
+        hovered: press.hovered;
+        focused: root.focused;
+        pressed: press.pressed;
+        watch-pointer: !root.live;
+    }
+}
+
+export component RadioGroup {
+    in property <[RadioItem]> items;
+    // Written by the group when the user chooses, and by the screen to set the choice: both sides write. Out of
+    // range, no item is chosen.
+    in-out property <int> current-index: -1;
+    in property <bool> enabled: true;
+    // Stacked (`vertical`) or side by side (`horizontal`); every arrow key moves the choice either way, as Radix.
+    in property <Orientation> orientation: Orientation.vertical;
+    // The arrow keys go round the ends.
+    in property <bool> wrap-around: true;
+    // Long labels wrap beside the circle, as the check box's and the switch's; `none` keeps one line, cut with «…».
+    in property <LabelWrap> wrap: LabelWrap.word;
+    // The Kit window only (`docs/slint.md` › The Kit): hover and pressed are shown on the item after the focused one.
+    in property <KitState> kit-state: KitState.live;
+    // Who draws its tooltips (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
+    in property <int> tooltip-host;
+
+    // The item the keyboard is on: the chosen one, or the first enabled one with none chosen or a disabled one chosen
+    // (Radix's roving focus skips what cannot take it).
+    out property <int> focus-index: root.current-index >= 0 && root.current-index < root.items.length
+        && !root.items[root.current-index].disabled ? root.current-index : RadioNav.edge(root.items, false);
+    // The item whose tooltip shows, -1 with none (the tests read it).
+    out property <int> tooltip-index: group.tooltip-index;
+
+    // The user chose another item.
+    callback selected(index: int);
+
+    property <bool> vertical: root.orientation == Orientation.vertical;
+    property <int> kit-item: KitItem.index(root.focus-index, root.items.length);
+
+    function choose(index: int) {
+        group.choose(index, root.items[index].disabled);
+    }
+
+    min-width: grid.min-width;
+    preferred-width: grid.preferred-width;
+    min-height: grid.min-height;
+    preferred-height: grid.preferred-height;
+    // Like the check box, it does not grow along a layout; its items keep their content at the top left.
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+
+    forward-focus: group;
+    accessible-role: radio-group;
+    accessible-item-count: root.items.length;
+    accessible-enabled: root.enabled;
+    // A screen reader follows the keys from item to item (`docs/slint.md` › Components).
+    accessible-delegate-focus: root.focus-index;
+
+    Faded {
+        enabled: root.enabled;
+
+        group := RovingGroup {
+            enabled: root.enabled;
+            kit-state: root.kit-state;
+            enter-activates: false;
+            has-edges: true;
+            count: root.items.length;
+            current-index <=> root.current-index;
+            activated => {
+                root.choose(root.focus-index);
+            }
+            step(forward) => {
+                root.choose(RadioNav.step(root.items, root.focus-index, forward, root.wrap-around));
+            }
+            edge(last) => {
+                root.choose(RadioNav.edge(root.items, last));
+            }
+            selected(index) => {
+                root.selected(index);
+            }
+        }
+
+        // At the top, never taller than its items ask: a grid given more height shares it among its rows and spreads the
+        // items apart.
+        grid := GridLayout {
+            y: 0;
+            height: min(self.preferred-height, root.height);
+            spacing-horizontal: Size.choice-gap-x;
+            spacing-vertical: 0;
+
+            for item[index] in root.items: RadioGroupItem {
+                row: root.vertical ? index : 0;
+                col: root.vertical ? 0 : index;
+                item: item;
+                chosen: index == root.current-index;
+                focused: index == root.focus-index && group.show-focus;
+                group-enabled: root.enabled;
+                wrap: root.wrap;
+                kit-state: KitItem.state(root.kit-state, index, root.kit-item);
+                tooltip-host: root.tooltip-host;
+                index: index;
+                clicked => {
+                    group.focus();
+                    root.choose(index);
+                }
+
+                changed tooltip-shown => {
+                    group.report-tooltip(index, self.tooltip-shown);
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,88 @@
+// FormRow: a settings row (§ 6.10), its label beside the control at the control's start, as Windows' Settings and
+// shadcn's horizontal Field: the label (`FieldLabel`, `body` `ink`) in a column `label-width` wide (`form-label-w` by
+// default), cut with «…» when longer, its optional description under it (`FieldMessage`'s help, `caption`
+// `ink-muted`, wrapping at the column's width), then `label-gap`, then the control (the children), which takes the rest
+// of the row. The label is centred on the control's first line, `anchor-height` tall (`control` by default: a text
+// field's or a select's box, a segmented control; a switch's or a check box's row is `choice-h`): a taller control (a
+// group of option cards, a field with its help) keeps its label level with its first line, not with its middle. With no
+// label the control takes the whole row. A click on the label asks for its control's focus (`label-clicked`), as a Radix
+// Label does; the row cannot reach into its control, so the owner focuses it (`TextField` does). Disabled fades the
+// label and the description; the control fades itself.
+//
+// Accessibility: Slint 1.19 has no «labelled by» nor «described by», so the control carries the label as its
+// accessible name and the description as its accessible description (the owner sets them, `TextField` does it for its
+// text); the row's own texts are not read on their own, or a screen reader would say them twice.
+
+import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { StateLook } from "../../primitives/state-look.slint";
+import { FieldLabel } from "field-label.slint";
+import { FieldMessage } from "field-message.slint";
+
+export component FormRow {
+    // What the control is for; empty for none (the control then takes the whole row).
+    in property <string> label;
+    // A line on what the setting does, under the label. Shown only: the owner also gives it to the control as its
+    // `accessible-description`, or a screen reader never says it (Slint 1.19 has no «described by»).
+    in property <string> description;
+    // The label's column; a longer label is cut with «…», a longer description wraps.
+    in property <length> label-width: Size.form-label-w;
+    // The height of the control's first line, on which the label is centred.
+    in property <length> anchor-height: Size.control;
+    in property <bool> enabled: true;
+    // Who draws the cut label's tooltip (`TooltipLayer.host`): 0, the window; inside a popup, that popup's
+    // `TooltipHost`.
+    in property <int> tooltip-host;
+
+    // The pointer pressed the label: the owner puts the focus in its control.
+    callback label-clicked();
+
+    property <bool> has-label: root.label != "";
+
+    HorizontalLayout {
+        // Between the label's column and the control: with no label the control is alone, with no gap.
+        spacing: Spacing.label-gap;
+
+        if root.has-label: VerticalLayout {
+            width: root.label-width;
+            alignment: start;
+            // The description under the label, as a field's help under its box.
+            spacing: Size.field-gap;
+            opacity: StateLook.faded(root.enabled);
+
+            // As tall as the control's first line, the label centred in it.
+            Rectangle {
+                height: root.anchor-height;
+
+                FieldLabel {
+                    y: (parent.height - self.height) / 2;
+                    width: parent.width;
+                    height: self.preferred-height;
+                    text: root.label;
+                    enabled: root.enabled;
+                    tooltip-host: root.tooltip-host;
+                    // The control carries it as its name.
+                    accessible-role: none;
+                    clicked => {
+                        root.label-clicked();
+                    }
+                }
+            }
+
+            if root.description != "": FieldMessage {
+                text: root.description;
+                // The control carries it as its description.
+                accessible-role: none;
+            }
+        }
+
+        // The control at the top of its row at its own height. The filler under it keeps a control with a fixed height
+        // (a switch, `choice-h`) from capping the row: a layout merges its items' heights by the smallest maximum
+        // (`docs/slint.md` › Slint 1.19 traps), which cut a long description to its first line.
+        VerticalLayout {
+            @children
+
+            Rectangle { }
+        }
+    }
+}

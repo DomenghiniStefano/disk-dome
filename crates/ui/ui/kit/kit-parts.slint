@@ -1,0 +1,259 @@
+// The Kit's own layout pieces (`docs/slint.md` › The Kit): a section with its title, a row with its name, a pane with a
+// frame. Kit only: screens never import them. Texts are the Kit's own, not translated (rule `untranslated` exempts
+// `kit/`).
+
+import {
+    Theme,
+    Size,
+    Spacing,
+    Radius,
+    Border,
+    TypeStep,
+    Label,
+    InkTone,
+    LabelWrap,
+    ScrollArea,
+    ScrollAxis,
+    ScrollBarArrows,
+    ScrollBarTrackClick,
+    ScrollBarVisibility,
+    FileCategory,
+} from "@dome-ui";
+
+// The Kit's search (top bar): sections whose title does not match collapse. Slint has no substring or regular
+// expression test, so Rust answers both (`src/kit.rs`).
+export global KitSearch {
+    in-out property <string> query;
+    in-out property <bool> match-case;
+    in-out property <bool> regex;
+    pure callback matches(title: string, query: string, match-case: bool, regex: bool) -> bool;
+    pure callback valid(query: string, regex: bool) -> bool;
+
+    public pure function shows(title: string) -> bool {
+        return query == "" || matches(title, query, match-case, regex);
+    }
+}
+
+// A section: its title and its samples. A section the search hides takes no room at all (an invisible element
+// would keep its place in the layout), neither its height nor its width, so the page is only as wide as the shown
+// sections need; the gap after it goes with it.
+export component KitSection {
+    in property <string> title;
+
+    property <bool> shown: KitSearch.shows(root.title);
+
+    min-width: root.shown ? box.min-width : 0;
+    preferred-width: root.shown ? box.preferred-width : 0;
+    min-height: root.shown ? box.min-height : 0;
+    preferred-height: root.shown ? box.preferred-height : 0;
+    max-height: root.shown ? box.max-height : 0;
+
+    box := VerticalLayout {
+        width: root.width;
+        height: root.height;
+        visible: root.shown;
+        spacing: Spacing.space-8;
+        padding-bottom: Spacing.space-24;
+
+        Label {
+            text: root.title;
+            step: TypeStep.caption-strong;
+            tone: InkTone.muted;
+        }
+
+        @children
+    }
+}
+
+// The Kit's own layout lengths, named: the column of the rows' names, as wide as two percent bars.
+export global KitLayout {
+    out property <length> name-w: Size.bar-w * 2;
+}
+
+// The name of a row, in the Kit's quiet style, in a fixed column so the rows line up. A name longer than the column
+// wraps onto the next line rather than being cut, so every row says what it shows.
+export component KitCaption inherits Label {
+    step: TypeStep.caption;
+    tone: InkTone.faint;
+    wrap: LabelWrap.word;
+    width: KitLayout.name-w;
+}
+
+// One row of a section: its name, then the samples.
+export component KitRow inherits HorizontalLayout {
+    in property <string> name;
+
+    spacing: Spacing.space-16;
+    alignment: start;
+
+    KitCaption {
+        text: root.name;
+    }
+
+    @children
+}
+
+// The samples of a row, side by side while the row holds them and the next ones on a line below, so a row of
+// samples at their true size never makes the page wider than the smallest window.
+export component KitWrap inherits FlexboxLayout {
+    // A `KitRow` gives each sample its preferred width (`alignment: start`), and a flexbox prefers about two samples'
+    // width: asking for everything takes all the room the row has, so the samples wrap only where the window is narrow.
+    preferred-width: Size.unbounded;
+    spacing: Spacing.space-16;
+}
+
+// A sample at its own width in a frame that scrolls it sideways when the row has less room (a bar at the smallest
+// window): the sample keeps its true size, the page keeps the window's width.
+export component KitSideScroll inherits ScrollArea {
+    axis: ScrollAxis.horizontal;
+    height: self.preferred-height;
+
+    HorizontalLayout {
+        @children
+    }
+}
+
+// A text on a filled ground, for the `on-*` tones.
+export component KitOnFill inherits Rectangle {
+    in property <string> text;
+    in property <InkTone> tone;
+    // The category of an `on-data` ink, whose colour reads on that category's fill.
+    in property <FileCategory> category: FileCategory.other;
+
+    HorizontalLayout {
+        padding-left: Spacing.space-4;
+        padding-right: Spacing.space-4;
+
+        Label {
+            text: root.text;
+            tone: root.tone;
+            category: root.category;
+        }
+    }
+}
+
+// A framed sample: a hairline `line` edge at the panel's radius, its content clipped inside.
+export component KitFrame inherits Rectangle {
+    border-width: Border.border-hairline;
+    border-color: Theme.line;
+    border-radius: Radius.radius-panel;
+    clip: true;
+}
+
+// A framed area with a small title, for the «Now» and «Proposal» of a review issue.
+export component KitPane inherits KitFrame {
+    in property <string> title;
+
+    VerticalLayout {
+        padding: Spacing.card-pad;
+        spacing: Spacing.space-8;
+        alignment: start;
+
+        Label {
+            text: root.title;
+            step: TypeStep.caption-strong;
+            tone: InkTone.muted;
+        }
+
+        @children
+    }
+}
+
+// A pane whose content scrolls in a `ScrollArea` (`crates/dome-ui/ui/components/scroll-area/scroll-area.slint`) under a
+// working ScrollBar with the given options (`crates/dome-ui/ui/components/scroll-bar/scroll-bar.slint`): numbered lines
+// down a vertical bar, numbered cells along a horizontal one, each line led by the option it shows (`name`). Few enough
+// `lines` to fit show a bar over content that fits.
+export component KitScrollDemo inherits Rectangle {
+    in property <Orientation> orientation: Orientation.vertical;
+    in property <ScrollBarArrows> arrows: ScrollBarArrows.none;
+    in property <ScrollBarTrackClick> track-click: ScrollBarTrackClick.page;
+    in property <ScrollBarVisibility> visibility: ScrollBarVisibility.scroll;
+    in property <color> track-color: Theme.scroll-track;
+    in property <bool> enabled: true;
+    in property <string> name;
+    in property <int> lines: 40;
+    // A Tab stop of its own, scrolled by the keys.
+    in property <bool> focusable;
+    // No axis (`ScrollAxis.none`): the lines laid at the area's size, cut, scrolling nothing (a dialog's flush body).
+    in property <bool> still;
+
+    property <bool> vertical: root.orientation == Orientation.vertical;
+
+    width: Size.bar-w * 3;
+    height: Size.control-lg * 4;
+    background: Theme.surface;
+    border-radius: Radius.radius-panel;
+    clip: true;
+
+    ScrollArea {
+        width: root.width;
+        height: root.height;
+        axis: root.still ? ScrollAxis.none : root.vertical ? ScrollAxis.vertical : ScrollAxis.horizontal;
+        arrows: root.arrows;
+        track-click: root.track-click;
+        visibility: root.visibility;
+        track-color: root.track-color;
+        enabled: root.enabled;
+        focusable: root.focusable;
+        label: root.name;
+
+        if root.vertical: VerticalLayout {
+            padding: Spacing.space-8;
+            alignment: start;
+
+            for index in root.lines: Label {
+                text: root.name + " · " + (index + 1);
+                step: TypeStep.caption;
+                tone: InkTone.muted;
+            }
+        }
+
+        if !root.vertical: HorizontalLayout {
+            padding: Spacing.space-8;
+            spacing: Spacing.space-16;
+            alignment: start;
+            // The cells keep their width: the row scrolls rather than squeezes them.
+            min-width: self.preferred-width;
+
+            for index in root.lines: Label {
+                text: root.name + " · " + (index + 1);
+                step: TypeStep.caption;
+                tone: InkTone.muted;
+            }
+        }
+    }
+}
+
+// A label held in a narrow framed box (`crates/dome-ui/ui/components/label/label.slint`, `docs/slint.md` › Typography),
+// and beside it «cut» when the label says it is. The word only fades in and out: a text that changed with `cut` would
+// change the layout that `cut` is computed from.
+export component KitTextBox inherits HorizontalLayout {
+    in property <string> text;
+    in property <LabelWrap> wrap: LabelWrap.none;
+    in property <int> max-lines: 0;
+
+    spacing: Spacing.space-8;
+    alignment: start;
+
+    Rectangle {
+        width: Size.bar-w * 3;
+        border-width: Border.border-hairline;
+        border-color: Theme.line;
+        border-radius: Radius.radius-control;
+
+        HorizontalLayout {
+            padding: Spacing.space-4;
+
+            sample := Label {
+                text: root.text;
+                wrap: root.wrap;
+                max-lines: root.max-lines;
+            }
+        }
+    }
+
+    KitCaption {
+        text: "cut";
+        opacity: sample.cut ? 1 : 0;
+    }
+}

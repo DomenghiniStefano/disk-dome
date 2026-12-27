@@ -1,0 +1,26 @@
+// The colour of each `InkTone`, shared by `Label` and `Icon` so a text and its icon always agree.
+
+import { Theme } from "tokens/theme.slint";
+import { Data, FileCategory, DataShade } from "tokens/data.slint";
+
+// The colour role of a text or an icon. `data` takes a category's
+// own colour (a file's icon, `docs/slint.md` › Icons); `on-data` is the ink that reads on that colour. Both need the
+// category.
+export enum InkTone { normal, muted, faint, accent, danger, warning, success, on-accent, on-danger, data, on-data }
+
+export global Tones {
+    // `category` matters only for `data` (the category's colour) and `on-data` (the ink that reads on it).
+    public pure function ink(tone: InkTone, category: FileCategory) -> color {
+        return tone == InkTone.muted ? Theme.ink-muted
+            : tone == InkTone.faint ? Theme.ink-faint
+            : tone == InkTone.accent ? Theme.accent-text
+            : tone == InkTone.danger ? Theme.danger
+            : tone == InkTone.warning ? Theme.warning
+            : tone == InkTone.success ? Theme.success
+            : tone == InkTone.on-accent ? Theme.on-accent
+            : tone == InkTone.on-danger ? Theme.bg
+            : tone == InkTone.data ? Data.colour(category, DataShade.base)
+            : tone == InkTone.on-data ? Data.on-data(category)
+            : Theme.ink;
+    }
+}

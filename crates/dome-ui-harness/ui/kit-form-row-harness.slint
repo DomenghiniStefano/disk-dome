@@ -1,0 +1,101 @@
+// The FormRow's test window (`tests/form_row_headless.rs`, `crates/dome-ui/ui/components/field/form-row.slint`): one
+// column of rows, each holding a plain box as its control, whose place the test reads: a labelled row, a row with no
+// label, a row whose control is four lines tall, a row with a long description, one with a long label and a disabled
+// one; the label clicks each row reports are counted. Tests only; texts are the test's own, not translated.
+
+import {
+    DomeWindow,
+    FormRow,
+    Size,
+    Spacing,
+    Theme,
+} from "@dome-ui";
+
+// A control the test can find: a box of the field's ground, `field-w` wide unless the row stretches it.
+component Probe inherits Rectangle {
+    min-width: Size.field-w-min;
+    preferred-width: Size.field-w;
+    background: Theme.field;
+}
+
+export component KitFormRowHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // The column's padding: every row starts there.
+    out property <length> inset: Spacing.space-16;
+
+    out property <length> plain-y: plain.absolute-position.y;
+    out property <length> plain-control-x: plain-control.absolute-position.x;
+    out property <length> bare-control-x: bare-control.absolute-position.x;
+    out property <length> tall-y: tall.absolute-position.y;
+    out property <length> tall-height: tall-control.height;
+    out property <length> described-y: described.absolute-position.y;
+    out property <length> described-height: described.height;
+    out property <length> long-label-y: long-label.absolute-position.y;
+    out property <length> off-y: off.absolute-position.y;
+    // The label clicks each row reported.
+    out property <int> plain-clicks;
+    out property <int> off-clicks;
+
+    VerticalLayout {
+        padding: root.inset;
+        alignment: start;
+        spacing: Spacing.group-gap;
+
+        plain := FormRow {
+            label: "Theme";
+            label-clicked => {
+                root.plain-clicks += 1;
+            }
+
+            plain-control := Probe {
+                height: Size.control;
+            }
+        }
+
+        FormRow {
+            bare-control := Probe {
+                height: Size.control;
+            }
+        }
+
+        tall := FormRow {
+            label: "Scan mode";
+
+            tall-control := Probe {
+                height: Size.control * 4;
+            }
+        }
+
+        described := FormRow {
+            label: "Live updates";
+            description: "Keeps the totals up to date while files change on the drive, reading Windows' journal of changes as they happen";
+            anchor-height: Size.choice-h;
+
+            Probe {
+                height: Size.choice-h;
+            }
+        }
+
+        long-label := FormRow {
+            label: "A label much longer than the column it sits in at the row's start";
+
+            Probe {
+                height: Size.control;
+            }
+        }
+
+        off := FormRow {
+            label: "Language";
+            enabled: false;
+            label-clicked => {
+                root.off-clicks += 1;
+            }
+
+            Probe {
+                height: Size.control;
+            }
+        }
+    }
+}

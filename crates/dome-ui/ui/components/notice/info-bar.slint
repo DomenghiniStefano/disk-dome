@@ -1,0 +1,165 @@
+// InfoBar: a full-width message in the bars (under the toolbar, in the filter bar's place), as shadcn's Alert. The
+// `-soft` fill of its kind (`NoticeLook.fill`: `accent-soft` for `info`), the kind's 16 px icon in the kind's colour
+// (`NoticeIcon`: `info` with `info` in `accent-text`, `warning` with `triangle-alert`, `danger` with `circle-alert`,
+// `success` with `circle-check`; `neutral`, plain context, on `control` with `info` in `ink-muted`); `icon`, one of
+// `Icons`, replaces the kind's icon for any kind (a neutral bar about filters takes `filter`, `docs/screens.md` § 6.4).
+// An optional title in `body-strong` before the text, never cut (shadcn's AlertTitle), one sentence of `body` `ink`
+// text that wraps between words (`docs/slint.md` › Typography), up to two actions as `small` buttons `label-gap` apart
+// (the first ghost unless `action-variant` says otherwise, with an optional `action-icon`; the second always ghost)
+// and, when `dismissible`, a close `x`: a `DismissButton` named `close-label`, as far from the right edge as from the
+// top. The kinds' look and icons are shared with `Toast`. Side padding `info-bar-pad-x`. One line is `info-bar` tall
+// (32 / 28); a longer text grows the bar, and the icon, the actions and the `x` stay centred on its first line. It
+// takes the whole width its layout gives. The screen shows it and takes it away (`closed`).
+//
+// Accessibility: Slint 1.19 has no alert role, so it is a group named by its text («title: text» with a title) and a
+// live region (polite, assertive for `danger`): Narrator reads it when it appears and when its text changes, without
+// moving the focus. The icon is an image named by the kind's word («Warning», «Error», «Done», «Information»). Tested
+// on the Kit (`crates/ui/tests/kit_notice_headless.rs`); Slint 1.19 exposes the live region as a property and no
+// announcement, so whether Narrator speaks is not tested.
+
+import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Type, TypeStep } from "../../tokens/type.slint";
+import { NoticeKind } from "../../notice.slint";
+import { NoticeLook } from "../../primitives/notice-look.slint";
+import { Label, LabelWrap } from "../label/label.slint";
+import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
+import { DismissButton } from "../dismiss-button/dismiss-button.slint";
+import { NoticeIcon } from "notice-icon.slint";
+
+export component InfoBar {
+    in property <NoticeKind> kind: NoticeKind.info;
+    // One of `Icons`, in place of the kind's own; empty for the kind's.
+    in property <image> icon;
+    // What a screen reader calls that `icon` («Filter»); empty, the kind's word («Information»), as for the kind's own.
+    in property <string> icon-label;
+    // Optional: a few words in `body-strong` before the text (shadcn's AlertTitle); never cut.
+    in property <string> title;
+    // One sentence: what happened and what to do (§ 6.9).
+    in property <string> text;
+    // The action at the end, a small button («Retry», «Show»); empty for none. Ghost by default; a bar whose action is
+    // the way out of what it says takes `primary` and an icon («Install the service» with `shield-alert`, § 6.10).
+    in property <string> action;
+    in property <ButtonVariant> action-variant: ButtonVariant.ghost;
+    // One of `Icons`, before the action's words; empty for none.
+    in property <image> action-icon;
+    // A second action after the first, a small ghost button («Try again · Open the log», § 6.14); empty for none.
+    in property <string> second-action;
+    // Whether the close `x` shows: the message can be put away.
+    in property <bool> dismissible;
+    // The `x`'s name for screen readers and its tooltip.
+    in property <string> close-label: @tr("Close");
+
+    callback action-clicked;
+    callback second-action-clicked;
+    // The `x` was pressed: the screen takes the bar away.
+    callback closed;
+
+    property <TypeStep> step: TypeStep.body;
+    // The first line of text sits in the middle of a one-line bar; the icon and the buttons line up with it.
+    property <length> text-pad: (Size.info-bar - Type.line(root.step)) / 2;
+    property <length> button-pad: (Size.info-bar - Size.control-sm) / 2;
+
+    min-width: row.min-width;
+    // It fills the width its layout gives; its own preferred width is its minimum, so a long text wraps instead of
+    // widening what holds it.
+    preferred-width: row.min-width;
+    min-height: max(Size.info-bar, row.preferred-height);
+    preferred-height: self.min-height;
+    max-height: self.min-height;
+
+    // Slint 1.19 has no alert role: a named group, live, so Narrator reads the sentence when it appears.
+    accessible-role: groupbox;
+    accessible-label: root.title == "" ? root.text : @tr("{}: {}", root.title, root.text);
+    accessible-live-region: NoticeLook.liveness(root.kind);
+
+    Rectangle {
+        background: NoticeLook.fill(root.kind);
+    }
+
+    row := HorizontalLayout {
+        width: root.width;
+        height: root.height;
+        padding-left: Size.info-bar-pad-x;
+        // The `x` sits as far from the right edge as from the top.
+        padding-right: root.button-pad;
+        spacing: Spacing.label-gap;
+
+        VerticalLayout {
+            alignment: start;
+            padding-top: (Size.info-bar - Size.icon) / 2;
+
+            NoticeIcon {
+                kind: root.kind;
+                source: root.icon.width > 0 ? root.icon : NoticeLook.icon(root.kind);
+                own-label: root.icon.width > 0 ? root.icon-label : "";
+            }
+        }
+
+        if root.title != "": VerticalLayout {
+            alignment: start;
+            padding-top: root.text-pad;
+
+            Label {
+                min-width: self.preferred-width;
+                text: root.title;
+                step: TypeStep.body-strong;
+                accessible-role: none;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            padding-top: root.text-pad;
+            padding-bottom: root.text-pad;
+
+            Label {
+                text: root.text;
+                step: root.step;
+                wrap: LabelWrap.word;
+                accessible-role: none;
+            }
+        }
+
+        if root.action != "": VerticalLayout {
+            alignment: start;
+            padding-top: root.button-pad;
+
+            Button {
+                text: root.action;
+                variant: root.action-variant;
+                icon: root.action-icon;
+                size: ButtonSize.small;
+                clicked => {
+                    root.action-clicked();
+                }
+            }
+        }
+
+        if root.second-action != "": VerticalLayout {
+            alignment: start;
+            padding-top: root.button-pad;
+
+            Button {
+                text: root.second-action;
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.small;
+                clicked => {
+                    root.second-action-clicked();
+                }
+            }
+        }
+
+        if root.dismissible: VerticalLayout {
+            alignment: start;
+            padding-top: root.button-pad;
+
+            DismissButton {
+                label: root.close-label;
+                clicked => {
+                    root.closed();
+                }
+            }
+        }
+    }
+}

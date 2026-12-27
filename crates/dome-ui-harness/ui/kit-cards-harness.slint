@@ -1,0 +1,433 @@
+// The test window of EmptyState, Card and OptionCard (`tests/cards_headless.rs`,
+// `crates/dome-ui/ui/components/option-card-group/option-card-group.slint`,
+// `crates/dome-ui/ui/components/empty-state/empty-state.slint`, `crates/dome-ui/ui/components/card/card.slint`): a stacked
+// group of three option cards on one line each (the first with a title too long for it, the middle one disabled, with
+// its reason), two cards side by side whose descriptions differ in length, in a box taller than they ask, an empty state
+// across the whole window width with two actions, a card with a header and an action beside a narrower one whose
+// title is cut, and two cards in a row whose contents differ in height, the shorter one titled. Every block starts at
+// x = 0, so the test computes where each part is from the spec's sizes. Hidden empty states say the sizes they ask for:
+// with an icon only, an action only, both, a title only, a short and a long description only; a hidden title label says
+// its line's height in this font. A hidden card with a long title and a summary sits in a box too narrow for anything,
+// beside a twin label of its summary. At the window's right edge, an empty state too narrow for its two actions side by
+// side, its second action off with its reason.
+// At the top right, beside the option cards: a card with a description and a footer of two buttons, and under it a
+// clickable card beside a disabled one with a header action, a clickable card whose title is cut with a header action,
+// and under them an icon-only empty state of each media, `plain` and `icon`; a hidden caption label says one line's
+// height. Tests only; texts are the test's own, not translated.
+
+import {
+    DomeWindow,
+    EmptyState,
+    EmptyStateMedia,
+    Card,
+    CardDescription,
+    CardFooter,
+    Button,
+    ButtonVariant,
+    OptionCardGroup,
+    OptionCardItem,
+    BadgeVariant,
+    LabelWrap,
+    Label,
+    TypeStep,
+    Icons,
+    Theme,
+    Size,
+    Spacing,
+} from "@dome-ui";
+
+export component KitCardsHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-h;
+
+    out property <length> option-y: option.y;
+    out property <length> option-width: option.width;
+    out property <length> option-height: option.height;
+    out property <int> option-index: option.current-index;
+    out property <int> option-focus: option.focus-index;
+    out property <int> option-tooltip: option.tooltip-index;
+    out property <int> option-picks;
+
+    // The side-by-side group sits in a box taller than its cards ask.
+    out property <length> pair-box: Size.control-lg * 4;
+    out property <length> pair-y: pair-row.y + pair.y;
+    out property <length> pair-width: pair.width;
+    out property <length> pair-height: pair.height;
+    out property <int> pair-index: pair.current-index;
+
+    out property <length> empty-y: empty.y;
+    out property <length> empty-height: empty.height;
+    out property <int> empty-clicks;
+    out property <int> empty-second-clicks;
+    out property <length> iconed-preferred-height: iconed.preferred-height;
+    out property <length> acting-preferred-height: acting.preferred-height;
+    out property <length> both-preferred-height: both.preferred-height;
+    out property <length> bare-preferred-height: bare.preferred-height;
+    // The row's, not the label's: a layout holds a line to its `Type.line` at least, as it does inside an empty state.
+    out property <length> title-line-height: title-row.preferred-height;
+    out property <length> terse-preferred-height: terse.preferred-height;
+    out property <length> wordy-preferred-width: wordy.preferred-width;
+    out property <length> wordy-preferred-height: wordy.preferred-height;
+
+    out property <length> card-y: card-row.y;
+    out property <length> card-width: card.width;
+    out property <length> card-height: card.height;
+    out property <int> card-clicks;
+    // The narrower card beside it, whose title is cut; and the hidden cards' widths.
+    out property <length> named-x: named.x;
+    out property <length> summary-twin-width: summary-twin.width;
+    out property <length> squeezed-width: squeezed.width;
+
+    out property <length> short-height: short.height;
+    out property <length> tall-height: tall.height;
+    // Where the short card's content starts, under its title: the parts stay at the top of a card its row grows.
+    out property <length> short-content-y: short-content.y;
+
+    // The card with a description and a footer, its parts in window coordinates; one caption line's height.
+    out property <length> described-x: described.absolute-position.x;
+    out property <length> described-y: described.absolute-position.y;
+    out property <length> described-width: described.width;
+    out property <length> described-height: described.height;
+    out property <length> description-height: description.height;
+    out property <length> caption-line-height: caption-twin.preferred-height;
+    out property <length> first-action-end: first-action.absolute-position.x + first-action.width;
+    out property <length> last-action-x: last-action.absolute-position.x;
+    out property <length> last-action-end: last-action.absolute-position.x + last-action.width;
+    out property <length> last-action-bottom: last-action.absolute-position.y + last-action.height;
+    // The clickable cards, in window coordinates, and the clicks each said.
+    out property <length> clicky-x: clicky.absolute-position.x;
+    out property <length> clicky-y: clicky.absolute-position.y;
+    out property <length> clicky-width: clicky.width;
+    out property <length> clicky-height: clicky.height;
+    out property <length> off-x: off.absolute-position.x;
+    out property <length> off-y: off.absolute-position.y;
+    out property <int> clicky-clicks;
+    out property <int> off-clicks;
+    // What the disabled card's header action said: nothing, by a click or a Tab and Enter.
+    out property <int> off-action-clicks;
+    // The clickable card whose title is cut and which has a header action: where it is, in window coordinates, and
+    // what it and its action said.
+    out property <length> cut-clicky-x: cut-clicky.absolute-position.x;
+    out property <length> cut-clicky-y: cut-clicky.absolute-position.y;
+    out property <length> cut-clicky-height: cut-clicky.height;
+    out property <int> cut-clicky-clicks;
+    out property <int> cut-clicky-action-clicks;
+    // The two media's empty states, in window coordinates: each icon (and the square) is centred in its own.
+    out property <length> plain-media-x: plain-media.absolute-position.x;
+    out property <length> plain-media-y: plain-media.absolute-position.y;
+    out property <length> plain-media-width: plain-media.width;
+    out property <length> plain-media-height: plain-media.height;
+    out property <length> icon-media-x: icon-media.absolute-position.x;
+    out property <length> icon-media-y: icon-media.absolute-position.y;
+    out property <length> icon-media-width: icon-media.width;
+    out property <length> icon-media-height: icon-media.height;
+    out property <length> icon-media-preferred-height: icon-media.preferred-height;
+    // The narrow empty state at the window's right edge, whose two actions do not fit side by side: where it is and the
+    // narrowest it asks for.
+    out property <length> narrow-x: narrow.x;
+    out property <length> narrow-width: narrow.width;
+    out property <length> narrow-min-width: narrow.min-width;
+    // How many times its second action, which is off, was clicked.
+    out property <int> narrow-second-clicks;
+
+    VerticalLayout {
+        alignment: start;
+        spacing: Spacing.group-gap;
+
+        HorizontalLayout {
+            alignment: start;
+
+            option := OptionCardGroup {
+                width: Size.dialog-sm;
+                // One line each, so every card is exactly the spec's height.
+                wrap: LabelWrap.none;
+                items: [
+                    {
+                        // Too long for the card: cut before the badge.
+                        title: "Drive's index, read in one pass straight from the disk without asking again",
+                        description: "Asks each time.",
+                        badge: "Recommended",
+                        badge-variant: BadgeVariant.accent
+                    },
+                    {
+                        title: "Service",
+                        description: "Never asks.",
+                        disabled: true,
+                        tooltip: "Needs an administrator"
+                    },
+                    { title: "Folder by folder", description: "No permissions." },
+                ];
+                selected => {
+                    root.option-picks += 1;
+                }
+            }
+        }
+
+        pair-row := HorizontalLayout {
+            alignment: start;
+            height: root.pair-box;
+
+            pair := OptionCardGroup {
+                width: Size.dialog-md;
+                orientation: Orientation.horizontal;
+                items: [
+                    {
+                        title: "Drive's index",
+                        description: "Reads the drive's index (MFT). Windows asks for permission (UAC) at every scan."
+                    },
+                    { title: "Folder by folder", description: "Slower." },
+                ];
+            }
+        }
+
+        empty := EmptyState {
+            height: Size.control-lg * 7;
+            icon: Icons.search;
+            title: "No matches";
+            description: "Nothing matches the search on C:";
+            action: "Clear search";
+            second-action: "Change the search";
+            action-clicked => {
+                root.empty-clicks += 1;
+            }
+            second-action-clicked => {
+                root.empty-second-clicks += 1;
+            }
+        }
+
+        card-row := HorizontalLayout {
+            alignment: start;
+
+            card := Card {
+                width: Size.side-panel;
+                title: "Largest files";
+                summary: "38.2 GB";
+                action: "All";
+                action-clicked => {
+                    root.card-clicks += 1;
+                }
+
+                Rectangle {
+                    height: Size.control-lg;
+                    background: Theme.control;
+                }
+            }
+
+            named := Card {
+                width: Size.button-min-w * 2;
+                title: "Largest files of the drive";
+                summary: "38.2 GB";
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            spacing: Spacing.group-gap;
+
+            short := Card {
+                width: Size.side-panel;
+                title: "Short";
+
+                short-content := Rectangle {
+                    height: Size.control-lg;
+                    background: Theme.control;
+                }
+            }
+
+            tall := Card {
+                width: Size.side-panel;
+
+                Rectangle {
+                    height: Size.control-lg * 2;
+                    background: Theme.control;
+                }
+            }
+        }
+    }
+
+    // Hidden, at an explicit place so their sizes do not join the window's: what each asks for, each in a row of its own
+    // (a row gives its children its height).
+    VerticalLayout {
+        x: 0;
+        y: 0;
+        visible: false;
+        alignment: start;
+
+        HorizontalLayout {
+            iconed := EmptyState {
+                icon: Icons.search;
+            }
+        }
+
+        HorizontalLayout {
+            acting := EmptyState {
+                action: "Clear search";
+            }
+        }
+
+        HorizontalLayout {
+            both := EmptyState {
+                icon: Icons.search;
+                action: "Clear search";
+            }
+        }
+
+        HorizontalLayout {
+            bare := EmptyState {
+                title: "No matches";
+            }
+        }
+
+        title-row := HorizontalLayout {
+            Label {
+                text: "No matches";
+                step: TypeStep.display;
+                wrap: LabelWrap.word;
+            }
+        }
+
+        HorizontalLayout {
+            terse := EmptyState {
+                description: "Short";
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+
+            summary-twin := Label {
+                text: "38.2 GB";
+                step: TypeStep.caption-strong;
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            width: Spacing.space-8;
+
+            squeezed := Card {
+                title: "Largest files of the drive";
+                summary: "38.2 GB";
+            }
+        }
+
+        HorizontalLayout {
+            wordy := EmptyState {
+                description: "Nothing on this drive matches the search, in any folder: try fewer words, another spelling, or clear the filters that hide some of the files.";
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+
+            caption-twin := Label {
+                text: "Largest";
+                step: TypeStep.caption;
+            }
+        }
+    }
+
+    // At the window's right edge, right of the top right column: `button-min-w` × 2 (128) is narrower than any two
+    // actions side by side (each at least `button-min-w`, plus `group-gap`), wider than either alone.
+    narrow := EmptyState {
+        x: root.width - self.width;
+        y: 0;
+        width: Size.button-min-w * 2;
+        inset: 0;
+        action: "Clear";
+        second-action: "Change";
+        // Off, saying why: a click does nothing, the tooltip says the reason.
+        second-action-enabled: false;
+        second-action-tooltip: "Nothing to change";
+        second-action-clicked => {
+            root.narrow-second-clicks += 1;
+        }
+    }
+
+    // Last, so the clickable cards and the header action are the window's last Tab stops.
+    VerticalLayout {
+        x: Size.dialog-md + Spacing.group-gap;
+        y: 0;
+        width: Size.side-panel;
+        alignment: start;
+        spacing: Spacing.group-gap;
+
+        described := Card {
+            title: "Largest files";
+
+            description := CardDescription {
+                text: "The files that take the most room on the drive, the largest first, whatever folder holds them.";
+            }
+
+            CardFooter {
+                first-action := Button {
+                    text: "Open";
+                }
+
+                last-action := Button {
+                    text: "All";
+                    variant: ButtonVariant.primary;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Spacing.group-gap;
+
+            clicky := Card {
+                clickable: true;
+                title: "Open the map";
+                clicked => {
+                    root.clicky-clicks += 1;
+                }
+
+                CardDescription {
+                    text: "Where the space goes.";
+                }
+            }
+
+            off := Card {
+                clickable: true;
+                enabled: false;
+                title: "Off";
+                action: "Details";
+                clicked => {
+                    root.off-clicks += 1;
+                }
+                action-clicked => {
+                    root.off-action-clicks += 1;
+                }
+
+                CardDescription {
+                    text: "Not now.";
+                }
+            }
+        }
+
+        cut-clicky := Card {
+            clickable: true;
+            title: "Where the space goes on every drive of this PC, folder by folder";
+            action: "Show all";
+            action-clicked => {
+                root.cut-clicky-action-clicks += 1;
+            }
+            clicked => {
+                root.cut-clicky-clicks += 1;
+            }
+        }
+
+        // No action, so no Tab stop: the clickable cards stay the last ones.
+        HorizontalLayout {
+            plain-media := EmptyState {
+                icon: Icons.search;
+                inset: 0;
+            }
+
+            icon-media := EmptyState {
+                icon: Icons.search;
+                media: EmptyStateMedia.icon;
+                inset: 0;
+            }
+        }
+    }
+}

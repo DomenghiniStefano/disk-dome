@@ -1,0 +1,155 @@
+// ToggleButton: a button that stays on, as shadcn's Toggle. Text, icon + text or icon only (square,
+// `accessible-label` mandatory: rule `icon-label`); `ghost` or `outline` (a hairline `line` edge); three sizes.
+// Checked: `accent-soft` fill, icon and text in `accent-text`, the `state-hover` / `state-press` veil over it under the
+// pointer (a click turns it off); unchecked, `ink-muted`. A screen reader hears a checkable button
+// (`accessible-checked`); one that opens a panel (`expandable`, its `checked` bound to the panel) is heard expanded or
+// collapsed instead. `badge`: a count after the label (the Filters toggle), said as its value. Disabled, nothing flips
+// it, not even a screen reader's press. It hugs its content; short of room it gives way down
+// to a square and cuts the label with «…», whose full text the tooltip then says.
+
+import { Radius } from "../../tokens/radius.slint";
+import { Border } from "../../tokens/border.slint";
+import { Theme } from "../../tokens/theme.slint";
+import { Motion } from "../../tokens/motion.slint";
+import { TypeStep } from "../../tokens/type.slint";
+import { KitState } from "../../kit-state.slint";
+import { Pressable } from "../../primitives/pressable.slint";
+import { FocusRing } from "../../primitives/focus-ring.slint";
+import { StateLook } from "../../primitives/state-look.slint";
+import { Faded } from "../../primitives/faded.slint";
+import { Described } from "../../primitives/described.slint";
+import { ButtonContent } from "../button/button-content.slint";
+import { Tooltip } from "../tooltip/tooltip.slint";
+import { ControlSize, ControlLook } from "../../control-size.slint";
+
+// A toggle's look at rest: `ghost`, transparent (toolbars, fields), or `outline`, with a hairline edge (a toggle
+// standing alone on a panel, as shadcn's outline Toggle).
+export enum ToggleVariant { ghost, outline }
+
+global ToggleLook {
+    public pure function edge(variant: ToggleVariant) -> length {
+        return variant == ToggleVariant.outline ? Border.border-hairline : 0;
+    }
+}
+
+export component ToggleButton {
+    in property <string> text;
+    in property <image> icon;
+    // Written by the button when the user flips it, and by the screen to set it: both sides write.
+    in-out property <bool> checked;
+    in property <ToggleVariant> variant: ToggleVariant.ghost;
+    // `small` sits inside a field (the search's `Aa` / `.*`), `normal` in a toolbar, `large` beside a large button.
+    in property <ControlSize> size: ControlSize.normal;
+    in property <bool> enabled: true;
+    // False where what holds it fades it already (a disabled card): disabled, it does not fade again.
+    in property <bool> fades-disabled: true;
+    // False: not a Tab stop of its own, as `Button`'s (a toolbar's roving focus gives it the focus itself).
+    in property <bool> focusable: true;
+    // The Kit window only (`docs/slint.md` › The Kit).
+    in property <KitState> kit-state: KitState.live;
+    // Said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); an icon-only button says
+    // its `accessible-label` when this is empty, a cut one its text. On a disabled button, the reason.
+    in property <string> tooltip;
+    in property <string> tooltip-shortcut;
+    // Who draws its tooltip (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
+    in property <int> tooltip-host;
+    // A count after the label, said as the toggle's value; none when empty.
+    in property <string> badge;
+    // It opens a panel and `checked` says the panel is open: a screen reader hears it expanded, not checked.
+    in property <bool> expandable;
+
+    // Whether its tooltip is showing (the tests read it).
+    out property <bool> tooltip-shown: tip.shown;
+
+    callback toggled(checked: bool);
+
+    property <bool> has-text: root.text != "";
+    property <bool> icon-only: root.icon.width > 0 && !root.has-text;
+
+    height: ControlLook.height(root.size);
+    // Icon only: square. With text: the content; short of room it gives way down to a square and the label is cut.
+    min-width: root.has-text ? min(root.height, content.preferred-width) : root.height;
+    preferred-width: root.has-text ? max(root.height, content.preferred-width) : root.height;
+    max-width: self.preferred-width;
+    // It hugs its content and gives way last: short of room, a layout shrinks its neighbours that stretch first.
+    horizontal-stretch: 0;
+
+    forward-focus: pressable;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checkable: !root.expandable;
+    accessible-checked: root.checked;
+    accessible-expandable: root.expandable;
+    accessible-expanded: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-description: Described.with-keys(root.tooltip, root.tooltip-shortcut);
+    accessible-value: root.badge;
+    accessible-action-default => {
+        root.flip();
+    }
+
+    function flip() {
+        if (root.enabled) {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+
+    Faded {
+        enabled: root.enabled || !root.fades-disabled;
+        // A flexbox measures the content, not the root's `height` (`docs/slint.md` › Slint 1.19 traps).
+        min-height: root.height;
+        max-height: root.height;
+
+        Rectangle {
+            border-radius: Radius.radius-button;
+            border-width: ToggleLook.edge(root.variant);
+            border-color: Theme.line;
+            background: StateLook.chosen-fill(root.checked, pressable.hovered, pressable.pressed);
+            animate background { duration: Motion.fast; }
+        }
+
+        // Checked, the veil over the `accent-soft` under the pointer: a click turns it off, so it answers as every control.
+        Rectangle {
+            border-radius: Radius.radius-button;
+            background: StateLook.chosen-veil(root.checked, pressable.hovered, pressable.pressed);
+            animate background { duration: Motion.fast; }
+        }
+
+        content := ButtonContent {
+            text: root.text;
+            icon: root.icon;
+            step: TypeStep.body;
+            tone: StateLook.chosen-tone(root.checked);
+            badge: root.badge;
+        }
+
+        if pressable.show-focus: FocusRing {
+            radius: Radius.radius-button;
+        }
+
+        pressable := Pressable {
+            tooltip-shown: tip.shown;
+            enabled: root.enabled;
+            focusable: root.focusable;
+            kit-state: root.kit-state;
+            activated => {
+                root.flip();
+            }
+        }
+
+        // After the pointer area, so over a disabled button it can watch the pointer itself.
+        tip := Tooltip {
+            text: root.tooltip;
+            full-text: root.icon-only ? root.accessible-label : root.text;
+            cut: root.icon-only || content.cut;
+            shortcut: root.tooltip-shortcut;
+            host: root.tooltip-host;
+            kit-state: root.kit-state;
+            hovered: pressable.hovered;
+            focused: pressable.show-focus;
+            pressed: pressable.pressed;
+            watch-pointer: !root.enabled;
+        }
+    }
+}

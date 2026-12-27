@@ -1,0 +1,89 @@
+// The pointer and keyboard behaviour every clickable control shares (§ 5, states table): hover, press, a click,
+// Enter and Space, a middle click, the pointer's events for a control that drags, and the Kit's forced states. A
+// control draws its own look from `hovered`, `pressed` and `show-focus`, and lays this over itself. Parts with clicks
+// of their own laid over the control (a chip's `pencil` and `x`) go inside it (`@children`): a `TouchArea` keeps its
+// hover over its own children (`docs/slint.md` › Slint 1.19 traps), so the control stays `hovered` over them, while
+// they take their own presses.
+//
+// Not a component of the design system: screens never use it. `index.slint` exports it only for an app's own
+// components built from Dome UI's (DiskDome's drive tabs, `docs/slint.md` › Layers and files).
+
+import { InputMode } from "../input-mode.slint";
+import { KitState } from "../kit-state.slint";
+import { FocusTarget } from "focus-target.slint";
+
+export component Pressable {
+    in property <bool> enabled: true;
+    // False for a part whose focus belongs to its control (a segment: the SegmentedControl is one Tab stop).
+    in property <bool> focusable: true;
+    in property <KitState> kit-state: KitState.live;
+    // False where only Space activates (a check box): see `FocusTarget`.
+    in property <bool> enter-activates: true;
+    // The control's own tooltip is showing: Esc puts it away (see `FocusTarget`).
+    in property <bool> tooltip-shown;
+
+    out property <bool> hovered: enabled && (kit-state == KitState.hover || (live && touch.has-hover));
+    out property <bool> pressed: enabled && (kit-state == KitState.pressed || (live && touch.pressed));
+    out property <bool> show-focus: focus.show-focus;
+    // The keyboard focus is here, shown or not (a notice that stays while one of its buttons has the focus).
+    out property <bool> has-focus: focus.has-focus;
+    // Where the pointer is over it, for a control that can be dragged (a drive tab).
+    out property <length> mouse-x: touch.mouse-x;
+
+    // A click, Enter or Space.
+    callback activated;
+    // The middle button let go over it (a tab closes on it, as in every Windows tab bar).
+    callback middle-clicked;
+    // Every pointer event, and a move while a button is held, for a control that can be dragged. A release after a
+    // drag says `activated` before its `up` when it is over the control.
+    callback pointer-event(event: PointerEvent);
+    callback moved;
+    // Every other key, for controls that move inside (arrows): return `accept` to take it.
+    callback key-pressed(event: KeyEvent) -> EventResult;
+
+    property <bool> live: kit-state == KitState.live;
+
+    // Laid over the control that holds it, at its size.
+    width: 100%;
+    height: 100%;
+
+    forward-focus: focus;
+
+    focus := FocusTarget {
+        enabled: root.enabled && root.focusable;
+        kit-state: root.kit-state;
+        enter-activates: root.enter-activates;
+        tooltip-shown: root.tooltip-shown;
+        activated => {
+            root.activated();
+        }
+        key-pressed(event) => {
+            return root.key-pressed(event);
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                InputMode.keyboard = false;
+            }
+            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.middle && self.has-hover) {
+                root.middle-clicked();
+            }
+            root.pointer-event(event);
+        }
+        moved => {
+            root.moved();
+        }
+        clicked => {
+            // A clicked control takes the focus as on Windows; the ring stays hidden until a key moves it.
+            if (root.focusable) {
+                focus.focus();
+            }
+            root.activated();
+        }
+
+        @children
+    }
+}

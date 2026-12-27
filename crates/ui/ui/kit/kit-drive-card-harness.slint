@@ -1,0 +1,55 @@
+// The DriveCard's test window (`tests/drive_card_headless.rs`): one card at x = y = `inset` over the drive the test
+// gives, and what its action asked; beside it, when the test asks, a second card in the same row. Kit only; the texts
+// are the test's own.
+
+import { DomeWindow, Size, Spacing } from "@dome-ui";
+import { Drive } from "../components/drive.slint";
+import { DriveCard } from "../components/drive-card.slint";
+
+export component KitDriveCardHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    in property <Drive> drive;
+    in property <bool> recommended;
+    in property <Drive> twin-drive;
+    in property <bool> twin-shown;
+
+    out property <length> inset: Spacing.space-32;
+    out property <length> gap: Spacing.group-gap;
+    out property <length> card-width: card.width;
+    out property <length> card-height: card.height;
+    // «scan» or «open»: the last request, and how many there were; how many the second card made.
+    out property <string> asked;
+    out property <int> asks;
+    out property <int> twin-asks;
+
+    HorizontalLayout {
+        x: root.inset;
+        y: root.inset;
+        // As tall as its tallest card asks, not the window's height.
+        height: self.preferred-height;
+        alignment: start;
+        spacing: root.gap;
+
+        card := DriveCard {
+            drive: root.drive;
+            recommended: root.recommended;
+            scan-requested => {
+                root.asked = "scan";
+                root.asks += 1;
+            }
+            open-requested => {
+                root.asked = "open";
+                root.asks += 1;
+            }
+        }
+
+        if root.twin-shown: DriveCard {
+            drive: root.twin-drive;
+            scan-requested => {
+                root.twin-asks += 1;
+            }
+        }
+    }
+}

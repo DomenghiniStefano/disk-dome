@@ -1,0 +1,200 @@
+# Architecture
+
+The parts that decide performance are DiskDome's own and independent of the UI toolkit: the scanners, the
+data model, the treemap and the virtual tree table. Slint only draws the frame around them (panels, menus,
+fields, text).
+
+## Crates
+
+| Folder | Package | Role |
+| --- | --- | --- |
+| `crates/core` | `diskdome-core` | data model, folder totals, sorting, per-extension statistics; no OS or UI dependency |
+| `crates/scan-ntfs` | `diskdome-scan-ntfs` | Windows: reads the `$MFT` directly with `windows-rs`, parses it in parallel on its own pool of threads; empty on other platforms |
+| `crates/scan-fs` | `diskdome-scan-fs` | other drives, single folders, network paths, the no-admin mode and macOS: parallel directory walk (`getattrlistbulk` on macOS) |
+| `crates/treemap` | `diskdome-treemap` | squarified layout and its rendering into a pixel buffer |
+| `crates/ui` | `diskdome-ui` (binary `diskdome`) | the Slint app: screens, the Kit, a lazy `Model` that serves only the visible rows |
+| `crates/dome-ui` | `dome-ui` | the design system, Dome UI: tokens, primitives and components as a Slint library (`ui/`, imported as `@dome-ui`) and their Rust half; no DiskDome screen, drive or scan, for every Dome app (its file family, data colours, Treemap, the Table's entry kinds, is about files on purpose: `crates/dome-ui/README.md`) |
+| `crates/dome-ui-harness` | `dome-ui-harness` | the components' test windows and their off-screen tests, compiled without the app or the Kit so a component's test builds fast |
+| `crates/dome-ui-headless` | `dome-ui-headless` | the off-screen Slint platform (software renderer into a buffer) of the UI tests and measurements, and the tests' shared helpers: gestures, pixels, waits named after the Motion tokens, accessibility queries |
+| `crates/cli` | `diskdome-cli` | scan benchmarks and exports; every engine change is measured here |
+| `crates/platform` | `diskdome-platform` | OS services outside the scanners: process memory, this PC's volumes as This PC names them (`volumes`) and a volume's free space (`GetDiskFreeSpaceExW`), Windows' own tools for «Windows' space» (opened never elevated), the window's own title bar, the shell actions later |
+
+Packages are prefixed `diskdome-` because `core` is the name of Rust's own core library.
+
+Data flows one way: the scanners write into `core`; `ui`, `treemap` and `cli` read from `core` without
+copying; the treemap hands `ui` nothing but a pixel buffer.
+
+## Data model
+
+One array per field (struct of arrays), `u32` indices, no full path stored (a path is rebuilt by walking up
+the parents when needed). `diskdome_core::Tree`.
+
+```
+names:       Names     every name, UTF-8, in pages (one per scanned chunk, never copied), one global offset
+name_off:    Vec<u32>  + name_len: Vec<u16>
+parent:      Vec<u32>
+size:        Vec<u64>  bytes; folders: the totals of their subtree
+alloc:       Vec<u32>  size on disk in clusters (an NTFS volume has at most 2^32); folders: totals
+mtime:       Vec<u32>  Unix seconds, enough until 2106 (seconds, to equal what Explorer shows)
+flags:       Vec<u8>   present, folder, extra hard link, linked to the root, has hard links, fragmented
+attrs:       Vec<u16>  file attributes, our own 16 bits (`diskdome_core::attr`)
+security:    Vec<u16>  number of the security descriptor; the owner is resolved from it later
+child_start: Vec<u32>  + children: Vec<u32>  (CSR: the children of i are children[child_start[i]..child_start[i+1]])
+ext:         Vec<u16>  interned extensions (not yet: arrives with the extension statistics)
+```
+
+An entry's index is the scanner's own dense number: for NTFS, the MFT record number. The scanner writes each
+record straight into its slot and nothing is copied or renumbered afterwards; free records stay as empty slots
+(a few percent). Extra hard links are appended after the last record. `Tree::finish` builds the CSR arrays and
+sums the totals in one breadth-first pass.
+
+Measured on a generated drive of 14.3 million records (13.9 million entries, `scan --synthetic`): 817 MB,
+61.5 bytes per entry (names 286 MB) with every field above; peak private memory of the whole scan 0.89 GB.
+On the owner's C: (3.4 million entries, card 4.T13): 266 MB, 82 bytes per entry (a quarter of the MFT's
+records are free or extension records, whose slots stay empty), peak 0.39 GB. WizTree: 6.2 GB on the
+reference drive.
+
+Checked against Windows (card 4.T12, `diskdome-cli verify` on 3 000 files): last-modified date, size and size
+on disk equal for all (files resident in the MFT take 0 bytes, as Explorer shows), attributes for 99.9% (the
+API hides the inner flags of cloud placeholders), hard links for 99.97%.
+
+## NTFS scan pipeline
+
+1. Get the `$MFT`'s extents with `FSCTL_GET_RETRIEVAL_POINTERS` on `X:\$MFT` (a 13.7 GB MFT is
+   fragmented); if that is refused, decode the data runs of record 0.
+2. Cut the `$MFT` into 4 MB chunks. A pool of eight threads, whatever the cores (`DEFAULT_THREADS`: more concurrent reads slow an NVMe drive down), takes chunks in turn: each
+   reads its chunk with an unbuffered read on its own volume handle (Windows serialises synchronous reads on a
+   shared handle), then parses it. With more threads than cores, some always wait on the drive while others
+   parse: reading and parsing overlap with no queue.
+3. Each record is parsed in place (fixup, `$STANDARD_INFORMATION`, `$FILE_NAME`, unnamed `$DATA`) into its
+   own slot: the record number is the index, so no hash map and no lock (`ntfs-reader`'s benchmark: 3.8 s with
+   a `Vec`, 5.3 s with a `HashMap`). Names go to a per-chunk buffer, joined into one at the end.
+4. Extension records (attribute lists) and second hard links are collected per chunk and merged after.
+5. Sum sizes in one bottom-up pass (sequential: 0.55 s for 14 million entries; parallel only if it matters).
+
+Measured (`scan --synthetic 14300000`, Ryzen 7 9700X, 8 cores): parsing and building 1.1 s in all
+(read+parse 0.46 s on 16 threads, merge 0.06 s, totals 0.55 s). On a real drive the read is the bound: a
+13.7 GB `$MFT` at 4–5 GB/s is 3–3.5 s, so ~4 s is expected; `scripts/proof.ps1` measures it.
+
+What is counted, as WizTree does (checked folder by folder on a 3.4 million entry drive: 99.1% of folders
+identical, the rest changed between the two scans or are hard links whose clusters WizTree places on another
+link):
+
+- size: the unnamed `$DATA` stream;
+- size on disk: every `$DATA` stream, named ones included (files compressed by Windows keep their data in
+  `WofCompressedData`, the USN journal in `$J`), using the compressed size for compressed and sparse streams;
+  resident data takes no cluster; `$BadClus:$Bad` (a sparse map as large as the volume) is not counted;
+- hard links: every link is listed with the file's size; the clusters are counted once, on the record's first
+  name; DOS 8.3 aliases are not links.
+
+NTFS cases to handle: attribute lists, non-resident attributes and data runs, hard links (counted once),
+sparse and compressed files, alternate data streams, logical vs allocated size, reparse points. Check: folder
+totals compared with WizTree's on the same drive.
+
+Crates worth reading before writing our own parser: `ntfs-reader` (MFT in memory + USN journal), `ntfs`
+(Colin Finck), `mft`.
+
+## Keeping the model current
+
+Every action of the app (delete, move, rename) updates the model and the totals of every parent folder at
+once. Changes made outside the app arrive through the USN change journal, with no rescan.
+
+## Administrator rights
+
+- The interface always runs with the user's normal rights: deletions use the user's rights, and drag and drop
+  with Explorer works (Windows blocks it between processes at different integrity levels).
+- Only a small elevated component reads the `$MFT` and hands the data to the interface through shared memory
+  (the array layout of the model suits it).
+- Three scan modes; the first is preselected and said in one line on the Start tab, with «Change» (no first-launch
+  dialog, `docs/decisions.md`); the settings change it too:
+  1. fast, with a UAC prompt at each scan (recommended);
+  2. fast, without prompts: a service installed once (as Everything does);
+  3. without administrator rights: directory walk, slower.
+
+## Treemap
+
+Redrawn only on resize, zoom or a change of style: the CPU draws into an RGBA buffer, handed to Slint as a
+`SharedPixelBuffer` (stable API). Hover, selection and names are drawn by Slint on top. wgpu (Slint's
+integration sits behind an `unstable-wgpu-*` feature) only where the profiler asks for it.
+
+`diskdome-treemap`, reading any tree through `MapSource` (`CoreSource` reads `diskdome_core::Tree` in place):
+
+- `layout`: squarified, files only, with an explicit stack; what is under 2 px becomes the folder's remainder,
+  coloured with its largest category; the gaps, the «Folders» frames and the free-space block of
+  `docs/screens.md` § 4.4.
+- `render`: the eight styles of § 4.4, bands of 16 rows drawn in parallel, buffers reused between frames.
+- `names`: greedy placement of the names, never overlapping, three tiers, caps 64 / 260 / 700; text widths
+  estimated from an average advance, so the crate needs no font.
+
+Measured (cards 4.T4 and 4.T10, `cargo run -p diskdome-treemap --release --example map_bench`, 1920×1080,
+~51 000 rectangles, 8 cores): layout 6.5 ms, redraw 0.4–1.6 ms median / ≤ 1.9 ms p95 depending on the style
+(Cushion the slowest; 10.7 ms on one core), name placement ≤ 0.05 ms. Limits: 16 ms and 2 ms.
+
+## Interface (Slint)
+
+- `.slint` files are compiled into Rust at build time (`slint_build::compile` in `build.rs`,
+  `slint::include_modules!()`).
+- Lists and tables implement Slint's `Model` trait (row count + row N): Slint asks only for the visible rows.
+- Live preview while developing: the VS Code extension, and inside the running app with
+  `SLINT_LIVE_PREVIEW=1` and the `slint/live-preview` feature.
+- Text through `@tr()`.
+- The main window (`ui/app.slint`) composes the screens of `ui/screens/` (title bar, toolbar, section bar, Start,
+  a drive's call to action, status bar), which talk to Rust through their globals (`DrivesApi`, `WindowApi`,
+  `OperationsApi`), answered in `src/main_window.rs`. This PC's volumes are read on a worker thread and become the
+  drive tabs (local drives) and the «+» menu (network drives), as the same `Drive` rows the Kit's fake PC uses
+  (`src/drives.rs`). The own title bar is taken over once the native window exists (`src/title_bar.rs`).
+- Renderer: Slint's software renderer, the only one compiled in (workspace `Cargo.toml`, decision 9):
+  no GPU or driver involved, the lightest in memory. femtovg and Skia were compared in the Kit
+  (`docs/screens.md` § 12 test 7).
+
+## CI and releases
+
+- GitHub Actions: `windows-latest` and `macos-latest` run format, clippy and tests; `cargo-deny` checks
+  licences, advisories and sources.
+- To add: a benchmark of `diskdome-cli` on an NTFS test image, so a time or memory regression shows at once.
+- Releases from a tag. Code signing: decided before the first release.
+
+## Technical proof (step 3): the go / no-go
+
+Targets at the time: scan ≤ 8 s, memory ≤ 1.5 GB, folder totals equal to WizTree's (replaced on 2026-11-26 by
+§ Performance targets below). Alongside: a Slint table with 14 million fake rows that scrolls smoothly. If the engine missed the target, the project would have stopped
+before the design work was spent.
+
+Result (2026-11-24, **go**), measured on the owner's desktop: Ryzen 7 9700X, C: on a Crucial P3 1 TB, 3.4
+million entries, a 4.3 GB `$MFT`. Repeated on 2026-11-26 on the laptop with the KIOXIA drive (below).
+
+| | DiskDome | WizTree 4.31, same PC |
+| --- | --- | --- |
+| scan | 7.0 s (the drive reads the `$MFT` at ~640 MB/s whatever the threads; computing takes 0.3 s) | 22–31 s |
+| peak memory | 0.40 GB | 1.6 GB |
+| folder totals | 99.1% of folders identical; size +0.04%, size on disk +0.015% on the whole drive | |
+
+The Slint table (headless, software renderer): frames ≤ 2.6 ms at the 99th percentile on 14 million rows, sorts
+0.15–1.5 s on a worker thread. Open: Slint's f32 positions lose small scroll steps near the end of such a
+list, and the table widget is to be chosen; both go to the design sessions.
+
+## Performance targets
+
+Set on 2026-11-26, after the proof on the 14 million entry drive (`docs/decisions.md`). The `$MFT` is read at
+the drive's pace, which depends on the drive, its fragmentation and the PC, never on our code: an absolute time
+holds on one drive only. So the scan's target is what DiskDome adds to that read, plus the comparison with
+WizTree on the same PC.
+
+| Target | Desktop, 3.4 M entries (2026-11-24) | Laptop, 14.1 M entries (2026-11-26) |
+| --- | --- | --- |
+| scan ≤ `$MFT` read alone (`mft-read`) + 5 s, average of three runs | 7.0 s (read ~6.7 s; 32 threads) | 7.5 s (read 4.9 s, ~2.9 GB/s); 33.2 s with 32 threads (read 29.6 s) |
+| scan ≥ 3× faster than WizTree on the same PC | 3.1–4.4× (22–31 s) | 24× (182 s) |
+| peak memory ≤ 1.5 GB on 14 million entries | 0.40 GB | 0.90 GB (model 773 MB, 57.7 bytes per entry) |
+| ≥ 99% of folder totals identical to WizTree's, whole drive within 0.1% | 99.1%, +0.04% | 99.8%, −0.03% |
+
+The folders that differ are mostly files changed between the two scans (WizTree runs minutes after ours) and
+size on disk of compressed or hard-linked files; the comparison lists them. The laptop's first numbers used
+32 threads; a sweep (`./scripts/proof.ps1 -Sweep`) showed the KIOXIA reads the `$MFT` 3–6× faster with 4–10
+threads, so the pool is fixed at eight. Open: the desktop with eight threads (it read at ~640 MB/s whatever the
+count, so no change is expected); merge and totals, single-threaded, are now ~2.5 s of the laptop's 7.5 s.
+
+`./scripts/proof.ps1` runs it on the PC it is launched on: it builds the CLI, asks for administrator rights
+once, reads the `$MFT` alone three times (`mft-read`), scans three times (`scan`), exports the folder totals,
+has WizTree export the same drive and compares the two (`compare`). Report in
+`%TEMP%\diskdome-proof\<date-time>\report.txt`. With `-Dump` it also saves the `$MFT` to a file, so the
+parser can be measured and debugged later without administrator rights (`scan --dump`).

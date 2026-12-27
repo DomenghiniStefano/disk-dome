@@ -1,0 +1,56 @@
+// Spacing: the grid and the spacing roles (`docs/slint.md` › Spacing), the source of their values, each one's use
+// beside it.
+
+export global Spacing {
+    // Spacing grid (`docs/slint.md` › Spacing): a step's name is its value. 10 is kept (EmuDome's card padding); nothing else is off the
+    // grid.
+    out property <length> space-2: 2px;
+    out property <length> space-4: 4px;
+    out property <length> space-6: 6px;
+    out property <length> space-8: 8px;
+    out property <length> space-10: 10px;
+    out property <length> space-12: 12px;
+    out property <length> space-16: 16px;
+    out property <length> space-20: 20px;
+    out property <length> space-24: 24px;
+    out property <length> space-32: 32px;
+    out property <length> space-48: 48px;
+
+    // Spacing roles (`docs/slint.md` › Spacing), each bound to its grid step, so none is off the grid
+    // (`tests/design_tokens.rs`).
+    // Inside a card (drive cards, clean-up groups).
+    out property <length> card-pad: space-10;
+    // Inside a dialog, and between its title, body and footer.
+    out property <length> dialog-pad: space-16;
+    // Between the blocks of a dialog's body.
+    out property <length> dialog-gap: space-12;
+    // Inside a menu, around its items.
+    out property <length> menu-pad: space-4;
+    // A menu or list item's side padding.
+    out property <length> item-pad-x: space-8;
+    // A field's side padding.
+    out property <length> field-pad-x: space-6;
+    // A field's end padding when it holds small controls at its end (the search field's toggles): they sit close to the
+    // edge, as Windows' search box.
+    out property <length> field-pad-end: space-2;
+    // A field's leading icon ↔ its text, the same in every field so their texts line up: tighter than `label-gap`, the
+    // icon is a hint, not a label.
+    out property <length> field-icon-gap: space-4;
+    // A button's side padding on a side with text; with an icon on that side, a little tighter.
+    out property <length> button-pad-x: space-10;
+    out property <length> button-pad-x-icon: space-8;
+    // A `link` button's side padding, tighter than a button's so its word lines up with the text
+    // beside or above it (a toast's row of actions).
+    out property <length> button-pad-x-link: space-4;
+    // The hero button's side padding (`button.slint`), the same in both densities as its height.
+    out property <length> button-pad-x-hero: space-20;
+    // Icon ↔ text inside a control or a row.
+    out property <length> label-gap: space-6;
+    // Between the groups of the toolbar, a separator in the middle.
+    out property <length> group-gap: space-8;
+    // Between the sections of a page (settings, empty state).
+    out property <length> section-gap: space-16;
+    // Inside a tooltip, top and bottom / sides.
+    out property <length> tooltip-pad-y: space-4;
+    out property <length> tooltip-pad-x: space-8;
+}

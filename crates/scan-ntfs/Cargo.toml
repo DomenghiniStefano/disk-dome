@@ -1,0 +1,17 @@
+[package]
+name = "diskdome-scan-ntfs"
+description = "Windows: reads the NTFS $MFT directly and fills DiskDome's data model."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+diskdome-core.workspace = true
+
+[lints]
+workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true }

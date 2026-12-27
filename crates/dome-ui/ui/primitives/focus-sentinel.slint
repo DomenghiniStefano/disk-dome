@@ -1,0 +1,20 @@
+// A zero-size focus stop that holds nothing: at a focus trap's ends, where Tab or Shift+Tab lands and the trap sends
+// the focus round (`reached`, a dialog), or disabled, a point to start from (`focus()` on it hands the focus to the
+// first control after it: a dialog's and a notice's first stop). Never focused by a click.
+//
+// Not a component of the design system: screens never use it.
+
+export component FocusSentinel inherits FocusScope {
+    // Tab or Shift+Tab landed on it.
+    callback reached;
+
+    x: 0;
+    y: 0;
+    width: 0;
+    height: 0;
+    focus-on-click: false;
+
+    focus-gained(reason) => {
+        root.reached();
+    }
+}

@@ -1,0 +1,101 @@
+// Label: the only text primitive. It maps a `TypeStep` to the font and an `InkTone` to the colour; nothing else
+// in the interface sets `font-size`, `font-weight`, `font-family` or `letter-spacing` (rule `font-literal`,
+// `docs/slint.md` › Automatic checks). It cuts or wraps a text that does not fit, and says when it is cut.
+
+import { Type, TypeStep } from "../../tokens/type.slint";
+import { FileCategory } from "../../tokens/data.slint";
+import { Tones, InkTone } from "../../tones.slint";
+
+// How a single-line text that does not fit is shortened (`docs/slint.md` › Typography). Slint elides only at the end: a
+// path shortened in the middle arrives already shortened from Rust (`dome_ui::elide`), and is then cut at the end only
+// if it still does not fit.
+export enum Elide { none, end }
+
+// How a long text goes to a new line (`docs/slint.md` › Typography): never (names and paths in tables and bars),
+// between words (dialogs, info bars, toasts, empty states), or anywhere, mid-word too (a long path in a dialog).
+export enum LabelWrap { none, word, anywhere }
+
+// How a label lays its text out, shared with `SelectableLabel` so both read the same.
+export global LabelLook {
+    public pure function text-wrap(wrap: LabelWrap) -> TextWrap {
+        return wrap == LabelWrap.word ? TextWrap.word-wrap
+            : wrap == LabelWrap.anywhere ? TextWrap.char-wrap : TextWrap.no-wrap;
+    }
+
+    // A wrapped text starts at the top: a taller box leaves room under it, not around it.
+    public pure function vertical-alignment(wrap: LabelWrap) -> TextVerticalAlignment {
+        return wrap == LabelWrap.none ? TextVerticalAlignment.center : TextVerticalAlignment.top;
+    }
+
+    public pure function overflow(elide: Elide) -> TextOverflow {
+        return elide == Elide.none ? TextOverflow.clip : TextOverflow.elide;
+    }
+}
+
+export component Label {
+    in property <string> text;
+    in property <TypeStep> step: TypeStep.body;
+    in property <InkTone> tone: InkTone.normal;
+    // The fill the text sits on, for `InkTone.on-data`.
+    in property <FileCategory> category: FileCategory.other;
+    in property <TextHorizontalAlignment> align: TextHorizontalAlignment.left;
+    in property <Elide> elide: Elide.end;
+    // Wrapping only in dialogs, info bars, toasts and empty states (`docs/slint.md` › Typography); names and paths in
+    // tables never wrap.
+    in property <LabelWrap> wrap: LabelWrap.none;
+    // A wrapped text stops after this many lines, the last one cut with «…»; 0 for no limit.
+    in property <int> max-lines: 0;
+
+    // The text does not fit in the room it was given: the control holding the label says it whole in its tooltip
+    // (`docs/slint.md` › Typography). The label cannot: a pointer area over it would take the clicks of the row under
+    // it.
+    out property <bool> cut: root.wrapped ? glyphs.preferred-height > root.height : glyphs.preferred-width > root.width;
+
+    property <bool> wrapped: root.wrap != LabelWrap.none;
+    // The font's own line, which a wrapped text steps by (Slint's `Text` has no line height to set). Measured only
+    // under a line limit: the measuring `Text` sits inside an `if`, so its height is copied here.
+    property <length> font-line;
+    // What the measuring `Text` reads: any one character gives the font's line. Never drawn, so not a text to translate.
+    property <string> line-sample: " ";
+    property <length> wrapped-height: root.max-lines > 0
+        ? min(glyphs.preferred-height, root.font-line * root.max-lines) : glyphs.preferred-height;
+
+    // A single-line label is exactly as tall as its step's line (`docs/slint.md` › Typography).
+    min-height: Type.line(root.step);
+    preferred-width: glyphs.preferred-width;
+    preferred-height: root.wrapped ? root.wrapped-height : Type.line(root.step);
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+
+    glyphs := Text {
+        width: root.width;
+        height: root.height;
+        text: root.text;
+        color: Tones.ink(root.tone, root.category);
+        font-family: Type.family-of(root.step);
+        font-size: Type.size(root.step);
+        font-weight: Type.weight(root.step);
+        letter-spacing: Type.tracking(root.step);
+        horizontal-alignment: root.align;
+        vertical-alignment: LabelLook.vertical-alignment(root.wrap);
+        wrap: LabelLook.text-wrap(root.wrap);
+        overflow: LabelLook.overflow(root.elide);
+        accessible-role: none;
+    }
+
+    // Measures one line in the same font; never drawn, and only made for a line limit (a table makes a label per cell).
+    if root.max-lines > 0: Text {
+        visible: false;
+        text: root.line-sample;
+        font-family: glyphs.font-family;
+        font-size: glyphs.font-size;
+        font-weight: glyphs.font-weight;
+        accessible-role: none;
+        init => {
+            root.font-line = self.preferred-height;
+        }
+        changed preferred-height => {
+            root.font-line = self.preferred-height;
+        }
+    }
+}

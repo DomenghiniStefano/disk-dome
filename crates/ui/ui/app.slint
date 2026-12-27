@@ -1,0 +1,139 @@
+// The main window (§ 2.1, § 2.2): the title bar with the drive tabs, the toolbar, the section bar once the drive is
+// scanned, the content (Start, or the current drive's call to action) and the status bar, composed from the screens
+// in `screens/`, which build only on `@dome-ui` and the app's own components. Rust feeds it through the screens'
+// globals (`src/main_window.rs`). User-visible text always goes through @tr() (English source, Italian translation).
+
+import { Size, DomeWindow, Theme } from "@dome-ui";
+import { Drive, DriveScanState } from "components/drive.slint";
+import { DrivesApi } from "screens/drives-api.slint";
+import { TitleBar } from "screens/title-bar.slint";
+import { MainToolBar } from "screens/main-tool-bar.slint";
+import { SectionBar } from "screens/section-bar.slint";
+import { StartScreen } from "screens/start-screen.slint";
+import { DriveCall } from "screens/drive-call.slint";
+import { MainStatusBar } from "screens/main-status-bar.slint";
+
+// Answered by Rust on every window (`src/design_system.rs`, which calls `dome_ui::install!`). One name per line, in
+// byte order (capitals before lowercase: `TabNav` before `TableNav`; rule `sorted-lists`): a new component adds its
+// names at their place.
+export {
+    BreadcrumbFit,
+    BreadcrumbItem,
+    ChildWidths,
+    ChipGroupItem,
+    ChipGroupNav,
+    Data,
+    DataShade,
+    FileCategory,
+    MenuNav,
+    OptionCardItem,
+    OptionCardNav,
+    PopupPress,
+    RadioItem,
+    RadioNav,
+    SegmentedItem,
+    SegmentedNav,
+    SelectNav,
+    TabItem,
+    TabNav,
+    TableNav,
+    ToolBarFit,
+    ToolBarItem,
+} from "@dome-ui";
+
+// The side panel's list of file types (`src/file_types.rs`).
+export {
+    FileTypesApi,
+    FileTypesColumn,
+    FileTypesFilter,
+    FileTypesMode,
+    FileTypesTarget,
+    FileTypesTexts,
+} from "file-types-panel.slint";
+
+// The drive components' data, the answers Rust gives them and the icon Rust's menus take (`src/drives.rs`).
+export {
+    Drive,
+    DriveKind,
+    DriveLook,
+    DriveMenuTexts,
+    DriveNav,
+    DrivePick,
+    DrivePickKind,
+    DriveProblem,
+    DriveScanState,
+    TabFit,
+    TabPlace,
+    TabRoom,
+    TabSize,
+} from "components/drive.slint";
+
+// Explore's layouts, which the screen remembers (`components/view-switch.slint`).
+export { ExploreView } from "components/view-switch.slint";
+
+// The running operations' data and the answers Rust gives ActionProgress (`src/operations.rs`).
+export {
+    Operation,
+    OperationFigures,
+    OperationKind,
+    OperationLook,
+    OperationNav,
+    OperationState,
+} from "components/operation.slint";
+
+// The separators of the interface language's numbers, read by Rust's formatters (`src/table_cells.rs`).
+export { NumberTexts } from "number-texts.slint";
+
+// The screens' globals, answered by Rust (`src/main_window.rs`).
+export { DrivesApi } from "screens/drives-api.slint";
+export { OperationsApi } from "screens/main-status-bar.slint";
+export { WindowApi } from "screens/title-bar.slint";
+
+// What the content shows (§ 2.2): the Start tab, or a drive not scanned yet. The other states arrive with the scan.
+export enum WindowState { start, not-scanned }
+
+export component MainWindow inherits DomeWindow {
+    // The current tab's drive; Start has none.
+    property <Drive> current: DrivesApi.tabs[DrivesApi.current-index - 1];
+    property <WindowState> state: DrivesApi.current-index == 0 ? WindowState.start : WindowState.not-scanned;
+    // The section bar shows once the current drive has a scan (§ 6.11): never before, nor during its first scan.
+    property <bool> scanned: root.state != WindowState.start && root.current.state != DriveScanState.not-scanned && (root.current.state != DriveScanState.scanning || root.current.has-scan);
+
+    // The taskbar's name, «DiskDome — C:» on a drive's tab (§ 2.1).
+    title: root.state == WindowState.start ? @tr("DiskDome") : @tr("DiskDome — {0}", root.current.name);
+    preferred-width: Size.window-w;
+    preferred-height: Size.window-h;
+    min-width: Size.window-min-w;
+    min-height: Size.window-min-h;
+
+    // The drive tabs' keys work from the whole window, whatever has the focus.
+    key-pressed(event) => {
+        return title-bar.shortcut(event);
+    }
+
+    VerticalLayout {
+        title-bar := TitleBar { }
+
+        MainToolBar { }
+
+        if root.scanned: SectionBar { }
+
+        Rectangle {
+            vertical-stretch: 1;
+            background: Theme.surface;
+
+            if root.state == WindowState.start: StartScreen {
+                width: 100%;
+                height: 100%;
+            }
+
+            if root.state == WindowState.not-scanned: DriveCall {
+                width: 100%;
+                height: 100%;
+                drive: root.current;
+            }
+        }
+
+        MainStatusBar { }
+    }
+}

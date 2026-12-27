@@ -1,0 +1,74 @@
+// The frame every text field shares (`crates/dome-ui/ui/components/field/text-field.slint`,
+// `crates/dome-ui/ui/components/search-field/search-field.slint`): the `field` ground, a 1 px edge in `line`,
+// `line-strong` while the pointer is anywhere over the box (the hint that the box is editable, as Windows' text box
+// answers hover), `accent-text` while focused and `danger` while the value is invalid, radius `control`, and the
+// keyboard ring (`docs/slint.md` › Borders and focus, in `focus`) outside it when the keyboard brought the focus.
+// `TextField` and `SearchField` put their content in it (`@children`), over the ground, under one pointer area: a
+// `TouchArea` keeps its hover over its own children (`docs/slint.md` › Slint 1.19 traps), so the edge stays
+// `line-strong` over the box's end controls while they take their own clicks; a click none of them takes raises
+// `clicked`.
+//
+// Not a component of the design system: screens never use it (it is not exported from `index.slint`).
+
+import { Radius } from "../tokens/radius.slint";
+import { Border } from "../tokens/border.slint";
+import { Theme } from "../tokens/theme.slint";
+import { InputMode } from "../input-mode.slint";
+import { KitState } from "../kit-state.slint";
+import { FocusRing } from "focus-ring.slint";
+
+// The edge's colour: an invalid value wins over the focus, so the error stays visible while typing, and the focus over
+// the pointer.
+export global FieldLook {
+    public pure function edge(invalid: bool, focused: bool, hovered: bool) -> color {
+        return invalid ? Theme.danger : focused ? Theme.accent-text : hovered ? Theme.line-strong : Theme.line;
+    }
+}
+
+export component FieldFrame {
+    // The field's text has the keyboard focus.
+    in property <bool> has-focus;
+    in property <bool> invalid;
+    // A disabled field's edge does not answer the pointer.
+    in property <bool> enabled: true;
+    // The Kit window only (`docs/slint.md` › The Kit): `focus` shows the focused edge and the ring, `hover` the
+    // pointer's edge.
+    in property <KitState> kit-state: KitState.live;
+
+    // A click on the box that no control inside took (its padding, between two end children): the field puts the focus
+    // in its text, as Windows' text box does.
+    callback clicked();
+
+    out property <bool> focused: root.kit-state == KitState.focus
+        || (root.kit-state == KitState.live && root.has-focus);
+    // The pointer is over the box, its end controls too (a tooltip over the whole field listens to it).
+    out property <bool> has-hover: hover-area.has-hover;
+    property <bool> hovered: root.kit-state == KitState.hover
+        || (root.kit-state == KitState.live && hover-area.has-hover);
+
+    // The field's box, at its size.
+    width: 100%;
+    height: 100%;
+
+    Rectangle {
+        background: Theme.field;
+        border-width: Border.border-hairline;
+        border-color: FieldLook.edge(root.invalid, root.focused, root.hovered);
+        border-radius: Radius.radius-control;
+    }
+
+    hover-area := TouchArea {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        clicked => {
+            root.clicked();
+        }
+
+        @children
+    }
+
+    if root.focused && (root.kit-state == KitState.focus || InputMode.keyboard): FocusRing {
+        radius: Radius.radius-control;
+    }
+}

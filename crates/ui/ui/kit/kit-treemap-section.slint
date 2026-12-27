@@ -1,0 +1,222 @@
+// The Kit's section of the Treemap (`crates/dome-ui/ui/components/treemap/treemap.slint`, `docs/slint.md` › The Kit): a
+// fake tree laid out and drawn by `diskdome-treemap` in Vignette (`src/kit_treemap.rs`), working: the pointer outlines
+// the rectangle under it, a click selects it (Ctrl+click adds or removes, Shift+click selects from the anchor in the
+// map's order, Ctrl+Shift+click adds that range), a press on a selected item keeps the selection whole and a click
+// there keeps only that item while a drag leaves it whole, the arrows select the neighbouring rectangle (Shift from the
+// anchor; Ctrl moves only the cursor, ringed while the keyboard moves, and Space selects it, Ctrl+Space adds or removes
+// it), a double click, Enter or Ctrl+wheel forward zooms to its folder, Backspace, Alt+↑ or Ctrl+wheel back goes
+// up, a right click or the Menu key asks for a menu (the line under the map says what it was asked for), the names are
+// placed by `NamePlacer` (a folder drawn as one piece with the folder icon), and a click on a file type in the side
+// panel at its right (`src/file_types.rs`, `crates/ui/ui/file-types-panel.slint`) dims the map but for that extension or
+// category, the names there with it. The map is drawn again only when its size, the zoom, the theme or the highlight
+// changes. Under it, the header of a folder in the Folders style, alone (the fake drive is drawn in Vignette). The
+// map's texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`); the panel's are the app's.
+
+import {
+    Checkbox,
+    Chip,
+    CheckboxState,
+    InkTone,
+    Label,
+    Opacity,
+    Size,
+    Spacing,
+    Theme,
+    Treemap,
+    TreemapDirection,
+    TreemapLabel,
+    TreemapLabelTier,
+    TreemapRect,
+    TypeStep,
+} from "@dome-ui";
+import {
+    FileTypesApi,
+    FileTypesFilter,
+    FileTypesPanel,
+    FileTypesTexts,
+} from "../file-types-panel.slint";
+import { KitSection } from "kit-parts.slint";
+
+// What `src/kit_treemap.rs` gives the section and hears from it.
+export global KitTreemapData {
+    in property <image> buffer;
+    in property <TreemapRect> hover-rect;
+    in property <[TreemapRect]> selected-rects;
+    // The keyboard cursor: where the arrows move from, selected or not.
+    in property <TreemapRect> cursor-rect;
+    in property <[TreemapLabel]> labels;
+    // What the map shows now (for screen readers), what is under the pointer, and what it last asked for.
+    in property <string> description;
+    in property <string> hovered;
+    in property <string> said;
+    // The filters the side panel asked for, shown as the filter bar's chips.
+    in property <[FileTypesFilter]> filters;
+    // The theme's colours the buffer is drawn with, read by Rust at every drawing. The categories' come from
+    // `Data.colour` through the side panel's look (`src/file_types.rs`): a swatch and its rectangles are one colour.
+    out property <color> bg: Theme.bg;
+    out property <color> ink: Theme.ink;
+    out property <color> surface: Theme.surface;
+    out property <color> line: Theme.line;
+    // What a rectangle the side panel's highlight leaves out keeps of its colour: Rust draws the dim into the buffer.
+    out property <float> dimmed: Opacity.dimmed;
+
+    // Set last by `install`: the map built and measured its size before Rust wired `resized`, so it says it again.
+    in property <bool> wired;
+
+    callback resized(width: int, height: int);
+    // The theme changed: the buffer is drawn again with its colours.
+    callback restyled();
+    callback pointer-moved(x: int, y: int);
+    callback pointer-left();
+    callback clicked(x: int, y: int, control: bool, shift: bool);
+    callback released(dragged: bool);
+    callback double-clicked(x: int, y: int);
+    callback context-menu(x: int, y: int);
+    callback zoomed-in();
+    callback zoomed-out();
+    callback zoomed-in-at(x: int, y: int);
+    // An arrow: select the neighbouring rectangle that way, from the anchor with Shift; with Ctrl alone, move the cursor
+    // only.
+    callback stepped(direction: TreemapDirection, control: bool, shift: bool);
+    // Space: select the cursor, Ctrl+Space adds or removes it, Shift+Space extends from the anchor.
+    callback cursor-selected(control: bool, shift: bool);
+    // A filter chip was clicked, or its `x` pressed.
+    callback filter-opened(index: int);
+    callback filter-removed(index: int);
+}
+
+export component KitTreemapSection inherits VerticalLayout {
+    // The ground of the map's buffer: when it changes the theme did.
+    property <color> ground: Theme.bg;
+    property <bool> wired: KitTreemapData.wired;
+    // Read by the gesture test (`tests/kit_gestures_headless.rs`): where the map and the side panel are.
+    out property <Point> map-at: map.absolute-position;
+    out property <length> map-width: map.width;
+    out property <Point> panel-at: panel.absolute-position;
+
+    changed ground => {
+        KitTreemapData.restyled();
+    }
+    changed wired => {
+        KitTreemapData.resized(map.pixel-width, map.pixel-height);
+    }
+
+    KitSection {
+        title: "Treemap and side panel · a fake drive drawn by diskdome-treemap";
+
+        // The map and, at its right as in the main window (§ 2.1), the side panel of its file types: a click there
+        // dims the map but for that extension or category.
+        HorizontalLayout {
+            spacing: Spacing.space-8;
+
+            map := Treemap {
+                height: Size.dialog-sm;
+                buffer: KitTreemapData.buffer;
+                hover-rect: KitTreemapData.hover-rect;
+                selected-rects: KitTreemapData.selected-rects;
+                cursor-rect: KitTreemapData.cursor-rect;
+                labels: KitTreemapData.labels;
+                enabled: enable.state == CheckboxState.checked;
+                label: "Map";
+                description: KitTreemapData.description;
+
+                resized(width, height) => {
+                    KitTreemapData.resized(width, height);
+                }
+                pointer-moved(x, y) => {
+                    KitTreemapData.pointer-moved(x, y);
+                }
+                pointer-left => {
+                    KitTreemapData.pointer-left();
+                }
+                clicked(x, y, modifiers) => {
+                    KitTreemapData.clicked(x, y, modifiers.control, modifiers.shift);
+                }
+                released(dragged) => {
+                    KitTreemapData.released(dragged);
+                }
+                double-clicked(x, y) => {
+                    KitTreemapData.double-clicked(x, y);
+                }
+                context-menu(x, y) => {
+                    KitTreemapData.context-menu(x, y);
+                }
+                zoomed-in => {
+                    KitTreemapData.zoomed-in();
+                }
+                zoomed-out => {
+                    KitTreemapData.zoomed-out();
+                }
+                zoomed-in-at(x, y) => {
+                    KitTreemapData.zoomed-in-at(x, y);
+                }
+                stepped(direction, modifiers) => {
+                    KitTreemapData.stepped(direction, modifiers.control, modifiers.shift);
+                }
+                cursor-selected(modifiers) => {
+                    KitTreemapData.cursor-selected(modifiers.control, modifiers.shift);
+                }
+            }
+
+            panel := FileTypesPanel {
+                width: Size.side-panel;
+                height: Size.dialog-sm;
+            }
+        }
+
+        // The filter bar's chips (§ 6.6) for what the side panel asked: a double click or Enter on a row adds its chip
+        // («Extension: .mp4», «Type: Video»), its `x`, Delete or Backspace removes it, a click says it would open the
+        // Filters panel there. The map does not filter yet.
+        if KitTreemapData.filters.length > 0: HorizontalLayout {
+            spacing: Size.tool-gap;
+            alignment: start;
+
+            for filter[index] in KitTreemapData.filters: Chip {
+                text: FileTypesTexts.filter-text(filter);
+                remove-label: "Remove filter";
+                clicked => {
+                    KitTreemapData.filter-opened(index);
+                }
+                removed => {
+                    KitTreemapData.filter-removed(index);
+                }
+            }
+        }
+
+        // A folder's header in the Folders style (§ 4.4), alone: its name and size on one line, on the header's ground.
+        Treemap {
+            min-height: Size.row;
+            max-height: Size.row;
+            label: "Folders header";
+            labels: [
+                {
+                    text: "Documents",
+                    detail: "12.4 GB",
+                    tier: TreemapLabelTier.header,
+                    rect: { x: 4, y: 2, width: 300, height: 18 },
+                },
+            ];
+        }
+
+        HorizontalLayout {
+            spacing: Spacing.space-16;
+
+            enable := Checkbox {
+                text: "Enabled";
+                state: CheckboxState.checked;
+            }
+
+            Label {
+                text: KitTreemapData.hovered;
+                tone: InkTone.muted;
+                step: TypeStep.caption;
+            }
+
+            Label {
+                text: KitTreemapData.said;
+                tone: InkTone.muted;
+                step: TypeStep.caption;
+            }
+        }
+    }
+}

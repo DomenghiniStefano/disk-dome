@@ -1,0 +1,171 @@
+// DriveCard (§ 6.16): a drive on the Start tab before any scan, a `Card` 240 wide (`option-card-w`) whatever its
+// label, with its icon (`hero`; a progress ring while it scans), the letter in `title` and Windows' label (`body`
+// `ink-muted`), how it is read («NTFS · fast scan», «exFAT · folder by folder», `caption` `ink-muted`), a 6 px usage
+// bar (`warning` above 90 % full), «670 GB of 953 GB used» (Windows' numbers, already written by Rust's `size_text`)
+// or, in any state but not scanned and scanned, its state's words wrapping («Scanning · 42.0%», «Scan stopped at 42%:
+// totals are lower than real», «Live updates paused», `caption` `ink-muted`), and one action filling the width: «Scan»
+// before a scan, «Open» once scanned or while it scans (its tab shows the progress), «Try again» after a problem
+// (`DriveProblem`: not connected, locked by BitLocker, not answering, failed), whose reason shows as an error
+// `FieldMessage` in place of the numbers, wrapping. «Scan» and «Try again» say `scan-requested`, «Open»
+// `open-requested`. In a row of cards the room past its content goes above the action, so the headings and the actions
+// of a row stay in line. A label too long is cut with «…» and said whole in its tooltip. The screen makes the
+// recommended drive's action (`recommended`) its only `primary` button; the others are `secondary`.
+//
+// A drive not scanned yet or with a problem draws its icon `ink-faint`, as its tab does.
+//
+// Accessibility: a `groupbox` named «label (letter)»; the usage bar is named «… used» and says the space line; the
+// action is named with its drive («Scan C:», «Open C:», «Try again: C:»), so cards tabbed through are told apart.
+//
+// Not done: the design's first sketch drew the drive's icon 20 px; it is `hero` (`icon-hero`, 18 px).
+
+import {
+    Button,
+    ButtonVariant,
+    ButtonWidth,
+    Card,
+    FieldMessage,
+    FieldMessageKind,
+    Icon,
+    IconSize,
+    InkTone,
+    Label,
+    LabelWrap,
+    ProgressRing,
+    Size,
+    Spacing,
+    Tooltip,
+    TypeStep,
+    UsageBar,
+} from "@dome-ui";
+import { Drive, DriveLook, DriveProblem, DriveScanState } from "drive.slint";
+
+export component DriveCard inherits Card {
+    in property <Drive> drive;
+    // The recommended drive (§ 6.16): its action is the screen's one `primary` button.
+    in property <bool> recommended;
+
+    // In a row of cards the room past its content goes to the room above its action.
+    content-alignment: LayoutAlignment.stretch;
+
+    // What its action says, and its name for a screen reader.
+    property <string> action-text: root.problem ? @tr("Try again") : root.scans ? @tr("Scan") : @tr("Open");
+    property <string> action-name: root.problem ? @tr("Try again: {0}", root.drive.name)
+        : root.scans ? @tr("Scan {0}", root.drive.name)
+        : @tr("Open {0}", root.drive.name);
+
+    // «Scan» or «Try again»: the screen starts the scan.
+    callback scan-requested();
+    // «Open»: the screen shows the drive's tab.
+    callback open-requested();
+
+    property <bool> problem: root.drive.problem != DriveProblem.none;
+    property <bool> scanning: root.drive.state == DriveScanState.scanning;
+    // Its action scans («Scan», «Try again»); otherwise it opens.
+    property <bool> scans: root.problem || root.drive.state == DriveScanState.not-scanned;
+    // Its state says more than its space: scanning, paused, stopped, released.
+    property <bool> says-state: root.drive.state != DriveScanState.not-scanned && root.drive.state != DriveScanState.scanned;
+    // The card's fixed inner width, for its wrapping texts: their height then never waits on the width a wrapping row
+    // (a flexbox) gives the card, which waits on that height (a binding loop in Slint 1.19).
+    property <length> inner-width: Size.option-card-w - 2 * root.inset;
+
+    // 240 wide, whatever its row gives.
+    min-width: Size.option-card-w;
+    preferred-width: Size.option-card-w;
+    max-width: Size.option-card-w;
+
+    accessible-label: DriveLook.title(root.drive);
+
+    HorizontalLayout {
+        // Only the room above the action grows: cards side by side keep their headings and actions in line.
+        vertical-stretch: 0;
+        spacing: Spacing.label-gap;
+
+        VerticalLayout {
+            alignment: center;
+
+            if root.scanning: ProgressRing {
+                progress: root.drive.progress;
+            }
+            if !root.scanning: Icon {
+                source: DriveLook.icon(root.drive.kind);
+                size: IconSize.hero;
+                tone: DriveLook.faint(root.drive) ? InkTone.faint : InkTone.muted;
+            }
+        }
+
+        Label {
+            horizontal-stretch: 0;
+            text: root.drive.name;
+            step: TypeStep.title;
+            accessible-role: none;
+        }
+
+        // Windows' label takes what the letter leaves, and is cut there.
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 0;
+            preferred-width: label.preferred-width;
+
+            label := Label {
+                width: 100%;
+                text: root.drive.label;
+                tone: InkTone.muted;
+                accessible-role: none;
+            }
+
+            // Says a cut label whole; it watches the pointer only then, so the card stays free otherwise.
+            Tooltip {
+                full-text: root.drive.label;
+                cut: label.cut;
+                watch-pointer: self.cut;
+            }
+        }
+    }
+
+    Label {
+        text: DriveLook.scan-mode(root.drive);
+        step: TypeStep.caption;
+        tone: InkTone.muted;
+    }
+
+    UsageBar {
+        value: root.drive.used;
+        maximum: root.drive.total;
+        label: @tr("{0} used", DriveLook.title(root.drive));
+        value-label: DriveLook.space(root.drive);
+    }
+
+    if !root.problem: Label {
+        width: root.inner-width;
+        text: root.says-state ? DriveLook.state(root.drive) : DriveLook.space(root.drive);
+        step: TypeStep.caption;
+        tone: InkTone.muted;
+        wrap: LabelWrap.word;
+    }
+
+    if root.problem: FieldMessage {
+        width: root.inner-width;
+        kind: FieldMessageKind.error;
+        text: DriveLook.problem(root.drive.problem);
+    }
+
+    // Takes the room the card is given past its content, its action at the bottom.
+    VerticalLayout {
+        vertical-stretch: 1;
+        alignment: end;
+
+        Button {
+            text: root.action-text;
+            variant: root.recommended ? ButtonVariant.primary : ButtonVariant.secondary;
+            width-mode: ButtonWidth.fill;
+            accessible-label: root.action-name;
+            clicked => {
+                if (root.scans) {
+                    root.scan-requested();
+                } else {
+                    root.open-requested();
+                }
+            }
+        }
+    }
+}

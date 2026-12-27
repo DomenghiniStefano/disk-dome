@@ -1,0 +1,94 @@
+// Whether a dialog is open (`docs/slint.md` › Layers and collisions): a `Dialog` is modal over the content it covers,
+// and the window's chrome it leaves uncovered reads this to follow, as Windows disables the owner of a modal dialog:
+// an app's own title bar keeps its tabs and their menus inert while one is open, and the close caption button
+// (`CaptionButtons`) cancels the dialog instead of closing the window. Written by `Dialog` only (a live one, never a
+// Kit picture); read by the window's chrome.
+//
+// Dialogs opened over each other close in the reverse order (a confirmation that asks twice closes the first as the
+// second opens): `cancel()` reaches the newest still open. A dialog removed while open (its `if` turned off) runs
+// nothing (`docs/slint.md` › Slint 1.19 traps), so `ModalWatch`, which `DomeWindow` places, asks: every
+// `Motion.modal-watch` while one is open it raises `beat`, each counted dialog answers in `heard`, and a count higher
+// than the answers drops to them. `top` is the newest that answered each beat; a dialog on top asks a fresh beat as it
+// closes, so a dialog below it that closed first (out of order) is never left on top.
+
+import { Motion } from "tokens/motion.slint";
+import { Wait } from "primitives/wait.slint";
+
+export global Modal {
+    // How many live dialogs are open.
+    in-out property <int> open-count;
+    out property <bool> active: self.open-count > 0;
+    // The dialog opened last that is still open, by its id (`take-id`); a dialog answers `cancels` only when it is it.
+    in-out property <int> top;
+    // Raised by `cancel()`: the dialog at `top` cancels, as Esc.
+    in-out property <int> cancels;
+    // Raised by `ModalWatch`; each counted dialog adds itself to `heard` and its id to `heard-top` (the highest).
+    in-out property <int> beat;
+    in-out property <int> heard;
+    in-out property <int> heard-top;
+    // The last id given.
+    property <int> last-id;
+
+    // A new id: each dialog takes one as it opens.
+    public function take-id() -> int {
+        self.last-id += 1;
+        return self.last-id;
+    }
+
+    // A counted dialog answers the current beat; the newest that answered is on top, so a `top` left naming a dialog
+    // already closed is put right by the next beat.
+    public function answer(id: int) {
+        self.heard += 1;
+        self.heard-top = max(self.heard-top, id);
+        self.top = self.heard-top;
+    }
+
+    // A fresh beat: the dialogs counted answer it. `ModalWatch` asks every `Motion.modal-watch`; a dialog on top asks
+    // as it closes, since the one under it may have closed first.
+    public function ask() {
+        self.heard = 0;
+        self.heard-top = 0;
+        self.beat += 1;
+    }
+
+    // The window's close button while a dialog is open: the dialog opened last cancels; false with none open, so the
+    // window closes.
+    public function cancel() -> bool {
+        if (self.open-count == 0) {
+            return false;
+        }
+        self.cancels += 1;
+        return true;
+    }
+}
+
+// The check that keeps `Modal` true to the dialogs still there. `DomeWindow` places one; nothing else does.
+export component ModalWatch {
+    property <bool> active: Modal.active;
+
+    // A fresh beat: the dialogs counted answer it before the next check.
+    function ask() {
+        Modal.ask();
+        watch.start();
+    }
+
+    changed active => {
+        if (self.active) {
+            root.ask();
+        }
+    }
+
+    watch := Wait {
+        interval: Motion.modal-watch;
+        elapsed => {
+            // Fewer answers than counted: some dialog went without closing.
+            if (Modal.heard < Modal.open-count) {
+                Modal.open-count = Modal.heard;
+                Modal.top = Modal.heard-top;
+            }
+            if (Modal.active) {
+                root.ask();
+            }
+        }
+    }
+}

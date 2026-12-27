@@ -1,0 +1,9 @@
+// as: kit/kit-sample-section.slint
+// A Kit section that declares its own copy of `KitData`'s states type.
+import { KitState } from "@dome-ui";
+
+struct KitSampleState { name: string, state: KitState, enabled: bool }
+
+global KitSampleData {
+    out property <[KitSampleState]> states: [{ name: "rest", state: KitState.live, enabled: true }];
+}

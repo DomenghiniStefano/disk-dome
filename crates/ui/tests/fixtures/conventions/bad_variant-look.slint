@@ -1,0 +1,7 @@
+// as: dome-ui/components/chip/chip.slint
+// A variant's look written as a ternary on the element, outside the component's Look global.
+export enum BadVariant { quiet, loud }
+export component Bad inherits Rectangle {
+    in property <BadVariant> variant;
+    background: root.variant == BadVariant.loud ? Theme.accent : Theme.control;
+}

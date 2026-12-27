@@ -1,0 +1,298 @@
+// The Dialog's test window (`tests/dialog_headless.rs`): a button in the top-left corner opens a delete confirmation
+// covering the whole window, with a check box in its body and two actions (the default first, «Cancel» second); a
+// button in the bottom-left corner, under the scrim, counts the clicks that reach it, and an area at the top right the
+// wheel turns; the whole window counts the keys that reach it, as a screen's shortcuts would. A second dialog is taller
+// than the window, so its body must scroll, and its first action keeps it open. Hidden dialogs that are never opened
+// say the heights they ask for: a title alone, with an action, with one block and with two. The dialog gives the focus
+// back to the opening button when it closes, as a screen does. A small one, in a band too narrow for three buttons,
+// holds three long Italian actions. Two hold the parts of the larger dialogs: Settings' (fixed 780 × 560, a flush body
+// that one block fills, no title row, a start action that keeps it open, a note, «Done») and the shortcuts' (780 wide,
+// a search field in the title row, the focus on it). The window's close button cancels through `Modal`. Tests only;
+// texts are the test's own, not translated.
+
+import {
+    DomeWindow,
+    Dialog,
+    DialogBodyLayout,
+    DialogFocus,
+    DialogSize,
+    Button,
+    ButtonVariant,
+    Checkbox,
+    CheckboxState,
+    Label,
+    LabelWrap,
+    Modal,
+    Motion,
+    Spacing,
+    Border,
+    Size,
+} from "@dome-ui";
+
+export component KitDialogHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // Both sides write: the test opens a dialog, the dialog closes itself.
+    in-out property <bool> open;
+    in-out property <bool> tall-open;
+    in-out property <bool> wordy-open;
+    in-out property <bool> settings-open;
+    in-out property <bool> shortcuts-open;
+    // The shortcuts' search: both sides write, the user typing and the test.
+    in-out property <string> search-text;
+    out property <length> settings-panel-x: settings.panel-x;
+    out property <length> settings-panel-y: settings.panel-y;
+    out property <length> settings-panel-width: settings.panel-width;
+    out property <length> settings-panel-height: settings.panel-height;
+    out property <length> shortcuts-panel-x: shortcuts.panel-x;
+    out property <length> shortcuts-panel-width: shortcuts.panel-width;
+    // The block that fills Settings' flush body, in window coordinates.
+    out property <length> fill-x: fill.absolute-position.x;
+    out property <length> fill-y: fill.absolute-position.y;
+    out property <length> fill-width: fill.width;
+    out property <length> fill-height: fill.height;
+    out property <int> start-activations;
+    // The default action can be disabled, to see that Enter then does nothing.
+    in property <bool> default-disabled;
+    // The confirmation's properties the test changes.
+    in property <string> confirm-title: "Move 3 items to the Recycle Bin?";
+    in property <string> description: "You can restore them from the Recycle Bin.";
+    in property <DialogFocus> focus-mode: DialogFocus.default-action;
+    in property <int> cancel-at: 1;
+    in property <bool> escape-closes: true;
+    in property <bool> scrim-closes;
+    in property <DialogSize> tall-size: DialogSize.small;
+    // Windows' «Animation effects» off: the test turns it on and off here, since `Motion` is not exported to Rust.
+    in property <bool> reduced;
+    changed reduced => {
+        Motion.reduced = self.reduced;
+    }
+
+    out property <length> trigger-height: trigger.height;
+    out property <length> behind-y: behind.y;
+    out property <length> panel-x: dialog.panel-x;
+    out property <length> panel-y: dialog.panel-y;
+    out property <length> panel-width: dialog.panel-width;
+    out property <length> panel-height: dialog.panel-height;
+    out property <length> tall-panel-x: tall.panel-x;
+    out property <length> tall-panel-y: tall.panel-y;
+    out property <length> tall-panel-width: tall.panel-width;
+    out property <length> tall-panel-height: tall.panel-height;
+    out property <length> title-only-height: title-only.panel-height;
+    out property <length> with-action-height: with-action.panel-height;
+    out property <length> one-block-height: one-block.panel-height;
+    out property <length> two-blocks-height: two-blocks.panel-height;
+    out property <length> wordy-panel-x: wordy.panel-x;
+    out property <length> wordy-panel-width: wordy.panel-width;
+    out property <bool> box-checked: box.state == CheckboxState.checked;
+    // How many times `activated` was called, and the last index it gave; how many times `closed` was.
+    out property <int> activations;
+    out property <int> last-index: -2;
+    out property <int> closings;
+    out property <int> tall-activations;
+    // Clicks that reached the button under the scrim, wheel turns that reached the area, keys that reached the window.
+    out property <int> behind-clicks;
+    out property <int> wheels;
+    out property <int> leaked-keys;
+    // The wheel area, at the top right.
+    out property <length> wheel-x: wheel-area.x;
+
+    // The window's Esc and close button, and a field that takes Enter itself.
+    public function cancel-dialog() {
+        dialog.cancel();
+    }
+    public function accept-dialog() {
+        dialog.activate-default();
+    }
+    // The window's close caption button: it cancels the newest dialog still open.
+    public function close-window() {
+        Modal.cancel();
+    }
+
+    // A screen's shortcuts: every key the controls leave lands here, except Tab and Shift+Tab, which move the focus.
+    FocusScope {
+        width: 100%;
+        height: 100%;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Tab || event.text == Key.Backtab) {
+                return reject;
+            }
+            root.leaked-keys += 1;
+            return accept;
+        }
+
+        trigger := Button {
+            x: 0;
+            y: 0;
+            width: self.preferred-width;
+            text: "Delete…";
+            clicked => {
+                root.open = true;
+            }
+        }
+
+        behind := Button {
+            x: 0;
+            y: root.height - self.height;
+            width: self.preferred-width;
+            text: "Behind";
+            clicked => {
+                root.behind-clicks += 1;
+            }
+        }
+
+        wheel-area := TouchArea {
+            x: root.width - self.width;
+            y: 0;
+            width: Size.control-lg * 2;
+            height: Size.control-lg * 2;
+            scroll-event(event) => {
+                root.wheels += 1;
+                return accept;
+            }
+        }
+
+        dialog := Dialog {
+            open <=> root.open;
+            title: root.confirm-title;
+            description: root.description;
+            actions: [
+                {
+                    text: "Move to Recycle Bin",
+                    variant: ButtonVariant.primary,
+                    disabled: root.default-disabled,
+                    reason: "Only system items are selected",
+                },
+                { text: "Cancel", variant: ButtonVariant.secondary },
+            ];
+            default-index: 0;
+            cancel-index: root.cancel-at;
+            initial-focus: root.focus-mode;
+            close-on-escape: root.escape-closes;
+            close-on-scrim: root.scrim-closes;
+            activated(index) => {
+                root.activations += 1;
+                root.last-index = index;
+            }
+            closed => {
+                root.closings += 1;
+                trigger.focus();
+            }
+
+            box := Checkbox {
+                text: "Include system items";
+            }
+        }
+
+        tall := Dialog {
+            open <=> root.tall-open;
+            size: root.tall-size;
+            title: "Open 40 items?";
+            actions: [
+                { text: "Apply", variant: ButtonVariant.secondary, keep-open: true },
+                { text: "Close", variant: ButtonVariant.secondary },
+            ];
+            default-index: 0;
+            cancel-index: 1;
+            activated(index) => {
+                root.tall-activations += 1;
+            }
+
+            for line in 40: Label {
+                text: "Line " + line;
+                wrap: LabelWrap.word;
+            }
+        }
+
+        // Never opened: what each asks for. Their blocks are as tall as a large button, so no font moves the sizes.
+        title-only := Dialog {
+            title: "Open 12 items?";
+        }
+
+        with-action := Dialog {
+            title: "Open 12 items?";
+            actions: [{ text: "Open", variant: ButtonVariant.primary }];
+        }
+
+        one-block := Dialog {
+            title: "Open 12 items?";
+
+            Rectangle {
+                height: Size.control-lg;
+            }
+        }
+
+        two-blocks := Dialog {
+            title: "Open 12 items?";
+
+            Rectangle {
+                height: Size.control-lg;
+            }
+
+            Rectangle {
+                height: Size.control-lg;
+            }
+        }
+
+        // Small, with three long Italian actions: too wide for a row, they stack full width. Laid over a band at the
+        // left whose panel's inside is three buttons at their least width (`button-min-w`) with no gap between, so the
+        // row cannot fit whatever the font draws the labels in (macOS' fallback font fits them in a 400 px panel).
+        wordy := Dialog {
+            x: 0;
+            width: 3 * Size.button-min-w + 2 * (Size.dialog-margin + Spacing.dialog-pad + Border.border-hairline);
+            open <=> root.wordy-open;
+            size: DialogSize.small;
+            title: "Eliminare 3 elementi?";
+            actions: [
+                { text: "Elimina definitivamente", variant: ButtonVariant.danger },
+                { text: "Sposta nel Cestino", variant: ButtonVariant.secondary },
+                { text: "Annulla", variant: ButtonVariant.secondary },
+            ];
+            default-index: 2;
+            cancel-index: 2;
+        }
+
+        // Settings' parts: fixed size, flush body, no title row, the footer's start.
+        settings := Dialog {
+            open <=> root.settings-open;
+            fixed-width: Size.dialog-settings-w;
+            fixed-height: Size.dialog-settings-h;
+            body-layout: DialogBodyLayout.flush;
+            title-shown: false;
+            title: "Settings";
+            start-actions: [
+                { text: "Restore the defaults…", variant: ButtonVariant.ghost, keep-open: true },
+            ];
+            footer-note: "Changes apply at once: nothing to save.";
+            actions: [{ text: "Done", variant: ButtonVariant.secondary }];
+            default-index: 0;
+            cancel-index: 0;
+            start-activated(index) => {
+                root.start-activations += 1;
+            }
+
+            fill := Rectangle {
+                vertical-stretch: 1;
+            }
+        }
+
+        // The shortcuts' parts: a search field ends the title row and takes the focus.
+        shortcuts := Dialog {
+            open <=> root.shortcuts-open;
+            fixed-width: Size.dialog-settings-w;
+            title: "Keyboard shortcuts";
+            search-placeholder: "Search an action or a key";
+            search-text <=> root.search-text;
+            initial-focus: DialogFocus.first;
+            actions: [{ text: "Got it", variant: ButtonVariant.secondary }];
+            default-index: 0;
+            cancel-index: 0;
+
+            Label {
+                text: "Ctrl+F · Search";
+            }
+        }
+    }
+}

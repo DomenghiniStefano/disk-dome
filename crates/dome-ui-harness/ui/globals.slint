@@ -1,0 +1,38 @@
+// What every test window's build exports besides the window (`build.rs` compiles each `kit-<name>-harness.slint` on
+// its own, with this file): the globals `dome_ui::install!` wires and what the tests set or read. Nothing here reaches
+// the app.
+
+// Answered by Rust on every window (`dome_ui_harness::test_window!`, which calls `dome_ui::install!`). One name per
+// line, in byte order (capitals before lowercase: `TabNav` before `TableNav`; rule `sorted-lists`), as in the app's
+// `app.slint`.
+export {
+    BreadcrumbFit,
+    BreadcrumbItem,
+    ChildWidths,
+    ChipGroupItem,
+    ChipGroupNav,
+    MenuNav,
+    OptionCardItem,
+    OptionCardNav,
+    PopupPress,
+    RadioItem,
+    RadioNav,
+    SegmentedItem,
+    SegmentedNav,
+    SelectNav,
+    TabItem,
+    TabNav,
+    TableNav,
+    ToolBarFit,
+    ToolBarItem,
+} from "@dome-ui";
+
+// The run-time switches and tokens the tests set or read (the theme, the density and sizes, the keyboard mode, the data
+// colours).
+export { Theme, Size, InputMode, Data } from "@dome-ui";
+// The popups' placement, for the menu's test (`tests/menu_headless.rs`).
+export {
+    Placement,
+    PopupAnchor,
+    Viewport,
+} from "@dome-ui";

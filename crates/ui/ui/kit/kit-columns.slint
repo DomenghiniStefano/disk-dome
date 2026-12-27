@@ -1,0 +1,43 @@
+// The columns of the Kit's tables (`src/table_columns.rs`, `wire_columns`): the Kit section's and the Table's test
+// window's. Every report on the columns (a resize, a drag, the Columns… menu) goes to `KitColumns`, Rust applies it and
+// gives the columns back, so every table of a window resizes, moves and shows them alike. Kit only.
+
+import { Table, TableColumn, MenuEntry } from "@dome-ui";
+
+// What Rust gives a window's tables about their columns, and hears from them: the columns, the width they take
+// together, the Columns… menu and the drop slot of a drag. The room each table has is its window's own.
+export global KitColumns {
+    in property <[TableColumn]> columns;
+    in property <length> columns-width;
+    in property <[MenuEntry]> columns-menu;
+    in property <int> drop-slot: -1;
+
+    callback column-resized(column: int, width: length);
+    callback column-dragged(x: length);
+    callback column-moved(from: int, to: int);
+    callback column-toggled(id: string);
+    callback columns-restore-requested();
+}
+
+// A Kit table on its window's shared columns.
+export component KitColumnsTable inherits Table {
+    columns: KitColumns.columns;
+    columns-width: KitColumns.columns-width;
+    columns-menu: KitColumns.columns-menu;
+    drop-slot: KitColumns.drop-slot;
+    column-resized(column, width) => {
+        KitColumns.column-resized(column, width);
+    }
+    column-dragged(x) => {
+        KitColumns.column-dragged(x);
+    }
+    column-moved(from, to) => {
+        KitColumns.column-moved(from, to);
+    }
+    column-toggled(id) => {
+        KitColumns.column-toggled(id);
+    }
+    columns-restore-requested() => {
+        KitColumns.columns-restore-requested();
+    }
+}

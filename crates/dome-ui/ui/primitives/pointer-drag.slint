@@ -1,0 +1,24 @@
+// The window's one drag the pointer holds, and Esc's way to put it back (Windows' own rule: Esc during a drag cancels
+// it). A component that drags (`Splitter`) says `held` when its drag starts and lets go of it when it ends; `DomeWindow`
+// hears an Esc before any element of the window (`capture-key-pressed`) and, while a drag is held, calls `cancel()`,
+// which raises `cancels`: the dragging component watches it and puts itself back. Through the window and not the
+// component, because a drag does not take the focus and Slint sends keys only along the focused element's parents.
+//
+// Not a component of the design system: screens never use it (it is not exported from `index.slint`).
+
+export global PointerDrag {
+    // A drag that Esc puts back is in progress.
+    in-out property <bool> held;
+    // Raised by each Esc that cancelled a drag.
+    in-out property <int> cancels;
+
+    // Esc: the drag held is cancelled; false with none, so the key goes on to whoever wants it (a dialog closes).
+    public function cancel() -> bool {
+        if (!self.held) {
+            return false;
+        }
+        self.held = false;
+        self.cancels += 1;
+        return true;
+    }
+}

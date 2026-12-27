@@ -1,0 +1,40 @@
+// MenuTrigger: the shell of a control that opens a `Menu` under itself (`MenuButton`, `Select`), laid around its
+// button. ↓ asks for the menu on its first item and ↑ on its last; the button shows `button-state` (pressed while the
+// menu is open) and opens it on `click-start` (the first item from the keyboard, none from the pointer). The button is
+// the Tab stop, and the control forwards its focus to it: the shell only hears the keys the button leaves, so it is no
+// Tab stop of its own (an invisible stop before the button would take Tab and Enter). The control keeps its `Menu`
+// and its accessibility, and gives the focus back to its button when the menu closes.
+//
+// Not a component of the design system: screens never use it (it is not exported from `index.slint`).
+
+import { InputMode } from "../../input-mode.slint";
+import { KitState } from "../../kit-state.slint";
+import { MenuStart } from "menu-list.slint";
+
+export component MenuTrigger inherits FocusScope {
+    // Whether the control's menu is open, and the control's own Kit state (`docs/slint.md` › The Kit).
+    in property <bool> is-open;
+    in property <KitState> kit-state: KitState.live;
+
+    // What the button shows: pressed while the menu is open.
+    out property <KitState> button-state: root.is-open ? KitState.pressed : root.kit-state;
+    // Where a click on the button opens the menu: on its first item from the keyboard (Enter, Space), on none from the
+    // pointer.
+    out property <MenuStart> click-start: InputMode.keyboard ? MenuStart.first : MenuStart.none;
+
+    // ↓ or ↑ asked for the menu, highlighting `start`.
+    callback open-requested(start: MenuStart);
+    // A key the shell does not use, left by the button (a select's type-ahead letter).
+    callback unhandled-key(event: KeyEvent) -> EventResult;
+
+    // Not a Tab stop of its own: the button is.
+    focus-on-tab-navigation: false;
+    key-pressed(event) => {
+        if (event.text == Key.DownArrow || event.text == Key.UpArrow) {
+            InputMode.keyboard = true;
+            root.open-requested(event.text == Key.DownArrow ? MenuStart.first : MenuStart.last);
+            return accept;
+        }
+        return root.unhandled-key(event);
+    }
+}

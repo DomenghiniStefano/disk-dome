@@ -1,0 +1,378 @@
+// The Kit's section of the Table (`crates/dome-ui/ui/components/table/table.slint`, `docs/slint.md` › The Kit): 14
+// million fake rows from a lazy Rust model (`src/kit_table.rs`), working: click, Ctrl+click, Shift+click and the keys
+// of § 6.2 select through `dome_ui::table`, the headers sort (the fake rows only flip), the wheel and the keys glide
+// the rows (watch them slide), the scroll bar reaches the last row exactly, and the line under the table says what it
+// last asked for. The columns come from Rust (`src/table_columns.rs`): drag a grip to resize, drag a header to move it,
+// right click a header for «Columns…», and narrow the section to scroll the columns sideways. F2 renames a row in
+// place: a name with one of Windows' forbidden characters is refused, its error in a bubble. Texts are the Kit's own,
+// not translated (rule `untranslated` exempts `kit/`).
+
+import {
+    Size,
+    Spacing,
+    Table,
+    TableRow,
+    TableSortDirection,
+    TableGesture,
+    TableTreeAction,
+    TableColumnKind,
+    TableEntryKind,
+    MenuEntry,
+    MenuItemVariant,
+    Icons,
+    Label,
+    InkTone,
+    TypeStep,
+    KitState,
+} from "@dome-ui";
+import { KitSection, KitRow } from "kit-parts.slint";
+import { KitColumnsTable } from "kit-columns.slint";
+
+// What `src/kit_table.rs` and `src/table_columns.rs` give the section and hear from it; its columns are `KitColumns`.
+export global KitTableData {
+    in property <[TableRow]> rows;
+    // The Kit's tree (`src/kit_tree.rs`): the flat rows, and the table asking to open, close or open all under a row.
+    in property <[TableRow]> tree-rows;
+    callback tree-requested(row: int, action: TableTreeAction);
+    // The special entries (`docs/screens.md` § 4.9, `src/kit_tree.rs`): one of each, with their icons and tooltips.
+    in property <[TableRow]> special-rows;
+    in property <int> sort-column: 1;
+    in property <TableSortDirection> sort-direction: TableSortDirection.descending;
+    // What the table last asked for, in words.
+    in property <string> said;
+    // The room the sample's columns start with: the tables are as wide as their columns and the Columns… button. The
+    // first room never comes through `room-reported`, so Rust reads this once.
+    out property <length> sample-room: Size.column-name + Size.column-size + Size.column-count + Size.column-date + Size.column-attributes + Size.column-percent;
+
+    // Whether the live table has a row selected: Esc clears it only then, and goes on otherwise.
+    in property <bool> has-selection;
+    callback select(row: int, gesture: TableGesture);
+    callback sort(column: int, direction: TableSortDirection);
+    callback activated(row: int);
+    callback context-menu(row: int);
+    callback room-reported(room: length);
+
+    // The live table's rename (§ 6.5): Rust checks the name typed, and says what is wrong with it.
+    in property <string> rename-error;
+    callback rename-edited(row: int, text: string);
+    callback rename-committed(row: int, text: string);
+    callback rename-cancelled(row: int);
+
+    // The actions sample (`crates/dome-ui/ui/components/table/table.slint`, an `actions` column): its rows from Rust,
+    // whose cells share these lists of actions, and their selection; the line that says what the table last reported.
+    in property <[TableRow]> action-rows;
+    callback action-select(row: int, gesture: TableGesture);
+    in-out property <string> action-said;
+    out property <[MenuEntry]> file-actions: [
+        { id: "open", label: "Open", icon: Icons.external-link },
+        { id: "show", label: "Show in folder", icon: Icons.folder-open },
+        { id: "delete", label: "Delete", icon: Icons.trash-2, variant: MenuItemVariant.danger },
+        { id: "properties", label: "Properties", icon: Icons.info },
+    ];
+    // An online-only file: Open is disabled, and says why.
+    out property <[MenuEntry]> online-actions: [
+        {
+            id: "open",
+            label: "Open",
+            icon: Icons.external-link,
+            disabled: true,
+            reason: "Online only: download it first"
+        },
+        { id: "show", label: "Show in folder", icon: Icons.folder-open },
+        { id: "delete", label: "Delete", icon: Icons.trash-2, variant: MenuItemVariant.danger },
+        { id: "properties", label: "Properties", icon: Icons.info },
+    ];
+    // Two actions: both are buttons, no «…».
+    out property <[MenuEntry]> two-actions: [
+        { id: "open", label: "Open", icon: Icons.external-link },
+        { id: "show", label: "Show in folder", icon: Icons.folder-open },
+    ];
+}
+
+export component KitTableSection inherits VerticalLayout {
+    // How many rows the sample shows, and its width: the columns and the Columns… button.
+    property <int> shown-rows: 12;
+    property <length> sample-width: KitTableData.sample-room + Size.table-columns-button;
+    // Read by the gesture test (`tests/kit_gestures_headless.rs`): where the live table is, its first row and how far its
+    // columns are scrolled sideways.
+    out property <Point> live-at: live.absolute-position;
+    out property <int> live-first-row: live.first-row;
+    out property <length> live-scroll-x: live.scroll-x;
+    // The actions sample: its column holds its two buttons and the «…», row-high squares `tool-gap` apart inside the
+    // cell padding; where the test finds it.
+    property <length> actions-width: 3 * Size.row + 2 * Size.tool-gap + 2 * Size.cell-pad-x;
+    property <length> actions-columns-width: Size.column-name + Size.column-size + root.actions-width;
+    // What the empty table's actions last did, in words.
+    property <string> empty-said;
+    out property <Point> actions-at: actions.absolute-position;
+
+    KitSection {
+        title: "Table · 14 million rows, sort, select, keys";
+
+        KitRow {
+            name: "live";
+
+            VerticalLayout {
+                spacing: Spacing.space-8;
+
+                live := KitColumnsTable {
+                    preferred-width: root.sample-width;
+                    height: Size.header-row + root.shown-rows * Size.row;
+                    label: "Fake files";
+                    column-picker: true;
+                    rows: KitTableData.rows;
+                    has-selection: KitTableData.has-selection;
+                    sort-column: KitTableData.sort-column;
+                    sort-direction: KitTableData.sort-direction;
+                    select(row, gesture) => {
+                        KitTableData.select(row, gesture);
+                    }
+                    sort-requested(column, direction) => {
+                        KitTableData.sort(column, direction);
+                    }
+                    activated(row) => {
+                        KitTableData.activated(row);
+                    }
+                    context-menu-requested(row, x, y) => {
+                        KitTableData.context-menu(row);
+                    }
+                    room-reported(room) => {
+                        KitTableData.room-reported(room);
+                    }
+                    rename-error: KitTableData.rename-error;
+                    rename-edited(row, text) => {
+                        KitTableData.rename-edited(row, text);
+                    }
+                    rename-committed(row, text) => {
+                        KitTableData.rename-committed(row, text);
+                    }
+                    rename-cancelled(row) => {
+                        KitTableData.rename-cancelled(row);
+                    }
+                }
+
+                Label {
+                    text: KitTableData.said;
+                    step: TypeStep.caption;
+                    tone: InkTone.muted;
+                }
+            }
+        }
+
+        // The tree (`crates/dome-ui/ui/components/table/table.slint`): the chevrons, → ← and Num * (the table asks, the
+        // sample answers); a pending row with its ring, an ancestor in `ink-faint`, a cut row (src) faded, a row
+        // included in a selected folder (holiday.jpg) lighter, the badges. Its selection is not wired in the Kit: the
+        // rows are a sample.
+        KitRow {
+            name: "tree";
+
+            KitColumnsTable {
+                preferred-width: root.sample-width;
+                height: Size.header-row + 7 * Size.row;
+                label: "Sample tree";
+                column-picker: true;
+                rows: KitTableData.tree-rows;
+                tree: true;
+                tree-requested(row, action) => {
+                    KitTableData.tree-requested(row, action);
+                }
+            }
+        }
+
+        // The keyboard's look, forced (`kit-state: focus`): the cursor row's frame over the selection in its focused
+        // colour. Shown live only, in the «live» table, since each needs the focus or a held press that a sample cannot
+        // keep: the header's frame (Tab from the rows), the rename field and its error bubble (F2, then a «:»), a
+        // dragged column's ghost and its drop line (drag a header), and in «actions» the stop's ring and the «…» held
+        // while its menu is open.
+        KitRow {
+            name: "keyboard";
+
+            KitColumnsTable {
+                preferred-width: root.sample-width;
+                height: Size.header-row + 7 * Size.row;
+                label: "Tree, focused from the keyboard";
+                column-picker: true;
+                rows: KitTableData.tree-rows;
+                tree: true;
+                kit-state: KitState.focus;
+                cursor-row: 2;
+            }
+        }
+
+        // The special entries (`docs/screens.md` § 4.9): a junction and a file's symbolic link with «→ target», an
+        // online-only file, a folder holding online-only files, a hard link and an unreadable folder; hover a name for
+        // its tooltip.
+        KitRow {
+            name: "special";
+
+            KitColumnsTable {
+                preferred-width: root.sample-width;
+                height: Size.header-row + KitTableData.special-rows.length * Size.row;
+                label: "Special entries";
+                column-picker: true;
+                rows: KitTableData.special-rows;
+            }
+        }
+
+        // Without `column-picker` (the default): no Columns… button and no band for it, so the columns have the whole
+        // width; the same columns and rows, a short table whose rows fit, so no scroll bar either.
+        KitRow {
+            name: "plain";
+
+            // As wide as the other tables less their Columns… button, also when they give way: its room is theirs.
+            HorizontalLayout {
+                padding-right: Size.table-columns-button;
+
+                KitColumnsTable {
+                    preferred-width: KitTableData.sample-room;
+                    height: Size.header-row + 7 * Size.row;
+                    label: "Table without the Columns… button";
+                    rows: KitTableData.tree-rows;
+                    tree: true;
+                }
+            }
+        }
+
+        // The empty state (`crates/dome-ui/ui/components/table/table.slint`): a table with no row shows its EmptyState,
+        // here with a description and its two actions (§ 6.6); the line under it says which was clicked.
+        KitRow {
+            name: "empty";
+
+            VerticalLayout {
+                spacing: Spacing.space-8;
+
+                KitColumnsTable {
+                    preferred-width: root.sample-width;
+                    height: Size.header-row + 7 * Size.row;
+                    label: "Empty table";
+                    column-picker: true;
+                    empty-description: "Nothing matches “*.psd” on C:";
+                    empty-action: "Clear search";
+                    empty-second-action: "Change the search";
+                    empty-action-clicked => {
+                        root.empty-said = "clear search";
+                    }
+                    empty-second-action-clicked => {
+                        root.empty-said = "change the search";
+                    }
+                }
+
+                Label {
+                    text: root.empty-said;
+                    step: TypeStep.caption;
+                    tone: InkTone.muted;
+                }
+            }
+        }
+
+        // Off (`enabled: false`): the tree sample faded, taking no click, no key and no Tab, its Columns… button too.
+        KitRow {
+            name: "disabled";
+
+            KitColumnsTable {
+                preferred-width: root.sample-width;
+                height: Size.header-row + 7 * Size.row;
+                label: "Disabled table";
+                column-picker: true;
+                enabled: false;
+                rows: KitTableData.tree-rows;
+                tree: true;
+            }
+        }
+
+        // An `actions` column (`crates/dome-ui/ui/components/table/table.slint`): hover a row, select one or move the
+        // cursor to it, and its actions show; Open and Show in folder are buttons, the «…» lists them all with Delete
+        // and Properties. The keys: → on a row (or Tab), ← → between the stops, Enter or Space, Esc. One row's Open is
+        // disabled, one row has two actions only.
+        KitRow {
+            name: "actions";
+
+            VerticalLayout {
+                spacing: Spacing.space-8;
+
+                actions := Table {
+                    preferred-width: root.actions-columns-width;
+                    height: Size.header-row + KitTableData.action-rows.length * Size.row;
+                    label: "Files with actions";
+                    column-resize: false;
+                    column-reorder: false;
+                    column-sort: false;
+                    columns: [
+                        { title: "Name", width: Size.column-name, kind: TableColumnKind.text },
+                        { title: "Size", width: Size.column-size, kind: TableColumnKind.size },
+                        { title: "", width: root.actions-width, kind: TableColumnKind.actions, inline-actions: 2 },
+                    ];
+                    columns-width: root.actions-columns-width;
+                    rows: KitTableData.action-rows;
+                    select(row, gesture) => {
+                        KitTableData.action-select(row, gesture);
+                    }
+                    cell-action(row, column, id) => {
+                        KitTableData.action-said = "\{id} on row \{row}, column \{column}";
+                    }
+                    activated(row) => {
+                        KitTableData.action-said = "opened row \{row}";
+                    }
+                    context-menu-requested(row) => {
+                        KitTableData.action-said = "menu on row \{row}";
+                    }
+                }
+
+                Label {
+                    text: KitTableData.action-said;
+                    step: TypeStep.caption;
+                    tone: InkTone.muted;
+                }
+            }
+        }
+
+        // A `path` column (`crates/dome-ui/ui/components/table/table.slint`, § 4.9's Folder): a path too long for it
+        // keeps its start and its end around «…», the whole path in its tooltip; the column takes what the Name leaves,
+        // so narrowing the window shortens more of them.
+        KitRow {
+            name: "paths";
+
+            paths := Table {
+                preferred-width: Size.dialog-lg;
+                height: Size.header-row + 3 * Size.row;
+                label: "Files and their folders";
+                column-resize: false;
+                column-reorder: false;
+                column-sort: false;
+                columns: [
+                    { title: "Name", width: Size.column-name, kind: TableColumnKind.text },
+                    {
+                        title: "Folder",
+                        width: max(Size.column-min, paths.width - Size.column-name),
+                        kind: TableColumnKind.path
+                    },
+                ];
+                columns-width: Size.column-name + max(Size.column-min, paths.width - Size.column-name);
+                rows: [
+                    {
+                        kind: TableEntryKind.file,
+                        cells: [{ text: "notes.txt" }, { text: "C:\\Users\\stefa\\Documents" }]
+                    },
+                    {
+                        kind: TableEntryKind.file,
+                        cells: [
+                            { text: "output.rlib" },
+                            {
+                                text: "C:\\Users\\stefa\\Projects\\disk-dome\\target\\debug\\build\\diskdome-ui-4f2a9c1e\\out"
+                            },
+                        ],
+                    },
+                    {
+                        kind: TableEntryKind.file,
+                        cells: [
+                            { text: "basegame_4_gamedata.archive" },
+                            {
+                                text: "D:\\Games\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077\\archive\\pc\\content"
+                            },
+                        ],
+                    },
+                ];
+            }
+        }
+    }
+}

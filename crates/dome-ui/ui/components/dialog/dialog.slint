@@ -1,0 +1,697 @@
+// Dialog (`docs/slint.md` › Layers and collisions, `docs/slint.md` › Elevation): a modal level-2 surface (`raised`,
+// `edge`, radius `panel`, the level-2 shadow) centred over a `scrim`: its title (`title`), a body whose description
+// (`body`) wraps and whose free content follows it, the buttons `dialog-button` tall (32 in both densities: dialogs
+// keep the normal sizes, `docs/slint.md` › Sizes and density) at the bottom right in the order given (Windows: primary
+// first, «Move to Recycle Bin» then «Cancel»); when that row is wider than the panel's inside, they stack full width in
+// the same order, the first on top (shadcn's narrow footer), so no label is cut. As wide as its `size` (`small` 400,
+// `normal` 520, `large` 680), never closer than `margin` to the edges; as tall as its content, at most the room less
+// `margin` above and below: the body then scrolls between the title and the buttons, its scroll bar over the right
+// padding, and is a Tab stop of its own named by the title, scrolled by the arrows, PgUp / PgDn, Home and End.
+// `dialog-pad` between title, body and footer, only around the parts that are there; `dialog-gap` between the body's
+// blocks. It fades in over `slow` while its surface grows from 98 % (the content stays put: the software renderer
+// cannot scale, and a narrowing body would re-wrap), and fades out over `fast`.
+//
+// Its parts, for the dialogs that are more than a question (Settings, the keyboard shortcuts, About; `docs/screens.md`
+// § 6.10, § 6.19). Slint gives a component one place for its children, so the body's content is the children and the
+// other parts are properties:
+// - `fixed-width` and `fixed-height` replace the width of `size` and the height of the content (0: not fixed), still
+//   never closer than `margin` to the edges: Settings 780 × 560, About 560 wide with tabs of the same height.
+// - `body-layout`: `padded` (the default) pads the body by `dialog-pad` and scrolls it as a whole; `flush` lays the
+//   content edge to edge inside the panel's edge, at the body's whole room, scrolling nothing (the content scrolls its
+//   own parts: Settings' side column and section, About's tabs), and draws no description (still said).
+// - `title-shown` off hides the title row (Settings names itself in its side column); the title still names the dialog.
+// - A non-empty `search-placeholder` puts a `SearchField` (no toggles) at the end of the title row, the title taking
+//   what it leaves (the shortcuts' «Search an action or a key»): its `search-text`, its `search-requested`.
+// - The footer's start: `start-actions` at its left in the order given (`start-activated`; «Restore the defaults…»),
+//   then `footer-note`, a muted line that wraps in the room between them and the actions («Changes apply at once»).
+//   Tab meets them before the actions; stacked, the note comes first, then the start actions, then the actions.
+//   A `flush` dialog's footer is a bar `dialog-bar` tall under a `line`, its buttons in the middle.
+//
+// Modal: the scrim takes every click, hover and wheel; a click on it does nothing unless `close-on-scrim`. While it is
+// open it counts in `Modal` (`crates/dome-ui/ui/modal.slint`), which the window's chrome outside the scrim reads: an
+// app's title bar keeps its tabs and menus inert, and the close caption button calls `cancel()` on the dialog opened
+// last instead of closing the window (as Windows disables the owner of a modal dialog); removed while open (its `if`
+// turned off), it stops counting within two `Motion.modal-watch` checks (`ModalWatch`). Every key the controls inside
+// leave stops at the dialog (the screen's shortcuts never fire behind it), except Tab and Shift+Tab,
+// which go round inside: past the last action to the first control, before the first control to the last action.
+// Enter from anywhere chooses the default action (`default-index`, declared per dialog; «Cancel» for an irreversible
+// action): a focused button takes Enter itself, a check box leaves it, a disabled default leaves Enter without effect.
+// Esc (unless `close-on-escape` is off) and `cancel()` (the window's close button) choose the cancel action as a click
+// on it would (a disabled one leaves them without effect), or close with `activated(-1)` when there is none. An action
+// with `keep-open` leaves it open; a disabled one says its `reason` in its tooltip. On opening the focus goes to the
+// default action (`DialogFocus.default-action`, Windows) or the first control (`first`, Radix); a disabled default
+// sends it to the first control. `activate-default()` is Enter for a field that takes Enter itself. A delete
+// confirmation (`docs/screens.md` § 6.4) is a Dialog with «Cancel» as its default; «asks twice» is a second dialog
+// opened from the first one's `activated`, the first one closing.
+//
+// Accessibility: a group named by its title, described by its description (Slint 1.19 has no dialog role); as it
+// opens, the title and the description are said in one polite live region, since the focus lands on a button (a full
+// stop between them when the title has no end mark of its own). The actions keep the order given in either footer, so
+// Tab meets them the same way.
+//
+// Not done: the controls a screen puts in the body follow the density like everywhere else, and the buttons' icons
+// shrink to the compact `icon`: density is the `Size` global, and Slint cannot scope a global to a subtree. With
+// `start-actions` and no `actions`, Shift+Tab from the first control goes round to the first control, not to the last
+// start action: no dialog has that footer (a dialog without actions closes by Esc only), so the focus request stays on
+// the actions.
+//
+// Not a `PopupWindow`: Slint fixes a popup's place and size when it shows (`window.rs`, show_popup), so a scrim over
+// the window would not follow a resize; a popup that is not a menu swallows every click outside it, so the title
+// bar's own buttons would stop working; and the window's one tooltip (`DomeWindow`) would be drawn under it. The
+// dialog is drawn in the window instead, at `Layers.z-dialog`, over the element it is placed in: put it in the
+// window's content (under the title bar), after the rest. Menus opened from inside it are popups, so above it.
+//
+// The focus goes back where it was through `closed`: Slint lets no component know which element had the focus, so
+// the screen moves it back (to the button that opened the dialog), as with `Menu`.
+
+import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { Border } from "../../tokens/border.slint";
+import { Shadow } from "../../tokens/shadow.slint";
+import { Layers } from "../../tokens/layers.slint";
+import { Theme } from "../../tokens/theme.slint";
+import { Motion } from "../../tokens/motion.slint";
+import { TypeStep } from "../../tokens/type.slint";
+import { KitState } from "../../kit-state.slint";
+import { InputMode } from "../../input-mode.slint";
+import { Modal } from "../../modal.slint";
+import { FocusSentinel } from "../../primitives/focus-sentinel.slint";
+import { PointerShield } from "../../primitives/pointer-shield.slint";
+import { Label, LabelWrap } from "../label/label.slint";
+import {
+    Button,
+    ButtonVariant,
+    ButtonSize,
+    ButtonWidth,
+} from "../button/button.slint";
+import { ScrollBarVisibility } from "../scroll-bar/scroll-bar.slint";
+import { ScrollArea, ScrollAxis } from "../scroll-area/scroll-area.slint";
+import {
+    SearchField,
+    SearchFieldToggles,
+} from "../search-field/search-field.slint";
+import { InkTone } from "../../tones.slint";
+
+// A dialog's width: `small` 400, `normal` 520, `large` 680.
+export enum DialogSize { small, normal, large }
+
+// How the body holds its content: `padded`, `dialog-pad` inside the panel, scrolling as a whole (a question, a form);
+// `flush`, edge to edge inside the panel's edge at the body's whole room, scrolling nothing (Settings' side column and
+// section, About's tabs).
+export enum DialogBodyLayout { padded, flush }
+
+// Where the focus goes when a dialog opens: to its `default-action`, as Windows (a delete confirmation's
+// «Cancel»), or to the `first` control in it, as Radix.
+export enum DialogFocus { default-action, first }
+
+// One button of the footer. `variant` has no useful default (a struct field takes the enum's first value,
+// `primary`): set it on every action. `text` is never empty: it is also the button's accessible name, and an icon
+// with no text would leave the button unnamed. `reason` is said in the tooltip, on a disabled one why it cannot be used.
+export struct DialogAction {
+    text: string,
+    icon: image,
+    variant: ButtonVariant,
+    disabled: bool,
+    reason: string,
+    // Choosing it leaves the dialog open (an «Apply» that keeps Settings on screen).
+    keep-open: bool,
+}
+
+// Size → width. One place, so the Kit and the screens can never disagree (the Kit sizes its frames with it).
+export global DialogLook {
+    public pure function width(size: DialogSize) -> length {
+        return size == DialogSize.small ? Size.dialog-sm : size == DialogSize.large ? Size.dialog-lg : Size.dialog-md;
+    }
+}
+
+// One action's button as both footers draw it, the measured row and the shown one: what sets a button's width is set
+// here once, so the measure cannot miss a field the footer draws.
+component DialogActionButton inherits Button {
+    in property <DialogAction> action;
+    // The footer's buttons are stacked full width.
+    in property <bool> stacked;
+
+    text: root.action.text;
+    icon: root.action.icon;
+    variant: root.action.variant;
+    size: ButtonSize.large;
+    width-mode: root.stacked ? ButtonWidth.fill : ButtonWidth.hug;
+    // `large` shrinks in compact; a dialog keeps the normal height.
+    height: Size.dialog-button;
+    enabled: !root.action.disabled;
+    // The reason belongs to a disabled action only: on an enabled one it would show on keyboard focus, wrongly, and
+    // take the Esc meant for the dialog.
+    tooltip: root.action.disabled ? root.action.reason : "";
+}
+
+// A `Rectangle`, so it covers the element it is placed in (a `%` size on the root would copy it into every use,
+// `docs/slint.md` › Slint 1.19 traps).
+export component Dialog inherits Rectangle {
+    // Written by the screen to open it and by the dialog when it closes itself (an action, Esc): both sides write.
+    in-out property <bool> open;
+    in property <string> title;
+    // The first text of the body, wrapped; free content (`@children`) follows it.
+    in property <string> description;
+    in property <DialogSize> size: DialogSize.normal;
+    in property <[DialogAction]> actions;
+    // The action Enter chooses from anywhere in the dialog; -1 for none. For an irreversible action, «Cancel».
+    in property <int> default-index: -1;
+    // The action Esc and `cancel()` choose; -1 closes without one (`activated(-1)`).
+    in property <int> cancel-index: -1;
+    // Where the focus goes when it opens: the default action, as Windows, or the first control, as Radix.
+    in property <DialogFocus> initial-focus: DialogFocus.default-action;
+    in property <bool> close-on-escape: true;
+    // A click on the scrim closes it, as Radix's Dialog; off by default, as Windows' modal dialogs and Radix's
+    // AlertDialog.
+    in property <bool> close-on-scrim: false;
+    // How far the dialog stays inside the element it covers; a taller body scrolls.
+    in property <length> margin: Size.dialog-margin;
+    // The panel's width and height when they do not come from `size` and the content (Settings 780 × 560); 0 for not
+    // fixed. Never closer than `margin` to the edges.
+    in property <length> fixed-width;
+    in property <length> fixed-height;
+    in property <DialogBodyLayout> body-layout: DialogBodyLayout.padded;
+    // Off, no title row: the content names the dialog itself (Settings' side column); the title still names it to
+    // screen readers.
+    in property <bool> title-shown: true;
+    // Not empty: a search field at the end of the title row, with this placeholder (and accessible name).
+    in property <string> search-placeholder;
+    // The search field's text: written by the user typing and by the screen (to clear it), both sides write.
+    in-out property <string> search-text;
+    // The footer's own buttons at its start («Restore the defaults…»), before the note and the actions.
+    in property <[DialogAction]> start-actions;
+    // A muted line in the footer, between the start actions and the actions («Changes apply at once: nothing to save»).
+    in property <string> footer-note;
+    // The Kit window only (`docs/slint.md` › The Kit): a sample that is not `live` is a still picture: drawn at once,
+    // it takes no focus on opening and its buttons do nothing, so it stays open. A title row's search field still takes
+    // a click and typing (it changes only the picture's own `search-text`): disabled, it would fade, a wrong picture.
+    in property <KitState> kit-state: KitState.live;
+
+    // The surface's place in the dialog's own coordinates (the tests read it).
+    out property <length> panel-width: min(root.fixed-width > 0 ? root.fixed-width : DialogLook.width(root.size), root.width - 2 * root.margin);
+    out property <length> panel-height: min(root.fixed-height > 0 ? root.fixed-height : content.preferred-height, root.height - 2 * root.margin);
+    // On whole pixels, so the text inside is not blurred.
+    out property <length> panel-x: Math.round((root.width - root.panel-width) / 2 / Size.unit) * Size.unit;
+    out property <length> panel-y: Math.round((root.height - root.panel-height) / 2 / Size.unit) * Size.unit;
+
+    // An action chosen (a click, Enter on the default one, Esc on the cancel one); -1 when it closed without one.
+    callback activated(index: int);
+    // It closed, whatever closed it: the screen moves the focus back (to the button that opened it).
+    callback closed();
+    // A start action chosen (`start-actions`); it closes the dialog unless it has `keep-open`.
+    callback start-activated(index: int);
+    // The search to apply (the title row's search field): after the typing rests, on Enter, on clearing.
+    callback search-requested(text: string);
+
+    // The window's close button: the same as Esc. The cancel action is chosen as a click would: disabled (a step that
+    // cannot stop) it does nothing, with `keep-open` the dialog stays.
+    public function cancel() {
+        if (!root.open || !root.live) {
+            return;
+        }
+        if (root.cancel-index >= 0 && root.cancel-index < root.actions.length) {
+            root.choose(root.cancel-index);
+            return;
+        }
+        root.activated(-1);
+        root.open = false;
+    }
+
+    // What Enter does; a screen calls it from a field that takes Enter itself (a `TextField`'s `accepted`).
+    public function activate-default() {
+        root.choose(root.default-index);
+    }
+
+    property <bool> live: root.kit-state == KitState.live;
+
+    // What the live region says: the title, then the description as a sentence of its own. A title without its own end
+    // mark («Delete 12 files») gets a full stop, or Narrator runs the two together with no pause.
+    pure function announcement() -> string {
+        if (root.description == "") {
+            return root.title;
+        }
+        if (root.title.ends-with(".") || root.title.ends-with("?") || root.title.ends-with("!")) {
+            return root.title + " " + root.description;
+        }
+        return root.title + ". " + root.description;
+    }
+
+    // Drives the look; follows `open` once the start values have been read, so the fade runs.
+    property <bool> shown;
+    property <float> grow: root.shown ? 1 : Motion.dialog-scale-from;
+    // The software renderer puts things on whole pixels: the few pixels of growth run at an even pace, as the rise of
+    // menus (`docs/slint.md` › Motion), or eased they would come in jumps.
+    animate grow {
+        duration: root.shown ? Motion.slow : Motion.fast;
+        easing: Motion.rise-easing;
+    }
+    property <bool> has-body: body-content.preferred-height > 0;
+    property <bool> flush: root.body-layout == DialogBodyLayout.flush;
+    // From the panel's edge to its content: `dialog-pad` inside the edge.
+    property <length> inset: Spacing.dialog-pad + Border.border-hairline;
+    // The body's room: `inset` from the edge when padded, just inside the edge when flush; under the title row
+    // `dialog-pad` below it, for a body that is there.
+    property <length> body-side: root.flush ? Border.border-hairline : root.inset;
+    property <length> body-top: root.title-shown ? (root.has-body ? Spacing.dialog-pad : 0) : root.body-side;
+    // The footer's start: its own buttons, its note. With either the footer spans the row, the start at its left.
+    property <bool> has-start: root.start-actions.length > 0 || root.footer-note != "";
+    property <bool> has-footer: root.has-start || root.actions.length > 0;
+    property <int> note-rows: root.footer-note != "" ? 1 : 0;
+    // A flush dialog's footer is a bar `dialog-bar` tall over its `line`, the buttons in its middle.
+    property <length> bar-pad: (Size.dialog-bar - Size.dialog-button) / 2;
+    // The actions' row is wider than the panel's inside: they stack, each label whole (shadcn's narrow footer).
+    // With a start, the row has one gap more, between the start and the actions.
+    property <bool> stacked: actions-row.preferred-width + (root.has-start ? Size.dialog-button-gap : 0) > root.panel-width - 2 * root.inset;
+    // Raised to move the focus to the action at `focus-index` (only the repeated button can take it).
+    property <int> focus-request;
+    property <int> focus-index: -1;
+    // A wrap in progress: a dialog with nothing to focus must not wrap for ever.
+    property <bool> wrapping;
+    // Slint animates a change only from a value it has already read (`PopupSurface`).
+    property <float> start-opacity;
+    property <float> start-grow;
+    // Counted in `Modal` while open and live; its id there, and the dialog that was on top when it opened.
+    property <bool> counted;
+    property <int> modal-id;
+    property <int> modal-below;
+    // The window's close button asked `Modal` to cancel: the dialog opened last answers.
+    property <int> cancels: Modal.cancels;
+    // While counted it answers `ModalWatch`'s beat: removed while open, it answers no more and stops counting.
+    property <int> beat: root.counted ? Modal.beat : 0;
+
+    // Counts the dialog in `Modal` as it opens and out as it closes, once each.
+    function count-in-modal(on: bool) {
+        if (on == root.counted) {
+            return;
+        }
+        root.counted = on;
+        if (on) {
+            Modal.open-count += 1;
+            root.modal-below = Modal.top;
+            root.modal-id = Modal.take-id();
+            Modal.top = root.modal-id;
+        } else {
+            Modal.open-count -= 1;
+            if (Modal.top == root.modal-id) {
+                Modal.top = root.modal-below;
+                // The dialog below may have closed first (out of order): the dialogs still open say which is on top.
+                Modal.ask();
+            }
+        }
+    }
+
+    changed cancels => {
+        if (root.counted && Modal.top == root.modal-id) {
+            root.cancel();
+        }
+    }
+    changed beat => {
+        if (root.counted) {
+            Modal.answer(root.modal-id);
+        }
+    }
+
+    function usable(index: int) -> bool {
+        return index >= 0 && index < root.actions.length && !root.actions[index].disabled;
+    }
+
+    function choose(index: int) {
+        if (!root.open || !root.live || !root.usable(index)) {
+            return;
+        }
+        root.activated(index);
+        if (!root.actions[index].keep-open) {
+            root.open = false;
+        }
+    }
+
+    // A start action's button is enabled only when its action is, so only the dialog's state is checked here.
+    function choose-start(index: int) {
+        if (!root.open || !root.live) {
+            return;
+        }
+        root.start-activated(index);
+        if (!root.start-actions[index].keep-open) {
+            root.open = false;
+        }
+    }
+
+    function focus-action(index: int) {
+        root.focus-index = index;
+        root.focus-request += 1;
+    }
+
+    // Whether the action at `index` is the one asked to take the focus; the request is then served.
+    function serve-focus(index: int) -> bool {
+        if (index != root.focus-index) {
+            return false;
+        }
+        root.focus-index = -1;
+        return true;
+    }
+
+    function take-focus() {
+        if (root.initial-focus == DialogFocus.default-action && root.usable(root.default-index)) {
+            root.focus-action(root.default-index);
+        } else {
+            root.focus-first();
+        }
+    }
+
+    // `first-stop` refuses the focus, so Slint hands it to the next control in the dialog.
+    function focus-first() {
+        if (root.wrapping) {
+            return;
+        }
+        root.wrapping = true;
+        first-stop.focus();
+        root.wrapping = false;
+    }
+
+    init => {
+        if (root.live) {
+            root.start-opacity = layer.opacity;
+            root.start-grow = root.grow;
+        }
+        root.shown = root.open;
+        root.count-in-modal(root.open && root.live);
+        if (root.open && root.live) {
+            root.take-focus();
+        }
+    }
+
+    changed open => {
+        root.shown = root.open;
+        root.count-in-modal(root.open && root.live);
+        if (root.open) {
+            if (root.live) {
+                root.take-focus();
+            }
+        } else {
+            root.closed();
+        }
+    }
+
+    z: Layers.z-dialog;
+
+    // While it fades out it is still drawn; then it is gone, and takes no pointer event. On a child: a root with
+    // `visible` is copied into every use (`docs/slint.md` › Slint 1.19 traps).
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        visible: root.open || layer.opacity > 0;
+
+        // The actions' row at its preferred width, never drawn, focused or read: measured apart from the footer, whose
+        // width follows the choice it makes. An explicit place, or its size would merge into the dialog's.
+        actions-row := HorizontalLayout {
+            x: 0;
+            y: 0;
+            width: 0;
+            height: 0;
+            visible: false;
+            spacing: Size.dialog-button-gap;
+
+            for action in root.start-actions: DialogActionButton {
+                action: action;
+                focusable: false;
+                accessible-role: none;
+            }
+
+            for action in root.actions: DialogActionButton {
+                action: action;
+                focusable: false;
+                accessible-role: none;
+            }
+        }
+
+        // Disabled, so it never takes the focus; keys the controls inside leave still come here.
+        keys := FocusScope {
+            width: 100%;
+            height: 100%;
+            enabled: false;
+            key-pressed(event) => {
+                if (event.text == Key.Return) {
+                    root.choose(root.default-index);
+                    return accept;
+                }
+                if (event.text == Key.Escape) {
+                    if (root.close-on-escape) {
+                        root.cancel();
+                    }
+                    return accept;
+                }
+                // Tab and Shift+Tab go to the window, which moves the focus; the stops at both ends bring it round.
+                if ((event.text == Key.Tab || event.text == Key.Backtab)
+                    && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta) {
+                    return reject;
+                }
+                // Modal: no key reaches the screen behind (its shortcuts: Del must not delete).
+                return accept;
+            }
+
+            // Narrator says the question as the dialog opens: the focus lands on a button, which says only its own name, and
+            // Slint 1.19 has no dialog role. One polite live region, the title then the description: two raised in the same
+            // frame as the focus move could lose the first, the title. Nothing drawn.
+            if root.open && root.live: Rectangle {
+                width: 0;
+                height: 0;
+                accessible-role: text;
+                accessible-label: root.announcement();
+                accessible-live-region: AccessibleLiveness.polite;
+            }
+
+            // The pointer never reaches what is behind: clicks, hover and the wheel stop here.
+            PointerShield {
+                enabled: root.open;
+                clicked => {
+                    if (root.close-on-scrim) {
+                        root.cancel();
+                    }
+                }
+            }
+
+            layer := Rectangle {
+                width: 100%;
+                height: 100%;
+                background: Theme.scrim;
+                opacity: root.shown ? 1 : 0;
+                animate opacity {
+                    duration: root.shown ? Motion.slow : Motion.fast;
+                    easing: Motion.ease-out;
+                }
+
+                panel := Rectangle {
+                    x: root.panel-x;
+                    y: root.panel-y;
+                    width: root.panel-width;
+                    height: root.panel-height;
+                    accessible-role: groupbox;
+                    accessible-label: root.title;
+                    accessible-description: root.description;
+
+                    // The level-2 surface (`docs/slint.md` › Elevation). It grows from 98 % (`docs/slint.md` › Motion)
+                    // while the content stays put: Slint's software renderer cannot scale, and a narrowing content would
+                    // re-wrap its text on every frame.
+                    Rectangle {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: parent.width * root.grow;
+                        height: parent.height * root.grow;
+                        background: Theme.raised;
+                        border-width: Border.border-hairline;
+                        border-color: Theme.edge;
+                        border-radius: Radius.radius-panel;
+                        drop-shadow-color: Theme.shadow;
+                        drop-shadow-offset-y: Shadow.shadow-2-y;
+                        drop-shadow-blur: Shadow.shadow-2-blur;
+                    }
+
+                    // A click on the surface is not a click on the scrim.
+                    PointerShield {
+                        enabled: root.open;
+                    }
+
+                    // Reached by Shift+Tab from the first control: the focus goes round to the last action.
+                    FocusSentinel {
+                        enabled: root.live;
+                        reached => {
+                            InputMode.keyboard = true;
+                            if (root.actions.length > 0) {
+                                root.focus-action(root.actions.length - 1);
+                            } else {
+                                root.focus-first();
+                            }
+                        }
+                    }
+
+                    // Never takes the focus: focusing it hands the focus to the first control after it.
+                    first-stop := FocusSentinel {
+                        enabled: false;
+                    }
+
+                    // `dialog-pad` between title, body and footer (`docs/slint.md` › Spacing), only around parts that are
+                    // there: each part holds its own padding.
+                    content := VerticalLayout {
+                        width: parent.width;
+                        height: parent.height;
+
+                        if root.title-shown: HorizontalLayout {
+                            padding-left: root.inset;
+                            padding-right: root.inset;
+                            padding-top: root.inset;
+                            spacing: Spacing.dialog-gap;
+                            vertical-stretch: 0;
+
+                            Label {
+                                text: root.title;
+                                step: TypeStep.title;
+                                wrap: LabelWrap.word;
+                                min-height: self.preferred-height;
+                                horizontal-stretch: 1;
+                            }
+
+                            if root.search-placeholder != "": VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 0;
+
+                                SearchField {
+                                    placeholder: root.search-placeholder;
+                                    toggles: SearchFieldToggles.none;
+                                    text <=> root.search-text;
+                                    search-requested(text) => {
+                                        root.search-requested(text);
+                                    }
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                            padding-left: root.body-side;
+                            padding-right: root.body-side;
+                            padding-top: root.body-top;
+                            vertical-stretch: 1;
+
+                            // A cut body says it scrolls: its bar sits in the middle of the right padding, beside it. A
+                            // flush body fills its room and scrolls nothing.
+                            ScrollArea {
+                                axis: root.flush ? ScrollAxis.none : ScrollAxis.vertical;
+                                // A body taller than its room is a Tab stop of its own, named by the title, scrolled by the
+                                // keys (WCAG 2.1.1); one that fits is not.
+                                focusable: self.content-height > self.height;
+                                label: root.title;
+                                visibility: ScrollBarVisibility.auto;
+                                bar-overhang: (Spacing.dialog-pad + Size.scrollbar) / 2;
+
+                                body-content := VerticalLayout {
+                                    spacing: root.flush ? 0 : Spacing.dialog-gap;
+
+                                    if root.description != "" && !root.flush: Label {
+                                        text: root.description;
+                                        wrap: LabelWrap.word;
+                                    }
+
+                                    @children
+                                }
+                            }
+                        }
+
+                        // Padded: `inset` around the footer, `dialog-pad` above it when it is there. Flush: a bar inside the
+                        // edge, its `line` on top, the row `dialog-pad` in from the sides and in the bar's middle.
+                        VerticalLayout {
+                            padding-left: root.body-side;
+                            padding-right: root.body-side;
+                            padding-bottom: root.body-side;
+                            padding-top: root.flush || !root.has-footer ? 0 : Spacing.dialog-pad;
+                            vertical-stretch: 0;
+
+                            if root.flush && root.has-footer: Rectangle {
+                                height: Border.border-hairline;
+                                background: Theme.line;
+                            }
+
+                            // In a row: the start at the left, the actions at the end; stacked full width, in the order
+                            // Tab meets them, when the buttons do not fit side by side.
+                            HorizontalLayout {
+                                padding-left: root.flush ? Spacing.dialog-pad : 0;
+                                padding-right: root.flush ? Spacing.dialog-pad : 0;
+                                padding-top: root.flush && root.has-footer ? root.bar-pad - Border.border-hairline : 0;
+                                padding-bottom: root.flush && root.has-footer ? root.bar-pad : 0;
+                                alignment: root.stacked || root.has-start ? LayoutAlignment.stretch : LayoutAlignment.end;
+
+                                GridLayout {
+                                    spacing: Size.dialog-button-gap;
+
+                                    if root.footer-note != "": VerticalLayout {
+                                        row: 0;
+                                        col: root.stacked ? 0 : root.start-actions.length;
+                                        alignment: center;
+                                        horizontal-stretch: 1;
+
+                                        Label {
+                                            min-width: 0;
+                                            text: root.footer-note;
+                                            tone: InkTone.muted;
+                                            wrap: LabelWrap.word;
+                                        }
+                                    }
+
+                                    // Without a note, what pushes the start to the left and the actions to the end.
+                                    if root.start-actions.length > 0 && root.footer-note == "" && !root.stacked: Rectangle {
+                                        row: 0;
+                                        col: root.start-actions.length;
+                                        horizontal-stretch: 1;
+                                    }
+
+                                    for action[index] in root.start-actions: DialogActionButton {
+                                        row: root.stacked ? root.note-rows + index : 0;
+                                        col: root.stacked ? 0 : index;
+                                        action: action;
+                                        stacked: root.stacked;
+                                        clicked => {
+                                            root.choose-start(index);
+                                        }
+                                    }
+
+                                    for action[index] in root.actions: DialogActionButton {
+                                        property <int> request: root.focus-request;
+
+                                        row: root.stacked ? root.note-rows + root.start-actions.length + index : 0;
+                                        col: root.stacked ? 0 : (root.has-start ? root.start-actions.length + 1 : 0) + index;
+                                        action: action;
+                                        stacked: root.stacked;
+                                        // A dialog opened as it is created asks before its buttons exist: they answer when
+                                        // made. The request is served once, so a button made again later does not take the
+                                        // focus.
+                                        init => {
+                                            if (root.serve-focus(index)) {
+                                                self.focus();
+                                            }
+                                        }
+                                        changed request => {
+                                            if (root.serve-focus(index)) {
+                                                self.focus();
+                                            }
+                                        }
+                                        clicked => {
+                                            root.choose(index);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Reached by Tab from the last action: the focus goes round to the first control.
+                    FocusSentinel {
+                        enabled: root.live;
+                        reached => {
+                            InputMode.keyboard = true;
+                            root.focus-first();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

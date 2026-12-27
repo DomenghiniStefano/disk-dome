@@ -1,0 +1,14 @@
+// A control's content, faded as one while it is disabled (`StateLook.faded`): one opacity over everything it holds,
+// never per colour (`docs/slint.md` › Icons). It fills the element it sits in. A component holds its content in it
+// instead of fading its own root, which would make Slint copy the component's whole code into every place using it
+// (`docs/slint.md` › Slint 1.19 traps).
+
+import { StateLook } from "state-look.slint";
+
+export component Faded inherits Rectangle {
+    in property <bool> enabled: true;
+
+    opacity: StateLook.faded(root.enabled);
+
+    @children
+}

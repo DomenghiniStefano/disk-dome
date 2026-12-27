@@ -1,0 +1,324 @@
+// The Select's test window (`tests/select_headless.rs`, `crates/dome-ui/ui/components/select/select.slint`): a select
+// in the top-left corner the test drives by pointer and keyboard, counting `selected`; two selects that hug the item
+// they show, to compare the `longest` width with; a disabled one; a small and a large one; one with its text in the
+// centre and one with an icon, whose pixels the test reads; and a long list near the bottom, which must open on its
+// chosen item. In the middle: one with nothing chosen that goes round, two with a long placeholder, one filling its row
+// and one squeezed. At the right edge, item-aligned: one in the middle, one at the window's top and one at its bottom,
+// and a list taller than the window. In the middle, also a bare focus target a click outside a list lands on. Tests
+// only; texts are the test's own, not translated.
+
+import {
+    DomeWindow,
+    Select,
+    SelectWidth,
+    ControlSize,
+    SelectTextAlign,
+    SelectPosition,
+    Icons,
+    MenuEntry,
+    MenuEntryKind,
+    Size,
+    Spacing,
+} from "@dome-ui";
+
+export global KitSelectProbe {
+    // 0 Size, 1 Name, 2 Last modified (the longest), 3 —, 4 Allocated (disabled), 5 Type
+    out property <[MenuEntry]> entries: [
+        { label: "Size" },
+        { label: "Name" },
+        { label: "Last modified" },
+        { kind: MenuEntryKind.separator },
+        { label: "Allocated", disabled: true, reason: "Not scanned" },
+        { label: "Type" },
+    ];
+    out property <[MenuEntry]> long: [
+        { label: "Item 0" },
+        { label: "Item 1" },
+        { label: "Item 2" },
+        { label: "Item 3" },
+        { label: "Item 4" },
+        { label: "Item 5" },
+        { label: "Item 6" },
+        { label: "Item 7" },
+        { label: "Item 8" },
+        { label: "Item 9" },
+        { label: "Item 10" },
+        { label: "Item 11" },
+        { label: "Item 12" },
+        { label: "Item 13" },
+        { label: "Item 14" },
+        { label: "Item 15" },
+        { label: "Item 16" },
+        { label: "Item 17" },
+        { label: "Item 18" },
+        { label: "Item 19" },
+        { label: "Item 20" },
+        { label: "Item 21" },
+        { label: "Item 22" },
+        { label: "Item 23" },
+        { label: "Item 24" },
+        { label: "Item 25" },
+        { label: "Item 26" },
+        { label: "Item 27" },
+        { label: "Item 28" },
+        { label: "Item 29" },
+    ];
+    // How many times `selected` was called, and the last index it gave.
+    in-out property <int> selections;
+    in-out property <int> last-selected: -1;
+}
+
+export component KitSelectHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    out property <int> current: sort.current-index;
+    out property <bool> sort-open: sort.is-open;
+    out property <bool> disabled-open: disabled.is-open;
+    out property <bool> long-open: long.is-open;
+    out property <length> sort-width: sort.width;
+    out property <length> sort-height: sort.height;
+    out property <length> hug-short-width: hug-short.width;
+    out property <length> hug-longest-width: hug-longest.width;
+    out property <length> hug-short-y: hug-short.y;
+    out property <length> disabled-y: disabled.y;
+    out property <length> long-y: long.y;
+    out property <length> small-height: small.height;
+    out property <length> large-height: large.height;
+    out property <length> centred-y: centred.y;
+    out property <length> centred-width: centred.width;
+    out property <length> iconic-y: iconic.y;
+    out property <length> iconic-width: iconic.width;
+    // A select with nothing chosen, the test resets it between its openings.
+    in-out property <int> fresh-current <=> fresh.current-index;
+    out property <bool> fresh-open: fresh.is-open;
+    out property <length> fresh-x: fresh.x;
+    out property <length> fresh-y: fresh.y;
+    out property <length> wordy-width: wordy.width;
+    out property <length> wordy-hug-width: wordy-hug.width;
+    out property <length> filled-x: filled-row.x;
+    out property <length> filled-y: filled-row.y;
+    out property <length> filled-width: filled.width;
+    out property <length> filled-room: filled-row.width;
+    out property <bool> filled-open: filled.is-open;
+    out property <length> squeezed-width: squeezed.width;
+    out property <int> long-current: long.current-index;
+    out property <length> over-x: over.x;
+    out property <length> over-y: over.y;
+    out property <length> over-width: over.width;
+    out property <length> over-bottom-y: over-bottom.y;
+    out property <length> over-long-x: over-long.x;
+    out property <length> over-long-y: over-long.y;
+    out property <length> over-long-width: over-long.width;
+    out property <bool> over-open: over.is-open;
+    out property <bool> over-top-open: over-top.is-open;
+    out property <length> elsewhere-x: elsewhere.x;
+    out property <length> elsewhere-y: elsewhere.y;
+    out property <bool> elsewhere-focus: elsewhere.has-focus;
+    out property <int> over-top-current: over-top.current-index;
+
+    // `popper`: the test clicks its rows under it.
+    sort := Select {
+        x: 0;
+        y: 0;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        label: "Order";
+        placeholder: "Sort by";
+        position: SelectPosition.popper;
+        selected(index) => {
+            KitSelectProbe.selections += 1;
+            KitSelectProbe.last-selected = index;
+        }
+    }
+
+    hug-short := Select {
+        x: 0;
+        y: Size.toolbar * 4;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        width-mode: SelectWidth.chosen;
+        current-index: 0;
+    }
+
+    hug-longest := Select {
+        x: 0;
+        y: Size.toolbar * 5;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        width-mode: SelectWidth.chosen;
+        current-index: 2;
+    }
+
+    disabled := Select {
+        x: 0;
+        y: Size.toolbar * 6;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        placeholder: "Disabled";
+        enabled: false;
+    }
+
+    small := Select {
+        x: 0;
+        y: Size.toolbar * 7;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        size: ControlSize.small;
+        current-index: 0;
+    }
+
+    large := Select {
+        x: 0;
+        y: Size.toolbar * 8;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        size: ControlSize.large;
+        current-index: 0;
+    }
+
+    // `longest` wide, showing the short «Size»: the room around the text shows where it sits.
+    centred := Select {
+        x: 0;
+        y: Size.toolbar * 9;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        text-align: SelectTextAlign.center;
+        current-index: 0;
+    }
+
+    iconic := Select {
+        x: 0;
+        y: Size.toolbar * 10;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        icon: Icons.arrow-down;
+        current-index: 0;
+    }
+
+    // Nothing chosen, going round at the ends.
+    fresh := Select {
+        x: parent.width / 2;
+        y: 0;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        placeholder: "Fresh";
+        wrap-around: true;
+    }
+
+    // A placeholder longer than every item: `longest`, showing a short item, is as wide as one that hugs the
+    // placeholder.
+    wordy := Select {
+        x: parent.width / 2;
+        y: Size.toolbar * 5;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        current-index: 0;
+        placeholder: "A placeholder longer than every item";
+    }
+
+    wordy-hug := Select {
+        x: parent.width / 2;
+        y: Size.toolbar * 6;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        width-mode: SelectWidth.chosen;
+        placeholder: "A placeholder longer than every item";
+    }
+
+    // `fill` in a row wider than the list's minimum, and one squeezed below the button's minimum.
+    filled-row := HorizontalLayout {
+        x: parent.width / 2;
+        y: Size.toolbar * 7;
+        width: Size.menu-min * 2;
+        height: self.preferred-height;
+
+        filled := Select {
+            entries: KitSelectProbe.entries;
+            width-mode: SelectWidth.fill;
+            current-index: 0;
+        }
+    }
+
+    HorizontalLayout {
+        x: parent.width / 2;
+        y: Size.toolbar * 9;
+        width: Spacing.space-16;
+        height: self.preferred-height;
+
+        squeezed := Select {
+            entries: KitSelectProbe.entries;
+            current-index: 2;
+        }
+    }
+
+    long := Select {
+        x: parent.width / 2;
+        y: parent.height - self.height;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.long;
+        current-index: 25;
+        position: SelectPosition.popper;
+    }
+
+    // Item-aligned, in a column near the right edge, a list's width (`menu-min`) from it so the window's edge moves no
+    // list: in the middle of the window, at its top and at its bottom edge (Type chosen, Type chosen, Size chosen), and
+    // the long list, taller than the window, on Item 25.
+    over := Select {
+        x: parent.width - Size.menu-min - Spacing.space-16;
+        y: parent.height / 2;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        current-index: 5;
+    }
+
+    over-top := Select {
+        x: over.x;
+        y: 0;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        current-index: 5;
+    }
+
+    over-bottom := Select {
+        x: over.x;
+        y: parent.height - self.height;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.entries;
+        current-index: 0;
+    }
+
+    over-long := Select {
+        x: over.x;
+        y: Size.toolbar * 4;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        entries: KitSelectProbe.long;
+        current-index: 25;
+    }
+
+    // Another control, which takes the focus on a click: a click outside an open list lands here.
+    elsewhere := FocusScope {
+        x: parent.width / 2;
+        y: Size.toolbar * 2;
+        width: Size.menu-min;
+        height: Size.control;
+        // Off the Tab order, which the tests walk.
+        focus-on-tab-navigation: false;
+    }
+}

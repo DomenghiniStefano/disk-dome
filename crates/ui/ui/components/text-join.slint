@@ -1,0 +1,12 @@
+// TextJoin: how the interface joins the parts of one line («NTFS · 12.3 GB», «Moving 3 items · 42 %»), written once
+// for Slint and handed to Rust in the texts it builds with (`DriveMenuTexts.dot`, `drive.slint`).
+
+export global TextJoin {
+    // Between two parts of a line, untranslated: a mark, not a word.
+    out property <string> dot: " · ";
+
+    // Two parts on one line.
+    public pure function pair(first: string, second: string) -> string {
+        return first + TextJoin.dot + second;
+    }
+}

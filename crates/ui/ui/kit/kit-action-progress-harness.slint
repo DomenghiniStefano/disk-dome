@@ -1,0 +1,48 @@
+// The ActionProgress' test window (`tests/action_progress_headless.rs`,
+// `crates/ui/ui/components/action-progress.slint`): a content area that holds the focus as a screen's would, under it
+// the Kit's status bar with the running operations (`KitOperationsStatusBar`, `kit-views-section.slint`), and what the
+// last event said. Kit only.
+
+import { DomeWindow, Size, Theme } from "@dome-ui";
+import { Operation, OperationFigures } from "../components/operation.slint";
+import { KitOperationsStatusBar } from "kit-views-section.slint";
+
+export component KitActionProgressHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    in property <[Operation]> operations;
+
+    out property <Point> item-at: bar.item-at;
+    out property <length> item-width: bar.item-width;
+    out property <length> item-height: bar.item-height;
+    out property <Point> bar-at: bar.bar-at;
+    out property <OperationFigures> summary: bar.summary;
+    out property <bool> label-cut: bar.label-cut;
+    out property <bool> popup-open: bar.popup-open;
+    out property <bool> tooltip-shown: bar.tooltip-shown;
+    out property <bool> item-focused: bar.item-focused;
+    out property <bool> content-focused: content.has-focus;
+    // «stop 3»: the last event.
+    out property <string> said;
+
+    // The focus in the content, as after a click in a screen's table.
+    public function focus-content() {
+        content.focus();
+    }
+
+    VerticalLayout {
+        Rectangle {
+            background: Theme.surface;
+
+            content := FocusScope { }
+        }
+
+        bar := KitOperationsStatusBar {
+            operations: root.operations;
+            stop-requested(id) => {
+                root.said = "stop " + id;
+            }
+        }
+    }
+}

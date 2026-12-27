@@ -1,0 +1,239 @@
+// ChipGroup (§ 6.6): chips as one keyboard group, as Radix's ToggleGroup `multiple`: the Filters panel's categories and
+// ages (`toggle` chips, any number on), or a row of filters (`filter` chips, each removable). One Tab stop, on the chip
+// the keys were last on (the first enabled one at first); the arrow keys move between the chips without changing them,
+// skipping disabled ones, and `wrap-around` goes round the ends; Home and End reach the first and the last enabled
+// chip. Space or Enter flips the focused toggle chip (`toggled`) or asks to open the focused filter chip (`clicked`);
+// Delete or Backspace asks to remove the focused filter chip (`removed`): the screen takes it out of `items`, and the
+// keys go on to the chip that takes its place, or to the one before when it was the last (the nearest enabled one when
+// that chip is disabled); with none left the screen moves the focus (to its field). A click flips or opens a chip and
+// brings the keys there; a filter chip's `x` removes it, and the keys stay on the chip they were on; the `x`'s tooltip
+// says «Del», the group's key. The chips sit `tool-gap` apart and wrap onto the next line when the room is too narrow:
+// the group asks for its chips on one line, grows into the room its layout spares, and short of room gives way before
+// the controls beside it that hug their content. A disabled chip is faded, skipped by the keys and says why in its
+// tooltip; a disabled group fades whole, once, and takes no focus. A screen reader hears a group (named by the
+// screen's `accessible-label`) of N chips, each a button with its place, checkable and checked for a toggle chip, and
+// follows the keys from chip to chip.
+//
+// Not done: an `editable` saved filter in a group (F2 and the `pencil`: the saved filters are chips of their own); a
+// single choice (a `RadioGroup` or a `SegmentedControl` is that); one line that scrolls or folds the rest into a «+N»
+// chip (the chips always wrap, so a narrow filter bar grows a line).
+//
+// Slint functions have no loops, so skipping the disabled chips is answered by Rust through `ChipGroupNav`
+// (`crates/dome-ui/src/chip_group.rs`, the walk every roving group shares, wired by `chip_group_nav!` on every window).
+
+import { Size } from "../../tokens/size.slint";
+import { FileCategory, AgeBucket } from "../../tokens/data.slint";
+import { KitState, KitItem } from "../../kit-state.slint";
+import { InputMode } from "../../input-mode.slint";
+import { RovingGroup } from "../../primitives/roving-group.slint";
+import { StateLook } from "../../primitives/state-look.slint";
+import { Chip, ChipVariant, ChipSwatch } from "chip.slint";
+
+// One chip of a group. Only `text` is needed.
+export struct ChipGroupItem {
+    // Shown, and its accessible name.
+    text: string,
+    // A 12 px icon before the text.
+    icon: image,
+    // A colour swatch before the text: `category`'s base colour or `age`'s (§ 6.6).
+    swatch: ChipSwatch,
+    category: FileCategory,
+    age: AgeBucket,
+    // Said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); on a disabled chip,
+    // why.
+    tooltip: string,
+    disabled: bool,
+    // A toggle chip is on.
+    checked: bool,
+}
+
+// The answers Slint cannot compute (`crates/dome-ui/src/chip_group.rs`).
+export global ChipGroupNav {
+    // The nearest enabled chip after `from` (`forward`) or before it; `wrap` goes round the ends, otherwise the keys
+    // stay. With `from` out of range, the first (forward) or last enabled one. -1 with none enabled.
+    pure callback step(items: [ChipGroupItem], from: int, forward: bool, wrap: bool) -> int;
+    // The first or the last enabled chip, -1 with none.
+    pure callback edge(items: [ChipGroupItem], last: bool) -> int;
+}
+
+export component ChipGroup {
+    // Written by the group when the user flips a toggle chip (its `checked`), and by the screen to set the chips and
+    // to take a removed one out: both sides write.
+    in-out property <[ChipGroupItem]> items;
+    // Every chip's: `toggle` (the default) or `filter`.
+    in property <ChipVariant> variant: ChipVariant.toggle;
+    in property <bool> enabled: true;
+    // The arrow keys go round the ends.
+    in property <bool> wrap-around: true;
+    // A filter chip's `x`: its accessible name and tooltip («Remove filter»).
+    in property <string> remove-label: @tr("Remove");
+    // The Kit window only (`docs/slint.md` › The Kit): hover and pressed are shown on the chip after the keys' one.
+    in property <KitState> kit-state: KitState.live;
+    // Who draws its tooltips (`TooltipLayer.host`): 0, the window; inside a popup (the Filters panel), that popup's
+    // `TooltipHost`.
+    in property <int> tooltip-host;
+
+    // The chip the keys are on, -1 before the group first takes the focus or with no chip left.
+    out property <int> focus-index: -1;
+    // The chip whose tooltip shows, -1 with none (the tests read it).
+    out property <int> tooltip-index: group.tooltip-index;
+
+    // The user flipped toggle chip `index`; its `checked` already holds the new state.
+    callback toggled(index: int, checked: bool);
+    // A click, Enter or Space on filter chip `index`: the screen opens the filter.
+    callback clicked(index: int);
+    // A filter chip's `x`, or Delete or Backspace on it: the screen takes it out of `items`.
+    callback removed(index: int);
+
+    property <int> count: root.items.length;
+    property <bool> has-focus: group.has-focus;
+    // Where the keys are, or would land: the first enabled chip until they have been on one.
+    property <int> keys-index: root.live(root.focus-index) ? root.focus-index : ChipGroupNav.edge(root.items, false);
+    property <int> kit-item: KitItem.index(root.keys-index, root.count);
+
+    // Chip `index` exists and takes the keys and the pointer.
+    function live(index: int) -> bool {
+        return root.enabled && index >= 0 && index < root.count && !root.items[index].disabled;
+    }
+
+    // Where the arrows, Home or End arrived; with no enabled chip (-1) the keys stay.
+    function move-to(index: int) {
+        if (index >= 0) {
+            root.focus-index = index;
+        }
+    }
+
+    // Enter or Space on chip `index`. A click goes through the chip itself, which flips its own `checked`.
+    function activate(index: int) {
+        if (!root.live(index)) {
+            return;
+        }
+        if (root.variant == ChipVariant.toggle) {
+            root.items[index].checked = !root.items[index].checked;
+            root.toggled(index, root.items[index].checked);
+        } else {
+            root.clicked(index);
+        }
+    }
+
+    // The pointer brought the keys to chip `index`.
+    function take(index: int) {
+        root.focus-index = index;
+        group.focus();
+    }
+
+    // Entering the group, the keys land where they were, or on the first enabled chip.
+    changed has-focus => {
+        if (root.has-focus) {
+            root.focus-index = root.keys-index;
+        }
+    }
+    // A chip taken out: the keys stay at its place, on the next chip, or go to the one before when it was the last;
+    // when that chip is disabled, to the nearest enabled one after it, or before it when none follows.
+    changed count => {
+        if (root.focus-index >= root.count) {
+            root.focus-index = root.count - 1;
+        }
+        if (root.focus-index >= 0 && root.focus-index < root.count && root.items[root.focus-index].disabled) {
+            root.focus-index = ChipGroupNav.step(root.items, root.focus-index, true, false);
+        }
+    }
+
+    min-width: flow.min-width;
+    // Its chips on one line; it grows into the room its layout spares and, short of room, gives way before the controls
+    // that hug their content beside it (a filter bar's count and buttons), the chips filling it line after line.
+    preferred-width: flow.preferred-width;
+    horizontal-stretch: 1;
+    min-height: flow.min-height;
+    preferred-height: flow.preferred-height;
+    max-height: flow.preferred-height;
+
+    forward-focus: group;
+    accessible-role: groupbox;
+    accessible-item-count: root.count;
+    accessible-enabled: root.enabled;
+    // A screen reader follows the keys from chip to chip (`docs/slint.md` › Components).
+    accessible-delegate-focus: root.keys-index;
+
+    group := RovingGroup {
+        enabled: root.enabled;
+        kit-state: root.kit-state;
+        has-edges: true;
+        count: root.count;
+        activated => {
+            root.activate(root.focus-index);
+        }
+        step(forward) => {
+            root.move-to(ChipGroupNav.step(root.items, root.focus-index, forward, root.wrap-around));
+        }
+        edge(last) => {
+            root.move-to(ChipGroupNav.edge(root.items, last));
+        }
+        key-pressed(event) => {
+            if (root.variant == ChipVariant.filter && (event.text == Key.Delete || event.text == Key.Backspace)) {
+                InputMode.keyboard = true;
+                if (root.live(root.focus-index)) {
+                    root.removed(root.focus-index);
+                }
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    // One opacity over the whole group; on the root it would make a binding loop with the flow its width sizes
+    // (`docs/slint.md` › Slint 1.19 traps).
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        opacity: StateLook.faded(root.enabled);
+
+        flow := FlexboxLayout {
+            spacing: Size.tool-gap;
+            alignment: start;
+
+            for item[index] in root.items: Chip {
+                text: item.text;
+                icon: item.icon;
+                swatch: item.swatch;
+                category: item.category;
+                age: item.age;
+                tooltip: item.tooltip;
+                variant: root.variant;
+                checked <=> item.checked;
+                remove-label: root.remove-label;
+                // The group is the Tab stop; it tells the chip when its keys are on it, and its Delete removes it.
+                focusable: false;
+                delete-key: true;
+                focused: index == root.keys-index && group.show-focus;
+                enabled: root.enabled && !item.disabled;
+                // A disabled chip fades on its own; a disabled group fades as a whole, and its chips, disabled or not,
+                // do not fade again.
+                opacity: StateLook.item-faded(!item.disabled, root.enabled);
+                fades-disabled: false;
+                kit-state: KitItem.state(root.kit-state, index, root.kit-item);
+                tooltip-host: root.tooltip-host;
+                accessible-item-index: index;
+                toggled(checked) => {
+                    root.take(index);
+                    root.toggled(index, checked);
+                }
+                clicked => {
+                    root.take(index);
+                    root.clicked(index);
+                }
+                // Its `x`: a chip before the keys' one going out moves them back one, so they stay on the same chip.
+                removed => {
+                    if (index < root.focus-index) {
+                        root.focus-index -= 1;
+                    }
+                    root.removed(index);
+                }
+
+                changed tooltip-shown => {
+                    group.report-tooltip(index, self.tooltip-shown);
+                }
+            }
+        }
+    }
+}

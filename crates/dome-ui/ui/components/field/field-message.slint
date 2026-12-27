@@ -1,0 +1,61 @@
+// FieldMessage: the line under a field. `help` says what to type, in `caption` `ink-muted`; an `error` says
+// what is wrong and what to do, in `caption` `danger` led by a 12 px `circle-alert` on its first line, `label-gap` from
+// the text, so the state never rests on colour alone (`docs/slint.md` › Colour). Both wrap between words at the
+// field's width. `TextField` draws both; another control (a select, a group of checkboxes) uses them on its own. An
+// error is a polite live region: Narrator says it as it appears, without leaving the field being typed in.
+
+import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Type, TypeStep } from "../../tokens/type.slint";
+import { Icons } from "../../icons/icons.slint";
+import { InkTone } from "../../tones.slint";
+import { Icon, IconSize } from "../icon/icon.slint";
+import { Label, LabelWrap } from "../label/label.slint";
+
+// What a field's message under its box says: `help` (`caption`, `ink-muted`) or an `error` (`caption`,
+// `danger`, with `circle-alert`).
+export enum FieldMessageKind { help, error }
+
+export component FieldMessage {
+    in property <string> text;
+    in property <FieldMessageKind> kind: FieldMessageKind.help;
+
+    property <bool> error: root.kind == FieldMessageKind.error;
+    property <TypeStep> step: TypeStep.caption;
+
+    // As wide as its field: the text wraps to it instead of widening it.
+    min-width: 0;
+    preferred-width: 0;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    accessible-live-region: root.error ? AccessibleLiveness.polite : AccessibleLiveness.off;
+
+    HorizontalLayout {
+        spacing: Spacing.label-gap;
+
+        // The icon centred on the first line of the text.
+        if root.error: VerticalLayout {
+            alignment: start;
+
+            Rectangle {
+                width: Size.icon-sm;
+                height: Type.line(root.step);
+
+                Icon {
+                    source: Icons.circle-alert;
+                    size: IconSize.small;
+                    tone: InkTone.danger;
+                }
+            }
+        }
+
+        Label {
+            horizontal-stretch: 1;
+            text: root.text;
+            step: root.step;
+            tone: root.error ? InkTone.danger : InkTone.muted;
+            wrap: LabelWrap.word;
+            accessible-role: none;
+        }
+    }
+}

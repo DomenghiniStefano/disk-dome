@@ -1,0 +1,264 @@
+// Button: six variants, four sizes; text, icon + text, text + trailing icon, or icon only (square,
+// `accessible-label` mandatory: rule `icon-label`). It hugs its content with a minimum width, so Italian labels grow
+// it; short of room it shrinks to that minimum and cuts the label with «…», whose full text the tooltip then says.
+// `ButtonWidth.fill` takes the whole width its layout gives. Enter and Space activate it, once per press.
+// `busy` (§ 5, the states table): the leading icon becomes a progress ring in the text colour, or with no icon a ring
+// covers the hidden label, count and trailing icon at the centre; the size stays, the pointer steps no fill, a click, a
+// key or a screen reader's press does nothing, and a screen reader hears «Working». `badge`: a count after the label
+// (the Filters button), a `neutral` badge counted in the width and said as the button's value. `expandable` /
+// `expanded`: a button that opens a panel tells a screen reader whether it is open (a list or a menu is the Select's
+// or the MenuButton's). `tone`: the ink of its text, icons and ring, by default its variant's (the Select's
+// placeholder sets `muted`).
+// Rules for the screens, held by review: one `primary` per view; a destructive action is never icon-only; a dialog's
+// quiet way out («Cancel») is `secondary`.
+
+import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { Motion } from "../../tokens/motion.slint";
+import { TypeStep } from "../../tokens/type.slint";
+import { IconSize } from "../icon/icon.slint";
+import { InkTone } from "../../tones.slint";
+import { KitState } from "../../kit-state.slint";
+import { Pressable } from "../../primitives/pressable.slint";
+import { FocusRing } from "../../primitives/focus-ring.slint";
+import { StateLook } from "../../primitives/state-look.slint";
+import { Faded } from "../../primitives/faded.slint";
+import { Described } from "../../primitives/described.slint";
+import { ButtonContent, BusyRing } from "button-content.slint";
+import { Tooltip } from "../tooltip/tooltip.slint";
+import { ControlSize, ControlLook } from "../../control-size.slint";
+
+// `primary`: `accent` fill, `on-accent` text, `body-strong`. `secondary`: `control` fill, normal ink. `ghost`: no fill
+// at rest, `ink-muted` text. `danger`: `danger` fill, `bg` text, `body-strong`. `danger-ghost`: no fill, `danger` text,
+// a destructive item outside dialogs. `link`: no fill, `accent-text`, tight padding (`button-pad-x-link`) and no
+// minimum width, so its word lines up with a text beside it (a toast's row of actions). The hover and press fills are
+// `ButtonLook`'s below.
+export enum ButtonVariant { primary, secondary, ghost, danger, danger-ghost, link }
+
+// How wide a button is: `hug` its content (and, short of room, down to its minimum with the label cut by
+// «…»), or `fill` the width its layout gives it (a dialog's or a panel's full-width button).
+export enum ButtonWidth { hug, fill }
+
+// `ControlSize`'s three steps and `hero`: only the call to action of an empty state, one per screen.
+export enum ButtonSize { small, normal, large, hero }
+
+// Variant and size → look. One place, so the Kit and the screens can never disagree.
+global ButtonLook {
+    public pure function fill(variant: ButtonVariant, hovered: bool, pressed: bool) -> color {
+        if (variant == ButtonVariant.primary) {
+            return StateLook.accent(hovered, pressed);
+        }
+        if (variant == ButtonVariant.danger) {
+            return StateLook.danger(hovered, pressed);
+        }
+        if (variant == ButtonVariant.secondary) {
+            return StateLook.control(hovered, pressed);
+        }
+        // ghost, danger-ghost, link: no fill at rest.
+        return StateLook.veil(hovered, pressed);
+    }
+
+    public pure function tone(variant: ButtonVariant) -> InkTone {
+        return variant == ButtonVariant.primary ? InkTone.on-accent
+            : variant == ButtonVariant.danger ? InkTone.on-danger
+            : variant == ButtonVariant.ghost ? InkTone.muted
+            : variant == ButtonVariant.danger-ghost ? InkTone.danger
+            : variant == ButtonVariant.link ? InkTone.accent
+            : InkTone.normal;
+    }
+
+    public pure function step(variant: ButtonVariant, size: ButtonSize) -> TypeStep {
+        return size == ButtonSize.hero ? TypeStep.title
+            : variant == ButtonVariant.primary || variant == ButtonVariant.danger ? TypeStep.body-strong
+            : TypeStep.body;
+    }
+
+    // Below `hero`, the heights are every control's (`ControlLook`).
+    public pure function height(size: ButtonSize) -> length {
+        return size == ButtonSize.hero ? Size.control-hero
+            : ControlLook.height(size == ButtonSize.small ? ControlSize.small
+            : size == ButtonSize.large ? ControlSize.large
+            : ControlSize.normal);
+    }
+
+    // A link hugs its word: no minimum width (short of room, `button-link-min-w` still shows).
+    public pure function min-w(variant: ButtonVariant, size: ButtonSize) -> length {
+        return variant == ButtonVariant.link ? 0 : size == ButtonSize.hero ? Size.button-hero-min-w : Size.button-min-w;
+    }
+
+    // How far a button with text gives way short of room: its minimum; a link, which has none, down to
+    // `button-link-min-w`, so a letter or two and the «…» stay, never nothing.
+    public pure function least-w(variant: ButtonVariant, size: ButtonSize) -> length {
+        return variant == ButtonVariant.link ? Size.button-link-min-w : ButtonLook.min-w(variant, size);
+    }
+
+    // The padding on a side with text only.
+    public pure function pad-x(variant: ButtonVariant, size: ButtonSize) -> length {
+        return size == ButtonSize.hero ? Spacing.button-pad-x-hero
+            : variant == ButtonVariant.link ? Spacing.button-pad-x-link
+            : Spacing.button-pad-x;
+    }
+
+    // The side with an icon is a little tighter (`docs/slint.md` › Spacing), except on the hero button and a link.
+    public pure function pad-x-icon(variant: ButtonVariant, size: ButtonSize) -> length {
+        return size == ButtonSize.hero ? Spacing.button-pad-x-hero
+            : variant == ButtonVariant.link ? Spacing.button-pad-x-link
+            : Spacing.button-pad-x-icon;
+    }
+
+    public pure function icon-size(size: ButtonSize) -> IconSize {
+        return size == ButtonSize.hero ? IconSize.hero : IconSize.normal;
+    }
+}
+
+export component Button {
+    in property <string> text;
+    in property <image> icon;
+    // After the label, as the chevron of a button that opens a list; shown only with a text.
+    in property <image> icon-end;
+    in property <ButtonVariant> variant: ButtonVariant.secondary;
+    in property <ButtonSize> size: ButtonSize.normal;
+    // The ink of the text, the icons and the busy ring: the variant's, unless a control built on the button says
+    // otherwise (the Select's placeholder, `muted`). For Dome UI controls built on the button only: screens do not set
+    // it (they never restyle a component).
+    in property <InkTone> tone: ButtonLook.tone(root.variant);
+    in property <ButtonWidth> width-mode: ButtonWidth.hug;
+    // On a button wider than its content (`fill`, a select's `longest` width): by default the content stays together
+    // in the centre; `spread`, the label takes the room, the icons go to the ends and the text sits by `align`.
+    in property <bool> spread;
+    in property <TextHorizontalAlignment> align: TextHorizontalAlignment.left;
+    in property <bool> enabled: true;
+    // False where what holds it fades it already (a card's action, a table's Columns… button): disabled, it does not
+    // fade again.
+    in property <bool> fades-disabled: true;
+    // False leaves it out of the Tab order and a click does not take the focus: a button whose control keeps the
+    // focus for it (a table's row actions, `crates/dome-ui/ui/components/table/table.slint`), and says with `focused`
+    // when the keys are on it.
+    in property <bool> focusable: true;
+    // Drawn as the keyboard's (the ring, the tooltip at once) while its control keeps the focus for it.
+    in property <bool> focused;
+    // The Kit window only (`docs/slint.md` › The Kit).
+    in property <KitState> kit-state: KitState.live;
+    // Said on hover and keyboard focus (`crates/dome-ui/ui/components/tooltip/tooltip.slint`); an icon-only button says
+    // its `accessible-label` when this is empty.
+    // On a disabled button, the reason.
+    in property <string> tooltip;
+    in property <string> tooltip-shortcut;
+    // Who draws its tooltip (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
+    in property <int> tooltip-host;
+    // Working: it keeps its size, shows the progress ring and does nothing when activated.
+    in property <bool> busy;
+    // A count after the label, said as the button's value; none when empty.
+    in property <string> badge;
+    // It opens a panel (the Filters panel): a screen reader hears whether the panel is `expanded`.
+    in property <bool> expandable;
+    in property <bool> expanded;
+
+    // Whether its tooltip is showing (the tests read it).
+    out property <bool> tooltip-shown: tip.shown;
+    // Whether the keyboard focus is on it, shown with the ring or not (a notice stays while it is,
+    // `crates/dome-ui/ui/components/notice/toast.slint`).
+    out property <bool> has-focus: pressable.has-focus;
+
+    callback clicked;
+
+    property <bool> show-focus: pressable.show-focus || root.focused;
+    property <bool> has-text: root.text != "";
+    property <bool> has-icon: root.icon.width > 0;
+    property <bool> icon-only: root.has-icon && !root.has-text;
+    property <length> min-w: ButtonLook.min-w(root.variant, root.size);
+
+    // A press of any kind: not while disabled or busy.
+    function activate() {
+        if (root.enabled && !root.busy) {
+            root.clicked();
+        }
+    }
+
+    height: ButtonLook.height(root.size);
+    // Icon only: square. With text: the content, never below the minimum; short of room it gives way down to the
+    // minimum (or the content, when that is smaller) and the label is cut; a link down to `button-link-min-w`
+    // (`ButtonLook.least-w`).
+    min-width: root.has-text
+        ? min(ButtonLook.least-w(root.variant, root.size), content.preferred-width)
+        : root.height;
+    preferred-width: root.has-text ? max(root.min-w, content.preferred-width) : root.height;
+    max-width: root.width-mode == ButtonWidth.fill && root.has-text ? Size.unbounded : self.preferred-width;
+    // Hugging, it gives way last: short of room, a layout shrinks its neighbours that stretch (a label, a chip group)
+    // before it.
+    horizontal-stretch: root.width-mode == ButtonWidth.fill ? 1 : 0;
+
+    forward-focus: pressable;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-description: root.busy ? @tr("Working") : Described.with-keys(root.tooltip, root.tooltip-shortcut);
+    accessible-value: root.badge;
+    accessible-expandable: root.expandable;
+    accessible-expanded: root.expanded;
+    accessible-action-default => {
+        root.activate();
+    }
+
+    Faded {
+        enabled: root.enabled || !root.fades-disabled;
+        min-height: root.height;
+        max-height: root.height;
+
+        Rectangle {
+            border-radius: Radius.radius-button;
+            // Busy, it is inert (MUI's LoadingButton): the pointer steps no fill, so a click does not look taken.
+            background: ButtonLook.fill(root.variant, pressable.hovered && !root.busy, pressable.pressed && !root.busy);
+            animate background { duration: Motion.fast; }
+        }
+
+        content := ButtonContent {
+            text: root.text;
+            icon: root.icon;
+            icon-end: root.icon-end;
+            align: root.align;
+            spread: root.spread;
+            icon-size: ButtonLook.icon-size(root.size);
+            step: ButtonLook.step(root.variant, root.size);
+            tone: root.tone;
+            pad-x: ButtonLook.pad-x(root.variant, root.size);
+            pad-x-icon: ButtonLook.pad-x-icon(root.variant, root.size);
+            badge: root.badge;
+            busy: root.busy;
+        }
+
+        // Busy with no icon: the ring at the centre, over the hidden content (which keeps its room).
+        if root.busy && !root.has-icon: BusyRing {
+            tone: root.tone;
+        }
+
+        if root.show-focus: FocusRing {
+            radius: Radius.radius-button;
+        }
+
+        pressable := Pressable {
+            tooltip-shown: tip.shown;
+            enabled: root.enabled;
+            focusable: root.focusable;
+            kit-state: root.kit-state;
+            activated => {
+                root.activate();
+            }
+        }
+
+        // After the pointer area, so over a disabled button it can watch the pointer itself.
+        tip := Tooltip {
+            text: root.tooltip;
+            full-text: root.icon-only ? root.accessible-label : root.text;
+            cut: root.icon-only || content.cut;
+            shortcut: root.tooltip-shortcut;
+            host: root.tooltip-host;
+            kit-state: root.kit-state;
+            hovered: pressable.hovered;
+            focused: root.show-focus;
+            pressed: pressable.pressed;
+            watch-pointer: !root.enabled;
+        }
+    }
+}

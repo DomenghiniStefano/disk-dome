@@ -1,0 +1,233 @@
+// Popup (`docs/slint.md` › Layers and collisions): a panel of free content beside the element it is placed in, as
+// Radix's Popover (named a popup here: `docs/slint.md` › Names): the status bar's popups, «compared with…», a small
+// form over a rectangle of the map. The level-1 surface (`MenuFrame` on an `AnchoredPopup`) with `card-pad` inside,
+// `panel-width` wide (`Size.popup-width`), on the preferred `side` and `align` of its element, flipped when there is no
+// room, `margin` inside the window; a content taller than the room scrolls (`ScrollArea`), its bar in the middle of the
+// padding, as a dialog's, so it never covers the content's right edge.
+//
+// `open()` shows it and moves the focus to the first control inside, or to the panel itself when there is none (Radix's
+// auto focus), so the keys reach it either way; with `auto-focus: panel` the panel takes it even with controls inside
+// (Radix's prevented auto focus: a second Enter on the element must not press the first control). Tab and Shift+Tab go
+// round the controls inside (a Slint popup keeps the focus); from the panel, Tab goes to the first, Shift+Tab to the
+// last. Esc (unless `close-on-escape` is off), a click outside and `close()` close it: it fades out over
+// `Motion.fast` (at once under reduced motion), the focus goes back to what had it when it opened (Slint's own, for
+// every popup), then `closed` runs, so a screen can move the focus elsewhere and keep it there. A click outside only
+// closes it, as a Windows flyout; with `passes-outside-click` it also lands where it falls, as Radix's non-modal
+// Popover. The wheel outside scrolls nothing while it is open. The panel is a group named `label` (Slint 1.19 has no
+// dialog role); the element that opens it says `is-open` as its `accessible-expanded`. Controls inside give
+// `tooltip-host` as their own, so their tooltips are drawn over it.
+//
+// Place it inside the element it opens from, outside any layout (it covers that element and takes no pointer event);
+// never inside another `PopupWindow` (`docs/slint.md` › Slint 1.19 traps). For the same reason it cannot hold a
+// `Select`, a `Combobox`, a `MenuButton` or a `SearchField` with suggestions: their lists are popups of their own. Not
+// done: an arrow pointing at the anchor (the design has none), a modal variant with a scrim (that is a `Dialog`).
+
+import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { PopupSide, PopupAlign } from "../../popup.slint";
+import { PopupAnchor } from "../../primitives/placement.slint";
+import { FocusSentinel } from "../../primitives/focus-sentinel.slint";
+import { FocusKeys } from "../../primitives/focus-keys.slint";
+import { AnchoredPopup } from "../menu/anchored-popup.slint";
+import { ScrollArea } from "../scroll-area/scroll-area.slint";
+
+// Where the focus goes when a popup opens: its first control (the panel when it has none), or the panel itself.
+export enum PopupFocus { first-control, panel }
+
+// The content inside the frame: its keys, where the focus lands when it opens, and the scroll of a tall content. It is
+// built with the popup and says so (`opened`) from its own `init`, since nothing outside the popup can reach it
+// (`docs/slint.md` › Slint 1.19 traps).
+component PopupBody {
+    in property <string> label;
+    // Raised by `Popup.focus-panel()`: the panel takes the focus.
+    in property <int> panel-asked;
+    callback opened();
+    // Esc, which the controls inside left: the popup closes, or leaves it to them.
+    callback escape-pressed() -> EventResult;
+
+    // Moves the focus to the first control inside, or to the panel when there is none.
+    public function focus-first() {
+        root.seeking = true;
+        first-stop.focus();
+        root.seeking = false;
+    }
+
+    // Moves the focus to the panel itself, a Tab away from the controls inside.
+    public function focus-panel() {
+        panel-stop.focus();
+    }
+
+    // While `focus-first` looks for a control, the panel's own stop takes the focus when the walk finds none; at any
+    // other time it is no Tab stop.
+    property <bool> seeking;
+
+    changed panel-asked => {
+        root.focus-panel();
+    }
+
+    // As tall as its content; shorter, it scrolls.
+    min-height: 0;
+    preferred-height: area.preferred-height;
+
+    init => {
+        root.opened();
+    }
+
+    // Disabled, so it never takes the focus; the keys the controls inside leave still come here.
+    FocusScope {
+        width: 100%;
+        height: 100%;
+        enabled: false;
+        accessible-role: groupbox;
+        accessible-label: root.label;
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                return root.escape-pressed();
+            }
+            // From the panel, Tab goes to the first control inside. With none, a Tab would take the focus from the
+            // panel and leave it nowhere: it stays.
+            let back = FocusKeys.backwards(event);
+            if ((event.text == Key.Tab || back) && panel-stop.has-focus) {
+                root.focus-first();
+                if (back && !panel-stop.has-focus) {
+                    // Back on the panel, which Slint then leaves for the control before it: the last inside.
+                    panel-stop.focus();
+                    return reject;
+                }
+                return accept;
+            }
+            return reject;
+        }
+
+        // Never takes the focus: focusing it hands the focus to the first control after it.
+        first-stop := FocusSentinel {
+            enabled: false;
+        }
+
+        VerticalLayout {
+            width: 100%;
+            height: 100%;
+
+            area := ScrollArea {
+                // In the middle of the panel's `card-pad` (`Popup`'s inset), as a dialog's bar in its padding.
+                bar-overhang: (Spacing.card-pad + Size.scrollbar) / 2;
+
+                @children
+            }
+        }
+
+        // Last: the walk from `first-stop` reaches it only when there is no control inside.
+        panel-stop := FocusSentinel {
+            focus-on-tab-navigation: root.seeking;
+        }
+    }
+}
+
+// A `Rectangle`, so it covers the element it sits in and its anchor is that element (a `%` size on the root would
+// copy it into every use, `docs/slint.md` › Slint 1.19 traps); it takes no pointer event.
+export component Popup inherits Rectangle {
+    in property <PopupSide> side: PopupSide.bottom;
+    in property <PopupAlign> align: PopupAlign.start;
+    // Between the element and the panel.
+    in property <length> gap: Size.popup-gap;
+    // How far the panel stays inside the window's edges.
+    in property <length> margin: Size.popup-margin;
+    // The panel's width, its edge and padding included; at most the window's, less the margins.
+    in property <length> panel-width: Size.popup-width;
+    in property <bool> close-on-escape: true;
+    // Where the focus goes when it opens: the first control inside, or the panel itself (Radix's prevented
+    // `onOpenAutoFocus`), a Tab away from them.
+    in property <PopupFocus> auto-focus: PopupFocus.first-control;
+    // A click outside closes it and also lands where it falls (Radix's non-modal Popover); false only closes it, as a
+    // Windows flyout and our menus.
+    in property <bool> passes-outside-click;
+    // What a screen reader calls the panel.
+    in property <string> label;
+
+    // Open as the user sees it: false as soon as it starts fading out.
+    out property <bool> is-open: popup.is-open;
+    // The side it opened on, and the panel's left edge and width in window coordinates.
+    out property <PopupSide> placed: popup.placed;
+    out property <length> frame-x: popup.frame-x;
+    out property <length> frame-width: popup.frame-width;
+    // Its top edge and height in window coordinates: a content taller than the room leaves them inside the margins.
+    out property <length> frame-y: popup.frame-y;
+    out property <length> frame-height: popup.frame-height;
+    // The id that draws the tooltips of the controls inside over the panel: give it as their `tooltip-host`.
+    out property <int> tooltip-host: popup.tooltip-host;
+
+    // It closed, whatever closed it, once its fade is over and the focus is back where it was: a screen may move the
+    // focus here (to the field the popup's action opens) and keep it.
+    callback closed();
+
+    // Opens it beside the element it is placed in; one still fading out is closed first, so it opens afresh.
+    public function open() {
+        root.anchor = {
+            x: root.absolute-position.x,
+            y: root.absolute-position.y,
+            width: root.width,
+            height: root.height,
+        };
+        popup.open();
+    }
+
+    // Fades it out, then closes it.
+    public function close() {
+        popup.close();
+    }
+
+    // Gives the focus to the panel. A control inside that hides while it holds the focus calls it: Slint takes the
+    // focus from a hidden element and gives it to nothing, so the keys, Esc included, would reach nothing.
+    public function focus-panel() {
+        root.panel-asked += 1;
+    }
+
+    // The element, in window coordinates, taken when it opens.
+    property <PopupAnchor> anchor;
+    // Raised by `focus-panel()`; the panel, inside the popup, watches it (nothing outside a popup reaches inside).
+    property <int> panel-asked;
+
+    popup := AnchoredPopup {
+        anchor: root.anchor;
+        side: root.side;
+        align: root.align;
+        gap: root.gap;
+        margin: root.margin;
+        least-width: root.panel-width;
+        inset: Spacing.card-pad;
+        passes-outside-click: root.passes-outside-click;
+        outside-pressed => {
+            root.close();
+        }
+        faded => {
+            self.finish();
+        }
+        closed => {
+            root.closed();
+        }
+
+        PopupBody {
+            label: root.label;
+            panel-asked: root.panel-asked;
+            // As wide as the panel: a wrapping text wraps at `panel-width`, not at its own length.
+            min-width: 0;
+            preferred-width: 0;
+            opened => {
+                if (root.auto-focus == PopupFocus.panel) {
+                    self.focus-panel();
+                } else {
+                    self.focus-first();
+                }
+            }
+            escape-pressed => {
+                if (!root.close-on-escape) {
+                    return reject;
+                }
+                root.close();
+                return accept;
+            }
+
+            @children
+        }
+    }
+}

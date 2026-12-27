@@ -1,0 +1,392 @@
+// The test window of Badge, Kbd, Chip and Breadcrumb (`tests/text_bits_headless.rs`,
+// `crates/dome-ui/ui/components/badge/badge.slint`, `crates/dome-ui/ui/components/kbd/kbd.slint`,
+// `crates/dome-ui/ui/components/chip/chip.slint`, `crates/dome-ui/ui/components/breadcrumb/breadcrumb.slint`): a path the
+// test narrows until it folds (in the middle and from the start) and cuts its last name, and the same path left to ask
+// its own width in a row wider than it, counting what it says; a disabled path, counting what it says; badges with and without an icon; key caps short and long
+// and a shortcut of three; a filter chip, a toggle chip, a category's and an age's swatch, a long chip in a box too
+// narrow for it, counting what each one says; saved filters (active, editable, their actions on hover) and one with no
+// actions, a disabled toggle chip, a chip and a badge whose tooltips go to a popup's host; then a long badge, a long
+// key cap, a long chip, a saved filter and a long one-segment path in boxes too narrow for them, and a badge laid over a
+// button. Tests only; texts are the test's own, not translated.
+
+import {
+    DomeWindow,
+    Badge,
+    BadgeVariant,
+    Kbd,
+    KbdGroup,
+    Chip,
+    ChipVariant,
+    Breadcrumb,
+    Button,
+    BreadcrumbItem,
+    BreadcrumbCollapse,
+    ChipSwatch,
+    FileCategory,
+    AgeBucket,
+    Icons,
+    Size,
+    Spacing,
+} from "@dome-ui";
+
+export component KitTextBitsHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    // The path, and the width the test gives the two breadcrumbs.
+    in property <[BreadcrumbItem]> path: [
+        { text: "C:", icon: Icons.hard-drive },
+        { text: "Users", tooltip: "C:\\Users" },
+        { text: "stefa" },
+        { text: "Documents" },
+        { text: "Progetti" },
+        { text: "disk-dome" },
+    ];
+    in-out property <length> crumb-width: Size.window-min-w;
+
+    out property <length> crumb-height: middle.height;
+    out property <int> middle-first: middle.first-shown;
+    out property <bool> middle-collapsed: middle.collapsed;
+    out property <bool> middle-last-cut: middle.last-cut;
+    out property <int> start-first: start.first-shown;
+    out property <bool> start-collapsed: start.collapsed;
+    out property <length> start-y: start-row.y;
+    // The last segment `activated` said, and how many times.
+    out property <int> crumb-index: -1;
+    out property <int> crumb-count;
+    // The path in a row wider than it: where it is, how wide it asks to be, what it shows and says.
+    out property <length> free-y: free-row.y;
+    out property <length> free-width: free.width;
+    out property <int> free-first: free.first-shown;
+    out property <length> free-min: free.min-width;
+    out property <int> free-index: -1;
+    out property <int> free-count;
+    // A disabled path, between the wide one and the filter chip: where it is, how many times it said `activated`.
+    out property <length> off-crumb-y: off-row.y;
+    out property <int> off-crumb-count;
+    // A one-segment path too long for its box.
+    out property <length> lone-width: lone.width;
+    out property <bool> lone-cut: lone.last-cut;
+
+    out property <length> badge-height: badge.height;
+    out property <length> badge-width: badge.width;
+    out property <length> badge-icon-width: badge-icon.width;
+
+    out property <length> key-height: key.height;
+    out property <length> key-width: key.width;
+    out property <length> long-key-width: long-key.width;
+    out property <length> ctrl-width: ctrl.width;
+    out property <length> shift-width: shift.width;
+    out property <length> group-width: group.width;
+
+    out property <length> chips-y: chips.y;
+    out property <length> filter-x: filter.x;
+    out property <length> filter-width: filter.width;
+    out property <length> filter-height: filter.height;
+    out property <length> toggle-x: toggle.x;
+    out property <length> toggle-width: toggle.width;
+    out property <length> swatch-width: swatch.width;
+    out property <length> swatch-x: swatch.x;
+    out property <length> age-x: age.x;
+    out property <bool> toggle-checked: toggle.checked;
+    out property <int> clicks;
+    out property <int> removals;
+    out property <int> flips;
+    out property <bool> last-toggled;
+    // The saved filters: the active one and a plain one, editable with their actions on hover, and a disabled toggle.
+    out property <length> saved-y: saved-row.y;
+    out property <length> active-x: active.x;
+    out property <length> active-width: active.width;
+    out property <int> edits;
+    out property <bool> active-tooltip: active.tooltip-shown;
+    out property <length> big-x: big.x;
+    out property <length> big-width: big.width;
+    out property <length> big-bare-width: big-bare.width;
+    out property <length> off-chip-x: off-chip.x;
+    out property <bool> off-chip-checked: off-chip.checked;
+    // A chip and a badge whose tooltips go to a popup's host (1), which this window does not have.
+    out property <length> hosted-y: hosted-row.y;
+    out property <bool> hosted-chip-tooltip: hosted-chip.tooltip-shown;
+    out property <length> hosted-badge-x: hosted-badge.x;
+    out property <bool> hosted-badge-tooltip: hosted-badge.tooltip-shown;
+    // The narrow box the long chip must fit in.
+    out property <length> narrow-box: Size.button-min-w;
+    out property <length> long-y: narrow.y;
+    out property <length> long-width: long.width;
+    out property <bool> long-cut: long.cut;
+    out property <bool> long-tooltip: long.tooltip-shown;
+    out property <length> tiny-chip-width: tiny-chip.width;
+    out property <length> tiny-saved-width: tiny-saved.width;
+    out property <length> badge-long-y: badge-narrow.y;
+    out property <length> badge-long-width: badge-long.width;
+    out property <bool> badge-long-tooltip: badge-long.tooltip-shown;
+    // A box narrower than any key cap.
+    out property <length> tiny-box: Spacing.space-8;
+    out property <length> tiny-key-width: tiny-key.width;
+    // The button under a badge, and how many times it said `clicked`.
+    out property <length> over-x: over.x;
+    out property <length> over-y: over.y;
+    out property <length> over-width: over.width;
+    out property <length> over-height: over.height;
+    out property <int> button-clicks;
+
+    VerticalLayout {
+        alignment: LayoutAlignment.start;
+        spacing: Spacing.group-gap;
+
+        HorizontalLayout {
+            alignment: LayoutAlignment.start;
+
+            middle := Breadcrumb {
+                width: root.crumb-width;
+                items: root.path;
+                activated(index) => {
+                    root.crumb-index = index;
+                    root.crumb-count += 1;
+                }
+            }
+        }
+
+        start-row := HorizontalLayout {
+            alignment: LayoutAlignment.start;
+
+            start := Breadcrumb {
+                width: root.crumb-width;
+                items: root.path;
+                collapse: BreadcrumbCollapse.start;
+            }
+        }
+
+        // No alignment: the row would stretch it, so its width is what it asks for.
+        free-row := HorizontalLayout {
+            free := Breadcrumb {
+                items: root.path;
+                activated(index) => {
+                    root.free-index = index;
+                    root.free-count += 1;
+                }
+            }
+        }
+
+        off-row := HorizontalLayout {
+            alignment: LayoutAlignment.start;
+
+            Breadcrumb {
+                items: [{ text: "Volumes" }, { text: "Backups" }];
+                enabled: false;
+                activated => {
+                    root.off-crumb-count += 1;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: LayoutAlignment.start;
+            spacing: Spacing.group-gap;
+
+            badge := Badge {
+                text: "system";
+                variant: BadgeVariant.warning;
+            }
+
+            badge-icon := Badge {
+                text: "system";
+                icon: Icons.shield-alert;
+                variant: BadgeVariant.warning;
+            }
+        }
+
+        HorizontalLayout {
+            alignment: LayoutAlignment.start;
+            spacing: Spacing.group-gap;
+
+            key := Kbd {
+                text: "F";
+            }
+
+            long-key := Kbd {
+                text: "Backspace";
+            }
+
+            ctrl := Kbd {
+                text: "Ctrl";
+            }
+
+            shift := Kbd {
+                text: "Maiusc";
+            }
+
+            group := KbdGroup {
+                keys: ["Ctrl", "Maiusc", "F"];
+                label: "Ctrl+Maiusc+F";
+            }
+        }
+
+        chips := HorizontalLayout {
+            alignment: LayoutAlignment.start;
+            spacing: Spacing.group-gap;
+
+            filter := Chip {
+                text: "Video";
+                clicked => {
+                    root.clicks += 1;
+                }
+                removed => {
+                    root.removals += 1;
+                }
+            }
+
+            toggle := Chip {
+                text: "Video";
+                variant: ChipVariant.toggle;
+                toggled(checked) => {
+                    root.flips += 1;
+                    root.last-toggled = checked;
+                }
+            }
+
+            swatch := Chip {
+                text: "Video";
+                variant: ChipVariant.toggle;
+                swatch: ChipSwatch.category;
+                category: FileCategory.video;
+            }
+
+            age := Chip {
+                text: "1 anno";
+                variant: ChipVariant.toggle;
+                swatch: ChipSwatch.age;
+                age: AgeBucket.y1;
+            }
+        }
+
+        saved-row := HorizontalLayout {
+            alignment: LayoutAlignment.start;
+            spacing: Spacing.group-gap;
+
+            active := Chip {
+                text: "Old videos";
+                icon: Icons.bookmark;
+                active: true;
+                editable: true;
+                actions-on-hover: true;
+                edited => {
+                    root.edits += 1;
+                }
+            }
+
+            big := Chip {
+                text: "Big files";
+                icon: Icons.bookmark;
+                editable: true;
+                actions-on-hover: true;
+            }
+
+            // The same name with no actions: what a saved filter at rest is as wide as.
+            big-bare := Chip {
+                text: "Big files";
+                icon: Icons.bookmark;
+                removable: false;
+            }
+
+            off-chip := Chip {
+                text: "Audio";
+                variant: ChipVariant.toggle;
+                enabled: false;
+                tooltip: "Not in this view";
+            }
+        }
+
+        hosted-row := HorizontalLayout {
+            alignment: LayoutAlignment.start;
+            spacing: Spacing.group-gap;
+
+            hosted-chip := Chip {
+                text: "Hosted chip";
+                tooltip: "Said in its popup";
+                tooltip-host: 1;
+            }
+
+            hosted-badge := Badge {
+                text: "Hosted badge";
+                tooltip: "Said in its popup";
+                tooltip-host: 1;
+            }
+        }
+
+        narrow := HorizontalLayout {
+            alignment: LayoutAlignment.start;
+            width: root.narrow-box;
+
+            long := Chip {
+                text: "Modificati più di un anno fa";
+            }
+        }
+
+        badge-narrow := HorizontalLayout {
+            alignment: LayoutAlignment.start;
+            width: root.narrow-box;
+
+            badge-long := Badge {
+                text: "Modificati più di un anno fa";
+            }
+        }
+
+        HorizontalLayout {
+            alignment: LayoutAlignment.start;
+            width: root.tiny-box;
+
+            tiny-key := Kbd {
+                text: "Backspace";
+            }
+        }
+
+        HorizontalLayout {
+            alignment: LayoutAlignment.start;
+            width: root.tiny-box;
+
+            tiny-chip := Chip {
+                text: "Modificati più di un anno fa";
+            }
+        }
+
+        // A saved filter with its actions always shown, in a box narrower than it: it keeps room for its icon and
+        // actions.
+        HorizontalLayout {
+            alignment: LayoutAlignment.start;
+            width: root.tiny-box;
+
+            tiny-saved := Chip {
+                text: "Saved videos";
+                icon: Icons.bookmark;
+                editable: true;
+            }
+        }
+
+        HorizontalLayout {
+            alignment: LayoutAlignment.start;
+            width: root.tiny-box;
+
+            lone := Breadcrumb {
+                items: [{ text: "Archivio fotografico di famiglia" }];
+            }
+        }
+
+        // The badge sits on the button's middle, as a count on the Filters button.
+        over := Rectangle {
+            width: Size.button-min-w * 2;
+            height: Size.control;
+
+            Button {
+                text: "Filters";
+                clicked => {
+                    root.button-clicks += 1;
+                }
+            }
+
+            Badge {
+                text: "3";
+            }
+        }
+    }
+}

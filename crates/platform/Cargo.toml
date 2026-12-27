@@ -1,0 +1,17 @@
+[package]
+name = "diskdome-platform"
+description = "Operating-system services DiskDome needs outside the scanners: process memory, the volumes, the own title bar, later the shell actions."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+raw-window-handle.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true }
+
+[lints]
+workspace = true

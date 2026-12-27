@@ -1,0 +1,24 @@
+// The keyboard focus ring of a tab in a tab bar (`Tabs`; DiskDome's drive tabs): a `FocusRing` drawn inside the tab,
+// since the bar is as tall as its tabs and what lies under it would cover a ring drawn outside, and ending above the
+// tab's `TabMark`, so the current tab's mark stays in view under it (WinUI's pill under its focus rectangle). Placed
+// in the bar at the tab's `x` and `width`, as tall as the bar.
+//
+// Not a component of the design system: screens never use it. `index.slint` exports it only for an app's own
+// components built from Dome UI's (DiskDome's drive tabs, `docs/slint.md` › Layers and files).
+
+import { Size } from "../tokens/size.slint";
+import { FocusRing } from "focus-ring.slint";
+
+export component TabFocusRing {
+    // The tab's own radius.
+    in property <length> radius;
+
+    FocusRing {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height - Size.tab-indicator;
+        inside: true;
+        radius: root.radius;
+    }
+}

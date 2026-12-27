@@ -1,0 +1,138 @@
+// MenuButton (`crates/dome-ui/ui/components/button/button.slint`): a `Button` that opens a `Menu` under it (the app's
+// «⋯», the «+» of the drive tabs, the map's options). A click, Enter or Space opens it, ↓ on the first item and ↑ on
+// the last; the button stays pressed while the menu is open, and takes the focus back when it closes. Icon only, it
+// needs its `accessible-label` (rule `icon-label`). Its `tooltip` (a disabled one says why, § 6.13),
+// `tooltip-shortcut`, `tooltip-host` and `fades-disabled` are its `Button`'s.
+
+import { Size } from "../../tokens/size.slint";
+import { KitState } from "../../kit-state.slint";
+import { PopupSide, PopupAlign } from "../../popup.slint";
+import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
+import { Menu } from "menu.slint";
+import { MenuEntry, MenuStart } from "menu-list.slint";
+import { MenuTrigger } from "menu-trigger.slint";
+
+export component MenuButton {
+    in property <string> text;
+    in property <image> icon;
+    in property <ButtonVariant> variant: ButtonVariant.ghost;
+    in property <ButtonSize> size: ButtonSize.normal;
+    in property <bool> enabled: true;
+    // False inside something that fades it already (a card's action), as `Button`'s.
+    in property <bool> fades-disabled: true;
+    // Said on hover and keyboard focus, as `Button`'s: a disabled one says why (§ 6.13); also its accessible
+    // description.
+    in property <string> tooltip;
+    // Who draws its tooltip (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
+    in property <int> tooltip-host;
+    // False: not a Tab stop of its own, as `Button`'s (a toolbar's roving focus gives it the focus itself).
+    in property <bool> focusable: true;
+    in property <KitState> kit-state: KitState.live;
+    // The key that opens the menu from anywhere, said in the button's tooltip (the drive tabs' «+», Ctrl+T).
+    in property <string> tooltip-shortcut;
+
+    // The menu, as `Menu`'s own properties.
+    in property <[MenuEntry]> entries;
+    in property <PopupSide> side: PopupSide.bottom;
+    in property <PopupAlign> align: PopupAlign.start;
+    in property <length> list-min-width: Size.menu-min;
+    in property <length> list-max-width: Size.menu-max;
+    in property <bool> match-anchor-width;
+    in property <bool> wrap-around: true;
+    in property <string> empty-text;
+    in property <bool> keep-open-on-check;
+
+    out property <bool> is-open: menu.is-open;
+
+    pure callback submenu(entry: MenuEntry) -> [MenuEntry];
+    // An enabled item chosen, as `Menu.activated`: `index` is its place in its own level's entries.
+    callback activated(entry: MenuEntry, index: int);
+    callback closed();
+
+    // Opens the menu under the button, highlighting `start`.
+    public function open(start: MenuStart) {
+        menu.open-for(0, 0, root.width, root.height, start);
+    }
+
+    min-width: button.min-width;
+    preferred-width: button.preferred-width;
+    max-width: button.max-width;
+    // As tall as its button, which sets its own height: the menu opens `popup-gap` under what the user sees.
+    height: button.height;
+
+    // The button takes the focus; `trigger` only hears what it leaves.
+    forward-focus: button;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-description: root.tooltip;
+    accessible-enabled: root.enabled;
+    accessible-expandable: true;
+    accessible-expanded: root.is-open;
+    // A disabled one opens nothing, a screen reader's press included.
+    accessible-action-default => {
+        if (root.enabled) {
+            root.open(MenuStart.first);
+        }
+    }
+    accessible-action-expand => {
+        if (root.enabled) {
+            root.open(MenuStart.first);
+        }
+    }
+
+    trigger := MenuTrigger {
+        enabled: root.enabled;
+        is-open: root.is-open;
+        kit-state: root.kit-state;
+        open-requested(start) => {
+            root.open(start);
+        }
+
+        button := Button {
+            text: root.text;
+            icon: root.icon;
+            variant: root.variant;
+            size: root.size;
+            enabled: root.enabled;
+            fades-disabled: root.fades-disabled;
+            focusable: root.focusable;
+            kit-state: trigger.button-state;
+            tooltip: root.tooltip;
+            tooltip-shortcut: root.tooltip-shortcut;
+            tooltip-host: root.tooltip-host;
+            accessible-label: root.accessible-label;
+            // The menu button itself is the button screen readers see, expandable: not a button in a button.
+            accessible-role: none;
+            clicked => {
+                root.open(trigger.click-start);
+            }
+        }
+    }
+
+    menu := Menu {
+        entries: root.entries;
+        side: root.side;
+        align: root.align;
+        list-min-width: root.list-min-width;
+        list-max-width: root.list-max-width;
+        match-anchor-width: root.match-anchor-width;
+        wrap-around: root.wrap-around;
+        empty-text: root.empty-text;
+        keep-open-on-check: root.keep-open-on-check;
+        submenu(entry) => {
+            return root.submenu(entry);
+        }
+        activated(entry, index) => {
+            root.activated(entry, index);
+        }
+        // The keys reach the button again as the menu starts fading, not once it has faded.
+        changed is-open => {
+            if (!self.is-open) {
+                button.focus();
+            }
+        }
+        closed => {
+            root.closed();
+        }
+    }
+}

@@ -1,0 +1,84 @@
+// The level-1 floating surface (`docs/slint.md` › Elevation): `raised`, a 1 px `edge`, radius `panel`, the level-1
+// shadow, an inner padding, free content. It appears with a fade and a rise from the side its popup opened on, and
+// leaves with a plain fade when told (`docs/slint.md` › Motion). Menus (`MenuFrame`), tooltips (`TooltipBubble`) and
+// the toast's card (`Toast`) are this surface with their own padding; its fade out is the only one they have.
+//
+// Not a component of the design system: screens never use it (it is not exported from `index.slint`).
+
+import { Radius } from "../tokens/radius.slint";
+import { Border } from "../tokens/border.slint";
+import { Shadow } from "../tokens/shadow.slint";
+import { Theme } from "../tokens/theme.slint";
+import { Motion } from "../tokens/motion.slint";
+import { PopupSide } from "../popup.slint";
+
+export component PopupSurface {
+    // The inner padding on the sides and at the top and bottom; 0 for content that brings its own.
+    in property <length> inset-x;
+    in property <length> inset-y;
+    // The side the popup opened on: the rise comes from the anchor.
+    in property <PopupSide> side: PopupSide.bottom;
+    // False draws it at once, as the Kit does.
+    in property <bool> animate-in: true;
+    // Fading out before its popup closes: a plain fade over `Motion.fast`, no movement (`docs/slint.md` › Motion).
+    in property <bool> leaving;
+    // The rise has ended, so what is inside stays put (a tooltip shown inside would close on the move).
+    out property <bool> risen: surface.x == 0 && surface.y == 0;
+
+    // Set once the surface exists, so the fade and the rise run from their start values.
+    property <bool> entered: !root.animate-in;
+    property <length> rise: root.entered ? 0 : Motion.rise;
+    // Slint animates a change only from a value it has already read; the opacity is first read when drawn, after
+    // `init`, so it would appear at once. Reading the start values here makes the change below a transition.
+    property <float> start-opacity;
+    property <length> start-offset;
+    // Set in `init` as well: a surface made already `leaving` (the toast's card kept for its fade, `Toast`) starts
+    // opaque, so its fade runs from there.
+    property <bool> settled;
+
+    init => {
+        root.start-opacity = surface.opacity;
+        root.start-offset = surface.x + surface.y;
+        root.entered = true;
+        root.settled = true;
+    }
+
+    min-width: content.min-width;
+    preferred-width: content.preferred-width;
+    min-height: content.min-height;
+    preferred-height: content.preferred-height;
+
+    surface := Rectangle {
+        x: root.side == PopupSide.right ? -root.rise : root.side == PopupSide.left ? root.rise : 0;
+        y: root.side == PopupSide.bottom ? -root.rise : root.side == PopupSide.top ? root.rise : 0;
+        width: root.width;
+        height: root.height;
+        opacity: root.entered && !(root.leaving && root.settled) ? 1 : 0;
+        background: Theme.raised;
+        border-width: Border.border-hairline;
+        border-color: Theme.edge;
+        border-radius: Radius.radius-panel;
+        drop-shadow-color: Theme.shadow;
+        drop-shadow-offset-y: Shadow.shadow-1-y;
+        drop-shadow-blur: Shadow.shadow-1-blur;
+        animate opacity {
+            duration: root.leaving ? Motion.fast : Motion.base;
+            easing: Motion.ease-out;
+        }
+        // The software renderer puts things on whole pixels: eased, the 4 px of rise would come in two jumps in the
+        // first frames; at an even pace they come one pixel at a time over the whole fade.
+        animate x, y {
+            duration: Motion.base;
+            easing: Motion.rise-easing;
+        }
+
+        content := VerticalLayout {
+            padding-left: root.inset-x + Border.border-hairline;
+            padding-right: root.inset-x + Border.border-hairline;
+            padding-top: root.inset-y + Border.border-hairline;
+            padding-bottom: root.inset-y + Border.border-hairline;
+
+            @children
+        }
+    }
+}
