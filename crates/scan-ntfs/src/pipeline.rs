@@ -449,6 +449,7 @@ pub fn scan_with_progress(
             )
             .collect();
         outs = (0..slots.len()).map(|_| Mutex::new(None)).collect();
+        progress.expect_records(records);
         for_each_chunk(source, opts, chunk, |index, offset, valid, buf| {
             if progress.stop_requested() {
                 return Err(ScanError::Stopped);
@@ -461,6 +462,7 @@ pub fn scan_with_progress(
             let first = offset / rs as u64;
             let out = parse_chunk(&mut buf[..valid], first, rs, cluster, &mut slot);
             progress.add(out.files, out.folders, out.bytes);
+            progress.read_records((valid / rs) as u64);
             if let Some(m) = outs.get(index)
                 && let Ok(mut g) = m.lock()
             {

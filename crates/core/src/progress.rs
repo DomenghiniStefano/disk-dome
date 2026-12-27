@@ -9,6 +9,10 @@ pub struct ScanProgress {
     files: AtomicU64,
     folders: AtomicU64,
     bytes: AtomicU64,
+    /// The `$MFT` scan only: records read of the index, and how many it holds (0 until known), so the interface can
+    /// tell how far the read is and the time left (`docs/screens.md` § 2.2). A folder walk leaves both at 0.
+    records_read: AtomicU64,
+    records_total: AtomicU64,
     stop: AtomicBool,
 }
 
@@ -31,6 +35,25 @@ impl ScanProgress {
     /// Logical bytes counted so far.
     pub fn bytes(&self) -> u64 {
         self.bytes.load(Ordering::Relaxed)
+    }
+
+    /// The index holds `total` records: said once, before the first is read.
+    pub fn expect_records(&self, total: u64) {
+        self.records_total.store(total, Ordering::Relaxed);
+    }
+
+    /// Counts records of the index just read: once per chunk.
+    pub fn read_records(&self, records: u64) {
+        saturating_add(&self.records_read, records);
+    }
+
+    pub fn records_read(&self) -> u64 {
+        self.records_read.load(Ordering::Relaxed)
+    }
+
+    /// The records the index holds; 0 while not known (a folder walk never knows).
+    pub fn records_total(&self) -> u64 {
+        self.records_total.load(Ordering::Relaxed)
     }
 
     /// Asks the scan to stop at its next check.
