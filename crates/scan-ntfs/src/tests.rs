@@ -1,8 +1,10 @@
 //! End-to-end tests of the pipeline on `$MFT` images built in memory.
 
-use diskdome_core::flag;
+use diskdome_core::{ScanProgress, flag};
 
-use crate::pipeline::{DEFAULT_CHUNK_BYTES, DEFAULT_THREADS, Options, scan};
+use crate::pipeline::{
+    DEFAULT_CHUNK_BYTES, DEFAULT_THREADS, Options, ScanError, scan, scan_with_progress,
+};
 use crate::record::{NS_DOS, NS_POSIX, NS_WIN32, NS_WIN32_AND_DOS};
 use crate::synthetic::{MemorySource, RecordSpec, SyntheticSource, write_record};
 
@@ -257,5 +259,61 @@ fn default_options_use_eight_threads_and_4_mb_chunks() {
     assert_eq!(
         (o.threads, o.chunk_bytes),
         (DEFAULT_THREADS, DEFAULT_CHUNK_BYTES)
+    );
+}
+
+#[test]
+fn the_live_counters_count_the_records_read() {
+    let src = image(24, |r, rec| {
+        let spec = match r {
+            5 => RecordSpec {
+                dir: true,
+                names: &[(5, ".", NS_WIN32_AND_DOS)],
+                ..RecordSpec::default()
+            },
+            16 => RecordSpec {
+                dir: true,
+                names: &[(5, "Users", NS_WIN32)],
+                ..RecordSpec::default()
+            },
+            17 => RecordSpec {
+                names: &[(16, "big.bin", NS_WIN32)],
+                size: Some((10_000, 12_288)),
+                ..RecordSpec::default()
+            },
+            18 => RecordSpec {
+                names: &[(16, "tiny.txt", NS_WIN32)],
+                size: Some((100, 0)),
+                ..RecordSpec::default()
+            },
+            // Not in use: not counted.
+            19 => RecordSpec {
+                in_use: false,
+                names: &[(16, "deleted", NS_WIN32)],
+                size: Some((999, 4096)),
+                ..RecordSpec::default()
+            },
+            _ => return,
+        };
+        write_record(rec, r, &spec);
+    });
+    let progress = ScanProgress::default();
+    scan_with_progress(&src, &small_options(), &progress).expect("scan");
+    assert_eq!(progress.folders(), 2, "the root and Users");
+    assert_eq!(progress.files(), 2);
+    assert_eq!(progress.bytes(), 10_100);
+}
+
+#[test]
+fn a_stop_request_ends_the_scan() {
+    let src = SyntheticSource {
+        records: 5_000,
+        record_size: RS,
+    };
+    let progress = ScanProgress::default();
+    progress.request_stop();
+    assert_eq!(
+        scan_with_progress(&src, &small_options(), &progress).err(),
+        Some(ScanError::Stopped)
     );
 }

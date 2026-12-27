@@ -22,7 +22,9 @@ mod volume;
 #[path = "volume_stub.rs"]
 mod volume;
 
-pub use pipeline::{Options, ReadReport, ScanError, ScanReport, Source, read_only, scan};
+pub use pipeline::{
+    Options, ReadReport, ScanError, ScanReport, Source, read_only, scan, scan_with_progress,
+};
 pub use volume::Volume;
 
 /// What the CLI prints about a volume before reading it.
