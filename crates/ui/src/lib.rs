@@ -40,7 +40,6 @@ pub mod operations;
 pub mod scan;
 pub mod scan_time;
 pub mod table_cells;
-#[cfg(feature = "kit")]
 pub mod table_columns;
 pub mod title_bar;
 
