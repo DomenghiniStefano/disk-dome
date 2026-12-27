@@ -54,6 +54,9 @@ pub struct Tree {
     /// CSR: the children of entry `i` are `children[child_start[i]..child_start[i + 1]]`.
     pub child_start: Vec<u32>,
     pub children: Vec<u32>,
+    /// The files inside each folder, at every level (`docs/screens.md` § 4.9, Files), counted by [`Tree::finish`]; 0
+    /// for a file. Empty before `finish`, like `child_start`; read through [`Tree::files_inside`].
+    pub files: Vec<u32>,
     pub root: u32,
     /// The folders in breadth-first order and the files' extension numbers, built on first use; [`Tree::finish`]
     /// drops them.
@@ -78,6 +81,7 @@ impl Tree {
             security: vec![0; len],
             child_start: Vec::new(),
             children: Vec::new(),
+            files: Vec::new(),
             root: 0,
             derived: Derived::default(),
         }
@@ -148,6 +152,15 @@ impl Tree {
         }
     }
 
+    /// The files inside folder `i`, at every level; `None` for a file (`docs/screens.md` § 4.3: a file has no file
+    /// count) and before `finish`.
+    pub fn files_inside(&self, i: u32) -> Option<u32> {
+        if !self.is_dir(i) {
+            return None;
+        }
+        self.files.get(i as usize).copied()
+    }
+
     /// The path of entry `i` below the root, with `separator` between names (the root's own name is
     /// not included). Walks up the parents: nothing stores full paths.
     pub fn path(&self, i: u32, separator: char) -> String {
@@ -183,6 +196,7 @@ impl Tree {
             + self.security.capacity() * 2
             + self.child_start.capacity() * 4
             + self.children.capacity() * 4
+            + self.files.capacity() * 4
             + self.derived.heap_bytes()
     }
 }
