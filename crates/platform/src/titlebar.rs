@@ -169,7 +169,7 @@ mod imp {
     /// window takes over, `WA_ACTIVE` or `WA_CLICKACTIVE` when this one becomes active (its high word, minimised, is
     /// left aside). Any other message says nothing.
     fn activation(msg: u32, wparam: WPARAM) -> Option<Event> {
-        (msg == WM_ACTIVATE).then(|| Event::Active((wparam & 0xffff) as u32 != WA_INACTIVE))
+        (msg == WM_ACTIVATE).then_some(Event::Active((wparam & 0xffff) as u32 != WA_INACTIVE))
     }
 
     pub fn set_regions(regions: Regions) {
