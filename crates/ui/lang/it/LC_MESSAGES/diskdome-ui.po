@@ -253,6 +253,10 @@ msgctxt "ExploreApi"
 msgid "Size"
 msgstr "Dimensione"
 
+msgctxt "ExploreApi"
+msgid "Tree columns"
+msgstr "Colonne dell'albero"
+
 msgctxt "ExploreScreen"
 msgid "Ctrl+Alt+P"
 msgstr "Ctrl+Alt+P"

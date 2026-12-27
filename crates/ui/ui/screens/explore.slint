@@ -7,9 +7,12 @@
 // double click on a folder opens or closes it. In the map a double click or Enter zooms into the folder, Backspace or
 // Alt+↑ goes up, and the map's header shows the way down from the drive as a breadcrumb (§ 4.4), with the item under
 // the pointer.
+// The columns (§ 4.9) are the user's: the Columns… button, a right click on a header or Shift+F10 open «Tree columns»
+// (show or hide a column, fit the widths, restore the defaults), a header dragged or Ctrl+← → moves its column, its
+// grip resizes it; Rust keeps them for the window and gives them back laid out.
 //
-// Not built here: the File list, the Columns… menu and moving columns (the columns stay as set here, widths
-// resizable), file actions and the context menu (rule 3: their own cards).
+// Not built here: the File list, the columns saved between sessions (no settings file yet), file actions and the
+// context menu (rule 3: their own cards).
 
 import {
     Border,
@@ -19,6 +22,7 @@ import {
     Icons,
     InkTone,
     Label,
+    MenuEntry,
     Opacity,
     PanelHeader,
     Size,
@@ -31,6 +35,7 @@ import {
     TableGesture,
     TableRow,
     TableSortDirection,
+    TableTexts,
     TableTreeAction,
     Theme,
     ToolBarItem,
@@ -81,6 +86,13 @@ export global ExploreApi {
     ];
     in property <[TableColumn]> columns;
     in property <length> columns-width;
+    // The Columns… menu's words, which Rust builds its rows with (`ColumnsState::menu`): its title (§ 4.9) and why Name
+    // cannot be hidden.
+    out property <string> columns-title: @tr("Tree columns");
+    out property <string> columns-pinned: TableTexts.always-shown;
+    // The Columns… menu's column rows, and where a dragged column would land (-1 for none).
+    in property <[MenuEntry]> columns-menu;
+    in property <int> drop-slot: -1;
     // The sorted column (a visible position) and its way, as Rust last sorted.
     in property <int> sort-column: -1;
     in property <TableSortDirection> sort-direction: TableSortDirection.none;
@@ -129,6 +141,13 @@ export global ExploreApi {
     callback room-reported(room: length);
     // A column's grip, a key or a fit asked for a width.
     callback column-resized(column: int, width: length);
+    // A header is dragged with its centre at `x` (content coordinates): Rust answers `drop-slot`.
+    callback column-dragged(x: length);
+    // A drag or Ctrl+← → moved the column at visible position `from` to `to`.
+    callback column-moved(from: int, to: int);
+    // The Columns… menu shows or hides the column `id`, or restores the defaults.
+    callback column-toggled(id: string);
+    callback columns-restore-requested();
 
     // The map's events, in pixels of its buffer, as the Treemap reports them.
     callback map-resized(width: int, height: int);
@@ -262,7 +281,9 @@ export component ExploreScreen inherits Rectangle {
         sort-direction: ExploreApi.sort-direction;
         has-selection: ExploreApi.has-selection;
         cursor-row <=> ExploreApi.cursor-row;
-        column-reorder: false;
+        column-picker: true;
+        columns-menu: ExploreApi.columns-menu;
+        drop-slot: ExploreApi.drop-slot;
         select(row, gesture) => {
             ExploreApi.select(row, gesture);
         }
@@ -280,6 +301,18 @@ export component ExploreScreen inherits Rectangle {
         }
         column-resized(column, width) => {
             ExploreApi.column-resized(column, width);
+        }
+        column-dragged(x) => {
+            ExploreApi.column-dragged(x);
+        }
+        column-moved(from, to) => {
+            ExploreApi.column-moved(from, to);
+        }
+        column-toggled(id) => {
+            ExploreApi.column-toggled(id);
+        }
+        columns-restore-requested() => {
+            ExploreApi.columns-restore-requested();
         }
     }
 

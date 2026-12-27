@@ -1,6 +1,7 @@
 //! Explore on a scanned drive (`crates/ui/ui/screens/explore.slint`, `docs/screens.md` § 2.1, § 4.4, § 4.9, § 6.1): the
 //! tree's rows as the Table's Slint `Model` (`explore_tree::TreeRows`, only the rows in view built), the columns laid out
-//! in the table's room (`crate::table_columns`), the sort, the map under the table (`map_view::MapView`: drawn again
+//! in the table's room (`crate::table_columns`) and shown, hidden or moved by its Columns… menu and its headers, the
+//! sort, the map under the table (`map_view::MapView`: drawn again
 //! only on a resize, a zoom or a new theme) with its breadcrumb, and the one selection both share, kept by entry so it
 //! survives a folder opened, a sort or a redraw. Each scanned drive keeps its own Explore (§ 2.1: «switching tab is
 //! instant: each scanned tab keeps its model, selection, expanded folders and zoom»), its side panel's list included;
@@ -141,11 +142,12 @@ pub fn install_on<C: ExploreWindow>(window: &C) {
         window: window.as_weak(),
         columns: columns_of(api.get_column_specs()),
         sort: Cell::new(Sort::DEFAULT),
+        sorted: Cell::new(SIZE),
         offset: diskdome_platform::clock::local_offset_seconds(),
         scans: RefCell::default(),
         notify: ModelNotify::default(),
     });
-    api.set_sort_column(explorer.columns.position_of(SIZE));
+    explorer.show_columns(&api);
     api.set_sort_direction(TableSortDirection::Descending);
     Explorer::wire(&explorer, window);
     let any: Rc<dyn Any> = explorer;
@@ -403,6 +405,8 @@ struct Explorer<C: ExploreWindow> {
     columns: ColumnsState,
     /// The table's sort, the window's too: a drive shown again is sorted by it.
     sort: Cell<Sort>,
+    /// The column the rows are sorted by, which keeps its header's arrow wherever the user moves it.
+    sorted: Cell<&'static str>,
     /// The local time zone's offset from UTC, read once: every date of the tables is written in it.
     offset: i32,
     scans: RefCell<Scans>,
@@ -487,11 +491,30 @@ impl<C: ExploreWindow> Explorer<C> {
         self.notify.reset();
     }
 
-    /// The columns laid out in the room the screen last reported.
+    /// The columns laid out in the room the screen last reported, the Columns… menu that lists them, and the sorted
+    /// column's place among them (-1 while it is hidden).
     fn show_columns(&self, api: &ExploreApi<'_>) {
         self.columns.set_room(api.get_room());
         api.set_columns(self.columns.columns());
         api.set_columns_width(self.columns.columns_width());
+        api.set_columns_menu(
+            self.columns
+                .menu(api.get_columns_title(), api.get_columns_pinned()),
+        );
+        api.set_sort_column(self.columns.position_of(self.sorted.get()));
+    }
+
+    /// Changes which columns are shown or their order (the Columns… menu, a drag), then gives the table the columns
+    /// again and every row its cells in the new order.
+    fn reorder(&self, change: impl FnOnce(&ColumnsState)) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let api = window.api();
+        change(&self.columns);
+        api.set_drop_slot(-1);
+        self.show_columns(&api);
+        self.notify.reset();
     }
 
     /// `drive`'s Explore in the window: the one kept for this very tree, else a new one in its place.
@@ -585,15 +608,16 @@ impl<C: ExploreWindow> Explorer<C> {
         let e = this.clone();
         api.on_sort_requested(move |column, direction| {
             e.change(|explore, api| {
-                let Some(key) = e.columns.id_at(column).map(sort_key) else {
+                let Some(id) = e.columns.id_at(column) else {
                     return;
                 };
                 let cursor = cursor_entry(explore, api);
                 let sort = Sort {
-                    key,
+                    key: sort_key(id),
                     descending: direction == TableSortDirection::Descending,
                 };
                 e.sort.set(sort);
+                e.sorted.set(id);
                 explore.rows.sort_by(sort);
                 api.set_sort_column(column);
                 api.set_sort_direction(direction);
@@ -613,7 +637,24 @@ impl<C: ExploreWindow> Explorer<C> {
                 e.show_columns(&window.api());
             }
         });
+        Self::wire_column_moves(this, &api);
         Self::wire_map(this, &api);
+    }
+
+    /// The Columns… menu and the headers' drags (§ 4.9): a column shown, hidden or moved, the defaults restored.
+    fn wire_column_moves(this: &Rc<Self>, api: &ExploreApi<'_>) {
+        let e = this.clone();
+        api.on_column_dragged(move |x| {
+            if let Some(window) = e.window.upgrade() {
+                window.api().set_drop_slot(e.columns.drop_slot(x));
+            }
+        });
+        let e = this.clone();
+        api.on_column_moved(move |from, to| e.reorder(|columns| columns.move_column(from, to)));
+        let e = this.clone();
+        api.on_column_toggled(move |id| e.reorder(|columns| columns.toggle(&id)));
+        let e = this.clone();
+        api.on_columns_restore_requested(move || e.reorder(ColumnsState::restore));
     }
 
     /// The map's events: its size and theme, the pointer, the selection, the keys and the zoom (§ 4.4, § 6.1).
