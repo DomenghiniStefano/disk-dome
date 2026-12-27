@@ -123,7 +123,7 @@ impl Window {
     }
 
     /// The window point in the middle of the map's rectangle `rect` (a pixel of its buffer; the scale is 1).
-    fn in_map(&self, rect: TreemapRect) -> (f32, f32) {
+    fn in_map(&self, rect: &TreemapRect) -> (f32, f32) {
         let at = only(&self.harness, "Map", AccessibleRole::Image).absolute_position();
         (
             at.x + rect.x as f32 + rect.width as f32 / 2.0,
@@ -168,7 +168,7 @@ impl Window {
         self.click_row(2);
         let a = self.map_selected();
         assert_eq!(a.len(), 1, "a.txt is drawn in the map");
-        let (x, y) = self.in_map(a[0]);
+        let (x, y) = self.in_map(&a[0]);
         self.headless.wait(PAST_DOUBLE_CLICK);
         self.headless.double_click(x, y);
         self.headless.settle();
@@ -305,7 +305,7 @@ fn a_row_selected_in_the_table_is_outlined_in_the_map_and_a_click_there_selects_
         "Games selected instead: notes.txt is no longer outlined"
     );
 
-    let (x, y) = window.in_map(notes[0]);
+    let (x, y) = window.in_map(&notes[0]);
     window.headless.wait(PAST_DOUBLE_CLICK);
     window.headless.click(x, y);
     window.headless.settle();
