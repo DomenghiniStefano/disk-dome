@@ -531,8 +531,10 @@ meet.
   there (`tests/kit_gestures_headless.rs` checks it): samples side by side that would be wider go in a `KitWrap`
   (`kit-parts.slint`, a `FlexboxLayout`: they wrap onto the next line), a sample wider than the page by definition (a
   bar at the smallest window) in a `KitSideScroll`, which scrolls it sideways in its own frame at its true size.
-- **The Kit shot covers the whole Kit**: `tests/kit_headless.rs` makes the window as tall as the top bar and the
-  whole page (`KitWindow.full-height`) before each shot, so a new section is in the shot without touching the test.
+- **The Kit shot covers the whole Kit**: `tests/kit_headless.rs` reads the page's height (`KitWindow.full-height`) and
+  shoots it in pieces (`<look>-0`, `<look>-1`…), the window at most 10 000 px tall and the page scrolled one window at
+  a time (`KitWindow.page-y`), so a new section is in the shots without touching the test. One window as tall as the
+  whole Kit overflows the software renderer, which works in `i16`.
 
 ## Off-screen tests
 

@@ -1,10 +1,9 @@
 // The ScrollArea's test window (`tests/scroll_area_headless.rs`, `crates/dome-ui/ui/components/scroll-area/scroll-area.slint`):
-// along the top an area whose rows overflow it four times over, one whose single row fits, and a focusable one whose
-// rows end with a button; under them a horizontal area holding one eliding line longer than it, an area that scrolls
-// both ways, and a disabled focusable one; under the first, an area with no axis over a content of one colour, its bars
-// `always`, focusable when a test says (it would be one more Tab stop). Every area is the same size, at known points,
-// with `auto` bars so a bar shows at rest wherever the
-// content overflows. The window counts the keys that reach it past every element. Tests only; texts are the test's own,
+// along the top an area whose rows overflow it four times over (fewer once a test shortens it), one whose single row
+// fits, and a focusable one whose rows end with a button; under them a horizontal area holding one eliding line longer
+// than it, an area that scrolls both ways, and a disabled focusable one; under the first, an area with no axis over a
+// content of one colour, its bars `always`, focusable when a test says (it would be one more Tab stop). Every area is
+// the same size, at known points, with `auto` bars so a bar shows at rest wherever the content overflows. The window counts the keys that reach it past every element. Tests only; texts are the test's own,
 // not translated.
 
 import {
@@ -38,6 +37,8 @@ export component KitScrollAreaHarness inherits DomeWindow {
     out property <length> area-height: Size.row * root.rows / 4;
     out property <length> thickness: Size.scrollbar;
     out property <int> rows: 40;
+    // How many rows the long area holds: a test shortens its content.
+    in property <int> long-rows: root.rows;
 
     // How far each area scrolled, and how long its content is. The long one's offset is the test's to write too, as
     // an owner bringing a part into view.
@@ -81,7 +82,7 @@ export component KitScrollAreaHarness inherits DomeWindow {
         height: root.area-height;
         visibility: ScrollBarVisibility.auto;
 
-        for index in root.rows: KitScrollAreaRow {
+        for index in root.long-rows: KitScrollAreaRow {
             index: index;
         }
     }

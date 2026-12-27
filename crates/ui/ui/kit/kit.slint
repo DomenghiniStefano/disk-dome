@@ -72,9 +72,10 @@ export component KitWindow inherits DomeWindow {
     out property <length> map-width: treemap-section.map-width;
     out property <Point> panel-at: treemap-section.panel-at;
     out property <Point> menu-at: menu-section.more-at;
-    out property <length> page-y: flick.content-y;
+    // The headless test's shots also write it, to shoot the page in pieces (`tests/kit_headless.rs`).
+    in-out property <length> page-y <=> flick.content-y;
     out property <length> page-x: flick.content-x;
-    // The window's height that shows the whole page under the top bar: the headless test's shots take it.
+    // The window's height that shows the whole page under the top bar: the headless test's shots cut it in pieces.
     out property <length> full-height: flick.y + sections.preferred-height;
     // Read by the Combobox's Kit test (`tests/kit_combobox_headless.rs`).
     out property <Point> combobox-at: combobox-section.live-at;

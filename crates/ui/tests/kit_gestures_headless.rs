@@ -26,6 +26,7 @@ use diskdome_ui::kit_table::{KIT_ROWS, ONLINE_FILE};
 use diskdome_ui::{kit, table_cells};
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::{bubble, named, only};
+use dome_ui_headless::lengths::near;
 use dome_ui_headless::waits::{PAST_DOUBLE_CLICK, PAST_FAST, PAST_TOOLTIP_DELAY};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
 use slint::platform::Key;
@@ -91,6 +92,8 @@ const GLIDE_DONE: Duration = Duration::from_millis(400);
 const BARS_GONE: Duration = Duration::from_millis(3000);
 /// How many wheel bursts the page may take to bring the actions sample into the window.
 const PAGE_TURNS: u32 = 10;
+/// Notches that take the page far below the end of the one section a search leaves: 3000 px.
+const FAR_DOWN: u32 = 50;
 /// The map's height (`dialog-sm`).
 const MAP_HEIGHT: f32 = 400.0;
 /// How many parts the sweep over the map is read in.
@@ -277,7 +280,8 @@ fn open_kit() -> (Headless, KitWindow) {
 }
 
 /// The Kit's own page: a wheel burst scrolls it by the wheel's pixels and back; the search field takes typing, a
-/// typo and its Backspaces, and keeps only the matching section.
+/// typo and its Backspaces, and keeps only the matching section; a page scrolled far down stops at the shorter page's
+/// end.
 fn kit_page(headless: &mut Headless, kit: &KitWindow) {
     let middle = (WIDTH as f32 / 2.0, HEIGHT as f32 / 2.0);
     headless.wheel_burst(middle.0, middle.1, -NOTCH, BURST);
@@ -291,6 +295,11 @@ fn kit_page(headless: &mut Headless, kit: &KitWindow) {
     headless.settle();
     assert_eq!(kit.get_page_y(), 0.0, "and back to the top");
 
+    // Far down the page (over the captions, where no sample takes the wheel), then the search, which applies as it is
+    // typed and leaves the page much shorter.
+    let caption = (KIT_PAD + MAP_GAP, HEIGHT as f32 / 2.0);
+    headless.wheel_burst(caption.0, caption.1, -NOTCH, FAR_DOWN);
+    headless.settle();
     let field = at(kit.get_search_at(), NAME_X, CONTROL / 2.0);
     headless.click(field.0, field.1);
     headless.frame();
@@ -302,6 +311,24 @@ fn kit_page(headless: &mut Headless, kit: &KitWindow) {
     headless.type_keys("lion");
     headless.settle();
     assert_eq!(kit.global::<KitSearch>().get_query(), "14 million");
+
+    // The page stops at the end of what the search left, with no empty band under it, and stays there at the next
+    // pointer move; Enter, the search applied, brings it back to the top.
+    let end = (HEIGHT as f32 - kit.get_full_height()).min(0.0);
+    assert!(
+        near(kit.get_page_y(), end),
+        "the page stops at the end of the shorter page: {} against {end}",
+        kit.get_page_y()
+    );
+    headless.hover(caption.0, caption.1);
+    headless.settle();
+    assert!(
+        near(kit.get_page_y(), end),
+        "and stays there at the next move: {} against {end}",
+        kit.get_page_y()
+    );
+    headless.key(Key::Return);
+    assert_eq!(kit.get_page_y(), 0.0, "Enter brings it back to the top");
     assert!(
         kit.get_table_at().y < HEIGHT as f32 / 2.0,
         "only the Table's section is left, at the top"
