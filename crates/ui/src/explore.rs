@@ -146,7 +146,6 @@ pub fn install_on<C: ExploreWindow>(window: &C) {
         columns: columns_of(api.get_column_specs()),
         sort: Cell::new(Sort::DEFAULT),
         sorted: Cell::new(SIZE),
-        offset: diskdome_platform::clock::local_offset_seconds(),
         scans: RefCell::default(),
         notify: ModelNotify::default(),
     });
@@ -293,9 +292,8 @@ impl Explore {
         }
     }
 
-    /// Row `row` as the table draws it: its cells in the shown columns' order (dates `offset` seconds east of UTC), its
-    /// place in the tree, its selection.
-    fn row(&self, row: usize, columns: &ColumnsState, offset: i32) -> Option<TableRow> {
+    /// Row `row` as the table draws it: its cells in the shown columns' order, its place in the tree, its selection.
+    fn row(&self, row: usize, columns: &ColumnsState) -> Option<TableRow> {
         let place = self.rows.locate(row)?;
         let entry = place.entry;
         let tree = self.rows.tree();
@@ -310,8 +308,8 @@ impl Explore {
             SHARE => percent_cell(size, folder_size),
             ALLOCATED => size_cell(tree.alloc_bytes(entry), InkTone::Normal),
             FILES => count_cell(tree.files_inside(entry)),
-            MODIFIED => date_cell(tree.mtime[at], offset),
-            CREATED => date_cell(tree.ctime[at], offset),
+            MODIFIED => date_cell(tree.mtime[at]),
+            CREATED => date_cell(tree.ctime[at]),
             _ => TableCell::default(),
         });
         Some(TableRow {
@@ -404,8 +402,6 @@ struct Explorer<C: ExploreWindow> {
     sort: Cell<Sort>,
     /// The column the rows are sorted by, which keeps its header's arrow wherever the user moves it.
     sorted: Cell<&'static str>,
-    /// The local time zone's offset from UTC, read once: every date of the tables is written in it.
-    offset: i32,
     scans: RefCell<Scans>,
     notify: ModelNotify,
 }
@@ -421,10 +417,7 @@ impl<C: ExploreWindow> Model for Explorer<C> {
     }
 
     fn row_data(&self, row: usize) -> Option<TableRow> {
-        self.scans
-            .borrow()
-            .shown()?
-            .row(row, &self.columns, self.offset)
+        self.scans.borrow().shown()?.row(row, &self.columns)
     }
 
     fn model_tracker(&self) -> &dyn ModelTracker {

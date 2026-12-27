@@ -14,7 +14,7 @@ mod support;
 use std::sync::Arc;
 
 use diskdome_core::Tree;
-use diskdome_platform::clock::local_offset_seconds;
+use diskdome_platform::clock::offset_at;
 use diskdome_ui::explore::{forget_on, install_on, prepare, show_on};
 use diskdome_ui::generated::{
     ExploreApi, ExploreView, FileTypesApi, FileTypesMode, KitExploreHarness, MenuEntry,
@@ -353,7 +353,11 @@ fn num_star_opens_everything_under_the_root_and_left_closes_it() {
     assert!(rows[5].expanded, "Games opens too");
     window.headless.key(Key::LeftArrow);
     assert_eq!(window.names(), ["C:\\"]);
-    assert_eq!(window.api().get_cursor_row(), 0, "the cursor stays on the root");
+    assert_eq!(
+        window.api().get_cursor_row(),
+        0,
+        "the cursor stays on the root"
+    );
 }
 
 #[test]
@@ -773,7 +777,8 @@ fn files_counts_what_a_folder_holds_and_a_file_shows_a_dash() {
 #[test]
 fn modified_shows_the_local_date_and_a_missing_one_a_dash() {
     let window = Window::open();
-    let users = scan_time::local_time(i64::from(USERS_MODIFIED), local_offset_seconds());
+    let modified = i64::from(USERS_MODIFIED);
+    let users = scan_time::local_time(modified, offset_at(modified));
     assert_eq!(window.text(1, MODIFIED_CELL), users.date_time_text());
     assert_eq!(window.text(2, MODIFIED_CELL), "—", "Games has no date");
 }
