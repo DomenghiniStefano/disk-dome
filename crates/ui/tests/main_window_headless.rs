@@ -1386,21 +1386,25 @@ fn closing_a_tab_stops_its_scan_and_drops_what_it_read() {
 #[test]
 fn the_call_to_action_scrolls_when_the_modes_do_not_fit() {
     let (mut headless, window, _walks, _reads) = open_with(true);
-    press_button(&mut headless, &window, "Change the scan mode");
-    let status_bar = SMALL.1 as f32 - window.global::<Size>().get_statusbar();
-    let bottom = |window: &MainWindow| {
-        let last = only(window, CALL_ON_C.last, AccessibleRole::Button);
-        last.absolute_position().y + last.size().height
-    };
-    let overflow = bottom(&window) - status_bar;
-    assert!(overflow > 0.0, "the opened modes push it out");
-    // One wheel turn of exactly what is hidden, over «Change», in view.
     let (x, y) = centre(&only(
         &window,
         "Change the scan mode",
         AccessibleRole::Button,
     ));
-    headless.wheel(x, y, -overflow);
+    press_button(&mut headless, &window, "Change the scan mode");
+    // Slint leaves an element clipped out of its scroll area out of the accessibility tree: out of view, it is not
+    // found at all.
+    assert!(
+        named(&window, CALL_ON_C.last, AccessibleRole::Button).is_empty(),
+        "the opened modes push it out of view"
+    );
+    // A wheel turn of a whole window reaches the end of the content, whatever the hidden height.
+    headless.wheel(x, y, -(SMALL.1 as f32));
     headless.settle();
-    assert!(bottom(&window) <= status_bar, "scrolled into view");
+    let last = only(&window, CALL_ON_C.last, AccessibleRole::Button);
+    let status_bar = SMALL.1 as f32 - window.global::<Size>().get_statusbar();
+    assert!(
+        last.absolute_position().y + last.size().height <= status_bar,
+        "scrolled into view, above the status bar"
+    );
 }
