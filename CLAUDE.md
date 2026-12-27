@@ -67,7 +67,9 @@ Explore's `ViewSwitch` (`crates/ui/ui/components/view-switch.slint`) and the sta
 (`crates/ui/ui/components/action-progress.slint`, `src/operations.rs`), shown over a fake queue of operations.
 The app's main window (`crates/ui/ui/app.slint`, its screens in `crates/ui/ui/screens/`, `src/main_window.rs`) shows
 this PC's drives: the own title bar with the drive tabs, the toolbar with the app menu (its entries disabled until
-their cards), the Start tab and a drive's call to action; «Scan» only logs until the scan arrives (App 2).
+their cards), the Start tab and a drive's call to action. «Scan» walks the drive's folders on a worker thread
+(`src/scan.rs`: the progress view, the tab's ring, the status bar's operation, Stop with Resume, «scanned today at …»,
+errors); the fast mode, the `$MFT` read by the elevated scanner, joins with App 4.
 The engine also has the file categories and the totals per extension (`diskdome_core::stats`), this PC's volumes, a
 volume's free space and Windows' own tools (`diskdome-platform`). The plan and its status: https://claude.ai/artifact/6b7K1hVhjpupdAURw4CfFP.
 
