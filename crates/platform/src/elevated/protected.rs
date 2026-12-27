@@ -43,42 +43,17 @@ fn is_inside(path: &Path, folders: &[PathBuf]) -> bool {
 
 #[cfg(windows)]
 mod imp {
-    use std::ffi::OsString;
-    use std::os::windows::ffi::OsStringExt;
     use std::path::PathBuf;
-    use std::ptr::null_mut;
 
-    use windows_sys::Win32::System::Com::CoTaskMemFree;
-    use windows_sys::Win32::UI::Shell::{
-        FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, KF_FLAG_DEFAULT, SHGetKnownFolderPath,
-    };
-    use windows_sys::core::GUID;
+    use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86};
 
     /// Program Files and Program Files (x86), from the known folders rather than environment variables a parent
     /// process could set.
     pub fn program_files() -> Vec<PathBuf> {
         [FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86]
             .iter()
-            .filter_map(known_folder)
+            .filter_map(crate::known_folder)
             .collect()
-    }
-
-    fn known_folder(id: &GUID) -> Option<PathBuf> {
-        let mut path = null_mut();
-        // SAFETY: a known folder id; `path` receives a NUL-terminated string freed below, even on failure.
-        let result =
-            unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT as u32, null_mut(), &mut path) };
-        let folder = (result >= 0 && !path.is_null()).then(|| {
-            // SAFETY: `path` is NUL-terminated.
-            let len = (0..).take_while(|&i| unsafe { *path.add(i) } != 0).count();
-            // SAFETY: `len` characters before the NUL.
-            PathBuf::from(OsString::from_wide(unsafe {
-                std::slice::from_raw_parts(path, len)
-            }))
-        });
-        // SAFETY: allocated by SHGetKnownFolderPath for the caller to free; null is allowed.
-        unsafe { CoTaskMemFree(path.cast()) };
-        folder
     }
 }
 
