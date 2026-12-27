@@ -337,7 +337,7 @@ fn an_offset_written_by_the_owner_scrolls_the_content() {
 }
 
 /// Scrolled to its end, a content that gets shorter (half its rows) keeps the offset at its new end before the next
-/// frame, with no empty band past it, and the next pointer move leaves it there (#242).
+/// frame, with no empty band past it, and the next pointer move leaves it there.
 #[test]
 fn content_that_gets_shorter_keeps_the_offset_at_its_end() {
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");

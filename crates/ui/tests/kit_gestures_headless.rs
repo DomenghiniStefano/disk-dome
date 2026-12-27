@@ -313,7 +313,7 @@ fn kit_page(headless: &mut Headless, kit: &KitWindow) {
     assert_eq!(kit.global::<KitSearch>().get_query(), "14 million");
 
     // The page stops at the end of what the search left, with no empty band under it, and stays there at the next
-    // pointer move (#242); Enter, the search applied, brings it back to the top.
+    // pointer move; Enter, the search applied, brings it back to the top.
     let end = (HEIGHT as f32 - kit.get_full_height()).min(0.0);
     assert!(
         near(kit.get_page_y(), end),

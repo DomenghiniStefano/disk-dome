@@ -102,6 +102,7 @@ const MENU_KEY_OWNERS: &[&str] = &["dome-ui/components/menu/menu-list.slint"];
 
 /// Breaks the tree keeps on purpose, with their reason: `count` hits of `rule` that are exactly `hit` in the file at
 /// `path`. One more such hit fails, and so does one fewer, so the list only shrinks. Sorted by rule, path and hit.
+#[allow(dead_code, reason = "no break is kept on purpose today; the list stays for the next one")]
 struct Allowed {
     rule: &'static str,
     path: &'static str,
@@ -110,15 +111,7 @@ struct Allowed {
     reason: &'static str,
 }
 
-const ALLOWED: &[Allowed] = &[Allowed {
-    rule: "inlined-root",
-    path: "dome-ui/components/scroll-bar/scroll-bar.slint",
-    hit: "ScrollBar: opacity",
-    count: 1,
-    reason: "built once instead of copied (its fade in a `Faded`), the Kit's page, scrolled past its end by a \
-                 search, came back to its end at a later pointer move, and the Kit's gesture test lost its row; \
-                 copied, it costs 2.6 MB of the Kit's generated Rust. Left for a card of its own",
-}];
+const ALLOWED: &[Allowed] = &[];
 
 /// Why the wiring of a control's primitives repeats: each line sets one input of `Pressable`, `Tooltip` or
 /// `RovingGroup` to the control's own property; nothing behavioural is left to extract.
