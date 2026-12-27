@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use diskdome_core::{Summary, to_prune};
 
-/// The app's folder under the local application data, and the summaries' folder inside it.
-const APP: &str = "DiskDome";
+/// The app's folder under the local application data (the settings' too), and the summaries' folder inside it.
+pub const APP: &str = "DiskDome";
 const SCANS: &str = "scans";
 
 /// The folder of the summaries of the volume holding `root` («C:\»), created if missing.

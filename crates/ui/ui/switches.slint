@@ -1,0 +1,14 @@
+// The run-time switches of Dome UI's tokens that the settings set from Rust (`src/settings.rs`, `docs/screens.md` § 6.10):
+// the theme, the density and reduced motion. Reduced motion goes through a function: `Motion` holds easing tokens, and
+// Slint cannot hand a global with easing properties to Rust.
+
+import { Motion } from "@dome-ui";
+
+export { Size, Theme } from "@dome-ui";
+
+export global MotionSwitch {
+    // On while Windows' «Animation effects» are off.
+    public function set-reduced(reduced: bool) {
+        Motion.reduced = reduced;
+    }
+}

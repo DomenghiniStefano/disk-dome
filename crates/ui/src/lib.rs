@@ -39,6 +39,7 @@ pub mod map_view;
 pub mod operations;
 pub mod scan;
 pub mod scan_time;
+pub mod settings;
 pub mod table_cells;
 pub mod table_columns;
 #[cfg(any(test, feature = "kit"))]
