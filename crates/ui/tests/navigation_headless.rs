@@ -15,10 +15,10 @@ use diskdome_ui::generated::{
 };
 use diskdome_ui::table_cells::size_text;
 use dome_ui_headless::Headless;
-use dome_ui_headless::access::{named, only};
+use dome_ui_headless::access::{named, only, press_button};
 use dome_ui_headless::waits::PAST_BASE;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
-use slint::platform::Key;
+use slint::platform::{Key, PointerEventButton};
 use slint::{ComponentHandle, Model};
 use support::scan::{
     CAPACITY, FREE, PAGEFILE_ROW, ROOT_ROW, USERS_ROW, open_main, scan_to_the_end, tab, wait_until,
@@ -60,11 +60,6 @@ fn alt_arrow(headless: &mut Headless, forward: bool) {
     };
     headless.press_key_with(Key::Alt, arrow);
     headless.settle();
-}
-
-fn middle(element: &ElementHandle) -> (f32, f32) {
-    let (at, size) = (element.absolute_position(), element.size());
-    (at.x + size.width / 2.0, at.y + size.height / 2.0)
 }
 
 fn row_selected(window: &MainWindow, row: i32) -> bool {
@@ -183,8 +178,7 @@ fn back_returns_to_the_zoom() {
 fn alt_left_goes_back_with_the_focus_on_the_section_bar() {
     let (mut headless, window) = scanned_c();
     ctrl(&mut headless, "5");
-    let (x, y) = middle(&only(&window, "Statistics", AccessibleRole::Tab));
-    headless.click(x, y);
+    only(&window, "Statistics", AccessibleRole::Tab).mock_single_click(PointerEventButton::Left);
     headless.settle();
 
     alt_arrow(&mut headless, false);
@@ -207,8 +201,7 @@ fn alt_left_goes_back_with_the_focus_in_the_toolbar() {
     let (mut headless, window) = scanned_c();
     ctrl(&mut headless, "5");
     ctrl(&mut headless, "3");
-    let (x, y) = middle(&back_button(&window));
-    headless.click(x, y);
+    back_button(&window).mock_single_click(PointerEventButton::Left);
     headless.settle();
     assert_eq!(section(&window), Section::Statistics, "the toolbar's Back");
 
@@ -234,9 +227,7 @@ fn the_summary_opens_statistics() {
         size_text((CAPACITY - FREE) as f64),
         size_text(FREE as f64)
     );
-    let (x, y) = middle(&only(&window, &text, AccessibleRole::Button));
-    headless.click(x, y);
-    headless.settle();
+    press_button(&mut headless, &window, &text);
     assert_eq!(section(&window), Section::Statistics);
 }
 
@@ -270,16 +261,18 @@ fn the_toolbar_scans_again_and_stops() {
     scan_to_the_end(&mut headless, &window, 0);
 
     walks.hold();
-    let (x, y) = middle(&tool_button(&window, "Scan again").expect("Scan again"));
-    headless.click(x, y);
+    tool_button(&window, "Scan again")
+        .expect("Scan again")
+        .mock_single_click(PointerEventButton::Left);
     wait_until(&mut headless, || {
         tab(&window, 0).state == DriveScanState::Scanning
     });
     headless.settle();
     assert!(tool_button(&window, "Scan again").is_none());
 
-    let (x, y) = middle(&tool_button(&window, "Stop").expect("Stop while scanning again"));
-    headless.click(x, y);
+    tool_button(&window, "Stop")
+        .expect("Stop while scanning again")
+        .mock_single_click(PointerEventButton::Left);
     wait_until(&mut headless, || {
         tab(&window, 0).state != DriveScanState::Scanning
     });

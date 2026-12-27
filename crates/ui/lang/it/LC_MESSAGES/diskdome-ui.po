@@ -565,6 +565,18 @@ msgctxt "NoticeIcon"
 msgid "Warning"
 msgstr "Avviso"
 
+msgctxt "NoticeWords"
+msgid "Analysis of {0} complete · {1} file in {2} folder"
+msgid_plural "Analysis of {0} complete · {1} files in {2} folder"
+msgstr[0] "Analisi di {0} completata · {1} file in {2} cartella"
+msgstr[1] "Analisi di {0} completata · {1} file in {2} cartella"
+
+msgctxt "NoticeWords"
+msgid "Analysis of {0} complete · {1} file in {2} folders"
+msgid_plural "Analysis of {0} complete · {1} files in {2} folders"
+msgstr[0] "Analisi di {0} completata · {1} file in {2} cartelle"
+msgstr[1] "Analisi di {0} completata · {1} file in {2} cartelle"
+
 msgctxt "OperationLook"
 msgid "Analysis of {0}"
 msgstr "Analisi di {0}"

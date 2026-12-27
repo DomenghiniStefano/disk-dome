@@ -1,9 +1,10 @@
 // The main window (§ 2.1, § 2.2): the title bar with the drive tabs, the toolbar, a rescan's progress line and the
 // scan's info bars under it, the section bar once the drive is scanned, the content (Start, the current drive's call
-// to action, its first scan's progress view, or the section the tab shows, § 6.11), the status bar and the window
-// menu, composed from the screens in `screens/`, which build only on `@dome-ui` and the app's own components. Rust
-// feeds it through the screens' globals (`src/main_window.rs`, `src/scan.rs`, `src/navigation.rs`). The window's keys:
-// Ctrl+1…6 choose a section, Alt+← / → go back and forward (§ 6.2), then Explore's and the drive tabs' own.
+// to action, its first scan's progress view, or the section the tab shows, § 6.11) with the notices' Toast over it,
+// the status bar and the window menu, composed from the screens in `screens/`, which build only on `@dome-ui` and the
+// app's own components. Rust feeds it through the screens' globals (`src/main_window.rs`, `src/scan.rs`,
+// `src/navigation.rs`, `src/notices.rs`). The window's keys: F6 to the notice and back, Esc closing it, Ctrl+1…6 choose
+// a section, Alt+← / → go back and forward (§ 6.2), then Explore's and the drive tabs' own.
 // User-visible text always goes through @tr() (English source, Italian translation).
 
 import {
@@ -13,11 +14,13 @@ import {
     Menu,
     MenuEntryKind,
     MenuStart,
+    Modal,
     NoticeKind,
     ProgressBar,
     ScrollArea,
     Size,
     Theme,
+    Toast,
 } from "@dome-ui";
 import { Drive, DriveScanState } from "components/drive.slint";
 import { DrivesApi } from "screens/drives-api.slint";
@@ -41,6 +44,7 @@ import {
     ScanView,
 } from "screens/scan-api.slint";
 import { ScanProgress } from "screens/scan-progress.slint";
+import { NoticeApi, NoticeWords } from "screens/notice-api.slint";
 
 // Answered by Rust on every window (`src/design_system.rs`, which calls `dome_ui::install!`). One name per line, in
 // byte order (capitals before lowercase: `TabNav` before `TableNav`; rule `sorted-lists`): a new component adds its
@@ -117,6 +121,7 @@ export { NumberTexts } from "number-texts.slint";
 export { DrivesApi } from "screens/drives-api.slint";
 export { ExploreApi } from "screens/explore.slint";
 export { NavApi, Section } from "screens/nav-api.slint";
+export { NoticeApi, NoticeData, NoticeWhat } from "screens/notice-api.slint";
 export { OperationsApi } from "screens/main-status-bar.slint";
 export { ScanApi, ScanNotice, ScanView } from "screens/scan-api.slint";
 export { WindowApi } from "screens/title-bar.slint";
@@ -148,6 +153,12 @@ export component MainWindow inherits DomeWindow {
         }
     }
 
+    // Rust raised a notice (`src/notices.rs`).
+    property <int> notice-raised: NoticeApi.raised;
+    changed notice-raised => {
+        toast.show(NoticeWords.toast(NoticeApi.notice));
+    }
+
     // The taskbar's name, «DiskDome — C:» on a drive's tab (§ 2.1).
     title: root.state == WindowState.start ? @tr("DiskDome") : @tr("DiskDome — {0}", root.current.name);
     preferred-width: Size.window-w;
@@ -161,6 +172,14 @@ export component MainWindow inherits DomeWindow {
     // The window's keys (§ 6.2) work whatever has the focus: Explore's while it shows, the sections' once the drive is
     // scanned, Back and Forward, then the drive tabs'.
     key-pressed(event) => {
+        // F6 to the notice and back (§ 6.2), Esc closes it when nothing nearer took Esc.
+        if toast.shortcut(event) == EventResult.accept {
+            return accept;
+        }
+        if event.text == Key.Escape && toast.shown {
+            toast.close();
+            return accept;
+        }
         if root.explore-shown && ExploreApi.shortcut(event) == EventResult.accept {
             return accept;
         }
@@ -301,9 +320,21 @@ export component MainWindow inherits DomeWindow {
                 width: 100%;
                 height: 100%;
             }
+
+            // The window's notices, over the content between the bars, hidden under a popup or a dialog. The focus
+            // comes back to the drive tabs, the one stop always there (the screens' own are inside an `if`).
+            toast := Toast {
+                width: 100%;
+                height: 100%;
+                held: Modal.active || window-menu.is-open || title-bar.popup-open || status-bar.popup-open;
+                paused: !WindowApi.active;
+                focus-return-requested => {
+                    title-bar.focus();
+                }
+            }
         }
 
-        MainStatusBar {
+        status-bar := MainStatusBar {
             scanned-text: root.state == WindowState.explore ? ScanLook.scanned(root.view) : "";
         }
     }

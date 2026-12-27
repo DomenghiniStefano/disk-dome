@@ -13,8 +13,10 @@ use std::cell::RefCell;
 use slint::{ComponentHandle, Model, SharedString};
 
 use crate::explore::{self, ExplorePlace};
-use crate::generated::{Drive, DriveKind, DrivesApi, MainWindow, NavApi, Section};
-use crate::table_cells::size_text;
+use crate::generated::{
+    Drive, DriveKind, DrivesApi, MainWindow, NavApi, NoticeData, NoticeWhat, Section,
+};
+use crate::table_cells::{size_text, whole_count_text};
 
 /// How many places Back keeps per tab (§ 6.11).
 pub const HISTORY_STEPS: usize = 30;
@@ -244,7 +246,7 @@ fn step(window: &MainWindow, forward: bool) {
 
 /// A scan of `drive` ended with a tree (`crate::scan`): its tab opens on Overview after a drive's whole scan, on
 /// Explore after a folder's or a stopped walk (§ 6.11), and its history starts again, since it named the last scan's
-/// entries.
+/// entries. A scan read to its end says so in a notice.
 pub fn scan_ended(window: &MainWindow, drive: &str, end: ScanEnd) {
     let folder = drive_row(window, drive).is_some_and(|row| row.kind == DriveKind::Folder);
     let section = if end.stopped || folder {
@@ -258,6 +260,21 @@ pub fn scan_ended(window: &MainWindow, drive: &str, end: ScanEnd) {
         tab.history = History::default();
     });
     show(window);
+    if !end.stopped {
+        crate::notices::show(window, done_notice(drive, end));
+    }
+}
+
+/// «Analysis of C: complete · 3,789,066 files in 270,761 folders» (§ 6.11).
+fn done_notice(drive: &str, end: ScanEnd) -> NoticeData {
+    NoticeData {
+        what: NoticeWhat::ScanDone,
+        drive: drive.into(),
+        count: i32::try_from(end.files).unwrap_or(i32::MAX),
+        count_text: whole_count_text(end.files).into(),
+        second_count: i32::try_from(end.folders).unwrap_or(i32::MAX),
+        second_count_text: whole_count_text(end.folders).into(),
+    }
 }
 
 /// `drive`'s row among the tabs.
