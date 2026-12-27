@@ -1,6 +1,6 @@
 //! Starting the elevated scanner (`docs/architecture.md` › Administrator rights): `diskdome-scanner` next to the
-//! current executable, through `ShellExecuteExW` with the `runas` verb (the UAC prompt), and the random bits of the
-//! hand-over's name.
+//! executable the protected-folder check resolved, through `ShellExecuteExW` with the `runas` verb (the UAC prompt),
+//! and the random bits of the hand-over's name.
 
 #[cfg(windows)]
 pub use imp::{Scanner, random_name_bits};
@@ -10,7 +10,9 @@ pub use stub::{Scanner, random_name_bits};
 
 #[cfg(windows)]
 mod imp {
+    use std::ffi::OsString;
     use std::os::windows::ffi::OsStrExt;
+    use std::path::{Component, Path, PathBuf, Prefix};
     use std::ptr::{null, null_mut};
     use std::time::Duration;
 
@@ -32,6 +34,7 @@ mod imp {
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
     use crate::elevated::ElevatedError;
+    use crate::elevated::protected::executable;
 
     const SCANNER_EXE: &str = "diskdome-scanner.exe";
     const NAME_BITS: usize = 16;
@@ -47,13 +50,40 @@ mod imp {
         s.encode_wide().chain(std::iter::once(0)).collect()
     }
 
+    /// The scanner beside the executable the protected-folder check approved: the same resolved value, never a fresh
+    /// `current_exe()` a retargeted junction could redirect.
+    fn scanner_exe() -> Option<PathBuf> {
+        executable().map(scanner_beside)
+    }
+
+    /// `diskdome-scanner.exe` in `exe`'s folder, in the plain drive form: `ShellExecuteExW` does not reliably accept
+    /// the `\\?\C:\` form `canonicalize` gives. Any other form is kept as it is: a `\\?\UNC\` path is never below
+    /// Program Files, so the app never offers mode 1 from there (the CLI may still try, and Windows may refuse it).
+    fn scanner_beside(exe: &Path) -> PathBuf {
+        let beside = exe.with_file_name(SCANNER_EXE);
+        plain_drive_form(&beside).unwrap_or(beside)
+    }
+
+    /// `path` without its `\\?\` prefix, when that prefix is a drive's (`\\?\C:\…` → `C:\…`).
+    fn plain_drive_form(path: &Path) -> Option<PathBuf> {
+        let mut parts = path.components();
+        let Some(Component::Prefix(prefix)) = parts.next() else {
+            return None;
+        };
+        let Prefix::VerbatimDisk(letter) = prefix.kind() else {
+            return None;
+        };
+        // `parts` now starts at the root: `\Program Files\…`.
+        let mut plain = OsString::from(format!("{}:", char::from(letter)));
+        plain.push(parts.as_path());
+        Some(PathBuf::from(plain))
+    }
+
     impl Scanner {
         /// Starts the scanner elevated with `parameters`: Windows shows the UAC prompt, in front of the window `owner`
         /// (an `HWND`) when there is one.
         pub fn start(parameters: &str, owner: Option<isize>) -> Result<Self, ElevatedError> {
-            let exe = std::env::current_exe()
-                .map_err(|_| ElevatedError::ScannerMissing)?
-                .with_file_name(SCANNER_EXE);
+            let exe = scanner_exe().ok_or(ElevatedError::ScannerMissing)?;
             if !exe.is_file() {
                 return Err(ElevatedError::ScannerMissing);
             }
@@ -166,6 +196,43 @@ mod imp {
             Ok(bits)
         } else {
             Err(ElevatedError::LaunchFailed)
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::ffi::OsStr;
+        use std::path::Path;
+
+        use super::{SCANNER_EXE, executable, scanner_beside, scanner_exe};
+
+        #[test]
+        fn the_scanner_is_launched_beside_the_executable_the_check_resolved() {
+            let checked = executable().expect("the test binary's path");
+            let launched = scanner_exe().expect("the scanner's path");
+            assert_eq!(launched, scanner_beside(checked));
+            assert_eq!(launched.file_name(), Some(OsStr::new(SCANNER_EXE)));
+            // `canonicalize` answers the verbatim form; what reaches ShellExecuteExW is the plain one.
+            let verbatim = |path: &Path| path.as_os_str().to_string_lossy().starts_with(r"\\?\");
+            assert!(verbatim(checked), "{}", checked.display());
+            assert!(!verbatim(&launched), "{}", launched.display());
+        }
+
+        #[test]
+        fn a_drives_verbatim_prefix_is_dropped_before_the_launch() {
+            assert_eq!(
+                scanner_beside(Path::new(r"\\?\C:\Program Files\DiskDome\diskdome.exe")),
+                Path::new(r"C:\Program Files\DiskDome\diskdome-scanner.exe")
+            );
+            // Already plain, and a network path, which is never protected: kept as they are.
+            assert_eq!(
+                scanner_beside(Path::new(r"C:\Program Files\DiskDome\diskdome.exe")),
+                Path::new(r"C:\Program Files\DiskDome\diskdome-scanner.exe")
+            );
+            assert_eq!(
+                scanner_beside(Path::new(r"\\?\UNC\server\share\diskdome.exe")),
+                Path::new(r"\\?\UNC\server\share\diskdome-scanner.exe")
+            );
         }
     }
 }

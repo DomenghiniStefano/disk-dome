@@ -151,7 +151,11 @@ Mode 1 (`diskdome_platform::elevated`, the binary `diskdome-scanner` of `crates/
 - The interface calls `scan_volume(letter, owner, &ScanProgress)` on a worker thread. It creates a control block, a
   named mapping of a few atomics (magic, version, status, stop, taken, heartbeat, files, folders, bytes, records read,
   records total), under a random name `Local\DiskDome-<32 hex>` (128 bits from `BCryptGenRandom`), and starts
-  `diskdome-scanner.exe` from its own folder with `ShellExecuteExW` and the `runas` verb: the UAC prompt. «No» is
+  `diskdome-scanner.exe` from its own folder with `ShellExecuteExW` and the `runas` verb: the UAC prompt. That folder
+  is the one the protected-folder check approved: the executable's path is resolved once (`elevated::protected`'s
+  `executable`, `canonicalize` kept in a `OnceLock`), and the check and every launch read that value, so a junction or
+  `subst` drive retargeted after the check cannot change what is elevated. The `\\?\` prefix of a drive path is
+  dropped before `ShellExecuteExW`; a `\\?\UNC\` path is kept as it is (never below Program Files). «No» is
   `ElevatedError::Declined`.
 - The prompt is owned by the app's window: `owner` is the window's `HWND` (`elevated::Owner::of`, from the window's
   `raw-window-handle`), passed as `SHELLEXECUTEINFOW.hwnd`, so the prompt opens in front of DiskDome, not behind it,
@@ -174,14 +178,18 @@ Mode 1 (`diskdome_platform::elevated`, the binary `diskdome-scanner` of `crates/
   creating over an existing name fails. Each side checks the owner of the mapping it opens (`GetSecurityInfo`,
   `EqualSid`): a scanner elevated as another account refuses (`CallerRejected`). The tree's mapping also carries the
   mandatory label `S:(ML;;NW;;;HI)` (`mapping::Label::ReadOnlyBelowHigh`): a process below high integrity, the
-  interface included, can read it but not write it, so nothing at the user's level can change the tree between the
+  interface included, can read it but not write it. The interface opens the tree only if its mapping carries a label
+  of high integrity or above (`GetSecurityInfo` with `LABEL_SECURITY_INFORMATION`, the RID of the label's SID), which
+  a process below high cannot set: a mapping another process of the user created under that name first is refused
+  (`BadHandOver`). So the tree read is the scanner's, and nothing at the user's level can change it between the
   scanner's write and the interface's checks. The control block stays unlabelled: the interface writes to it (stop,
-  heartbeat).
+  heartbeat), and so can any process of the user, so its status only says when to look, never that the tree is
+  genuine.
 - The interface's counters add with saturation (`ScanProgress::add`, the pipeline's byte sums): a corrupt record's
   size stops at `u64::MAX`, it never wraps to a small number or panics.
 - The interface checks every length, offset and index of the tree, and that it is a tree (each child listed once, in
-  its own parent's list, the root in none), before building it (`handover::read_tree`); a mapping whose pages are
-  not committed is refused.
+  its own parent's list, the root in none, every entry flagged linked either the root or in a list), before building
+  it (`handover::read_tree`); a mapping whose pages are not committed is refused.
 - The scanner is linked with `/DEPENDENTLOADFLAG:0x800` (`crates/scanner/build.rs`): the DLLs it imports load from
   System32 only, never from its own folder.
 - **Requirement for the installer:** mode 1 is offered only when DiskDome runs from a folder standard users cannot

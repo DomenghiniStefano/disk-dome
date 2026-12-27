@@ -3,21 +3,34 @@
 //! the same user could replace the scanner or plant a DLL beside it and be elevated by the user's own UAC click.
 
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+/// The running executable's path, resolved (junctions, `subst` drives, short names, case) the first time it is asked
+/// and kept: the protected-folder check and the scanner's launch read this one value. Resolving again at the launch
+/// would follow a junction retargeted after the check and elevate whatever it then points at. `None` when Windows
+/// cannot say.
+pub fn executable() -> Option<&'static Path> {
+    static RESOLVED: OnceLock<Option<PathBuf>> = OnceLock::new();
+    RESOLVED
+        .get_or_init(|| {
+            std::env::current_exe()
+                .ok()
+                .and_then(|exe| std::fs::canonicalize(exe).ok())
+        })
+        .as_deref()
+}
 
 /// The running executable sits under Program Files (either of them), both paths resolved first so a junction or a
 /// short name cannot pass for it. `false` when Windows cannot say, and on other platforms.
 pub fn runs_from_protected_folder() -> bool {
-    let Some(exe) = std::env::current_exe()
-        .ok()
-        .and_then(|exe| std::fs::canonicalize(exe).ok())
-    else {
+    let Some(exe) = executable() else {
         return false;
     };
     let protected: Vec<PathBuf> = imp::program_files()
         .into_iter()
         .filter_map(|folder| std::fs::canonicalize(folder).ok())
         .collect();
-    is_inside(&exe, &protected)
+    is_inside(exe, &protected)
 }
 
 /// `path` lies inside one of `folders`, compared component by component («Program Files Extra» is not inside
@@ -83,7 +96,7 @@ mod imp {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{is_inside, runs_from_protected_folder};
+    use super::{executable, is_inside, runs_from_protected_folder};
 
     #[test]
     fn only_a_path_below_program_files_is_protected() {
@@ -100,6 +113,15 @@ mod tests {
             assert!(!is_inside(Path::new(outside), &protected), "{outside}");
         }
         assert!(!is_inside(Path::new("C:/Program Files/x.exe"), &[]));
+    }
+
+    #[test]
+    fn the_executable_is_resolved_once() {
+        // The first call's very value comes back: nothing resolves the path again between the check and the launch.
+        let first = executable().expect("the test binary's path");
+        let again = executable().expect("the test binary's path");
+        assert!(std::ptr::eq(first, again), "resolved again");
+        assert!(first.is_absolute());
     }
 
     #[test]
