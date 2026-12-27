@@ -53,11 +53,11 @@ pub fn serve(
         // Stopped at the very end, or the interface is gone: the tree is not written out.
         Ok(_) if progress.stop_requested() => block.finish(Status::Stopped),
         Ok(tree) => match write_tree(&args.name, &tree) {
-            Ok(tree_mapping) => {
+            // The mapping stays bound until the interface has taken the tree, the end of this arm.
+            Ok(_tree_mapping) => {
                 drop(tree);
                 block.finish(Status::Done);
                 wait_until_taken(block);
-                drop(tree_mapping);
             }
             Err(_) => block.finish(Status::Failed),
         },
