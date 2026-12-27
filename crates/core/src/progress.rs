@@ -69,9 +69,8 @@ impl ScanProgress {
 /// Adds `n` to `counter`, stopping at `u64::MAX`: a corrupt size read from disk must not wrap a counter to a small
 /// number (`fetch_add` wraps).
 fn saturating_add(counter: &AtomicU64, n: u64) {
-    // The closure always answers `Some`, so the update cannot fail.
-    let _ = counter.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |now| {
-        Some(now.saturating_add(n))
+    counter.update(Ordering::Relaxed, Ordering::Relaxed, |now| {
+        now.saturating_add(n)
     });
 }
 
