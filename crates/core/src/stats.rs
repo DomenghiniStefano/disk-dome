@@ -1,8 +1,7 @@
 //! Totals per extension and per category over a scanned tree (`docs/slint.md` › Colour, the side panel
 //! `crates/ui/ui/file-types-panel.slint`, § 4.8 the saved summaries). One pass over the arrays in order (the cache
-//! follows it), reading the name bytes in place; the extension is lower-cased into a key on the stack, so no name
-//! allocates. A hash map holds one row per distinct extension (a few thousand at most), with a fast hash, and the last
-//! row is tried first: the files of a folder often share their extension.
+//! follows it), adding each file to its extension's row by the number the tree gave it once (`Tree::extension_ids`):
+//! no name is read again, and no hash map is needed but for the rare extensions beyond the numbers' room.
 
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
@@ -68,6 +67,12 @@ impl Totals {
         self.size += size;
         self.alloc += alloc;
     }
+
+    fn merge(&mut self, other: Totals) {
+        self.files += other.files;
+        self.size += other.size;
+        self.alloc += other.alloc;
+    }
 }
 
 /// One extension's row: its totals and its category.
@@ -95,7 +100,7 @@ impl Stats {
 
 /// FNV-1a: the keys are a few bytes, and SipHash's defence against crafted keys is not needed for extensions.
 #[derive(Default)]
-struct Fnv(u64);
+pub(crate) struct Fnv(u64);
 
 impl Hasher for Fnv {
     fn finish(&self) -> u64 {
@@ -113,10 +118,11 @@ impl Hasher for Fnv {
     }
 }
 
-type Key = (Extension, FileCategory);
+/// What a file is counted by: its extension and its category.
+pub(crate) type Key = (Extension, FileCategory);
 
 /// A file's extension and category from its name's bytes: the names that win over their extension first.
-pub(crate) fn classify(name: &[u8]) -> (Extension, FileCategory) {
+pub(crate) fn classify(name: &[u8]) -> Key {
     let extension = Extension::of_bytes(name);
     let category = if is_system_name(name) {
         FileCategory::System
@@ -134,32 +140,36 @@ pub fn stats(tree: &Tree) -> Stats {
 
 /// As [`stats`], over the files `keep` accepts by index (the files a filter lets through, `FilteredTotals::stats`).
 pub(crate) fn stats_where(tree: &Tree, keep: impl Fn(usize) -> bool) -> Stats {
-    let mut rows: Vec<ExtensionRow> = Vec::new();
-    let mut index: HashMap<Key, usize, BuildHasherDefault<Fnv>> = HashMap::default();
-    let mut last: Option<(Key, usize)> = None;
-    let mut categories = [Totals::default(); 12];
+    let numbers = tree.extension_ids();
+    let mut by_number = vec![Totals::default(); numbers.keys.len()];
+    let mut beyond: HashMap<Key, Totals, BuildHasherDefault<Fnv>> = HashMap::default();
     let cluster = u64::from(tree.cluster_size);
     for (i, &flags) in tree.flags.iter().enumerate() {
         if flags & flag::LINKED == 0 || flags & flag::DIR != 0 || !keep(i) {
             continue;
         }
-        let (extension, category) = classify(tree.names.get(tree.name_off[i], tree.name_len[i]));
-        let key = (extension, category);
-        let row = match last {
-            Some((k, row)) if k == key => row,
-            Some(_) | None => *index.entry(key).or_insert_with(|| {
-                rows.push(ExtensionRow {
-                    extension,
-                    category,
-                    totals: Totals::default(),
-                });
-                rows.len() - 1
-            }),
+        let totals = match by_number.get_mut(usize::from(numbers.ids[i])) {
+            Some(totals) => totals,
+            None => beyond.entry(numbers.of(tree, i)).or_default(),
         };
-        last = Some((key, row));
-        let (size, alloc) = (tree.size[i], u64::from(tree.alloc[i]) * cluster);
-        rows[row].totals.add(size, alloc);
-        categories[category as usize].add(size, alloc);
+        totals.add(tree.size[i], u64::from(tree.alloc[i]) * cluster);
+    }
+    let mut rows: Vec<ExtensionRow> = numbers
+        .keys
+        .iter()
+        .copied()
+        .zip(by_number)
+        .chain(beyond)
+        .filter(|(_, totals)| totals.files != 0)
+        .map(|((extension, category), totals)| ExtensionRow {
+            extension,
+            category,
+            totals,
+        })
+        .collect();
+    let mut categories = [Totals::default(); 12];
+    for row in &rows {
+        categories[row.category as usize].merge(row.totals);
     }
     rows.sort_by(|a, b| {
         b.totals
@@ -178,7 +188,7 @@ pub(crate) fn stats_where(tree: &Tree, keep: impl Fn(usize) -> bool) -> Stats {
 mod tests {
     use super::{Extension, MAX_EXTENSION, stats};
     use crate::category::FileCategory;
-    use crate::testing::add;
+    use crate::testing::{add, every_file_its_own_extension};
     use crate::{Tree, flag};
 
     /// A cluster as NTFS usually has it: sizes on disk are the clusters times this.
@@ -268,5 +278,15 @@ mod tests {
             8 * u64::from(t.cluster_size),
             "the clusters counted once"
         );
+    }
+
+    #[test]
+    fn extensions_beyond_the_numbers_keep_their_own_row() {
+        let (t, _) = every_file_its_own_extension();
+        let s = stats(&t);
+        let distinct = t.len() - 1;
+        assert_eq!(s.extensions.len(), distinct, "one row per extension");
+        assert!(s.extensions.iter().any(|r| r.extension.as_str() == "effff"));
+        assert_eq!(s.category(FileCategory::Other).files, distinct as u64);
     }
 }

@@ -1,6 +1,6 @@
 //! The tree model and its access: one array per field, indexed by entry (`docs/architecture.md`, data model).
 
-use crate::{Names, flag};
+use crate::{Derived, Names, flag};
 
 /// `Tree::security` value for a security descriptor number that does not fit in 16 bits.
 pub const SECURITY_OTHER: u16 = u16::MAX;
@@ -52,6 +52,9 @@ pub struct Tree {
     pub child_start: Vec<u32>,
     pub children: Vec<u32>,
     pub root: u32,
+    /// The folders in breadth-first order and the files' extension numbers, built on first use; [`Tree::finish`]
+    /// drops them.
+    pub derived: Derived,
 }
 
 impl Tree {
@@ -72,6 +75,7 @@ impl Tree {
             child_start: Vec::new(),
             children: Vec::new(),
             root: 0,
+            derived: Derived::default(),
         }
     }
 
@@ -172,5 +176,6 @@ impl Tree {
             + self.security.capacity() * 2
             + self.child_start.capacity() * 4
             + self.children.capacity() * 4
+            + self.derived.heap_bytes()
     }
 }

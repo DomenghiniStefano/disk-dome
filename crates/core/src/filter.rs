@@ -1,11 +1,12 @@
 //! Filters (`docs/screens.md` § 6.6 Search and filters): which files pass, and what the folders pass down to what they
 //! hold. Size, dates, type and owner are the file's; hidden, system, compressed and path also hold for a folder's whole
-//! content, so one top-down pass ([`Inherited::compute`]) gives every entry what its folders say, and the per-file
-//! predicate ([`Filter::passes`]) reads it without walking up or allocating.
+//! content, so the folders alone are walked from the root down ([`Inherited::compute`]) to give each what it and its
+//! parents say, and the per-file predicate ([`Filter::passes`]) reads its folder's without walking up or allocating.
 
 use std::ops::RangeInclusive;
 
-use crate::stats::classify;
+use crate::derived::ExtensionIds;
+use crate::parallel::in_chunks;
 use crate::{Extension, FileCategory, NONE, Tree, attr, flag};
 
 /// The attributes the Filters panel asks about, each `All · Only · Without` (§ 6.6, Attributes).
@@ -106,40 +107,50 @@ const HIDDEN: u8 = 1 << 2;
 const SYSTEM: u8 = 1 << 3;
 const COMPRESSED: u8 = 1 << 4;
 
-/// What every entry gets from itself and its folders under a filter (hidden, system, compressed, inside an included
-/// folder, inside an excluded one), and the walk that computed it. Caller-owned and reused between filter changes:
-/// once its arrays have the tree's length, a recompute allocates nothing.
+/// What every folder gets from itself and its parents under a filter (hidden, system, compressed, inside an included
+/// folder, inside an excluded one). Caller-owned and reused between filter changes: once its array has the tree's
+/// length, a recompute allocates nothing.
 #[derive(Debug, Default)]
 pub struct Inherited {
-    /// The linked entries, parents before children.
-    pub(crate) order: Vec<u32>,
+    /// Indexed by entry; only the linked folders' bytes are written and read.
     bits: Vec<u8>,
 }
 
 impl Inherited {
-    /// One pass from the root down, after [`Tree::finish`]. The drive's own folder is not an item: NTFS marks it hidden
-    /// and system, and that passes nothing down.
+    /// Two passes over the folders, after [`Tree::finish`]: what each says by itself in index order, where its name and
+    /// attributes are read in order, split between the cores; then from the root down. The drive's own folder is not an
+    /// item: NTFS marks it hidden and system, and that passes nothing down.
     pub fn compute(&mut self, tree: &Tree, filter: &Filter) {
-        tree.visit_order(&mut self.order);
-        self.bits.clear();
         self.bits.resize(tree.len(), 0);
-        let Some((&root, below)) = self.order.split_first() else {
+        in_chunks(&mut self.bits, |start, chunk| {
+            let linked_folder = flag::LINKED | flag::DIR;
+            for (i, bits) in (start..).zip(chunk) {
+                if tree.flags[i] & linked_folder != linked_folder {
+                    continue;
+                }
+                let node = i as u32;
+                *bits = own_bits(tree.attrs[i]);
+                if filter.inside.iter().any(|p| names_folder(tree, node, p)) {
+                    *bits |= INSIDE;
+                }
+                if filter.excluded.iter().any(|p| names_folder(tree, node, p)) {
+                    *bits |= EXCLUDED;
+                }
+            }
+        });
+        let Some((&root, below)) = tree.folder_order().split_first() else {
             return;
         };
         self.bits[root as usize] = if filter.inside.is_empty() { INSIDE } else { 0 };
         for &node in below {
             let i = node as usize;
-            let mut bits = self.bits[tree.parent[i] as usize] | own_bits(tree.attrs[i]);
-            if tree.flags[i] & flag::DIR != 0 {
-                if filter.inside.iter().any(|p| names_folder(tree, node, p)) {
-                    bits |= INSIDE;
-                }
-                if filter.excluded.iter().any(|p| names_folder(tree, node, p)) {
-                    bits |= EXCLUDED;
-                }
-            }
-            self.bits[i] = bits;
+            self.bits[i] |= self.bits[tree.parent[i] as usize];
         }
+    }
+
+    /// What linked file `i` gets from its folders and its own attributes.
+    fn of_file(&self, tree: &Tree, i: usize) -> u8 {
+        self.bits[tree.parent[i] as usize] | own_bits(tree.attrs[i])
     }
 }
 
@@ -163,7 +174,13 @@ fn names_folder(tree: &Tree, i: u32, pattern: &str) -> bool {
     let mut node = i;
     let mut matched = false;
     for part in pattern.rsplit(['\\', '/']).filter(|part| !part.is_empty()) {
-        if node == tree.root || node == NONE || !same_name(tree.name(node), part) {
+        if node == tree.root || node == NONE {
+            return false;
+        }
+        let name = tree
+            .names
+            .get(tree.name_off[node as usize], tree.name_len[node as usize]);
+        if !same_name(name, part) {
             return false;
         }
         node = tree.parent[node as usize];
@@ -172,41 +189,61 @@ fn names_folder(tree: &Tree, i: u32, pattern: &str) -> bool {
     matched
 }
 
-/// Windows ignores case in names; lower-cased char by char, so nothing allocates.
-fn same_name(a: &str, b: &str) -> bool {
-    a.chars()
-        .flat_map(char::to_lowercase)
-        .eq(b.chars().flat_map(char::to_lowercase))
+/// Windows ignores case in names. Two ASCII names compare as bytes (the same answer, and most names are ASCII); any
+/// other is lower-cased char by char, so nothing allocates. A name that is not UTF-8, which a scanner never writes,
+/// matches nothing.
+fn same_name(name: &[u8], part: &str) -> bool {
+    if name.is_ascii() && part.is_ascii() {
+        return name.eq_ignore_ascii_case(part.as_bytes());
+    }
+    std::str::from_utf8(name).is_ok_and(|name| {
+        name.chars()
+            .flat_map(char::to_lowercase)
+            .eq(part.chars().flat_map(char::to_lowercase))
+    })
 }
 
 impl Filter {
     /// Whether file `i` passes, with `inherited` computed for this tree and this filter. Folders and entries not
     /// linked to the root never pass: a folder stays when a file inside passes (the filtered totals).
     pub fn passes(&self, tree: &Tree, i: u32, inherited: &Inherited) -> bool {
-        let i = i as usize;
+        self.file_passes(tree, i as usize, inherited, tree.extension_ids())
+    }
+
+    /// As [`Filter::passes`], with the tree's extension numbers at hand: the recompute's loop over every file.
+    pub(crate) fn file_passes(
+        &self,
+        tree: &Tree,
+        i: usize,
+        inherited: &Inherited,
+        numbers: &ExtensionIds,
+    ) -> bool {
         let flags = tree.flags[i];
         if flags & flag::LINKED == 0 || flags & flag::DIR != 0 {
             return false;
         }
-        let bits = inherited.bits[i];
-        if bits & INSIDE == 0 || bits & EXCLUDED != 0 {
-            return false;
-        }
-        let attrs = tree.attrs[i];
-        Attribute::ALL
-            .iter()
-            .all(|&a| self.attributes[a as usize].allows(a.held(bits, attrs)))
-            && self.size.contains(&tree.size[i])
+        // The file's own fields first: they are read in order, its folder's bits out of it.
+        let own = self.size.contains(&tree.size[i])
             && self.modified.contains(&tree.mtime[i])
             && (self.owners.is_empty() || self.owners.contains(&tree.security[i]))
-            && self.type_holds(tree, i)
+            && self.type_holds(tree, i, numbers);
+        if !own {
+            return false;
+        }
+        let bits = inherited.of_file(tree, i);
+        let attrs = tree.attrs[i];
+        bits & INSIDE != 0
+            && bits & EXCLUDED == 0
+            && Attribute::ALL
+                .iter()
+                .all(|&a| self.attributes[a as usize].allows(a.held(bits, attrs)))
     }
 
-    fn type_holds(&self, tree: &Tree, i: usize) -> bool {
+    fn type_holds(&self, tree: &Tree, i: usize, numbers: &ExtensionIds) -> bool {
         if self.categories.is_empty() && self.extensions.is_empty() {
             return true;
         }
-        let (extension, category) = classify(tree.names.get(tree.name_off[i], tree.name_len[i]));
+        let (extension, category) = numbers.of(tree, i);
         self.categories.contains(&category) || self.extensions.contains(&extension)
     }
 }

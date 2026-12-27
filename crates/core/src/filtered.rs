@@ -1,19 +1,40 @@
 //! Folder totals and statistics under a filter (`docs/screens.md` § 6.6, What changes): a folder shows the total of
-//! what passes inside it, and the File types panel counts only what passes. One bottom-up pass in reverse visit order,
-//! into arrays parallel to the tree's (`u32` indices), kept between filter changes.
+//! what passes inside it, and the File types panel counts only what passes. Into one array parallel to the tree's
+//! (`u32` indices), kept between filter changes, in three passes: every file decided in index order, every folder's
+//! files summed, both split between the cores, then the folders added to their parents in reverse breadth-first order.
 
+use crate::parallel::in_chunks;
 use crate::stats::stats_where;
 use crate::{Filter, Inherited, Stats, Tree};
+
+/// What passes below one entry. One record of 16 bytes rather than three arrays: summing a folder's files, the
+/// recompute's one read out of order, then touches one cache line per file instead of three.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Passed {
+    /// Logical size, bytes.
+    pub size: u64,
+    /// Size on disk in clusters of `Tree::cluster_size`, as `Tree::alloc`.
+    pub alloc: u32,
+    pub files: u32,
+}
+
+impl Passed {
+    /// Adds `other`. The clusters saturate, which gives the same total in any order: the threads may group them.
+    fn add(&mut self, other: Passed) {
+        self.size += other.size;
+        self.alloc = self.alloc.saturating_add(other.alloc);
+        self.files += other.files;
+    }
+}
 
 /// What passes a filter, per entry: a file its own size, clusters and 1 when it passes, a folder the sum of what passes
 /// below it. Caller-owned: once its arrays have the tree's length, a recompute allocates nothing.
 #[derive(Debug, Default)]
 pub struct FilteredTotals {
-    /// Logical size, bytes.
-    pub size: Vec<u64>,
-    /// Size on disk in clusters of `Tree::cluster_size`, as `Tree::alloc`.
-    pub alloc: Vec<u32>,
-    pub files: Vec<u32>,
+    /// Indexed by entry.
+    pub passed: Vec<Passed>,
+    /// Indexed like `Tree::folder_order`: what each folder's own files add up to.
+    own_files: Vec<Passed>,
     inherited: Inherited,
 }
 
@@ -21,44 +42,60 @@ impl FilteredTotals {
     /// The totals of `tree` (after [`Tree::finish`]) under `filter`, replacing the previous ones.
     pub fn compute(&mut self, tree: &Tree, filter: &Filter) {
         self.inherited.compute(tree, filter);
-        let n = tree.len();
-        self.size.clear();
-        self.size.resize(n, 0);
-        self.alloc.clear();
-        self.alloc.resize(n, 0);
-        self.files.clear();
-        self.files.resize(n, 0);
-        // Reverse visit order: every entry is complete before it is added to its folder.
-        for &node in self.inherited.order.iter().rev() {
-            let i = node as usize;
-            if filter.passes(tree, node, &self.inherited) {
-                self.size[i] = tree.size[i];
-                self.alloc[i] = tree.alloc[i];
-                self.files[i] = 1;
+        let (folders, numbers, inherited) =
+            (tree.folder_order(), tree.extension_ids(), &self.inherited);
+        // Every entry on its own, in index order so the tree's arrays are read in order; folders stay at zero.
+        self.passed.resize(tree.len(), Passed::default());
+        in_chunks(&mut self.passed, |start, chunk| {
+            for (i, slot) in (start..).zip(chunk) {
+                *slot = if filter.file_passes(tree, i, inherited, numbers) {
+                    Passed {
+                        size: tree.size[i],
+                        alloc: tree.alloc[i],
+                        files: 1,
+                    }
+                } else {
+                    Passed::default()
+                };
             }
-            if node != tree.root {
-                let p = tree.parent[i] as usize;
-                self.size[p] += self.size[i];
-                self.alloc[p] = self.alloc[p].saturating_add(self.alloc[i]);
-                self.files[p] += self.files[i];
+        });
+        // Each folder sums its children: its files, and its folders' zeros. Folders split between the cores, so the
+        // reads out of order are many at once and no two threads write the same total.
+        let passed = &self.passed;
+        self.own_files.resize(folders.len(), Passed::default());
+        in_chunks(&mut self.own_files, |start, chunk| {
+            for (&folder, sum) in folders[start..].iter().zip(chunk) {
+                *sum = Passed::default();
+                for &child in tree.children(folder) {
+                    sum.add(passed[child as usize]);
+                }
+            }
+        });
+        // Reverse breadth-first order: every folder is complete before it is added to its parent.
+        for (&folder, &own) in folders.iter().zip(&self.own_files).rev() {
+            let f = folder as usize;
+            self.passed[f].add(own);
+            if folder != tree.root {
+                let total = self.passed[f];
+                self.passed[tree.parent[f] as usize].add(total);
             }
         }
     }
 
     /// Whether entry `i` stays: a file that passed, a folder with such a file inside (§ 6.6, Rules).
     pub fn passes(&self, i: u32) -> bool {
-        self.files.get(i as usize).is_some_and(|&files| files != 0)
+        self.passed.get(i as usize).is_some_and(|p| p.files != 0)
     }
 
     /// The totals per extension and per category of the files that passed.
     pub fn stats(&self, tree: &Tree) -> Stats {
-        stats_where(tree, |i| self.files.get(i).is_some_and(|&files| files != 0))
+        stats_where(tree, |i| self.passed.get(i).is_some_and(|p| p.files != 0))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::FilteredTotals;
+    use super::{FilteredTotals, Passed};
     use crate::testing::add;
     use crate::{FileCategory, Filter, Tree, flag};
 
@@ -93,8 +130,8 @@ mod tests {
         let mut totals = FilteredTotals::default();
         totals.compute(&t, &at_least(50));
         let of = |i: u32| {
-            let i = i as usize;
-            (totals.size[i], totals.alloc[i], totals.files[i])
+            let p = totals.passed[i as usize];
+            (p.size, p.alloc, p.files)
         };
         assert_eq!(of(videos), (150, 150, 2));
         assert_eq!(of(docs), (0, 0, 0));
@@ -112,27 +149,23 @@ mod tests {
         t.finish(root);
         let mut totals = FilteredTotals::default();
         totals.compute(&t, &at_least(100));
-        let r = root as usize;
-        assert_eq!(
-            (totals.size[r], totals.alloc[r], totals.files[r]),
-            (200, 100, 2)
-        );
+        let p = totals.passed[root as usize];
+        assert_eq!((p.size, p.alloc, p.files), (200, 100, 2));
     }
 
     #[test]
-    fn a_new_filter_replaces_the_totals_in_the_same_arrays() {
+    fn a_new_filter_replaces_the_totals_in_the_same_array() {
         let (t, [root, videos, _]) = drive();
         let mut totals = FilteredTotals::default();
         totals.compute(&t, &at_least(50));
-        let arrays = (totals.size.as_ptr(), totals.files.as_ptr());
+        let array = totals.passed.as_ptr();
         totals.compute(&t, &at_least(100));
+        assert_eq!(totals.passed.as_ptr(), array, "no new allocation");
+        assert_eq!(totals.passed[videos as usize].size, 100);
         assert_eq!(
-            (totals.size.as_ptr(), totals.files.as_ptr()),
-            arrays,
-            "no new allocation"
+            totals.passed[root as usize].files, 1,
+            "nothing left from before"
         );
-        assert_eq!(totals.size[videos as usize], 100);
-        assert_eq!(totals.files[root as usize], 1, "nothing left from before");
     }
 
     #[test]
@@ -146,5 +179,50 @@ mod tests {
         assert_eq!(s.category(FileCategory::Document).files, 0);
         let extensions: Vec<&str> = s.extensions.iter().map(|r| r.extension.as_str()).collect();
         assert_eq!(extensions, ["mp4", "mkv"]);
+    }
+
+    /// A tree large enough for every pass to be split between the cores: half its entries folders, each under an
+    /// earlier folder picked by a hash, so the tree has some depth; file `i` is `i % 1000` bytes.
+    fn large_drive() -> Tree {
+        const ENTRIES: u32 = 300_000;
+        let mut t = Tree::default();
+        let root = add(&mut t, ".", 0, 0, true);
+        let mut folders = vec![root];
+        for i in 1..ENTRIES {
+            let hash = u64::from(i).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 32;
+            let parent = folders[hash as usize % folders.len()];
+            if i % 2 == 0 {
+                folders.push(add(&mut t, "d", parent, 0, true));
+            } else {
+                add(&mut t, "f.dat", parent, u64::from(i % 1000), false);
+            }
+        }
+        t.finish(root);
+        t
+    }
+
+    #[test]
+    fn totals_are_whole_when_the_cores_split_the_work() {
+        let t = large_drive();
+        let filter = at_least(500);
+        let mut totals = FilteredTotals::default();
+        totals.compute(&t, &filter);
+        // Every passing file added to each of its folders by walking up: slow, and without any order.
+        let mut expected = vec![Passed::default(); t.len()];
+        for i in (0..t.len()).filter(|&i| !t.is_dir(i as u32) && t.size[i] >= 500) {
+            let file = Passed {
+                size: t.size[i],
+                alloc: t.alloc[i],
+                files: 1,
+            };
+            expected[i] = file;
+            let mut node = i;
+            while node != t.root as usize {
+                node = t.parent[node] as usize;
+                expected[node].add(file);
+            }
+        }
+        assert!(totals.passed == expected, "totals differ from the walk");
+        assert!(expected[t.root as usize].files > 70_000);
     }
 }

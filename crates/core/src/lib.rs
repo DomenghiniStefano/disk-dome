@@ -12,20 +12,23 @@
 
 pub mod attr;
 pub mod category;
+mod derived;
 mod filter;
 mod filter_parse;
 mod filtered;
 mod finish;
 pub mod flag;
 mod names;
+mod parallel;
 mod progress;
 pub mod stats;
 mod tree;
 
 pub use category::{FileCategory, category_of};
+pub use derived::Derived;
 pub use filter::{AttrState, Attribute, Filter, Inherited};
 pub use filter_parse::{FilterError, FilterErrorKind, FilterKey, ParsedSearch, parse_search};
-pub use filtered::FilteredTotals;
+pub use filtered::{FilteredTotals, Passed};
 pub use finish::FinishStats;
 pub use names::Names;
 pub use progress::ScanProgress;
@@ -50,5 +53,17 @@ pub(crate) mod testing {
             flags,
             ..Entry::default()
         })
+    }
+
+    /// A finished root holding one file more than the extension numbers have room for, each with its own extension
+    /// (`f.e0`, `f.e1`… in hex), 1 byte each; returns the files in order.
+    pub fn every_file_its_own_extension() -> (Tree, Vec<u32>) {
+        let mut tree = Tree::default();
+        let root = add(&mut tree, ".", 0, 0, true);
+        let files = (0..=u32::from(crate::derived::OVERFLOW))
+            .map(|n| add(&mut tree, &format!("f.e{n:x}"), root, 1, false))
+            .collect();
+        tree.finish(root);
+        (tree, files)
     }
 }
