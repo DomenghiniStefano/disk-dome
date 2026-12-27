@@ -10,7 +10,7 @@ fields, text).
 | --- | --- | --- |
 | `crates/core` | `diskdome-core` | data model, folder totals, sorting, per-extension statistics; no OS or UI dependency |
 | `crates/scan-ntfs` | `diskdome-scan-ntfs` | Windows: reads the `$MFT` directly with `windows-rs`, parses it in parallel on its own pool of threads; empty on other platforms |
-| `crates/scan-fs` | `diskdome-scan-fs` | other drives, single folders, network paths, the no-admin mode and macOS: parallel directory walk (`getattrlistbulk` on macOS) |
+| `crates/scan-fs` | `diskdome-scan-fs` | other drives, single folders, network paths, the no-admin mode and macOS: parallel directory walk with `std::fs` on up to 8 threads; symlinks and junctions listed, never followed; size on disk estimated in 4 KiB clusters (`diskdome-cli walk FOLDER` measures it) |
 | `crates/treemap` | `diskdome-treemap` | squarified layout and its rendering into a pixel buffer |
 | `crates/ui` | `diskdome-ui` (binary `diskdome`) | the Slint app: screens, the Kit, a lazy `Model` that serves only the visible rows |
 | `crates/dome-ui` | `dome-ui` | the design system, Dome UI: tokens, primitives and components as a Slint library (`ui/`, imported as `@dome-ui`) and their Rust half; no DiskDome screen, drive or scan, for every Dome app (its file family, data colours, Treemap, the Table's entry kinds, is about files on purpose: `crates/dome-ui/README.md`) |

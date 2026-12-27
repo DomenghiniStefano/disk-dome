@@ -8,6 +8,7 @@
 //! diskdome-cli scan --dump FILE [options]                    the same from an $MFT dump
 //! diskdome-cli scan --synthetic RECORDS [options]            the same on a generated drive
 //! diskdome-cli mft-dump C: FILE                              save the $MFT to a file (admin)
+//! diskdome-cli walk FOLDER                                   walk a folder, no admin rights
 //! diskdome-cli compare OURS.csv WIZTREE.csv [--top N]        compare folder totals
 //! diskdome-cli verify --dump FILE [--top N] [--drive X]       MFT values vs Windows' for N files
 //! diskdome-cli inspect --dump FILE --path "C:\dir" [--top N]  a folder's children and their records
@@ -20,7 +21,7 @@ mod space;
 mod tools;
 mod verify;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
@@ -34,6 +35,7 @@ usage:
   diskdome-cli scan (C: | --dump FILE | --synthetic RECORDS) [--threads N] [--chunk-mb M]
                     [--export FILE.csv] [--drive X]
   diskdome-cli mft-dump C: FILE
+  diskdome-cli walk FOLDER
   diskdome-cli compare OURS.csv WIZTREE.csv [--top N]
   diskdome-cli inspect --dump FILE --path FOLDER [--top N]
   diskdome-cli verify --dump FILE [--top N] [--drive X]
@@ -42,6 +44,7 @@ usage:
 
 mft-read, scan C: and mft-dump read the volume directly: run them as administrator.
 scan C: also checks the bytes it found plus Windows' free space against the capacity (within 1 %).
+walk reads a folder and everything below it with the directory walker: no admin rights, size on disk estimated.
 space prints a volume's capacity and free space, for a drive, a folder or a network share.
 windows-tool opens one of Windows' own tools, never elevated (a tool that needs it asks itself).";
 
@@ -261,6 +264,39 @@ fn cmd_scan(args: &Args) -> Result<(), String> {
     Ok(())
 }
 
+fn cmd_walk(args: &Args) -> Result<(), String> {
+    let root = args
+        .positional
+        .get(1)
+        .ok_or(r"which folder? e.g. E:\ or C:\Users")?;
+    let progress = diskdome_core::ScanProgress::default();
+    let start = Instant::now();
+    let walk = diskdome_scan_fs::scan(Path::new(root), &progress).map_err(|e| format!("{e:?}"))?;
+    let wall = start.elapsed();
+    let tree = &walk.tree;
+    println!(
+        "entries {} = root + {} files + {} folders; {} folders unreadable",
+        tree.len(),
+        progress.files(),
+        progress.folders(),
+        walk.unreadable
+    );
+    println!("time {:.2} s", secs(wall));
+    println!(
+        "model {:.0} MB = {:.1} bytes per entry (names {:.0} MB)",
+        mb(tree.heap_bytes() as u64),
+        tree.heap_bytes() as f64 / tree.len().max(1) as f64,
+        mb(tree.names.heap_bytes() as u64)
+    );
+    println!(
+        "root: size {:.3} GB, allocated {:.3} GB (estimated in 4 KiB clusters)",
+        tree.size[tree.root as usize] as f64 / 1e9,
+        tree.alloc_bytes(tree.root) as f64 / 1e9
+    );
+    print_memory("memory after the walk");
+    Ok(())
+}
+
 fn cmd_inspect(args: &Args) -> Result<(), String> {
     let dump = args.dump.as_ref().ok_or("inspect needs --dump FILE")?;
     let path = args.path.as_deref().ok_or("inspect needs --path FOLDER")?;
@@ -307,6 +343,7 @@ fn main() -> ExitCode {
         Some("mft-read") => cmd_mft_read(&args),
         Some("scan") => cmd_scan(&args),
         Some("mft-dump") => cmd_mft_dump(&args),
+        Some("walk") => cmd_walk(&args),
         Some("inspect") => cmd_inspect(&args),
         Some("verify") => cmd_verify(&args),
         Some("compare") => compare::run(&args.positional[1..], args.top),
