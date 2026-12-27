@@ -732,10 +732,15 @@ fn view(scans: &Scans, drive: &str) -> ScanView {
         view.notice = record.notice;
         view.unreadable = i32::try_from(record.unreadable).unwrap_or(i32::MAX);
         if record.tree.is_some() {
-            let offset = diskdome_platform::clock::local_offset_seconds();
-            let at = scan_time::local_time(record.scanned_at, offset);
+            let at = scan_time::local_time(
+                record.scanned_at,
+                diskdome_platform::clock::offset_at(record.scanned_at),
+            );
             view.scanned = true;
-            view.scanned_today = at.same_day(&scan_time::local_time(scan_time::now(), offset));
+            view.scanned_today = at.same_day(&scan_time::local_time(
+                scan_time::now(),
+                diskdome_platform::clock::local_offset_seconds(),
+            ));
             view.scanned_date = at.date_text().into();
             view.scanned_time = at.time_text().into();
         }
