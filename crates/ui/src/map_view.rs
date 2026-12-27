@@ -22,7 +22,7 @@ use crate::table_cells::size_text;
 
 /// The map's style: the default (§ 4.4).
 pub const STYLE: MapStyle = MapStyle::Vignette;
-/// How many names the map asks for: the default (§ 4.4 «Names»).
+/// How many names the map asks for until the user chooses: the default (§ 4.4 «Names»).
 pub const NAMES: NamesMode = NamesMode::Many;
 pub const EMPTY_RECT: TreemapRect = TreemapRect {
     x: 0,
@@ -229,6 +229,10 @@ pub struct MapView {
     /// What the side panel highlights.
     pub highlight: Option<Highlight>,
     pub size: (u32, u32),
+    /// The «Names» choice (§ 4.4).
+    names: NamesMode,
+    /// The choice and the scale the placer's names were placed for; none once the layout changes.
+    placed: Option<(NamesMode, f32)>,
 }
 
 impl MapView {
@@ -248,7 +252,20 @@ impl MapView {
             hover: None,
             highlight: None,
             size: (0, 0),
+            names: NAMES,
+            placed: None,
         }
+    }
+
+    pub fn names(&self) -> NamesMode {
+        self.names
+    }
+
+    /// Takes the «Names» choice; false when it is the current one, so nothing is placed again.
+    pub fn set_names(&mut self, names: NamesMode) -> bool {
+        let changed = names != self.names;
+        self.names = names;
+        changed
     }
 
     pub fn root(&self) -> u32 {
@@ -280,6 +297,7 @@ impl MapView {
             &STYLE.layout_options(),
         );
         self.hover = None;
+        self.placed = None;
         self.paint(colours)
     }
 
@@ -316,19 +334,21 @@ impl MapView {
     }
 
     /// The names the layout has room for, at the screen's `scale` (the window's scale factor: the layout is in
-    /// physical pixels, the names' sizes in logical ones, § 4.4), faded on the rectangles the highlight dims.
+    /// physical pixels, the names' sizes in logical ones, § 4.4), faded on the rectangles the highlight dims. Placed
+    /// again only when the layout (a resize, a zoom), the «Names» choice or the scale changed; a highlight reuses them.
     pub fn labels(&mut self, scale: f32) -> Vec<TreemapLabel> {
-        let kept = self.kept();
-        let placed = self
-            .placer
-            .place(
+        if self.placed != Some((self.names, scale)) {
+            self.placer.place(
                 &self.layout,
                 &self.drive,
-                NAMES,
+                self.names,
                 &LabelMetrics::at_scale(scale),
-            )
-            .to_vec();
-        placed
+            );
+            self.placed = Some((self.names, scale));
+        }
+        let kept = self.kept();
+        self.placer
+            .labels()
             .iter()
             .map(|label| {
                 let faded = kept

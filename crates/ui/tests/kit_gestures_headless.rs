@@ -1,8 +1,9 @@
 //! The Kit window driven off screen as a user drives it (`docs/slint.md` › Off-screen tests): the Kit's own scroll and
 //! search field, the Table (a grip and a header dragged move after move, a wheel burst, clicks, a double click, the
 //! keys), the Treemap and its side panel of file types (a sweep of the pointer, clicks, double clicks, the keys, a
-//! wheel burst), the bars' splitters (one in percent through a resize, one whose panel closes under a drag), a
-//! MenuButton (a sweep to an item, the keys), the filter bar emptied with Delete and the window resized step by step.
+//! wheel burst; the map's «Names» segments clicked one by one), the bars' splitters (one in percent through a resize,
+//! one whose panel closes under a drag), a MenuButton (a sweep to an item, the keys), the filter bar emptied with
+//! Delete and the window resized step by step.
 //! Every gesture is a sequence of events with a frame between them, and is followed by a check of what it changed.
 //!
 //! Two tests, each on a Kit of its own (its own thread, so its own headless platform): the second starts at the
@@ -19,14 +20,14 @@ use std::time::Duration;
 
 use diskdome_ui::generated::{
     FileTypesApi, KitBarsData, KitColumns, KitMenuData, KitSearch, KitTableData, KitTreemapData,
-    KitWindow, Size, TableRow, Theme, ThemeMode,
+    KitWindow, Size, TableRow, Theme, ThemeMode, TreemapRect,
 };
 use diskdome_ui::kit_table::{KIT_ROWS, ONLINE_FILE};
 use diskdome_ui::{kit, table_cells};
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::{bubble, named, only};
 use dome_ui_headless::waits::{PAST_DOUBLE_CLICK, PAST_FAST, PAST_TOOLTIP_DELAY};
-use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
 use slint::platform::Key;
 use slint::{ComponentHandle, LogicalPosition, Model, ModelRc};
 use support::kit::on_kit_thread;
@@ -94,6 +95,8 @@ const PAGE_TURNS: u32 = 10;
 const MAP_HEIGHT: f32 = 400.0;
 /// How many parts the sweep over the map is read in.
 const SWEEP_PARTS: u32 = 8;
+/// The «Names» segments under the map and the most names each gives (`docs/screens.md` § 4.4 «Names»).
+const NAMES_CAPS: [(&str, usize); 4] = [("None", 0), ("Few", 64), ("Many", 260), ("All", 700)];
 /// From a MenuButton's bottom edge to its menu's first row: `popup-gap` 4, the frame's 1 px edge, `menu-pad` 4. A
 /// separator row is the hairline and `space-4` on each side.
 const MENU_FIRST_ROW: f32 = 9.0;
@@ -186,6 +189,7 @@ fn the_kit_answers_a_users_gestures() {
         row_actions(&mut headless, &kit);
         treemap(&mut headless, &kit);
         side_panel(&mut headless, &kit);
+        map_names(&mut headless, &kit);
         bar_splitters(&mut headless, &kit);
         menu(&mut headless, &kit);
         filter_bar(&mut headless, &kit);
@@ -702,8 +706,7 @@ fn table(headless: &mut Headless, kit: &KitWindow) {
 /// The button named `label` in the Kit, which must be the only one, and its middle.
 fn kit_button(kit: &KitWindow, label: &str) -> (ElementHandle, (f32, f32)) {
     let found = only(kit, label, AccessibleRole::Button);
-    let (at, size) = (found.absolute_position(), found.size());
-    let middle = (at.x + size.width / 2.0, at.y + size.height / 2.0);
+    let middle = centre(&found);
     (found, middle)
 }
 
@@ -1118,6 +1121,75 @@ fn side_panel(headless: &mut Headless, kit: &KitWindow) {
     );
     headless.press_key(Key::Escape);
     headless.settle();
+}
+
+/// § 4.4 «Names», clicked segment by segment under the map: None takes every name away, Few, Many and All give more and
+/// more, each within its cap, inside the map and never overlapping one another; Many, the default, comes back last.
+fn map_names(headless: &mut Headless, kit: &KitWindow) {
+    search(headless, kit, "Treemap and side");
+    let data = kit.global::<KitTreemapData>();
+    let map = data.get_buffer().size();
+    let mut counts = Vec::new();
+    for (segment, cap) in NAMES_CAPS {
+        let (x, y) = centre(&names_segment(kit, segment));
+        headless.click(x, y);
+        headless.settle();
+        let labels: Vec<TreemapRect> = data.get_labels().iter().map(|label| label.rect).collect();
+        assert!(labels.len() <= cap, "{} names with {segment}", labels.len());
+        for (i, a) in labels.iter().enumerate() {
+            assert!(
+                a.x >= 0
+                    && a.y >= 0
+                    && a.width > 0
+                    && a.height > 0
+                    && a.x + a.width <= map.width as i32
+                    && a.y + a.height <= map.height as i32,
+                "{segment}: {a:?} inside the map"
+            );
+            for b in &labels[i + 1..] {
+                let apart = a.x + a.width <= b.x
+                    || b.x + b.width <= a.x
+                    || a.y + a.height <= b.y
+                    || b.y + b.height <= a.y;
+                assert!(apart, "{segment}: {a:?} overlaps {b:?}");
+            }
+        }
+        headless.save_shot(SHOTS, &format!("names-{segment}"));
+        counts.push(labels.len());
+    }
+    let [none, few, many, all] = counts[..] else {
+        panic!("one count per segment: {counts:?}");
+    };
+    assert_eq!(none, 0, "None names nothing");
+    assert!(
+        0 < few && few < many && many <= all,
+        "more names segment after segment: {counts:?}"
+    );
+    let (x, y) = centre(&names_segment(kit, "Many"));
+    headless.click(x, y);
+    headless.settle();
+    assert_eq!(data.get_labels().row_count(), many, "back to the default");
+}
+
+/// The segment named `segment` of the map's «Names» control: other samples of the Kit name their segments alike.
+fn names_segment(kit: &KitWindow, segment: &str) -> ElementHandle {
+    let group = ElementQuery::from_root(kit)
+        .match_accessible_role(AccessibleRole::RadioGroup)
+        .match_accessible_label("Names")
+        .find_first()
+        .expect("the map's «Names» control");
+    group
+        .query_descendants()
+        .match_accessible_role(AccessibleRole::RadioButton)
+        .match_accessible_label(segment)
+        .find_first()
+        .expect("a «Names» segment")
+}
+
+/// The middle of an element, where a click lands.
+fn centre(element: &ElementHandle) -> (f32, f32) {
+    let (at, size) = (element.absolute_position(), element.size());
+    (at.x + size.width / 2.0, at.y + size.height / 2.0)
 }
 
 /// A MenuButton: a click opens it, a sweep down to an item and a click choose it; ↓ opens it again from the button and
