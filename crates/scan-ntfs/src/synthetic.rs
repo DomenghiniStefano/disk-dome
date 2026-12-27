@@ -16,6 +16,7 @@ pub struct RecordSpec<'a> {
     /// Unnamed `$DATA`: `(size, allocated)`; stored resident when `allocated` is 0.
     pub size: Option<(u64, u64)>,
     pub mtime_unix: u32,
+    pub ctime_unix: u32,
 }
 
 impl Default for RecordSpec<'_> {
@@ -27,6 +28,7 @@ impl Default for RecordSpec<'_> {
             names: &[],
             size: None,
             mtime_unix: 0,
+            ctime_unix: 0,
         }
     }
 }
@@ -78,12 +80,14 @@ pub fn write_record(buf: &mut [u8], number: u64, spec: &RecordSpec<'_>) {
     put64(buf, 0x20, spec.base);
     put32(buf, 0x2C, number as u32);
 
-    let ft = (u64::from(spec.mtime_unix) + 11_644_473_600) * 10_000_000;
+    let filetime = |unix: u32| (u64::from(unix) + 11_644_473_600) * 10_000_000;
     let mut pos = attrs;
     if spec.base == 0 {
+        // `$STANDARD_INFORMATION` opens with four times: creation, then data, record and access changes.
         let (v, next) = resident(buf, pos, 0x10, 0x48);
-        for k in 0..4 {
-            put64(buf, v + k * 8, ft);
+        put64(buf, v, filetime(spec.ctime_unix));
+        for k in 1..4 {
+            put64(buf, v + k * 8, filetime(spec.mtime_unix));
         }
         pos = next;
     }
@@ -277,6 +281,7 @@ impl ChunkReader for SyntheticReader {
                     names: &names,
                     size: (!dir).then_some((size, alloc)),
                     mtime_unix: 1_600_000_000 + (h % 100_000_000) as u32,
+                    ctime_unix: 1_500_000_000 + (h % 100_000_000) as u32,
                 },
             );
         }

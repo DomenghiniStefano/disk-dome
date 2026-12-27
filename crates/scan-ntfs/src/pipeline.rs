@@ -257,6 +257,7 @@ struct Slots<'a> {
     size: &'a mut [u64],
     alloc: &'a mut [u32],
     mtime: &'a mut [u32],
+    ctime: &'a mut [u32],
     flags: &'a mut [u8],
     attrs: &'a mut [u16],
     security: &'a mut [u16],
@@ -319,6 +320,7 @@ fn parse_chunk(
             continue;
         }
         slots.mtime[k] = p.mtime;
+        slots.ctime[k] = p.ctime;
         slots.attrs[k] = attr::from_windows(p.attributes);
         slots.security[k] = u16::try_from(p.security_id).unwrap_or(SECURITY_OTHER);
         let mut f = IN_USE_BASE;
@@ -418,12 +420,16 @@ pub fn scan_with_progress(
             .zip(tree.size.chunks_mut(per_chunk))
             .zip(tree.alloc.chunks_mut(per_chunk))
             .zip(tree.mtime.chunks_mut(per_chunk))
+            .zip(tree.ctime.chunks_mut(per_chunk))
             .zip(tree.flags.chunks_mut(per_chunk))
             .zip(tree.attrs.chunks_mut(per_chunk))
             .zip(tree.security.chunks_mut(per_chunk))
             .map(
                 |(
-                    (((((((name_off, name_len), parent), size), alloc), mtime), flags), attrs),
+                    (
+                        (((((((name_off, name_len), parent), size), alloc), mtime), ctime), flags),
+                        attrs,
+                    ),
                     security,
                 )| {
                     Mutex::new(Some(Slots {
@@ -433,6 +439,7 @@ pub fn scan_with_progress(
                         size,
                         alloc,
                         mtime,
+                        ctime,
                         flags,
                         attrs,
                         security,
@@ -553,6 +560,7 @@ pub fn scan_with_progress(
                             size: tree.size[r],
                             alloc: 0,
                             mtime: tree.mtime[r],
+                            ctime: tree.ctime[r],
                             flags: IN_USE_BASE | flag::EXTRA_LINK | flag::HARD_LINKS | keep,
                             attrs: tree.attrs[r],
                             security: tree.security[r],

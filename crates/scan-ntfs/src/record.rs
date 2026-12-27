@@ -2,8 +2,8 @@
 //!
 //! Layout references: the NTFS documentation of the Linux-NTFS project and `ntfs-3g`'s `layout.h`.
 //! Only what DiskDome needs is read: in-use and folder flags, the base record of an extension
-//! record, the last-modified time, the names with their parent folders, and the sizes of the unnamed
-//! `$DATA` stream.
+//! record, the creation and last-modified times, the names with their parent folders, and the
+//! sizes of the unnamed `$DATA` stream.
 
 /// Attribute types.
 const AT_STANDARD_INFORMATION: u32 = 0x10;
@@ -57,6 +57,8 @@ pub struct Record {
     pub base: u64,
     /// Last modification from `$STANDARD_INFORMATION`, Unix seconds (0 when absent).
     pub mtime: u32,
+    /// Creation from `$STANDARD_INFORMATION` (the one Explorer shows), Unix seconds (0 when absent).
+    pub ctime: u32,
     /// Unnamed `$DATA` stream: (logical size, size on disk). `None` when the record holds no first
     /// segment of it (folders, or an extension record carrying a later segment).
     pub data: Option<(u64, u64)>,
@@ -166,6 +168,9 @@ pub fn parse(rec: &[u8]) -> Option<Record> {
         match kind {
             AT_STANDARD_INFORMATION if !non_resident => {
                 let voff = u16_at(attr, 0x14)? as usize;
+                if let Some(ft) = u64_at(attr, voff) {
+                    out.ctime = filetime_to_unix(ft);
+                }
                 if let Some(ft) = u64_at(attr, voff + 8) {
                     out.mtime = filetime_to_unix(ft);
                 }
@@ -472,6 +477,7 @@ mod tests {
                 ],
                 size: Some((5000, 8192)),
                 mtime_unix: 1_700_000_000,
+                ctime_unix: 1_600_000_000,
                 ..RecordSpec::default()
             },
         );
@@ -480,6 +486,7 @@ mod tests {
         assert!(!r.is_dir);
         assert_eq!(r.base, 0);
         assert_eq!(r.mtime, 1_700_000_000);
+        assert_eq!(r.ctime, 1_600_000_000, "the creation time is the first one");
         assert_eq!(r.data, Some((5000, 8192)));
         assert_eq!(
             r.names().len(),
