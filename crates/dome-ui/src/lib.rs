@@ -6,6 +6,7 @@
 //! here, in alphabetical order.
 
 pub mod breadcrumb;
+pub mod chart;
 pub mod child_widths;
 pub mod chip_group;
 pub mod elide;
@@ -41,6 +42,10 @@ macro_rules! install {
         use $($gen)+::{
             BreadcrumbFit,
             BreadcrumbItem,
+            ChartBar,
+            ChartPath,
+            ChartSegment,
+            ChartSpan,
             ChildWidths,
             ChipGroupItem,
             ChipGroupNav,
@@ -65,6 +70,7 @@ macro_rules! install {
         };
 
         $crate::breadcrumb_fit!(BreadcrumbFit, BreadcrumbItem, MenuEntry);
+        $crate::chart_path!(ChartPath, ChartBar, ChartSegment, ChartSpan);
         $crate::child_widths!(ChildWidths);
         $crate::chip_group_nav!(ChipGroupNav, ChipGroupItem);
         $crate::menu_nav!(MenuNav, MenuEntry, MenuEntryKind);
@@ -88,6 +94,7 @@ macro_rules! install {
         where
             T: slint::ComponentHandle + 'static,
             BreadcrumbFit<'a>: slint::Global<'a, T>,
+            ChartPath<'a>: slint::Global<'a, T>,
             ChildWidths<'a>: slint::Global<'a, T>,
             ChipGroupNav<'a>: slint::Global<'a, T>,
             MenuNav<'a>: slint::Global<'a, T>,
@@ -101,6 +108,7 @@ macro_rules! install {
             ToolBarFit<'a>: slint::Global<'a, T>,
         {
             install_breadcrumb_fit(window);
+            install_chart_path(window);
             install_chip_group_nav(window);
             install_menu_nav(window);
             install_option_card_nav(window);

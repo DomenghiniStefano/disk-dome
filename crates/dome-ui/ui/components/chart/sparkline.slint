@@ -1,0 +1,40 @@
+// Sparkline (`docs/screens.md` § 4.5 «New pieces these views need»): how a value moved, as one line with no axes,
+// no dots and no fill (a folder's last 10 minutes in Activity). `sparkline-w` × `sparkline-h` unless its layout says
+// otherwise; the values spread evenly from its left edge to its right one, the lowest at the bottom and the highest at
+// the top, the line `sparkline-stroke` wide in `color` (`chart-space` by default: bytes, § 4.7), round at its joins.
+// The colour stays opaque: a sparkline that fades fades its container (`docs/slint.md` › Icons, the same rule as a
+// stroke icon's). All values equal draw a flat line through the middle; no values draw nothing. A new value is drawn
+// at once: the data never moves (`docs/slint.md` › Motion). It takes no focus and no click (the row it sits in has
+// them); a screen reader hears it as an image named `label`, so the row says the figures in words.
+//
+// Slint has no loops to turn the values into a line: Rust writes the `Path`'s commands (`ChartPath.sparkline`,
+// `crates/dome-ui/src/chart.rs`).
+
+import { Size } from "../../tokens/size.slint";
+import { Theme } from "../../tokens/theme.slint";
+import { ChartPath } from "chart-path.slint";
+
+export component Sparkline {
+    in property <[float]> values;
+    in property <color> color: Theme.chart-space;
+    // What a screen reader calls it («Last 10 minutes»); nothing is drawn.
+    in property <string> label;
+
+    preferred-width: Size.sparkline-w;
+    preferred-height: Size.sparkline-h;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+
+    accessible-role: image;
+    accessible-label: root.label;
+
+    line := Path {
+        // The commands are in the sparkline's own pixels, inset by half the stroke so nothing is cut.
+        fit: preserve;
+        commands: ChartPath.sparkline(root.values, root.width, root.height, Size.sparkline-stroke / 2);
+        stroke: root.color;
+        stroke-width: Size.sparkline-stroke;
+        stroke-line-join: round;
+        fill: transparent;
+    }
+}

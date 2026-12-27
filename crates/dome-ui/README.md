@@ -127,6 +127,10 @@ header comment and its test.
 | `Button` | an action, in its variants and sizes (parts in `button-content.slint`; behaviour: its header comment and its test) | `components/button/button.slint` | `kit-button-section.slint` | `button_headless.rs` |
 | `CaptionButtons` | a window's minimise, maximise / restore and close, as Windows 11 draws them (behaviour: its header comment and its test) | `components/caption-buttons/caption-buttons.slint` | `kit-bars-section.slint` | `caption_buttons_headless.rs` |
 | `Card`, `CardDescription`, `CardFooter` | a framed group of content, clickable or not, with its description and footer (behaviour: its header comment and its test) | `components/card/card.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
+| `BarChart`, `ChartBar` | bars of one value each over a baseline with their labels, one keyboard group, a click or Enter selects (heights and columns in whole pixels; behaviour: its header comment and its test) | `components/chart/bar-chart.slint` | `kit-chart-section.slint` | `chart_headless.rs` |
+| `Sparkline` | a trend in a small box, a line with no axes | `components/chart/sparkline.slint` | `kit-chart-section.slint` | `chart_headless.rs` |
+| `StackedBar`, `ChartSegment` | the parts of a whole side by side in one bar, one keyboard group, «label: detail» in the tooltip (spans in `src/chart.rs`) | `components/chart/stacked-bar.slint` | `kit-chart-section.slint` | `chart_headless.rs` |
+| `StatTile` | one figure and its caption, the figure said whole in a tooltip when cut | `components/chart/stat-tile.slint` | `kit-chart-section.slint` | `chart_headless.rs` |
 | `ChipGroup` | chips as one keyboard group from `[ChipGroupItem]`, toggles (any number on) or removable filters (walk in `src/chip_group.rs`); behaviour: its header comment and its test | `components/chip/chip-group.slint` | `kit-text-bits-section.slint` | `chip_group_headless.rs` |
 | `Chip` | a filter or a value that can be removed, a toggle, or a saved filter that can be renamed (behaviour: its header comment and its test) | `components/chip/chip.slint` | `kit-text-bits-section.slint` | `text_bits_headless.rs` |
 | `Checkbox` | on, off or mixed, on the shared `choice-row.slint`; behaviour: its header comment and its test | `components/choice/checkbox.slint` | `kit-choice-section.slint` | `choice_headless.rs` |
@@ -170,6 +174,7 @@ header comment and its test.
 
 What a component asks Rust for (Slint has no loops, no recursion, no prefix test) is a global answered by a module of
 `src/` and wired by its macro, all listed in `install!`: `BreadcrumbFit` (`breadcrumb.rs`, `breadcrumb_fit!`),
+`ChartPath` (`chart.rs`, `chart_path!`: the charts' tallest value, the stacked bar's spans and the sparkline's path),
 `ChildWidths` (`child_widths.rs`, `child_widths!`: the widths the breadcrumb's segments and the toolbar's items hand
 over, `primitives/child-widths.slint`), `ChipGroupNav` (`chip_group.rs`, `chip_group_nav!`), `MenuNav` (`menu.rs`,
 `menu_nav!`), `PopupPress` (`popup.rs`, `popup_press!`: a click outside a combo box's list sent again to the window),

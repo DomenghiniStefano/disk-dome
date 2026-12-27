@@ -1,0 +1,56 @@
+// StatTile (`docs/screens.md` § 4.5 «New pieces these views need»): one figure and what it means, on `bg` inside a
+// card, radius `card`, padded `stat-tile-pad-y` × `stat-tile-pad-x`. The `value` at `title` in `ink`, one line, never
+// wrapped: cut with «…» when the tile is too narrow, and then said whole in its tooltip; the `caption` under it at
+// `caption` in `ink-muted`, wrapped between words (the canvas's tiles hold a sentence, «lost to rounding: every file
+// takes at least 4 KB»). The screen formats the figure (`docs/screens.md` § 4.1); the tile computes nothing. As wide as
+// its layout gives it, as tall as its text; it takes no focus and no click, so a screen reader reads its two texts in
+// order. Like shadcn's card stat: no trend arrow nor icon, which no screen asks for.
+
+import { Size } from "../../tokens/size.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { Theme } from "../../tokens/theme.slint";
+import { TypeStep } from "../../tokens/type.slint";
+import { InkTone } from "../../tones.slint";
+import { Label, LabelWrap } from "../label/label.slint";
+import { Tooltip } from "../tooltip/tooltip.slint";
+
+export component StatTile inherits Rectangle {
+    // The figure, formatted by the screen («5.30 GB»).
+    in property <string> value;
+    // What it means, one sentence at most.
+    in property <string> caption;
+
+    // The figure does not fit and is cut (the tests read it).
+    out property <bool> value-cut: figure.cut;
+
+    background: Theme.bg;
+    border-radius: Radius.radius-card;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+
+    VerticalLayout {
+        padding-top: Size.stat-tile-pad-y;
+        padding-bottom: Size.stat-tile-pad-y;
+        padding-left: Size.stat-tile-pad-x;
+        padding-right: Size.stat-tile-pad-x;
+
+        figure := Label {
+            text: root.value;
+            step: TypeStep.title;
+        }
+
+        Label {
+            text: root.caption;
+            step: TypeStep.caption;
+            tone: InkTone.muted;
+            wrap: LabelWrap.word;
+        }
+    }
+
+    // Over the whole tile, watching the pointer itself: the tile has no pointer area of its own.
+    Tooltip {
+        full-text: root.value;
+        cut: figure.cut;
+        watch-pointer: true;
+    }
+}

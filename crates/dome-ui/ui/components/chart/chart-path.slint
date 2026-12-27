@@ -1,0 +1,45 @@
+// The charts' data and the geometry Rust answers for them (`docs/screens.md` § 4.7): a bar of `BarChart`, a segment
+// of `StackedBar`, and `ChartPath`, what Slint cannot compute without loops (`crates/dome-ui/src/chart.rs`, wired by
+// `chart_path!` on every window). In a file of their own, which both charts import and re-export, as
+// `table/table-types.slint` for the Table.
+
+// One bar of a `BarChart`. Only `value` is needed.
+export struct ChartBar {
+    // Its height against the tallest bar; 0 or below draws no bar (the column still takes a click).
+    value: float,
+    // Under the bar, cut with «…» when the column is narrow, and its name for a screen reader («Feb»).
+    label: string,
+    // Said on hover and keyboard focus, and after the name to a screen reader («February 2026: 12.4 GB»); empty, the
+    // tooltip says `label`.
+    tooltip: string,
+    // Its fill; left transparent, the chart's `bar-color`.
+    color: color,
+}
+
+// One segment of a `StackedBar`. Only `value` and `color` are needed.
+export struct ChartSegment {
+    // Its share of the bar is `value` over the sum of the values; 0 or below takes no room.
+    value: float,
+    color: color,
+    // Its name in the tooltip and for a screen reader («Games»).
+    label: string,
+    // Said after the name, in the tooltip and to a screen reader («120 GB, 17.9 %»).
+    detail: string,
+}
+
+// Where a stacked bar's segment starts and how wide it is, in whole pixels.
+export struct ChartSpan {
+    x: length,
+    width: length,
+}
+
+// The answers Slint cannot compute (`crates/dome-ui/src/chart.rs`).
+export global ChartPath {
+    // The tallest bar's value, 0 with none above 0.
+    pure callback highest(bars: [ChartBar]) -> float;
+    // Each segment's place in a bar `width` wide, `gap` between two drawn segments; a segment of 0 or below takes no
+    // room and no gap.
+    pure callback spans(segments: [ChartSegment], width: length, gap: length) -> [ChartSpan];
+    // A sparkline's `Path` commands in its own pixels, `inset` inside every edge; empty with no values.
+    pure callback sparkline(values: [float], width: length, height: length, inset: length) -> string;
+}

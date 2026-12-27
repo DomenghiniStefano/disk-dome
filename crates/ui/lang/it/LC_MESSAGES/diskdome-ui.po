@@ -935,6 +935,10 @@ msgctxt "Splitter"
 msgid "Resize"
 msgstr "Ridimensiona"
 
+msgctxt "StackedBar"
+msgid "{0}: {1}"
+msgstr "{0}: {1}"
+
 msgctxt "StartScreen"
 msgid "Choose a folder…"
 msgstr "Scegli una cartella…"

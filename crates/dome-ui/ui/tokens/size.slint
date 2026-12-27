@@ -183,6 +183,25 @@ export global Size {
     out property <length> usage-h-sm: 4px;
     out property <length> usage-h: 6px;
     out property <float> usage-warning: 0.90;
+    // Charts (`docs/screens.md` § 4.5 «New pieces these views need», § 4.7; `crates/dome-ui/ui/components/chart/`), the
+    // same in both densities: a chart is read, as a dialog is. The gap between touching marks is 1–2 px (§ 4.7): 1 px
+    // between a stacked bar's segments (§ 4.5, File types), 2 px between a bar chart's bars, which stand apart (the
+    // canvas draws 3; the spec's range wins). A stacked bar is 14 px tall and a bar chart 190 px with its labels, as the
+    // canvas draws them («Panoramica», «Viste»); a bar above 0 is never thinner than 2 px, so a small month still shows
+    // and takes a click (the canvas's smallest bar). The sparkline is the canvas's 120 × 26 with § 4.5's 1.5 px line.
+    out property <length> chart-gap: 1px;
+    out property <length> chart-bar-gap: Spacing.space-2;
+    out property <length> chart-bar-min: 2px;
+    out property <length> stacked-bar-h: 14px;
+    out property <length> bar-chart-h: 190px;
+    out property <length> sparkline-w: 120px;
+    out property <length> sparkline-h: 26px;
+    out property <length> sparkline-stroke: 1.5px;
+    // The gap between a bar chart's baseline and its labels.
+    out property <length> chart-label-gap: Spacing.space-4;
+    // A stat tile's padding: the card's sides, a tighter top and bottom (the canvas's 8 × 10).
+    out property <length> stat-tile-pad-y: Spacing.space-8;
+    out property <length> stat-tile-pad-x: Spacing.card-pad;
 
     // OptionCard (`crates/dome-ui/ui/components/option-card-group/option-card-group.slint`), EmptyState, Card
     // (`crates/dome-ui/ui/components/empty-state/empty-state.slint`, `crates/dome-ui/ui/components/card/card.slint`)

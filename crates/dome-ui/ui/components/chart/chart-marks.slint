@@ -1,0 +1,187 @@
+// The behaviour every chart with clickable marks shares (`docs/screens.md` § 4.7: every mark has its value on hover,
+// its row for a screen reader, and takes a click), written once for `BarChart` and `StackedBar`:
+//
+// - `ChartGroup`: the chart's one Tab stop and its list for a screen reader. ← → move the keyboard's mark (no wrap, as
+//   a slider's steps), Home and End reach the first and last, Enter or Space activates the keyboard's mark; ↑ ↓ are left
+//   to the page. The keyboard's mark is the one last clicked or reached by a key; before any, the selected mark, or
+//   the first. A screen reader follows it from mark to mark (`accessible-delegate-focus`).
+// - `ChartMark`: one mark's pointer area, its hover veil (`StateLook.veil`, over the whole mark), its tooltip, its focus
+//   ring and its row for a screen reader (a list item named by its label, its value as the description, selected when
+//   it is the chart's selected mark). The chart draws the mark's fill as its children.
+// - `ChartLook`: the fill of a mark outside the selected one, faded by `Opacity.dimmed` as the map's rectangles outside
+//   a highlight (§ 4.4), so the selection is never colour alone nor the accent inside the data.
+//
+// Not exported from `index.slint`: the charts' own parts.
+
+import { Opacity } from "../../tokens/opacity.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { KitState, KitItem } from "../../kit-state.slint";
+import { PopupSide } from "../../popup.slint";
+import { Pressable } from "../../primitives/pressable.slint";
+import { RovingGroup, RovingAxes } from "../../primitives/roving-group.slint";
+import { FocusRing } from "../../primitives/focus-ring.slint";
+import { StateLook } from "../../primitives/state-look.slint";
+import { Tooltip } from "../tooltip/tooltip.slint";
+
+// What a mark reads of its chart (`ChartGroup.state`).
+export struct ChartMarkState {
+    cursor: int,
+    show-focus: bool,
+    selected-index: int,
+    kit-state: KitState,
+    kit-index: int,
+    tooltip-host: int,
+}
+
+export global ChartLook {
+    // How opaque mark `index`'s fill is: whole with no selection (`selected-index` out of range) and on the selected
+    // mark, `dimmed` on the others.
+    public pure function fill-opacity(index: int, selected-index: int, count: int) -> float {
+        return selected-index < 0 || selected-index >= count || index == selected-index ? 1 : Opacity.dimmed;
+    }
+}
+
+// Placed by the chart at its own size, the marks inside it.
+export component ChartGroup inherits Rectangle {
+    in property <int> count;
+    // The chart's selected mark, -1 with none: where the keyboard starts.
+    in property <int> selected-index: -1;
+    // What a screen reader calls the chart («When the space arrived»).
+    in property <string> label;
+    in property <KitState> kit-state: KitState.live;
+    // Who draws the marks' tooltips (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
+    in property <int> tooltip-host;
+
+    // The keyboard's mark, -1 in an empty chart.
+    out property <int> cursor: root.count <= 0 ? -1
+        : root.focus-index >= 0 && root.focus-index < root.count ? root.focus-index
+        : root.selected-index >= 0 && root.selected-index < root.count ? root.selected-index : 0;
+    out property <bool> show-focus: group.show-focus;
+    // The mark whose tooltip shows, -1 with none (the tests read it).
+    out property <int> tooltip-index: group.tooltip-index;
+    // The mark the Kit forces into its hover or press: the one after the keyboard's.
+    out property <int> kit-index: KitItem.index(root.cursor, root.count);
+    // What every mark reads of the chart, in one piece.
+    out property <ChartMarkState> state: {
+        cursor: root.cursor,
+        show-focus: root.show-focus,
+        selected-index: root.selected-index,
+        kit-state: root.kit-state,
+        kit-index: root.kit-index,
+        tooltip-host: root.tooltip-host,
+    };
+
+    // A mark was clicked, or Enter or Space pressed on the keyboard's mark.
+    callback activated(index: int);
+
+    // The last mark clicked or reached by a key; -1 before any.
+    property <int> focus-index: -1;
+
+    // A click on mark `index`: the chart takes the focus (its ring shows only once a key is used) and the mark becomes
+    // the keyboard's.
+    public function click(index: int) {
+        group.focus();
+        root.focus-index = index;
+        root.activated(index);
+    }
+
+    // Mark `index`'s tooltip showed or went.
+    public function report-tooltip(index: int, shown: bool) {
+        group.report-tooltip(index, shown);
+    }
+
+    forward-focus: group;
+    accessible-role: list;
+    accessible-label: root.label;
+    accessible-item-count: root.count;
+    accessible-delegate-focus: root.cursor;
+
+    group := RovingGroup {
+        // An empty chart is no stop: a chart without data is never drawn empty (§ 4.7), and Tab goes on.
+        enabled: root.count > 0;
+        kit-state: root.kit-state;
+        axes: RovingAxes.horizontal;
+        has-edges: true;
+        count: root.count;
+        activated => {
+            root.activated(root.cursor);
+        }
+        step(forward) => {
+            root.focus-index = max(0, min(root.count - 1, root.cursor + (forward ? 1 : -1)));
+        }
+        edge(last) => {
+            root.focus-index = last ? root.count - 1 : 0;
+        }
+    }
+
+    @children
+}
+
+// One mark, placed by the chart over the mark's slot; the chart's fill goes in as its children, under the veil.
+export component ChartMark inherits Rectangle {
+    in property <int> index;
+    // Its name for a screen reader, and its tooltip when `tooltip` is empty.
+    in property <string> label;
+    // Said on hover and keyboard focus.
+    in property <string> tooltip;
+    // Said after the name to a screen reader: the tooltip, unless it repeats the name.
+    in property <string> description: root.tooltip;
+    // The chart's state (`ChartGroup.state`).
+    in property <ChartMarkState> group;
+
+    out property <bool> hovered: area.hovered;
+
+    // The keyboard is on it and the chart shows its focus: its ring and its tooltip show at once.
+    property <bool> focused: root.group.show-focus && root.index == root.group.cursor;
+
+    // A click on it.
+    callback clicked;
+    // Its tooltip showed or went.
+    callback tooltip-reported(shown: bool);
+
+    accessible-role: list-item;
+    accessible-item-index: root.index;
+    accessible-label: root.label;
+    accessible-description: root.description;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.index == root.group.selected-index;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    @children
+
+    // Over the fill, so a mark that fills its slot (a segment) shows it too.
+    Rectangle {
+        background: StateLook.veil(area.hovered, area.pressed);
+    }
+
+    area := Pressable {
+        focusable: false;
+        kit-state: KitItem.state(root.group.kit-state, root.index, root.group.kit-index);
+        activated => {
+            root.clicked();
+        }
+    }
+
+    Tooltip {
+        text: root.tooltip;
+        full-text: root.label;
+        cut: true;
+        // Above the mark, as a chart library's tooltip: under it would cover the labels.
+        side: PopupSide.top;
+        host: root.group.tooltip-host;
+        kit-state: root.group.kit-state;
+        hovered: area.hovered;
+        focused: root.focused;
+        pressed: area.pressed;
+
+        changed shown => {
+            root.tooltip-reported(self.shown);
+        }
+    }
+
+    if root.focused: FocusRing {
+        radius: Radius.radius-bar;
+    }
+}
