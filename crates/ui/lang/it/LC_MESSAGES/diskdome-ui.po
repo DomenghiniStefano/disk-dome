@@ -238,8 +238,22 @@ msgid "Size"
 msgstr "Dimensione"
 
 msgctxt "ExploreScreen"
+msgid "Go up a level"
+msgstr "Sali di un livello"
+
+msgctxt "ExploreScreen"
+msgid "Map"
+msgstr "Mappa"
+
+msgctxt "ExploreScreen"
 msgid "Tree"
 msgstr "Albero"
+
+msgctxt "ExploreScreen"
+msgid "{n} item selected"
+msgid_plural "{n} items selected"
+msgstr[0] "{n} elemento selezionato"
+msgstr[1] "{n} elementi selezionati"
 
 msgctxt "FileTypesApi"
 msgid "{n} extension · {}"

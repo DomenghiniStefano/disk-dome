@@ -1,8 +1,9 @@
-//! Explore on a scanned drive (`crates/ui/ui/screens/explore.slint`, `docs/screens.md` § 2.1, § 4.9, § 6.1): the
+//! Explore on a scanned drive (`crates/ui/ui/screens/explore.slint`, `docs/screens.md` § 2.1, § 4.4, § 4.9, § 6.1): the
 //! tree's rows as the Table's Slint `Model` (`explore_tree::TreeRows`, only the rows in view built), the columns laid out
-//! in the table's room (`dome_ui::table_columns`), the sort, and the selection, kept by entry so it survives a folder
-//! opened or a sort. `install` wires the screen's `ExploreApi` once; `show` gives it a scan (the scan's worker calls
-//! it when a scan ends, `crate::scan`).
+//! in the table's room (`dome_ui::table_columns`), the sort, the map under the table (`map_view::MapView`: drawn again
+//! only on a resize, a zoom or a new theme) with its breadcrumb, and the one selection both share, kept by entry so it
+//! survives a folder opened, a sort or a redraw. `install` wires the screen's `ExploreApi` once; `show` gives it a scan
+//! (the scan's worker calls it when a scan ends, `crate::scan`).
 
 use std::any::Any;
 use std::cell::RefCell;
@@ -10,15 +11,21 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use diskdome_core::Tree;
+use diskdome_core::stats::Stats;
+use diskdome_treemap::{MapSource, Theme as MapTheme};
 use dome_ui::table_columns::{Column, TableColumns};
-use slint::{ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, VecModel, Weak};
+use slint::{
+    ComponentHandle, Image, Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel, Weak,
+};
 
 use crate::explore_tree::{Sort, SortKey, TreeRows};
+use crate::file_types::{Look, WindowLook};
 use crate::generated::{
-    ExploreApi, InkTone, MainWindow, TableCell, TableColumn, TableEntryKind, TableGesture,
-    TableRow, TableSortDirection, TableTreeAction,
+    BreadcrumbItem, ExploreApi, InkTone, MainWindow, TableCell, TableColumn, TableEntryKind,
+    TableGesture, TableRow, TableSortDirection, TableTreeAction,
 };
-use crate::table_cells::{cell, flat_row, percent_cell, size_cell};
+use crate::map_view::{Colours, EMPTY_RECT, MapView, TreeDrive, map_direction, rect, rgb};
+use crate::table_cells::{cell, flat_row, percent_cell, percent_text, size_cell, size_text};
 
 /// The columns' ids, in the order of `ExploreApi.column-specs`: Name, Size, % of the folder, Allocated.
 const NAME: &str = "name";
@@ -30,6 +37,8 @@ const COLUMNS: [&str; 4] = [NAME, SIZE, SHARE, ALLOCATED];
 /// A window that shows Explore: the main window, and its test window.
 pub trait ExploreWindow: ComponentHandle + 'static {
     fn api(&self) -> ExploreApi<'_>;
+    /// The window's data colours, which the map is drawn with (the side panel's swatches').
+    fn look(&self) -> Box<dyn Look>;
 }
 
 macro_rules! explore_window {
@@ -37,6 +46,10 @@ macro_rules! explore_window {
         impl ExploreWindow for $window {
             fn api(&self) -> ExploreApi<'_> {
                 self.global::<ExploreApi>()
+            }
+
+            fn look(&self) -> Box<dyn Look> {
+                Box::new(WindowLook(self.as_weak()))
             }
         }
     };
@@ -99,10 +112,12 @@ struct Explore {
     selected: Vec<u32>,
     /// The entry a Shift gesture extends from.
     anchor: Option<u32>,
+    /// The map under the table; its `selected` follows `selected` (§ 6.1: one selection).
+    map: MapView,
 }
 
 impl Explore {
-    fn new(tree: Arc<Tree>, specs: Vec<TableColumn>) -> Self {
+    fn new(tree: Arc<Tree>, stats: &Stats, specs: Vec<TableColumn>) -> Self {
         let columns = TableColumns::new(
             COLUMNS
                 .iter()
@@ -118,6 +133,7 @@ impl Explore {
                 .collect(),
         );
         Self {
+            map: MapView::new(TreeDrive::new(tree.clone(), stats)),
             rows: TreeRows::new(tree),
             columns,
             specs,
@@ -293,22 +309,56 @@ impl<C: ExploreWindow> Model for Explorer<C> {
 }
 
 impl<C: ExploreWindow> Explorer<C> {
-    /// Runs `change` on the scan shown (nothing before one), then gives the table its rows again and tells it what is
-    /// selected.
+    /// Runs `change` on the scan shown (nothing before one), then gives the table its rows again and the map the
+    /// table's selection.
     fn change(&self, change: impl FnOnce(&mut Explore, &ExploreApi<'_>)) {
         let Some(window) = self.window.upgrade() else {
             return;
         };
         let api = window.api();
-        let has_selection = {
+        {
             let mut state = self.state.borrow_mut();
             let Some(explore) = state.as_mut() else {
                 return;
             };
             change(explore, &api);
-            !explore.selected.is_empty()
+            explore.map.selected = explore.selected.clone();
+            show_selection(&api, explore);
+        }
+        self.notify.reset();
+    }
+
+    /// Runs `change` on the map of the scan shown (nothing before one), then shows what it changed; a selection made in
+    /// the map becomes the table's.
+    fn map_change(&self, change: impl FnOnce(&mut MapView) -> Show) {
+        let Some(window) = self.window.upgrade() else {
+            return;
         };
-        api.set_has_selection(has_selection);
+        let api = window.api();
+        {
+            let mut state = self.state.borrow_mut();
+            let Some(explore) = state.as_mut() else {
+                return;
+            };
+            match change(&mut explore.map) {
+                Show::Nothing => return,
+                Show::Hover => {
+                    show_hover(&api, &explore.map);
+                    return;
+                }
+                Show::Selection => {}
+                Show::Map => {
+                    let buffer = explore.map.draw(&map_colours(&api, &*window.look()));
+                    api.set_map_buffer(Image::from_rgba8(buffer));
+                    let labels = explore.map.labels(window.window().scale_factor());
+                    api.set_map_labels(ModelRc::new(VecModel::from(labels)));
+                    show_hover(&api, &explore.map);
+                    show_trail(&api, &explore.map);
+                }
+            }
+            explore.set_selected(explore.map.selected.clone());
+            show_selection(&api, explore);
+        }
         self.notify.reset();
     }
 
@@ -321,12 +371,18 @@ impl<C: ExploreWindow> Explorer<C> {
 
     fn show(self: &Rc<Self>, window: &C, tree: Arc<Tree>) {
         let api = window.api();
-        let explore = Explore::new(tree, api.get_column_specs().iter().collect());
+        let stats = diskdome_core::stats(&tree);
+        let explore = Explore::new(tree, &stats, api.get_column_specs().iter().collect());
         self.show_columns(&api, &explore);
         api.set_sort_column(explore.position_of(SIZE));
         api.set_sort_direction(TableSortDirection::Descending);
         api.set_cursor_row(-1);
-        api.set_has_selection(false);
+        show_selection(&api, &explore);
+        show_hover(&api, &explore.map);
+        show_trail(&api, &explore.map);
+        // The map is drawn when the screen hands its size over again (`shown`, below).
+        api.set_map_buffer(Image::default());
+        api.set_map_labels(ModelRc::default());
         *self.state.borrow_mut() = Some(explore);
         api.set_rows(ModelRc::from(self.clone()));
         self.notify.reset();
@@ -381,7 +437,172 @@ impl<C: ExploreWindow> Explorer<C> {
                 e.show_columns(&api, explore);
             }
         });
+        Self::wire_map(this, &api);
     }
+
+    /// The map's events: its size and theme, the pointer, the selection, the keys and the zoom (§ 4.4, § 6.1).
+    fn wire_map(this: &Rc<Self>, api: &ExploreApi<'_>) {
+        let e = this.clone();
+        api.on_map_resized(move |width, height| {
+            e.map_change(|map| shown_if(map.resize(width, height), Show::Map));
+        });
+        let e = this.clone();
+        api.on_map_restyled(move || {
+            e.map_change(|map| {
+                if map.size == (0, 0) {
+                    Show::Nothing
+                } else {
+                    Show::Map
+                }
+            });
+        });
+        let e = this.clone();
+        api.on_map_pointer_moved(move |x, y| {
+            e.map_change(|map| {
+                map.hover = map.hit(x, y);
+                Show::Hover
+            });
+        });
+        let e = this.clone();
+        api.on_map_pointer_left(move || {
+            e.map_change(|map| {
+                map.hover = None;
+                Show::Hover
+            });
+        });
+        let e = this.clone();
+        api.on_map_clicked(move |x, y, control, shift| {
+            e.map_change(|map| {
+                map.click(x, y, control, shift);
+                Show::Selection
+            });
+        });
+        let e = this.clone();
+        api.on_map_released(move |dragged| {
+            e.map_change(|map| {
+                map.release(dragged);
+                Show::Selection
+            });
+        });
+        let e = this.clone();
+        api.on_map_context_menu(move |x, y| {
+            e.map_change(|map| {
+                map.context_menu(x, y);
+                Show::Selection
+            });
+        });
+        let e = this.clone();
+        api.on_map_stepped(move |direction, control, shift| {
+            e.map_change(|map| {
+                shown_if(
+                    map.step(map_direction(direction), control, shift),
+                    Show::Selection,
+                )
+            });
+        });
+        let e = this.clone();
+        api.on_map_cursor_selected(move |control, shift| {
+            e.map_change(|map| shown_if(map.select_cursor(control, shift), Show::Selection));
+        });
+        let e = this.clone();
+        api.on_map_double_clicked(move |x, y| e.map_change(|map| zoom_at(map, x, y)));
+        let e = this.clone();
+        api.on_map_zoomed_in_at(move |x, y| e.map_change(|map| zoom_at(map, x, y)));
+        let e = this.clone();
+        api.on_map_zoomed_in(move || {
+            e.map_change(|map| {
+                let zoomed = map
+                    .selected
+                    .first()
+                    .copied()
+                    .is_some_and(|entry| map.zoom_to(entry));
+                shown_if(zoomed, Show::Map)
+            });
+        });
+        let e = this.clone();
+        api.on_map_zoomed_out(move || e.map_change(|map| shown_if(map.zoom_out(), Show::Map)));
+        let e = this.clone();
+        api.on_trail_activated(move |index| {
+            e.map_change(|map| {
+                let folder = usize::try_from(index)
+                    .ok()
+                    .and_then(|at| map.trail().get(at).copied());
+                shown_if(
+                    folder.is_some_and(|folder| map.zoom_back_to(folder)),
+                    Show::Map,
+                )
+            });
+        });
+    }
+}
+
+/// What a change of the map asks the screen to show again.
+enum Show {
+    Nothing,
+    Hover,
+    /// The outlines, and the table's selection.
+    Selection,
+    /// The buffer, the names, the breadcrumb, and everything over them.
+    Map,
+}
+
+/// `show` when the change happened, nothing otherwise.
+fn shown_if(changed: bool, show: Show) -> Show {
+    if changed { show } else { Show::Nothing }
+}
+
+/// Zooms to the folder of the item at a pixel (a double click, Ctrl+wheel forward); nothing there, nothing to do.
+fn zoom_at(map: &mut MapView, x: i32, y: i32) -> Show {
+    let zoomed = map.hit(x, y).is_some_and(|hit| map.zoom_to(hit.entry));
+    shown_if(zoomed, Show::Map)
+}
+
+/// The one selection, in the table's flag and count and in the map's outlines and cursor.
+fn show_selection(api: &ExploreApi<'_>, explore: &Explore) {
+    api.set_has_selection(!explore.selected.is_empty());
+    api.set_selected_count(dome_ui::to_int(explore.selected.len()));
+    api.set_map_selected_rects(ModelRc::new(VecModel::from(explore.map.selected_rects())));
+    api.set_map_cursor_rect(explore.map.cursor_rect().unwrap_or(EMPTY_RECT));
+}
+
+/// The item under the pointer: its outline, and its name, size and share of the map's root for the header.
+fn show_hover(api: &ExploreApi<'_>, map: &MapView) {
+    api.set_map_hover_rect(map.hover.map_or(EMPTY_RECT, |hit| rect(hit.rect)));
+    let (name, size, share) = map.hover.map_or_else(Default::default, |hit| {
+        let size = map.drive.size(hit.entry);
+        (
+            map.drive.name(hit.entry).to_owned(),
+            size_text(size as f64),
+            percent_text(size, map.drive.size(map.root())),
+        )
+    });
+    api.set_hovered_name(SharedString::from(name));
+    api.set_hovered_size(SharedString::from(size));
+    api.set_hovered_share(SharedString::from(share));
+}
+
+/// The breadcrumb: the folders from the drive down to the map's root.
+fn show_trail(api: &ExploreApi<'_>, map: &MapView) {
+    let items: Vec<BreadcrumbItem> = map
+        .trail()
+        .into_iter()
+        .map(|folder| BreadcrumbItem {
+            text: SharedString::from(map.drive.name(folder)),
+            ..BreadcrumbItem::default()
+        })
+        .collect();
+    api.set_trail(ModelRc::new(VecModel::from(items)));
+}
+
+/// What the screen says its theme looks like now, and the window's data colours.
+fn map_colours(api: &ExploreApi<'_>, look: &dyn Look) -> Colours {
+    let theme = MapTheme {
+        bg: rgb(api.get_map_bg()),
+        ink: rgb(api.get_map_ink()),
+        surface: rgb(api.get_map_surface()),
+        line: rgb(api.get_map_line()),
+    };
+    Colours::new(theme, api.get_map_dimmed(), look)
 }
 
 /// What a column sorts by: the share of the folder as the size (§ 4.3).

@@ -1,6 +1,7 @@
 //! Explore off screen (`crates/ui/ui/screens/explore.slint`, `src/explore.rs`), on the test window `KitExploreHarness`
 //! over a small scan the test builds: the root's rows largest first, a folder opened and closed by its chevron and by
-//! → ←, the sort by a header's click, and the selection by clicks and keys (§ 6.1).
+//! → ←, the sort by a header's click, the selection by clicks and keys (§ 6.1), one selection shared by the table and
+//! the map, and the map's zoom with its breadcrumb (§ 4.4).
 
 #![cfg(feature = "kit")]
 
@@ -11,9 +12,11 @@ use std::sync::Arc;
 use diskdome_core::Tree;
 use diskdome_ui::design_system;
 use diskdome_ui::explore::{install_on, show_on};
-use diskdome_ui::generated::{ExploreApi, KitExploreHarness, TableRow};
+use diskdome_ui::generated::{ExploreApi, KitExploreHarness, TableRow, TreemapRect};
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::{only, press_button};
 use dome_ui_headless::waits::PAST_DOUBLE_CLICK;
+use i_slint_backend_testing::AccessibleRole;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
 use support::table::{HEADER, HEIGHT, ROW, WIDTH, cell_text};
@@ -106,6 +109,43 @@ impl Window {
     fn click_row(&mut self, row: usize) {
         self.headless.wait(PAST_DOUBLE_CLICK);
         self.headless.click(NAME_X, row_y(row));
+        self.headless.settle();
+    }
+
+    /// The outlines of the selected entries in the map.
+    fn map_selected(&self) -> Vec<TreemapRect> {
+        self.api().get_map_selected_rects().iter().collect()
+    }
+
+    /// The window point in the middle of the map's rectangle `rect` (a pixel of its buffer; the scale is 1).
+    fn in_map(&self, rect: TreemapRect) -> (f32, f32) {
+        let at = only(&self.harness, "Map", AccessibleRole::Image).absolute_position();
+        (
+            at.x + rect.x as f32 + rect.width as f32 / 2.0,
+            at.y + rect.y as f32 + rect.height as f32 / 2.0,
+        )
+    }
+
+    /// The breadcrumb's segments.
+    fn trail(&self) -> Vec<String> {
+        self.api()
+            .get_trail()
+            .iter()
+            .map(|item| item.text.to_string())
+            .collect()
+    }
+
+    /// Opens Users in the table, selects `a.txt` there, and double clicks its rectangle in the map: the map zooms into
+    /// Users.
+    fn zoom_into_users(&mut self) {
+        self.headless.click(CHEVRON_X + INDENT, row_y(1));
+        self.headless.settle();
+        self.click_row(2);
+        let a = self.map_selected();
+        assert_eq!(a.len(), 1, "a.txt is drawn in the map");
+        let (x, y) = self.in_map(a[0]);
+        self.headless.wait(PAST_DOUBLE_CLICK);
+        self.headless.double_click(x, y);
         self.headless.settle();
     }
 
@@ -224,4 +264,52 @@ fn shift_click_selects_from_the_anchor_and_ctrl_a_the_level() {
         ["Users", "Games", "notes.txt"],
         "the entries of the root, not the root"
     );
+}
+
+/// § 6.1, one selection: a row selected in the table is outlined in the map, and a click on a rectangle of the map
+/// selects its row in the table.
+#[test]
+fn a_row_selected_in_the_table_is_outlined_in_the_map_and_a_click_there_selects_its_row() {
+    let mut window = Window::open();
+    window.click_row(3);
+    let notes = window.map_selected();
+    assert_eq!(notes.len(), 1, "notes.txt is outlined in the map");
+    window.click_row(2);
+    assert!(
+        !window.map_selected().contains(&notes[0]),
+        "Games selected instead: notes.txt is no longer outlined"
+    );
+
+    let (x, y) = window.in_map(notes[0]);
+    window.headless.wait(PAST_DOUBLE_CLICK);
+    window.headless.click(x, y);
+    window.headless.settle();
+    assert_eq!(
+        window.selected(),
+        ["notes.txt"],
+        "the map's click selects the row"
+    );
+    assert_eq!(window.map_selected(), notes);
+}
+
+/// § 4.4: a double click on a file in the map zooms into its folder, which the breadcrumb then ends with; Backspace in
+/// the map goes back up.
+#[test]
+fn a_double_click_in_the_map_zooms_into_the_folder_and_backspace_goes_back_up() {
+    let mut window = Window::open();
+    assert_eq!(window.trail(), ["C:\\"], "the map starts at the drive");
+    window.zoom_into_users();
+    assert_eq!(window.trail(), ["C:\\", "Users"]);
+    window.headless.key(Key::Backspace);
+    window.headless.settle();
+    assert_eq!(window.trail(), ["C:\\"]);
+}
+
+/// § 4.4: a segment of the map header's breadcrumb goes back up to that folder.
+#[test]
+fn the_breadcrumb_goes_back_up_to_the_drive() {
+    let mut window = Window::open();
+    window.zoom_into_users();
+    press_button(&mut window.headless, &window.harness, "C:\\");
+    assert_eq!(window.trail(), ["C:\\"]);
 }

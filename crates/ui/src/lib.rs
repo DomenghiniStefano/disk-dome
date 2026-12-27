@@ -35,6 +35,7 @@ pub mod kit_tree;
 #[cfg(feature = "kit")]
 pub mod kit_treemap;
 pub mod main_window;
+pub mod map_view;
 pub mod operations;
 pub mod table_cells;
 #[cfg(feature = "kit")]

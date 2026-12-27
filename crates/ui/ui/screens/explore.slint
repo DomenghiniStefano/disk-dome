@@ -1,14 +1,25 @@
-// ExploreScreen (§ 2.1, § 4.9, § 6.1): the Explore section of a scanned drive, the tree of the whole scan in Dome UI's
-// `Table` (Name, Size, % of the folder, Allocated). Every row, the columns laid out in the table's room, the sort and the
-// selection come from Rust (`src/explore.rs`, over `src/explore_tree.rs`) through `ExploreApi`; only the rows in view
-// are built. A click on a header sorts (§ 4.3), a chevron or → ← opens and closes a folder, Num * opens a subtree, Enter
-// or a double click on a folder opens or closes it.
+// ExploreScreen (§ 2.1, § 4.4, § 4.9, § 6.1): the Explore section of a scanned drive, the tree of the whole scan in Dome
+// UI's `Table` (Name, Size, % of the folder, Allocated) and the map under it. Every row, the columns laid out in the
+// table's room, the sort, the map's buffer, names and outlines, and the one selection both share come from Rust
+// (`src/explore.rs`, over `src/explore_tree.rs` and `src/map_view.rs`) through `ExploreApi`; only the rows in view are
+// built, and the map is drawn again only when its size, the zoom or the theme changes. A click on a header sorts
+// (§ 4.3), a chevron or → ← opens and closes a folder, Num * opens a subtree, Enter or a double click on a folder
+// opens or closes it. In the map a double click or Enter zooms into the folder, Backspace or Alt+↑ goes up, and the
+// map's header shows the way down from the drive as a breadcrumb (§ 4.4), with the item under the pointer.
 //
 // Not built here: the File list, the Columns… menu and moving columns (the columns stay as set here, widths
 // resizable), the Files and Modified columns (the engine has no per-folder file count; a date needs the local time),
 // file actions and the context menu (rule 3: their own cards).
 
 import {
+    Breadcrumb,
+    BreadcrumbCollapse,
+    BreadcrumbItem,
+    Icons,
+    InkTone,
+    Label,
+    Opacity,
+    PanelHeader,
     Size,
     Table,
     TableColumn,
@@ -18,7 +29,14 @@ import {
     TableSortDirection,
     TableTreeAction,
     Theme,
+    ToolBarItem,
+    Treemap,
+    TreemapDirection,
+    TreemapLabel,
+    TreemapRect,
+    TypeStep,
 } from "@dome-ui";
+import { TextJoin } from "../components/text-join.slint";
 
 // What Rust gives the screen and hears from it.
 export global ExploreApi {
@@ -48,6 +66,8 @@ export global ExploreApi {
     in property <int> sort-column: -1;
     in property <TableSortDirection> sort-direction: TableSortDirection.none;
     in property <bool> has-selection;
+    // How many entries are selected, in the table and the map alike (§ 6.1: one selection).
+    in property <int> selected-count;
     // The keyboard cursor. Both sides write it: the table as keys and clicks move it, Rust when the rows change under
     // it (a sort, a folder closed over it).
     in-out property <int> cursor-row: -1;
@@ -55,6 +75,28 @@ export global ExploreApi {
     in property <length> room;
     // Raised by Rust each time it shows a scan: the screen hands its sizes over again, measured before Rust listened.
     in property <int> shown;
+
+    // The map (§ 4.4): its buffer, drawn by Rust in Vignette, and what the component lays over it.
+    in property <image> map-buffer;
+    in property <TreemapRect> map-hover-rect;
+    in property <[TreemapRect]> map-selected-rects;
+    in property <TreemapRect> map-cursor-rect;
+    in property <[TreemapLabel]> map-labels;
+    // The folders from the drive down to the map's root, the breadcrumb's segments.
+    in property <[BreadcrumbItem]> trail;
+    // The item under the pointer in the map: its name, its size and its share of the map's root, formatted by Rust;
+    // an empty name with none.
+    in property <string> hovered-name;
+    in property <string> hovered-size;
+    in property <string> hovered-share;
+    // The theme's colours the buffer is drawn with, read by Rust at every drawing; the categories' come from
+    // `Data.colour` (`src/file_types.rs`), so a swatch and its rectangles are one colour.
+    out property <color> map-bg: Theme.bg;
+    out property <color> map-ink: Theme.ink;
+    out property <color> map-surface: Theme.surface;
+    out property <color> map-line: Theme.line;
+    // What a rectangle a highlight leaves out keeps of its colour: Rust draws the dim into the buffer.
+    out property <float> map-dimmed: Opacity.dimmed;
 
     // A click or a key asks the selection to change on `row` (§ 6.1).
     callback select(row: int, gesture: TableGesture);
@@ -68,14 +110,48 @@ export global ExploreApi {
     callback room-reported(room: length);
     // A column's grip, a key or a fit asked for a width.
     callback column-resized(column: int, width: length);
+
+    // The map's events, in pixels of its buffer, as the Treemap reports them.
+    callback map-resized(width: int, height: int);
+    // The theme changed: the buffer is drawn again with its colours.
+    callback map-restyled();
+    callback map-pointer-moved(x: int, y: int);
+    callback map-pointer-left();
+    callback map-clicked(x: int, y: int, control: bool, shift: bool);
+    callback map-released(dragged: bool);
+    callback map-double-clicked(x: int, y: int);
+    // A right click or the Menu key: it selects as § 6.1 says; the menu's entries are file actions, not built yet.
+    callback map-context-menu(x: int, y: int);
+    callback map-zoomed-in();
+    callback map-zoomed-out();
+    callback map-zoomed-in-at(x: int, y: int);
+    callback map-stepped(direction: TreemapDirection, control: bool, shift: bool);
+    callback map-cursor-selected(control: bool, shift: bool);
+    // A breadcrumb segment: back up to that folder of `trail`.
+    callback trail-activated(index: int);
 }
 
 export component ExploreScreen inherits Rectangle {
     property <int> shown: ExploreApi.shown;
+    // The ground of the map's buffer: when it changes the theme did.
+    property <color> ground: Theme.bg;
+    // The map's share of the screen's height under the table (the card: 42 %).
+    property <percent> map-share: 42%;
+    property <length> table-height: root.height - root.height * root.map-share;
+    property <[ToolBarItem]> up: [
+        {
+            id: "up",
+            text: @tr("Go up a level"),
+            icon: Icons.corner-left-up,
+            icon-only: true,
+            disabled: ExploreApi.trail.length <= 1,
+        },
+    ];
 
     function hand-over() {
         ExploreApi.room = table.room;
         ExploreApi.room-reported(table.room);
+        ExploreApi.map-resized(map.pixel-width, map.pixel-height);
     }
 
     init => {
@@ -84,12 +160,15 @@ export component ExploreScreen inherits Rectangle {
     changed shown => {
         root.hand-over();
     }
+    changed ground => {
+        ExploreApi.map-restyled();
+    }
 
     background: Theme.surface;
 
     table := Table {
         width: root.width;
-        height: root.height;
+        height: root.table-height;
         label: @tr("Tree");
         tree: true;
         rows: ExploreApi.rows;
@@ -117,6 +196,83 @@ export component ExploreScreen inherits Rectangle {
         }
         column-resized(column, width) => {
             ExploreApi.column-resized(column, width);
+        }
+    }
+
+    VerticalLayout {
+        y: root.table-height;
+        width: root.width;
+        height: root.height - root.table-height;
+
+        PanelHeader {
+            accessible-label: @tr("Map");
+            items: root.up;
+            activated(id) => {
+                ExploreApi.map-zoomed-out();
+            }
+
+            Breadcrumb {
+                items: ExploreApi.trail;
+                collapse: BreadcrumbCollapse.start;
+                activated(index) => {
+                    ExploreApi.trail-activated(index);
+                }
+            }
+
+            Label {
+                horizontal-stretch: 1;
+                text: ExploreApi.hovered-name == "" ? "" : TextJoin.pair(TextJoin.pair(ExploreApi.hovered-name, ExploreApi.hovered-size), ExploreApi.hovered-share);
+                step: TypeStep.caption;
+                tone: InkTone.muted;
+            }
+        }
+
+        map := Treemap {
+            vertical-stretch: 1;
+            buffer: ExploreApi.map-buffer;
+            hover-rect: ExploreApi.map-hover-rect;
+            selected-rects: ExploreApi.map-selected-rects;
+            cursor-rect: ExploreApi.map-cursor-rect;
+            labels: ExploreApi.map-labels;
+            label: @tr("Map");
+            description: ExploreApi.trail.length == 0 ? "" : TextJoin.pair(ExploreApi.trail[ExploreApi.trail.length - 1].text, @tr("{n} item selected" | "{n} items selected" % ExploreApi.selected-count));
+
+            resized(width, height) => {
+                ExploreApi.map-resized(width, height);
+            }
+            pointer-moved(x, y) => {
+                ExploreApi.map-pointer-moved(x, y);
+            }
+            pointer-left => {
+                ExploreApi.map-pointer-left();
+            }
+            clicked(x, y, modifiers) => {
+                ExploreApi.map-clicked(x, y, modifiers.control, modifiers.shift);
+            }
+            released(dragged) => {
+                ExploreApi.map-released(dragged);
+            }
+            double-clicked(x, y) => {
+                ExploreApi.map-double-clicked(x, y);
+            }
+            context-menu(x, y) => {
+                ExploreApi.map-context-menu(x, y);
+            }
+            zoomed-in => {
+                ExploreApi.map-zoomed-in();
+            }
+            zoomed-out => {
+                ExploreApi.map-zoomed-out();
+            }
+            zoomed-in-at(x, y) => {
+                ExploreApi.map-zoomed-in-at(x, y);
+            }
+            stepped(direction, modifiers) => {
+                ExploreApi.map-stepped(direction, modifiers.control, modifiers.shift);
+            }
+            cursor-selected(modifiers) => {
+                ExploreApi.map-cursor-selected(modifiers.control, modifiers.shift);
+            }
         }
     }
 }
