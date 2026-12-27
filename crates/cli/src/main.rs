@@ -7,6 +7,7 @@
 //! diskdome-cli scan C: [options] [--export FILE.csv]         read, parse, build, sum (admin)
 //! diskdome-cli scan --dump FILE [options]                    the same from an $MFT dump
 //! diskdome-cli scan --synthetic RECORDS [options]            the same on a generated drive
+//! diskdome-cli elevated-scan C: [--export FILE.csv]          mode 1: the scanner behind a UAC prompt
 //! diskdome-cli mft-dump C: FILE                              save the $MFT to a file (admin)
 //! diskdome-cli compare OURS.csv WIZTREE.csv [--top N]        compare folder totals
 //! diskdome-cli verify --dump FILE [--top N] [--drive X]       MFT values vs Windows' for N files
@@ -14,6 +15,7 @@
 //! ```
 
 mod compare;
+mod elevated;
 mod export;
 mod inspect;
 mod space;
@@ -33,6 +35,7 @@ usage:
   diskdome-cli mft-read C: [--threads N] [--chunk-mb M]
   diskdome-cli scan (C: | --dump FILE | --synthetic RECORDS) [--threads N] [--chunk-mb M]
                     [--export FILE.csv] [--drive X]
+  diskdome-cli elevated-scan C: [--export FILE.csv]
   diskdome-cli mft-dump C: FILE
   diskdome-cli compare OURS.csv WIZTREE.csv [--top N]
   diskdome-cli inspect --dump FILE --path FOLDER [--top N]
@@ -41,6 +44,7 @@ usage:
   diskdome-cli windows-tool (performance | power | protection | cleanup | recycle-bin)
 
 mft-read, scan C: and mft-dump read the volume directly: run them as administrator.
+elevated-scan runs from a normal prompt: it asks for administrator rights (UAC) for the scanner only.
 scan C: also checks the bytes it found plus Windows' free space against the capacity (within 1 %).
 space prints a volume's capacity and free space, for a drive, a folder or a network share.
 windows-tool opens one of Windows' own tools, never elevated (a tool that needs it asks itself).";
@@ -306,6 +310,7 @@ fn main() -> ExitCode {
     let result = match args.positional.first().map(String::as_str) {
         Some("mft-read") => cmd_mft_read(&args),
         Some("scan") => cmd_scan(&args),
+        Some("elevated-scan") => elevated::run(&args),
         Some("mft-dump") => cmd_mft_dump(&args),
         Some("inspect") => cmd_inspect(&args),
         Some("verify") => cmd_verify(&args),

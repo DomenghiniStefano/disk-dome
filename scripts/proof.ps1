@@ -7,7 +7,10 @@
 #   ./scripts/proof.ps1 -Dump           # also save the $MFT to a file, so the parser can be debugged
 #                                       # later without administrator rights (it holds every file
 #                                       # name of the drive: it stays on this PC)
-# It builds the CLI, then asks for administrator rights once (UAC) to read the volume. It only
+#   ./scripts/proof.ps1 -ScannerPath    # also scan through mode 1 as the app will: the CLI, not elevated,
+#                                       # starts diskdome-scanner behind a second UAC prompt; its memory
+#                                       # and folder totals (against WizTree's) go to scanner-path.txt
+# It builds the CLI and the scanner, then asks for administrator rights once (UAC) to read the volume. It only
 # reads: nothing on the drive is written, moved or deleted. Results go to
 # %TEMP%\diskdome-proof\<date-time>\report.txt.
 
@@ -16,6 +19,7 @@ param(
     [switch]$SkipWizTree,
     [switch]$Dump,
     [switch]$Sweep,
+    [switch]$ScannerPath,
     [string]$OutDir,
     [switch]$Elevated
 )
@@ -28,8 +32,8 @@ $repo = Split-Path -Parent $PSScriptRoot
 $cli = Join-Path $repo 'target\release\diskdome-cli.exe'
 
 if (-not $Elevated) {
-    Write-Host '==> Building diskdome-cli (release)' -ForegroundColor Cyan
-    cargo build --release -p diskdome-cli
+    Write-Host '==> Building diskdome-cli and diskdome-scanner (release)' -ForegroundColor Cyan
+    cargo build --release -p diskdome-cli -p diskdome-scanner
     if ($LASTEXITCODE -ne 0) { throw 'build failed' }
     $OutDir = Join-Path $env:TEMP ("diskdome-proof\" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
     New-Item -ItemType Directory -Force $OutDir | Out-Null
@@ -46,6 +50,17 @@ if (-not $Elevated) {
         Write-Host "`nReport: $report" -ForegroundColor Green
     } else {
         Write-Host 'No report: the elevated run did not start or failed.' -ForegroundColor Red
+    }
+    if ($ScannerPath) {
+        Write-Host "`n==> Scan mode 1: the CLI as the interface, the scanner behind its own UAC prompt" -ForegroundColor Cyan
+        $viaScanner = Join-Path $OutDir 'diskdome-scanner-folders.csv'
+        $theirs = Join-Path $OutDir 'wiztree-folders.csv'
+        $log = Join-Path $OutDir 'scanner-path.txt'
+        & {
+            & $cli elevated-scan "$($Drive):" --export $viaScanner
+            if (Test-Path $theirs) { & $cli compare $viaScanner $theirs --top 25 }
+        } | Tee-Object -FilePath $log
+        Write-Host "`nScanner path: $log" -ForegroundColor Green
     }
     return
 }
