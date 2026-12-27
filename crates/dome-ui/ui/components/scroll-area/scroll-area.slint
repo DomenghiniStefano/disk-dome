@@ -4,7 +4,9 @@
 // scrolled, not cut; it scrolls by the wheel, the bars and the keyboard focus moving into it (Slint brings a focused
 // element into view), never by a mouse drag, which stays with what is under it. With `focusable` (a content with
 // nothing focusable in it) the area is a Tab stop of its own, named `label`, scrolled by the arrows, PgUp / PgDn, Home
-// and End, its focus a frame inside its edge; with nothing to scroll it leaves those keys to what holds it. With
+// and End, its focus a frame inside its edge; with nothing to scroll it leaves those keys to what holds it. Only then is
+// it a `groupbox` for a screen reader: an area that is no stop puts nothing in the accessibility tree. `focus()` on it
+// lands on its stop or, with none, on the content's first control. With
 // `ScrollAxis.none` the content is laid at the area's size and nothing scrolls, so no bar shows, `always` or not. A bar
 // is drawn only where the content overflows (or always, with `ScrollBarVisibility.always`), laid over the content's
 // edge; where both overflow each stops short of the other. The bars' options (`arrows`, `track-click`, `visibility`,
@@ -21,6 +23,7 @@ import { Theme } from "../../tokens/theme.slint";
 import { Border } from "../../tokens/border.slint";
 import { InputMode } from "../../input-mode.slint";
 import { FocusTarget } from "../../primitives/focus-target.slint";
+import { FocusSentinel } from "../../primitives/focus-sentinel.slint";
 import {
     ScrollBar,
     ScrollBarArrows,
@@ -79,15 +82,44 @@ export component ScrollArea {
     preferred-width: content.preferred-width;
     preferred-height: content.preferred-height;
 
-    forward-focus: keys;
+    // The area is a stop of its own. Only then does its `FocusTarget` exist, so it is a group only then (the role must be
+    // a constant, `docs/slint.md` › Slint 1.19 traps).
+    property <bool> stops: root.focusable && root.enabled;
+    // Raised by `door` to hand the focus to the stop; and the stop's focus shown, for the frame drawn over the content.
+    // Nothing outside an `if` can reach an element inside it.
+    property <int> focus-asks;
+    property <bool> focus-shown;
+
+    // `forward-focus` cannot name an element inside an `if` (Slint 1.19): it names this zero-size point, which takes only
+    // a `focus()` (no click, no Tab) and hands it to the stop on the next turn of the loop. With no stop it refuses the
+    // focus, and Slint walks on to the content's first control.
+    forward-focus: door;
+
+    door := FocusSentinel {
+        enabled: root.stops;
+        focus-on-tab-navigation: false;
+        reached => {
+            root.focus-asks += 1;
+        }
+    }
 
     // Under the content: a click on its ground focuses the area, a control in it keeps its own click.
-    keys := FocusTarget {
-        enabled: root.focusable && root.enabled;
+    if root.stops: FocusTarget {
+        property <int> asks: root.focus-asks;
+
         enter-activates: false;
         space-activates: false;
         accessible-role: groupbox;
         accessible-label: root.label;
+        init => {
+            root.focus-shown = self.show-focus;
+        }
+        changed asks => {
+            self.focus();
+        }
+        changed show-focus => {
+            root.focus-shown = self.show-focus;
+        }
         key-pressed(event) => {
             // Nothing to scroll (no axis, or a content that fits): the keys go on to what holds the area.
             if (root.range-x == 0 && root.range-y == 0) {
@@ -139,7 +171,7 @@ export component ScrollArea {
 
     // The focus, a frame inside the edge (as the table's cursor and the map's): a ring outside would be cut by what
     // holds the area (a dialog's body).
-    if keys.show-focus: Rectangle {
+    if root.stops && root.focus-shown: Rectangle {
         width: 100%;
         height: 100%;
         border-width: Border.border-focus;

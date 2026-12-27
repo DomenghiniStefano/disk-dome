@@ -365,6 +365,8 @@ meet.
   - **Esc during a drag** (a splitter's): the component says `PointerDrag.held` when its drag starts and watches
     `PointerDrag.cancels`; `DomeWindow` hears the Esc before the focused element (`capture-key-pressed`) and cancels
     the drag held, since a press does not take the focus. With nothing focused in the window no key arrives at all.
+    A release lost outside the window comes as `PointerEventKind.cancel` and ends the drag as a release does (the
+    headless gesture `leave_window` sends it).
   - **A tooltip's text and the Kit's guard**: `Tooltip` says its `text`, or `full-text` when `cut`, and hears neither
     hover nor focus in a forced `kit-state`; a control passes its own values, never a ternary. What the bubble
     shows a screen reader hears after the control's name: its `accessible-description` is
@@ -815,6 +817,11 @@ The traps:
   component that owns it and let the popup read it.
 - `accessible-role` must be a constant: an element that is sometimes an item and sometimes a title gets one
   `if` element per role.
+- `forward-focus` cannot name an element inside an `if`. A component whose stop exists only sometimes forwards to a
+  `FocusSentinel` that takes only a `focus()` (`focus-on-tab-navigation: false`, enabled only while the stop exists);
+  its `reached` raises a counter the conditional stop watches with `changed`, and the stop focuses itself on the next
+  turn of the loop. With no stop the sentinel refuses the focus and Slint walks on to the next control (`ScrollArea`,
+  a group only while it is a stop).
 - A size computed from itself through a layout is a binding loop, and some loops crash the compiler with a stack
   overflow instead of an error (a width that depends on whether a scroll bar shows): lay the scroll bar over the
   content; a row whose height must not follow its text gets a fixed `preferred-height` and its inner layout an

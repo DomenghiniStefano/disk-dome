@@ -6,7 +6,8 @@
 //! `resized`, that a drag closes under half its minimum and opens back past it, where an arrow towards the closed
 //! pane does nothing and the other one opens it at its minimum, and a double click at the default; and a first pane
 //! that closes the same way at the other end. Esc during a drag puts it back; a drag that ended, or a press after a
-//! release never heard, lets the next Esc go on.
+//! release never heard, lets the next Esc go on; so does a release lost outside the window, which ends the drag where
+//! it is, and the next drag of another splitter is the only one Esc puts back.
 
 use crate::generated::KitSplitterHarness;
 use dome_ui_headless::Headless;
@@ -676,5 +677,62 @@ fn esc_during_a_drag_that_closed_the_side_panel_opens_it_again() {
         (harness.get_side_actual(), harness.get_side_collapsed()),
         (SIDE_HIGH, false),
         "Esc opens it again at the size it had"
+    );
+}
+
+/// The pointer leaves the window mid-drag and its release is lost (#244): the drag ends where it is, as a release
+/// there would, and the next Esc goes on to whoever wants it instead of putting the line back.
+#[test]
+fn a_release_lost_outside_the_window_ends_the_drag_where_it_is() {
+    let (mut headless, harness) = open();
+    let from = drag_first_line_held(&mut headless, &harness);
+    headless.leave_window();
+    headless.settle();
+    headless.press_key(Key::Escape);
+    headless.settle();
+    assert!(
+        near(harness.get_percent_actual(), from + DRAG),
+        "the line stays where the drag left it: {}",
+        harness.get_percent_actual()
+    );
+    assert_eq!(harness.get_escapes(), 1, "the Esc went on");
+}
+
+/// How far the side panel's line is dragged right after a lost release, inside its limit (`SIDE_HIGH`).
+const SIDE_NUDGE: f32 = 20.0;
+
+/// After a drag whose release was lost, a drag of another splitter is the only one Esc puts back: the first one's line
+/// stays where its own drag left it.
+#[test]
+fn after_a_lost_release_esc_puts_back_only_the_next_drag() {
+    let (mut headless, harness) = open();
+    let from = drag_first_line_held(&mut headless, &harness);
+    headless.leave_window();
+    headless.settle();
+
+    headless.press(SIDE_DEFAULT + LINE / 2.0, SIDE_MID);
+    headless.settle();
+    headless.sweep(
+        (SIDE_DEFAULT + LINE / 2.0, SIDE_MID),
+        (SIDE_DEFAULT + SIDE_NUDGE + LINE / 2.0, SIDE_MID),
+        DRAG_STEPS,
+    );
+    headless.settle();
+    assert_eq!(
+        harness.get_side_actual(),
+        SIDE_DEFAULT + SIDE_NUDGE,
+        "the second drag moved its line"
+    );
+    headless.press_key(Key::Escape);
+    headless.settle();
+    assert_eq!(
+        harness.get_side_actual(),
+        SIDE_DEFAULT,
+        "Esc puts the second line back"
+    );
+    assert!(
+        near(harness.get_percent_actual(), from + DRAG),
+        "and leaves the first where its drag left it: {}",
+        harness.get_percent_actual()
     );
 }

@@ -33,8 +33,12 @@
 // the rest of the drag does nothing until the button is released. The press does not take the focus, so the Esc comes
 // through the window (`PointerDrag`, heard by `DomeWindow` before the focused element): it works whatever has the
 // focus, but not while nothing in the window has it yet (Slint then hands keys to no element). The drag lets go of the
-// window's Esc on its release, or on the next press when that release was never heard; a splitter removed mid-drag (its
-// pane closed by a shortcut) cannot, since Slint runs nothing on removal: the next Esc only ends that drag.
+// window's Esc on its release; when the pointer leaves the window with the button held (Slint's `cancel`, the release
+// lost), with the line where the drag left it; or on the next press when that release was never heard. A splitter
+// removed mid-drag (its pane closed by a shortcut) cannot, since Slint runs nothing on removal: the next Esc only ends
+// that drag. Not done: a release lost with no exit (the window deactivated mid-drag) leaves Slint's grab on, so the
+// line follows the pointer until the next press; Slint 1.19 tells a move nothing about the buttons, so only the
+// platform could end it.
 
 import { Size } from "../../tokens/size.slint";
 import { Border } from "../../tokens/border.slint";

@@ -62,7 +62,8 @@ impl Platform for HeadlessPlatform {
 /// `type_keys`, `hold_key`, `sweep`, `drag`, `wheel_burst`, `double_click` (and `click`, which draws a frame between its
 /// press and its release, none after). Those that only send their events, for a read between an event and the frame
 /// that follows it (a state mid-press, a modifier still held): `press_key`, `type_text`, `hover`, `press`, `release`,
-/// `wheel`, `touch_*` and the `*_with` and `chord` gestures; their caller runs the loop (`settle`, `frame`, `wait`).
+/// `leave_window`, `wheel`, `touch_*` and the `*_with` and `chord` gestures; their caller runs the loop (`settle`,
+/// `frame`, `wait`).
 pub struct Headless {
     window: Rc<MinimalSoftwareWindow>,
     clock: Rc<Cell<Duration>>,
@@ -299,6 +300,12 @@ impl Headless {
         let position = LogicalPosition::new(x, y);
         self.window
             .dispatch_event(WindowEvent::PointerMoved { position });
+    }
+
+    /// The pointer leaves the window, the button still held: the release is lost to the window. Slint ends the press the
+    /// window held with `PointerEventKind.cancel` and no release.
+    pub fn leave_window(&self) {
+        self.window.dispatch_event(WindowEvent::PointerExited);
     }
 
     /// A right click at a point: what opens a context menu.
