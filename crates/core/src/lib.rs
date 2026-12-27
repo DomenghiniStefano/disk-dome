@@ -14,6 +14,7 @@ pub mod attr;
 mod calendar;
 pub mod category;
 mod derived;
+mod edit;
 mod filter;
 mod filter_parse;
 mod filtered;
@@ -43,7 +44,7 @@ pub use summary::{Summary, SummaryFolder};
 pub use summary_compare::{Change, Comparison, compare};
 pub use summary_file::SummaryError;
 pub use summary_prune::to_prune;
-pub use tree::{Entry, NONE, SECURITY_OTHER, Tree};
+pub use tree::{Entry, NONE, SECURITY_OTHER, SharedTree, Tree};
 
 /// Builds small trees for the tests of every module.
 #[cfg(test)]

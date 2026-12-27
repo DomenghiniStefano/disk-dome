@@ -6,18 +6,23 @@ use std::collections::HashMap;
 use std::hash::BuildHasherDefault;
 use std::sync::OnceLock;
 
+use crate::edit::grow;
 use crate::stats::{Fnv, Key, classify};
 use crate::{Tree, flag};
 
 /// The extension number of a file beyond the table's room ([`u16`] numbers): its name is classified again when read.
 pub(crate) const OVERFLOW: u16 = u16::MAX;
 
-/// Built on first use from the tree's links and names, and dropped by [`Tree::finish`]: code that changes the links
-/// or the names finishes the tree again, as it does for the totals.
+/// Built on first use from the tree's links and names, and dropped by [`Tree::finish`]. The edits
+/// (`crates/core/src/edit.rs`) keep each right for the entries they touch, or drop it to be built again on next use.
 #[derive(Debug, Default)]
 pub struct Derived {
+    /// A removed folder may stay in it: it adds only zeros to its old parent, whose index is still valid.
     folders: OnceLock<Vec<u32>>,
     extensions: OnceLock<ExtensionIds>,
+    /// The extra hard links present when it was built, sorted by [`LinkKey`]; read through [`Tree::names_like`], which
+    /// skips the ones removed or holding the clusters since.
+    links: OnceLock<Vec<u32>>,
 }
 
 /// Every file's extension and category as one number: the row of `keys` it falls in.
@@ -37,6 +42,14 @@ impl ExtensionIds {
             None => classify(tree.names.get(tree.name_off[i], tree.name_len[i])),
         }
     }
+
+    /// The number of `key`: its row, else a new one. A linear search: one edit at a time, a few thousand rows.
+    fn number(&mut self, key: Key) -> u16 {
+        match self.keys.iter().position(|&k| k == key) {
+            Some(row) => row as u16,
+            None => new_row(&mut self.keys, key),
+        }
+    }
 }
 
 impl Derived {
@@ -45,6 +58,22 @@ impl Derived {
             + self.extensions.get().map_or(0, |e| {
                 e.ids.capacity() * 2 + e.keys.capacity() * size_of::<Key>()
             })
+            + self.links.get().map_or(0, |l| l.capacity() * 4)
+    }
+
+    /// A folder moved: the order may list it before its new parent, so it is built again on next use.
+    pub(crate) fn forget_folder_order(&mut self) {
+        self.folders = OnceLock::new();
+    }
+
+    /// Many files arrive at once (a folder scanned again): one numbering pass on next use beats a search per file.
+    pub(crate) fn forget_extensions(&mut self) {
+        self.extensions = OnceLock::new();
+    }
+
+    /// An extra link arrived or the shared fields of a file's names changed: the sorted list is built again on next use.
+    pub(crate) fn forget_links(&mut self) {
+        self.links = OnceLock::new();
     }
 }
 
@@ -53,7 +82,7 @@ impl Tree {
     pub(crate) fn folder_order(&self) -> &[u32] {
         self.derived.folders.get_or_init(|| {
             let mut order = Vec::new();
-            self.visit_order(&mut order, |i| self.flags[i as usize] & flag::DIR != 0);
+            self.visit_order(self.root, &mut order, |i| self.is_dir(i));
             order.shrink_to_fit();
             order
         })
@@ -64,6 +93,76 @@ impl Tree {
         self.derived
             .extensions
             .get_or_init(|| number_extensions(self))
+    }
+
+    /// The other names of file `i` that still show its size with no clusters: the linked extra hard links sharing its
+    /// [`LinkKey`]. The tree keeps no record number per name, so the key stands for it: two different files with the
+    /// same size, times to the second, attributes and owner, one of them hard-linked, would be taken for one.
+    pub(crate) fn names_like(&self, i: u32) -> impl Iterator<Item = u32> + '_ {
+        let links = self.derived.links.get_or_init(|| {
+            let extra = flag::PRESENT | flag::EXTRA_LINK;
+            let mut links: Vec<u32> = (0..self.len() as u32)
+                .filter(|&l| self.flags[l as usize] & extra == extra)
+                .collect();
+            links.sort_unstable_by_key(|&l| self.link_key(l));
+            links.shrink_to_fit();
+            links
+        });
+        let key = self.link_key(i);
+        let from = links.partition_point(|&l| self.link_key(l) < key);
+        let wanted = flag::LINKED | flag::EXTRA_LINK;
+        links[from..]
+            .iter()
+            .copied()
+            .take_while(move |&l| self.link_key(l) == key)
+            .filter(move |&l| l != i && self.flags[l as usize] & wanted == wanted)
+    }
+
+    fn link_key(&self, i: u32) -> LinkKey {
+        let i = i as usize;
+        (
+            self.size[i],
+            self.mtime[i],
+            self.ctime[i],
+            self.attrs[i],
+            self.security[i],
+        )
+    }
+
+    /// Keeps the derived data right for slot `i`, the last one, just pushed by an edit: a folder joins the order after
+    /// its parent, a file gets its extension's number, an extra link drops the sorted list.
+    pub(crate) fn derive_pushed(&mut self, i: u32) {
+        let key = (!self.is_dir(i)).then(|| self.key_of(i));
+        if let (Some(order), None) = (self.derived.folders.get_mut(), key) {
+            grow(order, 1);
+            order.push(i);
+        }
+        if let Some(numbers) = self.derived.extensions.get_mut() {
+            let id = key.map_or(0, |key| numbers.number(key));
+            grow(&mut numbers.ids, 1);
+            numbers.ids.push(id);
+        }
+        if self.flags[i as usize] & flag::EXTRA_LINK != 0 {
+            self.derived.forget_links();
+        }
+    }
+
+    /// Gives renamed file `i` its new extension's number.
+    pub(crate) fn derive_renamed(&mut self, i: u32) {
+        if self.is_dir(i) {
+            return;
+        }
+        let key = self.key_of(i);
+        if let Some(numbers) = self.derived.extensions.get_mut() {
+            numbers.ids[i as usize] = numbers.number(key);
+        }
+    }
+
+    fn key_of(&self, i: u32) -> Key {
+        classify(
+            self.names
+                .get(self.name_off[i as usize], self.name_len[i as usize]),
+        )
     }
 }
 
@@ -83,13 +182,11 @@ fn number_extensions(tree: &Tree) -> ExtensionIds {
             Some((k, id)) if k == key => id,
             Some(_) | None => match index.get(&key) {
                 Some(&id) => id,
-                None if keys.len() < usize::from(OVERFLOW) => {
-                    let id = keys.len() as u16;
-                    keys.push(key);
+                None => {
+                    let id = new_row(&mut keys, key);
                     index.insert(key, id);
                     id
                 }
-                None => OVERFLOW,
             },
         };
         last = Some((key, id));
@@ -97,6 +194,18 @@ fn number_extensions(tree: &Tree) -> ExtensionIds {
     }
     ExtensionIds { ids, keys }
 }
+
+/// Adds `key` as the table's next row and returns its number, or [`OVERFLOW`] once the table is full.
+fn new_row(keys: &mut Vec<Key>, key: Key) -> u16 {
+    if keys.len() >= usize::from(OVERFLOW) {
+        return OVERFLOW;
+    }
+    keys.push(key);
+    (keys.len() - 1) as u16
+}
+
+/// What every name of one file shares: the scanners copy the record's size, times, attributes and owner to each name.
+type LinkKey = (u64, u32, u32, u16, u16);
 
 #[cfg(test)]
 mod tests {

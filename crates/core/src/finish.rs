@@ -52,40 +52,22 @@ impl Tree {
         }
         drop(cursor);
         self.child_start = start;
+        self.child_end = Vec::new();
         self.children = children;
+        self.generation += 1;
 
         // 3. Breadth-first from the root: every reachable entry once, parents before children.
         let mut order: Vec<u32> = Vec::with_capacity(n);
-        self.visit_order(&mut order, |_| true);
+        self.visit_order(root, &mut order, |_| true);
         for &node in &order {
             self.flags[node as usize] |= flag::LINKED;
         }
 
-        // 4. Folder totals and file counts: folders start from zero, then children are added in reverse visit order.
-        let mut files = vec![0u32; n];
-        for &node in &order {
-            if self.flags[node as usize] & flag::DIR != 0 {
-                self.size[node as usize] = 0;
-                self.alloc[node as usize] = 0;
-                stats.dirs += 1;
-            } else {
-                stats.files += 1;
-            }
-        }
-        for &node in order.iter().rev() {
-            if node == root {
-                continue;
-            }
-            let p = self.parent[node as usize] as usize;
-            self.size[p] += self.size[node as usize];
-            self.alloc[p] = self.alloc[p].saturating_add(self.alloc[node as usize]);
-            files[p] += if self.flags[node as usize] & flag::DIR != 0 {
-                files[node as usize]
-            } else {
-                1
-            };
-        }
-        self.files = files;
+        // 4. Folder totals and file counts.
+        stats.dirs = order.iter().filter(|&&node| self.is_dir(node)).count() as u32;
+        stats.files = order.len() as u32 - stats.dirs;
+        self.files = vec![0u32; n];
+        self.sum_up(&order);
 
         stats.linked = order.len() as u32;
         let present = self
@@ -97,15 +79,33 @@ impl Tree {
         stats
     }
 
-    /// Fills `order` with the entries reachable from the root through entries `keep` accepts, breadth-first: each once,
-    /// parents before children (empty before `finish` links the children, but for the root). Every linked entry hangs
+    /// Folders in `order` (`order[0]` the top, every parent before its children) start from zero, then every other
+    /// entry is added to its parent in reverse order: each folder ends with the total of what is below it and the number
+    /// of files in it. `files` already has the tree's length.
+    pub(crate) fn sum_up(&mut self, order: &[u32]) {
+        for &node in order {
+            if self.is_dir(node) {
+                let i = node as usize;
+                (self.size[i], self.alloc[i], self.files[i]) = (0, 0, 0);
+            }
+        }
+        for &node in order.iter().skip(1).rev() {
+            let (i, p) = (node as usize, self.parent[node as usize] as usize);
+            self.size[p] += self.size[i];
+            self.alloc[p] = self.alloc[p].saturating_add(self.alloc[i]);
+            self.files[p] += if self.is_dir(node) { self.files[i] } else { 1 };
+        }
+    }
+
+    /// Fills `order` with the entries reachable from `top` through entries `keep` accepts, breadth-first: each once,
+    /// parents before children (empty before `finish` links the children, but for `top`). Every linked entry hangs
     /// from one parent and the root from none, so the walk needs no visited mark.
-    pub(crate) fn visit_order(&self, order: &mut Vec<u32>, keep: impl Fn(u32) -> bool) {
+    pub(crate) fn visit_order(&self, top: u32, order: &mut Vec<u32>, keep: impl Fn(u32) -> bool) {
         order.clear();
-        if (self.root as usize) >= self.len() {
+        if (top as usize) >= self.len() {
             return;
         }
-        order.push(self.root);
+        order.push(top);
         let mut head = 0;
         while head < order.len() {
             let node = order[head];

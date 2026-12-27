@@ -9,6 +9,9 @@ pub struct Names {
     /// Global offset of each page's first byte.
     starts: Vec<u32>,
     len: u32,
+    /// The last page came whole from [`Names::push_page`]: the next [`Names::push`] opens a page of its own, so a
+    /// rename never grows (and copies) a scanner's page of hundreds of megabytes.
+    sealed: bool,
 }
 
 impl Names {
@@ -22,16 +25,19 @@ impl Names {
                 .saturating_add(u32::try_from(page.len()).unwrap_or(u32::MAX));
             self.starts.push(base);
             self.pages.push(page);
+            self.sealed = true;
         }
         base
     }
 
-    /// Appends one name to the last page and returns its offset.
+    /// Appends one name to the last page, or to a new one after a page from [`Names::push_page`], and returns its
+    /// offset.
     pub fn push(&mut self, name: &[u8]) -> u32 {
         let off = self.len;
-        if self.pages.is_empty() {
+        if self.pages.is_empty() || self.sealed {
             self.starts.push(off);
             self.pages.push(Vec::new());
+            self.sealed = false;
         }
         if let Some(last) = self.pages.last_mut() {
             last.extend_from_slice(name);
@@ -101,5 +107,18 @@ mod tests {
         let mut b = Names::default();
         b.push(b"alphabetagamma");
         assert_eq!(a, b, "equal bytes, different pages");
+    }
+
+    #[test]
+    fn a_name_pushed_after_a_whole_page_leaves_that_page_alone() {
+        let mut names = Names::default();
+        names.push_page(b"scanned".to_vec());
+        let before = names.pages[0].capacity();
+        let off = names.push(b"renamed");
+        assert_eq!(names.pages[0].capacity(), before, "the page is not grown");
+        assert_eq!(names.get(off, 7), b"renamed");
+        let next = names.push(b"again");
+        assert_eq!(names.pages.len(), 2, "later names share the new page");
+        assert_eq!(names.get(next, 5), b"again");
     }
 }

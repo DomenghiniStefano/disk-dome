@@ -76,7 +76,7 @@ Explore on a scan (`crates/ui/ui/screens/explore.slint`, `src/explore.rs`): the 
 Modified, Created in its Columns… menu; moved and resized by the user), the map under it with its breadcrumb
 (`src/map_view.rs`, which the Kit's treemap uses too), the side panel of file types, the ViewSwitch and the two
 splitters, kept for the session.
-The engine also has the file categories and the totals per extension (`diskdome_core::stats`), the filters (the
+The engine also has the file categories and the totals per extension (`diskdome_core::stats`), the tree's in-place edits with their folder totals (`crates/core/src/edit.rs`, shared as `SharedTree`), the filters (the
 per-file predicate, the filtered folder totals and the written-filter parser, `diskdome_core::{Filter, FilteredTotals,
 parse_search}`), this PC's volumes, a volume's free space and Windows' own tools (`diskdome-platform`). Scan mode 1
 has its elevated scanner, `diskdome-scanner` (`crates/scanner`), and the interface's call

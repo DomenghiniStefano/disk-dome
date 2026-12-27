@@ -31,7 +31,8 @@ One array per field (struct of arrays), `u32` indices, no full path stored (a pa
 the parents when needed). `diskdome_core::Tree`.
 
 ```
-names:       Names     every name, UTF-8, in pages (one per scanned chunk, never copied), one global offset
+names:       Names     every name, UTF-8, in pages (one per scanned chunk, never copied; renames in a page of their own),
+                       one global offset
 name_off:    Vec<u32>  + name_len: Vec<u16>
 parent:      Vec<u32>
 size:        Vec<u64>  bytes; folders: the totals of their subtree
@@ -41,10 +42,13 @@ ctime:       Vec<u32>  creation, encoded as mtime (NTFS: `$STANDARD_INFORMATION`
 flags:       Vec<u8>   present, folder, extra hard link, linked to the root, has hard links, fragmented
 attrs:       Vec<u16>  file attributes, our own 16 bits (`diskdome_core::attr`)
 security:    Vec<u16>  number of the security descriptor; the owner is resolved from it later
-child_start: Vec<u32>  + children: Vec<u32>  (CSR: the children of i are children[child_start[i]..child_start[i+1]])
+child_start: Vec<u32>  + children: Vec<u32>  (CSR: the children of i are children[child_start[i]..child_end[i]])
+child_end:   Vec<u32>  empty until the first edit, when every list ends at the next one's start (child_start[i+1])
 files:       Vec<u32>  the files inside each folder, at every level (a file: 0); counted by `finish`
-derived:     built on first use, dropped by `finish`: the folders in breadth-first order (Vec<u32>) and every file's
-             extension number (Vec<u16>, its row in the table of the distinct extensions with their category)
+derived:     built on first use, dropped by `finish`, kept right by the edits: the folders in breadth-first order
+             (Vec<u32>), every file's extension number (Vec<u16>, its row in the table of the distinct extensions with
+             their category) and the extra hard links sorted by what a file's names share (Vec<u32>)
+generation:  u64       bumped by every edit and every `finish`
 ```
 
 An entry's index is the scanner's own dense number: for NTFS, the MFT record number. The scanner writes each
@@ -151,6 +155,35 @@ reads one; `diskdome-cli summary-compare` compares two.
 
 Every action of the app (delete, move, rename) updates the model and the totals of every parent folder at
 once. Changes made outside the app arrive through the USN change journal, with no rescan.
+
+The edits are methods of `Tree` (`crates/core/src/edit.rs`), each costing the depth of the entry plus its folder's
+list, never a pass over the tree:
+
+- `remove(i)` takes the entry and its subtree out of its folder's list, clears their present and linked flags and
+  lowers every folder above by the subtree's size, clusters and files; it returns those, the size on disk being what
+  was really freed. A removed file whose clusters were counted on this name hands them to another of its names still in
+  the tree, which loses its extra-link flag, and that name's folders rise by them. The tree keeps no record number per
+  name, so a file's other names are found by what the scanners copy to each of them: size, both dates, attributes and
+  owner (a sorted list of the extra links, built on first need).
+- `rename(i, name)` appends the name to the names' edit page (a scanner's page, hundreds of megabytes, is never grown)
+  and gives a file its new extension's number.
+- `move_to(i, parent)` lowers the old folders and raises the new ones; a move below itself is refused.
+- `insert(parent, entry)` takes a new slot at the end and raises the folders above.
+- `set_own(i, size, alloc, mtime, attrs)` changes what a file holds and its folders by the difference; a file with
+  hard links gives its other names the same size, date and attributes.
+- `replace_subtree(i, from, from_root)` takes a folder scanned again (F5): the old content leaves whole, the new one
+  takes new slots, its clusters converted to this tree's, and the folders above change by the difference.
+
+A folder's list that grows moves to the end of `children` once, and the next additions to it only append; its old
+place stays unused until the next `finish`. Every array grows by 1/64 of its length when full, not by doubling, so a
+first insert on 14 million entries adds about 1.6 % to the model, and `child_end` its 4 bytes per entry, only once a
+list has changed. Removed entries keep their slots and their own lists: a filter's pass over an older folder order adds
+only zeros from them. A moved folder drops the folder order and a folder scanned again drops the extension numbers, to
+be built again on next use; the other edits keep both right.
+
+The interface shares the tree as `SharedTree`, an `Arc<RwLock<Tree>>`: workers read under the read lock, each edit takes
+the write lock for its few microseconds, and `generation()` tells a reader that kept numbers of the tree that they are
+stale.
 
 ## Administrator rights
 
