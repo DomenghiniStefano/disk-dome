@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use diskdome_core::{Entry, FinishStats, NONE, SECURITY_OTHER, Tree, attr, flag};
+use diskdome_core::{Entry, FinishStats, NONE, SECURITY_OTHER, ScanProgress, Tree, attr, flag};
 
 use crate::buf::AlignedBuf;
 use crate::record::{NS_DOS, apply_fixup, parse, push_name_utf8};
@@ -40,6 +40,8 @@ pub enum ScanError {
     OutOfMemory,
     /// Reading a volume's `$MFT` is not available on this platform.
     Unsupported,
+    /// The interface asked the scan to stop.
+    Stopped,
 }
 
 impl std::fmt::Display for ScanError {
@@ -51,6 +53,7 @@ impl std::fmt::Display for ScanError {
             ScanError::BadMft(what) => write!(f, "unexpected $MFT layout: {what}"),
             ScanError::OutOfMemory => write!(f, "out of memory"),
             ScanError::Unsupported => write!(f, "reading the $MFT needs Windows"),
+            ScanError::Stopped => write!(f, "the scan was stopped"),
         }
     }
 }
@@ -240,6 +243,10 @@ struct ChunkOut {
     names: Vec<u8>,
     extras: Vec<Extra>,
     extension_records: u64,
+    /// Base records in use, for the live counters: files, folders and the files' bytes.
+    files: u64,
+    folders: u64,
+    bytes: u64,
 }
 
 /// The slots of one chunk's records.
@@ -327,6 +334,12 @@ fn parse_chunk(
         if let Some((size, _)) = p.data {
             slots.size[k] = size;
         }
+        if p.is_dir {
+            out.folders += 1;
+        } else {
+            out.files += 1;
+            out.bytes += slots.size[k];
+        }
         let streams = if first_record + k as u64 == BADCLUS_RECORD {
             0
         } else {
@@ -361,6 +374,16 @@ fn parse_chunk(
 /// Scans the `$MFT` into a [`Tree`] whose entry `i` is MFT record `i` (extra hard links appended
 /// after the last record), with folder totals summed.
 pub fn scan(source: &impl Source, opts: &Options) -> Result<(Tree, ScanReport), ScanError> {
+    scan_with_progress(source, opts, &ScanProgress::default())
+}
+
+/// [`scan`], counting what each chunk read into `progress` (records in use before the merge: a live count, not the
+/// tree's) and ending with [`ScanError::Stopped`] at the next chunk once `progress.request_stop()` is called.
+pub fn scan_with_progress(
+    source: &impl Source,
+    opts: &Options,
+    progress: &ScanProgress,
+) -> Result<(Tree, ScanReport), ScanError> {
     let rs = source.record_size();
     if rs < 512 || source.alignment() == 0 {
         return Err(ScanError::BadMft("record size"));
@@ -419,6 +442,9 @@ pub fn scan(source: &impl Source, opts: &Options) -> Result<(Tree, ScanReport), 
             .collect();
         outs = (0..slots.len()).map(|_| Mutex::new(None)).collect();
         for_each_chunk(source, opts, chunk, |index, offset, valid, buf| {
+            if progress.stop_requested() {
+                return Err(ScanError::Stopped);
+            }
             let mut slot = slots
                 .get(index)
                 .and_then(|m| m.lock().ok())
@@ -426,6 +452,7 @@ pub fn scan(source: &impl Source, opts: &Options) -> Result<(Tree, ScanReport), 
                 .ok_or(ScanError::BadMft("chunk without slots"))?;
             let first = offset / rs as u64;
             let out = parse_chunk(&mut buf[..valid], first, rs, cluster, &mut slot);
+            progress.add(out.files, out.folders, out.bytes);
             if let Some(m) = outs.get(index)
                 && let Ok(mut g) = m.lock()
             {

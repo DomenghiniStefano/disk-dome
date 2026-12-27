@@ -944,6 +944,7 @@ version = "0.1.0"
 name = "diskdome-platform"
 version = "0.1.0"
 dependencies = [
+ "diskdome-core",
  "raw-window-handle",
  "windows-sys 0.61.2",
 ]
@@ -961,6 +962,14 @@ version = "0.1.0"
 dependencies = [
  "diskdome-core",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "diskdome-scanner"
+version = "0.1.0"
+dependencies = [
+ "diskdome-platform",
+ "diskdome-scan-ntfs",
 ]
 
 [[package]]

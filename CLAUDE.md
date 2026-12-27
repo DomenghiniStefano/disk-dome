@@ -69,7 +69,9 @@ The app's main window (`crates/ui/ui/app.slint`, its screens in `crates/ui/ui/sc
 this PC's drives: the own title bar with the drive tabs, the toolbar with the app menu (its entries disabled until
 their cards), the Start tab and a drive's call to action; «Scan» only logs until the scan arrives (App 2).
 The engine also has the file categories and the totals per extension (`diskdome_core::stats`), this PC's volumes, a
-volume's free space and Windows' own tools (`diskdome-platform`). The plan and its status: https://claude.ai/artifact/6b7K1hVhjpupdAURw4CfFP.
+volume's free space and Windows' own tools (`diskdome-platform`). Scan mode 1 has its elevated scanner,
+`diskdome-scanner` (`crates/scanner`), and the interface's call `diskdome_platform::elevated::scan_volume` (UAC prompt,
+shared memory); «Scan» does not use it yet. The plan and its status: https://claude.ai/artifact/6b7K1hVhjpupdAURw4CfFP.
 
 ## Commands
 
@@ -83,6 +85,7 @@ cargo test -p dome-ui-harness --test button_headless   # one component's off-scr
 slint-compiler crates/ui/ui/dev-app.slint -L dome-ui=crates/dome-ui/ui/slint-project.json -f rust -o /dev/null   # check every .slint in seconds, before any cargo build (docs/slint.md › Off-screen tests)
 ./scripts/translations.ps1          # add new @tr strings to the Italian .po (cargo install slint-tr-extractor)
 ./scripts/proof.ps1                 # step 3 go / no-go on this PC's C: (asks for admin once)
+cargo run -p diskdome-cli -- elevated-scan C:   # scan mode 1 end to end, from a normal prompt (builds the scanner first: cargo build -p diskdome-scanner)
 node scripts/kit-compare.mjs --canvas <copy> --out <folder>   # the Kit beside the design canvas (docs/slint.md › The Kit)
 cargo deny check                    # licences and advisories (cargo install cargo-deny --locked)
 ```
@@ -102,7 +105,8 @@ Full description: `docs/architecture.md`.
 | `crates/dome-ui-harness` | `dome-ui-harness` | the components' test windows (`ui/`) and their off-screen tests (`tests/`), built without the app or the Kit |
 | `crates/dome-ui-headless` | `dome-ui-headless` | the off-screen Slint platform of every UI test and measurement: the software renderer into a buffer |
 | `crates/cli` | `diskdome-cli` | benchmarks and export |
-| `crates/platform` | `diskdome-platform` | OS services outside the scanners (process memory, this PC's volumes and their free space, Windows' own tools, the own title bar; later the shell actions) |
+| `crates/scanner` | `diskdome-scanner` | the small elevated component of scan mode 1: reads one volume's `$MFT`, hands the tree back through shared memory |
+| `crates/platform` | `diskdome-platform` | OS services outside the scanners (process memory, this PC's volumes and their free space, Windows' own tools, the own title bar, the elevated scan's launch and hand-over; later the shell actions) |
 
 - Data flows one way: scanners write into `core`; `ui`, `treemap` and `cli` read without copying.
 - The data model is one array per field with `u32` indices (for NTFS the index is the MFT record number),

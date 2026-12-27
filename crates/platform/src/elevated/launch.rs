@@ -1,0 +1,151 @@
+//! Starting the elevated scanner (`docs/architecture.md` › Administrator rights): `diskdome-scanner` next to the
+//! current executable, through `ShellExecuteExW` with the `runas` verb (the UAC prompt), and the random bits of the
+//! hand-over's name.
+
+#[cfg(windows)]
+pub use imp::{Scanner, random_name_bits};
+
+#[cfg(not(windows))]
+pub use stub::{Scanner, random_name_bits};
+
+#[cfg(windows)]
+mod imp {
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr::null_mut;
+    use std::time::Duration;
+
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, ERROR_CANCELLED, GetLastError, HANDLE, WAIT_TIMEOUT,
+    };
+    use windows_sys::Win32::Security::Cryptography::{
+        BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
+    };
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
+    use windows_sys::Win32::UI::Shell::{
+        SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
+
+    use crate::elevated::ElevatedError;
+
+    const SCANNER_EXE: &str = "diskdome-scanner.exe";
+    const NAME_BITS: usize = 16;
+
+    /// The running scanner's process, closed on drop.
+    pub struct Scanner {
+        process: HANDLE,
+    }
+
+    fn wide(s: &std::ffi::OsStr) -> Vec<u16> {
+        s.encode_wide().chain(std::iter::once(0)).collect()
+    }
+
+    impl Scanner {
+        /// Starts the scanner elevated with `parameters`: Windows shows the UAC prompt.
+        pub fn start(parameters: &str) -> Result<Self, ElevatedError> {
+            let exe = std::env::current_exe()
+                .map_err(|_| ElevatedError::ScannerMissing)?
+                .with_file_name(SCANNER_EXE);
+            if !exe.is_file() {
+                return Err(ElevatedError::ScannerMissing);
+            }
+            let file = wide(exe.as_os_str());
+            let parameters = wide(parameters.as_ref());
+            let verb = wide("runas".as_ref());
+            let mut info = SHELLEXECUTEINFOW {
+                cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+                fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
+                lpVerb: verb.as_ptr(),
+                lpFile: file.as_ptr(),
+                lpParameters: parameters.as_ptr(),
+                nShow: SW_HIDE,
+                ..SHELLEXECUTEINFOW::default()
+            };
+            // SAFETY: `info` is a SHELLEXECUTEINFOW of the size given, its strings NUL-terminated and alive until
+            // the call returns (NOASYNC: it returns once the process is started or refused).
+            if unsafe { ShellExecuteExW(&mut info) } == 0 {
+                // SAFETY: read right after the call that set it.
+                let error = unsafe { GetLastError() };
+                return Err(if error == ERROR_CANCELLED {
+                    ElevatedError::Declined
+                } else {
+                    ElevatedError::LaunchFailed
+                });
+            }
+            if info.hProcess.is_null() {
+                return Err(ElevatedError::LaunchFailed);
+            }
+            Ok(Self {
+                process: info.hProcess,
+            })
+        }
+
+        /// Waits up to `timeout` for the scanner to exit: `true` once it has (or the wait failed).
+        pub fn wait(&self, timeout: Duration) -> bool {
+            let ms = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX);
+            // SAFETY: a process handle owned by `self`.
+            unsafe { WaitForSingleObject(self.process, ms) != WAIT_TIMEOUT }
+        }
+
+        /// The scanner's exit code, once it has exited.
+        pub fn exit_code(&self) -> Option<u32> {
+            let mut code = 0u32;
+            // SAFETY: a process handle owned by `self`; `code` receives the exit code.
+            (unsafe { GetExitCodeProcess(self.process, &mut code) } != 0).then_some(code)
+        }
+    }
+
+    impl Drop for Scanner {
+        fn drop(&mut self) {
+            // SAFETY: the handle came from ShellExecuteExW and is closed once.
+            unsafe { CloseHandle(self.process) };
+        }
+    }
+
+    /// 128 bits from the system's cryptographic generator.
+    pub fn random_name_bits() -> Result<[u8; NAME_BITS], ElevatedError> {
+        let mut bits = [0u8; NAME_BITS];
+        // SAFETY: `bits` holds the length given; no algorithm handle with the system-preferred generator.
+        let status = unsafe {
+            BCryptGenRandom(
+                null_mut(),
+                bits.as_mut_ptr(),
+                NAME_BITS as u32,
+                BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+            )
+        };
+        if status == 0 {
+            Ok(bits)
+        } else {
+            Err(ElevatedError::LaunchFailed)
+        }
+    }
+}
+
+#[cfg(not(windows))]
+mod stub {
+    use std::time::Duration;
+
+    use crate::elevated::ElevatedError;
+
+    /// No elevated scanner on this platform.
+    pub struct Scanner;
+
+    impl Scanner {
+        pub fn start(_parameters: &str) -> Result<Self, ElevatedError> {
+            Err(ElevatedError::Unsupported)
+        }
+
+        pub fn wait(&self, _timeout: Duration) -> bool {
+            true
+        }
+
+        pub fn exit_code(&self) -> Option<u32> {
+            None
+        }
+    }
+
+    pub fn random_name_bits() -> Result<[u8; 16], ElevatedError> {
+        Err(ElevatedError::Unsupported)
+    }
+}
