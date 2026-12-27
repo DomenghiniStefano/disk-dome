@@ -678,12 +678,56 @@ msgstr[0] "{n} cartella non si può leggere senza permessi: i totali sono più b
 msgstr[1] "{n} cartelle non si possono leggere senza permessi: i totali sono più bassi del reale."
 
 msgctxt "ScanModeLine"
+msgid "Change the scan mode"
+msgstr "Cambia la modalità di analisi"
+
+msgctxt "ScanModeLine"
 msgid "Change"
 msgstr "Cambia"
 
 msgctxt "ScanModeLine"
+msgid "DiskDome reads folder by folder: no permission needed"
+msgstr "DiskDome legge cartella per cartella: non serve alcun permesso"
+
+msgctxt "ScanModeLine"
 msgid "DiskDome reads the drive's index: Windows will ask for permission"
 msgstr "DiskDome legge l'indice del disco: Windows ti chiederà il permesso"
+
+msgctxt "ScanModeLine"
+msgid "Drive's index, asks each time"
+msgstr "Indice del disco, chiede ogni volta"
+
+msgctxt "ScanModeLine"
+msgid "Drive's index, never asks"
+msgstr "Indice del disco, non chiede mai"
+
+msgctxt "ScanModeLine"
+msgid "Folder by folder"
+msgstr "Cartella per cartella"
+
+msgctxt "ScanModeLine"
+msgid "Installs a small service once that reads the index. Asks for permission only now."
+msgstr "Installa una volta un piccolo servizio che legge l'indice. Chiede il permesso solo ora."
+
+msgctxt "ScanModeLine"
+msgid "No permissions. It takes longer and some system folders can't be read."
+msgstr "Nessun permesso. Ci vuole di più e alcune cartelle di sistema non si leggono."
+
+msgctxt "ScanModeLine"
+msgid "Not available yet"
+msgstr "Non ancora disponibile"
+
+msgctxt "ScanModeLine"
+msgid "Only when DiskDome is installed in Program Files"
+msgstr "Solo quando DiskDome è installato in Programmi"
+
+msgctxt "ScanModeLine"
+msgid "Reads the drive's index (MFT). Windows asks for permission (UAC) at every scan."
+msgstr "Legge l'indice del disco (MFT). Windows chiede il permesso (UAC) a ogni analisi."
+
+msgctxt "ScanModeLine"
+msgid "Recommended"
+msgstr "Consigliato"
 
 msgctxt "ScanProgress"
 msgid "Analysis of {0}"

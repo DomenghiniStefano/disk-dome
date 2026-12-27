@@ -13,7 +13,10 @@
 //! operation; a second «Scan» of the same drive starts nothing; «Stop» keeps what was read, shown in Explore under a
 //! warning info bar whose «Resume» reads the drive again while the partial scan stays; a walk that ends shows the
 //! section bar and «scanned today at …» in the status bar; a walk that cannot start brings the call to action back
-//! under a danger info bar.
+//! under a danger info bar. In the drive's-index mode, over a fake index read (never a UAC prompt), an NTFS drive's
+//! index is read and an exFAT drive walked; a stopped index read says nothing, a declined prompt or a missing scanner
+//! offers «Scan folder by folder», a drive not NTFS after all is walked; «Change» shows the three modes and the one
+//! chosen applies to the next scan, the index only when the app runs from a protected folder.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves Start, the call to action and the progress view at 960 × 600 and
 //! 1920 × 1080, dark and light, normal and compact, for a look.
@@ -42,7 +45,7 @@ use diskdome_ui::generated::{
 };
 use diskdome_ui::{main_window, scan, scan_time};
 use dome_ui_headless::Headless;
-use dome_ui_headless::access::{named, only};
+use dome_ui_headless::access::{named, only, press_button};
 use dome_ui_headless::pixels::rgba;
 use dome_ui_headless::waits::PAST_BASE;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
@@ -69,11 +72,11 @@ struct Screen {
     shot: &'static str,
 }
 
-/// Start ends with the scan mode's «Change», the call with «Scan a folder…».
+/// Start ends with the scan mode's «Change» (named for a screen reader), the call with «Scan a folder…».
 const START: Screen = Screen {
     current: 0,
     title: "What do you want to analyze?",
-    last: "Change",
+    last: "Change the scan mode",
     shot: "start",
 };
 const CALL_ON_C: Screen = Screen {
@@ -86,7 +89,7 @@ const CALL_ON_C: Screen = Screen {
 const START_IT: Screen = Screen {
     current: 0,
     title: "Cosa vuoi analizzare?",
-    last: "Cambia",
+    last: "Cambia la modalità di analisi",
     shot: "start-it",
 };
 const CALL_ON_C_IT: Screen = Screen {
@@ -1304,4 +1307,50 @@ fn without_a_protected_folder_the_folders_are_walked() {
     let (_headless, window, fake) = scanning_c();
     assert_eq!(fake.runs(), 1);
     assert!(!window.global::<ScanApi>().get_index_offered());
+}
+
+/// § 6.7: «Change» opens the three modes in place with the one chosen checked; «Folder by folder» chosen, the line says
+/// so and the next «Scan C:» walks its folders.
+#[test]
+fn change_shows_the_modes_and_the_one_chosen_applies_to_the_next_scan() {
+    let (mut headless, window, walks, reads) = open_with(true);
+    // The call to action does not scroll: room for the three cards under it.
+    headless.resize(LARGE.0, LARGE.1);
+    press_button(&mut headless, &window, "Change the scan mode");
+    let index = only(
+        &window,
+        "Drive's index, asks each time",
+        AccessibleRole::RadioButton,
+    );
+    assert_eq!(index.accessible_checked(), Some(true), "chosen at launch");
+    let (x, y) = centre(&only(
+        &window,
+        "Folder by folder",
+        AccessibleRole::RadioButton,
+    ));
+    headless.click(x, y);
+    headless.settle();
+    assert_eq!(window.global::<ScanApi>().get_mode(), ScanMode::Folders);
+    assert!(shows(
+        &window,
+        "DiskDome reads folder by folder: no permission needed",
+        AccessibleRole::Text
+    ));
+    press_button(&mut headless, &window, "Scan C:");
+    poll_until(&mut headless, || walks.runs() == 1);
+    assert_eq!(reads.runs(), 0, "no prompt");
+}
+
+/// § 6.7, card #250: run from a folder the user can write, the drive's index cannot be chosen (its card says why) and
+/// the service is not built yet; folder by folder is chosen.
+#[test]
+fn without_a_protected_folder_the_index_cannot_be_chosen() {
+    let (mut headless, window, _walks, _reads) = open_with(false);
+    press_button(&mut headless, &window, "Change the scan mode");
+    for mode in ["Drive's index, asks each time", "Drive's index, never asks"] {
+        let card = only(&window, mode, AccessibleRole::RadioButton);
+        assert_eq!(card.accessible_enabled(), Some(false), "{mode}");
+    }
+    let folders = only(&window, "Folder by folder", AccessibleRole::RadioButton);
+    assert_eq!(folders.accessible_checked(), Some(true));
 }
