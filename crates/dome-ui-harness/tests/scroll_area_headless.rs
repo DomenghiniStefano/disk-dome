@@ -2,12 +2,15 @@
 //! `KitScrollAreaHarness`: a burst of the wheel scrolls the content by what the wheel reports, a drag of the bar's thumb
 //! with many moves scrolls it by the content's length over the bar's, and a content that fits draws no bar. An area with
 //! no axis lays its content at its own size and draws no bar even `always`; with nothing to scroll a focusable area
-//! leaves its keys to the window.
+//! leaves its keys to the window. Only an area that is a Tab stop is a group for a screen reader, and Shift+Tab leaves
+//! it.
 
 use crate::generated::{KitScrollAreaHarness, Theme};
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::named;
 use dome_ui_headless::pixels::rgba;
 use dome_ui_headless::waits::PAST_BASE;
+use i_slint_backend_testing::AccessibleRole;
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -387,4 +390,52 @@ fn a_click_on_the_contents_ground_focuses_the_area() {
     headless.settle();
     headless.key(Key::DownArrow);
     assert_eq!(harness.get_keyed_y(), -STEP, "the click focused it");
+}
+
+/// An area is a group for a screen reader only while it is a Tab stop of its own (#243): the area with no axis, named
+/// «Still», is found once it is focusable and not before; the disabled one, focusable but no stop, never; the
+/// focusable one always.
+#[test]
+fn only_an_area_that_is_a_stop_is_a_group() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = open(&mut headless);
+    assert!(
+        named(&harness, "Still", AccessibleRole::Groupbox).is_empty(),
+        "not focusable: no group"
+    );
+    assert!(
+        named(&harness, "Off", AccessibleRole::Groupbox).is_empty(),
+        "disabled: no group"
+    );
+    assert_eq!(
+        named(&harness, "Licences", AccessibleRole::Groupbox).len(),
+        1,
+        "focusable: a group named by its label"
+    );
+
+    harness.set_still_focusable(true);
+    headless.settle();
+    assert_eq!(
+        named(&harness, "Still", AccessibleRole::Groupbox).len(),
+        1,
+        "made focusable: a group"
+    );
+}
+
+/// `focus()` reaches the stop through a point Tab never stops on: Shift+Tab from the keyed area, the window's first
+/// stop, goes round to the last one, the horizontal area, and does not land back on the keyed one.
+#[test]
+fn shift_tab_leaves_a_focused_area() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = open(&mut headless);
+    harness.invoke_focus_keyed();
+    headless.settle();
+    headless.press_key_with(Key::Shift, Key::Tab);
+    headless.settle();
+    headless.key(Key::RightArrow);
+    assert_eq!(
+        harness.get_wide_x(),
+        -STEP,
+        "Shift+Tab went round to the last stop"
+    );
 }
