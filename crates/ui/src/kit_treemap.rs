@@ -7,8 +7,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use diskdome_core::FileCategory;
 use diskdome_core::stats::Stats;
-use diskdome_core::{Entry, FileCategory, Tree, flag};
 use diskdome_treemap::{CATEGORIES, MapSource, SHADES, Theme};
 use slint::{
     ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel, Weak,
@@ -18,6 +18,7 @@ use crate::file_types::{Highlight, WindowLook};
 use crate::generated::{FileTypesFilter, KitTreemapData, KitWindow};
 use crate::map_view::{Colours, EMPTY_RECT, MapView, TreeDrive, map_direction, rect, rgb};
 use crate::table_cells::size_text;
+use crate::test_tree::{add, empty};
 
 const TOP_FOLDERS: [&str; 8] = [
     "Users",
@@ -48,8 +49,6 @@ const EXTENSIONS: [[&str; SHADES]; CATEGORIES] = [
 ];
 /// The names that make a file System, whatever the extension (`docs/slint.md` › Colour).
 const SYSTEM_NAMES: [&str; 3] = ["pagefile.sys", "hiberfil.sys", "swapfile.sys"];
-/// The size of a cluster of the fake drive, for the core tree's size on disk.
-const CLUSTER: u32 = 4096;
 const SUBFOLDERS: usize = 6;
 const FILES_PER_FOLDER: usize = 14;
 /// A file is `1..=SIZE_SPREAD` shifted left by up to `MAX_SHIFT` bits: sizes from bytes to gigabytes, a few huge.
@@ -72,37 +71,20 @@ impl Rng {
     }
 }
 
-/// Adds an entry named `name` under `parent` to the fake scan.
-fn push(tree: &mut Tree, name: &str, parent: u32, size: u64, dir: bool) -> u32 {
-    let name_off = tree.names.push(name.as_bytes());
-    tree.push(Entry {
-        name_off,
-        name_len: u16::try_from(name.len()).unwrap_or(u16::MAX),
-        parent,
-        size,
-        alloc: u32::try_from(size.div_ceil(u64::from(CLUSTER))).unwrap_or(u32::MAX),
-        flags: flag::PRESENT | if dir { flag::DIR } else { 0 },
-        ..Entry::default()
-    })
-}
-
 /// The fake drive's map, and the side panel's totals of the same scan (`diskdome_core::stats`), where the map's shades
 /// come from.
 fn fake_map() -> (MapView, Stats) {
-    let mut tree = Tree {
-        cluster_size: CLUSTER,
-        ..Tree::default()
-    };
-    let root = push(&mut tree, "C:\\", 0, 0, true);
+    let mut tree = empty();
+    let root = add(&mut tree, "C:\\", 0, 0, true);
     let mut rng = Rng(SEED);
     for (top, name) in (0u64..).zip(TOP_FOLDERS) {
-        let folder = push(&mut tree, name, root, 0, true);
+        let folder = add(&mut tree, name, root, 0, true);
         for sub in 0..SUBFOLDERS {
-            let parent = push(&mut tree, &format!("{name} {sub}"), folder, 0, true);
+            let parent = add(&mut tree, &format!("{name} {sub}"), folder, 0, true);
             for file in 0..FILES_PER_FOLDER {
                 let category = ((top * FAVOURED + rng.next() % FAVOURED) % CATEGORIES as u64) as u8;
                 let size = (1 + rng.next() % SIZE_SPREAD) << (rng.next() % MAX_SHIFT);
-                push(&mut tree, &file_name(file, category), parent, size, false);
+                add(&mut tree, &file_name(file, category), parent, size, false);
             }
         }
     }

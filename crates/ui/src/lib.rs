@@ -41,6 +41,8 @@ pub mod scan;
 pub mod scan_time;
 pub mod table_cells;
 pub mod table_columns;
+#[cfg(any(test, feature = "kit"))]
+pub mod test_tree;
 pub mod title_bar;
 
 /// Rows as a model for Slint, to change and give back whole.

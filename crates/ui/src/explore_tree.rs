@@ -307,32 +307,14 @@ fn digits(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Digits {
 mod tests {
     use std::time::Instant;
 
-    use diskdome_core::{Entry, flag};
-
     use super::*;
-
-    /// Adds `name` under `parent`, `size` bytes in clusters of 4096.
-    fn add(tree: &mut Tree, name: &str, parent: u32, size: u64, dir: bool) -> u32 {
-        let name_off = tree.names.push(name.as_bytes());
-        tree.push(Entry {
-            name_off,
-            name_len: u16::try_from(name.len()).unwrap_or(u16::MAX),
-            parent,
-            size,
-            alloc: u32::try_from(size.div_ceil(4096)).unwrap_or(u32::MAX),
-            flags: flag::PRESENT | if dir { flag::DIR } else { 0 },
-            ..Entry::default()
-        })
-    }
+    use crate::test_tree::{add, empty};
 
     /// `C:\` holding `Users` (with `a.txt`, 3 MB, and `b10.txt` / `b2.txt`, 1 MB each), `Games` (8 MB in `big.pak`) and
     /// `notes.txt` (2 MB at the top). Entries: 0 root, 1 Users, 2 a.txt, 3 b10.txt, 4 b2.txt, 5 Games, 6 big.pak,
     /// 7 notes.txt.
     fn sample() -> Arc<Tree> {
-        let mut tree = Tree {
-            cluster_size: 4096,
-            ..Tree::default()
-        };
+        let mut tree = empty();
         let root = add(&mut tree, "C:\\", 0, 0, true);
         let users = add(&mut tree, "Users", root, 0, true);
         add(&mut tree, "a.txt", users, 3_000_000, false);
@@ -477,10 +459,7 @@ mod tests {
     #[ignore = "a measurement, in release"]
     fn opening_a_folder_of_100_000_files_is_fast() {
         const FILES: u64 = 100_000;
-        let mut tree = Tree {
-            cluster_size: 4096,
-            ..Tree::default()
-        };
+        let mut tree = empty();
         let root = add(&mut tree, "C:\\", 0, 0, true);
         let big = add(&mut tree, "big", root, 0, true);
         for file in 0..FILES {
