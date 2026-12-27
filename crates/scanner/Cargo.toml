@@ -1,0 +1,19 @@
+[package]
+name = "diskdome-scanner"
+description = "The small elevated component of scan mode 1: reads one volume's $MFT and hands the tree to the interface through shared memory."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "diskdome-scanner"
+path = "src/main.rs"
+
+[dependencies]
+diskdome-platform.workspace = true
+diskdome-scan-ntfs.workspace = true
+
+[lints]
+workspace = true

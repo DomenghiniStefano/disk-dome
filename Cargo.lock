@@ -965,6 +965,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "diskdome-scanner"
+version = "0.1.0"
+dependencies = [
+ "diskdome-platform",
+ "diskdome-scan-ntfs",
+]
+
+[[package]]
 name = "diskdome-treemap"
 version = "0.1.0"
 dependencies = [
