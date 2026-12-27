@@ -587,11 +587,13 @@ mod tests {
         assert_eq!(f.extensions, [Extension::of("x.mp4")]);
         assert_eq!(f.categories, [FileCategory::Video]);
         assert_eq!(f.size, GB + 1..=u64::MAX);
+        // Both date filters hold: modified in 2025 and less than 7 days ago, which nothing can be.
         assert_eq!(
-            f.modified,
-            NOW - 7 * DAY..=Y2026 - 1,
+            (*f.modified.start(), *f.modified.end()),
+            (NOW - 7 * DAY, Y2026 - 1),
             "both date filters hold"
         );
+        assert!(f.modified.is_empty());
         assert_eq!(f.inside, ["Musica"]);
         assert_eq!(parse_search("proprietario:stefa", NOW).owners, ["stefa"]);
     }
