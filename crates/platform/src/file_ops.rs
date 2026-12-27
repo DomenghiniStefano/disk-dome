@@ -67,6 +67,15 @@ pub enum FileError {
     Changed,
     /// The caller asked to stop ([`FileProgress::stop`]).
     Stopped,
+    /// The shell took the item but the Recycle Bin holds no record of it: Windows deleted it for good (after its own
+    /// warning). It is gone and Undo cannot bring it back; never reported as recycled.
+    NotRecycled,
+    /// «Replace» sent the existing item to the Recycle Bin, then the move or copy failed with `cause` and the existing
+    /// item could not be put back: it is in the bin, and `replaced` restores it ([`restore_recycled`]).
+    AfterReplace {
+        cause: Box<FileError>,
+        replaced: Recycled,
+    },
     /// Any other Windows error code, for the log; 0 on a platform without file actions.
     Other(i32),
 }
@@ -104,8 +113,17 @@ pub enum Conflict {
 pub struct Recycled {
     /// Where the item was, in its plain form (`C:\…`).
     pub original: PathBuf,
-    /// When the bin recorded it, a FILETIME (100 ns steps since 1601); 0 when the bin holds no record of it.
+    /// When the bin recorded it, a FILETIME (100 ns steps since 1601).
     pub deleted_at: u64,
+}
+
+/// Where a moved or copied item is now, and the item «Replace» sent to the Recycle Bin, for Undo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Moved {
+    /// The item's place now: `from` itself after «Skip», or when it was already in that folder.
+    pub path: PathBuf,
+    /// The existing item «Replace» recycled; `None` for every other choice.
+    pub replaced: Option<Recycled>,
 }
 
 /// A running action's progress, shared with the interface. The action adds the bytes it has done to `done`; `total`

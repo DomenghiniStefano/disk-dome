@@ -5,24 +5,23 @@
 
 use std::cell::Cell;
 use std::ffi::{OsStr, c_void};
+use std::io;
 use std::path::{Path, PathBuf};
-use std::ptr::null_mut;
+use std::ptr::{null, null_mut};
 use std::sync::atomic::Ordering;
-use std::{fs, io};
 
 use windows_sys::Win32::Foundation::{
     ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL, ERROR_NOT_SAME_DEVICE, ERROR_NOT_SUPPORTED, HANDLE,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    BY_HANDLE_FILE_INFORMATION, COPY_FILE_FAIL_IF_EXISTS, COPYPROGRESSROUTINE_PROGRESS,
-    CopyFileExW, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-    GetFileInformationByHandle, PROGRESS_CANCEL, PROGRESS_CONTINUE, RemoveDirectoryW, SYNCHRONIZE,
+    COPY_FILE_FAIL_IF_EXISTS, COPYPROGRESSROUTINE_PROGRESS, CopyFileExW, CreateDirectoryW,
+    PROGRESS_CANCEL, PROGRESS_CONTINUE, RemoveDirectoryW,
 };
 
 use super::delete::delete_copied_file;
-use super::recycle::recycle;
-use super::win::{self, Handle};
-use super::{Conflict, FileError, FileProgress, check_name, conflict_at};
+use super::recycle::{recycle, restore_recycled};
+use super::win;
+use super::{Conflict, FileError, FileProgress, MAX_NAME_UNITS, Moved, NameProblem, check_name};
 use crate::listing::Lister;
 
 /// What happens to the original.
@@ -54,9 +53,9 @@ pub(super) enum Naming {
 const COPY_SUFFIX: &str = " - Copy";
 /// The first number «Keep both» adds.
 const FIRST_NUMBER: u32 = 2;
-/// Enough to ask which volume a folder is on.
-const LOOK_ONLY: u32 = FILE_READ_ATTRIBUTES | SYNCHRONIZE;
-const SHARE_ALL: u32 = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+/// How many numbered names a free name tries before it gives up: a folder holding that many is not one to keep
+/// searching (each try reads the disk).
+const MAX_TRIES: u32 = 10_000;
 
 /// Renames `path` to `new_name` in its folder (F2). The name is checked first ([`check_name`]); a name already used
 /// there, case ignored, answers [`FileError::NameTaken`]; changing only the case works. A link is renamed as the link.
@@ -68,13 +67,14 @@ pub fn rename(path: &Path, new_name: &str) -> Result<PathBuf, FileError> {
 }
 
 /// Moves `from` into the folder `into` and answers where the item is now (`from` itself after «Skip», or when it is
-/// already there). On one volume it is a rename and adds nothing to `progress`; to another volume, see the module.
+/// already there) and, after «Replace», the existing item recycled. On one volume it is a rename and adds nothing to
+/// `progress`; to another volume, see the module.
 pub fn move_item(
     from: &Path,
     into: &Path,
     conflict: Conflict,
     progress: &FileProgress,
-) -> Result<PathBuf, FileError> {
+) -> Result<Moved, FileError> {
     transfer(
         from,
         into,
@@ -85,14 +85,15 @@ pub fn move_item(
     )
 }
 
-/// Copies `from` into the folder `into` and answers where the copy is. Into its own folder the copy takes File
-/// Explorer's name («Photos - Copy»). Adds the bytes copied to `progress`; a stop removes the file being copied.
+/// Copies `from` into the folder `into` and answers where the copy is and, after «Replace», the existing item
+/// recycled. Into its own folder the copy takes File Explorer's name («Photos - Copy»). Adds the bytes copied to
+/// `progress`; a stop removes the file being copied.
 pub fn copy_item(
     from: &Path,
     into: &Path,
     conflict: Conflict,
     progress: &FileProgress,
-) -> Result<PathBuf, FileError> {
+) -> Result<Moved, FileError> {
     transfer(
         from,
         into,
@@ -106,9 +107,10 @@ pub fn copy_item(
 /// Whether the two paths, links followed, are on one volume: the Move to… dialog's line (§ 6.5). `false` when either
 /// cannot be read. Only a hint: [`move_item`] asks Windows itself.
 pub fn same_volume(a: &Path, b: &Path) -> bool {
-    volume_serial(a)
-        .zip(volume_serial(b))
-        .is_some_and(|(a, b)| a == b)
+    win::target_id(a)
+        .ok()
+        .zip(win::target_id(b).ok())
+        .is_some_and(|(a, b)| a.volume == b.volume)
 }
 
 pub(super) fn transfer(
@@ -118,57 +120,96 @@ pub(super) fn transfer(
     progress: &FileProgress,
     way: Way,
     route: Route,
-) -> Result<PathBuf, FileError> {
+) -> Result<Moved, FileError> {
     let parent = win::item_parent(from)?;
-    win::long_path(into)?;
     let name = from.file_name().ok_or_else(win::invalid)?;
+    let item = win::item_id(from)?;
+    // What `into` really is and every folder above it, read by identity: no spelling of a path (8.3 names, a `subst`
+    // drive, a junction, this PC's own share) hides the item or its folder. The spelling is still compared too, for a
+    // file system whose ids tell nothing ([`win::FileId`]).
+    let into_ancestry = win::ancestry(into)?;
     // Never into the item itself or below it.
-    if inside(into, from) {
+    if into_ancestry.contains(&item) || inside(into, from) {
         return Err(win::invalid());
     }
-    let source = fs::symlink_metadata(from).map_err(|e| win::io_error(&e, from))?;
+    let source = win::metadata(from).map_err(|e| win::io_error(&e, from))?;
     // A link is never a folder here: it moves as the link.
     let folder = source.is_dir();
-    if win::same_path(parent, into) {
+    let unchanged = |path: PathBuf| Moved {
+        path,
+        replaced: None,
+    };
+    if into_ancestry.first() == Some(&win::target_id(parent)?) || win::same_path(parent, into) {
         return match way {
-            Way::Move => Ok(from.to_path_buf()),
+            Way::Move => Ok(unchanged(from.to_path_buf())),
             Way::Copy => {
-                let target = free_name(into, name, folder, Naming::Copy);
+                let target = free_name(into, name, folder, Naming::Copy)?;
                 send(from, &target, progress, way, route)?;
-                Ok(target)
+                Ok(unchanged(target))
             }
         };
     }
-    let target = match conflict_at(from, into) {
-        None => into.join(name),
-        Some(existing) => match conflict {
-            Conflict::KeepBoth => free_name(into, name, folder, Naming::Numbered),
-            Conflict::Skip => return Ok(from.to_path_buf()),
-            Conflict::Replace => {
-                // The existing item holding the moved one: sending it to the bin would take the moved one along.
-                if inside(from, &existing) {
-                    return Err(win::invalid());
-                }
-                recycle(&existing)?;
-                existing
+    let existing = into.join(name);
+    if !win::occupied(&existing) {
+        send(from, &existing, progress, way, route)?;
+        return Ok(unchanged(existing));
+    }
+    let target = match conflict {
+        Conflict::KeepBoth => free_name(into, name, folder, Naming::Numbered)?,
+        Conflict::Skip => return Ok(unchanged(from.to_path_buf())),
+        Conflict::Replace => return replace(from, &existing, progress, way, route),
+        Conflict::Merge if folder && is_real_folder(&existing) => {
+            if win::item_id(&existing)? == item {
+                return Err(win::invalid());
             }
-            Conflict::Merge if folder && is_real_folder(&existing) => {
-                return merge(from, &existing, progress, way, route);
-            }
-            Conflict::Merge => free_name(into, name, folder, Naming::Numbered),
-        },
+            return merge(from, &existing, progress, way, route);
+        }
+        Conflict::Merge => free_name(into, name, folder, Naming::Numbered)?,
     };
     send(from, &target, progress, way, route)?;
-    Ok(target)
+    Ok(unchanged(target))
 }
 
-/// `a` is `b` or inside it.
+/// «Replace»: the existing item goes to the Recycle Bin, then `from` takes its place. If that fails, the existing item
+/// is put back; when it cannot be, the error says it is in the bin ([`FileError::AfterReplace`]).
+fn replace(
+    from: &Path,
+    existing: &Path,
+    progress: &FileProgress,
+    way: Way,
+    route: Route,
+) -> Result<Moved, FileError> {
+    // The existing item is the moved one, or holds it: sending it to the bin would take the moved one along.
+    let existing_id = win::item_id(existing)?;
+    if win::item_id(from)? == existing_id
+        || win::ancestry(win::item_parent(from)?)?.contains(&existing_id)
+        || inside(from, existing)
+    {
+        return Err(win::invalid());
+    }
+    let replaced = recycle(existing)?;
+    match send(from, existing, progress, way, route) {
+        Ok(()) => Ok(Moved {
+            path: existing.to_path_buf(),
+            replaced: Some(replaced),
+        }),
+        Err(cause) => match restore_recycled(&replaced) {
+            Ok(()) => Err(cause),
+            Err(_) => Err(FileError::AfterReplace {
+                cause: Box::new(cause),
+                replaced,
+            }),
+        },
+    }
+}
+
+/// `a` is `b` or inside it, by spelling (case and separators ignored).
 fn inside(a: &Path, b: &Path) -> bool {
     a.ancestors().any(|ancestor| win::same_path(ancestor, b))
 }
 
 fn is_real_folder(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir())
+    win::metadata(path).is_ok_and(|meta| meta.is_dir())
 }
 
 /// Two folders of one name: the content of `from` goes into `existing`, item by item with `Merge` again; a moved
@@ -179,7 +220,7 @@ fn merge(
     progress: &FileProgress,
     way: Way,
     route: Route,
-) -> Result<PathBuf, FileError> {
+) -> Result<Moved, FileError> {
     for name in names(from)? {
         transfer(
             &from.join(name),
@@ -193,7 +234,10 @@ fn merge(
     if way == Way::Move {
         remove_empty_folder(from)?;
     }
-    Ok(existing.to_path_buf())
+    Ok(Moved {
+        path: existing.to_path_buf(),
+        replaced: None,
+    })
 }
 
 /// Puts `from` at the free place `target`.
@@ -222,7 +266,7 @@ fn send(
 /// it stays where it is, and the action ends there.
 ///
 /// shortcut: one stack frame per folder level, as the permanent delete.
-fn copy_tree(
+pub(super) fn copy_tree(
     from: &Path,
     target: &Path,
     progress: &FileProgress,
@@ -231,7 +275,7 @@ fn copy_tree(
     if progress.stop.load(Ordering::Relaxed) {
         return Err(FileError::Stopped);
     }
-    let source = fs::symlink_metadata(from).map_err(|e| win::io_error(&e, from))?;
+    let source = win::metadata(from).map_err(|e| win::io_error(&e, from))?;
     if source.file_type().is_symlink() {
         return Err(FileError::Other(ERROR_NOT_SUPPORTED as i32));
     }
@@ -242,8 +286,11 @@ fn copy_tree(
             Way::Copy => Ok(()),
         };
     }
-    fs::create_dir(target).map_err(|e| win::io_error(&e, target))?;
-    for name in names(from)? {
+    // Listed before the copy's folder is made: were `target` inside `from` (a path the checks above missed), the list
+    // would otherwise hold the new folder and the copy would never end.
+    let children = names(from)?;
+    make_folder(target)?;
+    for name in children {
         copy_tree(&from.join(&name), &target.join(&name), progress, way)?;
     }
     match way {
@@ -259,6 +306,17 @@ fn names(folder: &Path) -> Result<Vec<String>, FileError> {
         .list(folder, |child| names.push(child.name.to_owned()))
         .map_err(|e| win::io_error(&e, folder))?;
     Ok(names)
+}
+
+/// Makes the folder `folder`, never over an existing item, through the long form (a name Win32 would rewrite is made as
+/// written).
+fn make_folder(folder: &Path) -> Result<(), FileError> {
+    let wide = win::long_path(folder)?;
+    // SAFETY: `wide` is NUL-terminated and outlives the call; no security attributes (the folder inherits its parent's).
+    if unsafe { CreateDirectoryW(wide.as_ptr(), null()) } == 0 {
+        return Err(win::error(win::last_error(), folder));
+    }
+    Ok(())
 }
 
 /// Removes a folder a move emptied. Windows removes only an empty folder: one that is not means something new came in,
@@ -310,7 +368,7 @@ fn copy_file(from: &Path, target: &Path, progress: &FileProgress) -> Result<(), 
     Err(match code {
         ERROR_DISK_FULL | ERROR_HANDLE_DISK_FULL => FileError::NoSpace {
             free: win::free_to_user(target),
-            need: fs::symlink_metadata(from).map_or(0, |meta| meta.len()),
+            need: win::metadata(from).map_or(0, |meta| meta.len()),
         },
         // Windows does not say which side failed; the item the user acted on is the source.
         other => win::error(other, from),
@@ -346,19 +404,15 @@ unsafe extern "system" fn on_progress(
     }
 }
 
-/// The serial number of the volume `path` resolves to.
-fn volume_serial(path: &Path) -> Option<u32> {
-    let wide = win::long_path(path).ok()?;
-    let handle = Handle::open_target(&wide, LOOK_ONLY, SHARE_ALL).ok()?;
-    let mut info = BY_HANDLE_FILE_INFORMATION::default();
-    // SAFETY: the handle is open; `info` receives the structure.
-    let read = unsafe { GetFileInformationByHandle(handle.raw(), &mut info) } != 0;
-    read.then_some(info.dwVolumeSerialNumber)
-}
-
 /// The first name in `into` not taken, for `name` (a folder's name when `folder`, so no extension is split off). Taken
-/// is checked here and again by the action itself, which never overwrites.
-pub(super) fn free_name(into: &Path, name: &OsStr, folder: bool, naming: Naming) -> PathBuf {
+/// is checked here and again by the action itself, which never overwrites. Only «not found» counts as free: a place
+/// that cannot be read, a name over NTFS's limit, or [`MAX_TRIES`] names all taken end the search with an error.
+pub(super) fn free_name(
+    into: &Path,
+    name: &OsStr,
+    folder: bool,
+    naming: Naming,
+) -> Result<PathBuf, FileError> {
     let name = name.to_string_lossy();
     let (stem, extension) = match name.rfind('.') {
         Some(dot) if dot > 0 && !folder => name.split_at(dot),
@@ -368,16 +422,19 @@ pub(super) fn free_name(into: &Path, name: &OsStr, folder: bool, naming: Naming)
         Naming::Numbered => stem.to_owned(),
         Naming::Copy => format!("{stem}{COPY_SUFFIX}"),
     };
-    let taken = |candidate: &PathBuf| match fs::symlink_metadata(candidate) {
-        Ok(_) => true,
-        Err(e) => e.kind() != io::ErrorKind::NotFound,
-    };
-    let first = into.join(format!("{base}{extension}"));
-    if naming == Naming::Copy && !taken(&first) {
-        return first;
+    let unnumbered = (naming == Naming::Copy).then(|| format!("{base}{extension}"));
+    let numbered =
+        (FIRST_NUMBER..FIRST_NUMBER + MAX_TRIES).map(|n| format!("{base} ({n}){extension}"));
+    for candidate in unnumbered.into_iter().chain(numbered) {
+        if candidate.encode_utf16().count() > MAX_NAME_UNITS {
+            return Err(FileError::NameInvalid(NameProblem::TooLong));
+        }
+        let path = into.join(candidate);
+        match win::metadata(&path) {
+            Ok(_) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(path),
+            Err(e) => return Err(win::io_error(&e, &path)),
+        }
     }
-    (FIRST_NUMBER..)
-        .map(|n| into.join(format!("{base} ({n}){extension}")))
-        .find(|candidate| !taken(candidate))
-        .unwrap_or(first)
+    Err(FileError::NameTaken)
 }

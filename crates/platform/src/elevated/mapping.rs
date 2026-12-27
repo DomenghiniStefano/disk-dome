@@ -71,6 +71,9 @@ impl Mapping {
 
 #[cfg(windows)]
 pub use imp::Mapping;
+/// This process's user, also for the Recycle Bin's own folder (`file_ops`).
+#[cfg(windows)]
+pub(crate) use imp::User;
 
 #[cfg(not(windows))]
 pub use stub::Mapping;
@@ -135,12 +138,12 @@ mod imp {
     }
 
     /// This process's user: its `TOKEN_USER`, in a buffer aligned for it.
-    struct User {
+    pub(crate) struct User {
         buf: Vec<u64>,
     }
 
     impl User {
-        fn current() -> Result<Self, MapError> {
+        pub(crate) fn current() -> Result<Self, MapError> {
             let mut token: HANDLE = null_mut();
             // SAFETY: the pseudo-handle of the current process; `token` receives a handle closed below.
             if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
@@ -170,7 +173,7 @@ mod imp {
         }
 
         /// The SID as text, `S-1-5-21-…`.
-        fn sid_string(&self) -> Result<String, MapError> {
+        pub(crate) fn sid_string(&self) -> Result<String, MapError> {
             let mut text: *mut u16 = null_mut();
             // SAFETY: a valid SID; `text` receives a NUL-terminated string freed by `Local`.
             if unsafe { ConvertSidToStringSidW(self.sid(), &mut text) } == 0 {
