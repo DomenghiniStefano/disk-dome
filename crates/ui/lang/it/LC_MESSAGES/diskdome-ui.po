@@ -607,6 +607,10 @@ msgctxt "OtherDrive"
 msgid "Scan"
 msgstr "Analizza"
 
+msgctxt "OverflowButton"
+msgid "More"
+msgstr "Altro"
+
 msgctxt "ProgressBar"
 msgid "Error"
 msgstr "Errore"
