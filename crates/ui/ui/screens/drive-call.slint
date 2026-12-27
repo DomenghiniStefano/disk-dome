@@ -4,9 +4,8 @@
 // mode's line; then the other drives, one row each with «Scan», and «Scan a folder…». Every «Scan» asks Rust
 // (`DrivesApi`).
 //
-// Not done: the drop target (dropping a folder is not built), the scan's progress in place (App 2), «Open» on another
-// drive already scanned (no scan exists yet), and scrolling when many drives are taller than the window (screens place
-// no `Flickable` and Dome UI has no scrolling area yet).
+// Not done: the drop target (dropping a folder is not built), the scan's progress in place (App 2) and «Open» on another
+// drive already scanned (no scan exists yet). Taller than the window, it scrolls in the main window (`app.slint`).
 
 import {
     Button,

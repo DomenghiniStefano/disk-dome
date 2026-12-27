@@ -1314,7 +1314,7 @@ fn without_a_protected_folder_the_folders_are_walked() {
 #[test]
 fn change_shows_the_modes_and_the_one_chosen_applies_to_the_next_scan() {
     let (mut headless, window, walks, reads) = open_with(true);
-    // The call to action does not scroll: room for the three cards under it.
+    // Room for the three cards under the call to action, so the test clicks them without scrolling.
     headless.resize(LARGE.0, LARGE.1);
     press_button(&mut headless, &window, "Change the scan mode");
     let index = only(
@@ -1379,4 +1379,28 @@ fn closing_a_tab_stops_its_scan_and_drops_what_it_read() {
     let view = scans.invoke_view(z, scans.get_tick());
     assert!(!view.scanned, "the stopped walk's tree is dropped");
     assert_eq!(view.notice, ScanNotice::None);
+}
+
+/// No content is cut at the smallest window: with the three scan modes opened under the call to action, «Scan a
+/// folder…» falls below the status bar and the wheel brings it into view.
+#[test]
+fn the_call_to_action_scrolls_when_the_modes_do_not_fit() {
+    let (mut headless, window, _walks, _reads) = open_with(true);
+    press_button(&mut headless, &window, "Change the scan mode");
+    let status_bar = SMALL.1 as f32 - window.global::<Size>().get_statusbar();
+    let bottom = |window: &MainWindow| {
+        let last = only(window, CALL_ON_C.last, AccessibleRole::Button);
+        last.absolute_position().y + last.size().height
+    };
+    let overflow = bottom(&window) - status_bar;
+    assert!(overflow > 0.0, "the opened modes push it out");
+    // One wheel turn of exactly what is hidden, over «Change», in view.
+    let (x, y) = centre(&only(
+        &window,
+        "Change the scan mode",
+        AccessibleRole::Button,
+    ));
+    headless.wheel(x, y, -overflow);
+    headless.settle();
+    assert!(bottom(&window) <= status_bar, "scrolled into view");
 }

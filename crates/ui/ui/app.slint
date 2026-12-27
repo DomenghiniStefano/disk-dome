@@ -10,6 +10,7 @@ import {
     InfoBar,
     NoticeKind,
     ProgressBar,
+    ScrollArea,
     Size,
     Theme,
 } from "@dome-ui";
@@ -194,15 +195,25 @@ export component MainWindow inherits DomeWindow {
             vertical-stretch: 1;
             background: Theme.surface;
 
-            if root.state == WindowState.start: StartScreen {
+            // Start and the call to action scroll when they are taller than the room (the scan modes opened, many
+            // drives, a small window); otherwise they fill it, their content centred.
+            if root.state == WindowState.start: start-scroll := ScrollArea {
                 width: 100%;
                 height: 100%;
+
+                StartScreen {
+                    min-height: start-scroll.height;
+                }
             }
 
-            if root.state == WindowState.not-scanned: DriveCall {
+            if root.state == WindowState.not-scanned: call-scroll := ScrollArea {
                 width: 100%;
                 height: 100%;
-                drive: root.current;
+
+                DriveCall {
+                    min-height: call-scroll.height;
+                    drive: root.current;
+                }
             }
 
             if root.state == WindowState.scanning: ScanProgress {
