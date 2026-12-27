@@ -115,20 +115,31 @@ once. Changes made outside the app arrive through the USN change journal, with n
 Mode 1 (`diskdome_platform::elevated`, the binary `diskdome-scanner` of `crates/scanner`):
 
 - The interface calls `scan_volume(letter, &ScanProgress)` on a worker thread. It creates a control block, a named
-  mapping of a few atomics (magic, version, status, stop, taken, files, folders, bytes), under a random name
+  mapping of a few atomics (magic, version, status, stop, taken, heartbeat, files, folders, bytes), under a random name
   `Local\DiskDome-<32 hex>` (128 bits from `BCryptGenRandom`), and starts `diskdome-scanner.exe` from its own folder
   with `ShellExecuteExW` and the `runas` verb: the UAC prompt. «No» is `ElevatedError::Declined`.
 - The scanner takes exactly an upper-case drive letter and that name (`control::parse_args`): no path is ever
   accepted. It opens the control block only if this user owns it, reads the volume as `scan` does (read-only, no
   file written, deleted or moved), publishes its counters every 50 ms and turns the block's stop flag into the scan's
-  stop request (checked before each chunk).
+  stop request (checked before each chunk). The interface bumps the heartbeat at each 50 ms poll; when it stands
+  still for `HEARTBEAT_TIMEOUT` (5 s: the interface closed or crashed) the scanner stops and exits.
+- A scanner that does not end within `STOP_GRACE` (5 s) of a stop request (a read stuck on a failing or sleeping
+  drive) is ended by the interface with `TerminateProcess` on the process handle `ShellExecuteExW` returned.
 - At the end it writes the tree into a second mapping, `<name>-tree`, of exactly the tree's size, in the flat format
   of `elevated::handover` (a header, then every array of the model 8-aligned, the name pages end to end), sets the
-  status and waits until the interface has opened it (at most 30 s), then exits.
+  status and waits until the interface has opened it (or its heartbeat stops), then exits.
 - Both mappings carry the descriptor `O:<user>D:P(A;;GA;;;<user>)`: owned by this user and open to this user only;
   creating over an existing name fails. Each side checks the owner of the mapping it opens (`GetSecurityInfo`,
   `EqualSid`): a scanner elevated as another account refuses (`CallerRejected`).
-- The interface checks every length, offset and index of the tree before building it (`handover::read_tree`).
+- The interface checks every length, offset and index of the tree, and that it is a tree (each child listed once, in
+  its own parent's list, the root in none), before building it (`handover::read_tree`); a mapping whose pages are
+  not committed is refused.
+- The scanner is linked with `/DEPENDENTLOADFLAG:0x800` (`crates/scanner/build.rs`): the DLLs it imports load from
+  System32 only, never from its own folder.
+- **Requirement for the installer:** mode 1 is offered only when DiskDome runs from a folder standard users cannot
+  write to (Program Files). From a user-writable folder (a per-user install, a portable copy in Downloads), malware
+  running as the same user could replace `diskdome-scanner.exe` and gain administrator rights the moment the user
+  approves the UAC prompt; there the app offers the folder-by-folder mode only.
 
 The interface's side measured with `diskdome-cli elevated-scan C:` (`./scripts/proof.ps1 -ScannerPath`).
 
