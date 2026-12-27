@@ -1,0 +1,119 @@
+// The progress view (§ 2.2 «Scanning», artboard «Analisi»): the content while a drive is scanned for the first time.
+// «Analysis of Windows (C:)», what the walk is doing now with the percentage on the right, the bar, three counters
+// growing (files found, folders, space counted), that the PC stays usable, and «Stop». Numbers come from Rust
+// (`ScanApi.view`, read again at every `ScanApi.tick`); the percentage is the drive's own (`Drive.progress-text`), the
+// one its tab's ring shows.
+//
+// Not shown, on purpose: the time left and the phase list. A folder walk has one phase, and it cannot tell how much is
+// left to read (the drive's used space is only an estimate of what it will count), so it gives no time it cannot keep.
+// Dome UI has no counters block and no 8 px scan bar: the counters are Labels, and the bar is a ProgressBar as thick as
+// a usage bar (`Size.usage-h`) on its track colour.
+
+import {
+    Button,
+    ButtonSize,
+    EmptyState,
+    Icons,
+    InkTone,
+    Label,
+    ProgressBar,
+    Size,
+    Spacing,
+    Theme,
+    TypeStep,
+} from "@dome-ui";
+import { Drive, DriveLook } from "../components/drive.slint";
+import { ScanApi, ScanLook, ScanView } from "scan-api.slint";
+
+// One counter: its number, and under it what it counts.
+component ScanCounter inherits VerticalLayout {
+    in property <string> value;
+    in property <string> label;
+
+    horizontal-stretch: 1;
+
+    Label {
+        text: root.value;
+        step: TypeStep.title;
+    }
+
+    Label {
+        text: root.label;
+        step: TypeStep.caption;
+        tone: InkTone.muted;
+    }
+}
+
+export component ScanProgress inherits EmptyState {
+    in property <Drive> drive;
+
+    property <ScanView> view: ScanApi.view(root.drive, ScanApi.tick);
+
+    icon: DriveLook.icon(root.drive.kind);
+    title: @tr("Analysis of {0}", DriveLook.title(root.drive));
+    description: @tr("You can keep using the PC. At the end, {0} opens in Explore.", root.drive.name);
+
+    VerticalLayout {
+        min-width: Size.empty-w;
+        spacing: Spacing.label-gap;
+
+        HorizontalLayout {
+            spacing: Spacing.group-gap;
+
+            Label {
+                horizontal-stretch: 1;
+                text: ScanLook.doing(root.view);
+                tone: InkTone.muted;
+            }
+
+            Label {
+                text: root.drive.progress-text;
+                step: TypeStep.body-strong;
+            }
+        }
+
+        ProgressBar {
+            value: root.drive.progress;
+            maximum: 1;
+            thickness: Size.usage-h;
+            track-color: Theme.bar-track;
+            label: @tr("Analysis of {0}", root.drive.name);
+            value-label: ScanLook.doing(root.view);
+        }
+    }
+
+    HorizontalLayout {
+        min-width: Size.empty-w;
+        spacing: Spacing.section-gap;
+
+        ScanCounter {
+            value: root.view.files-text;
+            label: @tr("files found");
+        }
+
+        ScanCounter {
+            value: root.view.folders-text;
+            label: @tr("folders");
+        }
+
+        ScanCounter {
+            value: root.view.space-text;
+            label: @tr("space counted");
+        }
+    }
+
+    HorizontalLayout {
+        alignment: center;
+
+        Button {
+            text: @tr("Stop");
+            icon: Icons.square;
+            size: ButtonSize.large;
+            // The progress view's «Stop» is the only one on screen: a screen reader hears which drive.
+            accessible-label: @tr("Stop the analysis of {0}", root.drive.name);
+            clicked => {
+                ScanApi.stop-requested(root.drive);
+            }
+        }
+    }
+}

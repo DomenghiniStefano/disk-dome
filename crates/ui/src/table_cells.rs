@@ -184,6 +184,12 @@ pub fn bytes_text(bytes: u64) -> String {
     format!("{} bytes", localised(grouped(bytes)))
 }
 
+/// A count with all its digits, grouped by thousands («3,789,066»): where there is room for it, as the scan's
+/// counters (§ 4.1 shortens counts only in the narrow side panel and the status bar).
+pub fn whole_count_text(count: u64) -> String {
+    localised(grouped(count))
+}
+
 /// A count: its digits grouped by thousands, or from 100 000 on three figures with a letter (`13.8 M`), as the narrow
 /// side panel and the status bar show it (§ 4.1).
 pub fn count_text(count: u64) -> String {
@@ -253,7 +259,7 @@ fn english_exact_percent_text(part: u64, whole: u64) -> String {
 mod tests {
     use super::{
         GIB, Separators, bytes_text, count_text, exact_percent_text, percent_text, size_cell,
-        size_of_text, size_text, use_separators,
+        size_of_text, size_text, use_separators, whole_count_text,
     };
     use crate::generated::InkTone;
 
@@ -319,6 +325,12 @@ mod tests {
         assert_eq!(count_text(999_999), "1.00 M");
         assert_eq!(count_text(13_817_523), "13.8 M");
         assert_eq!(count_text(4_100_000), "4.10 M");
+    }
+
+    #[test]
+    fn a_whole_count_keeps_every_digit() {
+        assert_eq!(whole_count_text(0), "0");
+        assert_eq!(whole_count_text(3_789_066), "3,789,066");
     }
 
     #[test]

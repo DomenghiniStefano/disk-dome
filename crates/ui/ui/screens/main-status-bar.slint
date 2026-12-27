@@ -1,11 +1,13 @@
-// The status bar (§ 2.1, § 6.11): before the first scan, the running operations (ActionProgress, which takes no room
-// with none), the scan mode and the unit at the right. The drive's counts, the selection and «Live» join it with the
-// scan. The mode and the unit open Settings and switch the units once those exist: plain texts until then.
+// The status bar (§ 2.1, § 6.11): once the drive is scanned, when at the left («scanned today at 21:14», § 2.2
+// «Ready»); the running operations (ActionProgress, which takes no room with none), the scan mode and the unit at the
+// right. The drive's counts, the selection and «Live» join it later. The mode and the unit open Settings and switch
+// the units once those exist: plain texts until then.
 
 import {
     BarSeparator,
     BarSeparatorVariant,
     StatusBar,
+    StatusBarGiveWay,
     StatusBarItem,
 } from "@dome-ui";
 import { ActionProgress } from "../components/action-progress.slint";
@@ -21,6 +23,14 @@ export global OperationsApi {
 }
 
 export component MainStatusBar inherits StatusBar {
+    // When the shown scan was read, worded by `ScanLook.scanned`; empty before a scan.
+    in property <string> scanned-text;
+
+    if root.scanned-text != "": StatusBarItem {
+        text: root.scanned-text;
+        give-way: StatusBarGiveWay.first;
+    }
+
     Rectangle {
         horizontal-stretch: 1;
     }
