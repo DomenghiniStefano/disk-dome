@@ -64,7 +64,7 @@ mod imp {
     };
     use windows_sys::Win32::Storage::FileSystem::READ_CONTROL;
     use windows_sys::Win32::System::Memory::{
-        CreateFileMappingW, FILE_MAP_READ, FILE_MAP_WRITE, MEMORY_BASIC_INFORMATION,
+        CreateFileMappingW, FILE_MAP_READ, FILE_MAP_WRITE, MEM_COMMIT, MEMORY_BASIC_INFORMATION,
         MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile, OpenFileMappingW, PAGE_READWRITE,
         UnmapViewOfFile, VirtualQuery,
     };
@@ -233,13 +233,15 @@ mod imp {
                 && unsafe {
                     VirtualQuery(view.Value, &mut info, size_of::<MEMORY_BASIC_INFORMATION>())
                 } != 0;
+            // Only committed pages may be read: a reserved-only section (`SEC_RESERVE`) would fault on the first read.
+            let usable = queried && info.State == MEM_COMMIT;
             let mapping = Self {
                 handle,
                 view: view.Value.cast(),
-                len: if queried { info.RegionSize } else { 0 },
+                len: if usable { info.RegionSize } else { 0 },
             };
             // A failed map is dropped here: the handle is closed, a view that exists is unmapped.
-            if queried {
+            if usable {
                 Ok(mapping)
             } else {
                 Err(MapError::Os)
