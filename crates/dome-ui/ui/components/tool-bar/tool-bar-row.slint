@@ -451,6 +451,10 @@ export component ToolBarRow {
         focus-on-click: false;
         focus-on-tab-navigation: false;
         key-pressed(event) => {
+            // An Alt chord is the window's (Alt+← → go back and forward), never an arrow of the bar.
+            if (event.modifiers.alt) {
+                return reject;
+            }
             if (event.text == root.back-key || event.text == root.forward-key) {
                 root.rove(ToolBarFit.step(root.items, root.shown-count, root.end-items, root.end-shown-count, root.overflowing, root.stop-index, event.text == root.forward-key, root.wrap-around));
             } else if (event.text == Key.Home || event.text == Key.End) {

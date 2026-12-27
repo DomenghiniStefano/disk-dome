@@ -1,25 +1,52 @@
-// The main toolbar (§ 2.1, § 6.11): Back at the start (`items`), an icon button as § 2.1 draws it; Settings
-// (`end-items`) and «⋯», the app menu (§ 6.19), at the end, all in one arrows' walk. Before the first scan there is
-// nothing else (no Scan again, search or Filters, § 6.11's table): they arrive as the bar's children, between the two
-// groups. Back waits for a history to go back to; Settings and every entry of the app menu wait for their own cards,
-// so they are disabled.
+// The main toolbar (§ 2.1, § 6.11): Back at the start (`items`), an icon button as § 2.1 draws it, then «Scan again» on a
+// scanned drive (§ 6.11), «Stop» while it is scanned again; Settings (`end-items`) and «⋯», the app menu (§ 6.19), at
+// the end, all in one arrows' walk. Search and Filters arrive as the bar's children, between the two groups.
+// Back goes back in the current tab's history (§ 6.11), disabled with none; Forward is Alt+→ alone, as § 2.1 draws no
+// button for it. Settings and every entry of the app menu wait for their own cards, so they are disabled.
 //
 // Not done here, waiting for Dome UI (design cards): a menu row has no trailing `external-link` for «Help» and «Report a
 // problem».
 
-import { Icons, MenuEntryKind, ToolBar } from "@dome-ui";
+import {
+    Icons,
+    MenuEntryKind,
+    ToolBar,
+    ToolBarButtonVariant,
+    ToolBarItem,
+} from "@dome-ui";
+import { Drive, DriveScanState } from "../components/drive.slint";
+import { DrivesApi } from "drives-api.slint";
+import { NavApi } from "nav-api.slint";
+import { ScanApi } from "scan-api.slint";
 
 export component MainToolBar inherits ToolBar {
-    items: [
-        {
-            id: "back",
-            text: @tr("Back"),
-            icon: Icons.arrow-left,
-            icon-only: true,
-            tooltip-shortcut: @tr("Alt+←"),
-            disabled: true
-        },
-    ];
+    // The drive the window shows, and whether it shows its scan: «Scan again» then, «Stop» while it is scanned again.
+    in property <Drive> drive;
+    in property <bool> scanned;
+
+    property <ToolBarItem> back: {
+        id: "back",
+        text: @tr("Back"),
+        icon: Icons.arrow-left,
+        icon-only: true,
+        tooltip-shortcut: @tr("Alt+←"),
+        disabled: !NavApi.can-back
+    };
+    property <ToolBarItem> scan-again: {
+        id: "scan-again",
+        text: @tr("Scan again"),
+        icon: Icons.refresh-cw,
+        variant: ToolBarButtonVariant.secondary
+    };
+    property <ToolBarItem> stop: {
+        id: "stop",
+        text: @tr("Stop"),
+        icon: Icons.square,
+        variant: ToolBarButtonVariant.secondary
+    };
+    property <bool> rescanning: root.scanned && root.drive.state == DriveScanState.scanning;
+
+    items: root.rescanning ? [root.back, root.stop] : root.scanned ? [root.back, root.scan-again] : [root.back];
     end-items: [
         {
             id: "settings",
@@ -74,4 +101,13 @@ export component MainToolBar inherits ToolBar {
         { id: "about", label: @tr("About DiskDome"), icon: Icons.info, disabled: true },
     ];
     accessible-label: @tr("Toolbar");
+    activated(id) => {
+        if (id == "back") {
+            NavApi.back();
+        } else if (id == "scan-again") {
+            DrivesApi.scan-requested(root.drive);
+        } else if (id == "stop") {
+            ScanApi.stop-requested(root.drive);
+        }
+    }
 }

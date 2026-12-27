@@ -25,6 +25,8 @@ export global OperationsApi {
 export component MainStatusBar inherits StatusBar {
     // When the shown scan was read, worded by `ScanLook.scanned`; empty before a scan.
     in property <string> scanned-text;
+    // The operations' popup is open: the window holds its notice under it.
+    out property <bool> popup-open: progress.popup-open;
 
     if root.scanned-text != "": StatusBarItem {
         text: root.scanned-text;
@@ -35,7 +37,7 @@ export component MainStatusBar inherits StatusBar {
         horizontal-stretch: 1;
     }
 
-    ActionProgress {
+    progress := ActionProgress {
         operations: OperationsApi.operations;
         stop-requested(id) => {
             OperationsApi.stop-requested(id);

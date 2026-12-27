@@ -71,6 +71,7 @@ pub fn install_with(window: &MainWindow, engines: scan::Engines) {
     operations::install(window);
     let scanner = scan::install(window, engines);
     explore::install(window);
+    crate::navigation::install(window);
 
     let api = window.global::<DrivesApi>();
     api.on_choose_folder_requested(|| {

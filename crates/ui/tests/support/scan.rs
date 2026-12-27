@@ -1,0 +1,175 @@
+//! The main window over a fake PC whose scans read fake drives (`diskdome_ui::scan::Engines`), for the tests of what
+//! follows a scan: the sections and Back (`navigation_headless.rs`) and the notices (`notices_headless.rs`). A walk finds
+//! a small tree at once, unless the test holds the walks (`Walks::hold`) to see the window while one runs; nothing is
+//! read from the disk or written to it.
+
+// Each test file that includes this module uses only part of it.
+#![allow(dead_code)]
+
+use std::path::Path;
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
+
+use diskdome_core::{ScanProgress, Summary, Tree};
+use diskdome_platform::VolumeSpace;
+use diskdome_platform::elevated::{ElevatedError, Owner};
+use diskdome_platform::volumes::{Volume, VolumeKind};
+use diskdome_scan_fs::{FolderScan, ScanError};
+use diskdome_ui::generated::{Drive, DriveScanState, DrivesApi, MainWindow};
+use diskdome_ui::{main_window, scan};
+use dome_ui_headless::Headless;
+use dome_ui_headless::waits::PAST_BASE;
+use slint::{ComponentHandle, Model};
+
+use super::tree::{add, empty};
+
+/// The window's smallest size (§ 2.1).
+pub const WIDTH: u32 = 960;
+pub const HEIGHT: u32 = 600;
+
+/// What every fake walk counts, which the end notice says (§ 6.11).
+pub const FILES: u64 = 3_789_066;
+pub const FOLDERS: u64 = 270_761;
+
+/// `table_cells::GIB` as a volume's `u64` bytes.
+pub const GIB: u64 = diskdome_ui::table_cells::GIB as u64;
+/// Each fake drive: 100 GB, 60 used and 40 free.
+pub const CAPACITY: u64 = 100 * GIB;
+pub const FREE: u64 = 40 * GIB;
+
+/// How often a held walk looks whether it may go on or was asked to stop.
+const HOLD_CHECK: Duration = Duration::from_millis(5);
+/// More polls than a fake scan takes to end.
+const POLLS: usize = 200;
+
+/// The gate every fake walk passes before it returns: open unless the test holds it.
+#[derive(Default)]
+pub struct Walks {
+    held: Mutex<bool>,
+    opened: Condvar,
+}
+
+impl Walks {
+    /// The walks started from now on wait, until `open` or a stop.
+    pub fn hold(&self) {
+        *self.held.lock().expect("the walks' gate") = true;
+    }
+
+    pub fn open(&self) {
+        *self.held.lock().expect("the walks' gate") = false;
+        self.opened.notify_all();
+    }
+
+    fn pass(&self, progress: &ScanProgress) {
+        let mut held = self.held.lock().expect("the walks' gate");
+        while *held && !progress.stop_requested() {
+            held = self
+                .opened
+                .wait_timeout(held, HOLD_CHECK)
+                .expect("the walks' gate")
+                .0;
+        }
+    }
+}
+
+/// What a walk of `root` finds: «Users», a folder holding a 2 GB file, and the 1 GB «pagefile.sys» beside it; sorted
+/// by size, the table's rows are the root, «Users» (closed) and «pagefile.sys».
+pub fn found(root: &str) -> Tree {
+    let mut tree = empty();
+    let top = add(&mut tree, root, 0, 0, true);
+    let users = add(&mut tree, "Users", top, 0, true);
+    add(&mut tree, "photo.jpg", users, 2 * GIB, false);
+    add(&mut tree, "pagefile.sys", top, GIB, false);
+    tree.finish(top);
+    tree
+}
+
+/// The table's rows of a walk's tree, from the top.
+pub const ROOT_ROW: i32 = 0;
+pub const USERS_ROW: i32 = 1;
+pub const PAGEFILE_ROW: i32 = 2;
+
+/// The window's scans: the folder walk only (the drive's index is offered only from a protected folder), over the gate.
+fn engines(walks: Arc<Walks>) -> scan::Engines {
+    scan::Engines {
+        walk: Arc::new(move |root: &Path, progress: &ScanProgress| {
+            progress.add(FILES, FOLDERS, CAPACITY - FREE);
+            walks.pass(progress);
+            Ok::<_, ScanError>(FolderScan {
+                tree: found(&root.display().to_string()),
+                stopped: progress.stop_requested(),
+                unreadable: 0,
+            })
+        }),
+        index: Arc::new(|_: char, _: Option<Owner>, _: &ScanProgress| {
+            Err::<Tree, _>(ElevatedError::Unsupported)
+        }),
+        index_offered: false,
+        // A test writes nothing into the user's folders.
+        save: Arc::new(|_: &Path, _: &Summary| {}),
+    }
+}
+
+/// Two fixed NTFS drives, C: and D:, each `CAPACITY` with `FREE` left.
+fn two_drives() -> Vec<Volume> {
+    let space = VolumeSpace {
+        capacity: CAPACITY,
+        free: FREE,
+        free_to_user: FREE,
+    };
+    ["C:", "D:"]
+        .into_iter()
+        .map(|name| Volume {
+            kind: VolumeKind::Fixed,
+            name: name.to_owned(),
+            label: String::new(),
+            file_system: "NTFS".to_owned(),
+            space: Some(space),
+            system: name == "C:",
+        })
+        .collect()
+}
+
+/// The main window in English over C: and D:, C:'s tab current and nothing scanned, and the gate of its walks.
+pub fn open_main() -> (Headless, MainWindow, Arc<Walks>) {
+    let walks = Arc::new(Walks::default());
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("the headless platform");
+    let window = MainWindow::new().expect("the main window");
+    slint::select_bundled_translation("en").expect("English is the source");
+    main_window::install_with(&window, engines(walks.clone()));
+    main_window::show_volumes(&window, &two_drives());
+    window.show().expect("shown");
+    headless.wait(PAST_BASE);
+    (headless, window, walks)
+}
+
+/// The tab at `at` (0 for C:).
+pub fn tab(window: &MainWindow, at: usize) -> Drive {
+    window
+        .global::<DrivesApi>()
+        .get_tabs()
+        .row_data(at)
+        .expect("the drive's tab")
+}
+
+/// Lets the scans' polls run until `done` holds, at most `POLLS` times.
+pub fn wait_until(headless: &mut Headless, done: impl Fn() -> bool) {
+    for _ in 0..POLLS {
+        if done() {
+            return;
+        }
+        headless.wait(scan::POLL);
+    }
+    assert!(done(), "it happened within {POLLS} polls");
+}
+
+/// «Scan» on the tab at `at`, and its walk read to its end.
+pub fn scan_to_the_end(headless: &mut Headless, window: &MainWindow, at: usize) {
+    window
+        .global::<DrivesApi>()
+        .invoke_scan_requested(tab(window, at));
+    wait_until(headless, || {
+        tab(window, at).state == DriveScanState::Scanned
+    });
+    headless.wait(PAST_BASE);
+}

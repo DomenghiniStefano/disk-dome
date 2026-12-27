@@ -45,6 +45,8 @@ export component TitleBar inherits Rectangle {
     property <length> tabs-start: tabs.x;
     property <length> tabs-end: tabs.x + tabs.width;
     property <length> captions-start: captions.x;
+    // The drive picker is open: the window holds its notice under it.
+    out property <bool> popup-open: tabs.picker-open;
 
     function place() {
         WindowApi.bar-height = root.height;

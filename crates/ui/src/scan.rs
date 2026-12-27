@@ -9,7 +9,8 @@
 //! (the passes over every entry stay off the interface's thread). Per drive it keeps the last tree and when it was read:
 //! a stopped walk keeps what it read, a stopped index read or an error keeps the previous tree. What a scan says
 //! (stopped, an error, unreadable folders) is a code that Slint words (`ScanLook`); paths only go to the log. A drive read to
-//! its end leaves its summary (§ 4.8), written by its worker once the window has the tree (`Engines.save`).
+//! its end leaves its summary (§ 4.8), written by its worker once the window has the tree (`Engines.save`). A scan that
+//! gives a tree tells `crate::navigation`, which chooses the section its tab opens on (§ 6.11).
 //!
 //! Every piece of state lives on the interface's thread in one `Rc`; the workers own only their scan, its counters
 //! and the sending end of the channel. A borrow of that state never spans a call into Slint, which may ask `view`.
@@ -680,6 +681,15 @@ fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<Walked, Fai
                 progress_text: text.clone(),
                 ..row
             });
+            crate::navigation::scan_ended(
+                window,
+                &running.drive,
+                crate::navigation::ScanEnd {
+                    stopped: scan.stopped,
+                    files: running.progress.files(),
+                    folders: running.progress.folders(),
+                },
+            );
             if is_current(window, &running.drive) {
                 show_tree(shared, &running.drive);
             }

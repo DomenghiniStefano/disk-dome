@@ -36,6 +36,8 @@ pub mod kit_tree;
 pub mod kit_treemap;
 pub mod main_window;
 pub mod map_view;
+pub mod navigation;
+pub mod notices;
 pub mod operations;
 pub mod scan;
 pub mod scan_time;

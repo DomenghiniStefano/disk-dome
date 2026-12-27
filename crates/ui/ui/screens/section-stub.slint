@@ -1,0 +1,22 @@
+// A section not built yet (§ 6.11): a functional placeholder that names the section, says it comes later and opens
+// Explore, which shows the whole scan. Each section's card replaces its stub (`overview.slint`, `cleanup.slint`,
+// `timeline.slint`, `statistics.slint`, `activity.slint`) with the screen of `docs/screens.md`.
+
+import { EmptyState } from "@dome-ui";
+import { NavApi, Section } from "nav-api.slint";
+
+export component SectionStub inherits Rectangle {
+    // The section's name, as the section bar says it.
+    in property <string> title;
+
+    EmptyState {
+        width: 100%;
+        height: 100%;
+        title: root.title;
+        description: @tr("This view comes in a later version. Until then, Explore shows the whole scan.");
+        action: @tr("Open Explore");
+        action-clicked => {
+            NavApi.go(Section.explore);
+        }
+    }
+}

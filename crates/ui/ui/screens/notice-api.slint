@@ -1,0 +1,39 @@
+// The window's notices (§ 6.9, § 6.11): what Rust raises (`src/notices.rs`) and its wording, shown by the window's one
+// Toast (`app.slint`). The engine sends what happened with its numbers; the sentence is made here.
+
+import { NoticeKind, ToastNotice } from "@dome-ui";
+
+// What a notice says: `none` before the first one.
+export enum NoticeWhat { none, scan-done }
+
+// One notice's facts. The counts' digits are grouped by Rust (Slint cannot); the plurals choose on the counts.
+export struct NoticeData {
+    what: NoticeWhat,
+    drive: string,
+    count: int,
+    count-text: string,
+    second-count: int,
+    second-count-text: string,
+}
+
+// The notices' words.
+export global NoticeWords {
+    public pure function toast(data: NoticeData) -> ToastNotice {
+        if data.what == NoticeWhat.scan-done {
+            // § 6.11 «Analysis of C: complete · 3,789,066 files in 270,761 folders».
+            return {
+                text: data.second-count == 1
+                    ? @tr("Analysis of {0} complete · {1} file in {2} folder" | "Analysis of {0} complete · {1} files in {2} folder" % data.count, data.drive, data.count-text, data.second-count-text)
+                    : @tr("Analysis of {0} complete · {1} file in {2} folders" | "Analysis of {0} complete · {1} files in {2} folders" % data.count, data.drive, data.count-text, data.second-count-text),
+                kind: NoticeKind.success,
+            };
+        }
+        return { };
+    }
+}
+
+// Rust raises a notice: it sets `notice`, then steps `raised`, so the same facts twice show twice.
+export global NoticeApi {
+    in property <NoticeData> notice;
+    in property <int> raised;
+}

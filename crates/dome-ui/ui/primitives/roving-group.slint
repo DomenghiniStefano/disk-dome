@@ -77,6 +77,11 @@ export component RovingGroup {
             root.activated();
         }
         key-pressed(event) => {
+            // An Alt chord is the window's (Alt+← → go back and forward), never an arrow of the group: it goes on, as
+            // the Table leaves it.
+            if (event.modifiers.alt) {
+                return root.key-pressed(event);
+            }
             if (event.text == Key.LeftArrow || (root.axes == RovingAxes.both && event.text == Key.UpArrow)) {
                 root.step(false);
             } else if (event.text == Key.RightArrow || (root.axes == RovingAxes.both && event.text == Key.DownArrow)) {

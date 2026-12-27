@@ -76,6 +76,11 @@ Explore on a scan (`crates/ui/ui/screens/explore.slint`, `src/explore.rs`): the 
 Modified, Created in its Columns… menu; moved and resized by the user), the map under it with its breadcrumb
 (`src/map_view.rs`, which the Kit's treemap uses too), the side panel of file types, the ViewSwitch and the two
 splitters, kept for the session.
+A scanned drive's section bar chooses its section (Ctrl+1…6; `crates/ui/ui/screens/nav-api.slint`, `src/navigation.rs`:
+each tab's section and its 30-step history, Back and Forward with Alt+← / → and the toolbar's Back, Overview after a
+drive's scan, Explore after a folder's); the sections other than Explore are stubs
+(`crates/ui/ui/screens/section-stub.slint`) until their cards. A scan read to its end says so in the window's notice
+(`crates/ui/ui/screens/notice-api.slint`, `src/notices.rs`; F6 reaches it), and the toolbar scans again or stops.
 The engine also has the file categories and the totals per extension (`diskdome_core::stats`), the tree's in-place edits with their folder totals (`crates/core/src/edit.rs`, shared as `SharedTree`), the filters (the
 per-file predicate, the filtered folder totals and the written-filter parser, `diskdome_core::{Filter, FilteredTotals,
 parse_search}`), this PC's volumes, a volume's free space, Windows' own tools and the file actions, not yet called by
