@@ -1,10 +1,11 @@
 //! Explore off screen (`crates/ui/ui/screens/explore.slint`, `src/explore.rs`), on the test window `KitExploreHarness`
 //! over a small scan the test builds: the root's rows largest first, a folder opened and closed by its chevron and by
-//! → ←, the sort by a header's click, the selection by clicks and keys (§ 6.1), one selection shared by the table and
-//! the map, the map's zoom with its breadcrumb (§ 4.4), the layouts, the splitter back at 42 %, Ctrl+Alt+P and the side
-//! panel's highlight in the map (§ 2.1); and another drive shown and this one again (§ 2.1: each scanned tab keeps its
-//! open folders, selection, zoom and side panel; the sort is the window's), a new scan of the drive starting afresh with
-//! the side panel's mode kept, and a forgotten drive letting its tree go.
+//! → ←, the columns of § 4.9 (Files, Modified; Created hidden), the sort by a header's click, the selection by clicks
+//! and keys (§ 6.1), one selection shared by the table and the map, the map's zoom with its breadcrumb (§ 4.4), the
+//! layouts, the splitter back at 42 %, Ctrl+Alt+P and the side panel's highlight in the map (§ 2.1); and another drive
+//! shown and this one again (§ 2.1: each scanned tab keeps its open folders, selection, zoom and side panel; the sort is
+//! the window's), a new scan of the drive starting afresh with the side panel's mode kept, and a forgotten drive
+//! letting its tree go.
 
 #![cfg(feature = "kit")]
 
@@ -13,11 +14,13 @@ mod support;
 use std::sync::Arc;
 
 use diskdome_core::Tree;
-use diskdome_ui::design_system;
+use diskdome_platform::clock::local_offset_seconds;
 use diskdome_ui::explore::{forget_on, install_on, prepare, show_on};
 use diskdome_ui::generated::{
-    ExploreApi, ExploreView, FileTypesApi, FileTypesMode, KitExploreHarness, TableRow, TreemapRect,
+    ExploreApi, ExploreView, FileTypesApi, FileTypesMode, KitExploreHarness, MenuEntry,
+    MenuEntryKind, TableRow, TreemapRect,
 };
+use diskdome_ui::{design_system, scan_time};
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::{named, only, press_button};
 use dome_ui_headless::waits::PAST_DOUBLE_CLICK;
@@ -37,6 +40,23 @@ const INDENT: f32 = 16.0;
 const CHEVRON_X: f32 = 6.0 + 8.0;
 /// A point well inside a row's name.
 const NAME_X: f32 = 80.0;
+/// The default columns' places (§ 4.9): Name, Size, %, Allocated, Files, Modified.
+const SIZE_CELL: usize = 1;
+const FILES_CELL: usize = 4;
+const MODIFIED_CELL: usize = 5;
+/// The Tree's default columns, by title (§ 4.9).
+const DEFAULT_TITLES: [&str; 6] = [
+    "Name",
+    "Size",
+    "% of the folder",
+    "Allocated",
+    "Files",
+    "Modified",
+];
+/// A header drag as the real pointer sends it: ten moves with a frame after each.
+const DRAG_STEPS: u32 = 10;
+/// The middle of the table's header.
+const HEADER_Y: f32 = TABLE_TOP + HEADER / 2.0;
 
 fn row_y(row: usize) -> f32 {
     TABLE_TOP + HEADER + row as f32 * ROW + ROW / 2.0
@@ -53,12 +73,17 @@ const USERS_OPEN: [&str; 7] = [
     "notes.txt",
 ];
 
-/// `C:\` holding `Users` (11 MB: `a.txt` 9 MB, `b2.txt` and `b10.txt` 1 MB each), `Games` (8 MB in `big.pak`) and
-/// `notes.txt` (2 MB): 21 MB. By size `Users`, `Games`, `notes.txt`; by name `Games`, `Users`, `notes.txt`.
+/// When Users was last modified: 2026-11-12 12:00:00 UTC. The other entries have no date.
+const USERS_MODIFIED: u32 = 1_794_484_800;
+
+/// `C:\` holding `Users` (11 MB: `a.txt` 9 MB, `b2.txt` and `b10.txt` 1 MB each; modified `USERS_MODIFIED`), `Games`
+/// (8 MB in `big.pak`) and `notes.txt` (2 MB): 21 MB. By size `Users`, `Games`, `notes.txt`; by name `Games`, `Users`,
+/// `notes.txt`; by files inside `Users` (3), `Games` (1), then `notes.txt`, a file.
 fn scan() -> Arc<Tree> {
     let mut tree = empty();
     let root = add(&mut tree, "C:\\", 0, 0, true);
     let users = add(&mut tree, "Users", root, 0, true);
+    tree.mtime[users as usize] = USERS_MODIFIED;
     add(&mut tree, "a.txt", users, 9_000_000, false);
     add(&mut tree, "b10.txt", users, 1_000_000, false);
     add(&mut tree, "b2.txt", users, 1_000_000, false);
@@ -244,9 +269,17 @@ impl Window {
 
     fn click_header(&mut self, column: usize) {
         self.headless.wait(PAST_DOUBLE_CLICK);
-        self.headless
-            .click(self.header_x(column), TABLE_TOP + HEADER / 2.0);
+        self.headless.click(self.header_x(column), HEADER_Y);
         self.headless.settle();
+    }
+
+    /// The shown columns' titles, left to right.
+    fn titles(&self) -> Vec<String> {
+        self.api()
+            .get_columns()
+            .iter()
+            .map(|column| column.title.to_string())
+            .collect()
     }
 }
 
@@ -585,6 +618,147 @@ fn a_forgotten_drive_lets_its_tree_go() {
     forget_on::<KitExploreHarness>("D:");
     assert_eq!(Arc::strong_count(&d), 1, "only the test holds D:'s tree");
     assert_eq!(window.names().len(), 4, "C: still shown");
+}
+
+/// § 4.9: the Tree's default columns are Name, Size, %, Allocated, Files and Modified; Created is hidden.
+#[test]
+fn the_tree_shows_files_and_modified_and_hides_created() {
+    let window = Window::open();
+    assert_eq!(window.titles(), DEFAULT_TITLES);
+}
+
+/// § 4.9: «Tree columns» lists every column in the table's order, hidden ones unticked; Name cannot be hidden.
+#[test]
+fn the_columns_menu_lists_every_column_and_keeps_name() {
+    let window = Window::open();
+    let menu: Vec<MenuEntry> = window.api().get_columns_menu().iter().collect();
+    assert_eq!(
+        (menu[0].kind, menu[0].label.as_str()),
+        (MenuEntryKind::Section, "Tree columns")
+    );
+    let ticks: Vec<(&str, bool)> = menu[1..]
+        .iter()
+        .map(|entry| (entry.label.as_str(), entry.checked))
+        .collect();
+    assert_eq!(
+        ticks,
+        [
+            ("Name", true),
+            ("Size", true),
+            ("% of the folder", true),
+            ("Allocated", true),
+            ("Files", true),
+            ("Modified", true),
+            ("Created", false)
+        ]
+    );
+    assert!(menu[1].disabled, "Name");
+    assert_eq!(menu[1].reason, "always shown");
+}
+
+/// § 4.9: Created ticked in the menu comes at the right end with its dates, and its tick shows.
+#[test]
+fn created_ticked_in_the_menu_comes_last_with_its_dates() {
+    let window = Window::open();
+    window.api().invoke_column_toggled("created".into());
+    assert_eq!(window.titles().last().map(String::as_str), Some("Created"));
+    let created = window.titles().len() - 1;
+    assert_eq!(window.text(1, created), "—", "Users has no creation date");
+    let menu: Vec<MenuEntry> = window.api().get_columns_menu().iter().collect();
+    assert!(
+        menu.last().is_some_and(|entry| entry.checked),
+        "Created ticked"
+    );
+}
+
+/// § 4.9: Size's header dragged past % and Allocated lands after Allocated; the rows' cells and the sort's arrow follow
+/// it.
+#[test]
+fn a_header_dragged_moves_its_column_with_its_cells_and_its_sort() {
+    let mut window = Window::open();
+    let from = window.header_x(SIZE_CELL);
+    // Its centre ends past Allocated's middle (476) and short of Files' (572).
+    window
+        .headless
+        .drag((from, HEADER_Y), (from + 250.0, HEADER_Y), DRAG_STEPS);
+    window.headless.settle();
+    assert_eq!(
+        window.titles(),
+        [
+            "Name",
+            "% of the folder",
+            "Allocated",
+            "Size",
+            "Files",
+            "Modified"
+        ]
+    );
+    assert_eq!(window.text(1, 3), "10.5", "Users' size under Size");
+    assert_eq!(window.api().get_sort_column(), 3, "the arrow follows Size");
+    assert_eq!(window.api().get_drop_slot(), -1, "no drop line left");
+}
+
+/// «Restore the default columns» puts back the order and hides Created again.
+#[test]
+fn restore_brings_back_the_default_columns() {
+    let window = Window::open();
+    window.api().invoke_column_toggled("created".into());
+    window.api().invoke_column_moved(1, 3);
+    window.api().invoke_columns_restore_requested();
+    assert_eq!(window.titles(), DEFAULT_TITLES);
+    assert_eq!(window.text(1, SIZE_CELL), "10.5");
+}
+
+/// § 4.9's widths: Size 100, % 120, Allocated 112, Files 80, Modified 128; Name takes the room left, never under the
+/// Tree's 200 (the test window leaves it less), and Files, a count, never goes under 48.
+#[test]
+fn the_columns_take_the_widths_and_minimums_of_section_4_9() {
+    const DEFAULT_TOTAL: f32 = 200.0 + 100.0 + 120.0 + 112.0 + 80.0 + 128.0;
+    let window = Window::open();
+    assert!(
+        window.api().get_room() < DEFAULT_TOTAL,
+        "the room leaves Name its minimum"
+    );
+    let columns: Vec<(f32, f32)> = window
+        .api()
+        .get_columns()
+        .iter()
+        .map(|column| (column.width, column.min_width))
+        .collect();
+    let widths: Vec<f32> = columns.iter().map(|&(width, _)| width).collect();
+    assert_eq!(widths, [200.0, 100.0, 120.0, 112.0, 80.0, 128.0]);
+    assert_eq!(columns[0].1, 200.0, "the Tree's Name");
+    assert_eq!(columns[FILES_CELL].1, 48.0, "a count");
+}
+
+/// § 4.9: Files counts the files inside a folder at every level; a file has none (§ 4.1: a dash).
+#[test]
+fn files_counts_what_a_folder_holds_and_a_file_shows_a_dash() {
+    let window = Window::open();
+    assert_eq!(window.text(1, FILES_CELL), "3", "Users");
+    assert_eq!(window.text(2, FILES_CELL), "1", "Games");
+    assert_eq!(window.text(3, FILES_CELL), "—", "notes.txt");
+}
+
+/// § 4.1: Modified is the local day and minute, a date the file system does not have a dash.
+#[test]
+fn modified_shows_the_local_date_and_a_missing_one_a_dash() {
+    let window = Window::open();
+    let users = scan_time::local_time(i64::from(USERS_MODIFIED), local_offset_seconds());
+    assert_eq!(window.text(1, MODIFIED_CELL), users.date_time_text());
+    assert_eq!(window.text(2, MODIFIED_CELL), "—", "Games has no date");
+}
+
+/// § 4.3: a click on Files sorts by it, most first; a second click reverses it, and the file, without a count, stays
+/// last.
+#[test]
+fn a_click_on_files_sorts_by_the_count_and_a_file_stays_last() {
+    let mut window = Window::open();
+    window.click_header(FILES_CELL);
+    assert_eq!(window.api().get_sort_column(), FILES_CELL as i32);
+    assert_eq!(window.names(), ["C:\\", "Users", "Games", "notes.txt"]);
+    window.click_header(FILES_CELL);
+    assert_eq!(window.names(), ["C:\\", "Games", "Users", "notes.txt"]);
 }
 
 /// What the scan's worker prepared for a tree builds that tree's Explore, never another tree's.

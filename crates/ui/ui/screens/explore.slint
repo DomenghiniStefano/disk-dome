@@ -1,15 +1,18 @@
 // ExploreScreen (§ 2.1, § 4.4, § 4.9, § 6.1): the Explore section of a scanned drive, the tree of the whole scan in Dome
-// UI's `Table` (Name, Size, % of the folder, Allocated) and the map under it. Every row, the columns laid out in the
-// table's room, the sort, the map's buffer, names and outlines, and the one selection both share come from Rust
-// (`src/explore.rs`, over `src/explore_tree.rs` and `src/map_view.rs`) through `ExploreApi`; only the rows in view are
-// built, and the map is drawn again only when its size, the zoom or the theme changes. A click on a header sorts
-// (§ 4.3), a chevron or → ← opens and closes a folder, Num * opens a subtree, Enter or a double click on a folder
-// opens or closes it. In the map a double click or Enter zooms into the folder, Backspace or Alt+↑ goes up, and the
-// map's header shows the way down from the drive as a breadcrumb (§ 4.4), with the item under the pointer.
+// UI's `Table` (Name, Size, % of the folder, Allocated, Files, Modified; Created hidden) and the map under it. Every
+// row, the columns laid out in the table's room, the sort, the map's buffer, names and outlines, and the one selection
+// both share come from Rust (`src/explore.rs`, over `src/explore_tree.rs` and `src/map_view.rs`) through `ExploreApi`;
+// only the rows in view are built, and the map is drawn again only when its size, the zoom or the theme changes. A
+// click on a header sorts (§ 4.3), a chevron or → ← opens and closes a folder, Num * opens a subtree, Enter or a
+// double click on a folder opens or closes it. In the map a double click or Enter zooms into the folder, Backspace or
+// Alt+↑ goes up, and the map's header shows the way down from the drive as a breadcrumb (§ 4.4), with the item under
+// the pointer.
+// The columns (§ 4.9) are the user's: the Columns… button, a right click on a header or Shift+F10 open «Tree columns»
+// (show or hide a column, fit the widths, restore the defaults), a header dragged or Ctrl+← → moves its column, its
+// grip resizes it; Rust keeps them for the window and gives them back laid out.
 //
-// Not built here: the File list, the Columns… menu and moving columns (the columns stay as set here, widths
-// resizable), the Files and Modified columns (the engine has no per-folder file count; a date needs the local time),
-// file actions and the context menu (rule 3: their own cards).
+// Not built here: the File list, the columns saved between sessions (no settings file yet), file actions and the
+// context menu (rule 3: their own cards).
 
 import {
     Border,
@@ -19,6 +22,7 @@ import {
     Icons,
     InkTone,
     Label,
+    MenuEntry,
     Opacity,
     PanelHeader,
     Size,
@@ -31,6 +35,7 @@ import {
     TableGesture,
     TableRow,
     TableSortDirection,
+    TableTexts,
     TableTreeAction,
     Theme,
     ToolBarItem,
@@ -54,14 +59,14 @@ export global ExploreApi {
     // The tree's rows in view (a Rust `Model`: only the rows asked for are built).
     in property <[TableRow]> rows;
     // What each column is, in the order Rust knows them by (`COLUMNS` in `src/explore.rs`): Name, Size, % of the
-    // folder, Allocated. Rust lays them out in the table's room (Name takes what the others leave) and gives back
-    // `columns`. Name's narrowest is `column-min`: the Tree's 200 (§ 4.9) has no token yet.
+    // folder, Allocated, Files, Modified, Created (hidden until the user shows it), at § 4.9's widths and minimums.
+    // Rust lays them out in the table's room (Name takes what the others leave) and gives back `columns`.
     out property <[TableColumn]> column-specs: [
         {
             title: @tr("Name"),
             width: Size.column-name,
             kind: TableColumnKind.text,
-            min-width: Size.column-min
+            min-width: Size.column-min-name
         },
         { title: @tr("Size"), width: Size.column-size, kind: TableColumnKind.size },
         {
@@ -69,10 +74,25 @@ export global ExploreApi {
             width: Size.column-percent,
             kind: TableColumnKind.percent
         },
-        { title: @tr("Allocated"), width: Size.column-size, kind: TableColumnKind.size },
+        { title: @tr("Allocated"), width: Size.column-allocated, kind: TableColumnKind.size },
+        {
+            title: @tr("Files"),
+            width: Size.column-count,
+            kind: TableColumnKind.number,
+            min-width: Size.column-min-count
+        },
+        { title: @tr("Modified"), width: Size.column-date, kind: TableColumnKind.date },
+        { title: @tr("Created"), width: Size.column-date, kind: TableColumnKind.date },
     ];
     in property <[TableColumn]> columns;
     in property <length> columns-width;
+    // The Columns… menu's words, which Rust builds its rows with (`ColumnsState::menu`): its title (§ 4.9) and why Name
+    // cannot be hidden.
+    out property <string> columns-title: @tr("Tree columns");
+    out property <string> columns-pinned: TableTexts.always-shown;
+    // The Columns… menu's column rows, and where a dragged column would land (-1 for none).
+    in property <[MenuEntry]> columns-menu;
+    in property <int> drop-slot: -1;
     // The sorted column (a visible position) and its way, as Rust last sorted.
     in property <int> sort-column: -1;
     in property <TableSortDirection> sort-direction: TableSortDirection.none;
@@ -121,6 +141,13 @@ export global ExploreApi {
     callback room-reported(room: length);
     // A column's grip, a key or a fit asked for a width.
     callback column-resized(column: int, width: length);
+    // A header is dragged with its centre at `x` (content coordinates): Rust answers `drop-slot`.
+    callback column-dragged(x: length);
+    // A drag or Ctrl+← → moved the column at visible position `from` to `to`.
+    callback column-moved(from: int, to: int);
+    // The Columns… menu shows or hides the column `id`, or restores the defaults.
+    callback column-toggled(id: string);
+    callback columns-restore-requested();
 
     // The map's events, in pixels of its buffer, as the Treemap reports them.
     callback map-resized(width: int, height: int);
@@ -254,7 +281,9 @@ export component ExploreScreen inherits Rectangle {
         sort-direction: ExploreApi.sort-direction;
         has-selection: ExploreApi.has-selection;
         cursor-row <=> ExploreApi.cursor-row;
-        column-reorder: false;
+        column-picker: true;
+        columns-menu: ExploreApi.columns-menu;
+        drop-slot: ExploreApi.drop-slot;
         select(row, gesture) => {
             ExploreApi.select(row, gesture);
         }
@@ -272,6 +301,18 @@ export component ExploreScreen inherits Rectangle {
         }
         column-resized(column, width) => {
             ExploreApi.column-resized(column, width);
+        }
+        column-dragged(x) => {
+            ExploreApi.column-dragged(x);
+        }
+        column-moved(from, to) => {
+            ExploreApi.column-moved(from, to);
+        }
+        column-toggled(id) => {
+            ExploreApi.column-toggled(id);
+        }
+        columns-restore-requested() => {
+            ExploreApi.columns-restore-requested();
         }
     }
 

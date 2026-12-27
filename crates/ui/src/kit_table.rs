@@ -9,9 +9,10 @@ use std::rc::{Rc, Weak};
 use dome_ui::table::{TableGesture as Gesture, TableSelection};
 
 use crate::kit_tree::KitTree;
+use crate::scan_time::LocalTime;
 // A flat row moved to the app's cells with Explore's table; the Kit's callers keep this path.
 pub use crate::table_cells::flat_row;
-use crate::table_cells::{cell, percent_cell, size_cell};
+use crate::table_cells::{cell, local_date_cell, percent_cell, size_cell};
 use crate::table_columns::{
     COLUMN_ATTRIBUTES, COLUMN_FILES, COLUMN_MODIFIED, COLUMN_NAME, COLUMN_SHARE, COLUMN_SIZE,
     ColumnsState, section_columns,
@@ -30,6 +31,8 @@ const NOT_COUNTED_EVERY: u32 = 50;
 const SHARE_STEPS: u32 = 40;
 /// The first row's size, 1.82 TB; the others shrink from it.
 const LARGEST: u64 = 2_000_000_000_000;
+/// The year of every fake date.
+const FAKE_YEAR: i64 = 2026;
 
 /// The fake rows and their selection, their cells in the order of the table's columns.
 pub struct FakeRows {
@@ -377,20 +380,18 @@ fn share_cell(item: u32) -> TableCell {
     percent_cell(u64::from(item % SHARE_STEPS), u64::from(SHARE_STEPS))
 }
 
-/// A date's cell (§ 4.1): the day and the minute, its tooltip the full date and time down to the second
-/// (`crates/dome-ui/ui/components/table/table.slint`).
+/// A date's cell (§ 4.1), written as Explore writes a file's (`local_date_cell`): the day and the minute, its tooltip
+/// down to the second; the fields vary with the row.
 fn modified_cell(item: u32) -> TableCell {
-    let minute = format!(
-        "2026-{:02}-{:02} {:02}:{:02}",
-        item % 12 + 1,
-        item % 28 + 1,
-        item % 24,
-        item % 60
-    );
-    TableCell {
-        tooltip: SharedString::from(format!("{minute}:{:02}", item * 7 % 60)),
-        ..cell(minute, InkTone::Normal)
-    }
+    let item = i64::from(item);
+    local_date_cell(&LocalTime {
+        year: FAKE_YEAR,
+        month: item % 12 + 1,
+        day: item % 28 + 1,
+        hour: item % 24,
+        minute: item % 60,
+        second: item * 7 % 60,
+    })
 }
 
 /// A few attribute letters, so the column is not empty.

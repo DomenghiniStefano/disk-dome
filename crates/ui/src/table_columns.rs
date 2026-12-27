@@ -1,8 +1,8 @@
 //! The Table's columns (`crates/dome-ui/ui/components/table/table.slint`), for Explore (`src/explore.rs`) and the Kit:
 //! `dome_ui::table_columns` keeps their order, widths and visibility; this turns them into the `TableColumn`s the table
-//! draws and applies what the table reports (a resize, a drag, a menu tick). Explore's titles come translated from its
-//! screen; the Kit's columns, its Columns… menu and their wiring (`kit`, below) are the Kit's own English, like its
-//! other texts.
+//! draws and the Columns… menu's rows, and applies what the table reports (a resize, a drag, a menu tick). Explore's
+//! titles and menu words come translated from its screen; the Kit's columns, its menu's words and their wiring (`kit`,
+//! below) are the Kit's own English, like its other texts.
 
 use std::cell::{Ref, RefCell, RefMut};
 use std::rc::Rc;
@@ -10,7 +10,7 @@ use std::rc::Rc;
 use dome_ui::table_columns::TableColumns;
 use slint::{ModelRc, SharedString, VecModel};
 
-use crate::generated::{TableCell, TableColumn, TableColumnKind};
+use crate::generated::{MenuEntry, MenuEntryKind, TableCell, TableColumn, TableColumnKind};
 
 #[cfg(feature = "kit")]
 pub use kit::{
@@ -119,6 +119,40 @@ impl ColumnsState {
         ModelRc::new(VecModel::from(columns))
     }
 
+    /// The Columns… menu's column rows (`crates/dome-ui/ui/components/table/table.slint`, `columns-menu`): the section
+    /// `title` («Tree columns»), then one checkable item per column in the table's order, hidden ones included; Name,
+    /// first, is disabled with `pinned_reason` («always shown»). The table adds its own actions after them.
+    pub fn menu(&self, title: SharedString, pinned_reason: SharedString) -> ModelRc<MenuEntry> {
+        let state = self.state();
+        let mut entries = vec![MenuEntry {
+            kind: MenuEntryKind::Section,
+            label: title,
+            ..Default::default()
+        }];
+        for (position, column) in state.model.all().iter().enumerate() {
+            let label = state
+                .specs
+                .iter()
+                .find(|spec| spec.id == column.id)
+                .map_or_else(SharedString::default, |spec| spec.title.clone());
+            let pinned = position == 0;
+            entries.push(MenuEntry {
+                id: SharedString::from(column.id),
+                kind: MenuEntryKind::Checkbox,
+                label,
+                checked: column.shown,
+                disabled: pinned,
+                reason: if pinned {
+                    pinned_reason.clone()
+                } else {
+                    SharedString::default()
+                },
+                ..Default::default()
+            });
+        }
+        ModelRc::new(VecModel::from(entries))
+    }
+
     /// The width the shown columns take together, for the sideways scroll.
     pub fn columns_width(&self) -> f32 {
         let state = self.state();
@@ -184,12 +218,11 @@ impl ColumnsState {
 #[cfg(feature = "kit")]
 mod kit {
     use dome_ui::table_columns::{Column, TableColumns};
-    use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+    use slint::{ComponentHandle, ModelRc, SharedString};
 
     use super::{ColumnSpec, ColumnsState};
     use crate::generated::{
-        KitColumns, KitTableData, KitTableHarness, KitWindow, MenuEntry, MenuEntryKind,
-        TableColumnKind,
+        KitColumns, KitTableData, KitTableHarness, KitWindow, MenuEntry, TableColumnKind,
     };
 
     /// The ids the Kit's columns are known by, in `dome_ui::table_columns`, the Columns… menu and the rows' cells.
@@ -264,33 +297,12 @@ mod kit {
         }
     }
 
-    /// The Columns… menu's column rows: a section title, one checkable item per column (Name disabled, «always shown»);
-    /// the table adds its own actions after them (`crates/dome-ui/ui/components/table/table.slint`).
+    /// The Columns… menu's column rows, in the Kit's words.
     fn menu(state: &ColumnsState) -> ModelRc<MenuEntry> {
-        let state = state.state();
-        let mut entries = vec![MenuEntry {
-            kind: MenuEntryKind::Section,
-            label: SharedString::from(MENU_TITLE),
-            ..Default::default()
-        }];
-        for (position, column) in state.model.all().iter().enumerate() {
-            let title = state
-                .specs
-                .iter()
-                .find(|spec| spec.id == column.id)
-                .map_or_else(SharedString::default, |spec| spec.title.clone());
-            let pinned = position == 0;
-            entries.push(MenuEntry {
-                id: SharedString::from(column.id),
-                kind: MenuEntryKind::Checkbox,
-                label: title,
-                checked: column.shown,
-                disabled: pinned,
-                reason: SharedString::from(if pinned { MENU_ALWAYS_SHOWN } else { "" }),
-                ..Default::default()
-            });
-        }
-        ModelRc::new(VecModel::from(entries))
+        state.menu(
+            SharedString::from(MENU_TITLE),
+            SharedString::from(MENU_ALWAYS_SHOWN),
+        )
     }
 
     /// Wires a window's Kit tables (`KitColumns`, `ui/kit/kit-columns.slint`) to `state`: they draw the columns and the

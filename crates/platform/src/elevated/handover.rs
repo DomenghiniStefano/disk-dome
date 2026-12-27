@@ -3,15 +3,15 @@
 //!
 //! Little-endian. A header (magic, version, root, cluster size, then the four lengths), then every array of the
 //! [`Tree`] one after the other, each starting on a multiple of 8 bytes: the names as one UTF-8 block, `name_off`,
-//! `name_len`, `parent`, `size`, `alloc`, `mtime`, `ctime`, `flags`, `attrs`, `security`, `child_start`, `children`.
-//! The reader trusts nothing: every length and offset is checked against the bytes before anything is allocated, and
+//! `name_len`, `parent`, `size`, `alloc`, `mtime`, `ctime`, `flags`, `attrs`, `security`, `child_start`, `children`,
+//! `files` (as long as the entries once the tree is finished, empty before, like `child_start`). The reader trusts nothing: every length and offset is checked against the bytes before anything is allocated, and
 //! every index against its array before the tree is handed out.
 
 use diskdome_core::{Derived, NONE, Names, Tree};
 
 const MAGIC: u32 = u32::from_le_bytes(*b"DDtr");
-/// 2: `ctime` after `mtime`.
-const VERSION: u32 = 2;
+/// 2: `ctime` after `mtime`; 3: `files` after `children`.
+const VERSION: u32 = 3;
 /// Every array starts on a multiple of this.
 const ALIGN: usize = 8;
 /// Magic, version, root and cluster size (`u32`), then entries, names, child starts and children (`u64`).
@@ -26,7 +26,7 @@ const AT_NAMES: usize = 24;
 const AT_CHILD_START: usize = 32;
 const AT_CHILDREN: usize = 40;
 /// The arrays after the header.
-const FIELDS: usize = 13;
+const FIELDS: usize = 14;
 
 /// Why a hand-over could not be written or read. Codes only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,12 +96,24 @@ impl Lengths {
             tree.security.len(),
         ];
         let starts_ok = tree.child_start.is_empty() || tree.child_start.len() == n + 1;
-        (per_entry.iter().all(|&len| len == n) && starts_ok && n < NONE as usize).then_some(Self {
+        let lengths = Self {
             entries: n,
             names: tree.names.len(),
             child_start: tree.child_start.len(),
             children: tree.children.len(),
-        })
+        };
+        let files_ok = tree.files.len() == lengths.files();
+        (per_entry.iter().all(|&len| len == n) && starts_ok && files_ok && n < NONE as usize)
+            .then_some(lengths)
+    }
+
+    /// The file counts: one per entry once the tree is finished (it has child starts), none before.
+    fn files(&self) -> usize {
+        if self.child_start == 0 {
+            0
+        } else {
+            self.entries
+        }
     }
 }
 
@@ -122,6 +134,7 @@ fn layout(l: &Lengths) -> Option<([(usize, usize); FIELDS], usize)> {
         (l.entries, u16::WIDTH),
         (l.child_start, u32::WIDTH),
         (l.children, u32::WIDTH),
+        (l.files(), u32::WIDTH),
     ];
     let mut fields = [(0, 0); FIELDS];
     let mut at = HEADER;
@@ -185,6 +198,7 @@ pub fn write_tree(tree: &Tree, out: &mut [u8]) -> Result<(), HandoverError> {
     put_array(out, f[10], &tree.security);
     put_array(out, f[11], &tree.child_start);
     put_array(out, f[12], &tree.children);
+    put_array(out, f[13], &tree.files);
     Ok(())
 }
 
@@ -232,6 +246,7 @@ pub fn read_tree(bytes: &[u8]) -> Result<Tree, HandoverError> {
         security: get_array(bytes, f[10]),
         child_start: get_array(bytes, f[11]),
         children: get_array(bytes, f[12]),
+        files: get_array(bytes, f[13]),
         root: u32::get(&head[AT_ROOT..AT_ROOT + 4]),
         derived: Derived::default(),
     };
@@ -343,6 +358,8 @@ mod tests {
         assert_eq!(b.security, a.security);
         assert_eq!(b.child_start, a.child_start);
         assert_eq!(b.children, a.children);
+        assert_eq!(b.files, a.files);
+        assert_eq!(b.files_inside(0), Some(2), "the file counts travel too");
         assert_eq!(b.root, a.root);
         assert_eq!(b.path(2, '\\'), "Users\\notes.txt");
         assert_eq!(

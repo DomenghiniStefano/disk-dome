@@ -11,10 +11,8 @@ use crate::generated::{
     InkTone, TableBadge, TableCell, TableEntryKind, TableRow, TableRowState, TableTreeAction,
 };
 use crate::kit_table::flat_row;
+use crate::table_cells::MISSING;
 use crate::table_columns::{COLUMN_NAME, COLUMN_SIZE, ColumnsState};
-
-/// What a special entry shows in place of a size it does not count (§ 4.9: `—`).
-const NOT_COUNTED: &str = "—";
 
 /// One entry of the sample: its parent by index, its kind and state, and what it shows after the name.
 struct Item {
@@ -128,22 +126,8 @@ impl KitTree {
     /// screen's words: the Kit's own English).
     pub fn special() -> Self {
         let mut items = vec![
-            Item::new(
-                "Documents",
-                NOT_COUNTED,
-                "",
-                None,
-                TableEntryKind::FolderLink,
-            )
-            .not_counted(),
-            Item::new(
-                "latest.log",
-                NOT_COUNTED,
-                "",
-                None,
-                TableEntryKind::FileLink,
-            )
-            .not_counted(),
+            Item::new("Documents", MISSING, "", None, TableEntryKind::FolderLink).not_counted(),
+            Item::new("latest.log", MISSING, "", None, TableEntryKind::FileLink).not_counted(),
             Item::new("movie.mkv", "7.82", "GB", None, TableEntryKind::OnlineFile)
                 .not_counted()
                 .with_tooltip("Online only: 7.82 GB on OneDrive, nothing on this drive"),
@@ -154,7 +138,7 @@ impl KitTree {
                 .with_tooltip("Hard link: counted on C:\\Work\\report.pdf"),
             Item::new(
                 "System Volume Information",
-                NOT_COUNTED,
+                MISSING,
                 "",
                 None,
                 TableEntryKind::UnreadableFolder,

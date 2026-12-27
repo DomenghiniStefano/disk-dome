@@ -15,11 +15,11 @@ pub struct FinishStats {
 
 impl Tree {
     /// Links children to parents (CSR) for every present entry reachable from `root`, and sums sizes
-    /// bottom-up so every folder holds the total of its subtree.
+    /// bottom-up so every folder holds the total of its subtree and the number of files in it.
     ///
     /// Entries whose parent is missing, not a folder, or out of range are left unlinked and counted
-    /// in `unreachable`. Allocation: two `u32` arrays (`child_start`, `children`) kept, one `u32`
-    /// array (the visit order) dropped on return.
+    /// in `unreachable`. Allocation: three `u32` arrays (`child_start`, `children`, `files`) kept, one
+    /// `u32` array (the visit order) dropped on return.
     pub fn finish(&mut self, root: u32) -> FinishStats {
         let n = self.len();
         self.root = root;
@@ -61,7 +61,8 @@ impl Tree {
             self.flags[node as usize] |= flag::LINKED;
         }
 
-        // 4. Folder totals: folders start from zero, then children are added in reverse visit order.
+        // 4. Folder totals and file counts: folders start from zero, then children are added in reverse visit order.
+        let mut files = vec![0u32; n];
         for &node in &order {
             if self.flags[node as usize] & flag::DIR != 0 {
                 self.size[node as usize] = 0;
@@ -78,7 +79,13 @@ impl Tree {
             let p = self.parent[node as usize] as usize;
             self.size[p] += self.size[node as usize];
             self.alloc[p] = self.alloc[p].saturating_add(self.alloc[node as usize]);
+            files[p] += if self.flags[node as usize] & flag::DIR != 0 {
+                files[node as usize]
+            } else {
+                1
+            };
         }
+        self.files = files;
 
         stats.linked = order.len() as u32;
         let present = self
@@ -152,6 +159,38 @@ mod tests {
         assert_eq!(t.children(a), &[f1, b]);
         assert_eq!(t.flags[orphan as usize] & flag::LINKED, 0);
         assert_eq!(t.flags[under_file as usize] & flag::LINKED, 0);
+    }
+
+    /// § 4.9, Files: the files inside a folder at every level, unreachable entries left out; a file has none.
+    #[test]
+    fn each_folder_counts_the_files_below_it() {
+        let mut t = Tree::default();
+        let root = add(&mut t, ".", 0, 0, true);
+        let a = add(&mut t, "a", root, 0, true);
+        let f1 = add(&mut t, "f1", a, 10, false);
+        let b = add(&mut t, "b", a, 0, true);
+        add(&mut t, "f2", b, 5, false);
+        add(&mut t, "f3", root, 7, false);
+        let empty = add(&mut t, "empty", root, 0, true);
+        add(&mut t, "orphan", 99, 1000, false);
+        assert_eq!(t.files_inside(root), None, "nothing counted before finish");
+        t.finish(root);
+        assert_eq!(t.files_inside(root), Some(3));
+        assert_eq!(t.files_inside(a), Some(2));
+        assert_eq!(t.files_inside(b), Some(1));
+        assert_eq!(t.files_inside(empty), Some(0));
+        assert_eq!(t.files_inside(f1), None, "a file has no file count");
+    }
+
+    #[test]
+    fn the_file_count_costs_four_bytes_per_entry() {
+        let mut t = Tree::default();
+        let root = add(&mut t, ".", 0, 0, true);
+        add(&mut t, "f", root, 1, false);
+        t.finish(root);
+        let with = t.heap_bytes();
+        t.files = Vec::new();
+        assert_eq!(with - t.heap_bytes(), t.len() * 4);
     }
 
     #[test]

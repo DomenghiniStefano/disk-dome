@@ -234,12 +234,28 @@ msgid "Allocated"
 msgstr "Spazio occupato"
 
 msgctxt "ExploreApi"
+msgid "Created"
+msgstr "Creato"
+
+msgctxt "ExploreApi"
+msgid "Files"
+msgstr "File"
+
+msgctxt "ExploreApi"
+msgid "Modified"
+msgstr "Modificato"
+
+msgctxt "ExploreApi"
 msgid "Name"
 msgstr "Nome"
 
 msgctxt "ExploreApi"
 msgid "Size"
 msgstr "Dimensione"
+
+msgctxt "ExploreApi"
+msgid "Tree columns"
+msgstr "Colonne dell'albero"
 
 msgctxt "ExploreScreen"
 msgid "Ctrl+Alt+P"
