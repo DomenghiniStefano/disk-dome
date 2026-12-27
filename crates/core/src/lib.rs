@@ -12,6 +12,9 @@
 
 pub mod attr;
 pub mod category;
+mod filter;
+mod filter_parse;
+mod filtered;
 mod finish;
 pub mod flag;
 mod names;
@@ -20,6 +23,9 @@ pub mod stats;
 mod tree;
 
 pub use category::{FileCategory, category_of};
+pub use filter::{AttrState, Attribute, Filter, Inherited};
+pub use filter_parse::{FilterError, FilterErrorKind, FilterKey, ParsedSearch, parse_search};
+pub use filtered::FilteredTotals;
 pub use finish::FinishStats;
 pub use names::Names;
 pub use progress::ScanProgress;

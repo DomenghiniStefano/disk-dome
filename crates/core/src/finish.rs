@@ -55,24 +55,9 @@ impl Tree {
 
         // 3. Breadth-first from the root: every reachable entry once, parents before children.
         let mut order: Vec<u32> = Vec::with_capacity(n);
-        order.push(root);
-        self.flags[root as usize] |= flag::LINKED;
-        let mut head = 0;
-        while head < order.len() {
-            let node = order[head] as usize;
-            head += 1;
-            let (a, b) = (
-                self.child_start[node] as usize,
-                self.child_start[node + 1] as usize,
-            );
-            for k in a..b {
-                let child = self.children[k];
-                let f = &mut self.flags[child as usize];
-                if *f & flag::LINKED == 0 {
-                    *f |= flag::LINKED;
-                    order.push(child);
-                }
-            }
+        self.visit_order(&mut order);
+        for &node in &order {
+            self.flags[node as usize] |= flag::LINKED;
         }
 
         // 4. Folder totals: folders start from zero, then children are added in reverse visit order.
@@ -102,6 +87,23 @@ impl Tree {
             .count() as u32;
         stats.unreachable = present.saturating_sub(stats.linked);
         stats
+    }
+
+    /// Fills `order` with the entries reachable from the root, breadth-first: each once, parents before children
+    /// (empty before `finish` links the children, but for the root). Every linked entry hangs from one parent and the
+    /// root from none, so the walk needs no visited mark; `order` is reused, so a filter recompute allocates nothing.
+    pub(crate) fn visit_order(&self, order: &mut Vec<u32>) {
+        order.clear();
+        if (self.root as usize) >= self.len() {
+            return;
+        }
+        order.push(self.root);
+        let mut head = 0;
+        while head < order.len() {
+            let node = order[head];
+            head += 1;
+            order.extend_from_slice(self.children(node));
+        }
     }
 
     /// The parent `i` hangs from, if `i` is a present non-root entry whose parent is a present folder.

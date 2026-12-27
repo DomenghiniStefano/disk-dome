@@ -73,10 +73,11 @@ errors); the fast mode, the `$MFT` read by the elevated scanner, joins with App 
 Explore on a scan (`crates/ui/ui/screens/explore.slint`, `src/explore.rs`): the tree table over the real `Tree`
 (`src/explore_tree.rs`, only the rows in view), the map under it with its breadcrumb (`src/map_view.rs`, which the Kit's
 treemap uses too), the side panel of file types, the ViewSwitch and the two splitters, kept for the session.
-The engine also has the file categories and the totals per extension (`diskdome_core::stats`), this PC's volumes, a
-volume's free space and Windows' own tools (`diskdome-platform`). Scan mode 1 has its elevated scanner,
-`diskdome-scanner` (`crates/scanner`), and the interface's call `diskdome_platform::elevated::scan_volume` (UAC prompt,
-shared memory); «Scan» does not use it yet. The plan and its status: https://claude.ai/artifact/6b7K1hVhjpupdAURw4CfFP.
+The engine also has the file categories and the totals per extension (`diskdome_core::stats`), the filters (the
+per-file predicate, the filtered folder totals and the written-filter parser, `diskdome_core::{Filter, FilteredTotals,
+parse_search}`), this PC's volumes, a volume's free space and Windows' own tools (`diskdome-platform`). Scan mode 1
+has its elevated scanner, `diskdome-scanner` (`crates/scanner`), and the interface's call
+`diskdome_platform::elevated::scan_volume` (UAC prompt, shared memory); «Scan» does not use it yet. The plan and its status: https://claude.ai/artifact/6b7K1hVhjpupdAURw4CfFP.
 
 ## Commands
 

@@ -115,25 +115,35 @@ impl Hasher for Fnv {
 
 type Key = (Extension, FileCategory);
 
+/// A file's extension and category from its name's bytes: the names that win over their extension first.
+pub(crate) fn classify(name: &[u8]) -> (Extension, FileCategory) {
+    let extension = Extension::of_bytes(name);
+    let category = if is_system_name(name) {
+        FileCategory::System
+    } else {
+        category_of_extension(&extension.bytes[..usize::from(extension.len)])
+    };
+    (extension, category)
+}
+
 /// Sums every linked file of `tree` (after [`Tree::finish`]) by extension and by category. A folder counts nothing:
 /// its colour is its files'. An extra hard link counts as a file with no size on disk, as in the tree.
 pub fn stats(tree: &Tree) -> Stats {
+    stats_where(tree, |_| true)
+}
+
+/// As [`stats`], over the files `keep` accepts by index (the files a filter lets through, `FilteredTotals::stats`).
+pub(crate) fn stats_where(tree: &Tree, keep: impl Fn(usize) -> bool) -> Stats {
     let mut rows: Vec<ExtensionRow> = Vec::new();
     let mut index: HashMap<Key, usize, BuildHasherDefault<Fnv>> = HashMap::default();
     let mut last: Option<(Key, usize)> = None;
     let mut categories = [Totals::default(); 12];
     let cluster = u64::from(tree.cluster_size);
     for (i, &flags) in tree.flags.iter().enumerate() {
-        if flags & flag::LINKED == 0 || flags & flag::DIR != 0 {
+        if flags & flag::LINKED == 0 || flags & flag::DIR != 0 || !keep(i) {
             continue;
         }
-        let name = tree.names.get(tree.name_off[i], tree.name_len[i]);
-        let extension = Extension::of_bytes(name);
-        let category = if is_system_name(name) {
-            FileCategory::System
-        } else {
-            category_of_extension(&extension.bytes[..usize::from(extension.len)])
-        };
+        let (extension, category) = classify(tree.names.get(tree.name_off[i], tree.name_len[i]));
         let key = (extension, category);
         let row = match last {
             Some((k, row)) if k == key => row,

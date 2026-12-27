@@ -49,6 +49,23 @@ record straight into its slot and nothing is copied or renumbered afterwards; fr
 (a few percent). Extra hard links are appended after the last record. `Tree::finish` builds the CSR arrays and
 sums the totals in one breadth-first pass.
 
+Filters (`docs/screens.md` § 6.6) never touch the tree. `diskdome_core::FilteredTotals` holds three arrays parallel
+to it, owned by the caller and reused on every filter change (no allocation once they have the tree's length):
+
+```
+size:   Vec<u64>  bytes that pass: a file its own size, a folder the sum of what passes below it
+alloc:  Vec<u32>  the same, size on disk in clusters
+files:  Vec<u32>  files that pass (a file: 1 or 0); a folder with 0 is hidden by the filter
+```
+
+A recompute is two passes over the breadth-first order: top down, one byte per entry says what its folders pass
+down (hidden, system, compressed, inside an included or an excluded folder; the drive's root passes nothing); bottom
+up, `Filter::passes` decides each file without allocating and the totals are added to the parents. The statistics
+per extension and per category of what passes (`FilteredTotals::stats`) reuse `stats`' loop. Together 21 bytes per
+entry with the inherited byte and the order (~290 MB on 13.8 million entries). The
+search field's written filters (`ext:mp4 size:>1GB`) are read by `diskdome_core::parse_search`, which returns the
+`Filter`, the name to search and the errors as codes with byte spans. `diskdome-cli filter` times a recompute.
+
 Measured on a generated drive of 14.3 million records (13.9 million entries, `scan --synthetic`): 817 MB,
 61.5 bytes per entry (names 286 MB) with every field above; peak private memory of the whole scan 0.89 GB.
 On the owner's C: (3.4 million entries, card 4.T13): 266 MB, 82 bytes per entry (a quarter of the MFT's
