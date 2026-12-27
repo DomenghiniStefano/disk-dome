@@ -3,7 +3,8 @@
 //! worker thread of its own, so the interface stays free and several drives can scan at once, never one drive twice.
 //! One timer reads every running walk's counters (`ScanProgress`) every `POLL` and feeds the drive's tab (its ring and
 //! percentage), the progress view (`ScanApi.view`) and the status bar's operations (`OperationsApi`), and takes the
-//! walks that ended from a channel. Per drive it keeps the last tree and when it was read: a stopped walk keeps what
+//! walks that ended from a channel, each tree already prepared for Explore by its worker (the passes over every entry
+//! stay off the interface's thread). Per drive it keeps the last tree and when it was read: a stopped walk keeps what
 //! it read, an error keeps the previous tree. What a walk says (stopped, an error, unreadable folders) is a code that
 //! Slint words (`ScanLook`); paths only go to the log.
 //!
@@ -21,6 +22,7 @@ use diskdome_core::{ScanProgress, Tree};
 use diskdome_scan_fs::{FolderScan, ScanError};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
 
+use crate::explore::Prepared;
 use crate::generated::{
     Drive, DriveScanState, DrivesApi, MainWindow, Operation, OperationKind, OperationState,
     OperationsApi, ScanApi, ScanNotice, ScanView,
@@ -40,8 +42,28 @@ pub const POLL: Duration = Duration::from_millis(150);
 const CAP_PER_MILLE: u64 = 990;
 const PER_MILLE: u64 = 1000;
 
-/// A walk's end, sent by its worker: the running scan's id and what the walk returned.
-type Ended = (i32, Result<FolderScan, ScanError>);
+/// A walk's end, sent by its worker: the running scan's id and what the walk read, or its error.
+type Ended = (i32, Result<Walked, ScanError>);
+
+/// What a walk read, made ready for Explore on its worker (`explore::prepare`): the interface's thread only installs it.
+struct Walked {
+    tree: Arc<Tree>,
+    prepared: Prepared,
+    stopped: bool,
+    unreadable: u64,
+}
+
+impl Walked {
+    fn of(scan: FolderScan) -> Self {
+        let tree = Arc::new(scan.tree);
+        Self {
+            prepared: crate::explore::prepare(tree.clone()),
+            tree,
+            stopped: scan.stopped,
+            unreadable: scan.unreadable,
+        }
+    }
+}
 
 /// A walk running on its worker thread.
 struct Running {
@@ -81,6 +103,8 @@ impl Running {
 struct Record {
     drive: SharedString,
     tree: Option<Arc<Tree>>,
+    /// What the worker prepared of `tree` for Explore, until Explore first shows it.
+    prepared: Option<Prepared>,
     /// When `tree` was read, Unix seconds.
     scanned_at: i64,
     notice: ScanNotice,
@@ -111,6 +135,7 @@ impl Scans {
         self.records.push(Record {
             drive: drive.clone(),
             tree: None,
+            prepared: None,
             scanned_at: 0,
             notice: ScanNotice::None,
             unreadable: 0,
@@ -247,7 +272,7 @@ fn start(shared: &Rc<Shared>, drive: &Drive) {
     let sender = shared.sender.clone();
     let worker_progress = progress;
     std::thread::spawn(move || {
-        let result = walk(&root, &worker_progress);
+        let result = walk(&root, &worker_progress).map(Walked::of);
         if sender.send((id, result)).is_err() {
             eprintln!(
                 "scan: the window closed before the walk of {} ended",
@@ -300,14 +325,7 @@ fn open_tab(window: &MainWindow, drive: &Drive) {
     if at.is_none() {
         let mut picker = drives::rows(&api.get_picker_drives());
         if let Some(from) = picker.iter().position(|row| row.name == drive.name) {
-            let row = picker.remove(from);
-            drives::open_tab(
-                &mut tabs,
-                Drive {
-                    closable: true,
-                    ..row
-                },
-            );
+            drives::open_picked(&mut tabs, &mut picker, from);
             at = Some(tabs.len() - 1);
             api.set_picker_drives(model(picker));
             api.set_tabs(model(tabs));
@@ -368,7 +386,7 @@ fn poll(weak: &RcWeak<Shared>) {
 
 /// A walk ended: its tree is kept (all of it, or what a stopped walk read) and shown if its tab is the current one; an
 /// error leaves the previous tree and the tab as they were, with the error's notice.
-fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<FolderScan, ScanError>) {
+fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<Walked, ScanError>) {
     let running = {
         let mut scans = shared.scans.borrow_mut();
         let Some(at) = scans.running.iter().position(|running| running.id == id) else {
@@ -393,7 +411,8 @@ fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<FolderScan,
             {
                 let mut scans = shared.scans.borrow_mut();
                 let record = scans.record_mut(&running.drive);
-                record.tree = Some(Arc::new(scan.tree));
+                record.tree = Some(scan.tree);
+                record.prepared = Some(scan.prepared);
                 record.scanned_at = scan_time::now();
                 record.unreadable = scan.unreadable;
                 record.notice = if scan.stopped {
@@ -468,18 +487,21 @@ fn stop(shared: &Shared, which: impl Fn(&Running) -> bool) {
     }
 }
 
-/// Hands the drive's tree to Explore, which shows the drive as it was left when it has shown this tree before.
+/// Hands the drive's tree to Explore, which shows the drive as it was left when it has shown this tree before; the
+/// first time, with what the worker prepared of it.
 fn show_tree(shared: &Shared, drive: &str) {
     let Some(window) = shared.window.upgrade() else {
         return;
     };
-    let tree = shared
+    let scan = shared
         .scans
-        .borrow()
-        .record(drive)
-        .and_then(|record| record.tree.clone());
-    if let Some(tree) = tree {
-        crate::explore::show(&window, drive, tree);
+        .borrow_mut()
+        .records
+        .iter_mut()
+        .find(|record| record.drive == drive)
+        .and_then(|record| Some((record.tree.clone()?, record.prepared.take())));
+    if let Some((tree, prepared)) = scan {
+        crate::explore::show(&window, drive, tree, prepared);
     }
 }
 

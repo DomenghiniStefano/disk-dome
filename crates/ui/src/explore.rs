@@ -6,7 +6,8 @@
 //! instant: each scanned tab keeps its model, selection, expanded folders and zoom»), its side panel's list included;
 //! the columns and the sort are the window's, one table look for every drive (§ 4.9). `install` wires the screen's
 //! `ExploreApi` once; `show` gives it a drive's scan (the poll timer of `crate::scan` calls it when the current tab's
-//! scan ends or the tab becomes current), `forget` drops a drive's (its tree replaced, or its tab closed).
+//! scan ends or the tab becomes current) with what `prepare` read of it on the scan's worker, `forget` drops a drive's
+//! (its tree replaced, or its tab closed).
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
@@ -96,10 +97,28 @@ pub fn install(window: &MainWindow) {
     install_on(window);
 }
 
+/// What Explore needs of a scan besides its rows, read in passes over every entry: the totals per file type (the side
+/// panel's) and every file's colour in the map. The scan's worker prepares them (`crate::scan`), so the interface's
+/// thread only installs them when the scan ends.
+pub struct Prepared {
+    stats: Stats,
+    drive: TreeDrive,
+}
+
+/// [`Prepared`] for `tree`: seconds on a large drive, so off the interface's thread.
+pub fn prepare(tree: Arc<Tree>) -> Prepared {
+    let stats = diskdome_core::stats(&tree);
+    Prepared {
+        drive: TreeDrive::new(tree, &stats),
+        stats,
+    }
+}
+
 /// Shows `drive`'s scan `tree` in the main window's Explore: as the user left it when Explore has shown this tree for
-/// the drive before, else a new scan, its root open, nothing selected.
-pub fn show(window: &MainWindow, drive: &str, tree: Arc<Tree>) {
-    show_on(window, drive, tree);
+/// the drive before, else a new scan, its root open, nothing selected, built from `prepared` when it was prepared for
+/// this tree (computed here otherwise).
+pub fn show(window: &MainWindow, drive: &str, tree: Arc<Tree>, prepared: Option<Prepared>) {
+    show_on(window, drive, tree, prepared);
 }
 
 /// Drops `drive`'s Explore in the main window, and with it its hold on the tree.
@@ -125,12 +144,17 @@ pub fn install_on<C: ExploreWindow>(window: &C) {
 }
 
 /// [`show`] on any window that shows Explore; wires it first if [`install_on`] was not called.
-pub fn show_on<C: ExploreWindow>(window: &C, drive: &str, tree: Arc<Tree>) {
+pub fn show_on<C: ExploreWindow>(
+    window: &C,
+    drive: &str,
+    tree: Arc<Tree>,
+    prepared: Option<Prepared>,
+) {
     if explorer::<C>().is_none() {
         install_on(window);
     }
     if let Some(explorer) = explorer::<C>() {
-        explorer.show(window, drive, tree);
+        explorer.show(window, drive, tree, prepared);
     }
 }
 
@@ -166,10 +190,10 @@ struct Explore {
 }
 
 impl Explore {
-    fn new(drive: &str, tree: Arc<Tree>, stats: &Stats, types: Rc<FileTypes>) -> Self {
+    fn new(drive: &str, tree: Arc<Tree>, map: TreeDrive, types: Rc<FileTypes>) -> Self {
         Self {
             drive: SharedString::from(drive),
-            map: MapView::new(TreeDrive::new(tree.clone(), stats)),
+            map: MapView::new(map),
             rows: TreeRows::new(tree),
             selected: Vec::new(),
             anchor: None,
@@ -452,7 +476,7 @@ impl<C: ExploreWindow> Explorer<C> {
     }
 
     /// `drive`'s Explore in the window: the one kept for this very tree, else a new one in its place.
-    fn show(self: &Rc<Self>, window: &C, drive: &str, tree: Arc<Tree>) {
+    fn show(self: &Rc<Self>, window: &C, drive: &str, tree: Arc<Tree>, prepared: Option<Prepared>) {
         let api = window.api();
         let types = {
             let mut scans = self.scans.borrow_mut();
@@ -465,8 +489,11 @@ impl<C: ExploreWindow> Explorer<C> {
                 shown.cursor = cursor_entry(shown, &api);
             }
             let at = kept.unwrap_or_else(|| {
-                let stats = diskdome_core::stats(&tree);
-                let explore = Explore::new(drive, tree, &stats, window.file_types(&stats));
+                let prepared = prepared
+                    .filter(|parts| std::ptr::eq(parts.drive.tree(), &*tree))
+                    .unwrap_or_else(|| prepare(tree.clone()));
+                let types = window.file_types(&prepared.stats);
+                let explore = Explore::new(drive, tree, prepared.drive, types);
                 match found {
                     Some(at) => {
                         scans.list[at] = explore;

@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use diskdome_core::Tree;
 use diskdome_ui::design_system;
-use diskdome_ui::explore::{forget_on, install_on, show_on};
+use diskdome_ui::explore::{forget_on, install_on, prepare, show_on};
 use diskdome_ui::generated::{
     ExploreApi, ExploreView, FileTypesApi, FileTypesMode, KitExploreHarness, TableRow, TreemapRect,
 };
@@ -85,7 +85,7 @@ impl Window {
         design_system::install(&harness);
         install_on(&harness);
         let c = scan();
-        show_on(&harness, "C:", c.clone());
+        show_on(&harness, "C:", c.clone(), None);
         harness.show().expect("the harness shows off screen");
         headless.settle();
         Self {
@@ -97,7 +97,7 @@ impl Window {
 
     /// `drive`'s scan `tree` shown, as when its tab becomes the current one.
     fn show(&mut self, drive: &str, tree: Arc<Tree>) {
-        show_on(&self.harness, drive, tree);
+        show_on(&self.harness, drive, tree, None);
         self.headless.settle();
     }
 
@@ -597,4 +597,27 @@ fn a_forgotten_drive_lets_its_tree_go() {
     forget_on::<KitExploreHarness>("D:");
     assert_eq!(Arc::strong_count(&d), 1, "only the test holds D:'s tree");
     assert_eq!(window.names().len(), 4, "C: still shown");
+}
+
+/// What the scan's worker prepared for a tree builds that tree's Explore, never another tree's.
+#[test]
+fn prepared_parts_build_only_their_own_trees_explore() {
+    let mut window = Window::open();
+    let c_total = window.panel().get_total_size();
+
+    let d = other_drive();
+    show_on(&window.harness, "D:", d.clone(), Some(prepare(d)));
+    window.headless.settle();
+    let d_total = window.panel().get_total_size();
+    assert_ne!(d_total, c_total, "D:'s own totals");
+    assert_eq!(window.names(), ["D:\\", "notes.txt", "film.mkv"]);
+
+    let e = other_drive();
+    show_on(&window.harness, "E:", e, Some(prepare(window.c.clone())));
+    window.headless.settle();
+    assert_eq!(
+        window.panel().get_total_size(),
+        d_total,
+        "C:'s parts are not used for another tree"
+    );
 }
