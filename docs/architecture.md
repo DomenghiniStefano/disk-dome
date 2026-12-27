@@ -37,6 +37,7 @@ parent:      Vec<u32>
 size:        Vec<u64>  bytes; folders: the totals of their subtree
 alloc:       Vec<u32>  size on disk in clusters (an NTFS volume has at most 2^32); folders: totals
 mtime:       Vec<u32>  Unix seconds, enough until 2106 (seconds, to equal what Explorer shows)
+ctime:       Vec<u32>  creation, encoded as mtime (NTFS: `$STANDARD_INFORMATION`'s, the one Explorer shows)
 flags:       Vec<u8>   present, folder, extra hard link, linked to the root, has hard links, fragmented
 attrs:       Vec<u16>  file attributes, our own 16 bits (`diskdome_core::attr`)
 security:    Vec<u16>  number of the security descriptor; the owner is resolved from it later
@@ -67,14 +68,15 @@ search field's written filters (`ext:mp4 size:>1GB`) are read by `diskdome_core:
 `Filter`, the name to search and the errors as codes with byte spans. `diskdome-cli filter` times a recompute.
 
 Measured on a generated drive of 14.3 million records (13.9 million entries, `scan --synthetic`): 817 MB,
-61.5 bytes per entry (names 286 MB) with every field above; peak private memory of the whole scan 0.89 GB.
+61.5 bytes per entry (names 286 MB) with every field above but `ctime`, which adds 4 bytes per entry; peak private
+memory of the whole scan 0.89 GB.
 On the owner's C: (3.4 million entries, card 4.T13): 266 MB, 82 bytes per entry (a quarter of the MFT's
 records are free or extension records, whose slots stay empty), peak 0.39 GB. WizTree: 6.2 GB on the
 reference drive.
 
 Checked against Windows (card 4.T12, `diskdome-cli verify` on 3 000 files): last-modified date, size and size
 on disk equal for all (files resident in the MFT take 0 bytes, as Explorer shows), attributes for 99.9% (the
-API hides the inner flags of cloud placeholders), hard links for 99.97%.
+API hides the inner flags of cloud placeholders), hard links for 99.97%. `verify` compares the created date too.
 
 ## NTFS scan pipeline
 
