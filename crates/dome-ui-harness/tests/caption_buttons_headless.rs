@@ -10,7 +10,7 @@
 use crate::generated::{KitCaptionButtonsHarness, Theme};
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::only;
-use dome_ui_headless::pixels::{near, over, rgba};
+use dome_ui_headless::pixels::{near_within, over, rgba};
 use dome_ui_headless::waits::{PAST_FAST, PAST_MODAL_WATCH};
 use i_slint_backend_testing::AccessibleRole;
 use slint::ComponentHandle;
@@ -25,6 +25,9 @@ const CELL: f32 = 46.0;
 const BAR: f32 = 32.0;
 /// `caption-glyph`: the glyph's side, centred in its cell.
 const GLYPH: f32 = 10.0;
+/// How far the dash's brightest pixels stay from its colour: its 2 px stroke lands between pixel rows, so the
+/// software renderer never covers a pixel fully (220 for an `ink` of 232 in the dark theme).
+const GLYPH_EDGE: u8 = 16;
 /// A point of a cell's fill away from its glyph: two pixels under its top edge.
 const FILL_Y: f32 = 2.0;
 
@@ -208,25 +211,29 @@ fn the_glyphs_turn_ink_faint_while_the_window_is_inactive() {
     assert!(
         dash_pixels(&headless, &harness)
             .iter()
-            .any(|&pixel| near(pixel, ink)),
+            .any(|&pixel| near_within(pixel, ink, GLYPH_EDGE)),
         "active: the dash is `ink`"
     );
     harness.set_window_active(false);
     headless.settle();
     let dimmed = dash_pixels(&headless, &harness);
     assert!(
-        !dimmed.iter().any(|&pixel| near(pixel, ink)),
+        !dimmed
+            .iter()
+            .any(|&pixel| near_within(pixel, ink, GLYPH_EDGE)),
         "inactive: no pixel of the dash in `ink`"
     );
     assert!(
-        dimmed.iter().any(|&pixel| near(pixel, faint)),
+        dimmed
+            .iter()
+            .any(|&pixel| near_within(pixel, faint, GLYPH_EDGE)),
         "inactive: the dash is `ink-faint`"
     );
     hover_cell(&mut headless, &harness, 0);
     assert!(
         dash_pixels(&headless, &harness)
             .iter()
-            .any(|&pixel| near(pixel, ink)),
+            .any(|&pixel| near_within(pixel, ink, GLYPH_EDGE)),
         "under the pointer the dash is `ink` again"
     );
 }
