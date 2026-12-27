@@ -1,19 +1,19 @@
 //! The Kit's written filters (`docs/slint.md` › The Kit,
 //! `crates/dome-ui/ui/components/search-field/search-field.slint`: suggestions and chips): a fake parser of `key:value`
 //! words behind the live SearchField of the Kit's filters section. It suggests the keys, then a key's values; a
-//! complete filter becomes a chip; an unknown key, or a finished word with a wrong value, is the field's error. It also
+//! complete filter becomes a chip; an unknown key, or a finished word with a wrong value, is the field's error. Whether
+//! a value is right is the app's own written-filter parser's call (`diskdome_core::parse_search`). It also
 //! holds the recent searches' field's list and drops the one the field asks to. Only with the `kit` feature; its texts
 //! are the Kit's own, not translated.
 
 use std::rc::Rc;
 
-use diskdome_core::FileCategory;
+use diskdome_core::{FileCategory, parse_search};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::generated::{
     Icons, KitSearchFiltersData, KitWindow, MenuEntry, MenuEntryKind, SearchFieldChip, TextJoin,
 };
-use crate::table_cells::UNITS;
 
 /// Between a filter's key and its value, and between the words of the text.
 const SEPARATOR: char = ':';
@@ -82,14 +82,11 @@ impl Key {
         }
     }
 
+    /// What the app's parser takes after this key; the Kit has no `age:`, so no clock is needed.
     fn accepts(self, value: &str) -> bool {
-        match self {
-            Key::Extension => !value.is_empty() && value.chars().all(char::is_alphanumeric),
-            Key::Size => is_size(value),
-            Key::Type => FileCategory::ALL
-                .iter()
-                .any(|category| category.name().eq_ignore_ascii_case(value)),
-        }
+        parse_search(&format!("{}{SEPARATOR}{value}", self.name()), 0)
+            .errors
+            .is_empty()
     }
 
     /// Why a value is wrong, and what to write instead.
@@ -100,17 +97,6 @@ impl Key {
             Key::Type => format!("\"type:\" is one of {}", Key::Type.values().join(", ")),
         }
     }
-}
-
-/// `>1GB`, `<100MB`, `2.5TB`: an optional comparison, a number, a unit.
-fn is_size(value: &str) -> bool {
-    let number = value.strip_prefix(['<', '>']).unwrap_or(value);
-    let digits = number.trim_end_matches(|c: char| c.is_ascii_alphabetic());
-    let unit = &number[digits.len()..];
-    !digits.is_empty()
-        && digits.chars().all(|c| c.is_ascii_digit() || c == '.')
-        && digits.parse::<f64>().is_ok()
-        && UNITS.iter().any(|known| known.eq_ignore_ascii_case(unit))
 }
 
 /// The text up to its last word (with the space before it), and that word.
@@ -373,7 +359,7 @@ pub fn install(kit: &KitWindow) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Key, choose, filter, is_size, last_word, problem, request, searched, suggest};
+    use super::{Key, choose, filter, last_word, problem, request, searched, suggest};
 
     /// `TextJoin.dot`, as the Kit hands it.
     const DOT: &str = " · ";
@@ -438,15 +424,16 @@ mod tests {
     }
 
     #[test]
-    fn a_size_is_a_comparison_a_number_and_a_unit() {
-        for good in [">1GB", "<100MB", "2.5TB", "10kb", "1B"] {
-            assert!(is_size(good), "{good}");
+    fn values_are_what_the_app_parser_takes() {
+        for good in [">1GB", "<100MB", ">2.5TB", "100MB..1GB", "<10kb"] {
+            assert!(Key::Size.accepts(good), "{good}");
         }
-        for bad in [
-            "", ">", "GB", ">1", "1XB", "1.2.3GB", "inf", ">-1GB", "1 GB",
-        ] {
-            assert!(!is_size(bad), "{bad}");
+        for bad in ["", ">", "GB", ">1", "2.5TB", ">1XB", ">1.2.3GB", ">-1GB"] {
+            assert!(!Key::Size.accepts(bad), "{bad}");
         }
+        assert!(Key::Type.accepts("immagini"), "Italian names too");
+        assert!(Key::Extension.accepts(".pdf"));
+        assert!(!Key::Extension.accepts("a.b"));
     }
 
     #[test]
