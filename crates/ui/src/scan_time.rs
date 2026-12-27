@@ -1,7 +1,8 @@
-//! When a drive was scanned, as the status bar says it (`docs/screens.md` § 2.2 «Ready»: «scanned today at 21:14»,
-//! another day «scanned on 2026-11-12 at 21:14»): a moment's local day and minute, and whether two moments fall on
-//! the same local day. Pure arithmetic on Unix seconds and the local offset (`diskdome_platform::clock`); the words are
-//! Slint's (`ScanLook.scanned`).
+//! Moments as the interface writes them (`docs/screens.md` § 4.1, Dates): when a drive was scanned, as the status bar
+//! says it (§ 2.2 «Ready»: «scanned today at 21:14», another day «scanned on 2026-11-12 at 21:14»), and a file's dates
+//! in the tables' Modified and Created columns (`crate::table_cells::date_cell`): a moment's local day, minute and
+//! second, and whether two moments fall on the same local day. Pure arithmetic on Unix seconds and the local offset
+//! (`diskdome_platform::clock`); the words are Slint's (`ScanLook.scanned`).
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -17,6 +18,7 @@ pub struct LocalTime {
     pub day: i64,
     pub hour: i64,
     pub minute: i64,
+    pub second: i64,
 }
 
 impl LocalTime {
@@ -31,6 +33,16 @@ impl LocalTime {
         format!("{:02}:{:02}", self.hour, self.minute)
     }
 
+    /// A table's date (§ 4.1): the day and the minute, «2026-11-12 21:14».
+    pub fn date_time_text(&self) -> String {
+        format!("{} {}", self.date_text(), self.time_text())
+    }
+
+    /// A table date's tooltip: down to the second, «2026-11-12 21:14:05».
+    pub fn exact_text(&self) -> String {
+        format!("{}:{:02}", self.date_time_text(), self.second)
+    }
+
     pub fn same_day(&self, other: &LocalTime) -> bool {
         (self.year, self.month, self.day) == (other.year, other.month, other.day)
     }
@@ -43,11 +55,12 @@ pub fn now() -> i64 {
         .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(0))
 }
 
-/// The local day and minute of `unix` seconds, `offset` seconds east of UTC.
+/// The local day, minute and second of `unix` seconds, `offset` seconds east of UTC.
 pub fn local_time(unix: i64, offset: i32) -> LocalTime {
     let local = unix + i64::from(offset);
     let days = local.div_euclid(SECONDS_PER_DAY);
-    let minutes = local.rem_euclid(SECONDS_PER_DAY) / SECONDS_PER_MINUTE;
+    let seconds = local.rem_euclid(SECONDS_PER_DAY);
+    let minutes = seconds / SECONDS_PER_MINUTE;
     let (year, month, day) = civil_from_days(days);
     LocalTime {
         year,
@@ -55,6 +68,7 @@ pub fn local_time(unix: i64, offset: i32) -> LocalTime {
         day,
         hour: minutes / MINUTES_PER_HOUR,
         minute: minutes % MINUTES_PER_HOUR,
+        second: seconds % SECONDS_PER_MINUTE,
     }
 }
 
@@ -100,6 +114,7 @@ mod tests {
             day,
             hour,
             minute,
+            second: 0,
         }
     }
 
@@ -135,6 +150,15 @@ mod tests {
         let moment = at(2026, 3, 5, 9, 7);
         assert_eq!(moment.date_text(), "2026-03-05");
         assert_eq!(moment.time_text(), "09:07");
+    }
+
+    /// § 4.1: a table's date is the day and the minute, its tooltip down to the second.
+    #[test]
+    fn a_tables_date_has_the_minute_and_its_tooltip_the_second() {
+        let moment = local_time(AT_21_14 + 5, ROME);
+        assert_eq!(moment.second, 5);
+        assert_eq!(moment.date_time_text(), "2026-11-12 22:14");
+        assert_eq!(moment.exact_text(), "2026-11-12 22:14:05");
     }
 
     #[test]

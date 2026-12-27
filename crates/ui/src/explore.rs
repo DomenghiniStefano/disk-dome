@@ -29,15 +29,23 @@ use crate::generated::{
     TableEntryKind, TableGesture, TableRow, TableSortDirection, TableTreeAction,
 };
 use crate::map_view::{Colours, EMPTY_RECT, MapView, TreeDrive, map_direction, rect, rgb};
-use crate::table_cells::{cell, flat_row, percent_cell, percent_text, size_cell, size_text};
+use crate::table_cells::{
+    cell, count_cell, date_cell, flat_row, percent_cell, percent_text, size_cell, size_text,
+};
 use crate::table_columns::{ColumnSpec, ColumnsState};
 
-/// The columns' ids, in the order of `ExploreApi.column-specs`: Name, Size, % of the folder, Allocated.
+/// The columns' ids, in the order of `ExploreApi.column-specs`: Name, Size, % of the folder, Allocated, Files,
+/// Modified, Created.
 const NAME: &str = "name";
 const SIZE: &str = "size";
 const SHARE: &str = "share";
 const ALLOCATED: &str = "allocated";
-const COLUMNS: [&str; 4] = [NAME, SIZE, SHARE, ALLOCATED];
+const FILES: &str = "files";
+const MODIFIED: &str = "modified";
+const CREATED: &str = "created";
+const COLUMNS: [&str; 7] = [NAME, SIZE, SHARE, ALLOCATED, FILES, MODIFIED, CREATED];
+/// The columns § 4.9 leaves hidden in the Tree until the user shows them.
+const HIDDEN: [&str; 1] = [CREATED];
 
 /// A window that shows Explore: the main window, and its test window.
 pub trait ExploreWindow: ComponentHandle + 'static {
@@ -133,6 +141,7 @@ pub fn install_on<C: ExploreWindow>(window: &C) {
         window: window.as_weak(),
         columns: columns_of(api.get_column_specs()),
         sort: Cell::new(Sort::DEFAULT),
+        offset: diskdome_platform::clock::local_offset_seconds(),
         scans: RefCell::default(),
         notify: ModelNotify::default(),
     });
@@ -284,11 +293,13 @@ impl Explore {
         }
     }
 
-    /// Row `row` as the table draws it: its cells in the shown columns' order, its place in the tree, its selection.
-    fn row(&self, row: usize, columns: &ColumnsState) -> Option<TableRow> {
+    /// Row `row` as the table draws it: its cells in the shown columns' order (dates `offset` seconds east of UTC), its
+    /// place in the tree, its selection.
+    fn row(&self, row: usize, columns: &ColumnsState, offset: i32) -> Option<TableRow> {
         let entry = self.rows.entry(row)?;
         let tree = self.rows.tree();
-        let size = tree.size[entry as usize];
+        let at = entry as usize;
+        let size = tree.size[at];
         let folder_size = self
             .rows
             .parent(row)
@@ -299,6 +310,9 @@ impl Explore {
             SIZE => size_cell(size, InkTone::Normal),
             SHARE => percent_cell(size, folder_size),
             ALLOCATED => size_cell(tree.alloc_bytes(entry), InkTone::Normal),
+            FILES => count_cell(tree.files_inside(entry)),
+            MODIFIED => date_cell(tree.mtime[at], offset),
+            CREATED => date_cell(tree.ctime[at], offset),
             _ => TableCell::default(),
         });
         Some(TableRow {
@@ -317,7 +331,7 @@ impl Explore {
 }
 
 /// Explore's columns from what its screen says each one is (`ExploreApi.column-specs`, in the order of `COLUMNS`):
-/// Name takes the room the others leave.
+/// Name takes the room the others leave; the `HIDDEN` ones wait in the Columns… menu.
 fn columns_of(specs: ModelRc<TableColumn>) -> ColumnsState {
     let specs: Vec<TableColumn> = specs.iter().collect();
     let model = TableColumns::new(
@@ -328,7 +342,7 @@ fn columns_of(specs: ModelRc<TableColumn>) -> ColumnsState {
                 if id == NAME {
                     Column::elastic(id, spec.width, spec.min_width, true)
                 } else {
-                    Column::new(id, spec.width, true).with_min(spec.min_width)
+                    Column::new(id, spec.width, !HIDDEN.contains(&id)).with_min(spec.min_width)
                 }
             })
             .collect(),
@@ -389,6 +403,8 @@ struct Explorer<C: ExploreWindow> {
     columns: ColumnsState,
     /// The table's sort, the window's too: a drive shown again is sorted by it.
     sort: Cell<Sort>,
+    /// The local time zone's offset from UTC, read once: every date of the tables is written in it.
+    offset: i32,
     scans: RefCell<Scans>,
     notify: ModelNotify,
 }
@@ -404,7 +420,10 @@ impl<C: ExploreWindow> Model for Explorer<C> {
     }
 
     fn row_data(&self, row: usize) -> Option<TableRow> {
-        self.scans.borrow().shown()?.row(row, &self.columns)
+        self.scans
+            .borrow()
+            .shown()?
+            .row(row, &self.columns, self.offset)
     }
 
     fn model_tracker(&self) -> &dyn ModelTracker {
@@ -781,6 +800,9 @@ fn sort_key(id: &str) -> SortKey {
     match id {
         NAME => SortKey::Name,
         ALLOCATED => SortKey::Allocated,
+        FILES => SortKey::Files,
+        MODIFIED => SortKey::Modified,
+        CREATED => SortKey::Created,
         _ => SortKey::Size,
     }
 }

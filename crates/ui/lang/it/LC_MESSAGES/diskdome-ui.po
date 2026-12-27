@@ -234,6 +234,18 @@ msgid "Allocated"
 msgstr "Spazio occupato"
 
 msgctxt "ExploreApi"
+msgid "Created"
+msgstr "Creato"
+
+msgctxt "ExploreApi"
+msgid "Files"
+msgstr "File"
+
+msgctxt "ExploreApi"
+msgid "Modified"
+msgstr "Modificato"
+
+msgctxt "ExploreApi"
 msgid "Name"
 msgstr "Nome"
 

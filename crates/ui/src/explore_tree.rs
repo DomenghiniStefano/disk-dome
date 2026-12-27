@@ -17,6 +17,10 @@ pub enum SortKey {
     Name,
     Size,
     Allocated,
+    /// The files inside a folder; files have none and go last.
+    Files,
+    Modified,
+    Created,
 }
 
 /// A sort: its key and its way.
@@ -228,8 +232,9 @@ impl TreeRows {
     }
 }
 
-/// § 4.3: Name puts folders first, then natural order with case ignored; the figures compare their values, ties by
-/// name, A to Z in both ways.
+/// § 4.3: Name puts folders first, then natural order with case ignored; the figures and dates compare their values,
+/// a missing one (a file's count of files, a date the file system does not have) last in both ways, ties by name, A to
+/// Z in both ways.
 fn compare(tree: &Tree, sort: Sort, a: u32, b: u32) -> Ordering {
     let by_name = || natural(tree.name(a), tree.name(b));
     let ordered = |order: Ordering| {
@@ -239,17 +244,26 @@ fn compare(tree: &Tree, sort: Sort, a: u32, b: u32) -> Ordering {
             order
         }
     };
+    let values = |value: &dyn Fn(u32) -> Option<u64>| {
+        match (value(a), value(b)) {
+            (Some(x), Some(y)) => ordered(x.cmp(&y)),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => Ordering::Equal,
+        }
+        .then_with(by_name)
+    };
+    let date = |dates: &[u32], i: u32| Some(u64::from(dates[i as usize])).filter(|&at| at != 0);
     match sort.key {
         SortKey::Name => tree
             .is_dir(b)
             .cmp(&tree.is_dir(a))
             .then_with(|| ordered(by_name())),
-        SortKey::Size => {
-            ordered(tree.size[a as usize].cmp(&tree.size[b as usize])).then_with(by_name)
-        }
-        SortKey::Allocated => {
-            ordered(tree.alloc_bytes(a).cmp(&tree.alloc_bytes(b))).then_with(by_name)
-        }
+        SortKey::Size => values(&|i| Some(tree.size[i as usize])),
+        SortKey::Allocated => values(&|i| Some(tree.alloc_bytes(i))),
+        SortKey::Files => values(&|i| tree.files_inside(i).map(u64::from)),
+        SortKey::Modified => values(&|i| date(&tree.mtime, i)),
+        SortKey::Created => values(&|i| date(&tree.ctime, i)),
     }
 }
 
@@ -443,6 +457,62 @@ mod tests {
                 "Games"
             ]
         );
+    }
+
+    /// § 4.3: Files sorts the folders by the files inside (Users 3, Games 1); a file has none and goes last both ways.
+    #[test]
+    fn files_sorts_folders_by_their_count_and_files_last_both_ways() {
+        let mut rows = TreeRows::new(sample());
+        rows.sort_by(Sort {
+            key: SortKey::Files,
+            descending: true,
+        });
+        assert_eq!(names(&rows), ["C:\\", "Users", "Games", "notes.txt"]);
+        rows.sort_by(Sort {
+            key: SortKey::Files,
+            descending: false,
+        });
+        assert_eq!(names(&rows), ["C:\\", "Games", "Users", "notes.txt"]);
+    }
+
+    /// `sample()` with modification dates, or creation dates when `created`: Users and notes.txt have one (`users`,
+    /// `notes`), Games none (0).
+    fn dated(created: bool, users: u32, notes: u32) -> TreeRows {
+        let mut tree = Arc::into_inner(sample()).expect("one owner");
+        let dates = if created {
+            &mut tree.ctime
+        } else {
+            &mut tree.mtime
+        };
+        dates[1] = users;
+        dates[7] = notes;
+        TreeRows::new(Arc::new(tree))
+    }
+
+    /// § 4.3: Modified newest first; a date the file system does not have goes last both ways.
+    #[test]
+    fn modified_sorts_newest_first_and_a_missing_date_last_both_ways() {
+        let mut rows = dated(false, 1_700_000_000, 1_800_000_000);
+        rows.sort_by(Sort {
+            key: SortKey::Modified,
+            descending: true,
+        });
+        assert_eq!(names(&rows), ["C:\\", "notes.txt", "Users", "Games"]);
+        rows.sort_by(Sort {
+            key: SortKey::Modified,
+            descending: false,
+        });
+        assert_eq!(names(&rows), ["C:\\", "Users", "notes.txt", "Games"]);
+    }
+
+    #[test]
+    fn created_sorts_by_the_creation_time() {
+        let mut rows = dated(true, 1_800_000_000, 1_700_000_000);
+        rows.sort_by(Sort {
+            key: SortKey::Created,
+            descending: true,
+        });
+        assert_eq!(names(&rows), ["C:\\", "Users", "notes.txt", "Games"]);
     }
 
     #[test]

@@ -1,13 +1,19 @@
 //! Figures as the tables show them and the cells made of them (`docs/screens.md` § 4.1,
 //! `crates/dome-ui/ui/components/table/table.slint`): a size with three figures and its unit, a percentage with one
-//! decimal, a count shortened when it is long, and what their tooltips say exactly (the bytes, the share). Written with
-//! the interface language's separators (`follow_language`); the words («bytes», the units) stay English.
+//! decimal, a count shortened when it is long, a date, a missing value, and what their tooltips say exactly (the bytes,
+//! the share, the second). Written with the interface language's separators (`follow_language`); the words («bytes»,
+//! the units) stay English.
 
 use std::cell::Cell;
 
 use slint::{Color, ComponentHandle, Global, ModelRc, SharedString};
 
 use crate::generated::{InkTone, NumberTexts, TableCell, TableEntryKind, TableRow, TableRowState};
+use crate::scan_time::{LocalTime, local_time};
+
+/// A value the entry does not have (§ 4.1, Missing values: a file's file count, a date the file system does not have, a
+/// link's size), drawn in `ink-faint`.
+pub const MISSING: &str = "—";
 
 /// The units a size is written in.
 pub const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
@@ -97,6 +103,36 @@ pub fn cell(text: String, tone: InkTone) -> TableCell {
         unit: SharedString::default(),
         share: 0.0,
         actions: ModelRc::default(),
+    }
+}
+
+/// The cell of a value the entry does not have: `MISSING` in `ink-faint` (§ 4.1).
+pub fn missing_cell() -> TableCell {
+    cell(MISSING.to_owned(), InkTone::Faint)
+}
+
+/// A count's cell with all its digits (the tables have room for them, § 4.1), or `MISSING` for none (a file's count of
+/// files inside).
+pub fn count_cell(count: Option<u32>) -> TableCell {
+    count.map_or_else(missing_cell, |count| {
+        cell(whole_count_text(u64::from(count)), InkTone::Normal)
+    })
+}
+
+/// A date's cell (§ 4.1) of `unix` seconds, `offset` seconds east of UTC: `MISSING` for 0, the value a file system
+/// without that date leaves.
+pub fn date_cell(unix: u32, offset: i32) -> TableCell {
+    if unix == 0 {
+        return missing_cell();
+    }
+    local_date_cell(&local_time(i64::from(unix), offset))
+}
+
+/// A date's cell of a local moment: the day and the minute, its tooltip down to the second.
+pub fn local_date_cell(at: &LocalTime) -> TableCell {
+    TableCell {
+        tooltip: SharedString::from(at.exact_text()),
+        ..cell(at.date_time_text(), InkTone::Normal)
     }
 }
 
@@ -292,10 +328,35 @@ fn english_exact_percent_text(part: u64, whole: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        GIB, Separators, bytes_text, count_text, exact_percent_text, percent_text, size_cell,
-        size_of_text, size_text, use_separators, whole_count_text,
+        GIB, MISSING, Separators, bytes_text, count_cell, count_text, date_cell,
+        exact_percent_text, percent_text, size_cell, size_of_text, size_text, use_separators,
+        whole_count_text,
     };
     use crate::generated::InkTone;
+
+    /// § 4.1: a count keeps every digit in a table; a file has none, a dash in `ink-faint`.
+    #[test]
+    fn a_count_cell_has_every_digit_and_a_file_a_dash() {
+        let cell = count_cell(Some(1_234_567));
+        assert_eq!(
+            (cell.text.as_str(), cell.tone),
+            ("1,234,567", InkTone::Normal)
+        );
+        let none = count_cell(None);
+        assert_eq!((none.text.as_str(), none.tone), (MISSING, InkTone::Faint));
+    }
+
+    /// § 4.1: a date is the local day and minute, its tooltip down to the second; 0 is a date the file system does not
+    /// have.
+    #[test]
+    fn a_date_cell_reads_in_the_local_zone_and_zero_is_missing() {
+        // 2026-11-12 21:14:05 UTC, in Rome in winter.
+        let cell = date_cell(1_794_441_600 + 21 * 3600 + 14 * 60 + 5, 3600);
+        assert_eq!(cell.text, "2026-11-12 22:14");
+        assert_eq!(cell.tooltip, "2026-11-12 22:14:05");
+        let none = date_cell(0, 3600);
+        assert_eq!((none.text.as_str(), none.tone), (MISSING, InkTone::Faint));
+    }
 
     /// `crates/ui/ui/components/action-progress.slint`: «1.2 of 4.2 GB», the part in the whole's unit with the whole's
     /// decimals.

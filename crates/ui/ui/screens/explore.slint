@@ -1,5 +1,5 @@
 // ExploreScreen (§ 2.1, § 4.4, § 4.9, § 6.1): the Explore section of a scanned drive, the tree of the whole scan in Dome
-// UI's `Table` (Name, Size, % of the folder, Allocated) and the map under it. Every row, the columns laid out in the
+// UI's `Table` (Name, Size, % of the folder, Allocated, Files, Modified; Created hidden) and the map under it. Every row, the columns laid out in the
 // table's room, the sort, the map's buffer, names and outlines, and the one selection both share come from Rust
 // (`src/explore.rs`, over `src/explore_tree.rs` and `src/map_view.rs`) through `ExploreApi`; only the rows in view are
 // built, and the map is drawn again only when its size, the zoom or the theme changes. A click on a header sorts
@@ -8,8 +8,7 @@
 // map's header shows the way down from the drive as a breadcrumb (§ 4.4), with the item under the pointer.
 //
 // Not built here: the File list, the Columns… menu and moving columns (the columns stay as set here, widths
-// resizable), the Files and Modified columns (the engine has no per-folder file count; a date needs the local time),
-// file actions and the context menu (rule 3: their own cards).
+// resizable), file actions and the context menu (rule 3: their own cards).
 
 import {
     Border,
@@ -54,7 +53,7 @@ export global ExploreApi {
     // The tree's rows in view (a Rust `Model`: only the rows asked for are built).
     in property <[TableRow]> rows;
     // What each column is, in the order Rust knows them by (`COLUMNS` in `src/explore.rs`): Name, Size, % of the
-    // folder, Allocated. Rust lays them out in the table's room (Name takes what the others leave) and gives back
+    // folder, Allocated, Files, Modified, Created (hidden until the user shows it, § 4.9). Rust lays them out in the table's room (Name takes what the others leave) and gives back
     // `columns`. Name's narrowest is `column-min`: the Tree's 200 (§ 4.9) has no token yet.
     out property <[TableColumn]> column-specs: [
         {
@@ -70,6 +69,9 @@ export global ExploreApi {
             kind: TableColumnKind.percent
         },
         { title: @tr("Allocated"), width: Size.column-size, kind: TableColumnKind.size },
+        { title: @tr("Files"), width: Size.column-count, kind: TableColumnKind.number },
+        { title: @tr("Modified"), width: Size.column-date, kind: TableColumnKind.date },
+        { title: @tr("Created"), width: Size.column-date, kind: TableColumnKind.date },
     ];
     in property <[TableColumn]> columns;
     in property <length> columns-width;
