@@ -1,8 +1,8 @@
 //! Figures as the tables show them and the cells made of them (`docs/screens.md` § 4.1,
 //! `crates/dome-ui/ui/components/table/table.slint`): a size with three figures and its unit, a percentage with one
 //! decimal, a count shortened when it is long, a date, a missing value, and what their tooltips say exactly (the bytes,
-//! the share, the second). Written with the interface language's separators (`follow_language`); the words («bytes»,
-//! the units) stay English.
+//! the share, the second). Written with the interface language's separators (`follow_language`) and in the units chosen
+//! (`set_units`); the words («bytes», the units) stay English.
 
 use std::cell::Cell;
 
@@ -16,12 +16,53 @@ use crate::scan_time::{LocalTime, local_time};
 /// link's size), drawn in `ink-faint`.
 pub const MISSING: &str = "—";
 
-/// The units a size is written in.
+/// The units a size is written in, as File Explorer labels them (binary or decimal steps)...
 pub const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
-/// Sizes step by 1024 (labelled as File Explorer does); counts by 1000.
+/// ...and binary steps with their honest labels.
+const BINARY_UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
+/// Sizes step by 1024, or by 1000 in decimal units; counts by 1000.
 const SIZE_STEP: f64 = 1024.0;
+const DECIMAL_STEP: f64 = 1000.0;
 /// One GiB in bytes, the unit File Explorer calls GB.
 pub const GIB: f64 = SIZE_STEP * SIZE_STEP * SIZE_STEP;
+
+/// How sizes are written (§ 4.1, Settings › General «Units», § 6.10): binary steps labelled as File Explorer does (the
+/// default: «931 GB» for a 1 TB drive, the numbers Windows shows), binary with honest labels («931 GiB»), or decimal
+/// («1.00 TB»).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Units {
+    #[default]
+    LikeExplorer,
+    Binary,
+    Decimal,
+}
+
+impl Units {
+    pub const ALL: [Units; 3] = [Units::LikeExplorer, Units::Binary, Units::Decimal];
+
+    /// A short lower-case name, for files and logs (never shown to the user).
+    pub const fn key(self) -> &'static str {
+        match self {
+            Units::LikeExplorer => "like-explorer",
+            Units::Binary => "binary",
+            Units::Decimal => "decimal",
+        }
+    }
+
+    const fn step(self) -> f64 {
+        match self {
+            Units::LikeExplorer | Units::Binary => SIZE_STEP,
+            Units::Decimal => DECIMAL_STEP,
+        }
+    }
+
+    const fn labels(self) -> &'static [&'static str; 5] {
+        match self {
+            Units::LikeExplorer | Units::Decimal => &UNITS,
+            Units::Binary => &BINARY_UNITS,
+        }
+    }
+}
 const COUNT_STEP: f64 = 1000.0;
 const COUNT_UNITS: [&str; 4] = ["", "K", "M", "B"];
 /// A size or a count shows three significant figures (§ 4.1)...
@@ -59,6 +100,14 @@ thread_local! {
     // thread writes English separators, and a language switch at run time (none exists yet) must call
     // `follow_language` again and rebuild the texts already shown.
     static SEPARATORS: Cell<Separators> = const { Cell::new(Separators::ENGLISH) };
+    // shortcut: as the separators, one value per thread, set on the UI thread by the settings (`settings.rs`); a size
+    // already shown keeps its old units until its text is built again.
+    static SIZE_UNITS: Cell<Units> = const { Cell::new(Units::LikeExplorer) };
+}
+
+/// Makes the formatters of this thread write sizes in `units` from now on.
+pub fn set_units(units: Units) {
+    SIZE_UNITS.set(units);
 }
 
 /// Makes the figures follow the interface language of `window`: its `NumberTexts` say the separators, which the
@@ -196,26 +245,28 @@ fn three_figures(value: f64) -> String {
 
 /// The unit `bytes` is shown in (its place in `UNITS`), and the value in it.
 fn in_unit(bytes: f64) -> (f64, usize) {
+    let step = SIZE_UNITS.get().step();
     let mut value = bytes;
     let mut unit = 0;
     while value >= NEXT_UNIT_FROM && unit + 1 < UNITS.len() {
-        value /= SIZE_STEP;
+        value /= step;
         unit += 1;
     }
     (value, unit)
 }
 
-/// Three significant figures, binary steps labelled as File Explorer does (§ 4.1).
+/// Three significant figures, in the units chosen (§ 4.1, `set_units`).
 pub fn size_text(bytes: f64) -> String {
     localised(english_size_text(bytes))
 }
 
 fn english_size_text(bytes: f64) -> String {
     let (value, unit) = in_unit(bytes);
+    let label = SIZE_UNITS.get().labels()[unit];
     if unit == 0 {
-        return format!("{value:.0} {}", UNITS[unit]);
+        return format!("{value:.0} {label}");
     }
-    format!("{} {}", three_figures(value), UNITS[unit])
+    format!("{} {label}", three_figures(value))
 }
 
 /// A part of a whole as «1.20 of 4.20 GB» writes them (`crates/ui/ui/components/action-progress.slint`): the whole as
@@ -230,7 +281,11 @@ pub fn size_of_text(part: f64, whole: f64) -> (String, String) {
             .split_once('.')
             .map_or(0, |(_, decimals)| decimals.len())
     };
-    let part_value = part / SIZE_STEP.powi(i32::try_from(unit).unwrap_or(0));
+    let part_value = part
+        / SIZE_UNITS
+            .get()
+            .step()
+            .powi(i32::try_from(unit).unwrap_or(0));
     (localised(format!("{part_value:.decimals$}")), whole_text)
 }
 
@@ -330,9 +385,9 @@ fn english_exact_percent_text(part: u64, whole: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        GIB, MISSING, Separators, bytes_text, count_cell, count_text, date_cell,
-        exact_percent_text, percent_text, size_cell, size_of_text, size_text, use_separators,
-        whole_count_text,
+        GIB, MISSING, Separators, Units, bytes_text, count_cell, count_text, date_cell,
+        exact_percent_text, percent_text, set_units, size_cell, size_of_text, size_text,
+        use_separators, whole_count_text,
     };
     use crate::generated::InkTone;
     use crate::scan_time::local_time;
@@ -480,6 +535,29 @@ mod tests {
             "<0.0001%",
             "never 0 for some"
         );
+    }
+
+    /// § 4.1 and § 6.10's example line: a 1 TB drive (10¹² bytes) is «931 GB» like File Explorer, «931 GiB» in binary
+    /// units, «1.00 TB» in decimal; small sizes keep «B», and a part keeps its whole's unit and steps. Each test runs on
+    /// its own thread, so the others keep File Explorer's units.
+    #[test]
+    fn sizes_follow_the_units_chosen() {
+        const TERABYTE: f64 = 1e12;
+        let table = [
+            (Units::LikeExplorer, "931 GB", "1.00 KB", "0.50"),
+            (Units::Binary, "931 GiB", "1.00 KiB", "0.50"),
+            (Units::Decimal, "1.00 TB", "1.02 KB", "0.54"),
+        ];
+        for (units, drive, kilobyte, half) in table {
+            set_units(units);
+            assert_eq!(size_text(TERABYTE), drive, "{units:?}");
+            assert_eq!(size_text(1024.0), kilobyte, "{units:?}");
+            assert_eq!(size_text(512.0), "512 B", "{units:?}");
+            assert_eq!(size_of_text(0.5 * GIB, GIB).0, half, "{units:?}");
+        }
+        set_units(Units::Binary);
+        let cell = size_cell(1_234_567_890, InkTone::Normal);
+        assert_eq!((cell.text.as_str(), cell.unit.as_str()), ("1.15", "GiB"));
     }
 
     /// § 4.1 in Italian: «1,23 KB», «13.817.523» grouped, «13,8 M» shortened, «42,7%»; each test runs on its own
