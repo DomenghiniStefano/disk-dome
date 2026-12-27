@@ -3,8 +3,9 @@
 //! «Try again» after a problem, each asking the screen for the right thing; the recommended card's action is `primary`,
 //! the others `secondary`, filling the width; how it is read and its space line, «Scanning · 42.0%» while it scans, a
 //! problem's reason wrapping in place of the numbers; a stopped or paused drive's state in place of them; the icon faint
-//! before a scan; the usage bar warns above 90 % full; a cut label is said in its tooltip; in a row the headings and the
-//! actions stay in line; a screen reader hears a group, a usage bar and an action named with its drive.
+//! before a scan; the usage bar warns above 90 % full and the space line says «Almost full»; a cut label is said in its
+//! tooltip; in a row the headings and the actions stay in line; a screen reader hears a group, a usage bar and an action
+//! named with its drive.
 
 #![cfg(feature = "kit")]
 
@@ -356,6 +357,33 @@ fn a_drive_over_90_percent_full_warns() {
         (INSET as usize..(INSET + harness.get_card_height()) as usize)
             .any(|y| headless.pixel(bar_x, y) == warning),
         "a drive over 90 % full warns"
+    );
+}
+
+/// Above the bar's `warning-above` (90 %) the space line ends with «Almost full»; below it, the numbers alone.
+#[test]
+fn a_drive_over_90_percent_full_says_almost_full() {
+    let (mut headless, harness) = open();
+    assert_eq!(
+        named(&harness, "670 GB of 953 GB used", AccessibleRole::Text).len(),
+        1,
+        "70 % full: the numbers alone"
+    );
+    harness.set_drive(Drive {
+        used: 931.0,
+        used_text: "931 GB".into(),
+        ..c_drive(DriveScanState::NotScanned)
+    });
+    headless.frame();
+    assert_eq!(
+        named(
+            &harness,
+            "931 GB of 953 GB used · Almost full",
+            AccessibleRole::Text
+        )
+        .len(),
+        1,
+        "98 % full: the line says so beside the warning bar"
     );
 }
 

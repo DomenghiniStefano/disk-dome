@@ -104,6 +104,10 @@ msgid "{0} used"
 msgstr "Spazio usato su {0}"
 
 msgctxt "DriveCard"
+msgid "Almost full"
+msgstr "Quasi pieno"
+
+msgctxt "DriveCard"
 msgid "Open {0}"
 msgstr "Apri {0}"
 
