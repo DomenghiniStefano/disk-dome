@@ -2,7 +2,9 @@
 //! over a small scan the test builds: the root's rows largest first, a folder opened and closed by its chevron and by
 //! → ←, the sort by a header's click, the selection by clicks and keys (§ 6.1), one selection shared by the table and
 //! the map, the map's zoom with its breadcrumb (§ 4.4), the layouts, the splitter back at 42 %, Ctrl+Alt+P and the side
-//! panel's highlight in the map (§ 2.1).
+//! panel's highlight in the map (§ 2.1); and another drive shown and this one again (§ 2.1: each scanned tab keeps its
+//! open folders, selection, zoom and side panel; the sort is the window's), a new scan of the drive starting afresh with
+//! the side panel's mode kept, and a forgotten drive letting its tree go.
 
 #![cfg(feature = "kit")]
 
@@ -12,9 +14,9 @@ use std::sync::Arc;
 
 use diskdome_core::Tree;
 use diskdome_ui::design_system;
-use diskdome_ui::explore::{install_on, show_on};
+use diskdome_ui::explore::{forget_on, install_on, prepare, show_on};
 use diskdome_ui::generated::{
-    ExploreApi, ExploreView, FileTypesApi, KitExploreHarness, TableRow, TreemapRect,
+    ExploreApi, ExploreView, FileTypesApi, FileTypesMode, KitExploreHarness, TableRow, TreemapRect,
 };
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::{named, only, press_button};
@@ -56,10 +58,23 @@ fn scan() -> Arc<Tree> {
     Arc::new(tree)
 }
 
-/// The screen in its window over `scan()`.
+/// Another drive: `D:\` holding `notes.txt` (5 MB) and `film.mkv` (1 MB). By size `notes.txt` first, by name
+/// `film.mkv`.
+fn other_drive() -> Arc<Tree> {
+    let mut tree = empty();
+    let root = add(&mut tree, "D:\\", 0, 0, true);
+    add(&mut tree, "notes.txt", root, 5_000_000, false);
+    add(&mut tree, "film.mkv", root, 1_000_000, false);
+    tree.finish(root);
+    Arc::new(tree)
+}
+
+/// The screen in its window over `scan()`, C:'s.
 struct Window {
     headless: Headless,
     harness: KitExploreHarness,
+    /// C:'s scan, to show it again.
+    c: Arc<Tree>,
 }
 
 impl Window {
@@ -69,14 +84,57 @@ impl Window {
         slint::select_bundled_translation("en").expect("a bundled language");
         design_system::install(&harness);
         install_on(&harness);
-        show_on(&harness, scan());
+        let c = scan();
+        show_on(&harness, "C:", c.clone(), None);
         harness.show().expect("the harness shows off screen");
         headless.settle();
-        Self { headless, harness }
+        Self {
+            headless,
+            harness,
+            c,
+        }
+    }
+
+    /// `drive`'s scan `tree` shown, as when its tab becomes the current one.
+    fn show(&mut self, drive: &str, tree: Arc<Tree>) {
+        show_on(&self.harness, drive, tree, None);
+        self.headless.settle();
+    }
+
+    /// C:'s scan shown again.
+    fn show_c(&mut self) {
+        let c = self.c.clone();
+        self.show("C:", c);
     }
 
     fn api(&self) -> ExploreApi<'_> {
         self.harness.global::<ExploreApi>()
+    }
+
+    fn panel(&self) -> FileTypesApi<'_> {
+        self.harness.global::<FileTypesApi>()
+    }
+
+    /// The side panel grouped by category, as its segmented control does it.
+    fn choose_categories(&mut self) {
+        self.panel().set_mode(FileTypesMode::Categories);
+        self.panel().invoke_mode_selected(FileTypesMode::Categories);
+        self.headless.settle();
+    }
+
+    /// Whether the side panel's first row is a category (it opens onto its extensions).
+    fn panel_lists_categories(&self) -> bool {
+        self.panel()
+            .get_rows()
+            .row_data(0)
+            .expect("a row in the side panel")
+            .expandable
+    }
+
+    /// Opens Users with its chevron.
+    fn open_users(&mut self) {
+        self.headless.click(CHEVRON_X + INDENT, row_y(1));
+        self.headless.settle();
     }
 
     fn rows(&self) -> Vec<TableRow> {
@@ -163,8 +221,7 @@ impl Window {
     /// Opens Users in the table, selects `a.txt` there, and double clicks its rectangle in the map: the map zooms into
     /// Users.
     fn zoom_into_users(&mut self) {
-        self.headless.click(CHEVRON_X + INDENT, row_y(1));
-        self.headless.settle();
+        self.open_users();
         self.click_row(2);
         let a = self.map_selected();
         assert_eq!(a.len(), 1, "a.txt is drawn in the map");
@@ -428,5 +485,139 @@ fn a_file_type_chosen_in_the_side_panel_fades_the_other_names_in_the_map() {
     assert!(
         names.iter().any(|&faded| !faded),
         "the .txt files' names do not: {names:?}"
+    );
+}
+
+/// § 2.1: another drive shows its own tree, and C: shown again comes back with Users open, a.txt selected and the
+/// cursor on it.
+#[test]
+fn another_drive_and_back_keeps_the_open_folders_the_selection_and_the_cursor() {
+    let mut window = Window::open();
+    window.open_users();
+    window.click_row(2);
+    assert_eq!(window.selected(), ["a.txt"]);
+
+    window.show("D:", other_drive());
+    assert_eq!(window.names(), ["D:\\", "notes.txt", "film.mkv"]);
+    assert!(window.selected().is_empty(), "D: has its own selection");
+
+    window.show_c();
+    assert_eq!(
+        window.names(),
+        [
+            "C:\\",
+            "Users",
+            "a.txt",
+            "b2.txt",
+            "b10.txt",
+            "Games",
+            "notes.txt"
+        ],
+        "Users still open"
+    );
+    assert_eq!(window.selected(), ["a.txt"]);
+    assert_eq!(window.api().get_cursor_row(), 2, "the cursor back on a.txt");
+}
+
+/// § 2.1: the map's zoom stays with its drive.
+#[test]
+fn another_drive_and_back_keeps_the_maps_zoom() {
+    let mut window = Window::open();
+    window.zoom_into_users();
+    window.show("D:", other_drive());
+    assert_eq!(window.trail(), ["D:\\"], "D:'s map starts at its drive");
+    window.show_c();
+    assert_eq!(window.trail(), ["C:\\", "Users"]);
+}
+
+/// § 4.9: the sort is the window's: a drive shown after a sort by name comes sorted by name.
+#[test]
+fn another_drive_comes_sorted_as_the_window_is() {
+    let mut window = Window::open();
+    window.click_header(0);
+    window.show("D:", other_drive());
+    assert_eq!(window.names(), ["D:\\", "film.mkv", "notes.txt"], "by name");
+    assert_eq!(window.api().get_sort_column(), 0);
+}
+
+/// A new scan of the drive (a new tree) starts afresh: its root open, the folders opened in the last one closed.
+#[test]
+fn a_new_scan_of_the_drive_starts_with_its_root_open() {
+    let mut window = Window::open();
+    window.open_users();
+    window.show("C:", scan());
+    assert_eq!(window.names(), ["C:\\", "Users", "Games", "notes.txt"]);
+}
+
+/// A new scan's side panel keeps the mode the user chose, and has nothing highlighted, as its map.
+#[test]
+fn a_new_scan_keeps_the_side_panels_mode_and_has_nothing_highlighted() {
+    let mut window = Window::open();
+    window.choose_categories();
+    window.panel().invoke_select(0);
+    window.headless.settle();
+    assert!(window.panel().get_highlighted());
+
+    window.show("D:", other_drive());
+    assert_eq!(window.panel().get_mode(), FileTypesMode::Categories);
+    assert!(window.panel_lists_categories(), "its rows are categories");
+    assert!(
+        !window.panel().get_highlighted(),
+        "no «Clear the highlight» over a map with nothing highlighted"
+    );
+}
+
+/// § 2.1: C: shown again brings back its side panel as it was left: by category, with its highlight.
+#[test]
+fn a_drive_shown_again_brings_back_its_side_panel() {
+    let mut window = Window::open();
+    window.choose_categories();
+    window.panel().invoke_select(0);
+    window.headless.settle();
+    window.show("D:", other_drive());
+    window.panel().set_mode(FileTypesMode::Extensions);
+    window
+        .panel()
+        .invoke_mode_selected(FileTypesMode::Extensions);
+    window.headless.settle();
+
+    window.show_c();
+    assert_eq!(window.panel().get_mode(), FileTypesMode::Categories);
+    assert!(window.panel_lists_categories());
+    assert!(window.panel().get_highlighted(), "its highlight is back");
+}
+
+/// A drive forgotten (its tab closed, or its tree replaced by a new scan) lets its tree go.
+#[test]
+fn a_forgotten_drive_lets_its_tree_go() {
+    let mut window = Window::open();
+    let d = other_drive();
+    window.show("D:", d.clone());
+    window.show_c();
+    forget_on::<KitExploreHarness>("D:");
+    assert_eq!(Arc::strong_count(&d), 1, "only the test holds D:'s tree");
+    assert_eq!(window.names().len(), 4, "C: still shown");
+}
+
+/// What the scan's worker prepared for a tree builds that tree's Explore, never another tree's.
+#[test]
+fn prepared_parts_build_only_their_own_trees_explore() {
+    let mut window = Window::open();
+    let c_total = window.panel().get_total_size();
+
+    let d = other_drive();
+    show_on(&window.harness, "D:", d.clone(), Some(prepare(d)));
+    window.headless.settle();
+    let d_total = window.panel().get_total_size();
+    assert_ne!(d_total, c_total, "D:'s own totals");
+    assert_eq!(window.names(), ["D:\\", "notes.txt", "film.mkv"]);
+
+    let e = other_drive();
+    show_on(&window.harness, "E:", e, Some(prepare(window.c.clone())));
+    window.headless.settle();
+    assert_eq!(
+        window.panel().get_total_size(),
+        d_total,
+        "C:'s parts are not used for another tree"
     );
 }

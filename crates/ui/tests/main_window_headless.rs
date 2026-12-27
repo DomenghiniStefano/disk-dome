@@ -20,6 +20,8 @@
 
 #![cfg(feature = "kit")]
 
+mod support;
+
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
@@ -28,14 +30,14 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use diskdome_core::{Entry, ScanProgress, Tree, flag};
+use diskdome_core::{ScanProgress, Tree};
 use diskdome_platform::VolumeSpace;
 use diskdome_platform::clock::local_offset_seconds;
 use diskdome_platform::volumes::{Volume, VolumeKind};
 use diskdome_scan_fs::{FolderScan, ScanError};
 use diskdome_ui::generated::{
-    Drive, DriveScanState, DrivesApi, MainWindow, OperationKind, OperationsApi, Size, Theme,
-    ThemeMode,
+    Drive, DriveScanState, DrivesApi, ExploreApi, MainWindow, OperationKind, OperationsApi,
+    ScanApi, Size, TableGesture, TableRow, Theme, ThemeMode,
 };
 use diskdome_ui::{main_window, scan, scan_time};
 use dome_ui_headless::Headless;
@@ -45,6 +47,8 @@ use dome_ui_headless::waits::PAST_BASE;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
+use support::table::cell_text;
+use support::tree::{add, empty};
 
 /// The window's smallest and a large size (§ 2.1: 1280 × 800 at first, never under 960 × 600).
 const SMALL: (u32, u32) = (960, 600);
@@ -648,24 +652,12 @@ impl FakeWalk {
     }
 }
 
-/// A tree of C:'s root and one file, finished as a walk leaves it.
-fn small_tree() -> Tree {
-    let mut tree = Tree::default();
-    for (name, size, flags) in [
-        ("C:\\", 0, flag::PRESENT | flag::DIR),
-        ("pagefile.sys", GIB, flag::PRESENT),
-    ] {
-        let name_off = tree.names.push(name.as_bytes());
-        tree.push(Entry {
-            name_off,
-            name_len: name.len() as u16,
-            parent: 0,
-            size,
-            flags,
-            ..Entry::default()
-        });
-    }
-    tree.finish(0);
+/// A tree of the drive's root (`root`, «C:\») and one file of `size`, finished as a walk leaves it.
+fn small_tree(root: &str, size: u64) -> Tree {
+    let mut tree = empty();
+    let top = add(&mut tree, root, 0, 0, true);
+    add(&mut tree, "pagefile.sys", top, size, false);
+    tree.finish(top);
     tree
 }
 
@@ -677,11 +669,12 @@ fn fake_walk() -> (scan::Walk, FakeWalk) {
     let (said, returned) = channel();
     let walks = Arc::new(AtomicUsize::new(0));
     let counted = walks.clone();
-    let walk: scan::Walk = Arc::new(move |_root: &Path, progress: &ScanProgress| {
-        counted.fetch_add(1, Ordering::SeqCst);
+    let walk: scan::Walk = Arc::new(move |root: &Path, progress: &ScanProgress| {
+        // Each walk finds the file a GB larger, so a rescan gives a tree of its own.
+        let walk = counted.fetch_add(1, Ordering::SeqCst) as u64 + 1;
         progress.add(FILES, FOLDERS, HALF_OF_C);
         let stopped = FolderScan {
-            tree: small_tree(),
+            tree: small_tree(&root.display().to_string(), walk * GIB),
             stopped: true,
             unreadable: UNREADABLE,
         };
@@ -947,4 +940,148 @@ fn a_scan_that_cannot_start_says_why() {
 fn the_progress_view_fills_the_window_in_every_look() {
     let (mut headless, window, _fake) = scanning_c();
     check_every_look(&mut headless, &window, &[PROGRESS_ON_C]);
+}
+
+/// A closed tab keeps no scan: Z:, scanned from its tab, goes back to «+» as not scanned.
+#[test]
+fn a_closed_tab_drops_its_scan() {
+    let (mut headless, window, fake) = open_scanning();
+    let api = window.global::<DrivesApi>();
+    api.invoke_drive_chosen(0);
+    headless.settle();
+    let z = api.get_tabs().row_data(3).expect("Z:'s tab");
+    api.invoke_scan_requested(z);
+    fake.finish(Outcome::Done);
+    poll_until(&mut headless, || {
+        api.get_tabs()
+            .row_data(3)
+            .is_some_and(|z| z.state == DriveScanState::Scanned)
+    });
+
+    api.invoke_close_requested(4);
+    headless.settle();
+    let z = api.get_picker_drives().row_data(0).expect("Z: back in «+»");
+    assert_eq!(z.state, DriveScanState::NotScanned);
+    assert!(!z.has_scan);
+}
+
+/// § 6.16: a drive of the «+» menu scanned from C:'s call to action gets its closable tab, and C: stays current.
+#[test]
+fn a_drive_of_the_picker_scanned_gets_its_closable_tab() {
+    let (mut headless, window, _fake) = open_scanning();
+    let (x, y) = centre(&only(&window, "Scan Z:", AccessibleRole::Button));
+    headless.click(x, y);
+    headless.settle();
+    let api = window.global::<DrivesApi>();
+    assert_eq!(names(api.get_tabs()), ["C:", "D:", "E:", "Z:"]);
+    assert!(api.get_tabs().row_data(3).expect("Z:").closable);
+    assert_eq!(api.get_picker_drives().row_count(), 0);
+    assert_eq!(api.get_current_index(), 1, "C: stays current");
+}
+
+/// § 2.2 «Scan stopped» on a drive whose used space Windows did not give: no percentage to say where it stopped.
+#[test]
+fn a_stopped_scan_without_a_used_space_says_so_without_a_figure() {
+    let (mut headless, window, fake) = open_scanning();
+    let api = window.global::<DrivesApi>();
+    api.get_tabs().set_row_data(
+        0,
+        Drive {
+            used: 0.0,
+            ..tab_c(&window)
+        },
+    );
+    api.invoke_scan_requested(tab_c(&window));
+    window
+        .global::<ScanApi>()
+        .invoke_stop_requested(tab_c(&window));
+    fake.returned();
+    poll_until(&mut headless, || {
+        tab_c(&window).state == DriveScanState::Stopped
+    });
+    assert!(shows(
+        &window,
+        "Analysis of C: stopped: you see what was read, totals are lower than real.",
+        AccessibleRole::Groupbox
+    ));
+}
+
+/// Explore's rows in the main window.
+fn explore_rows(window: &MainWindow) -> Vec<TableRow> {
+    window.global::<ExploreApi>().get_rows().iter().collect()
+}
+
+/// The names in Explore's table, top to bottom.
+fn explore_names(window: &MainWindow) -> Vec<String> {
+    explore_rows(window)
+        .iter()
+        .map(|row| cell_text(row, 0))
+        .collect()
+}
+
+/// The size Explore's table gives the drive's root; nothing while the table is empty.
+fn root_size(window: &MainWindow) -> String {
+    explore_rows(window)
+        .first()
+        .map(|root| cell_text(root, 1))
+        .unwrap_or_default()
+}
+
+/// C:'s first scan run to its end.
+fn scanned_c() -> (Headless, MainWindow, FakeWalk) {
+    let (mut headless, window, fake) = scanning_c();
+    fake.finish(Outcome::Done);
+    poll_until(&mut headless, || {
+        tab_c(&window).state == DriveScanState::Scanned
+    });
+    (headless, window, fake)
+}
+
+/// § 2.2: a finished first scan shows its tree in Explore, the root open on its entries.
+#[test]
+fn a_finished_scan_fills_explores_table() {
+    let (_headless, window, _fake) = scanned_c();
+    assert_eq!(explore_names(&window), ["C:\\", "pagefile.sys"]);
+}
+
+/// A rescan of the current drive replaces Explore's rows with the new tree's (the fake walk finds 1 GB more).
+#[test]
+fn a_rescan_replaces_explores_rows() {
+    let (mut headless, window, fake) = scanned_c();
+    let first = root_size(&window);
+    window
+        .global::<DrivesApi>()
+        .invoke_scan_requested(tab_c(&window));
+    fake.finish(Outcome::Done);
+    poll_until(&mut headless, || root_size(&window) != first);
+    assert_eq!(explore_names(&window), ["C:\\", "pagefile.sys"]);
+}
+
+/// § 2.1: switching between two scanned tabs shows each drive's tree, and C: comes back with its selection.
+#[test]
+fn a_tab_switch_shows_each_drives_tree_and_keeps_its_selection() {
+    let (mut headless, window, fake) = scanned_c();
+    window
+        .global::<ExploreApi>()
+        .invoke_select(1, TableGesture::Only);
+    let api = window.global::<DrivesApi>();
+    let d = api.get_tabs().row_data(1).expect("D:");
+    api.invoke_scan_requested(d);
+    fake.finish(Outcome::Done);
+    poll_until(&mut headless, || {
+        api.get_tabs()
+            .row_data(1)
+            .is_some_and(|d| d.state == DriveScanState::Scanned)
+    });
+
+    api.set_current_index(2);
+    headless.wait(PAST_BASE);
+    assert_eq!(explore_names(&window), ["D:\\", "pagefile.sys"]);
+    api.set_current_index(1);
+    headless.wait(PAST_BASE);
+    assert_eq!(explore_names(&window), ["C:\\", "pagefile.sys"]);
+    assert!(
+        explore_rows(&window)[1].selected,
+        "pagefile.sys still selected"
+    );
 }

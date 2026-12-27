@@ -70,9 +70,10 @@ export global ScanLook {
     }
 
     // What happened and what to do (§ 6.14, § 6.17); `name` is the drive's («E:»), `progress` where a stopped walk
-    // stopped («42.0%»).
+    // stopped («42.0%»), empty when Windows gave no used space to count it against (some network drives).
     public pure function notice-text(notice: ScanNotice, name: string, progress: string) -> string {
-        return notice == ScanNotice.stopped ? @tr("Analysis of {0} stopped at {1}: you see what was read, totals are lower than real.", name, progress)
+        return notice == ScanNotice.stopped && progress == "" ? @tr("Analysis of {0} stopped: you see what was read, totals are lower than real.", name)
+            : notice == ScanNotice.stopped ? @tr("Analysis of {0} stopped at {1}: you see what was read, totals are lower than real.", name, progress)
             : notice == ScanNotice.not-found ? @tr("{0} cannot be found. Check that it is connected, then try again.", name)
             : notice == ScanNotice.denied ? @tr("Windows does not let DiskDome read {0}. Check your permissions in File Explorer, then try again.", name)
             : "";

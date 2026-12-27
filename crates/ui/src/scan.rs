@@ -3,7 +3,8 @@
 //! worker thread of its own, so the interface stays free and several drives can scan at once, never one drive twice.
 //! One timer reads every running walk's counters (`ScanProgress`) every `POLL` and feeds the drive's tab (its ring and
 //! percentage), the progress view (`ScanApi.view`) and the status bar's operations (`OperationsApi`), and takes the
-//! walks that ended from a channel. Per drive it keeps the last tree and when it was read: a stopped walk keeps what
+//! walks that ended from a channel, each tree already prepared for Explore by its worker (the passes over every entry
+//! stay off the interface's thread). Per drive it keeps the last tree and when it was read: a stopped walk keeps what
 //! it read, an error keeps the previous tree. What a walk says (stopped, an error, unreadable folders) is a code that
 //! Slint words (`ScanLook`); paths only go to the log.
 //!
@@ -21,6 +22,7 @@ use diskdome_core::{ScanProgress, Tree};
 use diskdome_scan_fs::{FolderScan, ScanError};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
 
+use crate::explore::Prepared;
 use crate::generated::{
     Drive, DriveScanState, DrivesApi, MainWindow, Operation, OperationKind, OperationState,
     OperationsApi, ScanApi, ScanNotice, ScanView,
@@ -40,8 +42,28 @@ pub const POLL: Duration = Duration::from_millis(150);
 const CAP_PER_MILLE: u64 = 990;
 const PER_MILLE: u64 = 1000;
 
-/// A walk's end, sent by its worker: the running scan's id and what the walk returned.
-type Ended = (i32, Result<FolderScan, ScanError>);
+/// A walk's end, sent by its worker: the running scan's id and what the walk read, or its error.
+type Ended = (i32, Result<Walked, ScanError>);
+
+/// What a walk read, made ready for Explore on its worker (`explore::prepare`): the interface's thread only installs it.
+struct Walked {
+    tree: Arc<Tree>,
+    prepared: Prepared,
+    stopped: bool,
+    unreadable: u64,
+}
+
+impl Walked {
+    fn of(scan: FolderScan) -> Self {
+        let tree = Arc::new(scan.tree);
+        Self {
+            prepared: crate::explore::prepare(tree.clone()),
+            tree,
+            stopped: scan.stopped,
+            unreadable: scan.unreadable,
+        }
+    }
+}
 
 /// A walk running on its worker thread.
 struct Running {
@@ -81,6 +103,8 @@ impl Running {
 struct Record {
     drive: SharedString,
     tree: Option<Arc<Tree>>,
+    /// What the worker prepared of `tree` for Explore, until Explore first shows it.
+    prepared: Option<Prepared>,
     /// When `tree` was read, Unix seconds.
     scanned_at: i64,
     notice: ScanNotice,
@@ -93,8 +117,6 @@ struct Scans {
     running: Vec<Running>,
     records: Vec<Record>,
     next_id: i32,
-    /// The tree Explore shows now, so the same one is not handed over twice.
-    shown: Option<Arc<Tree>>,
 }
 
 impl Scans {
@@ -113,6 +135,7 @@ impl Scans {
         self.records.push(Record {
             drive: drive.clone(),
             tree: None,
+            prepared: None,
             scanned_at: 0,
             notice: ScanNotice::None,
             unreadable: 0,
@@ -133,9 +156,38 @@ struct Shared {
     ended: Receiver<Ended>,
 }
 
+/// The window's scans, for what the rest of the window asks of them.
+pub struct Scanner(Rc<Shared>);
+
+impl Scanner {
+    /// `drive`'s tab closed: its scan, its notice and its Explore are dropped, and its row says it is not scanned, unless
+    /// a walk of it runs (a closed tab's drive keeps scanning in the «+» menu's list and keeps what that walk reads).
+    pub fn forget(&self, drive: &str) {
+        let Some(window) = self.0.window.upgrade() else {
+            return;
+        };
+        {
+            let mut scans = self.0.scans.borrow_mut();
+            if scans.running.iter().any(|running| running.drive == drive) {
+                return;
+            }
+            scans.records.retain(|record| record.drive != drive);
+        }
+        crate::explore::forget(drive);
+        update_drive(&window, drive, |row| Drive {
+            state: DriveScanState::NotScanned,
+            has_scan: false,
+            progress: 0.0,
+            progress_text: SharedString::default(),
+            ..row
+        });
+        changed(&self.0);
+    }
+}
+
 /// Wires the window's scans: «Scan» on a drive (`DrivesApi.scan-requested`), the progress view and the info bars
 /// (`ScanApi`), the status bar's «Stop» (`OperationsApi.stop-requested`). `walk` walks a drive's folders.
-pub fn install(window: &MainWindow, walk: Walk) {
+pub fn install(window: &MainWindow, walk: Walk) -> Scanner {
     let (sender, ended) = channel();
     let operations = Rc::new(VecModel::default());
     window
@@ -148,7 +200,6 @@ pub fn install(window: &MainWindow, walk: Walk) {
             running: Vec::new(),
             records: Vec::new(),
             next_id: 1,
-            shown: None,
         }),
         operations,
         timer: Timer::default(),
@@ -172,12 +223,13 @@ pub fn install(window: &MainWindow, walk: Walk) {
     });
     let on = shared.clone();
     api.on_drive_shown(move |drive| show_tree(&on, &drive.name));
-    let on = shared;
+    let on = shared.clone();
     window
         .global::<OperationsApi>()
         .on_stop_requested(move |id| stop(&on, |running| running.id == id));
     // Last: the bindings that asked `view` before it was wired ask again.
     api.set_tick(api.get_tick() + 1);
+    Scanner(shared)
 }
 
 /// «Scan» on a drive: its walk starts on a worker thread, unless one already runs for it. A drive of the «+» menu
@@ -220,7 +272,7 @@ fn start(shared: &Rc<Shared>, drive: &Drive) {
     let sender = shared.sender.clone();
     let worker_progress = progress;
     std::thread::spawn(move || {
-        let result = walk(&root, &worker_progress);
+        let result = walk(&root, &worker_progress).map(Walked::of);
         if sender.send((id, result)).is_err() {
             eprintln!(
                 "scan: the window closed before the walk of {} ended",
@@ -273,14 +325,7 @@ fn open_tab(window: &MainWindow, drive: &Drive) {
     if at.is_none() {
         let mut picker = drives::rows(&api.get_picker_drives());
         if let Some(from) = picker.iter().position(|row| row.name == drive.name) {
-            let row = picker.remove(from);
-            drives::open_tab(
-                &mut tabs,
-                Drive {
-                    closable: true,
-                    ..row
-                },
-            );
+            drives::open_picked(&mut tabs, &mut picker, from);
             at = Some(tabs.len() - 1);
             api.set_picker_drives(model(picker));
             api.set_tabs(model(tabs));
@@ -341,7 +386,7 @@ fn poll(weak: &RcWeak<Shared>) {
 
 /// A walk ended: its tree is kept (all of it, or what a stopped walk read) and shown if its tab is the current one; an
 /// error leaves the previous tree and the tab as they were, with the error's notice.
-fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<FolderScan, ScanError>) {
+fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<Walked, ScanError>) {
     let running = {
         let mut scans = shared.scans.borrow_mut();
         let Some(at) = scans.running.iter().position(|running| running.id == id) else {
@@ -366,7 +411,8 @@ fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<FolderScan,
             {
                 let mut scans = shared.scans.borrow_mut();
                 let record = scans.record_mut(&running.drive);
-                record.tree = Some(Arc::new(scan.tree));
+                record.tree = Some(scan.tree);
+                record.prepared = Some(scan.prepared);
                 record.scanned_at = scan_time::now();
                 record.unreadable = scan.unreadable;
                 record.notice = if scan.stopped {
@@ -375,6 +421,9 @@ fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<FolderScan,
                     ScanNotice::None
                 };
             }
+            // The tree just replaced leaves memory now, not when its tab is opened again; the current tab shows the
+            // new one below.
+            crate::explore::forget(&running.drive);
             update_drive(window, &running.drive, |row| Drive {
                 state: if scan.stopped {
                     DriveScanState::Stopped
@@ -438,27 +487,22 @@ fn stop(shared: &Shared, which: impl Fn(&Running) -> bool) {
     }
 }
 
-/// Hands the drive's tree to Explore, unless it shows that tree already.
+/// Hands the drive's tree to Explore, which shows the drive as it was left when it has shown this tree before; the
+/// first time, with what the worker prepared of it.
 fn show_tree(shared: &Shared, drive: &str) {
     let Some(window) = shared.window.upgrade() else {
         return;
     };
-    let tree = {
-        let mut scans = shared.scans.borrow_mut();
-        let Some(tree) = scans.record(drive).and_then(|record| record.tree.clone()) else {
-            return;
-        };
-        if scans
-            .shown
-            .as_ref()
-            .is_some_and(|shown| Arc::ptr_eq(shown, &tree))
-        {
-            return;
-        }
-        scans.shown = Some(tree.clone());
-        tree
-    };
-    crate::explore::show(&window, tree);
+    let scan = shared
+        .scans
+        .borrow_mut()
+        .records
+        .iter_mut()
+        .find(|record| record.drive == drive)
+        .and_then(|record| Some((record.tree.clone()?, record.prepared.take())));
+    if let Some((tree, prepared)) = scan {
+        crate::explore::show(&window, drive, tree, prepared);
+    }
 }
 
 /// Whether `drive` is the current tab's.
