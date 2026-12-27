@@ -351,12 +351,7 @@ fn with_a_bar_selected_the_others_fade() {
         space,
         "the selected bar keeps its colour"
     );
-    let faded = [
-        space[0],
-        space[1],
-        space[2],
-        (DIMMED * 255.0).round() as u8,
-    ];
+    let faded = [space[0], space[1], space[2], (DIMMED * 255.0).round() as u8];
     assert!(
         near(headless.pixel(column_x(0) as usize, y), over(faded, floor)),
         "another bar fades by `Opacity.dimmed`"
