@@ -232,8 +232,9 @@ export global Theme {
     // The map's 2 px selection outline, with a `bg` halo.
     out property <color> data-selection: ink;
 
-    // Charts (§ 4.7, which gives their contrast). Pending: charts, not built yet; the values are decided, and until a
-    // chart reads them only the Kit and the contrast test (`crates/ui/tests/design_contrast.rs`) do.
+    // Charts (§ 4.7, which gives their contrast; `crates/dome-ui/ui/components/chart/`). The diverging bars that read
+    // `delta-*` are not built yet: until they are, only the Kit and the contrast test
+    // (`crates/ui/tests/design_contrast.rs`) read those two.
     // Bytes in every chart: lines, bars, heatmap steps.
     out property <color> chart-space: dark ? Palette.orange-740 : Palette.orange-580;
     // Grown and shrunk, in the diverging bars.

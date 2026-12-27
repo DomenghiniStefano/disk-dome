@@ -1,0 +1,283 @@
+// The Kit's sections of the charts (`docs/slint.md` › The Kit; `crates/dome-ui/ui/components/chart/`): StackedBar and
+// BarChart working (a click, or Enter or Space on the keyboard's mark, selects it and fades the others; again clears
+// it; the line beside says what was raised) and in their forced hover, pressed and focus states; the bar chart with its
+// own age colours as Timeline draws it and with no colour of its own; Sparklines that rise, fall, lie flat and hold
+// nothing; StatTiles as Statistics shows them, and one too narrow for its figure. The data is the canvas's
+// («Panoramica», «Viste»). Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
+
+import {
+    Data,
+    FileCategory,
+    DataShade,
+    AgeBucket,
+    BarChart,
+    ChartBar,
+    StackedBar,
+    ChartSegment,
+    Sparkline,
+    StatTile,
+    KitState,
+    Label,
+    TypeStep,
+    InkTone,
+    Size,
+} from "@dome-ui";
+import { KitSection, KitRow } from "kit-parts.slint";
+import { KitData } from "kit-data.slint";
+
+struct KitSparkline { name: string, values: [float] }
+
+global KitChartData {
+    // The File types bar of the canvas's Overview, the six largest categories and the rest.
+    out property <[ChartSegment]> types: [
+        {
+            value: 120,
+            color: Data.colour(FileCategory.game, DataShade.base),
+            label: "Game data",
+            detail: "120 GB, 17.9 %"
+        },
+        {
+            value: 97.2,
+            color: Data.colour(FileCategory.archive, DataShade.base),
+            label: "Archives",
+            detail: "97.2 GB, 14.5 %"
+        },
+        {
+            value: 90.5,
+            color: Data.colour(FileCategory.build, DataShade.base),
+            label: "Build output",
+            detail: "90.5 GB, 13.5 %"
+        },
+        {
+            value: 77.5,
+            color: Data.colour(FileCategory.app, DataShade.base),
+            label: "Programs",
+            detail: "77.5 GB, 11.6 %"
+        },
+        {
+            value: 66,
+            color: Data.colour(FileCategory.video, DataShade.base),
+            label: "Video",
+            detail: "66.0 GB, 9.9 %"
+        },
+        {
+            value: 60.8,
+            color: Data.colour(FileCategory.other, DataShade.base),
+            label: "Other",
+            detail: "60.8 GB, 9.1 %"
+        },
+        {
+            value: 157.6,
+            color: Data.colour(FileCategory.image, DataShade.base),
+            label: "Images and the rest",
+            detail: "157.6 GB, 23.5 %"
+        },
+    ];
+    // When the space arrived, by month of last modification, coloured by age as Timeline draws it.
+    out property <[ChartBar]> months: [
+        {
+            value: 2.1,
+            label: "Jan",
+            tooltip: "January 2026: 2.1 GB",
+            color: Data.age(AgeBucket.y1)
+        },
+        {
+            value: 38.4,
+            label: "Feb",
+            tooltip: "February 2026: 38.4 GB",
+            color: Data.age(AgeBucket.y1)
+        },
+        { value: 4.0, label: "Mar", tooltip: "March 2026: 4.0 GB", color: Data.age(AgeBucket.m6) },
+        { value: 0, label: "Apr", tooltip: "April 2026: nothing", color: Data.age(AgeBucket.m6) },
+        { value: 6.2, label: "May", tooltip: "May 2026: 6.2 GB", color: Data.age(AgeBucket.m6) },
+        { value: 3.3, label: "Jun", tooltip: "June 2026: 3.3 GB", color: Data.age(AgeBucket.m6) },
+        { value: 9.8, label: "Jul", tooltip: "July 2026: 9.8 GB", color: Data.age(AgeBucket.m1) },
+        {
+            value: 12.5,
+            label: "Aug",
+            tooltip: "August 2026: 12.5 GB",
+            color: Data.age(AgeBucket.m1)
+        },
+        {
+            value: 7.1,
+            label: "Sep",
+            tooltip: "September 2026: 7.1 GB",
+            color: Data.age(AgeBucket.m1)
+        },
+        {
+            value: 5.6,
+            label: "Oct",
+            tooltip: "October 2026: 5.6 GB",
+            color: Data.age(AgeBucket.m1)
+        },
+        {
+            value: 64.0,
+            label: "Nov",
+            tooltip: "November 2026: 64.0 GB",
+            color: Data.age(AgeBucket.d7)
+        },
+        {
+            value: 18.2,
+            label: "Dec",
+            tooltip: "December 2026: 18.2 GB",
+            color: Data.age(AgeBucket.d7)
+        },
+    ];
+    // Modified in the last 7 days, in `chart-space` (no colour of their own).
+    out property <[ChartBar]> days: [
+        { value: 1.2, label: "Mon", tooltip: "Monday: 1.2 GB" },
+        { value: 0.4, label: "Tue", tooltip: "Tuesday: 0.4 GB" },
+        { value: 6.8, label: "Wed", tooltip: "Wednesday: 6.8 GB" },
+        { value: 0.1, label: "Thu", tooltip: "Thursday: 0.1 GB" },
+        { value: 2.5, label: "Fri", tooltip: "Friday: 2.5 GB" },
+        { value: 0, label: "Sat", tooltip: "Saturday: nothing" },
+        { value: 3.9, label: "Sun", tooltip: "Sunday: 3.9 GB" },
+    ];
+    out property <[KitSparkline]> lines: [
+        { name: "rising", values: [1, 1.2, 1.5, 2.2, 2.9, 3.1, 4.6, 5.2, 6.8, 7.5, 9.1, 10] },
+        { name: "falling", values: [10, 10, 9.9, 7.8, 6.1, 4.2, 3.3, 2.1, 1.6, 1.2, 1.1, 1.1] },
+        { name: "steps", values: [0, 0, 2, 2, 2, 5, 5, 5, 5, 8, 8, 10] },
+        { name: "flat", values: [4, 4, 4, 4] },
+        { name: "empty: nothing drawn", values: [] },
+    ];
+}
+
+export component KitChartSection inherits VerticalLayout {
+    // The working samples: what each one selected, and what it raised last.
+    property <int> types-index: -1;
+    property <int> months-index: -1;
+    property <string> raised: "click a segment or a bar, or Tab to one and press Enter";
+
+    KitSection {
+        title: "StackedBar · BarChart · working, selected, forced states";
+
+        KitRow {
+            name: "StackedBar";
+
+            StackedBar {
+                width: Size.dialog-md;
+                label: "File types";
+                segments: KitChartData.types;
+                selected-index: root.types-index;
+                segment-activated(index) => {
+                    root.types-index = index == root.types-index ? -1 : index;
+                    root.raised = "segment-activated(" + index + ")";
+                }
+            }
+        }
+
+        KitRow {
+            name: "BarChart, age colours";
+
+            BarChart {
+                width: Size.dialog-md;
+                label: "When the space arrived";
+                bars: KitChartData.months;
+                selected-index: root.months-index;
+                bar-activated(index) => {
+                    root.months-index = index == root.months-index ? -1 : index;
+                    root.raised = "bar-activated(" + index + ")";
+                }
+            }
+        }
+
+        KitRow {
+            name: "raised";
+
+            Label {
+                text: root.raised;
+                step: TypeStep.caption;
+                tone: InkTone.muted;
+            }
+        }
+
+        KitRow {
+            name: "BarChart, chart-space";
+
+            BarChart {
+                width: Size.dialog-sm;
+                height: Size.bar-chart-h / 2;
+                label: "Modified in the last 7 days";
+                bars: KitChartData.days;
+                selected-index: 2;
+            }
+        }
+
+        // The shared states less «disabled»: a chart has none.
+        for item in KitData.states: VerticalLayout {
+            if item.enabled: KitRow {
+                name: "StackedBar · " + item.name;
+
+                StackedBar {
+                    width: Size.dialog-sm;
+                    label: "File types, " + item.name;
+                    segments: KitChartData.types;
+                    kit-state: item.state;
+                }
+            }
+        }
+
+        for item in KitData.states: VerticalLayout {
+            if item.enabled: KitRow {
+                name: "BarChart · " + item.name;
+
+                BarChart {
+                    width: Size.dialog-sm;
+                    height: Size.bar-chart-h / 2;
+                    label: "Days, " + item.name;
+                    bars: KitChartData.days;
+                    kit-state: item.state;
+                }
+            }
+        }
+    }
+
+    KitSection {
+        title: "Sparkline · rising, falling, steps, flat, empty";
+
+        for line in KitChartData.lines: KitRow {
+            name: line.name;
+
+            Sparkline {
+                values: line.values;
+                label: line.name;
+            }
+        }
+    }
+
+    KitSection {
+        title: "StatTile · figure and caption, cut figure";
+
+        KitRow {
+            name: "Statistics › Sizes";
+
+            StatTile {
+                width: Size.side-panel / 2;
+                value: "5.30 GB";
+                caption: "lost to rounding: every file takes at least 4 KB";
+            }
+
+            StatTile {
+                width: Size.side-panel / 2;
+                value: "1.21 GB";
+                caption: "saved by NTFS compression";
+            }
+
+            StatTile {
+                width: Size.side-panel / 2;
+                value: "3.42 GB";
+                caption: "hard links counted once";
+            }
+        }
+
+        KitRow {
+            name: "too narrow: rest on it";
+
+            StatTile {
+                width: Size.bar-w;
+                value: "1,234,567.89 GB";
+                caption: "cut";
+            }
+        }
+    }
+}

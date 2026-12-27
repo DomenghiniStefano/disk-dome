@@ -1,0 +1,95 @@
+// StackedBar (`docs/screens.md` § 4.5, the File types card): the parts of a whole side by side in one bar
+// `stacked-bar-h` tall, each segment as wide as its share of the sum, in its own colour (the screen gives it: a file
+// category's), `chart-gap` apart (the gaps show the ground under the bar), the bar's two ends rounded `radius-swatch`.
+// Every segment says its label and detail on hover and keyboard focus (`label: detail`), and has its row for a screen
+// reader; a click, or Enter or Space on the keyboard's segment, raises `segment-activated` (the File types card
+// highlights that category in the map). The screen shows the choice through `selected-index`: the other segments fade
+// by `Opacity.dimmed`. One Tab stop: ← → walk the segments, Home and End reach the ends (`chart-marks.slint`). A
+// segment of 0 or below takes no room, but the keys still stop on it: a screen leaves such a segment out. A new value is
+// drawn at once: the data never moves (`docs/slint.md` › Motion). As wide as its layout gives it (a small dialog's
+// width when nothing says).
+//
+// Like Recharts' stacked bar with one category axis, minus the axis, the legend and the animation: the card writes the
+// legend beside it, and § 4.7 wants no motion on the data. Slint has no loops to add the shares up: Rust places the
+// segments (`ChartPath.spans`, `crates/dome-ui/src/chart.rs`), in whole pixels so every gap is exactly `chart-gap`.
+
+import { Size } from "../../tokens/size.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { KitState } from "../../kit-state.slint";
+import { ChartSegment, ChartSpan, ChartPath } from "chart-path.slint";
+import { ChartGroup, ChartMark, ChartLook } from "chart-marks.slint";
+
+export { ChartSegment }
+export component StackedBar {
+    in property <[ChartSegment]> segments;
+    // The segment the screen shows as chosen, -1 with none; a click does not set it (the screen decides what the click
+    // means).
+    in property <int> selected-index: -1;
+    // What a screen reader calls the bar («File types»).
+    in property <string> label;
+    // The Kit window only (`docs/slint.md` › The Kit): hover and pressed are shown on the segment after the keyboard's.
+    in property <KitState> kit-state: KitState.live;
+    // Who draws its tooltips (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
+    in property <int> tooltip-host;
+
+    // The segment whose tooltip shows, -1 with none (the tests read it).
+    out property <int> tooltip-index: marks.tooltip-index;
+
+    // A segment was clicked, or Enter or Space pressed on the keyboard's segment.
+    callback segment-activated(index: int);
+
+    property <[ChartSpan]> spans: ChartPath.spans(root.segments, root.width, Size.chart-gap);
+
+    height: Size.stacked-bar-h;
+    min-width: 0;
+    preferred-width: Size.dialog-sm;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+
+    forward-focus: marks;
+
+    marks := ChartGroup {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        count: root.segments.length;
+        selected-index: root.selected-index;
+        label: root.label;
+        kit-state: root.kit-state;
+        tooltip-host: root.tooltip-host;
+        activated(index) => {
+            root.segment-activated(index);
+        }
+
+        for segment[index] in root.segments: ChartMark {
+            property <ChartSpan> span: root.spans[index];
+
+            x: self.span.x;
+            y: 0;
+            width: self.span.width;
+            height: root.height;
+            index: index;
+            group: marks.state;
+            label: segment.label;
+            tooltip: segment.detail == "" ? segment.label : @tr("{0}: {1}", segment.label, segment.detail);
+            description: segment.detail;
+            clicked => {
+                marks.click(index);
+            }
+            tooltip-reported(shown) => {
+                marks.report-tooltip(index, shown);
+            }
+
+            segment-fill := Rectangle {
+                background: segment.color;
+                opacity: ChartLook.fill-opacity(index, root.selected-index, root.segments.length);
+                // Only the bar's two ends are round: the first segment drawn starts at 0, the last ends at the width.
+                border-top-left-radius: span.x <= 0 ? Radius.radius-swatch : 0;
+                border-bottom-left-radius: span.x <= 0 ? Radius.radius-swatch : 0;
+                border-top-right-radius: span.x + span.width >= root.width ? Radius.radius-swatch : 0;
+                border-bottom-right-radius: span.x + span.width >= root.width ? Radius.radius-swatch : 0;
+            }
+        }
+    }
+}

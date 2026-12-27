@@ -1,0 +1,110 @@
+// The charts' test window (`tests/chart_headless.rs`, `crates/dome-ui/ui/components/chart/`): a BarChart of five bars
+// (one of 0, one in its own colour), a StackedBar of three segments, a Sparkline that rises, a StatTile wide enough for
+// its figure and one too narrow for it. Each sits at x = `inset`, at a y the test reads, at a width from the tokens; the
+// test drives the selected indices and the sparkline's values, and reads what the charts raised. Tests only; texts are
+// the test's own, not translated.
+
+import {
+    DomeWindow,
+    BarChart,
+    ChartBar,
+    StackedBar,
+    ChartSegment,
+    Sparkline,
+    StatTile,
+    Theme,
+    Size,
+    Spacing,
+} from "@dome-ui";
+
+export component KitChartHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    in property <int> bars-selected-index: -1;
+    in property <int> stack-selected-index: -1;
+    in property <[float]> line-values: [0, 10];
+
+    out property <length> inset: Spacing.space-32;
+    out property <length> chart-width: Size.dialog-sm;
+    out property <length> bars-y: bars.y;
+    out property <length> bars-height: bars.height;
+    out property <length> baseline-y: bars.baseline-y;
+    out property <int> bars-tooltip: bars.tooltip-index;
+    out property <length> stack-y: stack.y;
+    out property <length> stack-height: stack.height;
+    out property <int> stack-tooltip: stack.tooltip-index;
+    out property <length> line-y: line.y;
+    out property <length> line-width: line.width;
+    out property <length> line-height: line.height;
+    out property <length> tile-y: tile.y;
+    out property <bool> tile-cut: tile.value-cut;
+    out property <length> narrow-x: narrow.x;
+    out property <length> narrow-width: narrow.width;
+    out property <bool> narrow-cut: narrow.value-cut;
+    // What the charts raised: the last index and how many times.
+    out property <int> bars-activated-index: -1;
+    out property <int> bars-activations;
+    out property <int> stack-activated-index: -1;
+    out property <int> stack-activations;
+
+    bars := BarChart {
+        x: root.inset;
+        y: root.inset;
+        width: root.chart-width;
+        height: Size.bar-chart-h;
+        label: "Months";
+        selected-index: root.bars-selected-index;
+        bars: [
+            { value: 1, label: "Jan", tooltip: "January: 1 GB" },
+            { value: 2, label: "Feb", tooltip: "February: 2 GB" },
+            { value: 4, label: "Mar", tooltip: "March: 4 GB" },
+            { value: 0, label: "Apr", tooltip: "April: nothing" },
+            { value: 3, label: "May", color: Theme.delta-down },
+        ];
+        bar-activated(index) => {
+            root.bars-activated-index = index;
+            root.bars-activations += 1;
+        }
+    }
+
+    stack := StackedBar {
+        x: root.inset;
+        y: root.inset * 8;
+        width: root.chart-width;
+        label: "File types";
+        selected-index: root.stack-selected-index;
+        segments: [
+            { value: 1, color: Theme.chart-space, label: "Games", detail: "120 GB" },
+            { value: 2, color: Theme.delta-down, label: "Archives" },
+            { value: 2, color: Theme.bar-fill, label: "Other", detail: "240 GB" },
+        ];
+        segment-activated(index) => {
+            root.stack-activated-index = index;
+            root.stack-activations += 1;
+        }
+    }
+
+    line := Sparkline {
+        x: root.inset;
+        y: root.inset * 9;
+        values: root.line-values;
+        label: "Last 10 minutes";
+    }
+
+    tile := StatTile {
+        x: root.inset;
+        y: root.inset * 11;
+        width: root.chart-width / 2;
+        value: "5.30 GB";
+        caption: "lost to rounding";
+    }
+
+    narrow := StatTile {
+        x: root.inset + root.chart-width / 2 + root.inset;
+        y: root.inset * 11;
+        width: Size.bar-w;
+        value: "1,234,567.89 GB";
+        caption: "too narrow";
+    }
+}
