@@ -34,9 +34,15 @@ pub struct Summary {
 }
 
 impl Summary {
-    /// The summary of `tree` (after [`Tree::finish`]) and its `stats`, scanned at `time`. A folder holding less than
-    /// 0.01 % leaves its subfolders out too: they hold less still, so every kept folder's parent is kept.
-    pub fn of(tree: &Tree, stats: &Stats, time: u64, used: u64, free: u64) -> Self {
+    /// The summary of `tree` (after [`Tree::finish`]) and its `stats`, scanned at `time`, on a volume of `capacity_free`
+    /// bytes as the OS tells them; when it does not, the used space is what the scan counted and the free space 0. A
+    /// folder holding less than 0.01 % leaves its subfolders out too: they hold less still, so every kept folder's
+    /// parent is kept.
+    pub fn of(tree: &Tree, stats: &Stats, time: u64, capacity_free: Option<(u64, u64)>) -> Self {
+        let (used, free) = capacity_free
+            .map_or((tree.alloc_bytes(tree.root), 0), |(capacity, free)| {
+                (capacity.saturating_sub(free), free)
+            });
         let floor = tree.alloc_bytes(tree.root) / SHARE_DIVISOR;
         let mut folders = vec![folder(tree, tree.root, 0)];
         // Breadth first, from the list itself: (entry, depth) of each kept folder, in the order of `folders`.
@@ -122,7 +128,7 @@ pub(crate) mod tests {
 
     /// A summary of `tree` with fixed time and space.
     pub fn summary_of(tree: &Tree) -> Summary {
-        Summary::of(tree, &stats(tree), 1_700_000_000, 1_000, 500)
+        Summary::of(tree, &stats(tree), 1_700_000_000, Some((1_500, 500)))
     }
 
     /// Folders nested `levels` deep under the root, each holding one 100-byte file.
@@ -192,6 +198,15 @@ pub(crate) mod tests {
             ]
         );
         assert_eq!((totals(users).files, totals(users).size), (2, 310));
+    }
+
+    #[test]
+    fn the_used_space_is_the_volumes_or_else_what_the_scan_counted() {
+        let tree = nested(1);
+        let told = summary_of(&tree);
+        assert_eq!((told.used, told.free), (1_000, 500));
+        let untold = Summary::of(&tree, &stats(&tree), 0, None);
+        assert_eq!((untold.used, untold.free), (tree.alloc_bytes(tree.root), 0));
     }
 
     #[test]

@@ -448,14 +448,10 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
         }
         // After the hand-over: the window shows the tree while the summary is written.
         if let Some((tree, stats)) = finished {
-            let space = diskdome_platform::volume_space(&root.to_string_lossy());
-            let used = space.map_or_else(
-                || tree.alloc_bytes(tree.root),
-                |space| space.capacity.saturating_sub(space.free),
-            );
-            let free = space.map_or(0, |space| space.free);
+            let space = diskdome_platform::volume_space(&root.to_string_lossy())
+                .map(|space| (space.capacity, space.free));
             let time = u64::try_from(scan_time::now()).unwrap_or(0);
-            save(&root, &Summary::of(&tree, &stats, time, used, free));
+            save(&root, &Summary::of(&tree, &stats, time, space));
         }
     });
 
