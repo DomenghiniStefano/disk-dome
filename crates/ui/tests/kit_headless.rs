@@ -3,7 +3,7 @@
 //! review board's count, and what a screen reader is told of Tabs, the Breadcrumb, the Chip, the Dialog and the Card
 //! (their component files; here because the harness has no debug info).
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves the Kit as BMP in dark / normal and light / compact, for a look.
+//! `DISKDOME_KIT_SHOTS=<folder>` also saves the whole Kit as BMP pieces, dark / normal and light / compact, for a look.
 
 #![cfg(feature = "kit")]
 
@@ -23,7 +23,7 @@ use slint::{ComponentHandle, Model};
 use support::kit::on_kit_thread;
 
 const WIDTH: u32 = 1280;
-/// The window's height until the Kit is built: each shot then takes the whole page's (`fit_the_page`).
+/// The window's height until the Kit is built: each shot then takes the page in pieces (`shoot_the_page`).
 const HEIGHT: u32 = 800;
 
 /// The theme switch's «Dark» segment, in the Kit's top bar (logical pixels).
@@ -185,8 +185,15 @@ fn kit_switches_work_by_keyboard_and_pointer() {
     on_kit_thread(kit_run);
 }
 
-/// The fill of the one button named `label`, read in its left padding.
-fn fill_of(headless: &Headless, kit: &KitWindow, label: &str) -> [u8; 4] {
+/// The fill of the one button named `label`, read in its left padding, the page first scrolled to put the button at
+/// its top.
+fn fill_of(headless: &mut Headless, kit: &KitWindow, label: &str) -> [u8; 4] {
+    let top = kit.global::<Size>().get_toolbar();
+    let y = only(kit, label, AccessibleRole::Button)
+        .absolute_position()
+        .y;
+    kit.set_page_y(kit.get_page_y() - (y - top));
+    headless.frame();
     let button = only(kit, label, AccessibleRole::Button);
     let (at, size) = (button.absolute_position(), button.size());
     headless.pixel(
@@ -195,20 +202,39 @@ fn fill_of(headless: &Headless, kit: &KitWindow, label: &str) -> [u8; 4] {
     )
 }
 
-/// The tallest window a shot of the whole page takes. Slint's software renderer works in `i16` (at most 32767 px), and
-/// the section crossing the window's bottom edge adds its own height to its place there: past this, a page taller than
-/// `i16` overflows the renderer (measured: the Kit at 33079 px, a window of 32767 px). Below it, the shot is cut.
-const SHOT_MAX_HEIGHT: u32 = 30_000;
+/// The tallest window a piece of a shot takes. Slint's software renderer works in `i16` (at most 32767 px), and the
+/// section crossing the window's bottom edge adds its own height to its place there: a window as tall as the whole Kit
+/// (33079 px, measured) overflows it, so the page is shot in pieces of this height.
+const SHOT_PIECE: u32 = 10_000;
 
-/// The window made as tall as the top bar and the Kit's whole page, so a shot holds every section, the last ones
-/// included, whatever the page grows to (it is shorter in compact), up to `SHOT_MAX_HEIGHT`.
-fn fit_the_page(headless: &mut Headless, kit: &KitWindow) {
-    headless.resize(
-        WIDTH,
-        (kit.get_full_height().ceil() as u32).min(SHOT_MAX_HEIGHT),
-    );
+/// Saves the Kit's whole page as `<name>-0`, `<name>-1`… : the window as tall as the top bar and the page, at most
+/// `SHOT_PIECE`, and the page scrolled down one window at a time, the last piece ending at the page's end (it overlaps
+/// the one before). Every section is in a shot whatever the page grows to (it is shorter in compact). The page is left
+/// at its top.
+fn shoot_the_page(headless: &mut Headless, kit: &KitWindow, name: &str) {
+    let window = (kit.get_full_height().ceil() as u32).min(SHOT_PIECE);
+    headless.resize(WIDTH, window);
     // The same size as before draws nothing new into the new buffer.
     headless.request_redraw();
+    headless.frame();
+    // The page under the top bar, and how much of it a window shows.
+    let top = kit.global::<Size>().get_toolbar();
+    let page = kit.get_full_height() - top;
+    let view = window as f32 - top;
+    let mut offset = 0.0_f32;
+    let mut piece = 0;
+    loop {
+        kit.set_page_y(-offset.min((page - view).max(0.0)));
+        headless.request_redraw();
+        headless.frame();
+        headless.save_shot(SHOTS, &format!("{name}-{piece}"));
+        offset += view;
+        if offset >= page {
+            break;
+        }
+        piece += 1;
+    }
+    kit.set_page_y(0.0);
     headless.frame();
 }
 
@@ -232,8 +258,7 @@ fn kit_run() {
         with(KitIssueStatus::Proposed),
         "the proposed count"
     );
-    fit_the_page(&mut headless, &kit);
-    headless.save_shot(SHOTS, "dark-normal");
+    shoot_the_page(&mut headless, &kit, "dark-normal");
     check_what_tabs_tell(&kit);
     check_what_the_dialog_family_tells(&kit);
 
@@ -260,12 +285,11 @@ fn kit_run() {
     // them, or it shows the moment of the switch, the light ink on the dark fills.
     headless.wait(PAST_BASE);
     assert_eq!(
-        fill_of(&headless, &kit, SECONDARY_BUTTON),
+        fill_of(&mut headless, &kit, SECONDARY_BUTTON),
         rgba(kit.global::<Theme>().get_control()),
         "a secondary button's fill has reached the light theme"
     );
-    fit_the_page(&mut headless, &kit);
-    headless.save_shot(SHOTS, "light-compact");
+    shoot_the_page(&mut headless, &kit, "light-compact");
 
     // A click chooses a segment and turns the focus ring off.
     headless.click(DARK_SEGMENT.0, DARK_SEGMENT.1);
