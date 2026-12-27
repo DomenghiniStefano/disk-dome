@@ -26,7 +26,8 @@ pub const NONE: u32 = u32::MAX;
 
 /// The scanned tree.
 ///
-/// Every `Vec` indexed by entry has the same length (`len()`); `child_start` has one more element.
+/// Every `Vec` indexed by entry has the same length (`len()`); `child_start` has one more element, `child_end` none
+/// until the first edit.
 #[derive(Debug, Default)]
 pub struct Tree {
     /// Every name, UTF-8.
@@ -51,17 +52,28 @@ pub struct Tree {
     /// Number of the file's security descriptor (NTFS `security_id`), [`SECURITY_OTHER`] above 16 bits.
     /// The owner is resolved from it later, through a table of descriptors.
     pub security: Vec<u16>,
-    /// CSR: the children of entry `i` are `children[child_start[i]..child_start[i + 1]]`.
+    /// CSR: the children of entry `i` are `children[child_start[i]..child_end[i]]`, and `child_start[i + 1]` stands for
+    /// `child_end[i]` while `child_end` is empty. Read through [`Tree::children`].
     pub child_start: Vec<u32>,
+    /// Empty while every list ends where the next begins (after [`Tree::finish`]); the first edit of a list fills it
+    /// (`crates/core/src/edit.rs`), so a scan that is never edited pays nothing for it.
+    pub child_end: Vec<u32>,
     pub children: Vec<u32>,
     /// The files inside each folder, at every level (`docs/screens.md` § 4.9, Files), counted by [`Tree::finish`]; 0
     /// for a file. Empty before `finish`, like `child_start`; read through [`Tree::files_inside`].
     pub files: Vec<u32>,
     pub root: u32,
-    /// The folders in breadth-first order and the files' extension numbers, built on first use; [`Tree::finish`]
-    /// drops them.
+    /// The folders in breadth-first order, the files' extension numbers and the extra hard links, built on first use,
+    /// kept right by the edits; [`Tree::finish`] drops them.
     pub derived: Derived,
+    /// Bumped by every edit and every [`Tree::finish`]: a reader that kept numbers of the tree compares it to know they
+    /// are stale. Read through [`Tree::generation`].
+    pub generation: u64,
 }
+
+/// A tree the interface edits while workers read it: the workers read under the read lock, each edit takes the write
+/// lock for its own few microseconds (`docs/decisions.md`).
+pub type SharedTree = std::sync::Arc<std::sync::RwLock<Tree>>;
 
 impl Tree {
     /// A tree with `len` empty slots.
@@ -80,10 +92,12 @@ impl Tree {
             attrs: vec![0; len],
             security: vec![0; len],
             child_start: Vec::new(),
+            child_end: Vec::new(),
             children: Vec::new(),
             files: Vec::new(),
             root: 0,
             derived: Derived::default(),
+            generation: 0,
         }
     }
 
@@ -146,10 +160,20 @@ impl Tree {
     /// The children of entry `i` (empty before `finish`).
     pub fn children(&self, i: u32) -> &[u32] {
         let i = i as usize;
-        match (self.child_start.get(i), self.child_start.get(i + 1)) {
+        let end = if self.child_end.is_empty() {
+            self.child_start.get(i + 1)
+        } else {
+            self.child_end.get(i)
+        };
+        match (self.child_start.get(i), end) {
             (Some(&start), Some(&end)) => &self.children[start as usize..end as usize],
             (Some(_), None) | (None, Some(_)) | (None, None) => &[],
         }
+    }
+
+    /// Bumped by every edit and every [`Tree::finish`].
+    pub fn generation(&self) -> u64 {
+        self.generation
     }
 
     /// The files inside folder `i`, at every level; `None` for a file (`docs/screens.md` § 4.3: a file has no file
@@ -195,6 +219,7 @@ impl Tree {
             + self.attrs.capacity() * 2
             + self.security.capacity() * 2
             + self.child_start.capacity() * 4
+            + self.child_end.capacity() * 4
             + self.children.capacity() * 4
             + self.files.capacity() * 4
             + self.derived.heap_bytes()
