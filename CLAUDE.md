@@ -78,7 +78,8 @@ Modified, Created in its Columns… menu; moved and resized by the user), the ma
 splitters, kept for the session.
 The engine also has the file categories and the totals per extension (`diskdome_core::stats`), the filters (the
 per-file predicate, the filtered folder totals and the written-filter parser, `diskdome_core::{Filter, FilteredTotals,
-parse_search}`), this PC's volumes, a volume's free space and Windows' own tools (`diskdome-platform`). Scan mode 1
+parse_search}`), this PC's volumes, a volume's free space, Windows' own tools and the file actions, not yet called by
+the interface (`diskdome_platform::file_ops`: Recycle Bin and restore, permanent delete, rename, move, copy). Scan mode 1
 has its elevated scanner, `diskdome-scanner` (`crates/scanner`), and the interface's call
 `diskdome_platform::elevated::scan_volume` (UAC prompt, shared memory), which «Scan» uses in that mode. A drive scanned
 to its end leaves its summary in `%LOCALAPPDATA%\DiskDome\scans\<volume serial>\` (`diskdome_core::{Summary, compare}`,
@@ -118,7 +119,7 @@ Full description: `docs/architecture.md`.
 | `crates/dome-ui-headless` | `dome-ui-headless` | the off-screen Slint platform of every UI test and measurement: the software renderer into a buffer |
 | `crates/cli` | `diskdome-cli` | benchmarks and export |
 | `crates/scanner` | `diskdome-scanner` | the small elevated component of scan mode 1: reads one volume's `$MFT`, hands the tree back through shared memory |
-| `crates/platform` | `diskdome-platform` | OS services outside the scanners (process memory, this PC's volumes and their free space, Windows' own tools, the own title bar, the directory walk's folder listing, the elevated scan's launch and hand-over, the scan summaries' folder; later the shell actions) |
+| `crates/platform` | `diskdome-platform` | OS services outside the scanners (process memory, this PC's volumes and their free space, Windows' own tools, the own title bar, the directory walk's folder listing, the elevated scan's launch and hand-over, the scan summaries' folder, the file actions; later the shell commands) |
 
 - Data flows one way: scanners write into `core`; `ui`, `treemap` and `cli` read without copying.
 - The data model is one array per field with `u32` indices (for NTFS the index is the MFT record number),
@@ -146,7 +147,7 @@ and after, and the numbers go in the PR.
 ## Project rules
 
 - **OS-specific code** (`#[cfg(windows)]`, `#[cfg(target_os)]`, Windows APIs) only in `crates/scan-ntfs` and
-  `crates/platform` (process memory, the volumes, the title bar and the walk's folder listing now; the shell actions — Recycle Bin, Explorer, Properties — later). The CI builds
+  `crates/platform` (process memory, the volumes, the title bar, the walk's folder listing and the file actions now; the shell commands — Explorer, Properties — later). The CI builds
   on macOS too, so nothing Windows-only leaks elsewhere. Tests and `crates/dome-ui-headless` may branch on the OS
   where the platform under them differs (Segoe UI missing on macOS, Slint's Apple keys).
 - **No `unwrap()` outside tests, no `_ =>` on an enum, no glob imports**: workspace lints in the root

@@ -2,13 +2,15 @@
 //! benchmark reports, a volume's free space, the volumes of this PC ([`volumes`]), Windows' own tools
 //! ([`windows_tools`]), the window's own title bar ([`titlebar`]), the local time zone ([`clock`]),
 //! the folder listing of the directory walk ([`listing`]), the elevated scan's launch and
-//! hand-over ([`elevated`]), and where the scan summaries go ([`summaries`]). The shell actions
-//! (Recycle Bin, Explorer, Properties) will live here too, so no other crate needs `#[cfg(windows)]`.
+//! hand-over ([`elevated`]), where the scan summaries go ([`summaries`]), and the file actions
+//! (Recycle Bin, delete, rename, move, copy: [`file_ops`]). The shell commands (Explorer, Properties)
+//! will live here too, so no other crate needs `#[cfg(windows)]`.
 
 pub mod clock;
 #[cfg(windows)]
 mod com;
 pub mod elevated;
+pub mod file_ops;
 pub mod listing;
 pub mod summaries;
 pub mod titlebar;
