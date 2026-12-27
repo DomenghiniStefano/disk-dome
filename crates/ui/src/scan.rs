@@ -115,6 +115,8 @@ struct Running {
     first_read: Option<(Instant, u64)>,
     /// The time left to read the index, seconds, from the last poll.
     seconds_left: Option<u64>,
+    /// Its tab closed while it ran: asked to stop, and what it returns is dropped (§ 6.13, card #254).
+    dropped: bool,
 }
 
 impl Running {
@@ -245,16 +247,22 @@ struct Shared {
 pub struct Scanner(Rc<Shared>);
 
 impl Scanner {
-    /// `drive`'s tab closed: its scan, its notice and its Explore are dropped, and its row says it is not scanned, unless
-    /// a walk of it runs (a closed tab's drive keeps scanning in the «+» menu's list and keeps what that walk reads).
+    /// `drive`'s tab closed: its scan, its notice and its Explore are dropped, and its row says it is not scanned. A scan
+    /// of it that runs is asked to stop (§ 6.13 «Close tab»: it stops a scan) and what it returns is dropped, its tree
+    /// freed: no tab waits for it.
     pub fn forget(&self, drive: &str) {
         let Some(window) = self.0.window.upgrade() else {
             return;
         };
+        stop(&self.0, |running| running.drive == drive);
         {
             let mut scans = self.0.scans.borrow_mut();
-            if scans.running.iter().any(|running| running.drive == drive) {
-                return;
+            for running in scans
+                .running
+                .iter_mut()
+                .filter(|running| running.drive == drive)
+            {
+                running.dropped = true;
             }
             scans.records.retain(|record| record.drive != drive);
         }
@@ -361,6 +369,7 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
     let progress = Arc::new(ScanProgress::default());
     let (id, has_scan, walk, index) = {
         let mut scans = shared.scans.borrow_mut();
+        // A scan of a closed tab still stopping counts too: two reads of one drive never run together (§ 6.17).
         if scans
             .running
             .iter()
@@ -381,6 +390,7 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
             index: matches!(read, Read::Index(..)),
             first_read: None,
             seconds_left: None,
+            dropped: false,
         });
         let record = scans.record_mut(&drive.name);
         // A new scan says nothing of the last one's end.
@@ -510,6 +520,8 @@ fn poll(weak: &RcWeak<Shared>) {
         .borrow_mut()
         .running
         .iter_mut()
+        // A dropped scan keeps the timer running for its end, but no row shows it any more.
+        .filter(|running| !running.dropped)
         .map(|running| {
             running.measure(now);
             let (ratio, text) = running.share();
@@ -535,7 +547,7 @@ fn poll(weak: &RcWeak<Shared>) {
             ..operation
         });
     }
-    if readings.is_empty() {
+    if shared.scans.borrow().running.is_empty() {
         shared.timer.stop();
     }
     changed(&shared);
@@ -572,6 +584,10 @@ fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<Walked, Fai
         .position(|operation| operation.id == id)
     {
         shared.operations.remove(at);
+    }
+    if running.dropped {
+        // Its tab is gone: the tree (or the error) leaves memory here, unseen.
+        return;
     }
     match result {
         Ok(scan) => {
@@ -700,7 +716,11 @@ fn view(scans: &Scans, drive: &str) -> ScanView {
         seconds_left: seconds_or_unknown(None),
         ..ScanView::default()
     };
-    if let Some(running) = scans.running.iter().find(|running| running.drive == drive) {
+    if let Some(running) = scans
+        .running
+        .iter()
+        .find(|running| running.drive == drive && !running.dropped)
+    {
         view.phase = running.phase();
         view.seconds_left = seconds_or_unknown(running.seconds_left);
         view.files_text = whole_count_text(running.progress.files()).into();
@@ -781,6 +801,7 @@ mod tests {
             index: false,
             first_read: None,
             seconds_left: None,
+            dropped: false,
         }
     }
 

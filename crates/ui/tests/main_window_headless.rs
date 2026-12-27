@@ -1354,3 +1354,29 @@ fn without_a_protected_folder_the_index_cannot_be_chosen() {
     let folders = only(&window, "Folder by folder", AccessibleRole::RadioButton);
     assert_eq!(folders.accessible_checked(), Some(true));
 }
+
+/// § 6.13 «Close tab» and card #254: closing a tab whose scan runs stops that scan; what it returns is dropped, so the
+/// drive goes back to «+» not scanned, with no tree, no operation and no notice.
+#[test]
+fn closing_a_tab_stops_its_scan_and_drops_what_it_read() {
+    let (mut headless, window, fake) = open_scanning();
+    let api = window.global::<DrivesApi>();
+    api.invoke_drive_chosen(0);
+    headless.settle();
+    let z = api.get_tabs().row_data(3).expect("Z:'s tab");
+    api.invoke_scan_requested(z);
+    headless.wait(scan::POLL);
+
+    api.invoke_close_requested(4);
+    // The fake walk returns only on a stop or the test's word: returning proves the stop.
+    fake.returned();
+    let operations = window.global::<OperationsApi>().get_operations();
+    poll_until(&mut headless, || operations.row_count() == 0);
+    let z = api.get_picker_drives().row_data(0).expect("Z: back in «+»");
+    assert_eq!(z.state, DriveScanState::NotScanned);
+    assert!(!z.has_scan);
+    let scans = window.global::<ScanApi>();
+    let view = scans.invoke_view(z, scans.get_tick());
+    assert!(!view.scanned, "the stopped walk's tree is dropped");
+    assert_eq!(view.notice, ScanNotice::None);
+}
