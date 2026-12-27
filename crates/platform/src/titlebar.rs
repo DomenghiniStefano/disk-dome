@@ -27,6 +27,9 @@ pub enum Event {
     MaximizeHover(bool),
     MaximizePressed(bool),
     Maximized(bool),
+    /// The window became the active one (`true`) or another window took over (`false`): an inactive window dims
+    /// its caption, as Windows 11 does.
+    Active(bool),
 }
 
 /// Takes over the title bar of the window. Returns `false` where there is nothing to do (not Windows, not a
@@ -66,10 +69,11 @@ mod imp {
     };
     use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetClientRect, HTCAPTION, HTCLIENT, HTMAXBUTTON, HTTOP, HTTOPLEFT, HTTOPRIGHT, IsZoomed,
-        MINMAXINFO, NCCALCSIZE_PARAMS, SIZE_MAXIMIZED, SM_CXPADDEDBORDER, SM_CYCAPTION,
-        SM_CYSIZEFRAME, SW_MAXIMIZE, SW_RESTORE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-        SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, ShowWindow, WM_GETMINMAXINFO, WM_MOUSEMOVE,
+        GetClientRect, GetForegroundWindow, HTCAPTION, HTCLIENT, HTMAXBUTTON, HTTOP, HTTOPLEFT,
+        HTTOPRIGHT, IsZoomed, MINMAXINFO, NCCALCSIZE_PARAMS, SIZE_MAXIMIZED, SM_CXPADDEDBORDER,
+        SM_CYCAPTION, SM_CYSIZEFRAME, SW_MAXIMIZE, SW_RESTORE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, ShowWindow, WA_INACTIVE, WM_ACTIVATE,
+        WM_GETMINMAXINFO, WM_MOUSEMOVE,
         WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN,
         WM_NCLBUTTONUP, WM_NCMOUSEHOVER, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_SETCURSOR, WM_SIZE,
         WM_SYSCOMMAND,
@@ -156,8 +160,17 @@ mod imp {
                 SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
             );
             emit(Event::Maximized(IsZoomed(hwnd) != 0));
+            // The window was activated before the subclass existed: say where it stands now.
+            emit(Event::Active(GetForegroundWindow() == hwnd));
         }
         true
+    }
+
+    /// What a message says about the window's activation: `WM_ACTIVATE`'s low word is `WA_INACTIVE` when another
+    /// window takes over, `WA_ACTIVE` or `WA_CLICKACTIVE` when this one becomes active (its high word, minimised, is
+    /// left aside). Any other message says nothing.
+    fn activation(msg: u32, wparam: WPARAM) -> Option<Event> {
+        (msg == WM_ACTIVATE).then(|| Event::Active((wparam & 0xffff) as u32 != WA_INACTIVE))
     }
 
     pub fn set_regions(regions: Regions) {
@@ -288,6 +301,10 @@ mod imp {
     ) -> LRESULT {
         // SAFETY: called by Windows for our live window with the arguments of the message.
         unsafe {
+            // Only heard, never answered: the message goes on to DWM and Windows as before.
+            if let Some(event) = activation(msg, wparam) {
+                emit(event);
+            }
             // DWM gets the first look at every message of a window with a custom frame (Microsoft, «Custom Window
             // Frame Using DWM»).
             let mut dwm: LRESULT = 0;
@@ -388,6 +405,52 @@ mod imp {
                 }
                 _ => DefSubclassProc(hwnd, msg, wparam, lparam),
             }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use windows_sys::Win32::Foundation::WPARAM;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            WA_ACTIVE, WA_CLICKACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_NCACTIVATE, WM_SIZE,
+        };
+
+        use super::{Event, activation};
+
+        /// `WM_ACTIVATE`'s high word: the window is minimised.
+        const MINIMIZED: WPARAM = 1 << 16;
+
+        #[test]
+        fn wm_activate_says_whether_the_window_is_active() {
+            assert_eq!(
+                activation(WM_ACTIVATE, WA_ACTIVE as WPARAM),
+                Some(Event::Active(true))
+            );
+            assert_eq!(
+                activation(WM_ACTIVATE, WA_CLICKACTIVE as WPARAM),
+                Some(Event::Active(true)),
+                "activated by a click"
+            );
+            assert_eq!(
+                activation(WM_ACTIVATE, WA_INACTIVE as WPARAM),
+                Some(Event::Active(false))
+            );
+            assert_eq!(
+                activation(WM_ACTIVATE, WA_INACTIVE as WPARAM | MINIMIZED),
+                Some(Event::Active(false)),
+                "minimised: the low word still says inactive"
+            );
+            assert_eq!(
+                activation(WM_ACTIVATE, WA_ACTIVE as WPARAM | MINIMIZED),
+                Some(Event::Active(true)),
+                "the high word is left aside"
+            );
+        }
+
+        #[test]
+        fn other_messages_say_nothing_about_activation() {
+            assert_eq!(activation(WM_SIZE, WA_ACTIVE as WPARAM), None);
+            assert_eq!(activation(WM_NCACTIVATE, 1), None);
         }
     }
 }

@@ -18,6 +18,8 @@ export component KitDriveTabsHarness inherits DomeWindow {
     in-out property <int> current-index: 1;
     // Both sides write: the test opens the dialog, Esc closes it.
     in-out property <bool> dialog-open;
+    // The test sets it, as Windows' activation (`WM_ACTIVATE`).
+    in property <bool> window-active: true;
 
     out property <length> inset: Spacing.space-32;
     out property <length> bar-height: Size.titlebar;
@@ -62,6 +64,7 @@ export component KitDriveTabsHarness inherits DomeWindow {
                     tabs: root.tabs;
                     current-index <=> root.current-index;
                     picker-drives: root.picker-drives;
+                    active: root.window-active;
                     selected(index) => {
                         root.said = "selected " + index;
                     }

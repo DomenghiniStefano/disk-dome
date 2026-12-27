@@ -21,6 +21,8 @@ import { DrivesApi } from "drives-api.slint";
 export global WindowApi {
     // The window is maximised: the middle caption button restores it.
     in property <bool> maximized;
+    // The window is the active one: inactive, the tabs' labels and the caption glyphs dim, as Windows 11's caption.
+    in property <bool> active: true;
     // Where the bar's own controls are, for Windows' hit test: the bar's height, the tabs from `tabs-start` to
     // `tabs-end`, the caption buttons from `captions-start` to the window's end. Written by the bar, read by Rust.
     in-out property <length> bar-height;
@@ -69,6 +71,8 @@ export component TitleBar inherits Rectangle {
 
     height: Size.titlebar;
     background: Theme.frame;
+    // The window's first focus stop: the drive tabs.
+    forward-focus: tabs;
 
     HorizontalLayout {
         padding-left: Spacing.space-8;
@@ -87,6 +91,7 @@ export component TitleBar inherits Rectangle {
             tabs: DrivesApi.tabs;
             current-index <=> DrivesApi.current-index;
             picker-drives: DrivesApi.picker-drives;
+            active: WindowApi.active;
             drive-chosen(index) => {
                 DrivesApi.drive-chosen(index);
             }
@@ -111,6 +116,7 @@ export component TitleBar inherits Rectangle {
 
         captions := CaptionButtons {
             maximized: WindowApi.maximized;
+            active: WindowApi.active;
             minimize-requested => {
                 WindowApi.minimize-requested();
             }

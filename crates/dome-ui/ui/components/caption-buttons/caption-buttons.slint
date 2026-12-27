@@ -1,8 +1,10 @@
 // CaptionButtons (`docs/screens.md` § 2.1): a window's minimise, maximise / restore and close, drawn as Windows 11
 // draws its own for a window that takes its caption away. Three cells `caption-button-w` wide and as tall as the bar
 // that holds them (`titlebar` by default), each with Windows' 10 px glyph (`caption-glyph`, a 1 px `ink` line: a dash,
-// a square, two squares once maximised, a cross); under the pointer a cell takes the `state-hover` veil (`state-press`
-// pressed), Close takes `caption-close` (`caption-close-pressed` pressed) with its cross in `on-caption-close`.
+// a square, two squares once maximised, a cross; `ink-faint` at rest while the window is not the active one, `active`
+// false, as Windows 11 dims an inactive caption, and `ink` again under the pointer); under the pointer a cell takes
+// the `state-hover` veil (`state-press` pressed), Close takes `caption-close` (`caption-close-pressed` pressed) with
+// its cross in `on-caption-close`.
 //
 // Behaviour, as Windows' own caption buttons: a click says what is asked (`minimize-requested`, `maximize-requested`,
 // which also restores, `close-requested`); they are not Tab stops (Alt+Space opens Windows' window menu, Alt+F4 closes),
@@ -11,9 +13,8 @@
 // reads where the buttons start (`x`) and tells Windows that span belongs to the interface. While a dialog is open
 // (`Modal`) the three stay, as Windows keeps the caption of a modal dialog's owner, and Close cancels the dialog opened
 // last (its `cancel()`, as Esc) instead of asking to close the window.
-// What it does not do: dim when the window is inactive (no activation event yet), Snap Layouts on hover (Windows shows
-// it only on its own maximise button, decision of 2026-11-25); Alt+F4 and the taskbar's «Close window» are Windows'
-// and still close the window under a dialog.
+// What it does not do: Snap Layouts on hover (Windows shows it only on its own maximise button, decision of
+// 2026-11-25); Alt+F4 and the taskbar's «Close window» are Windows' and still close the window under a dialog.
 
 import { Size } from "../../tokens/size.slint";
 import { Border } from "../../tokens/border.slint";
@@ -46,8 +47,10 @@ global CaptionLook {
         return pressed ? Theme.caption-close-pressed : hovered ? Theme.caption-close : transparent;
     }
 
-    public pure function ink(kind: CaptionKind, hovered: bool, pressed: bool) -> color {
-        return kind == CaptionKind.close && (hovered || pressed) ? Theme.on-caption-close : Theme.ink;
+    // An inactive window's glyphs are faint until the pointer reaches them, as Windows 11's.
+    public pure function ink(kind: CaptionKind, hovered: bool, pressed: bool, active: bool) -> color {
+        return kind == CaptionKind.close && (hovered || pressed) ? Theme.on-caption-close
+            : active || hovered || pressed ? Theme.ink : Theme.ink-faint;
     }
 }
 
@@ -55,6 +58,7 @@ global CaptionLook {
 component CaptionCell {
     in property <CaptionKind> kind;
     in property <bool> maximized;
+    in property <bool> active;
     // Its accessible name and tooltip.
     in property <string> label;
     in property <KitState> kit-state;
@@ -84,7 +88,7 @@ component CaptionCell {
         viewbox-width: root.grid;
         viewbox-height: root.grid;
         commands: CaptionLook.glyph(root.kind, root.maximized);
-        stroke: CaptionLook.ink(root.kind, press.hovered, press.pressed);
+        stroke: CaptionLook.ink(root.kind, press.hovered, press.pressed, root.active);
         stroke-width: Border.border-hairline;
         accessible-role: none;
     }
@@ -109,6 +113,8 @@ component CaptionCell {
 export component CaptionButtons {
     // The window is maximised: the middle button restores it, with the restore glyph and name.
     in property <bool> maximized;
+    // The window is the active one; false dims the glyphs at rest (`ink-faint`): only the ink changes.
+    in property <bool> active: true;
     // The Kit window only (`docs/slint.md` › The Kit): every button shows the state.
     in property <KitState> kit-state: KitState.live;
 
@@ -121,6 +127,7 @@ export component CaptionButtons {
     HorizontalLayout {
         CaptionCell {
             kind: CaptionKind.minimize;
+            active: root.active;
             label: @tr("Minimize");
             kit-state: root.kit-state;
             clicked => {
@@ -130,6 +137,7 @@ export component CaptionButtons {
 
         CaptionCell {
             kind: CaptionKind.maximize;
+            active: root.active;
             maximized: root.maximized;
             label: root.maximized ? @tr("Restore") : @tr("Maximize");
             kit-state: root.kit-state;
@@ -140,6 +148,7 @@ export component CaptionButtons {
 
         CaptionCell {
             kind: CaptionKind.close;
+            active: root.active;
             label: @tr("Close");
             kit-state: root.kit-state;
             // With a dialog open it closes the dialog, not the window.
