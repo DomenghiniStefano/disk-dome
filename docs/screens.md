@@ -506,10 +506,11 @@ changes only then.
 | | Compare two folders side by side | MFT | after v1 |
 
 **Saved scan summaries** (what Compare, History and the instant view at the next launch use): after every scan
-DiskDome writes the folders down to 6 levels or above 0.01 % of the drive, each with its MFT file reference (record
-and sequence, so a moved or renamed folder is still the same folder), the totals per extension and category,
+of a whole drive read to its end DiskDome writes the folders down to 6 levels that hold at least 0.01 % of the drive,
+each with its MFT file reference (record and sequence, so a moved or renamed folder is still the same folder; not
+kept yet: until the Compare card, folders match by path), the totals per extension and category,
 and the drive's used and free space; 1–3 MB per scan, in `%LOCALAPPDATA%\DiskDome\scans\<volume serial>\`, never a
-file's content. Kept: the last 30 and one per month (owner, 2026-11-24).
+file's content. Kept: the last 30 and one per month (owner, 2026-11-24; not pruned yet, every summary stays).
 
 **Comparing with a saved scan** (owner, 2026-11-25, card «Analisi salvate e confronto»; working in «Main» › Timeline):
 
@@ -1493,7 +1494,7 @@ the rest is checked in the Kit as the components are built.
 | 11 | **Windows' own tools** | each button of «Windows' space» (§ 4.5) on Windows 10 and 11, as a standard user | the right tool opens; DiskDome never elevates (a tool that needs it shows its own UAC prompt) |
 | 12 | **Dates and allocated sizes from the MFT** | step 3's reader: last-modified date, allocated size, compressed and sparse flags, link count for 1 000 sample files | equal to what Explorer's Properties shows; the age buckets and the «lost space» tiles add up to the drive's numbers |
 | 13 | **The new per-entry fields** (done 2026-11-24: 61.5 bytes per entry, peak 0.89 GB) | allocated size, modified time, attributes, owner and flags added to the model, `diskdome-cli` on the reference drive | the targets of `docs/architecture.md` § Performance targets still met; the numbers in the PR |
-| 14 | **Saved summaries** | write and read a summary of the reference drive; compare two | ≤ 3 MB, written in < 200 ms after the scan, read in < 100 ms at launch |
+| 14 | **Saved summaries** | write and read a summary of the reference drive; compare two (`diskdome-cli summary`, `summary-compare`) | ≤ 3 MB, written in < 200 ms after the scan, read in < 100 ms at launch |
 | 15 | **Narrator** | the Kit's components and the table, map and charts with Narrator on Windows 11; announcements of a finished scan and of an error | every element of `docs/slint.md` › Accessibility and languages read as written; announcements without moving the focus, or a fallback (a hidden live text) |
 | 16 | **Drive removed** | unplug a USB drive during an MFT scan, a folder walk and a move | the scan stops cleanly with the info bar of § 6.14, the model stays readable, no file action half-done without a report |
 | 17 | **Long paths** | open, rename, move and delete files with paths over 260 characters | every action works through long-path APIs; File Explorer's limit is reported as in § 6.14 |
