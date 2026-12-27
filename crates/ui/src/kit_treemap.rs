@@ -9,14 +9,14 @@ use std::sync::Arc;
 
 use diskdome_core::FileCategory;
 use diskdome_core::stats::Stats;
-use diskdome_treemap::{CATEGORIES, MapSource, SHADES, Theme};
+use diskdome_treemap::{CATEGORIES, MapSource, NamesMode, SHADES, Theme};
 use slint::{
     ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel, Weak,
 };
 
 use crate::file_types::{Highlight, WindowLook};
 use crate::generated::{FileTypesFilter, KitTreemapData, KitWindow};
-use crate::map_view::{Colours, EMPTY_RECT, MapView, TreeDrive, map_direction, rect, rgb};
+use crate::map_view::{Colours, EMPTY_RECT, MapView, NAMES, TreeDrive, map_direction, rect, rgb};
 use crate::table_cells::size_text;
 use crate::test_tree::{add, empty};
 
@@ -160,6 +160,7 @@ impl Wired {
             Show::Nothing => {}
             Show::Hover => show_hover(&map, &data),
             Show::Selection => show_selection(&map, &data),
+            Show::Names => show_labels(&mut map, &kit, &data),
             Show::Highlight => {
                 let buffer = map.paint(&kit_colours(&kit));
                 show_drawn(&mut map, &kit, &data, buffer);
@@ -179,6 +180,8 @@ enum Show {
     Nothing,
     Hover,
     Selection,
+    /// The names alone, for another «Names» choice.
+    Names,
     /// The buffer drawn again over the same layout, the side panel's highlight dimming the rest, and the names.
     Highlight,
     /// The buffer, the names, and everything over them.
@@ -193,6 +196,10 @@ fn show_drawn(
     buffer: SharedPixelBuffer<Rgba8Pixel>,
 ) {
     data.set_buffer(slint::Image::from_rgba8(buffer));
+    show_labels(map, kit, data);
+}
+
+fn show_labels(map: &mut MapView, kit: &KitWindow, data: &KitTreemapData<'_>) {
     data.set_labels(ModelRc::new(VecModel::from(
         map.labels(kit.window().scale_factor()),
     )));
@@ -321,6 +328,30 @@ pub fn install(kit: &KitWindow) {
                 say(data, "already at the drive".to_owned());
                 Show::Nothing
             }
+        });
+    });
+    // The «Names» choice (§ 4.4): its segments are `NamesMode::ALL` in order, the map's own default chosen first.
+    data.set_names(
+        NamesMode::ALL
+            .iter()
+            .position(|&mode| mode == NAMES)
+            .and_then(|at| i32::try_from(at).ok())
+            .unwrap_or(0),
+    );
+    let w = wired.clone();
+    data.on_names_chosen(move |index| {
+        w.run(|map, data| {
+            let Some(&mode) = usize::try_from(index)
+                .ok()
+                .and_then(|at| NamesMode::ALL.get(at))
+            else {
+                return Show::Nothing;
+            };
+            if !map.set_names(mode) {
+                return Show::Nothing;
+            }
+            say(data, format!("names: {}", mode.key()));
+            Show::Names
         });
     });
     // The side panel totals the same drive the map draws; its clicks highlight in the map, its double clicks add a chip
@@ -886,6 +917,35 @@ mod tests {
         assert!(
             at_300 < at_100,
             "{at_300} names at 300 %, {at_100} at 100 %"
+        );
+    }
+
+    /// § 4.4 «Names»: None names nothing, Few at most 64, Many (the default) more and at most 260, All at most 700; the
+    /// same choice again places nothing anew.
+    #[test]
+    fn the_names_choice_sets_how_many_names_the_map_gets() {
+        let mut map = drawn();
+        assert_eq!(map.names(), NamesMode::Many, "Many until the user chooses");
+        assert!(!map.set_names(NamesMode::Many));
+        let mut count = |mode| {
+            map.set_names(mode);
+            map.labels(1.0).len()
+        };
+        let (none, few, many, all) = (
+            count(NamesMode::None),
+            count(NamesMode::Few),
+            count(NamesMode::Many),
+            count(NamesMode::All),
+        );
+        assert_eq!(none, 0);
+        assert!(few > 0 && few <= NamesMode::Few.cap(), "{few} with Few");
+        assert!(
+            many > few && many <= NamesMode::Many.cap(),
+            "{many} with Many, {few} with Few"
+        );
+        assert!(
+            all >= many && all <= NamesMode::All.cap(),
+            "{all} with All, {many} with Many"
         );
     }
 

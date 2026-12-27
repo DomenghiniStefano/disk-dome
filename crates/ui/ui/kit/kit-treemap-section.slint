@@ -6,7 +6,8 @@
 // anchor; Ctrl moves only the cursor, ringed while the keyboard moves, and Space selects it, Ctrl+Space adds or removes
 // it), a double click, Enter or Ctrl+wheel forward zooms to its folder, Backspace, Alt+↑ or Ctrl+wheel back goes
 // up, a right click or the Menu key asks for a menu (the line under the map says what it was asked for), the names are
-// placed by `NamePlacer` (a folder drawn as one piece with the folder icon), and a click on a file type in the side
+// placed by `NamePlacer` (a folder drawn as one piece with the folder icon) as many as the «Names» control under the
+// map asks (None · Few · Many · All, § 4.4), and a click on a file type in the side
 // panel at its right (`src/file_types.rs`, `crates/ui/ui/file-types-panel.slint`) dims the map but for that extension or
 // category, the names there with it. The map is drawn again only when its size, the zoom, the theme or the highlight
 // changes. Under it, the header of a folder in the Folders style, alone (the fake drive is drawn in Vignette). The
@@ -19,6 +20,7 @@ import {
     InkTone,
     Label,
     Opacity,
+    SegmentedControl,
     Size,
     Spacing,
     Theme,
@@ -45,6 +47,8 @@ export global KitTreemapData {
     // The keyboard cursor: where the arrows move from, selected or not.
     in property <TreemapRect> cursor-rect;
     in property <[TreemapLabel]> labels;
+    // The «Names» choice (§ 4.4), an index into None · Few · Many · All: Rust sets the map's default.
+    in property <int> names;
     // What the map shows now (for screen readers), what is under the pointer, and what it last asked for.
     in property <string> description;
     in property <string> hovered;
@@ -80,6 +84,8 @@ export global KitTreemapData {
     callback stepped(direction: TreemapDirection, control: bool, shift: bool);
     // Space: select the cursor, Ctrl+Space adds or removes it, Shift+Space extends from the anchor.
     callback cursor-selected(control: bool, shift: bool);
+    // A «Names» segment was chosen: the names are placed again.
+    callback names-chosen(index: int);
     // A filter chip was clicked, or its `x` pressed.
     callback filter-opened(index: int);
     callback filter-removed(index: int);
@@ -204,6 +210,15 @@ export component KitTreemapSection inherits VerticalLayout {
             enable := Checkbox {
                 text: "Enabled";
                 state: CheckboxState.checked;
+            }
+
+            SegmentedControl {
+                items: [{ text: "None" }, { text: "Few" }, { text: "Many" }, { text: "All" }];
+                current-index: KitTreemapData.names;
+                selected(index) => {
+                    KitTreemapData.names-chosen(index);
+                }
+                accessible-label: "Names";
             }
 
             Label {
