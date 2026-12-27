@@ -15,12 +15,14 @@ pub mod category;
 mod finish;
 pub mod flag;
 mod names;
+mod progress;
 pub mod stats;
 mod tree;
 
 pub use category::{FileCategory, category_of};
 pub use finish::FinishStats;
 pub use names::Names;
+pub use progress::ScanProgress;
 pub use stats::{Extension, ExtensionRow, Stats, Totals, stats};
 pub use tree::{Entry, NONE, SECURITY_OTHER, Tree};
 
