@@ -30,6 +30,8 @@ const KEPT: [usize; 3] = [0, 10_000, 50_000];
 const DIMMED: f32 = 0.30;
 /// A sparser map where every mode reaches its cap.
 const SPARSE_FILES: usize = 3_000;
+/// The names' placement in release, at most (`docs/screens.md` § 12 test 10).
+const PLACEMENT_TARGET_MS: f64 = 2.0;
 
 /// Category base colours, `docs/slint.md` › Colour; every shade in its base.
 const PALETTE: Palette = Palette::flat([
@@ -350,12 +352,14 @@ fn main() -> std::io::Result<()> {
         "| Layout | Names | Placed (name+size / name / small) | Placement ms (median / p95) |"
     );
     println!("| --- | --- | --- | --- |");
+    let mut slowest = 0.0f64;
     for style in [MapStyle::Vignette, MapStyle::Folders] {
         layout.compute(&tree, root, WIDTH, HEIGHT, &style.layout_options());
         for mode in NamesMode::ALL {
             let (median, p95) = time(args.runs, || {
                 placer.place(&layout, &tree, mode, &LabelMetrics::DEFAULT);
             });
+            slowest = slowest.max(p95);
             let labels = placer.labels();
             let tier = |t: diskdome_treemap::Tier| labels.iter().filter(|l| l.tier == t).count();
             println!(
@@ -383,6 +387,7 @@ fn main() -> std::io::Result<()> {
         let (median, p95) = time(args.runs, || {
             placer.place(&layout, &sparse, mode, &LabelMetrics::DEFAULT);
         });
+        slowest = slowest.max(p95);
         let labels = placer.labels();
         let tier = |t: diskdome_treemap::Tier| labels.iter().filter(|l| l.tier == t).count();
         println!(
@@ -395,6 +400,15 @@ fn main() -> std::io::Result<()> {
             tier(diskdome_treemap::Tier::Small),
         );
     }
+    println!();
+    println!(
+        "Placement, slowest p95: {slowest:.3} ms; target ≤ {PLACEMENT_TARGET_MS} ms: {}",
+        if slowest <= PLACEMENT_TARGET_MS {
+            "met"
+        } else {
+            "MISSED"
+        }
+    );
 
     if let Some(dir) = &args.out {
         layout.compute(

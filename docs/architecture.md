@@ -225,8 +225,9 @@ bytes per entry `CoreSource` computes, since a borrowing source cannot sit besid
   coloured with its largest category; the gaps, the «Folders» frames and the free-space block of
   `docs/screens.md` § 4.4.
 - `render`: the eight styles of § 4.4, bands of 16 rows drawn in parallel, buffers reused between frames.
-- `names`: greedy placement of the names, never overlapping, three tiers, caps 64 / 260 / 700; text widths
-  estimated from an average advance, so the crate needs no font.
+- `names`: greedy placement of the names, never overlapping, three tiers, caps 64 / 260 / 700; a name gets its
+  rectangle's whole inner width and Slint measures and elides the text there, so the crate needs no font (only the
+  room for four characters is estimated, from an average advance).
 
 Measured (cards 4.T4 and 4.T10, `cargo run -p diskdome-treemap --release --example map_bench`, 1920×1080,
 ~51 000 rectangles, 8 cores): layout 6.5 ms, redraw 0.4–1.6 ms median / ≤ 1.9 ms p95 depending on the style

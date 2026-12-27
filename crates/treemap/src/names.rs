@@ -3,8 +3,9 @@
 //! Greedy: first the folders drawn as one piece, then the files, largest rectangle first, each
 //! taking the largest tier it has room for, until the mode's cap. A name sits at the top left of
 //! its own rectangle, inside it, and rectangles never overlap, so names never overlap either, nor
-//! cover a «Folders» header (file rectangles lie below the headers). Slint draws the text; text
-//! width is estimated from an average glyph advance per tier, no font is read here.
+//! cover a «Folders» header (file rectangles lie below the headers). Slint draws the text: a name
+//! gets its rectangle's whole inner width and Slint measures and elides it there, so no font is
+//! read here. Only the room for four characters is estimated, from an average glyph advance.
 //!
 //! Only the `cap` largest candidates are sorted (a partial selection first), so placing 700 names
 //! among 50 000 rectangles does not sort all of them.
@@ -119,23 +120,18 @@ pub struct LabelMetrics {
     /// Physical pixels per logical pixel: the window's scale factor (1.5 at 150 %).
     pub scale: f32,
     /// Average glyph advance of the name, per tier (`caption-strong` 12 px, `map-name` 11 px,
-    /// `map-name-xs` 10 px).
+    /// `map-name-xs` 10 px), for the room of four characters only.
     pub advance: [f32; 3],
-    /// Average glyph advance of the size line (`caption`, 12 px).
-    pub size_advance: f32,
-    /// Characters of a size line («123.4 GiB»).
-    pub size_chars: u32,
     /// Folder icon and its gap before the name.
     pub folder_icon: f32,
 }
 
 impl LabelMetrics {
-    /// Segoe UI estimates at 100 %; the interface may pass measured values.
+    /// At 100 %. The advances sit 6–9 % above Segoe UI Bold's mean advance over common file names (6.22, 5.70 and
+    /// 5.18 px at 12, 11 and 10 px), so the four characters' room errs on the generous side.
     pub const DEFAULT: LabelMetrics = LabelMetrics {
         scale: 1.0,
         advance: [6.6, 6.2, 5.6],
-        size_advance: 6.2,
-        size_chars: 9,
         folder_icon: 14.0,
     };
 
@@ -168,8 +164,8 @@ impl Default for LabelMetrics {
 /// A name to draw.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Label {
-    /// Where the text goes (top left of the rectangle, inside its padding, clipped to it); the
-    /// name is elided at the end to fit.
+    /// Where the text goes: the rectangle's whole width inside its padding, from its top left, one
+    /// or two lines tall; Slint elides the name at the end to fit.
     pub rect: Rect,
     /// Index of the named rectangle in [`Layout::rects`].
     pub item: u32,
@@ -281,16 +277,12 @@ fn fit<S: MapSource>(
         if inner < icon + MIN_CHARS.min(chars.max(1)) as f32 * advance {
             continue;
         }
-        let mut text = icon + chars as f32 * advance;
-        if tier == Tier::NameSize {
-            text = text.max(metrics.size_chars as f32 * metrics.px(metrics.size_advance));
-        }
         let x0 = r.rect.x0 + pad;
         let y0 = r.rect.y0 + pad;
         let rect = Rect::new(
             x0,
             y0,
-            (x0 + text.ceil() as i32).min(r.rect.x1 - pad),
+            r.rect.x1 - pad,
             (y0 + metrics.whole(tier.text_height())).min(r.rect.y1),
         );
         return Some(Label {
@@ -431,6 +423,34 @@ mod tests {
                 assert_eq!(kind, RectKind::Piece);
             }
         }
+    }
+
+    /// Slint measures the text, not this crate: a short name still gets its rectangle's whole width inside the
+    /// padding, so a font a little wider than the estimate is never elided while its rectangle has room.
+    #[test]
+    fn a_name_gets_its_rectangles_whole_inner_width() {
+        let mut t = SimpleTree::new();
+        t.add_file(SimpleTree::ROOT, 1_000, 3, 5);
+        t.finish();
+        let mut layout = Layout::new();
+        layout.compute(
+            &t,
+            SimpleTree::ROOT,
+            400,
+            300,
+            &MapStyle::Flat.layout_options(),
+        );
+        let mut placer = NamePlacer::new();
+        let labels = placer.place(&layout, &t, NamesMode::Many, &LabelMetrics::DEFAULT);
+        assert_eq!(labels.len(), 1, "the one file is named");
+        let label = labels[0];
+        let item = layout.rects()[label.item as usize].rect;
+        let pad = label.tier.padding();
+        assert_eq!(
+            (label.rect.x0, label.rect.x1),
+            (item.x0 + pad, item.x1 - pad),
+            "{label:?} in {item:?}"
+        );
     }
 
     /// § 4.4's sizes are logical pixels and the layout's are physical: at 150 % every one is 1.5 times larger (rounded
