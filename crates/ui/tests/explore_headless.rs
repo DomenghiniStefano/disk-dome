@@ -1,11 +1,11 @@
 //! Explore off screen (`crates/ui/ui/screens/explore.slint`, `src/explore.rs`), on the test window `KitExploreHarness`
 //! over a small scan the test builds: the root's rows largest first, a folder opened and closed by its chevron and by
-//! → ←, the columns of § 4.9 (Files, Modified; Created hidden), the sort by a header's click, the selection by clicks
-//! and keys (§ 6.1), one selection shared by the table and the map, the map's zoom with its breadcrumb (§ 4.4), the
-//! layouts, the splitter back at 42 %, Ctrl+Alt+P and the side panel's highlight in the map (§ 2.1); and another drive
-//! shown and this one again (§ 2.1: each scanned tab keeps its open folders, selection, zoom and side panel; the sort is
-//! the window's), a new scan of the drive starting afresh with the side panel's mode kept, and a forgotten drive
-//! letting its tree go.
+//! → ←, everything under the root opened by Num *, the columns of § 4.9 (Files, Modified; Created hidden), the sort
+//! by a header's click, the selection by clicks and keys (§ 6.1), one selection shared by the table and the map, the
+//! map's zoom with its breadcrumb (§ 4.4), the layouts, the splitter back at 42 %, Ctrl+Alt+P and the side panel's
+//! highlight in the map (§ 2.1); and another drive shown and this one again (§ 2.1: each scanned tab keeps its open
+//! folders, selection, zoom and side panel; the sort is the window's), a new scan of the drive starting afresh with the
+//! side panel's mode kept, and a forgotten drive letting its tree go.
 
 #![cfg(feature = "kit")]
 
@@ -325,6 +325,35 @@ fn right_and_left_open_and_close_the_cursors_folder() {
         2,
         "the cursor stays on Games"
     );
+}
+
+/// § 6.2: Num * on the root opens every folder under it, each entry under its own folder; ← closes it all again.
+#[test]
+fn num_star_opens_everything_under_the_root_and_left_closes_it() {
+    let mut window = Window::open();
+    window.click_row(0);
+    window.headless.type_text("*");
+    window.headless.settle();
+    assert_eq!(
+        window.names(),
+        [
+            "C:\\",
+            "Users",
+            "a.txt",
+            "b2.txt",
+            "b10.txt",
+            "Games",
+            "big.pak",
+            "notes.txt"
+        ]
+    );
+    let rows = window.rows();
+    assert_eq!((rows[2].depth, rows[2].parent), (2, 1), "a.txt under Users");
+    assert_eq!(rows[6].parent, 5, "big.pak under Games");
+    assert!(rows[5].expanded, "Games opens too");
+    window.headless.key(Key::LeftArrow);
+    assert_eq!(window.names(), ["C:\\"]);
+    assert_eq!(window.api().get_cursor_row(), 0, "the cursor stays on the root");
 }
 
 #[test]

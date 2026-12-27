@@ -1,12 +1,18 @@
-//! Explore's tree rows over a scanned tree (`docs/screens.md` § 4.9, § 4.3): the entries in view as one flat list, a
-//! folder's children right after it, each level sorted the same way (size, largest first, by default). Only what is open
-//! is listed: a folder's children are read and sorted when it opens, never the whole tree. Pure Rust over
-//! `diskdome_core::Tree`, read in place; the Slint `Model` built on it is `crate::explore`.
+//! Explore's tree rows over a scanned tree (`docs/screens.md` § 4.9, § 4.3, § 6.2): the entries in view as one flat
+//! list, a folder's children right after it, each level sorted the same way (size, largest first, by default). Nothing
+//! is stored per row: the rows are found from which folders are open and how many rows each open folder's subtree
+//! takes, so a row, its folder and an entry's row are found by walking down the open levels, and opening or closing a
+//! folder only adds to the counts of the folders above it. A folder's children are read and sorted when it opens, or,
+//! under a Num *, when a row under it is first asked for: Num * on a drive's root opens fourteen million rows without
+//! touching them (decision of 2026-12-27, card 253). Pure Rust over `diskdome_core::Tree`, read in place; the Slint
+//! `Model` built on it is `crate::explore`.
 //!
 //! The Kit's tree (`kit_tree::FakeTree`) walks a handful of entries by their parent index, which is quadratic and keeps
 //! an open flag per entry; a scanned tree has CSR children and millions of entries, so this walk is its own.
 
+use std::cell::RefCell;
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use diskdome_core::Tree;
@@ -38,35 +44,99 @@ impl Sort {
     };
 }
 
-/// One row in view.
+/// Where a row is in the tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Row {
-    entry: u32,
-    depth: u32,
-    /// The row of its folder, -1 at the top.
-    parent: i32,
-    expanded: bool,
+pub struct Place {
+    /// The entry it shows.
+    pub entry: u32,
+    pub depth: u32,
+    /// The row of its folder; `None` at the top.
+    pub parent: Option<usize>,
+    /// Its folder's entry; `None` at the top.
+    pub folder: Option<u32>,
+}
+
+/// An open folder whose children were read: them, in the current sort, and the rows under each.
+struct Level {
+    children: Vec<u32>,
+    /// `before[i]`: the rows of `children[..i]` and of everything open under them; the last one counts them all.
+    before: Vec<u32>,
+}
+
+impl Level {
+    /// The folder's own row and every row under it.
+    fn rows(&self) -> u32 {
+        self.before
+            .last()
+            .map_or(1, |&below| below.saturating_add(1))
+    }
+}
+
+/// Which folders are open, and the levels read so far.
+#[derive(Default)]
+struct Open {
+    /// One bit per entry: the folder shows its children. Set only on the top entry and on children of a read level,
+    /// so the folders under an unread one are all clear.
+    bits: Vec<u64>,
+    /// The open folders whose children were read, by entry. An open folder without one was opened whole (Num *): every
+    /// folder under it is open, its rows are its whole subtree, and its children are read when a row under it is first
+    /// asked for. A map, not an array per entry: a few levels are read out of millions of folders.
+    levels: HashMap<u32, Level>,
+}
+
+impl Open {
+    fn is(&self, entry: u32) -> bool {
+        let (word, bit) = bit_of(entry);
+        self.bits.get(word).is_some_and(|w| (w >> bit) & 1 != 0)
+    }
+
+    fn set(&mut self, entry: u32) {
+        let (word, bit) = bit_of(entry);
+        if let Some(w) = self.bits.get_mut(word) {
+            *w |= 1 << bit;
+        }
+    }
+
+    fn clear(&mut self, entry: u32) {
+        let (word, bit) = bit_of(entry);
+        if let Some(w) = self.bits.get_mut(word) {
+            *w &= !(1 << bit);
+        }
+    }
+}
+
+/// The word and the bit of `entry` in `Open::bits`.
+fn bit_of(entry: u32) -> (usize, u32) {
+    ((entry / u64::BITS) as usize, entry % u64::BITS)
 }
 
 /// The rows in view of one scanned tree, and their sort.
 pub struct TreeRows {
     tree: Arc<Tree>,
-    rows: Vec<Row>,
     sort: Sort,
+    /// The folders under each folder at every level, `(folder, count)` sorted by folder: with the files inside, the
+    /// rows of a folder opened whole.
+    folders_below: Vec<(u32, u32)>,
+    /// Behind a `RefCell` because reading a row reads the levels a Num * left unread.
+    open: RefCell<Open>,
 }
 
 impl TreeRows {
-    /// The drive's root, open on its children (§ 2.1: «v C:\» first, its folders under it).
+    /// The drive's root, open on its children (§ 2.1: «v C:\» first, its folders under it). One pass over every entry
+    /// (`folders_below`): Explore builds it on the scan's worker (`explore::prepare`).
     pub fn new(tree: Arc<Tree>) -> Self {
         let mut rows = Self {
+            folders_below: folders_below(&tree),
+            open: RefCell::new(Open {
+                bits: vec![0; tree.len().div_ceil(u64::BITS as usize)],
+                levels: HashMap::new(),
+            }),
             tree,
-            rows: Vec::new(),
             sort: Sort::DEFAULT,
         };
-        if !rows.tree.is_empty() {
+        if !rows.tree.is_empty() && rows.opens(rows.tree.root) {
             let root = rows.tree.root;
-            rows.rows = rows.subtree(root, 0, |entry| entry == root);
-            rows.relink();
+            rows.open_one(root);
         }
         rows
     }
@@ -76,35 +146,69 @@ impl TreeRows {
     }
 
     pub fn len(&self) -> usize {
-        self.rows.len()
+        if self.tree.is_empty() {
+            return 0;
+        }
+        self.rows_of(self.tree.root) as usize
     }
 
     pub fn is_empty(&self) -> bool {
-        self.rows.is_empty()
+        self.len() == 0
     }
 
     pub fn sort(&self) -> Sort {
         self.sort
     }
 
+    /// Where `row` is: down from the top, at each open folder the child whose rows hold it.
+    pub fn locate(&self, row: usize) -> Option<Place> {
+        if row >= self.len() {
+            return None;
+        }
+        let mut place = Place {
+            entry: self.tree.root,
+            depth: 0,
+            parent: None,
+            folder: None,
+        };
+        let (mut at, mut left) = (0, row);
+        while left > 0 {
+            let below = left - 1;
+            let (child, before) = self.with_level(place.entry, |level| {
+                let i = level
+                    .before
+                    .partition_point(|&rows| rows as usize <= below)
+                    .saturating_sub(1);
+                Some((*level.children.get(i)?, *level.before.get(i)? as usize))
+            })??;
+            place = Place {
+                entry: child,
+                depth: place.depth + 1,
+                parent: Some(at),
+                folder: Some(place.entry),
+            };
+            at += 1 + before;
+            left = below - before;
+        }
+        Some(place)
+    }
+
     /// The entry row `row` shows.
     pub fn entry(&self, row: usize) -> Option<u32> {
-        self.rows.get(row).map(|row| row.entry)
+        self.locate(row).map(|place| place.entry)
     }
 
     pub fn depth(&self, row: usize) -> u32 {
-        self.rows.get(row).map_or(0, |row| row.depth)
+        self.locate(row).map_or(0, |place| place.depth)
     }
 
     /// The row of `row`'s folder; `None` at the top.
     pub fn parent(&self, row: usize) -> Option<usize> {
-        self.rows
-            .get(row)
-            .and_then(|row| usize::try_from(row.parent).ok())
+        self.locate(row).and_then(|place| place.parent)
     }
 
     pub fn expanded(&self, row: usize) -> bool {
-        self.rows.get(row).is_some_and(|row| row.expanded)
+        self.entry(row).is_some_and(|entry| self.is_open(entry))
     }
 
     /// Whether `row` is a folder with something in it: it has a chevron.
@@ -112,9 +216,41 @@ impl TreeRows {
         self.entry(row).is_some_and(|entry| self.opens(entry))
     }
 
-    /// The row showing `entry`, if it is in view.
+    /// The row showing `entry`, if it is in view: every folder above it open, its row counted down from the top.
     pub fn row_of(&self, entry: u32) -> Option<usize> {
-        self.rows.iter().position(|row| row.entry == entry)
+        let mut chain = vec![entry];
+        let mut node = entry;
+        while node != self.tree.root {
+            let folder = *self.tree.parent.get(node as usize)?;
+            if folder == node || chain.len() > self.tree.len() || !self.is_open(folder) {
+                return None;
+            }
+            chain.push(folder);
+            node = folder;
+        }
+        let mut row = 0;
+        for pair in chain.windows(2).rev() {
+            let (child, folder) = (pair[0], pair[1]);
+            let before = self.with_level(folder, |level| {
+                let at = position(&self.tree, self.sort, &level.children, child)?;
+                level.before.get(at).copied()
+            })??;
+            row += 1 + before as usize;
+        }
+        Some(row)
+    }
+
+    /// The entries of `row`'s level (Ctrl+A, § 6.1): its folder's children, all in view since the folder is open, or
+    /// the top row alone.
+    pub fn level_entries(&self, row: usize) -> Vec<u32> {
+        match self.locate(row) {
+            Some(Place {
+                folder: Some(folder),
+                ..
+            }) => self.tree.children(folder).to_vec(),
+            Some(place) => vec![place.entry],
+            None => Vec::new(),
+        }
     }
 
     /// Opens the folder at `row`: its children, sorted, come right after it. False when there is nothing to open.
@@ -122,47 +258,56 @@ impl TreeRows {
         let Some(entry) = self.entry(row) else {
             return false;
         };
-        if self.expanded(row) || !self.opens(entry) {
+        if self.is_open(entry) || !self.opens(entry) {
             return false;
         }
-        self.replace(row, |open| open == entry);
+        let added = self.open_one(entry);
+        self.grow(entry, i64::from(added));
         true
     }
 
     /// Closes the folder at `row`: everything under it leaves the view. False when it was not open.
     pub fn collapse(&mut self, row: usize) -> bool {
-        if !self.expanded(row) {
+        let Some(entry) = self.entry(row) else {
+            return false;
+        };
+        if !self.is_open(entry) {
             return false;
         }
-        let end = self.subtree_end(row);
-        self.rows.drain(row + 1..end);
-        self.rows[row].expanded = false;
-        self.relink();
+        let rows = self.rows_of(entry);
+        self.close_under(entry);
+        self.open.get_mut().clear(entry);
+        self.grow(entry, 1 - i64::from(rows));
         true
     }
 
-    /// Opens the folder at `row` and every folder under it (Num *).
+    /// Opens the folder at `row` and every folder under it (Num *): open with no level read, its rows its whole
+    /// subtree, whatever its size.
     pub fn expand_all(&mut self, row: usize) {
-        if self.expandable(row) {
-            self.replace(row, |_| true);
-        }
-    }
-
-    /// Sorts every level by `sort` (§ 4.3: the tree sorts every level the same way); the open folders stay open.
-    pub fn sort_by(&mut self, sort: Sort) {
-        self.sort = sort;
-        let Some(top) = self.rows.first().copied() else {
+        let Some(entry) = self.entry(row) else {
             return;
         };
-        let mut open: Vec<u32> = self
-            .rows
-            .iter()
-            .filter(|row| row.expanded)
-            .map(|row| row.entry)
-            .collect();
-        open.sort_unstable();
-        self.rows = self.subtree(top.entry, 0, |entry| open.binary_search(&entry).is_ok());
-        self.relink();
+        if !self.opens(entry) {
+            return;
+        }
+        let delta = i64::from(self.whole(entry)) - i64::from(self.rows_of(entry));
+        self.close_under(entry);
+        self.open.get_mut().set(entry);
+        self.grow(entry, delta);
+    }
+
+    /// Sorts every level by `sort` (§ 4.3: the tree sorts every level the same way); the open folders stay open. Only
+    /// the levels read so far are sorted again; the others are read in the new sort.
+    pub fn sort_by(&mut self, sort: Sort) {
+        self.sort = sort;
+        let folders: Vec<u32> = self.open.get_mut().levels.keys().copied().collect();
+        for folder in folders {
+            let level = {
+                let open = self.open.borrow();
+                self.level(folder, |child| self.rows_in(&open, child))
+            };
+            self.open.get_mut().levels.insert(folder, level);
+        }
     }
 
     /// Whether `entry` is a folder with children.
@@ -170,66 +315,160 @@ impl TreeRows {
         self.tree.is_dir(entry) && !self.tree.children(entry).is_empty()
     }
 
-    /// The first row past `row`'s subtree.
-    fn subtree_end(&self, row: usize) -> usize {
-        let depth = self.depth(row);
-        self.rows[row + 1..]
-            .iter()
-            .position(|below| below.depth <= depth)
-            .map_or(self.rows.len(), |at| row + 1 + at)
+    fn is_open(&self, entry: u32) -> bool {
+        self.open.borrow().is(entry)
     }
 
-    /// Lists `row`'s subtree again, `open` saying which folders show their children.
-    fn replace(&mut self, row: usize, open: impl Fn(u32) -> bool) {
-        let end = self.subtree_end(row);
-        let Row { entry, depth, .. } = self.rows[row];
-        let subtree = self.subtree(entry, depth, open);
-        self.rows.splice(row..end, subtree);
-        self.relink();
+    /// The rows `entry` takes in view: its own and, open, everything shown under it.
+    fn rows_of(&self, entry: u32) -> u32 {
+        self.rows_in(&self.open.borrow(), entry)
     }
 
-    /// `entry` at `depth` and, depth first, the children of every folder `open` keeps open, each level sorted.
-    fn subtree(&self, entry: u32, depth: u32, open: impl Fn(u32) -> bool) -> Vec<Row> {
-        let mut out = Vec::new();
-        // Explicit stack: real trees can be deeper than the main thread's stack allows.
-        let mut stack = vec![(entry, depth)];
-        while let Some((entry, depth)) = stack.pop() {
-            let expanded = self.opens(entry) && open(entry);
-            out.push(Row {
-                entry,
-                depth,
-                parent: -1,
-                expanded,
-            });
-            if expanded {
-                let children = self.sorted_children(entry);
-                stack.extend(children.into_iter().rev().map(|child| (child, depth + 1)));
-            }
+    fn rows_in(&self, open: &Open, entry: u32) -> u32 {
+        if !open.is(entry) {
+            return 1;
         }
-        out
+        open.levels
+            .get(&entry)
+            .map_or_else(|| self.whole(entry), Level::rows)
     }
 
-    /// `entry`'s children in the current sort.
-    fn sorted_children(&self, entry: u32) -> Vec<u32> {
-        let mut children = self.tree.children(entry).to_vec();
+    /// The rows of `folder` with every folder under it open: itself and every entry under it.
+    fn whole(&self, folder: u32) -> u32 {
+        let folders = self
+            .folders_below
+            .binary_search_by_key(&folder, |&(below, _)| below)
+            .map_or(0, |at| self.folders_below[at].1);
+        let files = self.tree.files_inside(folder).unwrap_or(0);
+        1u32.saturating_add(files).saturating_add(folders)
+    }
+
+    /// `folder`'s children in the current sort, each taking `rows` rows.
+    fn level(&self, folder: u32, rows: impl Fn(u32) -> u32) -> Level {
+        let mut children = self.tree.children(folder).to_vec();
         let (tree, sort) = (&*self.tree, self.sort);
         children.sort_by(|&a, &b| compare(tree, sort, a, b));
-        children
+        let mut before = Vec::with_capacity(children.len() + 1);
+        let mut sum = 0u32;
+        before.push(sum);
+        for &child in &children {
+            sum = sum.saturating_add(rows(child));
+            before.push(sum);
+        }
+        Level { children, before }
     }
 
-    /// Sets every row's parent row, from the depths: one pass with a stack of the open folders above.
-    fn relink(&mut self) {
-        let mut above: Vec<(u32, usize)> = Vec::new();
-        for (at, row) in self.rows.iter_mut().enumerate() {
-            while above.last().is_some_and(|&(depth, _)| depth >= row.depth) {
-                above.pop();
+    /// Opens `folder` alone, its children closed; the rows added under it.
+    fn open_one(&mut self, folder: u32) -> u32 {
+        let level = self.level(folder, |_| 1);
+        let added = level.rows() - 1;
+        let open = self.open.get_mut();
+        open.set(folder);
+        open.levels.insert(folder, level);
+        added
+    }
+
+    /// Runs `read` on open `folder`'s level, reading it first when the folder was opened whole: every folder among its
+    /// children opens whole too. `None` when the folder has no level and is not open (never asked).
+    fn with_level<T>(&self, folder: u32, read: impl FnOnce(&Level) -> T) -> Option<T> {
+        let mut open = self.open.borrow_mut();
+        if !open.levels.contains_key(&folder) && open.is(folder) {
+            let level = self.level(folder, |child| {
+                if self.opens(child) {
+                    self.whole(child)
+                } else {
+                    1
+                }
+            });
+            for &child in &level.children {
+                if self.opens(child) {
+                    open.set(child);
+                }
             }
-            row.parent = above
-                .last()
-                .map_or(-1, |&(_, folder)| i32::try_from(folder).unwrap_or(-1));
-            above.push((row.depth, at));
+            open.levels.insert(folder, level);
+        }
+        open.levels.get(&folder).map(read)
+    }
+
+    /// Closes every folder under `folder` and forgets their levels and its own. Under a folder without a level nothing
+    /// is open, so only the levels read are walked.
+    fn close_under(&mut self, folder: u32) {
+        let open = self.open.get_mut();
+        // Explicit stack: real trees can be deeper than the main thread's stack allows.
+        let mut stack = vec![folder];
+        while let Some(folder) = stack.pop() {
+            let Some(level) = open.levels.remove(&folder) else {
+                continue;
+            };
+            for child in level.children {
+                if open.is(child) {
+                    open.clear(child);
+                    stack.push(child);
+                }
+            }
         }
     }
+
+    /// Adds `delta` rows under `entry` to the count of every folder above it.
+    fn grow(&mut self, entry: u32, delta: i64) {
+        let (tree, sort) = (&*self.tree, self.sort);
+        let open = self.open.get_mut();
+        let mut node = entry;
+        while node != tree.root {
+            let Some(&folder) = tree.parent.get(node as usize) else {
+                return;
+            };
+            let Some(level) = open.levels.get_mut(&folder) else {
+                return;
+            };
+            let Some(at) = position(tree, sort, &level.children, node) else {
+                return;
+            };
+            for rows in &mut level.before[at + 1..] {
+                *rows = u32::try_from(i64::from(*rows) + delta).unwrap_or(0);
+            }
+            node = folder;
+        }
+    }
+}
+
+/// Where `child` sits among `children`, sorted by `sort`: found by the sort, then among its ties; by a plain search if
+/// the sort cannot find it.
+fn position(tree: &Tree, sort: Sort, children: &[u32], child: u32) -> Option<usize> {
+    let first =
+        children.partition_point(|&other| compare(tree, sort, other, child) == Ordering::Less);
+    children[first..]
+        .iter()
+        .take_while(|&&other| compare(tree, sort, other, child) == Ordering::Equal)
+        .position(|&other| other == child)
+        .map(|at| first + at)
+        .or_else(|| children.iter().position(|&other| other == child))
+}
+
+/// Every folder's folders under it at every level, `(folder, count)` sorted by folder: the folders breadth first, each
+/// with the place of its own folder in the list, then the counts summed from the deepest up.
+fn folders_below(tree: &Tree) -> Vec<(u32, u32)> {
+    if tree.is_empty() || !tree.is_dir(tree.root) {
+        return Vec::new();
+    }
+    let mut order: Vec<(u32, u32)> = vec![(tree.root, 0)];
+    let mut head = 0;
+    while let Some(&(folder, _)) = order.get(head) {
+        let up = u32::try_from(head).unwrap_or(u32::MAX);
+        let folders = tree.children(folder).iter().filter(|&&c| tree.is_dir(c));
+        order.extend(folders.map(|&child| (child, up)));
+        head += 1;
+    }
+    let mut below = vec![0u32; order.len()];
+    for at in (1..order.len()).rev() {
+        let up = order[at].1 as usize;
+        below[up] = below[up].saturating_add(below[at]).saturating_add(1);
+    }
+    for (pair, count) in order.iter_mut().zip(below) {
+        pair.1 = count;
+    }
+    order.sort_unstable_by_key(|&(folder, _)| folder);
+    order
 }
 
 /// § 4.3: Name puts folders first, then natural order with case ignored; the figures and dates compare their values,
@@ -341,11 +580,31 @@ mod tests {
         Arc::new(tree)
     }
 
+    /// `sample()` with every folder open, largest first.
+    const ALL_OPEN: [&str; 8] = [
+        "C:\\",
+        "Games",
+        "big.pak",
+        "Users",
+        "a.txt",
+        "b2.txt",
+        "b10.txt",
+        "notes.txt",
+    ];
+
     fn names(rows: &TreeRows) -> Vec<&str> {
         (0..rows.len())
             .filter_map(|row| rows.entry(row))
             .map(|entry| rows.tree().name(entry))
             .collect()
+    }
+
+    /// Every row's entry is found back at that row.
+    fn assert_rows_found_back(rows: &TreeRows) {
+        for row in 0..rows.len() {
+            let entry = rows.entry(row).expect("a row in view");
+            assert_eq!(rows.row_of(entry), Some(row), "{}", rows.tree().name(entry));
+        }
     }
 
     #[test]
@@ -390,6 +649,90 @@ mod tests {
         rows.expand_all(0);
         assert_eq!(rows.len(), 8, "every entry");
         assert!(rows.expanded(1) && rows.expanded(3));
+    }
+
+    /// § 6.2 Num *: the rows of a subtree opened whole come in the sort, each under its folder, found back by entry.
+    #[test]
+    fn num_star_lists_every_entry_in_order_under_its_folder() {
+        let mut rows = TreeRows::new(sample());
+        rows.expand_all(0);
+        assert_eq!(names(&rows), ALL_OPEN);
+        assert_eq!((rows.depth(4), rows.parent(4)), (2, Some(3)), "a.txt");
+        assert_eq!(rows.parent(2), Some(1), "big.pak");
+        assert_eq!(rows.parent(7), Some(0), "notes.txt");
+        assert_rows_found_back(&rows);
+    }
+
+    /// A folder closed inside a Num * subtree closes alone; opened again it shows only its children.
+    #[test]
+    fn a_folder_closed_under_num_star_closes_alone_and_reopens_on_its_children() {
+        let mut rows = TreeRows::new(sample());
+        rows.expand_all(0);
+        assert!(rows.collapse(3), "Users closes");
+        assert_eq!(names(&rows), ["C:\\", "Games", "big.pak", "Users", "notes.txt"]);
+        assert!(rows.expanded(1), "Games stays open");
+        assert_rows_found_back(&rows);
+        assert!(rows.expand(3));
+        assert_eq!(names(&rows), ALL_OPEN);
+        assert_rows_found_back(&rows);
+    }
+
+    /// The root closed after a Num * forgets what was open under it: opened again, its folders are closed.
+    #[test]
+    fn the_root_closed_after_num_star_reopens_with_its_folders_closed() {
+        let mut rows = TreeRows::new(sample());
+        rows.expand_all(0);
+        assert_eq!(names(&rows), ALL_OPEN, "every level read");
+        assert!(rows.collapse(0));
+        assert_eq!(rows.len(), 1);
+        assert!(rows.expand(0));
+        assert_eq!(names(&rows), ["C:\\", "Games", "Users", "notes.txt"]);
+        assert!(!rows.expanded(1) && !rows.expanded(2));
+    }
+
+    /// A sort reaches the levels a Num * opened and the rows already read.
+    #[test]
+    fn a_sort_reaches_the_folders_num_star_opened() {
+        let mut rows = TreeRows::new(sample());
+        rows.expand_all(0);
+        assert_eq!(names(&rows), ALL_OPEN, "every level read, by size");
+        rows.sort_by(Sort {
+            key: SortKey::Name,
+            descending: true,
+        });
+        assert_eq!(
+            names(&rows),
+            [
+                "C:\\",
+                "Users",
+                "b10.txt",
+                "b2.txt",
+                "a.txt",
+                "Games",
+                "big.pak",
+                "notes.txt"
+            ]
+        );
+        assert_rows_found_back(&rows);
+    }
+
+    /// An entry under a closed folder has no row.
+    #[test]
+    fn an_entry_under_a_closed_folder_has_no_row() {
+        let rows = TreeRows::new(sample());
+        assert_eq!(rows.row_of(1), Some(2), "Users");
+        assert_eq!(rows.row_of(2), None, "a.txt, in the closed Users");
+    }
+
+    /// § 6.1 Ctrl+A: the entries of the row's folder; at the top, the root alone.
+    #[test]
+    fn a_rows_level_is_its_folders_children() {
+        let mut rows = TreeRows::new(sample());
+        rows.expand(2);
+        let mut level = rows.level_entries(4);
+        level.sort_unstable();
+        assert_eq!(level, [2, 3, 4], "Users' files");
+        assert_eq!(rows.level_entries(0), [0]);
     }
 
     #[test]
@@ -555,5 +898,103 @@ mod tests {
         println!("open 100 000 by size: {by_size:?}; sort them by name: {by_name:?}");
         assert_eq!(rows.len(), 2 + FILES as usize);
         assert!(by_size.as_millis() < 16, "{by_size:?}");
+    }
+
+    /// The bytes `rows` holds besides the tree: the open bits, the levels read and the folder counts.
+    fn held_bytes(rows: &TreeRows) -> usize {
+        let open = rows.open.borrow();
+        let levels: usize = open
+            .levels
+            .values()
+            .map(|level| (level.children.capacity() + level.before.capacity()) * size_of::<u32>())
+            .sum();
+        open.bits.capacity() * size_of::<u64>()
+            + open.levels.capacity() * (size_of::<u32>() + size_of::<Level>())
+            + levels
+            + rows.folders_below.capacity() * size_of::<(u32, u32)>()
+    }
+
+    /// Card 253: Num * on the root of a drive of about 14 million entries, then the first frame of rows, a cursor move,
+    /// Ctrl+A and the root closed, each timed, with the memory the rows hold (the flat list it replaces took 16 bytes a
+    /// row). Run by the PM (about 2 GB of memory, a minute to build the tree):
+    /// `cargo test -p diskdome-ui --release --lib explore_tree -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measurement, in release"]
+    fn num_star_on_a_drive_of_14_million_entries_stays_under_a_frame() {
+        // 2,000 folders of 10 folders of 700 files: 14,022,001 entries.
+        const TOP: u64 = 2_000;
+        const SUB: u64 = 10;
+        const FILES: u64 = 700;
+        /// The rows a full-height table shows.
+        const FRAME_ROWS: usize = 40;
+        const FRAME_MS: u128 = 16;
+        let mut tree = empty();
+        let root = add(&mut tree, "C:\\", 0, 0, true);
+        for top in 0..TOP {
+            let folder = add(&mut tree, &format!("top{top}"), root, 0, true);
+            for sub in 0..SUB {
+                let inner = add(&mut tree, &format!("sub{sub}"), folder, 0, true);
+                for file in 0..FILES {
+                    let size = (top * 7919 + sub * 31 + file * 104_729) % 1_000_003;
+                    add(&mut tree, &format!("file{file}.dat"), inner, size, false);
+                }
+            }
+        }
+        tree.finish(root);
+        let entries = tree.len();
+
+        let start = Instant::now();
+        let mut rows = TreeRows::new(Arc::new(tree));
+        let built = start.elapsed();
+        let start = Instant::now();
+        rows.expand_all(0);
+        let num_star = start.elapsed();
+        assert_eq!(rows.len(), entries, "every entry in view");
+
+        let middle = entries / 2;
+        let frame = |rows: &TreeRows| {
+            (middle..middle + FRAME_ROWS)
+                .filter_map(|row| rows.locate(row))
+                .count()
+        };
+        let start = Instant::now();
+        assert_eq!(frame(&rows), FRAME_ROWS);
+        let first_frame = start.elapsed();
+
+        // A cursor move: the entry under the next row found back at its row, and the frame drawn again.
+        let start = Instant::now();
+        let found = rows.entry(middle + 1).and_then(|entry| rows.row_of(entry));
+        frame(&rows);
+        let cursor_move = start.elapsed();
+        assert_eq!(found, Some(middle + 1));
+
+        let start = Instant::now();
+        let level = rows.level_entries(middle);
+        let ctrl_a = start.elapsed();
+        assert!(!level.is_empty());
+
+        let memory = held_bytes(&rows);
+        let start = Instant::now();
+        assert!(rows.collapse(0));
+        let close = start.elapsed();
+        assert_eq!(rows.len(), 1);
+
+        println!(
+            "{entries} entries; rows built (on the worker) {built:?}; Num * {num_star:?}; first frame \
+             {first_frame:?}; cursor move {cursor_move:?}; Ctrl+A ({} entries) {ctrl_a:?}; root closed {close:?}; \
+             held {:.1} MB (a flat list: {:.1} MB)",
+            level.len(),
+            memory as f64 / 1e6,
+            (entries * 16) as f64 / 1e6,
+        );
+        for (what, took) in [
+            ("Num *", num_star),
+            ("first frame", first_frame),
+            ("cursor move", cursor_move),
+            ("Ctrl+A", ctrl_a),
+            ("root closed", close),
+        ] {
+            assert!(took.as_millis() < FRAME_MS, "{what}: {took:?}");
+        }
     }
 }
