@@ -5,6 +5,7 @@
 //! hand-over ([`elevated`]), and where the scan summaries go ([`summaries`]). The shell actions
 //! (Recycle Bin, Explorer, Properties) will live here too, so no other crate needs `#[cfg(windows)]`.
 
+pub mod appearance;
 pub mod clock;
 pub mod elevated;
 pub mod listing;
