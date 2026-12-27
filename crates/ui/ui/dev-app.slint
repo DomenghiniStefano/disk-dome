@@ -27,9 +27,9 @@ export { KitDrivesData } from "kit/kit-drives-section.slint";
 // The Kit's fake queue of operations under ActionProgress (`src/kit_operations.rs`).
 export { KitOperationsData } from "kit/kit-views-section.slint";
 
-// The run-time switches, so the Kit's headless test can read what the keyboard changed; the icons, for the Kit's fake
-// suggestions; the colour tokens and the data colours, for the contrast test (`tests/design_contrast.rs`).
-export { Theme, Size, Type, Icons } from "@dome-ui";
+// The type tokens; the icons, for the Kit's fake suggestions. The run-time switches (`Theme`, `Size`), which the Kit's
+// headless test reads and the contrast test (`tests/design_contrast.rs`) takes the colour tokens from, come with the app.
+export { Type, Icons } from "@dome-ui";
 export { AgeBucket } from "@dome-ui";
 export { InputMode } from "@dome-ui";
 // How a line joins its parts, for the Kit's searched line (`src/kit_search_filters.rs`).

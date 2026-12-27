@@ -18,7 +18,7 @@ fields, text).
 | `crates/dome-ui-headless` | `dome-ui-headless` | the off-screen Slint platform (software renderer into a buffer) of the UI tests and measurements, and the tests' shared helpers: gestures, pixels, waits named after the Motion tokens, accessibility queries |
 | `crates/cli` | `diskdome-cli` | scan benchmarks and exports; every engine change is measured here |
 | `crates/scanner` | `diskdome-scanner` | the small elevated component of scan mode 1: reads one volume's `$MFT` and hands the tree to the interface (§ Administrator rights); no cfg of its own |
-| `crates/platform` | `diskdome-platform` | OS services outside the scanners: process memory, this PC's volumes as This PC names them (`volumes`) and a volume's free space (`GetDiskFreeSpaceExW`), Windows' own tools for «Windows' space» (opened never elevated), the window's own title bar, the directory walk's folder listing (`listing`, with NTFS record numbers), the elevated scan's launch and hand-over (`elevated`), the scan summaries' folder by volume serial and the deletion of the old ones (`summaries`), the file actions (`file_ops`: Recycle Bin and its restore, permanent delete that never goes through a link, rename, move and copy, one item per call, through long paths, never elevated), the shell commands later |
+| `crates/platform` | `diskdome-platform` | OS services outside the scanners: process memory, this PC's volumes as This PC names them (`volumes`) and a volume's free space (`GetDiskFreeSpaceExW`), Windows' own tools for «Windows' space» (opened never elevated), the window's own title bar, the directory walk's folder listing (`listing`, with NTFS record numbers), the elevated scan's launch and hand-over (`elevated`), the scan summaries' folder by volume serial and the deletion of the old ones (`summaries`), Windows' app theme, «Animation effects» and list separator (`appearance`), the file actions (`file_ops`: Recycle Bin and its restore, permanent delete that never goes through a link, rename, move and copy, one item per call, through long paths, never elevated), the shell commands later |
 
 Packages are prefixed `diskdome-` because `core` is the name of Rust's own core library.
 
@@ -150,6 +150,19 @@ totals; the twelve category totals; an FNV-1a check sum of everything before it.
 file holds. `diskdome_core::compare` matches two summaries' folders by path and their extensions and categories by
 key, and lists what grew and what shrank, the largest change on disk first. `diskdome-cli summary` writes, times and
 reads one; `diskdome-cli summary-compare` compares two.
+
+## Settings
+
+Every choice of `docs/screens.md` § 6.10, the window's size, Explore's layout, the tables' columns, the saved filters
+and the recent lists live in `%LOCALAPPDATA%\DiskDome\settings.txt` (`crates/ui/src/settings.rs`): UTF-8 `key = value`
+lines, a list one line per item, `#` for comments. A key DiskDome does not know is skipped, a value it cannot read keeps
+its default (the log says which), a file that is not text gives the defaults. Each change is saved at once, written to
+`settings.txt.part` and renamed over the file. The app reads it before the window opens: the language is selected
+(`slint::select_bundled_translation`, only when forced), the window takes its saved size and maximised state, and the
+theme, the density, the units and reduced motion are set on the window (`Theme.mode`, `Size.compact`,
+`table_cells::set_units`, `Motion.reduced`). «Like Windows» and reduced motion follow Windows while the app runs:
+`diskdome_platform::appearance` reads the apps' theme and «Animation effects» every 2 s. The window's size is kept as
+it closes. Nothing in the file leaves the PC.
 
 ## Keeping the model current
 

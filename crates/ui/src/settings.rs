@@ -1,0 +1,825 @@
+//! The settings kept on this PC (`docs/screens.md` § 6.10, with § 4.1's units, § 2.1's window, § 4.9's columns, § 6.6's
+//! saved filters and recent searches, § 6.5's destinations, § 6.16's recent folders, § 6.19's recent commands): every
+//! choice with its default, the file `%LOCALAPPDATA%\DiskDome\settings.txt` they live in, and the window's run-time
+//! switches they set (theme, density, reduced motion, units). The file is UTF-8 `key = value` lines (decision of
+//! 2026-12-27): a key it does not know is skipped, a value it cannot read keeps its default and says so in the log.
+
+use std::cell::RefCell;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use diskdome_platform::appearance::{self, SystemTheme};
+use diskdome_treemap::{MapStyle, NamesMode};
+use slint::{ComponentHandle, LogicalSize, Timer, TimerMode};
+
+use crate::generated::{
+    DataPalette, ExploreView, MainWindow, MotionSwitch, Size, Theme, ThemeMode, WindowApi,
+};
+use crate::map_view;
+pub use crate::table_cells::Units;
+use crate::table_cells::set_units;
+
+/// The file, in DiskDome's folder, and the one written first and renamed over it, so a crash never leaves half a file.
+const FILE: &str = "settings.txt";
+const PART: &str = "settings.txt.part";
+/// The first line of the file, for whoever opens it.
+const HEADER: &str = "# DiskDome's settings, one `key = value` per line, written by DiskDome.";
+/// How often «Like Windows» looks at Windows' theme and «Animation effects» again: they change while DiskDome runs.
+const SYSTEM_CHECK: Duration = Duration::from_secs(2);
+
+/// The interface's language (§ 6.10 General): Windows' (Italian if Windows is Italian, else English) or forced. It
+/// applies at the next launch.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Language {
+    #[default]
+    LikeWindows,
+    Italian,
+    English,
+}
+
+/// The separator of exported CSV files (§ 6.10 General, § 6.18): Windows' regional list separator, or one chosen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum CsvSeparator {
+    #[default]
+    LikeWindows,
+    Comma,
+    Semicolon,
+    Tab,
+}
+
+/// The theme (§ 6.10 Appearance): Windows' app mode, following it when it changes, or one chosen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum ThemeChoice {
+    #[default]
+    LikeWindows,
+    Dark,
+    Light,
+}
+
+/// The scan mode saved (§ 6.7, § 6.10 Scan): the recommended one (the drive's index only from Program Files), or one the
+/// user chose. The service of «never asks» comes after v1.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum SavedScanMode {
+    #[default]
+    Recommended,
+    Index,
+    Folders,
+}
+
+/// A table's column as the user left it (§ 4.9): its id (`table_columns`), width and whether it is shown; the columns in
+/// the user's order. No column saved means the table's own.
+#[derive(Clone, PartialEq, Debug)]
+pub struct SavedColumn {
+    pub id: String,
+    pub width: f32,
+    pub shown: bool,
+}
+
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct SavedColumns(pub Vec<SavedColumn>);
+
+/// The main window as it was closed (§ 2.1): its size when not maximised (none: the default, `Size.window-w` ×
+/// `Size.window-h`) and whether it was maximised.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct SavedWindow {
+    pub size: Option<(f32, f32)>,
+    pub maximized: bool,
+}
+
+/// Explore's layout (§ 2.1): the view, the table's share of the height and the side panel's width once the user moved a
+/// splitter (none: the defaults), and whether the side panel is hidden.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct SavedLayout {
+    pub view: ExploreView,
+    pub table_share: Option<f32>,
+    pub panel_width: Option<f32>,
+    pub panel_hidden: bool,
+}
+
+impl Default for SavedLayout {
+    fn default() -> Self {
+        Self {
+            view: ExploreView::Both,
+            table_share: None,
+            panel_width: None,
+            panel_hidden: false,
+        }
+    }
+}
+
+/// A filter saved under a name (§ 6.6), kept in its written form.
+#[derive(Clone, PartialEq, Debug)]
+pub struct SavedFilter {
+    pub name: String,
+    pub written: String,
+}
+
+/// Every setting, each with its default from § 6.10.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Settings {
+    pub language: Language,
+    pub units: Units,
+    pub csv: CsvSeparator,
+    /// «Tell me when a scan ends and DiskDome is not in front».
+    pub notify_scan_end: bool,
+    pub theme: ThemeChoice,
+    pub compact: bool,
+    pub map_style: MapStyle,
+    pub map_palette: DataPalette,
+    pub map_names: NamesMode,
+    pub scan_mode: SavedScanMode,
+    pub live_updates: bool,
+    /// «Rescan NTFS drives when you open DiskDome».
+    pub rescan_at_launch: bool,
+    /// The drives unticked in Settings › Scan, by name («D:»): not shown in Start and in the «+» menu.
+    pub hidden_drives: Vec<String>,
+    /// «Show "Analyze with DiskDome" on folders and drives».
+    pub explorer_entry: bool,
+    pub tree_columns: SavedColumns,
+    pub list_columns: SavedColumns,
+    pub window: SavedWindow,
+    pub explore_layout: SavedLayout,
+    pub saved_filters: Vec<SavedFilter>,
+    /// The ready-made filters were added to the saved ones once (§ 6.6), so deleting one keeps it deleted.
+    pub ready_filters_added: bool,
+    /// The recent lists, newest first.
+    pub recent_searches: Vec<String>,
+    pub recent_folders: Vec<String>,
+    pub recent_network: Vec<String>,
+    pub recent_destinations: Vec<String>,
+    pub recent_commands: Vec<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            language: Language::default(),
+            units: Units::default(),
+            csv: CsvSeparator::default(),
+            notify_scan_end: true,
+            theme: ThemeChoice::default(),
+            compact: false,
+            map_style: map_view::STYLE,
+            map_palette: DataPalette::Standard,
+            map_names: map_view::NAMES,
+            scan_mode: SavedScanMode::default(),
+            live_updates: true,
+            rescan_at_launch: true,
+            hidden_drives: Vec::new(),
+            explorer_entry: true,
+            tree_columns: SavedColumns::default(),
+            list_columns: SavedColumns::default(),
+            window: SavedWindow::default(),
+            explore_layout: SavedLayout::default(),
+            saved_filters: Vec::new(),
+            ready_filters_added: false,
+            recent_searches: Vec::new(),
+            recent_folders: Vec::new(),
+            recent_network: Vec::new(),
+            recent_destinations: Vec::new(),
+            recent_commands: Vec::new(),
+        }
+    }
+}
+
+/// A setting with a fixed list of values, written in the file by key.
+trait Choice: Copy + 'static {
+    const ALL: &'static [Self];
+    fn key(self) -> &'static str;
+}
+
+impl Choice for Language {
+    const ALL: &'static [Self] = &[Self::LikeWindows, Self::Italian, Self::English];
+    fn key(self) -> &'static str {
+        match self {
+            Self::LikeWindows => "like-windows",
+            Self::Italian => "italian",
+            Self::English => "english",
+        }
+    }
+}
+
+impl Choice for CsvSeparator {
+    const ALL: &'static [Self] = &[Self::LikeWindows, Self::Comma, Self::Semicolon, Self::Tab];
+    fn key(self) -> &'static str {
+        match self {
+            Self::LikeWindows => "like-windows",
+            Self::Comma => "comma",
+            Self::Semicolon => "semicolon",
+            Self::Tab => "tab",
+        }
+    }
+}
+
+impl Choice for ThemeChoice {
+    const ALL: &'static [Self] = &[Self::LikeWindows, Self::Dark, Self::Light];
+    fn key(self) -> &'static str {
+        match self {
+            Self::LikeWindows => "like-windows",
+            Self::Dark => "dark",
+            Self::Light => "light",
+        }
+    }
+}
+
+impl Choice for SavedScanMode {
+    const ALL: &'static [Self] = &[Self::Recommended, Self::Index, Self::Folders];
+    fn key(self) -> &'static str {
+        match self {
+            Self::Recommended => "recommended",
+            Self::Index => "index",
+            Self::Folders => "folders",
+        }
+    }
+}
+
+impl Choice for DataPalette {
+    const ALL: &'static [Self] = &[Self::Standard, Self::Soft, Self::Vivid];
+    fn key(self) -> &'static str {
+        match self {
+            Self::Standard => "standard",
+            Self::Soft => "soft",
+            Self::Vivid => "vivid",
+        }
+    }
+}
+
+impl Choice for ExploreView {
+    const ALL: &'static [Self] = &[Self::Table, Self::Both, Self::Map];
+    fn key(self) -> &'static str {
+        match self {
+            Self::Table => "table",
+            Self::Both => "both",
+            Self::Map => "map",
+        }
+    }
+}
+
+impl Choice for Units {
+    const ALL: &'static [Self] = &Units::ALL;
+    fn key(self) -> &'static str {
+        Units::key(self)
+    }
+}
+
+impl Choice for MapStyle {
+    const ALL: &'static [Self] = &MapStyle::ALL;
+    fn key(self) -> &'static str {
+        MapStyle::key(self)
+    }
+}
+
+impl Choice for NamesMode {
+    const ALL: &'static [Self] = &NamesMode::ALL;
+    fn key(self) -> &'static str {
+        NamesMode::key(self)
+    }
+}
+
+fn choice<T: Choice>(text: &str) -> Option<T> {
+    T::ALL.iter().copied().find(|value| value.key() == text)
+}
+
+fn flag(text: &str) -> Option<bool> {
+    match text {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
+    }
+}
+
+const SHOWN: &str = "shown";
+const HIDDEN: &str = "hidden";
+
+fn flag_text(on: bool) -> &'static str {
+    if on { "true" } else { "false" }
+}
+
+/// A length or a share: a finite number above zero.
+fn positive(text: &str) -> Option<f32> {
+    text.parse::<f32>()
+        .ok()
+        .filter(|value| value.is_finite() && *value > 0.0)
+}
+
+/// A share of a height: above zero, at most the whole.
+fn share(text: &str) -> Option<f32> {
+    positive(text).filter(|value| *value <= 1.0)
+}
+
+/// «1500 900».
+fn size(text: &str) -> Option<(f32, f32)> {
+    let (width, height) = text.split_once(' ')?;
+    Some((positive(width)?, positive(height.trim())?))
+}
+
+/// «size 96 shown».
+fn column(text: &str) -> Option<SavedColumn> {
+    let mut parts = text.split_whitespace();
+    let (id, width, shown) = (parts.next()?, parts.next()?, parts.next()?);
+    let shown = match shown {
+        SHOWN => true,
+        HIDDEN => false,
+        _ => return None,
+    };
+    if parts.next().is_some() {
+        return None;
+    }
+    Some(SavedColumn {
+        id: id.to_owned(),
+        width: positive(width)?,
+        shown,
+    })
+}
+
+/// «Big videos<TAB>size:>1GB type:video».
+fn saved_filter(text: &str) -> Option<SavedFilter> {
+    let (name, written) = text.split_once('\t')?;
+    Some(SavedFilter {
+        name: name.trim().to_owned(),
+        written: written.trim().to_owned(),
+    })
+}
+
+/// A text kept on one line of the file: a line break or a tab in it (none can be typed in DiskDome's fields) becomes a
+/// space.
+fn one_line(text: &str) -> String {
+    text.replace(['\n', '\r', '\t'], " ")
+}
+
+/// Reads the file's text; every line it cannot read is skipped, every value it cannot read keeps its default (§ 6.14:
+/// the log says which).
+pub fn parse(text: &str) -> Settings {
+    let mut settings = Settings::default();
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            eprintln!("settings: a line without «=» skipped: {line}");
+            continue;
+        };
+        if !read_value(&mut settings, key.trim(), value.trim()) {
+            eprintln!("settings: «{line}» cannot be read, its default stays");
+        }
+    }
+    settings
+}
+
+/// Sets the value of `key` from `value`; false when the value cannot be read. An unknown key is skipped (a later
+/// DiskDome's).
+fn read_value(s: &mut Settings, key: &str, value: &str) -> bool {
+    fn set<T>(field: &mut T, read: Option<T>) -> bool {
+        read.map(|value| *field = value).is_some()
+    }
+    fn push<T>(list: &mut Vec<T>, read: Option<T>) -> bool {
+        read.map(|value| list.push(value)).is_some()
+    }
+    let text = (!value.is_empty()).then(|| value.to_owned());
+    match key {
+        "language" => set(&mut s.language, choice(value)),
+        "units" => set(&mut s.units, choice(value)),
+        "csv" => set(&mut s.csv, choice(value)),
+        "notify_scan_end" => set(&mut s.notify_scan_end, flag(value)),
+        "theme" => set(&mut s.theme, choice(value)),
+        "compact" => set(&mut s.compact, flag(value)),
+        "map_style" => set(&mut s.map_style, choice(value)),
+        "map_palette" => set(&mut s.map_palette, choice(value)),
+        "map_names" => set(&mut s.map_names, choice(value)),
+        "scan_mode" => set(&mut s.scan_mode, choice(value)),
+        "live_updates" => set(&mut s.live_updates, flag(value)),
+        "rescan_at_launch" => set(&mut s.rescan_at_launch, flag(value)),
+        "hidden_drive" => push(&mut s.hidden_drives, text),
+        "explorer_entry" => set(&mut s.explorer_entry, flag(value)),
+        "tree_column" => push(&mut s.tree_columns.0, column(value)),
+        "list_column" => push(&mut s.list_columns.0, column(value)),
+        "window_size" => set(&mut s.window.size, size(value).map(Some)),
+        "window_maximized" => set(&mut s.window.maximized, flag(value)),
+        "explore_view" => set(&mut s.explore_layout.view, choice(value)),
+        "explore_table_share" => set(&mut s.explore_layout.table_share, share(value).map(Some)),
+        "explore_panel_width" => set(&mut s.explore_layout.panel_width, positive(value).map(Some)),
+        "explore_panel_hidden" => set(&mut s.explore_layout.panel_hidden, flag(value)),
+        "saved_filter" => push(&mut s.saved_filters, saved_filter(value)),
+        "ready_filters_added" => set(&mut s.ready_filters_added, flag(value)),
+        "recent_search" => push(&mut s.recent_searches, text),
+        "recent_folder" => push(&mut s.recent_folders, text),
+        "recent_network" => push(&mut s.recent_network, text),
+        "recent_destination" => push(&mut s.recent_destinations, text),
+        "recent_command" => push(&mut s.recent_commands, text),
+        _ => true,
+    }
+}
+
+/// The file's text: every setting, the lists one line per item in their order.
+pub fn write(s: &Settings) -> String {
+    let mut lines = vec![HEADER.to_owned()];
+    let mut line = |key: &str, value: &str| lines.push(format!("{key} = {value}"));
+    line("language", s.language.key());
+    line("units", Choice::key(s.units));
+    line("csv", s.csv.key());
+    line("notify_scan_end", flag_text(s.notify_scan_end));
+    line("theme", s.theme.key());
+    line("compact", flag_text(s.compact));
+    line("map_style", Choice::key(s.map_style));
+    line("map_palette", s.map_palette.key());
+    line("map_names", Choice::key(s.map_names));
+    line("scan_mode", s.scan_mode.key());
+    line("live_updates", flag_text(s.live_updates));
+    line("rescan_at_launch", flag_text(s.rescan_at_launch));
+    for drive in &s.hidden_drives {
+        line("hidden_drive", &one_line(drive));
+    }
+    line("explorer_entry", flag_text(s.explorer_entry));
+    for (key, columns) in [
+        ("tree_column", &s.tree_columns),
+        ("list_column", &s.list_columns),
+    ] {
+        for column in &columns.0 {
+            let shown = if column.shown { SHOWN } else { HIDDEN };
+            line(key, &format!("{} {} {shown}", column.id, column.width));
+        }
+    }
+    if let Some((width, height)) = s.window.size {
+        line("window_size", &format!("{width} {height}"));
+    }
+    line("window_maximized", flag_text(s.window.maximized));
+    let layout = &s.explore_layout;
+    line("explore_view", layout.view.key());
+    if let Some(share) = layout.table_share {
+        line("explore_table_share", &share.to_string());
+    }
+    if let Some(width) = layout.panel_width {
+        line("explore_panel_width", &width.to_string());
+    }
+    line("explore_panel_hidden", flag_text(layout.panel_hidden));
+    for filter in &s.saved_filters {
+        let value = format!("{}\t{}", one_line(&filter.name), one_line(&filter.written));
+        line("saved_filter", &value);
+    }
+    line("ready_filters_added", flag_text(s.ready_filters_added));
+    for (key, list) in [
+        ("recent_search", &s.recent_searches),
+        ("recent_folder", &s.recent_folders),
+        ("recent_network", &s.recent_network),
+        ("recent_destination", &s.recent_destinations),
+        ("recent_command", &s.recent_commands),
+    ] {
+        for item in list {
+            line(key, &one_line(item));
+        }
+    }
+    lines.push(String::new());
+    lines.join("\n")
+}
+
+/// DiskDome's folder, `%LOCALAPPDATA%\DiskDome`, where the settings file lives; `None` when Windows cannot say.
+pub fn folder() -> Option<PathBuf> {
+    diskdome_platform::summaries::local_app_data()
+        .map(|base| base.join(diskdome_platform::summaries::APP))
+}
+
+/// The settings saved in `folder`: the defaults when there is no file yet, or when it cannot be read (said in the log).
+pub fn load_from(folder: &Path) -> Settings {
+    match std::fs::read_to_string(folder.join(FILE)) {
+        Ok(text) => parse(&text),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Settings::default(),
+        Err(error) => {
+            eprintln!("settings: the file cannot be read, the defaults apply: {error}");
+            Settings::default()
+        }
+    }
+}
+
+/// Saves `settings` in `folder`, created if missing: written beside the file, then renamed over it.
+pub fn save_to(folder: &Path, settings: &Settings) -> io::Result<()> {
+    std::fs::create_dir_all(folder)?;
+    let part = folder.join(PART);
+    std::fs::write(&part, write(settings))?;
+    std::fs::rename(&part, folder.join(FILE))
+}
+
+/// Selects the interface's language (§ 6.10): nothing to do for Windows' own, which Slint picks at start (Italian if
+/// Windows is Italian, else the English source). Call it once the window exists, before it shows.
+pub fn use_language(language: Language) {
+    let code = match language {
+        Language::LikeWindows => return,
+        Language::Italian => "it",
+        Language::English => "en",
+    };
+    if let Err(error) = slint::select_bundled_translation(code) {
+        eprintln!("settings: the language «{code}» cannot be selected: {error:?}");
+    }
+}
+
+/// The theme `choice` gives while Windows' apps are `system`.
+pub fn theme_mode(choice: ThemeChoice, system: SystemTheme) -> ThemeMode {
+    match choice {
+        ThemeChoice::Dark => ThemeMode::Dark,
+        ThemeChoice::Light => ThemeMode::Light,
+        ThemeChoice::LikeWindows => match system {
+            SystemTheme::Dark => ThemeMode::Dark,
+            SystemTheme::Light => ThemeMode::Light,
+        },
+    }
+}
+
+/// The settings of the window's thread, where they were saved, and the timer that follows Windows.
+#[derive(Default)]
+struct State {
+    settings: Settings,
+    folder: Option<PathBuf>,
+    follow: Option<Timer>,
+}
+
+thread_local! {
+    // One main window per thread (the app has one; each test its own thread): its settings live on its UI thread.
+    static STATE: RefCell<State> = RefCell::new(State::default());
+}
+
+/// Gives the window its settings: the switches they set, the saved size (maximised if it was), and Windows' theme and
+/// animations followed while it runs. `update` saves them in `folder` from now on (none: kept for the run only, as the
+/// tests do). Call it before the window shows; the language is `use_language`'s.
+pub fn install(window: &MainWindow, settings: Settings, folder: Option<PathBuf>) {
+    restore_window(window, settings.window);
+    apply(window, &settings);
+    let follow = Timer::default();
+    let weak = window.as_weak();
+    follow.start(TimerMode::Repeated, SYSTEM_CHECK, move || {
+        if let Some(window) = weak.upgrade() {
+            let theme = STATE.with_borrow(|state| state.settings.theme);
+            follow_system(&window, theme);
+        }
+    });
+    STATE.set(State {
+        settings,
+        folder,
+        follow: Some(follow),
+    });
+}
+
+/// The settings now, as the window's thread holds them.
+pub fn current(_window: &MainWindow) -> Settings {
+    STATE.with_borrow(|state| state.settings.clone())
+}
+
+/// Changes the settings with `change`, saves them at once (a failure goes to the log) and applies them to the window's
+/// switches.
+pub fn update(window: &MainWindow, change: impl FnOnce(&mut Settings)) {
+    let (settings, folder) = STATE.with_borrow_mut(|state| {
+        change(&mut state.settings);
+        (state.settings.clone(), state.folder.clone())
+    });
+    if let Some(folder) = folder
+        && let Err(error) = save_to(&folder, &settings)
+    {
+        eprintln!("settings: not saved: {error}");
+    }
+    apply(window, &settings);
+}
+
+/// Keeps the window's size and whether it is maximised, as it closes. A minimised or maximised window keeps the size it
+/// had before.
+pub fn remember_window(window: &MainWindow) {
+    let native = window.window();
+    let maximized = native.is_maximized();
+    let size = (!maximized && !native.is_minimized()).then(|| {
+        let size = native.size().to_logical(native.scale_factor());
+        (size.width, size.height)
+    });
+    update(window, |settings| {
+        settings.window.maximized = maximized;
+        if size.is_some() {
+            settings.window.size = size;
+        }
+    });
+}
+
+fn restore_window(window: &MainWindow, saved: SavedWindow) {
+    if let Some((width, height)) = saved.size {
+        window.window().set_size(LogicalSize::new(width, height));
+    }
+    if saved.maximized {
+        window.window().set_maximized(true);
+        window.global::<WindowApi>().set_maximized(true);
+    }
+}
+
+/// The run-time switches the settings set: density and units, then what also follows Windows.
+fn apply(window: &MainWindow, settings: &Settings) {
+    window.global::<Size>().set_compact(settings.compact);
+    set_units(settings.units);
+    follow_system(window, settings.theme);
+}
+
+/// The theme (Windows' own when «Like Windows») and reduced motion when Windows' «Animation effects» are off. Run every
+/// `SYSTEM_CHECK`: Slint redraws nothing when a property is set to the value it has.
+fn follow_system(window: &MainWindow, theme: ThemeChoice) {
+    window
+        .global::<Theme>()
+        .set_mode(theme_mode(theme, appearance::system_theme()));
+    window
+        .global::<MotionSwitch>()
+        .invoke_set_reduced(!appearance::animations_on());
+}
+
+#[cfg(test)]
+mod tests {
+    use diskdome_platform::appearance::SystemTheme;
+    use diskdome_treemap::{MapStyle, NamesMode};
+
+    use super::{
+        CsvSeparator, DataPalette, ExploreView, Language, SavedColumn, SavedColumns, SavedFilter,
+        SavedLayout, SavedScanMode, SavedWindow, Settings, ThemeChoice, ThemeMode, Units,
+        load_from, parse, save_to, theme_mode, write,
+    };
+
+    /// A temp folder of the test's own, removed when it ends: no test touches the real settings.
+    struct TempFolder(std::path::PathBuf);
+
+    impl TempFolder {
+        fn new(name: &str) -> Self {
+            let path = std::env::temp_dir()
+                .join(format!("diskdome-settings-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&path);
+            Self(path)
+        }
+    }
+
+    impl Drop for TempFolder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// Every value away from its default, the lists with two items and a path with spaces and backslashes.
+    fn changed() -> Settings {
+        Settings {
+            language: Language::Italian,
+            units: Units::Binary,
+            csv: CsvSeparator::Semicolon,
+            notify_scan_end: false,
+            theme: ThemeChoice::Light,
+            compact: true,
+            map_style: MapStyle::Cushion,
+            map_palette: DataPalette::Vivid,
+            map_names: NamesMode::All,
+            scan_mode: SavedScanMode::Folders,
+            live_updates: false,
+            rescan_at_launch: false,
+            hidden_drives: vec!["D:".into(), "E:".into()],
+            explorer_entry: false,
+            tree_columns: SavedColumns(vec![
+                SavedColumn {
+                    id: "name".into(),
+                    width: 240.0,
+                    shown: true,
+                },
+                SavedColumn {
+                    id: "created".into(),
+                    width: 120.5,
+                    shown: false,
+                },
+            ]),
+            list_columns: SavedColumns(vec![SavedColumn {
+                id: "size".into(),
+                width: 96.0,
+                shown: true,
+            }]),
+            window: SavedWindow {
+                size: Some((1500.0, 900.0)),
+                maximized: true,
+            },
+            explore_layout: SavedLayout {
+                view: ExploreView::Map,
+                table_share: Some(0.25),
+                panel_width: Some(300.0),
+                panel_hidden: true,
+            },
+            saved_filters: vec![SavedFilter {
+                name: "Big videos".into(),
+                written: "size:>1GB type:video".into(),
+            }],
+            ready_filters_added: true,
+            recent_searches: vec!["vhdx".into(), "node_modules".into()],
+            recent_folders: vec![r"C:\Users\me\My Projects".into()],
+            recent_network: vec![r"\\nas\share".into()],
+            recent_destinations: vec![r"D:\Archive".into()],
+            recent_commands: vec!["export".into()],
+        }
+    }
+
+    #[test]
+    fn every_setting_comes_back_as_written() {
+        assert_eq!(parse(&write(&changed())), changed());
+        assert_eq!(parse(&write(&Settings::default())), Settings::default());
+    }
+
+    /// § 6.10's defaults: what a PC with no file gets.
+    #[test]
+    fn the_defaults_are_the_specs() {
+        let s = Settings::default();
+        assert_eq!(
+            (s.language, s.units, s.csv, s.theme),
+            (
+                Language::LikeWindows,
+                Units::LikeExplorer,
+                CsvSeparator::LikeWindows,
+                ThemeChoice::LikeWindows
+            )
+        );
+        assert!(s.notify_scan_end && s.live_updates && s.rescan_at_launch && s.explorer_entry);
+        assert!(!s.compact && !s.ready_filters_added && !s.window.maximized);
+        assert_eq!(
+            (s.map_style, s.map_palette, s.map_names),
+            (MapStyle::Vignette, DataPalette::Standard, NamesMode::Many)
+        );
+        assert_eq!(s.explore_layout.view, ExploreView::Both);
+        assert_eq!(s.scan_mode, SavedScanMode::Recommended);
+    }
+
+    /// Saved in a folder that does not exist yet, read back the same; written through the `.part` file, which does not
+    /// stay.
+    #[test]
+    fn saved_settings_load_back_and_leave_no_part_file() {
+        let temp = TempFolder::new("round-trip");
+        let folder = temp.0.join("DiskDome");
+        assert_eq!(load_from(&folder), Settings::default(), "no file yet");
+        save_to(&folder, &changed()).expect("saved");
+        assert_eq!(load_from(&folder), changed());
+        save_to(&folder, &Settings::default()).expect("saved over the first");
+        assert_eq!(load_from(&folder), Settings::default());
+        assert!(!folder.join(super::PART).exists());
+    }
+
+    /// A broken value keeps its default and the others still read; unknown keys and lines without «=» are skipped.
+    #[test]
+    fn a_broken_value_keeps_its_default() {
+        let s = parse(
+            "theme = purple\n\
+             compact = true\n\
+             units = decimal\n\
+             window_size = 1500 tall\n\
+             explore_table_share = 1.5\n\
+             tree_column = size wide shown\n\
+             tree_column = name 200 shown\n\
+             saved_filter = no tab here\n\
+             a later setting = 3\n\
+             just words\n",
+        );
+        let expected = Settings {
+            compact: true,
+            units: Units::Decimal,
+            tree_columns: SavedColumns(vec![SavedColumn {
+                id: "name".into(),
+                width: 200.0,
+                shown: true,
+            }]),
+            ..Settings::default()
+        };
+        assert_eq!(s, expected);
+    }
+
+    /// A file that is not text at all (another program's, or damaged): the defaults.
+    #[test]
+    fn a_file_that_is_not_text_gives_the_defaults() {
+        let temp = TempFolder::new("not-text");
+        std::fs::create_dir_all(&temp.0).expect("folder");
+        std::fs::write(temp.0.join(super::FILE), [0xff, 0xfe, 0x00, 0x9f]).expect("written");
+        assert_eq!(load_from(&temp.0), Settings::default());
+    }
+
+    /// A line break in a recent search cannot split the file: it is kept on its line.
+    #[test]
+    fn a_line_break_stays_on_its_line() {
+        let s = Settings {
+            recent_searches: vec!["two\nlines".into()],
+            ..Settings::default()
+        };
+        assert_eq!(
+            parse(&write(&s)).recent_searches,
+            vec!["two lines".to_owned()]
+        );
+    }
+
+    /// «Like Windows» takes Windows' app mode; Dark and Light ignore it.
+    #[test]
+    fn like_windows_follows_the_system_theme() {
+        assert_eq!(
+            theme_mode(ThemeChoice::LikeWindows, SystemTheme::Light),
+            ThemeMode::Light
+        );
+        assert_eq!(
+            theme_mode(ThemeChoice::LikeWindows, SystemTheme::Dark),
+            ThemeMode::Dark
+        );
+        assert_eq!(
+            theme_mode(ThemeChoice::Dark, SystemTheme::Light),
+            ThemeMode::Dark
+        );
+        assert_eq!(
+            theme_mode(ThemeChoice::Light, SystemTheme::Dark),
+            ThemeMode::Light
+        );
+    }
+}

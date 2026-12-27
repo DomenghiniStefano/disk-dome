@@ -6,6 +6,7 @@
 //! (Recycle Bin, delete, rename, move, copy: [`file_ops`]). The shell commands (Explorer, Properties)
 //! will live here too, so no other crate needs `#[cfg(windows)]`.
 
+pub mod appearance;
 pub mod clock;
 #[cfg(windows)]
 mod com;
