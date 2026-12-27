@@ -944,6 +944,7 @@ version = "0.1.0"
 name = "diskdome-platform"
 version = "0.1.0"
 dependencies = [
+ "diskdome-core",
  "raw-window-handle",
  "windows-sys 0.61.2",
 ]

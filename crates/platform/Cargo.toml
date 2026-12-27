@@ -8,6 +8,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+diskdome-core.workspace = true
 raw-window-handle.workspace = true
 
 [target.'cfg(windows)'.dependencies]
