@@ -1,0 +1,383 @@
+//! Rename, move and copy (`docs/screens.md` § 6.5). Nothing is ever overwritten: a name already taken is a conflict,
+//! settled by the caller's [`Conflict`], and «Replace» sends the existing item to the Recycle Bin first. On one volume a
+//! move is a rename (`MoveFileExW`, never allowed to copy); to another volume each file is copied and its original
+//! deleted only once that copy is complete, so a stop or a failure leaves what is not yet copied where it was.
+
+use std::cell::Cell;
+use std::ffi::{OsStr, c_void};
+use std::path::{Path, PathBuf};
+use std::ptr::null_mut;
+use std::sync::atomic::Ordering;
+use std::{fs, io};
+
+use windows_sys::Win32::Foundation::{
+    ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL, ERROR_NOT_SAME_DEVICE, ERROR_NOT_SUPPORTED, HANDLE,
+};
+use windows_sys::Win32::Storage::FileSystem::{
+    BY_HANDLE_FILE_INFORMATION, COPY_FILE_FAIL_IF_EXISTS, COPYPROGRESSROUTINE_PROGRESS,
+    CopyFileExW, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    GetFileInformationByHandle, PROGRESS_CANCEL, PROGRESS_CONTINUE, RemoveDirectoryW, SYNCHRONIZE,
+};
+
+use super::delete::delete_copied_file;
+use super::recycle::recycle;
+use super::win::{self, Handle};
+use super::{Conflict, FileError, FileProgress, check_name, conflict_at};
+use crate::listing::Lister;
+
+/// What happens to the original.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Way {
+    Move,
+    Copy,
+}
+
+/// How a move reaches its destination.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Route {
+    /// A rename, or the copy when Windows answers that the destination is on another volume.
+    AsWindowsSays,
+    /// The copy, whatever the volumes: what another volume gets, forced by the tests on one volume.
+    ThroughCopy,
+}
+
+/// How a free name is made when the destination holds one already (§ 6.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Naming {
+    /// «Keep both»: «Photos (2)».
+    Numbered,
+    /// A copy in its own folder, as File Explorer names it: «Photos - Copy», «Photos - Copy (2)».
+    Copy,
+}
+
+/// The suffix of a copy in its own folder, as File Explorer writes it.
+const COPY_SUFFIX: &str = " - Copy";
+/// The first number «Keep both» adds.
+const FIRST_NUMBER: u32 = 2;
+/// Enough to ask which volume a folder is on.
+const LOOK_ONLY: u32 = FILE_READ_ATTRIBUTES | SYNCHRONIZE;
+const SHARE_ALL: u32 = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+
+/// Renames `path` to `new_name` in its folder (F2). The name is checked first ([`check_name`]); a name already used
+/// there, case ignored, answers [`FileError::NameTaken`]; changing only the case works. A link is renamed as the link.
+pub fn rename(path: &Path, new_name: &str) -> Result<PathBuf, FileError> {
+    check_name(new_name).map_err(FileError::NameInvalid)?;
+    let target = win::item_parent(path)?.join(new_name);
+    win::move_file(path, &target).map_err(|code| win::error(code, path))?;
+    Ok(target)
+}
+
+/// Moves `from` into the folder `into` and answers where the item is now (`from` itself after «Skip», or when it is
+/// already there). On one volume it is a rename and adds nothing to `progress`; to another volume, see the module.
+pub fn move_item(
+    from: &Path,
+    into: &Path,
+    conflict: Conflict,
+    progress: &FileProgress,
+) -> Result<PathBuf, FileError> {
+    transfer(
+        from,
+        into,
+        conflict,
+        progress,
+        Way::Move,
+        Route::AsWindowsSays,
+    )
+}
+
+/// Copies `from` into the folder `into` and answers where the copy is. Into its own folder the copy takes File
+/// Explorer's name («Photos - Copy»). Adds the bytes copied to `progress`; a stop removes the file being copied.
+pub fn copy_item(
+    from: &Path,
+    into: &Path,
+    conflict: Conflict,
+    progress: &FileProgress,
+) -> Result<PathBuf, FileError> {
+    transfer(
+        from,
+        into,
+        conflict,
+        progress,
+        Way::Copy,
+        Route::ThroughCopy,
+    )
+}
+
+/// Whether the two paths, links followed, are on one volume: the Move to… dialog's line (§ 6.5). `false` when either
+/// cannot be read. Only a hint: [`move_item`] asks Windows itself.
+pub fn same_volume(a: &Path, b: &Path) -> bool {
+    volume_serial(a)
+        .zip(volume_serial(b))
+        .is_some_and(|(a, b)| a == b)
+}
+
+pub(super) fn transfer(
+    from: &Path,
+    into: &Path,
+    conflict: Conflict,
+    progress: &FileProgress,
+    way: Way,
+    route: Route,
+) -> Result<PathBuf, FileError> {
+    let parent = win::item_parent(from)?;
+    win::long_path(into)?;
+    let name = from.file_name().ok_or_else(win::invalid)?;
+    // Never into the item itself or below it.
+    if inside(into, from) {
+        return Err(win::invalid());
+    }
+    let source = fs::symlink_metadata(from).map_err(|e| win::io_error(&e, from))?;
+    // A link is never a folder here: it moves as the link.
+    let folder = source.is_dir();
+    if win::same_path(parent, into) {
+        return match way {
+            Way::Move => Ok(from.to_path_buf()),
+            Way::Copy => {
+                let target = free_name(into, name, folder, Naming::Copy);
+                send(from, &target, progress, way, route)?;
+                Ok(target)
+            }
+        };
+    }
+    let target = match conflict_at(from, into) {
+        None => into.join(name),
+        Some(existing) => match conflict {
+            Conflict::KeepBoth => free_name(into, name, folder, Naming::Numbered),
+            Conflict::Skip => return Ok(from.to_path_buf()),
+            Conflict::Replace => {
+                // The existing item holding the moved one: sending it to the bin would take the moved one along.
+                if inside(from, &existing) {
+                    return Err(win::invalid());
+                }
+                recycle(&existing)?;
+                existing
+            }
+            Conflict::Merge if folder && is_real_folder(&existing) => {
+                return merge(from, &existing, progress, way, route);
+            }
+            Conflict::Merge => free_name(into, name, folder, Naming::Numbered),
+        },
+    };
+    send(from, &target, progress, way, route)?;
+    Ok(target)
+}
+
+/// `a` is `b` or inside it.
+fn inside(a: &Path, b: &Path) -> bool {
+    a.ancestors().any(|ancestor| win::same_path(ancestor, b))
+}
+
+fn is_real_folder(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir())
+}
+
+/// Two folders of one name: the content of `from` goes into `existing`, item by item with `Merge` again; a moved
+/// folder emptied that way goes.
+fn merge(
+    from: &Path,
+    existing: &Path,
+    progress: &FileProgress,
+    way: Way,
+    route: Route,
+) -> Result<PathBuf, FileError> {
+    for name in names(from)? {
+        transfer(
+            &from.join(name),
+            existing,
+            Conflict::Merge,
+            progress,
+            way,
+            route,
+        )?;
+    }
+    if way == Way::Move {
+        remove_empty_folder(from)?;
+    }
+    Ok(existing.to_path_buf())
+}
+
+/// Puts `from` at the free place `target`.
+fn send(
+    from: &Path,
+    target: &Path,
+    progress: &FileProgress,
+    way: Way,
+    route: Route,
+) -> Result<(), FileError> {
+    match (way, route) {
+        (Way::Move, Route::AsWindowsSays) => match win::move_file(from, target) {
+            Ok(()) => Ok(()),
+            Err(ERROR_NOT_SAME_DEVICE) => copy_tree(from, target, progress, way),
+            Err(code) => Err(win::error(code, from)),
+        },
+        (Way::Move, Route::ThroughCopy)
+        | (Way::Copy, Route::AsWindowsSays | Route::ThroughCopy) => {
+            copy_tree(from, target, progress, way)
+        }
+    }
+}
+
+/// Copies `from` to the free place `target`, file by file. For a move, each original file is deleted as soon as its
+/// copy is complete, and each folder once emptied. A link is not copied (a symlink needs a privilege to make again):
+/// it stays where it is, and the action ends there.
+///
+/// shortcut: one stack frame per folder level, as the permanent delete.
+fn copy_tree(
+    from: &Path,
+    target: &Path,
+    progress: &FileProgress,
+    way: Way,
+) -> Result<(), FileError> {
+    if progress.stop.load(Ordering::Relaxed) {
+        return Err(FileError::Stopped);
+    }
+    let source = fs::symlink_metadata(from).map_err(|e| win::io_error(&e, from))?;
+    if source.file_type().is_symlink() {
+        return Err(FileError::Other(ERROR_NOT_SUPPORTED as i32));
+    }
+    if !source.is_dir() {
+        copy_file(from, target, progress)?;
+        return match way {
+            Way::Move => delete_copied_file(from),
+            Way::Copy => Ok(()),
+        };
+    }
+    fs::create_dir(target).map_err(|e| win::io_error(&e, target))?;
+    for name in names(from)? {
+        copy_tree(&from.join(&name), &target.join(&name), progress, way)?;
+    }
+    match way {
+        Way::Move => remove_empty_folder(from),
+        Way::Copy => Ok(()),
+    }
+}
+
+/// The names in the folder `folder`.
+fn names(folder: &Path) -> Result<Vec<String>, FileError> {
+    let mut names = Vec::new();
+    Lister::new(folder)
+        .list(folder, |child| names.push(child.name.to_owned()))
+        .map_err(|e| win::io_error(&e, folder))?;
+    Ok(names)
+}
+
+/// Removes a folder a move emptied. Windows removes only an empty folder: one that is not means something new came in,
+/// and it stays ([`FileError::Changed`]).
+fn remove_empty_folder(folder: &Path) -> Result<(), FileError> {
+    let wide = win::long_path(folder)?;
+    // SAFETY: `wide` is NUL-terminated and outlives the call.
+    if unsafe { RemoveDirectoryW(wide.as_ptr()) } == 0 {
+        return Err(win::error(win::last_error(), folder));
+    }
+    Ok(())
+}
+
+/// A file copy's progress, read by [`on_progress`] on the copying thread.
+struct Copying<'a> {
+    progress: &'a FileProgress,
+    /// What this file has added to `progress.done` so far.
+    copied: Cell<u64>,
+}
+
+/// Copies one file to the free place `target`, never over an existing file. On a failure or a stop, Windows removes
+/// the partial copy and its bytes leave `progress.done`.
+fn copy_file(from: &Path, target: &Path, progress: &FileProgress) -> Result<(), FileError> {
+    let source = win::long_path(from)?;
+    let destination = win::long_path(target)?;
+    let copying = Copying {
+        progress,
+        copied: Cell::new(0),
+    };
+    // SAFETY: both paths are NUL-terminated and outlive the call; `copying` outlives it too and is what `on_progress`
+    // reads its data as; no cancel flag (the routine cancels).
+    let copied = unsafe {
+        CopyFileExW(
+            source.as_ptr(),
+            destination.as_ptr(),
+            Some(on_progress),
+            (&raw const copying).cast(),
+            null_mut(),
+            COPY_FILE_FAIL_IF_EXISTS,
+        )
+    } != 0;
+    if copied {
+        return Ok(());
+    }
+    let code = win::last_error();
+    progress
+        .done
+        .fetch_sub(copying.copied.get(), Ordering::Relaxed);
+    Err(match code {
+        ERROR_DISK_FULL | ERROR_HANDLE_DISK_FULL => FileError::NoSpace {
+            free: win::free_to_user(target),
+            need: fs::symlink_metadata(from).map_or(0, |meta| meta.len()),
+        },
+        // Windows does not say which side failed; the item the user acted on is the source.
+        other => win::error(other, from),
+    })
+}
+
+/// `CopyFileExW`'s progress routine: adds the new bytes, and cancels when the caller asked to stop.
+#[allow(clippy::too_many_arguments)] // Windows' signature.
+unsafe extern "system" fn on_progress(
+    _total: i64,
+    transferred: i64,
+    _stream_size: i64,
+    _stream_transferred: i64,
+    _stream: u32,
+    _reason: u32,
+    _source: HANDLE,
+    _destination: HANDLE,
+    data: *const c_void,
+) -> COPYPROGRESSROUTINE_PROGRESS {
+    // SAFETY: `data` is the `Copying` `copy_file` passed, alive for the whole CopyFileExW call, which calls this
+    // routine on its own thread.
+    let copying = unsafe { &*data.cast::<Copying<'_>>() };
+    let now = u64::try_from(transferred).unwrap_or(0);
+    copying
+        .progress
+        .done
+        .fetch_add(now.saturating_sub(copying.copied.get()), Ordering::Relaxed);
+    copying.copied.set(now);
+    if copying.progress.stop.load(Ordering::Relaxed) {
+        PROGRESS_CANCEL
+    } else {
+        PROGRESS_CONTINUE
+    }
+}
+
+/// The serial number of the volume `path` resolves to.
+fn volume_serial(path: &Path) -> Option<u32> {
+    let wide = win::long_path(path).ok()?;
+    let handle = Handle::open_target(&wide, LOOK_ONLY, SHARE_ALL).ok()?;
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY: the handle is open; `info` receives the structure.
+    let read = unsafe { GetFileInformationByHandle(handle.raw(), &mut info) } != 0;
+    read.then_some(info.dwVolumeSerialNumber)
+}
+
+/// The first name in `into` not taken, for `name` (a folder's name when `folder`, so no extension is split off). Taken
+/// is checked here and again by the action itself, which never overwrites.
+pub(super) fn free_name(into: &Path, name: &OsStr, folder: bool, naming: Naming) -> PathBuf {
+    let name = name.to_string_lossy();
+    let (stem, extension) = match name.rfind('.') {
+        Some(dot) if dot > 0 && !folder => name.split_at(dot),
+        Some(_) | None => (&*name, ""),
+    };
+    let base = match naming {
+        Naming::Numbered => stem.to_owned(),
+        Naming::Copy => format!("{stem}{COPY_SUFFIX}"),
+    };
+    let taken = |candidate: &PathBuf| match fs::symlink_metadata(candidate) {
+        Ok(_) => true,
+        Err(e) => e.kind() != io::ErrorKind::NotFound,
+    };
+    let first = into.join(format!("{base}{extension}"));
+    if naming == Naming::Copy && !taken(&first) {
+        return first;
+    }
+    (FIRST_NUMBER..)
+        .map(|n| into.join(format!("{base} ({n}){extension}")))
+        .find(|candidate| !taken(candidate))
+        .unwrap_or(first)
+}

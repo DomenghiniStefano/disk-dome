@@ -1,0 +1,49 @@
+//! The file actions on a platform that has none yet: each refuses, touching nothing.
+
+use std::path::{Path, PathBuf};
+
+use super::{Conflict, FileError, FileProgress, Recycled};
+
+const UNSUPPORTED: FileError = FileError::Other(0);
+
+pub fn fits_recycle_bin(_path: &Path, _bytes: u64) -> bool {
+    false
+}
+
+pub fn recycle(_path: &Path) -> Result<Recycled, FileError> {
+    Err(UNSUPPORTED)
+}
+
+pub fn restore_recycled(_item: &Recycled) -> Result<(), FileError> {
+    Err(UNSUPPORTED)
+}
+
+pub fn delete_permanently(_path: &Path, _progress: &FileProgress) -> Result<(), FileError> {
+    Err(UNSUPPORTED)
+}
+
+pub fn rename(_path: &Path, _new_name: &str) -> Result<PathBuf, FileError> {
+    Err(UNSUPPORTED)
+}
+
+pub fn move_item(
+    _from: &Path,
+    _into: &Path,
+    _conflict: Conflict,
+    _progress: &FileProgress,
+) -> Result<PathBuf, FileError> {
+    Err(UNSUPPORTED)
+}
+
+pub fn copy_item(
+    _from: &Path,
+    _into: &Path,
+    _conflict: Conflict,
+    _progress: &FileProgress,
+) -> Result<PathBuf, FileError> {
+    Err(UNSUPPORTED)
+}
+
+pub fn same_volume(_a: &Path, _b: &Path) -> bool {
+    false
+}

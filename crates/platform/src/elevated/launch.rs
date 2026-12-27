@@ -13,7 +13,7 @@ mod imp {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStrExt;
     use std::path::{Component, Path, PathBuf, Prefix};
-    use std::ptr::{null, null_mut};
+    use std::ptr::null_mut;
     use std::time::Duration;
 
     use windows_sys::Win32::Foundation::{
@@ -21,9 +21,6 @@ mod imp {
     };
     use windows_sys::Win32::Security::Cryptography::{
         BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
-    };
-    use windows_sys::Win32::System::Com::{
-        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
     };
     use windows_sys::Win32::System::Threading::{
         GetExitCodeProcess, TerminateProcess, WaitForSingleObject,
@@ -33,6 +30,7 @@ mod imp {
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
+    use crate::com::Com;
     use crate::elevated::ElevatedError;
     use crate::elevated::protected::executable;
 
@@ -91,7 +89,7 @@ mod imp {
             let parameters = wide(parameters.as_ref());
             let verb = wide("runas".as_ref());
             // ShellExecuteExW may hand the verb to a shell extension, which needs COM on this thread (MSDN).
-            let _com = Com::init();
+            let _com = Com::join();
             let mut info = SHELLEXECUTEINFOW {
                 cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
                 fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
@@ -140,36 +138,6 @@ mod imp {
         pub fn terminate(&self) {
             // SAFETY: a process handle owned by `self`; ShellExecuteExW's handle carries the right to end it.
             unsafe { TerminateProcess(self.process, TERMINATED) };
-        }
-    }
-
-    /// COM initialised on this thread for as long as it lives, if this call is the one that did it.
-    struct Com {
-        initialised: bool,
-    }
-
-    impl Com {
-        fn init() -> Self {
-            // SAFETY: no reserved pointer; a thread that runs COM already in another mode answers an error, kept as is.
-            let result = unsafe {
-                CoInitializeEx(
-                    null(),
-                    (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
-                )
-            };
-            // S_OK and S_FALSE (already initialised the same way) both ask for one CoUninitialize.
-            Self {
-                initialised: result >= 0,
-            }
-        }
-    }
-
-    impl Drop for Com {
-        fn drop(&mut self) {
-            if self.initialised {
-                // SAFETY: pairs the successful CoInitializeEx of `init`, on the same thread (`Com` is a local of `start`).
-                unsafe { CoUninitialize() };
-            }
         }
     }
 
