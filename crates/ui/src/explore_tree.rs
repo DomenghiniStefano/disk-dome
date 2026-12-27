@@ -669,7 +669,10 @@ mod tests {
         let mut rows = TreeRows::new(sample());
         rows.expand_all(0);
         assert!(rows.collapse(3), "Users closes");
-        assert_eq!(names(&rows), ["C:\\", "Games", "big.pak", "Users", "notes.txt"]);
+        assert_eq!(
+            names(&rows),
+            ["C:\\", "Games", "big.pak", "Users", "notes.txt"]
+        );
         assert!(rows.expanded(1), "Games stays open");
         assert_rows_found_back(&rows);
         assert!(rows.expand(3));
