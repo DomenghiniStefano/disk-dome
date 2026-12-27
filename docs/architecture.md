@@ -42,14 +42,15 @@ flags:       Vec<u8>   present, folder, extra hard link, linked to the root, has
 attrs:       Vec<u16>  file attributes, our own 16 bits (`diskdome_core::attr`)
 security:    Vec<u16>  number of the security descriptor; the owner is resolved from it later
 child_start: Vec<u32>  + children: Vec<u32>  (CSR: the children of i are children[child_start[i]..child_start[i+1]])
+files:       Vec<u32>  the files inside each folder, at every level (a file: 0); counted by `finish`
 derived:     built on first use, dropped by `finish`: the folders in breadth-first order (Vec<u32>) and every file's
              extension number (Vec<u16>, its row in the table of the distinct extensions with their category)
 ```
 
 An entry's index is the scanner's own dense number: for NTFS, the MFT record number. The scanner writes each
 record straight into its slot and nothing is copied or renumbered afterwards; free records stay as empty slots
-(a few percent). Extra hard links are appended after the last record. `Tree::finish` builds the CSR arrays and
-sums the totals in one breadth-first pass.
+(a few percent). Extra hard links are appended after the last record. `Tree::finish` builds the CSR arrays, then
+sums the totals and counts each folder's files in one pass in reverse breadth-first order.
 
 Filters (`docs/screens.md` § 6.6) never touch the tree. `diskdome_core::FilteredTotals` holds one array parallel to
 it, a 16-byte record per entry (`Passed`), owned by the caller and reused on every filter change (no allocation once
@@ -76,8 +77,8 @@ search field's written filters (`ext:mp4 size:>1GB`) are read by `diskdome_core:
 `Filter`, the name to search and the errors as codes with byte spans. `diskdome-cli filter` times a recompute.
 
 Measured on a generated drive of 14.3 million records (13.9 million entries, `scan --synthetic`): 817 MB,
-61.5 bytes per entry (names 286 MB) with every field above but `ctime`, which adds 4 bytes per entry; peak private
-memory of the whole scan 0.89 GB.
+61.5 bytes per entry (names 286 MB) with every field above but `ctime` and `files`, which add 4 bytes per entry each;
+peak private memory of the whole scan 0.89 GB.
 On the owner's C: (3.4 million entries, card 4.T13): 266 MB, 82 bytes per entry (a quarter of the MFT's
 records are free or extension records, whose slots stay empty), peak 0.39 GB. WizTree: 6.2 GB on the
 reference drive.

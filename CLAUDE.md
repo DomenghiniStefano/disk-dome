@@ -71,8 +71,10 @@ their cards), the Start tab and a drive's call to action. «Scan» walks the dri
 (`src/scan.rs`: the progress view, the tab's ring, the status bar's operation, Stop with Resume, «scanned today at …»,
 errors); the fast mode, the `$MFT` read by the elevated scanner, joins with App 4.
 Explore on a scan (`crates/ui/ui/screens/explore.slint`, `src/explore.rs`): the tree table over the real `Tree`
-(`src/explore_tree.rs`, only the rows in view), the map under it with its breadcrumb (`src/map_view.rs`, which the Kit's
-treemap uses too), the side panel of file types, the ViewSwitch and the two splitters, kept for the session.
+(`src/explore_tree.rs`, only the rows in view) with § 4.9's columns (Files from the engine's per-folder count,
+Modified, Created in its Columns… menu; moved and resized by the user), the map under it with its breadcrumb
+(`src/map_view.rs`, which the Kit's treemap uses too), the side panel of file types, the ViewSwitch and the two
+splitters, kept for the session.
 The engine also has the file categories and the totals per extension (`diskdome_core::stats`), the filters (the
 per-file predicate, the filtered folder totals and the written-filter parser, `diskdome_core::{Filter, FilteredTotals,
 parse_search}`), this PC's volumes, a volume's free space and Windows' own tools (`diskdome-platform`). Scan mode 1
