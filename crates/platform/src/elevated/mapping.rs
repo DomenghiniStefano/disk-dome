@@ -1,5 +1,6 @@
 //! Named shared memory that only this user can open (`docs/architecture.md` › Administrator rights): the control
-//! block and the tree's mapping of the elevated scan. Each side opens the other's mapping only if this user owns it.
+//! block and the tree's mapping of the elevated scan. Each side opens the other's mapping only if this user owns it,
+//! and the interface takes a tree only from a mapping labelled high integrity.
 
 use super::control::Control;
 
@@ -16,18 +17,22 @@ pub enum MapError {
     Exists,
     /// The mapping belongs to another user.
     NotOwner,
+    /// The mapping should carry a high-integrity label and does not: an elevated process did not create it.
+    NotElevated,
     /// Another OS call failed.
     Os,
     /// No shared memory on this platform.
     Unsupported,
 }
 
-/// The mandatory integrity label a new mapping carries.
+/// The mandatory integrity label a new mapping carries, and the one an opened mapping must carry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Label {
-    /// None: the creator's own level, so the interface (medium) can write the control block it creates.
+    /// None: the creator's own level, so the interface (medium) can write the control block it creates. Opening asks
+    /// for no label.
     Unlabelled,
-    /// Processes below high integrity, the interface included, may only read it: the elevated scanner's tree.
+    /// Processes below high integrity, the interface included, may only read it: the elevated scanner's tree. Opening
+    /// asks for a label of high integrity or above, which only an elevated creator can set.
     ReadOnlyBelowHigh,
 }
 
@@ -83,14 +88,19 @@ mod imp {
         GetSecurityInfo, SDDL_REVISION_1, SE_KERNEL_OBJECT,
     };
     use windows_sys::Win32::Security::{
-        EqualSid, GetTokenInformation, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
-        SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
+        ACL, EqualSid, GetAce, GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation,
+        INHERIT_ONLY_ACE, IsValidSid, LABEL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION,
+        PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SYSTEM_MANDATORY_LABEL_ACE, TOKEN_QUERY,
+        TOKEN_USER, TokenUser,
     };
     use windows_sys::Win32::Storage::FileSystem::READ_CONTROL;
     use windows_sys::Win32::System::Memory::{
         CreateFileMappingW, FILE_MAP_READ, FILE_MAP_WRITE, MEM_COMMIT, MEMORY_BASIC_INFORMATION,
         MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile, OpenFileMappingW, PAGE_READWRITE,
         UnmapViewOfFile, VirtualQuery,
+    };
+    use windows_sys::Win32::System::SystemServices::{
+        SECURITY_MANDATORY_HIGH_RID, SYSTEM_MANDATORY_LABEL_ACE_TYPE,
     };
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
@@ -225,8 +235,8 @@ mod imp {
             Self::map(handle, Access::ReadWrite)
         }
 
-        /// Opens the mapping named `name`, only if this user owns it.
-        pub fn open_owned(name: &str, access: Access) -> Result<Self, MapError> {
+        /// Opens the mapping named `name`, only if this user owns it and it carries `label`.
+        pub fn open_owned(name: &str, access: Access, label: Label) -> Result<Self, MapError> {
             let wname = wide(name);
             // SAFETY: `wname` is NUL-terminated.
             let handle =
@@ -234,12 +244,12 @@ mod imp {
             if handle.is_null() {
                 return Err(MapError::NotFound);
             }
-            match owned_by_this_user(handle) {
-                Ok(true) => Self::map(handle, access),
-                Ok(false) | Err(_) => {
+            match opened_as_expected(handle, label) {
+                Ok(()) => Self::map(handle, access),
+                Err(error) => {
                     // SAFETY: the handle came from OpenFileMappingW and is closed once.
                     unsafe { CloseHandle(handle) };
-                    Err(MapError::NotOwner)
+                    Err(error)
                 }
             }
         }
@@ -306,6 +316,88 @@ mod imp {
         }
     }
 
+    /// An opened mapping is this user's and carries `label`. The owner alone proves little: any process of the user
+    /// passes it, and could create the tree's mapping under its name before the scanner does.
+    fn opened_as_expected(handle: HANDLE, label: Label) -> Result<(), MapError> {
+        if !owned_by_this_user(handle).unwrap_or(false) {
+            return Err(MapError::NotOwner);
+        }
+        match label {
+            Label::Unlabelled => Ok(()),
+            Label::ReadOnlyBelowHigh => {
+                if created_elevated(label_level(handle)?) {
+                    Ok(())
+                } else {
+                    Err(MapError::NotElevated)
+                }
+            }
+        }
+    }
+
+    /// The lowest label level that proves an elevated creator: a process can set no label above its own level, so a
+    /// medium one cannot label a mapping high.
+    const ELEVATED: u32 = SECURITY_MANDATORY_HIGH_RID as u32;
+
+    /// The mapping's label (`level`, the RID of its `S-1-16-…` SID; `None` without one) shows an elevated creator.
+    fn created_elevated(level: Option<u32>) -> bool {
+        level.is_some_and(|rid| rid >= ELEVATED)
+    }
+
+    /// The integrity level of the mapping's mandatory label, `None` when it has none.
+    fn label_level(handle: HANDLE) -> Result<Option<u32>, MapError> {
+        let mut sacl: *mut ACL = null_mut();
+        let mut sd: PSECURITY_DESCRIPTOR = null_mut();
+        // SAFETY: a handle opened with READ_CONTROL, which is enough to read the label; `sacl` points into `sd`,
+        // freed by `Local`.
+        let error = unsafe {
+            GetSecurityInfo(
+                handle,
+                SE_KERNEL_OBJECT,
+                LABEL_SECURITY_INFORMATION,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+                &mut sacl,
+                &mut sd,
+            )
+        };
+        if error != 0 {
+            return Err(MapError::Os);
+        }
+        let _free = Local(sd);
+        if sacl.is_null() {
+            return Ok(None);
+        }
+        // SAFETY: a non-null ACL inside `sd`, alive until the end of this function.
+        let count = unsafe { (*sacl).AceCount };
+        Ok((0..u32::from(count)).find_map(|index| {
+            let mut ace = null_mut();
+            // SAFETY: the ACL above and an index below its count; `ace` receives a pointer into the ACL.
+            if unsafe { GetAce(sacl, index, &mut ace) } == 0 || ace.is_null() {
+                return None;
+            }
+            let ace = ace.cast::<SYSTEM_MANDATORY_LABEL_ACE>();
+            // SAFETY: every ACE starts with its header, and the kernel aligns ACEs on 4 bytes.
+            let header = unsafe { (*ace).Header };
+            // An inherit-only label is for objects created inside this one, not for it.
+            let applies = u32::from(header.AceType) == SYSTEM_MANDATORY_LABEL_ACE_TYPE
+                && u32::from(header.AceFlags) & INHERIT_ONLY_ACE == 0;
+            if !applies {
+                return None;
+            }
+            // SAFETY: a mandatory label ACE, whose SID starts at `SidStart`, inside the ACE.
+            let sid: PSID = unsafe { &raw const (*ace).SidStart }.cast_mut().cast();
+            // SAFETY: the SID of an ACE the kernel returned, checked before its sub-authorities are read.
+            if unsafe { IsValidSid(sid) } == 0 {
+                return None;
+            }
+            // SAFETY: a valid SID; its sub-authority count lies inside it.
+            let last = u32::from(unsafe { *GetSidSubAuthorityCount(sid) }).checked_sub(1)?;
+            // SAFETY: a valid SID and an index below its sub-authority count: the level is the last one.
+            Some(unsafe { *GetSidSubAuthority(sid, last) })
+        }))
+    }
+
     /// The mapping's owner is this process's user.
     fn owned_by_this_user(handle: HANDLE) -> Result<bool, MapError> {
         let user = User::current()?;
@@ -331,6 +423,33 @@ mod imp {
         // SAFETY: two valid SIDs, alive until the end of this function.
         Ok(!owner.is_null() && unsafe { EqualSid(owner, user.sid()) } != 0)
     }
+
+    #[cfg(test)]
+    mod tests {
+        use windows_sys::Win32::System::SystemServices::{
+            SECURITY_MANDATORY_HIGH_RID, SECURITY_MANDATORY_LOW_RID,
+            SECURITY_MANDATORY_MEDIUM_PLUS_RID, SECURITY_MANDATORY_MEDIUM_RID,
+            SECURITY_MANDATORY_SYSTEM_RID,
+        };
+
+        use super::created_elevated;
+
+        #[test]
+        fn only_a_label_of_high_integrity_or_above_shows_an_elevated_creator() {
+            for level in [SECURITY_MANDATORY_HIGH_RID, SECURITY_MANDATORY_SYSTEM_RID] {
+                assert!(created_elevated(Some(level as u32)), "{level:#x}");
+            }
+            // What the user's own processes can set, and no label at all (implicitly medium).
+            for level in [
+                SECURITY_MANDATORY_LOW_RID as u32,
+                SECURITY_MANDATORY_MEDIUM_RID as u32,
+                SECURITY_MANDATORY_MEDIUM_PLUS_RID,
+            ] {
+                assert!(!created_elevated(Some(level)), "{level:#x}");
+            }
+            assert!(!created_elevated(None));
+        }
+    }
 }
 
 #[cfg(not(windows))]
@@ -345,7 +464,7 @@ mod stub {
             Err(MapError::Unsupported)
         }
 
-        pub fn open_owned(_name: &str, _access: Access) -> Result<Self, MapError> {
+        pub fn open_owned(_name: &str, _access: Access, _label: Label) -> Result<Self, MapError> {
             Err(MapError::Unsupported)
         }
 

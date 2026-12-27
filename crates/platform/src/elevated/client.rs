@@ -36,7 +36,7 @@ pub enum ElevatedError {
     NotNtfs,
     /// `ScanProgress::request_stop` ended the scan.
     Stopped,
-    /// The tree handed over is malformed.
+    /// The tree handed over is malformed, or its mapping was not made by an elevated process.
     BadHandOver,
     /// Not a drive letter `A`–`Z`.
     BadDrive,
@@ -97,11 +97,14 @@ pub fn scan_volume(
             scanner.terminate();
             return Err(ElevatedError::Stopped);
         }
-        // Taken before the scanner exits: the tree's mapping lives as long as one of the two holds it.
+        // Taken before the scanner exits: the tree's mapping lives as long as one of the two holds it. The control
+        // block is writable at the user's level, so `Done` proves nothing: only the high label shows the scanner made
+        // the mapping, not another process of the user that took its name first.
         if tree_mapping.is_none() && block.status() == Some(Status::Done) {
             tree_mapping = Some(Mapping::open_owned(
                 &control::tree_name(&name),
                 Access::Read,
+                Label::ReadOnlyBelowHigh,
             ));
             block.mark_taken();
         }
@@ -148,9 +151,11 @@ impl StopGrace {
 fn setup_error(error: MapError) -> ElevatedError {
     match error {
         MapError::Unsupported => ElevatedError::Unsupported,
-        MapError::NotFound | MapError::Exists | MapError::NotOwner | MapError::Os => {
-            ElevatedError::LaunchFailed
-        }
+        MapError::NotFound
+        | MapError::Exists
+        | MapError::NotOwner
+        | MapError::NotElevated
+        | MapError::Os => ElevatedError::LaunchFailed,
     }
 }
 

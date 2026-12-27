@@ -29,10 +29,17 @@ pub fn serve(
     let Some(args) = control::parse_args(args) else {
         return EXIT_BAD_ARGUMENTS;
     };
-    let mapping = match Mapping::open_owned(&args.name, Access::ReadWrite) {
+    // The interface (medium) creates the control block: it carries no label to ask for.
+    let mapping = match Mapping::open_owned(&args.name, Access::ReadWrite, Label::Unlabelled) {
         Ok(mapping) => mapping,
         Err(MapError::NotOwner) => return EXIT_CALLER_REJECTED,
-        Err(MapError::NotFound | MapError::Exists | MapError::Os | MapError::Unsupported) => {
+        Err(
+            MapError::NotFound
+            | MapError::Exists
+            | MapError::NotElevated
+            | MapError::Os
+            | MapError::Unsupported,
+        ) => {
             return EXIT_NO_CONTROL;
         }
     };
