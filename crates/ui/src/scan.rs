@@ -482,17 +482,29 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
 }
 
 /// Saves `summary` of the drive at `root` among its volume's summaries (`%LOCALAPPDATA%\DiskDome\scans\<volume
-/// serial>\`, § 4.8), never over an existing file; a failure goes to the log only.
+/// serial>\`, § 4.8), never over an existing file, then deletes the ones no longer kept; a failure goes to the log only.
 pub fn save_summary(root: &Path, summary: &Summary) {
     let saved = diskdome_platform::summaries::scans_folder(&root.to_string_lossy())
-        .and_then(|folder| std::fs::File::create_new(folder.join(summary.file_name())))
         .map_err(|error| error.to_string())
-        .and_then(|file| summary.write_to(file).map_err(|error| format!("{error:?}")));
-    if let Err(error) = saved {
-        eprintln!(
+        .and_then(|folder| {
+            std::fs::File::create_new(folder.join(summary.file_name()))
+                .map_err(|error| error.to_string())
+                .and_then(|file| summary.write_to(file).map_err(|error| format!("{error:?}")))
+                .map(|()| folder)
+        });
+    match saved {
+        Ok(folder) => {
+            if let Err(error) = diskdome_platform::summaries::prune(&folder) {
+                eprintln!(
+                    "scan: old summaries of {} were not deleted: {error}",
+                    root.display()
+                );
+            }
+        }
+        Err(error) => eprintln!(
             "scan: the summary of {} was not saved: {error}",
             root.display()
-        );
+        ),
     }
 }
 

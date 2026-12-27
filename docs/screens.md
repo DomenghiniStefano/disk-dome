@@ -510,7 +510,7 @@ of a whole drive read to its end DiskDome writes the folders down to 6 levels th
 each with its MFT file reference (record and sequence, so a moved or renamed folder is still the same folder; not
 kept yet: until the Compare card, folders match by path), the totals per extension and category,
 and the drive's used and free space; 1–3 MB per scan, in `%LOCALAPPDATA%\DiskDome\scans\<volume serial>\`, never a
-file's content. Kept: the last 30 and one per month (owner, 2026-11-24; not pruned yet, every summary stays).
+file's content. Kept: the last 30 and one per month (owner, 2026-11-24).
 
 **Comparing with a saved scan** (owner, 2026-11-25, card «Analisi salvate e confronto»; working in «Main» › Timeline):
 

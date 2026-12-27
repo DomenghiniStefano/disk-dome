@@ -18,7 +18,7 @@ fields, text).
 | `crates/dome-ui-headless` | `dome-ui-headless` | the off-screen Slint platform (software renderer into a buffer) of the UI tests and measurements, and the tests' shared helpers: gestures, pixels, waits named after the Motion tokens, accessibility queries |
 | `crates/cli` | `diskdome-cli` | scan benchmarks and exports; every engine change is measured here |
 | `crates/scanner` | `diskdome-scanner` | the small elevated component of scan mode 1: reads one volume's `$MFT` and hands the tree to the interface (§ Administrator rights); no cfg of its own |
-| `crates/platform` | `diskdome-platform` | OS services outside the scanners: process memory, this PC's volumes as This PC names them (`volumes`) and a volume's free space (`GetDiskFreeSpaceExW`), Windows' own tools for «Windows' space» (opened never elevated), the window's own title bar, the directory walk's folder listing (`listing`, with NTFS record numbers), the elevated scan's launch and hand-over (`elevated`), the scan summaries' folder by volume serial (`summaries`), the shell actions later |
+| `crates/platform` | `diskdome-platform` | OS services outside the scanners: process memory, this PC's volumes as This PC names them (`volumes`) and a volume's free space (`GetDiskFreeSpaceExW`), Windows' own tools for «Windows' space» (opened never elevated), the window's own title bar, the directory walk's folder listing (`listing`, with NTFS record numbers), the elevated scan's launch and hand-over (`elevated`), the scan summaries' folder by volume serial and the deletion of the old ones (`summaries`), the shell actions later |
 
 Packages are prefixed `diskdome-` because `core` is the name of Rust's own core library.
 
@@ -132,6 +132,11 @@ used and free space; the scan's time. Never a file's name or content. The scan's
 the statistics it already computed for Explore, after the window has the tree, and writes it to
 `%LOCALAPPDATA%\DiskDome\scans\<volume serial in 8 hex digits>\<Unix seconds>.ddsum` (`diskdome_platform::summaries`,
 `crates/ui/src/scan.rs`), never over an existing file; a failure goes to the log only.
+
+After each write the same worker prunes that volume's folder: the last 30 summaries stay and, of the older ones, the
+newest of each calendar month, UTC (`diskdome_core::to_prune`). The others are deleted for good, not to the Recycle
+Bin, being DiskDome's own cache; only files named `<10 digits>.ddsum` in that folder, never anything else
+(`diskdome_platform::summaries::prune`).
 
 The file is DiskDome's own little-endian binary (`crates/core/src/summary_file.rs`): the mark `DDSUMMRY`, a `u16`
 version (1), the file's `u64` length; the time, used and free space; the folders, each its parent's index (every
