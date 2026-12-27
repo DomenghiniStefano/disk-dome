@@ -30,6 +30,9 @@ pub enum Event {
     /// The window became the active one (`true`) or another window took over (`false`): an inactive window dims
     /// its caption, as Windows 11 does.
     Active(bool),
+    /// The pointer is no longer the window's and its release will never come: the window lost the mouse capture with
+    /// a button held (Alt+Tab in the middle of a drag) or another window took over. A drag in progress ends here.
+    PointerLost,
 }
 
 /// Takes over the title bar of the window. Returns `false` where there is nothing to do (not Windows, not a
@@ -65,7 +68,8 @@ mod imp {
     use windows_sys::Win32::UI::Controls::{MARGINS, WM_MOUSELEAVE};
     use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        TME_HOVER, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
+        GetAsyncKeyState, TME_HOVER, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
+        VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
     };
     use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -73,7 +77,7 @@ mod imp {
         HTTOPRIGHT, IsZoomed, MINMAXINFO, NCCALCSIZE_PARAMS, SIZE_MAXIMIZED, SM_CXPADDEDBORDER,
         SM_CYCAPTION, SM_CYSIZEFRAME, SW_MAXIMIZE, SW_RESTORE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
         SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, ShowWindow, WA_INACTIVE, WM_ACTIVATE,
-        WM_GETMINMAXINFO, WM_MOUSEMOVE, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST,
+        WM_CAPTURECHANGED, WM_GETMINMAXINFO, WM_MOUSEMOVE, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST,
         WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSEHOVER, WM_NCMOUSELEAVE,
         WM_NCMOUSEMOVE, WM_SETCURSOR, WM_SIZE, WM_SYSCOMMAND,
     };
@@ -170,6 +174,27 @@ mod imp {
     /// left aside). Any other message says nothing.
     fn activation(msg: u32, wparam: WPARAM) -> Option<Event> {
         (msg == WM_ACTIVATE).then_some(Event::Active((wparam & 0xffff) as u32 != WA_INACTIVE))
+    }
+
+    /// Whether a message takes the pointer away from the window for good, so that a drag in progress never gets its
+    /// release: the window lost the mouse capture while a button was `held` (Alt+Tab in the middle of a drag; the
+    /// release goes to the window Windows switched to), or another window became the active one. A capture given up
+    /// by a release (nothing held) leaves the pointer where it is.
+    fn pointer_lost(msg: u32, wparam: WPARAM, held: bool) -> bool {
+        match msg {
+            WM_CAPTURECHANGED => held,
+            WM_ACTIVATE => activation(msg, wparam) == Some(Event::Active(false)),
+            _ => false,
+        }
+    }
+
+    /// A mouse button is down now: the physical state, since the release of a lost capture never reaches this
+    /// window's queue.
+    fn button_held() -> bool {
+        [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].into_iter().any(|button| {
+            // SAFETY: a plain query of the mouse state. The high bit (a negative value) says the button is down.
+            unsafe { GetAsyncKeyState(i32::from(button)) } < 0
+        })
     }
 
     pub fn set_regions(regions: Regions) {
@@ -304,6 +329,9 @@ mod imp {
             if let Some(event) = activation(msg, wparam) {
                 emit(event);
             }
+            if pointer_lost(msg, wparam, msg == WM_CAPTURECHANGED && button_held()) {
+                emit(Event::PointerLost);
+            }
             // DWM gets the first look at every message of a window with a custom frame (Microsoft, «Custom Window
             // Frame Using DWM»).
             let mut dwm: LRESULT = 0;
@@ -411,10 +439,11 @@ mod imp {
     mod tests {
         use windows_sys::Win32::Foundation::WPARAM;
         use windows_sys::Win32::UI::WindowsAndMessaging::{
-            WA_ACTIVE, WA_CLICKACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_NCACTIVATE, WM_SIZE,
+            WA_ACTIVE, WA_CLICKACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_CAPTURECHANGED, WM_LBUTTONUP,
+            WM_NCACTIVATE, WM_SIZE,
         };
 
-        use super::{Event, activation};
+        use super::{Event, activation, pointer_lost};
 
         /// `WM_ACTIVATE`'s high word: the window is minimised.
         const MINIMIZED: WPARAM = 1 << 16;
@@ -450,6 +479,38 @@ mod imp {
         fn other_messages_say_nothing_about_activation() {
             assert_eq!(activation(WM_SIZE, WA_ACTIVE as WPARAM), None);
             assert_eq!(activation(WM_NCACTIVATE, 1), None);
+        }
+
+        #[test]
+        fn a_capture_lost_with_a_button_held_loses_the_pointer() {
+            assert!(
+                pointer_lost(WM_CAPTURECHANGED, 0, true),
+                "Alt+Tab in the middle of a drag"
+            );
+            assert!(
+                !pointer_lost(WM_CAPTURECHANGED, 0, false),
+                "a capture given up by a release keeps the pointer"
+            );
+        }
+
+        #[test]
+        fn another_window_taking_over_loses_the_pointer() {
+            assert!(pointer_lost(WM_ACTIVATE, WA_INACTIVE as WPARAM, false));
+            assert!(
+                pointer_lost(WM_ACTIVATE, WA_INACTIVE as WPARAM | MINIMIZED, false),
+                "minimised: the low word still says inactive"
+            );
+            assert!(
+                !pointer_lost(WM_ACTIVATE, WA_ACTIVE as WPARAM, false),
+                "becoming active keeps it"
+            );
+            assert!(!pointer_lost(WM_ACTIVATE, WA_CLICKACTIVE as WPARAM, true));
+        }
+
+        #[test]
+        fn other_messages_keep_the_pointer() {
+            assert!(!pointer_lost(WM_LBUTTONUP, 0, true));
+            assert!(!pointer_lost(WM_NCACTIVATE, 0, true));
         }
     }
 }

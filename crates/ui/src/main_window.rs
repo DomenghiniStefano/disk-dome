@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use diskdome_platform::titlebar::{Event, Regions};
 use diskdome_platform::volumes::{Volume, VolumeKind};
+use slint::platform::WindowEvent;
 use slint::{ComponentHandle, SharedString, Weak};
 
 use crate::drives::{self, close_tab, from_volume, item_at, rows};
@@ -223,6 +224,8 @@ fn on_title_bar_event(window: &MainWindow, event: Event) {
     match event {
         Event::Maximized(on) => window.global::<WindowApi>().set_maximized(on),
         Event::Active(on) => window.global::<WindowApi>().set_active(on),
+        // As the pointer leaving the window: a drag in progress (a splitter's) ends there.
+        Event::PointerLost => window.window().dispatch_event(WindowEvent::PointerExited),
         // Windows keeps no caption button of ours.
         Event::MaximizeHover(_) | Event::MaximizePressed(_) => {}
     }
