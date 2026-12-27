@@ -1,0 +1,90 @@
+// What the screens show of a drive's scans and what they ask of them (§ 2.2, § 6.14, § 6.17), answered by Rust
+// (`src/scan.rs`): a running walk's counters, what its last walk left to say (stopped, an error, folders it could not
+// read) and when the drive was scanned, as data; the words are here (`ScanLook`), never built in Rust (§ 6.9).
+
+import { NoticeKind } from "@dome-ui";
+import { Drive } from "../components/drive.slint";
+import { OperationFigures } from "../components/operation.slint";
+
+// What a drive's last walk says in the info bar under the toolbar (§ 2.2 «Scan stopped», «Error»): the engine's code,
+// worded by `ScanLook`.
+export enum ScanNotice {
+    none,
+    // Stopped by the user: what was read stays, totals are lower than real.
+    stopped,
+    // The drive's root cannot be found or opened (it was removed, or it is not a folder).
+    not-found,
+    // Windows refuses to list the drive's root.
+    denied,
+}
+
+// A drive's scans as the screens show them; the numbers as Rust's formatting helpers write them (`src/table_cells.rs`).
+export struct ScanView {
+    // While it walks: files and folders found and the space counted («1,234,567», «12.3 GB»).
+    files-text: string,
+    folders-text: string,
+    space-text: string,
+    // While it walks: the space counted of the drive's used space, the percentage's figures.
+    figures: OperationFigures,
+    notice: ScanNotice,
+    // Folders the last walk could not list (§ 6.14 «Folders not readable»), until the user closes the bar.
+    unreadable: int,
+    // When the shown scan was read: the day as the dates are written (§ 4.1) and the minute, and whether it is today.
+    scanned: bool,
+    scanned-today: bool,
+    scanned-date: string,
+    scanned-time: string,
+}
+
+export global ScanApi {
+    // Raised by Rust at every reading of the running scans and when what a drive says changes: `view` is asked again.
+    in property <int> tick;
+
+    // The drive's scans now; read with `tick` so the counters grow.
+    pure callback view(drive: Drive, tick: int) -> ScanView;
+    // «Stop» on the progress view (the status bar's «Stop» asks `OperationsApi`).
+    callback stop-requested(drive: Drive);
+    // The `x` of the info bar about folders that could not be read.
+    callback unreadable-closed(drive: Drive);
+    // The current tab now shows this drive's scan: Rust hands its tree to Explore.
+    callback drive-shown(drive: Drive);
+}
+
+// The words of a scan, in one place for the progress view, the info bars and the status bar.
+export global ScanLook {
+    // «Reading folders: 8.20 of 13.7 GB»; the space counted alone while the drive's used space is not known. A folder
+    // walk has one phase, so no list of phases and no time left: it cannot tell how much is still to read.
+    public pure function doing(view: ScanView) -> string {
+        return view.figures.known ? @tr("Reading folders: {0} of {1}", view.figures.done-text, view.figures.total-text) : @tr("Reading folders: {0}", view.space-text);
+    }
+
+    // The status bar once the drive is scanned (§ 2.2 «Ready»); nothing before.
+    public pure function scanned(view: ScanView) -> string {
+        return !view.scanned ? ""
+            : view.scanned-today ? @tr("scanned today at {0}", view.scanned-time)
+            : @tr("scanned on {0} at {1}", view.scanned-date, view.scanned-time);
+    }
+
+    public pure function notice-kind(notice: ScanNotice) -> NoticeKind {
+        return notice == ScanNotice.stopped ? NoticeKind.warning : NoticeKind.danger;
+    }
+
+    // What happened and what to do (§ 6.14, § 6.17); `name` is the drive's («E:»), `progress` where a stopped walk
+    // stopped («42.0%»).
+    public pure function notice-text(notice: ScanNotice, name: string, progress: string) -> string {
+        return notice == ScanNotice.stopped ? @tr("Analysis of {0} stopped at {1}: you see what was read, totals are lower than real.", name, progress)
+            : notice == ScanNotice.not-found ? @tr("{0} cannot be found. Check that it is connected, then try again.", name)
+            : notice == ScanNotice.denied ? @tr("Windows does not let DiskDome read {0}. Check your permissions in File Explorer, then try again.", name)
+            : "";
+    }
+
+    // The info bar's one action: read the drive again from the start.
+    public pure function notice-action(notice: ScanNotice) -> string {
+        return notice == ScanNotice.stopped ? @tr("Resume") : @tr("Try again");
+    }
+
+    // § 6.14 «Folders not readable».
+    public pure function unreadable(count: int) -> string {
+        return @tr("{n} folder can't be read without permissions: totals are lower than real." | "{n} folders can't be read without permissions: totals are lower than real." % count);
+    }
+}

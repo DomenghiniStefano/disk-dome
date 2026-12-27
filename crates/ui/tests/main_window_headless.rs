@@ -8,22 +8,38 @@
 //! next tab, as it does from the section bar; the content fills the room between the bars at both window extremes, in
 //! both themes and densities, and nothing is cut at the bottom.
 //!
-//! `DISKDOME_KIT_SHOTS=<folder>` also saves Start and the call to action at 960 × 600 and 1920 × 1080, dark and light,
-//! normal and compact, for a look.
+//! The scans (`src/scan.rs`, § 2.2, § 6.17), over a fake walk the test drives instead of the real drive: «Scan C:»
+//! shows the progress view with its percentage, what it does and its counters, the tab's ring and the status bar's
+//! operation; a second «Scan» of the same drive starts nothing; «Stop» keeps what was read, shown in Explore under a
+//! warning info bar whose «Resume» reads the drive again while the partial scan stays; a walk that ends shows the
+//! section bar and «scanned today at …» in the status bar; a walk that cannot start brings the call to action back
+//! under a danger info bar.
+//!
+//! `DISKDOME_KIT_SHOTS=<folder>` also saves Start, the call to action and the progress view at 960 × 600 and
+//! 1920 × 1080, dark and light, normal and compact, for a look.
 
 #![cfg(feature = "kit")]
 
 use std::cell::RefCell;
+use std::path::Path;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use diskdome_core::{Entry, ScanProgress, Tree, flag};
 use diskdome_platform::VolumeSpace;
+use diskdome_platform::clock::local_offset_seconds;
 use diskdome_platform::volumes::{Volume, VolumeKind};
+use diskdome_scan_fs::{FolderScan, ScanError};
 use diskdome_ui::generated::{
-    Drive, DriveScanState, DrivesApi, MainWindow, Size, Theme, ThemeMode,
+    Drive, DriveScanState, DrivesApi, MainWindow, OperationKind, OperationsApi, Size, Theme,
+    ThemeMode,
 };
-use diskdome_ui::main_window;
+use diskdome_ui::{main_window, scan, scan_time};
 use dome_ui_headless::Headless;
-use dome_ui_headless::access::{named, only};
+use dome_ui_headless::access::{named, only, value};
 use dome_ui_headless::pixels::rgba;
 use dome_ui_headless::waits::PAST_BASE;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
@@ -577,4 +593,356 @@ fn in_italian_both_screens_fill_the_window_in_every_look() {
         "the hero in Italian"
     );
     slint::select_bundled_translation("en").expect("English is the source");
+}
+
+/// C:'s first scan: the progress view, which ends with «Stop».
+const PROGRESS_ON_C: Screen = Screen {
+    current: 1,
+    title: "Analysis of Windows (C:)",
+    last: "Stop the analysis of C:",
+    shot: "progress",
+};
+
+/// What the fake walk counts at once: half of C:'s 476 GB used, so the percentage reads «50.0%».
+const FILES: u64 = 1_234_567;
+const FOLDERS: u64 = 4_321;
+const HALF_OF_C: u64 = 238 * GIB;
+/// The folders a stopped fake walk could not list.
+const UNREADABLE: u64 = 3;
+/// How often the fake walk looks for the test's word or a stop, in real time.
+const STOP_CHECK: Duration = Duration::from_millis(5);
+/// The most real time a walk takes to return once told to: far more than it needs.
+const RETURN_LIMIT: Duration = Duration::from_secs(10);
+/// The most polls a walk's end takes to reach the window once it returned: it is sent at once, one poll takes it.
+const POLL_LIMIT: usize = 20;
+
+/// What the fake walk returns when the test says so.
+enum Outcome {
+    Done,
+    Fail(ScanError),
+}
+
+/// The test's side of the fake walk: its word to the walk, the walk's word that it returned, and how many walks ran.
+struct FakeWalk {
+    outcomes: Sender<Outcome>,
+    returned: Receiver<()>,
+    walks: Arc<AtomicUsize>,
+}
+
+impl FakeWalk {
+    /// Lets the running walk return `outcome`, and waits until it has.
+    fn finish(&self, outcome: Outcome) {
+        self.outcomes.send(outcome).expect("the walk listens");
+        self.returned();
+    }
+
+    /// Waits until the running walk has returned (after a stop).
+    fn returned(&self) {
+        self.returned
+            .recv_timeout(RETURN_LIMIT)
+            .expect("the walk returns");
+    }
+
+    fn walks(&self) -> usize {
+        self.walks.load(Ordering::SeqCst)
+    }
+}
+
+/// A tree of C:'s root and one file, finished as a walk leaves it.
+fn small_tree() -> Tree {
+    let mut tree = Tree::default();
+    for (name, size, flags) in [
+        ("C:\\", 0, flag::PRESENT | flag::DIR),
+        ("pagefile.sys", GIB, flag::PRESENT),
+    ] {
+        let name_off = tree.names.push(name.as_bytes());
+        tree.push(Entry {
+            name_off,
+            name_len: name.len() as u16,
+            parent: 0,
+            size,
+            flags,
+            ..Entry::default()
+        });
+    }
+    tree.finish(0);
+    tree
+}
+
+/// A walk that counts `FILES`, `FOLDERS` and `HALF_OF_C` at once, then waits for the test's word or a stop: a stop
+/// returns what was read, with three folders it could not list.
+fn fake_walk() -> (scan::Walk, FakeWalk) {
+    let (outcomes, heard) = channel();
+    let heard = Mutex::new(heard);
+    let (said, returned) = channel();
+    let walks = Arc::new(AtomicUsize::new(0));
+    let counted = walks.clone();
+    let walk: scan::Walk = Arc::new(move |_root: &Path, progress: &ScanProgress| {
+        counted.fetch_add(1, Ordering::SeqCst);
+        progress.add(FILES, FOLDERS, HALF_OF_C);
+        let stopped = Ok(FolderScan {
+            tree: small_tree(),
+            stopped: true,
+            unreadable: UNREADABLE,
+        });
+        let result = loop {
+            if progress.stop_requested() {
+                break stopped;
+            }
+            match heard
+                .lock()
+                .expect("one walk at a time")
+                .recv_timeout(STOP_CHECK)
+            {
+                Ok(Outcome::Done) => {
+                    break Ok(FolderScan {
+                        stopped: false,
+                        unreadable: 0,
+                        ..stopped.expect("a scan")
+                    });
+                }
+                Ok(Outcome::Fail(error)) => break Err(error),
+                Err(RecvTimeoutError::Timeout) => {}
+                // The test ended with the walk running: it stops.
+                Err(RecvTimeoutError::Disconnected) => break stopped,
+            }
+        };
+        // The test may have ended already: nobody listens then.
+        said.send(()).ok();
+        result
+    });
+    (
+        walk,
+        FakeWalk {
+            outcomes,
+            returned,
+            walks,
+        },
+    )
+}
+
+/// The main window over `this_pc()` in English, its scans walking with a fake walk.
+fn open_scanning() -> (Headless, MainWindow, FakeWalk) {
+    let mut headless = Headless::install(SMALL.0, SMALL.1).expect("the headless platform");
+    let window = MainWindow::new().expect("the main window");
+    slint::select_bundled_translation("en").expect("English is the source");
+    let (walk, fake) = fake_walk();
+    main_window::install_with(&window, walk);
+    main_window::show_volumes(&window, &this_pc());
+    window.show().expect("shown");
+    headless.wait(PAST_BASE);
+    (headless, window, fake)
+}
+
+/// The main window with C:'s first scan running and its counters read once.
+fn scanning_c() -> (Headless, MainWindow, FakeWalk) {
+    let (mut headless, window, fake) = open_scanning();
+    let (x, y) = centre(&only(&window, "Scan C:", AccessibleRole::Button));
+    headless.click(x, y);
+    headless.wait(scan::POLL);
+    headless.wait(scan::POLL);
+    (headless, window, fake)
+}
+
+/// C:'s row in the tabs.
+fn tab_c(window: &MainWindow) -> Drive {
+    window
+        .global::<DrivesApi>()
+        .get_tabs()
+        .row_data(0)
+        .expect("C:")
+}
+
+/// Polls until `done` holds, at most `POLL_LIMIT` times.
+fn poll_until(headless: &mut Headless, done: impl Fn() -> bool) {
+    for _ in 0..POLL_LIMIT {
+        if done() {
+            return;
+        }
+        headless.wait(scan::POLL);
+    }
+    assert!(done(), "it happened within {POLL_LIMIT} polls");
+}
+
+/// Whether one element of `role` is named `label`.
+fn shows(window: &MainWindow, label: &str, role: AccessibleRole) -> bool {
+    named(window, label, role).len() == 1
+}
+
+/// Whether a text `label` lies inside `area` (the status bar shows the percentage too).
+fn text_in(window: &MainWindow, label: &str, area: &ElementHandle) -> bool {
+    let (top_left, size) = (area.absolute_position(), area.size());
+    named(window, label, AccessibleRole::Text)
+        .iter()
+        .any(|text| {
+            let (x, y) = centre(text);
+            (top_left.x..top_left.x + size.width).contains(&x)
+                && (top_left.y..top_left.y + size.height).contains(&y)
+        })
+}
+
+#[test]
+fn scanning_shows_the_progress_view_with_its_percentage_and_counters() {
+    let (_headless, window, _fake) = scanning_c();
+    let view = only(&window, PROGRESS_ON_C.title, AccessibleRole::Groupbox);
+    for figure in ["50.0%", "1,234,567", "4,321", "238 GB"] {
+        assert!(text_in(&window, figure, &view), "{figure} in the view");
+    }
+    assert!(
+        named(&window, "Analysis of C:", AccessibleRole::ProgressIndicator)
+            .iter()
+            .any(|bar| bar.accessible_value().as_deref() == Some("Reading folders: 238 of 476 GB")),
+        "the bar says what the walk does"
+    );
+    assert!(
+        named(&window, "Sections", AccessibleRole::TabList).is_empty(),
+        "no section bar during a first scan"
+    );
+}
+
+/// § 6.17: the tab shows the ring (its `scanning` state) with the percentage.
+#[test]
+fn the_scanning_drives_tab_shows_its_progress() {
+    let (_headless, window, _fake) = scanning_c();
+    let c = tab_c(&window);
+    assert_eq!(c.state, DriveScanState::Scanning);
+    assert!(!c.has_scan, "a first scan");
+    assert!((c.progress - 0.5).abs() < 1e-6, "{}", c.progress);
+    assert_eq!(c.progress_text, "50.0%");
+}
+
+/// § 6.17: the status bar lists «Analysis of C:» among the running operations.
+#[test]
+fn the_status_bar_lists_the_scan_among_the_operations() {
+    let (_headless, window, _fake) = scanning_c();
+    let operations = window.global::<OperationsApi>().get_operations();
+    assert_eq!(operations.row_count(), 1);
+    let scan = operations.row_data(0).expect("the scan");
+    assert_eq!(scan.kind, OperationKind::Scan);
+    assert_eq!(scan.subject, "C:");
+    assert_eq!(scan.done, HALF_OF_C as f32);
+}
+
+#[test]
+fn a_second_scan_of_the_same_drive_starts_nothing() {
+    let (mut headless, window, fake) = scanning_c();
+    window
+        .global::<DrivesApi>()
+        .invoke_scan_requested(tab_c(&window));
+    headless.wait(scan::POLL);
+    assert_eq!(fake.walks(), 1, "one walk of C:");
+    assert_eq!(
+        window
+            .global::<OperationsApi>()
+            .get_operations()
+            .row_count(),
+        1
+    );
+}
+
+/// C:'s scan stopped from the progress view, and the walk's end taken by the window.
+fn stopped_c() -> (Headless, MainWindow, FakeWalk) {
+    let (mut headless, window, fake) = scanning_c();
+    let (x, y) = centre(&only(&window, PROGRESS_ON_C.last, AccessibleRole::Button));
+    headless.click(x, y);
+    fake.returned();
+    poll_until(&mut headless, || {
+        tab_c(&window).state == DriveScanState::Stopped
+    });
+    (headless, window, fake)
+}
+
+/// § 2.2 «Scan stopped»: what was read stays, in Explore, under a warning info bar.
+#[test]
+fn stop_keeps_what_was_read_with_a_warning() {
+    let (_headless, window, _fake) = stopped_c();
+    assert!(
+        shows(&window, "Sections", AccessibleRole::TabList),
+        "the partial scan shows"
+    );
+    assert!(shows(
+        &window,
+        "Analysis of C: stopped at 50.0%: you see what was read, totals are lower than real.",
+        AccessibleRole::Groupbox
+    ));
+    assert!(
+        shows(
+            &window,
+            "3 folders can't be read without permissions: totals are lower than real.",
+            AccessibleRole::Groupbox
+        ),
+        "§ 6.14 «Folders not readable»"
+    );
+    assert_eq!(
+        window
+            .global::<OperationsApi>()
+            .get_operations()
+            .row_count(),
+        0,
+        "the operation left the status bar"
+    );
+}
+
+/// «Resume» reads C: again while the partial scan stays on screen.
+#[test]
+fn resume_scans_again_keeping_the_partial_scan() {
+    let (mut headless, window, fake) = stopped_c();
+    let (x, y) = centre(&only(&window, "Resume", AccessibleRole::Button));
+    headless.click(x, y);
+    headless.wait(scan::POLL);
+    assert_eq!(fake.walks(), 2, "a second walk");
+    let c = tab_c(&window);
+    assert_eq!(c.state, DriveScanState::Scanning);
+    assert!(c.has_scan, "the partial scan stays");
+    assert!(
+        named(&window, PROGRESS_ON_C.title, AccessibleRole::Groupbox).is_empty(),
+        "no progress view over the partial scan"
+    );
+    assert!(shows(&window, "Sections", AccessibleRole::TabList));
+}
+
+/// § 2.2 «Ready»: the section bar, and when C: was scanned in the status bar.
+#[test]
+fn a_finished_scan_says_when_it_was_scanned() {
+    let (mut headless, window, fake) = scanning_c();
+    let offset = local_offset_seconds();
+    let before = scan_time::local_time(scan_time::now(), offset).time_text();
+    fake.finish(Outcome::Done);
+    poll_until(&mut headless, || {
+        tab_c(&window).state == DriveScanState::Scanned
+    });
+    let after = scan_time::local_time(scan_time::now(), offset).time_text();
+    assert!(shows(&window, "Sections", AccessibleRole::TabList));
+    assert!(
+        [before, after].iter().any(|time| shows(
+            &window,
+            &format!("scanned today at {time}"),
+            AccessibleRole::Text
+        )),
+        "the status bar says when"
+    );
+}
+
+/// § 2.2 «Error»: a walk that cannot start brings the call to action back under a danger info bar.
+#[test]
+fn a_scan_that_cannot_start_says_why() {
+    let (mut headless, window, fake) = scanning_c();
+    fake.finish(Outcome::Fail(ScanError::RootNotFound));
+    poll_until(&mut headless, || {
+        tab_c(&window).state == DriveScanState::NotScanned
+    });
+    assert!(shows(&window, CALL_ON_C.title, AccessibleRole::Groupbox));
+    assert!(shows(
+        &window,
+        "C: cannot be found. Check that it is connected, then try again.",
+        AccessibleRole::Groupbox
+    ));
+    assert!(shows(&window, "Try again", AccessibleRole::Button));
+}
+
+/// The progress view at both extremes, in both themes and densities: it fills the room and «Stop» is not cut.
+#[test]
+fn the_progress_view_fills_the_window_in_every_look() {
+    let (mut headless, window, _fake) = scanning_c();
+    check_every_look(&mut headless, &window, &[PROGRESS_ON_C]);
 }

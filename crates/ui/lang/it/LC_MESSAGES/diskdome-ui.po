@@ -416,6 +416,10 @@ msgid "Toolbar"
 msgstr "Barra degli strumenti"
 
 msgctxt "MainWindow"
+msgid "Analysis of {0}"
+msgstr "Analisi di {0}"
+
+msgctxt "MainWindow"
 msgid "DiskDome — {0}"
 msgstr "DiskDome — {0}"
 
@@ -537,6 +541,48 @@ msgctxt "ProgressBar"
 msgid "Paused"
 msgstr "In pausa"
 
+msgctxt "ScanLook"
+msgid "Analysis of {0} stopped at {1}: you see what was read, totals are lower than real."
+msgstr "Analisi di {0} fermata al {1}: vedi quello che è stato letto, i totali sono più bassi del reale."
+
+msgctxt "ScanLook"
+msgid "Reading folders: {0} of {1}"
+msgstr "Lettura delle cartelle: {0} di {1}"
+
+msgctxt "ScanLook"
+msgid "Reading folders: {0}"
+msgstr "Lettura delle cartelle: {0}"
+
+msgctxt "ScanLook"
+msgid "Resume"
+msgstr "Riprendi"
+
+msgctxt "ScanLook"
+msgid "Try again"
+msgstr "Riprova"
+
+msgctxt "ScanLook"
+msgid "Windows does not let DiskDome read {0}. Check your permissions in File Explorer, then try again."
+msgstr "Windows non permette a DiskDome di leggere {0}. Controlla i tuoi permessi in Esplora file, poi riprova."
+
+msgctxt "ScanLook"
+msgid "scanned on {0} at {1}"
+msgstr "analizzato il {0} alle {1}"
+
+msgctxt "ScanLook"
+msgid "scanned today at {0}"
+msgstr "analizzato oggi alle {0}"
+
+msgctxt "ScanLook"
+msgid "{0} cannot be found. Check that it is connected, then try again."
+msgstr "{0} non si trova. Controlla che sia collegato, poi riprova."
+
+msgctxt "ScanLook"
+msgid "{n} folder can't be read without permissions: totals are lower than real."
+msgid_plural "{n} folders can't be read without permissions: totals are lower than real."
+msgstr[0] "{n} cartella non si può leggere senza permessi: i totali sono più bassi del reale."
+msgstr[1] "{n} cartelle non si possono leggere senza permessi: i totali sono più bassi del reale."
+
 msgctxt "ScanModeLine"
 msgid "Change"
 msgstr "Cambia"
@@ -544,6 +590,34 @@ msgstr "Cambia"
 msgctxt "ScanModeLine"
 msgid "DiskDome reads the drive's index: Windows will ask for permission"
 msgstr "DiskDome legge l'indice del disco: Windows ti chiederà il permesso"
+
+msgctxt "ScanProgress"
+msgid "Analysis of {0}"
+msgstr "Analisi di {0}"
+
+msgctxt "ScanProgress"
+msgid "Stop the analysis of {0}"
+msgstr "Ferma l'analisi di {0}"
+
+msgctxt "ScanProgress"
+msgid "Stop"
+msgstr "Ferma"
+
+msgctxt "ScanProgress"
+msgid "You can keep using the PC. At the end, {0} opens in Explore."
+msgstr "Puoi continuare a usare il PC. Alla fine {0} si apre in Esplora."
+
+msgctxt "ScanProgress"
+msgid "files found"
+msgstr "file trovati"
+
+msgctxt "ScanProgress"
+msgid "folders"
+msgstr "cartelle"
+
+msgctxt "ScanProgress"
+msgid "space counted"
+msgstr "spazio contato"
 
 msgctxt "SearchField"
 msgid "Clear the search"

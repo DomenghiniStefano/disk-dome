@@ -1,9 +1,18 @@
-// The main window (§ 2.1, § 2.2): the title bar with the drive tabs, the toolbar, the section bar once the drive is
-// scanned, the content (Start, or the current drive's call to action) and the status bar, composed from the screens
-// in `screens/`, which build only on `@dome-ui` and the app's own components. Rust feeds it through the screens'
-// globals (`src/main_window.rs`). User-visible text always goes through @tr() (English source, Italian translation).
+// The main window (§ 2.1, § 2.2): the title bar with the drive tabs, the toolbar, a rescan's progress line and the
+// scan's info bars under it, the section bar once the drive is scanned, the content (Start, the current drive's call
+// to action, its first scan's progress view, or Explore) and the status bar, composed from the screens in `screens/`,
+// which build only on `@dome-ui` and the app's own components. Rust feeds it through the screens' globals
+// (`src/main_window.rs`, `src/scan.rs`). User-visible text always goes through @tr() (English source, Italian
+// translation).
 
-import { Size, DomeWindow, Theme } from "@dome-ui";
+import {
+    DomeWindow,
+    InfoBar,
+    NoticeKind,
+    ProgressBar,
+    Size,
+    Theme,
+} from "@dome-ui";
 import { Drive, DriveScanState } from "components/drive.slint";
 import { DrivesApi } from "screens/drives-api.slint";
 import { TitleBar } from "screens/title-bar.slint";
@@ -11,7 +20,15 @@ import { MainToolBar } from "screens/main-tool-bar.slint";
 import { SectionBar } from "screens/section-bar.slint";
 import { StartScreen } from "screens/start-screen.slint";
 import { DriveCall } from "screens/drive-call.slint";
+import { ExploreScreen } from "screens/explore.slint";
 import { MainStatusBar } from "screens/main-status-bar.slint";
+import {
+    ScanApi,
+    ScanLook,
+    ScanNotice,
+    ScanView,
+} from "screens/scan-api.slint";
+import { ScanProgress } from "screens/scan-progress.slint";
 
 // Answered by Rust on every window (`src/design_system.rs`, which calls `dome_ui::install!`). One name per line, in
 // byte order (capitals before lowercase: `TabNav` before `TableNav`; rule `sorted-lists`): a new component adds its
@@ -84,20 +101,34 @@ export {
 // The separators of the interface language's numbers, read by Rust's formatters (`src/table_cells.rs`).
 export { NumberTexts } from "number-texts.slint";
 
-// The screens' globals, answered by Rust (`src/main_window.rs`).
+// The screens' globals, answered by Rust (`src/main_window.rs`, `src/scan.rs`, `src/explore.rs`).
 export { DrivesApi } from "screens/drives-api.slint";
+export { ExploreApi } from "screens/explore.slint";
 export { OperationsApi } from "screens/main-status-bar.slint";
+export { ScanApi, ScanNotice, ScanView } from "screens/scan-api.slint";
 export { WindowApi } from "screens/title-bar.slint";
 
-// What the content shows (§ 2.2): the Start tab, or a drive not scanned yet. The other states arrive with the scan.
-export enum WindowState { start, not-scanned }
+// What the content shows (§ 2.2): the Start tab, a drive not scanned yet, its first scan's progress view, or its scan
+// in Explore (scanned, stopped with what was read, or scanned again while its last scan stays).
+export enum WindowState { start, not-scanned, scanning, explore }
 
 export component MainWindow inherits DomeWindow {
     // The current tab's drive; Start has none.
     property <Drive> current: DrivesApi.tabs[DrivesApi.current-index - 1];
-    property <WindowState> state: DrivesApi.current-index == 0 ? WindowState.start : WindowState.not-scanned;
-    // The section bar shows once the current drive has a scan (§ 6.11): never before, nor during its first scan.
-    property <bool> scanned: root.state != WindowState.start && root.current.state != DriveScanState.not-scanned && (root.current.state != DriveScanState.scanning || root.current.has-scan);
+    property <WindowState> state: DrivesApi.current-index == 0 ? WindowState.start
+        : root.current.state == DriveScanState.not-scanned ? WindowState.not-scanned
+        : root.current.state == DriveScanState.scanning && !root.current.has-scan ? WindowState.scanning
+        : WindowState.explore;
+    // The current drive's scans: the info bars, the status bar's «scanned today at 21:14».
+    property <ScanView> view: ScanApi.view(root.current, ScanApi.tick);
+    // The drive whose scan the content shows; Rust hands its tree to Explore when it changes.
+    property <string> shown-drive: root.state == WindowState.explore ? root.current.name : "";
+
+    changed shown-drive => {
+        if (root.shown-drive != "") {
+            ScanApi.drive-shown(root.current);
+        }
+    }
 
     // The taskbar's name, «DiskDome — C:» on a drive's tab (§ 2.1).
     title: root.state == WindowState.start ? @tr("DiskDome") : @tr("DiskDome — {0}", root.current.name);
@@ -116,7 +147,37 @@ export component MainWindow inherits DomeWindow {
 
         MainToolBar { }
 
-        if root.scanned: SectionBar { }
+        // A drive scanned again keeps its last scan on screen, with the new one's progress as a line under the toolbar
+        // (§ 2.2 «Scanning»).
+        if root.state == WindowState.explore && root.current.state == DriveScanState.scanning: ProgressBar {
+            value: root.current.progress;
+            maximum: 1;
+            label: @tr("Analysis of {0}", root.current.name);
+        }
+
+        // A stopped walk, or a scan that could not start (§ 2.2 «Scan stopped», «Error»): «Resume» or «Try again» read
+        // the drive again from the start.
+        if root.state != WindowState.start && root.view.notice != ScanNotice.none: InfoBar {
+            kind: ScanLook.notice-kind(root.view.notice);
+            text: ScanLook.notice-text(root.view.notice, root.current.name, root.current.progress-text);
+            action: ScanLook.notice-action(root.view.notice);
+            action-clicked => {
+                DrivesApi.scan-requested(root.current);
+            }
+        }
+
+        // § 6.14 «Folders not readable»: it stays until closed or until the drive is scanned again.
+        if root.state == WindowState.explore && root.view.unreadable > 0: InfoBar {
+            kind: NoticeKind.warning;
+            text: ScanLook.unreadable(root.view.unreadable);
+            dismissible: true;
+            closed => {
+                ScanApi.unreadable-closed(root.current);
+            }
+        }
+
+        // The section bar shows once the current drive has a scan (§ 6.11): never before, nor during its first scan.
+        if root.state == WindowState.explore: SectionBar { }
 
         Rectangle {
             vertical-stretch: 1;
@@ -132,8 +193,21 @@ export component MainWindow inherits DomeWindow {
                 height: 100%;
                 drive: root.current;
             }
+
+            if root.state == WindowState.scanning: ScanProgress {
+                width: 100%;
+                height: 100%;
+                drive: root.current;
+            }
+
+            if root.state == WindowState.explore: ExploreScreen {
+                width: 100%;
+                height: 100%;
+            }
         }
 
-        MainStatusBar { }
+        MainStatusBar {
+            scanned-text: root.state == WindowState.explore ? ScanLook.scanned(root.view) : "";
+        }
     }
 }

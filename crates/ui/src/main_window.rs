@@ -1,6 +1,8 @@
 //! The main window (`ui/app.slint`, `docs/screens.md` § 2.1, § 2.2): this PC's drives in the tabs, on Start and in the
 //! call to action, read from Windows on a worker thread; the own title bar; and the answers to what the screens ask
-//! (`DrivesApi`, `WindowApi`). The scan itself arrives with App 2: «Scan» only says so in the log.
+//! (`DrivesApi`, `WindowApi`). «Scan» walks the drive's folders (`scan.rs`); Explore shows the result (`explore.rs`).
+
+use std::sync::Arc;
 
 use diskdome_platform::titlebar::{Event, Regions};
 use diskdome_platform::volumes::{Volume, VolumeKind};
@@ -8,7 +10,7 @@ use slint::{ComponentHandle, Weak};
 
 use crate::drives::{self, close_tab, from_volume, item_at, rows};
 use crate::generated::{Drive, DrivesApi, MainWindow, WindowApi};
-use crate::{design_system, model, operations, table_cells, title_bar, to_int};
+use crate::{design_system, explore, model, operations, scan, table_cells, title_bar, to_int};
 
 /// A drive fuller than this is recommended before the system drive (§ 6.16); the same share turns its usage bar
 /// `warning` (`Size.usage-warning`).
@@ -33,21 +35,22 @@ pub fn run() -> Result<(), slint::PlatformError> {
     slint::run_event_loop()
 }
 
-/// Wires the window: Dome UI's answers, the figures' separators, the drive components', the operations', and the screens'
-/// requests.
+/// Wires the window, its scans walking the drives' folders with `diskdome_scan_fs::scan` (`install_with`).
 pub fn install(window: &MainWindow) {
+    install_with(window, Arc::new(diskdome_scan_fs::scan));
+}
+
+/// Wires the window: Dome UI's answers, the figures' separators, the drive components', the operations', the scans'
+/// (walking with `walk`), Explore's, and the screens' requests.
+pub fn install_with(window: &MainWindow, walk: scan::Walk) {
     design_system::install(window);
     table_cells::follow_language(window);
     drives::install(window);
     operations::install(window);
+    scan::install(window, walk);
+    explore::install(window);
 
     let api = window.global::<DrivesApi>();
-    api.on_scan_requested(|drive| {
-        eprintln!(
-            "scan requested for {}: the scan is not built yet",
-            drive.name
-        );
-    });
     api.on_choose_folder_requested(|| {
         eprintln!("choose a folder requested: folder scans are not built yet");
     });
