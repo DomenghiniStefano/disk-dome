@@ -34,8 +34,8 @@ use diskdome_platform::clock::local_offset_seconds;
 use diskdome_platform::volumes::{Volume, VolumeKind};
 use diskdome_scan_fs::{FolderScan, ScanError};
 use diskdome_ui::generated::{
-    Drive, DriveScanState, DrivesApi, MainWindow, OperationKind, OperationsApi, Size, Theme,
-    ThemeMode,
+    Drive, DriveScanState, DrivesApi, MainWindow, OperationKind, OperationsApi, ScanApi, Size,
+    Theme, ThemeMode,
 };
 use diskdome_ui::{main_window, scan, scan_time};
 use dome_ui_headless::Headless;
@@ -970,4 +970,45 @@ fn a_closed_tab_drops_its_scan() {
     let z = api.get_picker_drives().row_data(0).expect("Z: back in «+»");
     assert_eq!(z.state, DriveScanState::NotScanned);
     assert!(!z.has_scan);
+}
+
+/// § 6.16: a drive of the «+» menu scanned from C:'s call to action gets its closable tab, and C: stays current.
+#[test]
+fn a_drive_of_the_picker_scanned_gets_its_closable_tab() {
+    let (mut headless, window, _fake) = open_scanning();
+    let (x, y) = centre(&only(&window, "Scan Z:", AccessibleRole::Button));
+    headless.click(x, y);
+    headless.settle();
+    let api = window.global::<DrivesApi>();
+    assert_eq!(names(api.get_tabs()), ["C:", "D:", "E:", "Z:"]);
+    assert!(api.get_tabs().row_data(3).expect("Z:").closable);
+    assert_eq!(api.get_picker_drives().row_count(), 0);
+    assert_eq!(api.get_current_index(), 1, "C: stays current");
+}
+
+/// § 2.2 «Scan stopped» on a drive whose used space Windows did not give: no percentage to say where it stopped.
+#[test]
+fn a_stopped_scan_without_a_used_space_says_so_without_a_figure() {
+    let (mut headless, window, fake) = open_scanning();
+    let api = window.global::<DrivesApi>();
+    api.get_tabs().set_row_data(
+        0,
+        Drive {
+            used: 0.0,
+            ..tab_c(&window)
+        },
+    );
+    api.invoke_scan_requested(tab_c(&window));
+    window
+        .global::<ScanApi>()
+        .invoke_stop_requested(tab_c(&window));
+    fake.returned();
+    poll_until(&mut headless, || {
+        tab_c(&window).state == DriveScanState::Stopped
+    });
+    assert!(shows(
+        &window,
+        "Analysis of C: stopped: you see what was read, totals are lower than real.",
+        AccessibleRole::Groupbox
+    ));
 }

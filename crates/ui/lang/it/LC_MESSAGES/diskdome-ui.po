@@ -600,6 +600,10 @@ msgid "Analysis of {0} stopped at {1}: you see what was read, totals are lower t
 msgstr "Analisi di {0} fermata al {1}: vedi quello che è stato letto, i totali sono più bassi del reale."
 
 msgctxt "ScanLook"
+msgid "Analysis of {0} stopped: you see what was read, totals are lower than real."
+msgstr "Analisi di {0} fermata: vedi quello che è stato letto, i totali sono più bassi del reale."
+
+msgctxt "ScanLook"
 msgid "Reading folders: {0} of {1}"
 msgstr "Lettura delle cartelle: {0} di {1}"
 
