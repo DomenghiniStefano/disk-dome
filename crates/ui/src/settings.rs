@@ -431,7 +431,10 @@ pub fn write(s: &Settings) -> String {
         line("hidden_drive", &one_line(drive));
     }
     line("explorer_entry", flag_text(s.explorer_entry));
-    for (key, columns) in [("tree_column", &s.tree_columns), ("list_column", &s.list_columns)] {
+    for (key, columns) in [
+        ("tree_column", &s.tree_columns),
+        ("list_column", &s.list_columns),
+    ] {
         for column in &columns.0 {
             let shown = if column.shown { SHOWN } else { HIDDEN };
             line(key, &format!("{} {} {shown}", column.id, column.width));
@@ -636,10 +639,8 @@ mod tests {
 
     impl TempFolder {
         fn new(name: &str) -> Self {
-            let path = std::env::temp_dir().join(format!(
-                "diskdome-settings-{name}-{}",
-                std::process::id()
-            ));
+            let path = std::env::temp_dir()
+                .join(format!("diskdome-settings-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&path);
             Self(path)
         }
@@ -795,15 +796,30 @@ mod tests {
             recent_searches: vec!["two\nlines".into()],
             ..Settings::default()
         };
-        assert_eq!(parse(&write(&s)).recent_searches, vec!["two lines".to_owned()]);
+        assert_eq!(
+            parse(&write(&s)).recent_searches,
+            vec!["two lines".to_owned()]
+        );
     }
 
     /// «Like Windows» takes Windows' app mode; Dark and Light ignore it.
     #[test]
     fn like_windows_follows_the_system_theme() {
-        assert_eq!(theme_mode(ThemeChoice::LikeWindows, SystemTheme::Light), ThemeMode::Light);
-        assert_eq!(theme_mode(ThemeChoice::LikeWindows, SystemTheme::Dark), ThemeMode::Dark);
-        assert_eq!(theme_mode(ThemeChoice::Dark, SystemTheme::Light), ThemeMode::Dark);
-        assert_eq!(theme_mode(ThemeChoice::Light, SystemTheme::Dark), ThemeMode::Light);
+        assert_eq!(
+            theme_mode(ThemeChoice::LikeWindows, SystemTheme::Light),
+            ThemeMode::Light
+        );
+        assert_eq!(
+            theme_mode(ThemeChoice::LikeWindows, SystemTheme::Dark),
+            ThemeMode::Dark
+        );
+        assert_eq!(
+            theme_mode(ThemeChoice::Dark, SystemTheme::Light),
+            ThemeMode::Dark
+        );
+        assert_eq!(
+            theme_mode(ThemeChoice::Light, SystemTheme::Dark),
+            ThemeMode::Light
+        );
     }
 }

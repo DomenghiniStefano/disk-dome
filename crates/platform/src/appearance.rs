@@ -52,7 +52,8 @@ pub fn animations_on() -> bool {
 
     let mut on: windows_sys::core::BOOL = 1;
     // SAFETY: this action writes one BOOL into the local `on`; nothing else is read or written.
-    let ok = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
+    let ok =
+        unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
     ok == 0 || on != 0
 }
 
@@ -118,7 +119,10 @@ mod registry {
         if result != ERROR_SUCCESS {
             return None;
         }
-        let len = data.iter().position(|&unit| unit == 0).unwrap_or(data.len());
+        let len = data
+            .iter()
+            .position(|&unit| unit == 0)
+            .unwrap_or(data.len());
         String::from_utf16(&data[..len]).ok()
     }
 }
