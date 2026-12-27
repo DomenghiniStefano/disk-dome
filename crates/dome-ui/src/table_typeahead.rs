@@ -1,66 +1,168 @@
 //! The table's type-ahead over millions of rows (§ 6.2, `TableNav.typeahead`): without it a letter reads every row's
-//! name through `row_data`, and a letter no name starts with reads all of them. [`NameIndex`] groups the rows by the
-//! first letter of their name, in row order, so a letter reads only the names that start with it and one that no name
-//! starts with reads none; it takes 4 bytes a row. An app hands its rows to the table as [`IndexedRows`], with a
-//! function that reads a row's name without building the row; `table_nav!` finds them there
-//! ([`IndexedRows::of`]). The rule is the menus' ([`crate::menu::typeahead_over`]). Measured on 14 million rows:
+//! name through `row_data`, and a letter no name starts with reads all of them. [`NameIndex`] sorts the rows by the
+//! first [`KEY_BYTES`] bytes of their name, folded as a search compares it, so the rows whose name starts with the
+//! letters typed sit side by side and are found by halving: a search reads a few dozen names, however many share its
+//! first letter, and one that no name starts with reads none. Rows whose names share those bytes stay in row order, so
+//! letters typed past them are searched among those rows alone, in row order. It keeps 4 bytes a row; building it
+//! takes 24 bytes a row for a moment. An app hands its rows to the table as [`IndexedRows`], with a function that
+//! reads a row's name without building the row; `table_nav!` finds them there ([`IndexedRows::of`]). The rule is the
+//! menus' ([`crate::menu::typeahead_over`]). Measured on 14 million rows against a 16 ms target:
 //! `crates/ui/tests/table_typeahead_time_headless.rs`.
 
 use slint::{Model, ModelRc, ModelTracker};
 
-use crate::menu::{first_folded, typeahead_over};
+use crate::menu::{folded, search_of, typeahead_over};
 
-/// A group for each ASCII first letter, then one for every other first letter and for an empty name.
-const ASCII: usize = 128;
-const OTHER: u8 = 128;
-const GROUPS: usize = ASCII + 1;
+/// How many bytes of a folded name the index sorts on: a `u64`. Letters typed past them read the names of the rows
+/// that share them.
+/// shortcut: a search past 8 letters reads every row sharing its first 8 (≈ 30 ns a name, so 16 ms is ≈ 500 000
+/// rows); a second sort inside those rows when real names crowd that much.
+const KEY_BYTES: usize = 8;
+/// The values of one byte: the radix sort's buckets.
+const BYTE_VALUES: usize = 256;
 
-/// The group of a name by its first letter, folded as a search compares it.
-fn group_of(first: Option<char>) -> u8 {
-    first
-        .and_then(|c| u8::try_from(c).ok())
-        .filter(u8::is_ascii)
-        .unwrap_or(OTHER)
+/// The first [`KEY_BYTES`] bytes of a text folded as a search compares it (UTF-8, as [`folded`]), zeros past its
+/// end, big-endian, so keys order as the texts' starts do. The ASCII start is folded byte by byte, as `folded` would.
+fn key_of(text: &str) -> u64 {
+    let plain = text
+        .bytes()
+        .take(KEY_BYTES)
+        .take_while(u8::is_ascii)
+        .count();
+    let (head, rest) = text.split_at(plain);
+    let bytes = head
+        .bytes()
+        .map(|byte| byte.to_ascii_lowercase())
+        .chain(folded(rest).flat_map(utf8_bytes));
+    let mut key = [0; KEY_BYTES];
+    for (slot, byte) in key.iter_mut().zip(bytes) {
+        *slot = byte;
+    }
+    u64::from_be_bytes(key)
 }
 
-/// The rows grouped by the first letter of their name, each group in row order.
+/// A character's UTF-8 bytes.
+fn utf8_bytes(c: char) -> impl Iterator<Item = u8> {
+    let mut bytes = [0; 4];
+    let len = c.encode_utf8(&mut bytes).len();
+    bytes.into_iter().take(len)
+}
+
+/// Byte `digit` of a key, the least significant first.
+fn byte_at(key: u64, digit: usize) -> usize {
+    usize::from(key.to_le_bytes()[digit])
+}
+
+/// Where each bucket starts, given how many fall in each.
+fn starts_of(tally: &[usize; BYTE_VALUES]) -> [usize; BYTE_VALUES] {
+    let mut starts = [0; BYTE_VALUES];
+    let mut start = 0;
+    for (slot, &count) in starts.iter_mut().zip(tally) {
+        *slot = start;
+        start += count;
+    }
+    starts
+}
+
+/// The rows in the order of their keys, rows with the same key in row order: a radix sort from the least significant
+/// byte, which keeps that order, skipping a byte every key shares. `tally[digit][byte]` counts the keys with `byte` at
+/// `digit`.
+fn sorted_rows(mut keys: Vec<u64>, tally: &[[usize; BYTE_VALUES]; KEY_BYTES]) -> Vec<u32> {
+    let count = keys.len();
+    let mut rows: Vec<u32> = (0..count)
+        .map(|row| u32::try_from(row).unwrap_or(u32::MAX))
+        .collect();
+    let (mut spare_keys, mut spare_rows) = (Vec::new(), Vec::new());
+    for (digit, counts) in tally.iter().enumerate() {
+        if counts.contains(&count) {
+            continue;
+        }
+        spare_keys.resize(count, 0);
+        spare_rows.resize(count, 0);
+        let mut next = starts_of(counts);
+        for (&key, &row) in keys.iter().zip(&rows) {
+            let slot = &mut next[byte_at(key, digit)];
+            spare_keys[*slot] = key;
+            spare_rows[*slot] = row;
+            *slot += 1;
+        }
+        std::mem::swap(&mut keys, &mut spare_keys);
+        std::mem::swap(&mut rows, &mut spare_rows);
+    }
+    rows
+}
+
+/// The first of `rows` at `least` or past it, going round to the first of all; -1 for none. The rows come in any
+/// order, so one pass keeps both: a few milliseconds over 14 million rows, no name read.
+fn next_from(rows: &[u32], least: u32) -> i32 {
+    let (mut next, mut first) = (u32::MAX, u32::MAX);
+    for &row in rows {
+        first = first.min(row);
+        next = next.min(if row >= least { row } else { u32::MAX });
+    }
+    let found = if next == u32::MAX { first } else { next };
+    i32::try_from(found).unwrap_or(-1)
+}
+
+/// The rows sorted by the start of their folded name ([`key_of`]), rows that share it in row order.
 pub struct NameIndex {
-    /// Where each group starts in `rows`, and where the last ends.
+    /// Where the rows of each first byte start in `rows`, and where the last ends: a first letter no name starts with
+    /// is answered without reading a name.
     starts: Vec<usize>,
     rows: Vec<u32>,
 }
 
 impl NameIndex {
-    /// The index of `count` rows, `first(row)` being the first letter of a row's name, folded
-    /// ([`crate::menu::first_folded`]).
-    pub fn new(count: usize, first: impl Fn(usize) -> Option<char>) -> Self {
-        let groups: Vec<u8> = (0..count).map(|row| group_of(first(row))).collect();
-        let mut starts = vec![0; GROUPS + 1];
-        for &group in &groups {
-            starts[usize::from(group) + 1] += 1;
+    /// The index of `count` rows, `name(row)` being a row's name. Every name is read once.
+    pub fn new(count: usize, name: impl Fn(usize) -> Option<String>) -> Self {
+        let mut tally = [[0; BYTE_VALUES]; KEY_BYTES];
+        let keys: Vec<u64> = (0..count)
+            .map(|row| {
+                let key = name(row).map_or(0, |text| key_of(&text));
+                for (digit, counts) in tally.iter_mut().enumerate() {
+                    counts[byte_at(key, digit)] += 1;
+                }
+                key
+            })
+            .collect();
+        let first_bytes = &tally[KEY_BYTES - 1];
+        let starts = starts_of(first_bytes).into_iter().chain([count]).collect();
+        Self {
+            starts,
+            rows: sorted_rows(keys, &tally),
         }
-        for group in 0..GROUPS {
-            starts[group + 1] += starts[group];
-        }
-        let mut next = starts.clone();
-        let mut rows = vec![0; count];
-        for (row, &group) in groups.iter().enumerate() {
-            let slot = &mut next[usize::from(group)];
-            rows[*slot] = u32::try_from(row).unwrap_or(u32::MAX);
-            *slot += 1;
-        }
-        Self { starts, rows }
     }
 
     /// The row whose name starts with `typed`, going round from `from`, as the menus' type-ahead; -1 for none. Only the
-    /// rows of the typed letter's group are read, through `name(row)`.
+    /// names the halving lands on are read, through `name(row)`, and past [`KEY_BYTES`] those of the rows sharing them.
     pub fn typeahead(&self, from: i32, typed: &str, name: impl Fn(usize) -> Option<String>) -> i32 {
-        let group = usize::from(group_of(first_folded(typed)));
-        let rows = &self.rows[self.starts[group]..self.starts[group + 1]];
+        let Some((search, starts_after)) = search_of(typed) else {
+            return -1;
+        };
+        let low = key_of(&search);
+        let filled = u32::try_from(search.len().min(KEY_BYTES)).unwrap_or(u32::MAX);
+        let high = low | u64::MAX.checked_shr(u8::BITS * filled).unwrap_or(0);
+        let first = usize::from(low.to_be_bytes()[0]);
+        let group = &self.rows[self.starts[first]..self.starts[first + 1]];
+        let key = |row: &u32| {
+            usize::try_from(*row)
+                .ok()
+                .and_then(&name)
+                .map_or(0, |text| key_of(&text))
+        };
+        let begin = group.partition_point(|row| key(row) < low);
+        let end = begin + group[begin..].partition_point(|row| key(row) <= high);
+        let matching = &group[begin..end];
+        if search.len() <= KEY_BYTES {
+            let least = (i64::from(from) + i64::from(starts_after)).max(0);
+            return next_from(matching, u32::try_from(least).unwrap_or(u32::MAX));
+        }
+        // Past the key, the rows sharing it are in row order: the menus' search over their names.
         typeahead_over(
-            rows.len(),
+            matching.len(),
             |k| {
-                rows.get(k)
+                matching
+                    .get(k)
                     .map_or(-1, |&row| i32::try_from(row).unwrap_or(-1))
             },
             from,
@@ -82,9 +184,7 @@ pub struct IndexedRows<T> {
 impl<T: 'static> IndexedRows<T> {
     /// `rows`, and `name(row)`, a row's name read without building the row.
     pub fn new(rows: ModelRc<T>, name: impl Fn(usize) -> Option<String> + 'static) -> Self {
-        let index = NameIndex::new(rows.row_count(), |row| {
-            name(row).and_then(|text| first_folded(&text))
-        });
+        let index = NameIndex::new(rows.row_count(), &name);
         Self {
             rows,
             index,
@@ -140,17 +240,17 @@ impl<T: 'static> Model for IndexedRows<T> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::rc::Rc;
 
     use slint::{Model, ModelRc, VecModel};
 
     use super::{IndexedRows, NameIndex};
-    use crate::menu::first_folded;
 
     const NAMES: [&str; 6] = ["beta", "Alpha", "bravo", "élan", "", "Ébène"];
 
     fn index() -> NameIndex {
-        NameIndex::new(NAMES.len(), |row| first_folded(NAMES[row]))
+        NameIndex::new(NAMES.len(), name)
     }
 
     fn name(row: usize) -> Option<String> {
@@ -186,6 +286,57 @@ mod tests {
     fn a_letter_no_name_starts_with_reads_none() {
         let read = |_: usize| -> Option<String> { panic!("no name is read") };
         assert_eq!(index().typeahead(-1, "x", read), -1);
+    }
+
+    /// Inside a letter every name starts with, the rows matching the letters typed are found by halving: a search reads
+    /// a few names, not every name of that letter (card #238: «fz» read all 14 million).
+    #[test]
+    fn letters_inside_a_crowded_first_letter_read_few_names() {
+        const COUNT: usize = 1000;
+        let names: Vec<String> = (0..COUNT).map(|row| format!("file-{row:04}")).collect();
+        let read = |row: usize| names.get(row).cloned();
+        let index = NameIndex::new(COUNT, read);
+        let reads = Cell::new(0);
+        let counted = |row: usize| {
+            reads.set(reads.get() + 1);
+            read(row)
+        };
+        // Two halvings over the letter's rows.
+        let most = 2 * usize::try_from(usize::BITS - COUNT.leading_zeros()).unwrap_or(COUNT);
+        assert_eq!(index.typeahead(0, "file-099", counted), 990);
+        assert!(
+            reads.get() <= most,
+            "a far match read {} names",
+            reads.get()
+        );
+        reads.set(0);
+        assert_eq!(index.typeahead(0, "fz", counted), -1);
+        assert!(reads.get() <= most, "no match read {} names", reads.get());
+    }
+
+    /// Past the bytes the index sorts on, the rows sharing them are searched in row order, going round.
+    #[test]
+    fn letters_past_the_sorted_start_are_searched_in_row_order() {
+        let names = ["photo-2026-b", "photo-2026-a", "photo-2026-b"];
+        let read = |row: usize| names.get(row).map(|name| (*name).to_owned());
+        let index = NameIndex::new(names.len(), read);
+        assert_eq!(
+            index.typeahead(1, "photo-2026-b", read),
+            2,
+            "on or after the current row"
+        );
+        assert_eq!(index.typeahead(2, "photo-2026-a", read), 1, "going round");
+        assert_eq!(index.typeahead(0, "photo-2026-c", read), -1);
+    }
+
+    /// An accent past the first letters is folded as the search folds it, case too.
+    #[test]
+    fn an_accent_past_the_first_letters_is_found_folded() {
+        let names = ["perchè.txt", "Perché.md"];
+        let read = |row: usize| names.get(row).map(|name| (*name).to_owned());
+        let index = NameIndex::new(names.len(), read);
+        assert_eq!(index.typeahead(-1, "perche", read), 0);
+        assert_eq!(index.typeahead(0, "PERCHE.M", read), 1);
     }
 
     /// `table_nav!` finds the index behind the table's rows.
