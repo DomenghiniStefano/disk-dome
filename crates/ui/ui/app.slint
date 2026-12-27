@@ -158,14 +158,22 @@ export component MainWindow inherits DomeWindow {
             label: @tr("Analysis of {0}", root.current.name);
         }
 
-        // A stopped walk, or a scan that could not start (§ 2.2 «Scan stopped», «Error»): «Resume» or «Try again» read
-        // the drive again from the start.
+        // A stopped walk, or a scan that could not start or read the index (§ 2.2 «Scan stopped», «Error», § 6.14):
+        // «Resume» or «Try again» read the drive again from the start, «Scan folder by folder» walks it this once.
         if root.state != WindowState.start && root.view.notice != ScanNotice.none: InfoBar {
             kind: ScanLook.notice-kind(root.view.notice);
             text: ScanLook.notice-text(root.view.notice, root.current.name, root.current.progress-text);
             action: ScanLook.notice-action(root.view.notice);
+            second-action: ScanLook.notice-second-action(root.view.notice);
             action-clicked => {
-                DrivesApi.scan-requested(root.current);
+                if ScanLook.action-walks(root.view.notice) {
+                    ScanApi.walk-requested(root.current);
+                } else {
+                    DrivesApi.scan-requested(root.current);
+                }
+            }
+            second-action-clicked => {
+                ScanApi.walk-requested(root.current);
             }
         }
 

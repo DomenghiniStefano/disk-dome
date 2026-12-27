@@ -1,13 +1,34 @@
-// What the screens show of a drive's scans and what they ask of them (§ 2.2, § 6.14, § 6.17), answered by Rust
-// (`src/scan.rs`): a running walk's counters, what its last walk left to say (stopped, an error, folders it could not
-// read) and when the drive was scanned, as data; the words are here (`ScanLook`), never built in Rust (§ 6.9).
+// What the screens show of a drive's scans and what they ask of them (§ 2.2, § 6.7, § 6.14, § 6.17), answered by Rust
+// (`src/scan.rs`): a running scan's counters and phase, what its last scan left to say (stopped, an error, folders it
+// could not read), when the drive was scanned, and the scan mode, as data; the words are here (`ScanLook`), never built
+// in Rust (§ 6.9).
 
 import { NoticeKind } from "@dome-ui";
 import { Drive } from "../components/drive.slint";
-import { OperationFigures } from "../components/operation.slint";
+import {
+    OperationFigures,
+    OperationKind,
+    OperationLook,
+} from "../components/operation.slint";
 
-// What a drive's last walk says in the info bar under the toolbar (§ 2.2 «Scan stopped», «Error»): the engine's code,
-// worded by `ScanLook`.
+// How a drive is scanned (§ 6.7), chosen for the session: its index read by the elevated scanner (a UAC prompt at
+// every scan, NTFS drives only), or folder by folder with the user's own rights. The mode that installs a service is
+// not built yet.
+export enum ScanMode {
+    index,
+    folders,
+}
+
+// What a running scan is doing (§ 2.2): walking the folders, waiting for Windows' permission to read the drive's index,
+// or reading the index.
+export enum ScanPhase {
+    folders,
+    permission,
+    index,
+}
+
+// What a drive's last scan says in the info bar under the toolbar (§ 2.2 «Scan stopped», «Error», § 6.14): the
+// engine's code, worded by `ScanLook`.
 export enum ScanNotice {
     none,
     // Stopped by the user: what was read stays, totals are lower than real.
@@ -16,16 +37,27 @@ export enum ScanNotice {
     not-found,
     // Windows refuses to list the drive's root.
     denied,
+    // The user said no to the UAC prompt: the index was not read.
+    declined,
+    // The elevated scanner is not next to the app: the installation is damaged.
+    scanner-missing,
+    // The UAC prompt was answered with another account: reading the index needs this user to be an administrator.
+    needs-admin,
+    // The index could not be read for another reason.
+    index-failed,
 }
 
 // A drive's scans as the screens show them; the numbers as Rust's formatting helpers write them (`src/table_cells.rs`).
 export struct ScanView {
-    // While it walks: files and folders found and the space counted («1,234,567», «12.3 GB»).
+    phase: ScanPhase,
+    // While it runs: files and folders found and the space counted («1,234,567», «12.3 GB»).
     files-text: string,
     folders-text: string,
     space-text: string,
-    // While it walks: the space counted of the drive's used space, the percentage's figures.
+    // While it runs: the share of the drive's used space read, the percentage's figures.
     figures: OperationFigures,
+    // While the index is read: the time left, in seconds; -1 while it cannot tell (a folder walk never can).
+    seconds-left: int,
     notice: ScanNotice,
     // Folders the last walk could not list (§ 6.14 «Folders not readable»), until the user closes the bar.
     unreadable: int,
@@ -39,11 +71,17 @@ export struct ScanView {
 export global ScanApi {
     // Raised by Rust at every reading of the running scans and when what a drive says changes: `view` is asked again.
     in property <int> tick;
+    // The mode the next scan uses (§ 6.7), set by Rust at launch (`index` only when `index-offered`) and by the user.
+    in-out property <ScanMode> mode: ScanMode.folders;
+    // The drive's index may be read: DiskDome runs from a folder a standard user cannot write (Program Files).
+    in property <bool> index-offered;
 
     // The drive's scans now; read with `tick` so the counters grow.
     pure callback view(drive: Drive, tick: int) -> ScanView;
     // «Stop» on the progress view (the status bar's «Stop» asks `OperationsApi`).
     callback stop-requested(drive: Drive);
+    // «Scan folder by folder» on an info bar about the index: this one scan walks the folders, whatever the mode.
+    callback walk-requested(drive: Drive);
     // The `x` of the info bar about folders that could not be read.
     callback unreadable-closed(drive: Drive);
     // The current tab now shows this drive's scan: Rust hands its tree to Explore.
@@ -52,10 +90,19 @@ export global ScanApi {
 
 // The words of a scan, in one place for the progress view, the info bars and the status bar.
 export global ScanLook {
-    // «Reading folders: 8.20 of 13.7 GB»; the space counted alone while the drive's used space is not known. A folder
-    // walk has one phase, so no list of phases and no time left: it cannot tell how much is still to read.
+    // «Reading folders: 8.20 of 13.7 GB», «Reading the drive's index: 8.20 of 13.7 GB»; the space counted alone while
+    // the drive's used space is not known. The index's share is the records read of all it holds.
     public pure function doing(view: ScanView) -> string {
-        return view.figures.known ? @tr("Reading folders: {0} of {1}", view.figures.done-text, view.figures.total-text) : @tr("Reading folders: {0}", view.space-text);
+        return view.phase == ScanPhase.permission ? @tr("Waiting for your permission to read the drive's index")
+            : view.phase == ScanPhase.index && view.figures.known ? @tr("Reading the drive's index: {0} of {1}", view.figures.done-text, view.figures.total-text)
+            : view.phase == ScanPhase.index ? @tr("Reading the drive's index: {0}", view.space-text)
+            : view.figures.known ? @tr("Reading folders: {0} of {1}", view.figures.done-text, view.figures.total-text)
+            : @tr("Reading folders: {0}", view.space-text);
+    }
+
+    // «2 minutes left» while the index is read (§ 2.2); a folder walk cannot tell, so nothing.
+    public pure function time-left(view: ScanView) -> string {
+        return OperationLook.time-left({ kind: OperationKind.scan, seconds-left: view.seconds-left });
     }
 
     // The status bar once the drive is scanned (§ 2.2 «Ready»); nothing before.
@@ -66,7 +113,7 @@ export global ScanLook {
     }
 
     public pure function notice-kind(notice: ScanNotice) -> NoticeKind {
-        return notice == ScanNotice.stopped ? NoticeKind.warning : NoticeKind.danger;
+        return notice == ScanNotice.stopped || notice == ScanNotice.declined ? NoticeKind.warning : NoticeKind.danger;
     }
 
     // What happened and what to do (§ 6.14, § 6.17); `name` is the drive's («E:»), `progress` where a stopped walk
@@ -76,12 +123,29 @@ export global ScanLook {
             : notice == ScanNotice.stopped ? @tr("Analysis of {0} stopped at {1}: you see what was read, totals are lower than real.", name, progress)
             : notice == ScanNotice.not-found ? @tr("{0} cannot be found. Check that it is connected, then try again.", name)
             : notice == ScanNotice.denied ? @tr("Windows does not let DiskDome read {0}. Check your permissions in File Explorer, then try again.", name)
+            : notice == ScanNotice.declined ? @tr("You did not give permission: the drive's index can't be read.")
+            : notice == ScanNotice.scanner-missing ? @tr("DiskDome's index reader is missing: reinstall DiskDome to read the index. You can scan {0} folder by folder now.", name)
+            : notice == ScanNotice.needs-admin ? @tr("Reading the drive's index needs an administrator account: answer Windows' prompt with yours, or scan {0} folder by folder.", name)
+            : notice == ScanNotice.index-failed ? @tr("DiskDome could not read {0}'s index. Try again, or scan it folder by folder.", name)
             : "";
     }
 
-    // The info bar's one action: read the drive again from the start.
+    // The info bar's first action: read the drive again from the start («Resume», «Try again»), or walk its folders
+    // where trying the index again cannot help.
     public pure function notice-action(notice: ScanNotice) -> string {
-        return notice == ScanNotice.stopped ? @tr("Resume") : @tr("Try again");
+        return notice == ScanNotice.stopped ? @tr("Resume")
+            : ScanLook.action-walks(notice) ? @tr("Scan folder by folder")
+            : @tr("Try again");
+    }
+
+    // The first action walks the folders: the index reader is missing, or the account cannot read the index.
+    public pure function action-walks(notice: ScanNotice) -> bool {
+        return notice == ScanNotice.scanner-missing || notice == ScanNotice.needs-admin;
+    }
+
+    // The info bar's second action, beside «Try again» on an index that was not read (§ 6.14); none elsewhere.
+    public pure function notice-second-action(notice: ScanNotice) -> string {
+        return notice == ScanNotice.declined || notice == ScanNotice.index-failed ? @tr("Scan folder by folder") : "";
     }
 
     // § 6.14 «Folders not readable».

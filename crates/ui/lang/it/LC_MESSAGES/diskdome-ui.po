@@ -608,6 +608,14 @@ msgid "Analysis of {0} stopped: you see what was read, totals are lower than rea
 msgstr "Analisi di {0} fermata: vedi quello che è stato letto, i totali sono più bassi del reale."
 
 msgctxt "ScanLook"
+msgid "DiskDome could not read {0}'s index. Try again, or scan it folder by folder."
+msgstr "DiskDome non riesce a leggere l'indice di {0}. Riprova, o analizzalo cartella per cartella."
+
+msgctxt "ScanLook"
+msgid "DiskDome's index reader is missing: reinstall DiskDome to read the index. You can scan {0} folder by folder now."
+msgstr "Manca il lettore dell'indice di DiskDome: reinstalla DiskDome per leggere l'indice. Ora puoi analizzare {0} cartella per cartella."
+
+msgctxt "ScanLook"
 msgid "Reading folders: {0} of {1}"
 msgstr "Lettura delle cartelle: {0} di {1}"
 
@@ -616,16 +624,40 @@ msgid "Reading folders: {0}"
 msgstr "Lettura delle cartelle: {0}"
 
 msgctxt "ScanLook"
+msgid "Reading the drive's index needs an administrator account: answer Windows' prompt with yours, or scan {0} folder by folder."
+msgstr "Per leggere l'indice del disco serve un account amministratore: rispondi alla richiesta di Windows con il tuo, o analizza {0} cartella per cartella."
+
+msgctxt "ScanLook"
+msgid "Reading the drive's index: {0} of {1}"
+msgstr "Lettura dell'indice del disco: {0} di {1}"
+
+msgctxt "ScanLook"
+msgid "Reading the drive's index: {0}"
+msgstr "Lettura dell'indice del disco: {0}"
+
+msgctxt "ScanLook"
 msgid "Resume"
 msgstr "Riprendi"
+
+msgctxt "ScanLook"
+msgid "Scan folder by folder"
+msgstr "Analizza cartella per cartella"
 
 msgctxt "ScanLook"
 msgid "Try again"
 msgstr "Riprova"
 
 msgctxt "ScanLook"
+msgid "Waiting for your permission to read the drive's index"
+msgstr "In attesa del tuo permesso per leggere l'indice del disco"
+
+msgctxt "ScanLook"
 msgid "Windows does not let DiskDome read {0}. Check your permissions in File Explorer, then try again."
 msgstr "Windows non permette a DiskDome di leggere {0}. Controlla i tuoi permessi in Esplora file, poi riprova."
+
+msgctxt "ScanLook"
+msgid "You did not give permission: the drive's index can't be read."
+msgstr "Non hai dato il permesso: l'indice del disco non si può leggere."
 
 msgctxt "ScanLook"
 msgid "scanned on {0} at {1}"
