@@ -145,6 +145,38 @@ pub fn forget(drive: &str) {
     forget_on::<MainWindow>(drive);
 }
 
+/// Where Explore is on a drive (`docs/screens.md` § 6.11): what Back puts back. Entries of one scan's tree; a place
+/// taken from another scan of the drive is never applied.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExplorePlace {
+    /// The selected entries, sorted.
+    pub selected: Vec<u32>,
+    /// The entry under the table's cursor.
+    pub cursor: Option<u32>,
+    /// The folder the map is zoomed into (the drive's root when it is not).
+    pub zoom: u32,
+    /// The tree these entries are of, by its address.
+    tree: usize,
+}
+
+/// Where `drive`'s Explore is in the main window now; none before it was first shown.
+pub fn place(drive: &str) -> Option<ExplorePlace> {
+    explorer::<MainWindow>()?.place(drive)
+}
+
+/// Puts `drive`'s Explore back at `place` in the main window: its selection, cursor and zoom, drawn at once when it is
+/// the one shown. Nothing when the drive has been scanned again since.
+pub fn restore(window: &MainWindow, drive: &str, place: &ExplorePlace) {
+    if let Some(explorer) = explorer::<MainWindow>() {
+        explorer.restore(window, drive, place);
+    }
+}
+
+/// The identity a place keeps of its tree.
+fn tree_id(tree: &Tree) -> usize {
+    std::ptr::from_ref(tree).addr()
+}
+
 /// [`install`] on any window that shows Explore.
 pub fn install_on<C: ExploreWindow>(window: &C) {
     let api = window.api();
@@ -588,6 +620,69 @@ impl<C: ExploreWindow> Explorer<C> {
         if was_shown {
             self.notify.reset();
         }
+    }
+
+    /// Where `drive`'s Explore is: the cursor read from the table when it is the one shown.
+    fn place(&self, drive: &str) -> Option<ExplorePlace> {
+        let scans = self.scans.borrow();
+        let at = scans.position(drive)?;
+        let explore = &scans.list[at];
+        let cursor = if scans.shown == Some(at) {
+            let window = self.window.upgrade()?;
+            cursor_entry(explore, &window.api())
+        } else {
+            explore.cursor
+        };
+        Some(ExplorePlace {
+            selected: explore.selected.clone(),
+            cursor,
+            zoom: explore.map.root(),
+            tree: tree_id(explore.rows.tree()),
+        })
+    }
+
+    /// Puts `drive`'s Explore back at `place`, if `place` is of its tree; the screen shows it when it is the one shown.
+    fn restore(&self, window: &C, drive: &str, place: &ExplorePlace) {
+        let api = window.api();
+        {
+            let mut scans = self.scans.borrow_mut();
+            let Some(at) = scans.position(drive) else {
+                return;
+            };
+            let shown = scans.shown == Some(at);
+            let explore = &mut scans.list[at];
+            let tree = explore.rows.tree();
+            let fits = |entry: &u32| (*entry as usize) < tree.len();
+            if tree_id(tree) != place.tree
+                || !fits(&place.zoom)
+                || !place.selected.iter().all(fits)
+                || !place.cursor.iter().all(fits)
+            {
+                return;
+            }
+            let zoomed = explore.map.zoom_back_to(place.zoom);
+            explore.set_selected(place.selected.clone());
+            explore.map.selected = explore.selected.clone();
+            explore.cursor = place.cursor;
+            if !shown {
+                return;
+            }
+            api.set_cursor_row(
+                place
+                    .cursor
+                    .and_then(|entry| explore.rows.row_of(entry))
+                    .map_or(-1, dome_ui::to_int),
+            );
+            // A map not measured yet is drawn when the screen hands its size over.
+            if zoomed && explore.map.size != (0, 0) {
+                let buffer = explore.map.draw(&map_colours(&api, &*window.look()));
+                show_drawn(&api, window, &mut explore.map, buffer);
+                show_hover(&api, &explore.map);
+                show_trail(&api, &explore.map);
+            }
+            show_selection(&api, explore);
+        }
+        self.notify.reset();
     }
 
     fn wire(this: &Rc<Self>, window: &C) {

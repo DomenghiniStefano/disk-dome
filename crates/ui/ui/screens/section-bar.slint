@@ -1,10 +1,30 @@
 // The section bar (§ 6.11), `tabbar` tall on `bg`, under the toolbar and only once the drive is scanned: the six
-// sections, ordered by use. The sections themselves and their Ctrl+1…6 arrive with them (App 3), and so does the
-// drive's summary on the right.
+// sections, ordered by use, which the tabs, Ctrl+1…6 (the window's keys) and Back choose through `NavApi`; at the
+// right the drive's summary, «670 GB used · 284 GB free», a ghost button to Statistics.
 
-import { Size, Tabs, Theme } from "@dome-ui";
+import {
+    Button,
+    ButtonSize,
+    ButtonVariant,
+    Size,
+    Tabs,
+    Theme,
+} from "@dome-ui";
+import { NavApi, NavKeys, Section } from "nav-api.slint";
 
 export component SectionBar inherits Rectangle {
+    // The tabs' current tab: they write it as the user chooses one, and it follows the section Rust shows (Ctrl+1…6,
+    // Back, a drill-down).
+    property <int> chosen-index;
+    property <int> shown-index: NavKeys.index-of(NavApi.section);
+
+    init => {
+        root.chosen-index = root.shown-index;
+    }
+    changed shown-index => {
+        root.chosen-index = self.shown-index;
+    }
+
     height: Size.tabbar;
     background: Theme.bg;
 
@@ -22,14 +42,32 @@ export component SectionBar inherits Rectangle {
                 { text: @tr("Activity") },
             ];
             accessible-label: @tr("Sections");
-            // Explore is the only section built yet (App 3 brings the others): the content shows it.
-            current-index: 1;
+            // Both sides write: the tabs as the user chooses, the bar as the section shown changes.
+            current-index <=> root.chosen-index;
             // Ctrl+Tab and Ctrl+PgUp / PgDn are the drive tabs' (§ 6.2), even with the focus here.
             page-keys: false;
+            selected(index) => {
+                NavApi.go(NavKeys.section-at(index));
+            }
         }
 
         Rectangle {
             horizontal-stretch: 1;
+        }
+
+        if NavApi.used-text != "": VerticalLayout {
+            alignment: center;
+
+            Button {
+                text: @tr("{0} used · {1} free", NavApi.used-text, NavApi.free-text);
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.small;
+                tooltip: @tr("Open Statistics");
+                tooltip-shortcut: @tr("Ctrl+5");
+                clicked => {
+                    NavApi.go(Section.statistics);
+                }
+            }
         }
     }
 }

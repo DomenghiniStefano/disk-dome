@@ -1,0 +1,348 @@
+//! Sections and Back / Forward (`ui/screens/nav-api.slint`, `docs/screens.md` § 6.11, § 6.2): which section each
+//! scanned tab shows, and each tab's history, up to `HISTORY_STEPS` places left by a section chosen or a drill-down: the
+//! section and where Explore was (its selection, cursor and zoom, `explore::place`), put back by Back (Alt+←, the
+//! toolbar's first button) and Forward (Alt+→). A scan read to its end opens its tab on Overview, a folder's on Explore;
+//! a stopped walk shows what it read in Explore; either way the tab's history goes with the last scan's tree. The state
+//! lives on the interface's thread, one per thread (each test runs its own), as Explore's.
+//!
+//! Not kept yet: the filter (it waits for the filter bar, App 11) and the table's scroll position (Back puts the cursor
+//! back, not the scroll).
+
+use std::cell::RefCell;
+
+use slint::{ComponentHandle, Model, SharedString};
+
+use crate::explore::{self, ExplorePlace};
+use crate::generated::{Drive, DriveKind, DrivesApi, MainWindow, NavApi, Section};
+use crate::table_cells::size_text;
+
+/// How many places Back keeps per tab (§ 6.11).
+pub const HISTORY_STEPS: usize = 30;
+
+/// A drill-down (§ 6.11): a number, row, bar or dot outside Explore opens `section` (Explore) with its filter, its
+/// selection or its zoom already set; Back returns to where it came from.
+#[derive(Debug, Clone)]
+pub struct Drill {
+    pub section: Section,
+    /// The filter in its written form (§ 6.6); not applied until the filter bar exists (App 11).
+    pub filter: Option<String>,
+    /// The entry to select, with the cursor on it.
+    pub select: Option<u32>,
+    /// The folder to zoom the map into.
+    pub zoom: Option<u32>,
+}
+
+/// How a scan ended, for [`scan_ended`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScanEnd {
+    /// A walk stopped by the user: what it read shows in Explore.
+    pub stopped: bool,
+    /// What the scan counted.
+    pub files: u64,
+    pub folders: u64,
+}
+
+/// A place Back or Forward goes to.
+struct Place {
+    section: Section,
+    explore: Option<ExplorePlace>,
+}
+
+/// The places behind and ahead of the one shown, the nearest last. Back holds at most `HISTORY_STEPS`: a visit drops
+/// the oldest past it, and Back and Forward only move places between the two.
+struct History<P> {
+    back: Vec<P>,
+    forward: Vec<P>,
+}
+
+impl<P> Default for History<P> {
+    fn default() -> Self {
+        Self {
+            back: Vec::new(),
+            forward: Vec::new(),
+        }
+    }
+}
+
+impl<P> History<P> {
+    /// A new place reached from `left`: Back returns to `left`, and what Forward held goes, as in a browser.
+    fn visit(&mut self, left: P) {
+        self.back.push(left);
+        let over = self.back.len().saturating_sub(HISTORY_STEPS);
+        self.back.drain(..over);
+        self.forward.clear();
+    }
+
+    /// The place before, leaving `here` to Forward.
+    fn back(&mut self, here: P) -> Option<P> {
+        let to = self.back.pop()?;
+        self.forward.push(here);
+        Some(to)
+    }
+
+    /// The place after, leaving `here` to Back.
+    fn forward(&mut self, here: P) -> Option<P> {
+        let to = self.forward.pop()?;
+        self.back.push(here);
+        Some(to)
+    }
+}
+
+/// One tab's section and history, by its drive's name.
+struct Tab {
+    drive: SharedString,
+    section: Section,
+    history: History<Place>,
+}
+
+#[derive(Default)]
+struct Navigation {
+    tabs: Vec<Tab>,
+    /// The drive whose scan the window shows; empty when it shows none.
+    shown: SharedString,
+}
+
+impl Navigation {
+    /// `drive`'s tab, made on Overview the first time (§ 6.11: Overview after a scan).
+    fn tab_mut(&mut self, drive: &str) -> &mut Tab {
+        if let Some(at) = self.tabs.iter().position(|tab| tab.drive == drive) {
+            return &mut self.tabs[at];
+        }
+        self.tabs.push(Tab {
+            drive: drive.into(),
+            section: Section::Overview,
+            history: History::default(),
+        });
+        let last = self.tabs.len() - 1;
+        &mut self.tabs[last]
+    }
+
+    fn shown_tab(&self) -> Option<&Tab> {
+        self.tabs
+            .iter()
+            .find(|tab| !self.shown.is_empty() && tab.drive == self.shown)
+    }
+
+    fn shown_tab_mut(&mut self) -> Option<&mut Tab> {
+        if self.shown.is_empty() {
+            return None;
+        }
+        let shown = self.shown.clone();
+        Some(self.tab_mut(&shown))
+    }
+}
+
+thread_local! {
+    static NAVIGATION: RefCell<Navigation> = RefCell::default();
+}
+
+/// Where the tab is now: its section and Explore's place.
+fn here(tab: &Tab) -> Place {
+    Place {
+        section: tab.section,
+        explore: explore::place(&tab.drive),
+    }
+}
+
+/// Wires the window's sections and Back / Forward (`NavApi`), with no tab known yet.
+pub fn install(window: &MainWindow) {
+    NAVIGATION.set(Navigation::default());
+    let api = window.global::<NavApi>();
+    let weak = window.as_weak();
+    api.on_go(move |section| {
+        if let Some(window) = weak.upgrade() {
+            go(&window, section);
+        }
+    });
+    let weak = window.as_weak();
+    api.on_back(move || {
+        if let Some(window) = weak.upgrade() {
+            step(&window, false);
+        }
+    });
+    let weak = window.as_weak();
+    api.on_forward(move || {
+        if let Some(window) = weak.upgrade() {
+            step(&window, true);
+        }
+    });
+    let weak = window.as_weak();
+    api.on_tab_shown(move |drive| {
+        if let Some(window) = weak.upgrade() {
+            NAVIGATION.with_borrow_mut(|navigation| navigation.shown = drive);
+            show(&window);
+        }
+    });
+}
+
+/// Shows `section` on the current tab, a step of its history; nothing when it shows it already or has no scan.
+pub fn go(window: &MainWindow, section: Section) {
+    let moved = NAVIGATION.with_borrow_mut(|navigation| {
+        let Some(tab) = navigation.shown_tab_mut() else {
+            return false;
+        };
+        if tab.section == section {
+            return false;
+        }
+        let left = here(tab);
+        tab.history.visit(left);
+        tab.section = section;
+        true
+    });
+    if moved {
+        show(window);
+    }
+}
+
+/// A drill-down on the current tab (§ 6.11): a step of its history, then `drill`'s section with its selection and zoom
+/// set in Explore.
+pub fn drill(window: &MainWindow, drill: Drill) {
+    let drive = NAVIGATION.with_borrow_mut(|navigation| {
+        let tab = navigation.shown_tab_mut()?;
+        let left = here(tab);
+        tab.history.visit(left);
+        tab.section = drill.section;
+        Some(tab.drive.clone())
+    });
+    let Some(drive) = drive else {
+        return;
+    };
+    if let Some(mut place) = explore::place(&drive) {
+        if let Some(zoom) = drill.zoom {
+            place.zoom = zoom;
+        }
+        if let Some(entry) = drill.select {
+            place.selected = vec![entry];
+            place.cursor = Some(entry);
+        }
+        explore::restore(window, &drive, &place);
+    }
+    show(window);
+}
+
+/// Back (`forward` false) or Forward on the current tab: its section and Explore's place as they were.
+fn step(window: &MainWindow, forward: bool) {
+    let went = NAVIGATION.with_borrow_mut(|navigation| {
+        let tab = navigation.shown_tab_mut()?;
+        let left = here(tab);
+        let to = if forward {
+            tab.history.forward(left)
+        } else {
+            tab.history.back(left)
+        }?;
+        tab.section = to.section;
+        Some((tab.drive.clone(), to))
+    });
+    let Some((drive, to)) = went else {
+        return;
+    };
+    if let Some(place) = &to.explore {
+        explore::restore(window, &drive, place);
+    }
+    show(window);
+}
+
+/// A scan of `drive` ended with a tree (`crate::scan`): its tab opens on Overview after a drive's whole scan, on
+/// Explore after a folder's or a stopped walk (§ 6.11), and its history starts again, since it named the last scan's
+/// entries.
+pub fn scan_ended(window: &MainWindow, drive: &str, end: ScanEnd) {
+    let folder = drive_row(window, drive).is_some_and(|row| row.kind == DriveKind::Folder);
+    let section = if end.stopped || folder {
+        Section::Explore
+    } else {
+        Section::Overview
+    };
+    NAVIGATION.with_borrow_mut(|navigation| {
+        let tab = navigation.tab_mut(drive);
+        tab.section = section;
+        tab.history = History::default();
+    });
+    show(window);
+}
+
+/// `drive`'s row among the tabs.
+fn drive_row(window: &MainWindow, drive: &str) -> Option<Drive> {
+    window
+        .global::<DrivesApi>()
+        .get_tabs()
+        .iter()
+        .find(|row| row.name == drive)
+}
+
+/// The shown tab's section, whether Back and Forward can go, and its drive's summary; with no scan shown, nothing to go
+/// back to.
+fn show(window: &MainWindow) {
+    let (drive, section, back, forward) = NAVIGATION.with_borrow(|navigation| {
+        navigation.shown_tab().map_or_else(
+            || (SharedString::new(), Section::Overview, false, false),
+            |tab| {
+                (
+                    tab.drive.clone(),
+                    tab.section,
+                    !tab.history.back.is_empty(),
+                    !tab.history.forward.is_empty(),
+                )
+            },
+        )
+    });
+    let api = window.global::<NavApi>();
+    api.set_section(section);
+    api.set_can_back(back);
+    api.set_can_forward(forward);
+    let (used, free) = drive_row(window, &drive)
+        .filter(|row| row.total > 0.0)
+        .map_or_else(Default::default, |row| {
+            (
+                row.used_text,
+                SharedString::from(size_text(f64::from((row.total - row.used).max(0.0)))),
+            )
+        });
+    api.set_used_text(used);
+    api.set_free_text(free);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{HISTORY_STEPS, History};
+
+    #[test]
+    fn back_and_forward_walk_the_places_left() {
+        let mut history = History::default();
+        history.visit(1);
+        history.visit(2);
+        assert_eq!(history.back(3), Some(2), "Back from 3 is 2");
+        assert_eq!(history.back(2), Some(1));
+        assert_eq!(history.back(1), None, "nothing before the first place");
+        assert_eq!(history.forward(1), Some(2), "Forward from 1 is 2");
+        assert_eq!(history.forward(2), Some(3));
+        assert_eq!(history.forward(3), None, "nothing after the last place");
+    }
+
+    #[test]
+    fn a_new_place_drops_what_forward_held() {
+        let mut history = History::default();
+        history.visit(1);
+        assert_eq!(history.back(2), Some(1));
+        history.visit(1);
+        assert_eq!(history.forward(4), None, "2 is gone");
+        assert_eq!(history.back(4), Some(1));
+    }
+
+    /// § 6.11: 30 steps per tab, the oldest dropped first.
+    #[test]
+    fn back_keeps_the_last_30_places() {
+        let mut history = History::default();
+        let steps = u32::try_from(HISTORY_STEPS).expect("a small count");
+        for place in 0..steps + 5 {
+            history.visit(place);
+        }
+        let mut went = Vec::new();
+        let mut here = steps + 5;
+        while let Some(to) = history.back(here) {
+            went.push(to);
+            here = to;
+        }
+        assert_eq!(went.len(), HISTORY_STEPS);
+        assert_eq!(went.last(), Some(&5), "the 5 oldest dropped");
+    }
+}

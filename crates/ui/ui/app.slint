@@ -1,9 +1,10 @@
 // The main window (§ 2.1, § 2.2): the title bar with the drive tabs, the toolbar, a rescan's progress line and the
 // scan's info bars under it, the section bar once the drive is scanned, the content (Start, the current drive's call
-// to action, its first scan's progress view, or Explore), the status bar and the window menu, composed from the
-// screens in `screens/`, which build only on `@dome-ui` and the app's own components. Rust feeds it through the
-// screens' globals (`src/main_window.rs`, `src/scan.rs`). User-visible text always goes through @tr() (English source,
-// Italian translation).
+// to action, its first scan's progress view, or the section the tab shows, § 6.11), the status bar and the window
+// menu, composed from the screens in `screens/`, which build only on `@dome-ui` and the app's own components. Rust
+// feeds it through the screens' globals (`src/main_window.rs`, `src/scan.rs`, `src/navigation.rs`). The window's keys:
+// Ctrl+1…6 choose a section, Alt+← / → go back and forward (§ 6.2), then Explore's and the drive tabs' own.
+// User-visible text always goes through @tr() (English source, Italian translation).
 
 import {
     DomeWindow,
@@ -23,6 +24,12 @@ import { DrivesApi } from "screens/drives-api.slint";
 import { TitleBar, WindowApi } from "screens/title-bar.slint";
 import { MainToolBar } from "screens/main-tool-bar.slint";
 import { SectionBar } from "screens/section-bar.slint";
+import { NavApi, NavKeys, Section } from "screens/nav-api.slint";
+import { OverviewScreen } from "screens/overview.slint";
+import { CleanupScreen } from "screens/cleanup.slint";
+import { TimelineScreen } from "screens/timeline.slint";
+import { StatisticsScreen } from "screens/statistics.slint";
+import { ActivityScreen } from "screens/activity.slint";
 import { StartScreen } from "screens/start-screen.slint";
 import { DriveCall } from "screens/drive-call.slint";
 import { ExploreApi, ExploreScreen } from "screens/explore.slint";
@@ -109,12 +116,13 @@ export { NumberTexts } from "number-texts.slint";
 // The screens' globals, answered by Rust (`src/main_window.rs`, `src/scan.rs`, `src/explore.rs`).
 export { DrivesApi } from "screens/drives-api.slint";
 export { ExploreApi } from "screens/explore.slint";
+export { NavApi, Section } from "screens/nav-api.slint";
 export { OperationsApi } from "screens/main-status-bar.slint";
 export { ScanApi, ScanNotice, ScanView } from "screens/scan-api.slint";
 export { WindowApi } from "screens/title-bar.slint";
 
 // What the content shows (§ 2.2): the Start tab, a drive not scanned yet, its first scan's progress view, or its scan
-// in Explore (scanned, stopped with what was read, or scanned again while its last scan stays).
+// in the tab's section (scanned, stopped with what was read, or scanned again while its last scan stays).
 export enum WindowState { start, not-scanned, scanning, explore }
 
 export component MainWindow inherits DomeWindow {
@@ -129,7 +137,12 @@ export component MainWindow inherits DomeWindow {
     // The drive whose scan the content shows; Rust hands its tree to Explore when it changes.
     property <string> shown-drive: root.state == WindowState.explore ? root.current.name : "";
 
+    // A drive with a scan shows its tab's section (§ 6.11); Explore is the one built so far.
+    property <bool> scanned: root.state == WindowState.explore;
+    property <bool> explore-shown: root.scanned && NavApi.section == Section.explore;
+
     changed shown-drive => {
+        NavApi.tab-shown(root.shown-drive);
         if (root.shown-drive != "") {
             ScanApi.drive-shown(root.current);
         }
@@ -145,9 +158,22 @@ export component MainWindow inherits DomeWindow {
     // and languages), so the window's keys (Ctrl+Tab…) work before any click; no ring shows until a key moves it.
     forward-focus: title-bar;
 
-    // The drive tabs' keys work from the whole window, whatever has the focus.
+    // The window's keys (§ 6.2) work whatever has the focus: Explore's while it shows, the sections' once the drive is
+    // scanned, Back and Forward, then the drive tabs'.
     key-pressed(event) => {
-        if root.state == WindowState.explore && ExploreApi.shortcut(event) == EventResult.accept {
+        if root.explore-shown && ExploreApi.shortcut(event) == EventResult.accept {
+            return accept;
+        }
+        if root.scanned && NavKeys.section-index(event) >= 0 {
+            NavApi.go(NavKeys.section-at(NavKeys.section-index(event)));
+            return accept;
+        }
+        if NavKeys.back(event) {
+            NavApi.back();
+            return accept;
+        }
+        if NavKeys.forward(event) {
+            NavApi.forward();
             return accept;
         }
         return title-bar.shortcut(event);
@@ -209,7 +235,7 @@ export component MainWindow inherits DomeWindow {
         }
 
         // The section bar shows once the current drive has a scan (§ 6.11): never before, nor during its first scan.
-        if root.state == WindowState.explore: SectionBar { }
+        if root.scanned: SectionBar { }
 
         Rectangle {
             vertical-stretch: 1;
@@ -242,7 +268,33 @@ export component MainWindow inherits DomeWindow {
                 drive: root.current;
             }
 
-            if root.state == WindowState.explore: ExploreScreen {
+            if root.explore-shown: ExploreScreen {
+                width: 100%;
+                height: 100%;
+            }
+
+            // The sections not built yet, each a stub until its card.
+            if root.scanned && NavApi.section == Section.overview: OverviewScreen {
+                width: 100%;
+                height: 100%;
+            }
+
+            if root.scanned && NavApi.section == Section.cleanup: CleanupScreen {
+                width: 100%;
+                height: 100%;
+            }
+
+            if root.scanned && NavApi.section == Section.timeline: TimelineScreen {
+                width: 100%;
+                height: 100%;
+            }
+
+            if root.scanned && NavApi.section == Section.statistics: StatisticsScreen {
+                width: 100%;
+                height: 100%;
+            }
+
+            if root.scanned && NavApi.section == Section.activity: ActivityScreen {
                 width: 100%;
                 height: 100%;
             }

@@ -1,13 +1,14 @@
 // The main toolbar (§ 2.1, § 6.11): Back at the start (`items`), an icon button as § 2.1 draws it; Settings
 // (`end-items`) and «⋯», the app menu (§ 6.19), at the end, all in one arrows' walk. Before the first scan there is
 // nothing else (no Scan again, search or Filters, § 6.11's table): they arrive as the bar's children, between the two
-// groups. Back waits for a history to go back to; Settings and every entry of the app menu wait for their own cards,
-// so they are disabled.
+// groups. Back goes back in the current tab's history (§ 6.11), disabled with none; Forward is Alt+→ alone, as § 2.1
+// draws no button for it. Settings and every entry of the app menu wait for their own cards, so they are disabled.
 //
 // Not done here, waiting for Dome UI (design cards): a menu row has no trailing `external-link` for «Help» and «Report a
 // problem».
 
 import { Icons, MenuEntryKind, ToolBar } from "@dome-ui";
+import { NavApi } from "nav-api.slint";
 
 export component MainToolBar inherits ToolBar {
     items: [
@@ -17,7 +18,7 @@ export component MainToolBar inherits ToolBar {
             icon: Icons.arrow-left,
             icon-only: true,
             tooltip-shortcut: @tr("Alt+←"),
-            disabled: true
+            disabled: !NavApi.can-back
         },
     ];
     end-items: [
@@ -74,4 +75,9 @@ export component MainToolBar inherits ToolBar {
         { id: "about", label: @tr("About DiskDome"), icon: Icons.info, disabled: true },
     ];
     accessible-label: @tr("Toolbar");
+    activated(id) => {
+        if (id == "back") {
+            NavApi.back();
+        }
+    }
 }

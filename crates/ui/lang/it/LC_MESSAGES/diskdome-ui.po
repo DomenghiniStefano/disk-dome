@@ -23,6 +23,10 @@ msgctxt "ActionProgressRow"
 msgid "Stop"
 msgstr "Ferma"
 
+msgctxt "ActivityScreen"
+msgid "Activity"
+msgstr "Attività"
+
 msgctxt "BarValue"
 msgid "{0} %"
 msgstr "{0} %"
@@ -74,6 +78,10 @@ msgstr "Rinomina"
 msgctxt "ChipGroup"
 msgid "Remove"
 msgstr "Rimuovi"
+
+msgctxt "CleanupScreen"
+msgid "Clean-up"
+msgstr "Pulizia"
 
 msgctxt "DismissButton"
 msgid "Close"
@@ -639,6 +647,10 @@ msgctxt "OverflowButton"
 msgid "More"
 msgstr "Altro"
 
+msgctxt "OverviewScreen"
+msgid "Overview"
+msgstr "Panoramica"
+
 msgctxt "ProgressBar"
 msgid "Error"
 msgstr "Errore"
@@ -852,8 +864,16 @@ msgid "Clean-up"
 msgstr "Pulizia"
 
 msgctxt "SectionBar"
+msgid "Ctrl+5"
+msgstr "Ctrl+5"
+
+msgctxt "SectionBar"
 msgid "Explore"
 msgstr "Esplora"
+
+msgctxt "SectionBar"
+msgid "Open Statistics"
+msgstr "Apri Statistiche"
 
 msgctxt "SectionBar"
 msgid "Overview"
@@ -870,6 +890,18 @@ msgstr "Statistiche"
 msgctxt "SectionBar"
 msgid "Timeline"
 msgstr "Cronologia"
+
+msgctxt "SectionBar"
+msgid "{0} used · {1} free"
+msgstr "{0} usati · {1} liberi"
+
+msgctxt "SectionStub"
+msgid "Open Explore"
+msgstr "Apri Esplora"
+
+msgctxt "SectionStub"
+msgid "This view comes in a later version. Until then, Explore shows the whole scan."
+msgstr "Questa vista arriva in una versione successiva. Fino ad allora, Esplora mostra tutta l'analisi."
 
 msgctxt "Select"
 msgid "No results"
@@ -898,6 +930,10 @@ msgstr "Guarda cosa occupa spazio su questo PC. DiskDome legge soltanto: non cam
 msgctxt "StartScreen"
 msgid "What do you want to analyze?"
 msgstr "Cosa vuoi analizzare?"
+
+msgctxt "StatisticsScreen"
+msgid "Statistics"
+msgstr "Statistiche"
 
 msgctxt "TableTexts"
 msgid "Columns…"
@@ -1018,6 +1054,10 @@ msgstr "{0}, {1}"
 msgctxt "Tabs"
 msgid "More tabs"
 msgstr "Altre schede"
+
+msgctxt "TimelineScreen"
+msgid "Timeline"
+msgstr "Cronologia"
 
 msgctxt "Toast"
 msgid "Close"
