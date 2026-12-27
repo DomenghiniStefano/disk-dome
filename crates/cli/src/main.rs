@@ -11,10 +11,12 @@
 //! diskdome-cli compare OURS.csv WIZTREE.csv [--top N]        compare folder totals
 //! diskdome-cli verify --dump FILE [--top N] [--drive X]       MFT values vs Windows' for N files
 //! diskdome-cli inspect --dump FILE --path "C:\dir" [--top N]  a folder's children and their records
+//! diskdome-cli filter (C: | --dump FILE | --synthetic RECORDS) [TEXT]  time a filter recompute
 //! ```
 
 mod compare;
 mod export;
+mod filter;
 mod inspect;
 mod space;
 mod tools;
@@ -37,11 +39,13 @@ usage:
   diskdome-cli compare OURS.csv WIZTREE.csv [--top N]
   diskdome-cli inspect --dump FILE --path FOLDER [--top N]
   diskdome-cli verify --dump FILE [--top N] [--drive X]
+  diskdome-cli filter (C: | --dump FILE | --synthetic RECORDS) [TEXT]
   diskdome-cli space PATH
   diskdome-cli windows-tool (performance | power | protection | cleanup | recycle-bin)
 
 mft-read, scan C: and mft-dump read the volume directly: run them as administrator.
 scan C: also checks the bytes it found plus Windows' free space against the capacity (within 1 %).
+filter scans, then times a recompute of the written filter TEXT (the search field's syntax) over the tree.
 space prints a volume's capacity and free space, for a drive, a folder or a network share.
 windows-tool opens one of Windows' own tools, never elevated (a tool that needs it asks itself).";
 
@@ -261,6 +265,26 @@ fn cmd_scan(args: &Args) -> Result<(), String> {
     Ok(())
 }
 
+fn cmd_filter(args: &Args) -> Result<(), String> {
+    let opts = options(args);
+    let (scanned, text) = if let Some(path) = &args.dump {
+        let source = DumpSource::open(path.clone()).map_err(|e| e.to_string())?;
+        (scan(&source, &opts), args.positional.get(1))
+    } else if let Some(records) = args.synthetic {
+        let source = SyntheticSource {
+            records,
+            record_size: 1024,
+        };
+        (scan(&source, &opts), args.positional.get(1))
+    } else {
+        let (volume, _) = open_volume(args)?;
+        (scan(&volume, &opts), args.positional.get(2))
+    };
+    let (tree, report) = scanned.map_err(|e| e.to_string())?;
+    let text = text.map_or(filter::DEFAULT, String::as_str);
+    filter::run(&tree, report.tree.linked, text)
+}
+
 fn cmd_inspect(args: &Args) -> Result<(), String> {
     let dump = args.dump.as_ref().ok_or("inspect needs --dump FILE")?;
     let path = args.path.as_deref().ok_or("inspect needs --path FOLDER")?;
@@ -309,6 +333,7 @@ fn main() -> ExitCode {
         Some("mft-dump") => cmd_mft_dump(&args),
         Some("inspect") => cmd_inspect(&args),
         Some("verify") => cmd_verify(&args),
+        Some("filter") => cmd_filter(&args),
         Some("compare") => compare::run(&args.positional[1..], args.top),
         Some("windows-tool") => tools::run(args.positional.get(1).map(String::as_str)),
         Some("space") => args
