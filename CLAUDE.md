@@ -82,7 +82,9 @@ parse_search}`), this PC's volumes, a volume's free space and Windows' own tools
 has its elevated scanner, `diskdome-scanner` (`crates/scanner`), and the interface's call
 `diskdome_platform::elevated::scan_volume` (UAC prompt, shared memory), which «Scan» uses in that mode. A drive scanned
 to its end leaves its summary in `%LOCALAPPDATA%\DiskDome\scans\<volume serial>\` (`diskdome_core::{Summary, compare}`,
-`docs/architecture.md` › Saved scan summaries); no screen reads them yet. The plan and its status: https://claude.ai/artifact/6b7K1hVhjpupdAURw4CfFP.
+`docs/architecture.md` › Saved scan summaries); no screen reads them yet. The settings are kept in
+`%LOCALAPPDATA%\DiskDome\settings.txt` (`src/settings.rs`, `docs/architecture.md` › Settings): the language, theme,
+density, units and window size apply at launch, «Like Windows» follows Windows; no Settings window yet. The plan and its status: https://claude.ai/artifact/6b7K1hVhjpupdAURw4CfFP.
 
 ## Commands
 

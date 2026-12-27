@@ -12,15 +12,24 @@ use slint::{ComponentHandle, SharedString, Weak};
 
 use crate::drives::{self, close_tab, from_volume, item_at, rows};
 use crate::generated::{Drive, DrivesApi, MainWindow, WindowApi};
+use crate::settings::{self, Settings};
 use crate::{design_system, explore, model, operations, scan, table_cells, title_bar, to_int};
 
 /// A drive fuller than this is recommended before the system drive (§ 6.16); the same share turns its usage bar
 /// `warning` (`Size.usage-warning`).
 const ALMOST_FULL: f64 = 0.9;
 
-/// Opens the main window on this PC's drives and runs it until it closes.
+/// Opens the main window on this PC's drives, with the settings saved on this PC (`settings.rs`), and runs it until it
+/// closes; its size is kept for the next launch.
 pub fn run() -> Result<(), slint::PlatformError> {
     let window = MainWindow::new()?;
+    let folder = settings::folder();
+    let saved = folder
+        .as_deref()
+        .map_or_else(Settings::default, settings::load_from);
+    // Before `install`, whose figures take the separators of the language chosen.
+    settings::use_language(saved.language);
+    settings::install(&window, saved, folder);
     install(&window);
     let weak = window.as_weak();
     // Windows can take seconds to answer for a drive that is slow or offline: never on the interface's thread.
@@ -34,7 +43,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
     });
     window.show()?;
     title_bar::take_over(window.as_weak(), regions, on_title_bar_event);
-    slint::run_event_loop()
+    slint::run_event_loop()?;
+    settings::remember_window(&window);
+    Ok(())
 }
 
 /// Wires the window, its scans reading the drives with the real engines (`install_with`): the drive's index through the
