@@ -1,8 +1,8 @@
 //! Operating-system services outside the scanners. For now: the process's memory, which every
 //! benchmark reports, a volume's free space, the volumes of this PC ([`volumes`]), Windows' own tools
-//! ([`windows_tools`]), the window's own title bar ([`titlebar`]), the local time zone ([`clock`]), and the elevated scan's launch and
-//! hand-over ([`elevated`]). The shell actions (Recycle Bin, Explorer, Properties) will live here too,
-//! so no other crate needs `#[cfg(windows)]`.
+//! ([`windows_tools`]), the window's own title bar ([`titlebar`]), the local time zone ([`clock`]),
+//! and the elevated scan's launch and hand-over ([`elevated`]). The shell actions (Recycle Bin,
+//! Explorer, Properties) will live here too, so no other crate needs `#[cfg(windows)]`.
 
 pub mod clock;
 pub mod elevated;
