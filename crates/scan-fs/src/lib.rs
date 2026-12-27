@@ -9,10 +9,10 @@
 //! followed, so a cycle or a second path to the same folder is not counted twice. Hard links on Unix
 //! count once per link. The other attributes and the security descriptor stay 0.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
+use std::{fs, io};
 
 use diskdome_core::{Entry, ScanProgress, Tree, attr, flag};
 
@@ -210,7 +210,8 @@ fn list(job: &Job, id: u16, part: &mut Part, found: &mut Vec<Job>, progress: &Sc
             parent: job.folder.index,
             size,
             alloc: clusters(size),
-            mtime: meta.as_ref().map_or(0, mtime),
+            mtime: meta.as_ref().map_or(0, |m| unix_seconds(m.modified())),
+            ctime: meta.as_ref().map_or(0, |m| unix_seconds(m.created())),
             flags: flag::PRESENT | if is_dir { flag::DIR } else { 0 },
             attrs: if link { attr::REPARSE_POINT } else { 0 },
             security: 0,
@@ -244,7 +245,8 @@ fn assemble(root: &Path, meta: &fs::Metadata, parts: Vec<Part>, stopped: bool) -
         name_off,
         name_len: u16::try_from(name.len()).unwrap_or(u16::MAX),
         parent: 0,
-        mtime: mtime(meta),
+        mtime: unix_seconds(meta.modified()),
+        ctime: unix_seconds(meta.created()),
         flags: flag::PRESENT | flag::DIR,
         ..Entry::default()
     });
@@ -284,10 +286,10 @@ fn clusters(bytes: u64) -> u32 {
     u32::try_from(bytes.div_ceil(u64::from(ESTIMATED_CLUSTER))).unwrap_or(u32::MAX)
 }
 
-/// Last modification in Unix seconds, 0 when unknown.
-fn mtime(meta: &fs::Metadata) -> u32 {
-    meta.modified()
-        .ok()
+/// A time of `Metadata` in Unix seconds, the model's encoding; 0 when unknown (`created` on some
+/// Unix file systems).
+fn unix_seconds(time: io::Result<SystemTime>) -> u32 {
+    time.ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .and_then(|d| u32::try_from(d.as_secs()).ok())
         .unwrap_or(0)

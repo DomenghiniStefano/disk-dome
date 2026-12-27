@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, UNIX_EPOCH};
 
 use diskdome_core::{ScanProgress, Tree, attr};
 use diskdome_scan_fs::{FolderScan, ScanError, scan};
@@ -166,4 +167,30 @@ fn a_symlink_is_listed_not_followed() {
     assert_eq!(tree.size[link as usize], 0);
     assert_ne!(tree.attrs[link as usize] & attr::REPARSE_POINT, 0);
     assert_eq!(find(tree, "link/data"), None);
+}
+
+/// What `std` says of `path`'s creation, in the model's Unix seconds; 0 where the file system does not keep it.
+fn created(path: &Path) -> u32 {
+    fs::metadata(path).and_then(|m| m.created()).map_or(0, |t| {
+        let secs = t.duration_since(UNIX_EPOCH).expect("after 1970").as_secs();
+        u32::try_from(secs).expect("before 2106")
+    })
+}
+
+#[test]
+fn the_creation_time_is_read_apart_from_the_modification_time() {
+    let t = sample("created");
+    // An old modification time, so a creation time read from it instead would show.
+    let modified = UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+    fs::File::options()
+        .write(true)
+        .open(t.0.join("f3"))
+        .and_then(|f| f.set_modified(modified))
+        .expect("set the modification time");
+    let s = walk(&t.0);
+    let tree = &s.tree;
+    let f3 = at(tree, "f3") as usize;
+    assert_eq!(tree.mtime[f3], 1_000_000_000);
+    assert_eq!(tree.ctime[f3], created(&t.0.join("f3")));
+    assert_eq!(tree.ctime[tree.root as usize], created(&t.0));
 }
