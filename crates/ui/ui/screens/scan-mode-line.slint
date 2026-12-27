@@ -1,34 +1,90 @@
-// The scan mode in one line (§ 6.7), under Start's drives and under a drive's call to action: the recommended mode,
-// already chosen, and «Change». «Change» opens the three options in place once Settings exist: disabled until then.
+// The scan mode in one line (§ 6.7), under Start's drives and under a drive's call to action: the mode chosen and
+// «Change», which opens the three modes as option cards below the line, in place; a card chosen applies to the next
+// scan (`ScanApi.mode`, kept for the session). The drive's index is offered only when DiskDome runs from a protected
+// folder (`ScanApi.index-offered`), and is then the recommended mode; otherwise folder by folder is.
+//
+// Not done: the service mode (its card says it is not available: nothing installs the service yet), and «You can change
+// it in Settings.» under the cards (Settings does not exist yet).
 
 import {
     Button,
     ButtonSize,
     ButtonVariant,
+    BadgeVariant,
     InkTone,
     Label,
+    OptionCardGroup,
+    Size,
     Spacing,
     TypeStep,
 } from "@dome-ui";
+import { ScanApi, ScanMode } from "scan-api.slint";
 
-export component ScanModeLine inherits HorizontalLayout {
-    alignment: center;
-    spacing: Spacing.label-gap;
+export component ScanModeLine inherits VerticalLayout {
+    // The three modes show below the line.
+    property <bool> open;
+    // The cards in § 6.7's order: the index read with a prompt, the service, folder by folder.
+    property <int> index-card: 0;
+    property <int> folders-card: 2;
 
-    VerticalLayout {
+    spacing: Spacing.group-gap;
+
+    HorizontalLayout {
         alignment: center;
+        spacing: Spacing.label-gap;
 
-        Label {
-            text: @tr("DiskDome reads the drive's index: Windows will ask for permission");
-            step: TypeStep.caption;
-            tone: InkTone.muted;
+        VerticalLayout {
+            alignment: center;
+
+            Label {
+                text: ScanApi.mode == ScanMode.index ? @tr("DiskDome reads the drive's index: Windows will ask for permission") : @tr("DiskDome reads folder by folder: no permission needed");
+                step: TypeStep.caption;
+                tone: InkTone.muted;
+            }
+        }
+
+        Button {
+            text: @tr("Change");
+            variant: ButtonVariant.ghost;
+            size: ButtonSize.small;
+            accessible-label: @tr("Change the scan mode");
+            clicked => {
+                root.open = !root.open;
+            }
         }
     }
 
-    Button {
-        text: @tr("Change");
-        variant: ButtonVariant.ghost;
-        size: ButtonSize.small;
-        enabled: false;
+    if root.open: HorizontalLayout {
+        alignment: center;
+
+        OptionCardGroup {
+            width: Size.empty-w;
+            current-index: ScanApi.mode == ScanMode.index ? root.index-card : root.folders-card;
+            items: [
+                {
+                    title: @tr("Drive's index, asks each time"),
+                    description: @tr("Reads the drive's index (MFT). Windows asks for permission (UAC) at every scan."),
+                    badge: ScanApi.index-offered ? @tr("Recommended") : "",
+                    badge-variant: BadgeVariant.accent,
+                    disabled: !ScanApi.index-offered,
+                    tooltip: ScanApi.index-offered ? "" : @tr("Only when DiskDome is installed in Program Files"),
+                },
+                {
+                    title: @tr("Drive's index, never asks"),
+                    description: @tr("Installs a small service once that reads the index. Asks for permission only now."),
+                    disabled: true,
+                    tooltip: @tr("Not available yet"),
+                },
+                {
+                    title: @tr("Folder by folder"),
+                    description: @tr("No permissions. It takes longer and some system folders can't be read."),
+                    badge: ScanApi.index-offered ? "" : @tr("Recommended"),
+                    badge-variant: BadgeVariant.accent,
+                },
+            ];
+            selected(index) => {
+                ScanApi.mode = index == root.index-card ? ScanMode.index : ScanMode.folders;
+            }
+        }
     }
 }

@@ -134,18 +134,33 @@ once. Changes made outside the app arrive through the USN change journal, with n
   with Explorer works (Windows blocks it between processes at different integrity levels).
 - Only a small elevated component reads the `$MFT` and hands the data to the interface through shared memory
   (the array layout of the model suits it).
-- Three scan modes; the first is preselected and said in one line on the Start tab, with «Change» (no first-launch
-  dialog, `docs/decisions.md`); the settings change it too:
-  1. fast, with a UAC prompt at each scan (recommended);
-  2. fast, without prompts: a service installed once (as Everything does);
+- Three scan modes; the recommended one is preselected and said in one line on the Start tab and under a drive's call
+  to action, with «Change» (no first-launch dialog, `docs/decisions.md`); the settings change it too:
+  1. fast, with a UAC prompt at each scan (recommended where it is offered, below);
+  2. fast, without prompts: a service installed once (as Everything does); not built yet;
   3. without administrator rights: directory walk, slower.
+- In the app (`crates/ui/src/scan.rs`) the mode is `ScanApi.mode` (`index` or `folders`), kept for the session. It
+  starts as `index` only when `diskdome_platform::elevated::runs_from_protected_folder()` says the app runs from below
+  Program Files (`SHGetKnownFolderPath`, both Program Files folders; mode 1's requirement below). Each «Scan» runs on
+  a worker thread of its own, with the function the mode gives it (`scan::Engines`: the walk, the index read): the
+  index read for a local NTFS drive in mode `index`, the walk otherwise. FAT, exFAT and network drives are always
+  walked, and so is a drive the scanner finds not to be NTFS (`NotNtfs`), with no message. Tests hand in a fake index
+  read, so no test ever shows a UAC prompt.
 
 Mode 1 (`diskdome_platform::elevated`, the binary `diskdome-scanner` of `crates/scanner`):
 
-- The interface calls `scan_volume(letter, &ScanProgress)` on a worker thread. It creates a control block, a named
-  mapping of a few atomics (magic, version, status, stop, taken, heartbeat, files, folders, bytes), under a random name
-  `Local\DiskDome-<32 hex>` (128 bits from `BCryptGenRandom`), and starts `diskdome-scanner.exe` from its own folder
-  with `ShellExecuteExW` and the `runas` verb: the UAC prompt. «No» is `ElevatedError::Declined`.
+- The interface calls `scan_volume(letter, owner, &ScanProgress)` on a worker thread. It creates a control block, a
+  named mapping of a few atomics (magic, version, status, stop, taken, heartbeat, files, folders, bytes, records read,
+  records total), under a random name `Local\DiskDome-<32 hex>` (128 bits from `BCryptGenRandom`), and starts
+  `diskdome-scanner.exe` from its own folder with `ShellExecuteExW` and the `runas` verb: the UAC prompt. «No» is
+  `ElevatedError::Declined`.
+- The prompt is owned by the app's window: `owner` is the window's `HWND` (`elevated::Owner::of`, from the window's
+  `raw-window-handle`), passed as `SHELLEXECUTEINFOW.hwnd`, so the prompt opens in front of DiskDome, not behind it,
+  and its taskbar button is the app's. `ShellExecuteExW` runs inside `CoInitializeEx` (apartment-threaded, OLE1 DDE
+  off), as Microsoft asks for shell verbs, released only if it succeeded.
+- The records read and the `$MFT`'s record count (`ScanProgress::read_records`, `expect_records`, set by the NTFS
+  pipeline) give the progress view its share of the index read and its time left: the pace since the first records
+  read, rounded up to whole seconds.
 - The scanner takes exactly an upper-case drive letter and that name (`control::parse_args`): no path is ever
   accepted. It opens the control block only if this user owns it, reads the volume as `scan` does (read-only, no
   file written, deleted or moved), publishes its counters every 50 ms and turns the block's stop flag into the scan's
@@ -158,7 +173,13 @@ Mode 1 (`diskdome_platform::elevated`, the binary `diskdome-scanner` of `crates/
   status and waits until the interface has opened it (or its heartbeat stops), then exits.
 - Both mappings carry the descriptor `O:<user>D:P(A;;GA;;;<user>)`: owned by this user and open to this user only;
   creating over an existing name fails. Each side checks the owner of the mapping it opens (`GetSecurityInfo`,
-  `EqualSid`): a scanner elevated as another account refuses (`CallerRejected`).
+  `EqualSid`): a scanner elevated as another account refuses (`CallerRejected`). The tree's mapping also carries the
+  mandatory label `S:(ML;;NW;;;HI)` (`mapping::Label::ReadOnlyBelowHigh`): a process below high integrity, the
+  interface included, can read it but not write it, so nothing at the user's level can change the tree between the
+  scanner's write and the interface's checks. The control block stays unlabelled: the interface writes to it (stop,
+  heartbeat).
+- The interface's counters add with saturation (`ScanProgress::add`, the pipeline's byte sums): a corrupt record's
+  size stops at `u64::MAX`, it never wraps to a small number or panics.
 - The interface checks every length, offset and index of the tree, and that it is a tree (each child listed once, in
   its own parent's list, the root in none), before building it (`handover::read_tree`); a mapping whose pages are
   not committed is refused.
@@ -170,6 +191,18 @@ Mode 1 (`diskdome_platform::elevated`, the binary `diskdome-scanner` of `crates/
   approves the UAC prompt; there the app offers the folder-by-folder mode only.
 
 The interface's side measured with `diskdome-cli elevated-scan C:` (`./scripts/proof.ps1 -ScannerPath`).
+
+Peak memory of mode 1 on 14 million entries (the 1.5 GB target): not measured yet. While the interface builds its
+tree from the hand-over mapping, both exist at once: the tree's arrays in the scanner's mapping, read by the interface,
+and their copy in the interface's model, about twice the ~62 bytes per entry for that moment. The plan:
+
+1. Measure first: `diskdome-cli elevated-scan` on a drive with 14 million entries, the peak working set and commit of
+   both processes (`diskdome-cli scan --synthetic 14000000` gives the scan's own share without the hand-over).
+2. Only if the peak goes over the target: copy the hand-over one array at a time and unmap each array's pages once
+   copied, so the doubled moment covers one array, not all. That needs each array to start on a 64 KiB boundary
+   (`handover::ALIGN`, now 8) and a view of a range of the mapping (`Mapping`, `mapping.rs`), about 40 lines in
+   `handover.rs`, `mapping.rs` and `client.rs`. It changes the hand-over format, so it waits until the format's other
+   change (the per-folder file list, card 251) has landed.
 
 ## Treemap
 

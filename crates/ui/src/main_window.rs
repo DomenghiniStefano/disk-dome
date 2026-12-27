@@ -1,6 +1,7 @@
 //! The main window (`ui/app.slint`, `docs/screens.md` § 2.1, § 2.2): this PC's drives in the tabs, on Start and in the
 //! call to action, read from Windows on a worker thread; the own title bar; and the answers to what the screens ask
-//! (`DrivesApi`, `WindowApi`). «Scan» walks the drive's folders (`scan.rs`); Explore shows the result (`explore.rs`).
+//! (`DrivesApi`, `WindowApi`). «Scan» reads the drive, its index or its folders (`scan.rs`); Explore shows the result
+//! (`explore.rs`).
 
 use std::sync::Arc;
 
@@ -35,19 +36,27 @@ pub fn run() -> Result<(), slint::PlatformError> {
     slint::run_event_loop()
 }
 
-/// Wires the window, its scans walking the drives' folders with `diskdome_scan_fs::scan` (`install_with`).
+/// Wires the window, its scans reading the drives with the real engines (`install_with`): the drive's index through the
+/// elevated scanner, offered only when the app runs from a protected folder, and the folder walk.
 pub fn install(window: &MainWindow) {
-    install_with(window, Arc::new(diskdome_scan_fs::scan));
+    install_with(
+        window,
+        scan::Engines {
+            walk: Arc::new(diskdome_scan_fs::scan),
+            index: Arc::new(diskdome_platform::elevated::scan_volume),
+            index_offered: diskdome_platform::elevated::runs_from_protected_folder(),
+        },
+    );
 }
 
 /// Wires the window: Dome UI's answers, the figures' separators, the drive components', the operations', the scans'
-/// (walking with `walk`), Explore's, and the screens' requests.
-pub fn install_with(window: &MainWindow, walk: scan::Walk) {
+/// (reading with `engines`), Explore's, and the screens' requests.
+pub fn install_with(window: &MainWindow, engines: scan::Engines) {
     design_system::install(window);
     table_cells::follow_language(window);
     drives::install(window);
     operations::install(window);
-    let scanner = scan::install(window, walk);
+    let scanner = scan::install(window, engines);
     explore::install(window);
 
     let api = window.global::<DrivesApi>();

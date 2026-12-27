@@ -5,11 +5,12 @@
 use std::time::{Duration, Instant};
 
 use diskdome_core::{ScanProgress, Tree};
+use raw_window_handle::RawWindowHandle;
 
 use super::control::{self, Control, EXIT_CALLER_REJECTED, EXIT_OK, Seen, Status};
 use super::handover;
 use super::launch::{Scanner, random_name_bits};
-use super::mapping::{Access, MapError, Mapping};
+use super::mapping::{Access, Label, MapError, Mapping};
 
 /// How often the interface mirrors the counters and passes a stop request on while the scanner runs.
 const POLL: Duration = Duration::from_millis(50);
@@ -43,21 +44,44 @@ pub enum ElevatedError {
     Unsupported,
 }
 
+/// The window the UAC prompt belongs to: Windows shows the prompt in front of it. A plain number, so a worker thread
+/// can hold it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Owner(isize);
+
+impl Owner {
+    /// The owner from the app window's handle; `None` for a window that is not Windows' (another platform, off screen).
+    pub fn of(handle: RawWindowHandle) -> Option<Self> {
+        let RawWindowHandle::Win32(win32) = handle else {
+            return None;
+        };
+        Some(Self(win32.hwnd.get()))
+    }
+}
+
 /// Scans drive `letter`'s `$MFT` in the elevated scanner and returns its finished tree, mirroring the scanner's
-/// counters into `progress` and passing on its stop request. Blocking (a UAC prompt, then the scan): call it on a
-/// worker thread.
-pub fn scan_volume(letter: char, progress: &ScanProgress) -> Result<Tree, ElevatedError> {
+/// counters into `progress` and passing on its stop request; the UAC prompt belongs to `owner`'s window. Blocking (a
+/// UAC prompt, then the scan): call it on a worker thread.
+pub fn scan_volume(
+    letter: char,
+    owner: Option<Owner>,
+    progress: &ScanProgress,
+) -> Result<Tree, ElevatedError> {
     let letter = letter.to_ascii_uppercase();
     if !letter.is_ascii_uppercase() {
         return Err(ElevatedError::BadDrive);
     }
     let name = control::handover_name(random_name_bits()?);
-    let control_mapping = Mapping::create(&name, size_of::<Control>()).map_err(setup_error)?;
+    let control_mapping =
+        Mapping::create(&name, size_of::<Control>(), Label::Unlabelled).map_err(setup_error)?;
     let block = control_mapping
         .control()
         .ok_or(ElevatedError::LaunchFailed)?;
     block.start();
-    let scanner = Scanner::start(&control::scanner_parameters(letter, &name))?;
+    let scanner = Scanner::start(
+        &control::scanner_parameters(letter, &name),
+        owner.map(|owner| owner.0),
+    )?;
     let mut seen = Seen::default();
     let mut tree_mapping = None;
     let mut grace = StopGrace::default();
@@ -132,11 +156,13 @@ fn setup_error(error: MapError) -> ElevatedError {
 
 #[cfg(test)]
 mod tests {
+    use std::num::NonZeroIsize;
     use std::time::{Duration, Instant};
 
     use diskdome_core::ScanProgress;
+    use raw_window_handle::{RawWindowHandle, WebWindowHandle, Win32WindowHandle};
 
-    use super::{ElevatedError, STOP_GRACE, StopGrace, scan_volume};
+    use super::{ElevatedError, Owner, STOP_GRACE, StopGrace, scan_volume};
 
     #[test]
     fn a_stuck_scanner_is_ended_once_the_grace_has_passed() {
@@ -156,11 +182,25 @@ mod tests {
     }
 
     #[test]
+    fn the_prompts_owner_is_the_windows_handle_of_the_app_window() {
+        let hwnd = NonZeroIsize::new(0x1234).expect("not zero");
+        assert_eq!(
+            Owner::of(RawWindowHandle::Win32(Win32WindowHandle::new(hwnd))),
+            Some(Owner(0x1234))
+        );
+        assert_eq!(
+            Owner::of(RawWindowHandle::Web(WebWindowHandle::new(1))),
+            None,
+            "not a Windows window: no owner"
+        );
+    }
+
+    #[test]
     fn only_a_drive_letter_starts_a_scan() {
         // Refused before any shared memory or prompt: never a UAC prompt in a test.
         for letter in ['1', ':', '\\', 'é'] {
             assert_eq!(
-                scan_volume(letter, &ScanProgress::default()).err(),
+                scan_volume(letter, None, &ScanProgress::default()).err(),
                 Some(ElevatedError::BadDrive),
                 "{letter:?}"
             );

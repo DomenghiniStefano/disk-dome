@@ -142,7 +142,7 @@ to 400 px. Nothing else changes with the size: the same regions, more rows and a
 | **Drive not scanned yet** (its tab is open) | **one call to action**, centred, 560 px wide: drive icon 32, «Find out what takes up space on E:» (`display`), label · file system · used of total (from Windows, no scan) and a 6 px usage bar; the **hero** button «Scan E:» (`primary`, 40 px, `crates/dome-ui/ui/components/button/button.slint`), the only primary on screen, with «It only reads: nothing is changed.» beside it; one line on the scan mode with «Change» (§ 6.7); then «Other drives» (one row each, «Scan» or «Open» secondary) and «Scan a folder…» with the drop target. No section bar; the toolbar shows only Settings and «⋯». The scan shows its progress in place, with «Stop» |
 | **Empty** (no scan yet) | the **Start** tab (§ 6.16): «What do you want to analyze?», every drive of this PC as a card with Windows' numbers, the recommended one with the only primary button, «Choose a folder…», «Network path…», the drop target, the scan mode line and «How it works» in three steps (artboard «Inizio») |
 | **First launch** | the empty state above, no dialog (§ 6.7, proposal) |
-| **Scanning** | a drive never scanned: the content becomes the **progress view** (artboard «Analisi»): «Analysis of Windows (C:)» and the percentage, an 8 px bar, what it is doing now («Reading the drive's index: 8.2 of 13.7 GB») with the time left on the right, three counters growing (files found, folders, space counted), the phases each with its state and its own bar, «You can keep using the PC. At the end C:'s Overview opens.», «Stop». A drive already scanned: its last scan stays on screen, a 2 px progress line under the toolbar (determinate when the MFT size is known, else an indeterminate segment sliding) and the same words in the status bar. With a folder walk Explore fills while it reads; until it does, a folder walk shows the same progress view, «Reading folders: 8.2 of 13.7 GB» without the time left or the phases (one phase, and no estimate it could keep), its percentage held at 99 % until the walk ends (`crates/ui/ui/screens/scan-progress.slint`) |
+| **Scanning** | a drive never scanned: the content becomes the **progress view** (artboard «Analisi»): «Analysis of Windows (C:)» and the percentage, an 8 px bar, what it is doing now («Reading the drive's index: 8.2 of 13.7 GB») with the time left on the right, three counters growing (files found, folders, space counted), the phases each with its state and its own bar, «You can keep using the PC. At the end C:'s Overview opens.», «Stop». A drive already scanned: its last scan stays on screen, a 2 px progress line under the toolbar (determinate when the MFT size is known, else an indeterminate segment sliding) and the same words in the status bar. With a folder walk Explore fills while it reads; until it does, a folder walk shows the same progress view, «Reading folders: 8.2 of 13.7 GB» without the time left or the phases (one phase, and no estimate it could keep), its percentage held at 99 % until the walk ends (`crates/ui/ui/screens/scan-progress.slint`). An index read says «Waiting for your permission to read the drive's index» until the scanner answers, then «Reading the drive's index: 8.2 of 13.7 GB» with the time left beside the percentage, both from the share of the index's records read (no phases yet) |
 | **Ready** | everything shown; the status bar says when the drive was scanned («scanned today at 21:14») |
 | **Live** | the status bar's dot is `success` with «Live»; an outside change updates rows in place, no animation |
 | **Live updates off or paused** | dot `ink-faint` with what applies: «Live updates paused» (by the user, or the journal overflowed), «Live updates off» (Settings), «No live updates» (not NTFS, network path, folder walk, a folder scanned apart); a click opens a popup with the reason and its one action (§ 6.17) |
@@ -917,6 +917,15 @@ ask for permission» · «Change»); «Change» opens three `OptionCard`s below 
 «You can change it in Settings.» under them. The UAC prompt appears only when the user presses «Scan». Artboards
 «Start» and «PrimaVolta»; the old dialog stays on the canvas as «Avvio», no longer used.
 
+In the app (`crates/ui/ui/screens/scan-mode-line.slint`): the line says the mode chosen, «DiskDome reads the drive's
+index: Windows will ask for permission» or «DiskDome reads folder by folder: no permission needed». «Change» (named
+«Change the scan mode» for a screen reader) opens and closes the three cards in an `OptionCardGroup`, as wide as the
+empty state's text. The card chosen applies to the next «Scan», for the session. The drive's index is offered only when
+DiskDome runs from Program Files (`docs/architecture.md` › Administrator rights): elsewhere its card is disabled with
+the tooltip «Only when DiskDome is installed in Program Files», and «Recommended» moves to «Folder by folder», which
+is then the mode chosen. «Never asks» is disabled, «Not available yet», until the service exists, and «You can change
+it in Settings.» waits for Settings. Start and the call to action scroll when the opened cards do not fit.
+
 ### 6.8 The Clean-up view
 
 Owner, 2026-11-25 (card «Pulizia guidata completa»; working in «Main», section Clean-up). The Clean-up section (Ctrl+3)
@@ -1139,11 +1148,18 @@ sentence; the details go to the log (§ 6.9).
 | --- | --- | --- | --- | --- |
 | Permission refused (UAC) | info bar, warning | You did not give permission: the drive’s index can’t be read. | Try again · Scan folder by folder | `ElevationDenied` |
 | Drive not NTFS | info bar, neutral | E: is exFAT: scanning it folder by folder, it takes longer. | — | `NotNtfs { fs }` |
+| The index reader is missing | info bar, danger | DiskDome’s index reader is missing: reinstall DiskDome to read the index. You can scan C: folder by folder now. | Scan folder by folder | `ScannerMissing` |
+| Not an administrator account | info bar, danger | Reading the drive’s index needs an administrator account: answer Windows’ prompt with yours, or scan C: folder by folder. | Scan folder by folder | `CallerRejected` (another account typed in the prompt) |
+| The index read failed | info bar, danger | DiskDome could not read C:’s index. Try again, or scan it folder by folder. | Try again · Scan folder by folder | `LaunchFailed`, `ScannerFailed`, `BadHandOver` |
 | Drive locked (BitLocker) | info bar, danger | D: is locked by BitLocker. Unlock it in File Explorer and try again. | Try again | `VolumeLocked` |
 | The service does not answer | info bar, danger | DiskDome’s service does not answer. | Restart the service · Ask for permission this time | `ServiceUnavailable` |
 | Folders not readable | info bar, warning | 214 folders can’t be read without permissions: totals are lower than real. | Show the list · Change mode | `Unreadable { count }` |
 | Drive removed while scanning | info bar, warning | E: was removed: the scan stopped. | Scan again (when it’s back) | `VolumeGone` |
 | Drive removed afterwards | info bar, neutral | E: is not connected: showing the 14:02 scan. File actions are off. | — | `VolumeGone` |
+
+In the app (`ScanLook` in `crates/ui/ui/screens/scan-api.slint`): a drive not NTFS is walked with no info bar (FAT,
+exFAT and network drives are never offered the index read); a stopped index read says nothing and leaves the drive as
+it was.
 | Network path unreachable | empty state | \\nas\foto does not answer. Check the connection and try again. | Try again | `NetworkUnreachable` |
 | File in use | toast, danger | 2 items were not moved to the Recycle Bin. | Show details → «In use by Steam» · Try again | `InUse { by }` |
 | No permission for the action | toast, danger | You don’t have permission to move 3 items. DiskDome doesn’t ask for administrator rights for file actions. | Show in File Explorer | `AccessDenied` |

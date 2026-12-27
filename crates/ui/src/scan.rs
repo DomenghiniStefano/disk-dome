@@ -1,14 +1,16 @@
-//! The main window's scans (`docs/screens.md` § 2.2, § 6.17): «Scan» on a drive walks its folders
-//! (`diskdome_scan_fs::scan`, the mode without administrator rights: the interface never runs elevated, rule 4) on a
-//! worker thread of its own, so the interface stays free and several drives can scan at once, never one drive twice.
-//! One timer reads every running walk's counters (`ScanProgress`) every `POLL` and feeds the drive's tab (its ring and
-//! percentage), the progress view (`ScanApi.view`) and the status bar's operations (`OperationsApi`), and takes the
-//! walks that ended from a channel, each tree already prepared for Explore by its worker (the passes over every entry
-//! stay off the interface's thread). Per drive it keeps the last tree and when it was read: a stopped walk keeps what
-//! it read, an error keeps the previous tree. What a walk says (stopped, an error, unreadable folders) is a code that
-//! Slint words (`ScanLook`); paths only go to the log.
+//! The main window's scans (`docs/screens.md` § 2.2, § 6.7, § 6.17): «Scan» on a drive reads it on a worker thread of
+//! its own, so the interface stays free and several drives can scan at once, never one drive twice. In the drive's-index
+//! mode (`ScanMode.index`, offered only when the app runs from a protected folder) an NTFS drive's `$MFT` is read by the
+//! elevated scanner (`diskdome_platform::elevated::scan_volume`, a UAC prompt owned by the window); otherwise, and for
+//! every other drive, its folders are walked (`diskdome_scan_fs::scan`, without administrator rights: the interface never
+//! runs elevated, rule 4). One timer reads every running scan's counters (`ScanProgress`) every `POLL` and feeds the
+//! drive's tab (its ring and percentage), the progress view (`ScanApi.view`) and the status bar's operations
+//! (`OperationsApi`), and takes the scans that ended from a channel, each tree already prepared for Explore by its worker
+//! (the passes over every entry stay off the interface's thread). Per drive it keeps the last tree and when it was read:
+//! a stopped walk keeps what it read, a stopped index read or an error keeps the previous tree. What a scan says
+//! (stopped, an error, unreadable folders) is a code that Slint words (`ScanLook`); paths only go to the log.
 //!
-//! Every piece of state lives on the interface's thread in one `Rc`; the workers own only their walk, its counters
+//! Every piece of state lives on the interface's thread in one `Rc`; the workers own only their scan, its counters
 //! and the sending end of the channel. A borrow of that state never spans a call into Slint, which may ask `view`.
 
 use std::cell::RefCell;
@@ -16,16 +18,18 @@ use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak as RcWeak};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use diskdome_core::{ScanProgress, Tree};
+use diskdome_platform::elevated::{ElevatedError, Owner};
 use diskdome_scan_fs::{FolderScan, ScanError};
+use raw_window_handle::HasWindowHandle;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
 
 use crate::explore::Prepared;
 use crate::generated::{
     Drive, DriveScanState, DrivesApi, MainWindow, Operation, OperationKind, OperationState,
-    OperationsApi, ScanApi, ScanNotice, ScanView,
+    OperationsApi, ScanApi, ScanMode, ScanNotice, ScanPhase, ScanView,
 };
 use crate::table_cells::{percent_text, size_text, whole_count_text};
 use crate::{drives, model, operations, scan_time, to_int};
@@ -33,19 +37,39 @@ use crate::{drives, model, operations, scan_time, to_int};
 /// How a drive's folders are walked: `diskdome_scan_fs::scan` in the app, a fake walk in the tests.
 pub type Walk = Arc<dyn Fn(&Path, &ScanProgress) -> Result<FolderScan, ScanError> + Send + Sync>;
 
+/// How a drive's index is read in the drive's-index mode: `diskdome_platform::elevated::scan_volume` in the app (the UAC
+/// prompt owned by the window, when it has one), a fake in the tests: never a prompt in a test.
+pub type IndexScan =
+    Arc<dyn Fn(char, Option<Owner>, &ScanProgress) -> Result<Tree, ElevatedError> + Send + Sync>;
+
+/// How the window scans: its two ways, and whether the drive's index may be read (`ScanApi.index-offered`), which
+/// also makes it the mode at launch.
+pub struct Engines {
+    pub walk: Walk,
+    pub index: IndexScan,
+    pub index_offered: bool,
+}
+
 /// How often the running walks' counters are read: often enough for numbers that visibly grow, rarely enough to cost
 /// nothing next to the walk.
 pub const POLL: Duration = Duration::from_millis(150);
 
-/// The percentage waits at 99 % until the walk ends: its whole, the drive's used space from Windows, only estimates
-/// what the walk will count.
+/// The percentage waits at 99 % until the scan ends: a walk's whole, the drive's used space from Windows, only estimates
+/// what the walk will count, and the index's records read leave the tree to build and hand over.
 const CAP_PER_MILLE: u64 = 990;
 const PER_MILLE: u64 = 1000;
 
-/// A walk's end, sent by its worker: the running scan's id and what the walk read, or its error.
-type Ended = (i32, Result<Walked, ScanError>);
+/// A scan's end, sent by its worker: the running scan's id and what it read, or why it read nothing.
+type Ended = (i32, Result<Walked, Failure>);
 
-/// What a walk read, made ready for Explore on its worker (`explore::prepare`): the interface's thread only installs it.
+/// Why a scan gave no tree: the engine's code, worded by Slint (`notice_of`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Failure {
+    Walk(ScanError),
+    Index(ElevatedError),
+}
+
+/// What a scan read, made ready for Explore on its worker (`explore::prepare`): the interface's thread only installs it.
 struct Walked {
     tree: Arc<Tree>,
     prepared: Prepared,
@@ -63,30 +87,53 @@ impl Walked {
             unreadable: scan.unreadable,
         }
     }
+
+    /// A drive's whole index: it is all or nothing, never stopped half-way, every folder read.
+    fn of_index(tree: Tree) -> Self {
+        Self::of(FolderScan {
+            tree,
+            stopped: false,
+            unreadable: 0,
+        })
+    }
 }
 
-/// A walk running on its worker thread.
+/// A scan running on its worker thread.
 struct Running {
     id: i32,
     drive: SharedString,
     /// The drive's used space from Windows, the percentage's whole; 0 when Windows did not say.
     total: u64,
     progress: Arc<ScanProgress>,
-    /// Where the walk starts («E:\»), for the log.
+    /// Where the scan starts («E:\»), for the log.
     root: PathBuf,
-    /// The tab as it was before this walk, put back if the walk fails.
+    /// The tab as it was before this scan, put back if the scan fails.
     before: (DriveScanState, f32, SharedString),
+    /// The drive's index is read, not its folders.
+    index: bool,
+    /// When the first records of the index were seen read, and how many: the pace of the time left starts there.
+    first_read: Option<(Instant, u64)>,
+    /// The time left to read the index, seconds, from the last poll.
+    seconds_left: Option<u64>,
+    /// Its tab closed while it ran: asked to stop, and what it returns is dropped (§ 6.13, card #254).
+    dropped: bool,
 }
 
 impl Running {
-    /// The bytes counted, held under the cap until the walk ends.
+    /// What the scan has read, as bytes of the drive's used space, held under the cap until the scan ends: the index's
+    /// records read of all it holds once its size is known, else the bytes counted.
     fn shown_bytes(&self) -> u64 {
-        self.progress
-            .bytes()
-            .min(self.total.saturating_mul(CAP_PER_MILLE) / PER_MILLE)
+        let records = self.progress.records_total();
+        let read = if records > 0 {
+            let share = self.progress.records_read().min(records) as f64 / records as f64;
+            (self.total as f64 * share) as u64
+        } else {
+            self.progress.bytes()
+        };
+        read.min(self.total.saturating_mul(CAP_PER_MILLE) / PER_MILLE)
     }
 
-    /// The share of the drive counted, 0 to 1, and as the interface writes it («42.0%»).
+    /// The share of the drive read, 0 to 1, and as the interface writes it («42.0%»).
     fn share(&self) -> (f32, SharedString) {
         if self.total == 0 {
             return (0.0, SharedString::default());
@@ -97,6 +144,45 @@ impl Running {
             percent_text(shown, self.total).into(),
         )
     }
+
+    /// What the scan is doing now.
+    fn phase(&self) -> ScanPhase {
+        if !self.index {
+            ScanPhase::Folders
+        } else if self.progress.records_total() == 0 {
+            // shortcut: a drive that turns out not NTFS walks its folders (`run`) but still says the index here; Windows
+            // called it NTFS (`Drive.fast`), so it is rare.
+            ScanPhase::Permission
+        } else {
+            ScanPhase::Index
+        }
+    }
+
+    /// Reads the index's pace at `now` and keeps the time left it gives.
+    fn measure(&mut self, now: Instant) {
+        let read = self.progress.records_read();
+        let Some((since, read_then)) = self.first_read else {
+            if read > 0 {
+                self.first_read = Some((now, read));
+            }
+            return;
+        };
+        self.seconds_left = seconds_left(
+            read - read_then.min(read),
+            now.saturating_duration_since(since),
+            self.progress.records_total().saturating_sub(read),
+        );
+    }
+}
+
+/// Seconds left to read `left` more records at the pace of `read` records in `elapsed`, rounded up; `None` until a
+/// pace is known.
+fn seconds_left(read: u64, elapsed: Duration, left: u64) -> Option<u64> {
+    if read == 0 || elapsed.is_zero() {
+        return None;
+    }
+    let per_second = read as f64 / elapsed.as_secs_f64();
+    Some((left as f64 / per_second).ceil() as u64)
 }
 
 /// What a drive's last walks left.
@@ -114,6 +200,7 @@ struct Record {
 
 struct Scans {
     walk: Walk,
+    index: IndexScan,
     running: Vec<Running>,
     records: Vec<Record>,
     next_id: i32,
@@ -160,16 +247,22 @@ struct Shared {
 pub struct Scanner(Rc<Shared>);
 
 impl Scanner {
-    /// `drive`'s tab closed: its scan, its notice and its Explore are dropped, and its row says it is not scanned, unless
-    /// a walk of it runs (a closed tab's drive keeps scanning in the «+» menu's list and keeps what that walk reads).
+    /// `drive`'s tab closed: its scan, its notice and its Explore are dropped, and its row says it is not scanned. A scan
+    /// of it that runs is asked to stop (§ 6.13 «Close tab»: it stops a scan) and what it returns is dropped, its tree
+    /// freed: no tab waits for it.
     pub fn forget(&self, drive: &str) {
         let Some(window) = self.0.window.upgrade() else {
             return;
         };
+        stop(&self.0, |running| running.drive == drive);
         {
             let mut scans = self.0.scans.borrow_mut();
-            if scans.running.iter().any(|running| running.drive == drive) {
-                return;
+            for running in scans
+                .running
+                .iter_mut()
+                .filter(|running| running.drive == drive)
+            {
+                running.dropped = true;
             }
             scans.records.retain(|record| record.drive != drive);
         }
@@ -186,8 +279,9 @@ impl Scanner {
 }
 
 /// Wires the window's scans: «Scan» on a drive (`DrivesApi.scan-requested`), the progress view and the info bars
-/// (`ScanApi`), the status bar's «Stop» (`OperationsApi.stop-requested`). `walk` walks a drive's folders.
-pub fn install(window: &MainWindow, walk: Walk) -> Scanner {
+/// (`ScanApi`), the status bar's «Stop» (`OperationsApi.stop-requested`). `engines` read the drives; the mode starts as
+/// the drive's index where it is offered (§ 6.7).
+pub fn install(window: &MainWindow, engines: Engines) -> Scanner {
     let (sender, ended) = channel();
     let operations = Rc::new(VecModel::default());
     window
@@ -196,7 +290,8 @@ pub fn install(window: &MainWindow, walk: Walk) -> Scanner {
     let shared = Rc::new(Shared {
         window: window.as_weak(),
         scans: RefCell::new(Scans {
-            walk,
+            walk: engines.walk,
+            index: engines.index,
             running: Vec::new(),
             records: Vec::new(),
             next_id: 1,
@@ -208,10 +303,18 @@ pub fn install(window: &MainWindow, walk: Walk) -> Scanner {
     });
 
     let api = window.global::<ScanApi>();
+    api.set_index_offered(engines.index_offered);
+    api.set_mode(if engines.index_offered {
+        ScanMode::Index
+    } else {
+        ScanMode::Folders
+    });
     let on = shared.clone();
     window
         .global::<DrivesApi>()
-        .on_scan_requested(move |drive| start(&on, &drive));
+        .on_scan_requested(move |drive| start(&on, &drive, Way::AsChosen));
+    let on = shared.clone();
+    api.on_walk_requested(move |drive| start(&on, &drive, Way::Folders));
     let on = shared.clone();
     api.on_view(move |drive, _tick| view(&on.scans.borrow(), &drive.name));
     let on = shared.clone();
@@ -232,15 +335,41 @@ pub fn install(window: &MainWindow, walk: Walk) -> Scanner {
     Scanner(shared)
 }
 
-/// «Scan» on a drive: its walk starts on a worker thread, unless one already runs for it. A drive of the «+» menu
+/// Which way a «Scan» reads its drive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// The mode chosen (`ScanApi.mode`): the index of an NTFS drive in the drive's-index mode, else its folders.
+    AsChosen,
+    /// Its folders, whatever the mode: «Scan folder by folder» on an info bar about the index.
+    Folders,
+}
+
+/// What a worker reads: an NTFS drive's index by its letter, or the folders under its root.
+enum Read {
+    Index(char, Option<Owner>),
+    Folders,
+}
+
+/// «Scan» on a drive: its scan starts on a worker thread, unless one already runs for it. A drive of the «+» menu
 /// gets its tab; from Start, the drive's tab becomes the current one (§ 6.16).
-fn start(shared: &Rc<Shared>, drive: &Drive) {
+fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
     let Some(window) = shared.window.upgrade() else {
         return;
     };
+    // A FAT, exFAT or network drive has no index to read (`Drive.fast`): it always walks, with no message.
+    let read = if way == Way::AsChosen
+        && window.global::<ScanApi>().get_mode() == ScanMode::Index
+        && drive.fast
+        && let Some(letter) = letter_of(drive)
+    {
+        Read::Index(letter, owner_of(&window))
+    } else {
+        Read::Folders
+    };
     let progress = Arc::new(ScanProgress::default());
-    let (id, has_scan, walk) = {
+    let (id, has_scan, walk, index) = {
         let mut scans = shared.scans.borrow_mut();
+        // A scan of a closed tab still stopping counts too: two reads of one drive never run together (§ 6.17).
         if scans
             .running
             .iter()
@@ -258,24 +387,39 @@ fn start(shared: &Rc<Shared>, drive: &Drive) {
             progress: progress.clone(),
             root: root_of(drive),
             before: (drive.state, drive.progress, drive.progress_text.clone()),
+            index: matches!(read, Read::Index(..)),
+            first_read: None,
+            seconds_left: None,
+            dropped: false,
         });
         let record = scans.record_mut(&drive.name);
-        // A new walk says nothing of the last one's end.
+        // A new scan says nothing of the last one's end.
         record.notice = ScanNotice::None;
         record.unreadable = 0;
         let has_scan = record.tree.is_some();
-        (id, has_scan, scans.walk.clone())
+        (id, has_scan, scans.walk.clone(), scans.index.clone())
     };
 
     let root = root_of(drive);
-    // shortcut: the worker is detached; a window closed mid-walk lets it finish into a channel nobody reads.
+    // shortcut: the worker is detached; a window closed mid-scan lets it finish into a channel nobody reads.
     let sender = shared.sender.clone();
     let worker_progress = progress;
     std::thread::spawn(move || {
-        let result = walk(&root, &worker_progress).map(Walked::of);
+        let walked =
+            |progress: &ScanProgress| walk(&root, progress).map(Walked::of).map_err(Failure::Walk);
+        let result = match read {
+            Read::Index(letter, owner) => match index(letter, owner, &worker_progress) {
+                Ok(tree) => Ok(Walked::of_index(tree)),
+                // Not NTFS after all: its folders are walked, with no message (§ 6.14 says it only for a drive the
+                // user chose to read by its index; here Windows itself called it NTFS).
+                Err(ElevatedError::NotNtfs) => walked(&worker_progress),
+                Err(error) => Err(Failure::Index(error)),
+            },
+            Read::Folders => walked(&worker_progress),
+        };
         if sender.send((id, result)).is_err() {
             eprintln!(
-                "scan: the window closed before the walk of {} ended",
+                "scan: the window closed before the scan of {} ended",
                 root.display()
             );
         }
@@ -305,6 +449,25 @@ fn start(shared: &Rc<Shared>, drive: &Drive) {
             .start(TimerMode::Repeated, POLL, move || poll(&weak));
     }
     changed(shared);
+}
+
+/// A drive's letter, from its name («C:»); none for a folder or a network path.
+fn letter_of(drive: &Drive) -> Option<char> {
+    let mut chars = drive.name.chars();
+    if let (Some(letter), Some(':'), None) = (chars.next(), chars.next(), chars.next())
+        && letter.is_ascii_alphabetic()
+    {
+        Some(letter)
+    } else {
+        None
+    }
+}
+
+/// The window the UAC prompt belongs to; none off screen (the tests), where no prompt ever shows.
+fn owner_of(window: &MainWindow) -> Option<Owner> {
+    let handle = window.window().window_handle();
+    let raw = handle.window_handle().ok()?.as_raw();
+    Owner::of(raw)
 }
 
 /// Where the walk starts: the drive's root as Windows names it («E:\»).
@@ -351,42 +514,63 @@ fn poll(weak: &RcWeak<Shared>) {
     for (id, result) in ended {
         end(&shared, &window, id, result);
     }
-    let figures: Vec<(i32, SharedString, f32, SharedString, f32)> = shared
+    let now = Instant::now();
+    let readings: Vec<Reading> = shared
         .scans
-        .borrow()
+        .borrow_mut()
         .running
-        .iter()
+        .iter_mut()
+        // A dropped scan keeps the timer running for its end, but no row shows it any more.
+        .filter(|running| !running.dropped)
         .map(|running| {
+            running.measure(now);
             let (ratio, text) = running.share();
-            (
-                running.id,
-                running.drive.clone(),
+            Reading {
+                id: running.id,
+                drive: running.drive.clone(),
                 ratio,
                 text,
-                running.shown_bytes() as f32,
-            )
+                done: running.shown_bytes() as f32,
+                seconds_left: seconds_or_unknown(running.seconds_left),
+            }
         })
         .collect();
-    for (id, drive, ratio, text, done) in &figures {
-        update_drive(&window, drive, |row| Drive {
-            progress: *ratio,
-            progress_text: text.clone(),
+    for reading in &readings {
+        update_drive(&window, &reading.drive, |row| Drive {
+            progress: reading.ratio,
+            progress_text: reading.text.clone(),
             ..row
         });
-        update_operation(&shared, *id, |operation| Operation {
-            done: *done,
+        update_operation(&shared, reading.id, |operation| Operation {
+            done: reading.done,
+            seconds_left: reading.seconds_left,
             ..operation
         });
     }
-    if figures.is_empty() {
+    if shared.scans.borrow().running.is_empty() {
         shared.timer.stop();
     }
     changed(&shared);
 }
 
-/// A walk ended: its tree is kept (all of it, or what a stopped walk read) and shown if its tab is the current one; an
-/// error leaves the previous tree and the tab as they were, with the error's notice.
-fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<Walked, ScanError>) {
+/// One running scan as a poll read it, for its tab and its operation.
+struct Reading {
+    id: i32,
+    drive: SharedString,
+    ratio: f32,
+    text: SharedString,
+    done: f32,
+    seconds_left: i32,
+}
+
+/// The time left as Slint takes it: -1 while it is not known.
+fn seconds_or_unknown(seconds: Option<u64>) -> i32 {
+    seconds.map_or(-1, |seconds| i32::try_from(seconds).unwrap_or(i32::MAX))
+}
+
+/// A scan ended: its tree is kept (all of it, or what a stopped walk read) and shown if its tab is the current one; an
+/// error or a stopped index read leaves the previous tree and the tab as they were, with the error's notice.
+fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<Walked, Failure>) {
     let running = {
         let mut scans = shared.scans.borrow_mut();
         let Some(at) = scans.running.iter().position(|running| running.id == id) else {
@@ -400,6 +584,10 @@ fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<Walked, Sca
         .position(|operation| operation.id == id)
     {
         shared.operations.remove(at);
+    }
+    if running.dropped {
+        // Its tab is gone: the tree (or the error) leaves memory here, unseen.
+        return;
     }
     match result {
         Ok(scan) => {
@@ -440,10 +628,7 @@ fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<Walked, Sca
             }
         }
         Err(error) => {
-            eprintln!(
-                "scan: the walk of {} could not start: {error:?}",
-                running.root.display()
-            );
+            eprintln!("scan: {} was not read: {error:?}", running.root.display());
             shared.scans.borrow_mut().record_mut(&running.drive).notice = notice_of(error);
             let (state, progress, text) = running.before.clone();
             update_drive(window, &running.drive, |row| Drive {
@@ -456,12 +641,25 @@ fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<Walked, Sca
     }
 }
 
-/// The engine's code as the info bar's notice.
-fn notice_of(error: ScanError) -> ScanNotice {
-    match error {
+/// The engine's code as the info bar's notice (§ 6.14).
+fn notice_of(failure: Failure) -> ScanNotice {
+    match failure {
         // A drive's root is always a folder: a root that is a file is a drive that is not there as expected.
-        ScanError::RootNotFound | ScanError::RootNotFolder => ScanNotice::NotFound,
-        ScanError::RootDenied => ScanNotice::Denied,
+        Failure::Walk(ScanError::RootNotFound | ScanError::RootNotFolder) => ScanNotice::NotFound,
+        Failure::Walk(ScanError::RootDenied) => ScanNotice::Denied,
+        Failure::Index(ElevatedError::Declined) => ScanNotice::Declined,
+        Failure::Index(ElevatedError::ScannerMissing) => ScanNotice::ScannerMissing,
+        Failure::Index(ElevatedError::CallerRejected) => ScanNotice::NeedsAdmin,
+        // An index read is all or nothing: stopped, the previous scan stays and nothing needs saying (§ 6.17).
+        Failure::Index(ElevatedError::Stopped) => ScanNotice::None,
+        Failure::Index(
+            ElevatedError::LaunchFailed
+            | ElevatedError::ScannerFailed
+            | ElevatedError::NotNtfs
+            | ElevatedError::BadHandOver
+            | ElevatedError::BadDrive
+            | ElevatedError::Unsupported,
+        ) => ScanNotice::IndexFailed,
     }
 }
 
@@ -514,8 +712,17 @@ fn is_current(window: &MainWindow, drive: &str) -> bool {
 
 /// What the screens show of `drive`'s scans now.
 fn view(scans: &Scans, drive: &str) -> ScanView {
-    let mut view = ScanView::default();
-    if let Some(running) = scans.running.iter().find(|running| running.drive == drive) {
+    let mut view = ScanView {
+        seconds_left: seconds_or_unknown(None),
+        ..ScanView::default()
+    };
+    if let Some(running) = scans
+        .running
+        .iter()
+        .find(|running| running.drive == drive && !running.dropped)
+    {
+        view.phase = running.phase();
+        view.seconds_left = seconds_or_unknown(running.seconds_left);
         view.files_text = whole_count_text(running.progress.files()).into();
         view.folders_text = whole_count_text(running.progress.folders()).into();
         view.space_text = size_text(running.progress.bytes() as f64).into();
@@ -571,12 +778,14 @@ fn update_operation(shared: &Shared, id: i32, change: impl Fn(Operation) -> Oper
 mod tests {
     use std::path::PathBuf;
     use std::sync::Arc;
+    use std::time::{Duration, Instant};
 
     use diskdome_core::ScanProgress;
+    use diskdome_platform::elevated::ElevatedError;
     use diskdome_scan_fs::ScanError;
 
-    use super::{Running, notice_of};
-    use crate::generated::{DriveScanState, ScanNotice};
+    use super::{Failure, Running, notice_of, seconds_left};
+    use crate::generated::{DriveScanState, ScanNotice, ScanPhase};
 
     /// A walk of a drive with 1000 bytes used that has counted `bytes`.
     fn running(bytes: u64) -> Running {
@@ -589,7 +798,61 @@ mod tests {
             progress,
             root: PathBuf::from("E:\\"),
             before: (DriveScanState::NotScanned, 0.0, "".into()),
+            index: false,
+            first_read: None,
+            seconds_left: None,
+            dropped: false,
         }
+    }
+
+    /// A read of a drive's index of `total` records, with 1000 bytes used, that has read `read` of them.
+    fn reading_index(read: u64, total: u64) -> Running {
+        let index = Running {
+            index: true,
+            ..running(0)
+        };
+        index.progress.expect_records(total);
+        index.progress.read_records(read);
+        index
+    }
+
+    /// § 2.2: the index's percentage is its records read of all it holds, held at 99 % until the tree arrives.
+    #[test]
+    fn the_index_share_is_its_records_read() {
+        assert_eq!(reading_index(250, 1000).share().1, "25.0%");
+        assert_eq!(reading_index(1000, 1000).share().1, "99.0%");
+    }
+
+    /// Before the index's size is known the scan waits for Windows' permission; a walk always reads folders.
+    #[test]
+    fn the_phase_follows_what_the_scan_knows() {
+        assert_eq!(running(0).phase(), ScanPhase::Folders);
+        assert_eq!(reading_index(0, 0).phase(), ScanPhase::Permission);
+        assert_eq!(reading_index(0, 1000).phase(), ScanPhase::Index);
+    }
+
+    /// The time left: the records still to read at the pace since the first ones were seen, rounded up.
+    #[test]
+    fn the_time_left_follows_the_pace_so_far() {
+        assert_eq!(seconds_left(100, Duration::from_secs(1), 250), Some(3));
+        assert_eq!(
+            seconds_left(0, Duration::from_secs(1), 250),
+            None,
+            "no pace yet"
+        );
+        assert_eq!(seconds_left(100, Duration::ZERO, 250), None);
+
+        let mut index = reading_index(100, 1000);
+        let start = Instant::now();
+        index.measure(start);
+        assert_eq!(index.seconds_left, None, "one reading gives no pace");
+        index.progress.read_records(300);
+        index.measure(start + Duration::from_secs(3));
+        assert_eq!(
+            index.seconds_left,
+            Some(6),
+            "100 records a second, 600 left"
+        );
     }
 
     #[test]
@@ -619,8 +882,30 @@ mod tests {
 
     #[test]
     fn each_error_code_has_its_notice() {
-        assert_eq!(notice_of(ScanError::RootNotFound), ScanNotice::NotFound);
-        assert_eq!(notice_of(ScanError::RootNotFolder), ScanNotice::NotFound);
-        assert_eq!(notice_of(ScanError::RootDenied), ScanNotice::Denied);
+        let walk = |error| notice_of(Failure::Walk(error));
+        assert_eq!(walk(ScanError::RootNotFound), ScanNotice::NotFound);
+        assert_eq!(walk(ScanError::RootNotFolder), ScanNotice::NotFound);
+        assert_eq!(walk(ScanError::RootDenied), ScanNotice::Denied);
+    }
+
+    /// § 6.14 and card #250: each way an index read fails has its words; a stop has none (the previous scan stays).
+    #[test]
+    fn each_index_error_has_its_notice() {
+        let index = |error| notice_of(Failure::Index(error));
+        assert_eq!(index(ElevatedError::Declined), ScanNotice::Declined);
+        assert_eq!(
+            index(ElevatedError::ScannerMissing),
+            ScanNotice::ScannerMissing
+        );
+        assert_eq!(index(ElevatedError::CallerRejected), ScanNotice::NeedsAdmin);
+        assert_eq!(index(ElevatedError::Stopped), ScanNotice::None);
+        for error in [
+            ElevatedError::LaunchFailed,
+            ElevatedError::ScannerFailed,
+            ElevatedError::BadHandOver,
+            ElevatedError::Unsupported,
+        ] {
+            assert_eq!(index(error), ScanNotice::IndexFailed, "{error:?}");
+        }
     }
 }

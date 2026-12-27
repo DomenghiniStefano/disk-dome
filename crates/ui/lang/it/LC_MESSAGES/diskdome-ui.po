@@ -624,6 +624,14 @@ msgid "Analysis of {0} stopped: you see what was read, totals are lower than rea
 msgstr "Analisi di {0} fermata: vedi quello che è stato letto, i totali sono più bassi del reale."
 
 msgctxt "ScanLook"
+msgid "DiskDome could not read {0}'s index. Try again, or scan it folder by folder."
+msgstr "DiskDome non riesce a leggere l'indice di {0}. Riprova, o analizzalo cartella per cartella."
+
+msgctxt "ScanLook"
+msgid "DiskDome's index reader is missing: reinstall DiskDome to read the index. You can scan {0} folder by folder now."
+msgstr "Manca il lettore dell'indice di DiskDome: reinstalla DiskDome per leggere l'indice. Ora puoi analizzare {0} cartella per cartella."
+
+msgctxt "ScanLook"
 msgid "Reading folders: {0} of {1}"
 msgstr "Lettura delle cartelle: {0} di {1}"
 
@@ -632,16 +640,40 @@ msgid "Reading folders: {0}"
 msgstr "Lettura delle cartelle: {0}"
 
 msgctxt "ScanLook"
+msgid "Reading the drive's index needs an administrator account: answer Windows' prompt with yours, or scan {0} folder by folder."
+msgstr "Per leggere l'indice del disco serve un account amministratore: rispondi alla richiesta di Windows con il tuo, o analizza {0} cartella per cartella."
+
+msgctxt "ScanLook"
+msgid "Reading the drive's index: {0} of {1}"
+msgstr "Lettura dell'indice del disco: {0} di {1}"
+
+msgctxt "ScanLook"
+msgid "Reading the drive's index: {0}"
+msgstr "Lettura dell'indice del disco: {0}"
+
+msgctxt "ScanLook"
 msgid "Resume"
 msgstr "Riprendi"
+
+msgctxt "ScanLook"
+msgid "Scan folder by folder"
+msgstr "Analizza cartella per cartella"
 
 msgctxt "ScanLook"
 msgid "Try again"
 msgstr "Riprova"
 
 msgctxt "ScanLook"
+msgid "Waiting for your permission to read the drive's index"
+msgstr "In attesa del tuo permesso per leggere l'indice del disco"
+
+msgctxt "ScanLook"
 msgid "Windows does not let DiskDome read {0}. Check your permissions in File Explorer, then try again."
 msgstr "Windows non permette a DiskDome di leggere {0}. Controlla i tuoi permessi in Esplora file, poi riprova."
+
+msgctxt "ScanLook"
+msgid "You did not give permission: the drive's index can't be read."
+msgstr "Non hai dato il permesso: l'indice del disco non si può leggere."
 
 msgctxt "ScanLook"
 msgid "scanned on {0} at {1}"
@@ -662,12 +694,56 @@ msgstr[0] "{n} cartella non si può leggere senza permessi: i totali sono più b
 msgstr[1] "{n} cartelle non si possono leggere senza permessi: i totali sono più bassi del reale."
 
 msgctxt "ScanModeLine"
+msgid "Change the scan mode"
+msgstr "Cambia la modalità di analisi"
+
+msgctxt "ScanModeLine"
 msgid "Change"
 msgstr "Cambia"
 
 msgctxt "ScanModeLine"
+msgid "DiskDome reads folder by folder: no permission needed"
+msgstr "DiskDome legge cartella per cartella: non serve alcun permesso"
+
+msgctxt "ScanModeLine"
 msgid "DiskDome reads the drive's index: Windows will ask for permission"
 msgstr "DiskDome legge l'indice del disco: Windows ti chiederà il permesso"
+
+msgctxt "ScanModeLine"
+msgid "Drive's index, asks each time"
+msgstr "Indice del disco, chiede ogni volta"
+
+msgctxt "ScanModeLine"
+msgid "Drive's index, never asks"
+msgstr "Indice del disco, non chiede mai"
+
+msgctxt "ScanModeLine"
+msgid "Folder by folder"
+msgstr "Cartella per cartella"
+
+msgctxt "ScanModeLine"
+msgid "Installs a small service once that reads the index. Asks for permission only now."
+msgstr "Installa una volta un piccolo servizio che legge l'indice. Chiede il permesso solo ora."
+
+msgctxt "ScanModeLine"
+msgid "No permissions. It takes longer and some system folders can't be read."
+msgstr "Nessun permesso. Ci vuole di più e alcune cartelle di sistema non si leggono."
+
+msgctxt "ScanModeLine"
+msgid "Not available yet"
+msgstr "Non ancora disponibile"
+
+msgctxt "ScanModeLine"
+msgid "Only when DiskDome is installed in Program Files"
+msgstr "Solo quando DiskDome è installato in Programmi"
+
+msgctxt "ScanModeLine"
+msgid "Reads the drive's index (MFT). Windows asks for permission (UAC) at every scan."
+msgstr "Legge l'indice del disco (MFT). Windows chiede il permesso (UAC) a ogni analisi."
+
+msgctxt "ScanModeLine"
+msgid "Recommended"
+msgstr "Consigliato"
 
 msgctxt "ScanProgress"
 msgid "Analysis of {0}"

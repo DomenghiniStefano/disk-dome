@@ -13,7 +13,10 @@
 //! operation; a second «Scan» of the same drive starts nothing; «Stop» keeps what was read, shown in Explore under a
 //! warning info bar whose «Resume» reads the drive again while the partial scan stays; a walk that ends shows the
 //! section bar and «scanned today at …» in the status bar; a walk that cannot start brings the call to action back
-//! under a danger info bar.
+//! under a danger info bar. In the drive's-index mode, over a fake index read (never a UAC prompt), an NTFS drive's
+//! index is read and an exFAT drive walked; a stopped index read says nothing, a declined prompt or a missing scanner
+//! offers «Scan folder by folder», a drive not NTFS after all is walked; «Change» shows the three modes and the one
+//! chosen applies to the next scan, the index only when the app runs from a protected folder.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves Start, the call to action and the progress view at 960 × 600 and
 //! 1920 × 1080, dark and light, normal and compact, for a look.
@@ -33,15 +36,16 @@ use std::time::Duration;
 use diskdome_core::{ScanProgress, Tree};
 use diskdome_platform::VolumeSpace;
 use diskdome_platform::clock::local_offset_seconds;
+use diskdome_platform::elevated::{ElevatedError, Owner};
 use diskdome_platform::volumes::{Volume, VolumeKind};
 use diskdome_scan_fs::{FolderScan, ScanError};
 use diskdome_ui::generated::{
     Drive, DriveScanState, DrivesApi, ExploreApi, MainWindow, OperationKind, OperationsApi,
-    ScanApi, Size, TableGesture, TableRow, Theme, ThemeMode,
+    ScanApi, ScanMode, ScanNotice, Size, TableGesture, TableRow, Theme, ThemeMode,
 };
 use diskdome_ui::{main_window, scan, scan_time};
 use dome_ui_headless::Headless;
-use dome_ui_headless::access::{named, only};
+use dome_ui_headless::access::{named, only, press_button};
 use dome_ui_headless::pixels::rgba;
 use dome_ui_headless::waits::PAST_BASE;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
@@ -68,11 +72,11 @@ struct Screen {
     shot: &'static str,
 }
 
-/// Start ends with the scan mode's «Change», the call with «Scan a folder…».
+/// Start ends with the scan mode's «Change» (named for a screen reader), the call with «Scan a folder…».
 const START: Screen = Screen {
     current: 0,
     title: "What do you want to analyze?",
-    last: "Change",
+    last: "Change the scan mode",
     shot: "start",
 };
 const CALL_ON_C: Screen = Screen {
@@ -85,7 +89,7 @@ const CALL_ON_C: Screen = Screen {
 const START_IT: Screen = Screen {
     current: 0,
     title: "Cosa vuoi analizzare?",
-    last: "Cambia",
+    last: "Cambia la modalità di analisi",
     shot: "start-it",
 };
 const CALL_ON_C_IT: Screen = Screen {
@@ -620,36 +624,99 @@ const RETURN_LIMIT: Duration = Duration::from_secs(10);
 /// The most polls a walk's end takes to reach the window once it returned: it is sent at once, one poll takes it.
 const POLL_LIMIT: usize = 20;
 
-/// What the fake walk returns when the test says so.
-enum Outcome {
+/// What a fake scan returns when the test says so: a fake walk fails with a `ScanError`, a fake index read with an
+/// `ElevatedError`.
+enum Outcome<E> {
     Done,
-    Fail(ScanError),
+    Fail(E),
 }
 
-/// The test's side of the fake walk: its word to the walk, the walk's word that it returned, and how many walks ran.
-struct FakeWalk {
-    outcomes: Sender<Outcome>,
+/// The test's side of a fake scan: its word to the scan, the scan's word that it returned, and how many scans ran.
+struct Fake<E> {
+    outcomes: Sender<Outcome<E>>,
     returned: Receiver<()>,
-    walks: Arc<AtomicUsize>,
+    runs: Arc<AtomicUsize>,
 }
 
-impl FakeWalk {
-    /// Lets the running walk return `outcome`, and waits until it has.
-    fn finish(&self, outcome: Outcome) {
-        self.outcomes.send(outcome).expect("the walk listens");
+type FakeWalk = Fake<ScanError>;
+type FakeIndex = Fake<ElevatedError>;
+
+impl<E> Fake<E> {
+    /// Lets the running scan return `outcome`, and waits until it has.
+    fn finish(&self, outcome: Outcome<E>) {
+        if self.outcomes.send(outcome).is_err() {
+            panic!("the scan listens");
+        }
         self.returned();
     }
 
-    /// Waits until the running walk has returned (after a stop).
+    /// Waits until the running scan has returned (after a stop).
     fn returned(&self) {
         self.returned
             .recv_timeout(RETURN_LIMIT)
-            .expect("the walk returns");
+            .expect("the scan returns");
     }
 
-    fn walks(&self) -> usize {
-        self.walks.load(Ordering::SeqCst)
+    fn runs(&self) -> usize {
+        self.runs.load(Ordering::SeqCst)
     }
+}
+
+/// The scan's side of a fake: the test's word, the channel saying it returned, and the count of runs.
+struct Heard<E> {
+    outcomes: Mutex<Receiver<Outcome<E>>>,
+    said: Sender<()>,
+    runs: Arc<AtomicUsize>,
+}
+
+impl<E> Heard<E> {
+    /// Counts a run that starts; its number, from 1.
+    fn start(&self) -> u64 {
+        self.runs.fetch_add(1, Ordering::SeqCst) as u64 + 1
+    }
+
+    /// Waits for the test's word; `None` once the scan is asked to stop, or the test ended with it running.
+    fn wait(&self, progress: &ScanProgress) -> Option<Outcome<E>> {
+        loop {
+            if progress.stop_requested() {
+                return None;
+            }
+            match self
+                .outcomes
+                .lock()
+                .expect("one scan at a time")
+                .recv_timeout(STOP_CHECK)
+            {
+                Ok(outcome) => return Some(outcome),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return None,
+            }
+        }
+    }
+
+    /// Says the scan returned; the test may have ended already, and nobody listens then.
+    fn returned(&self) {
+        self.said.send(()).ok();
+    }
+}
+
+/// A fake scan's two sides.
+fn fake<E>() -> (Heard<E>, Fake<E>) {
+    let (outcomes, heard) = channel();
+    let (said, returned) = channel();
+    let runs = Arc::new(AtomicUsize::new(0));
+    (
+        Heard {
+            outcomes: Mutex::new(heard),
+            said,
+            runs: runs.clone(),
+        },
+        Fake {
+            outcomes,
+            returned,
+            runs,
+        },
+    )
 }
 
 /// A tree of the drive's root (`root`, «C:\») and one file of `size`, finished as a walk leaves it.
@@ -664,67 +731,83 @@ fn small_tree(root: &str, size: u64) -> Tree {
 /// A walk that counts `FILES`, `FOLDERS` and `HALF_OF_C` at once, then waits for the test's word or a stop: a stop
 /// returns what was read, with three folders it could not list.
 fn fake_walk() -> (scan::Walk, FakeWalk) {
-    let (outcomes, heard) = channel();
-    let heard = Mutex::new(heard);
-    let (said, returned) = channel();
-    let walks = Arc::new(AtomicUsize::new(0));
-    let counted = walks.clone();
+    let (heard, fake) = fake();
     let walk: scan::Walk = Arc::new(move |root: &Path, progress: &ScanProgress| {
         // Each walk finds the file a GB larger, so a rescan gives a tree of its own.
-        let walk = counted.fetch_add(1, Ordering::SeqCst) as u64 + 1;
+        let walk = heard.start();
         progress.add(FILES, FOLDERS, HALF_OF_C);
         let stopped = FolderScan {
             tree: small_tree(&root.display().to_string(), walk * GIB),
             stopped: true,
             unreadable: UNREADABLE,
         };
-        let result = loop {
-            if progress.stop_requested() {
-                break Ok(stopped);
-            }
-            match heard
-                .lock()
-                .expect("one walk at a time")
-                .recv_timeout(STOP_CHECK)
-            {
-                Ok(Outcome::Done) => {
-                    break Ok(FolderScan {
-                        stopped: false,
-                        unreadable: 0,
-                        ..stopped
-                    });
-                }
-                Ok(Outcome::Fail(error)) => break Err(error),
-                Err(RecvTimeoutError::Timeout) => {}
-                // The test ended with the walk running: it stops.
-                Err(RecvTimeoutError::Disconnected) => break Ok(stopped),
-            }
+        let result = match heard.wait(progress) {
+            Some(Outcome::Done) => Ok(FolderScan {
+                stopped: false,
+                unreadable: 0,
+                ..stopped
+            }),
+            Some(Outcome::Fail(error)) => Err(error),
+            None => Ok(stopped),
         };
-        // The test may have ended already: nobody listens then.
-        said.send(()).ok();
+        heard.returned();
         result
     });
-    (
-        walk,
-        FakeWalk {
-            outcomes,
-            returned,
-            walks,
-        },
-    )
+    (walk, fake)
 }
 
-/// The main window over `this_pc()` in English, its scans walking with a fake walk.
-fn open_scanning() -> (Headless, MainWindow, FakeWalk) {
+/// The records of C:'s fake index: the fake reads half of them at once, so the percentage reads «50.0%».
+const C_RECORDS: u64 = 1_000;
+
+/// An index read that counts as the fake walk does and reads half of `C_RECORDS` at once, then waits for the test's
+/// word or a stop: an index read is all or nothing, so a stop returns `Stopped`. Never a UAC prompt.
+fn fake_index() -> (scan::IndexScan, FakeIndex) {
+    let (heard, fake) = fake();
+    let index: scan::IndexScan = Arc::new(
+        move |letter: char, owner: Option<Owner>, progress: &ScanProgress| {
+            heard.start();
+            assert_eq!(owner, None, "off screen, no window owns a prompt");
+            progress.expect_records(C_RECORDS);
+            progress.read_records(C_RECORDS / 2);
+            progress.add(FILES, FOLDERS, HALF_OF_C);
+            let result = match heard.wait(progress) {
+                Some(Outcome::Done) => Ok(small_tree(&format!("{letter}:\\"), GIB)),
+                Some(Outcome::Fail(error)) => Err(error),
+                None => Err(ElevatedError::Stopped),
+            };
+            heard.returned();
+            result
+        },
+    );
+    (index, fake)
+}
+
+/// The main window over `this_pc()` in English, its scans reading with a fake walk and a fake index read; the drive's
+/// index is offered (and chosen at launch) when `index_offered`.
+fn open_with(index_offered: bool) -> (Headless, MainWindow, FakeWalk, FakeIndex) {
     let mut headless = Headless::install(SMALL.0, SMALL.1).expect("the headless platform");
     let window = MainWindow::new().expect("the main window");
     slint::select_bundled_translation("en").expect("English is the source");
-    let (walk, fake) = fake_walk();
-    main_window::install_with(&window, walk);
+    let (walk, walks) = fake_walk();
+    let (index, reads) = fake_index();
+    main_window::install_with(
+        &window,
+        scan::Engines {
+            walk,
+            index,
+            index_offered,
+        },
+    );
     main_window::show_volumes(&window, &this_pc());
     window.show().expect("shown");
     headless.wait(PAST_BASE);
-    (headless, window, fake)
+    (headless, window, walks, reads)
+}
+
+/// The main window over `this_pc()` in English, run from a folder the user can write: its scans walk the folders.
+fn open_scanning() -> (Headless, MainWindow, FakeWalk) {
+    let (headless, window, walks, _reads) = open_with(false);
+    (headless, window, walks)
 }
 
 /// The main window with C:'s first scan running and its counters read once.
@@ -825,7 +908,7 @@ fn a_second_scan_of_the_same_drive_starts_nothing() {
         .global::<DrivesApi>()
         .invoke_scan_requested(tab_c(&window));
     headless.wait(scan::POLL);
-    assert_eq!(fake.walks(), 1, "one walk of C:");
+    assert_eq!(fake.runs(), 1, "one walk of C:");
     assert_eq!(
         window
             .global::<OperationsApi>()
@@ -885,7 +968,7 @@ fn resume_scans_again_keeping_the_partial_scan() {
     let (x, y) = centre(&only(&window, "Resume", AccessibleRole::Button));
     headless.click(x, y);
     headless.wait(scan::POLL);
-    assert_eq!(fake.walks(), 2, "a second walk");
+    assert_eq!(fake.runs(), 2, "a second walk");
     let c = tab_c(&window);
     assert_eq!(c.state, DriveScanState::Scanning);
     assert!(c.has_scan, "the partial scan stays");
@@ -1084,4 +1167,240 @@ fn a_tab_switch_shows_each_drives_tree_and_keeps_its_selection() {
         explore_rows(&window)[1].selected,
         "pagefile.sys still selected"
     );
+}
+
+/// The main window run from a protected folder, the drive's index chosen, with C:'s index being read and its counters
+/// read once.
+fn reading_c_index() -> (Headless, MainWindow, FakeWalk, FakeIndex) {
+    let (mut headless, window, walks, reads) = open_with(true);
+    let (x, y) = centre(&only(&window, "Scan C:", AccessibleRole::Button));
+    headless.click(x, y);
+    poll_until(&mut headless, || {
+        !named(&window, "50.0%", AccessibleRole::Text).is_empty()
+    });
+    (headless, window, walks, reads)
+}
+
+/// What C:'s scans say now.
+fn notice_on_c(window: &MainWindow) -> ScanNotice {
+    let api = window.global::<ScanApi>();
+    api.invoke_view(tab_c(window), api.get_tick()).notice
+}
+
+/// § 2.2, § 6.7: in the drive's-index mode «Scan C:» (NTFS) reads its index, not its folders; the progress view says
+/// so, with the share of the index read as the percentage.
+#[test]
+fn scan_reads_an_ntfs_drives_index_in_the_index_mode() {
+    let (_headless, window, walks, reads) = reading_c_index();
+    assert_eq!(
+        (reads.runs(), walks.runs()),
+        (1, 0),
+        "the index, not the folders"
+    );
+    assert!(
+        named(&window, "Analysis of C:", AccessibleRole::ProgressIndicator)
+            .iter()
+            .any(|bar| bar.accessible_value().as_deref()
+                == Some("Reading the drive's index: 238 of 476 GB")),
+        "the bar says the index is read, half of it"
+    );
+}
+
+/// An index read that ends shows its tree in Explore, as a walk does.
+#[test]
+fn a_finished_index_read_fills_explores_table() {
+    let (mut headless, window, _walks, reads) = reading_c_index();
+    reads.finish(Outcome::Done);
+    poll_until(&mut headless, || {
+        tab_c(&window).state == DriveScanState::Scanned
+    });
+    assert_eq!(explore_names(&window), ["C:\\", "pagefile.sys"]);
+}
+
+/// § 2.2, § 6.17: an index read is all or nothing; stopped, it leaves no notice and the call to action comes back.
+#[test]
+fn a_stopped_index_read_says_nothing_and_keeps_what_was_there() {
+    let (mut headless, window, _walks, reads) = reading_c_index();
+    let (x, y) = centre(&only(&window, PROGRESS_ON_C.last, AccessibleRole::Button));
+    headless.click(x, y);
+    reads.returned();
+    poll_until(&mut headless, || {
+        tab_c(&window).state == DriveScanState::NotScanned
+    });
+    assert_eq!(notice_on_c(&window), ScanNotice::None);
+    assert!(shows(&window, CALL_ON_C.title, AccessibleRole::Groupbox));
+}
+
+/// § 6.14 «Permission refused»: a warning with «Try again» and «Scan folder by folder», which walks C: this once.
+#[test]
+fn a_declined_prompt_offers_to_scan_folder_by_folder() {
+    let (mut headless, window, walks, reads) = reading_c_index();
+    reads.finish(Outcome::Fail(ElevatedError::Declined));
+    poll_until(&mut headless, || {
+        tab_c(&window).state == DriveScanState::NotScanned
+    });
+    assert!(shows(
+        &window,
+        "You did not give permission: the drive's index can't be read.",
+        AccessibleRole::Groupbox
+    ));
+    assert!(shows(&window, "Try again", AccessibleRole::Button));
+    let (x, y) = centre(&only(
+        &window,
+        "Scan folder by folder",
+        AccessibleRole::Button,
+    ));
+    headless.click(x, y);
+    poll_until(&mut headless, || walks.runs() == 1);
+    assert_eq!(reads.runs(), 1, "no second prompt");
+    assert_eq!(
+        window.global::<ScanApi>().get_mode(),
+        ScanMode::Index,
+        "the mode stays"
+    );
+}
+
+/// Card #250: a missing scanner is a damaged installation; its one action walks the folders.
+#[test]
+fn a_missing_scanner_says_the_installation_is_damaged() {
+    let (mut headless, window, walks, reads) = reading_c_index();
+    reads.finish(Outcome::Fail(ElevatedError::ScannerMissing));
+    poll_until(&mut headless, || {
+        notice_on_c(&window) == ScanNotice::ScannerMissing
+    });
+    let (x, y) = centre(&only(
+        &window,
+        "Scan folder by folder",
+        AccessibleRole::Button,
+    ));
+    headless.click(x, y);
+    poll_until(&mut headless, || walks.runs() == 1);
+}
+
+/// Card #250: a drive that turns out not NTFS is walked at once, with no message.
+#[test]
+fn a_drive_that_is_not_ntfs_after_all_is_walked() {
+    let (mut headless, window, walks, reads) = reading_c_index();
+    reads.finish(Outcome::Fail(ElevatedError::NotNtfs));
+    poll_until(&mut headless, || walks.runs() == 1);
+    walks.finish(Outcome::Done);
+    poll_until(&mut headless, || {
+        tab_c(&window).state == DriveScanState::Scanned
+    });
+    assert_eq!(notice_on_c(&window), ScanNotice::None);
+}
+
+/// § 6.16: an exFAT drive has no index to read: in the drive's-index mode it is walked, with no prompt.
+#[test]
+fn an_exfat_drive_is_walked_in_the_index_mode() {
+    let (mut headless, window, walks, reads) = open_with(true);
+    let api = window.global::<DrivesApi>();
+    let e = api.get_tabs().row_data(2).expect("E:");
+    api.invoke_scan_requested(e);
+    poll_until(&mut headless, || walks.runs() == 1);
+    assert_eq!(reads.runs(), 0, "no index read, no prompt");
+}
+
+/// § 6.7: run from a folder the user can write, the drive's index is not offered: «Scan C:» walks its folders.
+#[test]
+fn without_a_protected_folder_the_folders_are_walked() {
+    let (_headless, window, fake) = scanning_c();
+    assert_eq!(fake.runs(), 1);
+    assert!(!window.global::<ScanApi>().get_index_offered());
+}
+
+/// § 6.7: «Change» opens the three modes in place with the one chosen checked; «Folder by folder» chosen, the line says
+/// so and the next «Scan C:» walks its folders.
+#[test]
+fn change_shows_the_modes_and_the_one_chosen_applies_to_the_next_scan() {
+    let (mut headless, window, walks, reads) = open_with(true);
+    // Room for the three cards under the call to action, so the test clicks them without scrolling.
+    headless.resize(LARGE.0, LARGE.1);
+    press_button(&mut headless, &window, "Change the scan mode");
+    let index = only(
+        &window,
+        "Drive's index, asks each time",
+        AccessibleRole::RadioButton,
+    );
+    assert_eq!(index.accessible_checked(), Some(true), "chosen at launch");
+    let (x, y) = centre(&only(
+        &window,
+        "Folder by folder",
+        AccessibleRole::RadioButton,
+    ));
+    headless.click(x, y);
+    headless.settle();
+    assert_eq!(window.global::<ScanApi>().get_mode(), ScanMode::Folders);
+    assert!(shows(
+        &window,
+        "DiskDome reads folder by folder: no permission needed",
+        AccessibleRole::Text
+    ));
+    press_button(&mut headless, &window, "Scan C:");
+    poll_until(&mut headless, || walks.runs() == 1);
+    assert_eq!(reads.runs(), 0, "no prompt");
+}
+
+/// § 6.7, card #250: run from a folder the user can write, the drive's index cannot be chosen (its card says why) and
+/// the service is not built yet; folder by folder is chosen.
+#[test]
+fn without_a_protected_folder_the_index_cannot_be_chosen() {
+    let (mut headless, window, _walks, _reads) = open_with(false);
+    press_button(&mut headless, &window, "Change the scan mode");
+    for mode in ["Drive's index, asks each time", "Drive's index, never asks"] {
+        let card = only(&window, mode, AccessibleRole::RadioButton);
+        assert_eq!(card.accessible_enabled(), Some(false), "{mode}");
+    }
+    let folders = only(&window, "Folder by folder", AccessibleRole::RadioButton);
+    assert_eq!(folders.accessible_checked(), Some(true));
+}
+
+/// § 6.13 «Close tab» and card #254: closing a tab whose scan runs stops that scan; what it returns is dropped, so the
+/// drive goes back to «+» not scanned, with no tree, no operation and no notice.
+#[test]
+fn closing_a_tab_stops_its_scan_and_drops_what_it_read() {
+    let (mut headless, window, fake) = open_scanning();
+    let api = window.global::<DrivesApi>();
+    api.invoke_drive_chosen(0);
+    headless.settle();
+    let z = api.get_tabs().row_data(3).expect("Z:'s tab");
+    api.invoke_scan_requested(z);
+    headless.wait(scan::POLL);
+
+    api.invoke_close_requested(4);
+    // The fake walk returns only on a stop or the test's word: returning proves the stop.
+    fake.returned();
+    let operations = window.global::<OperationsApi>().get_operations();
+    poll_until(&mut headless, || operations.row_count() == 0);
+    let z = api.get_picker_drives().row_data(0).expect("Z: back in «+»");
+    assert_eq!(z.state, DriveScanState::NotScanned);
+    assert!(!z.has_scan);
+    let scans = window.global::<ScanApi>();
+    let view = scans.invoke_view(z, scans.get_tick());
+    assert!(!view.scanned, "the stopped walk's tree is dropped");
+    assert_eq!(view.notice, ScanNotice::None);
+}
+
+/// No content is cut at the smallest window: with the three scan modes opened under the call to action, «Scan a
+/// folder…» falls below the status bar and the wheel brings it into view.
+#[test]
+fn the_call_to_action_scrolls_when_the_modes_do_not_fit() {
+    let (mut headless, window, _walks, _reads) = open_with(true);
+    press_button(&mut headless, &window, "Change the scan mode");
+    let status_bar = SMALL.1 as f32 - window.global::<Size>().get_statusbar();
+    let bottom = |window: &MainWindow| {
+        let last = only(window, CALL_ON_C.last, AccessibleRole::Button);
+        last.absolute_position().y + last.size().height
+    };
+    let overflow = bottom(&window) - status_bar;
+    assert!(overflow > 0.0, "the opened modes push it out");
+    // One wheel turn of exactly what is hidden, over «Change», in view.
+    let (x, y) = centre(&only(
+        &window,
+        "Change the scan mode",
+        AccessibleRole::Button,
+    ));
+    headless.wheel(x, y, -overflow);
+    headless.settle();
+    assert!(bottom(&window) <= status_bar, "scrolled into view");
 }

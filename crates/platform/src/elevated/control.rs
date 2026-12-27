@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use diskdome_core::ScanProgress;
 
 const MAGIC: u32 = u32::from_le_bytes(*b"DDsc");
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 /// A hand-over object's name: this prefix and 128 random bits in hexadecimal, in the session's own namespace.
 const NAME_PREFIX: &str = r"Local\DiskDome-";
 /// How long the scanner keeps going while the interface's heartbeat stands still: the interface beats every 50 ms,
@@ -71,6 +71,8 @@ pub struct Control {
     files: AtomicU64,
     folders: AtomicU64,
     bytes: AtomicU64,
+    records_read: AtomicU64,
+    records_total: AtomicU64,
 }
 
 /// What the interface already mirrored into its [`ScanProgress`], which only adds.
@@ -79,6 +81,7 @@ pub struct Seen {
     files: u64,
     folders: u64,
     bytes: u64,
+    records_read: u64,
 }
 
 impl Control {
@@ -100,6 +103,10 @@ impl Control {
         self.files.store(progress.files(), Ordering::Relaxed);
         self.folders.store(progress.folders(), Ordering::Relaxed);
         self.bytes.store(progress.bytes(), Ordering::Relaxed);
+        self.records_read
+            .store(progress.records_read(), Ordering::Relaxed);
+        self.records_total
+            .store(progress.records_total(), Ordering::Relaxed);
         if self.stop.load(Ordering::Relaxed) != 0 {
             progress.request_stop();
         }
@@ -111,12 +118,15 @@ impl Control {
             files: self.files.load(Ordering::Relaxed),
             folders: self.folders.load(Ordering::Relaxed),
             bytes: self.bytes.load(Ordering::Relaxed),
+            records_read: self.records_read.load(Ordering::Relaxed),
         };
         progress.add(
             now.files.saturating_sub(seen.files),
             now.folders.saturating_sub(seen.folders),
             now.bytes.saturating_sub(seen.bytes),
         );
+        progress.read_records(now.records_read.saturating_sub(seen.records_read));
+        progress.expect_records(self.records_total.load(Ordering::Relaxed));
         *seen = now;
     }
 
@@ -300,9 +310,12 @@ mod tests {
         let interface = ScanProgress::default();
         let mut seen = Seen::default();
         scanner.add(10, 2, 1000);
+        scanner.expect_records(100);
+        scanner.read_records(40);
         block.publish(&scanner);
         block.mirror(&interface, &mut seen);
         scanner.add(5, 1, 500);
+        scanner.read_records(20);
         block.publish(&scanner);
         block.mirror(&interface, &mut seen);
         block.mirror(&interface, &mut seen);
@@ -310,6 +323,11 @@ mod tests {
             (interface.files(), interface.folders(), interface.bytes()),
             (15, 3, 1500),
             "each count added once"
+        );
+        assert_eq!(
+            (interface.records_read(), interface.records_total()),
+            (60, 100),
+            "the index read as far as the scanner has, of all its records"
         );
     }
 

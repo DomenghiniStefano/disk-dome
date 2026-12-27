@@ -2,10 +2,11 @@
 // «Analysis of Windows (C:)», what the walk is doing now with the percentage on the right, the bar, three counters
 // growing (files found, folders, space counted), that the PC stays usable, and «Stop». Numbers come from Rust
 // (`ScanApi.view`, read again at every `ScanApi.tick`); the percentage is the drive's own (`Drive.progress-text`), the
-// one its tab's ring shows.
+// one its tab's ring shows. Reading the drive's index, it says so, and the time left beside the percentage once the
+// index's size is known (§ 2.2); before that, that it waits for Windows' permission.
 //
-// Not shown, on purpose: the time left and the phase list. A folder walk has one phase, and it cannot tell how much is
-// left to read (the drive's used space is only an estimate of what it will count), so it gives no time it cannot keep.
+// Not shown: the phase list (§ 2.2), not drawn yet; and a folder walk's time left: it cannot tell how much is left to
+// read (the drive's used space is only an estimate of what it will count), so it gives no time it cannot keep.
 // Dome UI has no counters block and no 8 px scan bar: the counters are Labels, and the bar is a ProgressBar as thick as
 // a usage bar (`Size.usage-h`) on its track colour.
 
@@ -63,6 +64,12 @@ export component ScanProgress inherits EmptyState {
             Label {
                 horizontal-stretch: 1;
                 text: ScanLook.doing(root.view);
+                tone: InkTone.muted;
+            }
+
+            // Only when known: an empty text would still take a gap.
+            if ScanLook.time-left(root.view) != "": Label {
+                text: ScanLook.time-left(root.view);
                 tone: InkTone.muted;
             }
 

@@ -331,6 +331,20 @@ fn the_live_counters_count_the_records_read() {
     assert_eq!(progress.bytes(), 10_100);
 }
 
+/// § 2.2: the interface's time left needs how many records the index holds and how many were read; over many small
+/// chunks and threads, every record is counted once.
+#[test]
+fn the_index_read_counts_every_record_once() {
+    let src = SyntheticSource {
+        records: 5_000,
+        record_size: RS,
+    };
+    let progress = ScanProgress::default();
+    scan_with_progress(&src, &small_options(), &progress).expect("scan");
+    assert_eq!(progress.records_total(), 5_000);
+    assert_eq!(progress.records_read(), 5_000);
+}
+
 #[test]
 fn a_stop_request_ends_the_scan() {
     let src = SyntheticSource {

@@ -2,9 +2,8 @@
 // sentence, every drive of this PC as a card with Windows' numbers (the recommended one holds the only primary button),
 // «Choose a folder…» and «Network path…», and the scan mode's line. A card's «Scan» asks Rust (`DrivesApi`).
 //
-// Not done: «How it works» in three steps (its words are only on the canvas, artboard «Inizio»), the drop target
-// (dropping a folder is not built), and scrolling when the cards are taller than the window (screens place no
-// `Flickable` and Dome UI has no scrolling area yet).
+// Not done: «How it works» in three steps (its words are only on the canvas, artboard «Inizio») and the drop target
+// (dropping a folder is not built). Taller than the window, it scrolls in the main window (`app.slint`).
 
 import { Button, EmptyState, Icons, Size, Spacing } from "@dome-ui";
 import { DriveCard } from "../components/drive-card.slint";
