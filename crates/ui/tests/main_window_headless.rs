@@ -739,8 +739,10 @@ fn scanning_c() -> (Headless, MainWindow, FakeWalk) {
     let (mut headless, window, fake) = open_scanning();
     let (x, y) = centre(&only(&window, "Scan C:", AccessibleRole::Button));
     headless.click(x, y);
-    headless.wait(scan::POLL);
-    headless.wait(scan::POLL);
+    // The fake walk counts at once, but on a loaded machine its thread may start after the first poll.
+    poll_until(&mut headless, || {
+        !named(&window, "50.0%", AccessibleRole::Text).is_empty()
+    });
     (headless, window, fake)
 }
 
