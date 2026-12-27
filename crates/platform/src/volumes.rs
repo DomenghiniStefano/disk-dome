@@ -47,17 +47,15 @@ pub fn volumes() -> Vec<Volume> {
 
 #[cfg(windows)]
 mod imp {
-    use std::ptr::{null, null_mut};
+    use std::ptr::null_mut;
 
     use windows_sys::Win32::Storage::FileSystem::{
         GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
     };
-    use windows_sys::Win32::System::Com::{
-        COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize,
-    };
     use windows_sys::Win32::UI::Shell::{SHFILEINFOW, SHGFI_DISPLAYNAME, SHGetFileInfoW};
 
     use super::{Volume, VolumeKind};
+    use crate::com::Com;
 
     // `GetDriveTypeW`'s answers (WinBase.h). Written here because windows-sys keeps them behind a feature
     // (`Win32_System_WindowsProgramming`) that nothing else needs.
@@ -71,33 +69,8 @@ mod imp {
     /// The letters a drive can have.
     const LETTERS: u32 = 26;
 
-    /// COM on the calling thread for as long as it lives: `SHGetFileInfoW` asks for it (Microsoft's documentation),
-    /// and `volumes` runs on a worker thread that has none. A thread that already has COM keeps it as it was.
-    struct Com {
-        joined: bool,
-    }
-
-    impl Com {
-        fn join() -> Self {
-            // SAFETY: no reserved pointer; an apartment, as the shell's functions expect.
-            let result = unsafe { CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) };
-            // S_OK and S_FALSE both count a join to undo; a thread already in another mode is left alone.
-            Self {
-                joined: result >= 0,
-            }
-        }
-    }
-
-    impl Drop for Com {
-        fn drop(&mut self) {
-            if self.joined {
-                // SAFETY: balances the successful `CoInitializeEx` of this thread.
-                unsafe { CoUninitialize() };
-            }
-        }
-    }
-
     pub fn volumes() -> Vec<Volume> {
+        // `SHGetFileInfoW` asks for COM (Microsoft's documentation), and `volumes` runs on a worker thread.
         let _com = Com::join();
         let system = std::env::var("SystemDrive").unwrap_or_default();
         // SAFETY: no arguments; a bit mask of the letters in use.

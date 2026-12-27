@@ -6,6 +6,8 @@
 //! (Recycle Bin, Explorer, Properties) will live here too, so no other crate needs `#[cfg(windows)]`.
 
 pub mod clock;
+#[cfg(windows)]
+mod com;
 pub mod elevated;
 pub mod listing;
 pub mod summaries;
