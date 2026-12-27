@@ -365,6 +365,8 @@ meet.
   - **Esc during a drag** (a splitter's): the component says `PointerDrag.held` when its drag starts and watches
     `PointerDrag.cancels`; `DomeWindow` hears the Esc before the focused element (`capture-key-pressed`) and cancels
     the drag held, since a press does not take the focus. With nothing focused in the window no key arrives at all.
+    A release lost outside the window comes as `PointerEventKind.cancel` and ends the drag as a release does (the
+    headless gesture `leave_window` sends it).
   - **A tooltip's text and the Kit's guard**: `Tooltip` says its `text`, or `full-text` when `cut`, and hears neither
     hover nor focus in a forced `kit-state`; a control passes its own values, never a ternary. What the bubble
     shows a screen reader hears after the control's name: its `accessible-description` is
