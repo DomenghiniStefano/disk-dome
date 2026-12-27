@@ -104,14 +104,13 @@ export component KitOperationsStatusBar inherits StatusBar {
     }
 }
 
-// `KitOperationsStatusBar`, with above it the area a toast may cover.
+// `KitOperationsStatusBar`, with above it the area a toast covers, as tall as what the use site puts there (the fake
+// queue's controls; nothing, no area).
 component KitOperationsBar inherits KitFrame {
     in property <[Operation]> operations;
     in property <KitState> kit-state: KitState.live;
     // Wired to the fake queue; the still samples answer nothing.
     in property <bool> live;
-    // The area above the bar, where the notices show; the popup opens over what is above.
-    in property <length> area-height: Size.treemap-min;
 
     out property <Point> item-at: bar.item-at;
     out property <length> item-width: bar.item-width;
@@ -129,9 +128,17 @@ component KitOperationsBar inherits KitFrame {
     min-width: Size.statusbar-item-min-w;
 
     VerticalLayout {
+        // The notices show over this area, the popup over what is above.
         Rectangle {
-            height: root.area-height;
+            height: area.preferred-height;
             background: Theme.surface;
+
+            area := VerticalLayout {
+                width: 100%;
+                height: 100%;
+
+                @children
+            }
 
             toast := Toast { }
         }
@@ -230,72 +237,75 @@ export component KitViewsSection inherits VerticalLayout {
         title: "ActionProgress · live";
 
         KitRow {
-            name: "the fake queue";
-
-            KitWrap {
-                Button {
-                    text: "Start a move";
-                    clicked => {
-                        KitOperationsData.start-move();
-                    }
-                }
-
-                Button {
-                    text: "Start a delete";
-                    clicked => {
-                        KitOperationsData.start-delete();
-                    }
-                }
-
-                Button {
-                    text: "Start a scan";
-                    clicked => {
-                        KitOperationsData.start-scan();
-                    }
-                }
-
-                Button {
-                    text: "Advance";
-                    clicked => {
-                        live.raise(KitOperationsData.advance());
-                    }
-                }
-
-                Button {
-                    text: "Finish one";
-                    clicked => {
-                        live.raise(KitOperationsData.finish-one());
-                    }
-                }
-
-                Button {
-                    text: "Fail one";
-                    clicked => {
-                        live.raise(KitOperationsData.fail-one());
-                    }
-                }
-
-                Button {
-                    text: "Stop all";
-                    clicked => {
-                        KitOperationsData.stop-all();
-                    }
-                }
-
-                Label {
-                    text: KitOperationsData.went;
-                    step: TypeStep.caption;
-                    tone: InkTone.muted;
-                }
-            }
-        }
-
-        KitRow {
             name: "status bar";
 
             live := KitOperationsBar {
                 operations: KitOperationsData.operations;
                 live: true;
+
+                // The fake queue's controls and what the last event did, in the area its notices cover, inset as the
+                // notice is.
+                VerticalLayout {
+                    padding: Size.notice-margin;
+                    spacing: Spacing.space-8;
+
+                    KitWrap {
+                        Button {
+                            text: "Start a move";
+                            clicked => {
+                                KitOperationsData.start-move();
+                            }
+                        }
+
+                        Button {
+                            text: "Start a delete";
+                            clicked => {
+                                KitOperationsData.start-delete();
+                            }
+                        }
+
+                        Button {
+                            text: "Start a scan";
+                            clicked => {
+                                KitOperationsData.start-scan();
+                            }
+                        }
+
+                        Button {
+                            text: "Advance";
+                            clicked => {
+                                live.raise(KitOperationsData.advance());
+                            }
+                        }
+
+                        Button {
+                            text: "Finish one";
+                            clicked => {
+                                live.raise(KitOperationsData.finish-one());
+                            }
+                        }
+
+                        Button {
+                            text: "Fail one";
+                            clicked => {
+                                live.raise(KitOperationsData.fail-one());
+                            }
+                        }
+
+                        Button {
+                            text: "Stop all";
+                            clicked => {
+                                KitOperationsData.stop-all();
+                            }
+                        }
+                    }
+
+                    Label {
+                        text: KitOperationsData.went;
+                        step: TypeStep.caption;
+                        tone: InkTone.muted;
+                    }
+                }
             }
         }
 
@@ -306,7 +316,6 @@ export component KitViewsSection inherits VerticalLayout {
                 preferred-width: Size.dialog-sm;
                 max-width: Size.dialog-sm;
                 operations: KitOperationsData.operations;
-                area-height: 0;
                 live: true;
             }
         }
@@ -320,7 +329,6 @@ export component KitViewsSection inherits VerticalLayout {
 
             KitOperationsBar {
                 operations: KitOperationsData.one;
-                area-height: 0;
             }
         }
 
@@ -329,7 +337,6 @@ export component KitViewsSection inherits VerticalLayout {
 
             KitOperationsBar {
                 operations: KitOperationsData.several;
-                area-height: 0;
             }
         }
 
@@ -338,7 +345,6 @@ export component KitViewsSection inherits VerticalLayout {
 
             KitOperationsBar {
                 operations: KitOperationsData.waiting;
-                area-height: 0;
             }
         }
 
@@ -348,7 +354,6 @@ export component KitViewsSection inherits VerticalLayout {
             KitOperationsBar {
                 operations: KitOperationsData.one;
                 kit-state: KitState.hover;
-                area-height: 0;
             }
         }
 
@@ -358,7 +363,6 @@ export component KitViewsSection inherits VerticalLayout {
             KitOperationsBar {
                 operations: KitOperationsData.one;
                 kit-state: KitState.pressed;
-                area-height: 0;
             }
         }
 
@@ -368,7 +372,6 @@ export component KitViewsSection inherits VerticalLayout {
             KitOperationsBar {
                 operations: KitOperationsData.one;
                 kit-state: KitState.focus;
-                area-height: 0;
             }
         }
     }
