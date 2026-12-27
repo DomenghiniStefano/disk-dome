@@ -2,7 +2,8 @@
 // content is laid out top to bottom at the area's width (`vertical`), at its own (preferred) width with the area's
 // height (`horizontal`), or both, at its own size and at least the area's width, so an eliding row is shown whole and
 // scrolled, not cut; it scrolls by the wheel, the bars and the keyboard focus moving into it (Slint brings a focused
-// element into view), never by a mouse drag, which stays with what is under it. With `focusable` (a content with
+// element into view), never by a mouse drag, which stays with what is under it; when the content gets shorter the offset
+// stops at its new end at once. With `focusable` (a content with
 // nothing focusable in it) the area is a Tab stop of its own, named `label`, scrolled by the arrows, PgUp / PgDn, Home
 // and End, its focus a frame inside its edge; with nothing to scroll it leaves those keys to what holds it. Only then is
 // it a `groupbox` for a screen reader: an area that is no stop puts nothing in the accessibility tree. `focus()` on it
@@ -73,6 +74,16 @@ export component ScrollArea {
     function scroll-by(dx: length, dy: length) {
         root.content-x = max(-root.range-x, min(0, root.content-x + dx));
         root.content-y = max(-root.range-y, min(0, root.content-y + dy));
+    }
+
+    // A content that gets shorter (a search hiding parts, a denser size) keeps the offset within it before the next
+    // frame: Slint's `Flickable` keeps its offset until its next pointer event, so it showed an empty band past the end,
+    // then jumped there at the next move.
+    changed range-x => {
+        root.scroll-by(0, 0);
+    }
+    changed range-y => {
+        root.scroll-by(0, 0);
     }
 
     // It grows to its content, and shrinks to nothing: what does not fit scrolls, or is cut on an axis that does not

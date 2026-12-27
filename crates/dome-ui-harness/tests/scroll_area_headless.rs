@@ -1,9 +1,9 @@
 //! The ScrollArea off screen (`crates/dome-ui/ui/components/scroll-area/scroll-area.slint`), on its test window
 //! `KitScrollAreaHarness`: a burst of the wheel scrolls the content by what the wheel reports, a drag of the bar's thumb
-//! with many moves scrolls it by the content's length over the bar's, and a content that fits draws no bar. An area with
-//! no axis lays its content at its own size and draws no bar even `always`; with nothing to scroll a focusable area
-//! leaves its keys to the window. Only an area that is a Tab stop is a group for a screen reader, and Shift+Tab leaves
-//! it.
+//! with many moves scrolls it by the content's length over the bar's, a content that gets shorter keeps the offset at its
+//! end, and a content that fits draws no bar. An area with no axis lays its content at its own size and draws no bar even
+//! `always`; with nothing to scroll a focusable area leaves its keys to the window. Only an area that is a Tab stop is a
+//! group for a screen reader, and Shift+Tab leaves it.
 
 use crate::generated::{KitScrollAreaHarness, Theme};
 use dome_ui_headless::Headless;
@@ -334,6 +334,27 @@ fn an_offset_written_by_the_owner_scrolls_the_content() {
         rgba(harness.global::<Theme>().get_raised()),
         "the second row at the top"
     );
+}
+
+/// Scrolled to its end, a content that gets shorter (half its rows) keeps the offset at its new end before the next
+/// frame, with no empty band past it, and the next pointer move leaves it there (#242).
+#[test]
+fn content_that_gets_shorter_keeps_the_offset_at_its_end() {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = open(&mut headless);
+    harness.set_long_y(AREA_H - CONTENT);
+    headless.settle();
+    harness.set_long_rows(ROWS / 2);
+    headless.settle();
+    let end = AREA_H - CONTENT / 2.0;
+    assert_eq!(
+        harness.get_long_y(),
+        end,
+        "the offset stops at the shorter content's end"
+    );
+    headless.hover(MARGIN + AREA_W / 2.0, MARGIN + AREA_H / 2.0);
+    headless.settle();
+    assert_eq!(harness.get_long_y(), end, "and stays there at the next move");
 }
 
 /// The keyboard focus moving to a control out of view scrolls it into view (Slint's own), and the offset says so.
