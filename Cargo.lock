@@ -986,6 +986,7 @@ version = "0.1.0"
 dependencies = [
  "diskdome-core",
  "diskdome-platform",
+ "diskdome-scan-fs",
  "diskdome-treemap",
  "dome-ui",
  "dome-ui-headless",
