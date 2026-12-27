@@ -3,7 +3,8 @@
 //! «+» menu; the recommended drive's tab is current, with one call to action whose hero asks Rust to scan that drive,
 //! and every other drive in a row of its own; Start shows every drive as a card with one primary button; the toolbar's
 //! Back is an icon button; the section bar shows only once a drive is scanned; a network drive opened from «+» gets a
-//! closable tab and goes back when it closes; Tab goes from the title bar's tabs, a tab list «Drives and folders», to
+//! closable tab and goes back when it closes; the window opens with the focus on the title bar's tabs, so Ctrl+Tab
+//! works before any click; Tab goes from those tabs, a tab list «Drives and folders», to
 //! «+», to the toolbar's «⋯» (the app menu, every entry there) and into the content, where Ctrl+Tab still chooses the
 //! next tab, as it does from the section bar; the content fills the room between the bars at both window extremes, in
 //! both themes and densities, and nothing is cut at the bottom.
@@ -480,13 +481,13 @@ fn a_drives_tab_never_closes() {
     );
 }
 
-/// From Start: the title bar's tabs, «+», the toolbar's «⋯» (the app menu, every entry there and waiting for its card),
-/// then the content, C:'s card first.
+/// From Start: the title bar's tabs, which hold the focus as the window opens, then «+», the toolbar's «⋯» (the app
+/// menu, every entry there and waiting for its card), then the content, C:'s card first.
 #[test]
 fn tab_goes_from_the_tabs_to_the_picker_the_app_menu_and_the_content() {
     let (mut headless, window, scans) = open();
     show_start(&mut headless, &window);
-    let mut order = Vec::new();
+    let mut order = vec![probe(&mut headless, &window, &scans)];
     for _ in 0..TAB_LIMIT {
         headless.press_key(Key::Tab);
         headless.settle();
@@ -507,6 +508,18 @@ fn tab_goes_from_the_tabs_to_the_picker_the_app_menu_and_the_content() {
         Some("C:"),
         "the content starts at C:'s card"
     );
+}
+
+/// #233: the window opens with the focus on its drive tabs (§ 6.2's first stop), so Ctrl+Tab chooses the next tab before
+/// any click: from C:'s tab, D:'s.
+#[test]
+fn at_launch_ctrl_tab_chooses_the_next_tab_with_no_click() {
+    let (mut headless, window, _scans) = open();
+    let api = window.global::<DrivesApi>();
+    assert_eq!(api.get_current_index(), 1, "C:'s tab, recommended");
+    headless.press_key_with(Key::Control, Key::Tab);
+    headless.wait(PAST_BASE);
+    assert_eq!(api.get_current_index(), 2, "D:'s tab");
 }
 
 /// The drive tabs' keys work from the whole window: Ctrl+Tab on Start's first card chooses C:'s tab.

@@ -425,7 +425,8 @@ meet.
   between zones, arrows inside a zone, F6 jumps between the big zones, or first to the notice when one is shown, and
   F6 again or Esc there gives the focus back to the screen's main zone):
 
-  1. **Drive tabs**: one stop; ← → between tabs, Enter opens, Ctrl+W closes a folder tab (not Del: too close to deleting)
+  1. **Drive tabs**: one stop, which holds the focus when the main window opens (its ring only once a key is used), so
+     the window's keys work before any click; ← → between tabs, Enter opens, Ctrl+W closes a folder tab (not Del: too close to deleting)
   2. **Toolbar**: Back, Scan, F5, Search (Aa and .* inside with Tab), Filters, layout (one stop, ← →), Panel, Settings, More
   3. **Filters and info bar**: the chips (one stop, ← →), «Clear filters», the message’s action, ×
   4. **Section bar**: one stop; ← → between sections; then the summary

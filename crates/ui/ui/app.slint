@@ -137,6 +137,9 @@ export component MainWindow inherits DomeWindow {
     preferred-height: Size.window-h;
     min-width: Size.window-min-w;
     min-height: Size.window-min-h;
+    // At launch the focus is on the drive tabs, the first stop of the keyboard order (`docs/slint.md` › Accessibility
+    // and languages), so the window's keys (Ctrl+Tab…) work before any click; no ring shows until a key moves it.
+    forward-focus: title-bar;
 
     // The drive tabs' keys work from the whole window, whatever has the focus.
     key-pressed(event) => {
