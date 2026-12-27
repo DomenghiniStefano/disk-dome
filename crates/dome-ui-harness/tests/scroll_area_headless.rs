@@ -354,7 +354,11 @@ fn content_that_gets_shorter_keeps_the_offset_at_its_end() {
     );
     headless.hover(MARGIN + AREA_W / 2.0, MARGIN + AREA_H / 2.0);
     headless.settle();
-    assert_eq!(harness.get_long_y(), end, "and stays there at the next move");
+    assert_eq!(
+        harness.get_long_y(),
+        end,
+        "and stays there at the next move"
+    );
 }
 
 /// The keyboard focus moving to a control out of view scrolls it into view (Slint's own), and the offset says so.

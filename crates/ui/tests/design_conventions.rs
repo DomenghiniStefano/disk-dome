@@ -102,7 +102,10 @@ const MENU_KEY_OWNERS: &[&str] = &["dome-ui/components/menu/menu-list.slint"];
 
 /// Breaks the tree keeps on purpose, with their reason: `count` hits of `rule` that are exactly `hit` in the file at
 /// `path`. One more such hit fails, and so does one fewer, so the list only shrinks. Sorted by rule, path and hit.
-#[allow(dead_code, reason = "no break is kept on purpose today; the list stays for the next one")]
+#[allow(
+    dead_code,
+    reason = "no break is kept on purpose today; the list stays for the next one"
+)]
 struct Allowed {
     rule: &'static str,
     path: &'static str,
