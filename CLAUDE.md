@@ -68,6 +68,9 @@ Explore's `ViewSwitch` (`crates/ui/ui/components/view-switch.slint`) and the sta
 The app's main window (`crates/ui/ui/app.slint`, its screens in `crates/ui/ui/screens/`, `src/main_window.rs`) shows
 this PC's drives: the own title bar with the drive tabs, the toolbar with the app menu (its entries disabled until
 their cards), the Start tab and a drive's call to action; «Scan» only logs until the scan arrives (App 2).
+Explore on a scan (`crates/ui/ui/screens/explore.slint`, `src/explore.rs`): the tree table over the real `Tree`
+(`src/explore_tree.rs`, only the rows in view), the map under it with its breadcrumb (`src/map_view.rs`, which the Kit's
+treemap uses too), the side panel of file types, the ViewSwitch and the two splitters, kept for the session.
 The engine also has the file categories and the totals per extension (`diskdome_core::stats`), this PC's volumes, a
 volume's free space and Windows' own tools (`diskdome-platform`). The plan and its status: https://claude.ai/artifact/6b7K1hVhjpupdAURw4CfFP.
 
