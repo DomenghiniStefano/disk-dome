@@ -39,7 +39,7 @@ use diskdome_ui::generated::{
 };
 use diskdome_ui::{main_window, scan, scan_time};
 use dome_ui_headless::Headless;
-use dome_ui_headless::access::{named, only, value};
+use dome_ui_headless::access::{named, only};
 use dome_ui_headless::pixels::rgba;
 use dome_ui_headless::waits::PAST_BASE;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
@@ -680,14 +680,14 @@ fn fake_walk() -> (scan::Walk, FakeWalk) {
     let walk: scan::Walk = Arc::new(move |_root: &Path, progress: &ScanProgress| {
         counted.fetch_add(1, Ordering::SeqCst);
         progress.add(FILES, FOLDERS, HALF_OF_C);
-        let stopped = Ok(FolderScan {
+        let stopped = FolderScan {
             tree: small_tree(),
             stopped: true,
             unreadable: UNREADABLE,
-        });
+        };
         let result = loop {
             if progress.stop_requested() {
-                break stopped;
+                break Ok(stopped);
             }
             match heard
                 .lock()
@@ -698,13 +698,13 @@ fn fake_walk() -> (scan::Walk, FakeWalk) {
                     break Ok(FolderScan {
                         stopped: false,
                         unreadable: 0,
-                        ..stopped.expect("a scan")
+                        ..stopped
                     });
                 }
                 Ok(Outcome::Fail(error)) => break Err(error),
                 Err(RecvTimeoutError::Timeout) => {}
                 // The test ended with the walk running: it stops.
-                Err(RecvTimeoutError::Disconnected) => break stopped,
+                Err(RecvTimeoutError::Disconnected) => break Ok(stopped),
             }
         };
         // The test may have ended already: nobody listens then.
