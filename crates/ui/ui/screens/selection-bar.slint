@@ -1,0 +1,134 @@
+// SelectionBar (§ 2.1, § 6.1): the right of Explore's bar, the selection and what can be done with it. Nothing
+// selected: «Select a file or folder to see what you can do with it». One item: its swatch (a file's category colour;
+// a folder, which has no colour of its own, its icon), name and size. Several: «2 items · 349 GB», «1 already
+// included», a warning «1 system item» and the ghost `x` «Clear selection (Esc)». Then «Show» (Show in File Explorer),
+// the Recycle Bin and «⋯», the menu of the selected items; their states and reasons are the command list's
+// (`SelectionApi.show`, `recycle`, `menu-entries`), their choice runs there (`CommandsApi.run`).
+
+import {
+    Badge,
+    BadgeVariant,
+    Button,
+    ButtonSize,
+    ButtonVariant,
+    Data,
+    DataShade,
+    Icon,
+    Icons,
+    InkTone,
+    Label,
+    MenuButton,
+    MenuEntry,
+    PopupAlign,
+    Radius,
+    Size,
+    TypeStep,
+} from "@dome-ui";
+import { CommandsApi } from "commands.slint";
+import { SelectionApi, SelectionTexts } from "selection-api.slint";
+
+// A command of the selection as a ghost button of the bar: its name, shortcut, state and reason from the command list.
+component CommandButton inherits Button {
+    in property <MenuEntry> command;
+
+    variant: ButtonVariant.ghost;
+    size: ButtonSize.small;
+    enabled: !root.command.disabled;
+    tooltip: root.command.disabled ? root.command.reason : root.command.label;
+    tooltip-shortcut: root.command.shortcut;
+    clicked => {
+        CommandsApi.run(root.command.id);
+    }
+}
+
+export component SelectionBar inherits HorizontalLayout {
+    property <int> count: SelectionApi.count;
+
+    horizontal-stretch: 1;
+    alignment: end;
+    spacing: Size.tool-gap;
+
+    if root.count == 0: Label {
+        text: @tr("Select a file or folder to see what you can do with it");
+        step: TypeStep.caption;
+        tone: InkTone.faint;
+    }
+
+    if root.count == 1 && SelectionApi.folder: Icon {
+        source: Icons.folder;
+    }
+
+    if root.count == 1 && !SelectionApi.folder: VerticalLayout {
+        alignment: center;
+
+        Rectangle {
+            width: Size.swatch;
+            height: Size.swatch;
+            border-radius: Radius.radius-swatch;
+            background: Data.colour(SelectionApi.category, DataShade.base);
+        }
+    }
+
+    if root.count == 1: Label {
+        text: SelectionApi.name;
+        step: TypeStep.caption;
+    }
+
+    if root.count > 0: Label {
+        text: root.count == 1 ? SelectionApi.size-text : SelectionTexts.items(root.count, SelectionApi.count-text, SelectionApi.size-text);
+        step: TypeStep.caption;
+        tone: root.count == 1 ? InkTone.muted : InkTone.normal;
+    }
+
+    if root.count > 1 && SelectionApi.included > 0: VerticalLayout {
+        alignment: center;
+
+        Badge {
+            text: @tr("{n} already included" | "{n} already included" % SelectionApi.included);
+            tooltip: @tr("Inside another selected item: counted once");
+        }
+    }
+
+    if root.count > 1 && SelectionApi.system > 0: VerticalLayout {
+        alignment: center;
+
+        Badge {
+            text: @tr("{n} system item" | "{n} system items" % SelectionApi.system);
+            icon: Icons.shield-alert;
+            variant: BadgeVariant.warning;
+        }
+    }
+
+    if root.count > 1: Button {
+        icon: Icons.x;
+        variant: ButtonVariant.ghost;
+        size: ButtonSize.small;
+        accessible-label: @tr("Clear selection");
+        tooltip-shortcut: @tr("Esc");
+        clicked => {
+            SelectionApi.clear-requested();
+        }
+    }
+
+    if root.count > 0: CommandButton {
+        text: @tr("Show");
+        command: SelectionApi.show;
+    }
+
+    if root.count > 0: CommandButton {
+        text: @tr("Recycle Bin");
+        icon: Icons.trash-2;
+        command: SelectionApi.recycle;
+    }
+
+    if root.count > 0: MenuButton {
+        icon: Icons.ellipsis;
+        size: ButtonSize.small;
+        accessible-label: @tr("More actions");
+        align: PopupAlign.end;
+        entries: SelectionApi.menu-entries;
+        activated(entry) => {
+            CommandsApi.run(entry.id);
+        }
+    }
+}

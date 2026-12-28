@@ -1,0 +1,26 @@
+// ItemMenu (§ 6.3, § 6.1): the menu of the selected items, opened where a right click, the Menu key or Shift+F10 asked
+// for it on the table or the map once the selection followed (`ExploreApi.item-menu-requested`, answered by
+// `src/context_menu.rs`, which raises `SelectionApi.menu-requested`). Its entries are the command list's, with a header
+// line for several items; a choice runs its command (`CommandsApi.run`). It covers Explore's screen, whose coordinates
+// the requests use.
+
+import { Menu } from "@dome-ui";
+import { CommandsApi } from "commands.slint";
+import { SelectionApi } from "selection-api.slint";
+
+export component ItemMenu inherits Rectangle {
+    property <int> requested: SelectionApi.menu-requested;
+
+    changed requested => {
+        menu.open-at(SelectionApi.menu-x, SelectionApi.menu-y);
+    }
+
+    menu := Menu {
+        width: 100%;
+        height: 100%;
+        entries: SelectionApi.menu-entries;
+        activated(entry) => {
+            CommandsApi.run(entry.id);
+        }
+    }
+}

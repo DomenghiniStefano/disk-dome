@@ -224,6 +224,10 @@ msgid "Nothing to go forward to"
 msgstr "Niente più avanti"
 
 msgctxt "CommandTexts"
+msgid "One item at a time"
+msgstr "Un elemento alla volta"
+
+msgctxt "CommandTexts"
 msgid "Only the map"
 msgstr "Solo la mappa"
 
@@ -302,6 +306,10 @@ msgstr "Prima analizza il disco"
 msgctxt "CommandTexts"
 msgid "Search"
 msgstr "Cerca"
+
+msgctxt "CommandTexts"
+msgid "Select an item"
+msgstr "Seleziona un elemento"
 
 msgctxt "CommandTexts"
 msgid "Settings"
@@ -703,6 +711,24 @@ msgctxt "MainStatusBar"
 msgid "Units: like File Explorer"
 msgstr "Unità: come Esplora file"
 
+msgctxt "MainStatusBar"
+msgid "{0} file"
+msgid_plural "{0} files"
+msgstr[0] "{0} file"
+msgstr[1] "{0} file"
+
+msgctxt "MainStatusBar"
+msgid "{0} selected · {1}"
+msgid_plural "{0} selected · {1}"
+msgstr[0] "{0} selezionato · {1}"
+msgstr[1] "{0} selezionati · {1}"
+
+msgctxt "MainStatusBar"
+msgid "{n} already included, counted once"
+msgid_plural "{n} already included, counted once"
+msgstr[0] "{n} già incluso, contato una volta"
+msgstr[1] "{n} già inclusi, contati una volta"
+
 msgctxt "MainToolBar"
 msgid "Toolbar"
 msgstr "Barra degli strumenti"
@@ -792,6 +818,34 @@ msgid "Analysis of {0} complete · {1} file in {2} folders"
 msgid_plural "Analysis of {0} complete · {1} files in {2} folders"
 msgstr[0] "Analisi di {0} completata · {1} file in {2} cartelle"
 msgstr[1] "Analisi di {0} completata · {1} file in {2} cartelle"
+
+msgctxt "NoticeWords"
+msgid "{0} row copied"
+msgid_plural "{0} rows copied"
+msgstr[0] "{0} riga copiata"
+msgstr[1] "{0} righe copiate"
+
+msgctxt "OpenManyDialog"
+msgid "Cancel"
+msgstr "Annulla"
+
+msgctxt "OpenManyDialog"
+msgid "Each one opens with its program: there may be {n} window."
+msgid_plural "Each one opens with its program: there may be {n} windows."
+msgstr[0] "Ognuno si apre con il suo programma: potrebbe aprirsi {n} finestra."
+msgstr[1] "Ognuno si apre con il suo programma: potrebbero aprirsi {n} finestre."
+
+msgctxt "OpenManyDialog"
+msgid "Open {n} item"
+msgid_plural "Open {n} items"
+msgstr[0] "Apri {n} elemento"
+msgstr[1] "Apri {n} elementi"
+
+msgctxt "OpenManyDialog"
+msgid "Open {n} item?"
+msgid_plural "Open {n} items?"
+msgstr[0] "Aprire {n} elemento?"
+msgstr[1] "Aprire {n} elementi?"
 
 msgctxt "OperationLook"
 msgid "Analysis of {0}"
@@ -1118,6 +1172,76 @@ msgstr "Nessun risultato"
 msgctxt "Select"
 msgid "Search"
 msgstr "Cerca"
+
+msgctxt "SelectionBar"
+msgid "Clear selection"
+msgstr "Deseleziona tutto"
+
+msgctxt "SelectionBar"
+msgid "Esc"
+msgstr "Esc"
+
+msgctxt "SelectionBar"
+msgid "Inside another selected item: counted once"
+msgstr "Dentro un altro elemento selezionato: contato una volta"
+
+msgctxt "SelectionBar"
+msgid "More actions"
+msgstr "Altre azioni"
+
+msgctxt "SelectionBar"
+msgid "Recycle Bin"
+msgstr "Cestino"
+
+msgctxt "SelectionBar"
+msgid "Select a file or folder to see what you can do with it"
+msgstr "Seleziona un file o una cartella per vedere cosa puoi farci"
+
+msgctxt "SelectionBar"
+msgid "Show"
+msgstr "Mostra"
+
+msgctxt "SelectionBar"
+msgid "{n} already included"
+msgid_plural "{n} already included"
+msgstr[0] "{n} già incluso"
+msgstr[1] "{n} già inclusi"
+
+msgctxt "SelectionBar"
+msgid "{n} system item"
+msgid_plural "{n} system items"
+msgstr[0] "{n} elemento di sistema"
+msgstr[1] "{n} elementi di sistema"
+
+msgctxt "SelectionTexts"
+msgid "Allocated"
+msgstr "Spazio occupato"
+
+msgctxt "SelectionTexts"
+msgid "Bytes"
+msgstr "Byte"
+
+msgctxt "SelectionTexts"
+msgid "Folder"
+msgstr "Cartella"
+
+msgctxt "SelectionTexts"
+msgid "Modified"
+msgstr "Modificato"
+
+msgctxt "SelectionTexts"
+msgid "Name"
+msgstr "Nome"
+
+msgctxt "SelectionTexts"
+msgid "Size"
+msgstr "Dimensione"
+
+msgctxt "SelectionTexts"
+msgid "{0} item · {1}"
+msgid_plural "{0} items · {1}"
+msgstr[0] "{0} elemento · {1}"
+msgstr[1] "{0} elementi · {1}"
 
 msgctxt "Splitter"
 msgid "Resize"

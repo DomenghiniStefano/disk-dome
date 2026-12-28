@@ -4,8 +4,8 @@
 // (`explore-api.slint`, wired by `src/explore.rs`); the screen lays the parts out in the view chosen and hands the
 // table's room and the map's size over each time Rust shows a scan.
 //
-// Not built here: the File list, file actions and the menu of the selected items, which the screen only asks for
-// (`item-menu-requested`; rule 3: their own cards).
+// The menu of the selected items opens over it (`item-menu.slint`). Not built here: the File list and the file actions
+// (rule 3: their own cards).
 
 import {
     Border,
@@ -20,6 +20,7 @@ import { FileTypesPanel } from "../file-types-panel.slint";
 import { ExploreApi, ItemSource } from "explore-api.slint";
 import { ExploreBar } from "explore-bar.slint";
 import { ExploreTable } from "explore-table.slint";
+import { ItemMenu } from "item-menu.slint";
 import { MapPane } from "map-pane.slint";
 
 export { ExploreApi, ItemSource }
@@ -137,5 +138,11 @@ export component ExploreScreen inherits Rectangle {
         min-before: Size.table-min;
         min-after: Size.treemap-min;
         label: @tr("Resize the map");
+    }
+
+    // The menu of the selected items, at the points the table and the map ask for (§ 6.3).
+    ItemMenu {
+        width: root.width;
+        height: root.height;
     }
 }
