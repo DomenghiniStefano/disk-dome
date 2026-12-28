@@ -5,7 +5,9 @@
 //! map's zoom with its breadcrumb (§ 4.4), the layouts, the splitter back at 42 %, Ctrl+Alt+P and the side panel's
 //! highlight in the map (§ 2.1); and another drive shown and this one again (§ 2.1: each scanned tab keeps its open
 //! folders, selection, zoom and side panel; the sort is the window's), a new scan of the drive starting afresh with the
-//! side panel's mode kept, and a forgotten drive letting its tree go.
+//! side panel's mode kept, and a forgotten drive letting its tree go. The other parts' way in: `select`, `refresh`
+//! after an edit of the model, `zoom_to`, the menu of the selected items asked from the table and the map; the columns,
+//! sort and layout back after a restart (on the main window, through the settings' text); and Explore's frame time.
 
 #![cfg(feature = "kit")]
 
@@ -14,16 +16,18 @@ mod support;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, RwLock};
+use std::time::Duration;
 
 use diskdome_core::SharedTree;
 use diskdome_platform::clock::offset_at;
 use diskdome_ui::explore::{
-    forget_on, install_on, prepare, refresh_on, select_on, selection_on, show_on, zoom_to_on,
+    self, forget_on, install_on, prepare, refresh_on, select_on, selection_on, show_on, zoom_to_on,
 };
 use diskdome_ui::generated::{
-    ExploreApi, ExploreView, FileTypesApi, FileTypesMode, ItemSource, KitExploreHarness, MenuEntry,
-    MenuEntryKind, TableRow, TreemapRect,
+    ExploreApi, ExploreView, FileTypesApi, FileTypesMode, ItemSource, KitExploreHarness, MainWindow,
+    MenuEntry, MenuEntryKind, TableRow, TableSortDirection, TreemapRect,
 };
+use diskdome_ui::settings::{self, Settings};
 use diskdome_ui::{design_system, scan_time};
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::{named, only, press_button};
@@ -897,4 +901,63 @@ fn a_right_click_in_the_map_asks_for_the_items_menu() {
     let (source, x, y) = heard[0];
     assert_eq!(source, ItemSource::Map);
     assert!((x - at_x).abs() <= 1.0 && (y - at_y).abs() <= 1.0, "at ({x}, {y}), clicked at ({at_x}, {at_y})");
+}
+
+/// § 4.9, § 2.1: the Tree's columns and sort, the view and the splitters the user left come back at the next launch,
+/// through the settings file's text.
+#[test]
+fn the_columns_sort_and_layout_come_back_after_a_restart() {
+    let _headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    slint::select_bundled_translation("en").expect("a bundled language");
+    let first = MainWindow::new().expect("the main window compiles");
+    settings::install(&first, Settings::default(), None);
+    explore::install(&first);
+    explore::show(&first, "C:", scan(), None);
+    let api = first.global::<ExploreApi>();
+    api.invoke_column_toggled("created".into());
+    api.invoke_sort_requested(0, TableSortDirection::Ascending);
+    api.set_view(ExploreView::Map);
+    api.set_table_share(0.3);
+    api.set_panel_width(300.0);
+    api.set_panel_hidden(true);
+    explore::remember(&first);
+    let saved = settings::parse(&settings::write(&settings::current(&first)));
+    drop(first);
+
+    let second = MainWindow::new().expect("the main window compiles");
+    settings::install(&second, saved, None);
+    explore::install(&second);
+    let api = second.global::<ExploreApi>();
+    let titles: Vec<String> = api
+        .get_columns()
+        .iter()
+        .map(|column| column.title.to_string())
+        .collect();
+    assert_eq!(titles, [&DEFAULT_TITLES[..], &["Created"]].concat());
+    assert_eq!(api.get_sort_column(), 0, "sorted by Name");
+    assert_eq!(api.get_sort_direction(), TableSortDirection::Ascending);
+    assert_eq!(api.get_view(), ExploreView::Map);
+    assert_eq!(api.get_table_share(), 0.3);
+    assert_eq!(api.get_panel_width(), 300.0);
+    assert!(api.get_panel_hidden());
+}
+
+/// Full redraws of Explore over `scan()` measured, the fastest kept.
+const FRAMES: usize = 20;
+
+/// Explore's frame, a full redraw of the screen in «Both» over `scan()`: the fastest of `FRAMES`, printed to compare
+/// before and after a change of the screen (`--release -- --nocapture`); no limit, the map is not drawn again (only on
+/// resize or zoom).
+#[test]
+fn explore_frame_time() {
+    let mut window = Window::open();
+    let mut fastest = Duration::MAX;
+    for _ in 0..FRAMES {
+        window.headless.request_redraw();
+        if let Some(time) = window.headless.frame() {
+            fastest = fastest.min(time);
+        }
+    }
+    println!("Explore frame: {fastest:?}");
+    assert!(fastest < Duration::MAX, "a frame was drawn");
 }

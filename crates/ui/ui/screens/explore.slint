@@ -4,8 +4,8 @@
 // (`explore-api.slint`, wired by `src/explore.rs`); the screen lays the parts out in the view chosen and hands the
 // table's room and the map's size over each time Rust shows a scan.
 //
-// Not built here: the File list, the columns saved between sessions (no settings file yet), file actions and the
-// context menu (rule 3: their own cards).
+// Not built here: the File list, file actions and the menu of the selected items, which the screen only asks for
+// (`item-menu-requested`; rule 3: their own cards).
 
 import {
     Border,

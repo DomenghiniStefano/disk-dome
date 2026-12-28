@@ -147,10 +147,10 @@ export global ExploreApi {
     // A breadcrumb segment: back up to that folder of `trail`.
     callback trail-activated(index: int);
 
-    // The layout and the panes, remembered for the session (no settings file yet): kept here, so a new scan or another
-    // drive's Explore finds them as the user left them. The table's share of the content's height under the bar in
-    // «Both» (the map, its header included, has the rest: `map-default` until the user moves the splitter), the side
-    // panel's width, and whether it is hidden.
+    // The layout and the panes, kept here so a new scan or another drive's Explore finds them as the user left them, and
+    // saved between sessions by Rust (`src/explore.rs`, in the settings). The table's share of the content's height
+    // under the bar in «Both» (the map, its header included, has the rest: `map-default` until the user moves the
+    // splitter), the side panel's width, and whether it is hidden.
     in-out property <ExploreView> view: ExploreView.both;
     out property <percent> map-default: 42%;
     in-out property <float> table-share: 100% - ExploreApi.map-default;

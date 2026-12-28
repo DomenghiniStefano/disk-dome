@@ -44,6 +44,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     window.show()?;
     title_bar::take_over(window.as_weak(), regions, on_title_bar_event);
     slint::run_event_loop()?;
+    explore::remember(&window);
     settings::remember_window(&window);
     Ok(())
 }

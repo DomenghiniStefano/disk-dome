@@ -153,16 +153,18 @@ reads one; `diskdome-cli summary-compare` compares two.
 
 ## Settings
 
-Every choice of `docs/screens.md` § 6.10, the window's size, Explore's layout, the tables' columns, the saved filters
-and the recent lists live in `%LOCALAPPDATA%\DiskDome\settings.txt` (`crates/ui/src/settings.rs`): UTF-8 `key = value`
-lines, a list one line per item, `#` for comments. A key DiskDome does not know is skipped, a value it cannot read keeps
-its default (the log says which), a file that is not text gives the defaults. Each change is saved at once, written to
-`settings.txt.part` and renamed over the file. The app reads it before the window opens: the language is selected
-(`slint::select_bundled_translation`, only when forced), the window takes its saved size and maximised state, and the
+Every choice of `docs/screens.md` § 6.10, the window's size, Explore's layout, the tables' columns and the Tree's sort,
+the saved filters and the recent lists live in `%LOCALAPPDATA%\DiskDome\settings.txt` (`crates/ui/src/settings.rs`):
+UTF-8 `key = value` lines, a list one line per item, `#` for comments. A key DiskDome does not know is skipped, a value
+it cannot read keeps its default (the log says which), a file that is not text gives the defaults. Each change is saved
+at once, written to `settings.txt.part` and renamed over the file. The app reads it before the window opens: the
+language is selected (`slint::select_bundled_translation`, only when forced), the window takes its saved size and
+maximised state, and the
 theme, the density, the units and reduced motion are set on the window (`Theme.mode`, `Size.compact`,
 `table_cells::set_units`, `Motion.reduced`). «Like Windows» and reduced motion follow Windows while the app runs:
 `diskdome_platform::appearance` reads the apps' theme and «Animation effects» every 2 s. The window's size is kept as
-it closes. Nothing in the file leaves the PC.
+it closes, and so are Explore's columns, sort and layout (`explore::remember`), put back by `explore::install`. Nothing in
+the file leaves the PC.
 
 ## Keeping the model current
 

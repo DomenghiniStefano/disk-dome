@@ -5,7 +5,8 @@
 //! selection both share is `crate::explore_selection`'s. Each scanned drive keeps its own Explore (§ 2.1: «switching
 //! tab is instant: each scanned tab keeps its model, selection, expanded folders and zoom»), its side panel's list
 //! included; the columns and the sort are the window's, one table look for every drive (§ 4.9). `install` wires the
-//! screen's `ExploreApi` once; `show` gives it a drive's scan (the poll timer of `crate::scan` calls it when the current
+//! screen's `ExploreApi` once and puts back the columns, the sort and the layout the settings keep, which `remember`
+//! saves as the window closes; `show` gives it a drive's scan (the poll timer of `crate::scan` calls it when the current
 //! tab's scan ends or the tab becomes current) with what `prepare` read of it on the scan's worker, `forget` drops a
 //! drive's (its tree replaced, or its tab closed).
 
@@ -24,10 +25,11 @@ use crate::explore_selection::{self, Selection};
 use crate::explore_tree::{Sort, SortKey, TreeRows, in_tree, read};
 use crate::file_types::{FileTypes, Highlight, Look, WindowLook};
 use crate::generated::{
-    ExploreApi, FileTypesFilter, InkTone, MainWindow, TableCell, TableColumn, TableEntryKind,
+    ExploreApi, FileTypesFilter, InkTone, MainWindow, Size, TableCell, TableColumn, TableEntryKind,
     TableRow, TableSortDirection, TableTreeAction,
 };
 use crate::map_view::{MapView, TreeDrive};
+use crate::settings::{self, SavedColumn, SavedColumns, SavedLayout, SavedSort, Settings};
 use crate::table_cells::{cell, count_cell, date_cell, flat_row, percent_cell, size_cell};
 use crate::table_columns::{ColumnSpec, ColumnsState};
 
@@ -97,9 +99,50 @@ thread_local! {
     static EXPLORER: RefCell<Option<Rc<dyn Any>>> = const { RefCell::new(None) };
 }
 
-/// Wires the main window's Explore once, before any scan.
+/// Wires the main window's Explore once, before any scan, as the user left it (§ 4.9, § 2.1): the Tree's columns and
+/// sort, the view and the splitters, from the settings (`crate::settings`, installed first).
 pub fn install(window: &MainWindow) {
     install_on(window);
+    let Some(explorer) = explorer::<MainWindow>() else {
+        return;
+    };
+    explorer.put_back(&window.api(), &settings::current(window));
+}
+
+/// Keeps Explore as the user leaves it, as the window closes (§ 4.9, § 2.1): the Tree's columns and sort, the view and
+/// the splitters, in the settings.
+pub fn remember(window: &MainWindow) {
+    let Some(explorer) = explorer::<MainWindow>() else {
+        return;
+    };
+    let api = window.api();
+    let columns = explorer
+        .columns
+        .all()
+        .into_iter()
+        .map(|column| SavedColumn {
+            id: column.id.to_owned(),
+            width: column.width,
+            shown: column.shown,
+        })
+        .collect();
+    let sort = SavedSort {
+        id: explorer.sorted.get().to_owned(),
+        descending: explorer.sort.get().descending,
+    };
+    // A splitter the user never moved keeps no value, so a new default reaches them.
+    let panel_width = api.get_panel_width();
+    let layout = SavedLayout {
+        view: api.get_view(),
+        table_share: Some(api.get_table_share()),
+        panel_width: (panel_width != window.global::<Size>().get_side_panel()).then_some(panel_width),
+        panel_hidden: api.get_panel_hidden(),
+    };
+    settings::update(window, |settings| {
+        settings.tree_columns = SavedColumns(columns);
+        settings.tree_sort = Some(sort);
+        settings.explore_layout = layout;
+    });
 }
 
 /// What Explore needs of a scan besides its rows, read in passes over every entry: the totals per file type (the side
@@ -512,6 +555,42 @@ impl<C: ExploreWindow> Explorer<C> {
             explore_selection::show(&api, explore);
         }
         self.notify.reset();
+    }
+
+    /// The Tree's columns and sort, the view and the splitters as `settings` keep them; a value they do not hold keeps
+    /// the screen's default.
+    fn put_back(&self, api: &ExploreApi<'_>, settings: &Settings) {
+        let saved: Vec<(&str, f32, bool)> = settings
+            .tree_columns
+            .0
+            .iter()
+            .map(|column| (column.id.as_str(), column.width, column.shown))
+            .collect();
+        self.columns.arrange(&saved);
+        if let Some(sort) = &settings.tree_sort
+            && let Some(&id) = COLUMNS.iter().find(|&&id| id == sort.id)
+        {
+            self.sort.set(Sort {
+                key: sort_key(id),
+                descending: sort.descending,
+            });
+            self.sorted.set(id);
+            api.set_sort_direction(if sort.descending {
+                TableSortDirection::Descending
+            } else {
+                TableSortDirection::Ascending
+            });
+        }
+        self.show_columns(api);
+        let layout = settings.explore_layout;
+        api.set_view(layout.view);
+        if let Some(share) = layout.table_share {
+            api.set_table_share(share);
+        }
+        if let Some(width) = layout.panel_width {
+            api.set_panel_width(width);
+        }
+        api.set_panel_hidden(layout.panel_hidden);
     }
 
     /// Runs `change` on `drive`'s Explore, shown or not (`api` only when it is the one shown); when shown, the screen
