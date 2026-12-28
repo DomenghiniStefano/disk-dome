@@ -226,7 +226,7 @@ pub fn picker_entries(
     entries
 }
 
-fn separator() -> MenuEntry {
+pub(crate) fn separator() -> MenuEntry {
     MenuEntry {
         kind: MenuEntryKind::Separator,
         ..Default::default()

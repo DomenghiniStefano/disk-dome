@@ -83,6 +83,286 @@ msgctxt "CleanupScreen"
 msgid "Clean-up"
 msgstr "Pulizia"
 
+msgctxt "CommandTexts"
+msgid "About DiskDome"
+msgstr "Informazioni su DiskDome"
+
+msgctxt "CommandTexts"
+msgid "Activity"
+msgstr "Attività"
+
+msgctxt "CommandTexts"
+msgid "Alt"
+msgstr "Alt"
+
+msgctxt "CommandTexts"
+msgid "Back"
+msgstr "Indietro"
+
+msgctxt "CommandTexts"
+msgid "Clean-up"
+msgstr "Pulizia"
+
+msgctxt "CommandTexts"
+msgid "Close tab"
+msgstr "Chiudi la scheda"
+
+msgctxt "CommandTexts"
+msgid "Command palette"
+msgstr "Tavolozza dei comandi"
+
+msgctxt "CommandTexts"
+msgid "Copy full path"
+msgstr "Copia il percorso completo"
+
+msgctxt "CommandTexts"
+msgid "Copy name"
+msgstr "Copia il nome"
+
+msgctxt "CommandTexts"
+msgid "Copy parent folder"
+msgstr "Copia la cartella superiore"
+
+msgctxt "CommandTexts"
+msgid "Copy the selection as a list"
+msgstr "Copia la selezione come elenco"
+
+msgctxt "CommandTexts"
+msgid "Copy"
+msgstr "Copia"
+
+msgctxt "CommandTexts"
+msgid "Ctrl"
+msgstr "Ctrl"
+
+msgctxt "CommandTexts"
+msgid "Cut"
+msgstr "Taglia"
+
+msgctxt "CommandTexts"
+msgid "Del"
+msgstr "Canc"
+
+msgctxt "CommandTexts"
+msgid "Delete permanently"
+msgstr "Elimina definitivamente"
+
+msgctxt "CommandTexts"
+msgid "Enter"
+msgstr "Invio"
+
+msgctxt "CommandTexts"
+msgid "Explore"
+msgstr "Esplora"
+
+msgctxt "CommandTexts"
+msgid "Export the selection…"
+msgstr "Esporta la selezione…"
+
+msgctxt "CommandTexts"
+msgid "Export…"
+msgstr "Esporta…"
+
+msgctxt "CommandTexts"
+msgid "Filter: this extension"
+msgstr "Filtra: questa estensione"
+
+msgctxt "CommandTexts"
+msgid "Filter: this folder"
+msgstr "Filtra: questa cartella"
+
+msgctxt "CommandTexts"
+msgid "Filters"
+msgstr "Filtri"
+
+msgctxt "CommandTexts"
+msgid "Forward"
+msgstr "Avanti"
+
+msgctxt "CommandTexts"
+msgid "Help"
+msgstr "Guida"
+
+msgctxt "CommandTexts"
+msgid "Keyboard shortcuts"
+msgstr "Scorciatoie da tastiera"
+
+msgctxt "CommandTexts"
+msgid "Move the tab left"
+msgstr "Sposta la scheda a sinistra"
+
+msgctxt "CommandTexts"
+msgid "Move the tab right"
+msgstr "Sposta la scheda a destra"
+
+msgctxt "CommandTexts"
+msgid "Move to the Recycle Bin"
+msgstr "Sposta nel Cestino"
+
+msgctxt "CommandTexts"
+msgid "Move to…"
+msgstr "Sposta in…"
+
+msgctxt "CommandTexts"
+msgid "Next tab"
+msgstr "Scheda successiva"
+
+msgctxt "CommandTexts"
+msgid "No scan is running"
+msgstr "Nessuna analisi in corso"
+
+msgctxt "CommandTexts"
+msgid "Not available yet"
+msgstr "Non ancora disponibile"
+
+msgctxt "CommandTexts"
+msgid "Nothing to go back to"
+msgstr "Niente a cui tornare"
+
+msgctxt "CommandTexts"
+msgid "Nothing to go forward to"
+msgstr "Niente più avanti"
+
+msgctxt "CommandTexts"
+msgid "Only the map"
+msgstr "Solo la mappa"
+
+msgctxt "CommandTexts"
+msgid "Only the table"
+msgstr "Solo la tabella"
+
+msgctxt "CommandTexts"
+msgid "Open a drive or folder"
+msgstr "Apri un disco o una cartella"
+
+msgctxt "CommandTexts"
+msgid "Open terminal here"
+msgstr "Apri nel terminale"
+
+msgctxt "CommandTexts"
+msgid "Open"
+msgstr "Apri"
+
+msgctxt "CommandTexts"
+msgid "Overview"
+msgstr "Panoramica"
+
+msgctxt "CommandTexts"
+msgid "Paste"
+msgstr "Incolla"
+
+msgctxt "CommandTexts"
+msgid "PgDn"
+msgstr "PagGiù"
+
+msgctxt "CommandTexts"
+msgid "PgUp"
+msgstr "PagSu"
+
+msgctxt "CommandTexts"
+msgid "Previous tab"
+msgstr "Scheda precedente"
+
+msgctxt "CommandTexts"
+msgid "Properties"
+msgstr "Proprietà"
+
+msgctxt "CommandTexts"
+msgid "Rename"
+msgstr "Rinomina"
+
+msgctxt "CommandTexts"
+msgid "Reopen the closed tab"
+msgstr "Riapri la scheda chiusa"
+
+msgctxt "CommandTexts"
+msgid "Report a problem"
+msgstr "Segnala un problema"
+
+msgctxt "CommandTexts"
+msgid "Rescan the drive"
+msgstr "Analizza di nuovo il disco"
+
+msgctxt "CommandTexts"
+msgid "Rescan this folder"
+msgstr "Analizza di nuovo questa cartella"
+
+msgctxt "CommandTexts"
+msgid "Scan a folder…"
+msgstr "Analizza una cartella…"
+
+msgctxt "CommandTexts"
+msgid "Scan again"
+msgstr "Analizza di nuovo"
+
+msgctxt "CommandTexts"
+msgid "Scan the drive first"
+msgstr "Prima analizza il disco"
+
+msgctxt "CommandTexts"
+msgid "Search"
+msgstr "Cerca"
+
+msgctxt "CommandTexts"
+msgid "Settings"
+msgstr "Impostazioni"
+
+msgctxt "CommandTexts"
+msgid "Shift"
+msgstr "Maiusc"
+
+msgctxt "CommandTexts"
+msgid "Show in File Explorer"
+msgstr "Mostra in Esplora file"
+
+msgctxt "CommandTexts"
+msgid "Show in the tree"
+msgstr "Mostra nell'albero"
+
+msgctxt "CommandTexts"
+msgid "Show or hide the side panel"
+msgstr "Mostra o nascondi il pannello laterale"
+
+msgctxt "CommandTexts"
+msgid "Show the file list"
+msgstr "Mostra l'elenco dei file"
+
+msgctxt "CommandTexts"
+msgid "Show the tree"
+msgstr "Mostra l'albero"
+
+msgctxt "CommandTexts"
+msgid "Statistics"
+msgstr "Statistiche"
+
+msgctxt "CommandTexts"
+msgid "Stop"
+msgstr "Ferma"
+
+msgctxt "CommandTexts"
+msgid "Tab"
+msgstr "Tab"
+
+msgctxt "CommandTexts"
+msgid "The scan is running"
+msgstr "L'analisi è in corso"
+
+msgctxt "CommandTexts"
+msgid "The table, with the map under it"
+msgstr "La tabella, con la mappa sotto"
+
+msgctxt "CommandTexts"
+msgid "Timeline"
+msgstr "Cronologia"
+
+msgctxt "CommandTexts"
+msgid "Undo"
+msgstr "Annulla"
+
+msgctxt "CommandTexts"
+msgid "Zoom here in the map"
+msgstr "Ingrandisci qui nella mappa"
+
 msgctxt "DismissButton"
 msgid "Close"
 msgstr "Chiudi"
@@ -438,10 +718,6 @@ msgid "Units: like File Explorer"
 msgstr "Unità: come Esplora file"
 
 msgctxt "MainToolBar"
-msgid "About DiskDome"
-msgstr "Informazioni su DiskDome"
-
-msgctxt "MainToolBar"
 msgid "Alt+←"
 msgstr "Alt+←"
 
@@ -450,44 +726,8 @@ msgid "Back"
 msgstr "Indietro"
 
 msgctxt "MainToolBar"
-msgid "Command palette"
-msgstr "Tavolozza dei comandi"
-
-msgctxt "MainToolBar"
 msgid "Ctrl+,"
 msgstr "Ctrl+,"
-
-msgctxt "MainToolBar"
-msgid "Ctrl+K"
-msgstr "Ctrl+K"
-
-msgctxt "MainToolBar"
-msgid "Ctrl+Shift+E"
-msgstr "Ctrl+Maiusc+E"
-
-msgctxt "MainToolBar"
-msgid "Ctrl+\\"
-msgstr "Ctrl+\\"
-
-msgctxt "MainToolBar"
-msgid "Export…"
-msgstr "Esporta…"
-
-msgctxt "MainToolBar"
-msgid "F1"
-msgstr "F1"
-
-msgctxt "MainToolBar"
-msgid "Help"
-msgstr "Guida"
-
-msgctxt "MainToolBar"
-msgid "Keyboard shortcuts"
-msgstr "Scorciatoie da tastiera"
-
-msgctxt "MainToolBar"
-msgid "Report a problem"
-msgstr "Segnala un problema"
 
 msgctxt "MainToolBar"
 msgid "Scan again"

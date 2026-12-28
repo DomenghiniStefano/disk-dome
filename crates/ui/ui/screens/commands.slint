@@ -1,0 +1,211 @@
+// The app's commands (§ 6.19, § 6.2, § 6.3): their names, icons, the reasons one cannot run now and the names of the
+// keys their shortcuts are written with. Rust keeps the one list, its shortcuts, its states and its handlers
+// (`src/commands.rs`) and asks here for the words, so the app menu, the command palette and the shortcuts dialog say
+// every command the same way; the window hands Rust its keys (`CommandsApi.key-pressed`, `app.slint`).
+
+import { Icons, MenuEntry } from "@dome-ui";
+
+// Every command, one name each: Rust's `Command` maps onto it (a section, a layout and a table kind are one name each).
+export enum CommandName {
+    back,
+    forward,
+    overview,
+    explore,
+    cleanup,
+    timeline,
+    statistics,
+    activity,
+    scan-again,
+    stop,
+    search,
+    filters,
+    settings,
+    export,
+    palette,
+    shortcuts,
+    help,
+    report,
+    about,
+    open,
+    show-in-explorer,
+    open-terminal,
+    properties,
+    copy,
+    copy-path,
+    copy-name,
+    copy-parent,
+    copy-list,
+    export-selection,
+    rescan,
+    rescan-drive,
+    zoom-here,
+    show-in-tree,
+    filter-extension,
+    filter-folder,
+    rename,
+    move-to,
+    cut,
+    paste,
+    recycle,
+    delete-permanently,
+    undo,
+    layout-table,
+    layout-both,
+    layout-map,
+    table-tree,
+    table-list,
+    side-panel,
+    next-tab,
+    previous-tab,
+    new-tab,
+    close-tab,
+    reopen-tab,
+    open-folder,
+    move-tab-left,
+    move-tab-right,
+}
+
+// Why a command cannot run now (§ 6.13: a disabled control says why); `none` when it can.
+export enum CommandReason {
+    none,
+    not-yet,
+    scan-first,
+    nothing-back,
+    nothing-forward,
+    scan-running,
+    no-scan-running,
+}
+
+// The commands' words.
+export global CommandTexts {
+    // The keys' names as Windows writes them in the interface's language (§ 6.19: Maiusc, Canc, Invio, PagSu in
+    // Italian); Rust joins them with `+` (`commands::shortcut_text`).
+    out property <string> ctrl: @tr("Ctrl");
+    out property <string> shift: @tr("Shift");
+    out property <string> alt: @tr("Alt");
+    out property <string> enter: @tr("Enter");
+    out property <string> delete: @tr("Del");
+    out property <string> page-up: @tr("PgUp");
+    out property <string> page-down: @tr("PgDn");
+    out property <string> tab: @tr("Tab");
+
+    // The command's name, in Explorer's verbs where Windows has one (§ 6.3).
+    public pure function label(name: CommandName) -> string {
+        return name == CommandName.back ? @tr("Back")
+            : name == CommandName.forward ? @tr("Forward")
+            : name == CommandName.overview ? @tr("Overview")
+            : name == CommandName.explore ? @tr("Explore")
+            : name == CommandName.cleanup ? @tr("Clean-up")
+            : name == CommandName.timeline ? @tr("Timeline")
+            : name == CommandName.statistics ? @tr("Statistics")
+            : name == CommandName.activity ? @tr("Activity")
+            : name == CommandName.scan-again ? @tr("Scan again")
+            : name == CommandName.stop ? @tr("Stop")
+            : name == CommandName.search ? @tr("Search")
+            : name == CommandName.filters ? @tr("Filters")
+            : name == CommandName.settings ? @tr("Settings")
+            : name == CommandName.export ? @tr("Export…")
+            : name == CommandName.palette ? @tr("Command palette")
+            : name == CommandName.shortcuts ? @tr("Keyboard shortcuts")
+            : name == CommandName.help ? @tr("Help")
+            : name == CommandName.report ? @tr("Report a problem")
+            : name == CommandName.about ? @tr("About DiskDome")
+            : name == CommandName.open ? @tr("Open")
+            : name == CommandName.show-in-explorer ? @tr("Show in File Explorer")
+            : name == CommandName.open-terminal ? @tr("Open terminal here")
+            : name == CommandName.properties ? @tr("Properties")
+            : name == CommandName.copy ? @tr("Copy")
+            : name == CommandName.copy-path ? @tr("Copy full path")
+            : name == CommandName.copy-name ? @tr("Copy name")
+            : name == CommandName.copy-parent ? @tr("Copy parent folder")
+            : name == CommandName.copy-list ? @tr("Copy the selection as a list")
+            : name == CommandName.export-selection ? @tr("Export the selection…")
+            : name == CommandName.rescan ? @tr("Rescan this folder")
+            : name == CommandName.rescan-drive ? @tr("Rescan the drive")
+            : name == CommandName.zoom-here ? @tr("Zoom here in the map")
+            : name == CommandName.show-in-tree ? @tr("Show in the tree")
+            : name == CommandName.filter-extension ? @tr("Filter: this extension")
+            : name == CommandName.filter-folder ? @tr("Filter: this folder")
+            : name == CommandName.rename ? @tr("Rename")
+            : name == CommandName.move-to ? @tr("Move to…")
+            : name == CommandName.cut ? @tr("Cut")
+            : name == CommandName.paste ? @tr("Paste")
+            : name == CommandName.recycle ? @tr("Move to the Recycle Bin")
+            : name == CommandName.delete-permanently ? @tr("Delete permanently")
+            : name == CommandName.undo ? @tr("Undo")
+            : name == CommandName.layout-table ? @tr("Only the table")
+            : name == CommandName.layout-both ? @tr("The table, with the map under it")
+            : name == CommandName.layout-map ? @tr("Only the map")
+            : name == CommandName.table-tree ? @tr("Show the tree")
+            : name == CommandName.table-list ? @tr("Show the file list")
+            : name == CommandName.side-panel ? @tr("Show or hide the side panel")
+            : name == CommandName.next-tab ? @tr("Next tab")
+            : name == CommandName.previous-tab ? @tr("Previous tab")
+            : name == CommandName.new-tab ? @tr("Open a drive or folder")
+            : name == CommandName.close-tab ? @tr("Close tab")
+            : name == CommandName.reopen-tab ? @tr("Reopen the closed tab")
+            : name == CommandName.open-folder ? @tr("Scan a folder…")
+            : name == CommandName.move-tab-left ? @tr("Move the tab left")
+            : @tr("Move the tab right");
+    }
+
+    // Why it cannot run now, said in its tooltip and beside it in the palette; empty when it can.
+    public pure function reason(reason: CommandReason) -> string {
+        return reason == CommandReason.not-yet ? @tr("Not available yet")
+            : reason == CommandReason.scan-first ? @tr("Scan the drive first")
+            : reason == CommandReason.nothing-back ? @tr("Nothing to go back to")
+            : reason == CommandReason.nothing-forward ? @tr("Nothing to go forward to")
+            : reason == CommandReason.scan-running ? @tr("The scan is running")
+            : reason == CommandReason.no-scan-running ? @tr("No scan is running")
+            : "";
+    }
+}
+
+// The commands' icons in menus and in the palette (§ 6.19, `docs/slint.md` › Icons); none where the set has no fitting
+// one (the sections, Cut, Paste, the tabs' moves); the layouts and the tree take the ViewSwitch's own
+// (`components/view-switch.slint`).
+export global CommandLook {
+    public pure function icon(name: CommandName) -> image {
+        return name == CommandName.back ? Icons.arrow-left
+            : name == CommandName.forward ? Icons.arrow-right
+            : name == CommandName.scan-again || name == CommandName.rescan || name == CommandName.rescan-drive ? Icons.refresh-cw
+            : name == CommandName.stop ? Icons.square
+            : name == CommandName.search ? Icons.search
+            : name == CommandName.filters || name == CommandName.filter-extension || name == CommandName.filter-folder ? Icons.filter
+            : name == CommandName.settings ? Icons.settings
+            : name == CommandName.export || name == CommandName.export-selection ? Icons.share
+            : name == CommandName.palette ? Icons.command
+            : name == CommandName.shortcuts ? Icons.keyboard
+            : name == CommandName.help ? Icons.circle-help
+            : name == CommandName.report ? Icons.bug
+            : name == CommandName.about || name == CommandName.properties ? Icons.info
+            : name == CommandName.open || name == CommandName.open-folder ? Icons.folder-open
+            : name == CommandName.show-in-explorer ? Icons.folder-search
+            : name == CommandName.open-terminal ? Icons.terminal
+            : name == CommandName.copy || name == CommandName.copy-path || name == CommandName.copy-name || name == CommandName.copy-parent ? Icons.copy
+            : name == CommandName.copy-list ? Icons.clipboard-list
+            : name == CommandName.rename ? Icons.pencil
+            : name == CommandName.move-to ? Icons.folder-input
+            : name == CommandName.recycle || name == CommandName.delete-permanently ? Icons.trash-2
+            : name == CommandName.undo || name == CommandName.reopen-tab ? Icons.history
+            : name == CommandName.layout-table || name == CommandName.table-tree || name == CommandName.show-in-tree ? Icons.list-tree
+            : name == CommandName.layout-both ? Icons.panel-bottom
+            : name == CommandName.layout-map ? Icons.layout-dashboard
+            : name == CommandName.side-panel ? Icons.panel-right
+            : name == CommandName.new-tab ? Icons.plus
+            : name == CommandName.close-tab ? Icons.x
+            : @image-url("");
+    }
+}
+
+// What the window asks of Rust's commands, and the app menu Rust lists from them.
+export global CommandsApi {
+    // The app menu (§ 6.19), its states as `commands::refresh` last found them.
+    in property <[MenuEntry]> app-menu;
+
+    // Run the command `id` (`commands::Command::id`), a menu's choice; nothing when it cannot run now.
+    callback run(id: string);
+    // A key the window's own key handler did not take: Rust runs the command whose shortcut it is and answers true,
+    // or answers false for a key no command with a handler has.
+    callback key-pressed(text: string, control: bool, alt: bool, shift: bool, meta: bool) -> bool;
+}

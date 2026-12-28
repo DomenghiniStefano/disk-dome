@@ -3,8 +3,9 @@
 // to action, its first scan's progress view, or the section the tab shows, § 6.11) with the notices' Toast over it,
 // the status bar and the window menu, composed from the screens in `screens/`, which build only on `@dome-ui` and the
 // app's own components. Rust feeds it through the screens' globals (`src/main_window.rs`, `src/scan.rs`,
-// `src/navigation.rs`, `src/notices.rs`). The window's keys: F6 to the notice and back, Esc closing it, Ctrl+1…6 choose
-// a section, Alt+← / → go back and forward (§ 6.2), then Explore's and the drive tabs' own.
+// `src/navigation.rs`, `src/notices.rs`, `src/commands.rs`). The window's keys: F6 to the notice and back, Esc closing
+// it, Explore's, then the commands' (Ctrl+1…6 choose a section, Alt+← / → go back and forward, F1 opens Help, § 6.2),
+// then the drive tabs' own.
 // User-visible text always goes through @tr() (English source, Italian translation).
 
 import {
@@ -27,7 +28,8 @@ import { DrivesApi } from "screens/drives-api.slint";
 import { TitleBar, WindowApi } from "screens/title-bar.slint";
 import { MainToolBar } from "screens/main-tool-bar.slint";
 import { SectionBar } from "screens/section-bar.slint";
-import { NavApi, NavKeys, Section } from "screens/nav-api.slint";
+import { NavApi, Section } from "screens/nav-api.slint";
+import { CommandsApi } from "screens/commands.slint";
 import { OverviewScreen } from "screens/overview.slint";
 import { CleanupScreen } from "screens/cleanup.slint";
 import { TimelineScreen } from "screens/timeline.slint";
@@ -121,6 +123,13 @@ export { MotionSwitch, Size, Theme } from "switches.slint"; // The run-time swit
 export { NumberTexts } from "number-texts.slint";
 
 // The screens' globals, answered by Rust (`src/main_window.rs`, `src/scan.rs`, `src/explore.rs`).
+export {
+    CommandLook,
+    CommandName,
+    CommandReason,
+    CommandsApi,
+    CommandTexts,
+} from "screens/commands.slint";
 export { DrivesApi } from "screens/drives-api.slint";
 export { ExploreApi } from "screens/explore.slint";
 export { NavApi, Section } from "screens/nav-api.slint";
@@ -172,8 +181,8 @@ export component MainWindow inherits DomeWindow {
     // and languages), so the window's keys (Ctrl+Tab…) work before any click; no ring shows until a key moves it.
     forward-focus: title-bar;
 
-    // The window's keys (§ 6.2) work whatever has the focus: Explore's while it shows, the sections' once the drive is
-    // scanned, Back and Forward, then the drive tabs'.
+    // The window's keys (§ 6.2) work whatever has the focus: Explore's while it shows, the commands' (the sections once
+    // the drive is scanned, Back and Forward, Help), then the drive tabs'.
     key-pressed(event) => {
         // F6 to the notice and back (§ 6.2), Esc closes it when nothing nearer took Esc.
         if toast.shortcut(event) == EventResult.accept {
@@ -186,16 +195,8 @@ export component MainWindow inherits DomeWindow {
         if root.explore-shown && ExploreApi.shortcut(event) == EventResult.accept {
             return accept;
         }
-        if root.scanned && NavKeys.section-index(event) >= 0 {
-            NavApi.go(NavKeys.section-at(NavKeys.section-index(event)));
-            return accept;
-        }
-        if NavKeys.back(event) {
-            NavApi.back();
-            return accept;
-        }
-        if NavKeys.forward(event) {
-            NavApi.forward();
+        // The commands' shortcuts (`src/commands.rs`): one with a handler takes its key, even when it cannot run now.
+        if CommandsApi.key-pressed(event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta) {
             return accept;
         }
         return title-bar.shortcut(event);

@@ -1,7 +1,7 @@
 // The sections and Back / Forward (§ 6.11, § 6.2): which section the current tab shows, whether Back and Forward have
-// somewhere to go, the drive's summary in the section bar, and the keys that move between them. Rust keeps each tab's
-// section and history (`src/navigation.rs`); the section bar, the toolbar's Back, the window's keys and the section
-// stubs ask through `NavApi`.
+// somewhere to go, the drive's summary in the section bar, and the sections' places in the bar. Rust keeps each tab's
+// section and history (`src/navigation.rs`); the section bar, the toolbar's Back, the commands (`src/commands.rs`)
+// and the section stubs ask through `NavApi`.
 
 // The sections, in the section bar's order, which is Ctrl+1…6's (§ 6.11).
 export enum Section { overview, explore, cleanup, timeline, statistics, activity }
@@ -26,7 +26,7 @@ export global NavApi {
     callback tab-shown(drive: string);
 }
 
-// The keys of § 6.2 that move between places, read by the window's key handler.
+// The sections' places in the bar, which are also Ctrl+1…6's (§ 6.2; the keys are the commands', `src/commands.rs`).
 export global NavKeys {
     // The sections in the bar's order.
     out property <[Section]> sections: [
@@ -38,24 +38,6 @@ export global NavKeys {
         Section.activity,
     ];
 
-    // Ctrl alone held: Ctrl+Shift+1… sorts the table and Ctrl+Alt+1… chooses Explore's layout (§ 6.2).
-    pure function control-only(event: KeyEvent) -> bool {
-        return event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && !event.modifiers.meta;
-    }
-
-    pure function alt-only(event: KeyEvent) -> bool {
-        return event.modifiers.alt && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.meta;
-    }
-
-    // Ctrl+1…6: the section's place in the bar; -1 for any other key.
-    public pure function section-index(event: KeyEvent) -> int {
-        if (!NavKeys.control-only(event)) {
-            return -1;
-        }
-        return event.text == "1" ? 0 : event.text == "2" ? 1 : event.text == "3" ? 2 : event.text == "4" ? 3
-            : event.text == "5" ? 4 : event.text == "6" ? 5 : -1;
-    }
-
     // The section at `index` in the bar's order.
     public pure function section-at(index: int) -> Section {
         return NavKeys.sections[index];
@@ -65,14 +47,5 @@ export global NavKeys {
     public pure function index-of(section: Section) -> int {
         return section == Section.overview ? 0 : section == Section.explore ? 1 : section == Section.cleanup ? 2
             : section == Section.timeline ? 3 : section == Section.statistics ? 4 : 5;
-    }
-
-    // Alt+← and Alt+→.
-    public pure function back(event: KeyEvent) -> bool {
-        return NavKeys.alt-only(event) && event.text == Key.LeftArrow;
-    }
-
-    public pure function forward(event: KeyEvent) -> bool {
-        return NavKeys.alt-only(event) && event.text == Key.RightArrow;
     }
 }

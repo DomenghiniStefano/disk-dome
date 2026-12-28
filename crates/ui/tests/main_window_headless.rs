@@ -157,7 +157,8 @@ enum Stop {
     Tabs,
     /// ↓ opens «+».
     Picker,
-    /// ↓ opens the app menu, which holds every entry of § 6.19, each disabled.
+    /// ↓ opens the app menu, which holds every entry of § 6.19: Help and Report a problem run, the others wait for
+    /// their cards.
     AppMenu,
     /// Space on Start's first card asks to scan.
     Content,
@@ -167,15 +168,15 @@ enum Stop {
 /// More Tabs than the stops before the content: a `MenuButton` may take two (its key scope and its button).
 const TAB_LIMIT: usize = 8;
 
-/// The app menu's entries (§ 6.19) that exist before their cards.
-const APP_MENU: [&str; 7] = [
-    "Export…",
-    "Command palette",
-    "Keyboard shortcuts",
-    "Settings",
-    "Help",
-    "Report a problem",
-    "About DiskDome",
+/// The app menu's entries (§ 6.19), and whether each runs already (`src/commands.rs`).
+const APP_MENU: [(&str, bool); 7] = [
+    ("Export…", false),
+    ("Command palette", false),
+    ("Keyboard shortcuts", false),
+    ("Settings", false),
+    ("Help", true),
+    ("Report a problem", true),
+    ("About DiskDome", false),
 ];
 
 /// Which stop holds the focus on Start, leaving the window as it was (Start current, menus closed).
@@ -193,13 +194,13 @@ fn probe(headless: &mut Headless, window: &MainWindow, scans: &RefCell<Vec<Strin
     let picker = menu_button(window, "Open a drive or folder").accessible_expanded() == Some(true);
     let app_menu = menu_button(window, "More").accessible_expanded() == Some(true);
     if app_menu {
-        for entry in APP_MENU {
+        for (entry, runs) in APP_MENU {
             let rows = named(window, entry, AccessibleRole::ListItem);
             assert_eq!(rows.len(), 1, "the app menu holds «{entry}»");
             assert_eq!(
                 rows[0].accessible_enabled(),
-                Some(false),
-                "«{entry}» waits for its card"
+                Some(runs),
+                "«{entry}» runs only once its handler exists"
             );
         }
     }
