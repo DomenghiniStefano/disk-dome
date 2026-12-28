@@ -204,7 +204,10 @@ pub fn summary(tree: &Tree, entries: &[u32]) -> SelectionSummary {
         count: items.len(),
         bytes: items.iter().map(|&entry| tree.size[entry as usize]).sum(),
         included: chosen.len() - items.len(),
-        system: items.iter().filter(|&&entry| is_system(tree, entry)).count(),
+        system: items
+            .iter()
+            .filter(|&&entry| is_system(tree, entry))
+            .count(),
     }
 }
 

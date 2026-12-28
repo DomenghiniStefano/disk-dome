@@ -188,7 +188,10 @@ fn full_path(root: &Path, tree: &Tree, entry: u32) -> PathBuf {
 
 /// The folder `entry` is in (the root's is the root).
 fn parent_of(tree: &Tree, entry: u32) -> u32 {
-    tree.parent.get(entry as usize).copied().unwrap_or(tree.root)
+    tree.parent
+        .get(entry as usize)
+        .copied()
+        .unwrap_or(tree.root)
 }
 
 /// «Copy the selection as a list» (§ 6.3): a tab-separated table with a header row, then one row per item of
