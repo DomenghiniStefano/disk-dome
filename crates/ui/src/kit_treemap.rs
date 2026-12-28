@@ -5,11 +5,11 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use diskdome_core::FileCategory;
 use diskdome_core::stats::Stats;
-use diskdome_treemap::{CATEGORIES, MapSource, NamesMode, SHADES, Theme};
+use diskdome_treemap::{CATEGORIES, NamesMode, SHADES, Theme};
 use slint::{
     ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel, Weak,
 };
@@ -90,7 +90,10 @@ fn fake_map() -> (MapView, Stats) {
     }
     tree.finish(root);
     let stats = diskdome_core::stats(&tree);
-    (MapView::new(TreeDrive::new(Arc::new(tree), &stats)), stats)
+    (
+        MapView::new(TreeDrive::new(Arc::new(RwLock::new(tree)), &stats)),
+        stats,
+    )
 }
 
 /// The name of file number `file` of a folder, in `category`: its extension, or for System one of Windows' own files.
@@ -453,8 +456,8 @@ fn zoom_at(map: &mut MapView, data: &KitTreemapData<'_>, x: i32, y: i32) -> Show
 
 #[cfg(test)]
 mod tests {
-    use diskdome_core::category_of;
     use diskdome_core::stats::Extension;
+    use diskdome_core::{FilteredTotals, Passed, category_of};
     use diskdome_treemap::{Direction, MapRect, RectKind, neighbour};
 
     use super::*;
@@ -792,6 +795,33 @@ mod tests {
         );
     }
 
+    /// § 6.6: under the filters the map keeps in colour what passes them and dims the rest.
+    #[test]
+    fn the_filters_dim_what_they_leave_out() {
+        let mut map = drawn();
+        let len = map.drive.read().tree().len();
+        let mut dim = FilteredTotals::default();
+        dim.passed = vec![Passed::default(); len];
+        let mp4 = map
+            .layout
+            .rects()
+            .iter()
+            .find(|r| r.kind == RectKind::File && map.drive.name(r.entry).ends_with(".mp4"))
+            .expect("the fake drive draws an .mp4 file")
+            .entry;
+        dim.passed[mp4 as usize].files = 1;
+        map.dim = Some(Arc::new(dim));
+        let kept: Vec<u32> = map
+            .kept()
+            .expect("the filters dim the map")
+            .iter()
+            .zip(map.layout.rects())
+            .filter(|&(&kept, _)| kept)
+            .map(|(_, r)| r.entry)
+            .collect();
+        assert_eq!(kept, [mp4], "only the file that passes keeps its colour");
+    }
+
     #[test]
     fn the_highlight_is_the_drawn_files_of_its_extension_or_category() {
         let mut map = drawn();
@@ -799,7 +829,7 @@ mod tests {
             map.layout
                 .rects()
                 .iter()
-                .filter(|r| r.kind == RectKind::File && wanted(map.drive.name(r.entry)))
+                .filter(|r| r.kind == RectKind::File && wanted(&map.drive.name(r.entry)))
                 .count()
         };
         let mp4 = drawn_files(&|name| name.ends_with(".mp4"));
@@ -894,7 +924,8 @@ mod tests {
             }
         }
         let (map, stats) = fake_map();
-        let tree = map.drive.tree();
+        let drive = map.drive.read();
+        let tree = drive.tree();
         let files = (0..tree.len() as u32)
             .filter(|&entry| !tree.is_dir(entry))
             .count();

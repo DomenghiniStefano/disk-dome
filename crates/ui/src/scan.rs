@@ -18,11 +18,11 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak as RcWeak};
-use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
-use diskdome_core::{ScanProgress, Summary, Tree};
+use diskdome_core::{ScanProgress, SharedTree, Summary, Tree};
 use diskdome_platform::elevated::{ElevatedError, Owner};
 use diskdome_scan_fs::{FolderScan, ScanError};
 use raw_window_handle::HasWindowHandle;
@@ -78,7 +78,7 @@ enum Failure {
 
 /// What a scan read, made ready for Explore on its worker (`explore::prepare`): the interface's thread only installs it.
 struct Walked {
-    tree: Arc<Tree>,
+    tree: SharedTree,
     prepared: Prepared,
     stopped: bool,
     unreadable: u64,
@@ -86,7 +86,7 @@ struct Walked {
 
 impl Walked {
     fn of(scan: FolderScan) -> Self {
-        let tree = Arc::new(scan.tree);
+        let tree = Arc::new(RwLock::new(scan.tree));
         Self {
             prepared: crate::explore::prepare(tree.clone()),
             tree,
@@ -195,7 +195,7 @@ fn seconds_left(read: u64, elapsed: Duration, left: u64) -> Option<u64> {
 /// What a drive's last walks left.
 struct Record {
     drive: SharedString,
-    tree: Option<Arc<Tree>>,
+    tree: Option<SharedTree>,
     /// What the worker prepared of `tree` for Explore, until Explore first shows it.
     prepared: Option<Prepared>,
     /// When `tree` was read, Unix seconds.
@@ -452,7 +452,10 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
             let space = diskdome_platform::volume_space(&root.to_string_lossy())
                 .map(|space| (space.capacity, space.free));
             let time = u64::try_from(scan_time::now()).unwrap_or(0);
-            save(&root, &Summary::of(&tree, &stats, time, space));
+            save(
+                &root,
+                &Summary::of(&crate::explore_tree::read(&tree), &stats, time, space),
+            );
         }
     });
 

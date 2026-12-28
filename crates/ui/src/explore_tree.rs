@@ -4,8 +4,10 @@
 //! takes, so a row, its folder and an entry's row are found by walking down the open levels, and opening or closing a
 //! folder only adds to the counts of the folders above it. A folder's children are read and sorted when it opens, or,
 //! under a Num *, when a row under it is first asked for: Num * on a drive's root opens fourteen million rows without
-//! touching them (decision of 2026-12-27, card 253). Pure Rust over `diskdome_core::Tree`, read in place; the Slint
-//! `Model` built on it is `crate::explore`.
+//! touching them (decision of 2026-12-27, card 253). Pure Rust over `diskdome_core::Tree`, read in place through the
+//! `SharedTree` the interface edits: each public call takes the read lock once and passes the tree down, since a second
+//! read on the same thread can wait forever behind a writer queued in between. The Slint `Model` built on it is
+//! `crate::explore`.
 //!
 //! The Kit's tree (`kit_tree::FakeTree`) walks a handful of entries by their parent index, which is quadratic and keeps
 //! an open flag per entry; a scanned tree has CSR children and millions of entries, so this walk is its own.
@@ -13,9 +15,9 @@
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{PoisonError, RwLockReadGuard};
 
-use diskdome_core::Tree;
+use diskdome_core::{SharedTree, Tree, flag};
 
 /// What a level is sorted by (§ 4.3). The share of the folder sorts as the size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +56,20 @@ pub struct Place {
     pub parent: Option<usize>,
     /// Its folder's entry; `None` at the top.
     pub folder: Option<u32>,
+}
+
+/// The shared tree under its read lock. A lock poisoned by a panicking edit is read as it is: the edit that panicked
+/// left at worst a wrong total, which a view may show, never a broken index.
+pub fn read(tree: &SharedTree) -> RwLockReadGuard<'_, Tree> {
+    tree.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whether `entry` is still in the tree: an edit of the model that took it out (`Tree::remove`) cleared its link to the
+/// root.
+pub fn in_tree(tree: &Tree, entry: u32) -> bool {
+    tree.flags
+        .get(entry as usize)
+        .is_some_and(|flags| flags & flag::LINKED != 0)
 }
 
 /// An open folder whose children were read: them, in the current sort, and the rows under each.
@@ -112,7 +128,7 @@ fn bit_of(entry: u32) -> (usize, u32) {
 
 /// The rows in view of one scanned tree, and their sort.
 pub struct TreeRows {
-    tree: Arc<Tree>,
+    tree: SharedTree,
     sort: Sort,
     /// The folders under each folder at every level, `(folder, count)` sorted by folder: with the files inside, the
     /// rows of a folder opened whole.
@@ -124,32 +140,44 @@ pub struct TreeRows {
 impl TreeRows {
     /// The drive's root, open on its children (§ 2.1: «v C:\» first, its folders under it). One pass over every entry
     /// (`folders_below`): Explore builds it on the scan's worker (`explore::prepare`).
-    pub fn new(tree: Arc<Tree>) -> Self {
+    pub fn new(tree: SharedTree) -> Self {
+        let (folders_below, words) = {
+            let tree = read(&tree);
+            (
+                folders_below(&tree),
+                tree.len().div_ceil(u64::BITS as usize),
+            )
+        };
         let mut rows = Self {
-            folders_below: folders_below(&tree),
+            folders_below,
             open: RefCell::new(Open {
-                bits: vec![0; tree.len().div_ceil(u64::BITS as usize)],
+                bits: vec![0; words],
                 levels: HashMap::new(),
             }),
             tree,
             sort: Sort::DEFAULT,
         };
-        if !rows.tree.is_empty() && rows.opens(rows.tree.root) {
-            let root = rows.tree.root;
-            rows.open_one(root);
+        let shared = rows.tree.clone();
+        let tree = read(&shared);
+        if !tree.is_empty() && rows.opens(&tree, tree.root) {
+            rows.open_one(&tree, tree.root);
         }
+        drop(tree);
         rows
     }
 
-    pub fn tree(&self) -> &Tree {
+    /// The tree these rows are of, to tell it from another scan's.
+    pub fn shared(&self) -> &SharedTree {
         &self.tree
     }
 
+    /// The tree under its read lock: never held across another call of these rows.
+    pub fn tree(&self) -> RwLockReadGuard<'_, Tree> {
+        read(&self.tree)
+    }
+
     pub fn len(&self) -> usize {
-        if self.tree.is_empty() {
-            return 0;
-        }
-        self.rows_of(self.tree.root) as usize
+        self.len_in(&self.tree())
     }
 
     pub fn is_empty(&self) -> bool {
@@ -162,35 +190,7 @@ impl TreeRows {
 
     /// Where `row` is: down from the top, at each open folder the child whose rows hold it.
     pub fn locate(&self, row: usize) -> Option<Place> {
-        if row >= self.len() {
-            return None;
-        }
-        let mut place = Place {
-            entry: self.tree.root,
-            depth: 0,
-            parent: None,
-            folder: None,
-        };
-        let (mut at, mut left) = (0, row);
-        while left > 0 {
-            let below = left - 1;
-            let (child, before) = self.with_level(place.entry, |level| {
-                let i = level
-                    .before
-                    .partition_point(|&rows| rows as usize <= below)
-                    .saturating_sub(1);
-                Some((*level.children.get(i)?, *level.before.get(i)? as usize))
-            })??;
-            place = Place {
-                entry: child,
-                depth: place.depth + 1,
-                parent: Some(at),
-                folder: Some(place.entry),
-            };
-            at += 1 + before;
-            left = below - before;
-        }
-        Some(place)
+        self.locate_in(&self.tree(), row)
     }
 
     /// The entry row `row` shows.
@@ -213,16 +213,19 @@ impl TreeRows {
 
     /// Whether `row` is a folder with something in it: it has a chevron.
     pub fn expandable(&self, row: usize) -> bool {
-        self.entry(row).is_some_and(|entry| self.opens(entry))
+        let tree = self.tree();
+        self.locate_in(&tree, row)
+            .is_some_and(|place| self.opens(&tree, place.entry))
     }
 
     /// The row showing `entry`, if it is in view: every folder above it open, its row counted down from the top.
     pub fn row_of(&self, entry: u32) -> Option<usize> {
+        let tree = self.tree();
         let mut chain = vec![entry];
         let mut node = entry;
-        while node != self.tree.root {
-            let folder = *self.tree.parent.get(node as usize)?;
-            if folder == node || chain.len() > self.tree.len() || !self.is_open(folder) {
+        while node != tree.root {
+            let folder = *tree.parent.get(node as usize)?;
+            if folder == node || chain.len() > tree.len() || !self.is_open(folder) {
                 return None;
             }
             chain.push(folder);
@@ -231,8 +234,8 @@ impl TreeRows {
         let mut row = 0;
         for pair in chain.windows(2).rev() {
             let (child, folder) = (pair[0], pair[1]);
-            let before = self.with_level(folder, |level| {
-                let at = position(&self.tree, self.sort, &level.children, child)?;
+            let before = self.with_level(&tree, folder, |level| {
+                let at = position(&tree, self.sort, &level.children, child)?;
                 level.before.get(at).copied()
             })??;
             row += 1 + before as usize;
@@ -243,11 +246,12 @@ impl TreeRows {
     /// The entries of `row`'s level (Ctrl+A, § 6.1): its folder's children, all in view since the folder is open, or
     /// the top row alone.
     pub fn level_entries(&self, row: usize) -> Vec<u32> {
-        match self.locate(row) {
+        let tree = self.tree();
+        match self.locate_in(&tree, row) {
             Some(Place {
                 folder: Some(folder),
                 ..
-            }) => self.tree.children(folder).to_vec(),
+            }) => tree.children(folder).to_vec(),
             Some(place) => vec![place.entry],
             None => Vec::new(),
         }
@@ -255,64 +259,158 @@ impl TreeRows {
 
     /// Opens the folder at `row`: its children, sorted, come right after it. False when there is nothing to open.
     pub fn expand(&mut self, row: usize) -> bool {
-        let Some(entry) = self.entry(row) else {
+        let shared = self.tree.clone();
+        let tree = read(&shared);
+        let Some(entry) = self.locate_in(&tree, row).map(|place| place.entry) else {
             return false;
         };
-        if self.is_open(entry) || !self.opens(entry) {
+        if self.is_open(entry) || !self.opens(&tree, entry) {
             return false;
         }
-        let added = self.open_one(entry);
-        self.grow(entry, i64::from(added));
+        let added = self.open_one(&tree, entry);
+        self.grow(&tree, entry, i64::from(added));
         true
     }
 
     /// Closes the folder at `row`: everything under it leaves the view. False when it was not open.
     pub fn collapse(&mut self, row: usize) -> bool {
-        let Some(entry) = self.entry(row) else {
+        let shared = self.tree.clone();
+        let tree = read(&shared);
+        let Some(entry) = self.locate_in(&tree, row).map(|place| place.entry) else {
             return false;
         };
         if !self.is_open(entry) {
             return false;
         }
-        let rows = self.rows_of(entry);
+        let rows = self.rows_of(&tree, entry);
         self.close_under(entry);
         self.open.get_mut().clear(entry);
-        self.grow(entry, 1 - i64::from(rows));
+        self.grow(&tree, entry, 1 - i64::from(rows));
         true
     }
 
     /// Opens the folder at `row` and every folder under it (Num *): open with no level read, its rows its whole
     /// subtree, whatever its size.
     pub fn expand_all(&mut self, row: usize) {
-        let Some(entry) = self.entry(row) else {
+        let shared = self.tree.clone();
+        let tree = read(&shared);
+        let Some(entry) = self.locate_in(&tree, row).map(|place| place.entry) else {
             return;
         };
-        if !self.opens(entry) {
+        if !self.opens(&tree, entry) {
             return;
         }
-        let delta = i64::from(self.whole(entry)) - i64::from(self.rows_of(entry));
+        let delta = i64::from(self.whole(&tree, entry)) - i64::from(self.rows_of(&tree, entry));
         self.close_under(entry);
         self.open.get_mut().set(entry);
-        self.grow(entry, delta);
+        self.grow(&tree, entry, delta);
     }
 
     /// Sorts every level by `sort` (§ 4.3: the tree sorts every level the same way); the open folders stay open. Only
     /// the levels read so far are sorted again; the others are read in the new sort.
     pub fn sort_by(&mut self, sort: Sort) {
         self.sort = sort;
+        let shared = self.tree.clone();
+        let tree = read(&shared);
         let folders: Vec<u32> = self.open.get_mut().levels.keys().copied().collect();
         for folder in folders {
             let level = {
                 let open = self.open.borrow();
-                self.level(folder, |child| self.rows_in(&open, child))
+                self.level(&tree, folder, |child| self.rows_in(&tree, &open, child))
             };
             self.open.get_mut().levels.insert(folder, level);
         }
     }
 
+    /// The same tree's rows after an edit of the model (`docs/architecture.md` › Keeping the model current): the folder
+    /// counts read again, the sort kept, and every folder that was open and is still in the tree open again, one opened
+    /// whole (Num *) whole again.
+    // shortcut: a folder closed inside a Num * subtree opens again with it; keeping it
+    // closed needs the closed ones remembered, when the live updates (App 25) make refreshes frequent.
+    pub fn refreshed(&self) -> Self {
+        let mut rows = Self::new(self.tree.clone());
+        rows.sort_by(self.sort);
+        let root = self.tree().root;
+        let open = self.open.borrow();
+        if !open.is(root) {
+            rows.collapse(0);
+        } else if !open.levels.contains_key(&root) {
+            rows.expand_all(0);
+        }
+        let mut pending: Vec<(u32, bool)> = open
+            .bits
+            .iter()
+            .zip(0u32..)
+            .flat_map(|(&word, at)| {
+                (0..u64::BITS)
+                    .filter(move |bit| (word >> bit) & 1 != 0)
+                    .map(move |bit| at * u64::BITS + bit)
+            })
+            .filter(|&entry| entry != root)
+            .map(|entry| (entry, !open.levels.contains_key(&entry)))
+            .collect();
+        // A folder has a row once the folders above it are open again: round after round, top down.
+        loop {
+            let before = pending.len();
+            pending.retain(|&(entry, whole)| {
+                let Some(row) = rows.row_of(entry) else {
+                    return true;
+                };
+                if whole {
+                    rows.expand_all(row);
+                } else {
+                    rows.expand(row);
+                }
+                false
+            });
+            if pending.len() == before {
+                return rows;
+            }
+        }
+    }
+
+    fn len_in(&self, tree: &Tree) -> usize {
+        if tree.is_empty() {
+            return 0;
+        }
+        self.rows_of(tree, tree.root) as usize
+    }
+
+    fn locate_in(&self, tree: &Tree, row: usize) -> Option<Place> {
+        if row >= self.len_in(tree) {
+            return None;
+        }
+        let mut place = Place {
+            entry: tree.root,
+            depth: 0,
+            parent: None,
+            folder: None,
+        };
+        let (mut at, mut left) = (0, row);
+        while left > 0 {
+            let below = left - 1;
+            let (child, before) = self.with_level(tree, place.entry, |level| {
+                let i = level
+                    .before
+                    .partition_point(|&rows| rows as usize <= below)
+                    .saturating_sub(1);
+                Some((*level.children.get(i)?, *level.before.get(i)? as usize))
+            })??;
+            place = Place {
+                entry: child,
+                depth: place.depth + 1,
+                parent: Some(at),
+                folder: Some(place.entry),
+            };
+            at += 1 + before;
+            left = below - before;
+        }
+        Some(place)
+    }
+
     /// Whether `entry` is a folder with children.
-    fn opens(&self, entry: u32) -> bool {
-        self.tree.is_dir(entry) && !self.tree.children(entry).is_empty()
+    fn opens(&self, tree: &Tree, entry: u32) -> bool {
+        tree.is_dir(entry) && !tree.children(entry).is_empty()
     }
 
     fn is_open(&self, entry: u32) -> bool {
@@ -320,33 +418,33 @@ impl TreeRows {
     }
 
     /// The rows `entry` takes in view: its own and, open, everything shown under it.
-    fn rows_of(&self, entry: u32) -> u32 {
-        self.rows_in(&self.open.borrow(), entry)
+    fn rows_of(&self, tree: &Tree, entry: u32) -> u32 {
+        self.rows_in(tree, &self.open.borrow(), entry)
     }
 
-    fn rows_in(&self, open: &Open, entry: u32) -> u32 {
+    fn rows_in(&self, tree: &Tree, open: &Open, entry: u32) -> u32 {
         if !open.is(entry) {
             return 1;
         }
         open.levels
             .get(&entry)
-            .map_or_else(|| self.whole(entry), Level::rows)
+            .map_or_else(|| self.whole(tree, entry), Level::rows)
     }
 
     /// The rows of `folder` with every folder under it open: itself and every entry under it.
-    fn whole(&self, folder: u32) -> u32 {
+    fn whole(&self, tree: &Tree, folder: u32) -> u32 {
         let folders = self
             .folders_below
             .binary_search_by_key(&folder, |&(below, _)| below)
             .map_or(0, |at| self.folders_below[at].1);
-        let files = self.tree.files_inside(folder).unwrap_or(0);
+        let files = tree.files_inside(folder).unwrap_or(0);
         1u32.saturating_add(files).saturating_add(folders)
     }
 
     /// `folder`'s children in the current sort, each taking `rows` rows.
-    fn level(&self, folder: u32, rows: impl Fn(u32) -> u32) -> Level {
-        let mut children = self.tree.children(folder).to_vec();
-        let (tree, sort) = (&*self.tree, self.sort);
+    fn level(&self, tree: &Tree, folder: u32, rows: impl Fn(u32) -> u32) -> Level {
+        let mut children = tree.children(folder).to_vec();
+        let sort = self.sort;
         children.sort_by(|&a, &b| compare(tree, sort, a, b));
         let mut before = Vec::with_capacity(children.len() + 1);
         let mut sum = 0u32;
@@ -359,8 +457,8 @@ impl TreeRows {
     }
 
     /// Opens `folder` alone, its children closed; the rows added under it.
-    fn open_one(&mut self, folder: u32) -> u32 {
-        let level = self.level(folder, |_| 1);
+    fn open_one(&mut self, tree: &Tree, folder: u32) -> u32 {
+        let level = self.level(tree, folder, |_| 1);
         let added = level.rows() - 1;
         let open = self.open.get_mut();
         open.set(folder);
@@ -370,18 +468,18 @@ impl TreeRows {
 
     /// Runs `read` on open `folder`'s level, reading it first when the folder was opened whole: every folder among its
     /// children opens whole too. `None` when the folder has no level and is not open (never asked).
-    fn with_level<T>(&self, folder: u32, read: impl FnOnce(&Level) -> T) -> Option<T> {
+    fn with_level<T>(&self, tree: &Tree, folder: u32, read: impl FnOnce(&Level) -> T) -> Option<T> {
         let mut open = self.open.borrow_mut();
         if !open.levels.contains_key(&folder) && open.is(folder) {
-            let level = self.level(folder, |child| {
-                if self.opens(child) {
-                    self.whole(child)
+            let level = self.level(tree, folder, |child| {
+                if self.opens(tree, child) {
+                    self.whole(tree, child)
                 } else {
                     1
                 }
             });
             for &child in &level.children {
-                if self.opens(child) {
+                if self.opens(tree, child) {
                     open.set(child);
                 }
             }
@@ -410,8 +508,8 @@ impl TreeRows {
     }
 
     /// Adds `delta` rows under `entry` to the count of every folder above it.
-    fn grow(&mut self, entry: u32, delta: i64) {
-        let (tree, sort) = (&*self.tree, self.sort);
+    fn grow(&mut self, tree: &Tree, entry: u32, delta: i64) {
+        let sort = self.sort;
         let open = self.open.get_mut();
         let mut node = entry;
         while node != tree.root {
@@ -558,6 +656,7 @@ fn digits(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Digits {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, RwLock};
     use std::time::Instant;
 
     use super::*;
@@ -566,7 +665,7 @@ mod tests {
     /// `C:\` holding `Users` (with `a.txt`, 3 MB, and `b10.txt` / `b2.txt`, 1 MB each), `Games` (8 MB in `big.pak`) and
     /// `notes.txt` (2 MB at the top). Entries: 0 root, 1 Users, 2 a.txt, 3 b10.txt, 4 b2.txt, 5 Games, 6 big.pak,
     /// 7 notes.txt.
-    fn sample() -> Arc<Tree> {
+    fn sample() -> SharedTree {
         let mut tree = empty();
         let root = add(&mut tree, "C:\\", 0, 0, true);
         let users = add(&mut tree, "Users", root, 0, true);
@@ -577,7 +676,7 @@ mod tests {
         add(&mut tree, "big.pak", games, 8_000_000, false);
         add(&mut tree, "notes.txt", root, 2_000_000, false);
         tree.finish(root);
-        Arc::new(tree)
+        Arc::new(RwLock::new(tree))
     }
 
     /// `sample()` with every folder open, largest first.
@@ -592,10 +691,10 @@ mod tests {
         "notes.txt",
     ];
 
-    fn names(rows: &TreeRows) -> Vec<&str> {
+    fn names(rows: &TreeRows) -> Vec<String> {
         (0..rows.len())
             .filter_map(|row| rows.entry(row))
-            .map(|entry| rows.tree().name(entry))
+            .map(|entry| rows.tree().name(entry).to_owned())
             .collect()
     }
 
@@ -824,7 +923,8 @@ mod tests {
     /// `sample()` with modification dates, or creation dates when `created`: Users and notes.txt have one (`users`,
     /// `notes`), Games none (0).
     fn dated(created: bool, users: u32, notes: u32) -> TreeRows {
-        let mut tree = Arc::into_inner(sample()).expect("one owner");
+        let shared = sample();
+        let mut tree = shared.write().expect("not poisoned");
         let dates = if created {
             &mut tree.ctime
         } else {
@@ -832,7 +932,8 @@ mod tests {
         };
         dates[1] = users;
         dates[7] = notes;
-        TreeRows::new(Arc::new(tree))
+        drop(tree);
+        TreeRows::new(shared)
     }
 
     /// § 4.3: Modified newest first; a date the file system does not have goes last both ways.
@@ -888,7 +989,7 @@ mod tests {
             );
         }
         tree.finish(root);
-        let mut rows = TreeRows::new(Arc::new(tree));
+        let mut rows = TreeRows::new(Arc::new(RwLock::new(tree)));
         let start = Instant::now();
         assert!(rows.expand(1));
         let by_size = start.elapsed();
@@ -947,7 +1048,7 @@ mod tests {
         let entries = tree.len();
 
         let start = Instant::now();
-        let mut rows = TreeRows::new(Arc::new(tree));
+        let mut rows = TreeRows::new(Arc::new(RwLock::new(tree)));
         let built = start.elapsed();
         let start = Instant::now();
         rows.expand_all(0);

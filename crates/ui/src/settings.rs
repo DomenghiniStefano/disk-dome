@@ -79,6 +79,14 @@ pub struct SavedColumn {
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct SavedColumns(pub Vec<SavedColumn>);
 
+/// A table's sort as the user left it (§ 4.9): the column's id and whether it runs largest, newest or last first. None
+/// saved means the table's own.
+#[derive(Clone, PartialEq, Debug)]
+pub struct SavedSort {
+    pub id: String,
+    pub descending: bool,
+}
+
 /// The main window as it was closed (§ 2.1): its size when not maximised (none: the default, `Size.window-w` ×
 /// `Size.window-h`) and whether it was maximised.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -137,6 +145,7 @@ pub struct Settings {
     /// «Show "Analyze with DiskDome" on folders and drives».
     pub explorer_entry: bool,
     pub tree_columns: SavedColumns,
+    pub tree_sort: Option<SavedSort>,
     pub list_columns: SavedColumns,
     pub window: SavedWindow,
     pub explore_layout: SavedLayout,
@@ -169,6 +178,7 @@ impl Default for Settings {
             hidden_drives: Vec::new(),
             explorer_entry: true,
             tree_columns: SavedColumns::default(),
+            tree_sort: None,
             list_columns: SavedColumns::default(),
             window: SavedWindow::default(),
             explore_layout: SavedLayout::default(),
@@ -291,6 +301,8 @@ fn flag(text: &str) -> Option<bool> {
 
 const SHOWN: &str = "shown";
 const HIDDEN: &str = "hidden";
+const DESCENDING: &str = "descending";
+const ASCENDING: &str = "ascending";
 
 fn flag_text(on: bool) -> &'static str {
     if on { "true" } else { "false" }
@@ -330,6 +342,20 @@ fn column(text: &str) -> Option<SavedColumn> {
         id: id.to_owned(),
         width: positive(width)?,
         shown,
+    })
+}
+
+/// «size descending».
+fn sort(text: &str) -> Option<SavedSort> {
+    let (id, direction) = text.split_once(' ')?;
+    let descending = match direction.trim() {
+        DESCENDING => true,
+        ASCENDING => false,
+        _ => return None,
+    };
+    Some(SavedSort {
+        id: id.to_owned(),
+        descending,
     })
 }
 
@@ -393,6 +419,7 @@ fn read_value(s: &mut Settings, key: &str, value: &str) -> bool {
         "hidden_drive" => push(&mut s.hidden_drives, text),
         "explorer_entry" => set(&mut s.explorer_entry, flag(value)),
         "tree_column" => push(&mut s.tree_columns.0, column(value)),
+        "tree_sort" => set(&mut s.tree_sort, sort(value).map(Some)),
         "list_column" => push(&mut s.list_columns.0, column(value)),
         "window_size" => set(&mut s.window.size, size(value).map(Some)),
         "window_maximized" => set(&mut s.window.maximized, flag(value)),
@@ -439,6 +466,14 @@ pub fn write(s: &Settings) -> String {
             let shown = if column.shown { SHOWN } else { HIDDEN };
             line(key, &format!("{} {} {shown}", column.id, column.width));
         }
+    }
+    if let Some(sort) = &s.tree_sort {
+        let direction = if sort.descending {
+            DESCENDING
+        } else {
+            ASCENDING
+        };
+        line("tree_sort", &format!("{} {direction}", sort.id));
     }
     if let Some((width, height)) = s.window.size {
         line("window_size", &format!("{width} {height}"));
@@ -631,8 +666,8 @@ mod tests {
 
     use super::{
         CsvSeparator, DataPalette, ExploreView, Language, SavedColumn, SavedColumns, SavedFilter,
-        SavedLayout, SavedScanMode, SavedWindow, Settings, ThemeChoice, ThemeMode, Units,
-        load_from, parse, save_to, theme_mode, write,
+        SavedLayout, SavedScanMode, SavedSort, SavedWindow, Settings, ThemeChoice, ThemeMode,
+        Units, load_from, parse, save_to, theme_mode, write,
     };
 
     /// A temp folder of the test's own, removed when it ends: no test touches the real settings.
@@ -682,6 +717,10 @@ mod tests {
                     shown: false,
                 },
             ]),
+            tree_sort: Some(SavedSort {
+                id: "modified".into(),
+                descending: false,
+            }),
             list_columns: SavedColumns(vec![SavedColumn {
                 id: "size".into(),
                 width: 96.0,

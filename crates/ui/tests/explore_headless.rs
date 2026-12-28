@@ -5,21 +5,29 @@
 //! map's zoom with its breadcrumb (§ 4.4), the layouts, the splitter back at 42 %, Ctrl+Alt+P and the side panel's
 //! highlight in the map (§ 2.1); and another drive shown and this one again (§ 2.1: each scanned tab keeps its open
 //! folders, selection, zoom and side panel; the sort is the window's), a new scan of the drive starting afresh with the
-//! side panel's mode kept, and a forgotten drive letting its tree go.
+//! side panel's mode kept, and a forgotten drive letting its tree go. The other parts' way in: `select`, `refresh`
+//! after an edit of the model, `zoom_to`, the menu of the selected items asked from the table and the map; the columns,
+//! sort and layout back after a restart (on the main window, through the settings' text); and Explore's frame time.
 
 #![cfg(feature = "kit")]
 
 mod support;
 
-use std::sync::Arc;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::{Arc, RwLock};
+use std::time::Duration;
 
-use diskdome_core::Tree;
+use diskdome_core::SharedTree;
 use diskdome_platform::clock::offset_at;
-use diskdome_ui::explore::{forget_on, install_on, prepare, show_on};
-use diskdome_ui::generated::{
-    ExploreApi, ExploreView, FileTypesApi, FileTypesMode, KitExploreHarness, MenuEntry,
-    MenuEntryKind, TableRow, TreemapRect,
+use diskdome_ui::explore::{
+    self, forget_on, install_on, prepare, refresh_on, select_on, selection_on, show_on, zoom_to_on,
 };
+use diskdome_ui::generated::{
+    ExploreApi, ExploreView, FileTypesApi, FileTypesMode, ItemSource, KitExploreHarness,
+    MainWindow, MenuEntry, MenuEntryKind, TableRow, TableSortDirection, TreemapRect,
+};
+use diskdome_ui::settings::{self, Settings};
 use diskdome_ui::{design_system, scan_time};
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::{named, only, press_button};
@@ -79,7 +87,7 @@ const USERS_MODIFIED: u32 = 1_794_484_800;
 /// `C:\` holding `Users` (11 MB: `a.txt` 9 MB, `b2.txt` and `b10.txt` 1 MB each; modified `USERS_MODIFIED`), `Games`
 /// (8 MB in `big.pak`) and `notes.txt` (2 MB): 21 MB. By size `Users`, `Games`, `notes.txt`; by name `Games`, `Users`,
 /// `notes.txt`; by files inside `Users` (3), `Games` (1), then `notes.txt`, a file.
-fn scan() -> Arc<Tree> {
+fn scan() -> SharedTree {
     let mut tree = empty();
     let root = add(&mut tree, "C:\\", 0, 0, true);
     let users = add(&mut tree, "Users", root, 0, true);
@@ -91,18 +99,18 @@ fn scan() -> Arc<Tree> {
     add(&mut tree, "big.pak", games, 8_000_000, false);
     add(&mut tree, "notes.txt", root, 2_000_000, false);
     tree.finish(root);
-    Arc::new(tree)
+    Arc::new(RwLock::new(tree))
 }
 
 /// Another drive: `D:\` holding `notes.txt` (5 MB) and `film.mkv` (1 MB). By size `notes.txt` first, by name
 /// `film.mkv`.
-fn other_drive() -> Arc<Tree> {
+fn other_drive() -> SharedTree {
     let mut tree = empty();
     let root = add(&mut tree, "D:\\", 0, 0, true);
     add(&mut tree, "notes.txt", root, 5_000_000, false);
     add(&mut tree, "film.mkv", root, 1_000_000, false);
     tree.finish(root);
-    Arc::new(tree)
+    Arc::new(RwLock::new(tree))
 }
 
 /// The screen in its window over `scan()`, C:'s.
@@ -110,7 +118,7 @@ struct Window {
     headless: Headless,
     harness: KitExploreHarness,
     /// C:'s scan, to show it again.
-    c: Arc<Tree>,
+    c: SharedTree,
 }
 
 impl Window {
@@ -132,7 +140,7 @@ impl Window {
     }
 
     /// `drive`'s scan `tree` shown, as when its tab becomes the current one.
-    fn show(&mut self, drive: &str, tree: Arc<Tree>) {
+    fn show(&mut self, drive: &str, tree: SharedTree) {
         show_on(&self.harness, drive, tree, None);
         self.headless.settle();
     }
@@ -807,4 +815,159 @@ fn prepared_parts_build_only_their_own_trees_explore() {
         d_total,
         "C:'s parts are not used for another tree"
     );
+}
+
+/// `scan()`'s entries by index, in the order it adds them.
+const NOTES_TXT: u32 = 7;
+const A_TXT: u32 = 2;
+const B2_TXT: u32 = 4;
+
+/// The other parts' way in (§ 6.1): `select` selects in the table and the map alike, and `selection` reads it back.
+#[test]
+fn select_selects_in_the_table_and_the_map() {
+    let window = Window::open();
+    select_on(&window.harness, "C:", &[NOTES_TXT]);
+    assert_eq!(window.selected(), ["notes.txt"]);
+    assert_eq!(window.map_selected().len(), 1, "outlined in the map");
+    assert_eq!(selection_on::<KitExploreHarness>("C:"), [NOTES_TXT]);
+    assert_eq!(window.api().get_cursor_row(), 3, "the cursor on notes.txt");
+}
+
+/// After an edit of the model, `refresh` shows the tree as it is now: the folder that was open still open, the entry
+/// taken out gone from the rows and from the selection.
+#[test]
+fn refresh_shows_the_tree_after_an_edit() {
+    let mut window = Window::open();
+    window.open_users();
+    window.click_row(3);
+    assert_eq!(window.selected(), ["b2.txt"]);
+    window.c.write().expect("not poisoned").remove(B2_TXT);
+    refresh_on(&window.harness, "C:");
+    window.headless.settle();
+    assert_eq!(
+        window.names(),
+        ["C:\\", "Users", "a.txt", "b10.txt", "Games", "notes.txt"]
+    );
+    assert!(window.selected().is_empty(), "b2.txt left the selection");
+    assert!(selection_on::<KitExploreHarness>("C:").is_empty());
+}
+
+/// «Show in map» (§ 4.4): `zoom_to` zooms the map into the entry's folder, its breadcrumb with it.
+#[test]
+fn zoom_to_zooms_the_map_into_the_entrys_folder() {
+    let mut window = Window::open();
+    zoom_to_on(&window.harness, "C:", A_TXT);
+    window.headless.settle();
+    assert_eq!(window.trail(), ["C:\\", "Users"]);
+}
+
+/// The menu a right click asks for, heard by the test: where it came from, and where it opens.
+fn heard_menus(window: &Window) -> Rc<RefCell<Vec<(ItemSource, f32, f32)>>> {
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let into = heard.clone();
+    window
+        .api()
+        .on_item_menu_requested(move |source, x, y| into.borrow_mut().push((source, x, y)));
+    heard
+}
+
+/// § 6.1: a right click on a row asks for the menu of the selected items, from the table, where the pointer is.
+#[test]
+fn a_right_click_on_a_row_asks_for_the_items_menu() {
+    let mut window = Window::open();
+    let heard = heard_menus(&window);
+    window.headless.right_click(NAME_X, row_y(2));
+    window.headless.settle();
+    let heard = heard.borrow();
+    assert_eq!(heard.len(), 1, "one menu asked for");
+    let (source, x, y) = heard[0];
+    assert_eq!(source, ItemSource::Table);
+    assert!(
+        (x - NAME_X).abs() < 1.0 && (y - row_y(2)).abs() < 1.0,
+        "at ({x}, {y})"
+    );
+    assert_eq!(
+        window.selected(),
+        ["Games"],
+        "the row clicked is selected first"
+    );
+}
+
+/// § 6.1: a right click in the map asks for the same menu, from the map, where the pointer is.
+#[test]
+fn a_right_click_in_the_map_asks_for_the_items_menu() {
+    let mut window = Window::open();
+    window.click_row(3);
+    let notes = window.map_selected();
+    let (at_x, at_y) = window.in_map(&notes[0]);
+    let heard = heard_menus(&window);
+    window.headless.right_click(at_x, at_y);
+    window.headless.settle();
+    let heard = heard.borrow();
+    assert_eq!(heard.len(), 1, "one menu asked for");
+    let (source, x, y) = heard[0];
+    assert_eq!(source, ItemSource::Map);
+    assert!(
+        (x - at_x).abs() <= 1.0 && (y - at_y).abs() <= 1.0,
+        "at ({x}, {y}), clicked at ({at_x}, {at_y})"
+    );
+}
+
+/// § 4.9, § 2.1: the Tree's columns and sort, the view and the splitters the user left come back at the next launch,
+/// through the settings file's text.
+#[test]
+fn the_columns_sort_and_layout_come_back_after_a_restart() {
+    let _headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let first = MainWindow::new().expect("the main window compiles");
+    slint::select_bundled_translation("en").expect("a bundled language");
+    settings::install(&first, Settings::default(), None);
+    explore::install(&first);
+    explore::show(&first, "C:", scan(), None);
+    let api = first.global::<ExploreApi>();
+    api.invoke_column_toggled("created".into());
+    api.invoke_sort_requested(0, TableSortDirection::Ascending);
+    api.set_view(ExploreView::Map);
+    api.set_table_share(0.3);
+    api.set_panel_width(300.0);
+    api.set_panel_hidden(true);
+    explore::remember(&first);
+    let saved = settings::parse(&settings::write(&settings::current(&first)));
+    drop(first);
+
+    let second = MainWindow::new().expect("the main window compiles");
+    settings::install(&second, saved, None);
+    explore::install(&second);
+    let api = second.global::<ExploreApi>();
+    let titles: Vec<String> = api
+        .get_columns()
+        .iter()
+        .map(|column| column.title.to_string())
+        .collect();
+    assert_eq!(titles, [&DEFAULT_TITLES[..], &["Created"]].concat());
+    assert_eq!(api.get_sort_column(), 0, "sorted by Name");
+    assert_eq!(api.get_sort_direction(), TableSortDirection::Ascending);
+    assert_eq!(api.get_view(), ExploreView::Map);
+    assert_eq!(api.get_table_share(), 0.3);
+    assert_eq!(api.get_panel_width(), 300.0);
+    assert!(api.get_panel_hidden());
+}
+
+/// Full redraws of Explore over `scan()` measured, the fastest kept.
+const FRAMES: usize = 20;
+
+/// Explore's frame, a full redraw of the screen in «Both» over `scan()`: the fastest of `FRAMES`, printed to compare
+/// before and after a change of the screen (`--release -- --nocapture`); no limit, the map is not drawn again (only on
+/// resize or zoom).
+#[test]
+fn explore_frame_time() {
+    let mut window = Window::open();
+    let mut fastest = Duration::MAX;
+    for _ in 0..FRAMES {
+        window.headless.request_redraw();
+        if let Some(time) = window.headless.frame() {
+            fastest = fastest.min(time);
+        }
+    }
+    println!("Explore frame: {fastest:?}");
+    assert!(fastest < Duration::MAX, "a frame was drawn");
 }

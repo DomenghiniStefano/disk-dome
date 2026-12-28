@@ -158,16 +158,18 @@ reads one; `diskdome-cli summary-compare` compares two.
 
 ## Settings
 
-Every choice of `docs/screens.md` § 6.10, the window's size, Explore's layout, the tables' columns, the saved filters
-and the recent lists live in `%LOCALAPPDATA%\DiskDome\settings.txt` (`crates/ui/src/settings.rs`): UTF-8 `key = value`
-lines, a list one line per item, `#` for comments. A key DiskDome does not know is skipped, a value it cannot read keeps
-its default (the log says which), a file that is not text gives the defaults. Each change is saved at once, written to
-`settings.txt.part` and renamed over the file. The app reads it before the window opens: the language is selected
-(`slint::select_bundled_translation`, only when forced), the window takes its saved size and maximised state, and the
+Every choice of `docs/screens.md` § 6.10, the window's size, Explore's layout, the tables' columns and the Tree's sort,
+the saved filters and the recent lists live in `%LOCALAPPDATA%\DiskDome\settings.txt` (`crates/ui/src/settings.rs`):
+UTF-8 `key = value` lines, a list one line per item, `#` for comments. A key DiskDome does not know is skipped, a value
+it cannot read keeps its default (the log says which), a file that is not text gives the defaults. Each change is saved
+at once, written to `settings.txt.part` and renamed over the file. The app reads it before the window opens: the
+language is selected (`slint::select_bundled_translation`, only when forced), the window takes its saved size and
+maximised state, and the
 theme, the density, the units and reduced motion are set on the window (`Theme.mode`, `Size.compact`,
 `table_cells::set_units`, `Motion.reduced`). «Like Windows» and reduced motion follow Windows while the app runs:
 `diskdome_platform::appearance` reads the apps' theme and «Animation effects» every 2 s. The window's size is kept as
-it closes. Nothing in the file leaves the PC.
+it closes, and so are Explore's columns, sort and layout (`explore::remember`), put back by `explore::install`. Nothing in
+the file leaves the PC.
 
 ## Keeping the model current
 
@@ -201,7 +203,9 @@ be built again on next use; the other edits keep both right.
 
 The interface shares the tree as `SharedTree`, an `Arc<RwLock<Tree>>`: workers read under the read lock, each edit takes
 the write lock for its few microseconds, and `generation()` tells a reader that kept numbers of the tree that they are
-stale.
+stale. On the interface's thread Explore takes the read lock once per call and never twice at once
+(`crates/ui/src/explore_tree.rs`): a second read on the same thread can wait forever behind a writer queued between the
+two.
 
 ## Administrator rights
 
@@ -326,8 +330,9 @@ Redrawn only on resize, zoom or a change of style: the CPU draws into an RGBA bu
 integration sits behind an `unstable-wgpu-*` feature) only where the profiler asks for it.
 
 `diskdome-treemap`, reading any tree through `MapSource` (`CoreSource` reads `diskdome_core::Tree` in place; the
-interface's `TreeDrive`, `crates/ui/src/map_view.rs`, owns the scan's `Arc<Tree>` and keeps a copy of the two colour
-bytes per entry `CoreSource` computes, since a borrowing source cannot sit beside the `Arc`):
+interface's `TreeDrive`, `crates/ui/src/map_view.rs`, holds the scan's `SharedTree` and keeps a copy of the two colour
+bytes per entry `CoreSource` computes, since a borrowing source cannot sit beside the `Arc`; it reads the tree as
+`DriveRead`, under the read lock, and an entry added since takes its colour from its name):
 
 - `layout`: squarified, files only, with an explicit stack; what is under 2 px becomes the folder's remainder,
   coloured with its largest category; the gaps, the «Folders» frames and the free-space block of

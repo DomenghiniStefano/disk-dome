@@ -7,7 +7,7 @@
 use std::cell::{Ref, RefCell, RefMut};
 use std::rc::Rc;
 
-use dome_ui::table_columns::TableColumns;
+use dome_ui::table_columns::{Column, TableColumns};
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::generated::{MenuEntry, MenuEntryKind, TableCell, TableColumn, TableColumnKind};
@@ -210,6 +210,36 @@ impl ColumnsState {
     /// «Restore the default columns».
     pub fn restore(&self) {
         self.state_mut().model.restore();
+        self.order_changed();
+    }
+
+    /// Every column in display order, shown or not, with the width the user left it at: what the settings keep (§ 4.9).
+    pub fn all(&self) -> Vec<Column> {
+        self.state().model.all().to_vec()
+    }
+
+    /// Puts back the columns as the user left them (§ 4.9): each one `saved` names (id, width, shown) at its width and
+    /// shown or hidden, the shown ones after the Name in `saved`'s order. A column it does not name, or an id it does
+    /// not know, changes nothing; «Restore» still returns to the table's own defaults.
+    pub fn arrange(&self, saved: &[(&str, f32, bool)]) {
+        {
+            let mut state = self.state_mut();
+            let model = &mut state.model;
+            for &(id, width, _) in saved {
+                model.set_width(id, width);
+            }
+            // Hidden first, then shown one by one: each lands at the right end of the shown ones, in `saved`'s order.
+            for &(id, _, _) in saved {
+                if model.column(id).is_some_and(|column| column.shown) {
+                    model.toggle(id);
+                }
+            }
+            for &(id, _, shown) in saved {
+                if shown && model.column(id).is_some_and(|column| !column.shown) {
+                    model.toggle(id);
+                }
+            }
+        }
         self.order_changed();
     }
 }
