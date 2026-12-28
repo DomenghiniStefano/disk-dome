@@ -13,6 +13,8 @@ export enum OperationKind {
     recycle,
     // Deleting permanently.
     delete,
+    // Putting back from the Recycle Bin (§ 6.5 Undo).
+    restore,
     move,
     copy,
     // Scanning another drive (§ 6.17).
@@ -78,7 +80,7 @@ export global OperationNav {
 export global OperationLook {
     public pure function icon(kind: OperationKind) -> image {
         return kind == OperationKind.recycle || kind == OperationKind.delete ? Icons.trash-2
-            : kind == OperationKind.move || kind == OperationKind.copy ? Icons.folder-input
+            : kind == OperationKind.restore || kind == OperationKind.move || kind == OperationKind.copy ? Icons.folder-input
             : kind == OperationKind.export ? Icons.share
             : kind == OperationKind.compare ? Icons.copy
             : Icons.hard-drive;
@@ -88,6 +90,7 @@ export global OperationLook {
     public pure function describe(operation: Operation) -> string {
         return operation.kind == OperationKind.recycle ? @tr("Moving {n} item to the Recycle Bin" | "Moving {n} items to the Recycle Bin" % operation.count)
             : operation.kind == OperationKind.delete ? @tr("Deleting {n} item permanently" | "Deleting {n} items permanently" % operation.count)
+            : operation.kind == OperationKind.restore ? @tr("Putting back {n} item from the Recycle Bin" | "Putting back {n} items from the Recycle Bin" % operation.count)
             : operation.kind == OperationKind.move ? @tr("Moving {n} item to {0}" | "Moving {n} items to {0}" % operation.count, operation.target)
             : operation.kind == OperationKind.copy ? @tr("Copying {n} item to {0}" | "Copying {n} items to {0}" % operation.count, operation.target)
             : operation.kind == OperationKind.scan ? @tr("Analysis of {0}", operation.subject)

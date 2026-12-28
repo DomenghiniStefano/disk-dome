@@ -77,6 +77,10 @@ export enum CommandReason {
     no-scan-running,
     select-first,
     one-at-a-time,
+    filters-counting,
+    nothing-to-undo,
+    // Files of this drive are being deleted or put back (§ 6.13): its scan and its deletes wait.
+    file-action-running,
 }
 
 // What the window asks of Rust's commands, and the app menu Rust lists from them.
@@ -179,6 +183,9 @@ export global CommandTexts {
             : reason == CommandReason.no-scan-running ? @tr("No scan is running")
             : reason == CommandReason.select-first ? @tr("Select an item")
             : reason == CommandReason.one-at-a-time ? @tr("One item at a time")
+            : reason == CommandReason.filters-counting ? @tr("Wait: the filters are still counting what they hide")
+            : reason == CommandReason.nothing-to-undo ? @tr("Nothing to undo")
+            : reason == CommandReason.file-action-running ? @tr("Wait: files of this drive are being deleted")
             : "";
     }
 

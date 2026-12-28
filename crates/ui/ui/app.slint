@@ -50,6 +50,10 @@ import {
 import { ScanProgress } from "screens/scan-progress.slint";
 import { NoticeApi, NoticeWords } from "screens/notice-api.slint";
 import { OpenManyDialog } from "screens/open-many-dialog.slint";
+import { DeleteDialog } from "screens/delete-dialog.slint";
+import { SystemDeleteDialog } from "screens/delete-system-dialog.slint";
+import { ActionDetailsDialog } from "screens/action-details-dialog.slint";
+import { CloseDialog } from "screens/close-dialog.slint";
 
 // Answered by Rust on every window (`src/design_system.rs`, which calls `dome_ui::install!`). One name per line, in
 // byte order (capitals before lowercase: `TabNav` before `TableNav`; rule `sorted-lists`): a new component adds its
@@ -135,6 +139,15 @@ export {
     CommandTexts,
     CommandsApi,
 } from "screens/commands.slint";
+export {
+    ActionFailure,
+    ActionProblem,
+    DeleteApi,
+    DeleteBlock,
+    DeleteKind,
+    DeleteRow,
+    DeleteSpecial,
+} from "screens/delete-api.slint";
 export { DrivesApi } from "screens/drives-api.slint";
 export { ExploreApi, ItemSource } from "screens/explore.slint";
 export {
@@ -145,7 +158,12 @@ export {
 } from "screens/filters-api.slint";
 export { TableKind } from "screens/explore-api.slint"; // What Explore's table lists (`src/file_list.rs`).
 export { NavApi, Section } from "screens/nav-api.slint";
-export { NoticeApi, NoticeData, NoticeWhat } from "screens/notice-api.slint";
+export {
+    NoticeApi,
+    NoticeData,
+    NoticeRowAction,
+    NoticeWhat,
+} from "screens/notice-api.slint";
 export {
     OverviewApi,
     OverviewCategory,
@@ -202,6 +220,11 @@ export component MainWindow inherits DomeWindow {
     property <int> notice-raised: NoticeApi.raised;
     changed notice-raised => {
         toast.show(NoticeWords.toast(NoticeApi.notice));
+    }
+    // Rust took the notice back: its Undo started from elsewhere (`src/file_actions.rs`).
+    property <int> notice-withdrawn: NoticeApi.withdrawn;
+    changed notice-withdrawn => {
+        toast.close();
     }
 
     // The taskbar's name, «DiskDome — C:» on a drive's tab (§ 2.1).
@@ -369,6 +392,13 @@ export component MainWindow inherits DomeWindow {
                 height: 100%;
                 held: Modal.active || window-menu.is-open || title-bar.popup-open || status-bar.popup-open;
                 paused: !WindowApi.active;
+                // «Undo», «Show details» and the row's «Try again», «Show in File Explorer» (`src/notices.rs`).
+                action-activated => {
+                    NoticeApi.acted(NoticeApi.notice);
+                }
+                row-action-activated(index) => {
+                    NoticeApi.row-acted(NoticeApi.notice, NoticeWords.failure-row[index]);
+                }
                 focus-return-requested => {
                     title-bar.focus();
                 }
@@ -382,6 +412,29 @@ export component MainWindow inherits DomeWindow {
 
     // § 6.5: Open asks before opening more than 10 items.
     OpenManyDialog {
+        width: 100%;
+        height: 100%;
+    }
+
+    // § 6.4: nothing is deleted without these confirmations; system items ask twice.
+    DeleteDialog {
+        width: 100%;
+        height: 100%;
+    }
+
+    SystemDeleteDialog {
+        width: 100%;
+        height: 100%;
+    }
+
+    // § 6.5 «Partly done»: what the last delete could not do.
+    ActionDetailsDialog {
+        width: 100%;
+        height: 100%;
+    }
+
+    // § 6.13: closing the window asks only while a file action runs.
+    CloseDialog {
         width: 100%;
         height: 100%;
     }

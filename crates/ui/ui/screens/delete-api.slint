@@ -1,0 +1,134 @@
+// DeleteApi (§ 6.4, § 6.5, § 6.13, § 6.14): the confirmations before anything is deleted, the details of what an
+// action could not do and the question before the window closes while one runs, as Rust fills them
+// (`src/file_actions.rs`, `src/delete_plan.rs`); and the words of what went wrong (`ActionWords`). Rule 3: nothing is
+// deleted until the user answers here.
+
+import { CheckboxState } from "@dome-ui";
+
+// What the confirmation asks for: the Recycle Bin (Del), or a permanent delete (Shift+Del).
+export enum DeleteKind { recycle, permanent }
+
+// The neutral line of § 6.4 point 5 for a special entry among the items, the first one found; `none` without one.
+export enum DeleteSpecial { none, link, online, hard-link }
+
+// Why the primary button has nothing to act on (§ 6.4): `none` while it acts; else the reason the title and the
+// button's tooltip give. `hidden`: every item is hidden by the filters or the search and not included; `system`: every
+// item is a system item not included; `busy`: a file action still works inside every item; `too-large`: every item is
+// too large for the Recycle Bin (its own confirmation follows from the InfoBar).
+export enum DeleteBlock { none, hidden, system, busy, too-large }
+
+// Why an item was not done (§ 6.14), from the engine's code (`diskdome_platform::file_ops::FileError`).
+export enum ActionProblem {
+    in-use,
+    access-denied,
+    too-large,
+    path-too-long,
+    gone,
+    not-found,
+    changed,
+    stopped,
+    not-recycled,
+    other,
+}
+
+// One item a dialog lists: its name, its size as § 4.1 writes it, whether it is a folder, and whether the filters or
+// the search hide it (§ 6.4 point 4: its «hidden» badge).
+export struct DeleteRow {
+    name: string,
+    size-text: string,
+    folder: bool,
+    hidden: bool,
+}
+
+// One item an action could not do, and why; `by` names the program that holds it when Windows can tell.
+export struct ActionFailure {
+    name: string,
+    problem: ActionProblem,
+    by: string,
+}
+
+export global DeleteApi {
+    // The first confirmation (§ 6.4 points 1, 2): Rust opens it, the dialog closes it (both write).
+    in-out property <bool> shown;
+    in property <DeleteKind> kind;
+    // The items the title names (`count-text`: its digits grouped by Rust): those the primary button acts on, or with
+    // none the items listed; the first five of them, how many the list leaves out and their size together.
+    in property <int> count;
+    in property <string> count-text;
+    in property <[DeleteRow]> rows;
+    in property <int> more;
+    in property <string> more-text;
+    in property <string> total-text;
+    // Why the primary button acts on nothing (`none` while it acts).
+    in property <DeleteBlock> block;
+    // Some items are left out: the button says «the other N».
+    in property <bool> others;
+    // The chosen items hold system ones: the button reads «Continue» and a second dialog follows (§ 6.4 point 3).
+    in property <bool> asks-twice;
+    // The system items among the items, and the box that includes them (both write).
+    in property <int> system;
+    in-out property <CheckboxState> include-system;
+    // The items the filters or the search hide (§ 6.4 point 4; whether only the search hides them is `FiltersApi`'s):
+    // the first one's name and size, and the box that includes them (both write).
+    in property <int> hidden;
+    in property <string> hidden-name;
+    in property <string> hidden-size-text;
+    in-out property <CheckboxState> include-hidden;
+    // The folders left out because a file action still works inside them (§ 4.9 «pending»): deleted once it ends.
+    in property <int> busy;
+    // The items too large for the Recycle Bin (§ 6.4 point 1), the first ones named, one a line.
+    in property <int> too-large;
+    in property <string> too-large-names;
+    // The special entry's line (§ 6.4 point 5) and the item it names.
+    in property <DeleteSpecial> special;
+    in property <string> special-name;
+
+    // The second dialog, the system items alone (§ 6.4 point 3): Rust opens it, the dialog closes it (both write).
+    // Whether the page or hibernation file is among them: Windows' own settings shrink those.
+    in-out property <bool> system-shown;
+    in property <int> system-count;
+    in property <string> system-count-text;
+    in property <[DeleteRow]> system-rows;
+    in property <int> system-more;
+    in property <string> system-more-text;
+    in property <bool> locked-files;
+
+    // What the last action could not do (§ 6.5 «Partly done»), opened by the notice's «Show details» (both write).
+    in-out property <bool> details-shown;
+    in property <DeleteKind> details-kind;
+    in property <[ActionFailure]> failures;
+
+    // The question before the window closes while a file action runs (§ 6.13), both write.
+    in-out property <bool> close-shown;
+
+    // A box was ticked or unticked: Rust counts the items again.
+    callback include-toggled();
+    // The first dialog's answer: go on (to the second dialog when it asks twice), or not.
+    callback answered(confirm: bool);
+    // The InfoBar's «Delete these permanently…»: the items too large for the bin, in a confirmation of their own.
+    callback too-large-requested();
+    // The second dialog's answer.
+    callback system-answered(confirm: bool);
+    // The details' «Try again» and «Show in File Explorer», on every item that failed.
+    callback retry-requested();
+    callback show-failed-requested();
+    // The question's answer: stop the actions and close, or keep working.
+    callback close-answered(close: bool);
+}
+
+// What went wrong with one item, in plain words and what to do (§ 6.14).
+export global ActionWords {
+    public pure function reason(failure: ActionFailure) -> string {
+        return failure.problem == ActionProblem.in-use
+            ? (failure.by != "" ? @tr("In use by {0}: close it and try again.", failure.by) : @tr("In use by another program: close it and try again."))
+            : failure.problem == ActionProblem.access-denied ? @tr("You don't have permission. DiskDome doesn't ask for administrator rights for file actions.")
+            : failure.problem == ActionProblem.too-large ? @tr("Too large for the Recycle Bin: nothing was touched.")
+            : failure.problem == ActionProblem.path-too-long ? @tr("The path is too long for the Recycle Bin.")
+            : failure.problem == ActionProblem.gone ? @tr("The drive is no longer connected.")
+            : failure.problem == ActionProblem.not-found ? @tr("It is no longer there.")
+            : failure.problem == ActionProblem.changed ? @tr("The files changed in the meantime: scan again and retry.")
+            : failure.problem == ActionProblem.stopped ? @tr("Stopped before it was done: it stays where it is.")
+            : failure.problem == ActionProblem.not-recycled ? @tr("Windows deleted it for good instead of moving it to the Recycle Bin.")
+            : @tr("Windows refused the action. The details are in the log.");
+    }
+}

@@ -399,6 +399,81 @@ pub fn select_on<C: ExploreWindow>(window: &C, drive: &str, entries: &[u32]) {
     });
 }
 
+/// Marks `entries` of `drive`'s Explore in the main window as worked on by a file action (`on`), or as done with
+/// (§ 4.9, § 6.4 point 6): their rows and those inside them are `pending`, and they leave the selection and cannot join
+/// it until the file system is done.
+pub fn set_pending(window: &MainWindow, drive: &str, entries: &[u32], on: bool) {
+    let Some(explorer) = explorer::<MainWindow>() else {
+        return;
+    };
+    let mut given = entries.to_vec();
+    given.sort_unstable();
+    explorer.update(window, drive, |explore, _| {
+        if on {
+            explore.pending.extend_from_slice(&given);
+            explore.pending.sort_unstable();
+            explore.pending.dedup();
+        } else {
+            explore
+                .pending
+                .retain(|entry| given.binary_search(entry).is_err());
+        }
+        explore_selection::drop_pending(explore);
+        Show::Selection
+    });
+}
+
+/// The entries of `entries` no file action works on in `drive`'s Explore in the main window, neither them nor a folder
+/// above them, in their order.
+pub fn without_pending(drive: &str, entries: &[u32]) -> Vec<u32> {
+    let Some(explorer) = explorer::<MainWindow>() else {
+        return entries.to_vec();
+    };
+    let scans = explorer.scans.borrow();
+    let Some(at) = scans.position(drive) else {
+        return entries.to_vec();
+    };
+    let explore = &scans.list[at];
+    let tree = explore.rows.tree();
+    entries
+        .iter()
+        .copied()
+        .filter(|&entry| !explore_selection::covered(&tree, entry, &explore.pending))
+        .collect()
+}
+
+/// The entries of `entries` that hold, below them, something a file action works on in `drive`'s Explore in the main
+/// window (§ 4.9: such a folder waits for it to end), sorted.
+pub fn pending_below(drive: &str, entries: &[u32]) -> Vec<u32> {
+    let Some(explorer) = explorer::<MainWindow>() else {
+        return Vec::new();
+    };
+    let scans = explorer.scans.borrow();
+    let Some(at) = scans.position(drive) else {
+        return Vec::new();
+    };
+    let explore = &scans.list[at];
+    let tree = explore.rows.tree();
+    // Every folder above a pending entry: the pending few walk up once, the many entries only look them up.
+    let mut above: Vec<u32> = Vec::new();
+    for &pending in &explore.pending {
+        let mut node = pending;
+        while node != tree.root && in_tree(&tree, node) {
+            node = tree.parent[node as usize];
+            above.push(node);
+        }
+    }
+    above.sort_unstable();
+    above.dedup();
+    let mut held: Vec<u32> = entries
+        .iter()
+        .copied()
+        .filter(|entry| above.binary_search(entry).is_ok())
+        .collect();
+    held.sort_unstable();
+    held
+}
+
 /// Shows `drive`'s Explore in the main window again after an edit of its tree (`docs/architecture.md` › Keeping the
 /// model current): the rows read again with the same folders open and the same sort, the selection and the cursor
 /// without the entries taken out, the map drawn again, zoomed out to the nearest folder still in the tree; the filters
@@ -531,6 +606,9 @@ pub(crate) struct Explore {
     stats: Stats,
     /// The rows as they were before a name search opened every folder on its way (§ 6.6), put back when it ends.
     before_search: Option<TreeRows>,
+    /// The entries a file action works on (§ 4.9 «pending», § 6.4 point 6), sorted: their rows and those inside them
+    /// are `pending`, and none of them can be selected until the file system is done.
+    pub(crate) pending: Vec<u32>,
 }
 
 impl Explore {
@@ -544,6 +622,7 @@ impl Explore {
             types,
             stats: prepared.stats,
             before_search: None,
+            pending: Vec::new(),
         }
     }
 
@@ -561,6 +640,7 @@ impl Explore {
         let matched = self.rows.matched(entry);
         let tree = self.rows.tree();
         let at = entry as usize;
+        let pending = explore_selection::covered(&tree, entry, &self.pending);
         // Under the filters a folder shows what passes inside it, and its share is of its folder's (§ 6.6).
         let totals = self.rows.totals();
         let own = figures(&tree, totals, entry);
@@ -587,8 +667,11 @@ impl Explore {
             } else {
                 TableEntryKind::File
             },
-            // § 6.6 Search: a folder kept only on the way to a match, its name `ink-faint`.
-            state: if matched {
+            // § 4.9: a row a file action works on is pending; § 6.6 Search: a folder kept only on the way to a match, its
+            // name `ink-faint`.
+            state: if pending {
+                TableRowState::Pending
+            } else if matched {
                 TableRowState::Normal
             } else {
                 TableRowState::Ancestor

@@ -1,0 +1,80 @@
+// DeleteList (§ 6.4 point 1): the items a delete confirmation names, in its body: up to five rows (icon, name, a
+// «hidden» badge for an item the filters hide, size), «and 12 more», then the total. Both confirmations show it
+// (`delete-dialog.slint`, `delete-system-dialog.slint`).
+
+import {
+    Badge,
+    Icon,
+    Icons,
+    InkTone,
+    Label,
+    Size,
+    Spacing,
+    TypeStep,
+} from "@dome-ui";
+import { DeleteRow } from "delete-api.slint";
+import { FiltersTexts } from "filters-api.slint";
+
+export component DeleteList inherits VerticalLayout {
+    in property <[DeleteRow]> rows;
+    // The items the rows leave out («and 12 more»), its digits grouped by Rust.
+    in property <int> more;
+    in property <string> more-text;
+    // Every item's size together; empty for no total line.
+    in property <string> total-text;
+
+    spacing: 0;
+
+    for row in root.rows: HorizontalLayout {
+        height: Size.row;
+        spacing: Spacing.label-gap;
+
+        VerticalLayout {
+            alignment: center;
+
+            Icon {
+                source: row.folder ? Icons.folder : Icons.file;
+            }
+        }
+
+        Label {
+            horizontal-stretch: 1;
+            text: row.name;
+        }
+
+        if row.hidden: VerticalLayout {
+            alignment: center;
+
+            Badge {
+                text: @tr("hidden");
+                icon: Icons.filter;
+            }
+        }
+
+        Label {
+            text: row.size-text;
+            tone: InkTone.muted;
+        }
+    }
+
+    if root.more > 0: Label {
+        height: Size.row;
+        text: FiltersTexts.more(root.more, root.more-text);
+        tone: InkTone.muted;
+    }
+
+    if root.total-text != "": HorizontalLayout {
+        height: Size.row;
+
+        Label {
+            horizontal-stretch: 1;
+            text: @tr("Total");
+            step: TypeStep.body-strong;
+        }
+
+        Label {
+            text: root.total-text;
+            step: TypeStep.body-strong;
+        }
+    }
+}

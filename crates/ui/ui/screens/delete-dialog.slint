@@ -1,0 +1,139 @@
+// DeleteDialog (§ 6.4 points 1 to 5, rule 3): the first confirmation of Move to the Recycle Bin (Del) and Delete
+// permanently (Shift+Del). Its title counts the items, its body lists them (`DeleteList`), then the InfoBars of what is
+// left out: items too large for the Recycle Bin («Delete these permanently…» opens their own confirmation), folders a
+// file action still works inside, system items (the box «Include system items»), items the filters hide (the box
+// «Include the hidden one too»), and the neutral line of a special entry. The primary button acts on the others and
+// says so; with system items ticked it reads «Continue» and the second dialog follows (`delete-system-dialog.slint`);
+// with nothing to act on, the title says why and the button is disabled with its reason (`DeleteApi.block`). A
+// permanent delete is `danger` and its default is «Cancel»: Enter does not delete. Rust opens it with the items counted
+// (`src/file_actions.rs`) and hears the answer. It covers the window.
+
+import {
+    ButtonVariant,
+    Checkbox,
+    Dialog,
+    DialogSize,
+    Icons,
+    InfoBar,
+    NoticeKind,
+} from "@dome-ui";
+import {
+    DeleteApi,
+    DeleteBlock,
+    DeleteKind,
+    DeleteSpecial,
+} from "delete-api.slint";
+import { DeleteList } from "delete-list.slint";
+import { FiltersApi } from "filters-api.slint";
+
+export component DeleteDialog inherits Rectangle {
+    property <bool> permanent: DeleteApi.kind == DeleteKind.permanent;
+    property <int> count: DeleteApi.count;
+    property <DeleteBlock> block: DeleteApi.block;
+
+    Dialog {
+        width: 100%;
+        height: 100%;
+        // Rust opens it, the dialog closes itself.
+        open <=> DeleteApi.shown;
+        size: DialogSize.normal;
+        title: root.block == DeleteBlock.hidden
+            ? (root.permanent ? @tr("Nothing visible to delete permanently") : @tr("Nothing visible to move to the Recycle Bin"))
+            : root.block == DeleteBlock.too-large ? @tr("Nothing here fits in the Recycle Bin")
+            : root.block == DeleteBlock.busy ? @tr("Files inside are still being deleted")
+            : root.permanent
+            ? @tr("Delete {0} item permanently?" | "Delete {0} items permanently?" % root.count, DeleteApi.count-text)
+            : @tr("Move {0} item to the Recycle Bin?" | "Move {0} items to the Recycle Bin?" % root.count, DeleteApi.count-text);
+        description: root.permanent && root.block == DeleteBlock.none ? @tr("You won't be able to recover it." | "You won't be able to recover them." % root.count) : "";
+        actions: [
+            {
+                text: DeleteApi.asks-twice ? @tr("Continue")
+                    : root.permanent
+                    ? (DeleteApi.others ? @tr("Delete the other {0} permanently" | "Delete the other {0} permanently" % root.count, DeleteApi.count-text) : @tr("Delete permanently"))
+                    : (DeleteApi.others ? @tr("Move the other {0} to the Recycle Bin" | "Move the other {0} to the Recycle Bin" % root.count, DeleteApi.count-text) : @tr("Move to Recycle Bin")),
+                variant: root.permanent ? ButtonVariant.danger : ButtonVariant.primary,
+                disabled: root.block != DeleteBlock.none,
+                reason: root.block == DeleteBlock.hidden ? @tr("Nothing visible: include the hidden items to go on")
+                    : root.block == DeleteBlock.too-large ? @tr("Too large for the Recycle Bin: delete them permanently instead")
+                    : root.block == DeleteBlock.busy ? @tr("Wait: files inside are still being deleted")
+                    : @tr("Only system items: include them to go on"),
+            },
+            { text: @tr("Cancel"), variant: ButtonVariant.secondary },
+        ];
+        // Enter does not delete for good (§ 6.4 point 2).
+        default-index: root.permanent ? 1 : 0;
+        cancel-index: 1;
+        activated(index) => {
+            DeleteApi.answered(index == 0);
+        }
+
+        DeleteList {
+            rows: DeleteApi.rows;
+            more: DeleteApi.more;
+            more-text: DeleteApi.more-text;
+            total-text: DeleteApi.total-text;
+        }
+
+        // § 6.4 point 1: Windows would delete these for good, so they are left out.
+        if DeleteApi.too-large > 0: InfoBar {
+            kind: NoticeKind.warning;
+            text: @tr("{n} item is too large for the Recycle Bin: Windows would delete it for good. It is left out:\n{0}" | "{n} items are too large for the Recycle Bin: Windows would delete them for good. They are left out:\n{0}" % DeleteApi.too-large, DeleteApi.too-large-names);
+            action: @tr("Delete these permanently…");
+            action-clicked => {
+                DeleteApi.too-large-requested();
+            }
+        }
+
+        // § 4.9: a folder a file action still works inside waits for it to end.
+        if DeleteApi.busy > 0: InfoBar {
+            kind: NoticeKind.warning;
+            text: @tr("{n} folder is left out: files inside it are still being deleted. Try again when that ends." | "{n} folders are left out: files inside them are still being deleted. Try again when that ends." % DeleteApi.busy);
+        }
+
+        // § 6.4 point 3: left out unless ticked.
+        if DeleteApi.system > 0: InfoBar {
+            kind: NoticeKind.warning;
+            icon: Icons.shield-alert;
+            text: @tr("{n} item is a system file: Windows may stop working." | "{n} items are system files: Windows may stop working." % DeleteApi.system);
+        }
+
+        if DeleteApi.system > 0: Checkbox {
+            text: @tr("Include system items");
+            state <=> DeleteApi.include-system;
+            toggled => {
+                DeleteApi.include-toggled();
+            }
+        }
+
+        // § 6.4 point 4: what the filters or the search hide is left out unless included.
+        if DeleteApi.hidden > 0: InfoBar {
+            kind: NoticeKind.neutral;
+            icon: Icons.filter;
+            text: DeleteApi.hidden == 1
+                ? (FiltersApi.only-search
+                ? @tr("\"{0}\" ({1}) is selected but hidden by the search: it is left out, unless you include it.", DeleteApi.hidden-name, DeleteApi.hidden-size-text)
+                : @tr("\"{0}\" ({1}) is selected but hidden by the filters: it is left out, unless you include it.", DeleteApi.hidden-name, DeleteApi.hidden-size-text))
+                : (FiltersApi.only-search
+                ? @tr("{n} selected item is hidden by the search: it is left out, unless you include it." | "{n} selected items are hidden by the search: they are left out, unless you include them." % DeleteApi.hidden)
+                : @tr("{n} selected item is hidden by the filters: it is left out, unless you include it." | "{n} selected items are hidden by the filters: they are left out, unless you include them." % DeleteApi.hidden));
+        }
+
+        if DeleteApi.hidden > 0: Checkbox {
+            text: @tr("Include the hidden one too" | "Include the {n} hidden ones too" % DeleteApi.hidden);
+            state <=> DeleteApi.include-hidden;
+            toggled => {
+                DeleteApi.include-toggled();
+            }
+        }
+
+        // § 6.4 point 5: the action touches only the entry itself; the buttons do not change.
+        if DeleteApi.special != DeleteSpecial.none: InfoBar {
+            kind: NoticeKind.neutral;
+            text: DeleteApi.special == DeleteSpecial.link
+                ? @tr("\"{0}\" is a link: the action touches only it, not the folder it points to.", DeleteApi.special-name)
+                : DeleteApi.special == DeleteSpecial.online
+                ? @tr("\"{0}\" is online only: you also remove it from OneDrive, and you free no space on this drive.", DeleteApi.special-name)
+                : @tr("\"{0}\" is another name of a file kept elsewhere: the space is freed only by deleting that one too.", DeleteApi.special-name);
+        }
+    }
+}

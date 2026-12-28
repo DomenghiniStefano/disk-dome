@@ -1,0 +1,60 @@
+// ActionDetailsDialog (§ 6.5 «Partly done», § 6.14): what the last delete could not do, opened by its notice's «Show
+// details»: each item with its reason in plain words and what to do (`ActionWords`), then «Try again» on all of them,
+// «Show in File Explorer» or «Close». What failed stays selected and in place. Rust fills it (`src/file_actions.rs`)
+// and hears the choice. It covers the window.
+
+import {
+    ButtonVariant,
+    Dialog,
+    DialogSize,
+    InkTone,
+    Label,
+    LabelWrap,
+    Spacing,
+    TypeStep,
+} from "@dome-ui";
+import { ActionWords, DeleteApi, DeleteKind } from "delete-api.slint";
+
+export component ActionDetailsDialog inherits Rectangle {
+    property <int> count: DeleteApi.failures.length;
+
+    Dialog {
+        width: 100%;
+        height: 100%;
+        // Rust opens it, the dialog closes itself.
+        open <=> DeleteApi.details-shown;
+        size: DialogSize.normal;
+        title: DeleteApi.details-kind == DeleteKind.permanent
+            ? @tr("{n} item was not deleted" | "{n} items were not deleted" % root.count)
+            : @tr("{n} item was not moved to the Recycle Bin" | "{n} items were not moved to the Recycle Bin" % root.count);
+        actions: [
+            { text: @tr("Try again"), variant: ButtonVariant.primary },
+            { text: @tr("Show in File Explorer"), variant: ButtonVariant.secondary },
+            { text: @tr("Close"), variant: ButtonVariant.secondary },
+        ];
+        default-index: 2;
+        cancel-index: 2;
+        activated(index) => {
+            if (index == 0) {
+                DeleteApi.retry-requested();
+            } else if (index == 1) {
+                DeleteApi.show-failed-requested();
+            }
+        }
+
+        for failure in DeleteApi.failures: VerticalLayout {
+            spacing: Spacing.space-2;
+
+            Label {
+                text: failure.name;
+                step: TypeStep.body-strong;
+            }
+
+            Label {
+                text: ActionWords.reason(failure);
+                tone: InkTone.muted;
+                wrap: LabelWrap.word;
+            }
+        }
+    }
+}

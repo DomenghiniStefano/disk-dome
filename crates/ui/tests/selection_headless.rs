@@ -11,12 +11,10 @@ mod support;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::{Arc, RwLock};
 
 use diskdome_platform::clipboard::ClipEffect;
 use diskdome_ui::commands::{self, Command, CommandState};
 use diskdome_ui::context_menu::{self, Shell};
-use diskdome_ui::explore;
 use diskdome_ui::generated::{
     CommandReason, ExploreApi, ItemSource, MainWindow, MenuEntryKind, SelectionApi,
 };
@@ -25,8 +23,7 @@ use dome_ui_headless::Headless;
 use dome_ui_headless::access::named;
 use i_slint_backend_testing::AccessibleRole;
 use slint::{ComponentHandle, Model};
-use support::scan::{GIB, open_main, scan_to_the_end, tab};
-use support::tree::{add, empty};
+use support::scan::{GIB, open_main, scan_to_the_end, select, show_files, tab};
 
 /// The entries of the fake walk's tree (`support::scan::found`), in the order they were pushed.
 const USERS: u32 = 1;
@@ -76,32 +73,6 @@ fn scanned() -> (Headless, MainWindow, Rc<RefCell<Heard>>, String) {
     let heard = fake_shell();
     let drive = tab(&window, 0).name.to_string();
     (headless, window, heard, drive)
-}
-
-/// Selects `entries` in C:'s Explore, and lets the bar and the verbs' states follow.
-fn select(headless: &mut Headless, window: &MainWindow, drive: &str, entries: &[u32]) {
-    explore::select(window, drive, entries);
-    headless.settle();
-}
-
-/// Shows on C: a scan of one file per size in `sizes` at its root, `file0.txt` and on, and returns them.
-fn show_files(
-    headless: &mut Headless,
-    window: &MainWindow,
-    drive: &str,
-    sizes: &[u64],
-) -> Vec<u32> {
-    let mut tree = empty();
-    let root = add(&mut tree, "C:\\", 0, 0, true);
-    let files = sizes
-        .iter()
-        .enumerate()
-        .map(|(at, &size)| add(&mut tree, &format!("file{at}.txt"), root, size, false))
-        .collect();
-    tree.finish(root);
-    explore::show(window, drive, Arc::new(RwLock::new(tree)), None);
-    headless.settle();
-    files
 }
 
 /// § 6.1, § 6.13: with two items selected, a verb of one item is disabled and says why; a verb of several runs.

@@ -303,7 +303,7 @@ pub fn shown_drive(window: &MainWindow) -> Option<Drive> {
 }
 
 /// `drive`'s row among the tabs.
-fn drive_row(window: &MainWindow, drive: &str) -> Option<Drive> {
+pub(crate) fn drive_row(window: &MainWindow, drive: &str) -> Option<Drive> {
     window
         .global::<DrivesApi>()
         .get_tabs()

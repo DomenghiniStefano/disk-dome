@@ -10,6 +10,10 @@ pub fn fits_recycle_bin(_path: &Path, _bytes: u64) -> bool {
     false
 }
 
+pub fn recycle_bin_limit(_path: &Path) -> Option<u64> {
+    None
+}
+
 pub fn recycle(_path: &Path) -> Result<Recycled, FileError> {
     Err(UNSUPPORTED)
 }

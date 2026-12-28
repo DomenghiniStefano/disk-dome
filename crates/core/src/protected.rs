@@ -4,11 +4,12 @@
 
 use crate::{NONE, Tree};
 
-/// What a drive's root holds for Windows, besides the `$` names (the NTFS metafiles, `$Recycle.Bin`, `$Extend`…).
-const AT_DRIVE_ROOT: [&str; 8] = [
-    "pagefile.sys",
-    "hiberfil.sys",
-    "swapfile.sys",
+/// The files a drive's root holds that Windows keeps open while it runs (the page, hibernation and swap files): a
+/// delete fails on them, they are shrunk in Windows' settings (§ 6.4 point 3).
+const LOCKED_AT_DRIVE_ROOT: [&str; 3] = ["pagefile.sys", "hiberfil.sys", "swapfile.sys"];
+
+/// What else a drive's root holds for Windows, besides the `$` names (the NTFS metafiles, `$Recycle.Bin`, `$Extend`…).
+const AT_DRIVE_ROOT: [&str; 5] = [
     "System Volume Information",
     "Recovery",
     "Boot",
@@ -44,8 +45,23 @@ pub fn is_protected(tree: &Tree, i: u32, places: &SystemPlaces) -> bool {
     places.folders.iter().any(|f| starts_with(&names, f))
         || places.drive_root
             && names.first().is_some_and(|top| {
-                top.starts_with('$') || AT_DRIVE_ROOT.iter().any(|n| same_name(top, n))
+                top.starts_with('$')
+                    || AT_DRIVE_ROOT
+                        .iter()
+                        .chain(&LOCKED_AT_DRIVE_ROOT)
+                        .any(|n| same_name(top, n))
             })
+}
+
+/// Whether entry `i` is one of the files Windows keeps open at a drive's root ([`LOCKED_AT_DRIVE_ROOT`]): `places` of
+/// a drive's scan, the entry right below its root, its name compared as Windows does.
+pub fn is_locked(tree: &Tree, i: u32, places: &SystemPlaces) -> bool {
+    places.drive_root
+        && i != tree.root
+        && tree.parent.get(i as usize) == Some(&tree.root)
+        && LOCKED_AT_DRIVE_ROOT
+            .iter()
+            .any(|n| same_name(tree.name(i), n))
 }
 
 /// Whether two names are the same file name for Windows, which ignores case.
@@ -118,7 +134,7 @@ pub(crate) fn chain(tree: &Tree, i: u32) -> Vec<u32> {
 }
 
 /// The folder at `names` below the root (the root for none), compared as Windows does.
-pub(crate) fn find(tree: &Tree, names: &[String]) -> Option<u32> {
+pub fn find(tree: &Tree, names: &[String]) -> Option<u32> {
     names.iter().try_fold(tree.root, |folder, name| {
         tree.children(folder)
             .iter()
@@ -129,7 +145,7 @@ pub(crate) fn find(tree: &Tree, names: &[String]) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::{SystemPlaces, is_protected, is_share, names_of};
+    use super::{SystemPlaces, is_locked, is_protected, is_share, names_of};
     use crate::Tree;
     use crate::testing::add;
 
@@ -225,6 +241,23 @@ mod tests {
         assert!(
             !found.contains(&"Users\\me\\pagefile.sys"),
             "a pagefile.sys elsewhere is the user's file: {found:?}"
+        );
+    }
+
+    #[test]
+    fn the_page_files_at_a_drive_root_are_locked() {
+        let (t, named) = drive();
+        let places = windows_places(r"C:\");
+        let locked: Vec<&str> = named
+            .iter()
+            .filter(|&&(_, i)| is_locked(&t, i, &places))
+            .map(|&(name, _)| name)
+            .collect();
+        assert_eq!(locked, ["pagefile.sys", "hiberfil.sys", "swapfile.sys"]);
+        let folder = windows_places(r"D:\Backup");
+        assert!(
+            named.iter().all(|&(_, i)| !is_locked(&t, i, &folder)),
+            "a folder scan has no drive root"
         );
     }
 

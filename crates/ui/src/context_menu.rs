@@ -3,10 +3,10 @@
 //! in § 6.3's order, from the command list (`crate::commands`, one list for every menu), with a header line for several
 //! items; Explore's bar and the status bar counting the selection; and the read-only verbs, registered as the
 //! commands' handlers: Open (asking above 10 items), Show in File Explorer, Open terminal here, Properties, Copy, the
-//! copy verbs and Zoom here. Bin, Delete, Rename, Move, Cut and Paste keep no handler, so they stay disabled with their
-//! reason until their cards. Every verb runs with the user's own rights (rule 4) and reaches Windows through the
-//! [`Shell`] [`use_shell`] gave: the system's only from the app's `main`, a silent one everywhere else, so no test opens
-//! a window or touches the session's clipboard.
+//! copy verbs and Zoom here (the Bin and Delete are `crate::file_actions`'). Rename, Move, Cut and Paste keep no
+//! handler, so they stay disabled with their reason until their cards. Every verb runs with the user's own rights (rule
+//! 4) and reaches Windows through the [`Shell`] [`use_shell`] gave: the system's only from the app's `main`, a silent
+//! one everywhere else, so no test opens a window or touches the session's clipboard.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -185,7 +185,7 @@ impl ListTexts {
 }
 
 /// The path of `entry` of a scan of `root`.
-fn full_path(root: &Path, tree: &Tree, entry: u32) -> PathBuf {
+pub(crate) fn full_path(root: &Path, tree: &Tree, entry: u32) -> PathBuf {
     if entry == tree.root {
         root.to_path_buf()
     } else {
@@ -316,9 +316,15 @@ fn open(window: &MainWindow) {
 
 /// Show in File Explorer: one window per folder, its items selected (§ 6.1).
 fn show_in_explorer(window: &MainWindow) {
-    if let Some(target) = Target::now(window)
-        && !(shell().show_in_explorer)(&target.paths())
-    {
+    if let Some(target) = Target::now(window) {
+        show_paths(&target.paths());
+    }
+}
+
+/// Shows `paths` in File Explorer, one window per folder, each item selected (also what a delete could not do,
+/// `crate::file_actions`).
+pub(crate) fn show_paths(paths: &[PathBuf]) {
+    if !(shell().show_in_explorer)(paths) {
         eprintln!("context menu: File Explorer did not show every item");
     }
 }

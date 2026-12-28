@@ -4,7 +4,19 @@
 import { NoticeKind, ToastNotice } from "@dome-ui";
 
 // What a notice says: `none` before the first one.
-export enum NoticeWhat { none, scan-done, rows-copied, hidden-by-filters, hidden-by-search }
+export enum NoticeWhat {
+    none,
+    scan-done,
+    rows-copied,
+    hidden-by-filters,
+    hidden-by-search,
+    recycled,
+    deleted,
+    recycle-failed,
+    delete-failed,
+    restored,
+    restore-failed,
+}
 
 // One notice's facts. The counts' digits are grouped by Rust (Slint cannot); the plurals choose on the counts.
 export struct NoticeData {
@@ -16,10 +28,25 @@ export struct NoticeData {
     count-text: string,
     second-count: int,
     second-count-text: string,
+    // A size as § 4.1 writes it: the space a delete freed.
+    size-text: string,
+    // The Undo step a Recycle Bin's result takes back (`src/file_actions.rs`): its «Undo» undoes that one only.
+    step: int,
 }
+
+// What one of a failed action's row of buttons asks for (§ 6.5 «Partly done»).
+export enum NoticeRowAction { retry, show }
 
 // The notices' words.
 export global NoticeWords {
+    // A failed action's row of buttons, in its order: the toast's buttons and what Rust hears (`NoticeApi.row-acted`)
+    // both read it.
+    out property <[NoticeRowAction]> failure-row: [NoticeRowAction.retry, NoticeRowAction.show];
+
+    public pure function row-text(action: NoticeRowAction) -> string {
+        return action == NoticeRowAction.retry ? @tr("Try again") : @tr("Show in File Explorer");
+    }
+
     public pure function toast(data: NoticeData) -> ToastNotice {
         if data.what == NoticeWhat.scan-done {
             // § 6.11 «Analysis of C: complete · 3,789,066 files in 270,761 folders».
@@ -54,6 +81,53 @@ export global NoticeWords {
                 kind: NoticeKind.info,
             };
         }
+        // § 6.4 point 6, § 6.5 Undo: `count` items done and the space freed; only the Recycle Bin can be undone.
+        if data.what == NoticeWhat.recycled {
+            return {
+                text: @tr("{0} item moved to the Recycle Bin · {1} freed" | "{0} items moved to the Recycle Bin · {1} freed" % data.count, data.count-text, data.size-text),
+                kind: NoticeKind.success,
+                action: @tr("Undo"),
+            };
+        }
+        if data.what == NoticeWhat.deleted {
+            return {
+                text: @tr("{0} item deleted permanently · {1} freed" | "{0} items deleted permanently · {1} freed" % data.count, data.count-text, data.size-text),
+                kind: NoticeKind.success,
+            };
+        }
+        // § 6.5 «Partly done», § 6.14: `count` items failed, `second-count` were done; it stays until closed.
+        if data.what == NoticeWhat.recycle-failed || data.what == NoticeWhat.delete-failed {
+            let recycle = data.what == NoticeWhat.recycle-failed;
+            return {
+                text: data.second-count > 0
+                    ? (recycle
+                    ? @tr("{0} item moved to the Recycle Bin · {1} not" | "{0} items moved to the Recycle Bin · {1} not" % data.second-count, data.second-count-text, data.count-text)
+                    : @tr("{0} item deleted permanently · {1} not" | "{0} items deleted permanently · {1} not" % data.second-count, data.second-count-text, data.count-text))
+                    : (recycle
+                    ? @tr("{0} item was not moved to the Recycle Bin." | "{0} items were not moved to the Recycle Bin." % data.count, data.count-text)
+                    : @tr("{0} item was not deleted." | "{0} items were not deleted." % data.count, data.count-text)),
+                kind: data.second-count > 0 ? NoticeKind.warning : NoticeKind.danger,
+                action: @tr("Show details"),
+                row-actions: [
+                    NoticeWords.row-text(NoticeWords.failure-row[0]),
+                    NoticeWords.row-text(NoticeWords.failure-row[1])
+                ],
+                sticky: true,
+            };
+        }
+        if data.what == NoticeWhat.restored {
+            return {
+                text: @tr("{0} item put back from the Recycle Bin" | "{0} items put back from the Recycle Bin" % data.count, data.count-text),
+                kind: NoticeKind.success,
+            };
+        }
+        // § 6.5 Undo: «When the files changed in the meantime, Undo does nothing and says why».
+        if data.what == NoticeWhat.restore-failed {
+            return {
+                text: @tr("{0} item could not be put back: it is no longer in the Recycle Bin, or its place is taken." | "{0} items could not be put back: they are no longer in the Recycle Bin, or their place is taken." % data.count, data.count-text),
+                kind: NoticeKind.warning,
+            };
+        }
         return { };
     }
 }
@@ -62,4 +136,12 @@ export global NoticeWords {
 export global NoticeApi {
     in property <NoticeData> notice;
     in property <int> raised;
+
+    // Rust takes back the notice shown (the Undo of its action started): it steps `withdrawn`.
+    in property <int> withdrawn;
+
+    // The notice's action («Undo», «Show details») and one of its row («Try again», «Show in File Explorer»), with the
+    // facts of the notice they belong to (`src/notices.rs`).
+    callback acted(notice: NoticeData);
+    callback row-acted(notice: NoticeData, action: NoticeRowAction);
 }

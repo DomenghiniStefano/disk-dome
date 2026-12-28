@@ -1,0 +1,47 @@
+// SystemDeleteDialog (§ 6.4 point 3, rule 3): the second question, after «Continue» with «Include system items»
+// ticked: «Delete system files?», only the system items listed, «Delete system files» (`danger`) and «Cancel», the
+// default, so Enter deletes nothing. With the page or hibernation file among them it says they are usually locked while
+// Windows runs and points to Windows' own settings. Rust opens it (`src/file_actions.rs`) and hears the answer. It
+// covers the window.
+
+import {
+    ButtonVariant,
+    Dialog,
+    DialogSize,
+    InfoBar,
+    NoticeKind,
+} from "@dome-ui";
+import { DeleteApi } from "delete-api.slint";
+import { DeleteList } from "delete-list.slint";
+
+export component SystemDeleteDialog inherits Rectangle {
+    Dialog {
+        width: 100%;
+        height: 100%;
+        // Rust opens it, the dialog closes itself.
+        open <=> DeleteApi.system-shown;
+        size: DialogSize.normal;
+        title: @tr("Delete system files?");
+        description: @tr("Windows may stop working without the {0} item below." | "Windows may stop working without the {0} items below." % DeleteApi.system-count, DeleteApi.system-count-text);
+        actions: [
+            { text: @tr("Delete system files"), variant: ButtonVariant.danger },
+            { text: @tr("Cancel"), variant: ButtonVariant.secondary },
+        ];
+        default-index: 1;
+        cancel-index: 1;
+        activated(index) => {
+            DeleteApi.system-answered(index == 0);
+        }
+
+        DeleteList {
+            rows: DeleteApi.system-rows;
+            more: DeleteApi.system-more;
+            more-text: DeleteApi.system-more-text;
+        }
+
+        if DeleteApi.locked-files: InfoBar {
+            kind: NoticeKind.info;
+            text: @tr("The page file and the hibernation file are usually locked while Windows runs: shrink them in Windows' settings, under virtual memory and hibernation.");
+        }
+    }
+}

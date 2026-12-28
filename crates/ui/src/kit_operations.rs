@@ -153,6 +153,7 @@ fn finished(operation: &Operation) -> ToastNotice {
     let text = match operation.kind {
         OperationKind::Recycle => "3 items moved to the Recycle Bin · 1.20 GB freed",
         OperationKind::Delete => "1 item deleted permanently · 1.00 GB freed",
+        OperationKind::Restore => "2 items put back from the Recycle Bin",
         OperationKind::Move => "3 items moved to D:\\Archive",
         OperationKind::Copy => "2 items copied to E:\\Backup",
         OperationKind::Scan => "Analysis of E: complete",
