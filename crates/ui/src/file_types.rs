@@ -17,7 +17,7 @@ use slint::{
 };
 
 use crate::generated::{
-    Data, DataShade, FileCategory as UiCategory, FileTypesApi, FileTypesColumn, FileTypesFilter,
+    AgeBucket, Data, DataShade, FileCategory as UiCategory, FileTypesApi, FileTypesColumn, FileTypesFilter,
     FileTypesMode, FileTypesTarget, FileTypesTexts, InkTone, TableCell, TableColumn,
     TableEntryKind, TableRow, TableRowState, TableTreeAction,
 };
@@ -82,20 +82,35 @@ pub fn ui_category(category: FileCategory) -> UiCategory {
 }
 
 /// What the panel puts in the map and in the table of files: one extension (in its category: `sys` is a program or
-/// the system's), or a whole category.
+/// the system's), a whole category, or, with the map coloured by age, one age bucket (`diskdome_core::age_bucket`, the
+/// newest 0; § 4.5 «File ages»).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Highlight {
     Extension(Extension, FileCategory),
     Category(FileCategory),
+    Age(usize),
 }
 
 impl Highlight {
-    /// Whether a file with this extension, in this category, is one of the highlighted.
-    pub fn covers(self, extension: &Extension, category: FileCategory) -> bool {
+    /// Whether a file with this extension, in this category and age bucket, is one of the highlighted.
+    pub fn covers(self, extension: &Extension, category: FileCategory, age: usize) -> bool {
         match self {
             Highlight::Extension(wanted, of) => wanted == *extension && of == category,
             Highlight::Category(wanted) => wanted == category,
+            Highlight::Age(wanted) => wanted == age,
         }
+    }
+}
+
+/// Slint's enum for an age bucket, the newest 0; past the last, the oldest.
+pub fn ui_age(bucket: usize) -> AgeBucket {
+    match bucket {
+        0 => AgeBucket::D7,
+        1 => AgeBucket::M1,
+        2 => AgeBucket::M6,
+        3 => AgeBucket::Y1,
+        4 => AgeBucket::Y3,
+        _ => AgeBucket::Older,
     }
 }
 
@@ -115,6 +130,11 @@ pub trait Look {
     fn category_name(&self, category: FileCategory) -> String;
     fn no_extension(&self) -> String;
     fn column(&self, column: FileTypesColumn) -> TableColumn;
+    /// The colour of age bucket `bucket`, the newest 0 (`Data.age`, § 4.5 «Colours: Age»).
+    fn age(&self, bucket: usize) -> Color;
+    /// A category whose names are drawn in the ink that reads on age bucket `bucket` (`Data.on-age`): the map's names
+    /// take their ink from a category.
+    fn age_ink(&self, bucket: usize) -> FileCategory;
 }
 
 /// One extension, the shade of its swatch, and what its row shows, built once.
@@ -500,6 +520,25 @@ where
                 window.global::<FileTypesTexts>().invoke_column(column)
             })
     }
+
+    fn age(&self, bucket: usize) -> Color {
+        self.0.upgrade().map_or_else(Color::default, |window| {
+            window.global::<Data>().invoke_age(ui_age(bucket))
+        })
+    }
+
+    fn age_ink(&self, bucket: usize) -> FileCategory {
+        // shortcut: the Treemap's names take their ink from a category, so an age's ink goes through one with the same
+        // `on-data` (Video's dark, Other's light); a `Data.on-age` tone on the Treemap's labels would drop the detour.
+        self.0.upgrade().map_or(FileCategory::Other, |window| {
+            let data = window.global::<Data>();
+            if data.invoke_on_age(ui_age(bucket)) == data.invoke_on_data(UiCategory::Video) {
+                FileCategory::Video
+            } else {
+                FileCategory::Other
+            }
+        })
+    }
 }
 
 /// Gives the panel of `window` the columns laid out in `room`.
@@ -654,6 +693,15 @@ pub(crate) mod tests {
                 ..TableColumn::default()
             }
         }
+
+        /// The bucket's index in blue.
+        fn age(&self, bucket: usize) -> Color {
+            Color::from_rgb_u8(0, 0, u8::try_from(bucket).unwrap_or(u8::MAX))
+        }
+
+        fn age_ink(&self, _bucket: usize) -> FileCategory {
+            FileCategory::Other
+        }
     }
 
     /// `Stub`, counting how often a row's colour or words are asked for.
@@ -683,6 +731,14 @@ pub(crate) mod tests {
 
         fn column(&self, column: FileTypesColumn) -> TableColumn {
             Stub.column(column)
+        }
+
+        fn age(&self, bucket: usize) -> Color {
+            Stub.age(bucket)
+        }
+
+        fn age_ink(&self, bucket: usize) -> FileCategory {
+            Stub.age_ink(bucket)
         }
     }
 
@@ -939,14 +995,17 @@ pub(crate) mod tests {
         let mp4 = Extension::of("a.mp4");
         let sys = Extension::of("pagefile.sys");
         let by_extension = Highlight::Extension(sys, FileCategory::System);
-        assert!(by_extension.covers(&sys, FileCategory::System));
+        assert!(by_extension.covers(&sys, FileCategory::System, 0));
         assert!(
-            !by_extension.covers(&sys, FileCategory::App),
+            !by_extension.covers(&sys, FileCategory::App, 0),
             "another .sys is a program"
         );
-        assert!(!by_extension.covers(&mp4, FileCategory::System));
+        assert!(!by_extension.covers(&mp4, FileCategory::System, 0));
         let by_category = Highlight::Category(FileCategory::Video);
-        assert!(by_category.covers(&mp4, FileCategory::Video));
-        assert!(!by_category.covers(&mp4, FileCategory::Audio));
+        assert!(by_category.covers(&mp4, FileCategory::Video, 0));
+        assert!(!by_category.covers(&mp4, FileCategory::Audio, 0));
+        let by_age = Highlight::Age(4);
+        assert!(by_age.covers(&mp4, FileCategory::Video, 4), "a file of that age");
+        assert!(!by_age.covers(&mp4, FileCategory::Video, 5), "an older one");
     }
 }
