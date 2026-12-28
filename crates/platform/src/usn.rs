@@ -78,9 +78,12 @@ const STAT_REASONS: u32 = REASON_DATA_OVERWRITE
     | REASON_REPARSE_POINT_CHANGE
     | REASON_STREAM_CHANGE;
 
+// The parser serves only the Windows read and the tests, which run everywhere.
+#[cfg_attr(not(windows), allow(dead_code))]
 /// The records' format asked for: version 2, 64-bit file references (NTFS's).
 const RECORD_VERSION: u16 = 2;
 /// A version 2 record up to its name.
+#[cfg_attr(not(windows), allow(dead_code))]
 const RECORD_HEADER: usize = 60;
 
 /// Folds a batch of records into one change per file, in the order each file first appears (a folder created before
@@ -128,6 +131,7 @@ fn change_of(r: &UsnRecord, stat: &impl Fn(u64) -> Option<Stat>) -> Option<FileC
 
 /// Reads the output of `FSCTL_READ_*USN_JOURNAL`: the next USN to read from, then version 2 records. A record of
 /// another version is skipped; a record that does not fit ends the batch.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn parse(buf: &[u8]) -> (Option<i64>, Vec<UsnRecord>) {
     let next = u64_at(buf, 0).map(|n| n as i64);
     let mut records = Vec::new();
@@ -155,8 +159,10 @@ fn parse(buf: &[u8]) -> (Option<i64>, Vec<UsnRecord>) {
         let units: Vec<u16> = record
             .get(name_off..name_off + name_len)
             .unwrap_or_default()
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .as_chunks::<{ size_of::<u16>() }>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
             .collect();
         records.push(UsnRecord {
             file,
@@ -170,14 +176,17 @@ fn parse(buf: &[u8]) -> (Option<i64>, Vec<UsnRecord>) {
     (next, records)
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn u16_at(buf: &[u8], off: usize) -> Option<u16> {
     Some(u16::from_le_bytes(buf.get(off..off + 2)?.try_into().ok()?))
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn u32_at(buf: &[u8], off: usize) -> Option<u32> {
     Some(u32::from_le_bytes(buf.get(off..off + 4)?.try_into().ok()?))
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn u64_at(buf: &[u8], off: usize) -> Option<u64> {
     Some(u64::from_le_bytes(buf.get(off..off + 8)?.try_into().ok()?))
 }
