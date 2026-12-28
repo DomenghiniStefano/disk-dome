@@ -688,7 +688,11 @@ mod tests {
         t.set_mtime(old, NOW - 400 * DAY);
         t.finish();
         let (layout, pixels) = by_age(&t);
-        assert_eq!(middle(&layout, &pixels, recent), rgba(RAMP.ages[0]), "7 days");
+        assert_eq!(
+            middle(&layout, &pixels, recent),
+            rgba(RAMP.ages[0]),
+            "7 days"
+        );
         assert_eq!(middle(&layout, &pixels, old), rgba(RAMP.ages[4]), "3 years");
     }
 

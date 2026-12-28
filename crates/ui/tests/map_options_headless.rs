@@ -20,8 +20,7 @@ use diskdome_ui::explore_map::{
 };
 use diskdome_ui::generated::{
     Data, ExploreApi, FileTypesApi, KitExploreHarness, MainWindow, MapColouring, MapNamesChoice,
-    MapShape,
-    MapStyle as UiStyle,
+    MapShape, MapStyle as UiStyle,
 };
 use diskdome_ui::settings::{self, Settings};
 use dome_ui_headless::Headless;
@@ -216,10 +215,18 @@ fn the_options_show_rusts_choice_after_a_click() {
         .expect("a «Rings» segment");
     rings.invoke_accessible_default_action();
     headless.settle();
-    assert_eq!(chosen(&harness, "Shape").as_deref(), Some("Rings"), "the click");
+    assert_eq!(
+        chosen(&harness, "Shape").as_deref(),
+        Some("Rings"),
+        "the click"
+    );
     set_shape_on(&harness, Shape::Layers);
     headless.settle();
-    assert_eq!(chosen(&harness, "Shape").as_deref(), Some("Layers"), "Rust's choice");
+    assert_eq!(
+        chosen(&harness, "Shape").as_deref(),
+        Some("Layers"),
+        "Rust's choice"
+    );
 }
 
 /// § 4.7: «Colours: Age» kept from a scan with dates, on a scan with none the options show «File type», what the map is
@@ -257,10 +264,10 @@ fn names_go_from_none_to_all() {
     assert!(counts[2] >= counts[1], "All names at least as many");
 }
 
-/// The map's style and options come from the settings (`Data.style`, § 4.4), and a choice is kept there.
-#[test]
-fn the_settings_give_the_style_and_keep_a_choice() {
-    let _headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+/// The main window with the map's options installed from settings saved with Cushion and Rings (nothing saved to a
+/// file).
+fn main_window() -> (Headless, MainWindow) {
+    let headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
     let window = MainWindow::new().expect("the main window compiles");
     let saved = Settings {
         map_style: MapStyle::Cushion,
@@ -270,10 +277,23 @@ fn the_settings_give_the_style_and_keep_a_choice() {
     settings::install(&window, saved, None);
     explore::install(&window);
     explore_map::install(&window);
+    (headless, window)
+}
+
+/// The map's style and options come from the settings (`Data.style`, § 4.4).
+#[test]
+fn the_settings_give_the_style_and_the_options() {
+    let (_headless, window) = main_window();
     assert_eq!(window.global::<Data>().get_style(), UiStyle::Cushion);
     let api = window.global::<ExploreApi>();
     assert_eq!(api.get_map_style(), UiStyle::Cushion);
     assert_eq!(api.get_map_shape(), MapShape::Rings);
+}
+
+/// A choice of the map's options is kept in the settings.
+#[test]
+fn a_choice_is_kept_in_the_settings() {
+    let (_headless, window) = main_window();
     explore_map::set_shape(&window, Shape::Layers);
     assert_eq!(settings::current(&window).map_shape, Shape::Layers);
 }

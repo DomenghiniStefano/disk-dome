@@ -433,8 +433,9 @@ pub(crate) fn wire<C: ExploreWindow>(this: &Rc<Explorer<C>>, api: &ExploreApi<'_
 }
 
 /// The side panel as the map's colours say (§ 4.5): the six age buckets with «Colours: Age» (on a scan with dates), the
-/// file types otherwise. A highlight of the list it leaves goes from the map too.
-fn show_ages(api: &ExploreApi<'_>, explore: &mut Explore) {
+/// file types otherwise. A highlight of the list it leaves goes from the map too. Explore calls it on a side panel made
+/// again (a filter's file types, a new scan's), so it keeps «File ages».
+pub(crate) fn show_ages(api: &ExploreApi<'_>, explore: &mut Explore) {
     let by_age = api.get_map_colouring() == MapColouring::Age && explore.map.drive.dated();
     if explore
         .types

@@ -294,9 +294,11 @@ fn age_of(mtime: u32, now: u32) -> Option<usize> {
 /// Whether the file named `name`, of the category its colour says and last modified at `mtime`, is one of
 /// `highlight`'s, its age seen at `now`.
 fn covers(highlight: Highlight, name: &str, category: u8, mtime: u32, now: u32) -> bool {
-    FileCategory::ALL.get(usize::from(category)).is_some_and(|&category| {
-        highlight.covers(&Extension::of(name), category, age_of(mtime, now))
-    })
+    FileCategory::ALL
+        .get(usize::from(category))
+        .is_some_and(|&category| {
+            highlight.covers(&Extension::of(name), category, age_of(mtime, now))
+        })
 }
 
 impl MapSource for DriveRead<'_> {
@@ -1396,7 +1398,11 @@ mod tests {
     #[test]
     fn a_shift_range_never_holds_the_layers_root_bar() {
         let (map, [docs, ..]) = layers();
-        assert_eq!(map.range(map.root(), docs), [docs], "the bar is in no range");
+        assert_eq!(
+            map.range(map.root(), docs),
+            [docs],
+            "the bar is in no range"
+        );
     }
 
     /// The owner's rule «no empty space»: in a wide map the Rings' bands list the zoom root's arcs, largest first, a

@@ -1154,8 +1154,17 @@ pub(crate) mod tests {
             by_age.covers(&mp4, FileCategory::Video, Some(4)),
             "a file of that age"
         );
-        assert!(!by_age.covers(&mp4, FileCategory::Video, Some(5)), "an older one");
-        assert!(!by_age.covers(&mp4, FileCategory::Video, None), "no date, no age");
-        assert!(by_category.covers(&mp4, FileCategory::Video, None), "a type covers it");
+        assert!(
+            !by_age.covers(&mp4, FileCategory::Video, Some(5)),
+            "an older one"
+        );
+        assert!(
+            !by_age.covers(&mp4, FileCategory::Video, None),
+            "no date, no age"
+        );
+        assert!(
+            by_category.covers(&mp4, FileCategory::Video, None),
+            "a type covers it"
+        );
     }
 }
