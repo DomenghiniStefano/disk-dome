@@ -48,7 +48,7 @@ fn dib(rgba: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
     // Resolution (2 × 4 bytes) and palette counts (2 × 4 bytes): none.
     out.extend_from_slice(&[0; 16]);
     for line in rgba.chunks_exact(row).rev() {
-        for pixel in line.chunks_exact(BYTES_PER_PIXEL) {
+        for pixel in line.as_chunks::<BYTES_PER_PIXEL>().0 {
             out.extend_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
         }
     }
@@ -95,8 +95,10 @@ fn dropped_files(block: &[u8]) -> Option<Vec<Vec<u16>>> {
     let start = usize::try_from(field(DROP_FILES_OFFSET)?).ok()?;
     let units: Vec<u16> = block
         .get(start..)?
-        .chunks_exact(2)
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .as_chunks::<{ size_of::<u16>() }>()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
         .collect();
     Some(
         units

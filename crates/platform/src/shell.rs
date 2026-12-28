@@ -432,7 +432,7 @@ mod tests {
         assert!(!is_web_url(r"C:\Windows\System32\cmd.exe"));
         assert!(!is_web_url("file:///C:/Windows/System32/cmd.exe"));
         assert!(!is_web_url("https://example.com/a b"));
-        assert!(!is_web_url("https://example.com/\" --flag"));
+        assert!(!is_web_url("https://example.com/\"--flag"), "a quote alone");
     }
 
     /// Windows 11 reports 10.0: its builds from 22000 on are named 11.
