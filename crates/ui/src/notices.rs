@@ -17,7 +17,7 @@ use crate::generated::{
 use crate::{scan, settings};
 
 /// Which of a notice's actions was chosen: the one beside its text, or one of its row under it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum NoticeAction {
     Main,
     Row(NoticeRowAction),
