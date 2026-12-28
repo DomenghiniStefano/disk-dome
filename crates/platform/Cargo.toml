@@ -14,8 +14,10 @@ raw-window-handle.workspace = true
 [target.'cfg(windows)'.dependencies]
 # SystemServices: the integrity levels the tree's mandatory label is checked against. Time: a moment's local offset
 # with that year's daylight saving rules (`clock`). DataExchange and Ole: the clipboard and its formats. SystemInformation:
-# Windows' architecture (`shell`). Shell_Common: the shell's item lists and file types (`shell`, `pickers`).
+# Windows' architecture (`shell`). Shell_Common: the shell's item lists and file types (`shell`, `pickers`). WNet: Windows'
+# own sign-in dialog for a network share (`network`).
 windows-sys = { workspace = true, features = [
+    "Win32_NetworkManagement_WNet",
     "Win32_System_DataExchange",
     "Win32_System_Ole",
     "Win32_System_SystemInformation",
