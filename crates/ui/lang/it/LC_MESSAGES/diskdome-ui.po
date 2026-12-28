@@ -375,6 +375,14 @@ msgctxt "DismissButton"
 msgid "Close"
 msgstr "Chiudi"
 
+msgctxt "DivergingBars"
+msgid "{0}, {1}"
+msgstr "{0}, {1}"
+
+msgctxt "DivergingBars"
+msgid "{0}: {1}"
+msgstr "{0}: {1}"
+
 msgctxt "DriveCall"
 msgid "Find out what takes up space on {0}"
 msgstr "Scopri cosa occupa spazio su {0}"

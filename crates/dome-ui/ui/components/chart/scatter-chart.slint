@@ -1,0 +1,88 @@
+// ScatterChart (`docs/screens.md` § 4.7 «Big and old»): every point a dot (`chart-dot`, 8 px of fill in a 2 px
+// `surface` ring) on the plot `ChartPlot` draws (two axes, each linear or log, the grid at the y ticks, the tick
+// labels), in `color` (`bar-fill`: folders counted, context dots); with `quadrant-shown`, the upper-right area from
+// (`quadrant-x`, `quadrant-y`) to the axes' ends filled `hover`, `quadrant-label` in its corner in `caption-strong`
+// `ink-muted`, and the dots inside it in `quadrant-color` (`ink`): «over a year, over 10 GB». Every dot says its tooltip
+// on hover and keyboard focus and has its row for a screen reader; a click, or Enter or Space on the keyboard's dot,
+// raises `point-activated` (Clean-up shows that folder in Explore). The screen shows its choice through
+// `selected-index`: that dot's ring is `accent`. One Tab stop: ← → walk the dots in their order (the screen gives them
+// largest first), Home and End reach the ends (`chart-marks.slint`). The domains and ticks are the screen's; a value
+// outside its axis sits at the nearer end. A new value is drawn at once: the data never moves (`docs/slint.md` ›
+// Motion). As wide and as tall as its layout gives it (a small dialog's width and `scatter-chart-h` when nothing says).
+//
+// Like Recharts' ScatterChart with one `Scatter` and a `ReferenceArea`; no dot sizes by a third value (`ZAxis`), no
+// names written beside the dots (they are in the tooltips), no legend, no animation.
+
+import { Size } from "../../tokens/size.slint";
+import { Theme } from "../../tokens/theme.slint";
+import { KitState } from "../../kit-state.slint";
+import {
+    ChartAxis,
+    ChartScale,
+    ChartPoint,
+    ChartTick,
+    ChartDots,
+} from "chart-path.slint";
+import { ChartPlot } from "chart-plot.slint";
+
+export component ScatterChart {
+    in property <[ChartPoint]> points;
+    in property <ChartAxis> x-axis: { min: 0, max: 1, scale: ChartScale.linear };
+    in property <ChartAxis> y-axis: { min: 0, max: 1, scale: ChartScale.linear };
+    in property <[ChartTick]> x-ticks;
+    in property <[ChartTick]> y-ticks;
+    // The dot the screen shows as chosen, -1 with none; a click does not set it.
+    in property <int> selected-index: -1;
+    // What a screen reader calls the chart («Big and old»).
+    in property <string> label;
+    // The dots' colour, and inside the quadrant theirs.
+    in property <color> color: Theme.bar-fill;
+    in property <bool> quadrant-shown;
+    in property <string> quadrant-label;
+    in property <float> quadrant-x;
+    in property <float> quadrant-y;
+    in property <color> quadrant-color: Theme.ink;
+    // The Kit window only (`docs/slint.md` › The Kit): hover and pressed are shown on the dot after the keyboard's.
+    in property <KitState> kit-state: KitState.live;
+    // Who draws its tooltips (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
+    in property <int> tooltip-host;
+
+    // The dot whose tooltip shows, -1 with none (the tests read it).
+    out property <int> tooltip-index: plot.tooltip-index;
+
+    // A dot was clicked, or Enter or Space pressed on the keyboard's dot.
+    callback point-activated(index: int);
+
+    min-width: 0;
+    preferred-width: Size.dialog-sm;
+    preferred-height: Size.scatter-chart-h;
+    forward-focus: plot;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+
+    plot := ChartPlot {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        quadrant-shown: root.quadrant-shown;
+        points: root.points;
+        x-axis: root.x-axis;
+        y-axis: root.y-axis;
+        quadrant-x: root.quadrant-x;
+        x-ticks: root.x-ticks;
+        y-ticks: root.y-ticks;
+        quadrant-y: root.quadrant-y;
+        dots: ChartDots.always;
+        selected-index: root.selected-index;
+        quadrant-label: root.quadrant-label;
+        label: root.label;
+        dot-color: root.color;
+        quadrant-color: root.quadrant-color;
+        kit-state: root.kit-state;
+        tooltip-host: root.tooltip-host;
+        point-activated(index) => {
+            root.point-activated(index);
+        }
+    }
+}

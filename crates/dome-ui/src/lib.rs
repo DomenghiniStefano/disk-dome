@@ -42,8 +42,12 @@ macro_rules! install {
         use $($gen)+::{
             BreadcrumbFit,
             BreadcrumbItem,
+            ChartAxis,
             ChartBar,
+            ChartDelta,
             ChartPath,
+            ChartPoint,
+            ChartScale,
             ChartSegment,
             ChartSpan,
             ChildWidths,
@@ -70,7 +74,16 @@ macro_rules! install {
         };
 
         $crate::breadcrumb_fit!(BreadcrumbFit, BreadcrumbItem, MenuEntry);
-        $crate::chart_path!(ChartPath, ChartBar, ChartSegment, ChartSpan);
+        $crate::chart_path!(
+            ChartPath,
+            ChartBar,
+            ChartSegment,
+            ChartSpan,
+            ChartAxis,
+            ChartScale,
+            ChartPoint,
+            ChartDelta
+        );
         $crate::child_widths!(ChildWidths);
         $crate::chip_group_nav!(ChipGroupNav, ChipGroupItem);
         $crate::menu_nav!(MenuNav, MenuEntry, MenuEntryKind);

@@ -1,0 +1,506 @@
+// The Kit's sections of the plots (`docs/slint.md` › The Kit; `crates/dome-ui/ui/components/chart/`): LineChart as
+// Statistics' Concentration (log x, two key points always drawn) and as Timeline's History and forecast (the scans'
+// points shown under the pointer, the capacity line, the trend), ScatterChart as Clean-up's Big and old (two log axes,
+// the quadrant), Heatmap as Timeline's Calendar (nine weeks from a Thursday), DivergingBars as Timeline's What
+// changed; each working (a click, or Enter or Space on the keyboard's mark, selects it; again clears it; the line
+// beside says what was raised) and all four in their forced hover, pressed and focus states. The data is the canvas's
+// («Grafici»). Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
+
+import {
+    LineChart,
+    ScatterChart,
+    Heatmap,
+    DivergingBars,
+    ChartPoint,
+    ChartTick,
+    ChartScale,
+    ChartDots,
+    ChartCell,
+    ChartDelta,
+    Label,
+    TypeStep,
+    InkTone,
+    Size,
+} from "@dome-ui";
+import { KitSection, KitRow, KitWrap } from "kit-parts.slint";
+import { KitData } from "kit-data.slint";
+
+global KitChartPlotsData {
+    // Concentration: the share of the space held by the largest files, on a log share of the files.
+    out property <[ChartPoint]> curve: [
+        { x: 0.001, y: 0 },
+        { x: 0.003, y: 9 },
+        { x: 0.01, y: 16 },
+        { x: 0.03, y: 24 },
+        { x: 0.1, y: 33 },
+        { x: 0.3, y: 46 },
+        { x: 1, y: 57 },
+        { x: 2, y: 66 },
+        { x: 4.3, y: 78 },
+        { x: 10, y: 89 },
+        { x: 20, y: 95 },
+        { x: 50, y: 97.8 },
+        { x: 100, y: 100 },
+    ];
+    out property <[ChartPoint]> key-points: [
+        {
+            x: 4.3,
+            y: 78,
+            label: "4.3 % of the files",
+            tooltip: "4.3 % of the files hold 78 % of the space"
+        },
+        {
+            x: 50,
+            y: 97.8,
+            label: "Half the files",
+            tooltip: "Half the files hold 97.8 % of the space"
+        },
+    ];
+    out property <[ChartTick]> shares: [
+        { value: 0, label: "0 %" },
+        { value: 25, label: "25 %" },
+        { value: 50, label: "50 %" },
+        { value: 75, label: "75 %" },
+        { value: 100, label: "100 %" },
+    ];
+    out property <[ChartTick]> decades: [
+        { value: 0.001, label: "0.001 %" },
+        { value: 0.01, label: "0.01 %" },
+        { value: 0.1, label: "0.1 %" },
+        { value: 1, label: "1 %" },
+        { value: 10, label: "10 %" },
+        { value: 100, label: "100 %" },
+    ];
+    // History and forecast: the used space at each weekly scan, the clean-up of week 9 included.
+    out property <[ChartPoint]> scans: [
+        {
+            x: 0,
+            y: 646.1,
+            label: "26 May",
+            tooltip: "26 May: 646.1 GB · click: compare with this scan"
+        },
+        {
+            x: 1,
+            y: 648.8,
+            label: "2 Jun",
+            tooltip: "2 Jun: 648.8 GB · click: compare with this scan"
+        },
+        {
+            x: 2,
+            y: 650.9,
+            label: "9 Jun",
+            tooltip: "9 Jun: 650.9 GB · click: compare with this scan"
+        },
+        {
+            x: 3,
+            y: 653.7,
+            label: "16 Jun",
+            tooltip: "16 Jun: 653.7 GB · click: compare with this scan"
+        },
+        {
+            x: 4,
+            y: 656.4,
+            label: "23 Jun",
+            tooltip: "23 Jun: 656.4 GB · click: compare with this scan"
+        },
+        {
+            x: 5,
+            y: 658.0,
+            label: "30 Jun",
+            tooltip: "30 Jun: 658.0 GB · click: compare with this scan"
+        },
+        {
+            x: 6,
+            y: 660.9,
+            label: "7 Jul",
+            tooltip: "7 Jul: 660.9 GB · click: compare with this scan"
+        },
+        {
+            x: 7,
+            y: 663.5,
+            label: "14 Jul",
+            tooltip: "14 Jul: 663.5 GB · click: compare with this scan"
+        },
+        {
+            x: 8,
+            y: 667.2,
+            label: "21 Jul",
+            tooltip: "21 Jul: 667.2 GB · click: compare with this scan"
+        },
+        {
+            x: 9,
+            y: 627.4,
+            label: "28 Jul",
+            tooltip: "28 Jul: 627.4 GB · click: compare with this scan"
+        },
+        {
+            x: 10,
+            y: 633.0,
+            label: "4 Aug",
+            tooltip: "4 Aug: 633.0 GB · click: compare with this scan"
+        },
+        {
+            x: 11,
+            y: 638.6,
+            label: "11 Aug",
+            tooltip: "11 Aug: 638.6 GB · click: compare with this scan"
+        },
+        {
+            x: 12,
+            y: 647.0,
+            label: "18 Aug",
+            tooltip: "18 Aug: 647.0 GB · click: compare with this scan"
+        },
+        {
+            x: 13,
+            y: 655.6,
+            label: "25 Aug",
+            tooltip: "25 Aug: 655.6 GB · click: compare with this scan"
+        },
+        {
+            x: 14,
+            y: 662.9,
+            label: "1 Sep",
+            tooltip: "1 Sep: 662.9 GB · click: compare with this scan"
+        },
+        {
+            x: 15,
+            y: 669.6,
+            label: "8 Sep",
+            tooltip: "8 Sep: 669.6 GB · click: compare with this scan"
+        },
+    ];
+    // At the pace of the last 10 weeks, from the last scan on.
+    out property <[ChartPoint]> forecast: [{ x: 15, y: 669.6 }, { x: 40, y: 732 }];
+    out property <[ChartTick]> capacity: [{ value: 954, label: "capacity 954 GB" }];
+    out property <[ChartTick]> used: [
+        { value: 500, label: "500" },
+        { value: 600, label: "600" },
+        { value: 700, label: "700" },
+        { value: 800, label: "800" },
+        { value: 900, label: "900" },
+    ];
+    out property <[ChartTick]> months: [
+        { value: 1, label: "Jun 26" },
+        { value: 14, label: "Sep 26" },
+        { value: 27, label: "Dec 26" },
+        { value: 40, label: "Mar 27" },
+    ];
+    // Big and old: the largest folders by days since their newest file and size.
+    out property <[ChartPoint]> folders: [
+        {
+            x: 500,
+            y: 48,
+            label: "Camera 2024",
+            tooltip: "Camera 2024: 48 GB, last changed 500 days ago"
+        },
+        {
+            x: 620,
+            y: 78,
+            label: "Cyberpunk 2077",
+            tooltip: "Cyberpunk 2077: 78 GB, last changed 620 days ago"
+        },
+        {
+            x: 900,
+            y: 60,
+            label: "Virtual machines",
+            tooltip: "Virtual machines: 60 GB, last changed 900 days ago"
+        },
+        {
+            x: 1100,
+            y: 52,
+            label: "iPhone backup 2022",
+            tooltip: "iPhone backup 2022: 52 GB, last changed 1100 days ago"
+        },
+        {
+            x: 750,
+            y: 30,
+            label: "Video courses",
+            tooltip: "Video courses: 30 GB, last changed 750 days ago"
+        },
+        {
+            x: 1800,
+            y: 14,
+            label: "Old games",
+            tooltip: "Old games: 14 GB, last changed 1800 days ago"
+        },
+        {
+            x: 3100,
+            y: 3.9,
+            label: "Mail archive",
+            tooltip: "Mail archive: 3.9 GB, last changed 3100 days ago"
+        },
+        { x: 2, y: 120, label: "Steam", tooltip: "Steam: 120 GB, last changed 2 days ago" },
+        { x: 1, y: 34, label: "Downloads", tooltip: "Downloads: 34 GB, changed today" },
+        {
+            x: 12,
+            y: 18,
+            label: "Documents",
+            tooltip: "Documents: 18 GB, last changed 12 days ago"
+        },
+        {
+            x: 90,
+            y: 22,
+            label: "Photos 2025",
+            tooltip: "Photos 2025: 22 GB, last changed 90 days ago"
+        },
+        {
+            x: 40,
+            y: 6,
+            label: "Package caches",
+            tooltip: "Package caches: 6 GB, last changed 40 days ago"
+        },
+    ];
+    out property <[ChartTick]> ages: [
+        { value: 1, label: "today" },
+        { value: 7, label: "1 week" },
+        { value: 30, label: "1 month" },
+        { value: 365, label: "1 year" },
+        { value: 3650, label: "10 years" },
+    ];
+    out property <[ChartTick]> sizes: [
+        { value: 2, label: "2 GB" },
+        { value: 10, label: "10 GB" },
+        { value: 100, label: "100 GB" },
+    ];
+    // Calendar: nine weeks from Thursday 1 October 2026.
+    out property <[ChartCell]> days: [
+        { level: 3, label: "1 Oct 2026: 3.1 GB" },
+        { level: 0, label: "2 Oct 2026: nothing" },
+        { level: 1, label: "3 Oct 2026: 0.2 GB" },
+        { level: 1, label: "4 Oct 2026: 0.2 GB" },
+        { level: 2, label: "5 Oct 2026: 0.9 GB" },
+        { level: 0, label: "6 Oct 2026: nothing" },
+        { level: 0, label: "7 Oct 2026: nothing" },
+        { level: 1, label: "8 Oct 2026: 0.2 GB" },
+        { level: 1, label: "9 Oct 2026: 0.2 GB" },
+        { level: 0, label: "10 Oct 2026: nothing" },
+        { level: 1, label: "11 Oct 2026: 0.2 GB" },
+        { level: 0, label: "12 Oct 2026: nothing" },
+        { level: 4, label: "13 Oct 2026: 12.4 GB" },
+        { level: 0, label: "14 Oct 2026: nothing" },
+        { level: 1, label: "15 Oct 2026: 0.2 GB" },
+        { level: 3, label: "16 Oct 2026: 3.1 GB" },
+        { level: 4, label: "17 Oct 2026: 38.4 GB" },
+        { level: 1, label: "18 Oct 2026: 0.2 GB" },
+        { level: 1, label: "19 Oct 2026: 0.2 GB" },
+        { level: 2, label: "20 Oct 2026: 0.9 GB" },
+        { level: 1, label: "21 Oct 2026: 0.2 GB" },
+        { level: 2, label: "22 Oct 2026: 0.9 GB" },
+        { level: 1, label: "23 Oct 2026: 0.2 GB" },
+        { level: 4, label: "24 Oct 2026: 12.4 GB" },
+        { level: 2, label: "25 Oct 2026: 0.9 GB" },
+        { level: 3, label: "26 Oct 2026: 3.1 GB" },
+        { level: 0, label: "27 Oct 2026: nothing" },
+        { level: 1, label: "28 Oct 2026: 0.2 GB" },
+        { level: 1, label: "29 Oct 2026: 0.2 GB" },
+        { level: 2, label: "30 Oct 2026: 0.9 GB" },
+        { level: 0, label: "31 Oct 2026: nothing" },
+        { level: 0, label: "1 Nov 2026: nothing" },
+        { level: 1, label: "2 Nov 2026: 0.2 GB" },
+        { level: 1, label: "3 Nov 2026: 0.2 GB" },
+        { level: 0, label: "4 Nov 2026: nothing" },
+        { level: 1, label: "5 Nov 2026: 0.2 GB" },
+        { level: 0, label: "6 Nov 2026: nothing" },
+        { level: 4, label: "7 Nov 2026: 12.4 GB" },
+        { level: 0, label: "8 Nov 2026: nothing" },
+        { level: 1, label: "9 Nov 2026: 0.2 GB" },
+        { level: 3, label: "10 Nov 2026: 3.1 GB" },
+        { level: 1, label: "11 Nov 2026: 0.2 GB" },
+        { level: 1, label: "12 Nov 2026: 0.2 GB" },
+        { level: 1, label: "13 Nov 2026: 0.2 GB" },
+        { level: 2, label: "14 Nov 2026: 0.9 GB" },
+        { level: 1, label: "15 Nov 2026: 0.2 GB" },
+        { level: 2, label: "16 Nov 2026: 0.9 GB" },
+        { level: 1, label: "17 Nov 2026: 0.2 GB" },
+        { level: 4, label: "18 Nov 2026: 12.4 GB" },
+        { level: 2, label: "19 Nov 2026: 0.9 GB" },
+        { level: 3, label: "20 Nov 2026: 3.1 GB" },
+        { level: 0, label: "21 Nov 2026: nothing" },
+        { level: 1, label: "22 Nov 2026: 0.2 GB" },
+        { level: 1, label: "23 Nov 2026: 0.2 GB" },
+        { level: 2, label: "24 Nov 2026: 0.9 GB" },
+        { level: 0, label: "25 Nov 2026: nothing" },
+        { level: 0, label: "26 Nov 2026: nothing" },
+        { level: 1, label: "27 Nov 2026: 0.2 GB" },
+        { level: 1, label: "28 Nov 2026: 0.2 GB" },
+        { level: 0, label: "29 Nov 2026: nothing" },
+    ];
+    // What changed since the scan of 17 November.
+    out property <[ChartDelta]> changes: [
+        {
+            value: 9.8,
+            label: "docker_data.vhdx",
+            detail: "ProgramData\\Docker",
+            value-text: "+9.8 GB"
+        },
+        { value: 4.1, label: "OBS recordings", detail: "Videos", value-text: "+4.1 GB" },
+        { value: 2.2, label: "target", detail: "Projects\\diskdome", value-text: "+2.2 GB" },
+        { value: 1.4, label: "Temp", detail: "AppData\\Local", value-text: "+1.4 GB" },
+        { value: 0.9, label: "shadercache", detail: "Steam", value-text: "+0.9 GB" },
+        { value: -3.0, label: "Downloads", detail: "Users\\stefa", value-text: "−3.0 GB" },
+        { value: -1.6, label: "node_modules", detail: "Projects\\site", value-text: "−1.6 GB" },
+        { value: -2.9, label: "Other folders", value-text: "−2.9 GB" },
+    ];
+}
+
+export component KitChartPlotsSection inherits VerticalLayout {
+    // The working samples: what each one selected, and what it raised last.
+    property <int> scan-index: -1;
+    property <int> folder-index: -1;
+    property <int> day-index: -1;
+    property <int> change-index: -1;
+    property <string> raised: "click a point, a cell or a row, or Tab to one and press Enter";
+
+    KitSection {
+        title: "LineChart · ScatterChart · Heatmap · DivergingBars · working, selected, forced states";
+
+        KitRow {
+            name: "LineChart, Concentration";
+
+            LineChart {
+                width: Size.dialog-md;
+                label: "Concentration";
+                line: KitChartPlotsData.curve;
+                points: KitChartPlotsData.key-points;
+                x-axis: { min: 0.001, max: 100, scale: ChartScale.log };
+                y-axis: { min: 0, max: 100, scale: ChartScale.linear };
+                x-ticks: KitChartPlotsData.decades;
+                y-ticks: KitChartPlotsData.shares;
+                point-activated(index) => {
+                    root.raised = "Concentration: point-activated(" + index + ")";
+                }
+            }
+        }
+
+        KitRow {
+            name: "LineChart, History and forecast";
+
+            LineChart {
+                width: Size.dialog-md;
+                label: "History and forecast";
+                line: KitChartPlotsData.scans;
+                trend: KitChartPlotsData.forecast;
+                points: KitChartPlotsData.scans;
+                dots: ChartDots.active;
+                references: KitChartPlotsData.capacity;
+                x-axis: { min: 0, max: 40, scale: ChartScale.linear };
+                y-axis: { min: 500, max: 1000, scale: ChartScale.linear };
+                x-ticks: KitChartPlotsData.months;
+                y-ticks: KitChartPlotsData.used;
+                selected-index: root.scan-index;
+                point-activated(index) => {
+                    root.scan-index = index == root.scan-index ? -1 : index;
+                    root.raised = "History: point-activated(" + index + ")";
+                }
+            }
+        }
+
+        KitRow {
+            name: "ScatterChart, Big and old";
+
+            ScatterChart {
+                width: Size.dialog-md;
+                label: "Big and old";
+                points: KitChartPlotsData.folders;
+                x-axis: { min: 1, max: 3650, scale: ChartScale.log };
+                y-axis: { min: 1, max: 200, scale: ChartScale.log };
+                x-ticks: KitChartPlotsData.ages;
+                y-ticks: KitChartPlotsData.sizes;
+                quadrant-shown: true;
+                quadrant-x: 365;
+                quadrant-y: 10;
+                quadrant-label: "big and untouched for over a year";
+                selected-index: root.folder-index;
+                point-activated(index) => {
+                    root.folder-index = index == root.folder-index ? -1 : index;
+                    root.raised = "Big and old: point-activated(" + index + ")";
+                }
+            }
+        }
+
+        KitRow {
+            name: "Heatmap, Calendar";
+
+            Heatmap {
+                label: "Calendar";
+                cells: KitChartPlotsData.days;
+                first-row: 3;
+                selected-index: root.day-index;
+                cell-activated(index) => {
+                    root.day-index = index == root.day-index ? -1 : index;
+                    root.raised = "Calendar: cell-activated(" + index + ")";
+                }
+            }
+        }
+
+        KitRow {
+            name: "DivergingBars, What changed";
+
+            DivergingBars {
+                width: Size.dialog-md;
+                label: "What changed";
+                deltas: KitChartPlotsData.changes;
+                selected-index: root.change-index;
+                row-activated(index) => {
+                    root.change-index = index == root.change-index ? -1 : index;
+                    root.raised = "What changed: row-activated(" + index + ")";
+                }
+            }
+        }
+
+        KitRow {
+            name: "raised";
+
+            Label {
+                text: root.raised;
+                step: TypeStep.caption;
+                tone: InkTone.muted;
+            }
+        }
+
+        // The shared states less «disabled»: a chart has none.
+        for item in KitData.states: VerticalLayout {
+            if item.enabled: KitRow {
+                name: "plots · " + item.name;
+
+                KitWrap {
+                    LineChart {
+                        width: Size.dialog-sm;
+                        height: Size.bar-chart-h;
+                        label: "Concentration, " + item.name;
+                        line: KitChartPlotsData.curve;
+                        points: KitChartPlotsData.key-points;
+                        x-axis: { min: 0.001, max: 100, scale: ChartScale.log };
+                        y-axis: { min: 0, max: 100, scale: ChartScale.linear };
+                        kit-state: item.state;
+                    }
+
+                    ScatterChart {
+                        width: Size.dialog-sm;
+                        height: Size.bar-chart-h;
+                        label: "Big and old, " + item.name;
+                        points: KitChartPlotsData.folders;
+                        x-axis: { min: 1, max: 3650, scale: ChartScale.log };
+                        y-axis: { min: 1, max: 200, scale: ChartScale.log };
+                        kit-state: item.state;
+                    }
+
+                    Heatmap {
+                        label: "Calendar, " + item.name;
+                        cells: KitChartPlotsData.days;
+                        first-row: 3;
+                        kit-state: item.state;
+                    }
+
+                    DivergingBars {
+                        width: Size.dialog-sm;
+                        label: "What changed, " + item.name;
+                        deltas: KitChartPlotsData.changes;
+                        kit-state: item.state;
+                    }
+                }
+            }
+        }
+    }
+}

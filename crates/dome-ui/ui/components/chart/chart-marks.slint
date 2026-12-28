@@ -1,20 +1,25 @@
 // The behaviour every chart with clickable marks shares (`docs/screens.md` § 4.7: every mark has its value on hover,
-// its row for a screen reader, and takes a click), written once for `BarChart` and `StackedBar`:
+// its row for a screen reader, and takes a click), written once for every chart of `chart/`:
 //
-// - `ChartGroup`: the chart's one Tab stop and its list for a screen reader. ← → move the keyboard's mark (no wrap, as
-//   a slider's steps), Home and End reach the first and last, Enter or Space activates the keyboard's mark; ↑ ↓ are left
-//   to the page. The keyboard's mark is the one last clicked or reached by a key; before any, the selected mark, or
-//   the first. A screen reader follows it from mark to mark (`accessible-delegate-focus`).
-// - `ChartMark`: one mark's pointer area, its hover veil (`StateLook.veil`, over the whole mark), its tooltip, its focus
-//   ring and its row for a screen reader (a list item named by its label, its value as the description, selected when
-//   it is the chart's selected mark). The chart draws the mark's fill as its children.
+// - `ChartGroup`: the chart's one Tab stop and its list for a screen reader. The marks stand in columns of `rows` (1:
+//   bars and points side by side; 7: a heatmap's weeks; all of them: rows one under the other). ← → move the
+//   keyboard's mark one column, ↑ ↓ one mark inside its column (with one row they are left to the page); a key that
+//   would leave the marks stays (no wrap, as a slider's steps). Home and End reach the first and last mark, Enter or
+//   Space activates the keyboard's mark. The keyboard's mark is the one last clicked or reached by a key; before any,
+//   the selected mark, or the first. A screen reader follows it from mark to mark (`accessible-delegate-focus`).
+// - `ChartMark`: one mark's pointer area, its hover veil (`StateLook.veil`, over the whole mark; a dot shows itself
+//   instead), its tooltip, its focus ring and its row for a screen reader (a list item named by its label, its value as
+//   the description, selected when it is the chart's selected mark). The chart draws the mark's fill as its children.
 // - `ChartLook`: the fill of a mark outside the selected one, faded by `Opacity.dimmed` as the map's rectangles outside
-//   a highlight (§ 4.4), so the selection is never colour alone nor the accent inside the data.
+//   a highlight (§ 4.4), so the selection is never colour alone nor the accent inside the data; a point's ring, the
+//   `accent` on the selected one (§ 4.8: the compared scan); a heatmap step's colour.
 //
 // Not exported from `index.slint`: the charts' own parts.
 
 import { Opacity } from "../../tokens/opacity.slint";
 import { Radius } from "../../tokens/radius.slint";
+import { Theme } from "../../tokens/theme.slint";
+import { InputMode } from "../../input-mode.slint";
 import { KitState, KitItem } from "../../kit-state.slint";
 import { PopupSide } from "../../popup.slint";
 import { Pressable } from "../../primitives/pressable.slint";
@@ -39,6 +44,25 @@ export global ChartLook {
     public pure function fill-opacity(index: int, selected-index: int, count: int) -> float {
         return selected-index < 0 || selected-index >= count || index == selected-index ? 1 : Opacity.dimmed;
     }
+
+    // The ring of a point's dot: `surface`, which parts it from the line and the dots under it (§ 4.7), or `accent` on
+    // the selected point.
+    public pure function dot-ring(selected: bool) -> color {
+        return selected ? Theme.accent : Theme.surface;
+    }
+
+    // A diverging bar's colour: grown `delta-up`, shrunk `delta-down` (§ 4.7).
+    public pure function delta(value: float) -> color {
+        return value < 0 ? Theme.delta-down : Theme.delta-up;
+    }
+
+    // A heatmap cell's colour at `level`: `bar-track` for nothing, then the three steps, then `chart-space`.
+    public pure function heat(level: int) -> color {
+        return level <= 0 ? Theme.bar-track
+            : level == 1 ? Theme.chart-heat-1
+            : level == 2 ? Theme.chart-heat-2
+            : level == 3 ? Theme.chart-heat-3 : Theme.chart-space;
+    }
 }
 
 // Placed by the chart at its own size, the marks inside it.
@@ -51,6 +75,9 @@ export component ChartGroup inherits Rectangle {
     in property <KitState> kit-state: KitState.live;
     // Who draws the marks' tooltips (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
     in property <int> tooltip-host;
+    // How many marks stand in a column, and where in its column the first mark stands (a calendar's first day).
+    in property <int> rows: 1;
+    in property <int> first-row;
 
     // The keyboard's mark, -1 in an empty chart.
     out property <int> cursor: root.count <= 0 ? -1
@@ -90,6 +117,13 @@ export component ChartGroup inherits Rectangle {
         group.report-tooltip(index, shown);
     }
 
+    // A key reached mark `index`; one past either end leaves the keyboard where it is.
+    function walk(index: int) {
+        if (index >= 0 && index < root.count) {
+            root.focus-index = index;
+        }
+    }
+
     forward-focus: group;
     accessible-role: list;
     accessible-label: root.label;
@@ -107,10 +141,23 @@ export component ChartGroup inherits Rectangle {
             root.activated(root.cursor);
         }
         step(forward) => {
-            root.focus-index = max(0, min(root.count - 1, root.cursor + (forward ? 1 : -1)));
+            root.walk(root.cursor + (forward ? root.rows : -root.rows));
         }
         edge(last) => {
             root.focus-index = last ? root.count - 1 : 0;
+        }
+        // ↑ ↓ inside a column, never past its top or bottom; with one row they stay the page's.
+        key-pressed(event) => {
+            if (root.rows <= 1 || event.modifiers.alt || (event.text != Key.UpArrow && event.text != Key.DownArrow)) {
+                return reject;
+            }
+            if (event.text == Key.UpArrow && mod(root.cursor + root.first-row, root.rows) > 0) {
+                root.walk(root.cursor - 1);
+            } else if (event.text == Key.DownArrow && mod(root.cursor + root.first-row, root.rows) < root.rows - 1) {
+                root.walk(root.cursor + 1);
+            }
+            InputMode.keyboard = true;
+            return accept;
         }
     }
 
@@ -129,10 +176,15 @@ export component ChartMark inherits Rectangle {
     // The chart's state (`ChartGroup.state`).
     in property <ChartMarkState> group;
 
+    // The veil over the mark on hover and press; a dot, which shows itself on hover, has none.
+    in property <bool> veiled: true;
+    // The focus ring's corners: a bar's, or half the mark for a round one.
+    in property <length> ring-radius: Radius.radius-bar;
+
     out property <bool> hovered: area.hovered;
 
     // The keyboard is on it and the chart shows its focus: its ring and its tooltip show at once.
-    property <bool> focused: root.group.show-focus && root.index == root.group.cursor;
+    out property <bool> focused: root.group.show-focus && root.index == root.group.cursor;
 
     // A click on it.
     callback clicked;
@@ -153,7 +205,7 @@ export component ChartMark inherits Rectangle {
 
     // Over the fill, so a mark that fills its slot (a segment) shows it too.
     Rectangle {
-        background: StateLook.veil(area.hovered, area.pressed);
+        background: root.veiled ? StateLook.veil(area.hovered, area.pressed) : transparent;
     }
 
     area := Pressable {
@@ -182,6 +234,6 @@ export component ChartMark inherits Rectangle {
     }
 
     if root.focused: FocusRing {
-        radius: Radius.radius-bar;
+        radius: root.ring-radius;
     }
 }

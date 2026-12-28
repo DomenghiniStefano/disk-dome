@@ -1,0 +1,114 @@
+// LineChart (`docs/screens.md` § 4.7 «Concentration» and «History and forecast», § 4.8 «History»): one series as a
+// line `chart-line` wide in `color` (`chart-space`: bytes) through `line`, a second lighter line through `trend` (the
+// forecast at the current pace, faded by `Opacity.chart-trend`, said a projection by the card), reference hairlines
+// (`references`: the capacity), and the clickable `points` on the plot `ChartPlot` draws (axes linear or log, grid at
+// the y ticks, tick labels, `dots`: a key point always drawn, or the scans' points shown only under the pointer, on
+// the keyboard and selected). Every point says its tooltip on hover and keyboard focus and has its row for a screen
+// reader; a click, or Enter or Space on the keyboard's point, raises `point-activated` (History compares with that
+// scan; Concentration opens the largest files). The screen shows its choice through `selected-index`: that point's ring
+// is `accent` (§ 4.8: the compared scan). One Tab stop: ← → walk the points in their order, Home and End reach the ends
+// (`chart-marks.slint`). The domains and ticks are the screen's (the capacity, 100 %, the dates); a value outside its
+// axis sits at the nearer end. A new value is drawn at once: the data never moves (`docs/slint.md` › Motion). As wide
+// and as tall as its layout gives it (a small dialog's width and `line-chart-h` when nothing says).
+//
+// Like Recharts' LineChart with one `Line`, a lighter second `Line` for the trend, `ReferenceLine`s and
+// `activeDot`; no legend (the card says what the light line is), no animation, straight segments only. Slint has no
+// loops to draw a line: Rust writes the `Path`'s commands (`ChartPath.line`, `crates/dome-ui/src/chart.rs`).
+
+import { Size } from "../../tokens/size.slint";
+import { Theme } from "../../tokens/theme.slint";
+import { Opacity } from "../../tokens/opacity.slint";
+import { KitState } from "../../kit-state.slint";
+import {
+    ChartPath,
+    ChartAxis,
+    ChartScale,
+    ChartPoint,
+    ChartTick,
+    ChartDots,
+} from "chart-path.slint";
+import { ChartPlot } from "chart-plot.slint";
+
+export { ChartAxis, ChartScale, ChartPoint, ChartTick, ChartDots }
+export component LineChart {
+    // The series' corners, in the order the line runs.
+    in property <[ChartPoint]> line;
+    // The clickable points (each scan; a key point).
+    in property <[ChartPoint]> points;
+    // The lighter line's corners (a forecast); empty, none.
+    in property <[ChartPoint]> trend;
+    in property <ChartAxis> x-axis: { min: 0, max: 1, scale: ChartScale.linear };
+    in property <ChartAxis> y-axis: { min: 0, max: 1, scale: ChartScale.linear };
+    // Hairlines across the plot with their label (the capacity).
+    in property <[ChartTick]> references;
+    in property <[ChartTick]> x-ticks;
+    in property <[ChartTick]> y-ticks;
+    in property <ChartDots> dots: ChartDots.always;
+    // The point the screen shows as chosen, -1 with none; a click does not set it.
+    in property <int> selected-index: -1;
+    // What a screen reader calls the chart («History and forecast»).
+    in property <string> label;
+    // The lines' and the dots' colour.
+    in property <color> color: Theme.chart-space;
+    // The Kit window only (`docs/slint.md` › The Kit): hover and pressed are shown on the point after the keyboard's.
+    in property <KitState> kit-state: KitState.live;
+    // Who draws its tooltips (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
+    in property <int> tooltip-host;
+
+    // The point whose tooltip shows, -1 with none, and the plot inside the tick labels (the tests read them).
+    out property <int> tooltip-index: plot.tooltip-index;
+    out property <length> plot-x: plot.plot-x;
+    out property <length> plot-width: plot.plot-width;
+    out property <length> plot-height: plot.plot-height;
+
+    // A point was clicked, or Enter or Space pressed on the keyboard's point.
+    callback point-activated(index: int);
+
+    // Half the line's width: the `Path` reaches that far past the plot, so a line along an edge is not cut.
+    property <length> inset: Size.chart-line / 2;
+
+    min-width: 0;
+    preferred-width: Size.dialog-sm;
+    preferred-height: Size.line-chart-h;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+
+    forward-focus: plot;
+
+    plot := ChartPlot {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        points: root.points;
+        x-axis: root.x-axis;
+        y-axis: root.y-axis;
+        x-ticks: root.x-ticks;
+        y-ticks: root.y-ticks;
+        references: root.references;
+        dots: root.dots;
+        selected-index: root.selected-index;
+        label: root.label;
+        dot-color: root.color;
+        kit-state: root.kit-state;
+        tooltip-host: root.tooltip-host;
+        point-activated(index) => {
+            root.point-activated(index);
+        }
+
+        // The trend first, under the series' line. Each line is one `Path`, so the trend's fade has no joins to darken.
+        for corners[index] in [root.trend, root.line]: Path {
+            x: plot.plot-x - root.inset;
+            y: -root.inset;
+            width: plot.plot-width + 2 * root.inset;
+            height: plot.plot-height + 2 * root.inset;
+            fit: preserve;
+            commands: ChartPath.line(corners, root.x-axis, root.y-axis, plot.plot-width, plot.plot-height, root.inset);
+            stroke: root.color;
+            stroke-width: Size.chart-line;
+            stroke-line-join: round;
+            fill: transparent;
+            opacity: index == 0 ? Opacity.chart-trend : 1;
+        }
+    }
+}

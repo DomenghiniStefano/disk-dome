@@ -1,0 +1,95 @@
+// Heatmap (`docs/screens.md` § 4.7 «Calendar»): square cells in columns of `rows` (7: a week each, 53 for a year), the
+// first cell at `first-row` in the first column (the weekday of the first day), `chart-bar-gap` apart, each in the
+// colour of its `level`: § 4.7's five steps from `bar-track` (nothing) through `chart-heat-1` … `-3` to `chart-space`
+// (the most; the screen picks the thresholds), corners `radius-bar`. Cells are `heatmap-cell` at most and shrink, in
+// whole pixels, to fit the width the layout gives. Every cell says its tooltip on hover and keyboard focus and has its
+// row for a screen reader; a click, or Enter or Space on the keyboard's cell, raises `cell-activated` (Timeline filters
+// to that day). The screen shows its choice through `selected-index`: the other cells fade by `Opacity.dimmed`. One Tab
+// stop: ← → move a column (a week), ↑ ↓ a cell inside it (a day), never out of the cells; Home and End reach the first
+// and last cell (`chart-marks.slint`). A new value is drawn at once: the data never moves (`docs/slint.md` › Motion).
+//
+// Like Visx's HeatmapRect laid out as GitHub's contribution calendar; no weekday or month labels and no «less … more»
+// legend (the card draws them around the grid), no animation.
+
+import { Size } from "../../tokens/size.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { KitState } from "../../kit-state.slint";
+import { ChartCell } from "chart-path.slint";
+import { ChartGroup, ChartMark, ChartLook } from "chart-marks.slint";
+
+export { ChartCell }
+export component Heatmap {
+    in property <[ChartCell]> cells;
+    // How many cells stand in a column, and where in its column the first one stands (0: at the top).
+    in property <int> rows: 7;
+    in property <int> first-row;
+    // The cell the screen shows as chosen, -1 with none; a click does not set it.
+    in property <int> selected-index: -1;
+    // What a screen reader calls the chart («Calendar»).
+    in property <string> label;
+    // The Kit window only (`docs/slint.md` › The Kit): hover and pressed are shown on the cell after the keyboard's.
+    in property <KitState> kit-state: KitState.live;
+    // Who draws its tooltips (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
+    in property <int> tooltip-host;
+
+    // The cell whose tooltip shows, -1 with none, and a cell's side and the step from one to the next (the tests read
+    // them).
+    out property <int> tooltip-index: marks.tooltip-index;
+    out property <length> cell-side: max(0, root.pitch - Size.chart-bar-gap);
+    out property <length> pitch: min(Size.heatmap-cell + Size.chart-bar-gap, floor((root.width + Size.chart-bar-gap) / root.columns / Size.unit) * Size.unit);
+
+    // A cell was clicked, or Enter or Space pressed on the keyboard's cell.
+    callback cell-activated(index: int);
+
+    property <int> per-column: max(1, root.rows);
+    property <int> columns: max(1, ceil((root.cells.length + root.first-row) / root.per-column));
+
+    min-width: 0;
+    preferred-width: root.columns * (Size.heatmap-cell + Size.chart-bar-gap) - Size.chart-bar-gap;
+    // At its full cells' height even when they shrink: a height read from the width would loop through the layout.
+    preferred-height: root.per-column * (Size.heatmap-cell + Size.chart-bar-gap) - Size.chart-bar-gap;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+
+    forward-focus: marks;
+
+    marks := ChartGroup {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        count: root.cells.length;
+        rows: root.per-column;
+        first-row: root.first-row;
+        selected-index: root.selected-index;
+        label: root.label;
+        kit-state: root.kit-state;
+        tooltip-host: root.tooltip-host;
+        activated(index) => {
+            root.cell-activated(index);
+        }
+
+        for cell[index] in root.cells: ChartMark {
+            x: floor((index + root.first-row) / root.per-column) * root.pitch;
+            y: mod(index + root.first-row, root.per-column) * root.pitch;
+            width: root.cell-side;
+            height: root.cell-side;
+            index: index;
+            group: marks.state;
+            label: cell.label;
+            tooltip: cell.tooltip;
+            clicked => {
+                marks.click(index);
+            }
+            tooltip-reported(shown) => {
+                marks.report-tooltip(index, shown);
+            }
+
+            Rectangle {
+                background: ChartLook.heat(cell.level);
+                opacity: ChartLook.fill-opacity(index, root.selected-index, root.cells.length);
+                border-radius: Radius.radius-bar;
+            }
+        }
+    }
+}
