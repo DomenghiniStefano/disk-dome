@@ -42,12 +42,13 @@ cargo run -p diskdome-ui --features kit -- --kit   # the design system's Kit win
 ./scripts/slint-format.ps1        # format the interface's .slint files
 ./scripts/translations.ps1        # add new interface strings to the Italian translation
 ./scripts/proof.ps1               # measure a scan of C: and compare it with WizTree (asks for admin)
+./scripts/installer.ps1           # build the Windows installer (needs Inno Setup 7: winget install JRSoftware.InnoSetup)
 node scripts/kit-compare.mjs      # the Kit beside the design canvas, side by side (usage in the script)
 ```
 
 ## Documentation
 
-- [`docs/architecture.md`](docs/architecture.md) — crates, data model, scan pipeline, privileges
+- [`docs/architecture.md`](docs/architecture.md) — crates, data model, scan pipeline, privileges, installer
 - [`docs/features.md`](docs/features.md) — what is in v1 and what comes later
 - [`docs/screens.md`](docs/screens.md) — the screens, the components' behaviour, the patterns
 - [`docs/slint.md`](docs/slint.md) — how the interface is written in Slint: principles, tokens, the Kit, the checks,
