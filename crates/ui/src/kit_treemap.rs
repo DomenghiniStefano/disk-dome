@@ -1,5 +1,5 @@
 //! The Kit's Treemap (`crates/dome-ui/ui/components/treemap/treemap.slint`, `docs/slint.md` › The Kit): a fake drive
-//! laid out and drawn by `diskdome-treemap` in the default style (Vignette) and shown by the component, through the
+//! laid out and drawn by `diskdome-treemap` in Vignette and shown by the component, through the
 //! app's own map (`src/map_view.rs`: the hit-test, the selection, the zoom and the placement of the names). Here: the
 //! fake drive, the section's wiring and what the line under the map says.
 
@@ -9,14 +9,16 @@ use std::sync::{Arc, RwLock};
 
 use diskdome_core::FileCategory;
 use diskdome_core::stats::Stats;
-use diskdome_treemap::{CATEGORIES, NamesMode, SHADES, Theme};
+use diskdome_treemap::{CATEGORIES, MapStyle, NamesMode, SHADES, Theme};
 use slint::{
     ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel, Weak,
 };
 
 use crate::file_types::{Highlight, WindowLook};
 use crate::generated::{FileTypesFilter, KitTreemapData, KitWindow};
-use crate::map_view::{Colours, EMPTY_RECT, MapView, NAMES, TreeDrive, map_direction, rect, rgb};
+use crate::map_view::{
+    Colours, EMPTY_RECT, MapOptions, MapView, NAMES, TreeDrive, map_direction, rect, rgb,
+};
 use crate::table_cells::size_text;
 use crate::test_tree::{add, empty};
 
@@ -90,10 +92,13 @@ fn fake_map() -> (MapView, Stats) {
     }
     tree.finish(root);
     let stats = diskdome_core::stats(&tree);
-    (
-        MapView::new(TreeDrive::new(Arc::new(RwLock::new(tree)), &stats)),
-        stats,
-    )
+    let mut map = MapView::new(TreeDrive::new(Arc::new(RwLock::new(tree)), &stats));
+    // Not the app's default: the section shows a folder's header alone, and its tests read Vignette's pixels.
+    map.set_options(MapOptions {
+        style: MapStyle::Vignette,
+        ..map.options()
+    });
+    (map, stats)
 }
 
 /// The name of file number `file` of a folder, in `category`: its extension, or for System one of Windows' own files.

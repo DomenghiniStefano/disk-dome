@@ -26,7 +26,7 @@ use crate::generated::{
 use crate::table_cells::size_text;
 
 /// The map's style until the settings say otherwise: the default (§ 4.4).
-pub const STYLE: MapStyle = MapStyle::Vignette;
+pub const STYLE: MapStyle = MapStyle::Folders;
 /// How many names the map asks for until the user chooses: the default (§ 4.4 «Names»).
 pub const NAMES: NamesMode = NamesMode::Many;
 pub const EMPTY_RECT: TreemapRect = TreemapRect {
