@@ -131,7 +131,7 @@ A name says what a thing holds or does, and the same idea has the same name in e
   `token-comment`). The Kit's token page shows every token (rule `token-kit-coverage`). A token change shows in the
   diff and in the Kit.
 - **Run-time switches**, set by Rust from the settings: `Theme.mode` (`dark`, `light`; it follows Windows when the
-  setting is «System»), `Size.compact`, `Data.palette`, `Data.style` (`docs/screens.md` § 4.4; both not wired yet),
+  setting is «System»), `Size.compact`, `Data.palette`, `Data.style` (`docs/screens.md` § 4.4; set from the settings),
   `Motion.reduced` (the table: `crates/dome-ui/README.md` › Run-time switches). Every value that depends on them is a
   conditional binding in the token file, so switching re-renders without restarting; no component reads them to
   pick a look (rule `switch-branch` for the theme and the density). The density switch sits in `Size` because only

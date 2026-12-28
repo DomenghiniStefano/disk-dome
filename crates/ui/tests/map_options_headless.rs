@@ -1,0 +1,192 @@
+//! The map's options off screen (`crates/ui/ui/screens/map-options.slint`, `src/explore_map.rs`, `docs/screens.md`
+//! § 4.4 options menu): a shape chosen keeps the zoom; Rings and Layers, and a tab that is not a drive, disable «Free
+//! space» with their reason; «Names» from None to All; the style and the options from the settings, and a choice kept
+//! there; «Colours: Age» turning the side panel into «File ages» (§ 4.5). On Explore's test window over a small scan,
+//! and on the main window for the settings (nothing saved to a file).
+
+#![cfg(feature = "kit")]
+
+mod support;
+
+use std::sync::{Arc, RwLock};
+
+use diskdome_core::{AGES, SharedTree};
+use diskdome_treemap::{Colouring, MapStyle, Shape};
+use diskdome_ui::design_system;
+use diskdome_ui::explore::{self, install_on, show_on, zoom_to_on};
+use diskdome_ui::explore_map::{
+    self, set_colouring_on, set_names_on, set_shape_on, use_free_space,
+};
+use diskdome_ui::generated::{
+    Data, ExploreApi, FileTypesApi, KitExploreHarness, MainWindow, MapNamesChoice, MapShape,
+    MapStyle as UiStyle,
+};
+use diskdome_ui::settings::{self, Settings};
+use dome_ui_headless::Headless;
+use dome_ui_headless::access::{description, only};
+use i_slint_backend_testing::AccessibleRole;
+use slint::{ComponentHandle, Model};
+use support::table::{HEIGHT, WIDTH};
+use support::tree::{add, empty};
+
+/// The drive's free space a test gives the map: it is then on a drive.
+const FREE: u64 = 4_000_000;
+/// When `a.txt` was last modified, Unix seconds (2023-11-14): the scan has a date, so «Colours: Age» can be chosen.
+const MODIFIED: u32 = 1_700_000_000;
+
+/// `C:\` holding `Users` (`a.txt` 6 MB, modified at `MODIFIED`; `b.txt` 2 MB) and `notes.txt` (3 MB): Users' entry is
+/// returned.
+fn scan() -> (SharedTree, u32) {
+    let mut tree = empty();
+    let root = add(&mut tree, "C:\\", 0, 0, true);
+    let users = add(&mut tree, "Users", root, 0, true);
+    let a = add(&mut tree, "a.txt", users, 6_000_000, false);
+    tree.mtime[a as usize] = MODIFIED;
+    add(&mut tree, "b.txt", users, 2_000_000, false);
+    add(&mut tree, "notes.txt", root, 3_000_000, false);
+    tree.finish(root);
+    (Arc::new(RwLock::new(tree)), users)
+}
+
+/// Explore's test window showing `scan()` as C:, its map measured and drawn.
+fn explore_window() -> (Headless, KitExploreHarness, u32) {
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitExploreHarness::new().expect("the harness compiles");
+    slint::select_bundled_translation("en").expect("a bundled language");
+    design_system::install(&harness);
+    install_on(&harness);
+    let (tree, users) = scan();
+    show_on(&harness, "C:", tree, None);
+    harness.show().expect("the harness shows off screen");
+    headless.settle();
+    (headless, harness, users)
+}
+
+/// The «Free space» check box: whether it can be ticked, and what its tooltip says.
+fn free_space_box(harness: &KitExploreHarness) -> (Option<bool>, String) {
+    let found = only(harness, "Free space", AccessibleRole::Checkbox);
+    (
+        found.accessible_enabled(),
+        description(harness, "Free space", AccessibleRole::Checkbox),
+    )
+}
+
+/// § 4.4: a shape chosen draws the same zoom root, its breadcrumb unchanged.
+#[test]
+fn a_shape_chosen_keeps_the_zoom() {
+    let (mut headless, harness, users) = explore_window();
+    zoom_to_on(&harness, "C:", users);
+    headless.settle();
+    let trail = |harness: &KitExploreHarness| -> Vec<String> {
+        let api = harness.global::<ExploreApi>();
+        api.get_trail()
+            .iter()
+            .map(|item| item.text.to_string())
+            .collect()
+    };
+    assert_eq!(trail(&harness), ["C:\\", "Users"]);
+    for shape in [Shape::Rings, Shape::Layers, Shape::Rectangles] {
+        set_shape_on(&harness, shape);
+        headless.settle();
+        assert_eq!(trail(&harness), ["C:\\", "Users"], "{shape:?}");
+    }
+    assert_eq!(
+        harness.global::<ExploreApi>().get_map_shape(),
+        MapShape::Rectangles
+    );
+}
+
+/// § 4.4: «Free space» is for a drive with the rectangles; Rings and Layers disable it, saying why.
+#[test]
+fn rings_and_layers_disable_free_space_with_their_reason() {
+    let (mut headless, harness, _) = explore_window();
+    use_free_space(|| Some(FREE));
+    set_shape_on(&harness, Shape::Rectangles);
+    headless.settle();
+    assert_eq!(free_space_box(&harness), (Some(true), String::new()));
+    for shape in [Shape::Rings, Shape::Layers] {
+        set_shape_on(&harness, shape);
+        headless.settle();
+        assert_eq!(
+            free_space_box(&harness),
+            (Some(false), "Not shown with Rings or Layers".to_owned()),
+            "{shape:?}"
+        );
+    }
+}
+
+/// § 4.4 «Only for drives»: on a folder or a network path there is no free space to show.
+#[test]
+fn a_tab_that_is_not_a_drive_disables_free_space() {
+    let (mut headless, harness, _) = explore_window();
+    use_free_space(|| None);
+    set_shape_on(&harness, Shape::Rectangles);
+    headless.settle();
+    assert_eq!(
+        free_space_box(&harness),
+        (Some(false), "Only for drives".to_owned())
+    );
+}
+
+/// § 4.4 «Names»: None leaves the map without names; All names at least as many items as Few.
+#[test]
+fn names_go_from_none_to_all() {
+    let (mut headless, harness, _) = explore_window();
+    let mut counts = Vec::new();
+    for names in [
+        MapNamesChoice::None,
+        MapNamesChoice::Few,
+        MapNamesChoice::All,
+    ] {
+        set_names_on(&harness, names);
+        headless.settle();
+        counts.push(harness.global::<ExploreApi>().get_map_labels().row_count());
+    }
+    assert_eq!(counts[0], 0, "None");
+    assert!(counts[1] > 0, "Few names the largest");
+    assert!(counts[2] >= counts[1], "All names at least as many");
+}
+
+/// The map's style and options come from the settings (`Data.style`, § 4.4), and a choice is kept there.
+#[test]
+fn the_settings_give_the_style_and_keep_a_choice() {
+    let _headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let window = MainWindow::new().expect("the main window compiles");
+    let saved = Settings {
+        map_style: MapStyle::Cushion,
+        map_shape: Shape::Rings,
+        ..Settings::default()
+    };
+    settings::install(&window, saved, None);
+    explore::install(&window);
+    explore_map::install(&window);
+    assert_eq!(window.global::<Data>().get_style(), UiStyle::Cushion);
+    let api = window.global::<ExploreApi>();
+    assert_eq!(api.get_map_style(), UiStyle::Cushion);
+    assert_eq!(api.get_map_shape(), MapShape::Rings);
+    explore_map::set_shape(&window, Shape::Layers);
+    assert_eq!(settings::current(&window).map_shape, Shape::Layers);
+}
+
+/// § 4.5 «Colours: Age»: the side panel turns into «File ages», its six buckets, and back to the file types.
+#[test]
+fn age_turns_the_side_panel_into_six_age_buckets() {
+    let (mut headless, harness, _) = explore_window();
+    let panel = |harness: &KitExploreHarness| {
+        let api = harness.global::<FileTypesApi>();
+        (api.get_ages(), api.get_rows().row_count())
+    };
+    let types = panel(&harness).1;
+    set_colouring_on(&harness, Colouring::Age { now: 0 });
+    headless.settle();
+    assert_eq!(panel(&harness), (true, AGES), "the six age buckets");
+    let title = harness
+        .global::<FileTypesApi>()
+        .get_columns()
+        .row_data(0)
+        .map(|c| c.title.to_string());
+    assert_eq!(title.as_deref(), Some("Age"));
+    set_colouring_on(&harness, Colouring::Category);
+    headless.settle();
+    assert_eq!(panel(&harness), (false, types), "the file types again");
+}

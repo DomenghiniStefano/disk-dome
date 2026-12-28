@@ -5,7 +5,7 @@
 use crate::colouring::Fill;
 use crate::geom::Rect;
 use crate::names::{Label, LabelMetrics, Tier};
-use crate::render::{DataColours, HEADER_MIX, Theme, channels, mix, pack, rgba};
+use crate::render::{DataColours, Dim, HEADER_MIX, Theme, channels, mix, pack, rgba};
 use crate::rings::{RINGS, lay_span, level_colour};
 use crate::source::MapSource;
 
@@ -124,22 +124,26 @@ impl LayersLayout {
 
     /// Draws the layers into `pixels`, `width` per row, at least `height` rows: `bg` where no item is, the root's bar
     /// as a «Folders» header (`bg` 6 % toward `ink`), every item painted as `fill` says, each with a 1 px `surface` line
-    /// on its right and bottom edges. A buffer too small draws nothing.
-    pub fn render(&self, pixels: &mut [u32], theme: &Theme, fill: Fill) {
+    /// on its right and bottom edges; every item a `dim` does not keep (its `keep` in the order of
+    /// [`LayersLayout::items`]) blended toward `bg` as the map's rectangles are, the root's bar never. A buffer too small
+    /// draws nothing.
+    pub fn render(&self, pixels: &mut [u32], theme: &Theme, fill: Fill, dim: Option<&Dim>) {
         let width = self.width.max(0) as usize;
         let height = self.height.max(0) as usize;
         if width == 0 || height == 0 || pixels.len() < width * height {
             return;
         }
         let data = DataColours::new(fill);
-        let header = pack(mix(channels(theme.bg), channels(theme.ink), HEADER_MIX));
+        let ground = channels(theme.bg);
+        let header = pack(mix(ground, channels(theme.ink), HEADER_MIX));
         let surface = rgba(theme.surface);
         pixels[..width * height].fill(rgba(theme.bg));
-        for item in &self.items {
+        for (k, item) in self.items.iter().enumerate() {
             let colour = if item.level == 0 {
                 header
             } else {
-                pack(level_colour(&data, item.level, item.category, item.mtime))
+                let colour = level_colour(&data, item.level, item.category, item.mtime);
+                pack(dim.map_or(colour, |dim| dim.over(k, ground, colour)))
             };
             let r = item.rect;
             let (x0, x1) = (r.x0.max(0) as usize, r.x1.min(self.width) as usize);
@@ -181,7 +185,7 @@ impl LayersLayout {
 mod tests {
     use super::LayersLayout;
     use crate::colouring::Fill;
-    use crate::render::{HEADER_MIX, Palette, Theme, channels, mix, pack, rgba};
+    use crate::render::{Dim, HEADER_MIX, Palette, Theme, channels, mix, pack, rgba};
     use crate::rings::RINGS;
     use crate::source::SimpleTree;
 
@@ -261,7 +265,7 @@ mod tests {
         let mut palette = Palette::flat([0x808080; 12]);
         palette.0[3] = SHADED;
         let mut pixels = vec![0u32; (SIZE.0 * SIZE.1) as usize];
-        layers.render(&mut pixels, &THEME, Fill::Category(&palette));
+        layers.render(&mut pixels, &THEME, Fill::Category(&palette), None);
         let pixel = |x: usize, y: usize| pixels[y * SIZE.0 as usize + x];
         let header = pack(mix(channels(THEME.bg), channels(THEME.ink), HEADER_MIX));
         assert_eq!(pixel(10, 5), header, "root bar");
@@ -272,5 +276,35 @@ mod tests {
         assert_eq!(pixel(500, 150), rgba(THEME.bg), "nothing under F");
         let named: Vec<u32> = layers.labels().iter().map(|l| l.entry).collect();
         assert!(named.contains(&d) && named.contains(&f) && named.contains(&SimpleTree::ROOT));
+    }
+
+    /// A highlight or a search (§ 4.4) blends every item it leaves out toward `bg` as the map's rectangles; the root's
+    /// bar is the header, never dimmed.
+    #[test]
+    fn a_dim_blends_the_items_it_leaves_out_toward_bg() {
+        let (t, [_, _, _, f]) = sample();
+        let layers = LayersLayout::new(&t, SimpleTree::ROOT, SIZE.0, SIZE.1, 1.0);
+        let mut palette = Palette::flat([0x808080; 12]);
+        palette.0[3] = SHADED;
+        let keep: Vec<bool> = layers.items().iter().map(|i| i.entry == f).collect();
+        let dim = Dim {
+            keep: &keep,
+            opacity: 0.3,
+        };
+        let mut pixels = vec![0u32; (SIZE.0 * SIZE.1) as usize];
+        layers.render(&mut pixels, &THEME, Fill::Category(&palette), Some(&dim));
+        let pixel = |x: usize, y: usize| pixels[y * SIZE.0 as usize + x];
+        let ground = channels(THEME.bg);
+        assert_eq!(
+            pixel(10, 5),
+            pack(mix(ground, channels(THEME.ink), HEADER_MIX)),
+            "root bar"
+        );
+        assert_eq!(
+            pixel(10, 60),
+            pack(mix(ground, channels(SHADED[2]), 0.3)),
+            "D, left out"
+        );
+        assert_eq!(pixel(500, 60), rgba(SHADED[2]), "F, kept");
     }
 }

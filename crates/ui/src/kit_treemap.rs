@@ -432,6 +432,8 @@ fn highlight_name(highlight: Highlight) -> String {
     match highlight {
         Highlight::Extension(extension, _) => format!(".{}", extension.as_str()),
         Highlight::Category(category) => category.name().to_owned(),
+        // The Kit's map is coloured by category only: its panel never offers an age.
+        Highlight::Age(bucket) => format!("age {bucket}"),
     }
 }
 

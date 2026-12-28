@@ -1,0 +1,222 @@
+// MapOptions (§ 4.4 options menu, decision 32): what the map header's «⋯» opens, in a `Popup` (a `Menu` cannot hold
+// segmented controls): «Shape» Rectangles · Rings · Layers, «Colours» File type · Age, «Names» None · Few · Many · All,
+// then the style the rectangles are drawn in with «Change in Settings», and under a line «Save as image…» and «Copy as
+// image». Each choice is written in `ExploreApi` and said with `map-options-chosen`; Rust draws again and keeps it
+// (`src/explore_map.rs`). What is not built yet is disabled with its reason: the Settings window, the export (App 28).
+
+import {
+    BarSeparator,
+    Button,
+    ButtonSize,
+    ButtonVariant,
+    ControlSize,
+    Icons,
+    InkTone,
+    Label,
+    LabelWrap,
+    MapStyle,
+    Popup,
+    PopupAlign,
+    SegmentedControl,
+    SegmentedWidth,
+    Spacing,
+    TypeStep,
+} from "@dome-ui";
+import { CommandReason, CommandTexts } from "commands.slint";
+import {
+    ExploreApi,
+    MapColouring,
+    MapNamesChoice,
+    MapShape,
+} from "explore-api.slint";
+
+// The map's words that depend on a value.
+global MapTexts {
+    // A style's name, as Settings › Appearance lists it (§ 4.4 «Styles»).
+    public pure function style(style: MapStyle) -> string {
+        return style == MapStyle.diagonal-light ? @tr("Diagonal light")
+            : style == MapStyle.mosaic ? @tr("Mosaic")
+            : style == MapStyle.structure ? @tr("Structure")
+            : style == MapStyle.flat ? @tr("Flat")
+            : style == MapStyle.cushion ? @tr("Cushion")
+            : style == MapStyle.relief ? @tr("Relief")
+            : style == MapStyle.folders ? @tr("Folders") : @tr("Vignette");
+    }
+}
+
+// A section's title over its control, as a menu's section label.
+component SectionLabel inherits Label {
+    step: TypeStep.caption-strong;
+    tone: InkTone.muted;
+}
+
+// A button that does what it says, left-aligned as a menu's row.
+component ActionRow inherits HorizontalLayout {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> enabled: true;
+    in property <string> tooltip;
+    in property <int> tooltip-host;
+
+    alignment: start;
+
+    Button {
+        text: root.text;
+        icon: root.icon;
+        variant: ButtonVariant.ghost;
+        size: ButtonSize.small;
+        enabled: root.enabled;
+        tooltip: root.tooltip;
+        tooltip-host: root.tooltip-host;
+    }
+}
+
+// The popup's content.
+component MapOptionsPanel inherits VerticalLayout {
+    // Who draws the tooltips of the controls inside: the popup's panel.
+    in property <int> tooltip-host;
+    property <bool> rectangles: ExploreApi.map-shape == MapShape.rectangles;
+    property <string> not-yet: CommandTexts.reason(CommandReason.not-yet);
+
+    spacing: Spacing.group-gap;
+
+    SectionLabel {
+        text: @tr("Shape");
+    }
+
+    SegmentedControl {
+        items: [
+            { text: @tr("Rectangles") },
+            { text: @tr("Rings") },
+            { text: @tr("Layers") },
+        ];
+        current-index: ExploreApi.map-shape == MapShape.rings ? 1 : ExploreApi.map-shape == MapShape.layers ? 2 : 0;
+        size: ControlSize.small;
+        width-mode: SegmentedWidth.fill;
+        tooltip-host: root.tooltip-host;
+        accessible-label: @tr("Shape");
+        selected(index) => {
+            ExploreApi.map-shape = index == 1 ? MapShape.rings : index == 2 ? MapShape.layers : MapShape.rectangles;
+            ExploreApi.map-options-chosen();
+        }
+    }
+
+    SectionLabel {
+        text: @tr("Colours");
+    }
+
+    SegmentedControl {
+        items: [
+            { text: @tr("File type") },
+            {
+                text: @tr("Age"),
+                disabled: !ExploreApi.map-dated,
+                tooltip: ExploreApi.map-dated ? "" : @tr("No file in this scan has a date"),
+            },
+        ];
+        current-index: ExploreApi.map-colouring == MapColouring.age ? 1 : 0;
+        size: ControlSize.small;
+        width-mode: SegmentedWidth.fill;
+        tooltip-host: root.tooltip-host;
+        accessible-label: @tr("Colours");
+        selected(index) => {
+            ExploreApi.map-colouring = index == 1 ? MapColouring.age : MapColouring.file-type;
+            ExploreApi.map-options-chosen();
+        }
+    }
+
+    SectionLabel {
+        text: @tr("Names");
+    }
+
+    SegmentedControl {
+        items: [
+            { text: @tr("None") },
+            { text: @tr("Few") },
+            { text: @tr("Many") },
+            { text: @tr("All") },
+        ];
+        current-index: ExploreApi.map-names == MapNamesChoice.none ? 0
+            : ExploreApi.map-names == MapNamesChoice.few ? 1
+            : ExploreApi.map-names == MapNamesChoice.all ? 3 : 2;
+        size: ControlSize.small;
+        width-mode: SegmentedWidth.fill;
+        tooltip-host: root.tooltip-host;
+        accessible-label: @tr("Names");
+        selected(index) => {
+            ExploreApi.map-names = index == 0 ? MapNamesChoice.none
+                : index == 1 ? MapNamesChoice.few
+                : index == 3 ? MapNamesChoice.all : MapNamesChoice.many;
+            ExploreApi.map-options-chosen();
+        }
+    }
+
+    HorizontalLayout {
+        spacing: Spacing.group-gap;
+
+        Label {
+            horizontal-stretch: 1;
+            text: root.rectangles ? @tr("Style: {}", MapTexts.style(ExploreApi.map-style)) : @tr("Rings and Layers have no style or free space");
+            wrap: LabelWrap.word;
+            step: TypeStep.caption;
+            tone: InkTone.muted;
+        }
+
+        Button {
+            text: @tr("Change in Settings");
+            variant: ButtonVariant.link;
+            size: ButtonSize.small;
+            enabled: false;
+            tooltip: root.not-yet;
+            tooltip-host: root.tooltip-host;
+        }
+    }
+
+    BarSeparator {
+        orientation: Orientation.vertical;
+    }
+
+    ActionRow {
+        text: @tr("Save as image…");
+        icon: Icons.image;
+        enabled: false;
+        tooltip: root.not-yet;
+        tooltip-host: root.tooltip-host;
+    }
+
+    ActionRow {
+        text: @tr("Copy as image");
+        icon: Icons.copy;
+        enabled: false;
+        tooltip: root.not-yet;
+        tooltip-host: root.tooltip-host;
+    }
+}
+
+// The header's «⋯» and the popup it opens, aligned on its end.
+export component MapOptions {
+    min-width: button.min-width;
+    preferred-width: button.preferred-width;
+    height: button.height;
+
+    button := Button {
+        icon: Icons.ellipsis;
+        variant: ButtonVariant.ghost;
+        size: ButtonSize.small;
+        accessible-label: @tr("Map options");
+        expandable: true;
+        expanded: popup.is-open;
+        clicked => {
+            popup.open();
+        }
+    }
+
+    popup := Popup {
+        label: @tr("Map options");
+        align: PopupAlign.end;
+
+        MapOptionsPanel {
+            tooltip-host: popup.tooltip-host;
+        }
+    }
+}

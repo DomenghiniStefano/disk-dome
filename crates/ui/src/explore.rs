@@ -385,7 +385,7 @@ pub(crate) struct Explore {
     /// The map under the table; its `selected` follows `selection` (§ 6.1: one selection).
     pub(crate) map: MapView,
     /// The side panel's list of the same scan, with its mode, open categories and highlight.
-    types: Rc<FileTypes>,
+    pub(crate) types: Rc<FileTypes>,
 }
 
 impl Explore {

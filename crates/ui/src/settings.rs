@@ -10,11 +10,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use diskdome_platform::appearance::{self, SystemTheme};
-use diskdome_treemap::{MapStyle, NamesMode};
+use diskdome_treemap::{MapStyle, NamesMode, Shape};
 use slint::{ComponentHandle, LogicalSize, Timer, TimerMode};
 
 use crate::generated::{
-    DataPalette, ExploreView, MainWindow, MotionSwitch, Size, Theme, ThemeMode, WindowApi,
+    Data, DataPalette, ExploreView, MainWindow, MapColouring, MotionSwitch, Size, Theme, ThemeMode,
+    WindowApi,
 };
 use crate::map_view;
 pub use crate::table_cells::Units;
@@ -136,6 +137,10 @@ pub struct Settings {
     pub map_style: MapStyle,
     pub map_palette: DataPalette,
     pub map_names: NamesMode,
+    /// The map's shape, colours and free space (§ 4.4 options menu), the window's.
+    pub map_shape: Shape,
+    pub map_colours: MapColouring,
+    pub map_free_space: bool,
     pub scan_mode: SavedScanMode,
     pub live_updates: bool,
     /// «Rescan NTFS drives when you open DiskDome».
@@ -172,6 +177,9 @@ impl Default for Settings {
             map_style: map_view::STYLE,
             map_palette: DataPalette::Standard,
             map_names: map_view::NAMES,
+            map_shape: Shape::Rectangles,
+            map_colours: MapColouring::FileType,
+            map_free_space: false,
             scan_mode: SavedScanMode::default(),
             live_updates: true,
             rescan_at_launch: true,
@@ -284,6 +292,27 @@ impl Choice for NamesMode {
     const ALL: &'static [Self] = &NamesMode::ALL;
     fn key(self) -> &'static str {
         NamesMode::key(self)
+    }
+}
+
+impl Choice for Shape {
+    const ALL: &'static [Self] = &Shape::ALL;
+    fn key(self) -> &'static str {
+        match self {
+            Self::Rectangles => "rectangles",
+            Self::Rings => "rings",
+            Self::Layers => "layers",
+        }
+    }
+}
+
+impl Choice for MapColouring {
+    const ALL: &'static [Self] = &[Self::FileType, Self::Age];
+    fn key(self) -> &'static str {
+        match self {
+            Self::FileType => "file-type",
+            Self::Age => "age",
+        }
     }
 }
 
@@ -413,6 +442,9 @@ fn read_value(s: &mut Settings, key: &str, value: &str) -> bool {
         "map_style" => set(&mut s.map_style, choice(value)),
         "map_palette" => set(&mut s.map_palette, choice(value)),
         "map_names" => set(&mut s.map_names, choice(value)),
+        "map_shape" => set(&mut s.map_shape, choice(value)),
+        "map_colours" => set(&mut s.map_colours, choice(value)),
+        "map_free_space" => set(&mut s.map_free_space, flag(value)),
         "scan_mode" => set(&mut s.scan_mode, choice(value)),
         "live_updates" => set(&mut s.live_updates, flag(value)),
         "rescan_at_launch" => set(&mut s.rescan_at_launch, flag(value)),
@@ -451,6 +483,9 @@ pub fn write(s: &Settings) -> String {
     line("map_style", Choice::key(s.map_style));
     line("map_palette", s.map_palette.key());
     line("map_names", Choice::key(s.map_names));
+    line("map_shape", s.map_shape.key());
+    line("map_colours", s.map_colours.key());
+    line("map_free_space", flag_text(s.map_free_space));
     line("scan_mode", s.scan_mode.key());
     line("live_updates", flag_text(s.live_updates));
     line("rescan_at_launch", flag_text(s.rescan_at_launch));
@@ -641,10 +676,13 @@ fn restore_window(window: &MainWindow, saved: SavedWindow) {
     }
 }
 
-/// The run-time switches the settings set: density and units, then what also follows Windows.
+/// The run-time switches the settings set: density, units, the map's style and palette, then what also follows Windows.
 fn apply(window: &MainWindow, settings: &Settings) {
     window.global::<Size>().set_compact(settings.compact);
     set_units(settings.units);
+    let data = window.global::<Data>();
+    data.set_style(crate::explore_map::ui_style(settings.map_style));
+    data.set_palette(settings.map_palette);
     follow_system(window, settings.theme);
 }
 
@@ -662,12 +700,12 @@ fn follow_system(window: &MainWindow, theme: ThemeChoice) {
 #[cfg(test)]
 mod tests {
     use diskdome_platform::appearance::SystemTheme;
-    use diskdome_treemap::{MapStyle, NamesMode};
+    use diskdome_treemap::{MapStyle, NamesMode, Shape};
 
     use super::{
-        CsvSeparator, DataPalette, ExploreView, Language, SavedColumn, SavedColumns, SavedFilter,
-        SavedLayout, SavedScanMode, SavedSort, SavedWindow, Settings, ThemeChoice, ThemeMode,
-        Units, load_from, parse, save_to, theme_mode, write,
+        CsvSeparator, DataPalette, ExploreView, Language, MapColouring, SavedColumn, SavedColumns,
+        SavedFilter, SavedLayout, SavedScanMode, SavedSort, SavedWindow, Settings, ThemeChoice,
+        ThemeMode, Units, load_from, parse, save_to, theme_mode, write,
     };
 
     /// A temp folder of the test's own, removed when it ends: no test touches the real settings.
@@ -700,6 +738,9 @@ mod tests {
             map_style: MapStyle::Cushion,
             map_palette: DataPalette::Vivid,
             map_names: NamesMode::All,
+            map_shape: Shape::Rings,
+            map_colours: MapColouring::Age,
+            map_free_space: true,
             scan_mode: SavedScanMode::Folders,
             live_updates: false,
             rescan_at_launch: false,
@@ -773,6 +814,11 @@ mod tests {
         assert_eq!(
             (s.map_style, s.map_palette, s.map_names),
             (MapStyle::Vignette, DataPalette::Standard, NamesMode::Many)
+        );
+        assert_eq!(
+            (s.map_shape, s.map_colours, s.map_free_space),
+            (Shape::Rectangles, MapColouring::FileType, false),
+            "the map's options: rectangles by file type, no free space (§ 4.4)"
         );
         assert_eq!(s.explore_layout.view, ExploreView::Both);
         assert_eq!(s.scan_mode, SavedScanMode::Recommended);

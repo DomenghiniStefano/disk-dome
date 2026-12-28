@@ -18,9 +18,9 @@ export enum MapStyle { vignette, diagonal-light, mosaic, structure, flat, cushio
 export enum AgeBucket { d7, m1, m6, y1, y3, older }
 
 export global Data {
-    // For Settings › Appearance (`docs/screens.md` § 4.4), not wired yet: nothing sets or reads either. Pending
-    // design: Soft and Vivid are computed by the treemap crate's transform and fed here; until then every palette shows
-    // the standard colours, and the map is drawn by Rust in its default style (Vignette).
+    // For Settings › Appearance (`docs/screens.md` § 4.4), set by the app from its settings: the app draws its map in
+    // `style`. Pending design: Soft and Vivid are computed by the treemap crate's transform and fed here; until then
+    // nothing reads `palette` and every palette shows the standard colours.
     in-out property <DataPalette> palette: DataPalette.standard;
     in-out property <MapStyle> style: MapStyle.vignette;
 
