@@ -108,8 +108,9 @@ pub fn sparkline(values: &[f32], width: f32, height: f32, inset: f32) -> String 
 
 /// The `Path` commands of a line through `points` (`(x, y)` in the axes' values) on a plot `width` × `height`, y going
 /// up from the plot's bottom, in the plot's pixels moved `inset` right and down (drawn with `fit: preserve` in a box
-/// `inset` larger on every side, so a stroke twice `inset` wide is not cut). Fewer than two points, or no room, draw
-/// nothing.
+/// `inset` larger on every side, so a stroke twice `inset` wide is not cut). A point that is not a number (NaN or
+/// infinite, on either axis) leaves a gap: the line stops before it and starts again after it, never jumping to a
+/// corner. Fewer than two points in a row, or no room, draw nothing.
 pub fn line(
     points: &[(f32, f32)],
     x: Axis,
@@ -118,19 +119,21 @@ pub fn line(
     height: f32,
     inset: f32,
 ) -> String {
-    if points.len() < 2 || width <= 0.0 || height <= 0.0 {
+    if width <= 0.0 || height <= 0.0 {
         return String::new();
     }
-    let placed: Vec<(f32, f32)> = points
-        .iter()
-        .map(|(px, py)| {
-            (
-                inset + x.place(*px, width),
-                inset + height - y.place(*py, height),
-            )
-        })
-        .collect();
-    commands(&placed)
+    let place = |&(px, py): &(f32, f32)| {
+        (
+            inset + x.place(px, width),
+            inset + height - y.place(py, height),
+        )
+    };
+    points
+        .split(|(px, py)| !px.is_finite() || !py.is_finite())
+        .filter(|run| run.len() >= 2)
+        .map(|run| commands(&run.iter().map(place).collect::<Vec<_>>()))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// «M x y L x y …» through `points`, in pixels to two decimals.
@@ -329,6 +332,40 @@ mod tests {
         assert_eq!(
             line(&[(1.0, 1.0), (2.0, 2.0)], LINEAR, LINEAR, 0.0, 100.0, 1.0),
             ""
+        );
+    }
+
+    #[test]
+    fn a_point_that_is_not_a_number_leaves_a_gap_in_the_line() {
+        // 200 × 100, inset 1: the line stops at (5, 2.5) and starts again at (10, 10), with no corner between.
+        assert_eq!(
+            line(
+                &[
+                    (0.0, 0.0),
+                    (5.0, 2.5),
+                    (f32::NAN, 5.0),
+                    (10.0, 10.0),
+                    (10.0, 0.0)
+                ],
+                LINEAR,
+                LINEAR,
+                200.0,
+                100.0,
+                1.0
+            ),
+            "M 1.00 101.00 L 101.00 76.00 M 201.00 1.00 L 201.00 101.00"
+        );
+        assert_eq!(
+            line(
+                &[(0.0, 0.0), (5.0, f32::INFINITY), (10.0, 10.0)],
+                LINEAR,
+                LINEAR,
+                200.0,
+                100.0,
+                1.0
+            ),
+            "",
+            "an infinite value is a gap too, and a point alone beside a gap draws nothing"
         );
     }
 

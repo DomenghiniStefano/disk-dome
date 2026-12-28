@@ -1,9 +1,10 @@
 // DivergingBars (`docs/screens.md` § 4.7 «What changed», § 4.8): one row per item, `row` tall, one under the other: its
-// name in `ink` and its detail (where it is) in `ink-faint`, both `caption` and cut with «…», in a column
-// `label-width` wide; then a bar from a central `ink-faint` axis, `diverging-bar-h` tall, to the right in `delta-up` for
-// a value above 0 (grown) and to the left in `delta-down` below 0 (shrunk), as long as its share of the widest change
-// (the widest reaches the side's room, `diverging-value-w` kept for the value), never shorter than `chart-bar-min`,
-// corners `radius-bar`; its `value-text` beyond the bar's end in `caption` `ink-muted`. A value of 0 draws no bar.
+// name in `ink` and its detail (where it is) in `ink-muted` (§ 4.7: text in `ink` / `ink-muted`), both `caption` and
+// cut with «…» (a long name shrinks, the detail first), in a column `label-width` wide; then a bar from a central
+// `ink-faint` axis, `diverging-bar-h` tall, to the right in `delta-up` for a value above 0 (grown) and to the left in
+// `delta-down` below 0 (shrunk), as long as its share of the widest change (the widest reaches the side's room,
+// `diverging-value-w` kept for the value), never shorter than `chart-bar-min`, corners `radius-bar`; its `value-text`
+// beyond the bar's end in `caption` `ink-muted`. A value of 0 draws no bar.
 // Every row says «name: value» on hover and keyboard focus and has its row for a screen reader (the value, then the
 // detail); a click, or Enter or Space on the keyboard's row, raises `row-activated` (Timeline opens the folder in
 // Explore). The screen shows its choice through `selected-index`: the other bars fade by `Opacity.dimmed`. One Tab
@@ -126,7 +127,7 @@ export component DivergingBars {
                     horizontal-stretch: 1;
                     text: delta.detail;
                     step: TypeStep.caption;
-                    tone: InkTone.faint;
+                    tone: InkTone.muted;
                 }
             }
 

@@ -3,21 +3,26 @@
 //! `line` at the y ticks, a reference line in `ink-muted`, the trend faded by `Opacity.chart-trend`, the points placed
 //! on their axes; with `ChartDots.active` a point's dot shows only under the pointer or selected, its ring `surface`, or
 //! `accent` when selected; a click and the keys walk and activate the points; the tooltip says the point's text, or its
-//! label. ScatterChart: two log axes give every decade the same room, the quadrant is filled `hover` and its dots are
-//! `ink`, the others `bar-fill`. Heatmap: cells in weeks of 7 from the first row given, `chart-bar-gap` apart, in the
-//! five steps of their level, shrinking to the width given; ← → move a week and ↑ ↓ a day, never out of the cells.
-//! DivergingBars: an `ink-faint` axis in the middle of the bars' room, grown bars right in `delta-up` and shrunk ones
-//! left in `delta-down`, in proportion to the widest change, none for 0; ↑ ↓ walk the rows; «name: value» in the
-//! tooltip and the value then the detail for a screen reader; with a row selected the others fade. Both themes.
+//! label; the tick and reference labels stay inside the chart and apart; one point draws its dot and no line, equal
+//! values on a flat axis lie along the plot's bottom, and a chart with no points is no Tab stop. ScatterChart: two log
+//! axes give every decade the same room, the quadrant is filled `hover` and its dots are `ink`, the others `bar-fill`;
+//! a dot drawn at rest shows the Kit's forced hover and press. Heatmap: cells in weeks of 7 from the first row given
+//! (kept inside the week), `chart-bar-gap` apart, in the five steps of their level, shrinking to the width given; ← →
+//! move a week and ↑ ↓ a day, never out of the cells. DivergingBars: an `ink-faint` axis in the middle of the bars'
+//! room, grown bars right in `delta-up` and shrunk ones left in `delta-down`, in proportion to the widest change, none
+//! for 0; the detail in `ink-muted`, a long name cut inside its column; ↑ ↓ walk the rows; «name: value» in the tooltip
+//! and the value then the detail for a screen reader; with a row selected the others fade. Both themes.
 
-use crate::generated::{ChartDots, KitChartPlotsHarness, Theme, ThemeMode};
+use crate::generated::{
+    ChartAxis, ChartDots, ChartPoint, ChartScale, KitChartPlotsHarness, KitState, Theme, ThemeMode,
+};
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::{bubble, delegated_focus, only};
 use dome_ui_headless::pixels::{near, over, rgba};
 use dome_ui_headless::waits::{PAST_FAST, PAST_TOOLTIP_DELAY};
 use i_slint_backend_testing::AccessibleRole;
-use slint::ComponentHandle;
 use slint::platform::Key;
+use slint::{ComponentHandle, ModelRc, VecModel};
 
 dome_ui_harness::test_window!("kit-chart-plots-harness");
 
@@ -41,9 +46,12 @@ const AUG: (f32, f32) = (PLOT_X + PLOT_WIDTH / 2.0, PLOT_HEIGHT * 0.6);
 /// A heatmap cell's pitch: `heatmap-cell` (8) and `chart-bar-gap` (2).
 const PITCH: f32 = 10.0;
 /// The diverging bars: the axis in the middle of the room right of the `diverging-label-w` (160) column, 160 + 240 / 2;
-/// the widest bar is that half less `diverging-value-w` (56) and `chart-label-gap` (4); rows are `row` (22) tall.
+/// the widest bar is that half less `diverging-value-w` (56) and `chart-label-gap` (4); rows are `row` (22) tall. The
+/// names and details stand in the column less that gap.
+const NAMES: f32 = 160.0;
+const LABEL_GAP: f32 = 4.0;
 const AXIS: f32 = 280.0;
-const REACH: f32 = AXIS - 160.0 - 56.0 - 4.0;
+const REACH: f32 = AXIS - NAMES - 56.0 - LABEL_GAP;
 const ROW: f32 = 22.0;
 /// How opaque the trend is (`Opacity.chart-trend`), and a mark other than the selected one (`Opacity.dimmed`).
 const TREND: f32 = 0.40;
@@ -76,6 +84,41 @@ fn pixel_at(headless: &Headless, left: f32, top: f32, x: f32, y: f32) -> [u8; 4]
 /// A pixel on the ring of the second point's dot, right of its middle: past 4 px of fill, inside the 2 px ring.
 fn aug_ring(headless: &Headless) -> [u8; 4] {
     pixel_at(headless, INSET, INSET, AUG.0 + 4.0, AUG.1)
+}
+
+/// The middle of the scatter chart's second dot, «Old» (100, 100): two thirds of the way on both log axes, `ink` at rest.
+fn old_dot(headless: &Headless, harness: &KitChartPlotsHarness) -> [u8; 4] {
+    pixel_at(
+        headless,
+        INSET,
+        harness.get_scatter_y(),
+        PLOT_X + PLOT_WIDTH / 3.0 * 2.0,
+        SCATTER_HEIGHT / 3.0,
+    )
+}
+
+/// The top and the bottom, in the window, of the one text a screen reader finds named `label`.
+fn text_rows(harness: &KitChartPlotsHarness, label: &str) -> (f32, f32) {
+    let text = only(harness, label, AccessibleRole::Text);
+    let top = text.absolute_position().y;
+    (top, top + text.size().height)
+}
+
+/// A line chart corner or point at `(x, y)`, with no label.
+fn corner(x: f32, y: f32) -> ChartPoint {
+    ChartPoint {
+        x,
+        y,
+        ..Default::default()
+    }
+}
+
+/// A heatmap pixel in week `column`, on day `row`: the middle of that cell's place.
+fn heat_at(headless: &Headless, column: usize, row: usize) -> [u8; 4] {
+    headless.pixel(
+        (RIGHT + column as f32 * PITCH + 4.0) as usize,
+        (INSET + row as f32 * PITCH + 4.0) as usize,
+    )
 }
 
 /// The middle of heatmap cell `index`, from the first row 3, in weeks of 7.
@@ -249,33 +292,162 @@ fn a_point_without_a_tooltip_says_its_label() {
 }
 
 #[test]
-fn a_click_and_the_keys_activate_the_points() {
+fn a_click_raises_its_point() {
     let (mut headless, harness) = open();
 
     click_away(&mut headless, on_line(PLOT_X, PLOT_HEIGHT));
-    assert_eq!(
-        harness.get_line_activated_index(),
-        0,
-        "a click raises its point"
-    );
+    assert_eq!(harness.get_line_activated_index(), 0);
+}
+
+#[test]
+fn the_right_arrow_reaches_the_next_point() {
+    let (mut headless, harness) = open();
+    click_away(&mut headless, on_line(PLOT_X, PLOT_HEIGHT));
+
     headless.press_key(Key::RightArrow);
     headless.press_key(Key::Return);
-    assert_eq!(
-        harness.get_line_activated_index(),
-        1,
-        "→ reaches the next point"
-    );
+    assert_eq!(harness.get_line_activated_index(), 1);
+}
+
+#[test]
+fn end_reaches_the_last_point_and_the_right_arrow_stops_there() {
+    let (mut headless, harness) = open();
+    click_away(&mut headless, on_line(PLOT_X, PLOT_HEIGHT));
+
     headless.press_key(Key::End);
     headless.press_key(Key::RightArrow);
     headless.press_key(Key::Space);
-    assert_eq!(
-        harness.get_line_activated_index(),
-        2,
-        "End reaches the last, and → stops there"
-    );
+    assert_eq!(harness.get_line_activated_index(), 2);
+}
+
+#[test]
+fn home_reaches_the_first_point() {
+    let (mut headless, harness) = open();
+    click_away(&mut headless, on_line(PLOT_X, PLOT_HEIGHT));
+
+    headless.press_key(Key::End);
     headless.press_key(Key::Home);
     headless.press_key(Key::Return);
     assert_eq!(harness.get_line_activated_index(), 0);
+}
+
+#[test]
+fn the_top_y_label_stays_inside_the_chart() {
+    let (_headless, harness) = open();
+
+    let (top, _) = text_rows(&harness, "100");
+    assert!(
+        top >= INSET,
+        "the label of the tick at the plot's top starts at the chart's top, not above it: {top}"
+    );
+}
+
+#[test]
+fn the_lowest_y_label_stays_above_the_x_labels() {
+    let (_headless, harness) = open();
+
+    let (_, zero_bottom) = text_rows(&harness, "0");
+    let (may_top, _) = text_rows(&harness, "May");
+    assert!(
+        zero_bottom <= INSET + PLOT_HEIGHT,
+        "the label of the tick at the plot's bottom ends with the plot: {zero_bottom}"
+    );
+    assert!(
+        zero_bottom <= may_top,
+        "and never meets the first x label: {zero_bottom} over {may_top}"
+    );
+}
+
+#[test]
+fn a_reference_at_the_top_writes_its_label_under_its_line() {
+    let (mut headless, harness) = open();
+    harness.set_line_reference(100.0);
+    headless.settle();
+
+    let (top, _) = text_rows(&harness, "capacity");
+    assert!(
+        top > INSET,
+        "no room above the line at the plot's top: the label under it, inside the chart: {top}"
+    );
+}
+
+#[test]
+fn a_single_point_draws_its_dot_and_no_line() {
+    let (mut headless, harness) = open();
+    let floor = ground(&headless);
+    harness.set_line_corners(ModelRc::new(VecModel::from(vec![corner(5.0, 40.0)])));
+    harness.set_line_points(ModelRc::new(VecModel::from(vec![corner(5.0, 40.0)])));
+    harness.set_line_dots(ChartDots::Always);
+    headless.settle();
+
+    assert!(
+        near(
+            aug_ring(&headless),
+            rgba(harness.global::<Theme>().get_surface())
+        ),
+        "its dot, in its `surface` ring"
+    );
+    assert_eq!(
+        pixel_at(
+            &headless,
+            INSET,
+            INSET,
+            PLOT_X + PLOT_WIDTH * 0.75,
+            PLOT_HEIGHT * 0.3
+        ),
+        floor,
+        "no line runs from it"
+    );
+}
+
+#[test]
+fn equal_values_on_a_flat_axis_lie_along_the_plots_bottom() {
+    let (mut headless, harness) = open();
+    let floor = ground(&headless);
+    harness.set_line_y_axis(ChartAxis {
+        min: 40.0,
+        max: 40.0,
+        scale: ChartScale::Linear,
+    });
+    harness.set_line_corners(ModelRc::new(VecModel::from(vec![
+        corner(0.0, 40.0),
+        corner(10.0, 40.0),
+    ])));
+    headless.settle();
+
+    let middle = PLOT_X + PLOT_WIDTH / 2.0;
+    assert!(
+        near(
+            pixel_at(&headless, INSET, INSET, middle, PLOT_HEIGHT - 1.0),
+            rgba(harness.global::<Theme>().get_chart_space())
+        ),
+        "the line along the plot's bottom edge, inside the chart"
+    );
+    assert_eq!(
+        pixel_at(&headless, INSET, INSET, middle, PLOT_HEIGHT * 0.6),
+        floor,
+        "not at the values' height on an axis that has none"
+    );
+}
+
+#[test]
+fn tab_skips_a_chart_with_no_points() {
+    let (mut headless, harness) = open();
+    harness.set_line_points(ModelRc::default());
+    headless.settle();
+
+    headless.press_key(Key::Tab);
+    headless.press_key(Key::Return);
+    assert_eq!(
+        harness.get_line_activated_index(),
+        -1,
+        "the empty line chart is no stop"
+    );
+    assert_eq!(
+        harness.get_scatter_activated_index(),
+        0,
+        "the first stop is the scatter chart, on its first dot"
+    );
 }
 
 #[test]
@@ -285,7 +457,6 @@ fn log_axes_give_every_decade_the_same_room() {
     let top = harness.get_scatter_y();
     // Three decades over 360 × 300: 10 is a third of the way on both axes, 100 two thirds.
     let small = (PLOT_X + PLOT_WIDTH / 3.0, SCATTER_HEIGHT / 3.0 * 2.0);
-    let old = (PLOT_X + PLOT_WIDTH / 3.0 * 2.0, SCATTER_HEIGHT / 3.0);
 
     assert_eq!(
         pixel_at(&headless, INSET, top, small.0, small.1),
@@ -293,9 +464,40 @@ fn log_axes_give_every_decade_the_same_room() {
         "a dot outside the quadrant is `bar-fill`, a third of the way on both log axes"
     );
     assert_eq!(
-        pixel_at(&headless, INSET, top, old.0, old.1),
+        old_dot(&headless, &harness),
         rgba(theme.get_ink()),
         "a dot inside the quadrant is `ink`, two thirds of the way"
+    );
+}
+
+#[test]
+fn a_dot_drawn_at_rest_shows_a_forced_hover() {
+    let (mut headless, harness) = open();
+    let still = old_dot(&headless, &harness);
+    // The Kit forces the dot after the keyboard's: the second, «Old».
+    harness.set_scatter_kit_state(KitState::Hover);
+    headless.settle();
+    headless.wait(PAST_FAST);
+
+    assert_ne!(
+        old_dot(&headless, &harness),
+        still,
+        "the hover veil over the dot"
+    );
+}
+
+#[test]
+fn a_dot_drawn_at_rest_shows_a_forced_press() {
+    let (mut headless, harness) = open();
+    let still = old_dot(&headless, &harness);
+    harness.set_scatter_kit_state(KitState::Pressed);
+    headless.settle();
+    headless.wait(PAST_FAST);
+
+    assert_ne!(
+        old_dot(&headless, &harness),
+        still,
+        "the press veil over the dot"
     );
 }
 
@@ -377,6 +579,24 @@ fn cells_shrink_to_the_width_given() {
         headless.pixel((RIGHT + 5.0) as usize, (INSET + 3.0 * 7.0 + 2.0) as usize),
         ground(&headless)
     );
+}
+
+#[test]
+fn a_first_row_outside_the_week_is_kept_at_its_nearer_end() {
+    let (mut headless, harness) = open();
+    let theme = harness.global::<Theme>();
+    let (nothing, first_step) = (rgba(theme.get_bar_track()), rgba(theme.get_chart_heat_1()));
+
+    // Past the week: the first day (level 0) on its last row, the second (level 1) at the top of the next week.
+    harness.set_heat_first_row(9);
+    headless.settle();
+    assert_eq!(heat_at(&headless, 0, 6), nothing);
+    assert_eq!(heat_at(&headless, 1, 0), first_step);
+    // Before it: the first day at the top, the second under it.
+    harness.set_heat_first_row(-2);
+    headless.settle();
+    assert_eq!(heat_at(&headless, 0, 0), nothing);
+    assert_eq!(heat_at(&headless, 0, 1), first_step);
 }
 
 #[test]
@@ -486,6 +706,62 @@ fn bars_grow_right_and_shrink_left_of_the_axis() {
     assert_eq!(at(AXIS - REACH / 4.0, 2), down);
     assert_eq!(at(AXIS - REACH / 4.0 - 2.0, 2), floor);
     assert_eq!(at(AXIS + 3.0, 3), floor, "no change, no bar");
+}
+
+#[test]
+fn a_rows_detail_is_written_in_ink_muted() {
+    let (headless, harness) = open();
+    let floor = ground(&headless);
+    let faint = rgba(harness.global::<Theme>().get_ink_faint());
+    // How far a pixel stands from the ground: text in `ink-faint` never stands further than `ink-faint` itself.
+    let distance = |pixel: [u8; 4]| -> u32 {
+        pixel
+            .iter()
+            .zip(floor)
+            .map(|(&a, b)| u32::from(a.abs_diff(b)))
+            .sum()
+    };
+    let detail = only(&harness, "ProgramData", AccessibleRole::Text);
+    let (at, size) = (detail.absolute_position(), detail.size());
+    let pixels = headless.pixels_in(
+        at.x as usize..(at.x + size.width) as usize,
+        at.y as usize..(at.y + size.height) as usize,
+    );
+
+    assert!(
+        pixels
+            .iter()
+            .any(|&pixel| distance(pixel) > distance(faint)),
+        "the detail stands out more than `ink-faint`: `ink-muted` (§ 4.7: text in `ink` / `ink-muted`)"
+    );
+}
+
+#[test]
+fn a_long_name_is_cut_inside_its_column() {
+    let (mut headless, harness) = open();
+    harness.set_first_delta_label(
+        "a folder name far longer than the whole column of names and details".into(),
+    );
+    headless.settle();
+    let floor = ground(&headless);
+    let rows = (INSET * 5.0) as usize..(INSET * 5.0 + ROW) as usize;
+
+    assert_eq!(
+        headless.ink_columns(
+            (RIGHT + NAMES - LABEL_GAP) as usize..(RIGHT + AXIS) as usize,
+            rows,
+            floor
+        ),
+        None,
+        "nothing of the name between its column and the axis"
+    );
+    assert_eq!(
+        only(&harness, "+10 GB", AccessibleRole::Text)
+            .absolute_position()
+            .x,
+        RIGHT + AXIS + 1.0 + REACH + LABEL_GAP,
+        "the value still beyond its bar's end"
+    );
 }
 
 #[test]

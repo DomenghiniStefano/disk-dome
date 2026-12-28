@@ -8,8 +8,9 @@
 // scan; Concentration opens the largest files). The screen shows its choice through `selected-index`: that point's ring
 // is `accent` (§ 4.8: the compared scan). One Tab stop: ← → walk the points in their order, Home and End reach the ends
 // (`chart-marks.slint`). The domains and ticks are the screen's (the capacity, 100 %, the dates); a value outside its
-// axis sits at the nearer end. A new value is drawn at once: the data never moves (`docs/slint.md` › Motion). As wide
-// and as tall as its layout gives it (a small dialog's width and `line-chart-h` when nothing says).
+// axis sits at the nearer end, a corner that is not a number leaves a gap in its line. A new value is drawn at once:
+// the data never moves (`docs/slint.md` › Motion). As wide and as tall as its layout gives it (a small dialog's width
+// and `line-chart-h` when nothing says).
 //
 // Like Recharts' LineChart with one `Line`, a lighter second `Line` for the trend, `ReferenceLine`s and
 // `activeDot`; no legend (the card says what the light line is), no animation, straight segments only. Slint has no
