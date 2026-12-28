@@ -581,7 +581,11 @@ mod windows {
 
     #[test]
     fn the_bin_refuses_long_paths_and_wildcards_before_the_shell() {
-        let long = PathBuf::from(format!(r"C:\{}\a.txt", "d".repeat(260)));
+        // Long as a whole, every name short: a single name over 255 characters is refused as a name first.
+        let long = PathBuf::from(format!(
+            r"C:\{}a.txt",
+            format!(r"{}\", "d".repeat(50)).repeat(6)
+        ));
         assert_eq!(shell_path(&long), Err(FileError::PathTooLong));
         assert!(!fits_recycle_bin(&long, 0));
         assert_eq!(
