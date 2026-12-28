@@ -90,7 +90,7 @@ export global ExploreApi {
     // Raised by Rust each time it shows a scan: the screen hands its sizes over again, measured before Rust listened.
     in property <int> shown;
 
-    // The map (§ 4.4): its buffer, drawn by Rust in Vignette, and what the component lays over it.
+    // The map (§ 4.4): its buffer, drawn by Rust in Vignette, and what the Treemap lays over it.
     in property <image> map-buffer;
     in property <TreemapRect> map-hover-rect;
     in property <[TreemapRect]> map-selected-rects;
