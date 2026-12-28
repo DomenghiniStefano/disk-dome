@@ -82,6 +82,13 @@ largest first, narrowed by the filters, built and sorted on a worker, Folder sor
 with the tree and the map; its columns are saved as the Tree's, its sort is not yet.
 It reads the scan as a `SharedTree` and gives the later parts `explore::{selection, select, refresh, zoom_to}`,
 `explore_map::set_dim` and `ExploreApi.item-menu-requested`.
+The toolbar's search field and the written filters (`crates/ui/ui/screens/filters-api.slint`, `filter-bar.slint`;
+`src/filters.rs`, over the engine's filters: the per-file predicate, the filtered folder totals, the name search, the
+written-filter parser and suggestions, `diskdome_core::{Filter, FilteredTotals, NameQuery, parse_search, suggest}`)
+narrow Explore per tab: counted on a worker, the last search wins; complete filters become chips named in the filter
+bar; the tree keeps what passes with its folders faint, the side panel, the map's dim, the section bar and the status bar
+count it; the suggestions show the drive's values; the recent searches live in the settings; a selected item hidden says
+so in its badge and one notice; Back brings a search back. The Filters panel and saved filters are not built yet.
 A scanned drive's section bar chooses its section (Ctrl+1…6; `crates/ui/ui/screens/nav-api.slint`, `src/navigation.rs`:
 each tab's section and its 30-step history, Back and Forward with Alt+← / → and the toolbar's Back, Overview after a
 drive's scan, Explore after a folder's); the sections other than Explore are stubs
@@ -91,9 +98,7 @@ The app's commands are one list (`src/commands.rs`, their words in `crates/ui/ui
 id, § 6.2 shortcut and keywords, run by the handler its area registers, or disabled with its reason (§ 6.13) until it
 has one. The app menu, the window's keys and the toolbar's and section bar's shortcuts come from it; Help and Report a problem
 open the browser, the system's only from the app's own run (`main_window::run`): every test reaches a silent one.
-The engine also has the file categories and the totals per extension (`diskdome_core::stats`), the numbers of the Overview, Timeline, Statistics and Big and old (`diskdome_core::views`, the age buckets in `diskdome_core::age_bucket`), the tree's in-place edits with their folder totals (`crates/core/src/edit.rs`, shared as `SharedTree`), the filters (the
-per-file predicate, the filtered folder totals, the name search, the written-filter parser, writer and suggestions,
-`diskdome_core::{Filter, FilteredTotals, NameQuery, parse_search, suggest}`), this PC's volumes, a volume's free space, Windows' own tools and the file actions, not yet called by
+The engine also has the file categories and the totals per extension (`diskdome_core::stats`), the numbers of the Overview, Timeline, Statistics and Big and old (`diskdome_core::views`, the age buckets in `diskdome_core::age_bucket`), the tree's in-place edits with their folder totals (`crates/core/src/edit.rs`, shared as `SharedTree`), the filters' writer (`Filter::written`), this PC's volumes, a volume's free space, Windows' own tools and the file actions, not yet called by
 the interface (`diskdome_platform::file_ops`: Recycle Bin and restore, permanent delete, rename, move, copy). Scan mode 1
 has its elevated scanner, `diskdome-scanner` (`crates/scanner`), and the interface's call
 `diskdome_platform::elevated::scan_volume` (UAC prompt, shared memory), which «Scan» uses in that mode. A drive scanned

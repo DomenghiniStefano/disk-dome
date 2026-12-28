@@ -924,6 +924,9 @@ The traps:
   parents. A popup with no control still hears Esc that way, so a test that the panel keeps the focus cannot be proved
   by turning its own stop off: the mutation leaves the focus truly nowhere (`clear-focus()`), as only `clear-focus()`
   does (`Popup`'s `panel-stop`).
+- A window's width is bound to its content's minimum, so a toolbar item whose width reads the window's `width` makes a
+  binding loop through the toolbar's minimum. The window writes its width into a property on `changed width` and the
+  item reads that (`app.slint`'s `search-room` for the search field's breakpoints).
 
 ## Checklist before «done»
 
