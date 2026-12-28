@@ -30,7 +30,7 @@ use dome_ui_headless::waits::PAST_BASE;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::PointerEventButton;
 use slint::{ComponentHandle, Model};
-use support::scan::{CAPACITY, FREE, GIB, open_main_with, scan_to_the_end, tab, wait_until};
+use support::scan::{CAPACITY, FREE, GIB, WIDTH, open_main_with, scan_to_the_end, tab, wait_until};
 use support::tree::{add, empty};
 
 /// The project's `node_modules`: many one-byte files, each taking a whole cluster, so its size on disk (what Clean-up
@@ -38,6 +38,9 @@ use support::tree::{add, empty};
 const MODULES: u64 = 1000;
 const VIDEO: u64 = 3 * GIB;
 const ARCHIVE: u64 = 2 * GIB;
+/// A window tall enough for the whole Overview: the accessibility tree skips what its scroll area clips away, and
+/// Windows' space is its last row.
+const WHOLE_OVERVIEW: u32 = 3000;
 
 /// What a walk of `root` finds: a project whose `node_modules` Clean-up rebuilds (`package.json` and a lockfile beside
 /// it), a 3 GB video, a 2 GB archive, and Windows' page and hibernation files with its WinSxS.
@@ -146,9 +149,16 @@ fn you_can_free_is_clean_ups_total() {
 #[test]
 fn windows_space_shows_on_the_system_drive_only() {
     let (mut headless, window) = overview_of_c();
+    headless.resize(WIDTH, WHOLE_OVERVIEW);
+    headless.settle();
     let card =
         |window: &MainWindow| named(window, "Windows' space", AccessibleRole::Groupbox).len();
     assert_eq!(card(&window), 1, "C: runs Windows");
+    assert_eq!(
+        named(&window, "Largest files", AccessibleRole::Groupbox).len(),
+        1,
+        "the Overview's cards are in view, so D:'s 0 below means something"
+    );
 
     scan_to_the_end(&mut headless, &window, 1);
     window.global::<DrivesApi>().set_current_index(2);
