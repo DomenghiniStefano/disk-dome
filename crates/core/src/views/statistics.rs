@@ -568,20 +568,28 @@ mod tests {
     #[test]
     fn the_median_is_exact_at_any_size() {
         // Pseudo-random sizes over 50 doublings (their sum stays in 64 bits), then medians that need one, two and three
-        // passes past the histogram; each compared with a sort.
+        // passes past the histogram, then the same with every pass but the last picking a part other than the first, so
+        // each pass's part counts at its own scale; each compared with a sort.
         let random: Vec<u64> = (1..=2001u64)
             .map(|i| {
                 let hash = i.wrapping_mul(0x9E37_79B9_7F4A_7C15);
                 hash >> (14 + hash % 50)
             })
             .collect();
-        let cases: [&[u64]; 6] = [
+        let cases: [&[u64]; 9] = [
             &random,
             &random[1..],
             &[3_000, 3_001, 2_999],
             &[5 * GIB + 3, 5 * GIB + 1, 5 * GIB + 2],
             &[(1 << 50) | 7, (1 << 50) | 5],
             &[42],
+            &[(1 << 27) + 12_345, (1 << 27) + 12_344, (1 << 27) + 12_346],
+            &[
+                5 * GIB + 1_234_567,
+                5 * GIB + 1_234_565,
+                5 * GIB + 1_234_566,
+            ],
+            &[(1 << 50) + 0x12_3456_789A, (1 << 50) + 0x12_3456_7899],
         ];
         for sizes in cases {
             let (mut t, root) = tree();
@@ -625,10 +633,13 @@ mod tests {
         assert_eq!(statistics(&t, root, None).bands, expected);
     }
 
+    /// The key point is the files at least as large as the mean; the curve has one point per doubling of size, so
+    /// `big` and `large`, two buckets of one doubling (512 to 1 023 bytes), make a single point.
     #[test]
     fn the_key_point_is_the_files_above_the_mean() {
         let (mut t, root) = tree();
         add(&mut t, "big", root, 1000, false);
+        add(&mut t, "large", root, 600, false);
         for _ in 0..9 {
             add(&mut t, "small", root, 10, false);
         }
@@ -637,7 +648,8 @@ mod tests {
         let close = |(x, y): (f32, f32), (ex, ey): (f32, f32)| {
             (x - ex).abs() < 1e-6 && (y - ey).abs() < 1e-6
         };
-        let big = (0.1, 1000.0 / 1090.0);
+        // 11 files, 1 690 bytes, mean 153: `big` and `large` are at least as large.
+        let big = (2.0 / 11.0, 1600.0 / 1690.0);
         assert!(close(s.key_point, big), "{:?}", s.key_point);
         assert_eq!(s.concentration.len(), 2, "{:?}", s.concentration);
         assert!(close(s.concentration[0], big));
