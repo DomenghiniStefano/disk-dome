@@ -333,7 +333,7 @@ fn wire(window: &MainWindow, api: &FiltersApi<'_>) {
             act(&window, &drive);
         }
     }
-    let typed = on_shown(window, |window, drive| suggestions(window, drive));
+    let typed = on_shown(window, suggestions);
     api.on_typed(move |_| typed());
     let searched = on_shown(window, |window, drive| {
         let api = window.global::<FiltersApi>();
@@ -432,9 +432,9 @@ fn wire(window: &MainWindow, api: &FiltersApi<'_>) {
             remember(window, &written);
         }
     });
-    api.on_search_left(move || left());
+    api.on_search_left(left);
     let cleared = on_shown(window, clear);
-    api.on_filters_cleared(move || cleared());
+    api.on_filters_cleared(cleared);
 }
 
 /// Takes element `index` out of `list`, if it has one there.
