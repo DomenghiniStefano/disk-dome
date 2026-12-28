@@ -92,7 +92,7 @@ pub const USERS_ROW: i32 = 1;
 pub const PAGEFILE_ROW: i32 = 2;
 
 /// The window's scans: the folder walk only (the drive's index is offered only from a protected folder), over the gate.
-fn engines(walks: Arc<Walks>) -> scan::Engines {
+fn engines(walks: Arc<Walks>, found: fn(&str) -> Tree) -> scan::Engines {
     scan::Engines {
         walk: Arc::new(move |root: &Path, progress: &ScanProgress| {
             progress.add(FILES, FOLDERS, CAPACITY - FREE);
@@ -134,11 +134,16 @@ fn two_drives() -> Vec<Volume> {
 
 /// The main window in English over C: and D:, C:'s tab current and nothing scanned, and the gate of its walks.
 pub fn open_main() -> (Headless, MainWindow, Arc<Walks>) {
+    open_main_with(found)
+}
+
+/// [`open_main`] with every walk finding the tree `found` builds for the root it reads.
+pub fn open_main_with(found: fn(&str) -> Tree) -> (Headless, MainWindow, Arc<Walks>) {
     let walks = Arc::new(Walks::default());
     let mut headless = Headless::install(WIDTH, HEIGHT).expect("the headless platform");
     let window = MainWindow::new().expect("the main window");
     slint::select_bundled_translation("en").expect("English is the source");
-    main_window::install_with(&window, engines(walks.clone()));
+    main_window::install_with(&window, engines(walks.clone(), found));
     main_window::show_volumes(&window, &two_drives());
     window.show().expect("shown");
     headless.wait(PAST_BASE);
