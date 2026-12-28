@@ -84,6 +84,10 @@ search field's written filters (`ext:mp4 size:>1GB`) are read by `diskdome_core:
 text, and `diskdome_core::suggest` lists the keys and the drive's values for the word being typed.
 `FilteredTotals::matched` tells a match from a folder kept only on the way to one. `diskdome-cli filter` times a
 recompute, its words that are no filter as the name search.
+The interface (`crates/ui/src/filters.rs`) keeps one search per tab, recounts it on a worker after every change with a
+ticket, so a count overtaken by the next is dropped, and hands Explore the `FilteredTotals` with the folders that stay
+(`explore_tree::RowFilter`): the tree's rows, the File list, the map's dim and the side panel's statistics all read
+that one count.
 
 ### The views' numbers
 

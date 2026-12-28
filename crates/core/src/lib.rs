@@ -43,7 +43,10 @@ pub use calendar::civil_from_days;
 pub use category::{FileCategory, category_of};
 pub use derived::Derived;
 pub use filter::{AttrState, Attribute, Filter, Inherited};
-pub use filter_parse::{FilterError, FilterErrorKind, FilterKey, ParsedSearch, parse_search};
+pub use filter_parse::{
+    FilterError, FilterErrorKind, FilterKey, ParsedSearch, key_named as filter_key, parse_search,
+    words as search_words,
+};
 pub use filter_suggest::{Suggestion, SuggestionKind, suggest};
 pub use filtered::{FilteredTotals, Passed};
 pub use finish::FinishStats;

@@ -3,7 +3,10 @@
 // a folder, which has no colour of its own, its icon), name and size. Several: «2 items · 349 GB», «1 already
 // included», a warning «1 system item» and the ghost `x` «Clear selection (Esc)». Then «Show» (Show in File Explorer),
 // the Recycle Bin and «⋯», the menu of the selected items; their states and reasons are the command list's
-// (`SelectionApi.show`, `recycle`, `menu-entries`), their choice runs there (`CommandsApi.run`).
+// (`SelectionApi.show`, `recycle`, `menu-entries`), their choice runs there (`CommandsApi.run`). Selected items the
+// filters hide get a `neutral` badge «+1 hidden by the filters» (§ 6.1, `FiltersApi`), its tooltip naming them.
+//
+// Not done here: the badge's menu («Remove from the selection», «Clear the filters»): a `Badge` takes no click.
 
 import {
     Badge,
@@ -25,6 +28,7 @@ import {
     TypeStep,
 } from "@dome-ui";
 import { CommandsApi } from "commands.slint";
+import { FiltersApi } from "filters-api.slint";
 import { SelectionApi, SelectionTexts } from "selection-api.slint";
 
 // A command of the selection as a ghost button of the bar: its name, shortcut, state and reason from the command list.
@@ -78,6 +82,26 @@ export component SelectionBar inherits HorizontalLayout {
         text: root.count == 1 ? SelectionApi.size-text : SelectionTexts.items(root.count, SelectionApi.count-text, SelectionApi.size-text);
         step: TypeStep.caption;
         tone: root.count == 1 ? InkTone.muted : InkTone.normal;
+    }
+
+    // § 6.1: selected items the filters or the search hide stay selected, shown apart; with only those, «Nothing
+    // visible».
+    if root.count > 0 && FiltersApi.hidden >= root.count: Label {
+        text: @tr("Nothing visible");
+        step: TypeStep.caption;
+        tone: InkTone.muted;
+    }
+
+    if FiltersApi.hidden > 0: VerticalLayout {
+        alignment: center;
+
+        Badge {
+            text: FiltersApi.only-search
+                ? @tr("+{0} hidden by the search" | "+{0} hidden by the search" % FiltersApi.hidden, FiltersApi.hidden-text)
+                : @tr("+{0} hidden by the filters" | "+{0} hidden by the filters" % FiltersApi.hidden, FiltersApi.hidden-text);
+            icon: Icons.filter;
+            tooltip: FiltersApi.hidden-names + "\n" + (FiltersApi.hidden == 1 ? @tr("Actions leave it out; when deleting you can include it") : @tr("Actions leave them out; when deleting you can include them"));
+        }
     }
 
     if root.count > 1 && SelectionApi.included > 0: VerticalLayout {

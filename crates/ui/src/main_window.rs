@@ -81,6 +81,7 @@ pub fn install_with(window: &MainWindow, engines: scan::Engines) {
     crate::navigation::install(window);
     crate::commands::install(window);
     crate::context_menu::install(window);
+    crate::filters::install(window);
 
     let api = window.global::<DrivesApi>();
     api.on_choose_folder_requested(|| {

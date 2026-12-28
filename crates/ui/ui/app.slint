@@ -27,6 +27,8 @@ import { Drive, DriveScanState } from "components/drive.slint";
 import { DrivesApi } from "screens/drives-api.slint";
 import { TitleBar, WindowApi } from "screens/title-bar.slint";
 import { MainToolBar } from "screens/main-tool-bar.slint";
+import { FilterBar } from "screens/filter-bar.slint";
+import { FiltersApi } from "screens/filters-api.slint";
 import { SectionBar } from "screens/section-bar.slint";
 import { NavApi, Section } from "screens/nav-api.slint";
 import { CommandsApi } from "screens/commands.slint";
@@ -122,6 +124,8 @@ export { MotionSwitch, Size, Theme } from "switches.slint"; // The run-time swit
 
 // The separators of the interface language's numbers, read by Rust's formatters (`src/table_cells.rs`).
 export { NumberTexts } from "number-texts.slint";
+// How a line joins its parts: the hidden items' tooltip (`src/filters.rs`), the Kit's searched line.
+export { TextJoin } from "components/text-join.slint";
 
 // The screens' globals, answered by Rust (`src/main_window.rs`, `src/scan.rs`, `src/explore.rs`).
 export {
@@ -133,6 +137,12 @@ export {
 } from "screens/commands.slint";
 export { DrivesApi } from "screens/drives-api.slint";
 export { ExploreApi, ItemSource } from "screens/explore.slint";
+export {
+    FilterKeyName,
+    FilterProblem,
+    FiltersApi,
+    FiltersTexts,
+} from "screens/filters-api.slint";
 export { TableKind } from "screens/explore-api.slint"; // What Explore's table lists (`src/file_list.rs`).
 export { NavApi, Section } from "screens/nav-api.slint";
 export { NoticeApi, NoticeData, NoticeWhat } from "screens/notice-api.slint";
@@ -160,6 +170,12 @@ export component MainWindow inherits DomeWindow {
     // A drive with a scan shows its tab's section (§ 6.11); Explore is the one built so far.
     property <bool> scanned: root.state == WindowState.explore;
     property <bool> explore-shown: root.scanned && NavApi.section == Section.explore;
+    // The window's width as it last changed, for the toolbar's search (§ 2.1): written, not bound, since the window's
+    // width depends on the toolbar's minimum, which depends on the search's width (a binding loop otherwise).
+    property <length> search-room: Size.window-w;
+    changed width => {
+        root.search-room = self.width;
+    }
 
     changed shown-drive => {
         NavApi.tab-shown(root.shown-drive);
@@ -224,7 +240,11 @@ export component MainWindow inherits DomeWindow {
         MainToolBar {
             drive: root.current;
             scanned: root.scanned;
+            window-width: root.search-room;
         }
+
+        // The tab's filters as chips (§ 2.1, § 6.6), only while there are some.
+        if root.scanned && FiltersApi.bar-chips.length > 0: FilterBar { }
 
         // A drive scanned again keeps its last scan on screen, with the new one's progress as a line under the toolbar
         // (§ 2.2 «Scanning»).

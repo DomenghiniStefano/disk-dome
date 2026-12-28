@@ -1,6 +1,9 @@
 // The main toolbar (§ 2.1, § 6.11): Back at the start (`items`), an icon button as § 2.1 draws it, then «Scan again» on a
 // scanned drive (§ 6.11), «Stop» while it is scanned again; Settings (`end-items`) and «⋯», the app menu (§ 6.19), at
-// the end, all in one arrows' walk. Search and Filters arrive as the bar's children, between the two groups.
+// the end, all in one arrows' walk. Once the drive is scanned, the files' search (§ 6.6, `FilesSearch`, Ctrl+F) and
+// Filters with the number of filters as a `neutral` badge sit between the two groups, the bar's children; the search
+// is `search-w` wide, `search-w-min` in a window narrower than `search-narrow-below`, `search-w-max` in one wider than
+// `search-wide-above` (§ 2.1). Filters opens the Filters panel, its own card: disabled until then, with the reason.
 // Back goes back in the current tab's history (§ 6.11), disabled with none; Forward is Alt+→ alone, as § 2.1 draws no
 // button for it. The app menu is the commands' (`CommandsApi.app-menu`, `src/commands.rs`): each entry runs its command,
 // and one with no handler yet is disabled with its reason; the bar's own buttons take their names, icons and shortcuts
@@ -10,6 +13,11 @@
 // problem».
 
 import {
+    Badge,
+    Button,
+    ButtonVariant,
+    SearchField,
+    Size,
     ToolBar,
     ToolBarButtonVariant,
     ToolBarItem,
@@ -18,17 +26,75 @@ import { Drive, DriveScanState } from "../components/drive.slint";
 import {
     CommandLook,
     CommandName,
+    CommandReason,
     CommandsApi,
     CommandTexts,
 } from "commands.slint";
 import { DrivesApi } from "drives-api.slint";
+import { FiltersApi, FiltersTexts } from "filters-api.slint";
 import { NavApi } from "nav-api.slint";
 import { ScanApi } from "scan-api.slint";
+
+// The files' search field (§ 6.6): the tab's text, toggles and chips from `FiltersApi`, which answers its requests
+// (`src/filters.rs`); Ctrl+F puts the focus in it, its text selected; leaving it with a search keeps it in the recent
+// searches.
+component FilesSearch inherits SearchField {
+    property <int> focus-asked: FiltersApi.focus-asked;
+
+    changed focus-asked => {
+        root.focus-and-select-all();
+    }
+    changed text => {
+        FiltersApi.typed(self.text);
+    }
+    changed has-focus => {
+        if !self.has-focus {
+            FiltersApi.search-left();
+        }
+    }
+
+    text <=> FiltersApi.text;
+    match-case <=> FiltersApi.match-case;
+    regex <=> FiltersApi.regex;
+    placeholder: @tr("Search for a file or folder");
+    label: CommandTexts.label(CommandName.search);
+    error: FiltersTexts.problem(FiltersApi.problem, FiltersApi.problem-word, FiltersApi.problem-hint);
+    chips: FiltersApi.chips;
+    suggestions: FiltersApi.suggestions;
+    recent-searches: FiltersApi.recent;
+    busy: FiltersApi.busy;
+    search-requested(text) => {
+        FiltersApi.search-requested(text);
+    }
+    chip-requested(text) => {
+        return FiltersApi.chip-requested(text);
+    }
+    chip-removed(index) => {
+        FiltersApi.chip-removed(index);
+    }
+    chip-clicked(index) => {
+        FiltersApi.chip-clicked(index);
+    }
+    chips-cleared => {
+        FiltersApi.chips-cleared();
+    }
+    suggestion-chosen(index) => {
+        FiltersApi.suggestion-chosen(index);
+    }
+    recent-search-chosen(index) => {
+        FiltersApi.recent-chosen(index);
+    }
+    recent-search-removed(index) => {
+        FiltersApi.recent-removed(index);
+    }
+}
 
 export component MainToolBar inherits ToolBar {
     // The drive the window shows, and whether it shows its scan: «Scan again» then, «Stop» while it is scanned again.
     in property <Drive> drive;
     in property <bool> scanned;
+    // The window's width, which the search field's follows (§ 2.1): the window's own, not the bar's, which its children size.
+    in property <length> window-width;
 
     property <ToolBarItem> back: {
         id: "back",
@@ -67,6 +133,32 @@ export component MainToolBar inherits ToolBar {
     // menu.
     more-entries: CommandsApi.app-menu;
     accessible-label: @tr("Toolbar");
+
+    if root.scanned: FilesSearch {
+        preferred-width: root.window-width < Size.search-narrow-below ? Size.search-w-min : root.window-width > Size.search-wide-above ? Size.search-w-max : Size.search-w;
+        min-width: Size.search-w-min;
+        horizontal-stretch: 0;
+    }
+
+    if root.scanned: Button {
+        text: CommandTexts.label(CommandName.filters);
+        icon: CommandLook.icon(CommandName.filters);
+        variant: ButtonVariant.ghost;
+        enabled: false;
+        tooltip: CommandTexts.reason(CommandReason.not-yet);
+        tooltip-shortcut: CommandTexts.shortcut(CommandName.filters);
+    }
+
+    if root.scanned && FiltersApi.chips.length > 0: Badge {
+        text: FiltersApi.chips.length;
+        tooltip: @tr("{n} filter active" | "{n} filters active" % FiltersApi.chips.length);
+    }
+
+    // The room left after them stays between the two groups: the search keeps its width.
+    Rectangle {
+        horizontal-stretch: 1;
+    }
+
     activated(id) => {
         if (id == "back") {
             NavApi.back();

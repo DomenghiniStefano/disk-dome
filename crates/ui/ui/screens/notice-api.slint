@@ -4,12 +4,14 @@
 import { NoticeKind, ToastNotice } from "@dome-ui";
 
 // What a notice says: `none` before the first one.
-export enum NoticeWhat { none, scan-done, rows-copied }
+export enum NoticeWhat { none, scan-done, rows-copied, hidden-by-filters, hidden-by-search }
 
 // One notice's facts. The counts' digits are grouped by Rust (Slint cannot); the plurals choose on the counts.
 export struct NoticeData {
     what: NoticeWhat,
     drive: string,
+    // An item's name, as the notice quotes it.
+    name: string,
     count: int,
     count-text: string,
     second-count: int,
@@ -33,6 +35,23 @@ export global NoticeWords {
             return {
                 text: @tr("{0} row copied" | "{0} rows copied" % data.count, data.count-text),
                 kind: NoticeKind.success,
+            };
+        }
+        // § 6.1: a selected item the filters or the search hide, said once when it happens.
+        if data.what == NoticeWhat.hidden-by-filters {
+            return {
+                text: data.count == 1
+                    ? @tr("\"{0}\" is selected but hidden by the filters: it stays selected and actions leave it out", data.name)
+                    : @tr("{0} selected item is hidden by the filters: it stays selected and actions leave it out" | "{0} selected items are hidden by the filters: they stay selected and actions leave them out" % data.count, data.count-text),
+                kind: NoticeKind.info,
+            };
+        }
+        if data.what == NoticeWhat.hidden-by-search {
+            return {
+                text: data.count == 1
+                    ? @tr("\"{0}\" is selected but hidden by the search: it stays selected and actions leave it out", data.name)
+                    : @tr("{0} selected item is hidden by the search: it stays selected and actions leave it out" | "{0} selected items are hidden by the search: they stay selected and actions leave them out" % data.count, data.count-text),
+                kind: NoticeKind.info,
             };
         }
         return { };

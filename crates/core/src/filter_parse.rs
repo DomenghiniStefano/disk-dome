@@ -203,8 +203,9 @@ pub fn parse_search(input: &str, now: u32) -> ParsedSearch {
 }
 
 /// The words of `input` with their byte offsets: runs without spaces, where a double quote keeps the spaces up to the
-/// next one inside the word (an unclosed quote runs to the end).
-pub(crate) fn words(input: &str) -> Vec<(usize, &str)> {
+/// next one inside the word (an unclosed quote runs to the end). The interface splits the search field's text with it
+/// (its chips, `crates/ui/src/filters.rs`).
+pub fn words(input: &str) -> Vec<(usize, &str)> {
     let mut out = Vec::new();
     let mut start = None;
     let mut quoted = false;
@@ -351,7 +352,9 @@ fn find<T: Copy>(table: &[(&str, T)], lower: &str) -> Option<T> {
         .map(|(_, v)| *v)
 }
 
-pub(crate) fn key_named(name: &str) -> Option<FilterKey> {
+/// The key written `name`, in English or Italian, any case; the interface names a chip by it
+/// (`crates/ui/src/filters.rs`).
+pub fn key_named(name: &str) -> Option<FilterKey> {
     find(&KEYS, &name.to_lowercase())
 }
 

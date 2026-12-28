@@ -488,6 +488,7 @@ pub fn refresh(window: &MainWindow) {
     api.set_show(button(window, Command::ShowInExplorer));
     api.set_recycle(button(window, Command::Recycle));
     api.set_menu_entries(model(menu(window, picked)));
+    crate::filters::show_hidden(window);
 }
 
 /// Refreshes once the event loop is free: Explore's state is borrowed while it shows a selection.

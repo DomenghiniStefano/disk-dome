@@ -9,6 +9,9 @@
 
 import {
     Border,
+    EmptyState,
+    EmptyStateMedia,
+    Icons,
     Size,
     Splitter,
     SplitterCollapsible,
@@ -17,9 +20,11 @@ import {
 } from "@dome-ui";
 import { ExploreView } from "../components/view-switch.slint";
 import { FileTypesPanel } from "../file-types-panel.slint";
+import { CommandReason, CommandTexts } from "commands.slint";
 import { ExploreApi, ItemSource } from "explore-api.slint";
 import { ExploreBar } from "explore-bar.slint";
 import { ExploreTable } from "explore-table.slint";
+import { FiltersApi } from "filters-api.slint";
 import { ItemMenu } from "item-menu.slint";
 import { MapPane } from "map-pane.slint";
 
@@ -42,6 +47,8 @@ export component ExploreScreen inherits Rectangle {
     property <length> map-y: root.both ? root.content-y + root.top-h + root.line : root.content-y;
     property <length> map-w: root.both ? root.width : root.left-w;
     property <length> map-h: !root.map-on ? 0 : root.both ? root.content-h - root.top-h - root.line : root.content-h;
+    // Nothing passes the filters or the search (§ 6.6): the empty state stands in for the panes.
+    property <bool> empty: FiltersApi.filtering && FiltersApi.passed-files == 0;
 
     function hand-over() {
         ExploreApi.room = table.room;
@@ -71,7 +78,7 @@ export component ExploreScreen inherits Rectangle {
         y: root.content-y;
         width: root.left-w;
         height: root.table-on ? root.top-h : 0;
-        visible: root.table-on;
+        visible: root.table-on && !root.empty;
         room-reported => {
             root.hand-over();
         }
@@ -86,7 +93,7 @@ export component ExploreScreen inherits Rectangle {
         y: root.content-y;
         width: root.width - root.panel-x;
         height: root.top-h;
-        visible: !ExploreApi.panel-hidden;
+        visible: !ExploreApi.panel-hidden && !root.empty;
     }
 
     map := MapPane {
@@ -94,7 +101,7 @@ export component ExploreScreen inherits Rectangle {
         y: root.map-y;
         width: root.map-w;
         height: root.map-h;
-        visible: root.map-on;
+        visible: root.map-on && !root.empty;
         item-menu-requested(x, y) => {
             ExploreApi.item-menu-requested(ItemSource.map, self.x + x, self.y + y);
         }
@@ -103,6 +110,7 @@ export component ExploreScreen inherits Rectangle {
     // The splitters, after the panes so their hit areas take the pointer over the panes' edges. The side panel's: its
     // width is what is remembered, so a window resized keeps the panel and gives the table the change.
     side := Splitter {
+        visible: !root.empty;
         x: self.actual-position;
         y: root.content-y;
         height: root.top-h;
@@ -129,7 +137,7 @@ export component ExploreScreen inherits Rectangle {
         orientation: Orientation.vertical;
         y: root.content-y + self.actual-position;
         width: root.width;
-        visible: root.both;
+        visible: root.both && !root.empty;
         enabled: root.both;
         total: root.content-h;
         unit: SplitterUnit.percent;
@@ -138,6 +146,36 @@ export component ExploreScreen inherits Rectangle {
         min-before: Size.table-min;
         min-after: Size.treemap-min;
         label: @tr("Resize the map");
+    }
+
+    // § 6.6: nothing passes the filters («Nothing with these filters») or the name searched alone («No matches»): the
+    // empty state takes the content's place, under the bar, the panes hidden.
+    if root.empty: Rectangle {
+        x: 0;
+        width: root.width;
+        y: root.content-y;
+        height: root.content-h;
+        background: Theme.surface;
+
+        EmptyState {
+            width: 100%;
+            height: 100%;
+            icon: FiltersApi.only-search ? Icons.search : Icons.filter;
+            media: EmptyStateMedia.icon;
+            title: FiltersApi.only-search ? @tr("No matches") : @tr("Nothing with these filters");
+            description: FiltersApi.only-search ? @tr("Nothing matches “{0}” on {1}", FiltersApi.searched, FiltersApi.drive) : @tr("No file on this drive passes every filter.");
+            action: FiltersApi.only-search ? @tr("Clear search") : @tr("Change the filters");
+            action-enabled: FiltersApi.only-search;
+            action-tooltip: FiltersApi.only-search ? "" : CommandTexts.reason(CommandReason.not-yet);
+            second-action: FiltersApi.only-search ? "" : @tr("Clear filters");
+            action-clicked => {
+                FiltersApi.text = "";
+                FiltersApi.search-requested("");
+            }
+            second-action-clicked => {
+                FiltersApi.filters-cleared();
+            }
+        }
     }
 
     // The menu of the selected items, at the points the table and the map ask for (§ 6.3).

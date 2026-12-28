@@ -1,0 +1,129 @@
+// FiltersApi (§ 6.6, § 6.1, § 2.1): the search field and written filters of the tab shown, as Rust keeps them per tab
+// (`src/filters.rs`), read by the toolbar's search field (`main-tool-bar.slint`), the filter bar (`filter-bar.slint`),
+// Explore's empty state (`explore.slint`), the selection's hidden badge (`selection-bar.slint`), the status bar
+// (`main-status-bar.slint`) and the section bar's summary (`section-bar.slint`); and the words they are said with
+// (`FiltersTexts`). Rust sends what is wrong with a filter as a `FilterProblem` and the words it is about, never a
+// sentence.
+
+import { ChipGroupItem, MenuEntry, SearchFieldChip } from "@dome-ui";
+
+// The first thing wrong with the written filters (§ 6.6, Errors), as `diskdome_core::FilterErrorKind` and the name
+// search's `NameQueryErrorKind` say it.
+export enum FilterProblem {
+    none,
+    // A key no filter has; `unknown-key-like` when one a typo away exists.
+    unknown-key,
+    unknown-key-like,
+    empty-value,
+    bad-extension,
+    unknown-type,
+    bad-size,
+    bad-date,
+    bad-age,
+    unknown-attribute,
+    not-excludable,
+    no-alternatives,
+    bad-pattern,
+    pattern-too-large,
+}
+
+// A written filter's key, for its chip in the filter bar.
+export enum FilterKeyName { ext, type, size, modified, age, attr, owner, path }
+
+export global FiltersApi {
+    // The search field: its text after the chips, and its toggles (both sides write); its chips, the written filters
+    // made whole (`ext:mp4`).
+    in-out property <string> text;
+    in-out property <bool> match-case;
+    in-out property <bool> regex;
+    in property <[SearchFieldChip]> chips;
+    // The same chips as the filter bar names them («Size: >1GB»).
+    in property <[ChipGroupItem]> bar-chips;
+    // The list under the field while typing, and the recent searches it shows while empty, newest first.
+    in property <[MenuEntry]> suggestions;
+    in property <[string]> recent;
+    // What applies is being counted again on Rust's worker.
+    in property <bool> busy;
+    // The first thing wrong, and the words it is about: the word as written (`problem-word`), the key a typo away
+    // (`problem-hint`).
+    in property <FilterProblem> problem;
+    in property <string> problem-word;
+    in property <string> problem-hint;
+    // A filter or a name search applies, with its totals counted; `searching`: a name is searched; `only-search`: the
+    // name alone, no other filter.
+    in property <bool> filtering;
+    in property <bool> searching;
+    in property <bool> only-search;
+    // The name searched and the drive, as the empty state quotes them.
+    in property <string> searched;
+    in property <string> drive;
+    // What passes (its digits grouped by Rust) and the whole scan's: «1,739 of 3,803,268 files · 55.1 GB».
+    in property <int> passed-files;
+    in property <string> passed-files-text;
+    in property <string> passed-size-text;
+    in property <string> all-files-text;
+    in property <string> all-size-text;
+    // The selected items the filters hide (§ 6.1): how many (its digits grouped), and each with its size, one a line.
+    in property <int> hidden;
+    in property <string> hidden-text;
+    in property <string> hidden-names;
+    // Stepped by Rust to put the focus in the field, its text selected (Ctrl+F, § 6.2).
+    in property <int> focus-asked;
+
+    // The field's text changed: Rust gives its suggestions.
+    callback typed(text: string);
+    // The field asks for its search (after a rest, Enter, a toggle, clearing).
+    callback search-requested(text: string);
+    // Space or Enter after a complete filter: Rust makes its chip and answers whether it did.
+    callback chip-requested(text: string) -> bool;
+    callback chip-removed(index: int);
+    // A chip clicked in the field: it goes back into the text, to be changed.
+    callback chip-clicked(index: int);
+    callback chips-cleared();
+    callback suggestion-chosen(index: int);
+    callback recent-chosen(index: int);
+    callback recent-removed(index: int);
+    // The field lost the focus: what it searched joins the recent searches.
+    callback search-left();
+    // «Clear filters» (the filter bar, the empty state, the hidden badge's): the name search stays.
+    callback filters-cleared();
+}
+
+// The filters' words.
+export global FiltersTexts {
+    // What is wrong and what to write (§ 6.6, Errors).
+    public pure function problem(problem: FilterProblem, word: string, hint: string) -> string {
+        return problem == FilterProblem.unknown-key ? @tr("\"{0}\" is not a filter. Use ext:, type:, size:, modified:, age:, attr:, owner: or path:", word)
+            : problem == FilterProblem.unknown-key-like ? @tr("\"{0}\" is not a filter. Did you mean \"{1}\"?", word, hint)
+            : problem == FilterProblem.empty-value ? @tr("\"{0}\" needs a value after the colon", word)
+            : problem == FilterProblem.bad-extension ? @tr("ext: an extension without the dot, e.g. ext:mp4")
+            : problem == FilterProblem.unknown-type ? @tr("type: one of the file types, e.g. type:video")
+            : problem == FilterProblem.bad-size ? @tr("size: a number with its unit, e.g. size:>1GB")
+            : problem == FilterProblem.bad-date ? @tr("modified: a year, a month or a day, e.g. modified:<2024")
+            : problem == FilterProblem.bad-age ? @tr("age: a number with d, w, m or y, e.g. age:>1y")
+            : problem == FilterProblem.unknown-attribute ? @tr("attr: hidden, system, online, link, compressed, readonly, encrypted, temporary or sparse")
+            : problem == FilterProblem.not-excludable ? @tr("The minus works on attr: and path: only")
+            : problem == FilterProblem.no-alternatives ? @tr("\"{0}\" takes one value: write it without commas", word)
+            : problem == FilterProblem.bad-pattern ? @tr("Not a regular expression: check its brackets and escapes")
+            : problem == FilterProblem.pattern-too-large ? @tr("This regular expression is too large: make it shorter")
+            : "";
+    }
+
+    // A chip of the filter bar (§ 6.6, Filter bar): its key and its value as written, «Without: Windows» for a minus.
+    public pure function chip(key: FilterKeyName, without: bool, value: string) -> string {
+        return without ? @tr("Without: {0}", value)
+            : key == FilterKeyName.ext ? @tr("Extension: {0}", value)
+            : key == FilterKeyName.type ? @tr("Type: {0}", value)
+            : key == FilterKeyName.size ? @tr("Size: {0}", value)
+            : key == FilterKeyName.modified ? @tr("Modified: {0}", value)
+            : key == FilterKeyName.age ? @tr("Age: {0}", value)
+            : key == FilterKeyName.attr ? @tr("Only: {0}", value)
+            : key == FilterKeyName.owner ? @tr("Owner: {0}", value)
+            : @tr("Path: {0}", value);
+    }
+
+    // A suggested value's files on the drive (§ 6.6, Suggestions): «12 files · 4.1 GB».
+    public pure function files(count: int, count-text: string, size-text: string) -> string {
+        return @tr("{0} file · {1}" | "{0} files · {1}" % count, count-text, size-text);
+    }
+}

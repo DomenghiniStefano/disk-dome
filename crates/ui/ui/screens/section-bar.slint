@@ -1,17 +1,22 @@
 // The section bar (§ 6.11), `tabbar` tall on `bg`, under the toolbar and only once the drive is scanned: the six
 // sections, ordered by use, which the tabs, Ctrl+1…6 (the window's keys) and Back choose through `NavApi`; at the
-// right the drive's summary, «670 GB used · 284 GB free», a ghost button to Statistics. The sections' names and the
-// summary's shortcut are the commands' (`src/commands.rs`).
+// right the drive's summary, «670 GB used · 284 GB free», a ghost button to Statistics, or while a name is searched what
+// it found, «1,204 matches · 96 GB» (§ 6.6, `FiltersApi`). The sections' names and the summary's shortcut are the
+// commands' (`src/commands.rs`).
 
 import {
     Button,
     ButtonSize,
     ButtonVariant,
+    InkTone,
+    Label,
     Size,
     Tabs,
     Theme,
+    TypeStep,
 } from "@dome-ui";
 import { CommandName, CommandTexts } from "commands.slint";
+import { FiltersApi } from "filters-api.slint";
 import { NavApi, NavKeys, Section } from "nav-api.slint";
 
 export component SectionBar inherits Rectangle {
@@ -57,7 +62,14 @@ export component SectionBar inherits Rectangle {
             horizontal-stretch: 1;
         }
 
-        if NavApi.used-text != "": VerticalLayout {
+        // § 6.6: while a name is searched, the summary is what it found.
+        if FiltersApi.searching && FiltersApi.filtering: Label {
+            text: @tr("{0} match · {1}" | "{0} matches · {1}" % FiltersApi.passed-files, FiltersApi.passed-files-text, FiltersApi.passed-size-text);
+            step: TypeStep.caption;
+            tone: InkTone.muted;
+        }
+
+        if NavApi.used-text != "" && !(FiltersApi.searching && FiltersApi.filtering): VerticalLayout {
             alignment: center;
 
             Button {
