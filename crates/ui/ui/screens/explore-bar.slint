@@ -13,6 +13,7 @@ import {
 } from "@dome-ui";
 import { ViewSwitch } from "../components/view-switch.slint";
 import { ExploreApi, TableKind } from "explore-api.slint";
+import { CommandName, CommandTexts } from "commands.slint";
 
 export component ExploreBar inherits PanelHeader {
     property <[ToolBarItem]> panel-toggle: [
@@ -31,12 +32,12 @@ export component ExploreBar inherits PanelHeader {
         {
             text: @tr("Tree"),
             tooltip: @tr("The folders and what they hold"),
-            tooltip-shortcut: @tr("Ctrl+Alt+T"),
+            tooltip-shortcut: CommandTexts.shortcut(CommandName.table-tree),
         },
         {
             text: @tr("File list"),
             tooltip: @tr("Every file, largest first"),
-            tooltip-shortcut: @tr("Ctrl+Alt+L"),
+            tooltip-shortcut: CommandTexts.shortcut(CommandName.table-list),
         },
     ];
     property <TableKind> table-kind: ExploreApi.table-kind;

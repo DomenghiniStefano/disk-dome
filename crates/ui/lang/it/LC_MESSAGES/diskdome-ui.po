@@ -558,16 +558,8 @@ msgid "Type"
 msgstr "Tipo"
 
 msgctxt "ExploreBar"
-msgid "Ctrl+Alt+L"
-msgstr "Ctrl+Alt+L"
-
-msgctxt "ExploreBar"
 msgid "Ctrl+Alt+P"
 msgstr "Ctrl+Alt+P"
-
-msgctxt "ExploreBar"
-msgid "Ctrl+Alt+T"
-msgstr "Ctrl+Alt+T"
 
 msgctxt "ExploreBar"
 msgid "Every file, largest first"

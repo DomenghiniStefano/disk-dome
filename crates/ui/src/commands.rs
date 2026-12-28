@@ -17,7 +17,8 @@ use slint::{ComponentHandle, SharedString};
 use crate::drives::separator;
 use crate::generated::{
     CommandLook, CommandName, CommandReason, CommandTexts, CommandsApi, DriveScanState, DrivesApi,
-    ExploreView, MainWindow, MenuEntry, MenuItemVariant, NavApi, ScanApi, Section,
+    ExploreApi, ExploreView, MainWindow, MenuEntry, MenuItemVariant, NavApi, ScanApi, Section,
+    TableKind,
 };
 use crate::{model, navigation};
 
@@ -35,13 +36,6 @@ const UNRESERVED: &[u8] = b"-_.~";
 const LEFT_ARROW: &str = "←";
 const RIGHT_ARROW: &str = "→";
 const SHORTCUT_JOIN: &str = "+";
-
-/// A table of the File list or the tree (§ 4.9), Explore's Ctrl+Alt+T / L.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TableKind {
-    Tree,
-    FileList,
-}
 
 /// Every command of the app (§ 6.19: «one source for the menus, the palette and the shortcuts dialog»).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -145,7 +139,7 @@ pub const ALL: &[Command] = &[
     Command::Layout(ExploreView::Both),
     Command::Layout(ExploreView::Map),
     Command::TableKind(TableKind::Tree),
-    Command::TableKind(TableKind::FileList),
+    Command::TableKind(TableKind::List),
     Command::SidePanel,
     Command::NextTab,
     Command::PrevTab,
@@ -353,7 +347,7 @@ impl Command {
             Self::TableKind(TableKind::Tree) => {
                 spec(N::TableTree, ctrl_alt(K::Char('T')), "tree table")
             }
-            Self::TableKind(TableKind::FileList) => {
+            Self::TableKind(TableKind::List) => {
                 spec(N::TableList, ctrl_alt(K::Char('L')), "file list table")
             }
             Self::SidePanel => spec(
@@ -497,7 +491,9 @@ fn blocker(window: &MainWindow, command: Command) -> CommandReason {
         Command::Forward if !window.global::<NavApi>().get_can_forward() => {
             CommandReason::NothingForward
         }
-        Command::Section(_) | Command::ScanAgain | Command::Stop if shown.is_none() => {
+        Command::Section(_) | Command::TableKind(_) | Command::ScanAgain | Command::Stop
+            if shown.is_none() =>
+        {
             CommandReason::ScanFirst
         }
         Command::ScanAgain if rescanning => CommandReason::ScanRunning,
@@ -750,9 +746,9 @@ fn percent_encoded(text: &str) -> String {
     })
 }
 
-/// Wires the window's commands: the handlers built so far (Back, Forward, the sections, Scan again, Stop, Help, Report
-/// a problem), the menu's choices, the window's keys and the shortcuts' texts, and lists the app menu. Help and Report
-/// open the silent browser until `use_browser` gives another.
+/// Wires the window's commands: the handlers built so far (Back, Forward, the sections, Tree and File list, Scan again,
+/// Stop, Help, Report a problem), the menu's choices, the window's keys and the shortcuts' texts, and lists the app
+/// menu. Help and Report open the silent browser until `use_browser` gives another.
 pub fn install(window: &MainWindow) {
     HANDLERS.set(Vec::new());
     use_browser(Browser::silent());
@@ -769,6 +765,16 @@ pub fn install(window: &MainWindow) {
             on(
                 *command,
                 Box::new(move |window: &MainWindow| window.global::<NavApi>().invoke_go(section)),
+            );
+        }
+        // Ctrl+Alt+T / L (§ 6.2): Explore, its table listing the tree or every file (`src/file_list.rs`).
+        if let Command::TableKind(kind) = *command {
+            on(
+                *command,
+                Box::new(move |window: &MainWindow| {
+                    window.global::<NavApi>().invoke_go(Section::Explore);
+                    window.global::<ExploreApi>().set_table_kind(kind);
+                }),
             );
         }
     }

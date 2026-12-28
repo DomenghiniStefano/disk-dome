@@ -132,8 +132,8 @@ export global ExploreApi {
     callback column-toggled(id: string);
     callback columns-restore-requested();
 
-    // What the table lists. Both sides write it: the bar's «Tree · File list» and Ctrl+Alt+T / L here, Rust when another
-    // part opens the File list.
+    // What the table lists. Both sides write it: the bar's «Tree · File list», Rust for the commands' Ctrl+Alt+T / L
+    // (`src/commands.rs`).
     in-out property <TableKind> table-kind: TableKind.tree;
     // The File list (§ 4.9): every file of the scan, largest first, narrowed by the filters, from `src/file_list.rs`,
     // which builds and sorts it on a worker. Its rows in view (a Rust `Model`) and its columns, as the Tree's above:
@@ -217,13 +217,9 @@ export global ExploreApi {
     in-out property <bool> panel-hidden;
 
     // Explore's keys from the whole window (§ 6.2), which the window's key handler calls while Explore shows:
-    // Ctrl+Alt+1 / 2 / 3 choose the layout, Ctrl+Alt+P shows or hides the side panel, Ctrl+Alt+T / L show the Tree or
-    // the File list; any other key passes on.
+    // Ctrl+Alt+1 / 2 / 3 choose the layout, Ctrl+Alt+P shows or hides the side panel; any other key passes on (Ctrl+Alt+T
+    // / L, the table's kind, are the commands', `src/commands.rs`).
     public function shortcut(event: KeyEvent) -> EventResult {
-        if (ViewKeys.table-index(event) >= 0) {
-            ExploreApi.table-kind = ViewKeys.table-index(event) == 0 ? TableKind.tree : TableKind.list;
-            return accept;
-        }
         if (ViewKeys.panel(event)) {
             ExploreApi.panel-hidden = !ExploreApi.panel-hidden;
             return accept;

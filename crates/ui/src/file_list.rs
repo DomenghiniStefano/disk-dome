@@ -544,7 +544,9 @@ impl<C: ExploreWindow> Lister<C> {
             l.with_api(|api| api.set_list_drop_slot(l.columns.drop_slot(x)));
         });
         let l = this.clone();
-        api.on_list_column_moved(move |from, to| l.reorder(|columns| columns.move_column(from, to)));
+        api.on_list_column_moved(move |from, to| {
+            l.reorder(|columns| columns.move_column(from, to))
+        });
         let l = this.clone();
         api.on_list_column_toggled(move |id| l.reorder(|columns| columns.toggle(&id)));
         let l = this.clone();
