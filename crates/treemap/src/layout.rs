@@ -163,7 +163,11 @@ impl Layout {
             self.push(
                 data.snap(),
                 root,
-                (source.category(root), source.shade(root), source.mtime(root)),
+                (
+                    source.category(root),
+                    source.shade(root),
+                    source.mtime(root),
+                ),
                 0,
                 RectKind::File,
                 &surface,
@@ -196,9 +200,9 @@ impl Layout {
         data
     }
 
+    fn lay_folder<S: MapSource>(&mut self, source: &S, folder: Pending, options: &LayoutOptions) {
         let category = source.category(folder.entry);
         let mtime = source.mtime(folder.entry);
-        let category = source.category(folder.entry);
         let child_depth = folder.depth.saturating_add(1);
         let area = folder.rect.width() * folder.rect.height();
 
@@ -268,7 +272,11 @@ impl Layout {
                 self.push(
                     rect,
                     child,
-                    (source.category(child), source.shade(child), source.mtime(child)),
+                    (
+                        source.category(child),
+                        source.shade(child),
+                        source.mtime(child),
+                    ),
                     child_depth,
                     RectKind::File,
                     &surface,
