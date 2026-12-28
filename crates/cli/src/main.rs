@@ -326,22 +326,27 @@ fn cmd_walk(args: &Args) -> Result<(), String> {
     Ok(())
 }
 
+/// The position of the first positional argument after the scanned source: a dump or a generated drive comes as an
+/// option, right after the command; a volume is named after the command.
+const AFTER_COMMAND: usize = 1;
+const AFTER_VOLUME: usize = 2;
+
 /// Scans what the command names (an `$MFT` dump, a generated drive, or a volume as administrator), with the position of
 /// the first positional argument after it.
 fn scan_source(args: &Args) -> Result<(Tree, ScanReport, usize), String> {
     let opts = options(args);
     let (scanned, next) = if let Some(path) = &args.dump {
         let source = DumpSource::open(path.clone()).map_err(|e| e.to_string())?;
-        (scan(&source, &opts), 1)
+        (scan(&source, &opts), AFTER_COMMAND)
     } else if let Some(records) = args.synthetic {
         let source = SyntheticSource {
             records,
             record_size: 1024,
         };
-        (scan(&source, &opts), 1)
+        (scan(&source, &opts), AFTER_COMMAND)
     } else {
         let (volume, _) = open_volume(args)?;
-        (scan(&volume, &opts), 2)
+        (scan(&volume, &opts), AFTER_VOLUME)
     };
     let (tree, report) = scanned.map_err(|e| e.to_string())?;
     Ok((tree, report, next))
@@ -359,8 +364,12 @@ fn cmd_filter(args: &Args) -> Result<(), String> {
 fn cmd_views(args: &Args) -> Result<(), String> {
     let (tree, report, next) = scan_source(args)?;
     // The volume named, else the drive a dump or a generated drive stands for: where Clean-up looks for Temp and Downloads.
-    let letter = (next == 2)
-        .then(|| args.positional.get(1).and_then(|s| drive_letter(s)))
+    let letter = (next == AFTER_VOLUME)
+        .then(|| {
+            args.positional
+                .get(AFTER_COMMAND)
+                .and_then(|s| drive_letter(s))
+        })
         .flatten()
         .or(args.drive)
         .unwrap_or('C');
