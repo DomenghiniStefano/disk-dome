@@ -598,6 +598,34 @@ msgid "What the table lists"
 msgstr "Cosa elenca la tabella"
 
 msgctxt "ExploreScreen"
+msgid "Change the filters"
+msgstr "Cambia i filtri"
+
+msgctxt "ExploreScreen"
+msgid "Clear filters"
+msgstr "Togli i filtri"
+
+msgctxt "ExploreScreen"
+msgid "Clear search"
+msgstr "Cancella la ricerca"
+
+msgctxt "ExploreScreen"
+msgid "No file on this drive passes every filter."
+msgstr "Nessun file di questa unità passa tutti i filtri."
+
+msgctxt "ExploreScreen"
+msgid "No matches"
+msgstr "Nessun risultato"
+
+msgctxt "ExploreScreen"
+msgid "Nothing matches “{0}” on {1}"
+msgstr "Niente corrisponde a “{0}” su {1}"
+
+msgctxt "ExploreScreen"
+msgid "Nothing with these filters"
+msgstr "Niente con questi filtri"
+
+msgctxt "ExploreScreen"
 msgid "Resize the map"
 msgstr "Ridimensiona la mappa"
 
@@ -723,6 +751,128 @@ msgctxt "FileTypesTexts"
 msgid "Video"
 msgstr "Video"
 
+msgctxt "FilesSearch"
+msgid "Search for a file or folder"
+msgstr "Cerca un file o una cartella"
+
+msgctxt "FilterBar"
+msgid "Clear filters"
+msgstr "Togli i filtri"
+
+msgctxt "FilterBar"
+msgid "Filters, {0} active"
+msgid_plural "Filters, {0} active"
+msgstr[0] "Filtri, {0} attivo"
+msgstr[1] "Filtri, {0} attivi"
+
+msgctxt "FilterBar"
+msgid "Remove filter"
+msgstr "Rimuovi il filtro"
+
+msgctxt "FilterBar"
+msgid "Save…"
+msgstr "Salva…"
+
+msgctxt "FilterBar"
+msgid "{0} file · {1} of {2}"
+msgid_plural "{0} files · {1} of {2}"
+msgstr[0] "{0} file · {1} su {2}"
+msgstr[1] "{0} file · {1} su {2}"
+
+msgctxt "FiltersTexts"
+msgid "Age: {0}"
+msgstr "Età: {0}"
+
+msgctxt "FiltersTexts"
+msgid "Extension: {0}"
+msgstr "Estensione: {0}"
+
+msgctxt "FiltersTexts"
+msgid "Modified: {0}"
+msgstr "Modificato: {0}"
+
+msgctxt "FiltersTexts"
+msgid "Not a regular expression: check its brackets and escapes"
+msgstr "Non è un'espressione regolare: controlla parentesi ed escape"
+
+msgctxt "FiltersTexts"
+msgid "Only: {0}"
+msgstr "Solo: {0}"
+
+msgctxt "FiltersTexts"
+msgid "Owner: {0}"
+msgstr "Proprietario: {0}"
+
+msgctxt "FiltersTexts"
+msgid "Path: {0}"
+msgstr "Percorso: {0}"
+
+msgctxt "FiltersTexts"
+msgid "Size: {0}"
+msgstr "Dimensione: {0}"
+
+msgctxt "FiltersTexts"
+msgid "The minus works on attr: and path: only"
+msgstr "Il meno vale solo per attr: e path:"
+
+msgctxt "FiltersTexts"
+msgid "This regular expression is too large: make it shorter"
+msgstr "Questa espressione regolare è troppo grande: accorciala"
+
+msgctxt "FiltersTexts"
+msgid "Type: {0}"
+msgstr "Tipo: {0}"
+
+msgctxt "FiltersTexts"
+msgid "Without: {0}"
+msgstr "Senza: {0}"
+
+msgctxt "FiltersTexts"
+msgid "\"{0}\" is not a filter. Did you mean \"{1}\"?"
+msgstr "\"{0}\" non è un filtro. Intendevi \"{1}\"?"
+
+msgctxt "FiltersTexts"
+msgid "\"{0}\" is not a filter. Use ext:, type:, size:, modified:, age:, attr:, owner: or path:"
+msgstr "\"{0}\" non è un filtro. Usa ext:, type:, size:, modified:, age:, attr:, owner: o path:"
+
+msgctxt "FiltersTexts"
+msgid "\"{0}\" needs a value after the colon"
+msgstr "\"{0}\" vuole un valore dopo i due punti"
+
+msgctxt "FiltersTexts"
+msgid "\"{0}\" takes one value: write it without commas"
+msgstr "\"{0}\" vuole un solo valore: scrivilo senza virgole"
+
+msgctxt "FiltersTexts"
+msgid "age: a number with d, w, m or y, e.g. age:>1y"
+msgstr "age: un numero con d, w, m o y, ad es. age:>1y"
+
+msgctxt "FiltersTexts"
+msgid "attr: hidden, system, online, link, compressed, readonly, encrypted, temporary or sparse"
+msgstr "attr: hidden, system, online, link, compressed, readonly, encrypted, temporary o sparse"
+
+msgctxt "FiltersTexts"
+msgid "ext: an extension without the dot, e.g. ext:mp4"
+msgstr "ext: un'estensione senza il punto, ad es. ext:mp4"
+
+msgctxt "FiltersTexts"
+msgid "modified: a year, a month or a day, e.g. modified:<2024"
+msgstr "modified: un anno, un mese o un giorno, ad es. modified:<2024"
+
+msgctxt "FiltersTexts"
+msgid "size: a number with its unit, e.g. size:>1GB"
+msgstr "size: un numero con la sua unità, ad es. size:>1GB"
+
+msgctxt "FiltersTexts"
+msgid "type: one of the file types, e.g. type:video"
+msgstr "type: uno dei tipi di file, ad es. type:video"
+
+msgctxt "FiltersTexts"
+msgid "{0} file · {1}"
+msgid_plural "{0} files · {1}"
+msgstr[0] "{0} file · {1}"
+msgstr[1] "{0} file · {1}"
+
 msgctxt "InfoBar"
 msgid "Close"
 msgstr "Chiudi"
@@ -748,10 +898,22 @@ msgid "Units: like File Explorer"
 msgstr "Unità: come Esplora file"
 
 msgctxt "MainStatusBar"
+msgid "With filters: {0} of {1} file · {2}"
+msgid_plural "With filters: {0} of {1} files · {2}"
+msgstr[0] "Con i filtri: {0} di {1} file · {2}"
+msgstr[1] "Con i filtri: {0} di {1} file · {2}"
+
+msgctxt "MainStatusBar"
 msgid "{0} file"
 msgid_plural "{0} files"
 msgstr[0] "{0} file"
 msgstr[1] "{0} file"
+
+msgctxt "MainStatusBar"
+msgid "{0} hidden, left out of actions"
+msgid_plural "{0} hidden, left out of actions"
+msgstr[0] "{0} nascosto, escluso dalle azioni"
+msgstr[1] "{0} nascosti, esclusi dalle azioni"
 
 msgctxt "MainStatusBar"
 msgid "{0} selected · {1}"
@@ -768,6 +930,12 @@ msgstr[1] "{n} già inclusi, contati una volta"
 msgctxt "MainToolBar"
 msgid "Toolbar"
 msgstr "Barra degli strumenti"
+
+msgctxt "MainToolBar"
+msgid "{n} filter active"
+msgid_plural "{n} filters active"
+msgstr[0] "{n} filtro attivo"
+msgstr[1] "{n} filtri attivi"
 
 msgctxt "MainWindow"
 msgid "Alt+F4"
@@ -856,10 +1024,30 @@ msgstr[0] "Analisi di {0} completata · {1} file in {2} cartelle"
 msgstr[1] "Analisi di {0} completata · {1} file in {2} cartelle"
 
 msgctxt "NoticeWords"
+msgid "\"{0}\" is selected but hidden by the filters: it stays selected and actions leave it out"
+msgstr "\"{0}\" è selezionato ma nascosto dai filtri: resta selezionato e le azioni lo escludono"
+
+msgctxt "NoticeWords"
+msgid "\"{0}\" is selected but hidden by the search: it stays selected and actions leave it out"
+msgstr "\"{0}\" è selezionato ma nascosto dalla ricerca: resta selezionato e le azioni lo escludono"
+
+msgctxt "NoticeWords"
 msgid "{0} row copied"
 msgid_plural "{0} rows copied"
 msgstr[0] "{0} riga copiata"
 msgstr[1] "{0} righe copiate"
+
+msgctxt "NoticeWords"
+msgid "{0} selected item is hidden by the filters: it stays selected and actions leave it out"
+msgid_plural "{0} selected items are hidden by the filters: they stay selected and actions leave them out"
+msgstr[0] "{0} elemento selezionato è nascosto dai filtri: resta selezionato e le azioni lo escludono"
+msgstr[1] "{0} elementi selezionati sono nascosti dai filtri: restano selezionati e le azioni li escludono"
+
+msgctxt "NoticeWords"
+msgid "{0} selected item is hidden by the search: it stays selected and actions leave it out"
+msgid_plural "{0} selected items are hidden by the search: they stay selected and actions leave them out"
+msgstr[0] "{0} elemento selezionato è nascosto dalla ricerca: resta selezionato e le azioni lo escludono"
+msgstr[1] "{0} elementi selezionati sono nascosti dalla ricerca: restano selezionati e le azioni li escludono"
 
 msgctxt "OpenManyDialog"
 msgid "Cancel"
@@ -1190,6 +1378,12 @@ msgid "Sections"
 msgstr "Sezioni"
 
 msgctxt "SectionBar"
+msgid "{0} match · {1}"
+msgid_plural "{0} matches · {1}"
+msgstr[0] "{0} risultato · {1}"
+msgstr[1] "{0} risultati · {1}"
+
+msgctxt "SectionBar"
 msgid "{0} used · {1} free"
 msgstr "{0} usati · {1} liberi"
 
@@ -1210,6 +1404,26 @@ msgid "Search"
 msgstr "Cerca"
 
 msgctxt "SelectionBar"
+msgid "+{0} hidden by the filters"
+msgid_plural "+{0} hidden by the filters"
+msgstr[0] "+{0} nascosto dai filtri"
+msgstr[1] "+{0} nascosti dai filtri"
+
+msgctxt "SelectionBar"
+msgid "+{0} hidden by the search"
+msgid_plural "+{0} hidden by the search"
+msgstr[0] "+{0} nascosto dalla ricerca"
+msgstr[1] "+{0} nascosti dalla ricerca"
+
+msgctxt "SelectionBar"
+msgid "Actions leave it out; when deleting you can include it"
+msgstr "Le azioni lo escludono; quando elimini puoi includerlo"
+
+msgctxt "SelectionBar"
+msgid "Actions leave them out; when deleting you can include them"
+msgstr "Le azioni li escludono; quando elimini puoi includerli"
+
+msgctxt "SelectionBar"
 msgid "Clear selection"
 msgstr "Deseleziona tutto"
 
@@ -1224,6 +1438,10 @@ msgstr "Dentro un altro elemento selezionato: contato una volta"
 msgctxt "SelectionBar"
 msgid "More actions"
 msgstr "Altre azioni"
+
+msgctxt "SelectionBar"
+msgid "Nothing visible"
+msgstr "Niente di visibile"
 
 msgctxt "SelectionBar"
 msgid "Recycle Bin"

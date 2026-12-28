@@ -494,7 +494,11 @@ fn blocker(window: &MainWindow, command: Command) -> CommandReason {
         Command::Forward if !window.global::<NavApi>().get_can_forward() => {
             CommandReason::NothingForward
         }
-        Command::Section(_) | Command::TableKind(_) | Command::ScanAgain | Command::Stop
+        Command::Section(_)
+        | Command::TableKind(_)
+        | Command::ScanAgain
+        | Command::Stop
+        | Command::Search
             if shown.is_none() =>
         {
             CommandReason::ScanFirst

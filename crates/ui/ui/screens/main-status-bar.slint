@@ -1,6 +1,8 @@
 // The status bar (§ 2.1, § 6.11): once the drive is scanned, its files and when at the left («3,789,066 files»,
 // «scanned today at 21:14», § 2.2 «Ready»), then the selection («2 selected · 349 GB · 1 already included, counted
-// once», § 6.1, from `SelectionApi`); the running operations (ActionProgress, which takes no room with none), the scan
+// once», § 6.1, from `SelectionApi`); under the filters what passes in place of the files («With filters: 1,739 of
+// 3,803,268 files · 55.1 GB», § 6.6) and the selected items they hide («1 hidden, left out of actions», § 6.1, from
+// `FiltersApi`); the running operations (ActionProgress, which takes no room with none), the scan
 // mode and the unit at the right. «Live» joins it later. The mode and the unit open Settings and switch the units once
 // those exist: plain texts until then.
 
@@ -14,6 +16,7 @@ import {
 import { ActionProgress } from "../components/action-progress.slint";
 import { Operation } from "../components/operation.slint";
 import { TextJoin } from "../components/text-join.slint";
+import { FiltersApi } from "filters-api.slint";
 import { SelectionApi } from "selection-api.slint";
 
 // The running operations (`crates/ui/ui/components/action-progress.slint`), fed by Rust once scans and file actions
@@ -34,9 +37,12 @@ export component MainStatusBar inherits StatusBar {
     property <string> files-text: @tr("{0} file" | "{0} files" % SelectionApi.files, SelectionApi.files-text);
     property <string> selected-text: @tr("{0} selected · {1}" | "{0} selected · {1}" % SelectionApi.count, SelectionApi.count-text, SelectionApi.size-text);
     property <string> included-text: @tr("{n} already included, counted once" | "{n} already included, counted once" % SelectionApi.included);
+    // § 6.6 «What changes»: «With filters: 1,739 of 3,803,268 files · 55.1 GB»; § 6.1: «1 hidden, left out of actions».
+    property <string> filtered-text: @tr("With filters: {0} of {1} file · {2}" | "With filters: {0} of {1} files · {2}" % FiltersApi.passed-files, FiltersApi.passed-files-text, FiltersApi.all-files-text, FiltersApi.passed-size-text);
+    property <string> hidden-text: @tr("{0} hidden, left out of actions" | "{0} hidden, left out of actions" % FiltersApi.hidden, FiltersApi.hidden-text);
 
     if root.scanned-text != "" && SelectionApi.files > 0: StatusBarItem {
-        text: root.files-text;
+        text: FiltersApi.filtering ? root.filtered-text : root.files-text;
         give-way: StatusBarGiveWay.first;
     }
 
@@ -51,6 +57,11 @@ export component MainStatusBar inherits StatusBar {
 
     if root.scanned-text != "" && SelectionApi.count > 0: StatusBarItem {
         text: SelectionApi.included > 0 ? TextJoin.pair(root.selected-text, root.included-text) : root.selected-text;
+        give-way: StatusBarGiveWay.first;
+    }
+
+    if root.scanned-text != "" && FiltersApi.hidden > 0: StatusBarItem {
+        text: root.hidden-text;
         give-way: StatusBarGiveWay.first;
     }
 

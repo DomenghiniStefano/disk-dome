@@ -23,6 +23,7 @@ pub mod explore_selection;
 pub mod explore_tree;
 pub mod file_list;
 pub mod file_types;
+pub mod filters;
 #[cfg(feature = "kit")]
 pub mod kit;
 #[cfg(feature = "kit")]

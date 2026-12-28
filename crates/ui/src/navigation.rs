@@ -1,18 +1,19 @@
 //! Sections and Back / Forward (`ui/screens/nav-api.slint`, `docs/screens.md` § 6.11, § 6.2): which section each
 //! scanned tab shows, and each tab's history, up to `HISTORY_STEPS` places left by a section chosen or a drill-down: the
-//! section and where Explore was (its selection, cursor and zoom, `explore::place`), put back by Back (Alt+←, the
-//! toolbar's first button) and Forward (Alt+→). A scan read to its end opens its tab on Overview, a folder's on Explore;
-//! a stopped walk shows what it read in Explore; either way the tab's history goes with the last scan's tree. The state
-//! lives on the interface's thread, one per thread (each test runs its own), as Explore's.
+//! section, where Explore was (its selection, cursor and zoom, `explore::place`) and the tab's search and filters
+//! (`filters::written`, § 6.6), put back by Back (Alt+←, the toolbar's first button) and Forward (Alt+→). A scan read to
+//! its end opens its tab on Overview, a folder's on Explore; a stopped walk shows what it read in Explore; either way the
+//! tab's history goes with the last scan's tree. The state lives on the interface's thread, one per thread (each test
+//! runs its own), as Explore's.
 //!
-//! Not kept yet: the filter (it waits for the filter bar, App 11) and the table's scroll position (Back puts the cursor
-//! back, not the scroll).
+//! Not kept yet: the table's scroll position (Back puts the cursor back, not the scroll).
 
 use std::cell::RefCell;
 
 use slint::{ComponentHandle, Model, SharedString};
 
 use crate::explore::{self, ExplorePlace};
+use crate::filters;
 use crate::generated::{
     Drive, DriveKind, DrivesApi, MainWindow, NavApi, NoticeData, NoticeWhat, Section,
 };
@@ -26,7 +27,7 @@ pub const HISTORY_STEPS: usize = 30;
 #[derive(Debug, Clone)]
 pub struct Drill {
     pub section: Section,
-    /// The filter in its written form (§ 6.6); not applied until the filter bar exists (App 11).
+    /// The filter in its written form (§ 6.6), put in the tab's search field.
     pub filter: Option<String>,
     /// The entry to select, with the cursor on it.
     pub select: Option<u32>,
@@ -48,6 +49,8 @@ pub struct ScanEnd {
 struct Place {
     section: Section,
     explore: Option<ExplorePlace>,
+    /// The tab's search and filters, written (`filters::written`).
+    filter: String,
 }
 
 /// The places behind and ahead of the one shown, the nearest last. Back holds at most `HISTORY_STEPS`: a visit drops
@@ -138,11 +141,12 @@ thread_local! {
     static NAVIGATION: RefCell<Navigation> = RefCell::default();
 }
 
-/// Where the tab is now: its section and Explore's place.
+/// Where the tab is now: its section, Explore's place and its filters.
 fn here(tab: &Tab) -> Place {
     Place {
         section: tab.section,
         explore: explore::place(&tab.drive),
+        filter: filters::written(&tab.drive),
     }
 }
 
@@ -171,8 +175,9 @@ pub fn install(window: &MainWindow) {
     let weak = window.as_weak();
     api.on_tab_shown(move |drive| {
         if let Some(window) = weak.upgrade() {
-            NAVIGATION.with_borrow_mut(|navigation| navigation.shown = drive);
+            NAVIGATION.with_borrow_mut(|navigation| navigation.shown = drive.clone());
             show(&window);
+            filters::tab_shown(&window, &drive);
         }
     });
 }
@@ -196,8 +201,8 @@ pub fn go(window: &MainWindow, section: Section) {
     }
 }
 
-/// A drill-down on the current tab (§ 6.11): a step of its history, then `drill`'s section with its selection and zoom
-/// set in Explore.
+/// A drill-down on the current tab (§ 6.11): a step of its history, then `drill`'s section with its filter, selection
+/// and zoom set in Explore.
 pub fn drill(window: &MainWindow, drill: Drill) {
     let drive = NAVIGATION.with_borrow_mut(|navigation| {
         let tab = navigation.shown_tab_mut()?;
@@ -209,6 +214,9 @@ pub fn drill(window: &MainWindow, drill: Drill) {
     let Some(drive) = drive else {
         return;
     };
+    if let Some(filter) = &drill.filter {
+        filters::set(window, &drive, filter);
+    }
     if let Some(mut place) = explore::place(&drive) {
         if let Some(zoom) = drill.zoom {
             place.zoom = zoom;
@@ -222,7 +230,7 @@ pub fn drill(window: &MainWindow, drill: Drill) {
     show(window);
 }
 
-/// Back (`forward` false) or Forward on the current tab: its section and Explore's place as they were.
+/// Back (`forward` false) or Forward on the current tab: its section, Explore's place and its filters as they were.
 fn step(window: &MainWindow, forward: bool) {
     let went = NAVIGATION.with_borrow_mut(|navigation| {
         let tab = navigation.shown_tab_mut()?;
@@ -238,6 +246,9 @@ fn step(window: &MainWindow, forward: bool) {
     let Some((drive, to)) = went else {
         return;
     };
+    if to.filter != filters::written(&drive) {
+        filters::set(window, &drive, &to.filter);
+    }
     if let Some(place) = &to.explore {
         explore::restore(window, &drive, place);
     }
@@ -274,6 +285,7 @@ fn done_notice(drive: &str, end: ScanEnd) -> NoticeData {
         count_text: whole_count_text(end.files).into(),
         second_count: i32::try_from(end.folders).unwrap_or(i32::MAX),
         second_count_text: whole_count_text(end.folders).into(),
+        ..NoticeData::default()
     }
 }
 
