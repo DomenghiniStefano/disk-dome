@@ -825,10 +825,16 @@ impl MapView {
                 .map(|row| row.entry)
                 .or_else(|| self.rings.hit(x, y))
                 .map(|entry| self.item(entry, Rect::new(0, 0, 0, 0))),
-            Shape::Layers => self.layers.hit(x, y).map(|entry| {
-                let outline = self.layers.outline(entry).unwrap_or(Rect::new(0, 0, 0, 0));
-                self.item(entry, outline)
-            }),
+            // The zoom root's bar is the Layers' header, not an item: selected, it would hand the whole zoom root (the
+            // drive's root, «C:\») to the file actions.
+            Shape::Layers => self
+                .layers
+                .hit(x, y)
+                .filter(|&entry| entry != self.root())
+                .map(|entry| {
+                    let outline = self.layers.outline(entry).unwrap_or(Rect::new(0, 0, 0, 0));
+                    self.item(entry, outline)
+                }),
         }
     }
 
@@ -867,11 +873,12 @@ impl MapView {
             .map(|r| r.rect)
     }
 
-    /// The Layers' items as rectangles of a layout, for the arrows.
+    /// The Layers' items as rectangles of a layout, for the arrows: the levels under the zoom root's bar, which is no item.
     fn layer_rects(&self) -> Vec<MapRect> {
         self.layers
             .items()
             .iter()
+            .filter(|item| item.level > 0)
             .map(|item| MapRect {
                 rect: item.rect,
                 entry: item.entry,
@@ -1088,7 +1095,7 @@ impl MapView {
     }
 
     /// The items the shape draws, in its order: the rectangles largest first in each folder, the arcs ring by ring, the
-    /// layers row by row.
+    /// layers row by row under the zoom root's bar.
     fn drawn(&self) -> Vec<u32> {
         match self.options.shape {
             Shape::Rectangles => self
@@ -1099,7 +1106,13 @@ impl MapView {
                 .map(|r| r.entry)
                 .collect(),
             Shape::Rings => self.rings.arcs().iter().map(|arc| arc.entry).collect(),
-            Shape::Layers => self.layers.items().iter().map(|item| item.entry).collect(),
+            Shape::Layers => self
+                .layers
+                .items()
+                .iter()
+                .filter(|item| item.level > 0)
+                .map(|item| item.entry)
+                .collect(),
         }
     }
 
@@ -1344,6 +1357,43 @@ mod tests {
         assert!(!map.outlines_stale(), "just painted with the selection");
         map.selected = Vec::new();
         assert!(map.outlines_stale(), "the selection changed");
+    }
+
+    /// The Layers of `drive()`, drawn: the zoom root's bar on top (0 to 22 px), then big.iso and docs.
+    fn layers() -> (MapView, [u32; 4]) {
+        let (mut map, entries) = drive();
+        with(&mut map, |options| options.shape = Shape::Layers);
+        (map, entries)
+    }
+
+    /// The zoom root's bar is the Layers' header, not an item (rule 3: selected, it would hand the whole drive to the
+    /// file actions): a click on it, a plain one or with Shift, selects nothing.
+    #[test]
+    fn a_click_on_the_layers_root_bar_selects_nothing() {
+        let (mut map, [_, _, _, iso]) = layers();
+        assert!(map.hit(1, 5).is_none(), "nothing under the pointer");
+        map.click(1, 5, false, false);
+        assert!(map.selected.is_empty(), "a click");
+        map.click(1, 50, false, false);
+        map.click(1, 5, false, true);
+        assert_eq!(map.selected, [iso], "a Shift+click keeps big.iso alone");
+    }
+
+    /// The arrows walk the Layers' items and never reach the zoom root's bar: ↑ from the first level goes nowhere.
+    #[test]
+    fn an_arrow_never_reaches_the_layers_root_bar() {
+        let (mut map, [_, _, _, iso]) = layers();
+        assert!(map.step(Direction::Right, false, false));
+        assert_eq!(map.selected, [iso], "the first item drawn: big.iso");
+        assert!(!map.step(Direction::Up, false, false), "nothing above");
+        assert_eq!(map.selected, [iso]);
+    }
+
+    /// A Shift range in the Layers runs over their items only, never the zoom root's bar.
+    #[test]
+    fn a_shift_range_never_holds_the_layers_root_bar() {
+        let (map, [docs, ..]) = layers();
+        assert_eq!(map.range(map.root(), docs), [docs], "the bar is in no range");
     }
 
     /// The owner's rule «no empty space»: in a wide map the Rings' bands list the zoom root's arcs, largest first, a
