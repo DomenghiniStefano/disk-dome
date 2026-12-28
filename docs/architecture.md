@@ -84,8 +84,9 @@ search field's written filters (`ext:mp4 size:>1GB`) are read by `diskdome_core:
 text, and `diskdome_core::suggest` lists the keys and the drive's values for the word being typed.
 `FilteredTotals::matched` tells a match from a folder kept only on the way to one. `diskdome-cli filter` times a
 recompute, its words that are no filter as the name search.
-The interface (`crates/ui/src/filters.rs`) keeps one search per tab, recounts it on a worker after every change with a
-ticket, so a count overtaken by the next is dropped, and hands Explore the `FilteredTotals` with the folders that stay
+The interface (`crates/ui/src/filters.rs`) keeps one search per tab, recounts it on a worker after every change, one count per
+drive at a time (the latest change waits for the running one, replacing any that waited), each with a ticket so a
+count overtaken by the next is dropped, and hands Explore the `FilteredTotals` with the folders that stay
 (`explore_tree::RowFilter`): the tree's rows, the File list, the map's dim and the side panel's statistics all read
 that one count.
 
@@ -421,7 +422,8 @@ bytes per entry `CoreSource` computes, since a borrowing source cannot sit besid
   `docs/screens.md` § 4.4.
 - `render`: the eight styles of § 4.4, bands of 16 rows drawn in parallel, buffers reused between frames; every file
   painted as a `Fill` says: its category's shade from the `Palette`, or, for «Colours: Age» (§ 4.5), its age bucket's
-  colour from the `AgeRamp` (`Data.age`). The buckets are `diskdome_core::age`'s; an entry's date is
+  colour from the `AgeRamp` (`Data.age`), an entry with no date (`mtime` 0) its `undated` colour (`Data.colour(other,
+  base)`). The buckets are `diskdome_core::age`'s; an entry's date is
   `MapSource::mtime`, a folder's piece or remainder takes the folder's own.
 - `names`: greedy placement of the names, never overlapping, three tiers, caps 64 / 260 / 700; a name gets its
   rectangle's whole inner width and Slint measures and elides the text there, so the crate needs no font (only the

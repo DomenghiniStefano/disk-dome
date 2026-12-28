@@ -359,7 +359,9 @@ double-click to zoom and Backspace work as on the map. Drawn by the CPU renderer
 The map's rectangles coloured by the file's **last-modified** date with the age ramp (`docs/slint.md` › Colour) instead of the
 category. Last-access dates are not used (Windows updates them lazily or not at all); creation dates are not used
 (a copy resets them). The side panel's «Categories» list becomes the six age buckets with their totals; hover and
-selection as usual. Works with every map style and with Rings.
+selection as usual. Works with every map style and with Rings. A file with no date has no age: it is drawn in Other's grey
+and is in no bucket, so no age's highlight keeps it. On a scan with no date at all the options show «File type», and «Age»
+stays chosen for the next scan with dates.
 
 #### Timeline
 
