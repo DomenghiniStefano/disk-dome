@@ -106,17 +106,17 @@ component FigureRow inherits HorizontalLayout {
 
 // A part of Windows' space and the button that opens its tool (rule 4: never elevated).
 component PartRow inherits FigureRow {
-    in property <OverviewPartRow> row;
+    in property <OverviewPartRow> part;
 
     icon: Icons.shield-alert;
     icon-tone: InkTone.warning;
-    name: OverviewWords.part(root.row.part);
-    caption: OverviewWords.part-why(root.row.part);
-    figure: root.row.size-text;
-    action: OverviewWords.tool(root.row.part);
+    name: OverviewWords.part(root.part.part);
+    caption: OverviewWords.part-why(root.part.part);
+    figure: root.part.size-text;
+    action: OverviewWords.tool(root.part.part);
     action-icon: Icons.external-link;
     action-clicked => {
-        OverviewApi.tool-opened(root.row.part);
+        OverviewApi.tool-opened(root.part.part);
     }
 }
 
@@ -237,8 +237,8 @@ export component OverviewScreen inherits Rectangle {
                         }
                     }
 
-                    for part in OverviewApi.tools: PartRow {
-                        row: part;
+                    for shown in OverviewApi.tools: PartRow {
+                        part: shown;
                     }
 
                     CardFooter {
@@ -333,8 +333,8 @@ export component OverviewScreen inherits Rectangle {
                     caption: @tr("of the drive. DiskDome never changes these files: each button opens Windows' own tool.");
                 }
 
-                for part in OverviewApi.windows: PartRow {
-                    row: part;
+                for shown in OverviewApi.windows: PartRow {
+                    part: shown;
                 }
             }
         }

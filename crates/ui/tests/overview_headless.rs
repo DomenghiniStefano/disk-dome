@@ -78,6 +78,19 @@ fn wait_for_count(headless: &mut Headless, window: &MainWindow, drive: &str) {
     headless.wait(PAST_BASE);
 }
 
+/// The names Explore shows selected on C:, checked to be the section shown.
+fn selected_in_explore(window: &MainWindow) -> Vec<String> {
+    assert_eq!(window.global::<NavApi>().get_section(), Section::Explore);
+    explore::with_scan("C:", |tree, _| {
+        let tree = read(tree);
+        explore::selection("C:")
+            .iter()
+            .map(|&entry| tree.name(entry).to_owned())
+            .collect()
+    })
+    .expect("C:'s scan")
+}
+
 /// The Overview's buttons, as a screen reader finds them.
 fn buttons(window: &MainWindow) -> Vec<ElementHandle> {
     ElementHandle::find_by_element_type_name(window, "OverviewScreen")
@@ -179,16 +192,7 @@ fn show_drills_into_explore_with_the_item_selected() {
         .expect("the first group's «Show»");
     show.mock_single_click(PointerEventButton::Left);
     headless.settle();
-    assert_eq!(window.global::<NavApi>().get_section(), Section::Explore);
-    let selected: Vec<String> = explore::with_scan("C:", |tree, _| {
-        let tree = read(tree);
-        explore::selection("C:")
-            .iter()
-            .map(|&entry| tree.name(entry).to_owned())
-            .collect()
-    })
-    .expect("C:'s scan");
-    assert_eq!(selected, ["node_modules"]);
+    assert_eq!(selected_in_explore(&window), ["node_modules"]);
 }
 
 /// § 4.5: a button of Windows' space opens its own tool of Windows, here the silent one the tests run with.
@@ -256,16 +260,7 @@ fn a_place_drills_into_explore_with_it_selected() {
     let first = places(&tree, tree.root, None).where_space_goes[0];
     window.global::<OverviewApi>().invoke_place_activated(0);
     headless.settle();
-    assert_eq!(window.global::<NavApi>().get_section(), Section::Explore);
-    let selected: Vec<String> = explore::with_scan("C:", |tree, _| {
-        let tree = read(tree);
-        explore::selection("C:")
-            .iter()
-            .map(|&entry| tree.name(entry).to_owned())
-            .collect()
-    })
-    .expect("C:'s scan");
-    assert_eq!(selected, [tree.name(first)]);
+    assert_eq!(selected_in_explore(&window), [tree.name(first)]);
 }
 
 /// § 6.13 «Close tab»: a closed tab's scan leaves memory, the Overview's small map and count included.

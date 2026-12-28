@@ -937,7 +937,7 @@ msgstr "{}: {}"
 
 msgctxt "ItemRow"
 msgid "Show"
-msgstr ""
+msgstr "Mostra"
 
 msgctxt "MainStatusBar"
 msgid "Drive's index"
