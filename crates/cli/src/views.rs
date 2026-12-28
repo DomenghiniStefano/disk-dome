@@ -1,13 +1,16 @@
 //! `diskdome-cli views`: times the numbers of the views on a scanned tree (`diskdome_core::views`; the card's target:
 //! the four together at most 1 s on 14.3 million entries, at most 50 MB more memory) and measures what each allocates.
-//! The process's own peak is the scan's, so the extra memory is counted by the allocator below.
+//! The process's own peak is the scan's, so the extra memory is counted by the allocator below. Clean-up's groups
+//! (`diskdome_core::cleanup`) are timed the same way, apart from the four.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use diskdome_core::Tree;
+use diskdome_core::cleanup::{can_free_total, groups};
 use diskdome_core::views::{big_and_old, dates, places, statistics};
+use diskdome_platform::places::user_places;
 
 /// The first round also builds the tree's derived data (the folders' order, the extension numbers), which the app's
 /// first filter or statistics build anyway; the others show a view computed again.
@@ -102,7 +105,8 @@ fn measure<T>(name: &str, mut view: impl FnMut() -> T) -> (Duration, usize) {
     (best, extra)
 }
 
-pub fn run(tree: &Tree, entries: u32) -> Result<(), String> {
+/// `scanned` is the drive the tree stands for (`C:\`), where Clean-up looks for this user's Temp and Downloads.
+pub fn run(tree: &Tree, entries: u32, scanned: &str) -> Result<(), String> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| u32::try_from(d.as_secs()).unwrap_or(u32::MAX));
@@ -124,6 +128,8 @@ pub fn run(tree: &Tree, entries: u32) -> Result<(), String> {
         ms(total),
         mb(peak)
     );
+    let user = user_places(scanned);
+    measure("clean-up groups", || groups(tree, root, &user, now, None));
 
     let p = places(tree, root, None);
     for &folder in &p.where_space_goes {
@@ -155,5 +161,16 @@ pub fn run(tree: &Tree, entries: u32) -> Result<(), String> {
         "  big and old: {} places",
         big_and_old(tree, root, None, now).len()
     );
+    let g = groups(tree, root, &user, now, None);
+    println!(
+        "  clean-up on {scanned}: {} rebuildable, {} temporary, {} old downloads; up to {:.2} GB",
+        g.rebuildable.len(),
+        g.temp.len(),
+        g.old_downloads.len(),
+        can_free_total(&g, 0) as f64 / 1e9
+    );
+    for &folder in g.rebuildable.iter().take(5) {
+        println!("  rebuildable: {}", tree.path(folder, '\\'));
+    }
     Ok(())
 }
