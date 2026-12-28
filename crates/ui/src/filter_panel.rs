@@ -304,7 +304,7 @@ fn typed_period(text: &str, now: u32) -> Option<Option<RangeInclusive<u32>>> {
     parsed
         .errors
         .is_empty()
-        .then(|| Some(parsed.filter.modified))
+        .then_some(Some(parsed.filter.modified))
 }
 
 /// The dates between the «From … to» fields, both included: from the first second of the first to the last of the

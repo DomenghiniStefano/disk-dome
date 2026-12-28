@@ -83,11 +83,9 @@ pub fn sid_text(sid: &[u8]) -> String {
         .iter()
         .fold(0u64, |value, &byte| (value << u8::BITS) | u64::from(byte));
     let mut text = format!("{SID_PREFIX}{revision}{SID_DASH}{authority}");
-    for part in sid.get(SID_HEAD..).unwrap_or_default().chunks_exact(4) {
-        let mut bytes = [0; 4];
-        bytes.copy_from_slice(part);
+    for part in sid.get(SID_HEAD..).unwrap_or_default().as_chunks::<4>().0 {
         text.push(SID_DASH);
-        text.push_str(&u32::from_le_bytes(bytes).to_string());
+        text.push_str(&u32::from_le_bytes(*part).to_string());
     }
     text
 }
