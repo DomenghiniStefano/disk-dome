@@ -2,7 +2,7 @@
 //! the colours each choice needs, handed in by the interface from the tokens. The age buckets are core's
 //! (`diskdome_core::age`), the same the side panel and the Timeline count.
 
-pub use diskdome_core::age::{AGES, age_bucket};
+pub use diskdome_core::{AGES, age_bucket};
 
 use crate::render::Palette;
 

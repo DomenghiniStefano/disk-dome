@@ -68,6 +68,7 @@ mod tests {
             entry: 0,
             category: 0,
             shade: 0,
+            mtime: 0,
             depth: 1,
             kind: RectKind::File,
         }
