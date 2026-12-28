@@ -64,6 +64,11 @@ export global Size {
     // takes the room the others leave, and a count (48: Files, Folders), narrower than a number.
     out property <length> column-min-name: 200px;
     out property <length> column-min-count: 48px;
+    // The File list's own (§ 4.9): Folder's width and minimum (the column that takes the room left, never under 160),
+    // its Name's minimum (160, narrower than the Tree's), and Type, the extension (72).
+    out property <length> column-folder: 160px;
+    out property <length> column-min-list-name: 160px;
+    out property <length> column-type: 72px;
     // The header's resize grip on a column's right edge (`crates/dome-ui/ui/components/table/table.slint`: a 6 px
     // handle), and what Shift+← / Shift+→ move a column by (8 px).
     out property <length> table-grip: 6px;
