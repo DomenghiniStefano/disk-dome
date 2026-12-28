@@ -87,6 +87,13 @@ impl FilteredTotals {
         self.passed.get(i as usize).is_some_and(|p| p.files != 0)
     }
 
+    /// Whether entry `i` stays and is a match of its own (§ 6.6, Search): a file that passed, a folder whose name or a
+    /// folder's above it matches the search; false for a folder kept only on the way to a match, which the tree shows in
+    /// `ink-faint`. Without a search every entry that stays is a match.
+    pub fn matched(&self, i: u32) -> bool {
+        self.passes(i) && self.inherited.named(i as usize)
+    }
+
     /// The totals per extension and per category of the files that passed.
     pub fn stats(&self, tree: &Tree) -> Stats {
         stats_where(tree, |i| self.passed.get(i).is_some_and(|p| p.files != 0))
@@ -97,7 +104,7 @@ impl FilteredTotals {
 mod tests {
     use super::{FilteredTotals, Passed};
     use crate::testing::add;
-    use crate::{FileCategory, Filter, Tree, flag};
+    use crate::{FileCategory, Filter, MatchMode, NameQuery, Tree, flag};
 
     /// `.` holding `Videos\{a.mp4 (100), b.mp4 (50)}`, `Docs\{c.txt (5)}` and `d.mkv (30)`.
     fn drive() -> (Tree, [u32; 3]) {
@@ -138,6 +145,30 @@ mod tests {
         assert_eq!(of(root), (150, 150, 2), "d.mkv is 30 bytes");
         assert!(totals.passes(videos));
         assert!(!totals.passes(docs), "no file inside passes");
+    }
+
+    #[test]
+    fn a_folder_kept_for_the_path_is_no_match() {
+        let (t, [root, videos, docs]) = drive();
+        let mut totals = FilteredTotals::default();
+        let search = |text: &str| Filter {
+            name: Some(NameQuery::new(text, MatchMode::Words, false).expect("words")),
+            ..Filter::default()
+        };
+        totals.compute(&t, &search("a.mp4"));
+        assert!(totals.passes(videos) && !totals.matched(videos), "on the way");
+        assert!(totals.passes(root) && !totals.matched(root));
+        let file = (0..t.len() as u32).find(|&i| t.name(i) == "a.mp4");
+        assert!(file.is_some_and(|f| totals.matched(f)));
+        totals.compute(&t, &search("videos"));
+        assert!(totals.matched(videos), "its own name");
+        assert!(t.children(videos).iter().all(|&f| totals.matched(f)));
+        assert!(!totals.passes(docs) && !totals.matched(docs));
+        totals.compute(&t, &Filter::default());
+        assert!(
+            [root, videos, docs].into_iter().all(|f| totals.matched(f)),
+            "no search: whatever stays"
+        );
     }
 
     #[test]
