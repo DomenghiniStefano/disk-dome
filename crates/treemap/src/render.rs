@@ -151,6 +151,8 @@ struct Paint {
 }
 
 /// A [`Fill`]'s colours as channels, derived once per frame; shared by the rectangles, the rings and the layers.
+// One value per frame, on the stack: the variants' sizes cost nothing, a box would cost an allocation.
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum DataColours {
     Category([[Rgb; SHADES]; CATEGORIES]),
     Age { now: u32, ramp: [Rgb; AGES] },
