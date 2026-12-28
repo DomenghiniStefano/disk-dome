@@ -574,9 +574,11 @@ fn a_click_on_the_panel_closes_the_list_and_lands() {
     );
 }
 
-/// Both closed, and nothing left over the window: a click reaches «Behind».
+/// Both closed, and nothing left over the window: a click reaches «Behind». The list is proved gone by that click, not
+/// by `list-open`: the select goes with the panel's content in the turn its list closes, and its `changed is-open`,
+/// which copies the state out, may not run before it goes (`changed` handlers of one turn run in no set order,
+/// `docs/slint.md` › Slint 1.19 traps). A list left open would cover the window and take the click.
 fn assert_both_closed(headless: &mut Headless, harness: &KitPopupHarness) {
-    assert!(!harness.get_list_open(), "the list closed");
     assert!(!harness.get_nest_open(), "the panel closed");
     let (x, y) = behind(harness);
     headless.click(x, y);
