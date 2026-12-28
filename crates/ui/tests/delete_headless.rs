@@ -415,8 +415,10 @@ fn try_again_does_what_failed() {
     ops.fail("Users");
     ask_recycle(&mut headless, &window, &drive, &[USERS]);
     let api = window.global::<DeleteApi>();
-    api.invoke_answered(true);
+    // Answered as the user does, so the confirmation closes: then «Try again» could be seen opening it again.
+    headless.key(Key::Return);
     done(&mut headless);
+    assert!(!api.get_shown());
     assert!(ops.recycled().is_empty());
 
     ops.heal("Users");
