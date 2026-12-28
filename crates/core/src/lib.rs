@@ -10,6 +10,7 @@
 //! MFT record number for NTFS), then calls [`Tree::finish`], which links the children of every
 //! folder and sums the folder totals bottom-up.
 
+mod age;
 pub mod attr;
 mod calendar;
 pub mod category;
@@ -32,7 +33,9 @@ mod summary_compare;
 mod summary_file;
 mod summary_prune;
 mod tree;
+pub mod views;
 
+pub use age::{AGE_EDGES_DAYS, AGES, age_bucket};
 pub use calendar::civil_from_days;
 pub use category::{FileCategory, category_of};
 pub use derived::Derived;
