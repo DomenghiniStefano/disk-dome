@@ -5,11 +5,11 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use diskdome_core::FileCategory;
 use diskdome_core::stats::Stats;
-use diskdome_treemap::{CATEGORIES, MapSource, NamesMode, SHADES, Theme};
+use diskdome_treemap::{CATEGORIES, NamesMode, SHADES, Theme};
 use slint::{
     ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel, Weak,
 };
@@ -90,7 +90,10 @@ fn fake_map() -> (MapView, Stats) {
     }
     tree.finish(root);
     let stats = diskdome_core::stats(&tree);
-    (MapView::new(TreeDrive::new(Arc::new(tree), &stats)), stats)
+    (
+        MapView::new(TreeDrive::new(Arc::new(RwLock::new(tree)), &stats)),
+        stats,
+    )
 }
 
 /// The name of file number `file` of a folder, in `category`: its extension, or for System one of Windows' own files.
@@ -799,7 +802,7 @@ mod tests {
             map.layout
                 .rects()
                 .iter()
-                .filter(|r| r.kind == RectKind::File && wanted(map.drive.name(r.entry)))
+                .filter(|r| r.kind == RectKind::File && wanted(&map.drive.name(r.entry)))
                 .count()
         };
         let mp4 = drawn_files(&|name| name.ends_with(".mp4"));
@@ -894,7 +897,8 @@ mod tests {
             }
         }
         let (map, stats) = fake_map();
-        let tree = map.drive.tree();
+        let drive = map.drive.read();
+        let tree = drive.tree();
         let files = (0..tree.len() as u32)
             .filter(|&entry| !tree.is_dir(entry))
             .count();

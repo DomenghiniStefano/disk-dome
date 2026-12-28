@@ -6,7 +6,7 @@
 
 use std::rc::Rc;
 
-use diskdome_treemap::Theme as MapTheme;
+use diskdome_treemap::{MapSource, Theme as MapTheme};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use crate::explore::{ExploreWindow, Explorer};
@@ -191,11 +191,13 @@ fn show_drawn(
 pub(crate) fn show_hover(api: &ExploreApi<'_>, map: &MapView) {
     api.set_map_hover_rect(map.hover.map_or(EMPTY_RECT, |hit| rect(hit.rect)));
     let (name, size, share) = map.hover.map_or_else(Default::default, |hit| {
-        let size = map.drive.size(hit.entry);
+        let root = map.root();
+        let drive = map.drive.read();
+        let size = drive.size(hit.entry);
         (
-            map.drive.name(hit.entry).to_owned(),
+            drive.name(hit.entry).to_owned(),
             size_text(size as f64),
-            percent_text(size, map.drive.size(map.root())),
+            percent_text(size, drive.size(root)),
         )
     });
     api.set_hovered_name(SharedString::from(name));
@@ -205,11 +207,12 @@ pub(crate) fn show_hover(api: &ExploreApi<'_>, map: &MapView) {
 
 /// The breadcrumb: the folders from the drive down to the map's root.
 pub(crate) fn show_trail(api: &ExploreApi<'_>, map: &MapView) {
-    let items: Vec<BreadcrumbItem> = map
-        .trail()
+    let trail = map.trail();
+    let drive = map.drive.read();
+    let items: Vec<BreadcrumbItem> = trail
         .into_iter()
         .map(|folder| BreadcrumbItem {
-            text: SharedString::from(map.drive.name(folder)),
+            text: SharedString::from(drive.name(folder)),
             ..BreadcrumbItem::default()
         })
         .collect();

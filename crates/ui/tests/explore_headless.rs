@@ -11,9 +11,9 @@
 
 mod support;
 
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
-use diskdome_core::Tree;
+use diskdome_core::SharedTree;
 use diskdome_platform::clock::offset_at;
 use diskdome_ui::explore::{forget_on, install_on, prepare, show_on};
 use diskdome_ui::generated::{
@@ -79,7 +79,7 @@ const USERS_MODIFIED: u32 = 1_794_484_800;
 /// `C:\` holding `Users` (11 MB: `a.txt` 9 MB, `b2.txt` and `b10.txt` 1 MB each; modified `USERS_MODIFIED`), `Games`
 /// (8 MB in `big.pak`) and `notes.txt` (2 MB): 21 MB. By size `Users`, `Games`, `notes.txt`; by name `Games`, `Users`,
 /// `notes.txt`; by files inside `Users` (3), `Games` (1), then `notes.txt`, a file.
-fn scan() -> Arc<Tree> {
+fn scan() -> SharedTree {
     let mut tree = empty();
     let root = add(&mut tree, "C:\\", 0, 0, true);
     let users = add(&mut tree, "Users", root, 0, true);
@@ -91,18 +91,18 @@ fn scan() -> Arc<Tree> {
     add(&mut tree, "big.pak", games, 8_000_000, false);
     add(&mut tree, "notes.txt", root, 2_000_000, false);
     tree.finish(root);
-    Arc::new(tree)
+    Arc::new(RwLock::new(tree))
 }
 
 /// Another drive: `D:\` holding `notes.txt` (5 MB) and `film.mkv` (1 MB). By size `notes.txt` first, by name
 /// `film.mkv`.
-fn other_drive() -> Arc<Tree> {
+fn other_drive() -> SharedTree {
     let mut tree = empty();
     let root = add(&mut tree, "D:\\", 0, 0, true);
     add(&mut tree, "notes.txt", root, 5_000_000, false);
     add(&mut tree, "film.mkv", root, 1_000_000, false);
     tree.finish(root);
-    Arc::new(tree)
+    Arc::new(RwLock::new(tree))
 }
 
 /// The screen in its window over `scan()`, C:'s.
@@ -110,7 +110,7 @@ struct Window {
     headless: Headless,
     harness: KitExploreHarness,
     /// C:'s scan, to show it again.
-    c: Arc<Tree>,
+    c: SharedTree,
 }
 
 impl Window {
@@ -132,7 +132,7 @@ impl Window {
     }
 
     /// `drive`'s scan `tree` shown, as when its tab becomes the current one.
-    fn show(&mut self, drive: &str, tree: Arc<Tree>) {
+    fn show(&mut self, drive: &str, tree: SharedTree) {
         show_on(&self.harness, drive, tree, None);
         self.headless.settle();
     }

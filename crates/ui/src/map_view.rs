@@ -4,10 +4,10 @@
 //! draws a real scan with it (`src/explore.rs`), the Kit its fake drive (`src/kit_treemap.rs`). No Slint window in it,
 //! so the tests reach it.
 
-use std::sync::Arc;
+use std::sync::RwLockReadGuard;
 
 use diskdome_core::stats::{Extension, Stats};
-use diskdome_core::{FileCategory, Tree, category_of};
+use diskdome_core::{FileCategory, SharedTree, Tree, category_of};
 use diskdome_treemap::{
     CATEGORIES, CoreSource, Dim, Direction, Label, LabelMetrics, Layout, MapRect, MapSource,
     MapStyle, NamePlacer, NamesMode, Palette, RectKind, Renderer, Theme, Tier, neighbour,
@@ -18,6 +18,7 @@ use crate::file_types::{Highlight, Look, shade_slot, shaded_extensions, ui_categ
 use crate::generated::{
     FileCategory as UiCategory, TreemapDirection, TreemapLabel, TreemapLabelTier, TreemapRect,
 };
+use crate::explore_tree::read;
 use crate::table_cells::size_text;
 
 /// The map's style: the default (§ 4.4).
@@ -82,9 +83,12 @@ pub fn map_direction(direction: TreemapDirection) -> Direction {
 
 /// A scanned tree as the map reads it: sizes, children and names in place, and a byte per entry for its colour's
 /// category and another for its shade. Those two are copied once out of a `CoreSource`, which borrows the tree and so
-/// cannot be kept beside the `Arc` (an owning source in `diskdome-treemap` would save the copy).
+/// cannot be kept beside the `SharedTree` (an owning source in `diskdome-treemap` would save the copy); an entry added
+/// since (an edit of the model) takes its colour from its name.
 pub struct TreeDrive {
-    tree: Arc<Tree>,
+    tree: SharedTree,
+    /// The three largest extensions of each category with their shades: the colour of an entry added since.
+    shaded: Vec<(Extension, FileCategory, u8)>,
     category: Vec<u8>,
     shade: Vec<u8>,
 }
@@ -92,7 +96,7 @@ pub struct TreeDrive {
 impl TreeDrive {
     /// `tree`'s colours: every file in its category, the three largest extensions of each category (`stats`, the side
     /// panel's totals) in their shades (§ 2.1 «the exact shade»).
-    pub fn new(tree: Arc<Tree>, stats: &Stats) -> Self {
+    pub fn new(tree: SharedTree, stats: &Stats) -> Self {
         let shaded: Vec<(Extension, FileCategory, u8)> = shaded_extensions(stats)
             .into_iter()
             .filter_map(|(row, shade)| {
@@ -103,6 +107,7 @@ impl TreeDrive {
             })
             .collect();
         let (category, shade) = {
+            let tree = read(&tree);
             let source =
                 CoreSource::new(&tree, |tree, entry| file_colour(&shaded, tree.name(entry)));
             let entries = 0..u32::try_from(tree.len()).unwrap_or(u32::MAX);
@@ -116,17 +121,58 @@ impl TreeDrive {
         };
         Self {
             tree,
+            shaded,
             category,
             shade,
         }
     }
 
-    pub fn tree(&self) -> &Tree {
+    /// The tree this map is of, to tell it from another scan's.
+    pub fn shared(&self) -> &SharedTree {
         &self.tree
     }
 
+    /// The tree and its colours under the read lock, as the layout and the names read them: never held across another
+    /// call of this drive.
+    pub fn read(&self) -> DriveRead<'_> {
+        DriveRead {
+            tree: read(&self.tree),
+            drive: self,
+        }
+    }
+
     pub fn root(&self) -> u32 {
-        self.tree.root
+        self.read().tree.root
+    }
+
+    pub fn size(&self, entry: u32) -> u64 {
+        self.read().size(entry)
+    }
+
+    pub fn name(&self, entry: u32) -> String {
+        self.read().name(entry).to_owned()
+    }
+
+    /// The folder a zoom on `entry` goes to: itself for a folder, its folder for a file.
+    pub fn folder_of(&self, entry: u32) -> u32 {
+        self.read().folder_of(entry)
+    }
+
+    /// The folders from the root down to `entry`, both in; only `entry` when the walk up never meets the root.
+    pub fn trail(&self, entry: u32) -> Vec<u32> {
+        self.read().trail(entry)
+    }
+}
+
+/// A [`TreeDrive`] under the read lock.
+pub struct DriveRead<'a> {
+    tree: RwLockReadGuard<'a, Tree>,
+    drive: &'a TreeDrive,
+}
+
+impl DriveRead<'_> {
+    pub fn tree(&self) -> &Tree {
+        &self.tree
     }
 
     pub fn name(&self, entry: u32) -> &str {
@@ -137,7 +183,6 @@ impl TreeDrive {
         }
     }
 
-    /// The folder a zoom on `entry` goes to: itself for a folder, its folder for a file.
     pub fn folder_of(&self, entry: u32) -> u32 {
         if self.tree.is_dir(entry) {
             entry
@@ -155,7 +200,6 @@ impl TreeDrive {
             .unwrap_or(self.tree.root)
     }
 
-    /// The folders from the root down to `entry`, both in; only `entry` when the walk up never meets the root.
     pub fn trail(&self, entry: u32) -> Vec<u32> {
         let mut trail = vec![entry];
         let mut at = entry;
@@ -170,6 +214,11 @@ impl TreeDrive {
         }
         vec![entry]
     }
+
+    /// The colour of an entry the scan's copy does not have: one added by an edit of the model.
+    fn added_colour(&self, i: u32) -> (u8, u8) {
+        file_colour(&self.drive.shaded, self.name(i))
+    }
 }
 
 /// A file's colour in the map: its category and, for one of its category's three largest extensions, that one's shade.
@@ -183,9 +232,17 @@ fn file_colour(shaded: &[(Extension, FileCategory, u8)], name: &str) -> (u8, u8)
     (category as u8, shade)
 }
 
-impl MapSource for TreeDrive {
+/// Whether the file named `name`, drawn as `r`, is one of `highlight`'s: by its extension and the category its colour
+/// says.
+fn covers(highlight: Highlight, name: &str, r: &MapRect) -> bool {
+    FileCategory::ALL
+        .get(usize::from(r.category))
+        .is_some_and(|&category| highlight.covers(&Extension::of(name), category))
+}
+
+impl MapSource for DriveRead<'_> {
     fn size(&self, i: u32) -> u64 {
-        self.tree.size[i as usize]
+        self.tree.size.get(i as usize).copied().unwrap_or(0)
     }
 
     fn is_dir(&self, i: u32) -> bool {
@@ -197,11 +254,19 @@ impl MapSource for TreeDrive {
     }
 
     fn category(&self, i: u32) -> u8 {
-        self.category[i as usize]
+        self.drive
+            .category
+            .get(i as usize)
+            .copied()
+            .unwrap_or_else(|| self.added_colour(i).0)
     }
 
     fn shade(&self, i: u32) -> u8 {
-        self.shade[i as usize]
+        self.drive
+            .shade
+            .get(i as usize)
+            .copied()
+            .unwrap_or_else(|| self.added_colour(i).1)
     }
 
     fn name_chars(&self, i: u32) -> u32 {
@@ -269,7 +334,7 @@ impl MapView {
     }
 
     pub fn root(&self) -> u32 {
-        self.zoom.last().copied().unwrap_or(self.drive.root())
+        self.zoom.last().copied().unwrap_or_else(|| self.drive.root())
     }
 
     /// Takes the size the map reports, in pixels; false when there is nothing new to draw (the same size, or none: a
@@ -288,10 +353,10 @@ impl MapView {
 
     /// Lays the zoom root out over the current size and draws it.
     pub fn draw(&mut self, colours: &Colours) -> SharedPixelBuffer<Rgba8Pixel> {
-        let (width, height) = self.size;
+        let ((width, height), root) = (self.size, self.root());
         self.layout.compute(
-            &self.drive,
-            self.root(),
+            &self.drive.read(),
+            root,
             width,
             height,
             &STYLE.layout_options(),
@@ -337,16 +402,17 @@ impl MapView {
     /// physical pixels, the names' sizes in logical ones, § 4.4), faded on the rectangles the highlight dims. Placed
     /// again only when the layout (a resize, a zoom), the «Names» choice or the scale changed; a highlight reuses them.
     pub fn labels(&mut self, scale: f32) -> Vec<TreemapLabel> {
+        let kept = self.kept();
+        let drive = self.drive.read();
         if self.placed != Some((self.names, scale)) {
             self.placer.place(
                 &self.layout,
-                &self.drive,
+                &drive,
                 self.names,
                 &LabelMetrics::at_scale(scale),
             );
             self.placed = Some((self.names, scale));
         }
-        let kept = self.kept();
         self.placer
             .labels()
             .iter()
@@ -354,24 +420,24 @@ impl MapView {
                 let faded = kept
                     .as_ref()
                     .is_some_and(|keep| !keep.get(label.item as usize).copied().unwrap_or(false));
-                self.treemap_label(label, faded)
+                self.treemap_label(&drive, label, faded)
             })
             .collect()
     }
 
-    fn treemap_label(&self, label: &Label, faded: bool) -> TreemapLabel {
+    fn treemap_label(&self, drive: &DriveRead<'_>, label: &Label, faded: bool) -> TreemapLabel {
         let item = self.layout.rects().get(label.item as usize);
         let category = item.map_or(0, |item| item.category);
         let (tier, detail) = match label.tier {
             Tier::NameSize => (
                 TreemapLabelTier::NameSize,
-                size_text(self.drive.size(label.entry) as f64),
+                size_text(drive.size(label.entry) as f64),
             ),
             Tier::Name => (TreemapLabelTier::Name, String::new()),
             Tier::Small => (TreemapLabelTier::Small, String::new()),
         };
         TreemapLabel {
-            text: SharedString::from(self.drive.name(label.entry)),
+            text: SharedString::from(drive.name(label.entry)),
             detail: SharedString::from(detail),
             tier,
             category: FileCategory::ALL
@@ -415,22 +481,19 @@ impl MapView {
     /// extension or category (§ 4.4: choosing one there dims the rest); none when nothing is highlighted.
     pub fn kept(&self) -> Option<Vec<bool>> {
         let highlight = self.highlight?;
+        let drive = self.drive.read();
         Some(
             self.layout
                 .rects()
                 .iter()
-                .map(|r| r.kind == RectKind::File && self.covered_by(highlight, r))
+                .map(|r| r.kind == RectKind::File && covers(highlight, drive.name(r.entry), r))
                 .collect(),
         )
     }
 
     /// Whether the file drawn as `r` is one of `highlight`'s: by its extension and the category its colour says.
     pub fn covered_by(&self, highlight: Highlight, r: &MapRect) -> bool {
-        FileCategory::ALL
-            .get(usize::from(r.category))
-            .is_some_and(|&category| {
-                highlight.covers(&Extension::of(self.drive.name(r.entry)), category)
-            })
+        covers(highlight, self.drive.read().name(r.entry), r)
     }
 
     /// § 6.1 on a press: a click selects the item under it, Ctrl+click adds or removes it, a click on nothing clears.
@@ -577,8 +640,12 @@ impl MapView {
 
     /// Zooms to the folder of `entry`; false when that is where the map already is.
     pub fn zoom_to(&mut self, entry: u32) -> bool {
-        let folder = self.drive.folder_of(entry);
-        if folder == self.root() || self.drive.size(folder) == 0 {
+        let (folder, size) = {
+            let drive = self.drive.read();
+            let folder = drive.folder_of(entry);
+            (folder, drive.size(folder))
+        };
+        if folder == self.root() || size == 0 {
             return false;
         }
         self.zoom.push(folder);

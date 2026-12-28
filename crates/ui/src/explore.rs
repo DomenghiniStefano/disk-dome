@@ -14,14 +14,14 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use diskdome_core::Tree;
+use diskdome_core::SharedTree;
 use diskdome_core::stats::Stats;
 use dome_ui::table_columns::{Column, TableColumns};
 use slint::{ComponentHandle, Image, Model, ModelNotify, ModelRc, ModelTracker, SharedString, Weak};
 
 use crate::explore_map::{self, Show};
 use crate::explore_selection::{self, Selection};
-use crate::explore_tree::{Sort, SortKey, TreeRows};
+use crate::explore_tree::{Sort, SortKey, TreeRows, read};
 use crate::file_types::{FileTypes, Highlight, Look, WindowLook};
 use crate::generated::{
     ExploreApi, FileTypesFilter, InkTone, MainWindow, TableCell, TableColumn, TableEntryKind,
@@ -120,8 +120,8 @@ impl Prepared {
 }
 
 /// [`Prepared`] for `tree`: seconds on a large drive, so off the interface's thread.
-pub fn prepare(tree: Arc<Tree>) -> Prepared {
-    let stats = diskdome_core::stats(&tree);
+pub fn prepare(tree: SharedTree) -> Prepared {
+    let stats = diskdome_core::stats(&read(&tree));
     Prepared {
         rows: TreeRows::new(tree.clone()),
         drive: TreeDrive::new(tree, &stats),
@@ -132,7 +132,7 @@ pub fn prepare(tree: Arc<Tree>) -> Prepared {
 /// Shows `drive`'s scan `tree` in the main window's Explore: as the user left it when Explore has shown this tree for
 /// the drive before, else a new scan, its root open, nothing selected, built from `prepared` when it was prepared for
 /// this tree (computed here otherwise).
-pub fn show(window: &MainWindow, drive: &str, tree: Arc<Tree>, prepared: Option<Prepared>) {
+pub fn show(window: &MainWindow, drive: &str, tree: SharedTree, prepared: Option<Prepared>) {
     show_on(window, drive, tree, prepared);
 }
 
@@ -169,8 +169,8 @@ pub fn restore(window: &MainWindow, drive: &str, place: &ExplorePlace) {
 }
 
 /// The identity a place keeps of its tree.
-fn tree_id(tree: &Tree) -> usize {
-    std::ptr::from_ref(tree).addr()
+fn tree_id(tree: &SharedTree) -> usize {
+    Arc::as_ptr(tree).addr()
 }
 
 /// [`install`] on any window that shows Explore.
@@ -195,7 +195,7 @@ pub fn install_on<C: ExploreWindow>(window: &C) {
 pub fn show_on<C: ExploreWindow>(
     window: &C,
     drive: &str,
-    tree: Arc<Tree>,
+    tree: SharedTree,
     prepared: Option<Prepared>,
 ) {
     if explorer::<C>().is_none() {
@@ -248,14 +248,16 @@ impl Explore {
     }
 
     /// Whether this is a scan of `tree` itself.
-    fn shows(&self, tree: &Tree) -> bool {
-        std::ptr::eq(self.rows.tree(), tree)
+    fn shows(&self, tree: &SharedTree) -> bool {
+        Arc::ptr_eq(self.rows.shared(), tree)
     }
 
     /// Row `row` as the table draws it: its cells in the shown columns' order, its place in the tree, its selection.
     fn row(&self, row: usize, columns: &ColumnsState) -> Option<TableRow> {
         let place = self.rows.locate(row)?;
+        let (expandable, expanded) = (self.rows.expandable(row), self.rows.expanded(row));
         let entry = place.entry;
+        // After the rows' own calls: each takes the read lock, and none is taken twice at once.
         let tree = self.rows.tree();
         let at = entry as usize;
         let size = tree.size[at];
@@ -275,8 +277,8 @@ impl Explore {
         Some(TableRow {
             depth: i32::try_from(place.depth).unwrap_or(i32::MAX),
             parent: place.parent.map_or(-1, dome_ui::to_int),
-            expandable: self.rows.expandable(row),
-            expanded: self.rows.expanded(row),
+            expandable,
+            expanded,
             kind: if tree.is_dir(entry) {
                 TableEntryKind::Folder
             } else {
@@ -432,7 +434,13 @@ impl<C: ExploreWindow> Explorer<C> {
     }
 
     /// `drive`'s Explore in the window: the one kept for this very tree, else a new one in its place.
-    fn show(self: &Rc<Self>, window: &C, drive: &str, tree: Arc<Tree>, prepared: Option<Prepared>) {
+    fn show(
+        self: &Rc<Self>,
+        window: &C,
+        drive: &str,
+        tree: SharedTree,
+        prepared: Option<Prepared>,
+    ) {
         let api = window.api();
         let types = {
             let mut scans = self.scans.borrow_mut();
@@ -446,7 +454,7 @@ impl<C: ExploreWindow> Explorer<C> {
             }
             let at = kept.unwrap_or_else(|| {
                 let prepared = prepared
-                    .filter(|parts| std::ptr::eq(parts.drive.tree(), &*tree))
+                    .filter(|parts| Arc::ptr_eq(parts.drive.shared(), &tree))
                     .unwrap_or_else(|| prepare(tree.clone()));
                 let types = window.file_types(&prepared.stats);
                 let explore = Explore::new(drive, prepared.rows, prepared.drive, types);
@@ -522,7 +530,7 @@ impl<C: ExploreWindow> Explorer<C> {
             selected: explore.selection.entries().to_vec(),
             cursor,
             zoom: explore.map.root(),
-            tree: tree_id(explore.rows.tree()),
+            tree: tree_id(explore.rows.shared()),
         })
     }
 
@@ -536,9 +544,9 @@ impl<C: ExploreWindow> Explorer<C> {
             };
             let shown = scans.shown == Some(at);
             let explore = &mut scans.list[at];
-            let tree = explore.rows.tree();
-            let fits = |entry: &u32| (*entry as usize) < tree.len();
-            if tree_id(tree) != place.tree
+            let entries = explore.rows.tree().len();
+            let fits = |entry: &u32| (*entry as usize) < entries;
+            if tree_id(explore.rows.shared()) != place.tree
                 || !fits(&place.zoom)
                 || !place.selected.iter().all(fits)
                 || !place.cursor.iter().all(fits)

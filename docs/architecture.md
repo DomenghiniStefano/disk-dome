@@ -196,7 +196,9 @@ be built again on next use; the other edits keep both right.
 
 The interface shares the tree as `SharedTree`, an `Arc<RwLock<Tree>>`: workers read under the read lock, each edit takes
 the write lock for its few microseconds, and `generation()` tells a reader that kept numbers of the tree that they are
-stale.
+stale. On the interface's thread Explore takes the read lock once per call and never twice at once
+(`crates/ui/src/explore_tree.rs`): a second read on the same thread can wait forever behind a writer queued between the
+two.
 
 ## Administrator rights
 
@@ -289,8 +291,9 @@ Redrawn only on resize, zoom or a change of style: the CPU draws into an RGBA bu
 integration sits behind an `unstable-wgpu-*` feature) only where the profiler asks for it.
 
 `diskdome-treemap`, reading any tree through `MapSource` (`CoreSource` reads `diskdome_core::Tree` in place; the
-interface's `TreeDrive`, `crates/ui/src/map_view.rs`, owns the scan's `Arc<Tree>` and keeps a copy of the two colour
-bytes per entry `CoreSource` computes, since a borrowing source cannot sit beside the `Arc`):
+interface's `TreeDrive`, `crates/ui/src/map_view.rs`, holds the scan's `SharedTree` and keeps a copy of the two colour
+bytes per entry `CoreSource` computes, since a borrowing source cannot sit beside the `Arc`; it reads the tree as
+`DriveRead`, under the read lock, and an entry added since takes its colour from its name):
 
 - `layout`: squarified, files only, with an explicit stack; what is under 2 px becomes the folder's remainder,
   coloured with its largest category; the gaps, the «Folders» frames and the free-space block of
