@@ -148,12 +148,15 @@ pub fn set_filter_on<C: ExploreWindow>(window: &C, drive: &str, filtered: Option
             Some(kept) => (Some(kept.rows), Some(kept.stats), kept.search),
             None => (None, None, false),
         };
-        // A search opens every folder on its way (§ 6.6); the folders open before it come back once it ends.
+        // A search opens every folder on its way (§ 6.6); the folders open before it come back once it ends. The rows
+        // kept for that hold no totals: only the shown ones do.
         let base = explore.before_search.take();
         let rows = base.as_ref().unwrap_or(&explore.rows).filtered(row_filter);
         let before = std::mem::replace(&mut explore.rows, rows);
         if search {
-            explore.before_search = Some(base.unwrap_or(before));
+            let mut kept = base.unwrap_or(before);
+            kept.drop_filter();
+            explore.before_search = Some(kept);
             explore.rows.expand_all(0);
         }
         if explore.rows.sort() != sort {
@@ -162,6 +165,8 @@ pub fn set_filter_on<C: ExploreWindow>(window: &C, drive: &str, filtered: Option
         explore.cursor = cursor.filter(|&entry| explore.rows.row_of(entry).is_some());
         explore.types = window.file_types(stats.as_ref().unwrap_or(&explore.stats));
         if let Some(api) = api {
+            // A new list starts on the file types: «File ages» again while the map is coloured by age (§ 4.5).
+            explore_map::show_ages(api, explore);
             api.set_cursor_row(
                 explore
                     .cursor
@@ -371,6 +376,11 @@ pub fn refresh_on<C: ExploreWindow>(window: &C, drive: &str) {
     explorer.update(window, drive, |explore, api| {
         let cursor = api.map_or(explore.cursor, |api| cursor_entry(explore, api));
         explore.rows = explore.rows.refreshed();
+        // The rows kept from before a search open again on the edited tree, with the folder counts just read.
+        explore.before_search = explore
+            .before_search
+            .as_ref()
+            .map(|kept| kept.refreshed_beside(&explore.rows));
         {
             let tree = explore.rows.tree();
             explore.selection.retain(|entry| in_tree(&tree, entry));
@@ -811,6 +821,8 @@ impl<C: ExploreWindow> Explorer<C> {
             explore_selection::show(&api, explore);
             explore_map::show_hover(&api, &explore.map);
             explore_map::show_trail(&api, &explore.map);
+            // A new scan's list, or one made under a filter while another drive was shown, follows the map's colours.
+            explore_map::show_ages(&api, explore);
             explore.types.clone()
         };
         self.show_columns(&api);

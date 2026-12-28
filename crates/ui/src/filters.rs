@@ -1,27 +1,29 @@
 //! Search and written filters (`docs/screens.md` § 6.6, § 6.1, § 2.1; `ui/screens/filters-api.slint`): each tab's
 //! search field, its chips and text, understood by the engine's parser (`diskdome_core::parse_search`) on the
 //! interface's thread, then counted on a worker (`FilteredTotals`, the folders that stay, the file types), never on the
-//! interface's thread: each recompute has a ticket and a stale one is dropped. What comes back goes to Explore
-//! (`explore::set_filter`: the rows, the side panel, the map's dim; the File list follows the dim), and to the filter
-//! bar, the status bar, the empty states and the selection's hidden badge. A complete filter becomes a chip on Space or
-//! Enter; an error says what is wrong and blocks nothing. The recent searches are kept in the settings.
+//! interface's thread: one count runs per drive, the latest one wanted waits for it, and each has a ticket so a stale
+//! one is dropped. What comes back goes to Explore (`explore::set_filter`: the rows, the side panel, the map's dim; the
+//! File list follows the dim), and to the filter bar, the status bar, the empty states and the selection's hidden badge.
+//! A complete filter becomes a chip on Space or Enter; an error says what is wrong and blocks nothing. The recent
+//! searches are kept in the settings.
 //!
 //! Gives the later parts [`set`], [`clear`], [`totals`] and [`hidden_selected`] (rule 3: the selected items a filter
-//! hides are left out of actions, App 13).
+//! hides are left out of actions, App 13); `crate::scan` calls [`forget`] when a tab closes and [`forget_scan`] when its
+//! drive is scanned again, so no search keeps a tree alive.
 //!
 //! Not done here: the Filters panel (Ctrl+Shift+F, «Save…», its own card); `owner:` filters nothing until the scan
 //! keeps the drive's owners by name.
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, RwLock};
 use std::thread::JoinHandle;
 
 use diskdome_core::stats::Stats;
 use diskdome_core::{
     FilterErrorKind, FilterKey, FilteredTotals, MatchMode, NameQuery, NameQueryErrorKind,
-    SharedTree, Suggestion, SuggestionKind, filter_key, parse_search, search_words, suggest,
+    SharedTree, Suggestion, SuggestionKind, Tree, filter_key, parse_search, search_words, suggest,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
 
@@ -49,6 +51,19 @@ const KEY_END: char = ':';
 const SPACE: &str = " ";
 /// Between the hidden items of the badge's tooltip, one a line.
 const LINE: &str = "\n";
+/// How many hidden items the badge's tooltip names before «and 5 more» (§ 6.1): a Ctrl+A can hide millions.
+const LISTED: usize = 10;
+
+/// A tree held without keeping it alive: a closed tab's or a replaced scan's leaves memory.
+type TreeRef = std::sync::Weak<RwLock<Tree>>;
+
+/// A tab's search as Back keeps it (§ 6.11): written as one line, with the field's options.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Written {
+    pub text: String,
+    pub match_case: bool,
+    pub regex: bool,
+}
 
 /// One tab's search: the field as the user left it, and what applies.
 #[derive(Default)]
@@ -67,12 +82,14 @@ struct Search {
     /// A name is searched in what applies, and nothing else filters.
     searching: bool,
     only_search: bool,
-    /// The selected entries the notice already told about (§ 6.1: it says it once).
+    /// The selected entries the notice already told about (§ 6.1: it says it once), sorted.
     told: Vec<u32>,
     /// The suggestions in the list, as `suggest` gave them.
     suggested: Vec<Suggestion>,
-    /// The tree and its generation the last count read: another one is counted again.
-    counted: Option<(SharedTree, u64)>,
+    /// The tree and its generation the last count read, not kept alive by it: another one is counted again.
+    counted: Option<(TreeRef, u64)>,
+    /// The count running on a worker and the latest one wanted after it.
+    counts: Slot<Count>,
 }
 
 impl Search {
@@ -84,6 +101,63 @@ impl Search {
             parts.push(text);
         }
         parts.join(SPACE)
+    }
+
+    /// Puts `written` in the field: its complete filters as chips, the rest as text.
+    fn put(&mut self, written: &str) {
+        (self.chips, self.text) = split(written);
+    }
+
+    /// Lets go of what was counted on a tree no longer shown (§ 6.1, rule 3: `hidden_selected` never reads another
+    /// tree's entries): the totals, the entries told about and the count waiting.
+    fn forget_tree(&mut self) {
+        self.totals = None;
+        self.told.clear();
+        self.ticket = 0;
+        self.counted = None;
+        self.counts.pending = None;
+    }
+}
+
+/// A count to run: the tree, the filter and the ticket it answers.
+struct Count {
+    tree: SharedTree,
+    filter: diskdome_core::Filter,
+    ticket: u64,
+}
+
+/// One drive's counts: one runs at a time, and the latest one wanted while it runs waits, replacing any that waited.
+/// Memory holds the totals shown and one count in flight, however fast the user types.
+struct Slot<J> {
+    running: bool,
+    pending: Option<J>,
+}
+
+impl<J> Default for Slot<J> {
+    fn default() -> Self {
+        Self {
+            running: false,
+            pending: None,
+        }
+    }
+}
+
+impl<J> Slot<J> {
+    /// `job` wanted: given back to start now when none runs, else it waits.
+    fn want(&mut self, job: J) -> Option<J> {
+        if self.running {
+            self.pending = Some(job);
+            return None;
+        }
+        self.running = true;
+        Some(job)
+    }
+
+    /// The running count ended: the one that waited, to start now.
+    fn ended(&mut self) -> Option<J> {
+        let next = self.pending.take();
+        self.running = next.is_some();
+        next
     }
 }
 
@@ -103,7 +177,8 @@ struct Filters {
     tickets: u64,
     sender: Sender<Done>,
     receiver: Receiver<Done>,
-    workers: Vec<JoinHandle<()>>,
+    /// The counts running, each with its drive.
+    workers: Vec<(SharedString, JoinHandle<()>)>,
 }
 
 impl Filters {
@@ -122,6 +197,13 @@ impl Filters {
 
     fn search(&self, drive: &str) -> Option<&Search> {
         self.searches.iter().find(|search| search.drive == drive)
+    }
+
+    /// `drive`'s search, if it has one: a count that ends after its tab closed makes none.
+    fn found_mut(&mut self, drive: &str) -> Option<&mut Search> {
+        self.searches
+            .iter_mut()
+            .find(|search| search.drive == drive)
     }
 
     /// `drive`'s search, made empty the first time.
@@ -152,23 +234,50 @@ fn with<T>(act: impl FnOnce(&mut Filters) -> T) -> Option<T> {
     FILTERS.with_borrow_mut(|filters| filters.as_mut().map(act))
 }
 
-/// `drive`'s search written as one line (`ext:mp4 vacanze`); empty without one. Back keeps it (`crate::navigation`).
-pub fn written(drive: &str) -> String {
-    with(|filters| filters.search(drive).map(Search::written))
-        .flatten()
-        .unwrap_or_default()
+/// The drive whose tab is shown; none on Start.
+fn shown_drive() -> Option<SharedString> {
+    with(|filters| filters.shown.clone()).filter(|drive| !drive.is_empty())
 }
 
-/// Puts `written` in `drive`'s search field, its complete filters as chips, and applies it (a drill-down, Back, a
-/// recent search).
-pub fn set(window: &MainWindow, drive: &str, written: &str) {
-    let (chips, text) = split(written);
+/// `drive`'s search written as one line (`ext:mp4 vacanze`), with the field's options; empty without one. Back keeps
+/// it (`crate::navigation`).
+pub fn written(drive: &str) -> Written {
+    with(|filters| {
+        filters.search(drive).map(|search| Written {
+            text: search.written(),
+            match_case: search.match_case,
+            regex: search.regex,
+        })
+    })
+    .flatten()
+    .unwrap_or_default()
+}
+
+/// Puts `written` in `drive`'s search field, its complete filters as chips, with its options, and applies it (a
+/// drill-down, Back).
+pub fn set(window: &MainWindow, drive: &str, written: &Written) {
     with(|filters| {
         let search = filters.search_mut(drive);
-        search.chips = chips;
-        search.text = text;
+        search.put(&written.text);
+        search.match_case = written.match_case;
+        search.regex = written.regex;
     });
     apply(window, drive);
+}
+
+/// `drive`'s tab closed: its search goes, and with it what it held of the scan.
+pub fn forget(drive: &str) {
+    with(|filters| filters.searches.retain(|search| search.drive != drive));
+}
+
+/// `drive` scanned again: its field stays, what was counted on the tree replaced goes; the new tree is counted when
+/// Explore shows it (`scan_shown`).
+pub fn forget_scan(drive: &str) {
+    with(|filters| {
+        if let Some(search) = filters.found_mut(drive) {
+            search.forget_tree();
+        }
+    });
 }
 
 /// «Clear filters» on `drive`: every filter goes, the name searched stays (§ 6.6).
@@ -204,19 +313,26 @@ pub fn tab_shown(window: &MainWindow, drive: &str) {
     show(window);
 }
 
-/// Explore shows a new tree of `drive` (a scan, an edit): what applies is counted again on it.
+/// Explore shows a new tree of `drive` (a scan, an edit): what applies is counted again on it, and what was counted on
+/// the old one is not read meanwhile.
 pub fn scan_shown(window: &MainWindow, drive: &str) {
-    let Some(now_shown) = tree_of(drive) else {
+    let Some((tree, generation)) = tree_of(drive) else {
         return;
     };
+    let shown = Arc::downgrade(&tree);
     let stale = with(|filters| {
-        filters.search(drive).is_some_and(|search| {
-            understand(search).filtering
-                && !search.counted.as_ref().is_some_and(|(tree, generation)| {
-                    Arc::ptr_eq(tree, &now_shown.0) && *generation == now_shown.1
-                })
-        })
-    });
+        let search = filters.found_mut(drive)?;
+        let stale = understand(search).filtering
+            && !search
+                .counted
+                .as_ref()
+                .is_some_and(|(counted, at)| counted.ptr_eq(&shown) && *at == generation);
+        if stale {
+            search.forget_tree();
+        }
+        Some(stale)
+    })
+    .flatten();
     if stale == Some(true) {
         apply(window, drive);
     }
@@ -247,25 +363,27 @@ pub fn show_hidden(window: &MainWindow) {
     };
     let tree = read(&shown.tree);
     let join = window.global::<TextJoin>();
-    let names: Vec<String> = hidden
-        .iter()
-        .map(|&entry| {
+    let texts = window.global::<FiltersTexts>();
+    let names = listed(
+        hidden.iter().map(|&entry| {
             join.invoke_pair(
                 tree.name(entry).into(),
                 size_text(tree.size[entry as usize] as f64).into(),
             )
             .to_string()
-        })
-        .collect();
-    api.set_hidden_names(names.join(LINE).into());
+        }),
+        |more| {
+            texts
+                .invoke_more(dome_ui::to_int(more), whole_count_text(more as u64).into())
+                .to_string()
+        },
+    );
+    api.set_hidden_names(names.into());
     let (fresh, only_search) = with(|filters| {
         let search = filters.search_mut(&drive);
-        let fresh: Vec<u32> = hidden
-            .iter()
-            .copied()
-            .filter(|entry| !search.told.contains(entry))
-            .collect();
+        let fresh = untold(&search.told, &hidden);
         search.told.clone_from(&hidden);
+        search.told.sort_unstable();
         (fresh, search.only_search)
     })
     .unwrap_or_default();
@@ -287,12 +405,34 @@ pub fn show_hidden(window: &MainWindow) {
     crate::notices::show(window, notice);
 }
 
+/// The first [`LISTED`] of `lines`, one a line, then what `more` says of how many it left out.
+fn listed(
+    lines: impl ExactSizeIterator<Item = String>,
+    more: impl FnOnce(usize) -> String,
+) -> String {
+    let left = lines.len().saturating_sub(LISTED);
+    let mut shown: Vec<String> = lines.take(LISTED).collect();
+    if left > 0 {
+        shown.push(more(left));
+    }
+    shown.join(LINE)
+}
+
+/// The entries of `hidden` that `told` (sorted) does not hold: those the notice has not told about yet.
+fn untold(told: &[u32], hidden: &[u32]) -> Vec<u32> {
+    hidden
+        .iter()
+        .copied()
+        .filter(|entry| told.binary_search(entry).is_err())
+        .collect()
+}
+
 /// Wires the search field and the filters of `window` (`FiltersApi`), Ctrl+F (after `commands::install`, which clears
 /// the handlers), the side panel's double click (a file type's chip), and the recent searches from the settings.
 pub fn install(window: &MainWindow) {
     FILTERS.set(Some(Filters::new(window.as_weak())));
     let api = window.global::<FiltersApi>();
-    api.set_recent(strings(&settings::current(window).recent_searches));
+    show_recent(window);
     commands::on(
         Command::Search,
         Box::new(|window: &MainWindow| {
@@ -326,8 +466,7 @@ fn wire(window: &MainWindow, api: &FiltersApi<'_>) {
             let Some(window) = weak.upgrade() else {
                 return;
             };
-            let Some(drive) = with(|filters| filters.shown.clone()).filter(|d| !d.is_empty())
-            else {
+            let Some(drive) = shown_drive() else {
                 return;
             };
             act(&window, &drive);
@@ -351,7 +490,7 @@ fn wire(window: &MainWindow, api: &FiltersApi<'_>) {
         let Some(window) = weak.upgrade() else {
             return false;
         };
-        let Some(drive) = with(|filters| filters.shown.clone()).filter(|d| !d.is_empty()) else {
+        let Some(drive) = shown_drive() else {
             return false;
         };
         let Some((rest, chip)) = chip_of(&text) else {
@@ -401,18 +540,13 @@ fn wire(window: &MainWindow, api: &FiltersApi<'_>) {
         };
         let recent = settings::current(&window).recent_searches;
         let (Some(drive), Some(written)) = (
-            with(|filters| filters.shown.clone()).filter(|d| !d.is_empty()),
+            shown_drive(),
             usize::try_from(index).ok().and_then(|at| recent.get(at)),
         ) else {
             return;
         };
         // The field searches right after (`search-requested`): only the chips and the text are put in place here.
-        let (chips, text) = split(written);
-        with(|filters| {
-            let search = filters.search_mut(&drive);
-            search.chips = chips;
-            search.text = text;
-        });
+        with(|filters| filters.search_mut(&drive).put(written));
         show(&window);
     });
     let weak = window.as_weak();
@@ -423,8 +557,7 @@ fn wire(window: &MainWindow, api: &FiltersApi<'_>) {
         settings::update(&window, |settings| {
             remove_at(&mut settings.recent_searches, index);
         });
-        let recent = settings::current(&window).recent_searches;
-        window.global::<FiltersApi>().set_recent(strings(&recent));
+        show_recent(&window);
     });
     let left = on_shown(window, |window, drive| {
         if let Some(written) = with(|filters| filters.search(drive).map(Search::written)).flatten()
@@ -445,7 +578,7 @@ fn remove_at<T>(list: &mut Vec<T>, index: i32) -> Option<T> {
 
 /// Changes the chips of the search shown with `edit`, then applies it.
 fn edit_chips(window: &MainWindow, edit: impl FnOnce(&mut Search)) {
-    let Some(drive) = with(|filters| filters.shown.clone()).filter(|d| !d.is_empty()) else {
+    let Some(drive) = shown_drive() else {
         return;
     };
     with(|filters| edit(filters.search_mut(&drive)));
@@ -467,8 +600,16 @@ fn add_chip(window: &MainWindow, drive: &str, chip: String) {
 /// bucket of the map's colours asks for none.
 fn type_chip(highlight: Highlight) -> Option<String> {
     match highlight {
-        Highlight::Extension(extension, _) => Some(format!("ext{KEY_END}{}", extension.as_str())),
-        Highlight::Category(category) => Some(format!("type{KEY_END}{}", category.name())),
+        Highlight::Extension(extension, _) => Some(format!(
+            "{}{KEY_END}{}",
+            FilterKey::Ext.name(),
+            extension.as_str()
+        )),
+        Highlight::Category(category) => Some(format!(
+            "{}{KEY_END}{}",
+            FilterKey::Type.name(),
+            category.name()
+        )),
         Highlight::Age(_) => None,
     }
 }
@@ -593,11 +734,14 @@ fn apply(window: &MainWindow, drive: &str) {
         search.searching = understood.searching;
         search.only_search = understood.only_search;
         search.ticket = if start.is_some() { tickets } else { 0 };
-        search.counted.clone_from(&start);
+        search.counted = start
+            .as_ref()
+            .map(|(tree, generation)| (Arc::downgrade(tree), *generation));
         let was = search.totals.is_some();
         if start.is_none() {
             search.totals = None;
             search.told.clear();
+            search.counts.pending = None;
         }
         was
     })
@@ -614,16 +758,38 @@ fn apply(window: &MainWindow, drive: &str) {
     }
 }
 
-/// Counts what passes `filter` in `tree` on a worker, for the poll to hand to Explore.
+/// Counts what passes `filter` in `tree` on a worker, for the poll to hand to Explore: now when no count of `drive`
+/// runs, else when it ends (`poll`).
 fn count(drive: &str, tree: SharedTree, filter: diskdome_core::Filter) {
-    let Some((ticket, sender)) = with(|filters| {
-        let ticket = filters.search(drive).map_or(0, |search| search.ticket);
-        (ticket, filters.sender.clone())
-    }) else {
-        return;
-    };
+    with(|filters| {
+        let sender = filters.sender.clone();
+        let search = filters.search_mut(drive);
+        let wanted = Count {
+            tree,
+            filter,
+            ticket: search.ticket,
+        };
+        if let Some(now) = search.counts.want(wanted) {
+            let worker = spawn(drive, now, sender);
+            filters.workers.push((drive.into(), worker));
+        }
+    });
+    TIMER.with(|timer| {
+        if !timer.running() {
+            timer.start(TimerMode::Repeated, POLL, poll);
+        }
+    });
+}
+
+/// Runs `count` of `drive` on a worker, which sends what passes to the poll.
+fn spawn(drive: &str, count: Count, sender: Sender<Done>) -> JoinHandle<()> {
     let drive = SharedString::from(drive);
-    let worker = std::thread::spawn(move || {
+    std::thread::spawn(move || {
+        let Count {
+            tree,
+            filter,
+            ticket,
+        } = count;
         let done = {
             let tree_read = read(&tree);
             let mut totals = FilteredTotals::default();
@@ -639,30 +805,46 @@ fn count(drive: &str, tree: SharedTree, filter: diskdome_core::Filter) {
         if sender.send(done).is_err() {
             eprintln!("filters: counted for a window that has closed");
         }
-    });
-    with(|filters| filters.workers.push(worker));
-    TIMER.with(|timer| {
-        if !timer.running() {
-            timer.start(TimerMode::Repeated, POLL, poll);
-        }
-    });
+    })
 }
 
-/// Every `POLL` while a worker runs: the counts still wanted go to Explore and the screen; the timer stops with the
-/// last worker.
+/// Every `POLL` while a worker runs: a drive's count that ended starts the one waiting for it, the counts still wanted
+/// go to Explore and the screen; the timer stops with the last worker.
 fn poll() {
     let Some((window, done)) = with(|filters| {
         // Read before the channel: a worker that ended after the read has sent its count by then.
-        filters.workers.retain(|worker| !worker.is_finished());
-        let idle = filters.workers.is_empty();
+        let mut ended = Vec::new();
+        filters.workers.retain(|(drive, worker)| {
+            let finished = worker.is_finished();
+            if finished {
+                ended.push(drive.clone());
+            }
+            !finished
+        });
         let done: Vec<Done> = filters.receiver.try_iter().collect();
-        if idle {
-            for search in &mut filters.searches {
-                if search.ticket != 0 && !done.iter().any(|d| d.ticket == search.ticket) {
+        for drive in ended {
+            let sender = filters.sender.clone();
+            // The searches, not `found_mut`: the workers are borrowed beside them.
+            let Some(search) = filters
+                .searches
+                .iter_mut()
+                .find(|search| search.drive == drive)
+            else {
+                continue;
+            };
+            match search.counts.ended() {
+                Some(next) => {
+                    let worker = spawn(&drive, next, sender);
+                    filters.workers.push((drive, worker));
+                }
+                None if search.ticket != 0 && !done.iter().any(|d| d.ticket == search.ticket) => {
                     eprintln!("filters: a count ended without its totals");
                     search.ticket = 0;
                 }
+                None => {}
             }
+        }
+        if filters.workers.is_empty() {
             TIMER.with(Timer::stop);
         }
         (filters.window.clone(), done)
@@ -674,13 +856,13 @@ fn poll() {
     };
     for done in done {
         let wanted = with(|filters| {
-            let search = filters.search_mut(&done.drive);
-            let wanted = search.ticket == done.ticket;
-            if wanted {
-                search.ticket = 0;
-                search.totals = Some(done.rows.totals.clone());
+            let search = filters.found_mut(&done.drive)?;
+            if search.ticket != done.ticket {
+                return None;
             }
-            wanted.then_some(search.searching)
+            search.ticket = 0;
+            search.totals = Some(done.rows.totals.clone());
+            Some(search.searching)
         })
         .flatten();
         let Some(search) = wanted else {
@@ -843,7 +1025,7 @@ fn hint(texts: &FiltersTexts<'_>, kind: SuggestionKind) -> SharedString {
 
 /// Suggestion `index` chosen: a key goes in the text and waits for its value; a value makes its filter whole, a chip.
 fn choose(window: &MainWindow, index: i32) {
-    let Some(drive) = with(|filters| filters.shown.clone()).filter(|d| !d.is_empty()) else {
+    let Some(drive) = shown_drive() else {
         return;
     };
     let api = window.global::<FiltersApi>();
@@ -887,12 +1069,15 @@ fn remember(window: &MainWindow, written: &str) {
         recent.insert(0, written.to_owned());
         recent.truncate(RECENT);
     });
-    let recent = settings::current(window).recent_searches;
-    window.global::<FiltersApi>().set_recent(strings(&recent));
+    show_recent(window);
 }
 
-fn strings(list: &[String]) -> ModelRc<SharedString> {
-    model(list.iter().map(|item| SharedString::from(item.as_str())))
+/// The recent searches the field lists, as the settings keep them.
+fn show_recent(window: &MainWindow) {
+    let recent = settings::current(window).recent_searches;
+    window.global::<FiltersApi>().set_recent(model(
+        recent.iter().map(|item| SharedString::from(item.as_str())),
+    ));
 }
 
 fn model<T: Clone + 'static>(items: impl Iterator<Item = T>) -> ModelRc<T> {
@@ -901,7 +1086,63 @@ fn model<T: Clone + 'static>(items: impl Iterator<Item = T>) -> ModelRc<T> {
 
 #[cfg(test)]
 mod tests {
-    use super::{chip_of, complete, split};
+    use std::time::{Duration, Instant};
+
+    use super::{LISTED, Slot, chip_of, complete, listed, split, untold};
+
+    /// One count runs per drive; what is typed meanwhile waits, the latest replacing the one before it, and starts when
+    /// the running one ends: five keystrokes count the first and the last.
+    #[test]
+    fn one_count_runs_at_a_time_and_the_latest_one_waits() {
+        let mut slot = Slot::default();
+        assert_eq!(slot.want(1), Some(1), "none runs: it starts");
+        assert_eq!(slot.want(2), None);
+        assert_eq!(slot.want(3), None, "3 replaces 2");
+        assert_eq!(slot.ended(), Some(3));
+        assert_eq!(slot.want(4), None, "3 runs");
+        assert_eq!(slot.ended(), Some(4));
+        assert_eq!(slot.ended(), None);
+        assert_eq!(slot.want(5), Some(5), "nothing runs any more");
+    }
+
+    /// § 6.1: the hidden badge's tooltip names the first `LISTED` items, then says how many more.
+    #[test]
+    fn the_hidden_tooltip_names_the_first_items_then_how_many_more() {
+        let names = |count: usize| (0..count).map(|at| at.to_string()).collect::<Vec<_>>();
+        let more = |left: usize| format!("and {left} more");
+        assert_eq!(
+            listed(names(LISTED).into_iter(), more),
+            names(LISTED).join("\n"),
+            "all of them, nothing more"
+        );
+        let mut expected = names(LISTED);
+        expected.push("and 2 more".to_owned());
+        assert_eq!(
+            listed(names(LISTED + 2).into_iter(), more),
+            expected.join("\n")
+        );
+    }
+
+    /// § 6.1: the notice tells only about the entries it has not told about yet.
+    #[test]
+    fn the_notice_tells_only_the_entries_not_told_yet() {
+        assert_eq!(untold(&[1, 5, 9], &[9, 2, 5, 7]), [2, 7]);
+    }
+
+    /// A Ctrl+A hidden whole: telling the new entries apart stays far from quadratic.
+    #[test]
+    fn telling_the_new_hidden_entries_apart_is_fast() {
+        /// A selection of a large folder.
+        const SELECTED: u32 = 100_000;
+        /// Sorted, it takes milliseconds; one search of the whole list per entry, minutes.
+        const LIMIT: Duration = Duration::from_secs(1);
+        let told: Vec<u32> = (0..SELECTED).collect();
+        let hidden: Vec<u32> = (0..SELECTED).rev().collect();
+        let start = Instant::now();
+        assert!(untold(&told, &hidden).is_empty());
+        let took = start.elapsed();
+        assert!(took < LIMIT, "{took:?}");
+    }
 
     /// § 6.6: Space or Enter after a complete filter makes it a chip; the name stays in the text.
     #[test]

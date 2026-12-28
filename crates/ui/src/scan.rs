@@ -275,6 +275,7 @@ impl Scanner {
             scans.records.retain(|record| record.drive != drive);
         }
         crate::explore::forget(drive);
+        crate::filters::forget(drive);
         update_drive(&window, drive, |row| Drive {
             state: DriveScanState::NotScanned,
             has_scan: false,
@@ -673,6 +674,7 @@ fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<Walked, Fai
             // The tree just replaced leaves memory now, not when its tab is opened again; the current tab shows the
             // new one below.
             crate::explore::forget(&running.drive);
+            crate::filters::forget_scan(&running.drive);
             update_drive(window, &running.drive, |row| Drive {
                 state: if scan.stopped {
                     DriveScanState::Stopped

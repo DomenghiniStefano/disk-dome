@@ -1,10 +1,10 @@
 //! Sections and Back / Forward (`ui/screens/nav-api.slint`, `docs/screens.md` § 6.11, § 6.2): which section each
 //! scanned tab shows, and each tab's history, up to `HISTORY_STEPS` places left by a section chosen or a drill-down: the
 //! section, where Explore was (its selection, cursor and zoom, `explore::place`) and the tab's search and filters
-//! (`filters::written`, § 6.6), put back by Back (Alt+←, the toolbar's first button) and Forward (Alt+→). A scan read to
-//! its end opens its tab on Overview, a folder's on Explore; a stopped walk shows what it read in Explore; either way the
-//! tab's history goes with the last scan's tree. The state lives on the interface's thread, one per thread (each test
-//! runs its own), as Explore's.
+//! (`filters::written`, § 6.6: the written search with match case and regex), put back by Back (Alt+←, the toolbar's
+//! first button) and Forward (Alt+→). A scan read to its end opens its tab on Overview, a folder's on Explore; a stopped
+//! walk shows what it read in Explore; either way the tab's history goes with the last scan's tree. The state lives on
+//! the interface's thread, one per thread (each test runs its own), as Explore's.
 //!
 //! Not kept yet: the table's scroll position (Back puts the cursor back, not the scroll).
 
@@ -49,8 +49,8 @@ pub struct ScanEnd {
 struct Place {
     section: Section,
     explore: Option<ExplorePlace>,
-    /// The tab's search and filters, written (`filters::written`).
-    filter: String,
+    /// The tab's search and filters, written, with the field's options (`filters::written`).
+    filter: filters::Written,
 }
 
 /// The places behind and ahead of the one shown, the nearest last. Back holds at most `HISTORY_STEPS`: a visit drops
@@ -215,7 +215,11 @@ pub fn drill(window: &MainWindow, drill: Drill) {
         return;
     };
     if let Some(filter) = &drill.filter {
-        filters::set(window, &drive, filter);
+        let written = filters::Written {
+            text: filter.clone(),
+            ..filters::written(&drive)
+        };
+        filters::set(window, &drive, &written);
     }
     if let Some(mut place) = explore::place(&drive) {
         if let Some(zoom) = drill.zoom {

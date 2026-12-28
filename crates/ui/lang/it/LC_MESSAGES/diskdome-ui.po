@@ -896,6 +896,12 @@ msgid "age: a number with d, w, m or y, e.g. age:>1y"
 msgstr "age: un numero con d, w, m o y, ad es. age:>1y"
 
 msgctxt "FiltersTexts"
+msgid "and {0} more"
+msgid_plural "and {0} more"
+msgstr[0] "e {0} altro"
+msgstr[1] "e altri {0}"
+
+msgctxt "FiltersTexts"
 msgid "attr: hidden, system, online, link, compressed, readonly, encrypted, temporary or sparse"
 msgstr "attr: hidden, system, online, link, compressed, readonly, encrypted, temporary o sparse"
 
