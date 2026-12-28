@@ -12,13 +12,13 @@ mod support;
 use diskdome_ui::commands::{self, Command};
 use diskdome_ui::generated::{
     ExploreApi, FilterGroup, FilterPanelApi, FiltersApi, MainWindow, NavApi, NoticeApi,
-    NoticeWhat, Section,
+    NoticeWhat, Section, TableTreeAction,
 };
 use dome_ui_headless::Headless;
 use dome_ui_headless::waits::PAST_BASE;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
-use support::scan::{open_main, scan_to_the_end, wait_until};
+use support::scan::{USERS_ROW, open_main, scan_to_the_end, wait_until};
 use support::table::cell_text;
 
 /// The categories' places in the panel (`FileCategory::ALL`).
@@ -30,11 +30,15 @@ const OVER_1_GB: i32 = 2;
 /// How many filters come ready (§ 6.6 «Saved filters»).
 const READY: usize = 3;
 
-/// C: scanned to its end and shown in Explore.
+/// C: scanned to its end and shown in Explore, Users open. A filter opens no folder (§ 6.6 «What changes»: nothing
+/// moves; only a search opens the folders on its way), so `photo.jpg` is a row only once Users is open.
 fn panel_on_c() -> (Headless, MainWindow) {
     let (mut headless, window, _walks) = open_main();
     scan_to_the_end(&mut headless, &window, 0);
     window.global::<NavApi>().invoke_go(Section::Explore);
+    window
+        .global::<ExploreApi>()
+        .invoke_tree_requested(USERS_ROW, TableTreeAction::Expand);
     headless.wait(PAST_BASE);
     (headless, window)
 }
