@@ -12,6 +12,7 @@ pub use statistics::{
     Attributes, BAND_EDGES, Content, LONG_PATH, Links, NamesAndPaths, Space, Statistics, statistics,
 };
 
+use crate::parallel::in_ranges;
 use crate::{FilteredTotals, NONE, Tree, flag};
 
 /// The entries a view counts: those below `root` (the zoom root) that pass the filter, when there is one.
@@ -20,6 +21,9 @@ pub(crate) struct Scope<'a> {
     pub tree: &'a Tree,
     pub root: u32,
     filtered: Option<&'a FilteredTotals>,
+    /// The indices the whole drive's walk reads: every one, or one core's share ([`Scope::in_parts`]).
+    from: usize,
+    to: usize,
 }
 
 impl<'a> Scope<'a> {
@@ -28,7 +32,25 @@ impl<'a> Scope<'a> {
             tree,
             root,
             filtered,
+            from: 0,
+            to: tree.len(),
         }
+    }
+
+    /// Runs `work` on the scope split between the cores, and returns each part's result in the order
+    /// [`Scope::entries`] visits them: over the whole drive one range of indices per core; below a zoom root one part,
+    /// the scope itself, as its walk down the folders cannot be split by index.
+    pub fn in_parts<R: Send>(&self, work: impl Fn(&Scope) -> R + Sync) -> Vec<R> {
+        if self.root != self.tree.root {
+            return vec![work(self)];
+        }
+        in_ranges(self.tree.len(), |range| {
+            work(&Scope {
+                from: range.start,
+                to: range.end,
+                ..*self
+            })
+        })
     }
 
     /// Whether entry `i` stays under the filter: a file that passes, a folder holding one; any entry without a filter.
@@ -49,7 +71,7 @@ impl<'a> Scope<'a> {
     pub fn entries(&self, mut visit: impl FnMut(usize)) {
         let tree = self.tree;
         if self.root == tree.root {
-            for (i, &flags) in tree.flags.iter().enumerate() {
+            for (i, &flags) in (self.from..).zip(&tree.flags[self.from..self.to]) {
                 if flags & flag::LINKED != 0 && i != tree.root as usize && self.passes(i) {
                     visit(i);
                 }

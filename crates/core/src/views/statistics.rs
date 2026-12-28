@@ -1,12 +1,15 @@
 //! The Statistics section's numbers (`docs/screens.md` § 4.6: Content, Sizes with the Concentration curve of § 4.7,
-//! Space on disk, Attributes, Links, Names and paths), from the tree's own arrays: one pass for the counts, one or two
-//! more for the exact median, one for the key point, two over the names. The sizes are never copied: a histogram of
-//! 56 320 buckets stands for them.
+//! Space on disk, Attributes, Links, Names and paths), from the tree's own arrays: one pass for the counts, one for the
+//! sizes and the key point, one or more for the exact median, two over the names. Over the whole drive the passes but
+//! the median's are split between the cores ([`Scope::in_parts`]), each part's numbers merged in index order, so the
+//! first entry found stays the one kept. The sizes are never copied: a histogram of 56 320 buckets stands for them.
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
+use std::sync::atomic::{AtomicU32, Ordering};
 
+use crate::derived::ExtensionIds;
 use crate::filter::own_name;
 use crate::stats::Fnv;
 use crate::views::Scope;
@@ -133,12 +136,14 @@ pub fn statistics(tree: &Tree, root: u32, filtered: Option<&FilteredTotals>) -> 
     let mut tally = Tally::count(&scope);
     let (files, bytes) = (tally.content.files, tally.space.size);
     tally.content.mean_size = bytes.checked_div(files).unwrap_or(0);
-    tally.content.median_size = median(&scope, &tally.sizes, files);
+    let sizes = SizeHistogram::count(&scope, tally.content.mean_size);
+    tally.content.median_size = median(&scope, &sizes, files);
+    let (big, big_bytes) = sizes.from_mean;
     Statistics {
         content: tally.content,
         bands: tally.bands,
-        concentration: tally.sizes.concentration(files, bytes),
-        key_point: key_point(&scope, tally.content.mean_size, files, bytes),
+        concentration: sizes.concentration(files, bytes),
+        key_point: (share(big, files), share(big_bytes, bytes)),
         space: tally.space,
         attributes: tally.attributes,
         links: tally.links,
@@ -153,27 +158,53 @@ struct Tally {
     space: Space,
     attributes: Attributes,
     links: Links,
-    sizes: SizeHistogram,
+    /// Per row of the extension table, whether a file counted has it.
+    seen: Vec<bool>,
+    /// The extensions of the files counted beyond the table.
+    beyond: HashSet<Extension>,
 }
 
 impl Tally {
+    fn new(rows: usize) -> Self {
+        Tally {
+            content: Content::default(),
+            bands: [(0, 0); 6],
+            space: Space::default(),
+            attributes: Attributes::default(),
+            links: Links::default(),
+            seen: vec![false; rows],
+            beyond: HashSet::new(),
+        }
+    }
+
     fn count(scope: &Scope) -> Self {
         let tree = scope.tree;
         let numbers = tree.extension_ids();
         // What each folder passes down, as the filters read it: 1 byte per entry, dropped before the names' pass.
         let mut inherited = Inherited::default();
         inherited.compute(tree, &Filter::default());
+        let mut t = scope
+            .in_parts(|part| Tally::count_part(part, &inherited, numbers))
+            .into_iter()
+            .reduce(Tally::merge)
+            .unwrap_or_else(|| Tally::new(numbers.keys.len()));
+        let distinct: HashSet<Extension> = numbers
+            .keys
+            .iter()
+            .zip(&t.seen)
+            .filter(|&(_, &seen)| seen)
+            .map(|(&(extension, _), _)| extension)
+            .chain(t.beyond.iter().copied())
+            .filter(|extension| !extension.is_empty())
+            .collect();
+        t.content.extensions = distinct.len() as u64;
+        t
+    }
+
+    fn count_part(scope: &Scope, inherited: &Inherited, numbers: &ExtensionIds) -> Self {
+        let tree = scope.tree;
         let cluster = u64::from(tree.cluster_size);
-        let mut seen = vec![false; numbers.keys.len()];
-        let mut beyond: HashSet<Extension> = HashSet::new();
-        let mut t = Tally {
-            content: Content::default(),
-            bands: [(0, 0); 6],
-            space: Space::default(),
-            attributes: Attributes::default(),
-            links: Links::default(),
-            sizes: SizeHistogram::new(),
-        };
+        let mut t = Tally::new(numbers.keys.len());
         let cloud = attr::PINNED | attr::UNPINNED | attr::RECALL_ON_DATA_ACCESS;
         scope.entries(|i| {
             let held = |a: Attribute| inherited.holds(tree, i, a);
@@ -189,14 +220,14 @@ impl Tally {
             let c = &mut t.content;
             c.files += 1;
             c.empty_files += u64::from(size == 0);
-            let extension = match seen.get_mut(usize::from(numbers.ids[i])) {
+            let extension = match t.seen.get_mut(usize::from(numbers.ids[i])) {
                 Some(seen) => {
                     *seen = true;
                     numbers.keys[usize::from(numbers.ids[i])].0
                 }
                 None => {
                     let (extension, _) = numbers.of(tree, i);
-                    beyond.insert(extension);
+                    t.beyond.insert(extension);
                     extension
                 }
             };
@@ -228,19 +259,45 @@ impl Tally {
             if tree.flags[i] & flag::EXTRA_LINK != 0 {
                 s.extra_links.add(size, alloc);
             }
-            t.sizes.add(size);
         });
-        let distinct: HashSet<Extension> = numbers
-            .keys
-            .iter()
-            .zip(&seen)
-            .filter(|&(_, &seen)| seen)
-            .map(|(&(extension, _), _)| extension)
-            .chain(beyond)
-            .filter(|extension| !extension.is_empty())
-            .collect();
-        t.content.extensions = distinct.len() as u64;
         t
+    }
+
+    /// Adds the numbers of `later`, a part of the scope that comes after this one.
+    fn merge(mut self, later: Tally) -> Self {
+        let (c, l) = (&mut self.content, later.content);
+        c.files += l.files;
+        c.folders += l.folders;
+        c.empty_files += l.empty_files;
+        c.empty_folders += l.empty_folders;
+        c.without_extension += l.without_extension;
+        keep_first_largest(&mut c.most_files, l.most_files);
+        for (band, l) in self.bands.iter_mut().zip(later.bands) {
+            band.0 += l.0;
+            band.1 += l.1;
+        }
+        let (s, l) = (&mut self.space, later.space);
+        s.size += l.size;
+        s.allocated += l.allocated;
+        s.lost_to_rounding += l.lost_to_rounding;
+        s.saved_by_compression += l.saved_by_compression;
+        s.sparse.merge(l.sparse);
+        s.extra_links.merge(l.extra_links);
+        s.online_only.merge(l.online_only);
+        let (a, l) = (&mut self.attributes, later.attributes);
+        a.hidden.merge(l.hidden);
+        a.system.merge(l.system);
+        a.compressed.merge(l.compressed);
+        a.encrypted.merge(l.encrypted);
+        a.read_only.merge(l.read_only);
+        a.temporary.merge(l.temporary);
+        self.links.reparse_points += later.links.reparse_points;
+        self.links.cloud += later.links.cloud;
+        for (seen, l) in self.seen.iter_mut().zip(later.seen) {
+            *seen |= l;
+        }
+        self.beyond.extend(later.beyond);
+        self
     }
 
     fn folder(&mut self, scope: &Scope, folder: u32) {
@@ -253,9 +310,18 @@ impl Tally {
             .iter()
             .filter(|&&child| !tree.is_dir(child) && scope.passes(child as usize))
             .count() as u64;
-        if own > 0 && c.most_files.is_none_or(|(_, most)| own > most) {
-            c.most_files = Some((folder, own));
+        if own > 0 {
+            keep_first_largest(&mut c.most_files, Some((folder, own)));
         }
+    }
+}
+
+/// Keeps in `kept` the entry with the largest value, the first found on a tie: `found` comes after it.
+fn keep_first_largest<T: PartialOrd>(kept: &mut Option<(u32, T)>, found: Option<(u32, T)>) {
+    if let Some((_, value)) = &found
+        && kept.as_ref().is_none_or(|(_, largest)| value > largest)
+    {
+        *kept = found;
     }
 }
 
@@ -264,6 +330,8 @@ impl Tally {
 struct SizeHistogram {
     files: Vec<u64>,
     bytes: Vec<u64>,
+    /// The files at least as large as the mean, and their bytes: the key point.
+    from_mean: (u64, u64),
 }
 
 /// Buckets below 1 KiB, one per size, then per doubling (11 to 64 significant bits).
@@ -275,13 +343,43 @@ impl SizeHistogram {
         Self {
             files: vec![0; BUCKETS],
             bytes: vec![0; BUCKETS],
+            from_mean: (0, 0),
         }
     }
 
-    fn add(&mut self, size: u64) {
+    /// Every file of the scope, with `mean` the files' mean size.
+    fn count(scope: &Scope, mean: u64) -> Self {
+        scope
+            .in_parts(|part| {
+                let mut sizes = Self::new();
+                part.files(|i| sizes.add(part.tree.size[i], mean));
+                sizes
+            })
+            .into_iter()
+            .reduce(Self::merge)
+            .unwrap_or_else(Self::new)
+    }
+
+    fn add(&mut self, size: u64, mean: u64) {
         let key = size_key(size);
         self.files[key] += 1;
         self.bytes[key] += size;
+        if size >= mean {
+            self.from_mean.0 += 1;
+            self.from_mean.1 += size;
+        }
+    }
+
+    fn merge(mut self, other: Self) -> Self {
+        for (files, other) in self.files.iter_mut().zip(other.files) {
+            *files += other;
+        }
+        for (bytes, other) in self.bytes.iter_mut().zip(other.bytes) {
+            *bytes += other;
+        }
+        self.from_mean.0 += other.from_mean.0;
+        self.from_mean.1 += other.from_mean.1;
+        self
     }
 
     fn concentration(&self, files: u64, bytes: u64) -> Vec<(f32, f32)> {
@@ -376,70 +474,118 @@ fn median(scope: &Scope, sizes: &SizeHistogram, files: u64) -> u64 {
     low
 }
 
-fn key_point(scope: &Scope, mean: u64, files: u64, bytes: u64) -> (f32, f32) {
-    let (mut count, mut held) = (0, 0);
-    scope.files(|i| {
-        let size = scope.tree.size[i];
-        if size >= mean {
-            count += 1;
-            held += size;
-        }
-    });
-    (share(count, files), share(held, bytes))
-}
-
 fn names_and_paths(scope: &Scope) -> NamesAndPaths {
     let tree = scope.tree;
-    let folder_lengths = folder_path_lengths(tree);
-    let mut out = NamesAndPaths::default();
-    let mut counts = vec![0u32; 1 << NAME_BUCKET_BITS];
-    scope.entries(|i| {
-        let name = own_name(tree, i);
-        let length = u32::from(folder_lengths[tree.parent[i] as usize]) + 1 + utf16_len(name);
-        if out.longest_path.is_none_or(|(_, longest)| length > longest) {
-            out.longest_path = Some((i as u32, length));
-        }
-        if tree.is_dir(i as u32) {
-            return;
-        }
-        out.long_paths += u64::from(length >= LONG_PATH);
-        out.non_latin += u64::from(non_latin(name));
-        let bucket = &mut counts[name_bucket(name_hash(name))];
-        *bucket = bucket.saturating_add(1);
-    });
+    let folder_lengths = FolderLengths::new(tree);
+    // Shared by the parts; a bucket cannot overflow, as it counts fewer files than the tree's `u32` indices.
+    let counts: Vec<AtomicU32> = (0..1 << NAME_BUCKET_BITS)
+        .map(|_| AtomicU32::new(0))
+        .collect();
+    let mut out = scope
+        .in_parts(|part| {
+            let mut out = NamesAndPaths::default();
+            part.entries(|i| {
+                let name = own_name(tree, i);
+                let length =
+                    u32::from(folder_lengths.of(tree.parent[i] as usize)) + 1 + utf16_len(name);
+                keep_first_largest(&mut out.longest_path, Some((i as u32, length)));
+                if tree.is_dir(i as u32) {
+                    return;
+                }
+                out.long_paths += u64::from(length >= LONG_PATH);
+                out.non_latin += u64::from(non_latin(name));
+                counts[name_bucket(name_hash(name))].fetch_add(1, Ordering::Relaxed);
+            });
+            out
+        })
+        .into_iter()
+        .reduce(|mut out, later| {
+            keep_first_largest(&mut out.longest_path, later.longest_path);
+            out.long_paths += later.long_paths;
+            out.non_latin += later.non_latin;
+            out
+        })
+        .unwrap_or_default();
     drop(folder_lengths);
     out.deepest_folder = deepest_folder(scope);
-    out.most_common_name = most_common_name(scope, counts);
+    out.most_common_name = most_common_name(scope, &counts);
     out
 }
 
-/// Per entry, a folder's path length in UTF-16 units (`C:\Users\stefa` is 14), saturating: 2 bytes per entry, written
-/// for the folders only, down their breadth-first order.
-fn folder_path_lengths(tree: &Tree) -> Vec<u16> {
-    let mut lengths = vec![0u16; tree.len()];
-    let root = tree.root as usize;
-    let Some(slot) = lengths.get_mut(root) else {
-        return lengths;
-    };
-    let name = own_name(tree, root);
-    // A folder scanned by the walk is named by its path (`C:\`, `D:\Games`), its closing separator dropped.
-    let end = name
-        .iter()
-        .rposition(|&b| b != b'\\' && b != b'/')
-        .map_or(0, |last| last + 1);
-    *slot = if name == b"." {
-        DRIVE_PREFIX
-    } else {
-        u16::try_from(utf16_len(&name[..end])).unwrap_or(u16::MAX)
-    };
-    for &folder in tree.folder_order() {
-        if folder != tree.root {
-            let f = folder as usize;
-            let own = u16::try_from(1 + utf16_len(own_name(tree, f))).unwrap_or(u16::MAX);
-            lengths[f] = lengths[tree.parent[f] as usize].saturating_add(own);
+/// Each folder's path length in UTF-16 units (`C:\Users\stefa` is 14), saturating, kept for the folders only: a
+/// folder's slot is how many folders come before it, counted on a bitmap of the folders. 1.5 bits per entry and 2
+/// bytes per folder, where 2 bytes per entry were 28 MB on 14 million entries, more than the views' memory allows.
+struct FolderLengths {
+    /// Bit `i % 64` of word `i / 64`: entry `i` is in the folders' order.
+    folders: Vec<u64>,
+    /// Per word, the folders in the words before it.
+    before: Vec<u32>,
+    lengths: Vec<u16>,
+}
+
+impl FolderLengths {
+    /// The folders' own names first, read in index order, then each added to its parent's path down their
+    /// breadth-first order.
+    fn new(tree: &Tree) -> Self {
+        let order = tree.folder_order();
+        let mut folders = vec![0u64; tree.len().div_ceil(64)];
+        for &folder in order {
+            folders[folder as usize / 64] |= 1 << (folder % 64);
         }
+        let mut before = Vec::with_capacity(folders.len());
+        let mut lengths = Vec::with_capacity(order.len());
+        for (word, &bits) in folders.iter().enumerate() {
+            before.push(lengths.len() as u32);
+            let mut rest = bits;
+            while rest != 0 {
+                let f = word * 64 + rest.trailing_zeros() as usize;
+                rest &= rest - 1;
+                lengths.push(u16::try_from(1 + utf16_len(own_name(tree, f))).unwrap_or(u16::MAX));
+            }
+        }
+        let mut out = Self {
+            folders,
+            before,
+            lengths,
+        };
+        let root = tree.root as usize;
+        let Some(slot) = out.slot(root) else {
+            return out;
+        };
+        let name = own_name(tree, root);
+        // A folder scanned by the walk is named by its path (`C:\`, `D:\Games`), its closing separator dropped.
+        let end = name
+            .iter()
+            .rposition(|&b| b != b'\\' && b != b'/')
+            .map_or(0, |last| last + 1);
+        out.lengths[slot] = if name == b"." {
+            DRIVE_PREFIX
+        } else {
+            u16::try_from(utf16_len(&name[..end])).unwrap_or(u16::MAX)
+        };
+        for &folder in order.iter().filter(|&&folder| folder != tree.root) {
+            let f = folder as usize;
+            if let Some(slot) = out.slot(f) {
+                out.lengths[slot] = out
+                    .of(tree.parent[f] as usize)
+                    .saturating_add(out.lengths[slot]);
+            }
+        }
+        out
     }
-    lengths
+
+    /// Entry `i`'s slot, if it is a folder of the order.
+    fn slot(&self, i: usize) -> Option<usize> {
+        let (word, bit) = (i / 64, i % 64);
+        let bits = *self.folders.get(word)?;
+        (bits >> bit & 1 != 0)
+            .then(|| self.before[word] as usize + (bits & ((1 << bit) - 1)).count_ones() as usize)
+    }
+
+    /// The path length of folder `i`; 0 for any other entry.
+    fn of(&self, i: usize) -> u16 {
+        self.slot(i).map_or(0, |slot| self.lengths[slot])
+    }
 }
 
 fn utf16_len(name: &[u8]) -> u32 {
@@ -483,30 +629,53 @@ fn deepest_folder(scope: &Scope) -> Option<(u32, u32)> {
 /// The most common file name, from the buckets the first pass counted: the names of the [`NAME_CANDIDATES`] fullest
 /// buckets are counted exactly in a second pass, by their whole 64-bit hash. shortcut: exact unless the fullest buckets
 /// all hold more files than the most common name has, which needs millions of distinct names sharing buckets.
-fn most_common_name(scope: &Scope, mut counts: Vec<u32>) -> Option<(u32, u64)> {
+fn most_common_name(scope: &Scope, counts: &[AtomicU32]) -> Option<(u32, u64)> {
     let mut fullest = BinaryHeap::new();
-    for (bucket, &count) in counts.iter().enumerate().filter(|&(_, &count)| count > 0) {
-        fullest.push(Reverse((count, bucket)));
-        if fullest.len() > NAME_CANDIDATES {
-            fullest.pop();
+    for (bucket, count) in counts
+        .iter()
+        .map(|count| count.load(Ordering::Relaxed))
+        .enumerate()
+    {
+        if count > 0 {
+            fullest.push(Reverse((count, bucket)));
+            if fullest.len() > NAME_CANDIDATES {
+                fullest.pop();
+            }
         }
     }
-    counts.fill(0);
+    // The counts become the marks of the candidate buckets.
+    for count in counts {
+        count.store(0, Ordering::Relaxed);
+    }
     for Reverse((_, bucket)) in fullest {
-        counts[bucket] = 1;
+        counts[bucket].store(1, Ordering::Relaxed);
     }
-    let mut exact: HashMap<u64, (u32, u64), BuildHasherDefault<Fnv>> = HashMap::default();
     let tree = scope.tree;
-    scope.files(|i| {
-        let hash = name_hash(own_name(tree, i));
-        if counts[name_bucket(hash)] != 0 {
-            exact.entry(hash).or_insert((i as u32, 0)).1 += 1;
-        }
-    });
-    exact
+    scope
+        .in_parts(|part| {
+            let mut exact: NameCounts = HashMap::default();
+            part.files(|i| {
+                let hash = name_hash(own_name(tree, i));
+                if counts[name_bucket(hash)].load(Ordering::Relaxed) != 0 {
+                    exact.entry(hash).or_insert((i as u32, 0)).1 += 1;
+                }
+            });
+            exact
+        })
+        .into_iter()
+        .reduce(|mut exact, later| {
+            // The entry first found keeps its name's place: the earlier part's.
+            for (hash, (entry, count)) in later {
+                exact.entry(hash).or_insert((entry, 0)).1 += count;
+            }
+            exact
+        })?
         .into_values()
         .max_by_key(|&(entry, count)| (count, Reverse(entry)))
 }
+
+/// Per name hash, the first file found with it and how many have it.
+type NameCounts = HashMap<u64, (u32, u64), BuildHasherDefault<Fnv>>;
 
 /// FNV-1a of the name with ASCII lower-cased: Windows ignores case.
 fn name_hash(name: &[u8]) -> u64 {
@@ -773,6 +942,62 @@ mod tests {
             filtered.content.most_files,
             Some((a, 1)),
             "y.txt is filtered out"
+        );
+    }
+
+    /// A drive large enough to be split between the cores (a part holds 65 536 entries or more, so these 200 007 make
+    /// two parts or more wherever there are two cores): the parts' numbers add up, and on a tie the entry found first
+    /// is kept, as one pass in index order keeps it, however the parts fall.
+    #[test]
+    fn a_drive_split_between_the_cores_counts_as_one_pass() {
+        const FILES: u64 = 50_000;
+        let (mut t, root) = tree();
+        let (mut folders, mut longest, mut common, mut sizes) = (vec![], vec![], vec![], vec![]);
+        for f in 0..4u64 {
+            let folder = add(&mut t, &format!("F{f}"), root, 0, true);
+            folders.push(folder);
+            // F2 and F3 hold one file more, and one path each of 271 units (C:\F2\ and a name of 265); F0 and F1 one of
+            // 256: F2's are the first of the largest, past the first part.
+            for k in 0..FILES + u64::from(f >= 2) {
+                let name = match k {
+                    _ if k % 1000 == 0 => {
+                        ["common.txt", "COMMON.TXT"][(k % 2000 / 1000) as usize].to_owned()
+                    }
+                    1 => format!("{f}{}.txt", "x".repeat(if f >= 2 { 260 } else { 245 })),
+                    _ => format!("{f}-{k}.e{}", k % 7 + f),
+                };
+                let file = add(&mut t, &name, folder, k, false);
+                sizes.push(k);
+                match k {
+                    0 => common.push(file),
+                    1 => longest.push(file),
+                    _ => {}
+                }
+            }
+        }
+        t.finish(root);
+        let s = statistics(&t, root, None);
+        sizes.sort_unstable();
+        let (files, bytes) = (sizes.len() as u64, sizes.iter().sum::<u64>());
+        assert_eq!((s.content.files, s.content.folders), (files, 4));
+        assert_eq!(s.space.size, bytes);
+        assert_eq!(s.content.median_size, sizes[(sizes.len() - 1) / 2]);
+        let below_4k = sizes.iter().filter(|&&size| size < BAND_EDGES[0]).count() as u64;
+        assert_eq!(s.bands[0].0, below_4k);
+        let mean = bytes / files;
+        let from_mean = sizes.iter().filter(|&&size| size >= mean).count();
+        assert!((s.key_point.0 - from_mean as f32 / files as f32).abs() < 1e-6);
+        assert_eq!(
+            s.content.extensions, 11,
+            "txt and e0 to e9, e7 to e9 only in F3"
+        );
+        assert_eq!(s.content.most_files, Some((folders[2], FILES + 1)));
+        assert_eq!(s.names.longest_path, Some((longest[2], 271)));
+        assert_eq!(s.names.long_paths, 2);
+        assert_eq!(
+            s.names.most_common_name,
+            Some((common[0], 202)),
+            "every thousandth file, F2 and F3 to their 50 000th: case ignored, counted in every part"
         );
     }
 }
