@@ -191,7 +191,7 @@ pub(super) fn long_path(path: &Path) -> Result<Vec<u16>, FileError> {
 }
 
 /// `path` in its plain form (`C:\…`, `\\server\share\…`), as the shell and the Recycle Bin's records write it.
-pub(super) fn plain_units(path: &Path) -> Vec<u16> {
+pub(crate) fn plain_units(path: &Path) -> Vec<u16> {
     let units: Vec<u16> = path.as_os_str().encode_wide().collect();
     if starts_with(&units, VERBATIM_UNC) {
         UNC.encode_utf16()
@@ -221,12 +221,12 @@ pub(super) fn same_path(a: &Path, b: &Path) -> bool {
     text(a) == text(b)
 }
 
-pub(super) fn nul_terminated(units: &[u16]) -> Vec<u16> {
+pub(crate) fn nul_terminated(units: &[u16]) -> Vec<u16> {
     units.iter().copied().chain(once(0)).collect()
 }
 
 /// The last error of this thread.
-pub(super) fn last_error() -> u32 {
+pub(crate) fn last_error() -> u32 {
     // SAFETY: no arguments; reads this thread's last error.
     unsafe { GetLastError() }
 }
@@ -405,7 +405,7 @@ pub(super) fn move_file(from: &Path, to: &Path) -> Result<(), u32> {
 }
 
 /// Windows' error `code` for the action on `path`, as § 6.14's codes.
-pub(super) fn error(code: u32, path: &Path) -> FileError {
+pub(crate) fn error(code: u32, path: &Path) -> FileError {
     match code {
         ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION => FileError::InUse { by: holder(path) },
         ERROR_ACCESS_DENIED => FileError::AccessDenied,

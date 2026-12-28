@@ -1,6 +1,6 @@
 [package]
 name = "diskdome-platform"
-description = "Operating-system services DiskDome needs outside the scanners: process memory, the volumes, the own title bar, later the shell actions."
+description = "Operating-system services DiskDome needs outside the scanners: process memory, the volumes, the own title bar, the file actions, the shell commands, the clipboard and the pickers."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,8 +13,16 @@ raw-window-handle.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # SystemServices: the integrity levels the tree's mandatory label is checked against. Time: a moment's local offset
-# with that year's daylight saving rules (`clock`).
-windows-sys = { workspace = true, features = ["Win32_System_SystemServices", "Win32_System_Time"] }
+# with that year's daylight saving rules (`clock`). DataExchange and Ole: the clipboard and its formats. SystemInformation:
+# Windows' architecture (`shell`). Shell_Common: the shell's item lists and file types (`shell`, `pickers`).
+windows-sys = { workspace = true, features = [
+    "Win32_System_DataExchange",
+    "Win32_System_Ole",
+    "Win32_System_SystemInformation",
+    "Win32_System_SystemServices",
+    "Win32_System_Time",
+    "Win32_UI_Shell_Common",
+] }
 
 [lints]
 workspace = true

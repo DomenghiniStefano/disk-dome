@@ -3,16 +3,20 @@
 //! ([`windows_tools`]), the window's own title bar ([`titlebar`]), the local time zone ([`clock`]),
 //! the folder listing of the directory walk ([`listing`]), the elevated scan's launch and
 //! hand-over ([`elevated`]), where the scan summaries go ([`summaries`]), and the file actions
-//! (Recycle Bin, delete, rename, move, copy: [`file_ops`]). The shell commands (Explorer, Properties)
-//! will live here too, so no other crate needs `#[cfg(windows)]`.
+//! (Recycle Bin, delete, rename, move, copy: [`file_ops`]), the shell commands (open, Explorer,
+//! Properties, a terminal, a web page: [`shell`]), the clipboard ([`clipboard`]) and Windows' pickers
+//! ([`pickers`]), so no other crate needs `#[cfg(windows)]`.
 
 pub mod appearance;
+pub mod clipboard;
 pub mod clock;
 #[cfg(windows)]
 mod com;
 pub mod elevated;
 pub mod file_ops;
 pub mod listing;
+pub mod pickers;
+pub mod shell;
 pub mod summaries;
 pub mod titlebar;
 pub mod volumes;
@@ -27,27 +31,43 @@ const UNIX_FROM_1601: u64 = 11_644_473_600;
 /// A Windows known folder's path (`SHGetKnownFolderPath`), `None` when Windows cannot say.
 #[cfg(windows)]
 pub(crate) fn known_folder(id: &windows_sys::core::GUID) -> Option<std::path::PathBuf> {
-    use std::ffi::OsString;
-    use std::os::windows::ffi::OsStringExt;
     use std::ptr::null_mut;
 
-    use windows_sys::Win32::System::Com::CoTaskMemFree;
     use windows_sys::Win32::UI::Shell::{KF_FLAG_DEFAULT, SHGetKnownFolderPath};
 
     let mut path = null_mut();
-    // SAFETY: a known folder id; `path` receives a NUL-terminated string freed below, even on failure.
+    // SAFETY: a known folder id; `path` receives a NUL-terminated string, taken and freed below even on failure.
     let result = unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT as u32, null_mut(), &mut path) };
-    let folder = (result >= 0 && !path.is_null()).then(|| {
-        // SAFETY: `path` is NUL-terminated.
-        let len = (0..).take_while(|&i| unsafe { *path.add(i) } != 0).count();
+    // SAFETY: null or the string SHGetKnownFolderPath allocated for the caller, taken once.
+    let folder = unsafe { take_co_task_path(path) };
+    folder.filter(|_| result >= 0)
+}
+
+/// The path in a NUL-terminated string a Windows call allocated for the caller (`CoTaskMemAlloc`), which is freed here;
+/// `None` for a null pointer.
+///
+/// # Safety
+/// `text` is null or a NUL-terminated string from `CoTaskMemAlloc` that nothing else frees or uses afterwards.
+#[cfg(windows)]
+pub(crate) unsafe fn take_co_task_path(
+    text: windows_sys::core::PWSTR,
+) -> Option<std::path::PathBuf> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+
+    use windows_sys::Win32::System::Com::CoTaskMemFree;
+
+    let path = (!text.is_null()).then(|| {
+        // SAFETY: `text` is NUL-terminated (the caller's promise).
+        let len = (0..).take_while(|&i| unsafe { *text.add(i) } != 0).count();
         // SAFETY: `len` characters before the NUL.
         std::path::PathBuf::from(OsString::from_wide(unsafe {
-            std::slice::from_raw_parts(path, len)
+            std::slice::from_raw_parts(text, len)
         }))
     });
-    // SAFETY: allocated by SHGetKnownFolderPath for the caller to free; null is allowed.
-    unsafe { CoTaskMemFree(path.cast()) };
-    folder
+    // SAFETY: allocated with CoTaskMemAlloc for the caller, freed once; null is allowed.
+    unsafe { CoTaskMemFree(text.cast()) };
+    path
 }
 
 /// Memory of the current process, in bytes.

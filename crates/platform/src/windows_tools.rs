@@ -42,28 +42,8 @@ impl WindowsTool {
 /// own UAC prompt instead of failing). `false` when Windows refuses or on another system.
 #[cfg(windows)]
 pub fn open(tool: WindowsTool) -> bool {
-    use std::ptr::null;
-    use windows_sys::Win32::UI::Shell::ShellExecuteW;
-    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-
-    /// `ShellExecuteW` returns a value above this on success.
-    const SHELL_OK_ABOVE: isize = 32;
-
-    let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
     let (file, params) = tool.command();
-    let (verb, file, params) = (wide("open"), wide(file), wide(params));
-    // SAFETY: every string is NUL-terminated and outlives the call; no owner window and no directory are passed.
-    let result = unsafe {
-        ShellExecuteW(
-            std::ptr::null_mut(),
-            verb.as_ptr(),
-            file.as_ptr(),
-            params.as_ptr(),
-            null(),
-            SW_SHOWNORMAL,
-        )
-    };
-    result as isize > SHELL_OK_ABOVE
+    crate::shell::execute(&file.encode_utf16().collect::<Vec<_>>(), params, None).is_ok()
 }
 
 /// Opens a tool: there are none on this system.
