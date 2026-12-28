@@ -30,7 +30,7 @@ use crate::settings;
 use crate::table_cells::{percent_text, size_text};
 
 /// The options the user chooses in the map's header, as the settings keep them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MapChoices {
     pub shape: Shape,
     pub colouring: MapColouring,
