@@ -15,7 +15,7 @@ use diskdome_ui::filters;
 use diskdome_ui::generated::{FiltersApi, MainWindow, NavApi, Section, TimelineApi};
 use diskdome_ui::scan_time::{LocalTime, local_time, now};
 use dome_ui_headless::Headless;
-use dome_ui_headless::access::named;
+use dome_ui_headless::access::{description, named};
 use dome_ui_headless::waits::PAST_BASE;
 use i_slint_backend_testing::AccessibleRole;
 use slint::{ComponentHandle, Model};
@@ -224,18 +224,14 @@ fn from_the_next_scan_shows_after_a_first_scan() {
     );
 }
 
-/// § 4.7: a chart without its data is never drawn empty: with no dated file, the screen says so.
+/// § 4.7: a chart without its data is never drawn empty: with no dated file, the screen says so. The EmptyState is a
+/// group named by its title and described by its description (its texts are not read on their own).
 #[test]
 fn a_drive_with_no_date_says_so() {
     let (_headless, window) = timeline_of_c(undated);
     assert!(!window.global::<TimelineApi>().get_dated());
     assert_eq!(
-        named(
-            &window,
-            "No file on C: has a modification date.",
-            AccessibleRole::Text
-        )
-        .len(),
-        1
+        description(&window, "No file dates", AccessibleRole::Groupbox),
+        "No file on C: has a modification date."
     );
 }
