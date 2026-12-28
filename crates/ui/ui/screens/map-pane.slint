@@ -79,15 +79,22 @@ export component MapPane inherits VerticalLayout {
 
         // § 4.4 «Free space»: only for a drive, and only with the rectangles.
         Checkbox {
+            // The option as a state: Rust writes it too (the settings), and a click replaces the box's first binding, so
+            // each new value is put back.
+            property <CheckboxState> chosen: ExploreApi.map-free-space ? CheckboxState.checked : CheckboxState.unchecked;
+
             text: @tr("Free space");
             wrap: LabelWrap.none;
-            state: ExploreApi.map-free-space ? CheckboxState.checked : CheckboxState.unchecked;
+            state: self.chosen;
             enabled: ExploreApi.map-shape == MapShape.rectangles && ExploreApi.map-on-drive;
             tooltip: ExploreApi.map-shape != MapShape.rectangles ? @tr("Not shown with Rings or Layers")
                 : !ExploreApi.map-on-drive ? @tr("Only for drives") : "";
             toggled(state) => {
                 ExploreApi.map-free-space = state == CheckboxState.checked;
                 ExploreApi.map-options-chosen();
+            }
+            changed chosen => {
+                self.state = self.chosen;
             }
         }
 

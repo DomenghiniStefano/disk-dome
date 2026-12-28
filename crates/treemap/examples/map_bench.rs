@@ -41,8 +41,11 @@ const HITS: i32 = 1_000;
 /// The «now» of the generated dates (2026-12-27 00:00 UTC); files are up to five years older.
 const NOW: u32 = 1_798_329_600;
 const FIVE_YEARS: u64 = 5 * 365 * 86_400;
-/// `Data.age`, newest first, `docs/slint.md` › Colour.
-const AGE_RAMP: AgeRamp = AgeRamp([0xffb984, 0xe79551, 0xba7c4c, 0x8e6445, 0x664d3a, 0x453b33]);
+/// `Data.age`, newest first, and `Data.colour(other, base)` for no date, `docs/slint.md` › Colour.
+const AGE_RAMP: AgeRamp = AgeRamp {
+    ages: [0xffb984, 0xe79551, 0xba7c4c, 0x8e6445, 0x664d3a, 0x453b33],
+    undated: 0x55585d,
+};
 
 /// Category base colours, `docs/slint.md` › Colour; every shade in its base.
 const PALETTE: Palette = Palette::flat([

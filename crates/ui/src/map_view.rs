@@ -8,7 +8,7 @@
 use std::sync::{Arc, RwLockReadGuard};
 
 use diskdome_core::stats::{Extension, Stats};
-use diskdome_core::{FileCategory, FilteredTotals, SharedTree, Totals, Tree, category_of};
+use diskdome_core::{DAY, FileCategory, FilteredTotals, SharedTree, Totals, Tree, category_of};
 use diskdome_treemap::{
     AGES, AgeRamp, CATEGORIES, Colouring, CoreSource, Dim, Direction, Fill, Label, LabelMetrics,
     LayersLayout, Layout, LayoutOptions, MapRect, MapSource, MapStyle, NamePlacer, NamesMode,
@@ -20,7 +20,8 @@ use slint::{Color, Rgba8Pixel, SharedPixelBuffer, SharedString};
 use crate::explore_tree::{in_tree, read};
 use crate::file_types::{Highlight, Look, shade_slot, shaded_extensions, ui_category};
 use crate::generated::{
-    FileCategory as UiCategory, TreemapDirection, TreemapLabel, TreemapLabelTier, TreemapRect,
+    DataShade, FileCategory as UiCategory, TreemapDirection, TreemapLabel, TreemapLabelTier,
+    TreemapRect,
 };
 use crate::table_cells::size_text;
 
@@ -34,8 +35,9 @@ pub const EMPTY_RECT: TreemapRect = TreemapRect {
     width: 0,
     height: 0,
 };
-/// Seconds in a day: the age buckets count whole days, so a day in UTC is as good as a local one for them.
-const DAY: u32 = 86_400;
+/// The category whose base colour a file with no date is painted in under «Colours: Age», and whose ink names it:
+/// `Data.colour(other, base)`, the neutral grey of what has no known type, far from the age ramp's amber.
+const UNDATED: FileCategory = FileCategory::Other;
 
 /// The colours the buffer is drawn with, `0xRRGGBB`.
 pub struct Colours {
@@ -67,7 +69,10 @@ impl Colours {
         Self {
             theme,
             palette,
-            ramp: AgeRamp(std::array::from_fn(|bucket| rgb(look.age(bucket)))),
+            ramp: AgeRamp {
+                ages: std::array::from_fn(|bucket| rgb(look.age(bucket))),
+                undated: rgb(look.colour(UNDATED, DataShade::Base)),
+            },
             age_ink: std::array::from_fn(|bucket| look.age_ink(bucket)),
             dimmed,
         }
@@ -280,11 +285,20 @@ fn file_colour(shaded: &[(Extension, FileCategory, u8)], name: &str) -> (u8, u8)
     (category as u8, shade)
 }
 
-/// Whether the file named `name`, of the category its colour says and in age bucket `age`, is one of `highlight`'s.
-fn covers(highlight: Highlight, name: &str, category: u8, age: usize) -> bool {
+/// The age bucket of a file last modified at `mtime`, seen at `now`; none with no date (`mtime` 0), which «File ages»
+/// leaves out (`diskdome_core::views::dates`) and the map paints in the neutral colour.
+fn age_of(mtime: u32, now: u32) -> Option<usize> {
+    (mtime != 0).then(|| age_bucket(mtime, now))
+}
+
+/// Whether the file named `name`, of the category its colour says and last modified at `mtime`, is one of
+/// `highlight`'s, its age seen at `now`.
+fn covers(highlight: Highlight, name: &str, category: u8, mtime: u32, now: u32) -> bool {
     FileCategory::ALL
         .get(usize::from(category))
-        .is_some_and(|&category| highlight.covers(&Extension::of(name), category, age))
+        .is_some_and(|&category| {
+            highlight.covers(&Extension::of(name), category, age_of(mtime, now))
+        })
 }
 
 impl MapSource for DriveRead<'_> {
@@ -349,6 +363,8 @@ pub struct MapOptions {
     pub names: NamesMode,
     /// The drive's free space, bytes, drawn beside the data at the drive's root (§ 4.4 «Free space»); 0 draws none.
     pub free_space: u64,
+    /// The drive's capacity, bytes: what the free space's share is of (§ 4.4 «29.8 % of the drive»); 0 off a drive.
+    pub capacity: u64,
     /// Physical pixels per logical one (the window's scale factor): the Rings and the Layers size their names with it.
     pub scale: f32,
     pub legend: LegendMetrics,
@@ -362,6 +378,7 @@ impl Default for MapOptions {
             style: STYLE,
             names: NAMES,
             free_space: 0,
+            capacity: 0,
             scale: 1.0,
             legend: LegendMetrics::default(),
         }
@@ -758,9 +775,10 @@ impl MapView {
             }
             Shape::Rings | Shape::Layers => (drive.category(label.entry), false),
         };
-        // The ink reads on the colour as drawn: the age's under «Colours: Age».
+        // The ink reads on the colour as drawn: the age's under «Colours: Age», the neutral colour's with no date.
         let ink = if self.options.by_age {
-            self.age_ink[age_bucket(drive.mtime(label.entry), self.drive.now())]
+            age_of(drive.mtime(label.entry), self.drive.now())
+                .map_or(UNDATED, |bucket| self.age_ink[bucket])
         } else {
             FileCategory::ALL
                 .get(usize::from(category))
@@ -812,10 +830,16 @@ impl MapView {
                 .map(|row| row.entry)
                 .or_else(|| self.rings.hit(x, y))
                 .map(|entry| self.item(entry, Rect::new(0, 0, 0, 0))),
-            Shape::Layers => self.layers.hit(x, y).map(|entry| {
-                let outline = self.layers.outline(entry).unwrap_or(Rect::new(0, 0, 0, 0));
-                self.item(entry, outline)
-            }),
+            // The zoom root's bar is the Layers' header, not an item: selected, it would hand the whole zoom root (the
+            // drive's root, «C:\») to the file actions.
+            Shape::Layers => self
+                .layers
+                .hit(x, y)
+                .filter(|&entry| entry != self.root())
+                .map(|entry| {
+                    let outline = self.layers.outline(entry).unwrap_or(Rect::new(0, 0, 0, 0));
+                    self.item(entry, outline)
+                }),
         }
     }
 
@@ -854,11 +878,12 @@ impl MapView {
             .map(|r| r.rect)
     }
 
-    /// The Layers' items as rectangles of a layout, for the arrows.
+    /// The Layers' items as rectangles of a layout, for the arrows: the levels under the zoom root's bar, which is no item.
     fn layer_rects(&self) -> Vec<MapRect> {
         self.layers
             .items()
             .iter()
+            .filter(|item| item.level > 0)
             .map(|item| MapRect {
                 rect: item.rect,
                 entry: item.entry,
@@ -907,12 +932,7 @@ impl MapView {
         let now = self.drive.now();
         let keeps = |entry: u32, file: bool, category: u8, mtime: u32| {
             let highlighted = self.highlight.is_none_or(|highlight| {
-                file && covers(
-                    highlight,
-                    drive.name(entry),
-                    category,
-                    age_bucket(mtime, now),
-                )
+                file && covers(highlight, drive.name(entry), category, mtime, now)
             });
             highlighted && self.dim.as_ref().is_none_or(|dim| dim.passes(entry))
         };
@@ -962,13 +982,15 @@ impl MapView {
         self.placed = None;
     }
 
-    /// Whether the file drawn as `r` is one of `highlight`'s: by its extension, the category its colour says and its age.
+    /// Whether the file drawn as `r` is one of `highlight`'s: by its extension, the category its colour says and its age
+    /// (none with no date).
     pub fn covered_by(&self, highlight: Highlight, r: &MapRect) -> bool {
         covers(
             highlight,
             self.drive.read().name(r.entry),
             r.category,
-            age_bucket(r.mtime, self.drive.now()),
+            r.mtime,
+            self.drive.now(),
         )
     }
 
@@ -1078,7 +1100,7 @@ impl MapView {
     }
 
     /// The items the shape draws, in its order: the rectangles largest first in each folder, the arcs ring by ring, the
-    /// layers row by row.
+    /// layers row by row under the zoom root's bar.
     fn drawn(&self) -> Vec<u32> {
         match self.options.shape {
             Shape::Rectangles => self
@@ -1089,7 +1111,13 @@ impl MapView {
                 .map(|r| r.entry)
                 .collect(),
             Shape::Rings => self.rings.arcs().iter().map(|arc| arc.entry).collect(),
-            Shape::Layers => self.layers.items().iter().map(|item| item.entry).collect(),
+            Shape::Layers => self
+                .layers
+                .items()
+                .iter()
+                .filter(|item| item.level > 0)
+                .map(|item| item.entry)
+                .collect(),
         }
     }
 
@@ -1216,16 +1244,16 @@ fn ring_step(arcs: &[RingArc], cursor: Option<u32>, direction: Direction) -> Opt
 
 #[cfg(test)]
 mod tests {
-    use std::sync::RwLock;
+    use std::sync::{Arc, RwLock};
 
-    use diskdome_treemap::{Colouring, Direction, Fill, Shape, Theme, age_bucket};
+    use diskdome_core::{DAY, Tree};
+    use diskdome_treemap::{AGES, Colouring, Direction, Fill, MapRect, Shape, Theme, age_bucket};
 
     use super::{Colours, LegendMetrics, MapOptions, MapView, TreeDrive};
+    use crate::file_types::Highlight;
     use crate::file_types::tests::Stub;
     use crate::test_tree::{add, empty};
 
-    /// A day, in seconds.
-    const DAY: u32 = 86_400;
     /// The moment the ages are counted from in these tests.
     const NOW: u32 = 1_800_000_000;
     /// A map wider than tall, the Rings' bands 200 px each.
@@ -1252,11 +1280,15 @@ mod tests {
         tree.mtime[old as usize] = NOW - 3_650 * DAY;
         tree.mtime[iso as usize] = NOW - 550 * DAY;
         tree.finish(root);
+        (map_of(tree), [docs, new, old, iso])
+    }
+
+    /// The map of a finished `tree`, its ages counted from `NOW`, `SIZE` large.
+    fn map_of(tree: Tree) -> MapView {
         let stats = diskdome_core::stats(&tree);
-        let drive = TreeDrive::at(std::sync::Arc::new(RwLock::new(tree)), &stats, NOW);
-        let mut map = MapView::new(drive);
+        let mut map = MapView::new(TreeDrive::at(Arc::new(RwLock::new(tree)), &stats, NOW));
         map.size = SIZE;
-        (map, [docs, new, old, iso])
+        map
     }
 
     fn colours() -> Colours {
@@ -1332,6 +1364,47 @@ mod tests {
         assert!(map.outlines_stale(), "the selection changed");
     }
 
+    /// The Layers of `drive()`, drawn: the zoom root's bar on top (0 to 22 px), then big.iso and docs.
+    fn layers() -> (MapView, [u32; 4]) {
+        let (mut map, entries) = drive();
+        with(&mut map, |options| options.shape = Shape::Layers);
+        (map, entries)
+    }
+
+    /// The zoom root's bar is the Layers' header, not an item (rule 3: selected, it would hand the whole drive to the
+    /// file actions): a click on it, a plain one or with Shift, selects nothing.
+    #[test]
+    fn a_click_on_the_layers_root_bar_selects_nothing() {
+        let (mut map, [_, _, _, iso]) = layers();
+        assert!(map.hit(1, 5).is_none(), "nothing under the pointer");
+        map.click(1, 5, false, false);
+        assert!(map.selected.is_empty(), "a click");
+        map.click(1, 50, false, false);
+        map.click(1, 5, false, true);
+        assert_eq!(map.selected, [iso], "a Shift+click keeps big.iso alone");
+    }
+
+    /// The arrows walk the Layers' items and never reach the zoom root's bar: ↑ from the first level goes nowhere.
+    #[test]
+    fn an_arrow_never_reaches_the_layers_root_bar() {
+        let (mut map, [_, _, _, iso]) = layers();
+        assert!(map.step(Direction::Right, false, false));
+        assert_eq!(map.selected, [iso], "the first item drawn: big.iso");
+        assert!(!map.step(Direction::Up, false, false), "nothing above");
+        assert_eq!(map.selected, [iso]);
+    }
+
+    /// A Shift range in the Layers runs over their items only, never the zoom root's bar.
+    #[test]
+    fn a_shift_range_never_holds_the_layers_root_bar() {
+        let (map, [docs, ..]) = layers();
+        assert_eq!(
+            map.range(map.root(), docs),
+            [docs],
+            "the bar is in no range"
+        );
+    }
+
     /// The owner's rule «no empty space»: in a wide map the Rings' bands list the zoom root's arcs, largest first, a
     /// row each with a swatch in the arc's colour, and a row is hit as its arc.
     #[test]
@@ -1395,6 +1468,38 @@ mod tests {
         };
         assert_eq!(keeps(new), Some(true), "modified yesterday");
         assert_eq!(keeps(iso), Some(false), "a year and a half old");
+    }
+
+    /// A file with no date has no age («File ages» leaves it out): no age's highlight keeps it, not even the oldest's.
+    #[test]
+    fn no_age_covers_an_undated_file() {
+        let mut tree = empty();
+        let root = add(&mut tree, "C:\\", 0, 0, true);
+        let old = add(&mut tree, "old.txt", root, 4_000, false);
+        let undated = add(&mut tree, "undated.txt", root, 2_000, false);
+        tree.mtime[old as usize] = NOW - 3_650 * DAY;
+        tree.finish(root);
+        let mut map = map_of(tree);
+        map.draw(&colours());
+        let oldest = Highlight::Age(AGES - 1);
+        let rect = |map: &MapView, entry: u32| -> MapRect {
+            *map.layout
+                .rects()
+                .iter()
+                .find(|r| r.entry == entry)
+                .expect("drawn")
+        };
+        assert!(map.covered_by(oldest, &rect(&map, old)), "ten years old");
+        assert!(!map.covered_by(oldest, &rect(&map, undated)), "no date");
+        map.highlight = Some(oldest);
+        let kept = map.kept().expect("a highlight");
+        let at = map
+            .layout
+            .rects()
+            .iter()
+            .position(|r| r.entry == undated)
+            .expect("drawn");
+        assert_eq!(kept.get(at), Some(&false), "dimmed with the rest");
     }
 
     /// The arrows in the Rings: → along the ring, ↓ outward into the folder, ↑ back to it.

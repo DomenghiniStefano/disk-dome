@@ -92,12 +92,13 @@ pub enum Highlight {
 }
 
 impl Highlight {
-    /// Whether a file with this extension, in this category and age bucket, is one of the highlighted.
-    pub fn covers(self, extension: &Extension, category: FileCategory, age: usize) -> bool {
+    /// Whether a file with this extension, in this category and age bucket (none with no date: «File ages» leaves it
+    /// out, so no age covers it), is one of the highlighted.
+    pub fn covers(self, extension: &Extension, category: FileCategory, age: Option<usize>) -> bool {
         match self {
             Highlight::Extension(wanted, of) => wanted == *extension && of == category,
             Highlight::Category(wanted) => wanted == category,
-            Highlight::Age(wanted) => wanted == age,
+            Highlight::Age(wanted) => age == Some(wanted),
         }
     }
 }
@@ -1139,20 +1140,31 @@ pub(crate) mod tests {
         let mp4 = Extension::of("a.mp4");
         let sys = Extension::of("pagefile.sys");
         let by_extension = Highlight::Extension(sys, FileCategory::System);
-        assert!(by_extension.covers(&sys, FileCategory::System, 0));
+        assert!(by_extension.covers(&sys, FileCategory::System, Some(0)));
         assert!(
-            !by_extension.covers(&sys, FileCategory::App, 0),
+            !by_extension.covers(&sys, FileCategory::App, Some(0)),
             "another .sys is a program"
         );
-        assert!(!by_extension.covers(&mp4, FileCategory::System, 0));
+        assert!(!by_extension.covers(&mp4, FileCategory::System, Some(0)));
         let by_category = Highlight::Category(FileCategory::Video);
-        assert!(by_category.covers(&mp4, FileCategory::Video, 0));
-        assert!(!by_category.covers(&mp4, FileCategory::Audio, 0));
+        assert!(by_category.covers(&mp4, FileCategory::Video, Some(0)));
+        assert!(!by_category.covers(&mp4, FileCategory::Audio, Some(0)));
         let by_age = Highlight::Age(4);
         assert!(
-            by_age.covers(&mp4, FileCategory::Video, 4),
+            by_age.covers(&mp4, FileCategory::Video, Some(4)),
             "a file of that age"
         );
-        assert!(!by_age.covers(&mp4, FileCategory::Video, 5), "an older one");
+        assert!(
+            !by_age.covers(&mp4, FileCategory::Video, Some(5)),
+            "an older one"
+        );
+        assert!(
+            !by_age.covers(&mp4, FileCategory::Video, None),
+            "no date, no age"
+        );
+        assert!(
+            by_category.covers(&mp4, FileCategory::Video, None),
+            "a type covers it"
+        );
     }
 }
