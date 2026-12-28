@@ -825,19 +825,23 @@ mod tests {
 
     /// `C:\` holding `Users` (`a.txt` 9 MB, `b10.txt` and `b2.txt` 1 MB each), `Games` (`big.pak` 8 MB, and `Saves`
     /// with `slot.sav` 3 MB) and `LICENSE` (2 MB, no extension). Entries: 0 root, 1 Users, 2 a.txt, 3 b10.txt,
-    /// 4 b2.txt, 5 Games, 6 big.pak, 7 Saves, 8 slot.sav, 9 LICENSE.
+    /// 4 b2.txt, 5 Games, 6 big.pak, 7 Saves, 8 slot.sav, 9 LICENSE. The files' Modified dates follow no order of
+    /// their names, either way, so a sort by name cannot pass for one by date.
     fn sample() -> Tree {
         let mut tree = empty();
         let root = add(&mut tree, "C:\\", 0, 0, true);
         let users = add(&mut tree, "Users", root, 0, true);
-        add(&mut tree, "a.txt", users, 9_000_000, false);
-        add(&mut tree, "b10.txt", users, 1_000_000, false);
-        add(&mut tree, "b2.txt", users, 1_000_000, false);
+        let a = add(&mut tree, "a.txt", users, 9_000_000, false);
+        let b10 = add(&mut tree, "b10.txt", users, 1_000_000, false);
+        let b2 = add(&mut tree, "b2.txt", users, 1_000_000, false);
         let games = add(&mut tree, "Games", root, 0, true);
-        add(&mut tree, "big.pak", games, 8_000_000, false);
+        let big = add(&mut tree, "big.pak", games, 8_000_000, false);
         let saves = add(&mut tree, "Saves", games, 0, true);
-        add(&mut tree, "slot.sav", saves, 3_000_000, false);
-        add(&mut tree, "LICENSE", root, 2_000_000, false);
+        let slot = add(&mut tree, "slot.sav", saves, 3_000_000, false);
+        let license = add(&mut tree, "LICENSE", root, 2_000_000, false);
+        for (file, modified) in [(a, 3), (b2, 1), (b10, 5), (big, 2), (license, 6), (slot, 4)] {
+            tree.mtime[file as usize] = 1_700_000_000 + modified;
+        }
         tree.finish(root);
         tree
     }
