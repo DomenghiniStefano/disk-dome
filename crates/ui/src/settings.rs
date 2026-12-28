@@ -26,6 +26,9 @@ const FILE: &str = "settings.txt";
 const PART: &str = "settings.txt.part";
 /// The first line of the file, for whoever opens it.
 const HEADER: &str = "# DiskDome's settings, one `key = value` per line, written by DiskDome.";
+/// Written by every DiskDome since «Folders» became the map's default: a file without it holds the old default, saved
+/// at close and never chosen, so its style gives way to Folders once.
+const FOLDERS_DEFAULT: &str = "map_style_since_folders";
 /// How often «Like Windows» looks at Windows' theme and «Animation effects» again: they change while DiskDome runs.
 const SYSTEM_CHECK: Duration = Duration::from_secs(2);
 
@@ -407,6 +410,7 @@ fn one_line(text: &str) -> String {
 /// the log says which).
 pub fn parse(text: &str) -> Settings {
     let mut settings = Settings::default();
+    let mut since_folders = false;
     for line in text.lines().map(str::trim) {
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -415,9 +419,16 @@ pub fn parse(text: &str) -> Settings {
             eprintln!("settings: a line without «=» skipped: {line}");
             continue;
         };
+        if key.trim() == FOLDERS_DEFAULT {
+            since_folders = true;
+            continue;
+        }
         if !read_value(&mut settings, key.trim(), value.trim()) {
             eprintln!("settings: «{line}» cannot be read, its default stays");
         }
+    }
+    if !since_folders {
+        settings.map_style = map_view::STYLE;
     }
     settings
 }
@@ -481,6 +492,7 @@ pub fn write(s: &Settings) -> String {
     line("theme", s.theme.key());
     line("compact", flag_text(s.compact));
     line("map_style", Choice::key(s.map_style));
+    line(FOLDERS_DEFAULT, flag_text(true));
     line("map_palette", s.map_palette.key());
     line("map_names", Choice::key(s.map_names));
     line("map_shape", s.map_shape.key());
@@ -877,6 +889,18 @@ mod tests {
             ..Settings::default()
         };
         assert_eq!(s, expected);
+    }
+
+    /// A file written before «Folders» became the default holds the old default, never chosen: the map starts in
+    /// Folders once; a style chosen since then stays.
+    #[test]
+    fn a_style_saved_before_folders_gives_way_to_folders_once() {
+        assert_eq!(parse("map_style = vignette\n").map_style, MapStyle::Folders);
+        let chosen = Settings {
+            map_style: MapStyle::Cushion,
+            ..Settings::default()
+        };
+        assert_eq!(parse(&write(&chosen)).map_style, MapStyle::Cushion);
     }
 
     /// A file that is not text at all (another program's, or damaged): the defaults.
