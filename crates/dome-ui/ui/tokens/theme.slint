@@ -232,11 +232,14 @@ export global Theme {
     // The map's 2 px selection outline, with a `bg` halo.
     out property <color> data-selection: ink;
 
-    // Charts (§ 4.7, which gives their contrast; `crates/dome-ui/ui/components/chart/`). The diverging bars that read
-    // `delta-*` are not built yet: until they are, only the Kit and the contrast test
-    // (`crates/ui/tests/design_contrast.rs`) read those two.
+    // Charts (§ 4.7, which gives their contrast; `crates/dome-ui/ui/components/chart/`).
     // Bytes in every chart: lines, bars, heatmap steps.
     out property <color> chart-space: dark ? Palette.orange-740 : Palette.orange-580;
+    // A heatmap's steps between `bar-track` (nothing) and `chart-space` (the most), § 4.7's five: `chart-space` at 30,
+    // 55 and 80 % over `surface`, the canvas's («Grafici», Calendar); opaque, so a cell reads the same on any ground.
+    out property <color> chart-heat-1: chart-space.mix(surface, 0.30);
+    out property <color> chart-heat-2: chart-space.mix(surface, 0.55);
+    out property <color> chart-heat-3: chart-space.mix(surface, 0.80);
     // Grown and shrunk, in the diverging bars.
     out property <color> delta-up: dark ? Palette.orange-740 : Palette.orange-580;
     out property <color> delta-down: dark ? Palette.cyan-699 : Palette.cyan-580;

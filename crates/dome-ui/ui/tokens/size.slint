@@ -202,8 +202,29 @@ export global Size {
     out property <length> sparkline-w: 120px;
     out property <length> sparkline-h: 26px;
     out property <length> sparkline-stroke: 1.5px;
-    // The gap between a bar chart's baseline and its labels.
+    // The gap between a bar chart's baseline and its labels, between a plot and its tick labels, and between a bar's
+    // end and its value.
     out property <length> chart-label-gap: Spacing.space-4;
+    // The lines of a line chart (§ 4.7: 2 px lines). A dot is 8 px of fill in a 2 px `surface` ring (§ 4.7: dots
+    // ≥ 8 px with a 2 px ring), 12 across; a point takes the pointer over 14 px, the canvas's («Grafici»: r = 7).
+    out property <length> chart-line: 2px;
+    out property <length> chart-dot: 12px;
+    out property <length> chart-dot-ring: 2px;
+    out property <length> chart-point-hit: 14px;
+    // The column of a plot's y tick labels, and the slot of an x tick label under it: the canvas's 40 px column; the
+    // slot holds «10 years» in Italian («10 anni») with room.
+    out property <length> chart-axis-w: 40px;
+    out property <length> chart-tick-w: 64px;
+    // A line chart's and a scatter chart's height when nothing says, the canvas's Concentration and Big and old.
+    out property <length> line-chart-h: 250px;
+    out property <length> scatter-chart-h: 300px;
+    // A heatmap's cell at most, the canvas's Calendar (8 px, `chart-bar-gap` apart): 53 weeks are 528 px wide.
+    out property <length> heatmap-cell: 8px;
+    // Diverging bars (the canvas's What changed): a bar 12 px tall in its row, the names' column, and the room each side
+    // keeps for a value written beyond a bar's end («−3.0 GB»).
+    out property <length> diverging-bar-h: 12px;
+    out property <length> diverging-label-w: 160px;
+    out property <length> diverging-value-w: 56px;
     // A stat tile's padding: the card's sides, a tighter top and bottom (the canvas's 8 × 10).
     out property <length> stat-tile-pad-y: Spacing.space-8;
     out property <length> stat-tile-pad-x: Spacing.card-pad;
