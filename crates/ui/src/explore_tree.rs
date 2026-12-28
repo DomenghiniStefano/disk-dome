@@ -427,6 +427,24 @@ impl TreeRows {
         self.reopened(self.fresh(filter))
     }
 
+    /// Lets go of the filter, and with it its totals: rows kept only to be opened again under another filter
+    /// ([`filtered`](Self::filtered) reads only their open folders and their sort), as Explore keeps the rows before a
+    /// name search (§ 6.6). Their levels still list what the filter let through, so they are no rows to show.
+    pub(crate) fn drop_filter(&mut self) {
+        self.filter = None;
+    }
+
+    /// [`refreshed`](Self::refreshed) for rows kept beside `current`, rows of the same tree refreshed already: the
+    /// folder counts are `current`'s, not read again over every entry.
+    pub(crate) fn refreshed_beside(&self, current: &Self) -> Self {
+        self.reopened(Self::build(
+            self.tree.clone(),
+            current.folders_below.clone(),
+            current.generation,
+            self.filter.clone(),
+        ))
+    }
+
     /// New rows of the same tree under `filter`, the root alone open.
     fn fresh(&self, filter: Option<Arc<RowFilter>>) -> Self {
         let (folders_below, generation) = {
@@ -1316,5 +1334,82 @@ mod tests {
         let back = filtered.filtered(None);
         assert_eq!(names(&back), names(&rows));
         assert!(back.filter().is_none());
+    }
+
+    /// The rows Explore keeps before a search let go of the filter's totals, and still open again as they were.
+    #[test]
+    fn rows_kept_without_their_filter_let_go_of_it_and_open_again() {
+        let mut rows = TreeRows::new(sample());
+        rows.expand(2);
+        let filter = kept(&rows, &small_files()).expect("a filter");
+        let mut kept_rows = rows.filtered(Some(filter.clone()));
+        kept_rows.drop_filter();
+        assert_eq!(
+            Arc::strong_count(&filter),
+            1,
+            "the kept rows hold no totals"
+        );
+        assert_eq!(names(&kept_rows.filtered(None)), names(&rows));
+    }
+
+    /// Rows kept beside the shown ones, refreshed after an edit, take the shown rows' folder counts instead of reading
+    /// every entry again, and keep their own open folders.
+    #[test]
+    fn rows_refreshed_beside_others_share_their_folder_counts() {
+        let shared = sample();
+        let mut kept_rows = TreeRows::new(shared.clone());
+        kept_rows.expand(2);
+        let shown = TreeRows::new(shared.clone());
+        shared.write().expect("the tree").remove(7);
+        let shown = shown.refreshed();
+        let refreshed = kept_rows.refreshed_beside(&shown);
+        assert!(Arc::ptr_eq(&refreshed.folders_below, &shown.folders_below));
+        assert_eq!(
+            names(&refreshed),
+            ["C:\\", "Games", "Users", "a.txt", "b2.txt", "b10.txt"],
+            "notes.txt gone, Users still open"
+        );
+    }
+
+    /// Card 270: a name searched on a drive of about 14 million entries, timed from the count on the filters' worker to
+    /// the first frame of the rows it opens, with the memory one count holds. Five quick keystrokes hold at most two:
+    /// the totals shown and one count in flight (`crate::filters`). Run by the PM:
+    /// `cargo test -p diskdome-ui --release --lib explore_tree::tests::a_search_on -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measurement, in release"]
+    fn a_search_on_a_drive_of_14_million_entries() {
+        /// The rows a full-height table shows.
+        const FRAME_ROWS: usize = 40;
+        let private = || diskdome_platform::memory().map_or(0, |memory| memory.private);
+        let rows = TreeRows::new(Arc::new(RwLock::new(wide_drive(2_000, 10, 700))));
+        let search = diskdome_core::Filter {
+            name: diskdome_core::NameQuery::new("file7", diskdome_core::MatchMode::Words, false)
+                .ok(),
+            ..diskdome_core::Filter::default()
+        };
+        let before = private();
+        let start = Instant::now();
+        let filter = {
+            let tree = rows.tree();
+            let mut totals = FilteredTotals::default();
+            totals.compute(&tree, &search);
+            std::hint::black_box(totals.stats(&tree));
+            Arc::new(RowFilter::new(&tree, Arc::new(totals)))
+        };
+        let counted = start.elapsed();
+        let one_count = private().saturating_sub(before);
+        let start = Instant::now();
+        let mut shown = rows.filtered(Some(filter));
+        shown.expand_all(0);
+        let frame = (0..FRAME_ROWS).filter_map(|row| shown.locate(row)).count();
+        let view = start.elapsed();
+        assert_eq!(frame, FRAME_ROWS);
+        println!(
+            "{} entries; counted on the worker (totals, file types, rows kept) {counted:?}; rows opened and first \
+             frame {view:?}; one count holds {:.0} MB, five quick keystrokes at most {:.0} MB",
+            rows.tree().len(),
+            one_count as f64 / 1e6,
+            2.0 * one_count as f64 / 1e6,
+        );
     }
 }

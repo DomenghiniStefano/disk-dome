@@ -35,8 +35,9 @@ impl FilterKey {
         }
     }
 
-    /// The key as written in English (`ext`), the form the written filters use.
-    pub(crate) fn name(self) -> &'static str {
+    /// The key as written in English (`ext`), the form the written filters use (the interface writes a file type's
+    /// chip with it, `crates/ui/src/filters.rs`).
+    pub fn name(self) -> &'static str {
         KEYS.iter()
             .find(|&&(_, key)| key == self)
             .map_or("", |&(name, _)| name)
