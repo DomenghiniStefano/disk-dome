@@ -266,7 +266,8 @@ Mode 1 (`diskdome_platform::elevated`, the binary `diskdome-scanner` of `crates/
 - **Requirement for the installer:** mode 1 is offered only when DiskDome runs from a folder standard users cannot
   write to (Program Files). From a user-writable folder (a per-user install, a portable copy in Downloads), malware
   running as the same user could replace `diskdome-scanner.exe` and gain administrator rights the moment the user
-  approves the UAC prompt; there the app offers the folder-by-folder mode only.
+  approves the UAC prompt; there the app offers the folder-by-folder mode only. The installer (below) puts it in
+  Program Files.
 
 The interface's side measured with `diskdome-cli elevated-scan C:` (`./scripts/proof.ps1 -ScannerPath`).
 
@@ -281,6 +282,37 @@ and their copy in the interface's model, about twice the ~62 bytes per entry for
    (`handover::ALIGN`, now 8) and a view of a range of the mapping (`Mapping`, `mapping.rs`), about 40 lines in
    `handover.rs`, `mapping.rs` and `client.rs`. It changes the hand-over format, so it waits until the format's other
    change (the per-folder file list, card 251) has landed.
+
+## Installer
+
+An Inno Setup 7 script, `installer/diskdome.iss`, built by `./scripts/installer.ps1` (the workspace's binaries with
+`cargo build --release --workspace --bins`, then Inno Setup's `ISCC.exe`, into `target\installer\`). Inno Setup's
+licence and why it fits GPL-3.0-or-later: `THIRD_PARTY.md`.
+
+- **Per machine, in Program Files** (`{autopf}\DiskDome`, no folder page): Setup asks for administrator rights with
+  its own UAC prompt. That is the installer, not the interface: the app it starts at the end runs as the user who ran
+  Setup (`runasoriginaluser`), never elevated (rule 4).
+- **Files:** `diskdome.exe`, `diskdome-scanner.exe` beside it (the folder mode 1 launches it from), `diskdome-cli.exe`,
+  the mark (`diskdome.ico`) and `LICENSE.txt`. A running DiskDome is closed before its files are replaced.
+- **The user's parts**, written for the account that runs Setup, in HKCU only:
+  - App Paths (`Software\Microsoft\Windows\CurrentVersion\App Paths\diskdome.exe`), so Win+R finds `diskdome`
+    (`docs/screens.md` § 6.20);
+  - the program's folder at the end of the user's `PATH` (`Environment\Path`), so a prompt finds `diskdome` and
+    `diskdome-cli`; `Software\DiskDome\AddedToPath` records that Setup added it;
+  - «Analyze with DiskDome» (§ 6.20), a static verb under the key `DiskDome` of `Software\Classes\Directory\shell`,
+    `Drive\shell` (`"%1"`) and `Directory\Background\shell` (`"%V"`), with the mark, the text in Setup's language;
+    Settings › File Explorer removes and restores that key (§ 6.10);
+  - the Start menu shortcut (the user's Programs folder), with the AppUserModelID `DiskDome.DiskDome` that Windows'
+    notifications name the app by; the app is to set the same one on its process when it shows its first
+    notification (it sets none yet).
+- **Uninstall** removes exactly what Setup added: the files, the shortcut, the App Paths and verb keys, and the
+  program's folder from the user's `PATH` only when `AddedToPath` says Setup put it there (a folder the user had
+  added stays). What the app wrote itself, the settings and the scan summaries in `%LOCALAPPDATA%\DiskDome`, stays.
+- **Code signing** is the owner's: `Invoke-CodeSigning` in the script, called on the binaries before packaging and on
+  the setup after, is empty until then.
+- Nothing runs the installer in a test; `crates/scanner/tests/installer.rs` checks the script against the workspace:
+  every binary shipped and listed for signing, the scanner beside the app, the registry in HKCU only, every key taken
+  back by the uninstaller.
 
 ## Treemap
 
