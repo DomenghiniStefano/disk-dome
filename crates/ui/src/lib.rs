@@ -26,6 +26,7 @@ pub mod file_actions;
 pub mod file_list;
 pub mod file_queue;
 pub mod file_types;
+pub mod filter_panel;
 pub mod filters;
 pub mod folder_scan;
 #[cfg(feature = "kit")]
@@ -50,6 +51,8 @@ pub mod navigation;
 pub mod notices;
 pub mod operations;
 pub mod overview;
+pub mod owners;
+pub mod saved_filters;
 pub mod scan;
 pub mod scan_time;
 pub mod settings;

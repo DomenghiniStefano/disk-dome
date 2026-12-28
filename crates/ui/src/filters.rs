@@ -11,8 +11,9 @@
 //! hides are left out of actions, App 13); `crate::scan` calls [`forget`] when a tab closes and [`forget_scan`] when its
 //! drive is scanned again, so no search keeps a tree alive.
 //!
-//! Not done here: the Filters panel (Ctrl+Shift+F, «Save…», its own card); `owner:` filters nothing until the scan
-//! keeps the drive's owners by name.
+//! The Filters panel (`crate::filter_panel`) reads and writes the chips of the tab shown through
+//! [`edit_shown_chips`], [`shown_chips`] and [`put_chips`]; it is shown again with every change here.
+//! `owner:` names become the drive's owner numbers through `crate::owners`, which names them on a worker.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -44,9 +45,9 @@ use crate::table_cells::{size_text, whole_count_text};
 pub const RECENT: usize = 10;
 
 /// In front of a key: «without» (§ 6.6, Written filters).
-const WITHOUT: char = '-';
+pub(crate) const WITHOUT: char = '-';
 /// Ends a filter's key.
-const KEY_END: char = ':';
+pub(crate) const KEY_END: char = ':';
 /// Between the words of the field and of a written search.
 const SPACE: &str = " ";
 /// Between the hidden items of the badge's tooltip, one a line.
@@ -235,7 +236,7 @@ fn with<T>(act: impl FnOnce(&mut Filters) -> T) -> Option<T> {
 }
 
 /// The drive whose tab is shown; none on Start.
-fn shown_drive() -> Option<SharedString> {
+pub(crate) fn shown_drive() -> Option<SharedString> {
     with(|filters| filters.shown.clone()).filter(|drive| !drive.is_empty())
 }
 
@@ -343,6 +344,7 @@ pub fn tab_shown(window: &MainWindow, drive: &str) {
 /// Explore shows a new tree of `drive` (a scan, an edit): what applies is counted again on it, and what was counted on
 /// the old one is not read meanwhile.
 pub fn scan_shown(window: &MainWindow, drive: &str) {
+    crate::owners::request(drive);
     let Some((tree, generation)) = tree_of(drive) else {
         return;
     };
@@ -362,6 +364,22 @@ pub fn scan_shown(window: &MainWindow, drive: &str) {
     .flatten();
     if stale == Some(true) {
         apply(window, drive);
+    }
+}
+
+/// `drive`'s owners were named (`crate::owners`): its `owner:` filters are counted again with the names, and the
+/// panel lists them.
+pub(crate) fn refilter(window: &MainWindow, drive: &str) {
+    let owned = with(|filters| {
+        filters
+            .search(drive)
+            .is_some_and(|search| !parse_search(&search.written(), now()).owners.is_empty())
+    })
+    .unwrap_or(false);
+    if owned {
+        apply(window, drive);
+    } else {
+        show(window);
     }
 }
 
@@ -607,7 +625,7 @@ fn wire(window: &MainWindow, api: &FiltersApi<'_>) {
 }
 
 /// Takes element `index` out of `list`, if it has one there.
-fn remove_at<T>(list: &mut Vec<T>, index: i32) -> Option<T> {
+pub(crate) fn remove_at<T>(list: &mut Vec<T>, index: i32) -> Option<T> {
     let at = usize::try_from(index).ok().filter(|&at| at < list.len())?;
     Some(list.remove(at))
 }
@@ -619,6 +637,29 @@ fn edit_chips(window: &MainWindow, edit: impl FnOnce(&mut Search)) {
     };
     with(|filters| edit(filters.search_mut(&drive)));
     apply(window, &drive);
+}
+
+/// The chips of the search shown replaced by what `edit` makes of them, applied at once (the Filters panel,
+/// `crate::filter_panel`).
+pub(crate) fn edit_shown_chips(window: &MainWindow, edit: impl FnOnce(&[String]) -> Vec<String>) {
+    edit_chips(window, |search| search.chips = edit(&search.chips));
+}
+
+/// The chips of the search shown, as written; none on Start.
+pub(crate) fn shown_chips() -> Vec<String> {
+    shown_drive()
+        .and_then(|drive| with(|filters| filters.search(&drive).map(|search| search.chips.clone())))
+        .flatten()
+        .unwrap_or_default()
+}
+
+/// `written`'s filters in place of the search shown's (a saved filter chosen, § 6.6): the name searched stays, as with
+/// «Clear filters».
+pub(crate) fn put_chips(window: &MainWindow, written: &str) {
+    edit_chips(window, |search| {
+        search.chips = split(written).0;
+        search.text = parse_search(&search.text, now()).text;
+    });
 }
 
 /// Adds `chip` to `drive`'s search, once, and applies it.
@@ -663,7 +704,7 @@ fn chip_of(text: &str) -> Option<(String, String)> {
 }
 
 /// A written search split into its complete filters (the chips) and the rest (the text).
-fn split(written: &str) -> (Vec<String>, String) {
+pub(crate) fn split(written: &str) -> (Vec<String>, String) {
     let (mut chips, mut text) = (Vec::new(), Vec::new());
     for (_, word) in search_words(written) {
         if complete(word) {
@@ -676,7 +717,7 @@ fn split(written: &str) -> (Vec<String>, String) {
 }
 
 /// Now, as `parse_search` counts ages back from it.
-fn now() -> u32 {
+pub(crate) fn now() -> u32 {
     u32::try_from(crate::scan_time::now()).unwrap_or(u32::MAX)
 }
 
@@ -686,6 +727,7 @@ fn understand(search: &Search) -> Understood {
     let written = search.written();
     let parsed = parse_search(&written, now());
     let mut filter = parsed.filter;
+    filter.owners = crate::owners::ids(&search.drive, &parsed.owners);
     let mut problem = parsed.errors.first().map(|error| {
         let word = written
             .get(error.span.clone())
@@ -941,8 +983,10 @@ fn show(window: &MainWindow) {
         api.set_filtering(false);
         api.set_searching(false);
         api.set_only_search(false);
+        crate::filter_panel::show(window, &[]);
         return;
     };
+    crate::filter_panel::show(window, &chips);
     if api.get_text() != text.as_str() {
         api.set_text(text.into());
     }
@@ -991,7 +1035,7 @@ fn show(window: &MainWindow) {
 }
 
 /// A chip as the filter bar names it: «Size: >1GB», «Without: Windows».
-fn bar_label(texts: &FiltersTexts<'_>, chip: &str) -> SharedString {
+pub(crate) fn bar_label(texts: &FiltersTexts<'_>, chip: &str) -> SharedString {
     let (without, body) = match chip.strip_prefix(WITHOUT) {
         Some(body) => (true, body),
         None => (false, chip),
@@ -1114,7 +1158,7 @@ fn show_recent(window: &MainWindow) {
     ));
 }
 
-fn model<T: Clone + 'static>(items: impl Iterator<Item = T>) -> ModelRc<T> {
+pub(crate) fn model<T: Clone + 'static>(items: impl Iterator<Item = T>) -> ModelRc<T> {
     ModelRc::from(Rc::new(VecModel::from(items.collect::<Vec<T>>())))
 }
 

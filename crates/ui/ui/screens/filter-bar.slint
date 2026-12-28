@@ -1,10 +1,8 @@
 // The filter bar (§ 2.1, § 6.6 «Filter bar»), `tabbar` tall on `bg`, under the toolbar and only while a filter is a
 // chip: a `filter` icon, one filter chip per filter («Size: >1GB», `x` «Remove filter»), then at the right what passes
 // of the scan («1,739 files · 55.1 GB of 668 GB», `ink-muted`), «Save…» and «Clear filters» (ghost). The chips are one
-// Tab stop (`ChipGroup`); Del or Backspace removes one. Everything comes from `FiltersApi` (`src/filters.rs`).
-//
-// Not done here: a click on a chip opens the Filters panel at its group, and «Save…» names the filters: both wait for
-// the panel's card (disabled, with the reason).
+// Tab stop (`ChipGroup`); Del or Backspace removes one. Everything comes from `FiltersApi` (`src/filters.rs`). A click on a
+// chip, or Enter, opens the Filters panel at its group; «Save…» opens it at its name field (`FilterPanelApi`).
 
 import {
     Button,
@@ -20,7 +18,11 @@ import {
     Theme,
     TypeStep,
 } from "@dome-ui";
-import { CommandReason, CommandTexts } from "commands.slint";
+import {
+    FilterGroup,
+    FilterPanelApi,
+    FilterPanelTexts,
+} from "filter-panel-api.slint";
 import { FiltersApi } from "filters-api.slint";
 
 export component FilterBar inherits Rectangle {
@@ -53,13 +55,14 @@ export component FilterBar inherits Rectangle {
                 removed(index) => {
                     FiltersApi.chip-removed(index);
                 }
+                clicked(index) => {
+                    FilterPanelApi.bar-chip-clicked(index);
+                }
             }
         }
 
         Label {
-            text: FiltersApi.filtering
-                ? @tr("{0} file · {1} of {2}" | "{0} files · {1} of {2}" % FiltersApi.passed-files, FiltersApi.passed-files-text, FiltersApi.passed-size-text, FiltersApi.all-size-text)
-                : "";
+            text: FilterPanelTexts.passed();
             step: TypeStep.caption;
             tone: InkTone.muted;
         }
@@ -71,8 +74,10 @@ export component FilterBar inherits Rectangle {
                 text: @tr("Save…");
                 variant: ButtonVariant.ghost;
                 size: ButtonSize.small;
-                enabled: false;
-                tooltip: CommandTexts.reason(CommandReason.not-yet);
+                clicked => {
+                    FilterPanelApi.open-group = FilterGroup.saved;
+                    FilterPanelApi.open-asked += 1;
+                }
             }
         }
 

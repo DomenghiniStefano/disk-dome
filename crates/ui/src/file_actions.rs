@@ -1278,6 +1278,7 @@ fn show_failed() {
 fn notice_action(window: &MainWindow, notice: NoticeData, action: NoticeAction) {
     match (notice.what, action) {
         (NoticeWhat::Recycled, NoticeAction::Main) => undo(window, notice.step),
+        (NoticeWhat::SavedFilterDeleted, NoticeAction::Main) => crate::saved_filters::undo(window),
         (NoticeWhat::RecycleFailed | NoticeWhat::DeleteFailed, NoticeAction::Main) => {
             window.global::<DeleteApi>().set_details_shown(true);
         }
@@ -1298,7 +1299,8 @@ fn notice_action(window: &MainWindow, notice: NoticeData, action: NoticeAction) 
             | NoticeWhat::Recycled
             | NoticeWhat::Deleted
             | NoticeWhat::Restored
-            | NoticeWhat::RestoreFailed,
+            | NoticeWhat::RestoreFailed
+            | NoticeWhat::SavedFilterDeleted,
             NoticeAction::Main | NoticeAction::Row(_),
         ) => {}
     }

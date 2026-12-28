@@ -95,6 +95,18 @@ msgctxt "ActivityScreen"
 msgid "Activity"
 msgstr "Attività"
 
+msgctxt "AttributeRow"
+msgid "All"
+msgstr "Tutti"
+
+msgctxt "AttributeRow"
+msgid "Only"
+msgstr "Solo"
+
+msgctxt "AttributeRow"
+msgid "Without"
+msgstr "Senza"
+
 msgctxt "BarValue"
 msgid "{0} %"
 msgstr "{0} %"
@@ -1071,7 +1083,173 @@ msgctxt "FilterBar"
 msgid "Save…"
 msgstr "Salva…"
 
-msgctxt "FilterBar"
+msgctxt "FilterPanelContent"
+msgid "< 1 MB"
+msgstr "< 1 MB"
+
+msgctxt "FilterPanelContent"
+msgid "A day, a month or a year, e.g. 2026-11-01"
+msgstr "Un giorno, un mese o un anno, ad es. 2026-11-01"
+
+msgctxt "FilterPanelContent"
+msgid "A size with its unit, e.g. 500 MB"
+msgstr "Una dimensione con la sua unità, ad es. 500 MB"
+
+msgctxt "FilterPanelContent"
+msgid "Any"
+msgstr "Qualsiasi"
+
+msgctxt "FilterPanelContent"
+msgid "Attributes"
+msgstr "Attributi"
+
+msgctxt "FilterPanelContent"
+msgid "Choose a filter first"
+msgstr "Prima scegli un filtro"
+
+msgctxt "FilterPanelContent"
+msgid "Clear filters"
+msgstr "Togli i filtri"
+
+msgctxt "FilterPanelContent"
+msgid "Compressed"
+msgstr "Compressi"
+
+msgctxt "FilterPanelContent"
+msgid "Enter adds it"
+msgstr "Invio lo aggiunge"
+
+msgctxt "FilterPanelContent"
+msgid "Enter adds them"
+msgstr "Invio le aggiunge"
+
+msgctxt "FilterPanelContent"
+msgid "Exclude: a folder"
+msgstr "Escludi: una cartella"
+
+msgctxt "FilterPanelContent"
+msgid "Excluded folders"
+msgstr "Cartelle escluse"
+
+msgctxt "FilterPanelContent"
+msgid "Extensions with a comma between them, e.g. .mp4, .mkv"
+msgstr "Estensioni separate da una virgola, ad es. .mp4, .mkv"
+
+msgctxt "FilterPanelContent"
+msgid "Extensions"
+msgstr "Estensioni"
+
+msgctxt "FilterPanelContent"
+msgid "Extensions: .mp4, .mkv"
+msgstr "Estensioni: .mp4, .mkv"
+
+msgctxt "FilterPanelContent"
+msgid "File size"
+msgstr "Dimensione"
+
+msgctxt "FilterPanelContent"
+msgid "Hidden"
+msgstr "Nascosti"
+
+msgctxt "FilterPanelContent"
+msgid "Inside: a folder or a piece of path"
+msgstr "Dentro: una cartella o un pezzo di percorso"
+
+msgctxt "FilterPanelContent"
+msgid "Links"
+msgstr "Collegamenti"
+
+msgctxt "FilterPanelContent"
+msgid "Modified"
+msgstr "Modificati"
+
+msgctxt "FilterPanelContent"
+msgid "Not available folder by folder"
+msgstr "Non disponibile cartella per cartella"
+
+msgctxt "FilterPanelContent"
+msgid "Online only"
+msgstr "Solo online"
+
+msgctxt "FilterPanelContent"
+msgid "Owner"
+msgstr "Proprietario"
+
+msgctxt "FilterPanelContent"
+msgid "Path"
+msgstr "Percorso"
+
+msgctxt "FilterPanelContent"
+msgid "Remove excluded folder"
+msgstr "Rimuovi la cartella esclusa"
+
+msgctxt "FilterPanelContent"
+msgid "Remove extension"
+msgstr "Rimuovi l'estensione"
+
+msgctxt "FilterPanelContent"
+msgid "Save these filters…"
+msgstr "Salva questi filtri…"
+
+msgctxt "FilterPanelContent"
+msgid "Saved filters"
+msgstr "Filtri salvati"
+
+msgctxt "FilterPanelContent"
+msgid "System"
+msgstr "Di sistema"
+
+msgctxt "FilterPanelContent"
+msgid "Type"
+msgstr "Tipo"
+
+msgctxt "FilterPanelContent"
+msgid "Write a day, a month or a year, e.g. 2026-11-01, 2026-11 or 2025"
+msgstr "Scrivi un giorno, un mese o un anno, ad es. 2026-11-01, 2026-11 o 2025"
+
+msgctxt "FilterPanelContent"
+msgid "Write a number with its unit, e.g. 500 MB or 2 GB"
+msgstr "Scrivi un numero con la sua unità, ad es. 500 MB o 2 GB"
+
+msgctxt "FilterPanelContent"
+msgid "≥ 1 GB"
+msgstr "≥ 1 GB"
+
+msgctxt "FilterPanelContent"
+msgid "≥ 10 GB"
+msgstr "≥ 10 GB"
+
+msgctxt "FilterPanelContent"
+msgid "≥ 100 MB"
+msgstr "≥ 100 MB"
+
+msgctxt "FilterPanelTexts"
+msgid "All owners"
+msgstr "Tutti i proprietari"
+
+msgctxt "FilterPanelTexts"
+msgid "Filters, none active"
+msgstr "Filtri, nessuno attivo"
+
+msgctxt "FilterPanelTexts"
+msgid "Filters, {n} active: {0}. {1}"
+msgid_plural "Filters, {n} active: {0}. {1}"
+msgstr[0] "Filtri, {n} attivo: {0}. {1}"
+msgstr[1] "Filtri, {n} attivi: {0}. {1}"
+
+msgctxt "FilterPanelTexts"
+msgid "Large and old"
+msgstr "Grandi e vecchi"
+
+msgctxt "FilterPanelTexts"
+msgid "Large files"
+msgstr "File grandi"
+
+msgctxt "FilterPanelTexts"
+msgid "Videos and photos"
+msgstr "Video e foto"
+
+msgctxt "FilterPanelTexts"
 msgid "{0} file · {1} of {2}"
 msgid_plural "{0} files · {1} of {2}"
 msgstr[0] "{0} file · {1} su {2}"
@@ -1520,6 +1698,10 @@ msgstr[0] "Analisi di {0} completata · {1} file in {2} cartelle"
 msgstr[1] "Analisi di {0} completata · {1} file in {2} cartelle"
 
 msgctxt "NoticeWords"
+msgid "Saved filter \"{0}\" deleted"
+msgstr "Filtro salvato \"{0}\" eliminato"
+
+msgctxt "NoticeWords"
 msgid "Show details"
 msgstr "Mostra i dettagli"
 
@@ -1931,6 +2113,22 @@ msgctxt "ProgressBar"
 msgid "Paused"
 msgstr "In pausa"
 
+msgctxt "SaveName"
+msgid "Cancel"
+msgstr "Annulla"
+
+msgctxt "SaveName"
+msgid "Save"
+msgstr "Salva"
+
+msgctxt "SavedFilter"
+msgid "Delete saved filter"
+msgstr "Elimina il filtro salvato"
+
+msgctxt "NameField"
+msgid "Name of the saved filter"
+msgstr "Nome del filtro salvato"
+
 msgctxt "ScanLook"
 msgid "Analysis of {0} stopped at {1}: you see what was read, totals are lower than real."
 msgstr "Analisi di {0} fermata al {1}: vedi quello che è stato letto, i totali sono più bassi del reale."
@@ -1996,16 +2194,16 @@ msgid "scanned on {0} at {1}"
 msgstr "analizzato il {0} alle {1}"
 
 msgctxt "ScanLook"
-msgid "scanned today at {0}"
-msgstr "analizzato oggi alle {0}"
-
-msgctxt "ScanLook"
 msgid "scanned today at {0} in {1} min {2} s"
 msgstr "analizzato oggi alle {0} in {1} min {2} s"
 
 msgctxt "ScanLook"
 msgid "scanned today at {0} in {1} s"
 msgstr "analizzato oggi alle {0} in {1} s"
+
+msgctxt "ScanLook"
+msgid "scanned today at {0}"
+msgstr "analizzato oggi alle {0}"
 
 msgctxt "ScanLook"
 msgid "{0} cannot be found. Check that it is connected, then try again."
@@ -2314,6 +2512,14 @@ msgstr "file di sistema"
 msgctxt "Sentence"
 msgid "video"
 msgstr "video"
+
+msgctxt "SpanFields"
+msgid "From"
+msgstr "Da"
+
+msgctxt "SpanFields"
+msgid "To"
+msgstr "A"
 
 msgctxt "Splitter"
 msgid "Resize"

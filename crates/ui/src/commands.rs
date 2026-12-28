@@ -385,6 +385,19 @@ impl Command {
         self.spec().keys
     }
 
+    /// Whether a key event (its text and its modifiers, as Slint gives them) is this command's shortcut. A popup holds
+    /// the keys while it is open, so one that answers its own shortcut (the Filters panel, Ctrl+Shift+F) asks here.
+    pub fn is_key(self, text: &str, ctrl: bool, alt: bool, shift: bool, meta: bool) -> bool {
+        let mut characters = text.chars();
+        let (Some(typed), None) = (characters.next(), characters.next()) else {
+            return false;
+        };
+        !meta
+            && self
+                .keys()
+                .is_some_and(|keys| keys.matches(typed, ctrl, alt, shift))
+    }
+
     /// The command whose id is `id`.
     pub fn from_id(id: &str) -> Option<Self> {
         ALL.iter().copied().find(|command| command.id() == id)
@@ -502,6 +515,7 @@ fn blocker(window: &MainWindow, command: Command) -> CommandReason {
         | Command::ScanAgain
         | Command::Stop
         | Command::Search
+        | Command::Filters
             if shown.is_none() =>
         {
             CommandReason::ScanFirst
@@ -610,18 +624,8 @@ fn key_pressed(
     shift: bool,
     meta: bool,
 ) -> bool {
-    let mut characters = text.chars();
-    let (Some(typed), None) = (characters.next(), characters.next()) else {
-        return false;
-    };
-    if meta {
-        return false;
-    }
     let Some(command) = ALL.iter().copied().find(|command| {
-        command
-            .keys()
-            .is_some_and(|keys| keys.matches(typed, ctrl, alt, shift))
-            && handler(*command).is_some()
+        command.is_key(text, ctrl, alt, shift, meta) && handler(*command).is_some()
     }) else {
         return false;
     };

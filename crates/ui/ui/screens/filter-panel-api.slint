@@ -1,0 +1,98 @@
+// FilterPanelApi (§ 6.6 «The Filters panel», «Saved filters»): the Filters panel of the tab shown, as Rust reads it from
+// the tab's written filters (`src/filter_panel.rs`) and keeps the saved filters (`src/saved_filters.rs`); the panel
+// (`filter-panel.slint`), the toolbar's Filters button and the filter bar ask through it. Rust writes every group
+// again in place of its chips, so the panel, the chips and the written text always say one filter. And the words the
+// panel is said with (`FilterPanelTexts`).
+
+import { ChipGroupItem, MenuEntry } from "@dome-ui";
+import { FiltersApi } from "filters-api.slint";
+
+// The panel's groups (§ 6.6), the one it opens at: a chip of the filter bar opens its own, «Save…» the saved filters
+// with the name field; `none` opens it at its top.
+export enum FilterGroup { none, saved, type, size, path, modified, attributes, owner }
+
+export global FilterPanelApi {
+    // The saved filters' names, in the order kept, and the one the active filters are (-1: none).
+    in property <[string]> saved;
+    in property <int> saved-active: -1;
+    // Type: the twelve categories (toggle chips, on when chosen) and the extensions added («.mp4»).
+    in property <[ChipGroupItem]> categories;
+    in property <[ChipGroupItem]> extensions;
+    // File size: the choice (Any · ≥ 100 MB · ≥ 1 GB · ≥ 10 GB · < 1 MB; -1 for a span of the fields) and the fields.
+    in property <int> size-index;
+    in property <string> size-from;
+    in property <string> size-to;
+    // Path: the folder or piece of path the files are inside, and the folders excluded.
+    in property <string> inside;
+    in property <[ChipGroupItem]> excluded;
+    // Modified: the six age buckets (toggle chips) and the dates' fields.
+    in property <[ChipGroupItem]> ages;
+    in property <string> modified-from;
+    in property <string> modified-to;
+    // Attributes: each one's state (0 All, 1 Only, 2 Without), in the panel's order.
+    in property <[int]> attributes;
+    // Owner: «All» then the owners found on the drive, the one chosen, and whether the scan knows them (a walk does not:
+    // «Not available folder by folder»).
+    in property <[MenuEntry]> owners;
+    in property <int> owner-index;
+    in property <bool> owners-known;
+    // The active filters as the bar names them, one line: the saved name proposed, and what the panel's name says.
+    in property <string> active-names;
+
+    // Stepped to open the panel at `open-group` (the filter bar: a chip, «Save…»), and by Ctrl+Shift+F to open or close
+    // it (`src/commands.rs`).
+    in-out property <FilterGroup> open-group;
+    in-out property <int> open-asked;
+    in property <int> toggle-asked;
+
+    // Whether a key pressed in the panel is Ctrl+Shift+F, which closes it (the panel holds the keys while open).
+    pure callback toggles(text: string, control: bool, alt: bool, shift: bool, meta: bool) -> bool;
+    // Each change applies at once: Rust writes its group's chips again.
+    callback category-toggled(index: int, on: bool);
+    // The extensions field's Enter: Rust adds them and answers whether it could read them.
+    callback extensions-typed(text: string) -> bool;
+    callback extension-removed(index: int);
+    callback size-chosen(index: int);
+    callback size-typed(from: string, to: string) -> bool;
+    callback inside-typed(text: string);
+    callback excluded-typed(text: string);
+    callback excluded-removed(index: int);
+    callback age-toggled(index: int, on: bool);
+    callback dates-typed(from: string, to: string) -> bool;
+    callback attribute-chosen(row: int, state: int);
+    callback owner-chosen(index: int);
+    // A chip of the filter bar clicked: Rust opens the panel at its group.
+    callback bar-chip-clicked(index: int);
+    // The saved filters: one chosen replaces the active filters; renamed in place; deleted (the notice has «Undo»); the
+    // active filters saved under a name.
+    callback saved-chosen(index: int);
+    callback saved-renamed(index: int, name: string);
+    callback saved-removed(index: int);
+    callback save-requested(name: string);
+}
+
+// The panel's words.
+export global FilterPanelTexts {
+    // What passes, live: «4 files · 27.9 GB of 668 GB» (the footer and the filter bar).
+    public pure function passed() -> string {
+        return FiltersApi.filtering
+            ? @tr("{0} file · {1} of {2}" | "{0} files · {1} of {2}" % FiltersApi.passed-files, FiltersApi.passed-files-text, FiltersApi.passed-size-text, FiltersApi.all-size-text)
+            : "";
+    }
+
+    // What a screen reader says of the panel (§ 6.6 «Keyboard»): «Filters, 3 active: …. 4 files · 27.9 GB of 668 GB».
+    public pure function label() -> string {
+        return FiltersApi.chips.length == 0
+            ? @tr("Filters, none active")
+            : @tr("Filters, {n} active: {0}. {1}" | "Filters, {n} active: {0}. {1}" % FiltersApi.chips.length, FilterPanelApi.active-names, FilterPanelTexts.passed());
+    }
+
+    // The Owner group's first entry: no owner chosen.
+    out property <string> all-owners: @tr("All owners");
+
+    // The ready saved filters' names (§ 6.6 «Saved filters»), written once in the settings at the first launch, in the
+    // language of that launch: then they are the user's.
+    public pure function ready(index: int) -> string {
+        return index == 0 ? @tr("Large files") : index == 1 ? @tr("Large and old") : @tr("Videos and photos");
+    }
+}
