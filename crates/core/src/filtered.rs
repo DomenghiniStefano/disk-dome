@@ -47,6 +47,8 @@ impl FilteredTotals {
         // Every entry on its own, in index order so the tree's arrays are read in order; folders stay at zero.
         self.passed.resize(tree.len(), Passed::default());
         in_chunks(&mut self.passed, |start, chunk| {
+            // Its own name search, as in `Inherited::compute`.
+            let filter = filter.clone();
             for (i, slot) in (start..).zip(chunk) {
                 *slot = if filter.file_passes(tree, i, inherited, numbers) {
                     Passed {

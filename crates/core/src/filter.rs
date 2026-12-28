@@ -145,6 +145,9 @@ impl Inherited {
     pub fn compute(&mut self, tree: &Tree, filter: &Filter) {
         self.bits.resize(tree.len(), 0);
         in_chunks(&mut self.bits, |start, chunk| {
+            // A clone per chunk: each gets its own name search, whose engine keeps one cache per clone and makes the
+            // threads that share one wait for it.
+            let filter = filter.clone();
             let linked_folder = flag::LINKED | flag::DIR;
             for (i, bits) in (start..).zip(chunk) {
                 // Every byte written: an edit may have turned a folder's slot into a file's.
