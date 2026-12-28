@@ -3,7 +3,10 @@
 // and opens above; «Details», at the top in the middle, opens one that takes the focus on its panel (`auto-focus:
 // panel`) over «First» and «Last»; «Behind», in the bottom-right corner, counts the clicks that reach it and can take
 // the focus when the options close. «Tall», in the middle of the left half, opens one with a content taller than the
-// window; on the right, an area scrolls a long content. Tests only; texts are the test's own, not translated.
+// window; on the right, an area scrolls a long content. «Filters», on the left a quarter down, opens one holding a
+// select (its list `popper`, under it) with «Beside» at its right, over «Inside», a button the list's first row
+// covers; `close-nest` closes that popup from outside, as a screen would with the list open. Tests only; texts are the
+// test's own, not translated.
 
 import {
     DomeWindow,
@@ -16,6 +19,8 @@ import {
     CheckboxState,
     Label,
     LabelWrap,
+    Select,
+    SelectPosition,
     Size,
     Theme,
     Motion,
@@ -68,6 +73,22 @@ export component KitPopupHarness inherits DomeWindow {
     out property <length> scrolled-x: scrolled.x;
     out property <length> scrolled-y: scrolled.y;
     out property <length> scrolled-offset: scrolled.content-y;
+    // The popup holding a select: its element and panel, whether it and the list are open (the list's copied from the
+    // select inside), the item chosen and the presses of «Inside».
+    in property <bool> close-nest;
+    changed close-nest => {
+        nest.close();
+    }
+    out property <length> nest-y: nest-anchor.y;
+    out property <length> nest-frame-x: nest.frame-x;
+    out property <length> nest-frame-y: nest.frame-y;
+    out property <bool> nest-open: nest.is-open;
+    out property <bool> list-open;
+    out property <int> chosen-index: -1;
+    out property <int> inside-presses;
+    // «Beside», right of the select: its presses; the select's width, copied out of the popup.
+    out property <int> beside-presses;
+    out property <length> select-width;
 
     Rectangle {
         x: 0;
@@ -193,6 +214,63 @@ export component KitPopupHarness inherits DomeWindow {
 
             Rectangle {
                 height: Size.window-min-h * 2;
+            }
+        }
+    }
+
+    nest-anchor := Rectangle {
+        x: 0;
+        y: root.height / 4;
+        width: nest-trigger.width;
+        height: nest-trigger.height;
+
+        nest-trigger := Button {
+            text: "Filters";
+            variant: ButtonVariant.secondary;
+            clicked => {
+                nest.open();
+            }
+        }
+
+        nest := Popup {
+            label: "Filters";
+
+            HorizontalLayout {
+                alignment: start;
+
+                Select {
+                    entries: [{ label: "Any" }, { label: "Video" }, { label: "Images" }];
+                    label: "Type";
+                    placeholder: "Type";
+                    position: SelectPosition.popper;
+                    tooltip-host: nest.tooltip-host;
+                    changed is-open => {
+                        root.list-open = self.is-open;
+                    }
+                    changed width => {
+                        root.select-width = self.width;
+                    }
+                    init => {
+                        root.select-width = self.width;
+                    }
+                    selected(index) => {
+                        root.chosen-index = index;
+                    }
+                }
+
+                Button {
+                    text: "Beside";
+                    clicked => {
+                        root.beside-presses += 1;
+                    }
+                }
+            }
+
+            Button {
+                text: "Inside";
+                clicked => {
+                    root.inside-presses += 1;
+                }
             }
         }
     }

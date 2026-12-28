@@ -1,9 +1,10 @@
 // The Kit's Popup section (`docs/slint.md` › The Kit, `crates/dome-ui/ui/components/popup/popup.slint`): working
 // popups opened from buttons, as a screen opens them: one with controls (the focus goes to the first, Tab goes round,
 // a control's tooltip is drawn over the panel), one of text only aligned on its button's end (the panel takes the
-// focus, so Esc closes it), and one whose click outside lands where it falls; then the open panel drawn in place, as
-// a still (`MenuFrame` with `card-pad` inside at `popup-width`, the popup's own surface). Kit only; texts are the Kit's
-// own, not translated (rule `untranslated` exempts `kit/`).
+// focus, so Esc closes it), one whose click outside lands where it falls, and one holding a select, whose list opens
+// over the panel (Esc closes the list first); then the open panels drawn in place, as stills (`MenuFrame` with
+// `card-pad` inside at `popup-width`, the popup's own surface), the second with its select's list open over it. Kit
+// only; texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`).
 
 import {
     Icons,
@@ -16,12 +17,24 @@ import {
     Checkbox,
     Switch,
     MenuFrame,
+    MenuList,
+    MenuEntry,
     Popup,
     PopupAlign,
+    Select,
+    SelectNav,
+    SelectPosition,
+    Border,
     Size,
     Spacing,
 } from "@dome-ui";
 import { KitSection, KitRow } from "kit-parts.slint";
+
+// The type filter's items and choice, shared by the live popup and its still.
+global KitPopupData {
+    out property <[MenuEntry]> types: [{ label: "Any type" }, { label: "Video" }, { label: "Images" }, { label: "Audio" }];
+    in-out property <int> type-index: 1;
+}
 
 // The map's options: the content of the live popup and of its still.
 component KitMapOptions inherits VerticalLayout {
@@ -58,6 +71,26 @@ component KitMapOptions inherits VerticalLayout {
             text: "Apply";
             variant: ButtonVariant.primary;
         }
+    }
+}
+
+// A type filter: a select over a check box, the content of the live popup holding a select and of its still.
+component KitTypeFilter inherits VerticalLayout {
+    // Where the select's tooltip is drawn: over the popup's panel when live.
+    in property <int> tooltip-host;
+
+    spacing: Spacing.group-gap;
+
+    Select {
+        entries: KitPopupData.types;
+        current-index <=> KitPopupData.type-index;
+        label: "Type";
+        position: SelectPosition.popper;
+        tooltip-host: root.tooltip-host;
+    }
+
+    Checkbox {
+        text: "Include hidden files";
     }
 }
 
@@ -131,6 +164,15 @@ export component KitPopupSection inherits VerticalLayout {
                     tone: InkTone.muted;
                 }
             }
+
+            filters := KitPopupSample {
+                text: "Filters";
+                label: "Filters";
+
+                KitTypeFilter {
+                    tooltip-host: filters.tooltip-host;
+                }
+            }
         }
 
         // The panel as it opens: the popup's surface with `card-pad` inside, `popup-width` wide.
@@ -145,6 +187,47 @@ export component KitPopupSection inherits VerticalLayout {
                 height: self.preferred-height;
 
                 KitMapOptions { }
+            }
+        }
+
+        // A select's list open over the panel, as the live «Filters» shows it: under the select (`popper`), over the
+        // panel's edge.
+        KitRow {
+            name: "open panel, select open";
+
+            Rectangle {
+                width: Size.popup-width;
+                height: list.y + list.height;
+
+                MenuFrame {
+                    x: 0;
+                    y: 0;
+                    animate-in: false;
+                    inset-x: Spacing.card-pad;
+                    inset-y: Spacing.card-pad;
+                    width: Size.popup-width;
+                    height: self.preferred-height;
+
+                    KitTypeFilter { }
+                }
+
+                list := MenuFrame {
+                    x: Border.border-hairline + Spacing.card-pad;
+                    y: Border.border-hairline + Spacing.card-pad + Size.control + Size.popup-gap;
+                    animate-in: false;
+                    width: self.preferred-width;
+                    height: self.preferred-height;
+
+                    MenuList {
+                        list-min-width: 0;
+                        entries: SelectNav.marked(KitPopupData.types, KitPopupData.type-index);
+                        highlighted-index: KitPopupData.type-index;
+                        wrap-around: false;
+                        activated(entry, index) => {
+                            KitPopupData.type-index = index;
+                        }
+                    }
+                }
             }
         }
     }

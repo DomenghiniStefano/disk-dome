@@ -360,6 +360,8 @@ export global Size {
     // A `Popup`'s width unless its owner gives one: the status bar's live-updates popup (`docs/screens.md` § 6.17),
     // the one popup of free content the spec sizes.
     out property <length> popup-width: 320px;
+    // A wide `Popup`: groups of choices in two columns, as the Filters panel (`docs/screens.md` § 6.6).
+    out property <length> popup-wide: 640px;
     // Popups stay this far inside the window's edges (`docs/slint.md` › Layers and collisions).
     out property <length> popup-margin: 8px;
     // The gap between a popup and the button that opened it (`docs/slint.md` › Layers and collisions).

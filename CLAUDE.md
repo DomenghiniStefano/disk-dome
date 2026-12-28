@@ -88,7 +88,11 @@ written-filter parser and suggestions, `diskdome_core::{Filter, FilteredTotals, 
 narrow Explore per tab: counted on a worker, the last search wins; complete filters become chips named in the filter
 bar; the tree keeps what passes with its folders faint, the side panel, the map's dim, the section bar and the status bar
 count it; the suggestions show the drive's values; the recent searches live in the settings; a selected item hidden says
-so in its badge and one notice; Back brings a search back. The Filters panel and saved filters are not built yet.
+so in its badge and one notice; Back brings a search back. The toolbar's Filters (Ctrl+Shift+F, a chip of the bar opens
+its group) opens the Filters panel (`crates/ui/ui/screens/filter-panel.slint`, `filter-panel-api.slint`;
+`src/filter_panel.rs`), on Dome UI's `Popup`: each change writes its group's chips again, so the panel, the chips and the
+written text say one filter; the saved filters (`src/saved_filters.rs`, three ready at the first launch) are kept in the
+settings, chosen, renamed and deleted with Undo; `owner:` takes the drive's owners, named on a worker (`src/owners.rs`).
 A scanned drive's section bar chooses its section (Ctrl+1…6; `crates/ui/ui/screens/nav-api.slint`, `src/navigation.rs`:
 each tab's section and its 30-step history, Back and Forward with Alt+← / → and the toolbar's Back, Overview after a
 drive's scan, Explore after a folder's). The Overview (`crates/ui/ui/screens/overview.slint`, `src/overview.rs`)

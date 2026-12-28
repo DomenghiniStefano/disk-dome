@@ -90,8 +90,8 @@ pub struct Filter {
     pub modified: RangeInclusive<u32>,
     /// Indexed by `Attribute as usize`.
     pub attributes: [AttrState; Attribute::ALL.len()],
-    /// Security descriptor numbers (`Tree::security`); empty: any owner. Turning an owner's name into these numbers
-    /// needs the drive's table of descriptors, which the scan does not keep yet.
+    /// The owners a file must have (one is enough), as the drive's owners are numbered (`Tree::owner`); empty: any owner.
+    /// A file whose owner the scan does not know (a walk) passes none.
     pub owners: Vec<u16>,
     /// The folders a file must be inside (one is enough), each a folder name or a piece of path (`Users\stefa`, `\` or
     /// `/` between names, case ignored); empty: anywhere.
@@ -276,7 +276,10 @@ impl Filter {
         // The file's own fields first: they are read in order, its folder's bits out of it.
         let own = self.size.contains(&tree.size[i])
             && self.modified.contains(&tree.mtime[i])
-            && (self.owners.is_empty() || self.owners.contains(&tree.security[i]))
+            && (self.owners.is_empty()
+                || tree
+                    .owner(i as u32)
+                    .is_some_and(|owner| self.owners.contains(&owner)))
             && self.type_holds(tree, i, numbers);
         if !own {
             return false;
@@ -308,6 +311,7 @@ impl Filter {
 #[cfg(test)]
 mod tests {
     use super::{AttrState, Attribute, Filter, Inherited};
+    use crate::side::Keyed;
     use crate::testing::add;
     use crate::{Extension, FileCategory, MatchMode, NameQuery, Tree, attr};
 
@@ -391,15 +395,22 @@ mod tests {
     }
 
     #[test]
-    fn owners_are_security_numbers() {
+    fn owners_are_the_drives_owners() {
         let mut t = drive();
         let at = index(&t, "b.txt");
+        // Descriptor 7 is owned by the drive's owner 2; the other files' descriptors have no owner known.
         t.security[at] = 7;
+        t.side.owners = Keyed::from_unsorted(vec![(7, 2)]);
         let filter = Filter {
-            owners: vec![7, 9],
+            owners: vec![2, 9],
             ..Filter::default()
         };
         assert_eq!(passing(&t, &filter), ["b.txt"]);
+        let other = Filter {
+            owners: vec![7],
+            ..Filter::default()
+        };
+        assert!(passing(&t, &other).is_empty(), "an owner, not a descriptor");
     }
 
     #[test]

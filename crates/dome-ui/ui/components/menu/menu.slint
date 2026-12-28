@@ -22,9 +22,9 @@
 // `activated`. A disabled item's reason and a cut label's whole text show in a tooltip over the menu: each level's
 // popup draws its rows' tooltips itself (`TooltipHost`), as the window does for its content.
 //
-// Place it inside the element it opens from, outside any layout: positions are in that element's coordinates. Never
-// inside another `PopupWindow`: its popup covers the window from the window's corner (`docs/slint.md` › Slint 1.19
-// traps).
+// Place it inside the element it opens from, outside any layout: positions are in that element's coordinates. Inside
+// another popup only a `Popup`'s content (or a menu level's): those start at the window's corner, as its own does
+// (`docs/slint.md` › Slint 1.19 traps).
 // Decision 11 (2026-11-26): ours, since Slint's menu cannot take the tokens.
 
 import { Size } from "../../tokens/size.slint";

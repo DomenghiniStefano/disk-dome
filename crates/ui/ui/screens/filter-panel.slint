@@ -1,0 +1,657 @@
+// The Filters panel (§ 6.6 «The Filters panel», «Saved filters», «Keyboard»): the toolbar's «Filters» and the `Popup`
+// it opens, `popup-wide`, under the button. The saved filters on top (when there are any), then two columns: Type, File
+// size and Path on the left, Modified, Attributes and Owner on the right; the footer says what passes, live, with
+// «Clear filters» and «Save these filters…», which turns into a name field with «Save» and «Cancel». Every change
+// applies at once: the panel asks `FilterPanelApi`, Rust writes that group's chips again (`src/filter_panel.rs`), and
+// what the panel shows comes back from them. A field applies with Enter; one Rust cannot read says why in a bubble.
+//
+// It opens from the button, from Ctrl+Shift+F (which closes it too, also from inside: the panel holds the keys), or at
+// one group: a chip of the filter bar opens its group, «Save…» the name field. Inside, Tab goes from group to group,
+// the arrows between the chips, Space chooses, Esc closes (a name being written first). The Owner group's `Select`
+// opens its list over the panel (`Popup`, #248 in `docs/slint.md` › Slint 1.19 traps).
+
+import {
+    Button,
+    ButtonSize,
+    ButtonVariant,
+    ChipGroup,
+    ChipVariant,
+    Chip,
+    ControlSize,
+    FieldErrorPlacement,
+    Icons,
+    InkTone,
+    Label,
+    Popup,
+    SegmentedControl,
+    SegmentedWidth,
+    Select,
+    SelectPosition,
+    Size,
+    Spacing,
+    TextField,
+    TypeStep,
+} from "@dome-ui";
+import { CommandLook, CommandName, CommandTexts } from "commands.slint";
+import { FiltersApi } from "filters-api.slint";
+import {
+    FilterGroup,
+    FilterPanelApi,
+    FilterPanelTexts,
+} from "filter-panel-api.slint";
+
+// Where the panel was asked to open: the button writes it after opening, the content (built by the opening) hears it.
+// Nothing outside a popup reaches inside but a global.
+global FilterPanelOpen {
+    in-out property <FilterGroup> group;
+    in-out property <int> asked;
+}
+
+// A group's title, over its controls.
+component GroupTitle inherits Label {
+    step: TypeStep.caption-strong;
+    tone: InkTone.muted;
+}
+
+// Around a field written in place (a name): its Esc leaves the writing, not the panel.
+component EscapeScope inherits FocusScope {
+    callback escaped();
+
+    // Disabled, so it takes no focus; the field's keys come here.
+    enabled: false;
+
+    key-pressed(event) => {
+        if (event.text == Key.Escape) {
+            root.escaped();
+            return accept;
+        }
+        return reject;
+    }
+}
+
+// A saved filter's name written in place, its text selected to be typed over at once.
+component NameField inherits TextField {
+    size: ControlSize.small;
+    placeholder: @tr("Name of the saved filter");
+
+    init => {
+        self.focus();
+        self.select-all();
+    }
+}
+
+// Two fields side by side, «From» and «To» (a size, dates): Enter in either sends both; a pair Rust cannot read says
+// `problem` in a bubble under the field Enter was pressed in, until it is edited.
+component SpanFields inherits HorizontalLayout {
+    in property <string> from;
+    in property <string> to;
+    in property <string> name;
+    in property <string> problem;
+    in property <int> tooltip-host;
+    callback typed(from: string, to: string) -> bool;
+
+    // The field the last Enter was in when Rust could not read the pair: 0 none, 1 «From», 2 «To».
+    property <int> wrong;
+
+    function send(field: int) {
+        root.wrong = root.typed(from-field.text, to-field.text) ? 0 : field;
+    }
+
+    changed from => {
+        from-field.text = self.from;
+    }
+    changed to => {
+        to-field.text = self.to;
+    }
+
+    spacing: Spacing.group-gap;
+
+    from-field := TextField {
+        text: root.from;
+        placeholder: @tr("From");
+        size: ControlSize.small;
+        tooltip: root.name;
+        tooltip-host: root.tooltip-host;
+        error: root.wrong == 1 ? root.problem : "";
+        error-placement: FieldErrorPlacement.bubble;
+        edited => {
+            root.wrong = 0;
+        }
+        accepted => {
+            root.send(1);
+        }
+    }
+
+    to-field := TextField {
+        text: root.to;
+        placeholder: @tr("To");
+        size: ControlSize.small;
+        tooltip: root.name;
+        tooltip-host: root.tooltip-host;
+        error: root.wrong == 2 ? root.problem : "";
+        error-placement: FieldErrorPlacement.bubble;
+        edited => {
+            root.wrong = 0;
+        }
+        accepted => {
+            root.send(2);
+        }
+    }
+}
+
+// One attribute (§ 6.6 «Attributes»): its name and «All · Only · Without».
+component AttributeRow inherits HorizontalLayout {
+    in property <string> name;
+    in property <int> index;
+    in property <int> tooltip-host;
+    // Rust's state for it; a click moves the control at once, and Rust's answer is put back (`changed`).
+    property <int> state: FilterPanelApi.attributes[root.index];
+
+    changed state => {
+        states.current-index = self.state;
+    }
+
+    forward-focus: states;
+    spacing: Spacing.group-gap;
+
+    Label {
+        text: root.name;
+        horizontal-stretch: 1;
+    }
+
+    states := SegmentedControl {
+        items: [{ text: @tr("All") }, { text: @tr("Only") }, { text: @tr("Without") }];
+        current-index: root.state;
+        size: ControlSize.small;
+        tooltip-host: root.tooltip-host;
+        accessible-label: root.name;
+        selected(index) => {
+            FilterPanelApi.attribute-chosen(root.index, index);
+        }
+    }
+}
+
+// A saved filter (§ 6.6 «Saved filters»): a chip with the `bookmark`, the active one `accent-soft`; on hover its
+// `pencil` renames it in place (Enter keeps the name, Esc leaves it) and its `x` deletes it (the notice has «Undo»).
+component SavedFilter inherits HorizontalLayout {
+    in property <string> name;
+    in property <int> index;
+    in property <int> tooltip-host;
+    property <bool> renaming;
+
+    if !root.renaming: Chip {
+        text: root.name;
+        icon: Icons.bookmark;
+        active: root.index == FilterPanelApi.saved-active;
+        editable: true;
+        actions-on-hover: true;
+        remove-label: @tr("Delete saved filter");
+        tooltip-host: root.tooltip-host;
+        clicked => {
+            FilterPanelApi.saved-chosen(root.index);
+        }
+        edited => {
+            root.renaming = true;
+        }
+        removed => {
+            FilterPanelApi.saved-removed(root.index);
+        }
+    }
+
+    if root.renaming: EscapeScope {
+        escaped => {
+            root.renaming = false;
+        }
+
+        rename := NameField {
+            text: root.name;
+            tooltip-host: root.tooltip-host;
+            accepted(text) => {
+                if (text.is-empty) {
+                    return;
+                }
+                FilterPanelApi.saved-renamed(root.index, text);
+                root.renaming = false;
+            }
+        }
+    }
+}
+
+// The footer's name field (§ 6.6 «Saved filters»), the name proposed from the chips and selected: «Save» or Enter
+// keeps the active filters under it, «Cancel» or Esc leaves.
+component SaveName inherits HorizontalLayout {
+    in property <int> tooltip-host;
+    // It is over, saved or not.
+    callback done();
+
+    function save() {
+        if (!name.text.is-empty) {
+            FilterPanelApi.save-requested(name.text);
+            root.done();
+        }
+    }
+
+    spacing: Spacing.group-gap;
+
+    EscapeScope {
+        horizontal-stretch: 1;
+        escaped => {
+            root.done();
+        }
+
+        name := NameField {
+            text: FilterPanelApi.active-names;
+            tooltip-host: root.tooltip-host;
+            accepted => {
+                root.save();
+            }
+        }
+    }
+
+    Button {
+        text: @tr("Save");
+        variant: ButtonVariant.primary;
+        size: ButtonSize.small;
+        tooltip-host: root.tooltip-host;
+        clicked => {
+            root.save();
+        }
+    }
+
+    Button {
+        text: @tr("Cancel");
+        variant: ButtonVariant.ghost;
+        size: ButtonSize.small;
+        tooltip-host: root.tooltip-host;
+        clicked => {
+            root.done();
+        }
+    }
+}
+
+// The panel's content.
+component FilterPanelContent inherits FocusScope {
+    // Who draws the tooltips of the controls inside: the popup's panel.
+    in property <int> tooltip-host;
+    // Ctrl+Shift+F inside: the popup closes.
+    callback close-asked();
+
+    // The footer's «Save these filters…» turned into the name field.
+    property <bool> saving;
+    // The extensions field's last Enter could not be read.
+    property <bool> extensions-wrong;
+    property <int> open-asked: FilterPanelOpen.asked;
+    property <int> size-index: FilterPanelApi.size-index;
+    property <int> owner-index: FilterPanelApi.owner-index;
+
+    changed open-asked => {
+        root.focus-group(FilterPanelOpen.group);
+    }
+    changed size-index => {
+        sizes.current-index = self.size-index;
+    }
+    changed owner-index => {
+        owner.current-index = self.owner-index;
+    }
+
+    // The group a chip of the bar, or «Save…», opened the panel at takes the keys.
+    function focus-group(group: FilterGroup) {
+        if (group == FilterGroup.saved) {
+            root.saving = true;
+        } else if (group == FilterGroup.type) {
+            categories.focus();
+        } else if (group == FilterGroup.size) {
+            sizes.focus();
+        } else if (group == FilterGroup.path) {
+            inside.focus();
+        } else if (group == FilterGroup.modified) {
+            ages.focus();
+        } else if (group == FilterGroup.attributes) {
+            hidden.focus();
+        } else if (group == FilterGroup.owner) {
+            owner.focus();
+        }
+    }
+
+    // Disabled, so it never takes the focus; the keys the controls leave come here.
+    enabled: false;
+    min-width: 0;
+    preferred-width: 0;
+    min-height: column.min-height;
+    preferred-height: column.preferred-height;
+
+    key-pressed(event) => {
+        if (FilterPanelApi.toggles(event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta)) {
+            root.close-asked();
+            return accept;
+        }
+        return reject;
+    }
+
+    column := VerticalLayout {
+        spacing: Spacing.section-gap;
+
+        if FilterPanelApi.saved.length > 0: VerticalLayout {
+            spacing: Spacing.group-gap;
+
+            GroupTitle {
+                text: @tr("Saved filters");
+            }
+
+            FlexboxLayout {
+                spacing: Size.tool-gap;
+                alignment: start;
+
+                for name[index] in FilterPanelApi.saved: SavedFilter {
+                    name: name;
+                    index: index;
+                    tooltip-host: root.tooltip-host;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Spacing.section-gap;
+
+            // Type, File size, Path.
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: Spacing.group-gap;
+                alignment: start;
+
+                GroupTitle {
+                    text: @tr("Type");
+                }
+
+                categories := ChipGroup {
+                    items: FilterPanelApi.categories;
+                    tooltip-host: root.tooltip-host;
+                    accessible-label: @tr("Type");
+                    toggled(index, on) => {
+                        FilterPanelApi.category-toggled(index, on);
+                    }
+                }
+
+                extensions := TextField {
+                    placeholder: @tr("Extensions: .mp4, .mkv");
+                    size: ControlSize.small;
+                    tooltip: @tr("Enter adds them");
+                    tooltip-host: root.tooltip-host;
+                    error: root.extensions-wrong ? @tr("Extensions with a comma between them, e.g. .mp4, .mkv") : "";
+                    error-placement: FieldErrorPlacement.bubble;
+                    edited => {
+                        root.extensions-wrong = false;
+                    }
+                    accepted(text) => {
+                        root.extensions-wrong = !FilterPanelApi.extensions-typed(text);
+                        if (!root.extensions-wrong) {
+                            self.text = "";
+                        }
+                    }
+                }
+
+                if FilterPanelApi.extensions.length > 0: ChipGroup {
+                    variant: ChipVariant.filter;
+                    items: FilterPanelApi.extensions;
+                    remove-label: @tr("Remove extension");
+                    tooltip-host: root.tooltip-host;
+                    accessible-label: @tr("Extensions");
+                    removed(index) => {
+                        FilterPanelApi.extension-removed(index);
+                    }
+                }
+
+                GroupTitle {
+                    text: @tr("File size");
+                }
+
+                sizes := SegmentedControl {
+                    items: [
+                        { text: @tr("Any") },
+                        { text: @tr("≥ 100 MB") },
+                        { text: @tr("≥ 1 GB") },
+                        { text: @tr("≥ 10 GB") },
+                        { text: @tr("< 1 MB") },
+                    ];
+                    current-index: root.size-index;
+                    size: ControlSize.small;
+                    width-mode: SegmentedWidth.fill;
+                    tooltip-host: root.tooltip-host;
+                    accessible-label: @tr("File size");
+                    selected(index) => {
+                        FilterPanelApi.size-chosen(index);
+                    }
+                }
+
+                SpanFields {
+                    from: FilterPanelApi.size-from;
+                    to: FilterPanelApi.size-to;
+                    name: @tr("A size with its unit, e.g. 500 MB");
+                    problem: @tr("Write a number with its unit, e.g. 500 MB or 2 GB");
+                    tooltip-host: root.tooltip-host;
+                    typed(from, to) => {
+                        return FilterPanelApi.size-typed(from, to);
+                    }
+                }
+
+                GroupTitle {
+                    text: @tr("Path");
+                }
+
+                inside := TextField {
+                    text: FilterPanelApi.inside;
+                    placeholder: @tr("Inside: a folder or a piece of path");
+                    size: ControlSize.small;
+                    tooltip-host: root.tooltip-host;
+                    accepted(text) => {
+                        FilterPanelApi.inside-typed(text);
+                    }
+                }
+
+                TextField {
+                    placeholder: @tr("Exclude: a folder");
+                    size: ControlSize.small;
+                    tooltip: @tr("Enter adds it");
+                    tooltip-host: root.tooltip-host;
+                    accepted(text) => {
+                        FilterPanelApi.excluded-typed(text);
+                        self.text = "";
+                    }
+                }
+
+                if FilterPanelApi.excluded.length > 0: ChipGroup {
+                    variant: ChipVariant.filter;
+                    items: FilterPanelApi.excluded;
+                    remove-label: @tr("Remove excluded folder");
+                    tooltip-host: root.tooltip-host;
+                    accessible-label: @tr("Excluded folders");
+                    removed(index) => {
+                        FilterPanelApi.excluded-removed(index);
+                    }
+                }
+            }
+
+            // Modified, Attributes, Owner.
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: Spacing.group-gap;
+                alignment: start;
+
+                GroupTitle {
+                    text: @tr("Modified");
+                }
+
+                ages := ChipGroup {
+                    items: FilterPanelApi.ages;
+                    tooltip-host: root.tooltip-host;
+                    accessible-label: @tr("Modified");
+                    toggled(index, on) => {
+                        FilterPanelApi.age-toggled(index, on);
+                    }
+                }
+
+                SpanFields {
+                    from: FilterPanelApi.modified-from;
+                    to: FilterPanelApi.modified-to;
+                    name: @tr("A day, a month or a year, e.g. 2026-11-01");
+                    problem: @tr("Write a day, a month or a year, e.g. 2026-11-01, 2026-11 or 2025");
+                    tooltip-host: root.tooltip-host;
+                    typed(from, to) => {
+                        return FilterPanelApi.dates-typed(from, to);
+                    }
+                }
+
+                GroupTitle {
+                    text: @tr("Attributes");
+                }
+
+                hidden := AttributeRow {
+                    name: @tr("Hidden");
+                    index: 0;
+                    tooltip-host: root.tooltip-host;
+                }
+
+                AttributeRow {
+                    name: @tr("System");
+                    index: 1;
+                    tooltip-host: root.tooltip-host;
+                }
+
+                AttributeRow {
+                    name: @tr("Online only");
+                    index: 2;
+                    tooltip-host: root.tooltip-host;
+                }
+
+                AttributeRow {
+                    name: @tr("Links");
+                    index: 3;
+                    tooltip-host: root.tooltip-host;
+                }
+
+                AttributeRow {
+                    name: @tr("Compressed");
+                    index: 4;
+                    tooltip-host: root.tooltip-host;
+                }
+
+                GroupTitle {
+                    text: @tr("Owner");
+                }
+
+                // A walk does not know them: the control stays, disabled with the reason (§ 6.13).
+                owner := Select {
+                    enabled: FilterPanelApi.owners-known;
+                    tooltip: FilterPanelApi.owners-known ? "" : @tr("Not available folder by folder");
+                    searchable: true;
+                    entries: FilterPanelApi.owners;
+                    current-index: root.owner-index;
+                    size: ControlSize.small;
+                    position: SelectPosition.popper;
+                    accessible-label: @tr("Owner");
+                    tooltip-host: root.tooltip-host;
+                    selected(index) => {
+                        FilterPanelApi.owner-chosen(index);
+                    }
+                }
+            }
+        }
+
+        // The footer: what passes, live; «Clear filters»; «Save these filters…» or the name field.
+        HorizontalLayout {
+            spacing: Spacing.group-gap;
+
+            Label {
+                text: FilterPanelTexts.passed();
+                step: TypeStep.caption;
+                tone: InkTone.muted;
+                horizontal-stretch: 1;
+            }
+
+            if !root.saving: Button {
+                text: @tr("Clear filters");
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.small;
+                enabled: FiltersApi.chips.length > 0;
+                tooltip-host: root.tooltip-host;
+                clicked => {
+                    FiltersApi.filters-cleared();
+                }
+            }
+
+            if !root.saving: Button {
+                text: @tr("Save these filters…");
+                variant: ButtonVariant.secondary;
+                size: ButtonSize.small;
+                enabled: FiltersApi.chips.length > 0;
+                tooltip: FiltersApi.chips.length > 0 ? "" : @tr("Choose a filter first");
+                tooltip-host: root.tooltip-host;
+                clicked => {
+                    root.saving = true;
+                }
+            }
+
+            if root.saving: SaveName {
+                tooltip-host: root.tooltip-host;
+                horizontal-stretch: 1;
+                done => {
+                    root.saving = false;
+                }
+            }
+        }
+    }
+}
+
+// The toolbar's «Filters» and the panel it opens under it.
+export component FiltersButton {
+    property <int> open-asked: FilterPanelApi.open-asked;
+    property <int> toggle-asked: FilterPanelApi.toggle-asked;
+
+    // Opens the panel (when it is not) with `group` taking the keys.
+    function open-at(group: FilterGroup) {
+        if (!popup.is-open) {
+            popup.open();
+        }
+        FilterPanelOpen.group = group;
+        FilterPanelOpen.asked += 1;
+    }
+
+    changed open-asked => {
+        root.open-at(FilterPanelApi.open-group);
+    }
+    changed toggle-asked => {
+        if (popup.is-open) {
+            popup.close();
+        } else {
+            root.open-at(FilterGroup.none);
+        }
+    }
+
+    min-width: button.min-width;
+    preferred-width: button.preferred-width;
+    height: button.height;
+
+    button := Button {
+        text: CommandTexts.label(CommandName.filters);
+        icon: CommandLook.icon(CommandName.filters);
+        variant: ButtonVariant.ghost;
+        tooltip-shortcut: CommandTexts.shortcut(CommandName.filters);
+        expandable: true;
+        expanded: popup.is-open;
+        clicked => {
+            root.open-at(FilterGroup.none);
+        }
+    }
+
+    popup := Popup {
+        label: FilterPanelTexts.label();
+        panel-width: Size.popup-wide;
+
+        FilterPanelContent {
+            tooltip-host: popup.tooltip-host;
+            close-asked => {
+                popup.close();
+            }
+        }
+    }
+}

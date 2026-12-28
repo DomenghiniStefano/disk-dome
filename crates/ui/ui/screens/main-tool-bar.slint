@@ -3,7 +3,7 @@
 // the end, all in one arrows' walk. Once the drive is scanned, the files' search (§ 6.6, `FilesSearch`, Ctrl+F) and
 // Filters with the number of filters as a `neutral` badge sit between the two groups, the bar's children; the search
 // is `search-w` wide, `search-w-min` in a window narrower than `search-narrow-below`, `search-w-max` in one wider than
-// `search-wide-above` (§ 2.1). Filters opens the Filters panel, its own card: disabled until then, with the reason.
+// `search-wide-above` (§ 2.1). Filters opens the Filters panel (`filter-panel.slint`).
 // Back goes back in the current tab's history (§ 6.11), disabled with none; Forward is Alt+→ alone, as § 2.1 draws no
 // button for it. The app menu is the commands' (`CommandsApi.app-menu`, `src/commands.rs`): each entry runs its command,
 // and one with no handler yet is disabled with its reason; the bar's own buttons take their names, icons and shortcuts
@@ -14,8 +14,6 @@
 
 import {
     Badge,
-    Button,
-    ButtonVariant,
     SearchField,
     Size,
     ToolBar,
@@ -26,11 +24,11 @@ import { Drive, DriveScanState } from "../components/drive.slint";
 import {
     CommandLook,
     CommandName,
-    CommandReason,
     CommandsApi,
     CommandTexts,
 } from "commands.slint";
 import { DrivesApi } from "drives-api.slint";
+import { FiltersButton } from "filter-panel.slint";
 import { FiltersApi, FiltersTexts } from "filters-api.slint";
 import { NavApi } from "nav-api.slint";
 import { ScanApi } from "scan-api.slint";
@@ -140,14 +138,7 @@ export component MainToolBar inherits ToolBar {
         horizontal-stretch: 0;
     }
 
-    if root.scanned: Button {
-        text: CommandTexts.label(CommandName.filters);
-        icon: CommandLook.icon(CommandName.filters);
-        variant: ButtonVariant.ghost;
-        enabled: false;
-        tooltip: CommandTexts.reason(CommandReason.not-yet);
-        tooltip-shortcut: CommandTexts.shortcut(CommandName.filters);
-    }
+    if root.scanned: FiltersButton { }
 
     if root.scanned && FiltersApi.chips.length > 0: Badge {
         text: FiltersApi.chips.length;

@@ -17,10 +17,17 @@
 // dialog role); the element that opens it says `is-open` as its `accessible-expanded`. Controls inside give
 // `tooltip-host` as their own, so their tooltips are drawn over it.
 //
+// It holds controls that open a list of their own (a `Select`, a `Combobox`, a `MenuButton`, a `SearchField` with
+// suggestions), as Radix's Popover holds a Select: the list opens over the panel; the pointer and the keys go to it
+// while it is open, so a click in it chooses without closing the panel, and a click outside it closes the list only
+// (a list whose click lands where it falls, a select's, hands it on: on the panel it reaches the control under it,
+// outside the panel it closes the panel too); Esc closes the list first and the panel at the next press; closing
+// the list gives the focus back to its control in the panel, and closing the panel (whatever closes it) closes the list
+// first, so the focus goes back to the panel's element.
+//
 // Place it inside the element it opens from, outside any layout (it covers that element and takes no pointer event);
-// never inside another `PopupWindow` (`docs/slint.md` › Slint 1.19 traps). For the same reason it cannot hold a
-// `Select`, a `Combobox`, a `MenuButton` or a `SearchField` with suggestions: their lists are popups of their own. Not
-// done: an arrow pointing at the anchor (the design has none), a modal variant with a scrim (that is a `Dialog`).
+// never inside another `Popup`. Not done: an arrow pointing at the anchor (the design has none), a modal variant with a
+// scrim (that is a `Dialog`).
 
 import { Size } from "../../tokens/size.slint";
 import { Spacing } from "../../tokens/spacing.slint";
@@ -196,6 +203,7 @@ export component Popup inherits Rectangle {
         least-width: root.panel-width;
         inset: Spacing.card-pad;
         passes-outside-click: root.passes-outside-click;
+        holds-popups: true;
         outside-pressed => {
             root.close();
         }

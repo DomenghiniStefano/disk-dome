@@ -20,6 +20,12 @@
 // any layout: positions are window coordinates. The content cannot be read from outside the popup: its owner keeps the
 // state, and the content writes back what it measures.
 //
+// One may sit in another's content (a `Select` in a `Popup`): the outer popup starts at the window's corner too, so
+// positions inside it are still window coordinates, and Slint gives the pointer and the keys to the popup opened last,
+// so the inner one takes them and closes first (Esc, a click outside it). Each open popup takes its place in
+// `PopupNest`; one that `holds-popups` (a `Popup`) closes the popups opened inside it before it closes itself, since
+// Slint would leave them on screen with their owner gone.
+//
 // Not a component of the design system: screens never use it (it is not exported from `index.slint`).
 
 import { Size } from "../../tokens/size.slint";
@@ -42,6 +48,15 @@ export global PopupPress {
     callback pass-requested(button: PointerEventButton, press-x: length, press-y: length, release-x: length, release-y: length);
 }
 
+// The window's open popups, in the order they opened: a popup that holds others closes those opened after it first.
+global PopupNest {
+    // How many are open; each takes the count as its `level` when it opens.
+    in-out property <int> depth;
+    // Raised to close every popup whose level is above `close-above`.
+    in-out property <int> close-asked;
+    in-out property <int> close-above;
+}
+
 export component AnchoredPopup {
     // In window coordinates.
     in property <PopupAnchor> anchor;
@@ -58,6 +73,8 @@ export component AnchoredPopup {
     // A click outside closes the popup at once and lands on what is under it (a combo box's list); false, it only
     // closes, as a menu's.
     in property <bool> passes-outside-click;
+    // Its content holds controls with popups of their own (a `Popup`'s): they close before it does.
+    in property <bool> holds-popups;
 
     // Open as the user uses it: false as soon as it starts fading out.
     out property <bool> is-open: popup.is-open && !root.leaving;
@@ -90,6 +107,24 @@ export component AnchoredPopup {
     // Where a press outside went down, to send it again with its release.
     property <length> press-x;
     property <length> press-y;
+    // Its place in `PopupNest` while it is open.
+    property <int> level;
+    // Its close waits for the popups opened inside it (`holds-popups`).
+    property <bool> finish-waits;
+    property <int> nest-depth: PopupNest.depth;
+    property <int> nest-close-asked: PopupNest.close-asked;
+
+    changed nest-close-asked => {
+        if (popup.is-open && root.level > PopupNest.close-above) {
+            root.finish();
+        }
+    }
+    changed nest-depth => {
+        if (root.finish-waits && PopupNest.depth <= root.level + 1) {
+            root.finish-waits = false;
+            root.finish();
+        }
+    }
 
     init => {
         root.tooltip-host = TooltipLayer.take-id();
@@ -99,6 +134,8 @@ export component AnchoredPopup {
     public function open() {
         root.finish();
         root.risen = false;
+        root.level = PopupNest.depth;
+        PopupNest.depth += 1;
         popup.show();
     }
 
@@ -125,9 +162,18 @@ export component AnchoredPopup {
     // Closes the popup now, faded or not; says `closed` when it was showing.
     public function finish() {
         fade.stop();
+        if (popup.is-open && root.holds-popups && PopupNest.depth > root.level + 1) {
+            // Those opened inside close first; this one follows when the count comes back (`nest-depth`).
+            root.finish-waits = true;
+            PopupNest.close-above = root.level;
+            PopupNest.close-asked += 1;
+            return;
+        }
         if (popup.is-open) {
             popup.close();
             root.leaving = false;
+            // A menu's levels may close in any order: a lower level gone first keeps the lower count.
+            PopupNest.depth = min(PopupNest.depth, root.level);
             root.closed();
         }
     }

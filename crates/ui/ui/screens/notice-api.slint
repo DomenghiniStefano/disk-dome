@@ -16,6 +16,7 @@ export enum NoticeWhat {
     delete-failed,
     restored,
     restore-failed,
+    saved-filter-deleted,
 }
 
 // One notice's facts. The counts' digits are grouped by Rust (Slint cannot); the plurals choose on the counts.
@@ -131,6 +132,14 @@ export global NoticeWords {
             return {
                 text: @tr("{0} item could not be put back: it is no longer in the Recycle Bin, or its place is taken." | "{0} items could not be put back: they are no longer in the Recycle Bin, or their place is taken." % data.count, data.count-text),
                 kind: NoticeKind.warning,
+            };
+        }
+        // § 6.6 «Saved filters»: one deleted, which «Undo» puts back.
+        if data.what == NoticeWhat.saved-filter-deleted {
+            return {
+                text: @tr("Saved filter \"{0}\" deleted", data.name),
+                kind: NoticeKind.info,
+                action: @tr("Undo"),
             };
         }
         return { };

@@ -10,7 +10,7 @@ use crate::{AttrState, Extension, Filter, FilterKey, civil_from_days};
 
 impl Filter {
     /// The filter as the search field writes it, the name search last. `owners` are the names of `Filter::owners`,
-    /// which holds only the drive's descriptor numbers; they are written as given and `Filter::owners` is not.
+    /// which holds only the drive's owner numbers (`Tree::owner`); they are written as given and `Filter::owners` is not.
     /// `parse_search` reads the text back into this filter, its name search as `ParsedSearch::text` and the owners as
     /// `ParsedSearch::owners`, with two limits: a date bound that is not a midnight widens to its whole day, and a size
     /// above 2^53 bytes that is no multiple of a unit may round.
@@ -86,8 +86,9 @@ fn size_words(words: &mut Vec<String>, size: &RangeInclusive<u64>) {
     }
 }
 
-/// Bytes in the largest unit that divides them (`1GB`, `1536KB`, `7B`).
-fn amount(bytes: u64) -> String {
+/// Bytes in the largest unit that divides them (`1GB`, `1536KB`, `7B`), as a written filter says them: the Filters
+/// panel writes its size fields so too.
+pub fn amount(bytes: u64) -> String {
     let (unit, scale) = UNITS
         .iter()
         .rev()

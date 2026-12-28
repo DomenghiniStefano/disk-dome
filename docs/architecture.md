@@ -90,7 +90,12 @@ The interface (`crates/ui/src/filters.rs`) keeps one search per tab, recounts it
 drive at a time (the latest change waits for the running one, replacing any that waited), each with a ticket so a
 count overtaken by the next is dropped, and hands Explore the `FilteredTotals` with the folders that stay
 (`explore_tree::RowFilter`): the tree's rows, the File list, the map's dim and the side panel's statistics all read
-that one count.
+that one count. The tab's chips are the one source: the Filters panel (`crates/ui/src/filter_panel.rs`) reads its
+groups from them through `parse_search` and writes a changed group back through `Filter::written`, in place of that
+group's chips. `owner:` names become the drive's owner numbers (`Filter::owners`, matched through `Tree::owner`, a
+binary search per file only while an owner is chosen) by `crates/ui/src/owners.rs`, which names the drive's SIDs
+(`diskdome_platform::accounts::name_of`, which can wait on a domain controller) on a worker, once per scan, and keeps
+them per owner; until then an owner is its SID's text, which `owner:` also takes.
 
 ### Side tables
 
