@@ -11,8 +11,8 @@ mod support;
 
 use diskdome_ui::commands::{self, Command};
 use diskdome_ui::generated::{
-    ExploreApi, FilterGroup, FilterPanelApi, FiltersApi, MainWindow, NavApi, NoticeApi,
-    NoticeWhat, Section, TableTreeAction,
+    ExploreApi, FilterGroup, FilterPanelApi, FiltersApi, MainWindow, NavApi, NoticeApi, NoticeWhat,
+    Section, TableTreeAction,
 };
 use dome_ui_headless::Headless;
 use dome_ui_headless::waits::PAST_BASE;
@@ -77,7 +77,11 @@ fn a_change_in_the_panel_applies_at_once() {
     assert_eq!(written(&window), ["type:image"]);
     assert!(listed(&window, "photo.jpg"));
     assert!(!listed(&window, "pagefile.sys"));
-    assert!(api.get_categories().row_data(1).is_some_and(|chip| chip.checked));
+    assert!(
+        api.get_categories()
+            .row_data(1)
+            .is_some_and(|chip| chip.checked)
+    );
 }
 
 /// § 6.6 Rules: Images or System is enough within Type; ≥ 1 GB must hold too.
@@ -151,7 +155,10 @@ fn a_chip_of_the_bar_opens_its_group() {
 #[test]
 fn a_ready_filter_chosen_replaces_the_filters() {
     let (mut headless, window) = panel_on_c();
-    assert_eq!(saved(&window), ["Large files", "Large and old", "Videos and photos"]);
+    assert_eq!(
+        saved(&window),
+        ["Large files", "Large and old", "Videos and photos"]
+    );
     let api = window.global::<FilterPanelApi>();
     api.invoke_category_toggled(SYSTEM, true);
     applied(&mut headless, &window);
