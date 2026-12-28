@@ -81,6 +81,18 @@ fn pixel_at(headless: &Headless, left: f32, top: f32, x: f32, y: f32) -> [u8; 4]
     headless.pixel((left + x) as usize, (top + y) as usize)
 }
 
+/// The pixel three quarters across the line chart, 70 % up: half way between the line's last two points, (5, 40) and
+/// (10, 100).
+fn between_last_two(headless: &Headless) -> [u8; 4] {
+    pixel_at(
+        headless,
+        INSET,
+        INSET,
+        PLOT_X + PLOT_WIDTH * 0.75,
+        PLOT_HEIGHT * 0.3,
+    )
+}
+
 /// A pixel on the ring of the second point's dot, right of its middle: past 4 px of fill, inside the 2 px ring.
 fn aug_ring(headless: &Headless) -> [u8; 4] {
     pixel_at(headless, INSET, INSET, AUG.0 + 4.0, AUG.1)
@@ -228,13 +240,7 @@ fn the_line_runs_through_its_points() {
 
     // From (5, 40) to (10, 100): three quarters across the plot, 70 % up.
     assert_ne!(
-        pixel_at(
-            &headless,
-            INSET,
-            INSET,
-            PLOT_X + PLOT_WIDTH * 0.75,
-            PLOT_HEIGHT * 0.3
-        ),
+        between_last_two(&headless),
         floor,
         "the line crosses half way between its last two points"
     );
@@ -387,17 +393,7 @@ fn a_single_point_draws_its_dot_and_no_line() {
         ),
         "its dot, in its `surface` ring"
     );
-    assert_eq!(
-        pixel_at(
-            &headless,
-            INSET,
-            INSET,
-            PLOT_X + PLOT_WIDTH * 0.75,
-            PLOT_HEIGHT * 0.3
-        ),
-        floor,
-        "no line runs from it"
-    );
+    assert_eq!(between_last_two(&headless), floor, "no line runs from it");
 }
 
 #[test]
