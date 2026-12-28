@@ -8,7 +8,7 @@
 
 use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use diskdome_core::{ScanProgress, Summary, Tree};
 use diskdome_platform::VolumeSpace;
@@ -41,6 +41,8 @@ pub const FREE: u64 = 40 * GIB;
 const HOLD_CHECK: Duration = Duration::from_millis(5);
 /// More polls than a fake scan takes to end.
 const POLLS: usize = 200;
+/// Longer than any worker of these tests takes on a small tree, on a busy machine.
+const WORKER_LIMIT: Duration = Duration::from_secs(10);
 
 /// The gate every fake walk passes before it returns: open unless the test holds it.
 #[derive(Default)]
@@ -152,15 +154,25 @@ pub fn tab(window: &MainWindow, at: usize) -> Drive {
         .expect("the drive's tab")
 }
 
-/// Lets the scans' polls run until `done` holds, at most `POLLS` times.
+/// Lets the polls run until `done` holds: at least `POLLS` of them, and for `WORKER_LIMIT` of real time. A worker
+/// thread (the File list's) runs on the real clock: 200 polls of the simulated one pass in a few milliseconds, often
+/// before the system has run it at all.
 pub fn wait_until(headless: &mut Headless, done: impl Fn() -> bool) {
-    for _ in 0..POLLS {
+    let started = Instant::now();
+    let mut polls = 0;
+    while polls < POLLS || started.elapsed() < WORKER_LIMIT {
         if done() {
             return;
         }
         headless.wait(scan::POLL);
+        polls += 1;
+        // The core goes to a worker ready to run, instead of the next poll.
+        std::thread::yield_now();
     }
-    assert!(done(), "it happened within {POLLS} polls");
+    assert!(
+        done(),
+        "it happened within {POLLS} polls and {WORKER_LIMIT:?}"
+    );
 }
 
 /// «Scan» on the tab at `at`, and its walk read to its end.
