@@ -3,9 +3,12 @@
 // under the plot, reference lines with their label (the drive's capacity, in `ink-muted`), an optional upper-right
 // area filled `hover` with its name in its corner (§ 4.7 «Big and old»: the dots inside it draw in `quadrant-color`),
 // and the points: each a clickable mark `chart-point-hit` across, drawn as a dot (`chart-dot`, 8 px of fill in a
-// `chart-dot-ring` `surface` ring, the selected one's ring `accent`, § 4.8) always, or with `ChartDots.active` only
-// while hovered, the keyboard's or selected. What goes between the grid and the points (the lines) is the chart's, as
-// children placed on `plot-x`, `plot-width` and `plot-height`. Tick labels are `caption` in `ink-muted`, cut with «…».
+// `chart-dot-ring` `surface` ring, the selected one's ring `accent`, § 4.8) always, under the mark's hover and press
+// veil, or with `ChartDots.active` only while hovered, the keyboard's or selected (showing itself is its hover). What
+// goes between the grid and the points (the lines) is the chart's, as children placed on `plot-x`, `plot-width` and
+// `plot-height`. Tick labels are `caption` in `ink-muted`, cut with «…», and never leave the chart: a y label stays
+// beside the plot, above the x labels' line; an x label inside the chart's width; a reference line's label goes under
+// its line where there is no room above it.
 // With no y ticks the plot takes the whole width; with no x ticks, the whole height. Where a value falls is Rust's
 // (`ChartPath.place`), the same answer the lines are drawn with.
 //
@@ -75,6 +78,11 @@ export component ChartPlot inherits Rectangle {
         return min(root.plot-height - Border.border-hairline, round(root.y-of(value) / Size.unit) * Size.unit);
     }
 
+    // A y tick label's top: centred on its line, kept beside the plot so it never meets the x labels under it.
+    pure function y-label-top(value: float) -> length {
+        return max(0, min(root.plot-height - root.label-h, root.line-y(value) - root.label-h / 2));
+    }
+
     pure function in-quadrant(point: ChartPoint) -> bool {
         return root.quadrant-shown && point.x >= root.quadrant-x && point.y >= root.quadrant-y;
     }
@@ -109,7 +117,7 @@ export component ChartPlot inherits Rectangle {
 
     for tick in root.y-ticks: Label {
         x: 0;
-        y: root.line-y(tick.value) - root.label-h / 2;
+        y: root.y-label-top(tick.value);
         width: max(0, root.plot-x - Size.chart-label-gap);
         height: root.label-h;
         text: tick.label;
@@ -137,10 +145,10 @@ export component ChartPlot inherits Rectangle {
         height: Border.border-hairline;
         background: Theme.ink-muted;
 
-        // Above its line, at the plot's left.
+        // Above its line, at the plot's left; under it when the line is too near the plot's top.
         Label {
             x: Spacing.space-4;
-            y: -root.label-h;
+            y: parent.y < root.label-h ? Border.border-hairline : -root.label-h;
             width: max(0, parent.width - Spacing.space-4);
             height: root.label-h;
             text: reference.label;
@@ -174,7 +182,8 @@ export component ChartPlot inherits Rectangle {
             group: marks.state;
             label: point.label;
             tooltip: point.tooltip;
-            veiled: false;
+            // An active dot shows itself on hover; a dot drawn at rest takes the veil.
+            veiled: root.dots != ChartDots.active;
             ring-radius: Size.chart-point-hit / 2;
             clicked => {
                 marks.click(index);

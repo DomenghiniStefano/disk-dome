@@ -3,8 +3,8 @@
 // a scatter chart on two log axes with its quadrant and no x ticks; a heatmap of 20 cells in weeks of 7 starting on
 // the fourth row, its levels going round 0 to 4; diverging bars of four rows (grown, grown, shrunk, unchanged). Each
 // sits at a point and a size from the tokens that the test reads; the test drives the selected indices, the line's
-// dots and the heatmap's width, and reads what the charts raised. Tests only; texts are the test's own, not
-// translated.
+// dots, corners, points, y axis and reference, the scatter chart's forced state, the heatmap's width and first row and
+// the first delta's name, and reads what the charts raised. Tests only; texts are the test's own, not translated.
 
 import {
     DomeWindow,
@@ -12,10 +12,12 @@ import {
     ScatterChart,
     Heatmap,
     DivergingBars,
+    ChartAxis,
     ChartPoint,
     ChartScale,
     ChartDots,
     ChartCell,
+    KitState,
     Size,
     Spacing,
 } from "@dome-ui";
@@ -26,10 +28,21 @@ export component KitChartPlotsHarness inherits DomeWindow {
 
     in property <int> line-selected-index: -1;
     in property <ChartDots> line-dots: ChartDots.active;
+    in property <[ChartPoint]> line-corners: [{ x: 0, y: 0 }, { x: 5, y: 40 }, { x: 10, y: 100 }];
+    in property <[ChartPoint]> line-points: [
+        { x: 0, y: 0, label: "May", tooltip: "May: 0 GB" },
+        { x: 5, y: 40, label: "Aug", tooltip: "Aug: 40 GB" },
+        { x: 10, y: 100, label: "Dec" },
+    ];
+    in property <ChartAxis> line-y-axis: { min: 0, max: 100, scale: ChartScale.linear };
+    in property <float> line-reference: 80;
     in property <int> scatter-selected-index: -1;
+    in property <KitState> scatter-kit-state: KitState.live;
     in property <int> heat-selected-index: -1;
     in property <length> heat-width: heat.preferred-width;
+    in property <int> heat-first-row: 3;
     in property <int> deltas-selected-index: -1;
+    in property <string> first-delta-label: "docker";
 
     out property <length> inset: Spacing.space-32;
     out property <length> chart-width: Size.dialog-sm;
@@ -64,17 +77,13 @@ export component KitChartPlotsHarness inherits DomeWindow {
         height: Size.line-chart-h;
         label: "History";
         x-axis: { min: 0, max: 10, scale: ChartScale.linear };
-        y-axis: { min: 0, max: 100, scale: ChartScale.linear };
+        y-axis: root.line-y-axis;
         x-ticks: [{ value: 0, label: "May" }, { value: 10, label: "Dec" }];
         y-ticks: [{ value: 0, label: "0" }, { value: 50, label: "50" }, { value: 100, label: "100" }];
-        references: [{ value: 80, label: "capacity" }];
-        line: [{ x: 0, y: 0 }, { x: 5, y: 40 }, { x: 10, y: 100 }];
+        references: [{ value: root.line-reference, label: "capacity" }];
+        line: root.line-corners;
         trend: [{ x: 0, y: 20 }, { x: 10, y: 20 }];
-        points: [
-            { x: 0, y: 0, label: "May", tooltip: "May: 0 GB" },
-            { x: 5, y: 40, label: "Aug", tooltip: "Aug: 40 GB" },
-            { x: 10, y: 100, label: "Dec" },
-        ];
+        points: root.line-points;
         dots: root.line-dots;
         selected-index: root.line-selected-index;
         point-activated(index) => {
@@ -101,6 +110,7 @@ export component KitChartPlotsHarness inherits DomeWindow {
             { x: 100, y: 100, label: "Old", tooltip: "Old: 100 GB" },
         ];
         selected-index: root.scatter-selected-index;
+        kit-state: root.scatter-kit-state;
         point-activated(index) => {
             root.scatter-activated-index = index;
         }
@@ -111,7 +121,7 @@ export component KitChartPlotsHarness inherits DomeWindow {
         y: root.inset;
         width: root.heat-width;
         label: "Calendar";
-        first-row: 3;
+        first-row: root.heat-first-row;
         selected-index: root.heat-selected-index;
         cells: [
             { level: 0, label: "d0", tooltip: "Day 0: nothing" },
@@ -147,7 +157,7 @@ export component KitChartPlotsHarness inherits DomeWindow {
         label: "What changed";
         selected-index: root.deltas-selected-index;
         deltas: [
-            { value: 10, label: "docker", detail: "ProgramData", value-text: "+10 GB" },
+            { value: 10, label: root.first-delta-label, detail: "ProgramData", value-text: "+10 GB" },
             { value: 5, label: "OBS", value-text: "+5 GB" },
             { value: -2.5, label: "Downloads", detail: "Users", value-text: "-2.5 GB" },
             { value: 0, label: "Same", value-text: "0 B" },
