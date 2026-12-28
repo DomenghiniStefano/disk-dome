@@ -114,6 +114,29 @@ The largest extra memory is the statistics' first run, which builds the tree's e
 kept for the filters) next to the folders' inherited attributes (1 byte per entry), and Big and old's (2 bytes per
 entry): under 50 MB on 14.3 million entries. `diskdome-cli views` times the four and counts what each allocates.
 
+### Clean-up's groups and system items
+
+What DiskDome offers to delete, and what it asks twice about (rule 3; `docs/screens.md` § 6.4 point 3, § 6.8). Both
+are found from the tree's names, compared as Windows compares them (case ignored); a doubt leaves an item out of a
+group, never in.
+
+- `diskdome_core::protected::is_protected`: Windows' folders (`Windows`, `Program Files`, `Program Files (x86)`, from
+  `SHGetKnownFolderPath`) and everything inside them; at a drive's root also the `$` names (the NTFS metafiles,
+  `$Recycle.Bin`), `pagefile.sys`, `hiberfil.sys`, `swapfile.sys`, `System Volume Information`, `Recovery`, `Boot`,
+  `bootmgr`, `BOOTNXT`, and what they hold.
+- `diskdome_core::cleanup::is_rebuildable`: `node_modules` with `package.json` and a lockfile beside it; `target` with
+  `Cargo.toml` beside it and Cargo's `CACHEDIR.TAG` inside; npm's, pnpm's, Cargo's and Gradle's download caches at
+  their usual places. Never a link, nor anything inside `Windows`, `Program Files`, `Program Files (x86)` or
+  `ProgramData`; the project kinds never inside `AppData`, where programs keep their own. A folder scan's root names
+  its whole path, so these guards see the folders above it.
+- `diskdome_core::cleanup::groups`: the topmost rebuildable folders; the items in `%TEMP%` with nothing modified in
+  the last 24 hours; the items in Downloads with nothing modified for over a year. An item with an undated entry
+  inside, a link or an online-only file is left out. Temp and Downloads come from
+  `diskdome_platform::places::user_places`, which refuses a place at a drive's or share's root, in a system folder,
+  holding one of the user's own folders (the profile, Desktop, Documents…), or a Temp not named `Temp` or `Tmp`. No
+  item is in two groups. `can_free_total` adds the groups' bytes on disk and the verified identical copies: the one
+  number of Clean-up's header and Overview's «You can free». `diskdome-cli views` times the groups too.
+
 Measured on a generated drive of 14.3 million records (13.9 million entries, `scan --synthetic`): 926 MB,
 69.7 bytes per entry (names 286 MB) with every field above; peak private memory of the whole scan 1.00 GB.
 On the owner's C: (3.4 million entries, card 4.T13): 266 MB, 82 bytes per entry (a quarter of the MFT's

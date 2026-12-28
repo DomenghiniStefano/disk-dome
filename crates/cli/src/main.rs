@@ -14,7 +14,7 @@
 //! diskdome-cli verify --dump FILE [--top N] [--drive X]       MFT values vs Windows' for N files
 //! diskdome-cli inspect --dump FILE --path "C:\dir" [--top N]  a folder's children and their records
 //! diskdome-cli filter (C: | --dump FILE | --synthetic RECORDS) [TEXT]  time a filter recompute
-//! diskdome-cli views (C: | --dump FILE | --synthetic RECORDS)   time the numbers of Overview, Timeline, Statistics
+//! diskdome-cli views (C: | --dump FILE | --synthetic RECORDS)   time the numbers of the views and Clean-up
 //! diskdome-cli summary (C: | FOLDER | --synthetic RECORDS) --out FILE  write, time and read a scan summary
 //! diskdome-cli summary-compare OLDER NEWER [--top N]         what changed between two summaries
 //! diskdome-cli usn C: [SECONDS]                              read the USN journal as this user, print the changes
@@ -53,7 +53,7 @@ usage:
   diskdome-cli inspect --dump FILE --path FOLDER [--top N]
   diskdome-cli verify --dump FILE [--top N] [--drive X]
   diskdome-cli filter (C: | --dump FILE | --synthetic RECORDS) [TEXT]
-  diskdome-cli views (C: | --dump FILE | --synthetic RECORDS)
+  diskdome-cli views (C: | --dump FILE | --synthetic RECORDS) [--drive X]
   diskdome-cli summary (C: | FOLDER | --synthetic RECORDS) --out FILE
   diskdome-cli summary-compare OLDER NEWER [--top N]
   diskdome-cli space PATH
@@ -65,7 +65,8 @@ elevated-scan runs from a normal prompt: it asks for administrator rights (UAC) 
 scan C: also checks the bytes it found plus Windows' free space against the capacity (within 1 %).
 walk reads a folder and everything below it with the directory walker: no admin rights, size on disk estimated.
 filter scans, then times a recompute of the written filter TEXT (the search field's syntax) over the tree.
-views scans, then times the four computations of the views' numbers and the extra memory each allocates.
+views scans, then times the four computations of the views' numbers and Clean-up's groups (Temp and Downloads
+  of this user, on the drive scanned or --drive X) and the extra memory each allocates.
 summary walks a drive or folder (no admin rights) or generates a drive, writes its scan summary to FILE, prints
   its size and the write and read times; summary-compare prints the largest changes between two such files.
 space prints a volume's capacity and free space, for a drive, a folder or a network share.
@@ -356,8 +357,14 @@ fn cmd_filter(args: &Args) -> Result<(), String> {
 }
 
 fn cmd_views(args: &Args) -> Result<(), String> {
-    let (tree, report, _) = scan_source(args)?;
-    views::run(&tree, report.tree.linked)
+    let (tree, report, next) = scan_source(args)?;
+    // The volume named, else the drive a dump or a generated drive stands for: where Clean-up looks for Temp and Downloads.
+    let letter = (next == 2)
+        .then(|| args.positional.get(1).and_then(|s| drive_letter(s)))
+        .flatten()
+        .or(args.drive)
+        .unwrap_or('C');
+    views::run(&tree, report.tree.linked, &format!("{letter}:\\"))
 }
 
 fn cmd_summary(args: &Args) -> Result<(), String> {
