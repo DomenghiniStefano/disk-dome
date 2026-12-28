@@ -2,7 +2,7 @@
 # installer/diskdome.iss through Inno Setup's compiler. Usage, from the repo root, in a normal PowerShell:
 #   ./scripts/installer.ps1                 # writes target\installer\DiskDome-<version>-setup.exe
 #   ./scripts/installer.ps1 -OutDir <dir>   # somewhere else
-# Needs Inno Setup 7 (its compiler, ISCC.exe): winget install JRSoftware.InnoSetup
+# Needs Inno Setup 7 (its compiler, ISCC.exe): winget install --id JRSoftware.InnoSetup.7 -e (JRSoftware.InnoSetup is version 6)
 # Nothing is installed or run: the setup is only written.
 
 param(
@@ -35,7 +35,7 @@ function Find-Iscc {
 }
 
 $iscc = Find-Iscc
-if (-not $iscc) { throw 'Inno Setup''s ISCC.exe not found: install Inno Setup 7 (winget install JRSoftware.InnoSetup)' }
+if (-not $iscc) { throw 'Inno Setup''s ISCC.exe not found: install Inno Setup 7 (winget install --id JRSoftware.InnoSetup.7 -e; JRSoftware.InnoSetup is version 6)' }
 
 # The version every crate shares (`[workspace.package]` in the root Cargo.toml).
 $manifest = Get-Content -Path (Join-Path $repo 'Cargo.toml') -Encoding UTF8 -Raw
