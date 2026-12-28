@@ -14,9 +14,20 @@ $ErrorActionPreference = 'Stop'
 $ui = (Resolve-Path (Join-Path $PSScriptRoot '..\crates')).Path
 $files = Get-ChildItem -Path (Join-Path $ui 'ui\ui'), (Join-Path $ui 'dome-ui\ui'), (Join-Path $ui 'dome-ui-harness\ui') -Recurse -Filter *.slint | ForEach-Object { $_.FullName }
 
+# Files per call of the formatter: Windows refuses a command line over 32,767 characters, which every file at once
+# passed once the tree grew.
+$batch = 100
+
+function Format-SlintFiles([string[]]$paths) {
+    for ($i = 0; $i -lt $paths.Count; $i += $batch) {
+        $part = $paths[$i..([Math]::Min($i + $batch, $paths.Count) - 1)]
+        & slint-lsp format -i @part
+        if ($LASTEXITCODE -ne 0) { throw 'slint-lsp format failed' }
+    }
+}
+
 if (-not $Check) {
-    & slint-lsp format -i @files
-    if ($LASTEXITCODE -ne 0) { throw 'slint-lsp format failed' }
+    Format-SlintFiles $files
     exit 0
 }
 
@@ -29,8 +40,7 @@ try {
         Copy-Item -Path $file -Destination $target
         $target
     }
-    & slint-lsp format -i @copies
-    if ($LASTEXITCODE -ne 0) { throw 'slint-lsp format failed' }
+    Format-SlintFiles $copies
     $unformatted = for ($i = 0; $i -lt $files.Count; $i++) {
         $before = [IO.File]::ReadAllText($files[$i])
         $after = [IO.File]::ReadAllText($copies[$i])
