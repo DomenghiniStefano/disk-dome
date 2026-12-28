@@ -24,8 +24,8 @@ use diskdome_ui::explore::{
     self, forget_on, install_on, prepare, refresh_on, select_on, selection_on, show_on, zoom_to_on,
 };
 use diskdome_ui::generated::{
-    ExploreApi, ExploreView, FileTypesApi, FileTypesMode, ItemSource, KitExploreHarness, MainWindow,
-    MenuEntry, MenuEntryKind, TableRow, TableSortDirection, TreemapRect,
+    ExploreApi, ExploreView, FileTypesApi, FileTypesMode, ItemSource, KitExploreHarness,
+    MainWindow, MenuEntry, MenuEntryKind, TableRow, TableSortDirection, TreemapRect,
 };
 use diskdome_ui::settings::{self, Settings};
 use diskdome_ui::{design_system, scan_time};
@@ -818,7 +818,7 @@ fn prepared_parts_build_only_their_own_trees_explore() {
 }
 
 /// `scan()`'s entries by index, in the order it adds them.
-const USERS: u32 = 1;
+const NOTES_TXT: u32 = 7;
 const A_TXT: u32 = 2;
 const B2_TXT: u32 = 4;
 
@@ -826,11 +826,11 @@ const B2_TXT: u32 = 4;
 #[test]
 fn select_selects_in_the_table_and_the_map() {
     let window = Window::open();
-    select_on(&window.harness, "C:", &[USERS]);
-    assert_eq!(window.selected(), ["Users"]);
+    select_on(&window.harness, "C:", &[NOTES_TXT]);
+    assert_eq!(window.selected(), ["notes.txt"]);
     assert_eq!(window.map_selected().len(), 1, "outlined in the map");
-    assert_eq!(selection_on::<KitExploreHarness>("C:"), [USERS]);
-    assert_eq!(window.api().get_cursor_row(), 1, "the cursor on Users");
+    assert_eq!(selection_on::<KitExploreHarness>("C:"), [NOTES_TXT]);
+    assert_eq!(window.api().get_cursor_row(), 3, "the cursor on notes.txt");
 }
 
 /// After an edit of the model, `refresh` shows the tree as it is now: the folder that was open still open, the entry
@@ -882,17 +882,24 @@ fn a_right_click_on_a_row_asks_for_the_items_menu() {
     assert_eq!(heard.len(), 1, "one menu asked for");
     let (source, x, y) = heard[0];
     assert_eq!(source, ItemSource::Table);
-    assert!((x - NAME_X).abs() < 1.0 && (y - row_y(2)).abs() < 1.0, "at ({x}, {y})");
-    assert_eq!(window.selected(), ["Games"], "the row clicked is selected first");
+    assert!(
+        (x - NAME_X).abs() < 1.0 && (y - row_y(2)).abs() < 1.0,
+        "at ({x}, {y})"
+    );
+    assert_eq!(
+        window.selected(),
+        ["Games"],
+        "the row clicked is selected first"
+    );
 }
 
 /// § 6.1: a right click in the map asks for the same menu, from the map, where the pointer is.
 #[test]
 fn a_right_click_in_the_map_asks_for_the_items_menu() {
     let mut window = Window::open();
-    window.click_row(2);
-    let games = window.map_selected();
-    let (at_x, at_y) = window.in_map(&games[0]);
+    window.click_row(3);
+    let notes = window.map_selected();
+    let (at_x, at_y) = window.in_map(&notes[0]);
     let heard = heard_menus(&window);
     window.headless.right_click(at_x, at_y);
     window.headless.settle();
@@ -900,7 +907,10 @@ fn a_right_click_in_the_map_asks_for_the_items_menu() {
     assert_eq!(heard.len(), 1, "one menu asked for");
     let (source, x, y) = heard[0];
     assert_eq!(source, ItemSource::Map);
-    assert!((x - at_x).abs() <= 1.0 && (y - at_y).abs() <= 1.0, "at ({x}, {y}), clicked at ({at_x}, {at_y})");
+    assert!(
+        (x - at_x).abs() <= 1.0 && (y - at_y).abs() <= 1.0,
+        "at ({x}, {y}), clicked at ({at_x}, {at_y})"
+    );
 }
 
 /// § 4.9, § 2.1: the Tree's columns and sort, the view and the splitters the user left come back at the next launch,
@@ -908,8 +918,8 @@ fn a_right_click_in_the_map_asks_for_the_items_menu() {
 #[test]
 fn the_columns_sort_and_layout_come_back_after_a_restart() {
     let _headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
-    slint::select_bundled_translation("en").expect("a bundled language");
     let first = MainWindow::new().expect("the main window compiles");
+    slint::select_bundled_translation("en").expect("a bundled language");
     settings::install(&first, Settings::default(), None);
     explore::install(&first);
     explore::show(&first, "C:", scan(), None);
