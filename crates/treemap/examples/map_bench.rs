@@ -1,6 +1,7 @@
 //! Headless benchmark of the map (cards 4.T4 and 4.T10, `docs/screens.md` § 12
 //! tests 4 and 10): layout, every style's redraw and the name placement at 1920 × 1080 on a
-//! generated tree of about 50 000 visible rectangles, and the redraw of a highlight (cards 93 and 219). Opens no
+//! generated tree of about 50 000 visible rectangles, the redraw of a highlight (cards 93 and 219) and of «Colours:
+//! Age», and the Rings and Layers shapes: layout and redraw, a selection outlined, the hit test (card 269). Opens no
 //! window.
 //!
 //! ```text
@@ -14,8 +15,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use diskdome_treemap::{
-    Dim, LabelMetrics, Layout, MapStyle, NamePlacer, NamesMode, Palette, Rect, RectKind, Renderer,
-    SimpleTree, Theme, rgba,
+    AgeRamp, Colouring, Dim, Fill, LabelMetrics, LayersLayout, Layout, MapStyle, NamePlacer,
+    NamesMode, Palette, Rect, RectKind, Renderer, RingsLayout, SimpleTree, Theme, rgba,
 };
 
 const WIDTH: u32 = 1920;
@@ -32,6 +33,16 @@ const DIMMED: f32 = 0.30;
 const SPARSE_FILES: usize = 3_000;
 /// The names' placement in release, at most (`docs/screens.md` § 12 test 10).
 const PLACEMENT_TARGET_MS: f64 = 2.0;
+/// Rings and Layers: layout and redraw together, and one hit test, at most (card 269).
+const SHAPE_TARGET_MS: f64 = 16.0;
+const HIT_TARGET_MS: f64 = 1.0;
+/// Hit tests timed together, spread over the map.
+const HITS: i32 = 1_000;
+/// The «now» of the generated dates (2026-12-27 00:00 UTC); files are up to five years older.
+const NOW: u32 = 1_798_329_600;
+const FIVE_YEARS: u64 = 5 * 365 * 86_400;
+/// `Data.age`, newest first, `docs/slint.md` › Colour.
+const AGE_RAMP: AgeRamp = AgeRamp([0xffb984, 0xe79551, 0xba7c4c, 0x8e6445, 0x664d3a, 0x453b33]);
 
 /// Category base colours, `docs/slint.md` › Colour; every shade in its base.
 const PALETTE: Palette = Palette::flat([
@@ -80,6 +91,8 @@ impl Rng {
 /// log-normal sizes (median 64 KiB, spread `sigma`), categories skewed like a real drive.
 fn generate(files: usize, sigma: f64, seed: u64) -> SimpleTree {
     let mut rng = Rng(seed);
+    // Dates from a stream of their own, so the tree is the one measured before dates existed.
+    let mut dates = Rng(!seed);
     let mut tree = SimpleTree::new();
     let mut dirs = vec![SimpleTree::ROOT];
     let mut level = vec![SimpleTree::ROOT];
@@ -122,7 +135,8 @@ fn generate(files: usize, sigma: f64, seed: u64) -> SimpleTree {
             }
             c -= w;
         }
-        tree.add_file(dirs[slot], size, category, rng.range(3, 40) as u16);
+        let file = tree.add_file(dirs[slot], size, category, rng.range(3, 40) as u16);
+        tree.set_mtime(file, NOW - dates.range(0, FIVE_YEARS) as u32);
     }
     tree.finish();
     tree
@@ -345,6 +359,94 @@ fn main() -> std::io::Result<()> {
             wanted - left
         );
     }
+
+    // «Colours: Age» in every style: the same redraw, the colour from the date.
+    println!();
+    println!("| Colours: Age | Redraw ms (median / p95) |");
+    println!("| --- | --- |");
+    let age = Fill::new(Colouring::Age { now: NOW }, &PALETTE, &AGE_RAMP);
+    for style in MapStyle::ALL {
+        layout.compute(&tree, root, WIDTH, HEIGHT, &style.layout_options());
+        let (median, p95) = time(args.runs, || {
+            renderer.render_by(&layout, style, &THEME, age, None, &mut pixels);
+        });
+        println!("| {} | {median:.2} / {p95:.2} |", style.key());
+        if let Some(dir) = &args.out {
+            write_bmp(
+                &dir.join(format!("age-{}.bmp", style.key())),
+                &pixels,
+                WIDTH,
+                HEIGHT,
+            )?;
+        }
+    }
+
+    // Rings and Layers: laid out and drawn together (a zoom or a resize makes the layout anew), Rings with its largest
+    // arc selected (its outline drawn into the buffer), then a thousand hit tests along the diagonal.
+    println!();
+    println!("| Shape | Colours | Items | Layout + redraw ms (median / p95) | One hit ms (p95) |");
+    println!("| --- | --- | --- | --- | --- |");
+    let points = |k: i32| (k * WIDTH as i32 / HITS, k * HEIGHT as i32 / HITS);
+    let mut slowest_shape = 0.0f64;
+    let mut slowest_hit = 0.0f64;
+    for (fill, colours) in [(Fill::Category(&PALETTE), "type"), (age, "age")] {
+        let mut items = 0;
+        let (median, p95) = time(args.runs, || {
+            let rings = RingsLayout::new(&tree, root, WIDTH, HEIGHT, 1.0);
+            let selected = rings.arcs().first().map(|a| a.entry);
+            rings.render(&mut pixels, &THEME, fill, None, selected.as_slice());
+            items = rings.arcs().len();
+        });
+        let rings = RingsLayout::new(&tree, root, WIDTH, HEIGHT, 1.0);
+        let (_, hits) = time(args.runs, || {
+            for k in 0..HITS {
+                let (x, y) = points(k);
+                std::hint::black_box(rings.hit(x, y));
+            }
+        });
+        let hit = hits / f64::from(HITS);
+        (slowest_shape, slowest_hit) = (slowest_shape.max(p95), slowest_hit.max(hit));
+        println!("| rings | {colours} | {items} | {median:.2} / {p95:.2} | {hit:.5} |");
+        if let Some(dir) = &args.out {
+            write_bmp(
+                &dir.join(format!("rings-{colours}.bmp")),
+                &pixels,
+                WIDTH,
+                HEIGHT,
+            )?;
+        }
+
+        let (median, p95) = time(args.runs, || {
+            let layers = LayersLayout::new(&tree, root, WIDTH, HEIGHT, 1.0);
+            layers.render(&mut pixels, &THEME, fill);
+            items = layers.items().len();
+        });
+        let layers = LayersLayout::new(&tree, root, WIDTH, HEIGHT, 1.0);
+        let (_, hits) = time(args.runs, || {
+            for k in 0..HITS {
+                let (x, y) = points(k);
+                std::hint::black_box(layers.hit(x, y));
+            }
+        });
+        let hit = hits / f64::from(HITS);
+        (slowest_shape, slowest_hit) = (slowest_shape.max(p95), slowest_hit.max(hit));
+        println!("| layers | {colours} | {items} | {median:.2} / {p95:.2} | {hit:.5} |");
+        if let Some(dir) = &args.out {
+            write_bmp(
+                &dir.join(format!("layers-{colours}.bmp")),
+                &pixels,
+                WIDTH,
+                HEIGHT,
+            )?;
+        }
+    }
+    let verdict = |met: bool| if met { "met" } else { "MISSED" };
+    println!();
+    println!(
+        "Rings and Layers, slowest p95: {slowest_shape:.2} ms, target ≤ {SHAPE_TARGET_MS} ms: {}; one hit {slowest_hit:.5} ms, target ≤ {HIT_TARGET_MS} ms: {}",
+        verdict(slowest_shape <= SHAPE_TARGET_MS),
+        verdict(slowest_hit <= HIT_TARGET_MS)
+    );
 
     // Names on the default layout (Vignette), and on Folders.
     println!();

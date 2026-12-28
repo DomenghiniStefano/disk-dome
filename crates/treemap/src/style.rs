@@ -70,6 +70,21 @@ impl MapStyle {
     }
 }
 
+/// The map's «Shape» (§ 4.4 options menu): the squarified rectangles ([`crate::Layout`]), the sunburst
+/// ([`crate::RingsLayout`], § 4.5) or the icicle ([`crate::LayersLayout`], § 4.7). Rings and Layers have no style and
+/// no free space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Shape {
+    Rectangles,
+    Rings,
+    Layers,
+}
+
+impl Shape {
+    /// Every shape, in the menu's order.
+    pub const ALL: [Shape; 3] = [Shape::Rectangles, Shape::Rings, Shape::Layers];
+}
+
 /// What the layout needs to know besides the tree and the size.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LayoutOptions {

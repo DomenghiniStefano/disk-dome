@@ -364,10 +364,22 @@ bytes per entry `CoreSource` computes, since a borrowing source cannot sit besid
 - `layout`: squarified, files only, with an explicit stack; what is under 2 px becomes the folder's remainder,
   coloured with its largest category; the gaps, the «Folders» frames and the free-space block of
   `docs/screens.md` § 4.4.
-- `render`: the eight styles of § 4.4, bands of 16 rows drawn in parallel, buffers reused between frames.
+- `render`: the eight styles of § 4.4, bands of 16 rows drawn in parallel, buffers reused between frames; every file
+  painted as a `Fill` says: its category's shade from the `Palette`, or, for «Colours: Age» (§ 4.5), its age bucket's
+  colour from the `AgeRamp` (`Data.age`). The buckets are `diskdome_core::age`'s; an entry's date is
+  `MapSource::mtime`, a folder's piece or remainder takes the folder's own.
 - `names`: greedy placement of the names, never overlapping, three tiers, caps 64 / 260 / 700; a name gets its
   rectangle's whole inner width and Slint measures and elides the text there, so the crate needs no font (only the
   room for four characters is estimated, from an average advance).
+- `rings` and `layers`: the two other shapes of § 4.4's menu, each a layout of its own over the four folder levels
+  under the zoom root, children largest first, each its share of its parent's span. `RingsLayout` is the sunburst of
+  § 4.5: the centre disc and four rings share the map's smaller side; arcs under 0.35° are left out; each ring's arcs
+  are sorted by angle, so a pixel finds its arc by its radius and a binary search; by category level 1 takes the
+  darker shade, 2 the base, 3 the lighter, 4 the lighter 18 % toward white, by age the bucket's colour; 1 px `surface`
+  lines; names on level-1 arcs from 16° and level-2 arcs from 14°; hover and selection are drawn into the buffer
+  (Slint outlines only rectangles). `LayersLayout` is the icicle of § 4.7: the zoom root as a 22 px bar painted as a
+  «Folders» header, four rows under it in the Rings' colours, items under 2 px left out; Slint outlines its hover and
+  selection from `outline(entry)`.
 
 Measured (cards 4.T4 and 4.T10, `cargo run -p diskdome-treemap --release --example map_bench`, 1920×1080,
 ~51 000 rectangles, 8 cores): layout 6.5 ms, redraw 0.4–1.6 ms median / ≤ 1.9 ms p95 depending on the style

@@ -98,6 +98,36 @@ impl Tier {
         }
     }
 
+    /// Whether a rectangle `w` × `h` of the layout has the tier's room and, inside its padding, room for an `icon`
+    /// and four characters of a name `chars` long (§ 4.4 «Names»).
+    pub(crate) fn has_room(
+        self,
+        metrics: &LabelMetrics,
+        w: i32,
+        h: i32,
+        chars: u32,
+        icon: f32,
+    ) -> bool {
+        let (min_w, min_h) = self.min_size();
+        let inner = (w - 2 * metrics.whole(self.padding())) as f32;
+        let advance = metrics.px(metrics.advance[self.index()]);
+        w >= metrics.whole(min_w)
+            && h >= metrics.whole(min_h)
+            && inner >= icon + MIN_CHARS.min(chars.max(1)) as f32 * advance
+    }
+
+    /// Where the name goes in `r`: the whole width inside the padding, from its top left, the tier's text tall.
+    pub(crate) fn text_rect(self, metrics: &LabelMetrics, r: Rect) -> Rect {
+        let pad = metrics.whole(self.padding());
+        let (x0, y0) = (r.x0 + pad, r.y0 + pad);
+        Rect::new(
+            x0,
+            y0,
+            r.x1 - pad,
+            (y0 + metrics.whole(self.text_height())).min(r.y1),
+        )
+    }
+
     /// Whether `mode` uses this tier.
     const fn in_mode(self, mode: NamesMode) -> bool {
         match (self, mode) {
@@ -150,7 +180,7 @@ impl LabelMetrics {
 
     /// A whole number of logical pixels (a tier's size) in whole pixels of the layout, rounded up: a name never gets
     /// less room than it needs.
-    fn whole(&self, logical: i32) -> i32 {
+    pub(crate) fn whole(&self, logical: i32) -> i32 {
         self.px(logical as f32).ceil() as i32
     }
 }
@@ -263,36 +293,15 @@ fn fit<S: MapSource>(
         RectKind::Piece => metrics.px(metrics.folder_icon),
         RectKind::File | RectKind::Remainder | RectKind::Frame | RectKind::Free => 0.0,
     };
-    for tier in [Tier::NameSize, Tier::Name, Tier::Small] {
-        if !tier.in_mode(mode) {
-            continue;
-        }
-        let (min_w, min_h) = tier.min_size();
-        if w < metrics.whole(min_w) || h < metrics.whole(min_h) {
-            continue;
-        }
-        let pad = metrics.whole(tier.padding());
-        let inner = (w - 2 * pad) as f32;
-        let advance = metrics.px(metrics.advance[tier.index()]);
-        if inner < icon + MIN_CHARS.min(chars.max(1)) as f32 * advance {
-            continue;
-        }
-        let x0 = r.rect.x0 + pad;
-        let y0 = r.rect.y0 + pad;
-        let rect = Rect::new(
-            x0,
-            y0,
-            r.rect.x1 - pad,
-            (y0 + metrics.whole(tier.text_height())).min(r.rect.y1),
-        );
-        return Some(Label {
-            rect,
+    [Tier::NameSize, Tier::Name, Tier::Small]
+        .into_iter()
+        .find(|&tier| tier.in_mode(mode) && tier.has_room(metrics, w, h, chars, icon))
+        .map(|tier| Label {
+            rect: tier.text_rect(metrics, r.rect),
             item,
             entry: r.entry,
             tier,
-        });
-    }
-    None
+        })
 }
 
 #[cfg(test)]

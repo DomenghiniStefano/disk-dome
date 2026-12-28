@@ -1,4 +1,5 @@
-//! Draws a [`Layout`] into `u32` pixels, every style of `docs/screens.md` § 4.4.
+//! Draws a [`Layout`] into `u32` pixels, every style of `docs/screens.md` § 4.4, coloured by category or by age
+//! (§ 4.5 «Colours: Age»).
 //!
 //! The buffer is cut into bands of rows drawn in parallel (rayon); each band draws only the
 //! rectangles that cross it, listed once per frame in reusable buffers (a counting sort by band),
@@ -9,6 +10,7 @@
 
 use rayon::prelude::{IndexedParallelIterator, ParallelIterator, ParallelSliceMut};
 
+use crate::colouring::{AGES, Fill, age_bucket};
 use crate::geom::Rect;
 use crate::layout::{Layout, MapRect, RectKind};
 use crate::style::MapStyle;
@@ -74,9 +76,9 @@ impl Dim<'_> {
     }
 }
 
-type Rgb = [f32; 3];
+pub(crate) type Rgb = [f32; 3];
 
-fn channels(rgb: u32) -> Rgb {
+pub(crate) fn channels(rgb: u32) -> Rgb {
     [
         ((rgb >> 16) & 0xff) as f32,
         ((rgb >> 8) & 0xff) as f32,
@@ -85,7 +87,7 @@ fn channels(rgb: u32) -> Rgb {
 }
 
 /// `a` moved `t` of the way toward `b`.
-fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
+pub(crate) fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
     [
         a[0] + (b[0] - a[0]) * t,
         a[1] + (b[1] - a[1]) * t,
@@ -94,7 +96,7 @@ fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
 }
 
 #[inline(always)]
-fn pack(c: Rgb) -> u32 {
+pub(crate) fn pack(c: Rgb) -> u32 {
     // Values stay within 0..=255 by construction; `as` saturates anyway.
     let r = (c[0] + 0.5) as u32;
     let g = (c[1] + 0.5) as u32;
@@ -111,7 +113,7 @@ fn shade(c: Rgb, s: f32, a: f32) -> u32 {
 }
 
 const BLACK: Rgb = [0.0, 0.0, 0.0];
-const WHITE: Rgb = [255.0, 255.0, 255.0];
+pub(crate) const WHITE: Rgb = [255.0, 255.0, 255.0];
 
 // Style numbers, from § 4.4.
 const VIGNETTE_FULL: f32 = 0.35;
@@ -131,7 +133,7 @@ const CUSHION_BRIGHTNESS: f32 = 1.10;
 /// Light from the top left and above, as in WinDirStat: (−1, −1, 10), normalised.
 const CUSHION_LIGHT: [f32; 3] = [-0.098_532_93, -0.098_532_93, 0.985_329_3];
 /// Folder headers: `bg` toward `ink` 6 %, +2.5 % per level.
-const HEADER_MIX: f32 = 0.06;
+pub(crate) const HEADER_MIX: f32 = 0.06;
 const HEADER_MIX_STEP: f32 = 0.025;
 /// Free space: a 1 px stripe every 7 px measured across the 135° stripes (every 10 in `x + y`).
 const FREE_STRIPE: i32 = 10;
@@ -142,10 +144,40 @@ struct Paint {
     bg: u32,
     /// `bg` again, as channels: what a dimmed rectangle is blended toward.
     ground: Rgb,
-    palette: [[Rgb; SHADES]; CATEGORIES],
+    data: DataColours,
     headers: [u32; 4],
     surface: u32,
     line: u32,
+}
+
+/// A [`Fill`]'s colours as channels, derived once per frame; shared by the rectangles, the rings and the layers.
+pub(crate) enum DataColours {
+    Category([[Rgb; SHADES]; CATEGORIES]),
+    Age { now: u32, ramp: [Rgb; AGES] },
+}
+
+impl DataColours {
+    pub(crate) fn new(fill: Fill) -> Self {
+        match fill {
+            Fill::Category(palette) => {
+                DataColours::Category(palette.0.map(|shades| shades.map(channels)))
+            }
+            Fill::Age { now, ramp } => DataColours::Age {
+                now,
+                ramp: ramp.0.map(channels),
+            },
+        }
+    }
+
+    /// The colour of an entry of `category` in `shade` (its place in the [`Palette`]) last modified at `mtime`.
+    pub(crate) fn of(&self, category: u8, shade: u8, mtime: u32) -> Rgb {
+        match self {
+            DataColours::Category(rows) => {
+                rows[usize::from(category) % CATEGORIES][usize::from(shade) % SHADES]
+            }
+            DataColours::Age { now, ramp } => ramp[age_bucket(mtime, *now)],
+        }
+    }
 }
 
 /// Where a band draws: its pixels and the rows they hold.
@@ -187,15 +219,28 @@ impl Renderer {
         Self::default()
     }
 
-    /// Draws `layout` in `style` into `pixels`, `layout.width()` per row, at least
-    /// `layout.height()` rows (see [`rgba`] for the format). With a `dim`, every rectangle it does not keep is
-    /// blended toward `bg`. A buffer too small draws nothing.
+    /// Draws `layout` in `style` coloured by category: [`Renderer::render_by`] with [`Fill::Category`].
     pub fn render(
         &mut self,
         layout: &Layout,
         style: MapStyle,
         theme: &Theme,
         palette: &Palette,
+        dim: Option<&Dim>,
+        pixels: &mut [u32],
+    ) {
+        self.render_by(layout, style, theme, Fill::Category(palette), dim, pixels);
+    }
+
+    /// Draws `layout` in `style` into `pixels`, `layout.width()` per row, at least
+    /// `layout.height()` rows (see [`rgba`] for the format), every file painted as `fill` says. With a `dim`, every
+    /// rectangle it does not keep is blended toward `bg`. A buffer too small draws nothing.
+    pub fn render_by(
+        &mut self,
+        layout: &Layout,
+        style: MapStyle,
+        theme: &Theme,
+        fill: Fill,
         dim: Option<&Dim>,
         pixels: &mut [u32],
     ) {
@@ -216,7 +261,7 @@ impl Renderer {
             style,
             bg: rgba(theme.bg),
             ground: bg,
-            palette: palette.0.map(|shades| shades.map(channels)),
+            data: DataColours::new(fill),
             headers,
             surface: rgba(theme.surface),
             line: rgba(theme.line),
@@ -299,8 +344,7 @@ fn draw(band: &mut Band, paint: &Paint, item: &MapRect, cushion: &[f32; 4]) {
         }
         RectKind::File | RectKind::Piece | RectKind::Remainder => {}
     }
-    let c =
-        paint.palette[usize::from(item.category) % CATEGORIES][usize::from(item.shade) % SHADES];
+    let c = paint.data.of(item.category, item.shade, item.mtime);
     let flat = pack(c);
     match paint.style {
         MapStyle::Vignette => vignette(band, &r, clip, c),
@@ -480,6 +524,7 @@ fn free_space(band: &mut Band, r: &Rect, clip: Rect, paint: &Paint) {
 #[cfg(test)]
 mod tests {
     use super::{Dim, Palette, Renderer, Theme, rgba};
+    use crate::colouring::{AgeRamp, Colouring, Fill};
     use crate::layout::Layout;
     use crate::source::SimpleTree;
     use crate::style::MapStyle;
@@ -577,6 +622,41 @@ mod tests {
         );
         assert_eq!(middle(&layout, &pixels, large), rgba(SHADED[2]), "shade 2");
         assert_eq!(middle(&layout, &pixels, small), rgba(SHADED[0]), "the base");
+    }
+
+    /// «Colours: Age» paints a file in its age bucket's colour of the ramp, whatever its category and shade.
+    #[test]
+    fn by_age_a_file_takes_its_age_buckets_colour() {
+        const NOW: u32 = 1_798_329_600;
+        const DAY: u32 = 86_400;
+        const RAMP: AgeRamp = AgeRamp([0xffb984, 0xe79551, 0xba7c4c, 0x8e6445, 0x664d3a, 0x453b33]);
+        let mut t = SimpleTree::new();
+        let recent = t.add_file(SimpleTree::ROOT, 300, 3, 5);
+        let old = t.add_file(SimpleTree::ROOT, 100, 3, 5);
+        t.set_shade(recent, 2);
+        t.set_mtime(recent, NOW - 2 * DAY);
+        t.set_mtime(old, NOW - 400 * DAY);
+        t.finish();
+        let mut layout = Layout::new();
+        layout.compute(
+            &t,
+            SimpleTree::ROOT,
+            SIZE.0,
+            SIZE.1,
+            &MapStyle::Flat.layout_options(),
+        );
+        let mut pixels = vec![0u32; (SIZE.0 * SIZE.1) as usize];
+        let palette = shaded_palette();
+        Renderer::new().render_by(
+            &layout,
+            MapStyle::Flat,
+            &THEME,
+            Fill::new(Colouring::Age { now: NOW }, &palette, &RAMP),
+            None,
+            &mut pixels,
+        );
+        assert_eq!(middle(&layout, &pixels, recent), rgba(RAMP.0[0]), "7 days");
+        assert_eq!(middle(&layout, &pixels, old), rgba(RAMP.0[4]), "3 years");
     }
 
     /// `colour` with `opacity` of it left over `bg` (§ 4.4 «Highlight», `Opacity.dimmed`), per channel.
