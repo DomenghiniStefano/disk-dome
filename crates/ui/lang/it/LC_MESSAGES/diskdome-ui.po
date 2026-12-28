@@ -1428,6 +1428,14 @@ msgid "scanned today at {0}"
 msgstr "analizzato oggi alle {0}"
 
 msgctxt "ScanLook"
+msgid "scanned today at {0} in {1} min {2} s"
+msgstr "analizzato oggi alle {0} in {1} min {2} s"
+
+msgctxt "ScanLook"
+msgid "scanned today at {0} in {1} s"
+msgstr "analizzato oggi alle {0} in {1} s"
+
+msgctxt "ScanLook"
 msgid "{0} cannot be found. Check that it is connected, then try again."
 msgstr "{0} non si trova. Controlla che sia collegato, poi riprova."
 

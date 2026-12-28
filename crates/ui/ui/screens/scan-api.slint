@@ -66,6 +66,8 @@ export struct ScanView {
     scanned-today: bool,
     scanned-date: string,
     scanned-time: string,
+    // How long that scan took, whole seconds; 0 when it is not known.
+    took-seconds: int,
 }
 
 export global ScanApi {
@@ -108,6 +110,8 @@ export global ScanLook {
     // The status bar once the drive is scanned (§ 2.2 «Ready»); nothing before.
     public pure function scanned(view: ScanView) -> string {
         return !view.scanned ? ""
+            : view.scanned-today && view.took-seconds >= OperationLook.minute ? @tr("scanned today at {0} in {1} min {2} s", view.scanned-time, floor(view.took-seconds / OperationLook.minute), mod(view.took-seconds, OperationLook.minute))
+            : view.scanned-today && view.took-seconds > 0 ? @tr("scanned today at {0} in {1} s", view.scanned-time, view.took-seconds)
             : view.scanned-today ? @tr("scanned today at {0}", view.scanned-time)
             : @tr("scanned on {0} at {1}", view.scanned-date, view.scanned-time);
     }

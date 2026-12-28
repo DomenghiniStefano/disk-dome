@@ -459,6 +459,9 @@ Measured (cards 4.T4 and 4.T10, `cargo run -p diskdome-treemap --release --examp
   Move and Size go back to Windows (`WM_SYSCOMMAND`), so moving and sizing with the arrows stay native. A window that
   loses the pointer in the middle of a drag (its mouse capture taken with a button held, another window activated)
   tells Slint the pointer left it, which ends the drag.
+- A scan that gives a tree writes one line to stderr (`src/scan.rs`): the root, walk or index, done or stopped, the
+  seconds from «Scan» (a UAC prompt included) to the tree in the window, the files and folders counted, and the app's
+  peak committed memory since its launch (not the elevated scanner's).
 - Renderer: Slint's software renderer, the only one compiled in (workspace `Cargo.toml`, decision 9):
   no GPU or driver involved, the lightest in memory. femtovg and Skia were compared in the Kit
   (`docs/screens.md` § 12 test 7).
