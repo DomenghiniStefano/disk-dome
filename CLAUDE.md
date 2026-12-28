@@ -82,8 +82,8 @@ drive's scan, Explore after a folder's); the sections other than Explore are stu
 (`crates/ui/ui/screens/section-stub.slint`) until their cards. A scan read to its end says so in the window's notice
 (`crates/ui/ui/screens/notice-api.slint`, `src/notices.rs`; F6 reaches it), and the toolbar scans again or stops.
 The engine also has the file categories and the totals per extension (`diskdome_core::stats`), the tree's in-place edits with their folder totals (`crates/core/src/edit.rs`, shared as `SharedTree`), the filters (the
-per-file predicate, the filtered folder totals and the written-filter parser, `diskdome_core::{Filter, FilteredTotals,
-parse_search}`), this PC's volumes, a volume's free space, Windows' own tools and the file actions, not yet called by
+per-file predicate, the filtered folder totals, the name search, the written-filter parser, writer and suggestions,
+`diskdome_core::{Filter, FilteredTotals, NameQuery, parse_search, suggest}`), this PC's volumes, a volume's free space, Windows' own tools and the file actions, not yet called by
 the interface (`diskdome_platform::file_ops`: Recycle Bin and restore, permanent delete, rename, move, copy). Scan mode 1
 has its elevated scanner, `diskdome-scanner` (`crates/scanner`), and the interface's call
 `diskdome_platform::elevated::scan_volume` (UAC prompt, shared memory), which «Scan» uses in that mode. A drive scanned

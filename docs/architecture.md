@@ -68,8 +68,10 @@ files:  u32  files that pass (a file: 1 or 0); a folder with 0 is hidden by the 
 
 A recompute reads the tree in index order wherever it can, and splits those passes between the cores (one chunk per
 core, `std::thread::scope`): each folder's own byte (hidden, system, compressed, inside an included or an excluded
-folder), then down the folders' breadth-first order what the folders pass down (the drive's root passes nothing);
-every file decided by `Filter::passes` without allocating, its own fields first and its folder's byte last; each
+folder, named by the search), then down the folders' breadth-first order what the folders pass down (the drive's root
+passes nothing); every file decided by `Filter::passes` without allocating, its own fields first, its folder's byte
+next and its name last, read only when no folder above it matches (`NameQuery`, the `regex` crate on the stored
+bytes); each
 folder's files summed from its children; last the folders added to their parents in reverse breadth-first order. The
 type is read from the file's extension number, so no name is parsed again, and the statistics per extension and per
 category of what passes (`FilteredTotals::stats`) add each file to its extension's row by that number. Together about
@@ -78,7 +80,10 @@ extension numbers 2 and the folder order 0.5 (~300 MB on 13.9 million entries). 
 change takes 110 to 135 ms on 8 cores (`diskdome-cli filter`); the first one also builds the tree's derived data, about
 0.75 s, most of it the extension numbers, which the first statistics of a scan paid before as well. The
 search field's written filters (`ext:mp4 size:>1GB`) are read by `diskdome_core::parse_search`, which returns the
-`Filter`, the name to search and the errors as codes with byte spans. `diskdome-cli filter` times a recompute.
+`Filter`, the name to search and the errors as codes with byte spans; `Filter::written` writes a filter back as that
+text, and `diskdome_core::suggest` lists the keys and the drive's values for the word being typed.
+`FilteredTotals::matched` tells a match from a folder kept only on the way to one. `diskdome-cli filter` times a
+recompute, its words that are no filter as the name search.
 
 Measured on a generated drive of 14.3 million records (13.9 million entries, `scan --synthetic`): 926 MB,
 69.7 bytes per entry (names 286 MB) with every field above; peak private memory of the whole scan 1.00 GB.

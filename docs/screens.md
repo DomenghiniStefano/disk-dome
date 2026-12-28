@@ -818,7 +818,9 @@ rights.
 Owner, 2026-11-25 (card «Filtri»; artboard «Filtri», and working in «Main»).
 
 **Search** filters every view to the items whose name matches; the tree keeps their ancestors (in `ink-faint`),
-expanded. The tab bar's summary says «1.204 matches · 96 GB». Wildcards, regex and case as in the `SearchField` (`crates/dome-ui/ui/components/search-field/search-field.slint`). A wildcard
+expanded. The tab bar's summary says «1.204 matches · 96 GB». Wildcards, regex and case as in the `SearchField` (`crates/dome-ui/ui/components/search-field/search-field.slint`). Without the
+regex toggle every word must be in the name, and a word with a wildcard must be the whole name; a folder whose name
+matches shows with its whole content. A wildcard
 (`*`, `?`) pattern needs no toggle; an invalid regular expression turns the field's edge `danger` and says why in the
 tooltip, without a dialog. A search that matches nothing shows an `EmptyState`: «No matches» / «Nothing matches “*.psd”
 on C:» / «Clear search».
@@ -861,16 +863,17 @@ on C:» / «Clear search».
   with «Change the filters» and «Clear filters».
 
 **Written filters** in the search field, with the name: `ext:mp4 size:>1GB vacanze`. A space means «and», a comma
-«or» inside a value, a minus excludes (`-attr:system`, `-path:Windows`).
+«or» inside a value, a minus excludes (`-attr:system`, `-path:Windows`); double quotes keep a value with spaces or
+commas whole (`-path:"Program Files"`).
 
 | Key | Examples | Filters |
 | --- | --- | --- |
 | `ext:` | `ext:mp4,mkv` | extension |
 | `type:` | `type:video` | category (the twelve, in the interface language or English) |
 | `size:` | `size:>1GB`, `size:<4KB`, `size:100MB..1GB` | file size; B, KB, MB, GB, TB |
-| `modified:` | `modified:<2024`, `modified:>2026-11-01`, `modified:2025` | modification date: before, after, during; also 01/11/2026 |
+| `modified:` | `modified:<2024`, `modified:>2026-11-01`, `modified:2025`, `modified:2026-11` | modification date: before, after, during a year, month or day; also 01/11/2026 |
 | `age:` | `age:>1y`, `age:<7d` | how long ago: d, w, m, y |
-| `attr:` | `attr:hidden`, `-attr:system` | hidden, system, online, link, compressed |
+| `attr:` | `attr:hidden`, `-attr:system` | hidden, system, online, link, compressed, readonly, encrypted, temporary, sparse |
 | `owner:` | `owner:stefa` | owner (MFT scans only) |
 | `path:` | `path:Downloads`, `path:Users\stefa`, `-path:Windows` | a folder with that name, or a piece of path |
 
