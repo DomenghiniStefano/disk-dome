@@ -9,6 +9,7 @@
 //! dialog ([`network`]) and Windows' notifications ([`notify`]), so no other crate needs
 //! `#[cfg(windows)]`.
 
+pub mod accounts;
 pub mod appearance;
 pub mod clipboard;
 pub mod clock;
