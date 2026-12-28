@@ -91,7 +91,7 @@ fn install(first: u64, changes: u64) -> Vec<FileChange> {
     }];
     let mut package = modules;
     for record in first + 1..first + changes {
-        if (record - first - 1) % (FILES_PER_PACKAGE + 1) == 0 {
+        if (record - first - 1).is_multiple_of(FILES_PER_PACKAGE + 1) {
             package = record;
             batch.push(FileChange::Now {
                 record,
