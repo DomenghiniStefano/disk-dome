@@ -68,7 +68,7 @@ impl Totals {
         self.alloc += alloc;
     }
 
-    fn merge(&mut self, other: Totals) {
+    pub(crate) fn merge(&mut self, other: Totals) {
         self.files += other.files;
         self.size += other.size;
         self.alloc += other.alloc;
