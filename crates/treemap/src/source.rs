@@ -22,6 +22,12 @@ pub trait MapSource {
     fn shade(&self, i: u32) -> u8;
     /// Length of the entry's name in characters, for the width of its label.
     fn name_chars(&self, i: u32) -> u32;
+    /// The entry's last modification, Unix seconds (`Tree::mtime`): a file's, or a folder's own, which its piece,
+    /// its remainder and its ring take in «Colours: Age» (§ 4.5). 0 for a source without dates, the default: every
+    /// entry is then in the oldest bucket.
+    fn mtime(&self, _i: u32) -> u32 {
+        0
+    }
 }
 
 /// A self-contained tree for benchmarks and tests: entries are added parent first, then
@@ -34,6 +40,7 @@ pub struct SimpleTree {
     category: Vec<u8>,
     shade: Vec<u8>,
     name_chars: Vec<u16>,
+    mtime: Vec<u32>,
     child_start: Vec<u32>,
     children: Vec<u32>,
 }
@@ -65,6 +72,7 @@ impl SimpleTree {
         self.category.push(category.min(CATEGORIES as u8 - 1));
         self.shade.push(0);
         self.name_chars.push(name_chars);
+        self.mtime.push(0);
         index
     }
 
@@ -82,6 +90,13 @@ impl SimpleTree {
     pub fn set_shade(&mut self, entry: u32, shade: u8) {
         if let Some(slot) = self.shade.get_mut(entry as usize) {
             *slot = shade.min(SHADES as u8 - 1);
+        }
+    }
+
+    /// Gives `entry` its last modification, Unix seconds; an entry added has 0.
+    pub fn set_mtime(&mut self, entry: u32, mtime: u32) {
+        if let Some(slot) = self.mtime.get_mut(entry as usize) {
+            *slot = mtime;
         }
     }
 
@@ -164,6 +179,10 @@ impl MapSource for SimpleTree {
 
     fn name_chars(&self, i: u32) -> u32 {
         u32::from(self.name_chars[i as usize])
+    }
+
+    fn mtime(&self, i: u32) -> u32 {
+        self.mtime[i as usize]
     }
 }
 
@@ -265,6 +284,10 @@ impl MapSource for CoreSource<'_> {
 
     fn name_chars(&self, i: u32) -> u32 {
         u32::try_from(self.tree.name(i).chars().count()).unwrap_or(u32::MAX)
+    }
+
+    fn mtime(&self, i: u32) -> u32 {
+        self.tree.mtime[i as usize]
     }
 }
 

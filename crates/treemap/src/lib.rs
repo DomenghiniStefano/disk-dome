@@ -9,9 +9,10 @@
 //! The pipeline, each step with reusable buffers (nothing allocated per rectangle per frame):
 //!
 //! 1. [`Layout::compute`] lays the files of a [`MapSource`] out for a [`MapStyle`].
-//! 2. [`Renderer::render`] draws the layout into `u32` pixels.
+//! 2. [`Renderer::render_by`] draws the layout into `u32` pixels, by category or by age ([`Fill`]).
 //! 3. [`NamePlacer::place`] chooses which rectangles get a name, and how big.
 
+mod colouring;
 mod geom;
 mod layout;
 mod names;
@@ -20,6 +21,7 @@ mod render;
 mod source;
 mod style;
 
+pub use colouring::{AGES, AgeRamp, Colouring, Fill, age_bucket};
 pub use geom::Rect;
 pub use layout::{Header, Layout, MapRect, RectKind};
 pub use names::{Label, LabelMetrics, NamePlacer, NamesMode, Tier};

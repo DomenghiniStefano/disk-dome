@@ -43,6 +43,8 @@ pub struct MapRect {
     pub category: u8,
     /// Index into the category's row of the palette: the file's shade, a folder's base (0).
     pub shade: u8,
+    /// The entry's last modification, Unix seconds ([`MapSource::mtime`]): what «Colours: Age» paints it by.
+    pub mtime: u32,
     /// Levels below the zoom root (its children are at 1).
     pub depth: u8,
     pub kind: RectKind,
@@ -161,7 +163,7 @@ impl Layout {
             self.push(
                 data.snap(),
                 root,
-                (source.category(root), source.shade(root)),
+                (source.category(root), source.shade(root), source.mtime(root)),
                 0,
                 RectKind::File,
                 &surface,
@@ -189,12 +191,13 @@ impl Layout {
         let free_rect = rest.snap();
         if !free_rect.is_empty() {
             self.free = Some(free_rect);
-            self.push(free_rect, NONE, (0, 0), 0, RectKind::Free, &[0.0; 4]);
+            self.push(free_rect, NONE, (0, 0, 0), 0, RectKind::Free, &[0.0; 4]);
         }
         data
     }
 
-    fn lay_folder<S: MapSource>(&mut self, source: &S, folder: Pending, options: &LayoutOptions) {
+        let category = source.category(folder.entry);
+        let mtime = source.mtime(folder.entry);
         let category = source.category(folder.entry);
         let child_depth = folder.depth.saturating_add(1);
         let area = folder.rect.width() * folder.rect.height();
@@ -213,7 +216,7 @@ impl Layout {
             self.push(
                 folder.rect.snap(),
                 folder.entry,
-                (category, 0),
+                (category, 0, mtime),
                 folder.depth,
                 RectKind::Piece,
                 &surface,
@@ -265,7 +268,7 @@ impl Layout {
                 self.push(
                     rect,
                     child,
-                    (source.category(child), source.shade(child)),
+                    (source.category(child), source.shade(child), source.mtime(child)),
                     child_depth,
                     RectKind::File,
                     &surface,
@@ -274,7 +277,7 @@ impl Layout {
                 self.push(
                     rect,
                     child,
-                    (source.category(child), 0),
+                    (source.category(child), 0, source.mtime(child)),
                     child_depth,
                     RectKind::Piece,
                     &surface,
@@ -288,7 +291,7 @@ impl Layout {
                     self.push(
                         rect,
                         child,
-                        (source.category(child), 0),
+                        (source.category(child), 0, source.mtime(child)),
                         child_depth,
                         RectKind::Frame,
                         &surface,
@@ -336,7 +339,7 @@ impl Layout {
             self.push(
                 frect.snap(),
                 folder.entry,
-                (category, 0),
+                (category, 0, mtime),
                 depth,
                 kind,
                 &surface,
@@ -344,12 +347,13 @@ impl Layout {
         }
     }
 
-    /// Adds a rectangle; `(category, shade)` is its place in the palette, a folder's shade the base (0).
+    /// Adds a rectangle; `(category, shade)` is its place in the palette, a folder's shade the base (0), and `mtime`
+    /// its date for «Colours: Age».
     fn push(
         &mut self,
         rect: Rect,
         entry: u32,
-        (category, shade): (u8, u8),
+        (category, shade, mtime): (u8, u8, u32),
         depth: u8,
         kind: RectKind,
         surface: &[f64; 4],
@@ -362,6 +366,7 @@ impl Layout {
             entry,
             category,
             shade,
+            mtime,
             depth,
             kind,
         });
