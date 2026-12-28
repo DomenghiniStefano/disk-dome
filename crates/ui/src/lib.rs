@@ -14,6 +14,7 @@ pub mod generated {
 
 pub mod commands;
 pub mod context_menu;
+pub mod counting;
 pub mod delete_plan;
 pub mod design_system;
 pub mod drive_fit;
@@ -57,6 +58,7 @@ pub mod table_cells;
 pub mod table_columns;
 #[cfg(any(test, feature = "kit"))]
 pub mod test_tree;
+pub mod timeline;
 pub mod title_bar;
 
 /// Rows as a model for Slint, to change and give back whole.

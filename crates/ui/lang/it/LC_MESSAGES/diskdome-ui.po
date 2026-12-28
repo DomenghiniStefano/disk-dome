@@ -1996,16 +1996,16 @@ msgid "scanned on {0} at {1}"
 msgstr "analizzato il {0} alle {1}"
 
 msgctxt "ScanLook"
-msgid "scanned today at {0}"
-msgstr "analizzato oggi alle {0}"
-
-msgctxt "ScanLook"
 msgid "scanned today at {0} in {1} min {2} s"
 msgstr "analizzato oggi alle {0} in {1} min {2} s"
 
 msgctxt "ScanLook"
 msgid "scanned today at {0} in {1} s"
 msgstr "analizzato oggi alle {0} in {1} s"
+
+msgctxt "ScanLook"
+msgid "scanned today at {0}"
+msgstr "analizzato oggi alle {0}"
 
 msgctxt "ScanLook"
 msgid "{0} cannot be found. Check that it is connected, then try again."
@@ -2486,8 +2486,140 @@ msgid "More tabs"
 msgstr "Altre schede"
 
 msgctxt "TimelineScreen"
+msgid "Calendar"
+msgstr "Calendario"
+
+msgctxt "TimelineScreen"
+msgid "Counting the file dates on {0}…"
+msgstr "Conto le date dei file su {0}…"
+
+msgctxt "TimelineScreen"
+msgid "From the next scan of {0}, Timeline shows what changed since the last one and how the used space grows, with a forecast. DiskDome keeps a summary of every scan: a few MB, no file contents."
+msgstr "Dalla prossima analisi di {0}, Cronologia mostra cosa è cambiato dall'ultima e come cresce lo spazio usato, con una previsione. DiskDome tiene un riassunto di ogni analisi: pochi MB, nessun contenuto dei file."
+
+msgctxt "TimelineScreen"
+msgid "From the next scan"
+msgstr "Dalla prossima analisi"
+
+msgctxt "TimelineScreen"
+msgid "Modified in the last 7 days"
+msgstr "Modificati negli ultimi 7 giorni"
+
+msgctxt "TimelineScreen"
+msgid "No file dates"
+msgstr "Nessuna data dei file"
+
+msgctxt "TimelineScreen"
+msgid "No file on {0} has a modification date."
+msgstr "Nessun file su {0} ha una data di modifica."
+
+msgctxt "TimelineScreen"
+msgid "No file that passes every filter has a modification date."
+msgstr "Nessun file che passa tutti i filtri ha una data di modifica."
+
+msgctxt "TimelineScreen"
+msgid "Nothing with these filters"
+msgstr "Niente con questi filtri"
+
+msgctxt "TimelineScreen"
+msgid "Open Explore"
+msgstr "Apri Esplora"
+
+msgctxt "TimelineScreen"
 msgid "Timeline"
 msgstr "Cronologia"
+
+msgctxt "TimelineScreen"
+msgid "When the space arrived"
+msgstr "Quando è arrivato lo spazio"
+
+msgctxt "TimelineWords"
+msgid "Apr"
+msgstr "apr"
+
+msgctxt "TimelineWords"
+msgid "Aug"
+msgstr "ago"
+
+msgctxt "TimelineWords"
+msgid "Before {0} {1}: {2}"
+msgstr "Prima di {0} {1}: {2}"
+
+msgctxt "TimelineWords"
+msgid "Dec"
+msgstr "dic"
+
+msgctxt "TimelineWords"
+msgid "Earlier"
+msgstr "Prima"
+
+msgctxt "TimelineWords"
+msgid "Feb"
+msgstr "feb"
+
+msgctxt "TimelineWords"
+msgid "Fri"
+msgstr "ven"
+
+msgctxt "TimelineWords"
+msgid "Jan"
+msgstr "gen"
+
+msgctxt "TimelineWords"
+msgid "Jul"
+msgstr "lug"
+
+msgctxt "TimelineWords"
+msgid "Jun"
+msgstr "giu"
+
+msgctxt "TimelineWords"
+msgid "Mar"
+msgstr "mar"
+
+msgctxt "TimelineWords"
+msgid "May"
+msgstr "mag"
+
+msgctxt "TimelineWords"
+msgid "Mon"
+msgstr "lun"
+
+msgctxt "TimelineWords"
+msgid "Nov"
+msgstr "nov"
+
+msgctxt "TimelineWords"
+msgid "Oct"
+msgstr "ott"
+
+msgctxt "TimelineWords"
+msgid "Sat"
+msgstr "sab"
+
+msgctxt "TimelineWords"
+msgid "Sep"
+msgstr "set"
+
+msgctxt "TimelineWords"
+msgid "Sun"
+msgstr "dom"
+
+msgctxt "TimelineWords"
+msgid "Thu"
+msgstr "gio"
+
+msgctxt "TimelineWords"
+msgid "Tue"
+msgstr "mar"
+
+msgctxt "TimelineWords"
+msgid "Wed"
+msgstr "mer"
+
+msgctxt "TimelineWords"
+msgid "{0} {1}: {2}"
+msgstr "{0} {1}: {2}"
 
 msgctxt "Toast"
 msgid "Close"

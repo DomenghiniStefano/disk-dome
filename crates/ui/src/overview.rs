@@ -10,28 +10,27 @@
 //!
 //! `show` is called wherever what the Overview shows may change: a section or a tab shown (`navigation`), a scan shown
 //! or a filter counted (`explore`). Each drive keeps its last count, shown at once while its scan, the scan's edits and
-//! the filter are the same (§ 2.1: switching tabs is instant); otherwise one count runs at a time (`filters::Slot`), the
-//! latest wanted waiting. A count takes passes over every entry (places, Clean-up's groups and, under a filter, the file
-//! types): hundreds of milliseconds on 14 million entries, so off the interface's thread. `forget` lets a closed or
-//! rescanned drive's tree go.
+//! the filter are the same (§ 2.1: switching tabs is instant); otherwise one count runs at a time, the latest wanted
+//! waiting (`crate::counting`). A count takes passes over every entry (places, Clean-up's groups and, under a filter,
+//! the file types): hundreds of milliseconds on 14 million entries, so off the interface's thread. `forget` lets a
+//! closed or rescanned drive's tree go.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, RwLock, Weak as WeakArc};
-use std::thread::JoinHandle;
+use std::sync::Arc;
 
 use diskdome_core::cleanup::{self, CleanupGroups};
 use diskdome_core::views::{Scope, places};
 use diskdome_core::{FileCategory, FilteredTotals, SharedTree, Stats, Tree};
 use diskdome_platform::windows_tools::WindowsTool;
 use diskdome_treemap::NamesMode;
-use slint::{ComponentHandle, Image, ModelRc, SharedString, Timer, TimerMode, Weak};
+use slint::{ComponentHandle, Image, ModelRc, SharedString, Weak};
 
+use crate::counting::{Count, Counting, Key, WeakTree};
 use crate::explore_map::{self, map_colours};
 use crate::explore_tree::read;
 use crate::file_types::{FileTypes, Highlight, Look, WindowLook, ui_category};
-use crate::filters::{self, Slot};
+use crate::filters;
 use crate::generated::{
     ChartSegment, DataShade, Drive, ExploreApi, ExploreView, FileTypesMode, MainWindow, NavApi,
     OverviewApi, OverviewCategory, OverviewGroup, OverviewGroupRow, OverviewItem, OverviewPartRow,
@@ -39,7 +38,6 @@ use crate::generated::{
 };
 use crate::map_view::{MapOptions, MapView};
 use crate::navigation::{self, Drill};
-use crate::scan::POLL;
 use crate::table_cells::{percent_text, size_text};
 use crate::{explore, model};
 
@@ -76,51 +74,6 @@ const FREEABLE_PARTS: [WindowsPart; 3] = [
     WindowsPart::Components,
 ];
 
-/// A scan's tree, held without keeping it.
-type WeakTree = WeakArc<RwLock<Tree>>;
-
-/// What a count was made of: the drive, its tree, the tree's edits and the filter. The tree and the filter are held
-/// weakly, so a count kept never keeps a closed or replaced scan in memory, and compared by `Arc::ptr_eq`.
-#[derive(Clone)]
-struct Key {
-    drive: SharedString,
-    tree: WeakTree,
-    generation: u64,
-    filter: Option<WeakArc<FilteredTotals>>,
-}
-
-impl Key {
-    fn new(drive: &str, tree: &SharedTree, filter: Option<&Arc<FilteredTotals>>) -> Self {
-        Self {
-            drive: drive.into(),
-            tree: Arc::downgrade(tree),
-            generation: read(tree).generation(),
-            filter: filter.map(Arc::downgrade),
-        }
-    }
-
-    /// Whether this count is of `drive`'s `tree` as it is now, under `filter`.
-    fn is_of(&self, drive: &str, tree: &SharedTree, filter: Option<&Arc<FilteredTotals>>) -> bool {
-        self.drive == drive
-            && self.is_of_tree(tree)
-            && self.generation == read(tree).generation()
-            && match (&self.filter, filter) {
-                (Some(kept), Some(now)) => {
-                    kept.upgrade().is_some_and(|kept| Arc::ptr_eq(&kept, now))
-                }
-                (None, None) => true,
-                (Some(_), None) | (None, Some(_)) => false,
-            }
-    }
-
-    /// Whether this count is of `tree`, whatever its edits and filter: of this scan, not of one replaced.
-    fn is_of_tree(&self, tree: &SharedTree) -> bool {
-        self.tree
-            .upgrade()
-            .is_some_and(|kept| Arc::ptr_eq(&kept, tree))
-    }
-}
-
 /// An entry the Overview lists, with what its row says.
 struct Item {
     entry: u32,
@@ -156,6 +109,12 @@ struct Counted {
     parts: Vec<(WindowsPart, u64)>,
 }
 
+impl Count for Counted {
+    fn key(&self) -> &Key {
+        &self.key
+    }
+}
+
 /// The small map, of a drive's tree.
 struct SmallMap {
     drive: SharedString,
@@ -178,16 +137,11 @@ struct Shown {
 
 struct Overview {
     window: Weak<MainWindow>,
-    /// The last count of each drive.
-    counts: Vec<Counted>,
+    counting: Counting<Job, Counted>,
     shown: Option<Shown>,
     map: Option<SmallMap>,
     /// The legend's room, for its columns.
     legend_room: f32,
-    slot: Slot<Job>,
-    sender: Sender<Counted>,
-    receiver: Receiver<Counted>,
-    worker: Option<JoinHandle<()>>,
 }
 
 /// Opens a tool of Windows: `false` when it did not open.
@@ -196,7 +150,6 @@ pub type ToolOpener = fn(WindowsTool) -> bool;
 thread_local! {
     // shortcut: one Overview per thread, the main window's, as one Explore (`explore::EXPLORER`).
     static OVERVIEW: RefCell<Option<Overview>> = const { RefCell::new(None) };
-    static TIMER: Timer = Timer::default();
     static OPEN_TOOL: Cell<ToolOpener> = const { Cell::new(silent_tool) };
     static SILENT_TOOLS: RefCell<Vec<WindowsTool>> = const { RefCell::new(Vec::new()) };
 }
@@ -225,17 +178,12 @@ fn with<T>(act: impl FnOnce(&mut Overview) -> T) -> Option<T> {
 
 /// Wires the main window's `OverviewApi`, with nothing counted yet.
 pub fn install(window: &MainWindow) {
-    let (sender, receiver) = channel();
     OVERVIEW.set(Some(Overview {
         window: window.as_weak(),
-        counts: Vec::new(),
+        counting: Counting::new(count, poll),
         shown: None,
         map: None,
         legend_room: 0.0,
-        slot: Slot::default(),
-        sender,
-        receiver,
-        worker: None,
     }));
     let api = window.global::<OverviewApi>();
     let weak = window.as_weak();
@@ -355,7 +303,7 @@ fn tool(part: WindowsPart) -> WindowsTool {
 /// tree. The figures on screen stay until the next `show`.
 pub fn forget(drive: &str) {
     with(|o| {
-        o.counts.retain(|counted| counted.key.drive != drive);
+        o.counting.forget(drive);
         if o.shown
             .as_ref()
             .is_some_and(|shown| shown.key.drive == drive)
@@ -389,13 +337,7 @@ pub fn show(window: &MainWindow) {
     if on_screen == Some(true) {
         return;
     }
-    let kept = with(|o| {
-        let at = o.counts.iter().position(|c| c.key.drive == drive.name)?;
-        let key = &o.counts[at].key;
-        key.is_of_tree(&tree)
-            .then(|| (at, key.is_of(&drive.name, &tree, filtered.as_ref())))
-    })
-    .flatten();
+    let kept = with(|o| o.counting.kept(&drive.name, &tree, filtered.as_ref())).flatten();
     match kept {
         Some((at, current)) => {
             show_kept(window, at);
@@ -413,26 +355,7 @@ pub fn show(window: &MainWindow) {
         scanned: drive.path.to_string(),
         now: u32::try_from(crate::scan_time::now()).unwrap_or(0),
     };
-    if let Some(job) = with(|o| o.slot.want(job)).flatten() {
-        start(job);
-    }
-}
-
-/// Starts `job` on a worker, and the poll that hears its end.
-fn start(job: Job) {
-    with(|o| {
-        let sender = o.sender.clone();
-        o.worker = Some(std::thread::spawn(move || {
-            if sender.send(count(job)).is_err() {
-                eprintln!("overview: counted for a window that has closed");
-            }
-        }));
-    });
-    TIMER.with(|timer| {
-        if !timer.running() {
-            timer.start(TimerMode::Repeated, POLL, poll);
-        }
-    });
+    with(|o| o.counting.want(job));
 }
 
 /// The headline's figures of the drive, Windows' (used and free are the section bar's, `NavApi`).
@@ -606,56 +529,15 @@ fn windows_parts(tree: &Tree) -> Vec<(WindowsPart, u64)> {
         .collect()
 }
 
-/// Every `POLL` while a count runs. Once it ended: the count that waited starts (or the timer stops), and the one that
-/// ended is kept for its drive unless its tree was replaced or closed meanwhile, and shown when it is of the drive shown
-/// as it is now.
+/// Every `scan::POLL` while a count runs: the count that ended shown when it is current (`Counting::ended_shown`) and
+/// the section is shown.
 fn poll() {
-    let Some((window, done)) = with(|o| {
-        if o.worker
-            .as_ref()
-            .is_some_and(|worker| !worker.is_finished())
-        {
-            return None;
-        }
-        // Finished: its count was sent before it ended.
-        o.worker = None;
-        Some((o.window.clone(), o.receiver.try_recv().ok()))
-    })
-    .flatten() else {
+    let Some((window, at)) = with(|o| o.counting.ended_shown(&o.window)).flatten() else {
         return;
     };
-    match with(|o| o.slot.ended()).flatten() {
-        Some(next) => start(next),
-        None => TIMER.with(Timer::stop),
-    }
-    let (Some(window), Some(done)) = (window.upgrade(), done) else {
-        return;
-    };
-    let Some(at) = keep(done) else {
-        return;
-    };
-    let current = navigation::shown_drive(&window).and_then(|drive| {
-        let tree = explore::with_scan(&drive.name, |tree, _| tree.clone())?;
-        let filtered = filters::totals(&drive.name);
-        with(|o| {
-            o.counts[at]
-                .key
-                .is_of(&drive.name, &tree, filtered.as_ref())
-        })
-    });
-    if current == Some(true) && window.global::<NavApi>().get_section() == Section::Overview {
+    if window.global::<NavApi>().get_section() == Section::Overview {
         show_kept(&window, at);
     }
-}
-
-/// Keeps `counted` as its drive's last count, unless its tree is gone; where it is kept.
-fn keep(counted: Counted) -> Option<usize> {
-    counted.key.tree.upgrade()?;
-    with(|o| {
-        o.counts.retain(|kept| kept.key.drive != counted.key.drive);
-        o.counts.push(counted);
-        o.counts.len() - 1
-    })
 }
 
 /// The count kept at `at` on screen, and the entries behind its rows kept for the clicks.
@@ -666,7 +548,7 @@ fn show_kept(window: &MainWindow, at: usize) {
     let system = api.get_system();
     let capacity = f64::from(api.get_capacity()) as u64;
     let shown = with(|o| {
-        let counted = &o.counts[at];
+        let counted = &o.counting.counts[at];
         let mut categories: Vec<(FileCategory, u64)> = FileCategory::ALL
             .iter()
             .map(|&c| (c, counted.stats.categories[c as usize].size))
@@ -789,9 +671,7 @@ fn sum(items: &[Item]) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, RwLock};
-
-    use super::{Key, PARTS, windows_parts};
+    use super::{PARTS, windows_parts};
     use crate::generated::WindowsPart;
     use crate::test_tree::{add, empty};
 
@@ -816,22 +696,5 @@ mod tests {
                 (WindowsPart::Components, 8192)
             ]
         );
-    }
-
-    /// A count of a tree a rescan replaced is not of the new one, and does not keep the old one: `poll` and `keep` drop
-    /// it.
-    #[test]
-    fn a_count_of_a_replaced_tree_is_dropped() {
-        let old = Arc::new(RwLock::new(empty()));
-        let key = Key::new("C:", &old, None);
-        assert!(key.is_of("C:", &old, None), "a count of the tree as it is");
-        let new = Arc::new(RwLock::new(empty()));
-        assert!(!key.is_of("C:", &new, None), "not of the rescan's tree");
-        drop(old);
-        assert!(
-            key.tree.upgrade().is_none(),
-            "the count does not hold the old tree"
-        );
-        assert!(!key.is_of_tree(&new));
     }
 }

@@ -373,7 +373,12 @@ The blocks from the file dates:
 
 - **When the space arrived**: a bar chart of GB by month of last modification, the last 24 months plus one bar
   «earlier», coloured with the age ramp. Values in the tooltip; a click on a bar filters the tree and the map to
-  that month (a filter chip, § 6.6).
+  that month (a filter chip, § 6.6), the «earlier» bar to what is older than the 24 months.
+- **Modified in the last 7 days** beside it, a bar per day in `chart-space`; a click filters to that day.
+- **Calendar**: the last 53 weeks, a column per week, Monday at the top; a day with nothing in `bar-track`, the others
+  in four steps, each a quarter of the days with something (so one huge day does not leave the rest in the faintest
+  step); a click filters to that day. Each card's key number is its bytes; a click adds its chip to the filters in
+  force.
 - **Sizes and lost space** (moved to Statistics, § 4.6): the files in six size buckets (under 4 KB, 4–64 KB, 64 KB–1 MB, 1–100 MB, 100 MB–1 GB,
   over 1 GB), each with two bars side by side: how many files and how much space (the small files are millions
   but weigh little). Under them three `StatTile`s: **lost to rounding** (allocated minus size, every file takes at

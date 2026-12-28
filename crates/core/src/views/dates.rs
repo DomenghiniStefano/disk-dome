@@ -66,8 +66,9 @@ pub fn dates(
 }
 
 /// The first day of each of the last 24 months, the oldest first, the current month's last: a file's month is then
-/// found by comparing day numbers, with no calendar arithmetic per file.
-fn month_starts(today: i32) -> [i32; MONTHS - 1] {
+/// found by comparing day numbers, with no calendar arithmetic per file. Public for the bars' months and their filters
+/// (the interface's Timeline, `crates/ui/src/timeline.rs`): `DateBuckets::months[k]` starts on the `k - 1`th.
+pub fn month_starts(today: i32) -> [i32; MONTHS - 1] {
     let mut starts = [0; MONTHS - 1];
     let mut start = first_of_month(today);
     for slot in starts.iter_mut().rev() {
