@@ -704,9 +704,8 @@ mod tests {
 
     use super::{
         CsvSeparator, DataPalette, ExploreView, Language, MapColouring, SavedColumn, SavedColumns,
-        SavedFilter,
-        SavedLayout, SavedScanMode, SavedSort, SavedWindow, Settings, ThemeChoice, ThemeMode,
-        Units, load_from, parse, save_to, theme_mode, write,
+        SavedFilter, SavedLayout, SavedScanMode, SavedSort, SavedWindow, Settings, ThemeChoice,
+        ThemeMode, Units, load_from, parse, save_to, theme_mode, write,
     };
 
     /// A temp folder of the test's own, removed when it ends: no test touches the real settings.

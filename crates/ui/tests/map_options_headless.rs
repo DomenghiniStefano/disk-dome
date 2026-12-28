@@ -12,6 +12,7 @@ use std::sync::{Arc, RwLock};
 
 use diskdome_core::{AGES, SharedTree};
 use diskdome_treemap::{Colouring, MapStyle, Shape};
+use diskdome_ui::design_system;
 use diskdome_ui::explore::{self, install_on, show_on, zoom_to_on};
 use diskdome_ui::explore_map::{
     self, set_colouring_on, set_names_on, set_shape_on, use_free_space,
@@ -21,7 +22,6 @@ use diskdome_ui::generated::{
     MapStyle as UiStyle,
 };
 use diskdome_ui::settings::{self, Settings};
-use diskdome_ui::design_system;
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::{description, only};
 use i_slint_backend_testing::AccessibleRole;
@@ -79,7 +79,10 @@ fn a_shape_chosen_keeps_the_zoom() {
     headless.settle();
     let trail = |harness: &KitExploreHarness| -> Vec<String> {
         let api = harness.global::<ExploreApi>();
-        api.get_trail().iter().map(|item| item.text.to_string()).collect()
+        api.get_trail()
+            .iter()
+            .map(|item| item.text.to_string())
+            .collect()
     };
     assert_eq!(trail(&harness), ["C:\\", "Users"]);
     for shape in [Shape::Rings, Shape::Layers, Shape::Rectangles] {
@@ -177,7 +180,11 @@ fn age_turns_the_side_panel_into_six_age_buckets() {
     set_colouring_on(&harness, Colouring::Age { now: 0 });
     headless.settle();
     assert_eq!(panel(&harness), (true, AGES), "the six age buckets");
-    let title = harness.global::<FileTypesApi>().get_columns().row_data(0).map(|c| c.title.to_string());
+    let title = harness
+        .global::<FileTypesApi>()
+        .get_columns()
+        .row_data(0)
+        .map(|c| c.title.to_string());
     assert_eq!(title.as_deref(), Some("Age"));
     set_colouring_on(&harness, Colouring::Category);
     headless.settle();

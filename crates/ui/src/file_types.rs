@@ -8,8 +8,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use diskdome_core::{AGES, FileCategory};
 use diskdome_core::stats::{Extension, ExtensionRow, Stats, Totals};
+use diskdome_core::{AGES, FileCategory};
 use dome_ui::table_columns::{Column, TableColumns};
 use slint::{
     Color, ComponentHandle, Global, Model, ModelNotify, ModelRc, ModelTracker, SharedString,
@@ -17,9 +17,9 @@ use slint::{
 };
 
 use crate::generated::{
-    AgeBucket, Data, DataShade, FileCategory as UiCategory, FileTypesApi, FileTypesColumn, FileTypesFilter,
-    FileTypesMode, FileTypesTarget, FileTypesTexts, InkTone, TableCell, TableColumn,
-    TableEntryKind, TableRow, TableRowState, TableTreeAction,
+    AgeBucket, Data, DataShade, FileCategory as UiCategory, FileTypesApi, FileTypesColumn,
+    FileTypesFilter, FileTypesMode, FileTypesTarget, FileTypesTexts, InkTone, TableCell,
+    TableColumn, TableEntryKind, TableRow, TableRowState, TableTreeAction,
 };
 use crate::table_cells::{cell, count_text, percent_text, size_cell, size_text};
 
@@ -399,21 +399,23 @@ impl FileTypes {
         state.lines = match ages {
             Some(count) => (0..count).map(Line::Age).collect(),
             None => match state.mode {
-            FileTypesMode::Extensions => (0..self.extensions.len()).map(Line::Extension).collect(),
-            FileTypesMode::Categories => {
-                let mut lines = Vec::new();
-                for (at, group) in self.categories.iter().enumerate() {
-                    lines.push(Line::Category(at));
-                    if state.expanded[group.category as usize] {
-                        lines.extend(
-                            self.members[group.category as usize]
-                                .iter()
-                                .map(|&i| Line::Extension(i)),
-                        );
-                    }
+                FileTypesMode::Extensions => {
+                    (0..self.extensions.len()).map(Line::Extension).collect()
                 }
-                lines
-            }
+                FileTypesMode::Categories => {
+                    let mut lines = Vec::new();
+                    for (at, group) in self.categories.iter().enumerate() {
+                        lines.push(Line::Category(at));
+                        if state.expanded[group.category as usize] {
+                            lines.extend(
+                                self.members[group.category as usize]
+                                    .iter()
+                                    .map(|&i| Line::Extension(i)),
+                            );
+                        }
+                    }
+                    lines
+                }
             },
         };
         let mut parent = -1;
@@ -1108,7 +1110,10 @@ pub(crate) mod tests {
             size: 100,
             alloc: 100,
         };
-        assert!(types.set_ages(Some(&ages)), "the extension's highlight went");
+        assert!(
+            types.set_ages(Some(&ages)),
+            "the extension's highlight went"
+        );
         assert_eq!(
             texts(&types),
             ["age 0", "age 1", "age 2", "age 3", "age 4", "age 5"]
@@ -1141,7 +1146,10 @@ pub(crate) mod tests {
         assert!(by_category.covers(&mp4, FileCategory::Video, 0));
         assert!(!by_category.covers(&mp4, FileCategory::Audio, 0));
         let by_age = Highlight::Age(4);
-        assert!(by_age.covers(&mp4, FileCategory::Video, 4), "a file of that age");
+        assert!(
+            by_age.covers(&mp4, FileCategory::Video, 4),
+            "a file of that age"
+        );
         assert!(!by_age.covers(&mp4, FileCategory::Video, 5), "an older one");
     }
 }

@@ -806,7 +806,9 @@ impl MapView {
             Shape::Rings => self
                 .legend
                 .iter()
-                .find(|row| (row.row.x0..row.row.x1).contains(&x) && (row.row.y0..row.row.y1).contains(&y))
+                .find(|row| {
+                    (row.row.x0..row.row.x1).contains(&x) && (row.row.y0..row.row.y1).contains(&y)
+                })
                 .map(|row| row.entry)
                 .or_else(|| self.rings.hit(x, y))
                 .map(|entry| self.item(entry, Rect::new(0, 0, 0, 0))),
@@ -929,7 +931,12 @@ impl MapView {
                 .iter()
                 .map(|r| keeps(r.entry, r.kind == RectKind::File, r.category, r.mtime))
                 .collect(),
-            Shape::Rings => self.rings.arcs().iter().map(|arc| item(arc.entry)).collect(),
+            Shape::Rings => self
+                .rings
+                .arcs()
+                .iter()
+                .map(|arc| item(arc.entry))
+                .collect(),
             Shape::Layers => self
                 .layers
                 .items()
@@ -1349,7 +1356,9 @@ mod tests {
         let fill = Fill::new(Colouring::Category, &colours.palette, &colours.ramp);
         let swatch = map.pixels[(8 + 6 + 5) * SIZE.0 as usize + 8 + 5];
         assert_eq!(swatch, map.rings.colour(0, fill), "big.iso's arc colour");
-        with(&mut map, |options| options.legend = LegendMetrics::default());
+        with(&mut map, |options| {
+            options.legend = LegendMetrics::default()
+        });
         assert!(map.hit(100, 19).is_none(), "no legend, nothing in the band");
     }
 

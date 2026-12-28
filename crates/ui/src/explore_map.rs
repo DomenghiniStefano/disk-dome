@@ -49,7 +49,10 @@ thread_local! {
 /// Puts back the map's options the settings keep in the main window, and keeps each new one there; the free space is
 /// the shown tab's, for a drive.
 pub fn install(window: &MainWindow) {
-    show_choices(&window.global::<ExploreApi>(), choices_of(&settings::current(window)));
+    show_choices(
+        &window.global::<ExploreApi>(),
+        choices_of(&settings::current(window)),
+    );
     let weak = window.as_weak();
     use_free_space(move || {
         let window = weak.upgrade()?;
@@ -525,7 +528,12 @@ fn free_label(api: &ExploreApi<'_>, map: &MapView, scale: f32) -> Option<Treemap
     let block = map.free_rect()?;
     let pad = (api.get_map_legend_pad() * scale).round() as i32;
     let row = (api.get_map_legend_row() * scale).round() as i32;
-    let room = Rect::new(block.x0 + pad, block.y0 + pad, block.x1 - pad, block.y0 + pad + row);
+    let room = Rect::new(
+        block.x0 + pad,
+        block.y0 + pad,
+        block.x1 - pad,
+        block.y0 + pad + row,
+    );
     if room.x1 <= room.x0 || room.y1 > block.y1 - pad {
         return None;
     }

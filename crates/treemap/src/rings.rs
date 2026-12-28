@@ -557,7 +557,14 @@ mod tests {
         let mut palette = Palette::flat([0x808080; 12]);
         palette.0[3] = SHADED;
         let mut pixels = vec![0u32; (SIDE * SIDE) as usize];
-        rings.render(&mut pixels, &THEME, Fill::Category(&palette), None, None, &[f]);
+        rings.render(
+            &mut pixels,
+            &THEME,
+            Fill::Category(&palette),
+            None,
+            None,
+            &[f],
+        );
         let pixel = |(x, y): (i32, i32)| pixels[y as usize * SIDE as usize + x as usize];
         assert_eq!(
             pixel(at(60.0, 0.375)),
@@ -593,7 +600,14 @@ mod tests {
             opacity: 0.3,
         };
         let mut pixels = vec![0u32; (SIDE * SIDE) as usize];
-        rings.render(&mut pixels, &THEME, Fill::Category(&palette), Some(&dim), None, &[]);
+        rings.render(
+            &mut pixels,
+            &THEME,
+            Fill::Category(&palette),
+            Some(&dim),
+            None,
+            &[],
+        );
         let pixel = |(x, y): (i32, i32)| pixels[y as usize * SIDE as usize + x as usize];
         assert_eq!(
             pixel(at(60.0, 0.375)),
