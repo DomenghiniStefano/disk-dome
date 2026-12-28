@@ -38,12 +38,17 @@ pub struct MapChoices {
     pub free_space: bool,
 }
 
+/// The free space of the drive shown, asked when the map draws.
+type FreeSpace = Box<dyn Fn() -> Option<u64>>;
+/// Keeps a new choice of the map's options.
+type Keep = Box<dyn Fn(MapChoices)>;
+
 thread_local! {
     // shortcut: the main window's answers, one per thread as `explore`'s explorer (each test runs its own thread). The
     // free space of the drive shown, none on a folder or a network path (§ 4.4 «Only for drives»).
-    static FREE_SPACE: RefCell<Option<Box<dyn Fn() -> Option<u64>>>> = const { RefCell::new(None) };
+    static FREE_SPACE: RefCell<Option<FreeSpace>> = const { RefCell::new(None) };
     // Keeps a new choice (in the settings).
-    static KEEP: RefCell<Option<Box<dyn Fn(MapChoices)>>> = const { RefCell::new(None) };
+    static KEEP: RefCell<Option<Keep>> = const { RefCell::new(None) };
 }
 
 /// Puts back the map's options the settings keep in the main window, and keeps each new one there; the free space is

@@ -185,6 +185,9 @@ struct State {
 }
 
 /// The list, as the model of the Table.
+/// What the panel is told when the list turns to the ages or back.
+type OnAges = Box<dyn Fn(bool)>;
+
 pub struct FileTypes {
     /// Every extension, largest first.
     extensions: Vec<Item>,
@@ -197,7 +200,7 @@ pub struct FileTypes {
     state: RefCell<State>,
     notify: ModelNotify,
     /// Tells the panel showing the list that it lists the ages or no longer does (`attach`).
-    ages_shown: RefCell<Option<Box<dyn Fn(bool)>>>,
+    ages_shown: RefCell<Option<OnAges>>,
 }
 
 impl FileTypes {
