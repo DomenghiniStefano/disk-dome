@@ -17,12 +17,12 @@ import {
 } from "@dome-ui";
 import { ExploreView } from "../components/view-switch.slint";
 import { FileTypesPanel } from "../file-types-panel.slint";
-import { ExploreApi } from "explore-api.slint";
+import { ExploreApi, ItemSource } from "explore-api.slint";
 import { ExploreBar } from "explore-bar.slint";
 import { ExploreTable } from "explore-table.slint";
 import { MapPane } from "map-pane.slint";
 
-export { ExploreApi }
+export { ExploreApi, ItemSource }
 export component ExploreScreen inherits Rectangle {
     property <int> shown: ExploreApi.shown;
     // The ground of the map's buffer: when it changes the theme did.
@@ -74,6 +74,9 @@ export component ExploreScreen inherits Rectangle {
         room-reported => {
             root.hand-over();
         }
+        context-menu-requested(row, x, y) => {
+            ExploreApi.item-menu-requested(ItemSource.table, self.x + x, self.y + y);
+        }
     }
 
     // The side panel's file types of the whole scan (§ 2.1); a click highlights them in the map.
@@ -91,6 +94,9 @@ export component ExploreScreen inherits Rectangle {
         width: root.map-w;
         height: root.map-h;
         visible: root.map-on;
+        item-menu-requested(x, y) => {
+            ExploreApi.item-menu-requested(ItemSource.map, self.x + x, self.y + y);
+        }
     }
 
     // The splitters, after the panes so their hit areas take the pointer over the panes' edges. The side panel's: its

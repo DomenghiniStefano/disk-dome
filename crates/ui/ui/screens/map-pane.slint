@@ -21,6 +21,8 @@ export component MapPane inherits VerticalLayout {
     // The map's size in pixels of its buffer, as the Treemap reports it.
     out property <int> pixel-width: map.pixel-width;
     out property <int> pixel-height: map.pixel-height;
+    // A right click or the Menu key on the map, once the selection followed it: at (x, y) in the pane.
+    callback item-menu-requested(x: length, y: length);
     property <[ToolBarItem]> up: [
         {
             id: "up",
@@ -84,6 +86,8 @@ export component MapPane inherits VerticalLayout {
         }
         context-menu(x, y) => {
             ExploreApi.map-context-menu(x, y);
+            // The buffer's pixels to the pane's lengths.
+            root.item-menu-requested(self.x + x * self.width / Math.max(1, self.pixel-width), self.y + y * self.height / Math.max(1, self.pixel-height));
         }
         zoomed-in => {
             ExploreApi.map-zoomed-in();

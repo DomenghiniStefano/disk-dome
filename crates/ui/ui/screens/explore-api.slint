@@ -24,6 +24,12 @@ import {
     ViewKeys,
 } from "../components/view-switch.slint";
 
+// Where a menu on the selected items was asked for (§ 6.1): the table or the map.
+export enum ItemSource {
+    table,
+    map,
+}
+
 // What Rust gives the screen and hears from it.
 export global ExploreApi {
     // The tree's rows in view (a Rust `Model`: only the rows asked for are built).
@@ -128,13 +134,16 @@ export global ExploreApi {
     callback map-clicked(x: int, y: int, control: bool, shift: bool);
     callback map-released(dragged: bool);
     callback map-double-clicked(x: int, y: int);
-    // A right click or the Menu key: it selects as § 6.1 says; the menu's entries are file actions, not built yet.
+    // A right click or the Menu key: it selects as § 6.1 says, then the screen asks for the menu (`item-menu-requested`).
     callback map-context-menu(x: int, y: int);
     callback map-zoomed-in();
     callback map-zoomed-out();
     callback map-zoomed-in-at(x: int, y: int);
     callback map-stepped(direction: TreemapDirection, control: bool, shift: bool);
     callback map-cursor-selected(control: bool, shift: bool);
+    // A right click, the Menu key or Shift+F10 on an item of the table or the map, after the selection followed it
+    // (§ 6.1): the menu of the selected items opens at (x, y), in the screen's coordinates.
+    callback item-menu-requested(source: ItemSource, x: length, y: length);
     // A breadcrumb segment: back up to that folder of `trail`.
     callback trail-activated(index: int);
 

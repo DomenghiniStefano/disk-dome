@@ -17,7 +17,7 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::sync::{PoisonError, RwLockReadGuard};
 
-use diskdome_core::{SharedTree, Tree};
+use diskdome_core::{SharedTree, Tree, flag};
 
 /// What a level is sorted by (§ 4.3). The share of the folder sorts as the size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,6 +62,14 @@ pub struct Place {
 /// left at worst a wrong total, which a view may show, never a broken index.
 pub fn read(tree: &SharedTree) -> RwLockReadGuard<'_, Tree> {
     tree.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whether `entry` is still in the tree: an edit of the model that took it out (`Tree::remove`) cleared its link to the
+/// root.
+pub fn in_tree(tree: &Tree, entry: u32) -> bool {
+    tree.flags
+        .get(entry as usize)
+        .is_some_and(|flags| flags & flag::LINKED != 0)
 }
 
 /// An open folder whose children were read: them, in the current sort, and the rows under each.
@@ -311,6 +319,53 @@ impl TreeRows {
                 self.level(&tree, folder, |child| self.rows_in(&tree, &open, child))
             };
             self.open.get_mut().levels.insert(folder, level);
+        }
+    }
+
+    /// The same tree's rows after an edit of the model (`docs/architecture.md` › Keeping the model current): the folder
+    /// counts read again, the sort kept, and every folder that was open and is still in the tree open again, one opened
+    /// whole (Num *) whole again.
+    // shortcut: a folder closed inside a Num * subtree opens again with it; keeping it
+    // closed needs the closed ones remembered, when the live updates (App 25) make refreshes frequent.
+    pub fn refreshed(&self) -> Self {
+        let mut rows = Self::new(self.tree.clone());
+        rows.sort_by(self.sort);
+        let root = self.tree().root;
+        let open = self.open.borrow();
+        if !open.is(root) {
+            rows.collapse(0);
+        } else if !open.levels.contains_key(&root) {
+            rows.expand_all(0);
+        }
+        let mut pending: Vec<(u32, bool)> = open
+            .bits
+            .iter()
+            .zip(0u32..)
+            .flat_map(|(&word, at)| {
+                (0..u64::BITS)
+                    .filter(move |bit| (word >> bit) & 1 != 0)
+                    .map(move |bit| at * u64::BITS + bit)
+            })
+            .filter(|&entry| entry != root)
+            .map(|entry| (entry, !open.levels.contains_key(&entry)))
+            .collect();
+        // A folder has a row once the folders above it are open again: round after round, top down.
+        loop {
+            let before = pending.len();
+            pending.retain(|&(entry, whole)| {
+                let Some(row) = rows.row_of(entry) else {
+                    return true;
+                };
+                if whole {
+                    rows.expand_all(row);
+                } else {
+                    rows.expand(row);
+                }
+                false
+            });
+            if pending.len() == before {
+                return rows;
+            }
         }
     }
 

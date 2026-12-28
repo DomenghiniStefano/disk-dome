@@ -11,13 +11,17 @@
 
 mod support;
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::{Arc, RwLock};
 
 use diskdome_core::SharedTree;
 use diskdome_platform::clock::offset_at;
-use diskdome_ui::explore::{forget_on, install_on, prepare, show_on};
+use diskdome_ui::explore::{
+    forget_on, install_on, prepare, refresh_on, select_on, selection_on, show_on, zoom_to_on,
+};
 use diskdome_ui::generated::{
-    ExploreApi, ExploreView, FileTypesApi, FileTypesMode, KitExploreHarness, MenuEntry,
+    ExploreApi, ExploreView, FileTypesApi, FileTypesMode, ItemSource, KitExploreHarness, MenuEntry,
     MenuEntryKind, TableRow, TreemapRect,
 };
 use diskdome_ui::{design_system, scan_time};
@@ -807,4 +811,90 @@ fn prepared_parts_build_only_their_own_trees_explore() {
         d_total,
         "C:'s parts are not used for another tree"
     );
+}
+
+/// `scan()`'s entries by index, in the order it adds them.
+const USERS: u32 = 1;
+const A_TXT: u32 = 2;
+const B2_TXT: u32 = 4;
+
+/// The other parts' way in (§ 6.1): `select` selects in the table and the map alike, and `selection` reads it back.
+#[test]
+fn select_selects_in_the_table_and_the_map() {
+    let window = Window::open();
+    select_on(&window.harness, "C:", &[USERS]);
+    assert_eq!(window.selected(), ["Users"]);
+    assert_eq!(window.map_selected().len(), 1, "outlined in the map");
+    assert_eq!(selection_on::<KitExploreHarness>("C:"), [USERS]);
+    assert_eq!(window.api().get_cursor_row(), 1, "the cursor on Users");
+}
+
+/// After an edit of the model, `refresh` shows the tree as it is now: the folder that was open still open, the entry
+/// taken out gone from the rows and from the selection.
+#[test]
+fn refresh_shows_the_tree_after_an_edit() {
+    let mut window = Window::open();
+    window.open_users();
+    window.click_row(3);
+    assert_eq!(window.selected(), ["b2.txt"]);
+    window.c.write().expect("not poisoned").remove(B2_TXT);
+    refresh_on(&window.harness, "C:");
+    window.headless.settle();
+    assert_eq!(
+        window.names(),
+        ["C:\\", "Users", "a.txt", "b10.txt", "Games", "notes.txt"]
+    );
+    assert!(window.selected().is_empty(), "b2.txt left the selection");
+    assert!(selection_on::<KitExploreHarness>("C:").is_empty());
+}
+
+/// «Show in map» (§ 4.4): `zoom_to` zooms the map into the entry's folder, its breadcrumb with it.
+#[test]
+fn zoom_to_zooms_the_map_into_the_entrys_folder() {
+    let mut window = Window::open();
+    zoom_to_on(&window.harness, "C:", A_TXT);
+    window.headless.settle();
+    assert_eq!(window.trail(), ["C:\\", "Users"]);
+}
+
+/// The menu a right click asks for, heard by the test: where it came from, and where it opens.
+fn heard_menus(window: &Window) -> Rc<RefCell<Vec<(ItemSource, f32, f32)>>> {
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let into = heard.clone();
+    window
+        .api()
+        .on_item_menu_requested(move |source, x, y| into.borrow_mut().push((source, x, y)));
+    heard
+}
+
+/// § 6.1: a right click on a row asks for the menu of the selected items, from the table, where the pointer is.
+#[test]
+fn a_right_click_on_a_row_asks_for_the_items_menu() {
+    let mut window = Window::open();
+    let heard = heard_menus(&window);
+    window.headless.right_click(NAME_X, row_y(2));
+    window.headless.settle();
+    let heard = heard.borrow();
+    assert_eq!(heard.len(), 1, "one menu asked for");
+    let (source, x, y) = heard[0];
+    assert_eq!(source, ItemSource::Table);
+    assert!((x - NAME_X).abs() < 1.0 && (y - row_y(2)).abs() < 1.0, "at ({x}, {y})");
+    assert_eq!(window.selected(), ["Games"], "the row clicked is selected first");
+}
+
+/// § 6.1: a right click in the map asks for the same menu, from the map, where the pointer is.
+#[test]
+fn a_right_click_in_the_map_asks_for_the_items_menu() {
+    let mut window = Window::open();
+    window.click_row(2);
+    let games = window.map_selected();
+    let (at_x, at_y) = window.in_map(&games[0]);
+    let heard = heard_menus(&window);
+    window.headless.right_click(at_x, at_y);
+    window.headless.settle();
+    let heard = heard.borrow();
+    assert_eq!(heard.len(), 1, "one menu asked for");
+    let (source, x, y) = heard[0];
+    assert_eq!(source, ItemSource::Map);
+    assert!((x - at_x).abs() <= 1.0 && (y - at_y).abs() <= 1.0, "at ({x}, {y}), clicked at ({at_x}, {at_y})");
 }

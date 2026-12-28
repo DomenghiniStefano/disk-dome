@@ -4,10 +4,10 @@
 //! draws a real scan with it (`src/explore.rs`), the Kit its fake drive (`src/kit_treemap.rs`). No Slint window in it,
 //! so the tests reach it.
 
-use std::sync::RwLockReadGuard;
+use std::sync::{Arc, RwLockReadGuard};
 
 use diskdome_core::stats::{Extension, Stats};
-use diskdome_core::{FileCategory, SharedTree, Tree, category_of};
+use diskdome_core::{FileCategory, FilteredTotals, SharedTree, Tree, category_of};
 use diskdome_treemap::{
     CATEGORIES, CoreSource, Dim, Direction, Label, LabelMetrics, Layout, MapRect, MapSource,
     MapStyle, NamePlacer, NamesMode, Palette, RectKind, Renderer, Theme, Tier, neighbour,
@@ -18,7 +18,7 @@ use crate::file_types::{Highlight, Look, shade_slot, shaded_extensions, ui_categ
 use crate::generated::{
     FileCategory as UiCategory, TreemapDirection, TreemapLabel, TreemapLabelTier, TreemapRect,
 };
-use crate::explore_tree::read;
+use crate::explore_tree::{in_tree, read};
 use crate::table_cells::size_text;
 
 /// The map's style: the default (§ 4.4).
@@ -293,6 +293,8 @@ pub struct MapView {
     pub hover: Option<MapRect>,
     /// What the side panel highlights.
     pub highlight: Option<Highlight>,
+    /// What the filters let through (§ 6.6): the rest is dimmed as a highlight dims it.
+    pub dim: Option<Arc<FilteredTotals>>,
     pub size: (u32, u32),
     /// The «Names» choice (§ 4.4).
     names: NamesMode,
@@ -316,6 +318,7 @@ impl MapView {
             pressed: None,
             hover: None,
             highlight: None,
+            dim: None,
             size: (0, 0),
             names: NAMES,
             placed: None,
@@ -477,18 +480,42 @@ impl MapView {
             .collect()
     }
 
-    /// Per rectangle of the layout, in its order, whether the side panel's highlight keeps its colour: the files of its
-    /// extension or category (§ 4.4: choosing one there dims the rest); none when nothing is highlighted.
+    /// Per rectangle of the layout, in its order, whether it keeps its colour: under the side panel's highlight the files
+    /// of its extension or category (§ 4.4: choosing one there dims the rest), under the filters what passes them
+    /// (§ 6.6), under both what both keep; none when nothing is highlighted or filtered.
     pub fn kept(&self) -> Option<Vec<bool>> {
-        let highlight = self.highlight?;
+        if self.highlight.is_none() && self.dim.is_none() {
+            return None;
+        }
         let drive = self.drive.read();
         Some(
             self.layout
                 .rects()
                 .iter()
-                .map(|r| r.kind == RectKind::File && covers(highlight, drive.name(r.entry), r))
+                .map(|r| {
+                    let highlighted = self.highlight.is_none_or(|highlight| {
+                        r.kind == RectKind::File && covers(highlight, drive.name(r.entry), r)
+                    });
+                    highlighted && self.dim.as_ref().is_none_or(|dim| dim.passes(r.entry))
+                })
                 .collect(),
         )
+    }
+
+    /// The same tree after an edit of the model: the zoom goes back up to the nearest folder still in the tree, the
+    /// selection, its anchor and the cursor keep only what is still in it, and the next `draw` lays it out again.
+    pub fn refresh(&mut self) {
+        let drive = self.drive.read();
+        let kept = |entry: &u32| in_tree(drive.tree(), *entry);
+        while self.zoom.len() > 1 && !self.zoom.last().is_some_and(kept) {
+            self.zoom.pop();
+        }
+        self.selected.retain(kept);
+        self.anchor = self.anchor.filter(kept);
+        self.cursor = self.cursor.filter(kept);
+        self.pressed = None;
+        self.hover = None;
+        self.placed = None;
     }
 
     /// Whether the file drawn as `r` is one of `highlight`'s: by its extension and the category its colour says.

@@ -5,14 +5,16 @@
 //! one selection).
 
 use std::rc::Rc;
+use std::sync::Arc;
 
+use diskdome_core::FilteredTotals;
 use diskdome_treemap::{MapSource, Theme as MapTheme};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
-use crate::explore::{ExploreWindow, Explorer};
+use crate::explore::{self, ExploreWindow, Explorer};
 use crate::explore_selection;
 use crate::file_types::Look;
-use crate::generated::{BreadcrumbItem, ExploreApi};
+use crate::generated::{BreadcrumbItem, ExploreApi, MainWindow};
 use crate::map_view::{Colours, EMPTY_RECT, MapView, map_direction, rect, rgb};
 use crate::table_cells::{percent_text, size_text};
 
@@ -47,12 +49,9 @@ impl<C: ExploreWindow> Explorer<C> {
                     show_hover(&api, &explore.map);
                     return;
                 }
-                Show::Selection => {}
-                Show::Highlight => {
-                    let buffer = explore.map.paint(&map_colours(&api, &*window.look()));
-                    show_drawn(&api, &window, &mut explore.map, buffer);
+                show @ (Show::Selection | Show::Highlight | Show::Map) => {
+                    repaint(&api, &window, &mut explore.map, &show);
                 }
-                Show::Map => draw(&api, &window, &mut explore.map),
             }
             explore.selection.set(explore.map.selected.clone());
             explore_selection::show(&api, explore);
@@ -165,6 +164,48 @@ fn shown_if(changed: bool, show: Show) -> Show {
 fn zoom_at(map: &mut MapView, x: i32, y: i32) -> Show {
     let zoomed = map.hit(x, y).is_some_and(|hit| map.zoom_to(hit.entry));
     shown_if(zoomed, Show::Map)
+}
+
+/// What the filters let through, which the map keeps in colour (§ 6.6): App 11 computes it on a worker
+/// (`FilteredTotals::compute`) and hands it over.
+pub type Dim = Arc<FilteredTotals>;
+
+/// Dims what `dim` leaves out in `drive`'s map in the main window (none: nothing dimmed by the filters); drawn at once
+/// when that drive is the one shown.
+pub fn set_dim(drive: &str, dim: Option<Dim>) {
+    set_dim_on::<MainWindow>(drive, dim);
+}
+
+/// [`set_dim`] on any window that shows Explore.
+pub fn set_dim_on<C: ExploreWindow>(drive: &str, dim: Option<Dim>) {
+    let Some(explorer) = explore::explorer::<C>() else {
+        return;
+    };
+    let Some(window) = explorer.window.upgrade() else {
+        return;
+    };
+    explorer.update(&window, drive, |explore, _| {
+        explore.map.dim = dim;
+        Show::Highlight
+    });
+}
+
+/// What `show` asks of the map once its state changed: the buffer painted again over the same layout (a highlight, a
+/// dim), or the whole map drawn again (a resize, a zoom, an edit).
+pub(crate) fn repaint<C: ExploreWindow>(
+    api: &ExploreApi<'_>,
+    window: &C,
+    map: &mut MapView,
+    show: &Show,
+) {
+    match show {
+        Show::Nothing | Show::Hover | Show::Selection => {}
+        Show::Highlight => {
+            let buffer = map.paint(&map_colours(api, &*window.look()));
+            show_drawn(api, window, map, buffer);
+        }
+        Show::Map => draw(api, window, map),
+    }
 }
 
 /// The whole map drawn again at its size: the buffer, the names, the item under the pointer and the breadcrumb.

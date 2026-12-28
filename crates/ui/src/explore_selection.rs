@@ -61,6 +61,12 @@ impl Selection {
         self.selected = entries;
     }
 
+    /// Keeps only the entries, and the anchor, `keep` says yes to (those still in the tree after an edit).
+    pub fn retain(&mut self, keep: impl Fn(u32) -> bool) {
+        self.selected.retain(|&entry| keep(entry));
+        self.anchor = self.anchor.filter(|&entry| keep(entry));
+    }
+
     /// § 6.1 in the table, on the entry of `row` among `rows`: a click selects one row, Ctrl+click adds or removes it,
     /// Shift+click selects from the anchor, Ctrl+Shift+click adds that range, Ctrl+A the rows of the cursor's folder,
     /// Esc clears.

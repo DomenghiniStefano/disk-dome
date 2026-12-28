@@ -21,7 +21,7 @@ use slint::{ComponentHandle, Image, Model, ModelNotify, ModelRc, ModelTracker, S
 
 use crate::explore_map::{self, Show};
 use crate::explore_selection::{self, Selection};
-use crate::explore_tree::{Sort, SortKey, TreeRows, read};
+use crate::explore_tree::{Sort, SortKey, TreeRows, in_tree, read};
 use crate::file_types::{FileTypes, Highlight, Look, WindowLook};
 use crate::generated::{
     ExploreApi, FileTypesFilter, InkTone, MainWindow, TableCell, TableColumn, TableEntryKind,
@@ -168,6 +168,113 @@ pub fn restore(window: &MainWindow, drive: &str, place: &ExplorePlace) {
     }
 }
 
+/// The entries selected in `drive`'s Explore in the main window, sorted (none before it was shown): what the file
+/// actions act on (§ 6.1).
+pub fn selection(drive: &str) -> Vec<u32> {
+    selection_on::<MainWindow>(drive)
+}
+
+/// [`selection`] on any window that shows Explore.
+pub fn selection_on<C: ExploreWindow>(drive: &str) -> Vec<u32> {
+    explorer::<C>()
+        .and_then(|explorer| {
+            let scans = explorer.scans.borrow();
+            let at = scans.position(drive)?;
+            Some(scans.list[at].selection.entries().to_vec())
+        })
+        .unwrap_or_default()
+}
+
+/// Selects `entries` in `drive`'s Explore in the main window, in the table and the map alike (§ 6.1), the table's cursor
+/// on the first one that has a row; entries no longer in the tree are left out. Shown at once when it is the drive
+/// shown.
+pub fn select(window: &MainWindow, drive: &str, entries: &[u32]) {
+    select_on(window, drive, entries);
+}
+
+/// [`select`] on any window that shows Explore.
+pub fn select_on<C: ExploreWindow>(window: &C, drive: &str, entries: &[u32]) {
+    let Some(explorer) = explorer::<C>() else {
+        return;
+    };
+    explorer.update(window, drive, |explore, api| {
+        let kept: Vec<u32> = {
+            let tree = explore.rows.tree();
+            entries
+                .iter()
+                .copied()
+                .filter(|&entry| in_tree(&tree, entry))
+                .collect()
+        };
+        let first = kept.first().copied();
+        explore.selection = Selection::default();
+        explore.selection.set(kept);
+        if let Some(first) = first.filter(|&entry| explore.rows.row_of(entry).is_some()) {
+            match api {
+                Some(api) => put_cursor(explore, api, Some(first)),
+                None => explore.cursor = Some(first),
+            }
+        }
+        Show::Selection
+    });
+}
+
+/// Shows `drive`'s Explore in the main window again after an edit of its tree (`docs/architecture.md` › Keeping the
+/// model current): the rows read again with the same folders open and the same sort, the selection and the cursor
+/// without the entries taken out, the map drawn again, zoomed out to the nearest folder still in the tree.
+pub fn refresh(window: &MainWindow, drive: &str) {
+    refresh_on(window, drive);
+}
+
+/// [`refresh`] on any window that shows Explore.
+pub fn refresh_on<C: ExploreWindow>(window: &C, drive: &str) {
+    let Some(explorer) = explorer::<C>() else {
+        return;
+    };
+    explorer.update(window, drive, |explore, api| {
+        let cursor = api.map_or(explore.cursor, |api| cursor_entry(explore, api));
+        explore.rows = explore.rows.refreshed();
+        {
+            let tree = explore.rows.tree();
+            explore.selection.retain(|entry| in_tree(&tree, entry));
+            explore.cursor = cursor.filter(|&entry| in_tree(&tree, entry));
+        }
+        explore.map.refresh();
+        if let Some(api) = api {
+            api.set_cursor_row(
+                explore
+                    .cursor
+                    .and_then(|entry| explore.rows.row_of(entry))
+                    .map_or(-1, dome_ui::to_int),
+            );
+            explore_map::show_hover(api, &explore.map);
+            explore_map::show_trail(api, &explore.map);
+        }
+        Show::Map
+    });
+}
+
+/// Zooms `drive`'s map in the main window to the folder of `entry` (Explore's «Show in map», § 4.4), drawn at once
+/// when it is the drive shown.
+pub fn zoom_to(window: &MainWindow, drive: &str, entry: u32) {
+    zoom_to_on(window, drive, entry);
+}
+
+/// [`zoom_to`] on any window that shows Explore.
+pub fn zoom_to_on<C: ExploreWindow>(window: &C, drive: &str, entry: u32) {
+    let Some(explorer) = explorer::<C>() else {
+        return;
+    };
+    explorer.update(window, drive, |explore, _| {
+        let fits = in_tree(&explore.rows.tree(), entry);
+        if fits && explore.map.zoom_to(entry) {
+            Show::Map
+        } else {
+            Show::Nothing
+        }
+    });
+}
+
 /// The identity a place keeps of its tree.
 fn tree_id(tree: &SharedTree) -> usize {
     Arc::as_ptr(tree).addr()
@@ -214,7 +321,7 @@ pub fn forget_on<C: ExploreWindow>(drive: &str) {
 }
 
 /// This thread's explorer, if it was installed on a window of type `C`.
-fn explorer<C: ExploreWindow>() -> Option<Rc<Explorer<C>>> {
+pub(crate) fn explorer<C: ExploreWindow>() -> Option<Rc<Explorer<C>>> {
     EXPLORER
         .with_borrow(Clone::clone)
         .and_then(|any| any.downcast::<Explorer<C>>().ok())
@@ -402,6 +509,36 @@ impl<C: ExploreWindow> Explorer<C> {
             };
             change(explore, &api);
             explore.map.selected = explore.selection.entries().to_vec();
+            explore_selection::show(&api, explore);
+        }
+        self.notify.reset();
+    }
+
+    /// Runs `change` on `drive`'s Explore, shown or not (`api` only when it is the one shown); when shown, the screen
+    /// shows what it changed: the map as `change` says, the selection, the rows.
+    pub(crate) fn update(
+        &self,
+        window: &C,
+        drive: &str,
+        change: impl FnOnce(&mut Explore, Option<&ExploreApi<'_>>) -> Show,
+    ) {
+        let api = window.api();
+        {
+            let mut scans = self.scans.borrow_mut();
+            let Some(at) = scans.position(drive) else {
+                return;
+            };
+            let shown = scans.shown == Some(at);
+            let explore = &mut scans.list[at];
+            let show = change(explore, shown.then_some(&api));
+            explore.map.selected = explore.selection.entries().to_vec();
+            if !shown {
+                return;
+            }
+            // A map not measured yet is drawn when the screen hands its size over.
+            if explore.map.size != (0, 0) {
+                explore_map::repaint(&api, window, &mut explore.map, &show);
+            }
             explore_selection::show(&api, explore);
         }
         self.notify.reset();

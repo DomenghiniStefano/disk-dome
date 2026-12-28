@@ -456,8 +456,8 @@ fn zoom_at(map: &mut MapView, data: &KitTreemapData<'_>, x: i32, y: i32) -> Show
 
 #[cfg(test)]
 mod tests {
-    use diskdome_core::category_of;
     use diskdome_core::stats::Extension;
+    use diskdome_core::{FilteredTotals, Passed, category_of};
     use diskdome_treemap::{Direction, MapRect, RectKind, neighbour};
 
     use super::*;
@@ -793,6 +793,33 @@ mod tests {
             labels.iter().any(|label| !label.faded),
             "the highlighted category's names do not"
         );
+    }
+
+    /// § 6.6: under the filters the map keeps in colour what passes them and dims the rest.
+    #[test]
+    fn the_filters_dim_what_they_leave_out() {
+        let mut map = drawn();
+        let len = map.drive.read().tree().len();
+        let mut dim = FilteredTotals::default();
+        dim.passed = vec![Passed::default(); len];
+        let mp4 = map
+            .layout
+            .rects()
+            .iter()
+            .find(|r| r.kind == RectKind::File && map.drive.name(r.entry).ends_with(".mp4"))
+            .expect("the fake drive draws an .mp4 file")
+            .entry;
+        dim.passed[mp4 as usize].files = 1;
+        map.dim = Some(Arc::new(dim));
+        let kept: Vec<u32> = map
+            .kept()
+            .expect("the filters dim the map")
+            .iter()
+            .zip(map.layout.rects())
+            .filter(|&(&kept, _)| kept)
+            .map(|(_, r)| r.entry)
+            .collect();
+        assert_eq!(kept, [mp4], "only the file that passes keeps its colour");
     }
 
     #[test]
