@@ -19,6 +19,7 @@ import {
     Chip,
     ControlSize,
     FieldErrorPlacement,
+    FocusTarget,
     Icons,
     InkTone,
     Label,
@@ -53,30 +54,50 @@ component GroupTitle inherits Label {
     tone: InkTone.muted;
 }
 
-// Around a field written in place (a name): its Esc leaves the writing, not the panel.
-component EscapeScope inherits FocusScope {
+// A saved filter's name written in place, its text selected to be typed over at once; its Esc leaves the writing, not
+// the panel.
+component NameField {
+    in-out property <string> text <=> field.text;
+    in property <int> tooltip-host;
+    callback accepted(text: string);
+    // Esc: the writing is left.
     callback escaped();
 
-    // Disabled, so it takes no focus; the field's keys come here.
-    enabled: false;
-
-    key-pressed(event) => {
-        if (event.text == Key.Escape) {
-            root.escaped();
-            return accept;
-        }
-        return reject;
-    }
-}
-
-// A saved filter's name written in place, its text selected to be typed over at once.
-component NameField inherits TextField {
-    size: ControlSize.small;
-    placeholder: @tr("Name of the saved filter");
+    min-width: field.min-width;
+    preferred-width: field.preferred-width;
+    min-height: field.min-height;
+    preferred-height: field.preferred-height;
+    max-height: field.max-height;
 
     init => {
-        self.focus();
-        self.select-all();
+        field.focus();
+        field.select-all();
+    }
+
+    // A key scope around the field, not a control: disabled, so it takes no focus, and Enter and Space stay the
+    // field's; the keys the field leaves come here.
+    FocusTarget {
+        enabled: false;
+        enter-activates: false;
+        space-activates: false;
+        accessible-role: none;
+        accessible-label: field.placeholder;
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.escaped();
+                return accept;
+            }
+            return reject;
+        }
+
+        field := TextField {
+            size: ControlSize.small;
+            placeholder: @tr("Name of the saved filter");
+            tooltip-host: root.tooltip-host;
+            accepted(text) => {
+                root.accepted(text);
+            }
+        }
     }
 }
 
@@ -198,21 +219,18 @@ component SavedFilter inherits HorizontalLayout {
         }
     }
 
-    if root.renaming: EscapeScope {
+    if root.renaming: rename := NameField {
+        text: root.name;
+        tooltip-host: root.tooltip-host;
         escaped => {
             root.renaming = false;
         }
-
-        rename := NameField {
-            text: root.name;
-            tooltip-host: root.tooltip-host;
-            accepted(text) => {
-                if (text.is-empty) {
-                    return;
-                }
-                FilterPanelApi.saved-renamed(root.index, text);
-                root.renaming = false;
+        accepted(text) => {
+            if (text.is-empty) {
+                return;
             }
+            FilterPanelApi.saved-renamed(root.index, text);
+            root.renaming = false;
         }
     }
 }
@@ -233,18 +251,15 @@ component SaveName inherits HorizontalLayout {
 
     spacing: Spacing.group-gap;
 
-    EscapeScope {
+    name := NameField {
         horizontal-stretch: 1;
+        text: FilterPanelApi.active-names;
+        tooltip-host: root.tooltip-host;
         escaped => {
             root.done();
         }
-
-        name := NameField {
-            text: FilterPanelApi.active-names;
-            tooltip-host: root.tooltip-host;
-            accepted => {
-                root.save();
-            }
+        accepted => {
+            root.save();
         }
     }
 
@@ -270,7 +285,7 @@ component SaveName inherits HorizontalLayout {
 }
 
 // The panel's content.
-component FilterPanelContent inherits FocusScope {
+component FilterPanelContent {
     // Who draws the tooltips of the controls inside: the popup's panel.
     in property <int> tooltip-host;
     // Ctrl+Shift+F inside: the popup closes.
@@ -313,289 +328,295 @@ component FilterPanelContent inherits FocusScope {
         }
     }
 
-    // Disabled, so it never takes the focus; the keys the controls leave come here.
-    enabled: false;
     min-width: 0;
     preferred-width: 0;
     min-height: column.min-height;
     preferred-height: column.preferred-height;
 
-    key-pressed(event) => {
-        if (FilterPanelApi.toggles(event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta)) {
-            root.close-asked();
-            return accept;
-        }
-        return reject;
-    }
-
-    column := VerticalLayout {
-        spacing: Spacing.section-gap;
-
-        if FilterPanelApi.saved.length > 0: VerticalLayout {
-            spacing: Spacing.group-gap;
-
-            GroupTitle {
-                text: @tr("Saved filters");
+    // A key scope around the content, not a control (the popup's panel is the group Narrator meets): disabled, so it
+    // never takes the focus, and Enter and Space stay the controls'; the keys the controls leave come here.
+    FocusTarget {
+        enabled: false;
+        enter-activates: false;
+        space-activates: false;
+        accessible-role: none;
+        key-pressed(event) => {
+            if (FilterPanelApi.toggles(event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta)) {
+                root.close-asked();
+                return accept;
             }
-
-            FlexboxLayout {
-                spacing: Size.tool-gap;
-                alignment: start;
-
-                for name[index] in FilterPanelApi.saved: SavedFilter {
-                    name: name;
-                    index: index;
-                    tooltip-host: root.tooltip-host;
-                }
-            }
+            return reject;
         }
 
-        HorizontalLayout {
+        column := VerticalLayout {
             spacing: Spacing.section-gap;
 
-            // Type, File size, Path.
-            VerticalLayout {
-                horizontal-stretch: 1;
+            if FilterPanelApi.saved.length > 0: VerticalLayout {
                 spacing: Spacing.group-gap;
-                alignment: start;
 
                 GroupTitle {
-                    text: @tr("Type");
+                    text: @tr("Saved filters");
                 }
 
-                categories := ChipGroup {
-                    items: FilterPanelApi.categories;
-                    tooltip-host: root.tooltip-host;
-                    accessible-label: @tr("Type");
-                    toggled(index, on) => {
-                        FilterPanelApi.category-toggled(index, on);
+                FlexboxLayout {
+                    spacing: Size.tool-gap;
+                    alignment: start;
+
+                    for name[index] in FilterPanelApi.saved: SavedFilter {
+                        name: name;
+                        index: index;
+                        tooltip-host: root.tooltip-host;
                     }
                 }
+            }
 
-                extensions := TextField {
-                    placeholder: @tr("Extensions: .mp4, .mkv");
-                    size: ControlSize.small;
-                    tooltip: @tr("Enter adds them");
-                    tooltip-host: root.tooltip-host;
-                    error: root.extensions-wrong ? @tr("Extensions with a comma between them, e.g. .mp4, .mkv") : "";
-                    error-placement: FieldErrorPlacement.bubble;
-                    edited => {
-                        root.extensions-wrong = false;
+            HorizontalLayout {
+                spacing: Spacing.section-gap;
+
+                // Type, File size, Path.
+            VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: Spacing.group-gap;
+                    alignment: start;
+
+                    GroupTitle {
+                        text: @tr("Type");
                     }
-                    accepted(text) => {
-                        root.extensions-wrong = !FilterPanelApi.extensions-typed(text);
-                        if (!root.extensions-wrong) {
+
+                    categories := ChipGroup {
+                        items: FilterPanelApi.categories;
+                        tooltip-host: root.tooltip-host;
+                        accessible-label: @tr("Type");
+                        toggled(index, on) => {
+                            FilterPanelApi.category-toggled(index, on);
+                        }
+                    }
+
+                    extensions := TextField {
+                        placeholder: @tr("Extensions: .mp4, .mkv");
+                        size: ControlSize.small;
+                        tooltip: @tr("Enter adds them");
+                        tooltip-host: root.tooltip-host;
+                        error: root.extensions-wrong ? @tr("Extensions with a comma between them, e.g. .mp4, .mkv") : "";
+                        error-placement: FieldErrorPlacement.bubble;
+                        edited => {
+                            root.extensions-wrong = false;
+                        }
+                        accepted(text) => {
+                            root.extensions-wrong = !FilterPanelApi.extensions-typed(text);
+                            if (!root.extensions-wrong) {
+                                self.text = "";
+                            }
+                        }
+                    }
+
+                    if FilterPanelApi.extensions.length > 0: ChipGroup {
+                        variant: ChipVariant.filter;
+                        items: FilterPanelApi.extensions;
+                        remove-label: @tr("Remove extension");
+                        tooltip-host: root.tooltip-host;
+                        accessible-label: @tr("Extensions");
+                        removed(index) => {
+                            FilterPanelApi.extension-removed(index);
+                        }
+                    }
+
+                    GroupTitle {
+                        text: @tr("File size");
+                    }
+
+                    sizes := SegmentedControl {
+                        items: [
+                            { text: @tr("Any") },
+                            { text: @tr("≥ 100 MB") },
+                            { text: @tr("≥ 1 GB") },
+                            { text: @tr("≥ 10 GB") },
+                            { text: @tr("< 1 MB") },
+                        ];
+                        current-index: root.size-index;
+                        size: ControlSize.small;
+                        width-mode: SegmentedWidth.fill;
+                        tooltip-host: root.tooltip-host;
+                        accessible-label: @tr("File size");
+                        selected(index) => {
+                            FilterPanelApi.size-chosen(index);
+                        }
+                    }
+
+                    SpanFields {
+                        from: FilterPanelApi.size-from;
+                        to: FilterPanelApi.size-to;
+                        name: @tr("A size with its unit, e.g. 500 MB");
+                        problem: @tr("Write a number with its unit, e.g. 500 MB or 2 GB");
+                        tooltip-host: root.tooltip-host;
+                        typed(from, to) => {
+                            return FilterPanelApi.size-typed(from, to);
+                        }
+                    }
+
+                    GroupTitle {
+                        text: @tr("Path");
+                    }
+
+                    inside := TextField {
+                        text: FilterPanelApi.inside;
+                        placeholder: @tr("Inside: a folder or a piece of path");
+                        size: ControlSize.small;
+                        tooltip-host: root.tooltip-host;
+                        accepted(text) => {
+                            FilterPanelApi.inside-typed(text);
+                        }
+                    }
+
+                    TextField {
+                        placeholder: @tr("Exclude: a folder");
+                        size: ControlSize.small;
+                        tooltip: @tr("Enter adds it");
+                        tooltip-host: root.tooltip-host;
+                        accepted(text) => {
+                            FilterPanelApi.excluded-typed(text);
                             self.text = "";
+                        }
+                    }
+
+                    if FilterPanelApi.excluded.length > 0: ChipGroup {
+                        variant: ChipVariant.filter;
+                        items: FilterPanelApi.excluded;
+                        remove-label: @tr("Remove excluded folder");
+                        tooltip-host: root.tooltip-host;
+                        accessible-label: @tr("Excluded folders");
+                        removed(index) => {
+                            FilterPanelApi.excluded-removed(index);
                         }
                     }
                 }
 
-                if FilterPanelApi.extensions.length > 0: ChipGroup {
-                    variant: ChipVariant.filter;
-                    items: FilterPanelApi.extensions;
-                    remove-label: @tr("Remove extension");
-                    tooltip-host: root.tooltip-host;
-                    accessible-label: @tr("Extensions");
-                    removed(index) => {
-                        FilterPanelApi.extension-removed(index);
-                    }
-                }
-
-                GroupTitle {
-                    text: @tr("File size");
-                }
-
-                sizes := SegmentedControl {
-                    items: [
-                        { text: @tr("Any") },
-                        { text: @tr("≥ 100 MB") },
-                        { text: @tr("≥ 1 GB") },
-                        { text: @tr("≥ 10 GB") },
-                        { text: @tr("< 1 MB") },
-                    ];
-                    current-index: root.size-index;
-                    size: ControlSize.small;
-                    width-mode: SegmentedWidth.fill;
-                    tooltip-host: root.tooltip-host;
-                    accessible-label: @tr("File size");
-                    selected(index) => {
-                        FilterPanelApi.size-chosen(index);
-                    }
-                }
-
-                SpanFields {
-                    from: FilterPanelApi.size-from;
-                    to: FilterPanelApi.size-to;
-                    name: @tr("A size with its unit, e.g. 500 MB");
-                    problem: @tr("Write a number with its unit, e.g. 500 MB or 2 GB");
-                    tooltip-host: root.tooltip-host;
-                    typed(from, to) => {
-                        return FilterPanelApi.size-typed(from, to);
-                    }
-                }
-
-                GroupTitle {
-                    text: @tr("Path");
-                }
-
-                inside := TextField {
-                    text: FilterPanelApi.inside;
-                    placeholder: @tr("Inside: a folder or a piece of path");
-                    size: ControlSize.small;
-                    tooltip-host: root.tooltip-host;
-                    accepted(text) => {
-                        FilterPanelApi.inside-typed(text);
-                    }
-                }
-
-                TextField {
-                    placeholder: @tr("Exclude: a folder");
-                    size: ControlSize.small;
-                    tooltip: @tr("Enter adds it");
-                    tooltip-host: root.tooltip-host;
-                    accepted(text) => {
-                        FilterPanelApi.excluded-typed(text);
-                        self.text = "";
-                    }
-                }
-
-                if FilterPanelApi.excluded.length > 0: ChipGroup {
-                    variant: ChipVariant.filter;
-                    items: FilterPanelApi.excluded;
-                    remove-label: @tr("Remove excluded folder");
-                    tooltip-host: root.tooltip-host;
-                    accessible-label: @tr("Excluded folders");
-                    removed(index) => {
-                        FilterPanelApi.excluded-removed(index);
-                    }
-                }
-            }
-
-            // Modified, Attributes, Owner.
+                // Modified, Attributes, Owner.
             VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: Spacing.group-gap;
-                alignment: start;
+                    horizontal-stretch: 1;
+                    spacing: Spacing.group-gap;
+                    alignment: start;
 
-                GroupTitle {
-                    text: @tr("Modified");
-                }
-
-                ages := ChipGroup {
-                    items: FilterPanelApi.ages;
-                    tooltip-host: root.tooltip-host;
-                    accessible-label: @tr("Modified");
-                    toggled(index, on) => {
-                        FilterPanelApi.age-toggled(index, on);
+                    GroupTitle {
+                        text: @tr("Modified");
                     }
-                }
 
-                SpanFields {
-                    from: FilterPanelApi.modified-from;
-                    to: FilterPanelApi.modified-to;
-                    name: @tr("A day, a month or a year, e.g. 2026-11-01");
-                    problem: @tr("Write a day, a month or a year, e.g. 2026-11-01, 2026-11 or 2025");
-                    tooltip-host: root.tooltip-host;
-                    typed(from, to) => {
-                        return FilterPanelApi.dates-typed(from, to);
+                    ages := ChipGroup {
+                        items: FilterPanelApi.ages;
+                        tooltip-host: root.tooltip-host;
+                        accessible-label: @tr("Modified");
+                        toggled(index, on) => {
+                            FilterPanelApi.age-toggled(index, on);
+                        }
                     }
-                }
 
-                GroupTitle {
-                    text: @tr("Attributes");
-                }
+                    SpanFields {
+                        from: FilterPanelApi.modified-from;
+                        to: FilterPanelApi.modified-to;
+                        name: @tr("A day, a month or a year, e.g. 2026-11-01");
+                        problem: @tr("Write a day, a month or a year, e.g. 2026-11-01, 2026-11 or 2025");
+                        tooltip-host: root.tooltip-host;
+                        typed(from, to) => {
+                            return FilterPanelApi.dates-typed(from, to);
+                        }
+                    }
 
-                hidden := AttributeRow {
-                    name: @tr("Hidden");
-                    index: 0;
-                    tooltip-host: root.tooltip-host;
-                }
+                    GroupTitle {
+                        text: @tr("Attributes");
+                    }
 
-                AttributeRow {
-                    name: @tr("System");
-                    index: 1;
-                    tooltip-host: root.tooltip-host;
-                }
+                    hidden := AttributeRow {
+                        name: @tr("Hidden");
+                        index: 0;
+                        tooltip-host: root.tooltip-host;
+                    }
 
-                AttributeRow {
-                    name: @tr("Online only");
-                    index: 2;
-                    tooltip-host: root.tooltip-host;
-                }
+                    AttributeRow {
+                        name: @tr("System");
+                        index: 1;
+                        tooltip-host: root.tooltip-host;
+                    }
 
-                AttributeRow {
-                    name: @tr("Links");
-                    index: 3;
-                    tooltip-host: root.tooltip-host;
-                }
+                    AttributeRow {
+                        name: @tr("Online only");
+                        index: 2;
+                        tooltip-host: root.tooltip-host;
+                    }
 
-                AttributeRow {
-                    name: @tr("Compressed");
-                    index: 4;
-                    tooltip-host: root.tooltip-host;
-                }
+                    AttributeRow {
+                        name: @tr("Links");
+                        index: 3;
+                        tooltip-host: root.tooltip-host;
+                    }
 
-                GroupTitle {
-                    text: @tr("Owner");
-                }
+                    AttributeRow {
+                        name: @tr("Compressed");
+                        index: 4;
+                        tooltip-host: root.tooltip-host;
+                    }
 
-                // A walk does not know them: the control stays, disabled with the reason (§ 6.13).
+                    GroupTitle {
+                        text: @tr("Owner");
+                    }
+
+                    // A walk does not know them: the control stays, disabled with the reason (§ 6.13).
                 owner := Select {
-                    enabled: FilterPanelApi.owners-known;
-                    tooltip: FilterPanelApi.owners-known ? "" : @tr("Not available folder by folder");
-                    searchable: true;
-                    entries: FilterPanelApi.owners;
-                    current-index: root.owner-index;
-                    size: ControlSize.small;
-                    position: SelectPosition.popper;
-                    accessible-label: @tr("Owner");
-                    tooltip-host: root.tooltip-host;
-                    selected(index) => {
-                        FilterPanelApi.owner-chosen(index);
+                        enabled: FilterPanelApi.owners-known;
+                        tooltip: FilterPanelApi.owners-known ? "" : @tr("Not available folder by folder");
+                        searchable: true;
+                        entries: FilterPanelApi.owners;
+                        current-index: root.owner-index;
+                        size: ControlSize.small;
+                        position: SelectPosition.popper;
+                        accessible-label: @tr("Owner");
+                        tooltip-host: root.tooltip-host;
+                        selected(index) => {
+                            FilterPanelApi.owner-chosen(index);
+                        }
                     }
                 }
             }
-        }
 
-        // The footer: what passes, live; «Clear filters»; «Save these filters…» or the name field.
+            // The footer: what passes, live; «Clear filters»; «Save these filters…» or the name field.
         HorizontalLayout {
-            spacing: Spacing.group-gap;
+                spacing: Spacing.group-gap;
 
-            Label {
-                text: FilterPanelTexts.passed();
-                step: TypeStep.caption;
-                tone: InkTone.muted;
-                horizontal-stretch: 1;
-            }
-
-            if !root.saving: Button {
-                text: @tr("Clear filters");
-                variant: ButtonVariant.ghost;
-                size: ButtonSize.small;
-                enabled: FiltersApi.chips.length > 0;
-                tooltip-host: root.tooltip-host;
-                clicked => {
-                    FiltersApi.filters-cleared();
+                Label {
+                    text: FilterPanelTexts.passed();
+                    step: TypeStep.caption;
+                    tone: InkTone.muted;
+                    horizontal-stretch: 1;
                 }
-            }
 
-            if !root.saving: Button {
-                text: @tr("Save these filters…");
-                variant: ButtonVariant.secondary;
-                size: ButtonSize.small;
-                enabled: FiltersApi.chips.length > 0;
-                tooltip: FiltersApi.chips.length > 0 ? "" : @tr("Choose a filter first");
-                tooltip-host: root.tooltip-host;
-                clicked => {
-                    root.saving = true;
+                if !root.saving: Button {
+                    text: @tr("Clear filters");
+                    variant: ButtonVariant.ghost;
+                    size: ButtonSize.small;
+                    enabled: FiltersApi.chips.length > 0;
+                    tooltip-host: root.tooltip-host;
+                    clicked => {
+                        FiltersApi.filters-cleared();
+                    }
                 }
-            }
 
-            if root.saving: SaveName {
-                tooltip-host: root.tooltip-host;
-                horizontal-stretch: 1;
-                done => {
-                    root.saving = false;
+                if !root.saving: Button {
+                    text: @tr("Save these filters…");
+                    variant: ButtonVariant.secondary;
+                    size: ButtonSize.small;
+                    enabled: FiltersApi.chips.length > 0;
+                    tooltip: FiltersApi.chips.length > 0 ? "" : @tr("Choose a filter first");
+                    tooltip-host: root.tooltip-host;
+                    clicked => {
+                        root.saving = true;
+                    }
+                }
+
+                if root.saving: SaveName {
+                    tooltip-host: root.tooltip-host;
+                    horizontal-stretch: 1;
+                    done => {
+                        root.saving = false;
+                    }
                 }
             }
         }
