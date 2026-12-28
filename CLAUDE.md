@@ -88,7 +88,7 @@ The app's commands are one list (`src/commands.rs`, their words in `crates/ui/ui
 id, § 6.2 shortcut and keywords, run by the handler its area registers, or disabled with its reason (§ 6.13) until it
 has one. The app menu, the window's keys and the toolbar's and section bar's shortcuts come from it; Help and Report a problem
 open the browser, the system's only from the app's own run (`main_window::run`): every test reaches a silent one.
-The engine also has the file categories and the totals per extension (`diskdome_core::stats`), the tree's in-place edits with their folder totals (`crates/core/src/edit.rs`, shared as `SharedTree`), the filters (the
+The engine also has the file categories and the totals per extension (`diskdome_core::stats`), the numbers of the Overview, Timeline, Statistics and Big and old (`diskdome_core::views`, the age buckets in `diskdome_core::age_bucket`), the tree's in-place edits with their folder totals (`crates/core/src/edit.rs`, shared as `SharedTree`), the filters (the
 per-file predicate, the filtered folder totals, the name search, the written-filter parser, writer and suggestions,
 `diskdome_core::{Filter, FilteredTotals, NameQuery, parse_search, suggest}`), this PC's volumes, a volume's free space, Windows' own tools and the file actions, not yet called by
 the interface (`diskdome_platform::file_ops`: Recycle Bin and restore, permanent delete, rename, move, copy). Scan mode 1
@@ -114,6 +114,7 @@ slint-compiler crates/ui/ui/dev-app.slint -L dome-ui=crates/dome-ui/ui/slint-pro
 ./scripts/installer.ps1             # the Windows installer (Inno Setup 7, installer/diskdome.iss) into target\installer
 cargo run -p diskdome-cli --release -- summary C: --out FILE   # write, time and read back a scan summary (§ 12 test 14)
 cargo run -p diskdome-cli -- elevated-scan C:   # scan mode 1 end to end, from a normal prompt (builds the scanner first: cargo build -p diskdome-scanner)
+cargo run -p diskdome-cli --release -- views --synthetic 14300000   # time the views' numbers and their extra memory
 node scripts/kit-compare.mjs --canvas <copy> --out <folder>   # the Kit beside the design canvas (docs/slint.md › The Kit)
 cargo deny check                    # licences and advisories (cargo install cargo-deny --locked)
 ```

@@ -62,7 +62,7 @@ pub struct Totals {
 }
 
 impl Totals {
-    fn add(&mut self, size: u64, alloc: u64) {
+    pub(crate) fn add(&mut self, size: u64, alloc: u64) {
         self.files += 1;
         self.size += size;
         self.alloc += alloc;

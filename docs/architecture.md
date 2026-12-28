@@ -85,6 +85,33 @@ text, and `diskdome_core::suggest` lists the keys and the drive's values for the
 `FilteredTotals::matched` tells a match from a folder kept only on the way to one. `diskdome-cli filter` times a
 recompute, its words that are no filter as the name search.
 
+### The views' numbers
+
+`diskdome_core::views` computes what the Overview, the Timeline, Statistics and Clean-up's Big and old draw
+(`docs/screens.md` § 4.5–4.7), on a worker, below a zoom root and under the filter in force (`FilteredTotals`), from
+the tree's own arrays: over the whole drive in index order, below a zoom root down its folders. Nothing is allocated
+per entry and the sizes are never copied.
+
+- `places`: the five largest files (an extra hard link or an online-only file left out) and where the space goes: from
+  the root's folders, the largest folder still open is taken when none of its folders holds more than 35 % of it, else
+  opened, so no place is inside another.
+- `dates`: bytes by local day (the last 7, the 371 of the calendar) and month (24 plus «earlier»), the local day given
+  by the caller for each moment with its own daylight saving; and the six age buckets of `diskdome_core::age_bucket`
+  (7 days, 30, 180, 365, 1095, older; a date on an edge in the newer bucket), the same function the map's Age colours
+  use.
+- `statistics`: the counts, the size bands, the space on disk and the attributes (hidden, system and compressed also
+  from a folder, as the `attr:` filter reads them) in one pass, the sizes counted in a histogram of 56 320 buckets
+  (exact below 1 KiB, then 1 024 per doubling); the median exact from it with one more pass over the files of its
+  bucket (four at most), the Concentration curve read from it, its key point (the files at least as large as the mean)
+  in one pass; the path lengths from a 2-byte array of the folders' lengths; the most common name from 2^20 hash
+  buckets, then the names of the 64 fullest counted exactly.
+- `big_and_old`: up to 200 places with the days since their newest file, from a 2-byte array of each folder's newest
+  day.
+
+The largest extra memory is the statistics' (the folders' path lengths 2 bytes per entry, the hash buckets 4 MB) and
+Big and old's (2 bytes per entry): about 30 MB on 14.3 million entries. `diskdome-cli views` times the four and counts
+what each allocates.
+
 Measured on a generated drive of 14.3 million records (13.9 million entries, `scan --synthetic`): 926 MB,
 69.7 bytes per entry (names 286 MB) with every field above; peak private memory of the whole scan 1.00 GB.
 On the owner's C: (3.4 million entries, card 4.T13): 266 MB, 82 bytes per entry (a quarter of the MFT's

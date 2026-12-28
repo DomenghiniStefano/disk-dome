@@ -186,6 +186,12 @@ impl Inherited {
         self.bits[tree.parent[i] as usize] | own_bits(tree.attrs[i])
     }
 
+    /// Whether linked entry `i` has `attribute` as a filter reads it (hidden, system and compressed from its folders
+    /// too): the Statistics count what their drill-down shows (`docs/screens.md` § 4.6).
+    pub(crate) fn holds(&self, tree: &Tree, i: usize, attribute: Attribute) -> bool {
+        attribute.held(self.of_file(tree, i), tree.attrs[i])
+    }
+
     /// Whether entry `i` is not a folder kept only on the way to what matches the search: a file, or a folder named by
     /// it or inside one so named (every folder without a search).
     pub(crate) fn named(&self, i: usize) -> bool {
@@ -195,7 +201,7 @@ impl Inherited {
     }
 }
 
-fn own_name(tree: &Tree, i: usize) -> &[u8] {
+pub(crate) fn own_name(tree: &Tree, i: usize) -> &[u8] {
     tree.names.get(tree.name_off[i], tree.name_len[i])
 }
 
