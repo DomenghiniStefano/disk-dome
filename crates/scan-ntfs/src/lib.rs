@@ -15,6 +15,7 @@ mod buf;
 pub mod dump;
 pub mod pipeline;
 pub mod record;
+mod side;
 pub mod synthetic;
 #[cfg(windows)]
 mod volume;

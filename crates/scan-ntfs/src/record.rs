@@ -2,14 +2,23 @@
 //!
 //! Layout references: the NTFS documentation of the Linux-NTFS project and `ntfs-3g`'s `layout.h`.
 //! Only what DiskDome needs is read: in-use and folder flags, the base record of an extension
-//! record, the creation and last-modified times, the names with their parent folders, and the
-//! sizes of the unnamed `$DATA` stream.
+//! record, the creation and last-modified times, the names with their parent folders, the
+//! sizes of the unnamed `$DATA` stream, and where the side tables' data lies (the sequence number,
+//! the alternate streams, the reparse point and the mark of the web, `crate::side`).
 
 /// Attribute types.
 const AT_STANDARD_INFORMATION: u32 = 0x10;
 const AT_FILE_NAME: u32 = 0x30;
 const AT_DATA: u32 = 0x80;
+const AT_REPARSE_POINT: u32 = 0xC0;
 const AT_END: u32 = 0xFFFF_FFFF;
+
+/// The stream Windows writes the «mark of the web» in (`docs/screens.md` § 4.6 From the internet).
+const ZONE_IDENTIFIER: &str = "Zone.Identifier";
+/// The stream Windows keeps a compressed file's data in (`compact /exe`): storage, not an alternate stream.
+const WOF_STREAM: &str = "WofCompressedData";
+/// `$Secure`'s stream holding every security descriptor of the volume.
+pub const SDS_STREAM: &str = "$SDS";
 
 /// Record header flags.
 const FLAG_IN_USE: u16 = 0x0001;
@@ -76,6 +85,15 @@ pub struct Record {
     /// Names, at most one per parent folder: the best namespace wins (Win32 over DOS).
     pub names: [NameRef; MAX_NAMES],
     pub name_count: u8,
+    /// The record's sequence number: with the record number, the file reference.
+    pub sequence: u16,
+    /// Alternate data streams in this record: named `$DATA` streams (first segments), Windows'
+    /// compression stream left out.
+    pub streams: u16,
+    /// The resident `$REPARSE_POINT` value: `(offset in the record, length)`.
+    pub reparse: Option<(u16, u16)>,
+    /// The resident `Zone.Identifier` stream's content: `(offset in the record, length)`.
+    pub zone: Option<(u16, u16)>,
 }
 
 impl Record {
@@ -124,7 +142,7 @@ pub fn apply_fixup(rec: &mut [u8]) -> bool {
 }
 
 /// FILETIME (100 ns since 1601) to Unix seconds, clamped to `u32`.
-fn filetime_to_unix(ft: u64) -> u32 {
+pub(crate) fn filetime_to_unix(ft: u64) -> u32 {
     let secs = (ft / 10_000_000).saturating_sub(11_644_473_600);
     u32::try_from(secs).unwrap_or(u32::MAX)
 }
@@ -149,6 +167,41 @@ fn attributes(rec: &[u8]) -> impl Iterator<Item = (usize, u32, &[u8])> {
     })
 }
 
+/// The attribute's name is `name` (ASCII), compared as NTFS compares names: ignoring case.
+fn name_is(attr: &[u8], name: &str) -> bool {
+    let units = usize::from(attr[9]);
+    let at = u16_at(attr, 0x0A).map_or(0, usize::from);
+    let Some(bytes) = attr.get(at..at + units * 2) else {
+        return false;
+    };
+    let (pairs, _) = bytes.as_chunks::<2>();
+    units == name.len()
+        && pairs
+            .iter()
+            .zip(name.bytes())
+            .all(|(pair, b)| pair[1] == 0 && pair[0].eq_ignore_ascii_case(&b))
+}
+
+/// 1 for a named `$DATA` attribute that is an alternate stream, 0 for Windows' compression stream.
+fn alternate(attr: &[u8]) -> u16 {
+    u16::from(!name_is(attr, WOF_STREAM))
+}
+
+/// Where a resident attribute's value lies in the record: `(offset, length)`, `None` when it does not fit.
+fn resident_value(pos: usize, attr: &[u8]) -> Option<(u16, u16)> {
+    let len = u32_at(attr, 0x10)? as usize;
+    let at = u16_at(attr, 0x14)? as usize;
+    if at.checked_add(len)? > attr.len() {
+        return None;
+    }
+    Some((u16::try_from(pos + at).ok()?, u16::try_from(len).ok()?))
+}
+
+/// The bytes of a value [`parse`] located: `(offset, length)` in `rec`.
+pub fn value(rec: &[u8], (at, len): (u16, u16)) -> Option<&[u8]> {
+    rec.get(usize::from(at)..usize::from(at) + usize::from(len))
+}
+
 /// Parses a record whose fixup was already applied. Returns `None` for a record that is not in use
 /// or is malformed.
 pub fn parse(rec: &[u8]) -> Option<Record> {
@@ -160,6 +213,7 @@ pub fn parse(rec: &[u8]) -> Option<Record> {
         in_use: true,
         is_dir: flags & FLAG_DIRECTORY != 0,
         base: record_number(u64_at(rec, 0x20)?),
+        sequence: u16_at(rec, 0x10)?,
         ..Record::default()
     };
     for (pos, kind, attr) in attributes(rec) {
@@ -223,6 +277,7 @@ pub fn parse(rec: &[u8]) -> Option<Record> {
                         out.data = Some((size, on_disk));
                     } else {
                         out.stream_alloc += on_disk;
+                        out.streams = out.streams.saturating_add(alternate(attr));
                     }
                 }
             }
@@ -230,6 +285,14 @@ pub fn parse(rec: &[u8]) -> Option<Record> {
                 // Resident: the content lives inside the record and takes no cluster.
                 out.data = Some((u64::from(u32_at(attr, 0x10)?), 0));
             }
+            AT_DATA => {
+                // A resident named stream: an alternate stream, maybe the mark of the web.
+                out.streams = out.streams.saturating_add(alternate(attr));
+                if name_is(attr, ZONE_IDENTIFIER) {
+                    out.zone = resident_value(pos, attr);
+                }
+            }
+            AT_REPARSE_POINT if !non_resident => out.reparse = resident_value(pos, attr),
             _ => {}
         }
     }
@@ -283,6 +346,12 @@ pub fn push_name_utf8(rec: &[u8], name: &NameRef, out: &mut Vec<u8>) -> usize {
     let Some(bytes) = rec.get(start..end) else {
         return 0;
     };
+    push_utf16(bytes, out)
+}
+
+/// Appends UTF-16LE `bytes` as UTF-8 to `out`, unpaired surrogates as U+FFFD (an odd last byte is
+/// dropped). Returns the number of bytes appended.
+pub fn push_utf16(bytes: &[u8], out: &mut Vec<u8>) -> usize {
     let before = out.len();
     // Fast path: plain ASCII, the common case.
     let (pairs, _) = bytes.as_chunks::<2>();
@@ -410,20 +479,34 @@ fn utf16_text(bytes: Option<&[u8]>) -> String {
 /// The data runs of the unnamed `$DATA` attribute of a record (fixup applied), with a flag telling
 /// whether the record also has an `$ATTRIBUTE_LIST` (then the runs may continue in other records).
 pub fn data_runs(rec: &[u8]) -> Option<(Vec<Run>, bool)> {
+    stream_runs(rec, |attr| attr[9] == 0).map(|(runs, _, has_list)| (runs, has_list))
+}
+
+/// The data runs and the data size of `$Secure`'s `$SDS` stream, from its record (fixup applied), with
+/// the attribute-list flag of [`data_runs`].
+pub fn sds_runs(rec: &[u8]) -> Option<(Vec<Run>, u64, bool)> {
+    stream_runs(rec, |attr| name_is(attr, SDS_STREAM))
+}
+
+/// The runs and data size of the first non-resident `$DATA` attribute `wanted` picks, and whether the
+/// record has an `$ATTRIBUTE_LIST`.
+fn stream_runs(rec: &[u8], wanted: impl Fn(&[u8]) -> bool) -> Option<(Vec<Run>, u64, bool)> {
     const AT_ATTRIBUTE_LIST: u32 = 0x20;
     let mut has_list = false;
-    let mut runs = None;
+    let mut found = None;
     for (_, kind, attr) in attributes(rec) {
         if kind == AT_ATTRIBUTE_LIST {
             has_list = true;
         }
-        if kind == AT_DATA && attr[9] == 0 && attr[8] != 0 && runs.is_none() {
+        if kind == AT_DATA && attr[8] != 0 && wanted(attr) && found.is_none() {
             let first_vcn = u64_at(attr, 0x10)?;
             let runs_off = u16_at(attr, 0x20)? as usize;
-            runs = decode_runs(attr.get(runs_off..)?, first_vcn);
+            let size = u64_at(attr, 0x30)?;
+            found = decode_runs(attr.get(runs_off..)?, first_vcn).map(|runs| (runs, size));
         }
     }
-    Some((runs?, has_list))
+    let (runs, size) = found?;
+    Some((runs, size, has_list))
 }
 
 #[cfg(test)]
