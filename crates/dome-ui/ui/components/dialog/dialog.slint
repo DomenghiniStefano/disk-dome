@@ -265,6 +265,9 @@ export component Dialog inherits Rectangle {
     property <bool> stacked: actions-row.preferred-width + (root.has-start ? Size.dialog-button-gap : 0) > root.panel-width - 2 * root.inset;
     // Raised to move the focus to the action at `focus-index` (only the repeated button can take it).
     property <int> focus-request;
+    // The action keeps `focus-index` while it holds the focus: made again (the actions changed while the dialog was
+    // closed, and its hidden footer makes their buttons only as it opens), it takes the focus back; once the focus left
+    // it, -1, and a button made later does not take it.
     property <int> focus-index: -1;
     // A wrap in progress: a dialog with nothing to focus must not wrap for ever.
     property <bool> wrapping;
@@ -342,13 +345,9 @@ export component Dialog inherits Rectangle {
         root.focus-request += 1;
     }
 
-    // Whether the action at `index` is the one asked to take the focus; the request is then served.
-    function serve-focus(index: int) -> bool {
-        if (index != root.focus-index) {
-            return false;
-        }
-        root.focus-index = -1;
-        return true;
+    // Whether the action at `index` is the one asked to take the focus.
+    pure function serve-focus(index: int) -> bool {
+        return index == root.focus-index;
     }
 
     function take-focus() {
@@ -389,6 +388,7 @@ export component Dialog inherits Rectangle {
                 root.take-focus();
             }
         } else {
+            root.focus-index = -1;
             root.closed();
         }
     }
@@ -661,8 +661,7 @@ export component Dialog inherits Rectangle {
                                         action: action;
                                         stacked: root.stacked;
                                         // A dialog opened as it is created asks before its buttons exist: they answer when
-                                        // made. The request is served once, so a button made again later does not take the
-                                        // focus.
+                                        // made, as one made again while it holds the focus does.
                                         init => {
                                             if (root.serve-focus(index)) {
                                                 self.focus();
@@ -671,6 +670,11 @@ export component Dialog inherits Rectangle {
                                         changed request => {
                                             if (root.serve-focus(index)) {
                                                 self.focus();
+                                            }
+                                        }
+                                        changed has-focus => {
+                                            if (!self.has-focus && root.serve-focus(index)) {
+                                                root.focus-index = -1;
                                             }
                                         }
                                         clicked => {
