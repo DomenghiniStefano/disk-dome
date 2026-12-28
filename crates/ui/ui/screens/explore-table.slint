@@ -1,22 +1,41 @@
-// ExploreTable (§ 4.9, § 4.3, § 6.1): Explore's tree in Dome UI's `Table`, every row, column, sort and the selection
-// from Rust (`src/explore.rs`) through `ExploreApi`. A click on a header sorts, a chevron or → ← opens and closes a
-// folder, Num * opens a subtree, Enter or a double click on a folder opens or closes it. The columns are the user's: the
-// Columns… button, a right click on a header or Shift+F10 open «Tree columns», a header dragged or Ctrl+← → moves its
-// column, its grip resizes it. The screen hands `room` to Rust when it reports it.
+// ExploreTable (§ 4.9, § 4.3, § 6.1): Explore's table in Dome UI's `Table`, the Tree or the File list as
+// `ExploreApi.table-kind` says, every row, column, sort and the selection from Rust through `ExploreApi`. The Tree
+// (`src/explore.rs`): a click on a header sorts, a chevron or → ← opens and closes a folder, Num * opens a subtree, Enter
+// or a double click on a folder opens or closes it. The File list (`src/file_list.rs`): every file of the scan, largest
+// first, its Folder cut in the middle; a header click sorts it, Folder by the whole path. In both the columns are the
+// user's: the Columns… button, a right click on a header or Shift+F10 open «Tree columns» / «File list columns», a
+// header dragged or Ctrl+← → moves its column, its grip resizes it. Switching keeps the keyboard focus in the table when
+// it was there. The screen hands `room` to Rust when it reports it.
+//
+// Not built here: Enter or a double click on a file of the list (its verbs come with the menu's card).
 
 import { Table } from "@dome-ui";
-import { ExploreApi } from "explore-api.slint";
+import { ExploreApi, TableKind } from "explore-api.slint";
 
 // A component holding the Table rather than inheriting it: an inherited Table is generated again whole (650 KB of
 // Rust), a held one shares the Table's own code.
 export component ExploreTable {
     // The room the columns have, and the table's requests the screen answers: its room reported, and the menu of the
     // selected items at (x, y) in this component.
-    out property <length> room: table.room;
+    out property <length> room: root.shown-room;
     callback room-reported(room: length);
     callback context-menu-requested(row: int, x: length, y: length);
 
-    table := Table {
+    property <bool> list: ExploreApi.table-kind == TableKind.list;
+    // The shown table's room, copied out of its `if`, which nothing outside can read.
+    property <length> shown-room;
+    // Whether the shown table had the keyboard focus: the other one takes it when the user switches.
+    property <bool> focused;
+    // Raised by Rust each time it shows a scan: the File list lists the new one.
+    property <int> shown: ExploreApi.shown;
+
+    changed shown => {
+        if (root.list) {
+            ExploreApi.list-opened();
+        }
+    }
+
+    if !root.list: Table {
         width: 100%;
         height: 100%;
         label: @tr("Tree");
@@ -31,6 +50,15 @@ export component ExploreTable {
         column-picker: true;
         columns-menu: ExploreApi.columns-menu;
         drop-slot: ExploreApi.drop-slot;
+        init => {
+            root.shown-room = self.room;
+            if (root.focused) {
+                self.focus();
+            }
+        }
+        changed has-focus => {
+            root.focused = self.has-focus;
+        }
         select(row, gesture) => {
             ExploreApi.select(row, gesture);
         }
@@ -59,10 +87,68 @@ export component ExploreTable {
             ExploreApi.columns-restore-requested();
         }
         room-reported(room) => {
+            root.shown-room = room;
             root.room-reported(room);
         }
         context-menu-requested(row, x, y) => {
             root.context-menu-requested(row, x, y);
+        }
+    }
+
+    if root.list: Table {
+        width: 100%;
+        height: 100%;
+        label: @tr("File list");
+        rows: ExploreApi.list-rows;
+        columns: ExploreApi.list-columns;
+        columns-width: ExploreApi.list-columns-width;
+        sort-column: ExploreApi.list-sort-column;
+        sort-direction: ExploreApi.list-sort-direction;
+        has-selection: ExploreApi.has-selection;
+        cursor-row <=> ExploreApi.list-cursor-row;
+        busy: ExploreApi.list-busy;
+        column-picker: true;
+        columns-menu: ExploreApi.list-columns-menu;
+        drop-slot: ExploreApi.list-drop-slot;
+        context-menu-requested(row, x, y) => {
+            root.context-menu-requested(row, x, y);
+        }
+        room-reported(room) => {
+            root.shown-room = room;
+            // The screen keeps the room first (`ExploreApi.room`), which Rust lays the list's columns in.
+            root.room-reported(room);
+            ExploreApi.list-room-reported(room);
+        }
+        changed has-focus => {
+            root.focused = self.has-focus;
+        }
+        init => {
+            root.shown-room = self.room;
+            ExploreApi.list-opened();
+            if (root.focused) {
+                self.focus();
+            }
+        }
+        select(row, gesture) => {
+            ExploreApi.list-select(row, gesture);
+        }
+        sort-requested(column, direction) => {
+            ExploreApi.list-sort-requested(column, direction);
+        }
+        column-resized(column, width) => {
+            ExploreApi.list-column-resized(column, width);
+        }
+        column-dragged(x) => {
+            ExploreApi.list-column-dragged(x);
+        }
+        column-moved(from, to) => {
+            ExploreApi.list-column-moved(from, to);
+        }
+        column-toggled(id) => {
+            ExploreApi.list-column-toggled(id);
+        }
+        columns-restore-requested() => {
+            ExploreApi.list-columns-restore-requested();
         }
     }
 }

@@ -1,6 +1,7 @@
 // ExploreApi (§ 2.1, § 4.4, § 4.9, § 6.1): what Rust gives Explore's screen (`explore.slint`) and its parts
 // (`explore-bar.slint`, `explore-table.slint`, `map-pane.slint`) and hears from them, wired by `src/explore.rs` (the
-// table, the columns, the layout), `src/explore_map.rs` (the map) and `src/explore_selection.rs` (the one selection).
+// table, the columns, the layout), `src/explore_map.rs` (the map), `src/explore_selection.rs` (the one selection) and
+// `src/file_list.rs` (the File list).
 
 import {
     BreadcrumbItem,
@@ -23,6 +24,12 @@ import {
     ExploreView,
     ViewKeys,
 } from "../components/view-switch.slint";
+
+// What Explore's table lists (§ 4.9, § 6.11): the tree of the scan, or every file of it (the File list).
+export enum TableKind {
+    tree,
+    list,
+}
 
 // Where a menu on the selected items was asked for (§ 6.1): the table or the map.
 export enum ItemSource {
@@ -125,6 +132,58 @@ export global ExploreApi {
     callback column-toggled(id: string);
     callback columns-restore-requested();
 
+    // What the table lists. Both sides write it: the bar's «Tree · File list», Rust for the commands' Ctrl+Alt+T / L
+    // (`src/commands.rs`).
+    in-out property <TableKind> table-kind: TableKind.tree;
+    // The File list (§ 4.9): every file of the scan, largest first, narrowed by the filters, from `src/file_list.rs`,
+    // which builds and sorts it on a worker. Its rows in view (a Rust `Model`) and its columns, as the Tree's above:
+    // Name, Size, Allocated, Modified, Folder (the containing folder, the column that takes the room left), Type and
+    // Created (both hidden until the user shows them), in the order Rust knows them by (`COLUMNS` in
+    // `src/file_list.rs`).
+    in property <[TableRow]> list-rows;
+    out property <[TableColumn]> list-column-specs: [
+        {
+            title: @tr("Name"),
+            width: Size.column-name,
+            kind: TableColumnKind.text,
+            min-width: Size.column-min-list-name
+        },
+        { title: @tr("Size"), width: Size.column-size, kind: TableColumnKind.size },
+        { title: @tr("Allocated"), width: Size.column-allocated, kind: TableColumnKind.size },
+        { title: @tr("Modified"), width: Size.column-date, kind: TableColumnKind.date },
+        {
+            title: @tr("Folder"),
+            width: Size.column-folder,
+            kind: TableColumnKind.path,
+            min-width: Size.column-folder
+        },
+        { title: @tr("Type"), width: Size.column-type, kind: TableColumnKind.text },
+        { title: @tr("Created"), width: Size.column-date, kind: TableColumnKind.date },
+    ];
+    in property <[TableColumn]> list-columns;
+    in property <length> list-columns-width;
+    out property <string> list-columns-title: @tr("File list columns");
+    in property <[MenuEntry]> list-columns-menu;
+    in property <int> list-drop-slot: -1;
+    in property <int> list-sort-column: -1;
+    in property <TableSortDirection> list-sort-direction: TableSortDirection.none;
+    // The list's keyboard cursor. Both sides write it: the table as keys and clicks move it, Rust when a sort or a new
+    // list moves the rows under it.
+    in-out property <int> list-cursor-row: -1;
+    // The list is being built or sorted: an empty list says nothing yet.
+    in property <bool> list-busy;
+    // The File list's table was built, or shows another scan: Rust lists the shown scan's files if it has not yet.
+    callback list-opened();
+    // The File list's table asks as the Tree's does (`select`, `sort-requested` and the columns' callbacks above).
+    callback list-select(row: int, gesture: TableGesture);
+    callback list-sort-requested(column: int, direction: TableSortDirection);
+    callback list-room-reported(room: length);
+    callback list-column-resized(column: int, width: length);
+    callback list-column-dragged(x: length);
+    callback list-column-moved(from: int, to: int);
+    callback list-column-toggled(id: string);
+    callback list-columns-restore-requested();
+
     // The map's events, in pixels of its buffer, as the Treemap reports them.
     callback map-resized(width: int, height: int);
     // The theme changed: the buffer is drawn again with its colours.
@@ -158,7 +217,8 @@ export global ExploreApi {
     in-out property <bool> panel-hidden;
 
     // Explore's keys from the whole window (§ 6.2), which the window's key handler calls while Explore shows:
-    // Ctrl+Alt+1 / 2 / 3 choose the layout, Ctrl+Alt+P shows or hides the side panel; any other key passes on.
+    // Ctrl+Alt+1 / 2 / 3 choose the layout, Ctrl+Alt+P shows or hides the side panel; any other key passes on (Ctrl+Alt+T
+    // / L, the table's kind, are the commands', `src/commands.rs`).
     public function shortcut(event: KeyEvent) -> EventResult {
         if (ViewKeys.panel(event)) {
             ExploreApi.panel-hidden = !ExploreApi.panel-hidden;

@@ -77,6 +77,9 @@ the tree table over the real `Tree` (`src/explore_tree.rs`, only the rows in vie
 engine's per-folder count, Modified, Created in its Columns… menu; moved and resized by the user), the map under it with
 its breadcrumb (`src/map_view.rs`, which the Kit's treemap uses too), the side panel of file types, the ViewSwitch and
 the two splitters; the columns, the sort, the view and the splitters are saved in the settings when the window closes.
+The bar's «Tree · File list» (Ctrl+Alt+T / L, commands) shows instead the File list (`src/file_list.rs`): every file,
+largest first, narrowed by the filters, built and sorted on a worker, Folder sorting by the whole path, one selection
+with the tree and the map; its columns are saved as the Tree's, its sort is not yet.
 It reads the scan as a `SharedTree` and gives the later parts `explore::{selection, select, refresh, zoom_to}`,
 `explore_map::set_dim` and `ExploreApi.item-menu-requested`.
 A scanned drive's section bar chooses its section (Ctrl+1…6; `crates/ui/ui/screens/nav-api.slint`, `src/navigation.rs`:

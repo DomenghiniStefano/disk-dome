@@ -1,15 +1,20 @@
-// ExploreBar (§ 2.1): Explore's bar over the table and the map: the layout (`ViewSwitch`), the side panel's toggle, and
-// at the right the selection with its actions (`selection-bar.slint`). The Tree / File list switch comes with its own
-// card.
+// ExploreBar (§ 2.1): Explore's bar over the table and the map: what the table lists («Tree · File list», Ctrl+Alt+T /
+// L), the layout (`ViewSwitch`), the side panel's toggle, and at the right the selection with its actions
+// (`selection-bar.slint`).
 
 import {
+    ControlSize,
     Icons,
     PanelHeader,
+    SegmentedControl,
+    SegmentedItem,
+    Size,
     ToolBarItem,
     ToolBarItemKind,
 } from "@dome-ui";
 import { ViewSwitch } from "../components/view-switch.slint";
-import { ExploreApi } from "explore-api.slint";
+import { ExploreApi, TableKind } from "explore-api.slint";
+import { CommandName, CommandTexts } from "commands.slint";
 import { SelectionBar } from "selection-bar.slint";
 
 export component ExploreBar inherits PanelHeader {
@@ -24,11 +29,41 @@ export component ExploreBar inherits PanelHeader {
             checked: !ExploreApi.panel-hidden,
         },
     ];
+    // «Tree · File list», in `TableKind`'s order: words alone, since the layout's icons beside them mean something else.
+    property <[SegmentedItem]> table-kinds: [
+        {
+            text: @tr("Tree"),
+            tooltip: @tr("The folders and what they hold"),
+            tooltip-shortcut: CommandTexts.shortcut(CommandName.table-tree),
+        },
+        {
+            text: @tr("File list"),
+            tooltip: @tr("Every file, largest first"),
+            tooltip-shortcut: CommandTexts.shortcut(CommandName.table-list),
+        },
+    ];
+    property <TableKind> table-kind: ExploreApi.table-kind;
 
     accessible-label: @tr("Explore");
     items: root.panel-toggle;
     toggled(id, checked) => {
         ExploreApi.panel-hidden = !checked;
+    }
+
+    // The keys' choice reaches the control even after the user's own click replaced its first binding.
+    changed table-kind => {
+        kinds.current-index = self.table-kind == TableKind.list ? 1 : 0;
+    }
+
+    kinds := SegmentedControl {
+        height: Size.bar-control;
+        items: root.table-kinds;
+        current-index: ExploreApi.table-kind == TableKind.list ? 1 : 0;
+        size: ControlSize.small;
+        accessible-label: @tr("What the table lists");
+        selected(index) => {
+            ExploreApi.table-kind = index == 1 ? TableKind.list : TableKind.tree;
+        }
     }
 
     ViewSwitch {

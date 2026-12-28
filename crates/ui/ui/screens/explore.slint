@@ -1,11 +1,11 @@
 // ExploreScreen (§ 2.1, § 4.4, § 4.9, § 6.1): the Explore section of a scanned drive, composed of its parts: the bar
-// (`explore-bar.slint`), the tree of the whole scan (`explore-table.slint`), the map under it (`map-pane.slint`), the
-// side panel of file types and the two splitters between them. Everything comes from Rust through `ExploreApi`
-// (`explore-api.slint`, wired by `src/explore.rs`); the screen lays the parts out in the view chosen and hands the
-// table's room and the map's size over each time Rust shows a scan.
+// (`explore-bar.slint`), the tree or the File list of the scan (`explore-table.slint`), the map under it
+// (`map-pane.slint`), the side panel of file types and the two splitters between them. Everything comes from Rust
+// through `ExploreApi` (`explore-api.slint`, wired by `src/explore.rs` and `src/file_list.rs`); the screen lays the
+// parts out in the view chosen and hands the table's room and the map's size over each time Rust shows a scan.
 //
-// The menu of the selected items opens over it (`item-menu.slint`). Not built here: the File list and the file actions
-// (rule 3: their own cards).
+// The menu of the selected items opens over it (`item-menu.slint`). Not built here: the file actions (rule 3: their own
+// cards).
 
 import {
     Border,

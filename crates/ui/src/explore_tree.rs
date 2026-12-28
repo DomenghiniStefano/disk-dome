@@ -572,7 +572,7 @@ fn folders_below(tree: &Tree) -> Vec<(u32, u32)> {
 /// § 4.3: Name puts folders first, then natural order with case ignored; the figures and dates compare their values,
 /// a missing one (a file's count of files, a date the file system does not have) last in both ways, ties by name, A to
 /// Z in both ways.
-fn compare(tree: &Tree, sort: Sort, a: u32, b: u32) -> Ordering {
+pub(crate) fn compare(tree: &Tree, sort: Sort, a: u32, b: u32) -> Ordering {
     let by_name = || natural(tree.name(a), tree.name(b));
     let ordered = |order: Ordering| {
         if sort.descending {
@@ -606,7 +606,7 @@ fn compare(tree: &Tree, sort: Sort, a: u32, b: u32) -> Ordering {
 
 /// File Explorer's order of names: runs of digits by their value («file2» before «file10»), the rest letter by letter
 /// with case ignored.
-fn natural(a: &str, b: &str) -> Ordering {
+pub(crate) fn natural(a: &str, b: &str) -> Ordering {
     let (mut a, mut b) = (a.chars().peekable(), b.chars().peekable());
     loop {
         match (a.peek().copied(), b.peek().copied()) {
@@ -660,7 +660,7 @@ mod tests {
     use std::time::Instant;
 
     use super::*;
-    use crate::test_tree::{add, empty};
+    use crate::test_tree::{add, empty, wide_drive};
 
     /// `C:\` holding `Users` (with `a.txt`, 3 MB, and `b10.txt` / `b2.txt`, 1 MB each), `Games` (8 MB in `big.pak`) and
     /// `notes.txt` (2 MB at the top). Entries: 0 root, 1 Users, 2 a.txt, 3 b10.txt, 4 b2.txt, 5 Games, 6 big.pak,
@@ -1032,19 +1032,7 @@ mod tests {
         /// The rows a full-height table shows.
         const FRAME_ROWS: usize = 40;
         const FRAME_MS: u128 = 16;
-        let mut tree = empty();
-        let root = add(&mut tree, "C:\\", 0, 0, true);
-        for top in 0..TOP {
-            let folder = add(&mut tree, &format!("top{top}"), root, 0, true);
-            for sub in 0..SUB {
-                let inner = add(&mut tree, &format!("sub{sub}"), folder, 0, true);
-                for file in 0..FILES {
-                    let size = (top * 7919 + sub * 31 + file * 104_729) % 1_000_003;
-                    add(&mut tree, &format!("file{file}.dat"), inner, size, false);
-                }
-            }
-        }
-        tree.finish(root);
+        let tree = wide_drive(TOP, SUB, FILES);
         let entries = tree.len();
 
         let start = Instant::now();
