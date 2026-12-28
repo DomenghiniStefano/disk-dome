@@ -109,7 +109,8 @@ pub(crate) const UNITS: [(&str, u64); 5] = [
     ("tb", 1 << 40),
 ];
 
-pub(crate) const DAY: u32 = 86_400;
+/// Seconds in a day: the age buckets and the written filters count whole days.
+pub const DAY: u32 = 86_400;
 /// `age:` units: a month counts 30 days, a year 365.
 const AGES: [(char, u32); 4] = [
     ('d', DAY),
@@ -509,11 +510,10 @@ fn age_bounds(value: &str, now: u32) -> Option<(u32, u32)> {
 #[cfg(test)]
 mod tests {
     use super::{FilterError, FilterErrorKind, FilterKey, parse_search};
-    use crate::{AttrState, Attribute, Extension, FileCategory, Filter};
+    use crate::{AttrState, Attribute, DAY, Extension, FileCategory, Filter};
 
     /// 2026-12-27 00:00 UTC, the «now» of the `age:` examples.
     const NOW: u32 = 1_798_329_600;
-    const DAY: u32 = 86_400;
     const GB: u64 = 1 << 30;
     const MB: u64 = 1 << 20;
     const KB: u64 = 1 << 10;
