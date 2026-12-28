@@ -10,10 +10,13 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use diskdome_core::{Entry, FinishStats, NONE, SECURITY_OTHER, ScanProgress, Tree, attr, flag};
+use diskdome_core::{
+    Entry, FinishStats, NONE, SECURITY_OTHER, ScanProgress, Tree, VolumeFacts, attr, flag,
+};
 
 use crate::buf::AlignedBuf;
 use crate::record::{NS_DOS, apply_fixup, parse, push_name_utf8};
+use crate::side::{self, ChunkSide};
 
 /// Record number of the root folder (`.`) on every NTFS volume.
 pub const ROOT_RECORD: u32 = 5;
@@ -81,6 +84,16 @@ pub trait Source: Sync {
     fn cluster_size(&self) -> u32 {
         4096
     }
+    /// `$Secure`'s `$SDS` stream, every security descriptor of the volume: where the owners come from. `None` where
+    /// it cannot be read (a dump, a generator).
+    fn security_descriptors(&self) -> Option<Vec<u8>> {
+        None
+    }
+    /// The USN journal: the bytes of records it holds, and the output of `FSCTL_READ_USN_JOURNAL` from its first
+    /// record. `None` where there is none to read.
+    fn journal(&self) -> Option<(u64, Vec<u8>)> {
+        None
+    }
 }
 
 pub trait ChunkReader {
@@ -134,6 +147,10 @@ pub struct ScanReport {
     pub merge: Duration,
     /// Linking children and summing folder totals.
     pub finish: Duration,
+    /// Sorting the side tables and reading the owners and the journal's numbers (part of `merge`).
+    pub side: Duration,
+    /// Records in use, base and extension.
+    pub records_in_use: u64,
     pub extension_records: u64,
     pub extra_links: u64,
     pub tree: FinishStats,
@@ -242,6 +259,8 @@ enum Extra {
 struct ChunkOut {
     names: Vec<u8>,
     extras: Vec<Extra>,
+    side: ChunkSide,
+    records_in_use: u64,
     extension_records: u64,
     /// Base records in use, for the live counters: files, folders and the files' bytes.
     files: u64,
@@ -295,9 +314,16 @@ fn parse_chunk(
             continue;
         };
         let rec: &[u8] = rec;
+        out.records_in_use += 1;
+        let entry = if p.base == 0 {
+            to_u32(first_record + k as u64)
+        } else {
+            to_u32(p.base)
+        };
+        side::collect(&p, rec, entry, &mut out.side);
         if p.base != 0 {
             out.extension_records += 1;
-            let base = to_u32(p.base);
+            let base = entry;
             if p.data.is_some() || p.stream_alloc > 0 || p.fragmented {
                 out.extras.push(Extra::Data {
                     rec: base,
@@ -574,7 +600,29 @@ pub fn scan_with_progress(
             }
         }
     }
+    let side_start = Instant::now();
+    let sides: Vec<ChunkSide> = outs
+        .iter_mut()
+        .map(|o| std::mem::take(&mut o.side))
+        .collect();
+    report.records_in_use = outs.iter().map(|o| o.records_in_use).sum();
     drop(outs);
+    tree.side = side::merge(&sides);
+    drop(sides);
+    if let Some(sds) = source.security_descriptors() {
+        (tree.side.owner_sids, tree.side.owners) = side::owners_from_sds(&sds);
+    }
+    let (usn_bytes, usn_first_time) = source.journal().map_or((0, 0), |(bytes, read)| {
+        (bytes, side::first_usn_time(&read).unwrap_or(0))
+    });
+    tree.volume = Some(VolumeFacts {
+        cluster,
+        mft_bytes: source.len(),
+        mft_records_in_use: report.records_in_use,
+        usn_bytes,
+        usn_first_time,
+    });
+    report.side = side_start.elapsed();
     for (i, f) in tree.flags.iter_mut().enumerate() {
         let named = tree.name_len[i] > 0 || i == ROOT_RECORD as usize;
         *f = if *f & IN_USE_BASE != 0 && named {

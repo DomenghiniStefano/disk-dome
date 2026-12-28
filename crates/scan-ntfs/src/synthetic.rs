@@ -17,6 +17,12 @@ pub struct RecordSpec<'a> {
     pub size: Option<(u64, u64)>,
     pub mtime_unix: u32,
     pub ctime_unix: u32,
+    /// The record's sequence number.
+    pub sequence: u16,
+    /// Resident named `$DATA` streams: `(name, content)`.
+    pub streams: &'a [(&'a str, &'a [u8])],
+    /// A resident `$REPARSE_POINT` value.
+    pub reparse: Option<&'a [u8]>,
 }
 
 impl Default for RecordSpec<'_> {
@@ -29,6 +35,9 @@ impl Default for RecordSpec<'_> {
             size: None,
             mtime_unix: 0,
             ctime_unix: 0,
+            sequence: 1,
+            streams: &[],
+            reparse: None,
         }
     }
 }
@@ -65,7 +74,7 @@ pub fn write_record(buf: &mut [u8], number: u64, spec: &RecordSpec<'_>) {
     buf[0..4].copy_from_slice(b"FILE");
     put16(buf, 4, 0x30);
     put16(buf, 6, usa_count as u16);
-    put16(buf, 0x10, 1);
+    put16(buf, 0x10, spec.sequence);
     put16(buf, 0x12, spec.names.len() as u16);
     put16(buf, 0x14, attrs as u16);
     let mut flags = 0u16;
@@ -121,6 +130,28 @@ pub fn write_record(buf: &mut [u8], number: u64, spec: &RecordSpec<'_>) {
             // An empty run list: enough for the parser, which reads only the sizes.
             pos += len;
         }
+    }
+    for &(name, content) in spec.streams {
+        let units: Vec<u16> = name.encode_utf16().collect();
+        let name_bytes = units.len() * 2;
+        let value_at = (0x18 + name_bytes).div_ceil(8) * 8;
+        let len = (value_at + content.len()).div_ceil(8) * 8;
+        put32(buf, pos, 0x80);
+        put32(buf, pos + 4, len as u32);
+        buf[pos + 9] = units.len() as u8;
+        put16(buf, pos + 0x0A, 0x18);
+        put32(buf, pos + 0x10, content.len() as u32);
+        put16(buf, pos + 0x14, value_at as u16);
+        for (k, u) in units.iter().enumerate() {
+            put16(buf, pos + 0x18 + k * 2, *u);
+        }
+        buf[pos + value_at..pos + value_at + content.len()].copy_from_slice(content);
+        pos += len;
+    }
+    if let Some(value) = spec.reparse {
+        let (v, next) = resident(buf, pos, 0xC0, value.len());
+        buf[v..v + value.len()].copy_from_slice(value);
+        pos = next;
     }
     put32(buf, pos, 0xFFFF_FFFF);
     put32(buf, 0x18, (pos + 8) as u32);
@@ -291,6 +322,7 @@ impl ChunkReader for SyntheticReader {
                     size: (!dir).then_some((size, alloc)),
                     mtime_unix: 1_600_000_000 + (h % 100_000_000) as u32,
                     ctime_unix: 1_500_000_000 + (h % 100_000_000) as u32,
+                    ..RecordSpec::default()
                 },
             );
         }

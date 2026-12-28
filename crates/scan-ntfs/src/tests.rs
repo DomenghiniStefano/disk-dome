@@ -358,3 +358,90 @@ fn a_stop_request_ends_the_scan() {
         Some(ScanError::Stopped)
     );
 }
+
+#[test]
+fn the_side_tables_come_from_the_records() {
+    let junction = crate::side::tests::name_link(0xA000_0003, "\\??\\C:\\Users", "C:\\Users");
+    let zone: &[u8] = b"[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://example.com/a.zip\r\n";
+    let src = image(40, |r, rec| match r {
+        5 => write_record(
+            rec,
+            r,
+            &RecordSpec {
+                dir: true,
+                names: &[(5, ".", NS_WIN32_AND_DOS)],
+                sequence: 5,
+                ..RecordSpec::default()
+            },
+        ),
+        // A junction in the root.
+        16 => write_record(
+            rec,
+            r,
+            &RecordSpec {
+                dir: true,
+                names: &[(5, "Documents and Settings", NS_WIN32)],
+                sequence: 3,
+                reparse: Some(junction.as_slice()),
+                ..RecordSpec::default()
+            },
+        ),
+        // A download with a second stream of its own; its third stream lives in an extension record.
+        17 => write_record(
+            rec,
+            r,
+            &RecordSpec {
+                names: &[(5, "a.zip", NS_WIN32)],
+                size: Some((10, 0)),
+                streams: &[("Zone.Identifier", zone), ("notes", &b"x"[..])],
+                ..RecordSpec::default()
+            },
+        ),
+        30 => write_record(
+            rec,
+            r,
+            &RecordSpec {
+                base: 17,
+                streams: &[("more", &b"y"[..])],
+                ..RecordSpec::default()
+            },
+        ),
+        // Compressed by Windows: its compression stream is no alternate stream.
+        18 => write_record(
+            rec,
+            r,
+            &RecordSpec {
+                names: &[(5, "game.exe", NS_WIN32)],
+                size: Some((10, 0)),
+                streams: &[("WofCompressedData", &b"z"[..])],
+                ..RecordSpec::default()
+            },
+        ),
+        _ => {}
+    });
+    let (tree, report) = scan(&src, &small_options()).expect("scan");
+    let target = tree.link_target(16).expect("a junction");
+    assert_eq!(
+        (target.kind, target.target),
+        (diskdome_core::LinkKind::Junction, "C:\\Users")
+    );
+    assert_eq!(tree.download_source(17), Some("https://example.com/a.zip"));
+    assert_eq!(tree.download_source(18), None);
+    assert_eq!(
+        tree.streams(17),
+        3,
+        "the mark, notes and the extension record's"
+    );
+    assert_eq!(tree.streams(18), 0);
+    assert_eq!(tree.folder_reference(16), Some(16 | (3 << 48)));
+    assert_eq!(tree.folder_reference(5), Some(5 | (5 << 48)));
+    assert_eq!(tree.folder_reference(17), None, "a file");
+    let volume = tree.volume.expect("an index read knows its volume");
+    assert_eq!(volume.mft_bytes, 40 * RS as u64);
+    assert_eq!(
+        volume.mft_records_in_use, 5,
+        "four base records and one extension"
+    );
+    assert_eq!(report.records_in_use, 5);
+    assert_eq!(tree.owner(17), None, "a memory image has no $Secure");
+}

@@ -242,6 +242,17 @@ fn run_scan(source: &impl Source, args: &Args, drive: char) -> Result<u64, Strin
         mb(tree.names.heap_bytes() as u64)
     );
     println!(
+        "side tables {:.1} MB = {:.2} bytes per entry: {} links, {} downloads, {} with streams, {} folders, {} owners ({:.2} s of the merge)",
+        mb(tree.side.heap_bytes() as u64),
+        tree.side.heap_bytes() as f64 / f64::from(r.tree.linked.max(1)),
+        tree.side.links.len(),
+        tree.side.downloads.len(),
+        tree.side.streams.len(),
+        tree.side.folder_sequences.len(),
+        tree.side.owner_sids.len(),
+        secs(r.side)
+    );
+    println!(
         "root: size {:.3} GB, allocated {:.3} GB",
         tree.size[tree.root as usize] as f64 / 1e9,
         tree.alloc_bytes(tree.root) as f64 / 1e9
