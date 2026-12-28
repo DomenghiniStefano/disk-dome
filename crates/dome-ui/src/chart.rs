@@ -15,8 +15,8 @@ pub fn highest(values: impl Iterator<Item = f32>) -> f32 {
 /// room) gives every segment a width of 0 at x = 0.
 pub fn spans(values: &[f32], width: f32, gap: f32) -> Vec<(f32, f32)> {
     let drawn = |value: &f32| value.is_finite() && *value > 0.0;
-    let count = values.iter().filter(|value| drawn(*value)).count();
-    let total: f32 = values.iter().filter(|value| drawn(*value)).sum();
+    let count = values.iter().filter(|value| drawn(value)).count();
+    let total: f32 = values.iter().filter(|value| drawn(value)).sum();
     let gaps = gap * count.saturating_sub(1) as f32;
     let room = width - gaps;
     if total <= 0.0 || room <= 0.0 {

@@ -529,7 +529,8 @@ pub fn theme_mode(choice: ThemeChoice, system: SystemTheme) -> ThemeMode {
 struct State {
     settings: Settings,
     folder: Option<PathBuf>,
-    follow: Option<Timer>,
+    // Held only to keep the timer running: a dropped Timer stops.
+    _follow: Option<Timer>,
 }
 
 thread_local! {
@@ -554,7 +555,7 @@ pub fn install(window: &MainWindow, settings: Settings, folder: Option<PathBuf>)
     STATE.set(State {
         settings,
         folder,
-        follow: Some(follow),
+        _follow: Some(follow),
     });
 }
 

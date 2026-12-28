@@ -416,8 +416,10 @@ pub(super) fn parse_record(bytes: &[u8]) -> Option<(PathBuf, u64)> {
         _ => return None,
     };
     let wide: Vec<u16> = path
-        .chunks_exact(size_of::<u16>())
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .as_chunks::<{ size_of::<u16>() }>()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
         .take_while(|&unit| unit != 0)
         .collect();
     (!wide.is_empty()).then(|| (PathBuf::from(OsString::from_wide(&wide)), deleted_at))

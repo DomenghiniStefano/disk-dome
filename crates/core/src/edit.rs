@@ -728,7 +728,7 @@ mod tests {
         let len = 100 * GROWTH_SHARE;
         let mut v = vec![0u32; len];
         grow(&mut v, 1);
-        assert!(v.capacity() >= len + 1);
+        assert!(v.capacity() > len);
         assert!(v.capacity() < len + 2 * (len / GROWTH_SHARE), "not doubled");
     }
 }
