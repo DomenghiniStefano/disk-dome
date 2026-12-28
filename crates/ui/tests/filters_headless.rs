@@ -1,18 +1,30 @@
 //! The search and the written filters (`crates/ui/ui/screens/filters-api.slint`, `src/filters.rs`, `docs/screens.md`
 //! § 6.6, § 6.1) in the main window over fake drives (`support/scan.rs`): Ctrl+F, a name searched keeps what matches and
 //! its folders faint, a complete filter becomes a chip and the bar names it, a mistake blocks nothing, the counts follow
-//! what passes, the last search wins, each tab keeps its own and Back brings it back, a hidden selection has its badge
-//! and one notice, the suggestions offer the drive's values, the recent searches are kept, and nothing passing shows the
-//! empty state. The recent searches stay in the window's settings: the tests save no file.
+//! what passes, the last search wins, each tab keeps its own and Back brings it back with its options, a search ended
+//! puts the folders back, no search keeps a replaced scan alive or reads an edited tree's old totals, a hidden selection
+//! has its badge and one notice, the suggestions offer the drive's values, the recent searches are kept, and nothing
+//! passing shows the empty state; on Explore's test window, «File ages» stays under a filter. The recent searches stay
+//! in the window's settings: the tests save no file.
 
 #![cfg(feature = "kit")]
 
 mod support;
 
+use std::sync::{Arc, RwLock};
+
+use diskdome_core::{Filter, FilteredTotals, SharedTree};
+use diskdome_treemap::Colouring;
 use diskdome_ui::commands::{self, Command};
+use diskdome_ui::design_system;
+use diskdome_ui::explore::{self, Filtered, install_on, set_filter_on, show_on};
+use diskdome_ui::explore_map::set_colouring_on;
+use diskdome_ui::explore_tree::RowFilter;
+use diskdome_ui::filters;
 use diskdome_ui::generated::{
-    CommandReason, DrivesApi, ExploreApi, FileTypesApi, FilterProblem, FiltersApi, MainWindow,
-    NavApi, NoticeApi, NoticeWhat, Section, TableGesture, TableRowState,
+    CommandReason, DriveScanState, DrivesApi, ExploreApi, FileTypesApi, FilterProblem, FiltersApi,
+    KitExploreHarness, MainWindow, NavApi, NoticeApi, NoticeWhat, Section, TableGesture,
+    TableRowState,
 };
 use diskdome_ui::settings;
 use dome_ui_headless::Headless;
@@ -21,8 +33,9 @@ use dome_ui_headless::waits::PAST_BASE;
 use i_slint_backend_testing::AccessibleRole;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
-use support::scan::{PAGEFILE_ROW, open_main, scan_to_the_end, wait_until};
-use support::table::cell_text;
+use support::scan::{PAGEFILE_ROW, Walks, open_main, scan_to_the_end, tab, wait_until};
+use support::table::{HEIGHT, WIDTH, cell_text};
+use support::tree::{add, empty};
 
 /// The tab index of C: and D: in the drive tabs (Start is the first).
 const C_TAB: i32 = 1;
@@ -30,11 +43,17 @@ const D_TAB: i32 = 2;
 
 /// C: scanned to its end, shown in Explore.
 fn explore_c() -> (Headless, MainWindow) {
-    let (mut headless, window, _walks) = open_main();
+    let (headless, window, _walks) = explore_c_gated();
+    (headless, window)
+}
+
+/// [`explore_c`], and the gate of the walks.
+fn explore_c_gated() -> (Headless, MainWindow, Arc<Walks>) {
+    let (mut headless, window, walks) = open_main();
     scan_to_the_end(&mut headless, &window, 0);
     window.global::<NavApi>().invoke_go(Section::Explore);
     headless.wait(PAST_BASE);
-    (headless, window)
+    (headless, window, walks)
 }
 
 /// `text` written in the search field and searched (Enter), and its count waited for.
@@ -197,14 +216,18 @@ fn the_counts_follow_what_passes() {
     );
 }
 
-/// The count of a search typed over is dropped: the last search wins.
+/// The count of a search typed over is dropped: the last search wins. The second search waits for the first count to
+/// end (one runs per drive), so the first one always comes back first: without its ticket it would show «photo» and
+/// end the wait, so the rows are read the moment it ends.
 #[test]
 fn the_last_search_wins() {
     let (mut headless, window) = explore_c();
     let api = window.global::<FiltersApi>();
-    api.set_text("photo".into());
-    api.invoke_search_requested("photo".into());
-    search(&mut headless, &window, "pagefile");
+    for text in ["photo", "pagefile"] {
+        api.set_text(text.into());
+        api.invoke_search_requested(text.into());
+    }
+    wait_until(&mut headless, || !api.get_busy());
     let shown = names(&window);
     assert!(shown.contains(&"pagefile.sys".to_owned()), "{shown:?}");
     assert!(!shown.contains(&"photo.jpg".to_owned()), "{shown:?}");
@@ -242,6 +265,141 @@ fn back_brings_the_search_back() {
     let api = window.global::<FiltersApi>();
     assert_eq!(api.get_text(), "photo");
     assert!(api.get_filtering());
+}
+
+/// § 6.11: Back brings back the search's options with its text: «Photo» with Match case matches nothing.
+#[test]
+fn back_brings_the_search_options_back() {
+    let (mut headless, window) = explore_c();
+    let api = window.global::<FiltersApi>();
+    api.set_match_case(true);
+    search(&mut headless, &window, "Photo");
+    let nav = window.global::<NavApi>();
+    nav.invoke_go(Section::Overview);
+    api.set_match_case(false);
+    search(&mut headless, &window, "");
+    nav.invoke_back();
+    counted(&mut headless, &window);
+    assert!(api.get_match_case());
+    assert_eq!(api.get_passed_files(), 0, "the case still counts");
+}
+
+/// § 6.6: a search opens every folder on its way; once it ends, the folders are as they were before it.
+#[test]
+fn a_search_ended_puts_the_folders_back_as_they_were() {
+    let (mut headless, window) = explore_c();
+    let before = names(&window);
+    search(&mut headless, &window, "photo");
+    assert!(
+        names(&window).contains(&"photo.jpg".to_owned()),
+        "the search opened Users"
+    );
+    search(&mut headless, &window, "");
+    assert_eq!(names(&window), before, "Users closed again");
+}
+
+/// A search keeps no tree alive: the scan it counted leaves memory when the drive is scanned again, even while another
+/// tab is shown (Explore lets it go then, not when its tab comes back).
+#[test]
+fn a_search_lets_a_replaced_scan_go() {
+    let (mut headless, window, walks) = explore_c_gated();
+    search(&mut headless, &window, "photo");
+    let drive = window.global::<FiltersApi>().get_drive().to_string();
+    let old = explore::with_scan(&drive, |tree, _| Arc::downgrade(tree)).expect("the scan");
+    walks.hold();
+    let drives = window.global::<DrivesApi>();
+    drives.invoke_scan_requested(tab(&window, 0));
+    drives.set_current_index(D_TAB);
+    headless.wait(PAST_BASE);
+    walks.open();
+    wait_until(&mut headless, || {
+        tab(&window, 0).state == DriveScanState::Scanned
+    });
+    assert!(old.upgrade().is_none(), "the replaced tree is freed");
+}
+
+/// Rule 3: once the tree a search counted is edited, its old totals are read no more while it is counted again.
+#[test]
+fn an_edit_drops_the_old_totals_at_once() {
+    let (mut headless, window) = explore_c();
+    window
+        .global::<ExploreApi>()
+        .invoke_select(PAGEFILE_ROW, TableGesture::Only);
+    headless.settle();
+    search(&mut headless, &window, "photo");
+    let drive = window.global::<FiltersApi>().get_drive().to_string();
+    let pagefile = explore::selection(&drive);
+    assert_eq!(filters::hidden_selected(&drive, &pagefile), pagefile);
+    let tree = explore::with_scan(&drive, |tree, _| tree.clone()).expect("the scan");
+    tree.write()
+        .expect("the tree")
+        .rename(pagefile[0], "pagefile.old");
+    explore::refresh(&window, &drive);
+    assert!(filters::totals(&drive).is_none(), "being counted again");
+    assert!(filters::hidden_selected(&drive, &pagefile).is_empty());
+    counted(&mut headless, &window);
+    assert_eq!(
+        filters::hidden_selected(&drive, &pagefile),
+        pagefile,
+        "counted on the edited tree"
+    );
+}
+
+/// § 4.5: under a filter the side panel still lists «File ages» while the map is coloured by age.
+#[test]
+fn a_filter_keeps_the_file_ages_of_a_map_coloured_by_age() {
+    let tree = dated_scan();
+    let mut headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let harness = KitExploreHarness::new().expect("the harness compiles");
+    slint::select_bundled_translation("en").expect("a bundled language");
+    design_system::install(&harness);
+    install_on(&harness);
+    show_on(&harness, DATED_DRIVE, tree.clone(), None);
+    harness.show().expect("the harness shows off screen");
+    headless.settle();
+    set_colouring_on(&harness, Colouring::Age { now: 0 });
+    headless.settle();
+    let ages = || harness.global::<FileTypesApi>().get_ages();
+    assert!(ages(), "«File ages» before the filter");
+    let kept = {
+        let read = tree.read().expect("the tree");
+        let mut totals = FilteredTotals::default();
+        totals.compute(&read, &small_files());
+        Filtered {
+            stats: totals.stats(&read),
+            rows: Arc::new(RowFilter::new(&read, Arc::new(totals))),
+            search: false,
+        }
+    };
+    set_filter_on(&harness, DATED_DRIVE, Some(kept));
+    headless.settle();
+    assert!(ages(), "«File ages» under the filter");
+}
+
+/// The drive `dated_scan` is shown as.
+const DATED_DRIVE: &str = "C:";
+/// When `a.txt` was last modified, Unix seconds (2023-11-14): the scan has a date, so «Colours: Age» applies.
+const MODIFIED: u32 = 1_700_000_000;
+/// Smaller than `a.txt`, larger than `b.txt`.
+const SMALL: u64 = 3_000_000;
+
+/// `C:\` holding `a.txt` (6 MB, modified at `MODIFIED`) and `b.txt` (2 MB).
+fn dated_scan() -> SharedTree {
+    let mut tree = empty();
+    let root = add(&mut tree, "C:\\", 0, 0, true);
+    let a = add(&mut tree, "a.txt", root, 6_000_000, false);
+    tree.mtime[a as usize] = MODIFIED;
+    add(&mut tree, "b.txt", root, 2_000_000, false);
+    tree.finish(root);
+    Arc::new(RwLock::new(tree))
+}
+
+/// The files up to `SMALL`: `b.txt`.
+fn small_files() -> Filter {
+    Filter {
+        size: 0..=SMALL,
+        ..Filter::default()
+    }
 }
 
 /// § 6.1: a selected item the search hides stays selected: the badge counts it, one notice says so, once.
