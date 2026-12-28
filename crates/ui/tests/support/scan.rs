@@ -203,6 +203,18 @@ pub fn wait_until(headless: &mut Headless, done: impl Fn() -> bool) {
     );
 }
 
+/// Waits for `done` while the event loop does not run (a worker's result is left where the poll would take it).
+pub fn wait_on_workers(done: impl Fn() -> bool) {
+    let started = Instant::now();
+    while !done() {
+        assert!(
+            started.elapsed() < WORKER_LIMIT,
+            "it happened within {WORKER_LIMIT:?}"
+        );
+        std::thread::yield_now();
+    }
+}
+
 /// «Scan» on the tab at `at`, and its walk read to its end.
 pub fn scan_to_the_end(headless: &mut Headless, window: &MainWindow, at: usize) {
     window

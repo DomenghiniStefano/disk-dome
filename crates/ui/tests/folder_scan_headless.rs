@@ -15,7 +15,7 @@ mod support;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 
 use diskdome_platform::elevated::Owner;
@@ -41,8 +41,6 @@ const SHARE: &str = r"\\nas\foto";
 const USERS: u32 = 1;
 /// «photo.jpg» in «Users».
 const PHOTO: u32 = 2;
-/// Longer than a fake server's worker takes to hand its answer over once it has it.
-const HAND_OVER: std::time::Duration = std::time::Duration::from_millis(100);
 
 fn tabs(window: &MainWindow) -> usize {
     window.global::<DrivesApi>().get_tabs().row_count()
@@ -359,6 +357,22 @@ fn another_account_already_connected_is_said_under_the_field() {
     assert!(!api.get_checking());
 }
 
+thread_local! {
+    // A fake server's check sets it on the check's worker thread: dropped as the thread ends, after the worker handed its
+    // answer over.
+    static WORKER_END: RefCell<Option<WorkerEnd>> = const { RefCell::new(None) };
+}
+
+/// Tells the test that a check's worker thread ended.
+struct WorkerEnd(Sender<()>);
+
+impl Drop for WorkerEnd {
+    fn drop(&mut self) {
+        // The test may have stopped listening.
+        self.0.send(()).ok();
+    }
+}
+
 /// The answer to a check the user left (Cancel, then «Analyze» again on the same path) is dropped: only the last
 /// check's answer reaches the field.
 #[test]
@@ -366,7 +380,7 @@ fn the_answer_to_an_older_check_is_dropped() {
     let (mut headless, window, _walks) = open_main();
     let (answer, answers) = channel::<Reach>();
     let answers = Mutex::new(answers);
-    let (asked, heard) = channel::<()>();
+    let (ended, heard) = channel::<()>();
     folder_scan::use_shell(Shell {
         reach: Arc::new(move |_: &Path| {
             let answer = answers
@@ -374,8 +388,8 @@ fn the_answer_to_an_older_check_is_dropped() {
                 .expect("the server's answers")
                 .recv()
                 .unwrap_or(Reach::Unreachable);
-            // The test hears the server answered; it may have stopped listening.
-            asked.send(()).ok();
+            // The test hears the check's worker end, past handing its answer over.
+            WORKER_END.set(Some(WorkerEnd(ended.clone())));
             answer
         }),
         ..Shell::silent()
@@ -388,9 +402,8 @@ fn the_answer_to_an_older_check_is_dropped() {
     answer
         .send(Reach::Unreachable)
         .expect("the first check waits");
-    heard.recv().expect("the first check answered");
-    // The worker hands its answer over right after: past it, two polls take it if it were taken.
-    std::thread::sleep(HAND_OVER);
+    heard.recv().expect("the first check's worker ended");
+    // Its answer was handed over: two polls take it if it were taken.
     headless.wait(scan::POLL);
     headless.wait(scan::POLL);
     assert_eq!(

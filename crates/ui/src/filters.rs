@@ -311,6 +311,17 @@ pub fn counting(drive: &str) -> bool {
     .unwrap_or(false)
 }
 
+/// Whether a count of `drive`'s filters ended on its worker and the poll has not taken it yet: still [`counting`].
+pub fn count_ended(drive: &str) -> bool {
+    with(|filters| {
+        filters
+            .workers
+            .iter()
+            .any(|(running, worker)| running.as_str() == drive && worker.is_finished())
+    })
+    .unwrap_or(false)
+}
+
 /// The entries of `entries` that `drive`'s filters hide (§ 6.1: they stay selected and actions leave them out).
 pub fn hidden_selected(drive: &str, entries: &[u32]) -> Vec<u32> {
     let Some(totals) = totals(drive) else {

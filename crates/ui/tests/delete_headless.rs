@@ -12,7 +12,6 @@ mod support;
 
 use std::path::{MAIN_SEPARATOR, PathBuf};
 use std::sync::{Arc, RwLock};
-use std::time::Duration;
 
 use diskdome_core::attr;
 use diskdome_platform::file_ops::FileError;
@@ -30,7 +29,9 @@ use dome_ui_headless::waits::PAST_BASE;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
 use support::file_ops::{FakeOps, HOLDER};
-use support::scan::{GIB, open_main, scan_to_the_end, select, show_files, tab, wait_until};
+use support::scan::{
+    GIB, open_main, scan_to_the_end, select, show_files, tab, wait_on_workers, wait_until,
+};
 use support::tree::{add, empty};
 
 /// The entries of the fake walk's tree (`support::scan::found`), in the order they were pushed.
@@ -38,9 +39,6 @@ const ROOT: u32 = 0;
 const USERS: u32 = 1;
 const PHOTO: u32 = 2;
 const PAGEFILE: u32 = 3;
-
-/// Longer than a count of the filters over a few files takes on its worker: it has ended, its totals not yet taken.
-const COUNT_ENDS: Duration = Duration::from_millis(300);
 
 /// The items a confirmation lists before «and N more» (§ 6.4 point 1).
 const LISTED: usize = 5;
@@ -224,7 +222,7 @@ fn a_count_ended_but_not_taken_still_holds_the_delete() {
     let (mut headless, window, _ops, drive) = scanned();
     let files = two_files_searched(&mut headless, &window, &drive);
     // The event loop does not run: the worker ends, its totals wait in the channel.
-    std::thread::sleep(COUNT_ENDS);
+    wait_on_workers(|| filters::count_ended(&drive));
     assert!(filters::counting(&drive), "not taken yet: still counting");
     file_actions::recycle(&window, &drive, files.clone());
     let api = window.global::<DeleteApi>();
