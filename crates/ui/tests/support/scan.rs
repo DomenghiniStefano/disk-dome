@@ -1,5 +1,6 @@
 //! The main window over a fake PC whose scans read fake drives (`diskdome_ui::scan::Engines`), for the tests of what
-//! follows a scan: the sections and Back (`navigation_headless.rs`) and the notices (`notices_headless.rs`). A walk finds
+//! follows a scan: the sections and Back (`navigation_headless.rs`), the notices (`notices_headless.rs`), the selection
+//! (`selection_headless.rs`) and deleting (`delete_headless.rs`), with its selection and small scans shown. A walk finds
 //! a small tree at once, unless the test holds the walks (`Walks::hold`) to see the window while one runs; nothing is
 //! read from the disk or written to it.
 
@@ -7,7 +8,7 @@
 #![allow(dead_code)]
 
 use std::path::Path;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
 use diskdome_core::{ScanProgress, Summary, Tree};
@@ -16,7 +17,7 @@ use diskdome_platform::elevated::{ElevatedError, Owner};
 use diskdome_platform::volumes::{Volume, VolumeKind};
 use diskdome_scan_fs::{FolderScan, ScanError};
 use diskdome_ui::generated::{Drive, DriveScanState, DrivesApi, MainWindow};
-use diskdome_ui::{main_window, scan};
+use diskdome_ui::{explore, main_window, scan};
 use dome_ui_headless::Headless;
 use dome_ui_headless::waits::PAST_BASE;
 use slint::{ComponentHandle, Model};
@@ -37,42 +38,13 @@ pub const GIB: u64 = diskdome_ui::table_cells::GIB as u64;
 pub const CAPACITY: u64 = 100 * GIB;
 pub const FREE: u64 = 40 * GIB;
 
-/// How often a held walk looks whether it may go on or was asked to stop.
-const HOLD_CHECK: Duration = Duration::from_millis(5);
 /// More polls than a fake scan takes to end.
 const POLLS: usize = 200;
 /// Longer than any worker of these tests takes on a small tree, on a busy machine.
 const WORKER_LIMIT: Duration = Duration::from_secs(10);
 
 /// The gate every fake walk passes before it returns: open unless the test holds it.
-#[derive(Default)]
-pub struct Walks {
-    held: Mutex<bool>,
-    opened: Condvar,
-}
-
-impl Walks {
-    /// The walks started from now on wait, until `open` or a stop.
-    pub fn hold(&self) {
-        *self.held.lock().expect("the walks' gate") = true;
-    }
-
-    pub fn open(&self) {
-        *self.held.lock().expect("the walks' gate") = false;
-        self.opened.notify_all();
-    }
-
-    fn pass(&self, progress: &ScanProgress) {
-        let mut held = self.held.lock().expect("the walks' gate");
-        while *held && !progress.stop_requested() {
-            held = self
-                .opened
-                .wait_timeout(held, HOLD_CHECK)
-                .expect("the walks' gate")
-                .0;
-        }
-    }
-}
+pub use super::gate::Gate as Walks;
 
 /// What a walk of `root` finds: «Users», a folder holding a 2 GB file, and the 1 GB «pagefile.sys» beside it; sorted
 /// by size, the table's rows are the root, «Users» (closed) and «pagefile.sys».
@@ -96,7 +68,7 @@ fn engines(walks: Arc<Walks>) -> scan::Engines {
     scan::Engines {
         walk: Arc::new(move |root: &Path, progress: &ScanProgress| {
             progress.add(FILES, FOLDERS, CAPACITY - FREE);
-            walks.pass(progress);
+            walks.pass(|| progress.stop_requested());
             Ok::<_, ScanError>(FolderScan {
                 tree: found(&root.display().to_string()),
                 stopped: progress.stop_requested(),
@@ -184,4 +156,30 @@ pub fn scan_to_the_end(headless: &mut Headless, window: &MainWindow, at: usize) 
         tab(window, at).state == DriveScanState::Scanned
     });
     headless.wait(PAST_BASE);
+}
+
+/// Selects `entries` in the Explore of `drive`, and lets the bar and the verbs' states follow.
+pub fn select(headless: &mut Headless, window: &MainWindow, drive: &str, entries: &[u32]) {
+    explore::select(window, drive, entries);
+    headless.settle();
+}
+
+/// Shows on `drive` a scan of one file per size in `sizes` at its root, `file0.txt` and on, and returns them.
+pub fn show_files(
+    headless: &mut Headless,
+    window: &MainWindow,
+    drive: &str,
+    sizes: &[u64],
+) -> Vec<u32> {
+    let mut tree = empty();
+    let root = add(&mut tree, "C:\\", 0, 0, true);
+    let files = sizes
+        .iter()
+        .enumerate()
+        .map(|(at, &size)| add(&mut tree, &format!("file{at}.txt"), root, size, false))
+        .collect();
+    tree.finish(root);
+    explore::show(window, drive, Arc::new(RwLock::new(tree)), None);
+    headless.settle();
+    files
 }
