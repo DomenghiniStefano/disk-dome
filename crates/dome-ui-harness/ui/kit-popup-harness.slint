@@ -86,9 +86,10 @@ export component KitPopupHarness inherits DomeWindow {
     out property <bool> list-open;
     out property <int> chosen-index: -1;
     out property <int> inside-presses;
-    // «Beside», right of the select: its presses; the select's width, copied out of the popup.
+    // «Beside», right of the select: its presses; the select's width, set here: a size inside a popup cannot be read
+    // from outside it.
     out property <int> beside-presses;
-    out property <length> select-width;
+    out property <length> select-width: Size.popup-width / 2;
 
     Rectangle {
         x: 0;
@@ -247,12 +248,7 @@ export component KitPopupHarness inherits DomeWindow {
                     changed is-open => {
                         root.list-open = self.is-open;
                     }
-                    changed width => {
-                        root.select-width = self.width;
-                    }
-                    init => {
-                        root.select-width = self.width;
-                    }
+                    width: root.select-width;
                     selected(index) => {
                         root.chosen-index = index;
                     }
