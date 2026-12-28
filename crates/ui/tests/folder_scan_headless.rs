@@ -201,12 +201,13 @@ fn the_recent_paths_are_newest_first_once_each_at_most_five() {
     for name in ["a", "b", "c", "d", "e", "f"] {
         drives::open_folder(&window, Path::new(&format!(r"D:\{name}")));
     }
-    drives::open_folder(&window, Path::new(r"d:\B"));
+    // Not the oldest kept: dropping the cap's last one alone would hide a second copy.
+    drives::open_folder(&window, Path::new(r"d:\D"));
     drives::open_network(&window, SHARE);
     let saved = settings::current(&window);
     assert_eq!(
         saved.recent_folders,
-        [r"D:\b", r"D:\f", r"D:\e", r"D:\d", r"D:\c"]
+        [r"D:\d", r"D:\f", r"D:\e", r"D:\c", r"D:\b"]
     );
     assert_eq!(saved.recent_network, [SHARE]);
 }
