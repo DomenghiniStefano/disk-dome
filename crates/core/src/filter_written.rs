@@ -91,7 +91,7 @@ fn amount(bytes: u64) -> String {
     let (unit, scale) = UNITS
         .iter()
         .rev()
-        .find(|&&(_, scale)| bytes != 0 && bytes % scale == 0)
+        .find(|&&(_, scale)| bytes != 0 && bytes.is_multiple_of(scale))
         .unwrap_or(&UNITS[0]);
     format!("{}{}", bytes / scale, unit.to_uppercase())
 }
@@ -145,6 +145,8 @@ fn date(days: i64) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::ops::RangeInclusive;
+
     use crate::filter_parse::DAY;
     use crate::{
         AttrState, Attribute, Extension, FileCategory, Filter, MatchMode, NameQuery, parse_search,
@@ -209,7 +211,7 @@ mod tests {
         assert_eq!(written(0..=Y2025 - 1), "modified:<2025-01-01");
         assert_eq!(written(NOV_2_2026..=u32::MAX), "modified:>2026-11-01");
         assert_eq!(
-            written(NOV_1_2026..=Y2026 + 40 * DAY - 1),
+            written(RangeInclusive::new(NOV_1_2026, Y2026 + 40 * DAY - 1)),
             "modified:>2026-10-31 modified:<2026-02-10",
             "an empty range keeps both bounds"
         );
@@ -232,7 +234,11 @@ mod tests {
         assert_eq!(written(0..=4095), "size:<4KB");
         assert_eq!(written(0..=0), "size:<1B", "empty files");
         assert_eq!(written(1537..=u64::MAX), "size:>1536B");
-        assert_eq!(written(1..=0), "size:>0B size:<1B", "nothing can pass");
+        assert_eq!(
+            written(RangeInclusive::new(1, 0)),
+            "size:>0B size:<1B",
+            "nothing can pass"
+        );
     }
 
     /// A small seeded generator (xorshift64*): the same filters on every run, no dependency.

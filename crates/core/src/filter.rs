@@ -469,7 +469,7 @@ mod tests {
     fn the_name_search_keeps_the_files_whose_name_matches() {
         let t = drive();
         assert_eq!(passing(&t, &named("*.MP4")), ["a.mp4"], "no orphan");
-        assert_eq!(passing(&t, &named("X")), ["notepad.exe"]);
+        assert_eq!(passing(&t, &named("PAD")), ["notepad.exe"]);
         assert!(passing(&t, &named("zzz")).is_empty());
     }
 
