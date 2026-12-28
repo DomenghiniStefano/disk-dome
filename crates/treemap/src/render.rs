@@ -165,7 +165,11 @@ struct Paint {
 #[allow(clippy::large_enum_variant)]
 pub(crate) enum DataColours {
     Category([[Rgb; SHADES]; CATEGORIES]),
-    Age { now: u32, ramp: [Rgb; AGES] },
+    Age {
+        now: u32,
+        ramp: [Rgb; AGES],
+        undated: Rgb,
+    },
 }
 
 impl DataColours {
@@ -176,18 +180,21 @@ impl DataColours {
             }
             Fill::Age { now, ramp } => DataColours::Age {
                 now,
-                ramp: ramp.0.map(channels),
+                ramp: ramp.ages.map(channels),
+                undated: channels(ramp.undated),
             },
         }
     }
 
-    /// The colour of an entry of `category` in `shade` (its place in the [`Palette`]) last modified at `mtime`.
+    /// The colour of an entry of `category` in `shade` (its place in the [`Palette`]) last modified at `mtime`; by age,
+    /// an entry with no date (`mtime` 0, as core's date views leave it out) in the neutral colour, not the oldest.
     pub(crate) fn of(&self, category: u8, shade: u8, mtime: u32) -> Rgb {
         match self {
             DataColours::Category(rows) => {
                 rows[usize::from(category) % CATEGORIES][usize::from(shade) % SHADES]
             }
-            DataColours::Age { now, ramp } => ramp[age_bucket(mtime, *now)],
+            DataColours::Age { undated, .. } if mtime == 0 => *undated,
+            DataColours::Age { now, ramp, .. } => ramp[age_bucket(mtime, *now)],
         }
     }
 }
@@ -535,6 +542,8 @@ fn free_space(band: &mut Band, r: &Rect, clip: Rect, paint: &Paint) {
 
 #[cfg(test)]
 mod tests {
+    use diskdome_core::DAY;
+
     use super::{Dim, Palette, Renderer, Theme, rgba};
     use crate::colouring::{AgeRamp, Colouring, Fill};
     use crate::layout::Layout;
@@ -636,22 +645,20 @@ mod tests {
         assert_eq!(middle(&layout, &pixels, small), rgba(SHADED[0]), "the base");
     }
 
-    /// «Colours: Age» paints a file in its age bucket's colour of the ramp, whatever its category and shade.
-    #[test]
-    fn by_age_a_file_takes_its_age_buckets_colour() {
-        const NOW: u32 = 1_798_329_600;
-        const DAY: u32 = 86_400;
-        const RAMP: AgeRamp = AgeRamp([0xffb984, 0xe79551, 0xba7c4c, 0x8e6445, 0x664d3a, 0x453b33]);
-        let mut t = SimpleTree::new();
-        let recent = t.add_file(SimpleTree::ROOT, 300, 3, 5);
-        let old = t.add_file(SimpleTree::ROOT, 100, 3, 5);
-        t.set_shade(recent, 2);
-        t.set_mtime(recent, NOW - 2 * DAY);
-        t.set_mtime(old, NOW - 400 * DAY);
-        t.finish();
+    /// The «now» of the age tests.
+    const NOW: u32 = 1_798_329_600;
+    /// `Data.age`, newest first, and `Data.colour(other, base)` for no date.
+    const RAMP: AgeRamp = AgeRamp {
+        ages: [0xffb984, 0xe79551, 0xba7c4c, 0x8e6445, 0x664d3a, 0x453b33],
+        undated: 0x55585d,
+    };
+
+    /// The files of a tree, each with its `mtime`, laid out at `SIZE` in Flat and painted by age: the layout and the
+    /// pixels.
+    fn by_age(t: &SimpleTree) -> (Layout, Vec<u32>) {
         let mut layout = Layout::new();
         layout.compute(
-            &t,
+            t,
             SimpleTree::ROOT,
             SIZE.0,
             SIZE.1,
@@ -667,8 +674,39 @@ mod tests {
             None,
             &mut pixels,
         );
-        assert_eq!(middle(&layout, &pixels, recent), rgba(RAMP.0[0]), "7 days");
-        assert_eq!(middle(&layout, &pixels, old), rgba(RAMP.0[4]), "3 years");
+        (layout, pixels)
+    }
+
+    /// «Colours: Age» paints a file in its age bucket's colour of the ramp, whatever its category and shade.
+    #[test]
+    fn by_age_a_file_takes_its_age_buckets_colour() {
+        let mut t = SimpleTree::new();
+        let recent = t.add_file(SimpleTree::ROOT, 300, 3, 5);
+        let old = t.add_file(SimpleTree::ROOT, 100, 3, 5);
+        t.set_shade(recent, 2);
+        t.set_mtime(recent, NOW - 2 * DAY);
+        t.set_mtime(old, NOW - 400 * DAY);
+        t.finish();
+        let (layout, pixels) = by_age(&t);
+        assert_eq!(middle(&layout, &pixels, recent), rgba(RAMP.ages[0]), "7 days");
+        assert_eq!(middle(&layout, &pixels, old), rgba(RAMP.ages[4]), "3 years");
+    }
+
+    /// A file with no date has no age: «Colours: Age» paints it in the neutral colour, not as the oldest.
+    #[test]
+    fn by_age_an_undated_file_takes_the_neutral_colour() {
+        let mut t = SimpleTree::new();
+        let dated = t.add_file(SimpleTree::ROOT, 300, 3, 5);
+        let undated = t.add_file(SimpleTree::ROOT, 100, 3, 5);
+        t.set_mtime(dated, NOW - 2_000 * DAY);
+        t.finish();
+        let (layout, pixels) = by_age(&t);
+        assert_eq!(middle(&layout, &pixels, dated), rgba(RAMP.ages[5]), "older");
+        assert_eq!(
+            middle(&layout, &pixels, undated),
+            rgba(RAMP.undated),
+            "no date"
+        );
     }
 
     /// `colour` with `opacity` of it left over `bg` (§ 4.4 «Highlight», `Opacity.dimmed`), per channel.

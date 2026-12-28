@@ -15,9 +15,14 @@ pub enum Colouring {
     Age { now: u32 },
 }
 
-/// The age ramp, `0xRRGGBB`, newest bucket first: `Data.age` of `d7`, `m1`, `m6`, `y1`, `y3`, `older`.
+/// The colours of «Colours: Age», `0xRRGGBB`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AgeRamp(pub [u32; AGES]);
+pub struct AgeRamp {
+    /// Newest bucket first: `Data.age` of `d7`, `m1`, `m6`, `y1`, `y3`, `older`.
+    pub ages: [u32; AGES],
+    /// A file with no date (`mtime` 0) has no age: in no bucket, it is painted in this neutral colour.
+    pub undated: u32,
+}
 
 /// What the data is painted with: the [`Colouring`] chosen, with the colours it needs.
 #[derive(Debug, Clone, Copy)]
