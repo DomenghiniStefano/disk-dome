@@ -687,7 +687,8 @@ mod tests {
     fn a_place_inside_a_rebuildable_folder_is_freed_with_it() {
         let mut d = Drive::new();
         let cache = d.path(r"Users\me\AppData\Local\npm-cache");
-        let temp = d.path(r"Users\me\AppData\Local\npm-cache\Temp");
+        // Built from the cache: `path` finds no folder made before `finish`, it would make a second `npm-cache`.
+        let temp = d.dir(cache, "Temp");
         let old = d.file(temp, "a.tmp", 5);
         d.age(old, 2 * DAY);
         let t = d.finish();
