@@ -813,7 +813,7 @@ mod tests {
         assert!(!s.compact && !s.ready_filters_added && !s.window.maximized);
         assert_eq!(
             (s.map_style, s.map_palette, s.map_names),
-            (MapStyle::Vignette, DataPalette::Standard, NamesMode::Many)
+            (MapStyle::Folders, DataPalette::Standard, NamesMode::Many)
         );
         assert_eq!(
             (s.map_shape, s.map_colours, s.map_free_space),

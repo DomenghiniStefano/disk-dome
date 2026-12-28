@@ -65,6 +65,7 @@ pub const POLL: Duration = Duration::from_millis(150);
 /// what the walk will count, and the index's records read leave the tree to build and hand over.
 const CAP_PER_MILLE: u64 = 990;
 const PER_MILLE: u64 = 1000;
+const BYTES_PER_MB: f64 = 1024.0 * 1024.0;
 
 /// A scan's end, sent by its worker: the running scan's id and what it read, or why it read nothing.
 type Ended = (i32, Result<Walked, Failure>);
@@ -80,6 +81,8 @@ enum Failure {
 struct Walked {
     tree: SharedTree,
     prepared: Prepared,
+    /// How it was read in the end: an index read of a drive that is not NTFS walks its folders.
+    mode: ScanMode,
     stopped: bool,
     unreadable: u64,
 }
@@ -90,6 +93,7 @@ impl Walked {
         Self {
             prepared: crate::explore::prepare(tree.clone()),
             tree,
+            mode: ScanMode::Folders,
             stopped: scan.stopped,
             unreadable: scan.unreadable,
         }
@@ -97,11 +101,15 @@ impl Walked {
 
     /// A drive's whole index: it is all or nothing, never stopped half-way, every folder read.
     fn of_index(tree: Tree) -> Self {
-        Self::of(FolderScan {
+        let walked = Self::of(FolderScan {
             tree,
             stopped: false,
             unreadable: 0,
-        })
+        });
+        Self {
+            mode: ScanMode::Index,
+            ..walked
+        }
     }
 }
 
@@ -114,6 +122,8 @@ struct Running {
     progress: Arc<ScanProgress>,
     /// Where the scan starts («E:\»), for the log.
     root: PathBuf,
+    /// When the scan was asked for, for the log.
+    started: Instant,
     /// The tab as it was before this scan, put back if the scan fails.
     before: (DriveScanState, f32, SharedString),
     /// The drive's index is read, not its folders.
@@ -200,6 +210,8 @@ struct Record {
     prepared: Option<Prepared>,
     /// When `tree` was read, Unix seconds.
     scanned_at: i64,
+    /// How long the scan that gave `tree` took, whole seconds; 0 when it is not known.
+    took_seconds: i32,
     notice: ScanNotice,
     /// Folders the last walk could not list; 0 once the user closed the bar.
     unreadable: u64,
@@ -232,6 +244,7 @@ impl Scans {
             tree: None,
             prepared: None,
             scanned_at: 0,
+            took_seconds: 0,
             notice: ScanNotice::None,
             unreadable: 0,
         });
@@ -396,6 +409,7 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
             total,
             progress: progress.clone(),
             root: root_of(drive),
+            started: Instant::now(),
             before: (drive.state, drive.progress, drive.progress_text.clone()),
             index: matches!(read, Read::Index(..)),
             first_read: None,
@@ -698,6 +712,25 @@ fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<Walked, Fai
             if is_current(window, &running.drive) {
                 show_tree(shared, &running.drive);
             }
+            // After the hand-over, so the time includes what Explore does with the tree.
+            let took = running.started.elapsed();
+            shared
+                .scans
+                .borrow_mut()
+                .record_mut(&running.drive)
+                .took_seconds = whole_seconds(took);
+            eprintln!(
+                "{}",
+                scan_log_line(
+                    &running.root,
+                    scan.mode,
+                    scan.stopped,
+                    took,
+                    running.progress.files() + running.progress.folders(),
+                    // Committed memory, the figure `docs/architecture.md` gives for a scan.
+                    diskdome_platform::memory().map(|memory| memory.peak_private),
+                )
+            );
         }
         Err(error) => {
             eprintln!("scan: {} was not read: {error:?}", running.root.display());
@@ -711,6 +744,37 @@ fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<Walked, Fai
             });
         }
     }
+}
+
+/// A scan's duration as the status bar says it: the nearest second, never «0 s» (0 means not known).
+fn whole_seconds(took: Duration) -> i32 {
+    took.as_secs_f64().round().max(1.0) as i32
+}
+
+/// The log's line for a scan that gave a tree: what to compare between runs. `peak_bytes` is this process's since its
+/// launch, `None` where it is not measured; the elevated scanner's memory is not in it.
+fn scan_log_line(
+    root: &Path,
+    mode: ScanMode,
+    stopped: bool,
+    elapsed: Duration,
+    entries: u64,
+    peak_bytes: Option<u64>,
+) -> String {
+    let end = if stopped { "stopped after" } else { "done in" };
+    let mode = match mode {
+        ScanMode::Folders => "walk",
+        ScanMode::Index => "index",
+    };
+    let peak = peak_bytes.map_or_else(
+        || "not measured".to_owned(),
+        |bytes| format!("{:.0} MB", bytes as f64 / BYTES_PER_MB),
+    );
+    format!(
+        "scan: {} {end} {:.2} s ({mode}), {entries} entries, peak {peak}",
+        root.display(),
+        elapsed.as_secs_f64(),
+    )
 }
 
 /// The engine's code as the info bar's notice (§ 6.14).
@@ -815,6 +879,7 @@ fn view(scans: &Scans, drive: &str) -> ScanView {
             ));
             view.scanned_date = at.date_text().into();
             view.scanned_time = at.time_text().into();
+            view.took_seconds = record.took_seconds;
         }
     }
     view
@@ -853,7 +918,7 @@ fn update_operation(shared: &Shared, id: i32, change: impl Fn(Operation) -> Oper
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
@@ -861,8 +926,8 @@ mod tests {
     use diskdome_platform::elevated::ElevatedError;
     use diskdome_scan_fs::ScanError;
 
-    use super::{Failure, Running, notice_of, seconds_left};
-    use crate::generated::{DriveScanState, ScanNotice, ScanPhase};
+    use super::{Failure, Running, notice_of, scan_log_line, seconds_left};
+    use crate::generated::{DriveScanState, ScanMode, ScanNotice, ScanPhase};
 
     /// A walk of a drive with 1000 bytes used that has counted `bytes`.
     fn running(bytes: u64) -> Running {
@@ -874,6 +939,7 @@ mod tests {
             total: 1000,
             progress,
             root: PathBuf::from("E:\\"),
+            started: Instant::now(),
             before: (DriveScanState::NotScanned, 0.0, "".into()),
             index: false,
             first_read: None,
@@ -955,6 +1021,22 @@ mod tests {
             ..running(420)
         };
         assert_eq!(walk.share(), (0.0, "".into()));
+    }
+
+    #[test]
+    fn the_log_line_gives_the_time_the_entries_and_the_peak() {
+        let line = |mode, stopped, peak| {
+            let elapsed = Duration::from_millis(31_420);
+            scan_log_line(Path::new("C:\\"), mode, stopped, elapsed, 3_412_345, peak)
+        };
+        assert_eq!(
+            line(ScanMode::Folders, false, Some(412 * 1024 * 1024)),
+            "scan: C:\\ done in 31.42 s (walk), 3412345 entries, peak 412 MB"
+        );
+        assert_eq!(
+            line(ScanMode::Index, true, None),
+            "scan: C:\\ stopped after 31.42 s (index), 3412345 entries, peak not measured"
+        );
     }
 
     #[test]

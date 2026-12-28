@@ -35,7 +35,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use diskdome_core::{ScanProgress, Summary, Tree};
 use diskdome_platform::VolumeSpace;
@@ -46,7 +46,8 @@ use diskdome_platform::volumes::{Volume, VolumeKind};
 use diskdome_scan_fs::{FolderScan, ScanError};
 use diskdome_ui::generated::{
     Drive, DriveScanState, DrivesApi, ExploreApi, MainWindow, OperationKind, OperationsApi,
-    ScanApi, ScanMode, ScanNotice, Size, TableGesture, TableRow, Theme, ThemeMode,
+    ScanApi, ScanLook, ScanMode, ScanNotice, ScanView, Size, TableGesture, TableRow, Theme,
+    ThemeMode,
 };
 use diskdome_ui::{main_window, scan, scan_time};
 use dome_ui_headless::Headless;
@@ -1021,6 +1022,7 @@ fn resume_scans_again_keeping_the_partial_scan() {
 /// § 2.2 «Ready»: the section bar, and when C: was scanned in the status bar.
 #[test]
 fn a_finished_scan_says_when_it_was_scanned() {
+    let asked = Instant::now();
     let (mut headless, window, fake) = scanning_c();
     let offset = local_offset_seconds();
     let before = scan_time::local_time(scan_time::now(), offset).time_text();
@@ -1030,14 +1032,41 @@ fn a_finished_scan_says_when_it_was_scanned() {
     });
     let after = scan_time::local_time(scan_time::now(), offset).time_text();
     assert!(shows(&window, "Sections", AccessibleRole::TabList));
+    // The nearest second of what the scan can have taken, never under 1.
+    let most = asked.elapsed().as_secs_f64().round().max(1.0) as u64;
     assert!(
-        [before, after].iter().any(|time| shows(
-            &window,
-            &format!("scanned today at {time}"),
-            AccessibleRole::Text
-        )),
-        "the status bar says when"
+        [before, after].iter().any(|time| (1..=most).any(|seconds| {
+            shows(
+                &window,
+                &format!("scanned today at {time} in {seconds} s"),
+                AccessibleRole::Text,
+            )
+        })),
+        "the status bar says when and how long it took"
     );
+}
+
+/// The status bar's words for a scan's duration: seconds under a minute, minutes and seconds from there, none when it
+/// is not known.
+#[test]
+fn the_duration_is_said_in_minutes_from_a_minute() {
+    let (_headless, window, _scans) = open();
+    let look = window.global::<ScanLook>();
+    for (took_seconds, said) in [
+        (0, "scanned today at 16:10"),
+        (59, "scanned today at 16:10 in 59 s"),
+        (60, "scanned today at 16:10 in 1 min 0 s"),
+        (95, "scanned today at 16:10 in 1 min 35 s"),
+    ] {
+        let view = ScanView {
+            scanned: true,
+            scanned_today: true,
+            scanned_time: "16:10".into(),
+            took_seconds,
+            ..ScanView::default()
+        };
+        assert_eq!(look.invoke_scanned(view), said);
+    }
 }
 
 /// § 2.2 «Error»: a walk that cannot start brings the call to action back under a danger info bar.
