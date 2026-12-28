@@ -207,6 +207,22 @@ stale. On the interface's thread Explore takes the read lock once per call and n
 (`crates/ui/src/explore_tree.rs`): a second read on the same thread can wait forever behind a writer queued between the
 two.
 
+Changes made outside the app come from the volume's USN change journal (`diskdome_platform::usn`), read with the
+user's own rights: `Journal::open(letter)` opens the volume for attributes only and starts at the journal's end, and
+`Journal::read(stop)` (`FSCTL_READ_UNPRIVILEGED_USN_JOURNAL`) waits inside Windows until the journal grows
+(`BytesToWaitFor`), so an idle drive costs no CPU; the stop flag is looked at every 250 ms and cancels the wait. The
+errors are codes: `AccessDenied` (this user may not read it), `NotActive` (no journal), `Wrapped` (changes were lost:
+«Scan again», § 6.17) and `VolumeGone`. `Journal::changes` folds a batch into one `FileChange` per file, in the order
+each first appears and with its last state: `Gone`, or `Now` with its folder, name, attributes and, after a change that
+can alter them, its sizes and dates (`OpenFileById` with the user's rights; none when the user may not open the file,
+and the tree keeps its own). `diskdome_core::changes::apply` brings the tree to those states through the edits above:
+a change carries a state, not a difference, so one the scan already saw changes nothing. A record of the scan is its
+own slot; a record created since takes a new slot, remembered in `Records`; a change whose folder comes later in the
+batch waits for it, and one whose folder is not in the tree is counted as missed. A name added to or taken from a
+hard-linked file is not followed until the next scan. `diskdome-cli usn C:` reads the journal as the current user and
+prints the changes; `cargo run -p diskdome-core --release --example changes_bench` times a 100,000-change burst
+(§ 12 test 3).
+
 ## Administrator rights
 
 - The interface always runs with the user's normal rights: deletions use the user's rights, and drag and drop
