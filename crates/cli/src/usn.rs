@@ -22,11 +22,13 @@ struct Seen {
     batches: u64,
     records: u64,
     changes: u64,
-    /// Records without a name: what the unprivileged read withholds, if anything.
+    /// Records without a name: the unprivileged read withholds them all.
     nameless: u64,
+    /// Changes still without a name once their file is opened by reference: gone since, or not this user's to open.
+    unnamed: u64,
     /// Changed files whose sizes this user could not read.
     sizeless: u64,
-    /// Time spent folding the records and asking the sizes.
+    /// Time spent folding the records and asking the names and sizes.
     folding: Duration,
 }
 
@@ -62,13 +64,14 @@ pub fn run(args: &Args) -> Result<(), String> {
         result
     });
     println!(
-        "{:.1} s: {} batches, {} records, {} changes; {} records without a name, {} changes without sizes; \
-         folding and sizes {:.3} s",
+        "{:.1} s: {} batches, {} records, {} changes; {} records without a name, {} changes without a name, {} without sizes; \
+         folding, names and sizes {:.3} s",
         secs(start.elapsed()),
         seen.batches,
         seen.records,
         seen.changes,
         seen.nameless,
+        seen.unnamed,
         seen.sizeless,
         secs(seen.folding)
     );
@@ -80,7 +83,7 @@ fn read(
     journal: &mut Journal,
     stop: &AtomicBool,
     seen: &mut Seen,
-) -> Result<(), diskdome_platform::usn::UsnError> {
+) -> Result<(), diskdome_platform::usn::UsnFailure> {
     while !stop.load(Ordering::Relaxed) {
         let batch = journal.read(stop)?;
         if batch.is_empty() {
@@ -104,6 +107,9 @@ fn read(
                     stat,
                     ..
                 } => {
+                    if name.is_empty() {
+                        seen.unnamed += 1;
+                    }
                     let what = if *dir {
                         "folder".to_string()
                     } else if let Some(s) = stat {

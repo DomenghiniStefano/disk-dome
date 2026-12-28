@@ -301,9 +301,9 @@ many features as possible»).
 
 Every view below uses **only what the scan already reads**: from the `$MFT`, for every file, size, allocated
 size, last-modified date, attributes (hidden, system, compressed, sparse, reparse point) and link count; from
-the USN journal, what changes while DiskDome is open. No extra pass over the disk, no file is opened, nothing is
-written. A view whose data is missing in a scan mode (no-admin walk, a drive that is not NTFS) says so with an
-`EmptyState` and what to do; it never shows invented numbers.
+the USN journal, what changes while DiskDome is open. No extra pass over the disk, no file is read (a file the
+journal says changed is opened for its attributes only), nothing is written. A view whose data is missing in a scan
+mode (no-admin walk, a drive that is not NTFS) says so with an `EmptyState` and what to do; it never shows invented numbers.
 
 | View | Where in the app | Data | Answers |
 | --- | --- | --- | --- |
