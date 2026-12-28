@@ -15,9 +15,10 @@ pub use statistics::{
 use crate::parallel::in_ranges;
 use crate::{FilteredTotals, NONE, Tree, flag};
 
-/// The entries a view counts: those below `root` (the zoom root) that pass the filter, when there is one.
+/// The entries a view counts: those below `root` (the zoom root) that pass the filter, when there is one. Public for
+/// its sizes under the filter (`Scope::size`), which the interface's Overview reads too.
 #[derive(Clone, Copy)]
-pub(crate) struct Scope<'a> {
+pub struct Scope<'a> {
     pub tree: &'a Tree,
     pub root: u32,
     filtered: Option<&'a FilteredTotals>,

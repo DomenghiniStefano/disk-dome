@@ -935,6 +935,10 @@ msgctxt "InfoBar"
 msgid "{}: {}"
 msgstr "{}: {}"
 
+msgctxt "ItemRow"
+msgid "Show"
+msgstr ""
+
 msgctxt "MainStatusBar"
 msgid "Drive's index"
 msgstr "Indice del disco"
@@ -1348,8 +1352,200 @@ msgid "More"
 msgstr "Altro"
 
 msgctxt "OverviewScreen"
+msgid "All"
+msgstr "Tutti"
+
+msgctxt "OverviewScreen"
+msgid "Counting what is on {0}…"
+msgstr "Sto contando cosa c'è su {0}…"
+
+msgctxt "OverviewScreen"
+msgid "File types"
+msgstr "Tipi di file"
+
+msgctxt "OverviewScreen"
+msgid "Free up space…"
+msgstr "Libera spazio…"
+
+msgctxt "OverviewScreen"
+msgid "Largest files"
+msgstr "File più grandi"
+
+msgctxt "OverviewScreen"
+msgid "Map of {0}"
+msgstr "Mappa di {0}"
+
+msgctxt "OverviewScreen"
+msgid "Map"
+msgstr "Mappa"
+
+msgctxt "OverviewScreen"
+msgid "Open the map"
+msgstr "Apri la mappa"
+
+msgctxt "OverviewScreen"
 msgid "Overview"
 msgstr "Panoramica"
+
+msgctxt "OverviewScreen"
+msgid "Show"
+msgstr "Mostra"
+
+msgctxt "OverviewScreen"
+msgid "The larger the shape, the more space it takes; the colours are file types."
+msgstr "Più grande è la forma, più spazio occupa; i colori sono i tipi di file."
+
+msgctxt "OverviewScreen"
+msgid "Where the space goes"
+msgstr "Dove va lo spazio"
+
+msgctxt "OverviewScreen"
+msgid "Windows' space"
+msgstr "Spazio di Windows"
+
+msgctxt "OverviewScreen"
+msgid "You can free"
+msgstr "Puoi liberare"
+
+msgctxt "OverviewScreen"
+msgid "of the drive. DiskDome never changes these files: each button opens Windows' own tool."
+msgstr "dell'unità. DiskDome non modifica mai questi file: ogni pulsante apre lo strumento di Windows."
+
+msgctxt "OverviewScreen"
+msgid "up to {0}"
+msgstr "fino a {0}"
+
+msgctxt "OverviewScreen"
+msgid "{0} holds {1}. The biggest thing is {2} ({3}). Clean-up found nothing to free."
+msgstr "{0} contiene {1}. Ciò che occupa di più: {2} ({3}). La pulizia non ha trovato niente da liberare."
+
+msgctxt "OverviewScreen"
+msgid "{0} holds {1}. The biggest thing is {2} ({3}). You can free up to {4} without touching personal files."
+msgstr "{0} contiene {1}. Ciò che occupa di più: {2} ({3}). Puoi liberare fino a {4} senza toccare i file personali."
+
+msgctxt "OverviewScreen"
+msgid "{0} holds {1}. The biggest things are {2} ({3}) and {4} ({5}). Clean-up found nothing to free."
+msgstr "{0} contiene {1}. Ciò che occupa di più: {2} ({3}) e {4} ({5}). La pulizia non ha trovato niente da liberare."
+
+msgctxt "OverviewScreen"
+msgid "{0} holds {1}. The biggest things are {2} ({3}) and {4} ({5}). You can free up to {6} without touching personal files."
+msgstr "{0} contiene {1}. Ciò che occupa di più: {2} ({3}) e {4} ({5}). Puoi liberare fino a {6} senza toccare i file personali."
+
+msgctxt "OverviewScreen"
+msgid "{0} holds {1}."
+msgstr "{0} contiene {1}."
+
+msgctxt "OverviewScreen"
+msgid "{0} is {1} full: {2} used, {3} free. The biggest thing is {4} ({5}). Clean-up found nothing to free."
+msgstr "{0} è piena al {1}: {2} usati, {3} liberi. Ciò che occupa di più: {4} ({5}). La pulizia non ha trovato niente da liberare."
+
+msgctxt "OverviewScreen"
+msgid "{0} is {1} full: {2} used, {3} free. The biggest thing is {4} ({5}). You can free up to {6} without touching personal files."
+msgstr "{0} è piena al {1}: {2} usati, {3} liberi. Ciò che occupa di più: {4} ({5}). Puoi liberare fino a {6} senza toccare i file personali."
+
+msgctxt "OverviewScreen"
+msgid "{0} is {1} full: {2} used, {3} free. The biggest things are {4} ({5}) and {6} ({7}). Clean-up found nothing to free."
+msgstr "{0} è piena al {1}: {2} usati, {3} liberi. Ciò che occupa di più: {4} ({5}) e {6} ({7}). La pulizia non ha trovato niente da liberare."
+
+msgctxt "OverviewScreen"
+msgid "{0} is {1} full: {2} used, {3} free. The biggest things are {4} ({5}) and {6} ({7}). You can free up to {8} without touching personal files."
+msgstr "{0} è piena al {1}: {2} usati, {3} liberi. Ciò che occupa di più: {4} ({5}) e {6} ({7}). Puoi liberare fino a {8} senza toccare i file personali."
+
+msgctxt "OverviewScreen"
+msgid "{0} is {1} full: {2} used, {3} free."
+msgstr "{0} è piena al {1}: {2} usati, {3} liberi."
+
+msgctxt "OverviewScreen"
+msgid "{0} of {1}"
+msgstr "{0} di {1}"
+
+msgctxt "OverviewScreen"
+msgid "{0} used"
+msgstr "Spazio usato su {0}"
+
+msgctxt "OverviewScreen"
+msgid "{n} file"
+msgid_plural "{n} files"
+msgstr[0] "{n} file"
+msgstr[1] "{n} file"
+
+msgctxt "OverviewScreen"
+msgid "{n} item"
+msgid_plural "{n} items"
+msgstr[0] "{n} elemento"
+msgstr[1] "{n} elementi"
+
+msgctxt "OverviewWords"
+msgid "Copies Windows keeps to undo changes to the system."
+msgstr "Copie che Windows tiene per annullare le modifiche al sistema."
+
+msgctxt "OverviewWords"
+msgid "Disk Cleanup"
+msgstr "Pulizia disco"
+
+msgctxt "OverviewWords"
+msgid "Downloads not modified for over a year"
+msgstr "Download non modificati da oltre un anno"
+
+msgctxt "OverviewWords"
+msgid "Hibernation file"
+msgstr "File di ibernazione"
+
+msgctxt "OverviewWords"
+msgid "If you don't use hibernation, Windows can remove it."
+msgstr "Se non usi l'ibernazione, Windows può rimuoverlo."
+
+msgctxt "OverviewWords"
+msgid "Memory Windows moves to the drive when the RAM runs short."
+msgstr "Memoria che Windows sposta sull'unità quando la RAM non basta."
+
+msgctxt "OverviewWords"
+msgid "Open the Recycle Bin"
+msgstr "Apri il Cestino"
+
+msgctxt "OverviewWords"
+msgid "Page file"
+msgstr "File di paging"
+
+msgctxt "OverviewWords"
+msgid "Partly hard links: the real space is smaller."
+msgstr "In parte collegamenti fisici: lo spazio reale è minore."
+
+msgctxt "OverviewWords"
+msgid "Performance options"
+msgstr "Opzioni prestazioni"
+
+msgctxt "OverviewWords"
+msgid "Power options"
+msgstr "Opzioni risparmio energia"
+
+msgctxt "OverviewWords"
+msgid "Rebuildable folders"
+msgstr "Cartelle ricostruibili"
+
+msgctxt "OverviewWords"
+msgid "Recycle Bin"
+msgstr "Cestino"
+
+msgctxt "OverviewWords"
+msgid "Restore points"
+msgstr "Punti di ripristino"
+
+msgctxt "OverviewWords"
+msgid "System protection"
+msgstr "Protezione sistema"
+
+msgctxt "OverviewWords"
+msgid "Temporary files"
+msgstr "File temporanei"
+
+msgctxt "OverviewWords"
+msgid "Updates and components"
+msgstr "Aggiornamenti e componenti"
+
+msgctxt "OverviewWords"
+msgid "What you deleted, until you empty it."
+msgstr "Quello che hai eliminato, finché non lo svuoti."
 
 msgctxt "ProgressBar"
 msgid "Error"
@@ -1690,6 +1886,54 @@ msgid "{0} item · {1}"
 msgid_plural "{0} items · {1}"
 msgstr[0] "{0} elemento · {1}"
 msgstr[1] "{0} elementi · {1}"
+
+msgctxt "Sentence"
+msgid "archives"
+msgstr "archivi"
+
+msgctxt "Sentence"
+msgid "audio"
+msgstr "audio"
+
+msgctxt "Sentence"
+msgid "build output"
+msgstr "file di compilazione"
+
+msgctxt "Sentence"
+msgid "data"
+msgstr "dati"
+
+msgctxt "Sentence"
+msgid "documents"
+msgstr "documenti"
+
+msgctxt "Sentence"
+msgid "game data"
+msgstr "dati di gioco"
+
+msgctxt "Sentence"
+msgid "images"
+msgstr "immagini"
+
+msgctxt "Sentence"
+msgid "other files"
+msgstr "altri file"
+
+msgctxt "Sentence"
+msgid "programs"
+msgstr "programmi"
+
+msgctxt "Sentence"
+msgid "source code"
+msgstr "codice sorgente"
+
+msgctxt "Sentence"
+msgid "system files"
+msgstr "file di sistema"
+
+msgctxt "Sentence"
+msgid "video"
+msgstr "video"
 
 msgctxt "Splitter"
 msgid "Resize"

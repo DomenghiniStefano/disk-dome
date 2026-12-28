@@ -312,7 +312,7 @@ fn drive_row(window: &MainWindow, drive: &str) -> Option<Drive> {
 }
 
 /// The shown tab's section, whether Back and Forward can go, and its drive's summary; with no scan shown, nothing to go
-/// back to.
+/// back to. The Overview counts its figures when it is the section shown (`crate::overview`).
 fn show(window: &MainWindow) {
     let (drive, section, back, forward) = NAVIGATION.with_borrow(|navigation| {
         navigation.shown_tab().map_or_else(
@@ -341,6 +341,7 @@ fn show(window: &MainWindow) {
         });
     api.set_used_text(used);
     api.set_free_text(free);
+    crate::overview::show(window);
 }
 
 #[cfg(test)]

@@ -289,6 +289,7 @@ impl Scanner {
         }
         crate::explore::forget(drive);
         crate::filters::forget(drive);
+        crate::overview::forget(drive);
         update_drive(&window, drive, |row| Drive {
             state: DriveScanState::NotScanned,
             has_scan: false,
@@ -689,6 +690,7 @@ fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<Walked, Fai
             // new one below.
             crate::explore::forget(&running.drive);
             crate::filters::forget_scan(&running.drive);
+            crate::overview::forget(&running.drive);
             update_drive(window, &running.drive, |row| Drive {
                 state: if scan.stopped {
                     DriveScanState::Stopped

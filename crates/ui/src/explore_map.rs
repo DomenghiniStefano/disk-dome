@@ -255,7 +255,7 @@ pub fn ui_style(style: MapStyle) -> UiStyle {
 
 /// What the map is drawn with: the header's options, what the scan shown allows (dates for «Colours: Age», a drive for
 /// its free space, said back to the header), the style and the legend's sizes of the screen, at the window's scale.
-fn options(api: &ExploreApi<'_>, scale: f32, map: &MapView) -> MapOptions {
+pub(crate) fn options(api: &ExploreApi<'_>, scale: f32, map: &MapView) -> MapOptions {
     let space = FREE_SPACE.with_borrow(|free| free.as_ref().and_then(|free| free()));
     let dated = map.drive.dated();
     api.set_map_on_drive(space.is_some());
@@ -608,7 +608,7 @@ pub(crate) fn show_trail(api: &ExploreApi<'_>, map: &MapView) {
 }
 
 /// What the screen says its theme looks like now, and the window's data colours.
-fn map_colours(api: &ExploreApi<'_>, look: &dyn Look) -> Colours {
+pub(crate) fn map_colours(api: &ExploreApi<'_>, look: &dyn Look) -> Colours {
     let theme = MapTheme {
         bg: rgb(api.get_map_bg()),
         ink: rgb(api.get_map_ink()),

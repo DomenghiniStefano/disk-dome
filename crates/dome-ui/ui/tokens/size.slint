@@ -252,6 +252,12 @@ export global Size {
     out property <length> empty-w: dialog-sm;
     // The gap between a card's header and its content, and between the blocks of its content: the toolbar groups' gap.
     out property <length> card-gap: Spacing.group-gap;
+    // The gap between cards laid in a grid (`docs/screens.md` § 4.5: the Overview's cards 12 px apart).
+    out property <length> card-grid-gap: Spacing.space-12;
+    // The padding around a section's screen of cards (§ 4.5: the Overview's grid sits 12 px in, its cards' gap).
+    out property <length> screen-pad: Spacing.space-12;
+    // A card holding a small map beside other cards (§ 4.5: the Overview's map card, 484 wide on the canvas).
+    out property <length> treemap-card-w: 484px;
 
     // Splitter and bars (`crates/dome-ui/ui/components/splitter/`, `tool-bar/`, `panel-header/`, `status-bar/`,
     // `bar-separator/`)

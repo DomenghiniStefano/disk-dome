@@ -103,6 +103,7 @@ pub fn from_volume(volume: &Volume) -> Drive {
         used_text: text(used),
         total_text: text(space.capacity),
         state: DriveScanState::NotScanned,
+        system: volume.system,
         ..Default::default()
     }
 }
