@@ -12,6 +12,7 @@ pub mod generated {
     slint::include_modules!();
 }
 
+pub mod commands;
 pub mod design_system;
 pub mod drive_fit;
 pub mod drives;

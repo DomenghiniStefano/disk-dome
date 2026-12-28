@@ -1,6 +1,7 @@
 // The section bar (§ 6.11), `tabbar` tall on `bg`, under the toolbar and only once the drive is scanned: the six
 // sections, ordered by use, which the tabs, Ctrl+1…6 (the window's keys) and Back choose through `NavApi`; at the
-// right the drive's summary, «670 GB used · 284 GB free», a ghost button to Statistics.
+// right the drive's summary, «670 GB used · 284 GB free», a ghost button to Statistics. The sections' names and the
+// summary's shortcut are the commands' (`src/commands.rs`).
 
 import {
     Button,
@@ -10,6 +11,7 @@ import {
     Tabs,
     Theme,
 } from "@dome-ui";
+import { CommandName, CommandTexts } from "commands.slint";
 import { NavApi, NavKeys, Section } from "nav-api.slint";
 
 export component SectionBar inherits Rectangle {
@@ -34,12 +36,12 @@ export component SectionBar inherits Rectangle {
 
         Tabs {
             items: [
-                { text: @tr("Overview") },
-                { text: @tr("Explore") },
-                { text: @tr("Clean-up") },
-                { text: @tr("Timeline") },
-                { text: @tr("Statistics") },
-                { text: @tr("Activity") },
+                { text: CommandTexts.label(CommandName.overview) },
+                { text: CommandTexts.label(CommandName.explore) },
+                { text: CommandTexts.label(CommandName.cleanup) },
+                { text: CommandTexts.label(CommandName.timeline) },
+                { text: CommandTexts.label(CommandName.statistics) },
+                { text: CommandTexts.label(CommandName.activity) },
             ];
             accessible-label: @tr("Sections");
             // Both sides write: the tabs as the user chooses, the bar as the section shown changes.
@@ -63,7 +65,7 @@ export component SectionBar inherits Rectangle {
                 variant: ButtonVariant.ghost;
                 size: ButtonSize.small;
                 tooltip: @tr("Open Statistics");
-                tooltip-shortcut: @tr("Ctrl+5");
+                tooltip-shortcut: CommandTexts.shortcut(CommandName.statistics);
                 clicked => {
                     NavApi.go(Section.statistics);
                 }

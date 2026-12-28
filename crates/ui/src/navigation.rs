@@ -277,6 +277,15 @@ fn done_notice(drive: &str, end: ScanEnd) -> NoticeData {
     }
 }
 
+/// The row of the drive whose scan the window shows; none on Start, before a scan or during a drive's first one.
+pub fn shown_drive(window: &MainWindow) -> Option<Drive> {
+    let shown = NAVIGATION.with_borrow(|navigation| navigation.shown.clone());
+    if shown.is_empty() {
+        return None;
+    }
+    drive_row(window, &shown)
+}
+
 /// `drive`'s row among the tabs.
 fn drive_row(window: &MainWindow, drive: &str) -> Option<Drive> {
     window

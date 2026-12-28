@@ -66,8 +66,8 @@ are in `crates/ui/ui/components/`, fed by Rust structs (`src/drives.rs`) and sho
 Explore's `ViewSwitch` (`crates/ui/ui/components/view-switch.slint`) and the status bar's `ActionProgress`
 (`crates/ui/ui/components/action-progress.slint`, `src/operations.rs`), shown over a fake queue of operations.
 The app's main window (`crates/ui/ui/app.slint`, its screens in `crates/ui/ui/screens/`, `src/main_window.rs`) shows
-this PC's drives: the own title bar with the drive tabs, the toolbar with the app menu (its entries disabled until
-their cards), the Start tab and a drive's call to action. «Scan» walks the drive's folders on a worker thread
+this PC's drives: the own title bar with the drive tabs, the toolbar with the app menu, the Start tab and a drive's call
+to action. «Scan» walks the drive's folders on a worker thread
 (`src/scan.rs`: the progress view, the tab's ring, the status bar's operation, Stop with Resume, «scanned today at …»,
 errors), or, in the drive's-index mode, reads an NTFS drive's `$MFT` through the elevated scanner (the UAC prompt owned by
 the window, the time left); the mode is chosen with the line's «Change» (§ 6.7) and offered only from Program Files.
@@ -81,6 +81,10 @@ each tab's section and its 30-step history, Back and Forward with Alt+← / → 
 drive's scan, Explore after a folder's); the sections other than Explore are stubs
 (`crates/ui/ui/screens/section-stub.slint`) until their cards. A scan read to its end says so in the window's notice
 (`crates/ui/ui/screens/notice-api.slint`, `src/notices.rs`; F6 reaches it), and the toolbar scans again or stops.
+The app's commands are one list (`src/commands.rs`, their words in `crates/ui/ui/screens/commands.slint`): each with its
+id, § 6.2 shortcut and keywords, run by the handler its area registers, or disabled with its reason (§ 6.13) until it
+has one. The app menu, the window's keys and the toolbar's and section bar's shortcuts come from it; Help and Report a problem
+open the browser, the system's only from the app's own run (`main_window::run`): every test reaches a silent one.
 The engine also has the file categories and the totals per extension (`diskdome_core::stats`), the tree's in-place edits with their folder totals (`crates/core/src/edit.rs`, shared as `SharedTree`), the filters (the
 per-file predicate, the filtered folder totals, the name search, the written-filter parser, writer and suggestions,
 `diskdome_core::{Filter, FilteredTotals, NameQuery, parse_search, suggest}`), this PC's volumes, a volume's free space, Windows' own tools and the file actions, not yet called by

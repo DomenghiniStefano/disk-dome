@@ -2,19 +2,25 @@
 // scanned drive (§ 6.11), «Stop» while it is scanned again; Settings (`end-items`) and «⋯», the app menu (§ 6.19), at
 // the end, all in one arrows' walk. Search and Filters arrive as the bar's children, between the two groups.
 // Back goes back in the current tab's history (§ 6.11), disabled with none; Forward is Alt+→ alone, as § 2.1 draws no
-// button for it. Settings and every entry of the app menu wait for their own cards, so they are disabled.
+// button for it. The app menu is the commands' (`CommandsApi.app-menu`, `src/commands.rs`): each entry runs its command,
+// and one with no handler yet is disabled with its reason; the bar's own buttons take their names, icons and shortcuts
+// from the list too. Settings waits for its own card, so it is disabled.
 //
 // Not done here, waiting for Dome UI (design cards): a menu row has no trailing `external-link` for «Help» and «Report a
 // problem».
 
 import {
-    Icons,
-    MenuEntryKind,
     ToolBar,
     ToolBarButtonVariant,
     ToolBarItem,
 } from "@dome-ui";
 import { Drive, DriveScanState } from "../components/drive.slint";
+import {
+    CommandLook,
+    CommandName,
+    CommandsApi,
+    CommandTexts,
+} from "commands.slint";
 import { DrivesApi } from "drives-api.slint";
 import { NavApi } from "nav-api.slint";
 import { ScanApi } from "scan-api.slint";
@@ -26,22 +32,22 @@ export component MainToolBar inherits ToolBar {
 
     property <ToolBarItem> back: {
         id: "back",
-        text: @tr("Back"),
-        icon: Icons.arrow-left,
+        text: CommandTexts.label(CommandName.back),
+        icon: CommandLook.icon(CommandName.back),
         icon-only: true,
-        tooltip-shortcut: @tr("Alt+←"),
+        tooltip-shortcut: CommandTexts.shortcut(CommandName.back),
         disabled: !NavApi.can-back
     };
     property <ToolBarItem> scan-again: {
         id: "scan-again",
-        text: @tr("Scan again"),
-        icon: Icons.refresh-cw,
+        text: CommandTexts.label(CommandName.scan-again),
+        icon: CommandLook.icon(CommandName.scan-again),
         variant: ToolBarButtonVariant.secondary
     };
     property <ToolBarItem> stop: {
         id: "stop",
-        text: @tr("Stop"),
-        icon: Icons.square,
+        text: CommandTexts.label(CommandName.stop),
+        icon: CommandLook.icon(CommandName.stop),
         variant: ToolBarButtonVariant.secondary
     };
     property <bool> rescanning: root.scanned && root.drive.state == DriveScanState.scanning;
@@ -50,56 +56,16 @@ export component MainToolBar inherits ToolBar {
     end-items: [
         {
             id: "settings",
-            text: @tr("Settings"),
-            icon: Icons.settings,
+            text: CommandTexts.label(CommandName.settings),
+            icon: CommandLook.icon(CommandName.settings),
             icon-only: true,
-            tooltip-shortcut: @tr("Ctrl+,"),
+            tooltip-shortcut: CommandTexts.shortcut(CommandName.settings),
             disabled: true
         },
     ];
-    more-entries: [
-        {
-            id: "export",
-            label: @tr("Export…"),
-            icon: Icons.share,
-            shortcut: @tr("Ctrl+Shift+E"),
-            disabled: true
-        },
-        {
-            id: "palette",
-            label: @tr("Command palette"),
-            icon: Icons.command,
-            shortcut: @tr("Ctrl+K"),
-            disabled: true
-        },
-        {
-            id: "shortcuts",
-            label: @tr("Keyboard shortcuts"),
-            icon: Icons.keyboard,
-            shortcut: @tr("Ctrl+\\"),
-            disabled: true
-        },
-        { kind: MenuEntryKind.separator },
-        {
-            // The bar's Settings keeps `settings`: ids are unique in the bar and its menu.
-            id: "menu-settings",
-            label: @tr("Settings"),
-            icon: Icons.settings,
-            shortcut: @tr("Ctrl+,"),
-            disabled: true
-        },
-        { kind: MenuEntryKind.separator },
-        {
-            id: "help",
-            label: @tr("Help"),
-            icon: Icons.circle-help,
-            shortcut: @tr("F1"),
-            disabled: true
-        },
-        { id: "report", label: @tr("Report a problem"), icon: Icons.bug, disabled: true },
-        { kind: MenuEntryKind.separator },
-        { id: "about", label: @tr("About DiskDome"), icon: Icons.info, disabled: true },
-    ];
+    // The registry's ids («Settings», «Help») never meet the bar's own («settings»): ids are unique in the bar and its
+    // menu.
+    more-entries: CommandsApi.app-menu;
     accessible-label: @tr("Toolbar");
     activated(id) => {
         if (id == "back") {
@@ -108,6 +74,8 @@ export component MainToolBar inherits ToolBar {
             DrivesApi.scan-requested(root.drive);
         } else if (id == "stop") {
             ScanApi.stop-requested(root.drive);
+        } else {
+            CommandsApi.run(id);
         }
     }
 }
