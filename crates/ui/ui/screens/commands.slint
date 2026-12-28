@@ -1,7 +1,8 @@
 // The app's commands (§ 6.19, § 6.2, § 6.3): their names, icons, the reasons one cannot run now and the names of the
 // keys their shortcuts are written with. Rust keeps the one list, its shortcuts, its states and its handlers
 // (`src/commands.rs`) and asks here for the words, so the app menu, the command palette and the shortcuts dialog say
-// every command the same way; the window hands Rust its keys (`CommandsApi.key-pressed`, `app.slint`).
+// every command the same way; the window hands Rust its keys (`CommandsApi.key-pressed`, `app.slint`), and the
+// toolbar and the section bar ask it for their shortcuts (`CommandTexts.shortcut`).
 
 import { Icons, MenuEntry } from "@dome-ui";
 
@@ -74,6 +75,23 @@ export enum CommandReason {
     nothing-forward,
     scan-running,
     no-scan-running,
+}
+
+// What the window asks of Rust's commands, and the app menu Rust lists from them.
+export global CommandsApi {
+    // The app menu (§ 6.19), its states as `commands::refresh` last found them.
+    in property <[MenuEntry]> app-menu;
+    // Set last by `commands::install`: `shortcut` is wired. Before it, it answers an empty text, and a binding that
+    // read it then reads it again once this changes.
+    in-out property <bool> wired;
+
+    // Run the command `id` (`commands::Command::id`), a menu's choice; nothing when it cannot run now.
+    callback run(id: string);
+    // A key the window's own key handler did not take: Rust runs the command whose shortcut it is and answers true,
+    // or answers false for a key no command with a handler has.
+    callback key-pressed(text: string, control: bool, alt: bool, shift: bool, meta: bool) -> bool;
+    // The command's shortcut as the interface writes it («Ctrl+Maiusc+E»), empty with none (`commands::shortcut_text`).
+    pure callback shortcut(name: CommandName) -> string;
 }
 
 // The commands' words.
@@ -159,6 +177,11 @@ export global CommandTexts {
             : reason == CommandReason.no-scan-running ? @tr("No scan is running")
             : "";
     }
+
+    // The command's shortcut for a tooltip or a menu (§ 6.2), from Rust's list; empty until it is wired.
+    public pure function shortcut(name: CommandName) -> string {
+        return CommandsApi.wired ? CommandsApi.shortcut(name) : "";
+    }
 }
 
 // The commands' icons in menus and in the palette (§ 6.19, `docs/slint.md` › Icons); none where the set has no fitting
@@ -196,16 +219,4 @@ export global CommandLook {
             : name == CommandName.close-tab ? Icons.x
             : @image-url("");
     }
-}
-
-// What the window asks of Rust's commands, and the app menu Rust lists from them.
-export global CommandsApi {
-    // The app menu (§ 6.19), its states as `commands::refresh` last found them.
-    in property <[MenuEntry]> app-menu;
-
-    // Run the command `id` (`commands::Command::id`), a menu's choice; nothing when it cannot run now.
-    callback run(id: string);
-    // A key the window's own key handler did not take: Rust runs the command whose shortcut it is and answers true,
-    // or answers false for a key no command with a handler has.
-    callback key-pressed(text: string, control: bool, alt: bool, shift: bool, meta: bool) -> bool;
 }

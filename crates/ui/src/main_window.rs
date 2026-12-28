@@ -31,6 +31,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
     settings::use_language(saved.language);
     settings::install(&window, saved, folder);
     install(&window);
+    // Only here, the app's own run: every other path keeps the silent browser (`commands::use_browser`).
+    crate::commands::use_browser(crate::commands::Browser::system());
     let weak = window.as_weak();
     // Windows can take seconds to answer for a drive that is slow or offline: never on the interface's thread.
     std::thread::spawn(move || {

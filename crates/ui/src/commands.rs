@@ -1,12 +1,13 @@
 //! The app's commands (`ui/screens/commands.slint`, `docs/screens.md` § 6.19, § 6.2, § 6.3, § 6.13): one list, `ALL`,
-//! with each command's id, shortcut and keywords, the one source for the app menu, the window's keys and, later, the
-//! command palette and the shortcuts dialog. A command runs through the handler its area registers with [`on`]; one with
-//! no handler yet is disabled with its reason («Not available yet»), and so is one that cannot run now (§ 6.13). The
-//! words (names, reasons, key names) are the interface's (`CommandTexts`). Help and Report open the browser through
-//! [`Browser`], so the tests open none. The handlers live on the interface's thread, one set per thread (each test runs
-//! its own), as the navigation's.
+//! with each command's id, shortcut and keywords, the one source for the app menu, the window's keys, the toolbar's and
+//! the section bar's shortcuts and, later, the command palette and the shortcuts dialog. A command runs through the
+//! handler its area registers with [`on`]; one with no handler yet is disabled with its reason («Not available yet»),
+//! and so is one that cannot run now (§ 6.13). The words (names, reasons, key names) are the interface's
+//! (`CommandTexts`). Help and Report open the browser [`use_browser`] gave: the system's only from the app's `main`, a
+//! silent one everywhere else, so no test opens a window. The handlers live on the interface's thread, one set per
+//! thread (each test runs its own), as the navigation's.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use diskdome_platform::shell::{Arch, WindowsVersion};
@@ -391,6 +392,11 @@ impl Command {
     pub fn from_id(id: &str) -> Option<Self> {
         ALL.iter().copied().find(|command| command.id() == id)
     }
+
+    /// The command the interface names `name`.
+    pub fn from_name(name: CommandName) -> Option<Self> {
+        ALL.iter().copied().find(|command| command.name() == name)
+    }
 }
 
 /// The words the palette finds `command` by besides its name, space-separated, English ones included (§ 6.19).
@@ -649,8 +655,9 @@ pub fn refresh(window: &MainWindow) {
         .set_app_menu(model(menu_entries(window, APP_MENU)));
 }
 
-/// How Help and Report a problem reach the browser and Windows' version: `diskdome_platform::shell` in the app, a fake
-/// in the tests, which open no browser.
+/// How Help and Report a problem reach the browser and Windows' version. Only the app's `main` gives the system's
+/// (`main_window::run`); every other path (the tests' windows, `install`) keeps [`Browser::silent`] unless a test gives
+/// its own fake: a browser window would take the owner's focus.
 pub struct Browser {
     pub open_url: Box<dyn Fn(&str)>,
     pub windows_version: Box<dyn Fn() -> String>,
@@ -670,6 +677,33 @@ impl Browser {
             ),
         }
     }
+
+    /// A browser that opens nothing and only counts what it was asked to open ([`silent_opens`]).
+    pub fn silent() -> Self {
+        Self {
+            open_url: Box::new(|_: &str| SILENT_OPENS.set(SILENT_OPENS.get() + 1)),
+            windows_version: Box::new(String::new),
+        }
+    }
+}
+
+thread_local! {
+    static BROWSER: RefCell<Rc<Browser>> = RefCell::new(Rc::new(Browser::silent()));
+    static SILENT_OPENS: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Makes `browser` the one Help and Report a problem open, on this thread.
+pub fn use_browser(browser: Browser) {
+    BROWSER.set(Rc::new(browser));
+}
+
+/// How many addresses the silent browser was asked to open on this thread: the tests' proof that no real one was.
+pub fn silent_opens() -> usize {
+    SILENT_OPENS.get()
+}
+
+fn browser() -> Rc<Browser> {
+    BROWSER.with_borrow(Rc::clone)
 }
 
 /// Windows' version as an issue says it: «Windows 11 24H2 (26100.2605), x64».
@@ -716,15 +750,12 @@ fn percent_encoded(text: &str) -> String {
     })
 }
 
-/// Wires the window's commands with the system's browser (`install_with`).
-pub fn install(window: &MainWindow) {
-    install_with(window, Browser::system());
-}
-
 /// Wires the window's commands: the handlers built so far (Back, Forward, the sections, Scan again, Stop, Help, Report
-/// a problem, Help and Report through `browser`), the menu's choices and the window's keys, and lists the app menu.
-pub fn install_with(window: &MainWindow, browser: Browser) {
+/// a problem), the menu's choices, the window's keys and the shortcuts' texts, and lists the app menu. Help and Report
+/// open the silent browser until `use_browser` gives another.
+pub fn install(window: &MainWindow) {
     HANDLERS.set(Vec::new());
+    use_browser(Browser::silent());
     on(
         Command::Back,
         Box::new(|window: &MainWindow| window.global::<NavApi>().invoke_back()),
@@ -757,16 +788,15 @@ pub fn install_with(window: &MainWindow, browser: Browser) {
             }
         }),
     );
-    let browser = Rc::new(browser);
-    let help = Rc::clone(&browser);
     on(
         Command::Help,
-        Box::new(move |_: &MainWindow| (help.open_url)(&help_url())),
+        Box::new(|_: &MainWindow| (browser().open_url)(&help_url())),
     );
     on(
         Command::Report,
-        Box::new(move |_: &MainWindow| {
-            (browser.open_url)(&report_url(&(browser.windows_version)()))
+        Box::new(|_: &MainWindow| {
+            let browser = browser();
+            (browser.open_url)(&report_url(&(browser.windows_version)()));
         }),
     );
 
@@ -784,7 +814,17 @@ pub fn install_with(window: &MainWindow, browser: Browser) {
         weak.upgrade()
             .is_some_and(|window| key_pressed(&window, &text, ctrl, alt, shift, meta))
     });
+    let weak = window.as_weak();
+    api.on_shortcut(move |name| {
+        weak.upgrade()
+            .zip(Command::from_name(name))
+            .map_or_else(SharedString::new, |(window, command)| {
+                shortcut_text(&window, command).into()
+            })
+    });
     refresh(window);
+    // Last: the bindings that asked for a shortcut before it was wired ask again now.
+    api.set_wired(true);
 }
 
 #[cfg(test)]

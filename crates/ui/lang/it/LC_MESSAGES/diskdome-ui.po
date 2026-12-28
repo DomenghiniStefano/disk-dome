@@ -718,30 +718,6 @@ msgid "Units: like File Explorer"
 msgstr "Unità: come Esplora file"
 
 msgctxt "MainToolBar"
-msgid "Alt+←"
-msgstr "Alt+←"
-
-msgctxt "MainToolBar"
-msgid "Back"
-msgstr "Indietro"
-
-msgctxt "MainToolBar"
-msgid "Ctrl+,"
-msgstr "Ctrl+,"
-
-msgctxt "MainToolBar"
-msgid "Scan again"
-msgstr "Analizza di nuovo"
-
-msgctxt "MainToolBar"
-msgid "Settings"
-msgstr "Impostazioni"
-
-msgctxt "MainToolBar"
-msgid "Stop"
-msgstr "Ferma"
-
-msgctxt "MainToolBar"
 msgid "Toolbar"
 msgstr "Barra degli strumenti"
 
@@ -1116,40 +1092,12 @@ msgstr[0] "{n} filtro"
 msgstr[1] "{n} filtri"
 
 msgctxt "SectionBar"
-msgid "Activity"
-msgstr "Attività"
-
-msgctxt "SectionBar"
-msgid "Clean-up"
-msgstr "Pulizia"
-
-msgctxt "SectionBar"
-msgid "Ctrl+5"
-msgstr "Ctrl+5"
-
-msgctxt "SectionBar"
-msgid "Explore"
-msgstr "Esplora"
-
-msgctxt "SectionBar"
 msgid "Open Statistics"
 msgstr "Apri Statistiche"
 
 msgctxt "SectionBar"
-msgid "Overview"
-msgstr "Panoramica"
-
-msgctxt "SectionBar"
 msgid "Sections"
 msgstr "Sezioni"
-
-msgctxt "SectionBar"
-msgid "Statistics"
-msgstr "Statistiche"
-
-msgctxt "SectionBar"
-msgid "Timeline"
-msgstr "Cronologia"
 
 msgctxt "SectionBar"
 msgid "{0} used · {1} free"

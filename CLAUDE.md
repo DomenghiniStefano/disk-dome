@@ -83,7 +83,8 @@ drive's scan, Explore after a folder's); the sections other than Explore are stu
 (`crates/ui/ui/screens/notice-api.slint`, `src/notices.rs`; F6 reaches it), and the toolbar scans again or stops.
 The app's commands are one list (`src/commands.rs`, their words in `crates/ui/ui/screens/commands.slint`): each with its
 id, § 6.2 shortcut and keywords, run by the handler its area registers, or disabled with its reason (§ 6.13) until it
-has one. The app menu and the window's keys come from it; Help and Report a problem open the browser.
+has one. The app menu, the window's keys and the toolbar's and section bar's shortcuts come from it; Help and Report a problem
+open the browser, the system's only from the app's own run (`main_window::run`): every test reaches a silent one.
 The engine also has the file categories and the totals per extension (`diskdome_core::stats`), the tree's in-place edits with their folder totals (`crates/core/src/edit.rs`, shared as `SharedTree`), the filters (the
 per-file predicate, the filtered folder totals and the written-filter parser, `diskdome_core::{Filter, FilteredTotals,
 parse_search}`), this PC's volumes, a volume's free space, Windows' own tools and the file actions, not yet called by

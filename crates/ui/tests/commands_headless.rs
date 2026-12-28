@@ -1,7 +1,8 @@
 //! The commands (`crates/ui/src/commands.rs`, `crates/ui/ui/screens/commands.slint`, `docs/screens.md` § 6.19, § 6.13)
 //! in the main window over fake drives (`support/scan.rs`): a command with no handler yet is disabled with its reason,
-//! in its state and in the app menu, which writes the shortcuts in the interface's words; Help and Report a problem
-//! open the browser through the fake one, from the registry and from F1, and open nothing in these tests.
+//! in its state and in the app menu, which writes the shortcuts in the interface's words, as the toolbar's tooltips do;
+//! Help and Report a problem open the browser through the fake one, from the registry and from F1; and a window opened
+//! as every test opens it reaches only the silent browser, never the system's.
 
 #![cfg(feature = "kit")]
 
@@ -13,6 +14,8 @@ use std::rc::Rc;
 use diskdome_ui::commands::{self, Browser, Command, CommandState};
 use diskdome_ui::generated::{CommandReason, CommandsApi, MainWindow, MenuEntry};
 use dome_ui_headless::Headless;
+use dome_ui_headless::access::description;
+use i_slint_backend_testing::AccessibleRole;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
 use support::scan::open_main;
@@ -25,13 +28,10 @@ fn with_fake_browser() -> (Headless, MainWindow, Rc<RefCell<Vec<String>>>) {
     let (headless, window, _walks) = open_main();
     let opened = Rc::new(RefCell::new(Vec::new()));
     let seen = Rc::clone(&opened);
-    commands::install_with(
-        &window,
-        Browser {
-            open_url: Box::new(move |url: &str| seen.borrow_mut().push(url.to_owned())),
-            windows_version: Box::new(|| WINDOWS.to_owned()),
-        },
-    );
+    commands::use_browser(Browser {
+        open_url: Box::new(move |url: &str| seen.borrow_mut().push(url.to_owned())),
+        windows_version: Box::new(|| WINDOWS.to_owned()),
+    });
     (headless, window, opened)
 }
 
@@ -117,4 +117,29 @@ fn the_menus_choice_runs_its_command() {
         .global::<CommandsApi>()
         .invoke_run(Command::Report.id().into());
     assert_eq!(*opened.borrow(), vec![commands::report_url(WINDOWS)]);
+}
+
+/// No test may reach the system's browser (its window would take the owner's focus): the window as every test opens it
+/// sends F1 to the silent browser, which opens nothing.
+#[test]
+fn a_test_window_reaches_only_the_silent_browser() {
+    let (mut headless, _window, _walks) = open_main();
+    headless.key(Key::F1);
+    assert_eq!(
+        commands::silent_opens(),
+        1,
+        "Help went to the silent browser"
+    );
+}
+
+/// The toolbar's tooltips write their shortcuts from the list (§ 6.2), in the interface's words.
+#[test]
+fn the_toolbars_tooltips_take_their_shortcuts_from_the_list() {
+    let (_headless, window, _opened) = with_fake_browser();
+    for (button, keys) in [("Back", "Alt+←"), ("Settings", "Ctrl+,")] {
+        assert!(
+            description(&window, button, AccessibleRole::Button).contains(keys),
+            "«{button}» says {keys}"
+        );
+    }
 }
