@@ -24,11 +24,14 @@ pub enum NoticeAction {
 }
 
 /// How a notice reaches Windows: the window it comes from and its sentence.
-pub type Notifier = Box<dyn Fn(Option<Owner>, &str)>;
+pub type Notify = dyn Fn(Option<Owner>, &str);
+
+/// [`Notify`], as the app gives it.
+pub type Notifier = Box<Notify>;
 
 thread_local! {
     // One main window per thread (each test its own): its notifier lives on its interface's thread.
-    static NOTIFIER: RefCell<Rc<dyn Fn(Option<Owner>, &str)>> = RefCell::new(Rc::new(|_: Option<Owner>, _: &str| {}));
+    static NOTIFIER: RefCell<Rc<Notify>> = RefCell::new(Rc::new(|_: Option<Owner>, _: &str| {}));
 }
 
 /// Windows' notifications, for the app's own run.
