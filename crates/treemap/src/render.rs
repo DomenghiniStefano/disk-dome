@@ -74,6 +74,16 @@ impl Dim<'_> {
     fn keeps(&self, item: usize) -> bool {
         self.keep.get(item).copied().unwrap_or(false)
     }
+
+    /// `colour` of item `item` as drawn under the dim: kept, or blended toward `ground` (`bg`) as `fade` blends a
+    /// rectangle's pixels. The rings and the layers dim per item, not per pixel.
+    pub(crate) fn over(&self, item: usize, ground: Rgb, colour: Rgb) -> Rgb {
+        if self.keeps(item) {
+            colour
+        } else {
+            mix(ground, colour, self.opacity)
+        }
+    }
 }
 
 pub(crate) type Rgb = [f32; 3];

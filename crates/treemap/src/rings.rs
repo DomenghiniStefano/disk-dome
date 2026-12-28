@@ -13,7 +13,7 @@ use rayon::prelude::{IndexedParallelIterator, ParallelIterator, ParallelSliceMut
 use crate::colouring::Fill;
 use crate::geom::Rect;
 use crate::names::{Label, LabelMetrics, Tier};
-use crate::render::{DataColours, Rgb, Theme, WHITE, mix, pack, rgba};
+use crate::render::{DataColours, Dim, Rgb, Theme, WHITE, channels, mix, pack, rgba};
 use crate::source::MapSource;
 
 /// Folder levels around the centre (§ 4.5 «Rings»); the Layers draw the same levels as rows.
@@ -192,6 +192,27 @@ impl RingsLayout {
         )
     }
 
+    /// The square the outer ring fits in, centred in the buffer: the rest of the buffer is left to the interface (the
+    /// legend in the bands at the sides of a wide map).
+    pub fn disc(&self) -> Rect {
+        let side = self.width.min(self.height);
+        let (x0, y0) = ((self.width - side) / 2, (self.height - side) / 2);
+        Rect::new(x0, y0, x0 + side, y0 + side)
+    }
+
+    /// The colour arc `k` (its place in [`RingsLayout::arcs`]) is painted in by `fill`, as a pixel ([`rgba`]): a
+    /// legend's swatch takes it.
+    pub fn colour(&self, k: usize, fill: Fill) -> u32 {
+        self.arcs.get(k).map_or(0, |a| {
+            pack(level_colour(
+                &DataColours::new(fill),
+                a.level,
+                a.category,
+                a.mtime,
+            ))
+        })
+    }
+
     /// The entry of the arc under pixel (`x`, `y`) of the buffer; none in the centre, outside the rings, or where
     /// no arc is drawn.
     pub fn hit(&self, x: i32, y: i32) -> Option<u32> {
@@ -219,14 +240,16 @@ impl RingsLayout {
     }
 
     /// Draws the rings into `pixels`, `width` per row, at least `height` rows: `bg` in the centre and around, every arc
-    /// painted as `fill` says with a 1 px `surface` line before it and inside it, then every `selected` entry's 2 px
-    /// `ink` outline with a 1 px `bg` halo and the `hover`'s 1 px `ink` outline (§ 4.4). A buffer too small draws
-    /// nothing.
+    /// painted as `fill` says with a 1 px `surface` line before it and inside it, every arc a `dim` does not keep (its
+    /// `keep` in the order of [`RingsLayout::arcs`]) blended toward `bg` as the map's rectangles are, then every
+    /// `selected` entry's 2 px `ink` outline with a 1 px `bg` halo and the `hover`'s 1 px `ink` outline (§ 4.4). A
+    /// buffer too small draws nothing.
     pub fn render(
         &self,
         pixels: &mut [u32],
         theme: &Theme,
         fill: Fill,
+        dim: Option<&Dim>,
         hover: Option<u32>,
         selected: &[u32],
     ) {
@@ -236,10 +259,16 @@ impl RingsLayout {
             return;
         }
         let data = DataColours::new(fill);
+        let ground = channels(theme.bg);
+        // The dim per arc, not per pixel: it costs nothing more to draw.
         let colours: Vec<u32> = self
             .arcs
             .iter()
-            .map(|a| pack(level_colour(&data, a.level, a.category, a.mtime)))
+            .enumerate()
+            .map(|(k, a)| {
+                let colour = level_colour(&data, a.level, a.category, a.mtime);
+                pack(dim.map_or(colour, |dim| dim.over(k, ground, colour)))
+            })
             .collect();
         let (bg, surface, ink) = (rgba(theme.bg), rgba(theme.surface), rgba(theme.ink));
         pixels[..width * height]
@@ -388,7 +417,7 @@ fn sector_distance(d: f32, t: f32, a: &RingArc, r0: f32, r1: f32) -> f32 {
 mod tests {
     use super::{RINGS, RingsLayout};
     use crate::colouring::Fill;
-    use crate::render::{Palette, Theme, rgba};
+    use crate::render::{Dim, Palette, Theme, channels, mix, pack, rgba};
     use crate::source::SimpleTree;
 
     const THEME: Theme = Theme {
@@ -528,12 +557,17 @@ mod tests {
         let mut palette = Palette::flat([0x808080; 12]);
         palette.0[3] = SHADED;
         let mut pixels = vec![0u32; (SIDE * SIDE) as usize];
-        rings.render(&mut pixels, &THEME, Fill::Category(&palette), None, &[f]);
+        rings.render(&mut pixels, &THEME, Fill::Category(&palette), None, None, &[f]);
         let pixel = |(x, y): (i32, i32)| pixels[y as usize * SIDE as usize + x as usize];
         assert_eq!(
             pixel(at(60.0, 0.375)),
             rgba(SHADED[2]),
             "D, level 1: darker"
+        );
+        assert_eq!(
+            rings.colour(0, Fill::Category(&palette)),
+            rgba(SHADED[2]),
+            "D's colour, for a legend's swatch"
         );
         assert_eq!(pixel(at(100.0, 0.25)), rgba(SHADED[0]), "d1, level 2: base");
         assert_eq!(
@@ -544,5 +578,38 @@ mod tests {
         // F's outer edge is at 80 px: the pixel whose centre sits 1.5 px inside it is in the 2 px outline.
         assert_eq!(pixel((144, 144)), rgba(THEME.ink), "F's outline");
         assert_eq!(pixel((0, 0)), rgba(THEME.bg));
+    }
+
+    /// A highlight or a search (§ 4.4) blends every arc it leaves out toward `bg` as the map's rectangles.
+    #[test]
+    fn a_dim_blends_the_arcs_it_leaves_out_toward_bg() {
+        let (t, [_, _, _, f]) = sample();
+        let rings = RingsLayout::new(&t, SimpleTree::ROOT, SIDE, SIDE, 1.0);
+        let mut palette = Palette::flat([0x808080; 12]);
+        palette.0[3] = SHADED;
+        let keep: Vec<bool> = rings.arcs().iter().map(|a| a.entry == f).collect();
+        let dim = Dim {
+            keep: &keep,
+            opacity: 0.3,
+        };
+        let mut pixels = vec![0u32; (SIDE * SIDE) as usize];
+        rings.render(&mut pixels, &THEME, Fill::Category(&palette), Some(&dim), None, &[]);
+        let pixel = |(x, y): (i32, i32)| pixels[y as usize * SIDE as usize + x as usize];
+        assert_eq!(
+            pixel(at(60.0, 0.375)),
+            pack(mix(channels(THEME.bg), channels(SHADED[2]), 0.3)),
+            "D, left out"
+        );
+        assert_eq!(pixel(at(60.0, 0.875)), rgba(SHADED[2]), "F, kept");
+    }
+
+    /// In a map wider than tall the rings fill the square in its middle and leave the bands at the sides.
+    #[test]
+    fn the_disc_is_the_square_in_the_middle_of_the_map() {
+        let (t, _) = sample();
+        let wide = RingsLayout::new(&t, SimpleTree::ROOT, 600, 400, 1.0);
+        assert_eq!(wide.disc(), crate::Rect::new(100, 0, 500, 400));
+        let tall = RingsLayout::new(&t, SimpleTree::ROOT, 400, 600, 1.0);
+        assert_eq!(tall.disc(), crate::Rect::new(0, 100, 400, 500));
     }
 }

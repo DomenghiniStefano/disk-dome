@@ -394,7 +394,7 @@ fn main() -> std::io::Result<()> {
         let (median, p95) = time(args.runs, || {
             let rings = RingsLayout::new(&tree, root, WIDTH, HEIGHT, 1.0);
             let selected = rings.arcs().first().map(|a| a.entry);
-            rings.render(&mut pixels, &THEME, fill, None, selected.as_slice());
+            rings.render(&mut pixels, &THEME, fill, None, None, selected.as_slice());
             items = rings.arcs().len();
         });
         let rings = RingsLayout::new(&tree, root, WIDTH, HEIGHT, 1.0);
@@ -418,7 +418,7 @@ fn main() -> std::io::Result<()> {
 
         let (median, p95) = time(args.runs, || {
             let layers = LayersLayout::new(&tree, root, WIDTH, HEIGHT, 1.0);
-            layers.render(&mut pixels, &THEME, fill);
+            layers.render(&mut pixels, &THEME, fill, None);
             items = layers.items().len();
         });
         let layers = LayersLayout::new(&tree, root, WIDTH, HEIGHT, 1.0);
