@@ -14,11 +14,11 @@ use diskdome_treemap::{
 };
 use slint::{Color, Rgba8Pixel, SharedPixelBuffer, SharedString};
 
+use crate::explore_tree::{in_tree, read};
 use crate::file_types::{Highlight, Look, shade_slot, shaded_extensions, ui_category};
 use crate::generated::{
     FileCategory as UiCategory, TreemapDirection, TreemapLabel, TreemapLabelTier, TreemapRect,
 };
-use crate::explore_tree::{in_tree, read};
 use crate::table_cells::size_text;
 
 /// The map's style: the default (§ 4.4).
@@ -337,7 +337,10 @@ impl MapView {
     }
 
     pub fn root(&self) -> u32 {
-        self.zoom.last().copied().unwrap_or_else(|| self.drive.root())
+        self.zoom
+            .last()
+            .copied()
+            .unwrap_or_else(|| self.drive.root())
     }
 
     /// Takes the size the map reports, in pixels; false when there is nothing new to draw (the same size, or none: a

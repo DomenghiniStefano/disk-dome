@@ -18,8 +18,8 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak as RcWeak};
-use std::sync::{Arc, RwLock};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
 use diskdome_core::{ScanProgress, SharedTree, Summary, Tree};
@@ -452,7 +452,10 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
             let space = diskdome_platform::volume_space(&root.to_string_lossy())
                 .map(|space| (space.capacity, space.free));
             let time = u64::try_from(scan_time::now()).unwrap_or(0);
-            save(&root, &Summary::of(&crate::explore_tree::read(&tree), &stats, time, space));
+            save(
+                &root,
+                &Summary::of(&crate::explore_tree::read(&tree), &stats, time, space),
+            );
         }
     });
 

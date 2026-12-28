@@ -468,7 +468,11 @@ pub fn write(s: &Settings) -> String {
         }
     }
     if let Some(sort) = &s.tree_sort {
-        let direction = if sort.descending { DESCENDING } else { ASCENDING };
+        let direction = if sort.descending {
+            DESCENDING
+        } else {
+            ASCENDING
+        };
         line("tree_sort", &format!("{} {direction}", sort.id));
     }
     if let Some((width, height)) = s.window.size {
@@ -661,8 +665,8 @@ mod tests {
 
     use super::{
         CsvSeparator, DataPalette, ExploreView, Language, SavedColumn, SavedColumns, SavedFilter,
-        SavedLayout, SavedScanMode, SavedSort, SavedWindow, Settings, ThemeChoice, ThemeMode, Units,
-        load_from, parse, save_to, theme_mode, write,
+        SavedLayout, SavedScanMode, SavedSort, SavedWindow, Settings, ThemeChoice, ThemeMode,
+        Units, load_from, parse, save_to, theme_mode, write,
     };
 
     /// A temp folder of the test's own, removed when it ends: no test touches the real settings.

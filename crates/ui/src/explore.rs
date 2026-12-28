@@ -18,7 +18,9 @@ use std::sync::Arc;
 use diskdome_core::SharedTree;
 use diskdome_core::stats::Stats;
 use dome_ui::table_columns::{Column, TableColumns};
-use slint::{ComponentHandle, Image, Model, ModelNotify, ModelRc, ModelTracker, SharedString, Weak};
+use slint::{
+    ComponentHandle, Image, Model, ModelNotify, ModelRc, ModelTracker, SharedString, Weak,
+};
 
 use crate::explore_map::{self, Show};
 use crate::explore_selection::{self, Selection};
@@ -135,7 +137,8 @@ pub fn remember(window: &MainWindow) {
     let layout = SavedLayout {
         view: api.get_view(),
         table_share: Some(api.get_table_share()),
-        panel_width: (panel_width != window.global::<Size>().get_side_panel()).then_some(panel_width),
+        panel_width: (panel_width != window.global::<Size>().get_side_panel())
+            .then_some(panel_width),
         panel_hidden: api.get_panel_hidden(),
     };
     settings::update(window, |settings| {

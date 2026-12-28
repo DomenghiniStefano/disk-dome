@@ -468,12 +468,7 @@ impl TreeRows {
 
     /// Runs `read` on open `folder`'s level, reading it first when the folder was opened whole: every folder among its
     /// children opens whole too. `None` when the folder has no level and is not open (never asked).
-    fn with_level<T>(
-        &self,
-        tree: &Tree,
-        folder: u32,
-        read: impl FnOnce(&Level) -> T,
-    ) -> Option<T> {
+    fn with_level<T>(&self, tree: &Tree, folder: u32, read: impl FnOnce(&Level) -> T) -> Option<T> {
         let mut open = self.open.borrow_mut();
         if !open.levels.contains_key(&folder) && open.is(folder) {
             let level = self.level(tree, folder, |child| {
@@ -534,7 +529,6 @@ impl TreeRows {
         }
     }
 }
-
 
 /// Where `child` sits among `children`, sorted by `sort`: found by the sort, then among its ties; by a plain search if
 /// the sort cannot find it.
