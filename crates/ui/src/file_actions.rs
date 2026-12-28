@@ -18,7 +18,6 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock, TryLockError, Weak as TreeWeak};
-use std::time::Duration;
 
 use diskdome_core::protected::{SystemPlaces, find, is_locked};
 use diskdome_core::{Entry, NONE, SharedTree, Tree, flag};
@@ -87,6 +86,15 @@ struct Confirmed {
     entries: Vec<u32>,
 }
 
+/// The items too large for the Recycle Bin, asked again as a permanent delete once the first confirmation has closed
+/// (§ 6.4 point 1).
+struct TooLarge {
+    drive: String,
+    root: PathBuf,
+    tree: SharedTree,
+    entries: Vec<u32>,
+}
+
 /// One item of a job: its entry, the folder it is (or was) in, its name and its path.
 struct JobItem {
     entry: u32,
@@ -140,6 +148,7 @@ struct State {
     window: Option<Weak<MainWindow>>,
     asking: Option<Asking>,
     confirmed: Option<Confirmed>,
+    too_large: Option<TooLarge>,
     jobs: Vec<Job>,
     /// The last job's id in the status bar's operations, counted down from 0: the scans' count up from 1
     /// (`crate::scan`), so one «Stop» reaches its own.
@@ -349,6 +358,12 @@ pub fn install(window: &MainWindow) {
     api.on_too_large_requested(move || {
         if let Some(window) = weak.upgrade() {
             too_large_requested(&window);
+        }
+    });
+    let weak = window.as_weak();
+    api.on_closed(move || {
+        if let Some(window) = weak.upgrade() {
+            closed(&window);
         }
     });
     let weak = window.as_weak();
@@ -686,28 +701,38 @@ fn system_answered(window: &MainWindow, confirm: bool) {
     }
 }
 
-/// The InfoBar's «Delete these permanently…»: the dialog closes, and opens again at the next turn of the event loop as
-/// the permanent delete of the items too large for the Recycle Bin, read on the scan it asked about, «Cancel» its
-/// default.
+/// The InfoBar's «Delete these permanently…»: the dialog closes, and once it has closed ([`closed`]) opens again as the
+/// permanent delete of the items too large for the Recycle Bin, read on the scan it asked about, «Cancel» its default.
 fn too_large_requested(window: &MainWindow) {
     let Some(asking) = STATE.with_borrow_mut(|state| state.asking.take()) else {
         return;
     };
-    window.global::<DeleteApi>().set_shown(false);
     let entries = asking.plan.too_large();
-    let weak = window.as_weak();
-    slint::Timer::single_shot(Duration::ZERO, move || {
-        if let Some(window) = weak.upgrade() {
-            ask_on(
-                &window,
-                &asking.drive,
-                asking.root,
-                asking.tree,
-                entries,
-                DeleteKind::Permanent,
-            );
-        }
+    STATE.with_borrow_mut(|state| {
+        state.too_large = Some(TooLarge {
+            drive: asking.drive,
+            root: asking.root,
+            tree: asking.tree,
+            entries,
+        });
     });
+    window.global::<DeleteApi>().set_shown(false);
+}
+
+/// The first confirmation has closed. Opened again at once, before the dialog saw it close, it would keep the buttons
+/// and the focus of the first one: the permanent delete «Delete these permanently…» asked for opens only now.
+fn closed(window: &MainWindow) {
+    let Some(too_large) = STATE.with_borrow_mut(|state| state.too_large.take()) else {
+        return;
+    };
+    ask_on(
+        window,
+        &too_large.drive,
+        too_large.root,
+        too_large.tree,
+        too_large.entries,
+        DeleteKind::Permanent,
+    );
 }
 
 /// Starts `act` on `entries` of `tree`, those still in it.

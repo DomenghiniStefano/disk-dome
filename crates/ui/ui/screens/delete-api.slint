@@ -107,6 +107,8 @@ export global DeleteApi {
     callback answered(confirm: bool);
     // The InfoBar's «Delete these permanently…»: the items too large for the bin, in a confirmation of their own.
     callback too-large-requested();
+    // The first dialog closed, whatever closed it: the confirmation «Delete these permanently…» asked for opens now.
+    callback closed();
     // The second dialog's answer.
     callback system-answered(confirm: bool);
     // The details' «Try again» and «Show in File Explorer», on every item that failed.

@@ -66,6 +66,9 @@ export component DeleteDialog inherits Rectangle {
         activated(index) => {
             DeleteApi.answered(index == 0);
         }
+        closed => {
+            DeleteApi.closed();
+        }
 
         DeleteList {
             rows: DeleteApi.rows;
