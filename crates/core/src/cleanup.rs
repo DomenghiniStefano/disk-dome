@@ -15,7 +15,12 @@ pub const DOWNLOAD_MIN_AGE: u32 = 365 * DAY;
 
 /// Folders whose content belongs to Windows or to installed programs: nothing inside them is rebuildable, and no user
 /// place lies in one.
-const SYSTEM_FOLDERS: [&str; 4] = ["Windows", "Program Files", "Program Files (x86)", "ProgramData"];
+const SYSTEM_FOLDERS: [&str; 4] = [
+    "Windows",
+    "Program Files",
+    "Program Files (x86)",
+    "ProgramData",
+];
 /// Programs keep their own `node_modules` here (Electron apps, pnpm's global packages): never a project's.
 const APP_DATA: &str = "AppData";
 /// A lockfile beside `package.json`: the folder is a project whose `node_modules` an install rebuilds as it was.
@@ -120,7 +125,7 @@ pub fn is_rebuildable(tree: &Tree, i: u32) -> bool {
     if i == tree.root
         || !tree.is_dir(i)
         || tree.attrs[i as usize] & attr::REPARSE_POINT != 0
-        || !project && !CACHES.iter().any(|c| same_name(name, c[0]))
+        || !(project || CACHES.iter().any(|c| same_name(name, c[0])))
     {
         return false;
     }
@@ -141,7 +146,11 @@ pub fn is_rebuildable(tree: &Tree, i: u32) -> bool {
     }
     CACHES.iter().any(|cache| {
         cache.len() <= names.len()
-            && names.iter().rev().zip(cache.iter()).all(|(n, c)| same_name(n, c))
+            && names
+                .iter()
+                .rev()
+                .zip(cache.iter())
+                .all(|(n, c)| same_name(n, c))
     })
 }
 
@@ -191,10 +200,7 @@ pub fn can_free_total(groups: &CleanupGroups, verified_copies: u64) -> u64 {
 /// Logical and on-disk bytes of entry `i` under the filter.
 fn bytes(tree: &Tree, filtered: Option<&FilteredTotals>, i: u32) -> (u64, u64) {
     match filtered.and_then(|f| f.passed.get(i as usize)) {
-        Some(p) => (
-            p.size,
-            u64::from(p.alloc) * u64::from(tree.cluster_size),
-        ),
+        Some(p) => (p.size, u64::from(p.alloc) * u64::from(tree.cluster_size)),
         None if filtered.is_some() => (0, 0),
         None => (tree.size[i as usize], tree.alloc_bytes(i)),
     }
@@ -434,7 +440,10 @@ mod tests {
         let installed = web_project(&mut d, r"Program Files\Tool", "package-lock.json");
         let t = d.finish();
         assert!(is_rebuildable(&t, npm));
-        assert!(is_rebuildable(&t, pnpm), "names compare whatever their case");
+        assert!(
+            is_rebuildable(&t, pnpm),
+            "names compare whatever their case"
+        );
         assert!(!is_rebuildable(&t, unlocked), "no lockfile");
         assert!(!is_rebuildable(&t, electron), "a program's own, in AppData");
         assert!(!is_rebuildable(&t, installed), "inside Program Files");
@@ -466,7 +475,10 @@ mod tests {
         let npm = d.path("npm-cache");
         let t = d.finish();
         assert!(!is_rebuildable(&t, global), "pnpm's global packages");
-        assert!(is_rebuildable(&t, npm), "the cache, named from the scan's path");
+        assert!(
+            is_rebuildable(&t, npm),
+            "the cache, named from the scan's path"
+        );
     }
 
     #[test]
@@ -585,7 +597,11 @@ mod tests {
             places(Some(r"C:\Users\me\Desktop"), None),
             places(Some(r"C:\Windows\Temp"), None),
         ] {
-            assert_eq!(groups(&t, t.root, &refused, NOW, None), empty, "{refused:?}");
+            assert_eq!(
+                groups(&t, t.root, &refused, NOW, None),
+                empty,
+                "{refused:?}"
+            );
         }
     }
 }

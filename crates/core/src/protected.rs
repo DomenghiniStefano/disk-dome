@@ -173,7 +173,13 @@ mod tests {
     fn system_paths_compare_whatever_their_case() {
         let (t, named) = drive();
         let found = protected(&t, &windows_places(r"C:\"), &named);
-        for name in ["Windows", "System32", "kernel32.dll", "Program Files", "App"] {
+        for name in [
+            "Windows",
+            "System32",
+            "kernel32.dll",
+            "Program Files",
+            "App",
+        ] {
             assert!(found.contains(&name), "{name} is a system item: {found:?}");
         }
         for name in ["Users", "me"] {
