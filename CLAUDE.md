@@ -115,6 +115,7 @@ slint-compiler crates/ui/ui/dev-app.slint -L dome-ui=crates/dome-ui/ui/slint-pro
 cargo run -p diskdome-cli --release -- summary C: --out FILE   # write, time and read back a scan summary (§ 12 test 14)
 cargo run -p diskdome-cli -- elevated-scan C:   # scan mode 1 end to end, from a normal prompt (builds the scanner first: cargo build -p diskdome-scanner)
 cargo run -p diskdome-cli --release -- views --synthetic 14300000   # time the views' numbers and their extra memory
+cargo run -p diskdome-cli -- usn C: 30          # read C:'s USN journal as this user for 30 s and print the changes (live updates)
 node scripts/kit-compare.mjs --canvas <copy> --out <folder>   # the Kit beside the design canvas (docs/slint.md › The Kit)
 cargo deny check                    # licences and advisories (cargo install cargo-deny --locked)
 ```

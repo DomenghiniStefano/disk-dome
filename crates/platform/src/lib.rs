@@ -4,8 +4,8 @@
 //! the folder listing of the directory walk ([`listing`]), the elevated scan's launch and
 //! hand-over ([`elevated`]), where the scan summaries go ([`summaries`]), and the file actions
 //! (Recycle Bin, delete, rename, move, copy: [`file_ops`]), the shell commands (open, Explorer,
-//! Properties, a terminal, a web page: [`shell`]), the clipboard ([`clipboard`]) and Windows' pickers
-//! ([`pickers`]), so no other crate needs `#[cfg(windows)]`.
+//! Properties, a terminal, a web page: [`shell`]), the clipboard ([`clipboard`]), Windows' pickers
+//! ([`pickers`]) and a volume's change journal ([`usn`]), so no other crate needs `#[cfg(windows)]`.
 
 pub mod appearance;
 pub mod clipboard;
@@ -19,6 +19,7 @@ pub mod pickers;
 pub mod shell;
 pub mod summaries;
 pub mod titlebar;
+pub mod usn;
 pub mod volumes;
 pub mod windows_tools;
 
@@ -107,10 +108,9 @@ pub fn file_info(path: &str) -> Option<FileInfo> {
     use std::ptr::null_mut;
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{
-        CreateFileW, FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+        CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
         FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-        FILE_STANDARD_INFO, FileBasicInfo, FileStandardInfo, GetCompressedFileSizeW,
-        GetFileInformationByHandleEx, OPEN_EXISTING,
+        GetCompressedFileSizeW, OPEN_EXISTING,
     };
 
     // The long-path prefix `\\?\`, so paths over 260 characters open too.
@@ -136,11 +136,34 @@ pub fn file_info(path: &str) -> Option<FileInfo> {
     if handle == INVALID_HANDLE_VALUE {
         return None;
     }
+    let info = handle_info(handle);
+    // SAFETY: the handle came from CreateFileW and is closed once.
+    unsafe { CloseHandle(handle) };
+    let mut high = 0u32;
+    // SAFETY: `wide` is NUL-terminated; `high` receives the upper 32 bits.
+    let low = unsafe { GetCompressedFileSizeW(wide.as_ptr(), &mut high) };
+    let compressed = (u64::from(high) << 32) | u64::from(low);
+    Some(FileInfo {
+        compressed,
+        ..info?
+    })
+}
+
+/// What Windows reports for a file opened with at least `FILE_READ_ATTRIBUTES`: a [`FileInfo`] whose `compressed` is
+/// 0, since it is asked by path.
+#[cfg(windows)]
+pub(crate) fn handle_info(handle: windows_sys::Win32::Foundation::HANDLE) -> Option<FileInfo> {
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_BASIC_INFO, FILE_STANDARD_INFO, FileBasicInfo, FileStandardInfo,
+        GetFileInformationByHandleEx,
+    };
+
     // SAFETY: plain-old-data structures, zero is a valid value.
     let mut standard: FILE_STANDARD_INFO = unsafe { std::mem::zeroed() };
     // SAFETY: as above.
     let mut basic: FILE_BASIC_INFO = unsafe { std::mem::zeroed() };
-    // SAFETY: the buffers are the structures the classes ask for, with their sizes.
+    // SAFETY: the handle is open (the caller's promise); the buffers are the structures the classes ask for, with
+    // their sizes.
     let ok = unsafe {
         GetFileInformationByHandleEx(
             handle,
@@ -155,15 +178,9 @@ pub fn file_info(path: &str) -> Option<FileInfo> {
                 size_of::<FILE_BASIC_INFO>() as u32,
             ) != 0
     };
-    // SAFETY: the handle came from CreateFileW and is closed once.
-    unsafe { CloseHandle(handle) };
     if !ok {
         return None;
     }
-    let mut high = 0u32;
-    // SAFETY: `wide` is NUL-terminated; `high` receives the upper 32 bits.
-    let low = unsafe { GetCompressedFileSizeW(wide.as_ptr(), &mut high) };
-    let compressed = (u64::from(high) << 32) | u64::from(low);
     // FILETIME (100 ns since 1601) to the model's Unix seconds.
     let unix = |ft: i64| {
         let secs = (u64::try_from(ft).unwrap_or(0) / FILETIME_STEPS_PER_SECOND)
@@ -173,7 +190,7 @@ pub fn file_info(path: &str) -> Option<FileInfo> {
     Some(FileInfo {
         size: u64::try_from(standard.EndOfFile).unwrap_or(0),
         alloc: u64::try_from(standard.AllocationSize).unwrap_or(0),
-        compressed,
+        compressed: 0,
         mtime: unix(basic.LastWriteTime),
         ctime: unix(basic.CreationTime),
         attributes: basic.FileAttributes,

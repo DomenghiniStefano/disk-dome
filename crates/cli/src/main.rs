@@ -17,6 +17,7 @@
 //! diskdome-cli views (C: | --dump FILE | --synthetic RECORDS)   time the numbers of Overview, Timeline, Statistics
 //! diskdome-cli summary (C: | FOLDER | --synthetic RECORDS) --out FILE  write, time and read a scan summary
 //! diskdome-cli summary-compare OLDER NEWER [--top N]         what changed between two summaries
+//! diskdome-cli usn C: [SECONDS]                              read the USN journal as this user, print the changes
 //! ```
 
 mod compare;
@@ -27,6 +28,7 @@ mod inspect;
 mod space;
 mod summary;
 mod tools;
+mod usn;
 mod verify;
 mod views;
 
@@ -56,6 +58,7 @@ usage:
   diskdome-cli summary-compare OLDER NEWER [--top N]
   diskdome-cli space PATH
   diskdome-cli windows-tool (performance | power | protection | cleanup | recycle-bin)
+  diskdome-cli usn C: [SECONDS]
 
 mft-read, scan C: and mft-dump read the volume directly: run them as administrator.
 elevated-scan runs from a normal prompt: it asks for administrator rights (UAC) for the scanner only.
@@ -66,7 +69,9 @@ views scans, then times the four computations of the views' numbers and the extr
 summary walks a drive or folder (no admin rights) or generates a drive, writes its scan summary to FILE, prints
   its size and the write and read times; summary-compare prints the largest changes between two such files.
 space prints a volume's capacity and free space, for a drive, a folder or a network share.
-windows-tool opens one of Windows' own tools, never elevated (a tool that needs it asks itself).";
+windows-tool opens one of Windows' own tools, never elevated (a tool that needs it asks itself).
+usn reads a drive's change journal with this user's rights (run it from a normal prompt) and prints the changes
+  for SECONDS (30 by default).";
 
 struct Args {
     positional: Vec<String>,
@@ -442,6 +447,7 @@ fn main() -> ExitCode {
         Some("summary") => cmd_summary(&args),
         Some("summary-compare") => summary::run_compare(&args.positional[1..], args.top),
         Some("compare") => compare::run(&args.positional[1..], args.top),
+        Some("usn") => usn::run(&args),
         Some("windows-tool") => tools::run(args.positional.get(1).map(String::as_str)),
         Some("space") => args
             .positional

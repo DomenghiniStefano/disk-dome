@@ -14,6 +14,7 @@ mod age;
 pub mod attr;
 mod calendar;
 pub mod category;
+pub mod changes;
 mod derived;
 mod edit;
 mod filter;
