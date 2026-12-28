@@ -39,7 +39,7 @@ export component MapPane inherits VerticalLayout {
             disabled: ExploreApi.trail.length <= 1,
         },
     ];
-    // What the header says with nothing under the pointer: how to go into an item (§ 10, walk-through 11), in the
+    // What the header says with nothing under the pointer: how to go into an item (§ 6.15, row 11), in the
     // shape's words.
     property <string> hint: ExploreApi.map-shape == MapShape.rings ? @tr("Double-click an arc to go into it")
         : ExploreApi.map-shape == MapShape.layers ? @tr("Double-click a bar to go into it")
