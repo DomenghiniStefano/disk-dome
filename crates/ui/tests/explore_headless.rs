@@ -7,7 +7,10 @@
 //! folders, selection, zoom and side panel; the sort is the window's), a new scan of the drive starting afresh with the
 //! side panel's mode kept, and a forgotten drive letting its tree go. The other parts' way in: `select`, `refresh`
 //! after an edit of the model, `zoom_to`, the menu of the selected items asked from the table and the map; the columns,
-//! sort and layout back after a restart (on the main window, through the settings' text); and Explore's frame time.
+//! sort and layout back after a restart (on the main window, through the settings' text); the File list
+//! (`src/file_list.rs`, § 4.9): every file largest first, its Folder column, its sorts by name and by path, one
+//! selection with the tree and the map, an edit and another drive listed again, its columns back after a restart; and
+//! Explore's frame time.
 
 #![cfg(feature = "kit")]
 
@@ -25,16 +28,18 @@ use diskdome_ui::explore::{
 };
 use diskdome_ui::generated::{
     ExploreApi, ExploreView, FileTypesApi, FileTypesMode, ItemSource, KitExploreHarness,
-    MainWindow, MenuEntry, MenuEntryKind, TableRow, TableSortDirection, TreemapRect,
+    MainWindow, MenuEntry, MenuEntryKind, TableColumn, TableColumnKind, TableKind, TableRow,
+    TableSortDirection, TreemapRect,
 };
 use diskdome_ui::settings::{self, Settings};
-use diskdome_ui::{design_system, scan_time};
+use diskdome_ui::{design_system, file_list, scan_time};
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::{named, only, press_button};
 use dome_ui_headless::waits::PAST_DOUBLE_CLICK;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::Key;
-use slint::{ComponentHandle, Model};
+use slint::{ComponentHandle, Model, ModelRc};
+use support::scan::wait_until;
 use support::table::{HEADER, HEIGHT, ROW, WIDTH, cell_text};
 use support::tree::{add, empty};
 
@@ -187,11 +192,7 @@ impl Window {
 
     /// The names of the rows, top to bottom; with `only_selected`, of the selected ones.
     fn names_where(&self, only_selected: bool) -> Vec<String> {
-        self.rows()
-            .iter()
-            .filter(|row| row.selected || !only_selected)
-            .map(|row| cell_text(row, 0))
-            .collect()
+        names_of(&self.rows(), only_selected)
     }
 
     fn names(&self) -> Vec<String> {
@@ -283,12 +284,24 @@ impl Window {
 
     /// The shown columns' titles, left to right.
     fn titles(&self) -> Vec<String> {
-        self.api()
-            .get_columns()
-            .iter()
-            .map(|column| column.title.to_string())
-            .collect()
+        titles_of(&self.api().get_columns())
     }
+}
+
+/// The names of `rows`, top to bottom; with `only_selected`, of the selected ones.
+fn names_of(rows: &[TableRow], only_selected: bool) -> Vec<String> {
+    rows.iter()
+        .filter(|row| row.selected || !only_selected)
+        .map(|row| cell_text(row, 0))
+        .collect()
+}
+
+/// The titles of `columns`, left to right.
+fn titles_of(columns: &ModelRc<TableColumn>) -> Vec<String> {
+    columns
+        .iter()
+        .map(|column| column.title.to_string())
+        .collect()
 }
 
 #[test]
@@ -938,11 +951,7 @@ fn the_columns_sort_and_layout_come_back_after_a_restart() {
     settings::install(&second, saved, None);
     explore::install(&second);
     let api = second.global::<ExploreApi>();
-    let titles: Vec<String> = api
-        .get_columns()
-        .iter()
-        .map(|column| column.title.to_string())
-        .collect();
+    let titles = titles_of(&api.get_columns());
     assert_eq!(titles, [&DEFAULT_TITLES[..], &["Created"]].concat());
     assert_eq!(api.get_sort_column(), 0, "sorted by Name");
     assert_eq!(api.get_sort_direction(), TableSortDirection::Ascending);
@@ -950,6 +959,198 @@ fn the_columns_sort_and_layout_come_back_after_a_restart() {
     assert_eq!(api.get_table_share(), 0.3);
     assert_eq!(api.get_panel_width(), 300.0);
     assert!(api.get_panel_hidden());
+}
+
+/// `scan()`'s files, largest first (§ 4.9): the File list's rows.
+const LIST_BY_SIZE: [&str; 5] = ["a.txt", "big.pak", "notes.txt", "b2.txt", "b10.txt"];
+/// The File list's columns (§ 4.9): Name, Size, Allocated, Modified, Folder; Type and Created hidden.
+const LIST_TITLES: [&str; 5] = ["Name", "Size", "Allocated", "Modified", "Folder"];
+const LIST_FOLDER: usize = 4;
+/// `scan()`'s `big.pak`, by index.
+const BIG_PAK: u32 = 6;
+
+impl Window {
+    /// The File list shown, and its files listed by the worker.
+    fn open_list(&mut self) {
+        self.api().set_table_kind(TableKind::List);
+        self.headless.settle();
+        self.wait_for_list();
+    }
+
+    /// The worker's list come and shown.
+    fn wait_for_list(&mut self) {
+        let api = self.harness.global::<ExploreApi>();
+        wait_until(&mut self.headless, || {
+            !api.get_list_busy() && api.get_list_rows().row_count() > 0
+        });
+        self.headless.settle();
+    }
+
+    fn list_rows(&self) -> Vec<TableRow> {
+        self.api().get_list_rows().iter().collect()
+    }
+
+    fn list_names(&self) -> Vec<String> {
+        names_of(&self.list_rows(), false)
+    }
+
+    fn list_selected(&self) -> Vec<String> {
+        names_of(&self.list_rows(), true)
+    }
+
+    fn list_titles(&self) -> Vec<String> {
+        titles_of(&self.api().get_list_columns())
+    }
+}
+
+/// § 4.9: the File list lists every file of the scan, largest first, under its own columns; the Tree comes back as it
+/// was.
+#[test]
+fn the_file_list_lists_every_file_largest_first() {
+    let mut window = Window::open();
+    window.open_list();
+    assert_eq!(window.list_names(), LIST_BY_SIZE);
+    assert_eq!(window.list_titles(), LIST_TITLES);
+    window.api().set_table_kind(TableKind::Tree);
+    window.headless.settle();
+    assert_eq!(window.names(), ["C:\\", "Users", "Games", "notes.txt"]);
+}
+
+/// § 4.9: Folder is the whole path of the file's folder, elided in the middle (a path column), 160 px at least; Name
+/// keeps the list's own minimum, narrower than the Tree's.
+#[test]
+fn the_folder_column_is_a_path_and_keeps_its_minimum() {
+    let mut window = Window::open();
+    window.open_list();
+    let columns: Vec<TableColumn> = window.api().get_list_columns().iter().collect();
+    assert_eq!(columns[LIST_FOLDER].kind, TableColumnKind::Path);
+    assert_eq!(columns[LIST_FOLDER].min_width, 160.0);
+    assert_eq!((columns[0].width, columns[0].min_width), (300.0, 160.0));
+    let a = cell_text(&window.list_rows()[0], LIST_FOLDER);
+    assert!(a.starts_with("C:") && a.ends_with("Users"), "a.txt in {a}");
+}
+
+/// § 4.3: a click on Name sorts the list A to Z, in natural order (`b2` before `b10`); the arrow shows on Name.
+#[test]
+fn a_click_on_name_sorts_the_list_by_name() {
+    let mut window = Window::open();
+    window.open_list();
+    window.headless.wait(PAST_DOUBLE_CLICK);
+    window.headless.click(NAME_X, HEADER_Y);
+    window.wait_for_list();
+    assert_eq!(window.api().get_list_sort_column(), 0);
+    assert_eq!(
+        window.list_names(),
+        ["a.txt", "b2.txt", "b10.txt", "big.pak", "notes.txt"]
+    );
+}
+
+/// § 4.3: Folder sorts by the folder's whole path, `C:\` before `C:\Games` before `C:\Users`, the files of one folder
+/// by name; the other way, the folders reversed and their files still by name.
+#[test]
+fn folder_sorts_by_the_whole_path() {
+    let mut window = Window::open();
+    window.open_list();
+    let folder = LIST_FOLDER as i32;
+    window
+        .api()
+        .invoke_list_sort_requested(folder, TableSortDirection::Ascending);
+    window.wait_for_list();
+    assert_eq!(
+        window.list_names(),
+        ["notes.txt", "big.pak", "a.txt", "b2.txt", "b10.txt"]
+    );
+    window
+        .api()
+        .invoke_list_sort_requested(folder, TableSortDirection::Descending);
+    window.wait_for_list();
+    assert_eq!(
+        window.list_names(),
+        ["a.txt", "b2.txt", "b10.txt", "big.pak", "notes.txt"]
+    );
+    assert_eq!(window.api().get_list_sort_column(), folder);
+}
+
+/// § 6.1: a file clicked in the File list is Explore's one selection: outlined in the map, selected in the tree.
+#[test]
+fn a_file_selected_in_the_list_is_selected_in_the_tree_and_the_map() {
+    let mut window = Window::open();
+    window.open_list();
+    window.click_row(1);
+    assert_eq!(window.list_selected(), ["big.pak"]);
+    assert_eq!(selection_on::<KitExploreHarness>("C:"), [BIG_PAK]);
+    assert_eq!(window.map_selected().len(), 1, "outlined in the map");
+    window.api().set_table_kind(TableKind::Tree);
+    window.headless.settle();
+    // Games, the third row, opened by its chevron.
+    window.headless.click(CHEVRON_X + INDENT, row_y(2));
+    window.headless.settle();
+    assert_eq!(window.selected(), ["big.pak"]);
+}
+
+/// § 6.1: a file selected in the tree is selected in the File list too.
+#[test]
+fn a_file_selected_in_the_tree_is_selected_in_the_list() {
+    let mut window = Window::open();
+    window.click_row(3);
+    assert_eq!(window.selected(), ["notes.txt"]);
+    window.open_list();
+    assert_eq!(window.list_selected(), ["notes.txt"]);
+}
+
+/// § 4.9: the File list follows the model: a file taken out by an edit leaves the list.
+#[test]
+fn the_file_list_follows_an_edit_of_the_model() {
+    let mut window = Window::open();
+    window.open_list();
+    window.c.write().expect("not poisoned").remove(B2_TXT);
+    refresh_on(&window.harness, "C:");
+    window.headless.settle();
+    let api = window.harness.global::<ExploreApi>();
+    wait_until(&mut window.headless, || {
+        !api.get_list_busy() && api.get_list_rows().row_count() == LIST_BY_SIZE.len() - 1
+    });
+    assert_eq!(
+        window.list_names(),
+        ["a.txt", "big.pak", "notes.txt", "b10.txt"]
+    );
+}
+
+/// § 2.1: another drive's scan shows its own files, and C:'s again when it comes back.
+#[test]
+fn another_drive_lists_its_own_files() {
+    let mut window = Window::open();
+    window.open_list();
+    window.show("D:", other_drive());
+    window.wait_for_list();
+    assert_eq!(window.list_names(), ["notes.txt", "film.mkv"]);
+    window.show_c();
+    window.wait_for_list();
+    assert_eq!(window.list_names(), LIST_BY_SIZE);
+}
+
+/// § 4.9: the File list's columns the user left come back at the next launch, through the settings file's text.
+#[test]
+fn the_file_lists_columns_come_back_after_a_restart() {
+    let _headless = Headless::install(WIDTH, HEIGHT).expect("headless platform");
+    let first = MainWindow::new().expect("the main window compiles");
+    slint::select_bundled_translation("en").expect("a bundled language");
+    settings::install(&first, Settings::default(), None);
+    explore::install(&first);
+    file_list::install(&first);
+    first
+        .global::<ExploreApi>()
+        .invoke_list_column_toggled("type".into());
+    file_list::remember(&first);
+    let saved = settings::parse(&settings::write(&settings::current(&first)));
+    drop(first);
+
+    let second = MainWindow::new().expect("the main window compiles");
+    settings::install(&second, saved, None);
+    explore::install(&second);
+    file_list::install(&second);
+    let titles = titles_of(&second.global::<ExploreApi>().get_list_columns());
+    assert_eq!(titles, [&LIST_TITLES[..], &["Type"]].concat());
 }
 
 /// Full redraws of Explore over `scan()` measured, the fastest kept.

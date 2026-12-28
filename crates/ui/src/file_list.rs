@@ -482,22 +482,22 @@ impl<C: ExploreWindow> Model for Lister<C> {
     type Data = TableRow;
 
     /// The rows of the list shown; none while it is another scan's. A list older than what it shows (an edit, a new
-    /// filter) stays until the new one comes, which this asks for on the next turn of the loop.
+    /// filter) stays until the new one comes; this asks for it, or for another scan's, on the next turn of the loop.
     fn row_count(&self) -> usize {
         let Some(source) = self.source() else {
             return 0;
         };
         let shown = self.shown.borrow();
-        let Some(shown) = shown
+        if !shown
             .as_ref()
-            .filter(|shown| shown.origin.same_tree(&source.origin))
-        else {
-            return 0;
-        };
-        if !shown.origin.same(&source.origin) {
+            .is_some_and(|shown| shown.origin.same(&source.origin))
+        {
             self.queue_refresh();
         }
-        shown.list.len()
+        shown
+            .as_ref()
+            .filter(|shown| shown.origin.same_tree(&source.origin))
+            .map_or(0, |shown| shown.list.len())
     }
 
     fn row_data(&self, row: usize) -> Option<TableRow> {
@@ -811,5 +811,193 @@ impl<C: ExploreWindow> Lister<C> {
             self.show_columns(api);
         });
         self.explorer.notify.reset();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use diskdome_core::Filter;
+
+    use super::*;
+    use crate::test_tree::{add, empty, wide_drive};
+
+    /// `C:\` holding `Users` (`a.txt` 9 MB, `b10.txt` and `b2.txt` 1 MB each), `Games` (`big.pak` 8 MB, and `Saves`
+    /// with `slot.sav` 3 MB) and `LICENSE` (2 MB, no extension). Entries: 0 root, 1 Users, 2 a.txt, 3 b10.txt,
+    /// 4 b2.txt, 5 Games, 6 big.pak, 7 Saves, 8 slot.sav, 9 LICENSE.
+    fn sample() -> Tree {
+        let mut tree = empty();
+        let root = add(&mut tree, "C:\\", 0, 0, true);
+        let users = add(&mut tree, "Users", root, 0, true);
+        add(&mut tree, "a.txt", users, 9_000_000, false);
+        add(&mut tree, "b10.txt", users, 1_000_000, false);
+        add(&mut tree, "b2.txt", users, 1_000_000, false);
+        let games = add(&mut tree, "Games", root, 0, true);
+        add(&mut tree, "big.pak", games, 8_000_000, false);
+        let saves = add(&mut tree, "Saves", games, 0, true);
+        add(&mut tree, "slot.sav", saves, 3_000_000, false);
+        add(&mut tree, "LICENSE", root, 2_000_000, false);
+        tree.finish(root);
+        tree
+    }
+
+    fn names(tree: &Tree, list: &FileList) -> Vec<String> {
+        (0..list.len())
+            .filter_map(|row| list.entry(row))
+            .map(|entry| tree.name(entry).to_owned())
+            .collect()
+    }
+
+    fn sorted(key: ListKey, descending: bool) -> Vec<String> {
+        let tree = sample();
+        let mut list = FileList::build(&tree, None);
+        list.sort(&tree, ListSort { key, descending });
+        names(&tree, &list)
+    }
+
+    /// § 4.9: every file of the scan, no folder, largest first; files as large by name, in natural order.
+    #[test]
+    fn every_file_largest_first() {
+        let tree = sample();
+        let list = FileList::build(&tree, None);
+        assert_eq!(
+            names(&tree, &list),
+            [
+                "a.txt", "big.pak", "slot.sav", "LICENSE", "b2.txt", "b10.txt"
+            ]
+        );
+        assert_eq!(list.sorted_by(), ListSort::DEFAULT);
+    }
+
+    /// § 4.3: by name in File Explorer's order, case ignored.
+    #[test]
+    fn sorted_by_name_in_natural_order() {
+        assert_eq!(
+            sorted(ListKey::Name, false),
+            [
+                "a.txt", "b2.txt", "b10.txt", "big.pak", "LICENSE", "slot.sav"
+            ]
+        );
+    }
+
+    /// § 4.3: Folder sorts by the whole path of the folder, `C:\` before `C:\Games` before `C:\Games\Saves` before
+    /// `C:\Users`; the files of one folder by name.
+    #[test]
+    fn sorted_by_folder_follows_the_whole_path() {
+        assert_eq!(
+            sorted(ListKey::Folder, false),
+            [
+                "LICENSE", "big.pak", "slot.sav", "a.txt", "b2.txt", "b10.txt"
+            ]
+        );
+    }
+
+    /// Descending, the folders come the other way and each one's files stay by name, as the Tree keeps its ties.
+    #[test]
+    fn sorted_by_folder_descending_keeps_the_names_in_order() {
+        assert_eq!(
+            sorted(ListKey::Folder, true),
+            [
+                "a.txt", "b2.txt", "b10.txt", "slot.sav", "big.pak", "LICENSE"
+            ]
+        );
+    }
+
+    /// § 4.9: Type is the extension; a file without one comes last both ways.
+    #[test]
+    fn sorted_by_type_with_no_extension_last_both_ways() {
+        assert_eq!(
+            sorted(ListKey::Type, false),
+            [
+                "big.pak", "slot.sav", "a.txt", "b2.txt", "b10.txt", "LICENSE"
+            ]
+        );
+        assert_eq!(
+            sorted(ListKey::Type, true),
+            [
+                "a.txt", "b2.txt", "b10.txt", "slot.sav", "big.pak", "LICENSE"
+            ]
+        );
+    }
+
+    /// § 4.9: the filters narrow the list; what they leave out is not listed.
+    #[test]
+    fn the_filters_narrow_the_list() {
+        let tree = sample();
+        let mut filtered = FilteredTotals::default();
+        let filter = Filter {
+            size: 2_000_000..=u64::MAX,
+            ..Filter::default()
+        };
+        filtered.compute(&tree, &filter);
+        let list = FileList::build(&tree, Some(&filtered));
+        assert_eq!(
+            names(&tree, &list),
+            ["a.txt", "big.pak", "slot.sav", "LICENSE"]
+        );
+    }
+
+    /// An entry taken out of the tree is not listed.
+    #[test]
+    fn a_removed_file_is_not_listed() {
+        let mut tree = sample();
+        tree.remove(6);
+        let list = FileList::build(&tree, None);
+        assert!(!names(&tree, &list).contains(&"big.pak".to_owned()));
+        assert_eq!(list.len(), 5);
+    }
+
+    /// The sort split between the cores gives the order one thread gives.
+    #[test]
+    fn the_parallel_sort_matches_one_thread() {
+        let tree = wide_drive(4, 4, 8_192);
+        let list = FileList::build(&tree, None);
+        let mut one = list.files.clone();
+        one.sort_by(|&a, &b| compare(&tree, ListSort::DEFAULT, &[], a, b));
+        assert!(list.len() > PARALLEL_FROM, "split between the cores");
+        assert_eq!(list.files, one);
+    }
+
+    /// § 4.9's measurement: the list of a drive of about 14 million entries built and sorted by each column, each
+    /// timed, with the memory the list holds (4 bytes a file). Run by the PM (about 2 GB of memory, a minute to build
+    /// the tree): `cargo test -p diskdome-ui --release --lib file_list -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measurement, in release"]
+    fn a_drive_of_14_million_entries_is_listed_and_sorted() {
+        // 2,000 folders of 10 folders of 700 files: 14,022,001 entries, 14,000,000 files.
+        const TOP: u64 = 2_000;
+        const SUB: u64 = 10;
+        const FILES: u64 = 700;
+        let tree = wide_drive(TOP, SUB, FILES);
+
+        let start = Instant::now();
+        let mut list = FileList::build(&tree, None);
+        let built = start.elapsed();
+        assert_eq!(list.len() as u64, TOP * SUB * FILES);
+        println!(
+            "File list of {} files: built and sorted by size in {built:?}, {:.1} MB",
+            list.len(),
+            (list.files.capacity() * size_of::<u32>()) as f64 / 1e6
+        );
+        for key in [
+            ListKey::Name,
+            ListKey::Allocated,
+            ListKey::Modified,
+            ListKey::Created,
+            ListKey::Folder,
+            ListKey::Type,
+            ListKey::Size,
+        ] {
+            let start = Instant::now();
+            list.sort(
+                &tree,
+                ListSort {
+                    key,
+                    descending: false,
+                },
+            );
+            println!("sorted by {key:?}: {:?}", start.elapsed());
+        }
     }
 }

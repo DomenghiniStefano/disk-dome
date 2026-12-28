@@ -3,15 +3,16 @@
 //! drive's scan opens Overview, a folder's Explore; Back and Forward (Alt+← / →) return to the section, the selection and
 //! the zoom left, also with the focus on the section bar or the toolbar, whose arrows leave Alt alone; the toolbar's
 //! Back is disabled with nowhere to go back to; the section bar's summary opens Statistics; a new scan starts a new
-//! history; the toolbar scans again and stops.
+//! history; the toolbar scans again and stops; Ctrl+Alt+L / T show the File list and the Tree, once a drive is scanned.
 
 #![cfg(feature = "kit")]
 
 mod support;
 
+use diskdome_ui::commands::{self, Command};
 use diskdome_ui::generated::{
-    Drive, DriveKind, DriveScanState, DrivesApi, ExploreApi, MainWindow, NavApi, Section,
-    TableGesture,
+    CommandReason, Drive, DriveKind, DriveScanState, DrivesApi, ExploreApi, MainWindow, NavApi,
+    Section, TableGesture, TableKind,
 };
 use diskdome_ui::table_cells::size_text;
 use dome_ui_headless::Headless;
@@ -23,6 +24,7 @@ use slint::{ComponentHandle, Model};
 use support::scan::{
     CAPACITY, FREE, PAGEFILE_ROW, ROOT_ROW, USERS_ROW, open_main, scan_to_the_end, tab, wait_until,
 };
+use support::table::cell_text;
 
 /// The sections in the bar's order, which is Ctrl+1…6's, by their names.
 const SECTIONS: [(&str, Section); 6] = [
@@ -98,6 +100,42 @@ fn ctrl_1_to_6_choose_each_section_and_the_bar_follows() {
             only(&window, name, AccessibleRole::Tab).accessible_item_selected(),
             Some(true),
             "{name} is the bar's current tab"
+        );
+    }
+}
+
+/// § 6.2: Ctrl+Alt+L opens Explore on the File list, every file largest first; Ctrl+Alt+T brings back the Tree.
+#[test]
+fn ctrl_alt_l_shows_the_file_list_and_ctrl_alt_t_the_tree() {
+    let (mut headless, window) = scanned_c();
+    let api = window.global::<ExploreApi>();
+    headless.chord(&[Key::Control, Key::Alt], "l");
+    headless.settle();
+    assert_eq!(section(&window), Section::Explore);
+    assert_eq!(api.get_table_kind(), TableKind::List);
+    wait_until(&mut headless, || {
+        !api.get_list_busy() && api.get_list_rows().row_count() > 0
+    });
+    let names: Vec<String> = api
+        .get_list_rows()
+        .iter()
+        .map(|row| cell_text(&row, 0))
+        .collect();
+    assert_eq!(names, ["photo.jpg", "pagefile.sys"]);
+    headless.chord(&[Key::Control, Key::Alt], "t");
+    headless.settle();
+    assert_eq!(api.get_table_kind(), TableKind::Tree);
+}
+
+/// § 6.13: before a scan Ctrl+Alt+T / L wait for one, as the sections do.
+#[test]
+fn the_table_kinds_wait_for_a_scan() {
+    let (_headless, window, _walks) = open_main();
+    for kind in [TableKind::Tree, TableKind::List] {
+        assert_eq!(
+            commands::state(&window, Command::TableKind(kind)).reason,
+            CommandReason::ScanFirst,
+            "{kind:?}"
         );
     }
 }
