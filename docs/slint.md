@@ -793,7 +793,10 @@ The traps:
   takes the press outside; closing fades the menu and closes the popup `fast` later (`AnchoredPopup`, the popup of
   each menu level and of the SearchField's suggestions). Until then the popup takes every pointer event in the
   window: a test that clicks right after a menu closes first waits past the fade. Positions inside such a popup are
-  window coordinates, so a `Menu` (or a SearchField with suggestions) inside another `PopupWindow` is not supported.
+  window coordinates, so a `Menu` (or a SearchField with suggestions) fits only inside another popup that starts at the
+  window's corner too: a `Popup`'s content. There Slint gives the pointer and the keys to the popup opened last (the
+  inner list), and a popup closed under one still open leaves that one on screen with its owner gone, so a `Popup`
+  closes the popups opened inside it first (`AnchoredPopup`'s `holds-popups`, `PopupNest`).
   When the popup closes, Slint gives the focus back to what had it when it opened (`window.rs`, close_popup_impl): a
   menu's choice, then its `closed`, run after the fade, so a dialog or field the choice opens, or a control `closed`
   focuses, keeps the focus (a control that wants the keys during the fade, a MenuButton's button, takes the focus

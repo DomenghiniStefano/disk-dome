@@ -6,7 +6,10 @@
 //! text wraps at the panel's width; with no room below it opens above; the panel is a group named by its label. A
 //! focus moved in `closed` stays where it was moved. With `auto-focus: panel` the panel takes the focus, so Enter
 //! presses nothing, and from it Tab reaches the first control, Shift+Tab the last. A content taller than the window
-//! scrolls inside the margins; under reduced motion it closes at once; the wheel outside scrolls nothing.
+//! scrolls inside the margins; under reduced motion it closes at once; the wheel outside scrolls nothing. A select in
+//! the panel opens its list over the panel; a click in the list chooses without closing the panel, one on the panel
+//! closes the list and lands there; Esc closes the list first, then the panel; the focus goes back to the select; the
+//! panel closed from outside closes its list first, with and without motion.
 
 use crate::generated::{KitPopupHarness, Theme};
 use dome_ui_headless::Headless;
@@ -432,4 +435,184 @@ fn a_wheel_outside_scrolls_nothing() {
         harness.get_scrolled_offset() < 0.0,
         "with the popup closed, the same wheel scrolls the area"
     );
+}
+
+/// `Size.control`: the select's height, and the list's first row under it: `popup-gap` 4, the list's 1 px edge,
+/// `menu-pad` 4, then half of a `menu-item` row (24).
+const SELECT_HEIGHT: f32 = 28.0;
+const FIRST_ROW_MIDDLE: f32 = 4.0 + 1.0 + 4.0 + 12.0;
+/// `Size.menu-item`: from a row of the list to the next.
+const ROW: f32 = 24.0;
+/// The harness's second item, «Video».
+const VIDEO: i32 = 1;
+
+/// A click on «Filters», and the panel risen into place.
+fn open_nest(headless: &mut Headless, harness: &KitPopupHarness) {
+    headless.click(
+        INSET,
+        harness.get_nest_y() + harness.get_trigger_height() / 2.0,
+    );
+    headless.settle();
+    headless.wait(PAST_BASE);
+    assert!(harness.get_nest_open(), "a click on its element opens it");
+}
+
+/// The select's top-left corner: the panel's content starts past its edge and padding.
+fn select_corner(harness: &KitPopupHarness) -> (f32, f32) {
+    (
+        harness.get_nest_frame_x() + CONTENT_TOP,
+        harness.get_nest_frame_y() + CONTENT_TOP,
+    )
+}
+
+/// The panel open, then a click on the select inside, and its list risen into place.
+fn open_nested_list(headless: &mut Headless, harness: &KitPopupHarness) {
+    open_nest(headless, harness);
+    let (x, y) = select_corner(harness);
+    headless.click(x + INSET, y + SELECT_HEIGHT / 2.0);
+    headless.settle();
+    headless.wait(PAST_BASE);
+    assert!(
+        harness.get_list_open(),
+        "a click on the select opens its list"
+    );
+    assert!(harness.get_nest_open(), "and the panel stays open");
+}
+
+/// The middle of the list's row `index`, a little in from its left edge.
+fn row_point(harness: &KitPopupHarness, index: i32) -> (f32, f32) {
+    let (x, y) = select_corner(harness);
+    (
+        x + INSET * 3.0,
+        y + SELECT_HEIGHT + FIRST_ROW_MIDDLE + ROW * index as f32,
+    )
+}
+
+/// The select's list opens over the panel: its first row lies over «Inside», and a click there chooses the row
+/// instead of pressing «Inside».
+#[test]
+fn a_nested_list_opens_over_the_panel() {
+    let (mut headless, harness) = shown();
+    open_nested_list(&mut headless, &harness);
+
+    let (x, y) = row_point(&harness, 0);
+    headless.click(x, y);
+    past_the_fade(&mut headless);
+    assert_eq!(
+        harness.get_chosen_index(),
+        0,
+        "the row over «Inside» was chosen"
+    );
+    assert_eq!(
+        harness.get_inside_presses(),
+        0,
+        "«Inside», under the list, got nothing"
+    );
+}
+
+/// A click in the nested list chooses its item and closes the list only: the panel stays open.
+#[test]
+fn a_click_in_the_nested_list_keeps_the_panel_open() {
+    let (mut headless, harness) = shown();
+    open_nested_list(&mut headless, &harness);
+
+    let (x, y) = row_point(&harness, VIDEO);
+    headless.click(x, y);
+    past_the_fade(&mut headless);
+    assert_eq!(harness.get_chosen_index(), VIDEO, "the item was chosen");
+    assert!(!harness.get_list_open(), "the list closed");
+    assert!(harness.get_nest_open(), "the panel stays open");
+}
+
+/// Esc closes the innermost first: the list, then, at the next press, the panel.
+#[test]
+fn esc_closes_the_nested_list_before_the_panel() {
+    let (mut headless, harness) = shown();
+    open_nested_list(&mut headless, &harness);
+
+    headless.key(Key::Escape);
+    past_the_fade(&mut headless);
+    assert!(!harness.get_list_open(), "the first Esc closes the list");
+    assert!(harness.get_nest_open(), "and leaves the panel open");
+    headless.key(Key::Escape);
+    past_the_fade(&mut headless);
+    assert!(!harness.get_nest_open(), "the second Esc closes the panel");
+}
+
+/// Closing the list gives the focus back to the select in the panel: Space opens the list again.
+#[test]
+fn closing_the_nested_list_gives_the_focus_back_to_its_select() {
+    let (mut headless, harness) = shown();
+    open_nested_list(&mut headless, &harness);
+
+    headless.key(Key::Escape);
+    past_the_fade(&mut headless);
+    headless.key(Key::Space);
+    headless.wait(PAST_BASE);
+    assert!(harness.get_list_open(), "the focus came back to the select");
+}
+
+/// A click on the panel while the list is open closes the list and lands where it falls (a select's list): on
+/// «Beside», right of the select and above the list, and the panel stays open.
+#[test]
+fn a_click_on_the_panel_closes_the_list_and_lands() {
+    let (mut headless, harness) = shown();
+    open_nested_list(&mut headless, &harness);
+
+    let (x, y) = select_corner(&harness);
+    headless.click(
+        x + harness.get_select_width() + INSET,
+        y + SELECT_HEIGHT / 2.0,
+    );
+    past_the_fade(&mut headless);
+    assert!(!harness.get_list_open(), "the click closed the list");
+    assert!(harness.get_nest_open(), "the panel stays open");
+    assert_eq!(
+        harness.get_beside_presses(),
+        1,
+        "the click landed on «Beside»"
+    );
+}
+
+/// Both closed, and nothing left over the window: a click reaches «Behind».
+fn assert_both_closed(headless: &mut Headless, harness: &KitPopupHarness) {
+    assert!(!harness.get_list_open(), "the list closed");
+    assert!(!harness.get_nest_open(), "the panel closed");
+    let (x, y) = behind(harness);
+    headless.click(x, y);
+    headless.settle();
+    assert_eq!(
+        harness.get_behind_clicks(),
+        1,
+        "no popup is left over the window"
+    );
+}
+
+/// Closed from outside with its list open, the panel closes the list first: nothing stays over the window, so a
+/// click reaches it again.
+#[test]
+fn closing_the_panel_closes_its_nested_list_first() {
+    let (mut headless, harness) = shown();
+    open_nested_list(&mut headless, &harness);
+
+    harness.set_close_nest(true);
+    headless.settle();
+    // The panel's fade, then the list's close and the panel's own, a turn of the loop each.
+    past_the_fade(&mut headless);
+    headless.settle();
+    assert_both_closed(&mut headless, &harness);
+}
+
+/// The same under reduced motion, where the panel would close at once: it still waits for its list.
+#[test]
+fn under_reduced_motion_closing_the_panel_closes_its_nested_list_first() {
+    let (mut headless, harness) = shown();
+    harness.set_reduced(true);
+    headless.frame();
+    open_nested_list(&mut headless, &harness);
+
+    harness.set_close_nest(true);
+    headless.settle();
+    headless.settle();
+    assert_both_closed(&mut headless, &harness);
 }
