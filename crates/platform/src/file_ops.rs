@@ -27,14 +27,14 @@ mod tests;
 #[cfg(windows)]
 pub use delete::delete_permanently;
 #[cfg(windows)]
-pub use recycle::{fits_recycle_bin, recycle, restore_recycled};
+pub use recycle::{fits_recycle_bin, recycle, recycle_bin_limit, restore_recycled};
 #[cfg(windows)]
 pub use transfer::{copy_item, move_item, rename, same_volume};
 
 #[cfg(not(windows))]
 pub use stub::{
-    copy_item, delete_permanently, fits_recycle_bin, move_item, recycle, rename, restore_recycled,
-    same_volume,
+    copy_item, delete_permanently, fits_recycle_bin, move_item, recycle, recycle_bin_limit, rename,
+    restore_recycled, same_volume,
 };
 
 /// Why an action failed, as § 6.14 words it in the interface. Structured data only: the path and the OS message go to

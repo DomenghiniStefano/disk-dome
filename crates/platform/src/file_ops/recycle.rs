@@ -134,36 +134,39 @@ pub fn recycle(path: &Path) -> Result<Recycled, FileError> {
 /// bin's maximum size (the policy's, else the user's). A prediction: Windows decides at the delete itself, which
 /// [`recycle`] guards.
 pub fn fits_recycle_bin(path: &Path, bytes: u64) -> bool {
-    if shell_path(path).is_err() || policies("NoRecycleFiles").any(|on| on != 0) {
-        return false;
+    shell_path(path).is_ok() && recycle_bin_limit(path).is_some_and(|max| bytes <= max)
+}
+
+/// The largest item the Recycle Bin of `path`'s volume takes, in bytes; `None` when that bin takes nothing (not a fixed
+/// drive, a policy turning the bin off, its bin set to delete at once). Read once per volume by a caller that sorts
+/// many items ([`fits_recycle_bin`] reads it for one): the registry and the volume's size, no walk.
+pub fn recycle_bin_limit(path: &Path) -> Option<u64> {
+    if policies("NoRecycleFiles").any(|on| on != 0) {
+        return None;
     }
-    let Some(root) = volume_root(path) else {
-        return false;
-    };
-    let root = win::nul_terminated(&root);
+    let root = win::nul_terminated(&volume_root(path)?);
     // SAFETY: `root` is NUL-terminated and outlives the call.
     if unsafe { GetDriveTypeW(root.as_ptr()) } != DRIVE_FIXED {
-        return false;
+        return None;
     }
-    let Some(key) = bin_key(&root) else {
-        return false;
-    };
+    let key = bin_key(&root)?;
     if dword(HKEY_CURRENT_USER, &key, "NukeOnDelete").unwrap_or(0) != 0 {
-        return false;
+        return None;
     }
     let capacity = || {
         crate::volume_space(&String::from_utf16_lossy(&root[..root.len() - 1]))
             .map_or(0, |space| space.capacity)
     };
-    let max = match (
-        policies("RecycleBinSize").next(),
-        dword(HKEY_CURRENT_USER, &key, "MaxCapacity"),
-    ) {
-        (Some(percent), _) => capacity() / PERCENT * u64::from(percent),
-        (None, Some(mib)) => u64::from(mib) * MIB,
-        (None, None) => capacity() / DEFAULT_SHARE,
-    };
-    bytes <= max
+    Some(
+        match (
+            policies("RecycleBinSize").next(),
+            dword(HKEY_CURRENT_USER, &key, "MaxCapacity"),
+        ) {
+            (Some(percent), _) => capacity() / PERCENT * u64::from(percent),
+            (None, Some(mib)) => u64::from(mib) * MIB,
+            (None, None) => capacity() / DEFAULT_SHARE,
+        },
+    )
 }
 
 /// Puts a recycled item back where it was (§ 6.5 Undo), from this user's bin only. [`FileError::NotFound`] when the
