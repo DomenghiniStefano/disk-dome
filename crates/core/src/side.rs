@@ -87,6 +87,17 @@ impl<T> Keyed<T> {
         Self { keys, values }
     }
 
+    /// Keeps only the keys `keep` accepts, with their values.
+    pub fn retain(&mut self, keep: impl Fn(u32) -> bool) {
+        let mut k = 0;
+        self.values.retain(|_| {
+            let kept = self.keys.get(k).is_some_and(|&key| keep(key));
+            k += 1;
+            kept
+        });
+        self.keys.retain(|&key| keep(key));
+    }
+
     /// The row of `key`.
     pub fn position(&self, key: u32) -> Option<usize> {
         self.keys.binary_search(&key).ok()
@@ -376,6 +387,13 @@ mod tests {
             values: Vec::<char>::new(),
         };
         assert!(!short.is_sorted(), "a key without its value");
+    }
+
+    #[test]
+    fn retain_keeps_each_value_with_its_key() {
+        let mut k = Keyed::from_unsorted(vec![(1, 'a'), (2, 'b'), (3, 'c')]);
+        k.retain(|key| key != 2);
+        assert_eq!((k.keys, k.values), (vec![1, 3], vec!['a', 'c']));
     }
 
     #[test]

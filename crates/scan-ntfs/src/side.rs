@@ -4,7 +4,9 @@
 //! records' data into a [`ChunkSide`]; [`merge`] sorts them by entry into the tree's tables. Plain Rust, no I/O: the
 //! volume's reads are in `volume.rs`. Every length and offset read from the disk is checked before use.
 
-use diskdome_core::{Keyed, LinkKind, OwnerId, Packed, Side, sid_len};
+use std::collections::BTreeMap;
+
+use diskdome_core::{Keyed, LinkKind, OwnerId, Packed, SECURITY_OTHER, Side, sid_len};
 
 use crate::record::{Record, filetime_to_unix, push_utf16, value};
 
@@ -37,6 +39,7 @@ pub(crate) struct ChunkSide {
 
 /// Adds what record `p` (`rec`, fixup applied) holds for entry `entry`, its base record.
 pub(crate) fn collect(p: &Record, rec: &[u8], entry: u32, out: &mut ChunkSide) {
+    // The text offsets below fit a `u32`: a chunk's text is bounded by the chunk's bytes (4 MB by default).
     if p.base == 0 && p.is_dir {
         out.folders.push((entry, p.sequence));
     }
@@ -137,8 +140,9 @@ pub(crate) fn download_source(zone: &[u8]) -> Option<&str> {
 }
 
 /// The chunks' data, sorted by entry into the tree's tables: of an entry found twice the first link or
-/// download is kept, its stream counts are added.
-pub(crate) fn merge(chunks: &[ChunkSide]) -> Side {
+/// download is kept, its stream counts are added. An entry at or past `entries` (an extension record
+/// naming a base record the `$MFT` does not hold) is dropped: the hand-over refuses keys outside the tree.
+pub(crate) fn merge(chunks: &[ChunkSide], entries: u32) -> Side {
     let mut side = Side::default();
     let mut links: Vec<(u32, LinkKind, &[u8])> = chunks
         .iter()
@@ -148,6 +152,7 @@ pub(crate) fn merge(chunks: &[ChunkSide]) -> Side {
                 .map(move |&(e, k, s, t)| (e, k, text(c, s, t)))
         })
         .collect();
+    links.retain(|l| l.0 < entries);
     links.sort_by_key(|l| l.0);
     links.dedup_by_key(|l| l.0);
     for (entry, kind, target) in links {
@@ -160,6 +165,7 @@ pub(crate) fn merge(chunks: &[ChunkSide]) -> Side {
         .iter()
         .flat_map(|c| c.downloads.iter().map(move |&(e, s, t)| (e, text(c, s, t))))
         .collect();
+    downloads.retain(|d| d.0 < entries);
     downloads.sort_by_key(|d| d.0);
     downloads.dedup_by_key(|d| d.0);
     for (entry, source) in downloads {
@@ -171,6 +177,7 @@ pub(crate) fn merge(chunks: &[ChunkSide]) -> Side {
         .iter()
         .flat_map(|c| c.streams.iter().copied())
         .collect();
+    streams.retain(|s| s.0 < entries);
     streams.sort_by_key(|s| s.0);
     for (entry, count) in streams {
         if side.streams.keys.last() == Some(&entry) {
@@ -186,6 +193,7 @@ pub(crate) fn merge(chunks: &[ChunkSide]) -> Side {
         chunks
             .iter()
             .flat_map(|c| c.folders.iter().copied())
+            .filter(|f| f.0 < entries)
             .collect(),
     );
     side
@@ -212,6 +220,9 @@ const SD_REVISION: u8 = 1;
 /// descriptor by its number. A descriptor that does not hold together is skipped.
 pub(crate) fn owners_from_sds(sds: &[u8]) -> (Packed, Keyed<OwnerId>) {
     let mut sids = Packed::default();
+    // Each owner's number by its SID, for this function only: a lookup per descriptor in log time, whatever a
+    // crafted `$SDS` holds.
+    let mut known: BTreeMap<&[u8], OwnerId> = BTreeMap::new();
     let mut pairs = Vec::new();
     let mut pos = 0;
     while pos + SDS_HEADER <= sds.len() {
@@ -230,14 +241,23 @@ pub(crate) fn owners_from_sds(sds: &[u8]) -> (Packed, Keyed<OwnerId>) {
             pos = block_end;
             continue;
         };
+        // `Tree::security` holds 16 bits, `SECURITY_OTHER` above: a larger number is never looked up.
+        let id = id.filter(|&id| id < u32::from(SECURITY_OTHER));
         if let (Some(id), Some(sid)) = (id, owner_sid(&entry[SDS_HEADER..])) {
-            let found = (0..sids.len()).find(|&k| sids.get(k) == Some(sid));
+            let found = known.get(sid).copied();
             let owner = match found {
-                Some(k) => Some(k),
-                None => (sids.len() <= usize::from(OwnerId::MAX) && sids.push(sid))
-                    .then(|| sids.len() - 1),
+                Some(owner) => Some(owner),
+                None => {
+                    // A new owner, while its number fits an `OwnerId`.
+                    let next = OwnerId::try_from(sids.len()).ok();
+                    let next = next.filter(|_| sids.push(sid));
+                    if let Some(next) = next {
+                        known.insert(sid, next);
+                    }
+                    next
+                }
             };
-            if let Some(owner) = owner.and_then(|k| OwnerId::try_from(k).ok()) {
+            if let Some(owner) = owner {
                 pairs.push((id, owner));
             }
         }
@@ -437,6 +457,8 @@ pub(crate) mod tests {
         // The mirror copy of the first block, which would add nothing, then a second block.
         sds.extend(sds.clone());
         sds.extend(sds_entry(300, &ADMINISTRATORS));
+        // A number the model's 16 bits never hold (`SECURITY_OTHER` and above): not kept.
+        sds.extend(sds_entry(65_535, &ADMINISTRATORS));
         let (sids, owners) = owners_from_sds(&sds);
         assert_eq!(sids.len(), 2, "each owner once");
         assert_eq!(sids.get(0), Some(&SYSTEM[..]));
@@ -482,13 +504,30 @@ pub(crate) mod tests {
         b.streams.push((4, 2));
         a.folders.push((30, 2));
         b.folders.push((5, 1));
-        let side = merge(&[a, b]);
+        let side = merge(&[a, b], 31);
         assert_eq!(side.links.keys, vec![9, 20]);
         assert_eq!(side.link_targets.text(0), Some("C:\\Users"));
         assert_eq!(side.downloads, vec![4]);
         assert_eq!(side.download_sources.text(0), Some("https://x"));
         assert_eq!(side.streams.get(4), Some(&3));
         assert_eq!(side.folder_sequences.keys, vec![5, 30]);
+    }
+
+    #[test]
+    fn an_entry_the_tree_does_not_hold_is_dropped() {
+        let mut c = ChunkSide::default();
+        c.text.extend_from_slice(b"C:\\https://x");
+        // An extension record naming base record 99 of a 10-record `$MFT`, and the last record kept.
+        c.links.push((99, LinkKind::Junction, 0, 3));
+        c.downloads.push((99, 3, 12));
+        c.streams.push((99, 1));
+        c.streams.push((9, 1));
+        c.folders.push((99, 1));
+        let side = merge(&[c], 10);
+        assert!(side.links.is_empty() && side.link_targets.is_empty());
+        assert!(side.downloads.is_empty() && side.download_sources.is_empty());
+        assert_eq!(side.streams.keys, vec![9]);
+        assert!(side.folder_sequences.is_empty());
     }
 
     #[test]

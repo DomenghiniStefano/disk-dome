@@ -339,8 +339,13 @@ impl Source for Volume {
     fn cluster_size(&self) -> u32 {
         self.info.bytes_per_cluster
     }
-    fn security_descriptors(&self) -> Option<Vec<u8>> {
-        self.read_sds()
+    fn security_descriptors(&self, read: &mut dyn FnMut(&[u8])) {
+        // Parsed straight from the aligned buffer the clusters were read into: no second copy.
+        if let Some((mut buf, len)) = self.read_sds()
+            && let Some(sds) = buf.as_mut_slice().get(..len)
+        {
+            read(sds);
+        }
     }
     fn journal(&self) -> Option<(u64, Vec<u8>)> {
         self.read_journal()
@@ -352,7 +357,7 @@ const SECURE_RECORD: usize = 9;
 /// Records read from the start of the `$MFT` to reach `$Secure`'s.
 const FIRST_RECORDS: usize = 16;
 /// A larger `$SDS` is not read: the owners are left out rather than the memory spent (a drive's is a few MB).
-const SDS_MAX: u64 = 256 << 20;
+const SDS_MAX: u64 = 64 << 20;
 /// The journal's first records are read into this many bytes: one record is enough.
 const JOURNAL_READ_BYTES: usize = 4096;
 
@@ -360,7 +365,7 @@ impl Volume {
     /// `$Secure:$SDS`, read from its clusters; `None` when its record holds none of its runs or a read fails. Runs
     /// continued in an attribute list's other records read as zeros: those descriptors' owners are left out. Every
     /// run is checked against the stream's size before it is read.
-    fn read_sds(&self) -> Option<Vec<u8>> {
+    fn read_sds(&self) -> Option<(AlignedBuf, usize)> {
         let rs = self.info.record_size as usize;
         let bpc = u64::from(self.info.bytes_per_cluster).max(1);
         let head = (FIRST_RECORDS * rs).next_multiple_of(usize::try_from(bpc).ok()?.max(1));
@@ -392,7 +397,7 @@ impl Volume {
                 read_exact_at(&handle, lcn.checked_mul(bpc)?, dst).ok()?;
             }
         }
-        Some(out[..usize::try_from(size).ok()?].to_vec())
+        Some((sds, usize::try_from(size).ok()?))
     }
 
     /// The journal's bytes of records (`NextUsn` − `FirstUsn`) and a read from its first record; `None` without a

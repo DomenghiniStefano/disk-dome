@@ -26,5 +26,9 @@ windows-sys = { workspace = true, features = [
     "Win32_UI_Shell_Common",
 ] }
 
+# The hand-over's tests scan an `$MFT` image built in memory, as the scanner does, and hand it over.
+[dev-dependencies]
+diskdome-scan-ntfs.workspace = true
+
 [lints]
 workspace = true
