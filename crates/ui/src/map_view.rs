@@ -102,13 +102,15 @@ pub fn map_direction(direction: TreemapDirection) -> Direction {
 /// and another for its shade, and the totals of the six age buckets (§ 4.5 «Colours: Age»: the side panel's «File
 /// ages»). The colours are copied once out of a `CoreSource`, which borrows the tree and so cannot be kept beside the
 /// `SharedTree` (an owning source in `diskdome-treemap` would save the copy); an entry added since (an edit of the
-/// model) takes its colour from its name.
+/// model) takes its colour from its name. A clone shares the colours: the Overview's small map draws the same scan
+/// (`src/overview.rs`).
+#[derive(Clone)]
 pub struct TreeDrive {
     tree: SharedTree,
     /// The three largest extensions of each category with their shades: the colour of an entry added since.
-    shaded: Vec<(Extension, FileCategory, u8)>,
-    category: Vec<u8>,
-    shade: Vec<u8>,
+    shaded: Arc<[(Extension, FileCategory, u8)]>,
+    category: Arc<[u8]>,
+    shade: Arc<[u8]>,
     /// When the ages are counted from, Unix seconds: the moment this map was prepared. The map's age colours count
     /// from it too, so a rectangle's colour and the panel's bucket always agree.
     now: u32,
@@ -149,14 +151,16 @@ impl TreeDrive {
                 entries
                     .clone()
                     .map(|entry| source.category(entry))
-                    .collect(),
-                entries.map(|entry| source.shade(entry)).collect(),
+                    .collect::<Arc<[u8]>>(),
+                entries
+                    .map(|entry| source.shade(entry))
+                    .collect::<Arc<[u8]>>(),
                 ages,
             )
         };
         Self {
             tree,
-            shaded,
+            shaded: shaded.into(),
             category,
             shade,
             now,

@@ -128,7 +128,7 @@ struct Count {
 
 /// One drive's counts: one runs at a time, and the latest one wanted while it runs waits, replacing any that waited.
 /// Memory holds the totals shown and one count in flight, however fast the user types.
-struct Slot<J> {
+pub(crate) struct Slot<J> {
     running: bool,
     pending: Option<J>,
 }
@@ -144,7 +144,7 @@ impl<J> Default for Slot<J> {
 
 impl<J> Slot<J> {
     /// `job` wanted: given back to start now when none runs, else it waits.
-    fn want(&mut self, job: J) -> Option<J> {
+    pub(crate) fn want(&mut self, job: J) -> Option<J> {
         if self.running {
             self.pending = Some(job);
             return None;
@@ -154,7 +154,7 @@ impl<J> Slot<J> {
     }
 
     /// The running count ended: the one that waited, to start now.
-    fn ended(&mut self) -> Option<J> {
+    pub(crate) fn ended(&mut self) -> Option<J> {
         let next = self.pending.take();
         self.running = next.is_some();
         next

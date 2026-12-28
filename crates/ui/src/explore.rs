@@ -132,6 +132,8 @@ pub struct Filtered {
 /// drive shown.
 pub fn set_filter(window: &MainWindow, drive: &str, filtered: Option<Filtered>) {
     set_filter_on(window, drive, filtered);
+    // The Overview counts what passes too (§ 6.6).
+    crate::overview::show(window);
 }
 
 /// [`set_filter`] on any window that shows Explore.
@@ -191,6 +193,43 @@ pub fn with_scan<T>(drive: &str, read: impl FnOnce(&SharedTree, &Stats) -> T) ->
     let at = scans.position(drive)?;
     let explore = &scans.list[at];
     Some(read(explore.rows.shared(), &explore.stats))
+}
+
+/// `drive`'s map colours as Explore keeps them, a clone that shares them: the Overview draws its small map from it
+/// (§ 4.5). None before Explore has shown the drive.
+pub fn map_drive(drive: &str) -> Option<TreeDrive> {
+    let explorer = explorer::<MainWindow>()?;
+    let scans = explorer.scans.borrow();
+    let at = scans.position(drive)?;
+    Some(scans.list[at].map.drive.clone())
+}
+
+/// `highlight` in the shown scan's side panel and map, as a click on its row there does (§ 4.4); the Overview's file
+/// types ask for it (§ 4.5).
+pub fn highlight(highlight: Highlight) {
+    let Some(explorer) = explorer::<MainWindow>() else {
+        return;
+    };
+    let types = explorer
+        .scans
+        .borrow()
+        .shown()
+        .map(|explore| explore.types.clone());
+    if let Some(types) = types {
+        types.highlight_rows(Some(highlight));
+    }
+    explorer.map_change(|map| {
+        map.highlight = Some(highlight);
+        Show::Highlight
+    });
+}
+
+/// What `drive`'s map highlights; none before Explore has shown it.
+pub fn highlighted(drive: &str) -> Option<Highlight> {
+    let explorer = explorer::<MainWindow>()?;
+    let scans = explorer.scans.borrow();
+    let at = scans.position(drive)?;
+    scans.list[at].map.highlight
 }
 
 /// Wires the main window's Explore once, before any scan, as the user left it (§ 4.9, § 2.1): the Tree's columns and
@@ -274,6 +313,7 @@ pub fn show(window: &MainWindow, drive: &str, tree: SharedTree, prepared: Option
     show_on(window, drive, tree, prepared);
     // The filters follow a new scan of the drive (§ 6.6).
     crate::filters::scan_shown(window, drive);
+    crate::overview::show(window);
 }
 
 /// Drops `drive`'s Explore in the main window, and with it its hold on the tree.

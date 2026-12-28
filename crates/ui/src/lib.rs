@@ -45,6 +45,7 @@ pub mod map_view;
 pub mod navigation;
 pub mod notices;
 pub mod operations;
+pub mod overview;
 pub mod scan;
 pub mod scan_time;
 pub mod settings;

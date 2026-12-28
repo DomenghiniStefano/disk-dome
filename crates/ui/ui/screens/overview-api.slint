@@ -1,0 +1,157 @@
+// OverviewApi (§ 4.5 «Overview», § 6.11): what Rust (`src/overview.rs`) gives the Overview's screen (`overview.slint`)
+// and hears from it, and the words of its groups, parts and file types (`OverviewWords`). Rust gives numbers and figures
+// (`size_text`, `percent_text`); the screen writes the sentences.
+
+import {
+    ChartSegment,
+    FileCategory,
+    Icons,
+    TableColumn,
+    TableRow,
+    TreemapLabel,
+} from "@dome-ui";
+
+// A group of Clean-up (§ 6.8 groups 1–3), in its order.
+export enum OverviewGroup { rebuildable, temporary, old-downloads }
+
+// What Windows keeps for itself (§ 4.5 «Windows' space»), each managed by one of Windows' tools.
+export enum WindowsPart { page-file, hibernation, restore-points, components, recycle-bin }
+
+// One group of «You can free»: how many items it holds and their size on disk.
+export struct OverviewGroupRow {
+    group: OverviewGroup,
+    count: int,
+    size-text: string,
+}
+
+// One part of Windows' space and its size on disk.
+export struct OverviewPartRow {
+    part: WindowsPart,
+    size-text: string,
+}
+
+// A file type's size, for the headline.
+export struct OverviewCategory {
+    category: FileCategory,
+    size-text: string,
+}
+
+// A folder of Where the space goes or a file of Largest files: its name, its folder, its size.
+export struct OverviewItem {
+    name: string,
+    folder: string,
+    size-text: string,
+}
+
+export global OverviewApi {
+    // The figures below are counted for the drive shown (false until its first count ends).
+    in property <bool> counted;
+    // The drive («C:») and Windows' figures of it: its usage bar's and the headline's (used and free are the section
+    // bar's, `NavApi`); with no capacity (a folder) the size scanned.
+    in property <string> drive;
+    in property <bool> has-capacity;
+    in property <float> used;
+    in property <float> capacity;
+    in property <string> full-text;
+    in property <string> capacity-text;
+    in property <string> total-text;
+    // The file types with files, the largest first: the headline's first two, the bar's segments, the legend's rows
+    // (the side panel's swatch rows, laid out by Rust in the room the legend reports), and the files they hold.
+    in property <[OverviewCategory]> categories;
+    in property <[ChartSegment]> segments;
+    in property <[TableRow]> legend-rows;
+    in property <[TableColumn]> legend-columns;
+    in property <length> legend-columns-width;
+    in property <int> file-count;
+    // «You can free»: the total (`cleanup::can_free_total`, Clean-up's header's), the groups, Windows' tools.
+    in property <bool> can-free;
+    in property <string> can-free-text;
+    in property <[OverviewGroupRow]> groups;
+    in property <[OverviewPartRow]> tools;
+    // Where the space goes and the largest files, each with the bytes they add up to.
+    in property <[OverviewItem]> places;
+    in property <string> places-text;
+    in property <[OverviewItem]> files;
+    in property <string> files-text;
+    // Windows' space, on the system drive only: its parts, their total and its share of the drive.
+    in property <bool> system;
+    in property <[OverviewPartRow]> windows;
+    in property <string> windows-total-text;
+    in property <string> windows-share-text;
+    // The small map, drawn by Rust at the size its Treemap reports.
+    in property <image> map-buffer;
+    in property <[TreemapLabel]> map-labels;
+
+    callback map-resized(width: int, height: int);
+    // Explore's map options changed (shape, colours, names, style): the map is drawn again.
+    callback map-restyled();
+    // The theme changed: the map is painted again in its colours.
+    callback map-repainted();
+    // The legend's room, for its columns.
+    callback legend-room(room: length);
+    // A file type of the bar or of the legend: Explore's map with it highlighted (§ 4.5, § 4.4).
+    callback category-activated(index: int);
+    callback legend-activated(row: int);
+    // A folder of Where the space goes, a file of Largest files: Explore with it selected (§ 6.11).
+    callback place-activated(index: int);
+    callback file-activated(index: int);
+    // «Show» on a group: Explore with its largest item selected.
+    callback group-shown(group: OverviewGroup);
+    // A row's button: Windows' own tool for that part.
+    callback tool-opened(part: WindowsPart);
+}
+
+// The words and icons of the groups, the parts and the file types, in one place.
+export global OverviewWords {
+    public pure function group(group: OverviewGroup) -> string {
+        return group == OverviewGroup.rebuildable ? @tr("Rebuildable folders")
+            : group == OverviewGroup.temporary ? @tr("Temporary files")
+            : @tr("Downloads not modified for over a year");
+    }
+
+    public pure function group-icon(group: OverviewGroup) -> image {
+        return group == OverviewGroup.rebuildable ? Icons.recycle
+            : group == OverviewGroup.temporary ? Icons.history : Icons.arrow-down;
+    }
+
+    public pure function part(part: WindowsPart) -> string {
+        return part == WindowsPart.page-file ? @tr("Page file")
+            : part == WindowsPart.hibernation ? @tr("Hibernation file")
+            : part == WindowsPart.restore-points ? @tr("Restore points")
+            : part == WindowsPart.components ? @tr("Updates and components")
+            : @tr("Recycle Bin");
+    }
+
+    public pure function part-why(part: WindowsPart) -> string {
+        return part == WindowsPart.page-file ? @tr("Memory Windows moves to the drive when the RAM runs short.")
+            : part == WindowsPart.hibernation ? @tr("If you don't use hibernation, Windows can remove it.")
+            : part == WindowsPart.restore-points ? @tr("Copies Windows keeps to undo changes to the system.")
+            : part == WindowsPart.components ? @tr("Partly hard links: the real space is smaller.")
+            : @tr("What you deleted, until you empty it.");
+    }
+
+    // The button that opens the part's tool.
+    public pure function tool(part: WindowsPart) -> string {
+        return part == WindowsPart.page-file ? @tr("Performance options")
+            : part == WindowsPart.hibernation ? @tr("Power options")
+            : part == WindowsPart.restore-points ? @tr("System protection")
+            : part == WindowsPart.components ? @tr("Disk Cleanup")
+            : @tr("Open the Recycle Bin");
+    }
+
+    // A file type as the headline says it mid-sentence (§ 4.5: «games (129 GB) and archives»).
+    public pure function category(kind: FileCategory) -> string {
+        return kind == FileCategory.video ? @tr("Sentence" => "video")
+            : kind == FileCategory.image ? @tr("Sentence" => "images")
+            : kind == FileCategory.audio ? @tr("Sentence" => "audio")
+            : kind == FileCategory.document ? @tr("Sentence" => "documents")
+            : kind == FileCategory.game ? @tr("Sentence" => "game data")
+            : kind == FileCategory.app ? @tr("Sentence" => "programs")
+            : kind == FileCategory.data ? @tr("Sentence" => "data")
+            : kind == FileCategory.code ? @tr("Sentence" => "source code")
+            : kind == FileCategory.build ? @tr("Sentence" => "build output")
+            : kind == FileCategory.archive ? @tr("Sentence" => "archives")
+            : kind == FileCategory.system ? @tr("Sentence" => "system files")
+            : @tr("Sentence" => "other files");
+    }
+}

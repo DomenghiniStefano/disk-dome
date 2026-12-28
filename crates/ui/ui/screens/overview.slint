@@ -1,7 +1,376 @@
-// The Overview section (§ 4.5 «Overview»), a stub until its card builds it (`section-stub.slint`).
+// The Overview section (§ 4.5 «Overview», § 6.11, § 6.15 rows 5–7): what is going on with the drive in one screen. A
+// sentence on how full it is, its biggest file types and what can be freed, written here whole from the figures Rust
+// counts (`src/overview.rs`, through `overview-api.slint`), with the drive's usage bar; then a grid of cards
+// `card-grid-gap` apart, each with its key number on the right of its title, scrolling when the window is short: the
+// small map (`treemap-card-w` wide, a click or «Open the map» opens Explore › Map), «You can free» beside it (the Clean-up
+// groups and Windows' own tools, its total the same function as Clean-up's header, the screen's primary «Free up space…»
+// opening Clean-up), File types (the bar and its legend, the side panel's swatch rows: a click highlights the category
+// in Explore's map), Where the space goes (a click selects the folder in Explore), Largest files («All» opens the File
+// list) and, on the system drive only, Windows' space (each row opens Windows' own tool, never elevated). Nothing on
+// this screen deletes, moves or renames anything (rule 3): its buttons only navigate or open Windows' tools.
+//
+// Not done: «Since the last scan» (App 22, which reads the saved summaries); restore points' «Not readable without the
+// scanner» in the no-admin mode (a part not found is not listed).
 
-import { SectionStub } from "section-stub.slint";
+import {
+    Button,
+    ButtonSize,
+    ButtonVariant,
+    Card,
+    CardDescription,
+    CardFooter,
+    EmptyState,
+    Icon,
+    Icons,
+    InkTone,
+    Label,
+    LabelWrap,
+    MapStyle,
+    ScrollArea,
+    Size,
+    Spacing,
+    StackedBar,
+    StatTile,
+    Table,
+    TableGesture,
+    Treemap,
+    TypeStep,
+    UsageBar,
+} from "@dome-ui";
+import { ExploreView } from "../components/view-switch.slint";
+import {
+    ExploreApi,
+    MapColouring,
+    MapNamesChoice,
+    MapShape,
+    TableKind,
+} from "explore-api.slint";
+import { NavApi, Section } from "nav-api.slint";
+import {
+    OverviewApi,
+    OverviewItem,
+    OverviewPartRow,
+    OverviewWords,
+} from "overview-api.slint";
 
-export component OverviewScreen inherits SectionStub {
-    title: @tr("Overview");
+// A row of a card: an icon, a name over its caption, a figure and a small button.
+component FigureRow inherits HorizontalLayout {
+    in property <image> icon;
+    in property <InkTone> icon-tone: InkTone.accent;
+    in property <string> name;
+    in property <string> caption;
+    in property <string> figure;
+    in property <string> action;
+    in property <image> action-icon;
+    in property <bool> action-enabled: true;
+
+    callback action-clicked();
+
+    spacing: Spacing.label-gap;
+
+    Icon {
+        source: root.icon;
+        tone: root.icon-tone;
+    }
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+
+        Label {
+            text: root.name;
+        }
+
+        if root.caption != "": Label {
+            text: root.caption;
+            step: TypeStep.caption;
+            tone: InkTone.muted;
+        }
+    }
+
+    Label {
+        horizontal-stretch: 0;
+        text: root.figure;
+    }
+
+    Button {
+        horizontal-stretch: 0;
+        text: root.action;
+        icon-end: root.action-icon;
+        size: ButtonSize.small;
+        enabled: root.action-enabled;
+        clicked => {
+            root.action-clicked();
+        }
+    }
+}
+
+// A part of Windows' space and the button that opens its tool (rule 4: never elevated).
+component PartRow inherits FigureRow {
+    in property <OverviewPartRow> row;
+
+    icon: Icons.shield-alert;
+    icon-tone: InkTone.warning;
+    name: OverviewWords.part(root.row.part);
+    caption: OverviewWords.part-why(root.row.part);
+    figure: root.row.size-text;
+    action: OverviewWords.tool(root.row.part);
+    action-icon: Icons.external-link;
+    action-clicked => {
+        OverviewApi.tool-opened(root.row.part);
+    }
+}
+
+// A folder of Where the space goes or a file of Largest files, and «Show».
+component ItemRow inherits FigureRow {
+    in property <OverviewItem> item;
+
+    icon-tone: InkTone.muted;
+    name: root.item.name;
+    caption: root.item.folder;
+    figure: root.item.size-text;
+    action: @tr("Show");
+}
+
+export component OverviewScreen inherits Rectangle {
+    // Watched to draw the map again: Explore's map options (§ 4.4: the small map takes them), and the theme's ground.
+    property <MapShape> shape: ExploreApi.map-shape;
+    property <MapColouring> colouring: ExploreApi.map-colouring;
+    property <MapNamesChoice> names: ExploreApi.map-names;
+    property <MapStyle> style: ExploreApi.map-style;
+    property <color> ground: ExploreApi.map-bg;
+
+    changed shape => {
+        OverviewApi.map-restyled();
+    }
+    changed colouring => {
+        OverviewApi.map-restyled();
+    }
+    changed names => {
+        OverviewApi.map-restyled();
+    }
+    changed style => {
+        OverviewApi.map-restyled();
+    }
+    changed ground => {
+        OverviewApi.map-repainted();
+    }
+    init => {
+        OverviewApi.map-restyled();
+    }
+
+    if !OverviewApi.counted: EmptyState {
+        width: 100%;
+        height: 100%;
+        title: @tr("Overview");
+        description: @tr("Counting what is on {0}…", OverviewApi.drive);
+    }
+
+    if OverviewApi.counted: ScrollArea {
+        width: 100%;
+        height: 100%;
+
+        VerticalLayout {
+            padding: Size.screen-pad;
+            spacing: Size.card-grid-gap;
+
+            Label {
+                text: root.headline();
+                step: TypeStep.body-strong;
+                wrap: LabelWrap.word;
+            }
+
+            if OverviewApi.has-capacity: UsageBar {
+                value: OverviewApi.used;
+                maximum: OverviewApi.capacity;
+                label: @tr("{0} used", OverviewApi.drive);
+                value-label: @tr("{0} of {1}", NavApi.used-text, OverviewApi.capacity-text);
+            }
+
+            HorizontalLayout {
+                spacing: Size.card-grid-gap;
+
+                Card {
+                    width: Size.treemap-card-w;
+                    title: @tr("Map");
+                    summary: OverviewApi.total-text;
+                    action: @tr("Open the map");
+                    action-clicked => {
+                        root.open-map();
+                    }
+
+                    Treemap {
+                        vertical-stretch: 1;
+                        min-height: Size.treemap-min;
+                        buffer: OverviewApi.map-buffer;
+                        labels: OverviewApi.map-labels;
+                        label: @tr("Map of {0}", OverviewApi.drive);
+                        resized(width, height) => {
+                            OverviewApi.map-resized(width, height);
+                        }
+                        clicked(x, y, modifiers) => {
+                            root.open-map();
+                        }
+                        zoomed-in => {
+                            root.open-map();
+                        }
+                    }
+
+                    CardDescription {
+                        text: @tr("The larger the shape, the more space it takes; the colours are file types.");
+                    }
+                }
+
+                Card {
+                    horizontal-stretch: 1;
+                    title: @tr("You can free");
+                    summary: OverviewApi.can-free ? @tr("up to {0}", OverviewApi.can-free-text) : OverviewApi.can-free-text;
+
+                    for row in OverviewApi.groups: FigureRow {
+                        icon: OverviewWords.group-icon(row.group);
+                        name: OverviewWords.group(row.group);
+                        caption: @tr("{n} item" | "{n} items" % row.count);
+                        figure: row.size-text;
+                        action: @tr("Show");
+                        action-enabled: row.count > 0;
+                        action-clicked => {
+                            OverviewApi.group-shown(row.group);
+                        }
+                    }
+
+                    for part in OverviewApi.tools: PartRow {
+                        row: part;
+                    }
+
+                    CardFooter {
+                        Button {
+                            text: @tr("Free up space…");
+                            variant: ButtonVariant.primary;
+                            clicked => {
+                                NavApi.go(Section.cleanup);
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: Size.card-grid-gap;
+
+                Card {
+                    horizontal-stretch: 1;
+                    title: @tr("File types");
+                    summary: @tr("{n} file" | "{n} files" % OverviewApi.file-count);
+
+                    StackedBar {
+                        segments: OverviewApi.segments;
+                        label: @tr("File types");
+                        segment-activated(index) => {
+                            OverviewApi.category-activated(index);
+                        }
+                    }
+
+                    // The side panel's swatch rows (`file-types-panel.slint`), one per category: a click highlights it.
+                    legend := Table {
+                        height: Size.header-row + OverviewApi.legend-rows.length * Size.row;
+                        label: @tr("File types");
+                        columns: OverviewApi.legend-columns;
+                        columns-width: OverviewApi.legend-columns-width;
+                        rows: OverviewApi.legend-rows;
+                        has-selection: false;
+                        column-resize: false;
+                        column-reorder: false;
+                        column-sort: false;
+                        room-reported(room) => {
+                            OverviewApi.legend-room(room);
+                        }
+                        select(row, gesture) => {
+                            if (gesture != TableGesture.clear && gesture != TableGesture.all && row >= 0) {
+                                OverviewApi.legend-activated(row);
+                            }
+                        }
+                    }
+                }
+
+                Card {
+                    horizontal-stretch: 1;
+                    title: @tr("Where the space goes");
+                    summary: OverviewApi.places-text;
+
+                    for place[index] in OverviewApi.places: ItemRow {
+                        icon: Icons.folder;
+                        item: place;
+                        action-clicked => {
+                            OverviewApi.place-activated(index);
+                        }
+                    }
+                }
+            }
+
+            Card {
+                title: @tr("Largest files");
+                summary: OverviewApi.files-text;
+                action: @tr("All");
+                action-clicked => {
+                    NavApi.go(Section.explore);
+                    ExploreApi.table-kind = TableKind.list;
+                }
+
+                for file[index] in OverviewApi.files: ItemRow {
+                    icon: Icons.file;
+                    item: file;
+                    action-clicked => {
+                        OverviewApi.file-activated(index);
+                    }
+                }
+            }
+
+            if OverviewApi.system: Card {
+                title: @tr("Windows' space");
+                summary: OverviewApi.windows-total-text;
+
+                StatTile {
+                    value: OverviewApi.windows-share-text;
+                    caption: @tr("of the drive. DiskDome never changes these files: each button opens Windows' own tool.");
+                }
+
+                for part in OverviewApi.windows: PartRow {
+                    row: part;
+                }
+            }
+        }
+    }
+
+    // The headline (§ 4.5): one sentence per case, whole, so each language can order it as it needs.
+    function headline() -> string {
+        let drive = OverviewApi.drive;
+        let full = OverviewApi.full-text;
+        let used = NavApi.used-text;
+        let free = NavApi.free-text;
+        let total = OverviewApi.total-text;
+        let can = OverviewApi.can-free-text;
+        let two = OverviewApi.categories.length >= 2;
+        let a = OverviewApi.categories.length >= 1 ? OverviewWords.category(OverviewApi.categories[0].category) : "";
+        let a-size = OverviewApi.categories.length >= 1 ? OverviewApi.categories[0].size-text : "";
+        let b = two ? OverviewWords.category(OverviewApi.categories[1].category) : "";
+        let b-size = two ? OverviewApi.categories[1].size-text : "";
+        if (OverviewApi.categories.length == 0) {
+            return OverviewApi.has-capacity ? @tr("{0} is {1} full: {2} used, {3} free.", drive, full, used, free) : @tr("{0} holds {1}.", drive, total);
+        }
+        if (OverviewApi.has-capacity) {
+            if (two) {
+                return OverviewApi.can-free ? @tr("{0} is {1} full: {2} used, {3} free. The biggest things are {4} ({5}) and {6} ({7}). You can free up to {8} without touching personal files.", drive, full, used, free, a, a-size, b, b-size, can) : @tr("{0} is {1} full: {2} used, {3} free. The biggest things are {4} ({5}) and {6} ({7}). Clean-up found nothing to free.", drive, full, used, free, a, a-size, b, b-size);
+            }
+            return OverviewApi.can-free ? @tr("{0} is {1} full: {2} used, {3} free. The biggest thing is {4} ({5}). You can free up to {6} without touching personal files.", drive, full, used, free, a, a-size, can) : @tr("{0} is {1} full: {2} used, {3} free. The biggest thing is {4} ({5}). Clean-up found nothing to free.", drive, full, used, free, a, a-size);
+        }
+        if (two) {
+            return OverviewApi.can-free ? @tr("{0} holds {1}. The biggest things are {2} ({3}) and {4} ({5}). You can free up to {6} without touching personal files.", drive, total, a, a-size, b, b-size, can) : @tr("{0} holds {1}. The biggest things are {2} ({3}) and {4} ({5}). Clean-up found nothing to free.", drive, total, a, a-size, b, b-size);
+        }
+        return OverviewApi.can-free ? @tr("{0} holds {1}. The biggest thing is {2} ({3}). You can free up to {4} without touching personal files.", drive, total, a, a-size, can) : @tr("{0} holds {1}. The biggest thing is {2} ({3}). Clean-up found nothing to free.", drive, total, a, a-size);
+    }
+
+    // The map card's click and «Open the map»: Explore showing the map (§ 4.5).
+    function open-map() {
+        NavApi.go(Section.explore);
+        ExploreApi.view = ExploreView.map;
+    }
 }

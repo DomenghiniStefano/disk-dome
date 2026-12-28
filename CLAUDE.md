@@ -91,8 +91,11 @@ count it; the suggestions show the drive's values; the recent searches live in t
 so in its badge and one notice; Back brings a search back. The Filters panel and saved filters are not built yet.
 A scanned drive's section bar chooses its section (Ctrl+1…6; `crates/ui/ui/screens/nav-api.slint`, `src/navigation.rs`:
 each tab's section and its 30-step history, Back and Forward with Alt+← / → and the toolbar's Back, Overview after a
-drive's scan, Explore after a folder's); the sections other than Explore are stubs
-(`crates/ui/ui/screens/section-stub.slint`) until their cards. A scan read to its end says so in the window's notice
+drive's scan, Explore after a folder's). The Overview (`crates/ui/ui/screens/overview.slint`, `src/overview.rs`)
+counts its figures on a worker under the tab's filters: the headline, the small map drawn from Explore's map colours,
+«You can free» through Clean-up's own `cleanup::can_free_total`, the file types, where the space goes, the largest
+files and, on the system drive, Windows' space, whose rows open Windows' own tools unelevated; each drive keeps its
+last count; a folder or file drills into Explore, a file type is highlighted in Explore's map. The other sections are stubs (`crates/ui/ui/screens/section-stub.slint`) until their cards. A scan read to its end says so in the window's notice
 (`crates/ui/ui/screens/notice-api.slint`, `src/notices.rs`; F6 reaches it), and the toolbar scans again or stops.
 The app's commands are one list (`src/commands.rs`, their words in `crates/ui/ui/screens/commands.slint`): each with its
 id, § 6.2 shortcut and keywords, run by the handler its area registers, or disabled with its reason (§ 6.13) until it

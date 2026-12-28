@@ -146,6 +146,15 @@ export {
 export { TableKind } from "screens/explore-api.slint"; // What Explore's table lists (`src/file_list.rs`).
 export { NavApi, Section } from "screens/nav-api.slint";
 export { NoticeApi, NoticeData, NoticeWhat } from "screens/notice-api.slint";
+export {
+    OverviewApi,
+    OverviewCategory,
+    OverviewGroup,
+    OverviewGroupRow,
+    OverviewItem,
+    OverviewPartRow,
+    WindowsPart,
+} from "screens/overview-api.slint";
 export { OperationsApi } from "screens/main-status-bar.slint";
 export { ScanApi, ScanNotice, ScanView } from "screens/scan-api.slint";
 export { SelectionApi, SelectionTexts } from "screens/selection-api.slint";
@@ -322,12 +331,12 @@ export component MainWindow inherits DomeWindow {
                 height: 100%;
             }
 
-            // The sections not built yet, each a stub until its card.
             if root.scanned && NavApi.section == Section.overview: OverviewScreen {
                 width: 100%;
                 height: 100%;
             }
 
+            // The sections not built yet, each a stub until its card.
             if root.scanned && NavApi.section == Section.cleanup: CleanupScreen {
                 width: 100%;
                 height: 100%;

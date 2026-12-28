@@ -378,7 +378,7 @@ impl FileTypes {
     }
 
     /// Keeps `highlight` and marks its row selected: only the rows whose `selected` changes are told to the table.
-    fn highlight_rows(&self, highlight: Option<Highlight>) {
+    pub(crate) fn highlight_rows(&self, highlight: Option<Highlight>) {
         let mut state = self.state.borrow_mut();
         state.highlight = highlight;
         let mut changed = Vec::new();

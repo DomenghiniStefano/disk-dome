@@ -49,6 +49,8 @@ export struct Drive {
     problem: DriveProblem,
     // A folder or a network path's tab closes; a drive's never does (`drive-tabs.slint`).
     closable: bool,
+    // Windows runs from it: the Overview shows its «Windows' space» (§ 4.5).
+    system: bool,
 }
 
 // The words the drive menus need and the icon of «Choose a folder…», given by Slint to `DriveNav` so Rust builds the

@@ -34,6 +34,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     // Only here, the app's own run: every other path keeps the silent browser (`commands::use_browser`).
     crate::commands::use_browser(crate::commands::Browser::system());
     crate::context_menu::use_shell(crate::context_menu::Shell::system());
+    crate::overview::use_tools(diskdome_platform::windows_tools::open);
     let weak = window.as_weak();
     // Windows can take seconds to answer for a drive that is slow or offline: never on the interface's thread.
     std::thread::spawn(move || {
@@ -68,7 +69,7 @@ pub fn install(window: &MainWindow) {
 }
 
 /// Wires the window: Dome UI's answers, the figures' separators, the drive components', the operations', the scans'
-/// (reading with `engines`), Explore's, and the screens' requests.
+/// (reading with `engines`), Explore's, the Overview's, and the screens' requests.
 pub fn install_with(window: &MainWindow, engines: scan::Engines) {
     design_system::install(window);
     table_cells::follow_language(window);
@@ -82,6 +83,7 @@ pub fn install_with(window: &MainWindow, engines: scan::Engines) {
     crate::commands::install(window);
     crate::context_menu::install(window);
     crate::filters::install(window);
+    crate::overview::install(window);
 
     let api = window.global::<DrivesApi>();
     api.on_choose_folder_requested(|| {
