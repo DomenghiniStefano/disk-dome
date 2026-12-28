@@ -180,7 +180,7 @@ fn a_mistake_blocks_nothing() {
     assert_eq!(api.get_passed_files(), 1);
 }
 
-/// § 6.6, § 4.10: the status bar's counts and the side panel follow what passes.
+/// § 6.6, § 2.1: the status bar's counts and the side panel follow what passes.
 #[test]
 fn the_counts_follow_what_passes() {
     let (mut headless, window) = explore_c();

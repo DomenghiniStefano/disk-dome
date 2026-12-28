@@ -303,8 +303,8 @@ pub fn install(window: &MainWindow) {
     let weak = window.as_weak();
     explore::on_type_filter(move |drive, highlight| {
         // Files without an extension have no `ext:` to write.
-        let chip = type_chip(highlight);
-        if let Some(window) = weak.upgrade()
+        if let Some(chip) = type_chip(highlight)
+            && let Some(window) = weak.upgrade()
             && complete(&chip)
         {
             add_chip(&window, drive, chip);
@@ -463,11 +463,13 @@ fn add_chip(window: &MainWindow, drive: &str, chip: String) {
     apply(window, drive);
 }
 
-/// A file type of the side panel as a written filter (§ 6.6: a double click on `.mp4` → «Extension: .mp4»).
-fn type_chip(highlight: Highlight) -> String {
+/// A file type of the side panel as a written filter (§ 6.6: a double click on `.mp4` → «Extension: .mp4»); an age
+/// bucket of the map's colours asks for none.
+fn type_chip(highlight: Highlight) -> Option<String> {
     match highlight {
-        Highlight::Extension(extension, _) => format!("ext{KEY_END}{}", extension.as_str()),
-        Highlight::Category(category) => format!("type{KEY_END}{}", category.name()),
+        Highlight::Extension(extension, _) => Some(format!("ext{KEY_END}{}", extension.as_str())),
+        Highlight::Category(category) => Some(format!("type{KEY_END}{}", category.name())),
+        Highlight::Age(_) => None,
     }
 }
 
@@ -600,13 +602,14 @@ fn apply(window: &MainWindow, drive: &str) {
         was
     })
     .unwrap_or(false);
+    let stopped = start.is_none();
     match start {
         Some((tree, _)) => count(drive, tree, understood.filter),
         None if was_filtering => explore::set_filter(window, drive, None),
         None => {}
     }
     show(window);
-    if start.is_none() {
+    if stopped {
         show_hidden(window);
     }
 }
