@@ -57,6 +57,7 @@ component GroupTitle inherits Label {
 // A saved filter's name written in place, its text selected to be typed over at once; its Esc leaves the writing, not
 // the panel.
 component NameField {
+    // The caller seeds the name and reads back what is typed.
     in-out property <string> text <=> field.text;
     in property <int> tooltip-host;
     callback accepted(text: string);
