@@ -47,6 +47,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     title_bar::take_over(window.as_weak(), regions, on_title_bar_event);
     slint::run_event_loop()?;
     explore::remember(&window);
+    crate::file_list::remember(&window);
     settings::remember_window(&window);
     Ok(())
 }
@@ -74,6 +75,7 @@ pub fn install_with(window: &MainWindow, engines: scan::Engines) {
     operations::install(window);
     let scanner = scan::install(window, engines);
     explore::install(window);
+    crate::file_list::install(window);
     crate::navigation::install(window);
     crate::commands::install(window);
 

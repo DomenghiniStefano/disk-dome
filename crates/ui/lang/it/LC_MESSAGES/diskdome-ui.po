@@ -526,8 +526,16 @@ msgid "Created"
 msgstr "Creato"
 
 msgctxt "ExploreApi"
+msgid "File list columns"
+msgstr "Colonne dell'elenco file"
+
+msgctxt "ExploreApi"
 msgid "Files"
 msgstr "File"
+
+msgctxt "ExploreApi"
+msgid "Folder"
+msgstr "Cartella"
 
 msgctxt "ExploreApi"
 msgid "Modified"
@@ -545,17 +553,49 @@ msgctxt "ExploreApi"
 msgid "Tree columns"
 msgstr "Colonne dell'albero"
 
+msgctxt "ExploreApi"
+msgid "Type"
+msgstr "Tipo"
+
+msgctxt "ExploreBar"
+msgid "Ctrl+Alt+L"
+msgstr "Ctrl+Alt+L"
+
 msgctxt "ExploreBar"
 msgid "Ctrl+Alt+P"
 msgstr "Ctrl+Alt+P"
+
+msgctxt "ExploreBar"
+msgid "Ctrl+Alt+T"
+msgstr "Ctrl+Alt+T"
+
+msgctxt "ExploreBar"
+msgid "Every file, largest first"
+msgstr "Ogni file, dal più grande"
 
 msgctxt "ExploreBar"
 msgid "Explore"
 msgstr "Esplora"
 
 msgctxt "ExploreBar"
+msgid "File list"
+msgstr "Elenco file"
+
+msgctxt "ExploreBar"
 msgid "File types panel"
 msgstr "Pannello dei tipi di file"
+
+msgctxt "ExploreBar"
+msgid "The folders and what they hold"
+msgstr "Le cartelle e ciò che contengono"
+
+msgctxt "ExploreBar"
+msgid "Tree"
+msgstr "Albero"
+
+msgctxt "ExploreBar"
+msgid "What the table lists"
+msgstr "Cosa elenca la tabella"
 
 msgctxt "ExploreScreen"
 msgid "Resize the map"
@@ -564,6 +604,10 @@ msgstr "Ridimensiona la mappa"
 msgctxt "ExploreScreen"
 msgid "Resize the side panel"
 msgstr "Ridimensiona il pannello laterale"
+
+msgctxt "ExploreTable"
+msgid "File list"
+msgstr "Elenco file"
 
 msgctxt "ExploreTable"
 msgid "Tree"

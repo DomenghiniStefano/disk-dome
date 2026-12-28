@@ -19,7 +19,7 @@ import {
 export enum ExploreView { table, both, map }
 
 // Explore's window-wide keys (§ 6.2), read by the switch and by Explore's screen (`ExploreApi.shortcut`): Ctrl+Alt
-// with 1 / 2 / 3 or P and no other modifier, so AltGr's own characters pass on.
+// with 1 / 2 / 3, P, T or L and no other modifier, so AltGr's own characters pass on.
 export global ViewKeys {
     pure function chord(event: KeyEvent) -> bool {
         return event.modifiers.control && event.modifiers.alt && !event.modifiers.shift && !event.modifiers.meta;
@@ -36,6 +36,14 @@ export global ViewKeys {
     // Ctrl+Alt+P: show or hide the side panel.
     public pure function panel(event: KeyEvent) -> bool {
         return ViewKeys.chord(event) && (event.text == "p" || event.text == "P");
+    }
+
+    // What Explore's table lists, Ctrl+Alt+T / L: 0 the Tree, 1 the File list; -1 for any other key.
+    public pure function table-index(event: KeyEvent) -> int {
+        if (!ViewKeys.chord(event)) {
+            return -1;
+        }
+        return event.text == "t" || event.text == "T" ? 0 : event.text == "l" || event.text == "L" ? 1 : -1;
     }
 
     // The layout at `index` in the switch's order, which is also the shortcut's digit less one.

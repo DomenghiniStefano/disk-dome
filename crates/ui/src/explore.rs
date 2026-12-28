@@ -842,6 +842,7 @@ impl<C: ExploreWindow> Explorer<C> {
         });
         Self::wire_column_moves(this, &api);
         explore_map::wire(this, &api);
+        crate::file_list::wire(this, &api);
     }
 
     /// The Columns… menu and the headers' drags (§ 4.9): a column shown, hidden or moved, the defaults restored.

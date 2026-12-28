@@ -20,6 +20,7 @@ pub mod explore;
 pub mod explore_map;
 pub mod explore_selection;
 pub mod explore_tree;
+pub mod file_list;
 pub mod file_types;
 #[cfg(feature = "kit")]
 pub mod kit;
