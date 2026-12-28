@@ -24,7 +24,8 @@ pub fn system_places(scanned: &str) -> SystemPlaces {
 }
 
 /// The user's Temp and Downloads as seen from a scan of `scanned`, each refused by [`UserPlaces::new`] when it could
-/// hold the user's own files.
+/// hold the user's own files or the scan lies inside it. Their long forms may come verbatim (`\\?\C:\…`,
+/// `\\?\UNC\server\share\…`), which the engine reads as the scan names them.
 #[cfg(windows)]
 pub fn user_places(scanned: &str) -> UserPlaces {
     use windows_sys::Win32::UI::Shell::{
