@@ -1,0 +1,156 @@
+// DivergingBars (`docs/screens.md` § 4.7 «What changed», § 4.8): one row per item, `row` tall, one under the other: its
+// name in `ink` and its detail (where it is) in `ink-faint`, both `caption` and cut with «…», in a column
+// `label-width` wide; then a bar from a central `ink-faint` axis, `diverging-bar-h` tall, to the right in `delta-up` for
+// a value above 0 (grown) and to the left in `delta-down` below 0 (shrunk), as long as its share of the widest change
+// (the widest reaches the side's room, `diverging-value-w` kept for the value), never shorter than `chart-bar-min`,
+// corners `radius-bar`; its `value-text` beyond the bar's end in `caption` `ink-muted`. A value of 0 draws no bar.
+// Every row says «name: value» on hover and keyboard focus and has its row for a screen reader (the value, then the
+// detail); a click, or Enter or Space on the keyboard's row, raises `row-activated` (Timeline opens the folder in
+// Explore). The screen shows its choice through `selected-index`: the other bars fade by `Opacity.dimmed`. One Tab
+// stop: ↑ ↓ walk the rows, Home and End reach the ends (`chart-marks.slint`). The order is the screen's (largest change
+// first, «Other folders» last); the net total is the card's header. A new value is drawn at once: the data never moves
+// (`docs/slint.md` › Motion). As wide as its layout gives it, as tall as its rows.
+//
+// Like Recharts' horizontal BarChart with a `ReferenceLine` at 0 and negative values to the left; no value axis or grid
+// (the values are written), no legend (the card's), no animation. Slint has no loops to find the widest change: Rust
+// answers it (`ChartPath.widest`, `crates/dome-ui/src/chart.rs`).
+
+import { Size } from "../../tokens/size.slint";
+import { Spacing } from "../../tokens/spacing.slint";
+import { Radius } from "../../tokens/radius.slint";
+import { Border } from "../../tokens/border.slint";
+import { Theme } from "../../tokens/theme.slint";
+import { Type, TypeStep } from "../../tokens/type.slint";
+import { InkTone } from "../../tones.slint";
+import { KitState } from "../../kit-state.slint";
+import { Label } from "../label/label.slint";
+import { ChartDelta, ChartPath } from "chart-path.slint";
+import { ChartGroup, ChartMark, ChartLook } from "chart-marks.slint";
+
+export { ChartDelta }
+export component DivergingBars {
+    in property <[ChartDelta]> deltas;
+    // The names' column.
+    in property <length> label-width: Size.diverging-label-w;
+    // The row the screen shows as chosen, -1 with none; a click does not set it.
+    in property <int> selected-index: -1;
+    // What a screen reader calls the chart («What changed»).
+    in property <string> label;
+    // The Kit window only (`docs/slint.md` › The Kit): hover and pressed are shown on the row after the keyboard's.
+    in property <KitState> kit-state: KitState.live;
+    // Who draws its tooltips (`TooltipLayer.host`): 0, the window; inside a popup, that popup's `TooltipHost`.
+    in property <int> tooltip-host;
+
+    // The row whose tooltip shows, -1 with none, and where the axis is (the tests read them).
+    out property <int> tooltip-index: marks.tooltip-index;
+    // In the middle of the bars' room, on a whole pixel.
+    out property <length> axis-x: round((root.label-width + (root.width - root.label-width) / 2) / Size.unit) * Size.unit;
+
+    // A row was clicked, or Enter or Space pressed on the keyboard's row.
+    callback row-activated(index: int);
+
+    property <float> widest: ChartPath.widest(root.deltas);
+    // How long the widest bar is: each side's room less the value written beyond it.
+    property <length> reach: max(0, root.axis-x - root.label-width - Size.diverging-value-w - Size.chart-label-gap);
+    property <length> label-h: Type.line(TypeStep.caption);
+
+    min-width: 0;
+    preferred-width: Size.dialog-md;
+    preferred-height: root.deltas.length * Size.row;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+
+    forward-focus: marks;
+
+    // The axis, under the rows so their veils and rings cover it.
+    Rectangle {
+        x: root.axis-x;
+        y: 0;
+        width: Border.border-hairline;
+        height: root.height;
+        background: Theme.ink-faint;
+    }
+
+    marks := ChartGroup {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        count: root.deltas.length;
+        // One column: ↑ ↓ walk the rows.
+        rows: root.deltas.length;
+        selected-index: root.selected-index;
+        label: root.label;
+        kit-state: root.kit-state;
+        tooltip-host: root.tooltip-host;
+        activated(index) => {
+            root.row-activated(index);
+        }
+
+        for delta[index] in root.deltas: ChartMark {
+            // Whole pixels, so every bar of the same share is the same length.
+            property <length> long: delta.value == 0 || root.widest <= 0 ? 0
+                : min(root.reach, max(Size.chart-bar-min, round(root.reach * abs(delta.value) / root.widest / Size.unit) * Size.unit));
+            property <bool> grown: delta.value >= 0;
+
+            x: 0;
+            y: index * Size.row;
+            width: root.width;
+            height: Size.row;
+            index: index;
+            group: marks.state;
+            label: delta.label;
+            tooltip: delta.value-text == "" ? delta.label : @tr("{0}: {1}", delta.label, delta.value-text);
+            description: delta.detail == "" ? delta.value-text : @tr("{0}, {1}", delta.value-text, delta.detail);
+            clicked => {
+                marks.click(index);
+            }
+            tooltip-reported(shown) => {
+                marks.report-tooltip(index, shown);
+            }
+
+            HorizontalLayout {
+                x: 0;
+                y: (parent.height - root.label-h) / 2;
+                width: max(0, root.label-width - Size.chart-label-gap);
+                height: root.label-h;
+                spacing: Spacing.label-gap;
+
+                Label {
+                    horizontal-stretch: 0;
+                    text: delta.label;
+                    step: TypeStep.caption;
+                }
+
+                Label {
+                    horizontal-stretch: 1;
+                    text: delta.detail;
+                    step: TypeStep.caption;
+                    tone: InkTone.faint;
+                }
+            }
+
+            Rectangle {
+                x: grown ? root.axis-x + Border.border-hairline : root.axis-x - long;
+                y: (parent.height - Size.diverging-bar-h) / 2;
+                width: long;
+                height: Size.diverging-bar-h;
+                background: ChartLook.delta(delta.value);
+                opacity: ChartLook.fill-opacity(index, root.selected-index, root.deltas.length);
+                border-radius: Radius.radius-bar;
+            }
+
+            Label {
+                x: grown ? root.axis-x + Border.border-hairline + long + Size.chart-label-gap
+                    : root.axis-x - long - Size.chart-label-gap - Size.diverging-value-w;
+                y: (parent.height - root.label-h) / 2;
+                width: Size.diverging-value-w;
+                height: root.label-h;
+                text: delta.value-text;
+                step: TypeStep.caption;
+                tone: InkTone.muted;
+                align: grown ? TextHorizontalAlignment.left : TextHorizontalAlignment.right;
+            }
+        }
+    }
+}

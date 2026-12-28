@@ -1,0 +1,159 @@
+// The test window of LineChart, ScatterChart, Heatmap and DivergingBars (`tests/chart_plots_headless.rs`,
+// `crates/dome-ui/ui/components/chart/`): a line chart on linear axes with a trend, a reference line and three points;
+// a scatter chart on two log axes with its quadrant and no x ticks; a heatmap of 20 cells in weeks of 7 starting on
+// the fourth row, its levels going round 0 to 4; diverging bars of four rows (grown, grown, shrunk, unchanged). Each
+// sits at a point and a size from the tokens that the test reads; the test drives the selected indices, the line's
+// dots and the heatmap's width, and reads what the charts raised. Tests only; texts are the test's own, not
+// translated.
+
+import {
+    DomeWindow,
+    LineChart,
+    ScatterChart,
+    Heatmap,
+    DivergingBars,
+    ChartPoint,
+    ChartScale,
+    ChartDots,
+    ChartCell,
+    Size,
+    Spacing,
+} from "@dome-ui";
+
+export component KitChartPlotsHarness inherits DomeWindow {
+    preferred-width: Size.window-min-w;
+    preferred-height: Size.window-min-h;
+
+    in property <int> line-selected-index: -1;
+    in property <ChartDots> line-dots: ChartDots.active;
+    in property <int> scatter-selected-index: -1;
+    in property <int> heat-selected-index: -1;
+    in property <length> heat-width: heat.preferred-width;
+    in property <int> deltas-selected-index: -1;
+
+    out property <length> inset: Spacing.space-32;
+    out property <length> chart-width: Size.dialog-sm;
+    out property <length> line-y: line.y;
+    out property <length> line-height: line.height;
+    out property <length> plot-x: line.plot-x;
+    out property <length> plot-width: line.plot-width;
+    out property <length> plot-height: line.plot-height;
+    out property <int> line-tooltip: line.tooltip-index;
+    out property <length> scatter-y: scatter.y;
+    out property <length> scatter-height: scatter.height;
+    out property <length> right-x: heat.x;
+    out property <length> heat-y: heat.y;
+    out property <length> heat-height: heat.height;
+    out property <length> cell-side: heat.cell-side;
+    out property <length> cell-pitch: heat.pitch;
+    out property <int> heat-tooltip: heat.tooltip-index;
+    out property <length> deltas-y: deltas.y;
+    out property <length> deltas-height: deltas.height;
+    out property <length> axis-x: deltas.axis-x;
+    out property <int> deltas-tooltip: deltas.tooltip-index;
+    // What the charts raised last: the index, -1 before any.
+    out property <int> line-activated-index: -1;
+    out property <int> scatter-activated-index: -1;
+    out property <int> heat-activated-index: -1;
+    out property <int> deltas-activated-index: -1;
+
+    line := LineChart {
+        x: root.inset;
+        y: root.inset;
+        width: root.chart-width;
+        height: Size.line-chart-h;
+        label: "History";
+        x-axis: { min: 0, max: 10, scale: ChartScale.linear };
+        y-axis: { min: 0, max: 100, scale: ChartScale.linear };
+        x-ticks: [{ value: 0, label: "May" }, { value: 10, label: "Dec" }];
+        y-ticks: [{ value: 0, label: "0" }, { value: 50, label: "50" }, { value: 100, label: "100" }];
+        references: [{ value: 80, label: "capacity" }];
+        line: [{ x: 0, y: 0 }, { x: 5, y: 40 }, { x: 10, y: 100 }];
+        trend: [{ x: 0, y: 20 }, { x: 10, y: 20 }];
+        points: [
+            { x: 0, y: 0, label: "May", tooltip: "May: 0 GB" },
+            { x: 5, y: 40, label: "Aug", tooltip: "Aug: 40 GB" },
+            { x: 10, y: 100, label: "Dec" },
+        ];
+        dots: root.line-dots;
+        selected-index: root.line-selected-index;
+        point-activated(index) => {
+            root.line-activated-index = index;
+        }
+    }
+
+    scatter := ScatterChart {
+        x: root.inset;
+        y: root.inset * 2 + Size.line-chart-h;
+        width: root.chart-width;
+        // No x ticks: a plot 300 px tall, three decades of 100 px.
+        height: Size.scatter-chart-h;
+        label: "Big and old";
+        x-axis: { min: 1, max: 1000, scale: ChartScale.log };
+        y-axis: { min: 1, max: 1000, scale: ChartScale.log };
+        y-ticks: [{ value: 1, label: "1" }, { value: 1000, label: "1000" }];
+        quadrant-shown: true;
+        quadrant-x: 100;
+        quadrant-y: 100;
+        quadrant-label: "old and big";
+        points: [
+            { x: 10, y: 10, label: "Small", tooltip: "Small: 10 GB" },
+            { x: 100, y: 100, label: "Old", tooltip: "Old: 100 GB" },
+        ];
+        selected-index: root.scatter-selected-index;
+        point-activated(index) => {
+            root.scatter-activated-index = index;
+        }
+    }
+
+    heat := Heatmap {
+        x: root.inset * 2 + root.chart-width;
+        y: root.inset;
+        width: root.heat-width;
+        label: "Calendar";
+        first-row: 3;
+        selected-index: root.heat-selected-index;
+        cells: [
+            { level: 0, label: "d0", tooltip: "Day 0: nothing" },
+            { level: 1, label: "d1", tooltip: "Day 1: 0.1 GB" },
+            { level: 2, label: "d2" },
+            { level: 3, label: "d3" },
+            { level: 4, label: "d4" },
+            { level: 0, label: "d5" },
+            { level: 1, label: "d6" },
+            { level: 2, label: "d7" },
+            { level: 3, label: "d8" },
+            { level: 4, label: "d9" },
+            { level: 0, label: "d10" },
+            { level: 1, label: "d11" },
+            { level: 2, label: "d12" },
+            { level: 3, label: "d13" },
+            { level: 4, label: "d14" },
+            { level: 0, label: "d15" },
+            { level: 1, label: "d16" },
+            { level: 2, label: "d17" },
+            { level: 3, label: "d18" },
+            { level: 4, label: "d19" },
+        ];
+        cell-activated(index) => {
+            root.heat-activated-index = index;
+        }
+    }
+
+    deltas := DivergingBars {
+        x: root.inset * 2 + root.chart-width;
+        y: root.inset * 5;
+        width: root.chart-width;
+        label: "What changed";
+        selected-index: root.deltas-selected-index;
+        deltas: [
+            { value: 10, label: "docker", detail: "ProgramData", value-text: "+10 GB" },
+            { value: 5, label: "OBS", value-text: "+5 GB" },
+            { value: -2.5, label: "Downloads", detail: "Users", value-text: "-2.5 GB" },
+            { value: 0, label: "Same", value-text: "0 B" },
+        ];
+        row-activated(index) => {
+            root.deltas-activated-index = index;
+        }
+    }
+}

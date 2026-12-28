@@ -128,6 +128,10 @@ header comment and its test.
 | `CaptionButtons` | a window's minimise, maximise / restore and close, as Windows 11 draws them (behaviour: its header comment and its test) | `components/caption-buttons/caption-buttons.slint` | `kit-bars-section.slint` | `caption_buttons_headless.rs` |
 | `Card`, `CardDescription`, `CardFooter` | a framed group of content, clickable or not, with its description and footer (behaviour: its header comment and its test) | `components/card/card.slint` | `kit-cards-section.slint` | `cards_headless.rs` |
 | `BarChart`, `ChartBar` | bars of one value each over a baseline with their labels, one keyboard group, a click or Enter selects (heights and columns in whole pixels; behaviour: its header comment and its test) | `components/chart/bar-chart.slint` | `kit-chart-section.slint` | `chart_headless.rs` |
+| `DivergingBars`, `ChartDelta` | changes per row, grown right and shrunk left of a central axis, the value at each bar's end, ↑ ↓ walk the rows (the widest change in `src/chart.rs`) | `components/chart/diverging-bars.slint` | `kit-chart-plots-section.slint` | `chart_plots_headless.rs` |
+| `Heatmap`, `ChartCell` | cells in columns (a calendar's weeks) in five steps from `bar-track` to `chart-space`, arrows walk the grid | `components/chart/heatmap.slint` | `kit-chart-plots-section.slint` | `chart_plots_headless.rs` |
+| `LineChart`, `ChartAxis`, `ChartScale`, `ChartPoint`, `ChartTick`, `ChartDots` | a line on linear or log axes with a lighter trend, reference lines and clickable points (plot shared with ScatterChart in `chart-plot.slint`; places and the line in `src/chart.rs`) | `components/chart/line-chart.slint` | `kit-chart-plots-section.slint` | `chart_plots_headless.rs` |
+| `ScatterChart` | dots on linear or log axes with a highlighted quadrant, one keyboard group | `components/chart/scatter-chart.slint` | `kit-chart-plots-section.slint` | `chart_plots_headless.rs` |
 | `Sparkline` | a trend in a small box, a line with no axes | `components/chart/sparkline.slint` | `kit-chart-section.slint` | `chart_headless.rs` |
 | `StackedBar`, `ChartSegment` | the parts of a whole side by side in one bar, one keyboard group, «label: detail» in the tooltip (spans in `src/chart.rs`) | `components/chart/stacked-bar.slint` | `kit-chart-section.slint` | `chart_headless.rs` |
 | `StatTile` | one figure and its caption, the figure said whole in a tooltip when cut | `components/chart/stat-tile.slint` | `kit-chart-section.slint` | `chart_headless.rs` |
@@ -174,7 +178,8 @@ header comment and its test.
 
 What a component asks Rust for (Slint has no loops, no recursion, no prefix test) is a global answered by a module of
 `src/` and wired by its macro, all listed in `install!`: `BreadcrumbFit` (`breadcrumb.rs`, `breadcrumb_fit!`),
-`ChartPath` (`chart.rs`, `chart_path!`: the charts' tallest value, the stacked bar's spans and the sparkline's path),
+`ChartPath` (`chart.rs`, `chart_path!`: the charts' tallest and widest value, the stacked bar's spans, the sparkline's
+and a line chart's path, and where a value falls on a linear or log axis),
 `ChildWidths` (`child_widths.rs`, `child_widths!`: the widths the breadcrumb's segments and the toolbar's items hand
 over, `primitives/child-widths.slint`), `ChipGroupNav` (`chip_group.rs`, `chip_group_nav!`), `MenuNav` (`menu.rs`,
 `menu_nav!`), `PopupPress` (`popup.rs`, `popup_press!`: a click outside a combo box's list sent again to the window),
