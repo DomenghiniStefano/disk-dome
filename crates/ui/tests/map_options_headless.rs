@@ -16,7 +16,7 @@ use diskdome_treemap::{Colouring, MapStyle, Shape};
 use diskdome_ui::design_system;
 use diskdome_ui::explore::{self, install_on, show_on, zoom_to_on};
 use diskdome_ui::explore_map::{
-    self, set_colouring_on, set_names_on, set_shape_on, use_free_space,
+    self, DriveSpace, set_colouring_on, set_names_on, set_shape_on, use_free_space,
 };
 use diskdome_ui::generated::{
     Data, ExploreApi, FileTypesApi, KitExploreHarness, MainWindow, MapColouring, MapNamesChoice,
@@ -32,8 +32,11 @@ use slint::{ComponentHandle, Model};
 use support::table::{HEIGHT, WIDTH};
 use support::tree::{add, empty};
 
-/// The drive's free space a test gives the map: it is then on a drive.
-const FREE: u64 = 4_000_000;
+/// The drive's figures a test gives the map (it is then on a drive): 4 MB free of 20 MB, while the scan holds 11 MB.
+const SPACE: DriveSpace = DriveSpace {
+    free: 4_000_000,
+    capacity: 20_000_000,
+};
 /// When `a.txt` was last modified, Unix seconds (2023-11-14): the scan has a date, so «Colours: Age» can be chosen.
 const MODIFIED: u32 = 1_700_000_000;
 
@@ -136,11 +139,30 @@ fn a_shape_chosen_keeps_the_zoom() {
     );
 }
 
+/// § 4.4 «Free space · 4 MB · 20.0% of the drive»: the share is of the drive's capacity, not of the data scanned and the
+/// free space together (4 of 15 MB would say 26.7%).
+#[test]
+fn the_free_space_share_is_of_the_drives_capacity() {
+    let (mut headless, harness, _) = explore_window();
+    use_free_space(|| Some(SPACE));
+    let api = harness.global::<ExploreApi>();
+    api.set_map_free_space(true);
+    api.invoke_map_options_chosen();
+    headless.settle();
+    let detail = api
+        .get_map_labels()
+        .iter()
+        .find(|label| label.text == "Free space")
+        .map(|label| label.detail.to_string())
+        .expect("the free-space block is named");
+    assert!(detail.ends_with("20.0% of the drive"), "{detail}");
+}
+
 /// § 4.4: «Free space» is for a drive with the rectangles; Rings and Layers disable it, saying why.
 #[test]
 fn rings_and_layers_disable_free_space_with_their_reason() {
     let (mut headless, harness, _) = explore_window();
-    use_free_space(|| Some(FREE));
+    use_free_space(|| Some(SPACE));
     set_shape_on(&harness, Shape::Rectangles);
     headless.settle();
     assert_eq!(free_space_box(&harness), (Some(true), String::new()));
@@ -172,7 +194,7 @@ fn a_tab_that_is_not_a_drive_disables_free_space() {
 #[test]
 fn free_space_shows_rusts_choice_after_a_click() {
     let (mut headless, harness, _) = explore_window();
-    use_free_space(|| Some(FREE));
+    use_free_space(|| Some(SPACE));
     set_shape_on(&harness, Shape::Rectangles);
     headless.settle();
     only(&harness, "Free space", AccessibleRole::Checkbox).invoke_accessible_default_action();

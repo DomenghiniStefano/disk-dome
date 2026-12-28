@@ -38,8 +38,16 @@ pub struct MapChoices {
     pub free_space: bool,
 }
 
-/// The free space of the drive shown, asked when the map draws.
-type FreeSpace = Box<dyn Fn() -> Option<u64>>;
+/// The figures of the drive shown, bytes: its free space, drawn beside the data, and its capacity, which the free
+/// space's share is of (§ 4.4 «Free space · 284 GB · 29.8 % of the drive»).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DriveSpace {
+    pub free: u64,
+    pub capacity: u64,
+}
+
+/// The figures of the drive shown, asked when the map draws.
+type FreeSpace = Box<dyn Fn() -> Option<DriveSpace>>;
 /// Keeps a new choice of the map's options.
 type Keep = Box<dyn Fn(MapChoices)>;
 
@@ -64,7 +72,10 @@ pub fn install(window: &MainWindow) {
         let drive = crate::navigation::shown_drive(&window)?;
         let local = matches!(drive.kind, DriveKind::Fixed | DriveKind::Removable);
         // The tab's own figures, read by Windows off the interface's thread when the drives were listed.
-        (local && drive.total > 0.0).then(|| (drive.total - drive.used).max(0.0) as u64)
+        (local && drive.total > 0.0).then(|| DriveSpace {
+            free: (drive.total - drive.used).max(0.0) as u64,
+            capacity: drive.total as u64,
+        })
     });
     let weak = window.as_weak();
     keep_choices(move |choices| {
@@ -79,8 +90,8 @@ pub fn install(window: &MainWindow) {
     });
 }
 
-/// Where the map finds the free space of the drive shown (a test gives its own): `None` off a drive.
-pub fn use_free_space(free_space: impl Fn() -> Option<u64> + 'static) {
+/// Where the map finds the free space and the capacity of the drive shown (a test gives its own): `None` off a drive.
+pub fn use_free_space(free_space: impl Fn() -> Option<DriveSpace> + 'static) {
     FREE_SPACE.set(Some(Box::new(free_space)));
 }
 
@@ -245,16 +256,19 @@ pub fn ui_style(style: MapStyle) -> UiStyle {
 /// What the map is drawn with: the header's options, what the scan shown allows (dates for «Colours: Age», a drive for
 /// its free space, said back to the header), the style and the legend's sizes of the screen, at the window's scale.
 fn options(api: &ExploreApi<'_>, scale: f32, map: &MapView) -> MapOptions {
-    let free = FREE_SPACE.with_borrow(|free| free.as_ref().and_then(|free| free()));
+    let space = FREE_SPACE.with_borrow(|free| free.as_ref().and_then(|free| free()));
     let dated = map.drive.dated();
-    api.set_map_on_drive(free.is_some());
+    api.set_map_on_drive(space.is_some());
     api.set_map_dated(dated);
     MapOptions {
         shape: shape(api.get_map_shape()),
         by_age: dated && api.get_map_colouring() == MapColouring::Age,
         style: style(api.get_map_style()),
         names: names(api.get_map_names()),
-        free_space: free.filter(|_| api.get_map_free_space()).unwrap_or(0),
+        free_space: space
+            .filter(|_| api.get_map_free_space())
+            .map_or(0, |space| space.free),
+        capacity: space.map_or(0, |space| space.capacity),
         scale,
         legend: LegendMetrics {
             row: api.get_map_legend_row(),
@@ -517,13 +531,13 @@ fn show_drawn(
     api.set_map_labels(ModelRc::new(VecModel::from(labels)));
 }
 
-/// The free space's size, and its share of the drive: the data at the drive's root and the free space together.
+/// The free space's size, and its share of the drive's capacity (not of the data scanned and the free space: the
+/// space Windows keeps or the scan could not read counts in the drive too).
 fn free_texts(map: &MapView) -> (String, String) {
-    let free = map.options().free_space;
-    let used = map.drive.size(map.drive.root());
+    let options = map.options();
     (
-        size_text(free as f64),
-        percent_text(free, used.saturating_add(free)),
+        size_text(options.free_space as f64),
+        percent_text(options.free_space, options.capacity),
     )
 }
 

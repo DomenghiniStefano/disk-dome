@@ -361,6 +361,8 @@ pub struct MapOptions {
     pub names: NamesMode,
     /// The drive's free space, bytes, drawn beside the data at the drive's root (§ 4.4 «Free space»); 0 draws none.
     pub free_space: u64,
+    /// The drive's capacity, bytes: what the free space's share is of (§ 4.4 «29.8 % of the drive»); 0 off a drive.
+    pub capacity: u64,
     /// Physical pixels per logical one (the window's scale factor): the Rings and the Layers size their names with it.
     pub scale: f32,
     pub legend: LegendMetrics,
@@ -374,6 +376,7 @@ impl Default for MapOptions {
             style: STYLE,
             names: NAMES,
             free_space: 0,
+            capacity: 0,
             scale: 1.0,
             legend: LegendMetrics::default(),
         }
