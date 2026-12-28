@@ -16,6 +16,7 @@ pub mod elevated;
 pub mod file_ops;
 pub mod listing;
 pub mod pickers;
+pub mod places;
 pub mod shell;
 pub mod summaries;
 pub mod titlebar;
