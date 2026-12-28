@@ -48,6 +48,7 @@ pub use filter_parse::{
     parse_search, words as search_words,
 };
 pub use filter_suggest::{Suggestion, SuggestionKind, suggest};
+pub use filter_written::amount as written_amount;
 pub use filtered::{FilteredTotals, Passed};
 pub use finish::FinishStats;
 pub use name_query::{MatchMode, NameQuery, NameQueryError, NameQueryErrorKind};
