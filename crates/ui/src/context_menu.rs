@@ -81,16 +81,23 @@ const LINE: &str = "\r\n";
 /// Between two cells of a copied list, which spreadsheets split on.
 const CELL: &str = "\t";
 
+/// A verb on one path or several; `true` when Windows took it.
+type OnPath = Box<dyn Fn(&Path) -> bool>;
+type OnPaths = Box<dyn Fn(&[PathBuf]) -> bool>;
+type OnFiles = Box<dyn Fn(&[PathBuf], ClipEffect) -> bool>;
+/// A command and the verb that runs it.
+type Handler = (Command, fn(&MainWindow));
+
 /// How the verbs reach Windows. Only the app's `main` gives the system's (`main_window::run`); every other path (the
 /// tests' windows, `install`) keeps [`Shell::silent`] unless a test gives its own fake: Explorer, a terminal or
 /// Properties would take the owner's focus, and the clipboard is the session's.
 pub struct Shell {
-    pub open: Box<dyn Fn(&Path) -> bool>,
-    pub show_in_explorer: Box<dyn Fn(&[PathBuf]) -> bool>,
-    pub properties: Box<dyn Fn(&Path) -> bool>,
-    pub open_terminal: Box<dyn Fn(&Path) -> bool>,
+    pub open: OnPath,
+    pub show_in_explorer: OnPaths,
+    pub properties: OnPath,
+    pub open_terminal: OnPath,
     pub set_text: Box<dyn Fn(&str) -> bool>,
-    pub set_files: Box<dyn Fn(&[PathBuf], ClipEffect) -> bool>,
+    pub set_files: OnFiles,
 }
 
 impl Shell {
@@ -501,7 +508,7 @@ fn refresh_soon(window: Weak<MainWindow>) {
 /// shows the selection whenever Explore does. The verbs reach the silent shell until `use_shell` gives another.
 pub fn install(window: &MainWindow) {
     use_shell(Shell::silent());
-    let verbs: [(Command, fn(&MainWindow)); 10] = [
+    let verbs: [Handler; 10] = [
         (Command::Open, open),
         (Command::ShowInExplorer, show_in_explorer),
         (Command::OpenTerminal, open_terminal),
