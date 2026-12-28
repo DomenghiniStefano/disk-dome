@@ -47,6 +47,7 @@ import {
 } from "screens/scan-api.slint";
 import { ScanProgress } from "screens/scan-progress.slint";
 import { NoticeApi, NoticeWords } from "screens/notice-api.slint";
+import { OpenManyDialog } from "screens/open-many-dialog.slint";
 
 // Answered by Rust on every window (`src/design_system.rs`, which calls `dome_ui::install!`). One name per line, in
 // byte order (capitals before lowercase: `TabNav` before `TableNav`; rule `sorted-lists`): a new component adds its
@@ -136,6 +137,7 @@ export { NavApi, Section } from "screens/nav-api.slint";
 export { NoticeApi, NoticeData, NoticeWhat } from "screens/notice-api.slint";
 export { OperationsApi } from "screens/main-status-bar.slint";
 export { ScanApi, ScanNotice, ScanView } from "screens/scan-api.slint";
+export { SelectionApi, SelectionTexts } from "screens/selection-api.slint";
 export { WindowApi } from "screens/title-bar.slint";
 
 // What the content shows (§ 2.2): the Start tab, a drive not scanned yet, its first scan's progress view, or its scan
@@ -341,6 +343,12 @@ export component MainWindow inherits DomeWindow {
         status-bar := MainStatusBar {
             scanned-text: root.state == WindowState.explore ? ScanLook.scanned(root.view) : "";
         }
+    }
+
+    // § 6.5: Open asks before opening more than 10 items.
+    OpenManyDialog {
+        width: 100%;
+        height: 100%;
     }
 
     // Our window menu instead of Windows' (decision of 2026-11-25: Windows' does not take the theme): Windows' entries,

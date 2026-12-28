@@ -33,6 +33,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     install(&window);
     // Only here, the app's own run: every other path keeps the silent browser (`commands::use_browser`).
     crate::commands::use_browser(crate::commands::Browser::system());
+    crate::context_menu::use_shell(crate::context_menu::Shell::system());
     let weak = window.as_weak();
     // Windows can take seconds to answer for a drive that is slow or offline: never on the interface's thread.
     std::thread::spawn(move || {
@@ -76,6 +77,7 @@ pub fn install_with(window: &MainWindow, engines: scan::Engines) {
     explore::install(window);
     crate::navigation::install(window);
     crate::commands::install(window);
+    crate::context_menu::install(window);
 
     let api = window.global::<DrivesApi>();
     api.on_choose_folder_requested(|| {

@@ -1,0 +1,32 @@
+// OpenManyDialog (§ 6.5 «Open above 10 items», decision 24): Open asks before opening more than 10 items, each with
+// its program: «Open 12 items?», «Open 12 items» (the default) or «Cancel». Rust opens it with the count
+// (`src/context_menu.rs`) and hears the answer. It covers the window.
+
+import { ButtonVariant, Dialog, DialogSize } from "@dome-ui";
+import { SelectionApi } from "selection-api.slint";
+
+export component OpenManyDialog inherits Rectangle {
+    property <int> count: SelectionApi.open-many-count;
+
+    Dialog {
+        width: 100%;
+        height: 100%;
+        // Rust opens it, the dialog closes itself.
+        open <=> SelectionApi.open-many-shown;
+        size: DialogSize.small;
+        title: @tr("Open {n} item?" | "Open {n} items?" % root.count);
+        description: @tr("Each one opens with its program: there may be {n} window." | "Each one opens with its program: there may be {n} windows." % root.count);
+        actions: [
+            {
+                text: @tr("Open {n} item" | "Open {n} items" % root.count),
+                variant: ButtonVariant.primary,
+            },
+            { text: @tr("Cancel"), variant: ButtonVariant.secondary },
+        ];
+        default-index: 0;
+        cancel-index: 1;
+        activated(index) => {
+            SelectionApi.open-many-answered(index == 0);
+        }
+    }
+}

@@ -488,6 +488,9 @@ pub fn state(window: &MainWindow, command: Command) -> CommandState {
 
 /// What keeps a command with a handler from running now; `None` when nothing does.
 fn blocker(window: &MainWindow, command: Command) -> CommandReason {
+    if let Some(reason) = crate::context_menu::blocker(command) {
+        return reason;
+    }
     let shown = navigation::shown_drive(window);
     let rescanning = shown
         .as_ref()

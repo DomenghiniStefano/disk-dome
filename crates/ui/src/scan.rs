@@ -531,8 +531,8 @@ fn owner_of(window: &MainWindow) -> Option<Owner> {
     Owner::of(raw)
 }
 
-/// Where the walk starts: the drive's root as Windows names it («E:\»).
-fn root_of(drive: &Drive) -> PathBuf {
+/// Where the walk starts: the drive's root as Windows names it («E:\»); the path its scan's entries are below.
+pub(crate) fn root_of(drive: &Drive) -> PathBuf {
     if drive.path.is_empty() {
         PathBuf::from(format!("{}{}", drive.name, std::path::MAIN_SEPARATOR))
     } else {

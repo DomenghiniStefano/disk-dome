@@ -1,0 +1,56 @@
+// SelectionApi (§ 2.1, § 6.1, § 6.3, § 6.5): the selection of the scan shown, as Rust last counted it
+// (`src/context_menu.rs`, over `src/explore_selection.rs`), read by Explore's bar (`selection-bar.slint`), the menu of
+// the selected items (`item-menu.slint`), the status bar (`main-status-bar.slint`) and the question before opening many
+// items (`open-many-dialog.slint`); and the words Rust builds with (`SelectionTexts`).
+
+import { FileCategory, MenuEntry } from "@dome-ui";
+
+export global SelectionApi {
+    // The items, a nested one counted once (`count-text`: its digits grouped by Rust), their size as § 4.1 writes it,
+    // the selected entries inside another selected one («1 already included»), and the system items among them.
+    in property <int> count;
+    in property <string> count-text;
+    in property <string> size-text;
+    in property <int> included;
+    in property <int> system;
+    // With one item: its name, and whether it is a folder (no colour of its own, § 4.4) or a file of `category`.
+    in property <string> name;
+    in property <bool> folder;
+    in property <FileCategory> category;
+    // The scan's files, as the status bar writes them (§ 2.1, § 4.1: shortened from 100 000 on); 0 before a scan.
+    in property <int> files;
+    in property <string> files-text;
+    // The bar's «Show» and Bin as the command list gives them (`commands::menu_entries`): name, shortcut, state, reason.
+    in property <MenuEntry> show;
+    in property <MenuEntry> recycle;
+    // The menu of the selected items (§ 6.3), the bar's «⋯» too.
+    in property <[MenuEntry]> menu-entries;
+    // Raised by Rust to open the menu at (`menu-x`, `menu-y`), in Explore's coordinates.
+    in property <length> menu-x;
+    in property <length> menu-y;
+    in property <int> menu-requested;
+    // § 6.5 «Open above 10 items»: Rust opens the question, the dialog closes it (both write), for `open-many-count`.
+    in-out property <bool> open-many-shown;
+    in property <int> open-many-count;
+
+    // The bar's «Clear selection (Esc)».
+    callback clear-requested();
+    // The question's answer: open them, or not.
+    callback open-many-answered(open: bool);
+}
+
+// The selection's words.
+export global SelectionTexts {
+    // «Copy the selection as a list»: its header row (§ 6.3).
+    out property <string> name-title: @tr("Name");
+    out property <string> folder-title: @tr("Folder");
+    out property <string> size-title: @tr("Size");
+    out property <string> bytes-title: @tr("Bytes");
+    out property <string> allocated-title: @tr("Allocated");
+    out property <string> modified-title: @tr("Modified");
+
+    // Several items as the bar and the menu's header say them (§ 6.1): «2 items · 349 GB».
+    public pure function items(count: int, count-text: string, size-text: string) -> string {
+        return @tr("{0} item · {1}" | "{0} items · {1}" % count, count-text, size-text);
+    }
+}
