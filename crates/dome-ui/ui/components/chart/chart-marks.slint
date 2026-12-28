@@ -176,7 +176,7 @@ export component ChartMark inherits Rectangle {
     // The chart's state (`ChartGroup.state`).
     in property <ChartMarkState> group;
 
-    // The veil over the mark on hover and press; a dot, which shows itself on hover, has none.
+    // The veil over the mark on hover and press; off for a dot that shows itself only on hover.
     in property <bool> veiled: true;
     // The focus ring's corners: a bar's, or half the mark for a round one.
     in property <length> ring-radius: Radius.radius-bar;
