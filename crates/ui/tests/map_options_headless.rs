@@ -1,7 +1,8 @@
 //! The map's options off screen (`crates/ui/ui/screens/map-options.slint`, `src/explore_map.rs`, `docs/screens.md`
 //! § 4.4 options menu): a shape chosen keeps the zoom; Rings and Layers, and a tab that is not a drive, disable «Free
 //! space» with their reason; «Names» from None to All; the style and the options from the settings, and a choice kept
-//! there. On Explore's test window over a small scan, and on the main window for the settings (nothing saved to a file).
+//! there; «Colours: Age» turning the side panel into «File ages» (§ 4.5). On Explore's test window over a small scan,
+//! and on the main window for the settings (nothing saved to a file).
 
 #![cfg(feature = "kit")]
 
@@ -9,12 +10,14 @@ mod support;
 
 use std::sync::{Arc, RwLock};
 
-use diskdome_core::SharedTree;
-use diskdome_treemap::{MapStyle, Shape};
+use diskdome_core::{AGES, SharedTree};
+use diskdome_treemap::{Colouring, MapStyle, Shape};
 use diskdome_ui::explore::{self, install_on, show_on, zoom_to_on};
-use diskdome_ui::explore_map::{self, set_names_on, set_shape_on, use_free_space};
+use diskdome_ui::explore_map::{
+    self, set_colouring_on, set_names_on, set_shape_on, use_free_space,
+};
 use diskdome_ui::generated::{
-    Data, ExploreApi, KitExploreHarness, MainWindow, MapNamesChoice, MapShape,
+    Data, ExploreApi, FileTypesApi, KitExploreHarness, MainWindow, MapNamesChoice, MapShape,
     MapStyle as UiStyle,
 };
 use diskdome_ui::settings::{self, Settings};
@@ -28,13 +31,17 @@ use support::tree::{add, empty};
 
 /// The drive's free space a test gives the map: it is then on a drive.
 const FREE: u64 = 4_000_000;
+/// When `a.txt` was last modified, Unix seconds (2023-11-14): the scan has a date, so «Colours: Age» can be chosen.
+const MODIFIED: u32 = 1_700_000_000;
 
-/// `C:\` holding `Users` (`a.txt` 6 MB, `b.txt` 2 MB) and `notes.txt` (3 MB): Users' entry is returned.
+/// `C:\` holding `Users` (`a.txt` 6 MB, modified at `MODIFIED`; `b.txt` 2 MB) and `notes.txt` (3 MB): Users' entry is
+/// returned.
 fn scan() -> (SharedTree, u32) {
     let mut tree = empty();
     let root = add(&mut tree, "C:\\", 0, 0, true);
     let users = add(&mut tree, "Users", root, 0, true);
-    add(&mut tree, "a.txt", users, 6_000_000, false);
+    let a = add(&mut tree, "a.txt", users, 6_000_000, false);
+    tree.mtime[a as usize] = MODIFIED;
     add(&mut tree, "b.txt", users, 2_000_000, false);
     add(&mut tree, "notes.txt", root, 3_000_000, false);
     tree.finish(root);
@@ -156,4 +163,23 @@ fn the_settings_give_the_style_and_keep_a_choice() {
     assert_eq!(api.get_map_shape(), MapShape::Rings);
     explore_map::set_shape(&window, Shape::Layers);
     assert_eq!(settings::current(&window).map_shape, Shape::Layers);
+}
+
+/// § 4.5 «Colours: Age»: the side panel turns into «File ages», its six buckets, and back to the file types.
+#[test]
+fn age_turns_the_side_panel_into_six_age_buckets() {
+    let (mut headless, harness, _) = explore_window();
+    let panel = |harness: &KitExploreHarness| {
+        let api = harness.global::<FileTypesApi>();
+        (api.get_ages(), api.get_rows().row_count())
+    };
+    let types = panel(&harness).1;
+    set_colouring_on(&harness, Colouring::Age { now: 0 });
+    headless.settle();
+    assert_eq!(panel(&harness), (true, AGES), "the six age buckets");
+    let title = harness.global::<FileTypesApi>().get_columns().row_data(0).map(|c| c.title.to_string());
+    assert_eq!(title.as_deref(), Some("Age"));
+    set_colouring_on(&harness, Colouring::Category);
+    headless.settle();
+    assert_eq!(panel(&harness), (false, types), "the file types again");
 }

@@ -8,7 +8,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use diskdome_core::FileCategory;
+use diskdome_core::{AGES, FileCategory};
 use diskdome_core::stats::{Extension, ExtensionRow, Stats, Totals};
 use dome_ui::table_columns::{Column, TableColumns};
 use slint::{
@@ -135,6 +135,8 @@ pub trait Look {
     /// A category whose names are drawn in the ink that reads on age bucket `bucket` (`Data.on-age`): the map's names
     /// take their ink from a category.
     fn age_ink(&self, bucket: usize) -> FileCategory;
+    /// The name of age bucket `bucket` («7 days» … «Older»), its row in the «File ages» list (§ 4.5).
+    fn age_name(&self, bucket: usize) -> String;
 }
 
 /// One extension, the shade of its swatch, and what its row shows, built once.
@@ -156,18 +158,27 @@ struct Group {
     cells: ModelRc<TableCell>,
 }
 
-/// A row of the list: an extension (by its place in `FileTypes::extensions`) or a category (by its place in
-/// `FileTypes::categories`).
+/// An age bucket, and what its row shows (§ 4.5 «File ages»).
+struct Bucket {
+    swatch: Color,
+    cells: ModelRc<TableCell>,
+}
+
+/// A row of the list: an extension (by its place in `FileTypes::extensions`), a category (by its place in
+/// `FileTypes::categories`) or an age bucket (the newest 0).
 #[derive(Clone, Copy)]
 enum Line {
     Extension(usize),
     Category(usize),
+    Age(usize),
 }
 
 struct State {
     mode: FileTypesMode,
     expanded: [bool; CATEGORIES],
     highlight: Option<Highlight>,
+    /// With the map coloured by age, the six buckets: they take the list's place, whatever the mode.
+    ages: Option<Vec<Bucket>>,
     lines: Vec<Line>,
     /// The table's rows for `lines`, built when the lines change; a highlight changes only their `selected`.
     rows: Vec<TableRow>,
@@ -185,6 +196,8 @@ pub struct FileTypes {
     look: Box<dyn Look>,
     state: RefCell<State>,
     notify: ModelNotify,
+    /// Tells the panel showing the list that it lists the ages or no longer does (`attach`).
+    ages_shown: RefCell<Option<Box<dyn Fn(bool)>>>,
 }
 
 impl FileTypes {
@@ -239,13 +252,53 @@ impl FileTypes {
                 mode: FileTypesMode::Extensions,
                 expanded: [false; CATEGORIES],
                 highlight: None,
+                ages: None,
                 lines: Vec::new(),
                 rows: Vec::new(),
             }),
             notify: ModelNotify::default(),
+            ages_shown: RefCell::new(None),
         });
         types.rebuild();
         types
+    }
+
+    /// With `ages` (the map coloured by age, § 4.5), lists the six age buckets with their totals instead of the file
+    /// types; with none, the file types again. A highlight of the other list goes: true when one went, for the map to
+    /// drop it too.
+    pub fn set_ages(&self, ages: Option<&[Totals; AGES]>) -> bool {
+        let cleared = {
+            let mut state = self.state.borrow_mut();
+            if state.ages.is_some() == ages.is_some() {
+                return false;
+            }
+            state.ages = ages.map(|ages| {
+                let total = ages.iter().map(|totals| totals.size).sum();
+                ages.iter()
+                    .enumerate()
+                    .map(|(bucket, &totals)| Bucket {
+                        swatch: self.look.age(bucket),
+                        cells: cells(&self.look.age_name(bucket), totals, total),
+                    })
+                    .collect()
+            });
+            state.highlight.take().is_some()
+        };
+        self.rebuild();
+        if let Some(shown) = self.ages_shown.borrow().as_ref() {
+            shown(ages.is_some());
+        }
+        cleared
+    }
+
+    /// Whether the list shows the age buckets.
+    pub fn lists_ages(&self) -> bool {
+        self.state.borrow().ages.is_some()
+    }
+
+    /// What tells the panel showing the list that it lists the ages or no longer does.
+    fn when_ages_shown(&self, shown: impl Fn(bool) + 'static) {
+        *self.ages_shown.borrow_mut() = Some(Box::new(shown));
     }
 
     pub fn extension_count(&self) -> usize {
@@ -301,6 +354,8 @@ impl FileTypes {
                 target: FileTypesTarget::Category,
                 name: self.categories[at].name.clone(),
             },
+            // An age has no filter of its own (§ 6.6 lists none).
+            Line::Age(_) => return None,
         })
     }
 
@@ -340,7 +395,10 @@ impl FileTypes {
     /// The rows in view for the mode and the categories that are open, and the table told to read them again.
     fn rebuild(&self) {
         let mut state = self.state.borrow_mut();
-        state.lines = match state.mode {
+        let ages = state.ages.as_ref().map(Vec::len);
+        state.lines = match ages {
+            Some(count) => (0..count).map(Line::Age).collect(),
+            None => match state.mode {
             FileTypesMode::Extensions => (0..self.extensions.len()).map(Line::Extension).collect(),
             FileTypesMode::Categories => {
                 let mut lines = Vec::new();
@@ -356,6 +414,7 @@ impl FileTypes {
                 }
                 lines
             }
+            },
         };
         let mut parent = -1;
         let rows = state
@@ -419,6 +478,17 @@ impl FileTypes {
                 let open = state.expanded[group.category as usize];
                 (group.cells.clone(), group.swatch, 0, -1, true, open)
             }
+            Line::Age(i) => {
+                let bucket = state.ages.as_ref().and_then(|ages| ages.get(i));
+                (
+                    bucket.map_or_else(ModelRc::default, |bucket| bucket.cells.clone()),
+                    bucket.map_or_else(Color::default, |bucket| bucket.swatch),
+                    0,
+                    -1,
+                    false,
+                    false,
+                )
+            }
         };
         TableRow {
             cells,
@@ -443,6 +513,7 @@ impl FileTypes {
                 Highlight::Extension(row.extension, row.category)
             }
             Line::Category(at) => Highlight::Category(self.categories[at].category),
+            Line::Age(bucket) => Highlight::Age(bucket),
         }
     }
 }
@@ -539,6 +610,15 @@ where
             }
         })
     }
+
+    fn age_name(&self, bucket: usize) -> String {
+        self.0.upgrade().map_or_else(String::new, |window| {
+            window
+                .global::<FileTypesTexts>()
+                .invoke_age(ui_age(bucket))
+                .to_string()
+        })
+    }
 }
 
 /// Gives the panel of `window` the columns laid out in `room`.
@@ -601,9 +681,21 @@ pub fn attach<C>(
     let api = window.global::<FileTypesApi>();
     api.set_rows(ModelRc::from(types.clone()));
     api.set_mode(types.mode());
+    api.set_ages(types.lists_ages());
     api.set_highlighted(types.highlight().is_some());
     api.set_extension_count(crate::to_int(types.extension_count()));
     api.set_total_size(SharedString::from(size_text(types.total_size() as f64)));
+    // The list turned to the ages or back (the map's colours, § 4.5): the header, the highlight it dropped and the
+    // first column's title follow.
+    let (t, weak) = (Rc::downgrade(&types), window.as_weak());
+    types.when_ages_shown(move |ages| {
+        if let (Some(window), Some(t)) = (weak.upgrade(), t.upgrade()) {
+            let api = window.global::<FileTypesApi>();
+            api.set_ages(ages);
+            api.set_highlighted(t.highlight().is_some());
+            show_columns(&window, &t, api.get_room());
+        }
+    });
 
     let weak = window.as_weak();
     let show: Rc<dyn Fn(Option<Highlight>)> = Rc::new(move |highlight| {
@@ -699,6 +791,10 @@ pub(crate) mod tests {
             Color::from_rgb_u8(0, 0, u8::try_from(bucket).unwrap_or(u8::MAX))
         }
 
+        fn age_name(&self, bucket: usize) -> String {
+            format!("age {bucket}")
+        }
+
         fn age_ink(&self, _bucket: usize) -> FileCategory {
             FileCategory::Other
         }
@@ -739,6 +835,11 @@ pub(crate) mod tests {
 
         fn age_ink(&self, bucket: usize) -> FileCategory {
             Stub.age_ink(bucket)
+        }
+
+        fn age_name(&self, bucket: usize) -> String {
+            self.count();
+            Stub.age_name(bucket)
         }
     }
 
@@ -988,6 +1089,41 @@ pub(crate) mod tests {
                 category.name()
             );
         }
+    }
+
+    /// § 4.5 «File ages»: with the map coloured by age the list is the six buckets, newest first, with their totals and
+    /// the age ramp's swatches; a file type's highlight goes, a bucket can be highlighted, and the file types come back.
+    #[test]
+    fn the_map_by_age_turns_the_list_into_six_age_buckets() {
+        let types = types();
+        types.select(0);
+        let mut ages = [Totals::default(); AGES];
+        ages[0] = Totals {
+            files: 2,
+            size: 300,
+            alloc: 300,
+        };
+        ages[5] = Totals {
+            files: 1,
+            size: 100,
+            alloc: 100,
+        };
+        assert!(types.set_ages(Some(&ages)), "the extension's highlight went");
+        assert_eq!(
+            texts(&types),
+            ["age 0", "age 1", "age 2", "age 3", "age 4", "age 5"]
+        );
+        let newest = types.row_data(0).expect("a row");
+        assert_eq!(newest.swatch.blue(), 0, "the ramp's first colour");
+        assert_eq!(
+            newest.cells.row_data(2).expect("a share").text,
+            "75.0%",
+            "300 of 400 bytes"
+        );
+        assert_eq!(types.select(5), Some(Highlight::Age(5)));
+        assert!(types.filter(5).is_none(), "an age is no filter");
+        assert!(types.set_ages(None), "the age's highlight went");
+        assert_eq!(texts(&types)[0], ".mp4");
     }
 
     #[test]

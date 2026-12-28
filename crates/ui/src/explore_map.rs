@@ -16,7 +16,7 @@ use diskdome_treemap::{
 };
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
-use crate::explore::{self, ExploreWindow, Explorer};
+use crate::explore::{self, Explore, ExploreWindow, Explorer};
 use crate::explore_selection;
 use crate::file_types::Look;
 use crate::generated::{
@@ -291,6 +291,9 @@ impl<C: ExploreWindow> Explorer<C> {
                     return;
                 }
                 show @ (Show::Selection | Show::Highlight | Show::Map) => {
+                    if matches!(show, Show::Map) {
+                        show_ages(&api, explore);
+                    }
                     repaint(&api, &window, &mut explore.map, &show);
                 }
             }
@@ -405,6 +408,18 @@ pub(crate) fn wire<C: ExploreWindow>(this: &Rc<Explorer<C>>, api: &ExploreApi<'_
             )
         });
     });
+}
+
+/// The side panel as the map's colours say (§ 4.5): the six age buckets with «Colours: Age» (on a scan with dates), the
+/// file types otherwise. A highlight of the list it leaves goes from the map too.
+fn show_ages(api: &ExploreApi<'_>, explore: &mut Explore) {
+    let by_age = api.get_map_colouring() == MapColouring::Age && explore.map.drive.dated();
+    if explore
+        .types
+        .set_ages(by_age.then(|| explore.map.drive.ages()))
+    {
+        explore.map.highlight = None;
+    }
 }
 
 /// `show` when the change happened, nothing otherwise.
