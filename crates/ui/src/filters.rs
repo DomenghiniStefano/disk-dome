@@ -295,6 +295,18 @@ pub fn totals(drive: &str) -> Option<Arc<FilteredTotals>> {
     with(|filters| filters.search(drive)?.totals.clone()).flatten()
 }
 
+/// Whether a count of `drive`'s filters is still running or waits for one: until it ends, what the filters hide is
+/// not known (rule 3: an action on the selection waits for it).
+pub fn counting(drive: &str) -> bool {
+    with(|filters| {
+        filters
+            .workers
+            .iter()
+            .any(|(running, worker)| running.as_str() == drive && !worker.is_finished())
+    })
+    .unwrap_or(false)
+}
+
 /// The entries of `entries` that `drive`'s filters hide (§ 6.1: they stay selected and actions leave them out).
 pub fn hidden_selected(drive: &str, entries: &[u32]) -> Vec<u32> {
     let Some(totals) = totals(drive) else {
