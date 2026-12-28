@@ -14,9 +14,7 @@ use slint::{ComponentHandle, Model, SharedString};
 
 use crate::explore::{self, ExplorePlace};
 use crate::filters;
-use crate::generated::{
-    Drive, DriveKind, DrivesApi, MainWindow, NavApi, NoticeData, NoticeWhat, Section,
-};
+use crate::generated::{Drive, DrivesApi, MainWindow, NavApi, NoticeData, NoticeWhat, Section};
 use crate::table_cells::{size_text, whole_count_text};
 
 /// How many places Back keeps per tab (§ 6.11).
@@ -263,7 +261,8 @@ fn step(window: &MainWindow, forward: bool) {
 /// Explore after a folder's or a stopped walk (§ 6.11), and its history starts again, since it named the last scan's
 /// entries. A scan read to its end says so in a notice.
 pub fn scan_ended(window: &MainWindow, drive: &str, end: ScanEnd) {
-    let folder = drive_row(window, drive).is_some_and(|row| row.kind == DriveKind::Folder);
+    // A network path is read as a folder (§ 6.17).
+    let folder = drive_row(window, drive).is_some_and(|row| crate::drives::opened_path(&row));
     let section = if end.stopped || folder {
         Section::Explore
     } else {

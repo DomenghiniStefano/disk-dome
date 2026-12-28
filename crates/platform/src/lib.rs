@@ -5,7 +5,9 @@
 //! hand-over ([`elevated`]), where the scan summaries go ([`summaries`]), and the file actions
 //! (Recycle Bin, delete, rename, move, copy: [`file_ops`]), the shell commands (open, Explorer,
 //! Properties, a terminal, a web page: [`shell`]), the clipboard ([`clipboard`]), Windows' pickers
-//! ([`pickers`]) and a volume's change journal ([`usn`]), so no other crate needs `#[cfg(windows)]`.
+//! ([`pickers`]), a volume's change journal ([`usn`]), a network path's answer and Windows' sign-in
+//! dialog ([`network`]) and Windows' notifications ([`notify`]), so no other crate needs
+//! `#[cfg(windows)]`.
 
 pub mod appearance;
 pub mod clipboard;
@@ -15,6 +17,8 @@ mod com;
 pub mod elevated;
 pub mod file_ops;
 pub mod listing;
+pub mod network;
+pub mod notify;
 pub mod pickers;
 pub mod places;
 pub mod shell;

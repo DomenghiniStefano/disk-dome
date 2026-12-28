@@ -30,8 +30,8 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, Vec
 
 use crate::explore::Prepared;
 use crate::generated::{
-    Drive, DriveScanState, DrivesApi, MainWindow, Operation, OperationKind, OperationState,
-    OperationsApi, ScanApi, ScanMode, ScanNotice, ScanPhase, ScanView,
+    Drive, DriveKind, DriveScanState, DrivesApi, MainWindow, Operation, OperationKind,
+    OperationState, OperationsApi, ScanApi, ScanMode, ScanNotice, ScanPhase, ScanView,
 };
 use crate::table_cells::{percent_text, size_text, whole_count_text};
 use crate::{drives, model, operations, scan_time, to_int};
@@ -132,6 +132,8 @@ struct Running {
     first_read: Option<(Instant, u64)>,
     /// The time left to read the index, seconds, from the last poll.
     seconds_left: Option<u64>,
+    /// A network drive or path: a root that cannot be found is a server that does not answer (§ 6.14).
+    network: bool,
     /// Its tab closed while it ran: asked to stop, and what it returns is dropped (§ 6.13, card #254).
     dropped: bool,
 }
@@ -396,14 +398,18 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
     } else {
         Read::Folders
     };
+    // Summaries are kept per volume: a folder or a network path leaves none (§ 4.8).
+    let whole_drive = letter_of(drive).is_some();
     let progress = Arc::new(ScanProgress::default());
     let (id, has_scan, walk, index, save) = {
         let mut scans = shared.scans.borrow_mut();
-        // A scan of a closed tab still stopping counts too: two reads of one drive never run together (§ 6.17).
+        // A drive's scan of a closed tab still stopping counts too: two reads of one drive never run together (§ 6.17).
+        // A folder's or a network path's does not: its walk may hang on a server for minutes, and its tab opened again
+        // (or another folder of the same name) is a new scan, whose end the dropped one's never takes.
         if scans
             .running
             .iter()
-            .any(|running| running.drive == drive.name)
+            .any(|running| running.drive == drive.name && (whole_drive || !running.dropped))
         {
             return;
         }
@@ -421,6 +427,7 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
             index: matches!(read, Read::Index(..)),
             first_read: None,
             seconds_left: None,
+            network: drive.kind == DriveKind::Network,
             dropped: false,
         });
         let record = scans.record_mut(&drive.name);
@@ -438,8 +445,6 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
     };
 
     let root = root_of(drive);
-    // Summaries are kept per volume: a folder or a network path leaves none (§ 4.8).
-    let whole_drive = letter_of(drive).is_some();
     // shortcut: the worker is detached; a window closed mid-scan lets it finish into a channel nobody reads.
     let sender = shared.sender.clone();
     let worker_progress = progress;
@@ -547,7 +552,7 @@ fn letter_of(drive: &Drive) -> Option<char> {
 }
 
 /// The window the UAC prompt belongs to; none off screen (the tests), where no prompt ever shows.
-fn owner_of(window: &MainWindow) -> Option<Owner> {
+pub(crate) fn owner_of(window: &MainWindow) -> Option<Owner> {
     let handle = window.window().window_handle();
     let raw = handle.window_handle().ok()?.as_raw();
     Owner::of(raw)
@@ -742,7 +747,8 @@ fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<Walked, Fai
         }
         Err(error) => {
             eprintln!("scan: {} was not read: {error:?}", running.root.display());
-            shared.scans.borrow_mut().record_mut(&running.drive).notice = notice_of(error);
+            shared.scans.borrow_mut().record_mut(&running.drive).notice =
+                notice_of(error, running.network);
             let (state, progress, text) = running.before.clone();
             update_drive(window, &running.drive, |row| Drive {
                 state,
@@ -785,9 +791,11 @@ fn scan_log_line(
     )
 }
 
-/// The engine's code as the info bar's notice (§ 6.14).
-fn notice_of(failure: Failure) -> ScanNotice {
+/// The engine's code as the info bar's notice (§ 6.14); on a `network` drive or path, a root not found is a server that
+/// does not answer (`NetworkUnreachable`).
+fn notice_of(failure: Failure, network: bool) -> ScanNotice {
     match failure {
+        Failure::Walk(ScanError::RootNotFound) if network => ScanNotice::Unreachable,
         // A drive's root is always a folder: a root that is a file is a drive that is not there as expected.
         Failure::Walk(ScanError::RootNotFound | ScanError::RootNotFolder) => ScanNotice::NotFound,
         Failure::Walk(ScanError::RootDenied) => ScanNotice::Denied,
@@ -952,6 +960,7 @@ mod tests {
             index: false,
             first_read: None,
             seconds_left: None,
+            network: false,
             dropped: false,
         }
     }
@@ -1049,16 +1058,24 @@ mod tests {
 
     #[test]
     fn each_error_code_has_its_notice() {
-        let walk = |error| notice_of(Failure::Walk(error));
+        let walk = |error| notice_of(Failure::Walk(error), false);
         assert_eq!(walk(ScanError::RootNotFound), ScanNotice::NotFound);
         assert_eq!(walk(ScanError::RootNotFolder), ScanNotice::NotFound);
         assert_eq!(walk(ScanError::RootDenied), ScanNotice::Denied);
     }
 
+    /// § 6.14 `NetworkUnreachable`: a network path whose root cannot be reached says its server does not answer.
+    #[test]
+    fn a_network_root_not_found_does_not_answer() {
+        let network = |error| notice_of(Failure::Walk(error), true);
+        assert_eq!(network(ScanError::RootNotFound), ScanNotice::Unreachable);
+        assert_eq!(network(ScanError::RootDenied), ScanNotice::Denied);
+    }
+
     /// § 6.14 and card #250: each way an index read fails has its words; a stop has none (the previous scan stays).
     #[test]
     fn each_index_error_has_its_notice() {
-        let index = |error| notice_of(Failure::Index(error));
+        let index = |error| notice_of(Failure::Index(error), false);
         assert_eq!(index(ElevatedError::Declined), ScanNotice::Declined);
         assert_eq!(
             index(ElevatedError::ScannerMissing),

@@ -55,6 +55,7 @@ pub enum Command {
     Report,
     About,
     Open,
+    OpenInNewTab,
     ShowInExplorer,
     OpenTerminal,
     Properties,
@@ -113,6 +114,7 @@ pub const ALL: &[Command] = &[
     Command::Report,
     Command::About,
     Command::Open,
+    Command::OpenInNewTab,
     Command::ShowInExplorer,
     Command::OpenTerminal,
     Command::Properties,
@@ -315,6 +317,7 @@ impl Command {
             Self::Report => spec(N::Report, None, "report problem bug issue"),
             Self::About => spec(N::About, None, "about version licence license"),
             Self::Open => spec(N::Open, plain(K::Enter), "open"),
+            Self::OpenInNewTab => spec(N::OpenInNewTab, None, "open new tab folder scan"),
             Self::ShowInExplorer => {
                 spec(N::ShowInExplorer, ctrl(K::Char('E')), "show file explorer")
             }
@@ -550,6 +553,7 @@ fn blocker(window: &MainWindow, command: Command) -> CommandReason {
         | Command::Report
         | Command::About
         | Command::Open
+        | Command::OpenInNewTab
         | Command::ShowInExplorer
         | Command::OpenTerminal
         | Command::Properties
@@ -879,7 +883,7 @@ mod tests {
     use super::{ALL, Command, KeyName, Keys, percent_encoded, report_url, windows_text};
 
     /// The values of `CommandName` (`ui/screens/commands.slint`).
-    const NAMES: usize = 56;
+    const NAMES: usize = 57;
 
     #[test]
     fn every_command_has_its_own_id_and_the_list_has_every_name() {

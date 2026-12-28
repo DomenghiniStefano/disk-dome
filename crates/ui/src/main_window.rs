@@ -36,6 +36,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
     crate::context_menu::use_shell(crate::context_menu::Shell::system());
     crate::overview::use_tools(diskdome_platform::windows_tools::open);
     crate::file_actions::use_file_ops(std::sync::Arc::new(crate::file_queue::SystemFileOps));
+    crate::folder_scan::use_shell(crate::folder_scan::Shell::system());
+    crate::notices::use_notifier(crate::notices::system_notifier());
     let weak = window.as_weak();
     // Windows can take seconds to answer for a drive that is slow or offline: never on the interface's thread.
     std::thread::spawn(move || {
@@ -51,6 +53,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let ended = slint::run_event_loop();
     // A file action in hand ends its item before the app exits, whatever ended the loop (§ 6.13).
     crate::file_actions::finish();
+    // A notification's icon would stay in the notification area after its window is gone.
+    diskdome_platform::notify::clear();
     ended?;
     explore::remember(&window);
     crate::file_list::remember(&window);
@@ -89,19 +93,14 @@ pub fn install_with(window: &MainWindow, engines: scan::Engines) {
     crate::filters::install(window);
     crate::overview::install(window);
     crate::file_actions::install(window);
+    crate::folder_scan::install(window);
 
     let api = window.global::<DrivesApi>();
-    api.on_choose_folder_requested(|| {
-        eprintln!("choose a folder requested: folder scans are not built yet");
-    });
-    api.on_network_path_requested(|| {
-        eprintln!("network path requested: network paths are not built yet");
-    });
     api.on_drive_chosen(with_api(window.as_weak(), open_picked));
     let weak = window.as_weak();
     api.on_close_requested(move |index| {
         if let Some(window) = weak.upgrade()
-            && let Some(drive) = close_picked(&window.global::<DrivesApi>(), index)
+            && let Some(drive) = close_picked(&window, index)
         {
             // A closed tab keeps no scan (its tree is hundreds of MB): opened again, it is scanned again.
             scanner.forget(&drive);
@@ -139,7 +138,9 @@ pub fn install_with(window: &MainWindow, engines: scan::Engines) {
     }));
 }
 
-fn with_window(weak: Weak<MainWindow>, answer: fn(&MainWindow)) -> impl Fn() {
+/// A callback of the window that runs `answer` on it while the window lives (the window's own globals and other areas
+/// that answer a click).
+pub(crate) fn with_window(weak: Weak<MainWindow>, answer: fn(&MainWindow)) -> impl Fn() {
     move || {
         if let Some(window) = weak.upgrade() {
             answer(&window);
@@ -214,20 +215,28 @@ fn open_picked(api: &DrivesApi<'_>, index: i32) {
     api.set_current_index(current);
 }
 
-/// A tab opened from the «+» menu closed: its drive goes back to the menu, in the letters' order; the drive's name.
-fn close_picked(api: &DrivesApi<'_>, index: i32) -> Option<SharedString> {
+/// A closable tab closed: a drive opened from the «+» menu goes back to the menu, in the letters' order; a folder or a
+/// network path is forgotten, back among the recent ones. The tab's name.
+fn close_picked(window: &MainWindow, index: i32) -> Option<SharedString> {
+    let api = window.global::<DrivesApi>();
     let mut tabs = rows(&api.get_tabs());
     let (drive, current) = close_tab(&mut tabs, api.get_current_index(), index)?;
     let name = drive.name.clone();
-    let mut picker = rows(&api.get_picker_drives());
-    picker.push(Drive {
-        closable: false,
-        ..drive
-    });
-    picker.sort_by(|a, b| a.name.cmp(&b.name));
+    let opened = drives::opened_path(&drive);
+    if !opened {
+        let mut picker = rows(&api.get_picker_drives());
+        picker.push(Drive {
+            closable: false,
+            ..drive
+        });
+        picker.sort_by(|a, b| a.name.cmp(&b.name));
+        api.set_picker_drives(model(picker));
+    }
     api.set_tabs(model(tabs));
-    api.set_picker_drives(model(picker));
     api.set_current_index(current);
+    if opened {
+        drives::show_recent(window);
+    }
     Some(name)
 }
 

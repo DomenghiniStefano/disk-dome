@@ -47,6 +47,11 @@ export global NoticeWords {
         return action == NoticeRowAction.retry ? @tr("Try again") : @tr("Show in File Explorer");
     }
 
+    // The sentence alone, for Windows' own notification of a scan's end (§ 6.17, `src/notices.rs`).
+    public pure function text(data: NoticeData) -> string {
+        return NoticeWords.toast(data).text;
+    }
+
     public pure function toast(data: NoticeData) -> ToastNotice {
         if data.what == NoticeWhat.scan-done {
             // § 6.11 «Analysis of C: complete · 3,789,066 files in 270,761 folders».

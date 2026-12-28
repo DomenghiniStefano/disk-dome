@@ -1,0 +1,160 @@
+// NetworkPathDialog (§ 6.17 «Network path…»): «Analyze a network path», a monospace field `\\server\folder` that
+// takes the focus, the recent network paths (a click fills the field), «Browse the network…» (Windows' folder picker on
+// Network) and one caption on how a network path is read. «Analyze» (disabled while the field is empty) asks Rust,
+// which checks the path (`src/folder_scan.rs`): a drive letter, a path without `\\`, a server that does not answer, an
+// account refused and another account already connected come back as an error under the field; while Windows asks
+// for a user name and password in its own dialog a neutral info bar says so, and «Analyze» waits. A path that answers
+// opens in its tab and the dialog closes. It covers the window.
+//
+// Not done: a recent path's «scanned on … · size» (§ 6.17): a network path leaves no saved summary (§ 4.8), so there is
+// no date or size to show.
+
+import {
+    Button,
+    ButtonVariant,
+    ButtonWidth,
+    Dialog,
+    DialogFocus,
+    DialogSize,
+    Icons,
+    InfoBar,
+    InkTone,
+    Label,
+    LabelWrap,
+    NoticeKind,
+    TextField,
+    TypeStep,
+} from "@dome-ui";
+
+// What is wrong with the path typed (the engine's code, worded by `NetworkLook`).
+export enum NetworkProblem {
+    none,
+    // A drive letter («Z:»): mapped drives have their own tab.
+    drive-letter,
+    // No `\\server\share` at its start.
+    not-network,
+    // The server does not answer, or the path is not on it (`NetworkUnreachable`, § 6.14).
+    unreachable,
+    // The server let this account in and refused it the path, after Windows' sign-in or with a connection it had.
+    denied,
+    // Windows is already connected to this server with another account (Windows' error 1219).
+    other-account,
+}
+
+export global NetworkApi {
+    // Opened by Rust («Network path…»), closed by the dialog (Cancel, Esc) or by Rust once the path opens.
+    in-out property <bool> shown;
+    // The field: typed by the user, filled by a recent path or «Browse the network…», emptied by Rust as it opens.
+    in-out property <string> path;
+    // What is wrong with the path, set by Rust after «Analyze»; typing again clears it.
+    in-out property <NetworkProblem> problem;
+    // The drive letter typed, for `drive-letter`'s words («Z:»).
+    in property <string> problem-drive;
+    // Rust is checking that the server answers.
+    in property <bool> checking;
+    // Windows is asking for a user name and password in its own dialog.
+    in property <bool> signing-in;
+    // The last network paths, newest first.
+    in property <[string]> recent;
+
+    // «Analyze» with the field's path.
+    callback analyze-requested(path: string);
+    // «Browse the network…»: Windows' folder picker, its choice written into the field.
+    callback browse-requested();
+}
+
+// The dialog's words.
+export global NetworkLook {
+    // The error under the field (§ 6.17); `path` is the path typed.
+    public pure function problem(problem: NetworkProblem, path: string, drive: string) -> string {
+        return problem == NetworkProblem.drive-letter ? @tr("{0} is a drive: open it from the tabs or the \"+\" menu.", drive)
+            : problem == NetworkProblem.not-network ? @tr("A network path starts with two backslashes: \\\\server\\folder.")
+            : problem == NetworkProblem.unreachable ? @tr("{0} does not answer. Check the connection and that the path is right, then try again.", path)
+            : problem == NetworkProblem.denied ? @tr("{0} does not let this account in. Ask whoever manages it for access.", path)
+            : problem == NetworkProblem.other-account ? @tr("Windows is already connected to this server with another account. Disconnect it in File Explorer, then try again.")
+            : "";
+    }
+}
+
+export component NetworkPathDialog inherits Rectangle {
+    // «Analyze» waits for a path, and for Rust's check of the last one.
+    property <bool> waiting: NetworkApi.path == "" || NetworkApi.checking || NetworkApi.signing-in;
+
+    dialog := Dialog {
+        width: 100%;
+        height: 100%;
+        // Rust opens it and closes it once the path opens; the dialog closes itself on Cancel and Esc.
+        open <=> NetworkApi.shown;
+        size: DialogSize.normal;
+        initial-focus: DialogFocus.first;
+        title: @tr("Analyze a network path");
+        actions: [
+            {
+                text: @tr("Analyze"),
+                variant: ButtonVariant.primary,
+                disabled: root.waiting,
+                // Open until Rust found the path answers.
+                keep-open: true,
+            },
+            { text: @tr("Cancel"), variant: ButtonVariant.secondary },
+        ];
+        default-index: 0;
+        cancel-index: 1;
+        activated(index) => {
+            if index == 0 {
+                NetworkApi.analyze-requested(NetworkApi.path);
+            }
+        }
+
+        TextField {
+            text <=> NetworkApi.path;
+            label: @tr("Network path");
+            placeholder: @tr("\\\\server\\folder");
+            step: TypeStep.mono;
+            error: NetworkLook.problem(NetworkApi.problem, NetworkApi.path, NetworkApi.problem-drive);
+            edited => {
+                NetworkApi.problem = NetworkProblem.none;
+            }
+            accepted => {
+                dialog.activate-default();
+            }
+        }
+
+        if NetworkApi.signing-in: InfoBar {
+            kind: NoticeKind.neutral;
+            text: @tr("Windows is asking for a user name and password for this server. DiskDome does not see them or save them.");
+        }
+
+        if NetworkApi.recent.length > 0: Label {
+            text: @tr("Recent");
+            step: TypeStep.caption-strong;
+            tone: InkTone.muted;
+        }
+
+        for path in NetworkApi.recent: Button {
+            text: path;
+            icon: Icons.history;
+            variant: ButtonVariant.ghost;
+            width-mode: ButtonWidth.fill;
+            clicked => {
+                NetworkApi.path = path;
+                NetworkApi.problem = NetworkProblem.none;
+            }
+        }
+
+        Button {
+            text: @tr("Browse the network…");
+            icon: Icons.network;
+            clicked => {
+                NetworkApi.browse-requested();
+            }
+        }
+
+        Label {
+            text: @tr("DiskDome reads it folder by folder with your rights: slower on a slow network, and with no live updates. Mapped network drives are already among the drives.");
+            step: TypeStep.caption;
+            tone: InkTone.muted;
+            wrap: LabelWrap.word;
+        }
+    }
+}

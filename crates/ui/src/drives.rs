@@ -3,18 +3,22 @@
 //! and what its entries stand for, the tabs' «⋯» menu, and where the current tab goes when one closes; a drive's name,
 //! written here once for these menus and for Slint (`DriveLook.title`); and the plain `Drive` rows themselves: a volume
 //! of this PC as a row, a tab opened, closed or moved. Pure functions over the rows; `install` wires them on a window.
+//! On the main window, a folder or a network path opens in a closable tab of its own and joins the recent ones
+//! (`open_folder`, `open_network`, `show_recent`, § 6.16, § 6.17).
 //! The main window (`main_window.rs`) and the Kit's fake PC (`kit_drives.rs`) both build on them.
+
+use std::path::Path;
 
 use diskdome_platform::volumes::{Volume, VolumeKind};
 use dome_ui::model::tracked;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString};
 
 use crate::table_cells::size_text;
-use crate::{design_system, drive_fit, model, to_int};
+use crate::{design_system, drive_fit, model, settings, to_int};
 
 use crate::generated::{
     Drive, DriveKind, DriveLook, DriveMenuTexts, DriveNav, DrivePick, DrivePickKind,
-    DriveScanState, MenuEntry, MenuEntryKind, TabItem,
+    DriveScanState, DrivesApi, MainWindow, MenuEntry, MenuEntryKind, TabItem,
 };
 
 /// The file system whose index DiskDome reads (the fast scan, § 6.7).
@@ -122,6 +126,134 @@ pub fn open_picked(tabs: &mut Vec<Drive>, picker: &mut Vec<Drive>, from: usize) 
         ..picker.remove(from)
     };
     open_tab(tabs, drive)
+}
+
+/// How many recent folders, and how many recent network paths, the settings keep: as many as § 6.5's recent
+/// destinations, a glance in the «+» menu.
+pub const RECENT: usize = 5;
+
+/// What opens a network path: two backslashes, then the server (`\\server\share`).
+const NETWORK_PREFIX: &str = r"\\";
+
+/// Opens `path`, a folder or a network path (`\\server\share\…`), in a closable tab of its own and scans it at once: its
+/// folders are walked, never its drive's index, and no summary is saved (§ 6.16, § 6.17, § 4.8). A path that already has
+/// a tab (a drive's root too) has that tab chosen instead, scanned as it was; a drive's root in the «+» menu opens that
+/// drive's own tab, as the menu does, never a folder tab. The path joins the recent folders or network paths. The tab's
+/// place in the bar, now the current one.
+pub fn open_folder(window: &MainWindow, path: &Path) -> i32 {
+    let api = window.global::<DrivesApi>();
+    let mut tabs = rows(&api.get_tabs());
+    let text = path.display().to_string();
+    let mut picker = rows(&api.get_picker_drives());
+    if let Some(from) = picker
+        .iter()
+        .position(|drive| same_path(&drive.path, &text))
+    {
+        let place = open_picked(&mut tabs, &mut picker, from);
+        api.set_picker_drives(model(picker));
+        api.set_tabs(model(tabs));
+        api.set_current_index(place);
+        return place;
+    }
+    if let Some(at) = tabs.iter().position(|tab| same_path(&tab.path, &text)) {
+        // A drive's root chosen as a folder is the drive, not a recent folder. The tab's own spelling, so the list
+        // keeps the path once.
+        if opened_path(&tabs[at]) {
+            remember(window, &tabs[at].path);
+        }
+        let place = to_int(at + 1);
+        api.set_current_index(place);
+        return place;
+    }
+    let drive = path_row(&text, &tabs);
+    let place = open_tab(&mut tabs, drive.clone());
+    api.set_tabs(model(tabs));
+    // Current before the scan starts, so its progress shows in the tab.
+    api.set_current_index(place);
+    api.invoke_scan_requested(drive);
+    remember(window, &text);
+    place
+}
+
+/// Opens the network path `path` (`\\server\share`) as [`open_folder`] does, once the dialog found it answers.
+pub fn open_network(window: &MainWindow, path: &str) {
+    open_folder(window, Path::new(path));
+}
+
+/// Whether `drive` is a path the user opened (a folder or a network path), not a drive of this PC: closing its tab
+/// forgets it, where a drive's goes back to the «+» menu.
+pub fn opened_path(drive: &Drive) -> bool {
+    drive.kind == DriveKind::Folder || is_network(&drive.path)
+}
+
+/// Shows the recent folders, then the recent network paths, as the settings keep them, without those that have a tab
+/// (`DrivesApi.recent`: the «+» menu's «Recent» and Start).
+pub fn show_recent(window: &MainWindow) {
+    let saved = settings::current(window);
+    let api = window.global::<DrivesApi>();
+    let tabs = rows(&api.get_tabs());
+    let recent: Vec<Drive> = saved
+        .recent_folders
+        .iter()
+        .chain(&saved.recent_network)
+        .filter(|path| !tabs.iter().any(|tab| same_path(&tab.path, path)))
+        .map(|path| path_row(path, &[]))
+        .collect();
+    api.set_recent(model(recent));
+}
+
+/// The path of `DrivesApi.recent`'s row at `index` opened in its tab ([`open_folder`]); nothing past the list.
+pub fn open_recent(window: &MainWindow, index: i32) {
+    let recent = rows(&window.global::<DrivesApi>().get_recent());
+    if let Some(at) = item_at(&recent, index) {
+        open_folder(window, Path::new(recent[at].path.as_str()));
+    }
+}
+
+/// `path` first among its recent list, the network paths' or the folders', and the lists shown again.
+fn remember(window: &MainWindow, path: &str) {
+    settings::update(window, |saved| {
+        let list = if is_network(path) {
+            &mut saved.recent_network
+        } else {
+            &mut saved.recent_folders
+        };
+        settings::push_recent(list, path, RECENT, same_path);
+    });
+    show_recent(window);
+}
+
+/// A folder or a network path as a tab's row, not scanned yet: named by its last folder («emu-dome», «foto»), or by
+/// its whole path when that name is already a tab's or the path is a drive's root, so every tab keeps a name of its
+/// own (the scans know a tab by it) and none is taken for a drive's letter.
+fn path_row(path: &str, tabs: &[Drive]) -> Drive {
+    let last = path.rsplit(['\\', '/']).find(|part| !part.is_empty());
+    let name = last
+        .filter(|name| !name.ends_with(':') && !tabs.iter().any(|tab| tab.name == *name))
+        .unwrap_or(path);
+    Drive {
+        kind: if is_network(path) {
+            DriveKind::Network
+        } else {
+            DriveKind::Folder
+        },
+        name: name.into(),
+        path: path.into(),
+        state: DriveScanState::NotScanned,
+        closable: true,
+        ..Default::default()
+    }
+}
+
+/// Whether `path` is a network path (`\\server\share`), not a drive's.
+fn is_network(path: &str) -> bool {
+    path.starts_with(NETWORK_PREFIX)
+}
+
+/// Whether two paths name the same place as Windows reads them: letters' case and a closing backslash aside.
+fn same_path(a: &str, b: &str) -> bool {
+    let trimmed = |path: &str| path.trim_end_matches(['\\', '/']).to_owned();
+    !a.is_empty() && trimmed(a).eq_ignore_ascii_case(&trimmed(b))
 }
 
 /// Closes the tab at `index` (a place in the bar, Start is 0) of the bar whose current tab is `current`: the drive it
@@ -287,8 +419,8 @@ mod tests {
     use slint::{Image, SharedPixelBuffer};
 
     use super::{
-        after_close, close_tab, from_volume, move_tab, open_picked, open_tab, pick, picker_entries,
-        tab_entries, title,
+        after_close, close_tab, from_volume, move_tab, open_picked, open_tab, path_row, pick,
+        picker_entries, same_path, tab_entries, title,
     };
     use crate::generated::{
         Drive, DriveKind, DriveMenuTexts, DrivePickKind, DriveScanState, MenuEntry, MenuEntryKind,
@@ -435,6 +567,39 @@ mod tests {
             .iter()
             .map(|entry| entry.label.to_string())
             .collect()
+    }
+
+    /// § 6.16, § 6.17: a folder's tab is named by its last folder, a network path's by its share's, and by the whole
+    /// path when that name is taken or the path is a drive's root.
+    #[test]
+    fn an_opened_path_is_named_by_its_last_folder_unless_taken() {
+        let folder = path_row(r"D:\Projects\emu-dome\", &[]);
+        assert_eq!(
+            (folder.kind, folder.name.as_str()),
+            (DriveKind::Folder, "emu-dome")
+        );
+        assert!(folder.closable, "a folder's tab closes");
+        assert_eq!(folder.path, r"D:\Projects\emu-dome\");
+        let share = path_row(r"\\nas\foto", &[]);
+        assert_eq!(
+            (share.kind, share.name.as_str()),
+            (DriveKind::Network, "foto")
+        );
+        let taken = path_row(r"E:\emu-dome", &[folder]);
+        assert_eq!(taken.name, r"E:\emu-dome", "two tabs never share a name");
+        assert_eq!(
+            path_row(r"Z:\", &[]).name,
+            r"Z:\",
+            "a root is not named as a drive's letter"
+        );
+    }
+
+    #[test]
+    fn two_paths_are_the_same_place_whatever_their_case_and_closing_backslash() {
+        assert!(same_path(r"C:\", "c:"));
+        assert!(same_path(r"\\NAS\Foto\", r"\\nas\foto"));
+        assert!(!same_path(r"C:\Users", r"C:\User"));
+        assert!(!same_path("", ""), "a row with no path is no place");
     }
 
     #[test]

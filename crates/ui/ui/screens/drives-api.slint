@@ -14,6 +14,9 @@ export global DrivesApi {
     in-out property <int> current-index;
     // The letter of the drive DiskDome recommends (§ 6.16): its card holds Start's only primary button.
     in property <string> recommended;
+    // The recent folders, then the recent network paths, newest first, those with a tab left out (§ 6.16 «Recent»): in
+    // the «+» menu and on Start.
+    in property <[Drive]> recent;
 
     // «Scan» on a drive: its card, its call to action or its row among the other drives.
     callback scan-requested(drive: Drive);
@@ -26,4 +29,6 @@ export global DrivesApi {
     // «Choose a folder…» / «Scan a folder…» and «Network path…».
     callback choose-folder-requested();
     callback network-path-requested();
+    // A path of `recent` chosen in the «+» menu or on Start: it opens in its tab and is scanned again.
+    callback recent-chosen(index: int);
 }

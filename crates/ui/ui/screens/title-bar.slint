@@ -96,9 +96,13 @@ export component TitleBar inherits Rectangle {
             tabs: DrivesApi.tabs;
             current-index <=> DrivesApi.current-index;
             picker-drives: DrivesApi.picker-drives;
+            recent: DrivesApi.recent;
             active: WindowApi.active;
             drive-chosen(index) => {
                 DrivesApi.drive-chosen(index);
+            }
+            recent-chosen(index) => {
+                DrivesApi.recent-chosen(index);
             }
             close-requested(index) => {
                 DrivesApi.close-requested(index);

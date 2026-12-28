@@ -2,11 +2,12 @@
 //! `ui/screens/open-many-dialog.slint`, `docs/screens.md` § 6.1, § 6.3, § 6.5, § 6.13): the menu of the selected items
 //! in § 6.3's order, from the command list (`crate::commands`, one list for every menu), with a header line for several
 //! items; Explore's bar and the status bar counting the selection; and the read-only verbs, registered as the
-//! commands' handlers: Open (asking above 10 items), Show in File Explorer, Open terminal here, Properties, Copy, the
-//! copy verbs and Zoom here (the Bin and Delete are `crate::file_actions`'). Rename, Move, Cut and Paste keep no
-//! handler, so they stay disabled with their reason until their cards. Every verb runs with the user's own rights (rule
-//! 4) and reaches Windows through the [`Shell`] [`use_shell`] gave: the system's only from the app's `main`, a silent
-//! one everywhere else, so no test opens a window or touches the session's clipboard.
+//! commands' handlers: Open (asking above 10 items), Open in a new tab (`drives::open_folder`), Show in File Explorer,
+//! Open terminal here, Properties, Copy, the copy verbs and Zoom here (the Bin and Delete are `crate::file_actions`').
+//! Rename, Move, Cut and Paste keep no handler, so they stay disabled with their reason until their cards. Every verb
+//! runs with the user's own rights (rule 4) and reaches Windows through the [`Shell`] [`use_shell`] gave: the system's
+//! only from the app's `main`, a silent one everywhere else, so no test opens a window or touches the session's
+//! clipboard.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -35,6 +36,7 @@ use crate::{explore, model, navigation, notices, to_int};
 const MENU: &[&[Command]] = &[
     &[
         Command::Open,
+        Command::OpenInNewTab,
         Command::ShowInExplorer,
         Command::OpenTerminal,
         Command::Properties,
@@ -66,6 +68,7 @@ const MENU: &[&[Command]] = &[
 /// The verbs that need one item (§ 6.1, § 6.13): disabled with «One item at a time» for several. Properties too: the
 /// shell's Properties shows one item.
 const ONE_ITEM: &[Command] = &[
+    Command::OpenInNewTab,
     Command::OpenTerminal,
     Command::Properties,
     Command::Rescan,
@@ -279,6 +282,18 @@ impl Target {
             .map(|&entry| full_path(&self.root, &tree, entry))
             .collect()
     }
+
+    /// The first item's folder: the item itself, or the file's folder.
+    fn folder(&self) -> PathBuf {
+        let tree = read(&self.tree);
+        let entry = self.items[0];
+        let folder = if tree.is_dir(entry) {
+            entry
+        } else {
+            parent_of(&tree, entry)
+        };
+        full_path(&self.root, &tree, folder)
+    }
 }
 
 /// Puts `lines` on the clipboard, one per line.
@@ -334,18 +349,16 @@ fn open_terminal(window: &MainWindow) {
     let Some(target) = Target::now(window) else {
         return;
     };
-    let folder = {
-        let tree = read(&target.tree);
-        let entry = target.items[0];
-        let folder = if tree.is_dir(entry) {
-            entry
-        } else {
-            parent_of(&tree, entry)
-        };
-        full_path(&target.root, &tree, folder)
-    };
+    let folder = target.folder();
     if !(shell().open_terminal)(&folder) {
         eprintln!("context menu: no terminal opened in {}", folder.display());
+    }
+}
+
+/// Open in a new tab (§ 6.16): the folder, or the file's folder, walked in a closable tab of its own.
+fn open_in_new_tab(window: &MainWindow) {
+    if let Some(target) = Target::now(window) {
+        crate::drives::open_folder(window, &target.folder());
     }
 }
 
@@ -515,8 +528,9 @@ fn refresh_soon(window: Weak<MainWindow>) {
 /// shows the selection whenever Explore does. The verbs reach the silent shell until `use_shell` gives another.
 pub fn install(window: &MainWindow) {
     use_shell(Shell::silent());
-    let verbs: [Handler; 10] = [
+    let verbs: [Handler; 11] = [
         (Command::Open, open),
+        (Command::OpenInNewTab, open_in_new_tab),
         (Command::ShowInExplorer, show_in_explorer),
         (Command::OpenTerminal, open_terminal),
         (Command::Properties, properties),

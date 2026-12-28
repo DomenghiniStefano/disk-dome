@@ -1,6 +1,7 @@
 // The Start tab (§ 6.16, § 2.2 «Empty» and «First launch»): «What do you want to analyze?», what DiskDome does in one
 // sentence, every drive of this PC as a card with Windows' numbers (the recommended one holds the only primary button),
-// «Choose a folder…» and «Network path…», and the scan mode's line. A card's «Scan» asks Rust (`DrivesApi`).
+// the recent folders and network paths as cards after them, «Choose a folder…» and «Network path…», and the scan
+// mode's line. A card's «Scan» asks Rust (`DrivesApi`).
 //
 // Not done: «How it works» in three steps (its words are only on the canvas, artboard «Inizio») and the drop target
 // (dropping a folder is not built). Taller than the window, it scrolls in the main window (`app.slint`).
@@ -39,6 +40,17 @@ export component StartScreen inherits EmptyState {
             }
             open-requested => {
                 DrivesApi.drive-chosen(index);
+            }
+        }
+
+        // The recent folders and network paths, each scanned again in its tab when chosen (§ 6.16 «Recent»).
+        for path[index] in DrivesApi.recent: DriveCard {
+            drive: path;
+            scan-requested => {
+                DrivesApi.recent-chosen(index);
+            }
+            open-requested => {
+                DrivesApi.recent-chosen(index);
             }
         }
     }

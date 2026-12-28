@@ -1088,10 +1088,9 @@ fn remember(window: &MainWindow, written: &str) {
         return;
     }
     settings::update(window, |settings| {
-        let recent = &mut settings.recent_searches;
-        recent.retain(|kept| kept != written);
-        recent.insert(0, written.to_owned());
-        recent.truncate(RECENT);
+        settings::push_recent(&mut settings.recent_searches, written, RECENT, |a, b| {
+            a == b
+        });
     });
     show_recent(window);
 }
