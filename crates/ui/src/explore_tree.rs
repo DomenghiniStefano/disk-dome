@@ -9,15 +9,19 @@
 //! read on the same thread can wait forever behind a writer queued in between. The Slint `Model` built on it is
 //! `crate::explore`.
 //!
+//! Under the filters (§ 6.6, What changes) the rows are what passes: a folder shows when a file inside passes, each
+//! level is sorted by what passes inside its folders, and a folder opened whole (Num *) counts only what passes
+//! ([`RowFilter`], made on the filters' worker, `crate::filters`).
+//!
 //! The Kit's tree (`kit_tree::FakeTree`) walks a handful of entries by their parent index, which is quadratic and keeps
 //! an open flag per entry; a scanned tree has CSR children and millions of entries, so this walk is its own.
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::HashMap;
-use std::sync::{PoisonError, RwLockReadGuard};
+use std::sync::{Arc, PoisonError, RwLockReadGuard};
 
-use diskdome_core::{SharedTree, Tree, flag};
+use diskdome_core::{FilteredTotals, SharedTree, Tree, flag};
 
 /// What a level is sorted by (§ 4.3). The share of the folder sorts as the size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,6 +74,53 @@ pub fn in_tree(tree: &Tree, entry: u32) -> bool {
     tree.flags
         .get(entry as usize)
         .is_some_and(|flags| flags & flag::LINKED != 0)
+}
+
+/// What an entry adds up to in view (§ 6.6, What changes): its own figures, or under a filter what passes inside it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Figures {
+    pub size: u64,
+    /// Size on disk, bytes.
+    pub alloc: u64,
+    /// The files inside a folder at every level; `None` for a file.
+    pub files: Option<u32>,
+}
+
+/// `entry`'s [`Figures`] in `tree`, under `totals` when a filter applies.
+pub fn figures(tree: &Tree, totals: Option<&FilteredTotals>, entry: u32) -> Figures {
+    let at = entry as usize;
+    let all = tree.files_inside(entry);
+    match totals.and_then(|totals| totals.passed.get(at)) {
+        Some(passed) => Figures {
+            size: passed.size,
+            alloc: u64::from(passed.alloc) * u64::from(tree.cluster_size),
+            files: all.map(|_| passed.files),
+        },
+        None => Figures {
+            size: tree.size[at],
+            alloc: tree.alloc_bytes(entry),
+            files: all,
+        },
+    }
+}
+
+/// What the filters keep of one tree: which entries stay with their totals (`FilteredTotals`, which the map dims by and
+/// the File list lists from), and the folders that stay under each folder, for the rows of a folder opened whole.
+pub struct RowFilter {
+    pub totals: Arc<FilteredTotals>,
+    /// As `TreeRows::folders_below`, counting only the folders that stay.
+    folders_below: Vec<(u32, u32)>,
+}
+
+impl RowFilter {
+    /// One pass over the folders that stay: the filters' worker makes it, never the interface's thread.
+    pub fn new(tree: &Tree, totals: Arc<FilteredTotals>) -> Self {
+        let folders_below = folders_below(tree, |folder| totals.passes(folder));
+        Self {
+            totals,
+            folders_below,
+        }
+    }
 }
 
 /// An open folder whose children were read: them, in the current sort, and the rows under each.
@@ -131,8 +182,12 @@ pub struct TreeRows {
     tree: SharedTree,
     sort: Sort,
     /// The folders under each folder at every level, `(folder, count)` sorted by folder: with the files inside, the
-    /// rows of a folder opened whole.
-    folders_below: Vec<(u32, u32)>,
+    /// rows of a folder opened whole. Shared by the rows of the same tree under another filter.
+    folders_below: Arc<Vec<(u32, u32)>>,
+    /// The tree's generation `folders_below` was counted on: after an edit they are counted again.
+    generation: u64,
+    /// What the filters keep (§ 6.6); none: every entry.
+    filter: Option<Arc<RowFilter>>,
     /// Behind a `RefCell` because reading a row reads the levels a Num * left unread.
     open: RefCell<Open>,
 }
@@ -141,15 +196,25 @@ impl TreeRows {
     /// The drive's root, open on its children (§ 2.1: «v C:\» first, its folders under it). One pass over every entry
     /// (`folders_below`): Explore builds it on the scan's worker (`explore::prepare`).
     pub fn new(tree: SharedTree) -> Self {
-        let (folders_below, words) = {
+        let (folders_below, generation) = {
             let tree = read(&tree);
-            (
-                folders_below(&tree),
-                tree.len().div_ceil(u64::BITS as usize),
-            )
+            (folders_below(&tree, |_| true), tree.generation())
         };
+        Self::build(tree, Arc::new(folders_below), generation, None)
+    }
+
+    /// The rows of `tree` under `filter`, its root open on its children.
+    fn build(
+        tree: SharedTree,
+        folders_below: Arc<Vec<(u32, u32)>>,
+        generation: u64,
+        filter: Option<Arc<RowFilter>>,
+    ) -> Self {
+        let words = read(&tree).len().div_ceil(u64::BITS as usize);
         let mut rows = Self {
             folders_below,
+            generation,
+            filter,
             open: RefCell::new(Open {
                 bits: vec![0; words],
                 levels: HashMap::new(),
@@ -164,6 +229,26 @@ impl TreeRows {
         }
         drop(tree);
         rows
+    }
+
+    /// What the filters keep of these rows; none without a filter.
+    pub fn filter(&self) -> Option<&RowFilter> {
+        self.filter.as_deref()
+    }
+
+    /// The totals the rows show under the filter; none without one.
+    pub fn totals(&self) -> Option<&FilteredTotals> {
+        self.filter().map(|filter| &*filter.totals)
+    }
+
+    /// Whether `entry` has a row under the filter: what passes (§ 6.6); every entry without a filter.
+    fn shows(&self, entry: u32) -> bool {
+        self.totals().is_none_or(|totals| totals.passes(entry))
+    }
+
+    /// Whether `entry` is a match of its own, not a folder kept only on the way to one (§ 6.6, Search: `ink-faint`).
+    pub fn matched(&self, entry: u32) -> bool {
+        self.totals().is_none_or(|totals| totals.matched(entry))
     }
 
     /// The tree these rows are of, to tell it from another scan's.
@@ -235,7 +320,7 @@ impl TreeRows {
         for pair in chain.windows(2).rev() {
             let (child, folder) = (pair[0], pair[1]);
             let before = self.with_level(&tree, folder, |level| {
-                let at = position(&tree, self.sort, &level.children, child)?;
+                let at = position(&tree, self.totals(), self.sort, &level.children, child)?;
                 level.before.get(at).copied()
             })??;
             row += 1 + before as usize;
@@ -251,7 +336,12 @@ impl TreeRows {
             Some(Place {
                 folder: Some(folder),
                 ..
-            }) => tree.children(folder).to_vec(),
+            }) => tree
+                .children(folder)
+                .iter()
+                .copied()
+                .filter(|&child| self.shows(child))
+                .collect(),
             Some(place) => vec![place.entry],
             None => Vec::new(),
         }
@@ -328,7 +418,32 @@ impl TreeRows {
     // shortcut: a folder closed inside a Num * subtree opens again with it; keeping it
     // closed needs the closed ones remembered, when the live updates (App 25) make refreshes frequent.
     pub fn refreshed(&self) -> Self {
-        let mut rows = Self::new(self.tree.clone());
+        self.reopened(self.fresh(self.filter.clone()))
+    }
+
+    /// The same tree's rows under `filter` (none: no filter), the sort kept and every folder that was open and still
+    /// shows open again; the folder counts are read again only when the tree was edited since.
+    pub fn filtered(&self, filter: Option<Arc<RowFilter>>) -> Self {
+        self.reopened(self.fresh(filter))
+    }
+
+    /// New rows of the same tree under `filter`, the root alone open.
+    fn fresh(&self, filter: Option<Arc<RowFilter>>) -> Self {
+        let (folders_below, generation) = {
+            let tree = self.tree();
+            let generation = tree.generation();
+            let below = if generation == self.generation {
+                self.folders_below.clone()
+            } else {
+                Arc::new(folders_below(&tree, |_| true))
+            };
+            (below, generation)
+        };
+        Self::build(self.tree.clone(), folders_below, generation, filter)
+    }
+
+    /// `rows` (new rows of this tree) with this one's sort and its open folders open again.
+    fn reopened(&self, mut rows: Self) -> Self {
         rows.sort_by(self.sort);
         let root = self.tree().root;
         let open = self.open.borrow();
@@ -408,9 +523,9 @@ impl TreeRows {
         Some(place)
     }
 
-    /// Whether `entry` is a folder with children.
+    /// Whether `entry` is a folder with children in view: under a filter, one with a file inside that passes.
     fn opens(&self, tree: &Tree, entry: u32) -> bool {
-        tree.is_dir(entry) && !tree.children(entry).is_empty()
+        tree.is_dir(entry) && !tree.children(entry).is_empty() && self.shows(entry)
     }
 
     fn is_open(&self, entry: u32) -> bool {
@@ -433,19 +548,27 @@ impl TreeRows {
 
     /// The rows of `folder` with every folder under it open: itself and every entry under it.
     fn whole(&self, tree: &Tree, folder: u32) -> u32 {
-        let folders = self
-            .folders_below
+        let below: &[(u32, u32)] = match self.filter() {
+            Some(filter) => &filter.folders_below,
+            None => &self.folders_below,
+        };
+        let folders = below
             .binary_search_by_key(&folder, |&(below, _)| below)
-            .map_or(0, |at| self.folders_below[at].1);
-        let files = tree.files_inside(folder).unwrap_or(0);
+            .map_or(0, |at| below[at].1);
+        let files = figures(tree, self.totals(), folder).files.unwrap_or(0);
         1u32.saturating_add(files).saturating_add(folders)
     }
 
     /// `folder`'s children in the current sort, each taking `rows` rows.
     fn level(&self, tree: &Tree, folder: u32, rows: impl Fn(u32) -> u32) -> Level {
-        let mut children = tree.children(folder).to_vec();
-        let sort = self.sort;
-        children.sort_by(|&a, &b| compare(tree, sort, a, b));
+        let mut children: Vec<u32> = tree
+            .children(folder)
+            .iter()
+            .copied()
+            .filter(|&child| self.shows(child))
+            .collect();
+        let (sort, totals) = (self.sort, self.totals());
+        children.sort_by(|&a, &b| compare_in(tree, totals, sort, a, b));
         let mut before = Vec::with_capacity(children.len() + 1);
         let mut sum = 0u32;
         before.push(sum);
@@ -509,7 +632,8 @@ impl TreeRows {
 
     /// Adds `delta` rows under `entry` to the count of every folder above it.
     fn grow(&mut self, tree: &Tree, entry: u32, delta: i64) {
-        let sort = self.sort;
+        let (sort, filter) = (self.sort, self.filter.clone());
+        let totals = filter.as_deref().map(|filter| &*filter.totals);
         let open = self.open.get_mut();
         let mut node = entry;
         while node != tree.root {
@@ -519,7 +643,7 @@ impl TreeRows {
             let Some(level) = open.levels.get_mut(&folder) else {
                 return;
             };
-            let Some(at) = position(tree, sort, &level.children, node) else {
+            let Some(at) = position(tree, totals, sort, &level.children, node) else {
                 return;
             };
             for rows in &mut level.before[at + 1..] {
@@ -532,20 +656,27 @@ impl TreeRows {
 
 /// Where `child` sits among `children`, sorted by `sort`: found by the sort, then among its ties; by a plain search if
 /// the sort cannot find it.
-fn position(tree: &Tree, sort: Sort, children: &[u32], child: u32) -> Option<usize> {
-    let first =
-        children.partition_point(|&other| compare(tree, sort, other, child) == Ordering::Less);
+fn position(
+    tree: &Tree,
+    totals: Option<&FilteredTotals>,
+    sort: Sort,
+    children: &[u32],
+    child: u32,
+) -> Option<usize> {
+    let order = |other: u32| compare_in(tree, totals, sort, other, child);
+    let first = children.partition_point(|&other| order(other) == Ordering::Less);
     children[first..]
         .iter()
-        .take_while(|&&other| compare(tree, sort, other, child) == Ordering::Equal)
+        .take_while(|&&other| order(other) == Ordering::Equal)
         .position(|&other| other == child)
         .map(|at| first + at)
         .or_else(|| children.iter().position(|&other| other == child))
 }
 
-/// Every folder's folders under it at every level, `(folder, count)` sorted by folder: the folders breadth first, each
-/// with the place of its own folder in the list, then the counts summed from the deepest up.
-fn folders_below(tree: &Tree) -> Vec<(u32, u32)> {
+/// Every folder's folders under it at every level that `keep` keeps (it keeps a kept folder's folder too), `(folder,
+/// count)` sorted by folder: the folders breadth first, each with the place of its own folder in the list, then the
+/// counts summed from the deepest up.
+fn folders_below(tree: &Tree, keep: impl Fn(u32) -> bool) -> Vec<(u32, u32)> {
     if tree.is_empty() || !tree.is_dir(tree.root) {
         return Vec::new();
     }
@@ -553,7 +684,10 @@ fn folders_below(tree: &Tree) -> Vec<(u32, u32)> {
     let mut head = 0;
     while let Some(&(folder, _)) = order.get(head) {
         let up = u32::try_from(head).unwrap_or(u32::MAX);
-        let folders = tree.children(folder).iter().filter(|&&c| tree.is_dir(c));
+        let folders = tree
+            .children(folder)
+            .iter()
+            .filter(|&&c| tree.is_dir(c) && keep(c));
         order.extend(folders.map(|&child| (child, up)));
         head += 1;
     }
@@ -573,6 +707,18 @@ fn folders_below(tree: &Tree) -> Vec<(u32, u32)> {
 /// a missing one (a file's count of files, a date the file system does not have) last in both ways, ties by name, A to
 /// Z in both ways.
 pub(crate) fn compare(tree: &Tree, sort: Sort, a: u32, b: u32) -> Ordering {
+    compare_in(tree, None, sort, a, b)
+}
+
+/// [`compare`] by the figures of what passes `totals` (§ 6.6: a folder sorts by what passes inside it).
+fn compare_in(
+    tree: &Tree,
+    totals: Option<&FilteredTotals>,
+    sort: Sort,
+    a: u32,
+    b: u32,
+) -> Ordering {
+    let shown = |i: u32| figures(tree, totals, i);
     let by_name = || natural(tree.name(a), tree.name(b));
     let ordered = |order: Ordering| {
         if sort.descending {
@@ -596,9 +742,9 @@ pub(crate) fn compare(tree: &Tree, sort: Sort, a: u32, b: u32) -> Ordering {
             .is_dir(b)
             .cmp(&tree.is_dir(a))
             .then_with(|| ordered(by_name())),
-        SortKey::Size => values(&|i| Some(tree.size[i as usize])),
-        SortKey::Allocated => values(&|i| Some(tree.alloc_bytes(i))),
-        SortKey::Files => values(&|i| tree.files_inside(i).map(u64::from)),
+        SortKey::Size => values(&|i| Some(shown(i).size)),
+        SortKey::Allocated => values(&|i| Some(shown(i).alloc)),
+        SortKey::Files => values(&|i| shown(i).files.map(u64::from)),
         SortKey::Modified => values(&|i| date(&tree.mtime, i)),
         SortKey::Created => values(&|i| date(&tree.ctime, i)),
     }
@@ -1088,5 +1234,87 @@ mod tests {
         ] {
             assert!(took.as_millis() < FRAME_MS, "{what}: {took:?}");
         }
+    }
+
+    /// What `filter` keeps of `rows`' tree, as the filters' worker makes it.
+    fn kept(rows: &TreeRows, filter: &diskdome_core::Filter) -> Option<Arc<RowFilter>> {
+        let tree = rows.tree();
+        let mut totals = FilteredTotals::default();
+        totals.compute(&tree, filter);
+        Some(Arc::new(RowFilter::new(&tree, Arc::new(totals))))
+    }
+
+    /// At most 3 MB: `big.pak` (8 MB) leaves, and `Games` with it.
+    fn small_files() -> diskdome_core::Filter {
+        diskdome_core::Filter {
+            size: 0..=3_000_000,
+            ..diskdome_core::Filter::default()
+        }
+    }
+
+    /// § 6.6 «What changes»: only what passes has a row, a folder totals what passes inside it, and the level sorts by
+    /// that total; a folder with nothing that passes leaves.
+    #[test]
+    fn a_filter_keeps_what_passes_sorted_by_what_passes() {
+        let rows = TreeRows::new(sample());
+        let mut filtered = rows.filtered(kept(&rows, &small_files()));
+        assert_eq!(names(&filtered), ["C:\\", "Users", "notes.txt"]);
+        assert!(filtered.expand(1));
+        assert_eq!(
+            names(&filtered),
+            ["C:\\", "Users", "a.txt", "b2.txt", "b10.txt", "notes.txt"]
+        );
+        assert_rows_found_back(&filtered);
+        let tree = filtered.tree();
+        let users = figures(&tree, filtered.totals(), 1);
+        assert_eq!((users.size, users.files), (5_000_000, Some(3)));
+        let root = figures(&tree, filtered.totals(), 0);
+        assert_eq!(root.size, 7_000_000, "8 MB left out");
+    }
+
+    /// Num * under a filter opens only what passes, and every row is found back.
+    #[test]
+    fn num_star_under_a_filter_opens_only_what_passes() {
+        let rows = TreeRows::new(sample());
+        let mut filtered = rows.filtered(kept(&rows, &small_files()));
+        filtered.collapse(0);
+        filtered.expand_all(0);
+        assert_eq!(
+            names(&filtered),
+            ["C:\\", "Users", "a.txt", "b2.txt", "b10.txt", "notes.txt"]
+        );
+        assert_rows_found_back(&filtered);
+        assert_eq!(
+            filtered.level_entries(1),
+            [1, 7],
+            "Ctrl+A at the top: Games left out"
+        );
+    }
+
+    /// § 6.6 Search: the folder on the way to a match stays and is no match of its own.
+    #[test]
+    fn a_folder_on_the_way_to_a_match_is_no_match() {
+        let rows = TreeRows::new(sample());
+        let search = diskdome_core::Filter {
+            name: diskdome_core::NameQuery::new("b2.txt", diskdome_core::MatchMode::Words, false)
+                .ok(),
+            ..diskdome_core::Filter::default()
+        };
+        let mut filtered = rows.filtered(kept(&rows, &search));
+        filtered.expand_all(0);
+        assert_eq!(names(&filtered), ["C:\\", "Users", "b2.txt"]);
+        assert!(!filtered.matched(1), "Users is on the way");
+        assert!(filtered.matched(4), "b2.txt matches");
+    }
+
+    /// The filter cleared: the folders open before it are open again.
+    #[test]
+    fn the_folders_open_come_back_without_the_filter() {
+        let mut rows = TreeRows::new(sample());
+        rows.expand(2);
+        let filtered = rows.filtered(kept(&rows, &small_files()));
+        let back = filtered.filtered(None);
+        assert_eq!(names(&back), names(&rows));
+        assert!(back.filter().is_none());
     }
 }

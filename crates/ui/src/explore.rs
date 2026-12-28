@@ -8,7 +8,8 @@
 //! screen's `ExploreApi` once and puts back the columns, the sort and the layout the settings keep, which `remember`
 //! saves as the window closes; `show` gives it a drive's scan (the poll timer of `crate::scan` calls it when the current
 //! tab's scan ends or the tab becomes current) with what `prepare` read of it on the scan's worker, `forget` drops a
-//! drive's (its tree replaced, or its tab closed).
+//! drive's (its tree replaced, or its tab closed). Under the filters (§ 6.6, `crate::filters`) `set_filter` gives a
+//! drive's Explore what passes: the rows and their figures, the side panel's file types, the map's dim.
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
@@ -24,11 +25,11 @@ use slint::{
 
 use crate::explore_map::{self, Show};
 use crate::explore_selection::{self, Selection};
-use crate::explore_tree::{Sort, SortKey, TreeRows, in_tree, read};
+use crate::explore_tree::{RowFilter, Sort, SortKey, TreeRows, figures, in_tree, read};
 use crate::file_types::{FileTypes, Highlight, Look, WindowLook};
 use crate::generated::{
     ExploreApi, FileTypesFilter, InkTone, MainWindow, Size, TableCell, TableColumn, TableEntryKind,
-    TableRow, TableSortDirection, TableTreeAction,
+    TableRow, TableRowState, TableSortDirection, TableTreeAction,
 };
 use crate::map_view::{MapView, TreeDrive};
 use crate::settings::{self, SavedColumn, SavedColumns, SavedLayout, SavedSort, Settings};
@@ -55,8 +56,14 @@ pub trait ExploreWindow: ComponentHandle + 'static {
     fn look(&self) -> Box<dyn Look>;
     /// The side panel's list of the file types of `stats`, in the panel's mode now.
     fn file_types(&self, stats: &Stats) -> Rc<FileTypes>;
-    /// Gives the window's side panel `types`; a click on one is heard by `on_highlight`.
-    fn show_file_types(&self, types: Rc<FileTypes>, on_highlight: Box<dyn Fn(Option<Highlight>)>);
+    /// Gives the window's side panel `types`; a click on one is heard by `on_highlight`, a double click or Enter by
+    /// `on_filter`.
+    fn show_file_types(
+        &self,
+        types: Rc<FileTypes>,
+        on_highlight: Box<dyn Fn(Option<Highlight>)>,
+        on_filter: Box<dyn Fn(Highlight)>,
+    );
 }
 
 macro_rules! explore_window {
@@ -78,13 +85,13 @@ macro_rules! explore_window {
                 &self,
                 types: Rc<FileTypes>,
                 on_highlight: Box<dyn Fn(Option<Highlight>)>,
+                on_filter: Box<dyn Fn(Highlight)>,
             ) {
-                // The filter bar a double click adds a chip to is not built yet (§ 6.6, its own card).
                 crate::file_types::attach(
                     self,
                     types,
                     on_highlight,
-                    |_: Highlight, _: FileTypesFilter| {},
+                    move |highlight: Highlight, _: FileTypesFilter| on_filter(highlight),
                 );
             }
         }
@@ -95,10 +102,90 @@ explore_window!(MainWindow);
 #[cfg(feature = "kit")]
 explore_window!(crate::generated::KitExploreHarness);
 
+/// A double click or Enter on a file type asks for its filter (§ 6.6, § 2.1): the drive and what it stands for.
+type TypeFilter = Rc<dyn Fn(&str, Highlight)>;
+
 thread_local! {
     // shortcut: one Explore per thread, the main window's (each test runs its own thread); a second window showing
     // Explore would need its explorer kept with it.
     static EXPLORER: RefCell<Option<Rc<dyn Any>>> = const { RefCell::new(None) };
+    static ON_TYPE_FILTER: RefCell<Option<TypeFilter>> = const { RefCell::new(None) };
+}
+
+/// Calls `listener` with the drive and the file type each time the side panel asks for a file type's filter, on this
+/// thread (`crate::filters` makes it a chip).
+pub fn on_type_filter(listener: impl Fn(&str, Highlight) + 'static) {
+    ON_TYPE_FILTER.set(Some(Rc::new(listener)));
+}
+
+/// What the filters keep of a drive's scan (`crate::filters`, made on their worker).
+pub struct Filtered {
+    pub rows: Arc<RowFilter>,
+    /// The totals per file type of what passes: the side panel's.
+    pub stats: Stats,
+    /// A name is searched: every folder on the way to a match opens (§ 6.6, Search).
+    pub search: bool,
+}
+
+/// Gives `drive`'s Explore in the main window what the filters keep of its scan (none: every entry, § 6.6 «What
+/// changes»): the table's rows and figures, the side panel's file types and the map's dim, shown at once when it is the
+/// drive shown.
+pub fn set_filter(window: &MainWindow, drive: &str, filtered: Option<Filtered>) {
+    set_filter_on(window, drive, filtered);
+}
+
+/// [`set_filter`] on any window that shows Explore.
+pub fn set_filter_on<C: ExploreWindow>(window: &C, drive: &str, filtered: Option<Filtered>) {
+    let Some(explorer) = explorer::<C>() else {
+        return;
+    };
+    let dim = filtered.as_ref().map(|kept| kept.rows.totals.clone());
+    let sort = explorer.sort.get();
+    let mut shown_types = None;
+    explorer.update(window, drive, |explore, api| {
+        let cursor = api.map_or(explore.cursor, |api| cursor_entry(explore, api));
+        let (row_filter, stats, search) = match filtered {
+            Some(kept) => (Some(kept.rows), Some(kept.stats), kept.search),
+            None => (None, None, false),
+        };
+        // A search opens every folder on its way (§ 6.6); the folders open before it come back once it ends.
+        let base = explore.before_search.take();
+        let rows = base.as_ref().unwrap_or(&explore.rows).filtered(row_filter);
+        let before = std::mem::replace(&mut explore.rows, rows);
+        if search {
+            explore.before_search = Some(base.unwrap_or(before));
+            explore.rows.expand_all(0);
+        }
+        if explore.rows.sort() != sort {
+            explore.rows.sort_by(sort);
+        }
+        explore.cursor = cursor.filter(|&entry| explore.rows.row_of(entry).is_some());
+        explore.types = window.file_types(stats.as_ref().unwrap_or(&explore.stats));
+        if let Some(api) = api {
+            api.set_cursor_row(
+                explore
+                    .cursor
+                    .and_then(|entry| explore.rows.row_of(entry))
+                    .map_or(-1, dome_ui::to_int),
+            );
+            shown_types = Some(explore.types.clone());
+        }
+        Show::Nothing
+    });
+    if let Some(types) = shown_types {
+        explorer.show_types(window, drive, types);
+    }
+    explore_map::set_dim_on::<C>(drive, dim);
+}
+
+/// `drive`'s scan as Explore keeps it, and the totals per file type of the whole scan, read by `read`; none before
+/// Explore has shown it.
+pub fn with_scan<T>(drive: &str, read: impl FnOnce(&SharedTree, &Stats) -> T) -> Option<T> {
+    let explorer = explorer::<MainWindow>()?;
+    let scans = explorer.scans.borrow();
+    let at = scans.position(drive)?;
+    let explore = &scans.list[at];
+    Some(read(explore.rows.shared(), &explore.stats))
 }
 
 /// Wires the main window's Explore once, before any scan, as the user left it (§ 4.9, § 2.1): the Tree's columns and
@@ -180,6 +267,8 @@ pub fn prepare(tree: SharedTree) -> Prepared {
 /// this tree (computed here otherwise).
 pub fn show(window: &MainWindow, drive: &str, tree: SharedTree, prepared: Option<Prepared>) {
     show_on(window, drive, tree, prepared);
+    // The filters follow a new scan of the drive (§ 6.6).
+    crate::filters::scan_shown(window, drive);
 }
 
 /// Drops `drive`'s Explore in the main window, and with it its hold on the tree.
@@ -267,9 +356,11 @@ pub fn select_on<C: ExploreWindow>(window: &C, drive: &str, entries: &[u32]) {
 
 /// Shows `drive`'s Explore in the main window again after an edit of its tree (`docs/architecture.md` › Keeping the
 /// model current): the rows read again with the same folders open and the same sort, the selection and the cursor
-/// without the entries taken out, the map drawn again, zoomed out to the nearest folder still in the tree.
+/// without the entries taken out, the map drawn again, zoomed out to the nearest folder still in the tree; the filters
+/// count the edited tree again (`crate::filters`).
 pub fn refresh(window: &MainWindow, drive: &str) {
     refresh_on(window, drive);
+    crate::filters::scan_shown(window, drive);
 }
 
 /// [`refresh`] on any window that shows Explore.
@@ -384,19 +475,25 @@ pub(crate) struct Explore {
     cursor: Option<u32>,
     /// The map under the table; its `selected` follows `selection` (§ 6.1: one selection).
     pub(crate) map: MapView,
-    /// The side panel's list of the same scan, with its mode, open categories and highlight.
+    /// The side panel's list of the same scan (of what passes the filters), with its mode, open categories and highlight.
     types: Rc<FileTypes>,
+    /// The totals per file type of the whole scan, which the side panel lists again when the filters go.
+    stats: Stats,
+    /// The rows as they were before a name search opened every folder on its way (§ 6.6), put back when it ends.
+    before_search: Option<TreeRows>,
 }
 
 impl Explore {
-    fn new(drive: &str, rows: TreeRows, map: TreeDrive, types: Rc<FileTypes>) -> Self {
+    fn new(drive: &str, prepared: Prepared, types: Rc<FileTypes>) -> Self {
         Self {
             drive: SharedString::from(drive),
-            map: MapView::new(map),
-            rows,
+            map: MapView::new(prepared.drive),
+            rows: prepared.rows,
             selection: Selection::default(),
             cursor: None,
             types,
+            stats: prepared.stats,
+            before_search: None,
         }
     }
 
@@ -411,18 +508,21 @@ impl Explore {
         let (expandable, expanded) = (self.rows.expandable(row), self.rows.expanded(row));
         let entry = place.entry;
         // After the rows' own calls: each takes the read lock, and none is taken twice at once.
+        let matched = self.rows.matched(entry);
         let tree = self.rows.tree();
         let at = entry as usize;
-        let size = tree.size[at];
+        // Under the filters a folder shows what passes inside it, and its share is of its folder's (§ 6.6).
+        let totals = self.rows.totals();
+        let own = figures(&tree, totals, entry);
         let folder_size = place
             .folder
-            .map_or(size, |folder| tree.size[folder as usize]);
+            .map_or(own.size, |folder| figures(&tree, totals, folder).size);
         let cells = columns.cells(|id| match id {
             NAME => cell(tree.name(entry).to_owned(), InkTone::Normal),
-            SIZE => size_cell(size, InkTone::Normal),
-            SHARE => percent_cell(size, folder_size),
-            ALLOCATED => size_cell(tree.alloc_bytes(entry), InkTone::Normal),
-            FILES => count_cell(tree.files_inside(entry)),
+            SIZE => size_cell(own.size, InkTone::Normal),
+            SHARE => percent_cell(own.size, folder_size),
+            ALLOCATED => size_cell(own.alloc, InkTone::Normal),
+            FILES => count_cell(own.files),
             MODIFIED => date_cell(tree.mtime[at]),
             CREATED => date_cell(tree.ctime[at]),
             _ => TableCell::default(),
@@ -436,6 +536,12 @@ impl Explore {
                 TableEntryKind::Folder
             } else {
                 TableEntryKind::File
+            },
+            // § 6.6 Search: a folder kept only on the way to a match, its name `ink-faint`.
+            state: if matched {
+                TableRowState::Normal
+            } else {
+                TableRowState::Ancestor
             },
             ..flat_row(cells, self.selection.contains(entry))
         })
@@ -676,7 +782,7 @@ impl<C: ExploreWindow> Explorer<C> {
                     .filter(|parts| Arc::ptr_eq(parts.drive.shared(), &tree))
                     .unwrap_or_else(|| prepare(tree.clone()));
                 let types = window.file_types(&prepared.stats);
-                let explore = Explore::new(drive, prepared.rows, prepared.drive, types);
+                let explore = Explore::new(drive, prepared, types);
                 match found {
                     Some(at) => {
                         scans.list[at] = explore;
@@ -712,8 +818,15 @@ impl<C: ExploreWindow> Explorer<C> {
         api.set_map_labels(ModelRc::default());
         api.set_rows(ModelRc::from(self.clone()));
         self.notify.reset();
-        // The side panel totals the same scan; a click there dims the map but for that extension or category (§ 4.4).
+        self.show_types(window, drive, types);
+        api.set_shown(api.get_shown().wrapping_add(1));
+    }
+
+    /// Gives the side panel `types`, of `drive`'s scan: a click there dims the map but for that extension or category
+    /// (§ 4.4), a double click or Enter asks for its filter (§ 6.6).
+    fn show_types(self: &Rc<Self>, window: &C, drive: &str, types: Rc<FileTypes>) {
         let e = self.clone();
+        let drive = drive.to_owned();
         window.show_file_types(
             types,
             Box::new(move |highlight| {
@@ -722,8 +835,12 @@ impl<C: ExploreWindow> Explorer<C> {
                     Show::Highlight
                 });
             }),
+            Box::new(move |highlight| {
+                if let Some(listener) = ON_TYPE_FILTER.with_borrow(Clone::clone) {
+                    listener(&drive, highlight);
+                }
+            }),
         );
-        api.set_shown(api.get_shown().wrapping_add(1));
     }
 
     /// Drops `drive`'s Explore; the table empties if it was the one shown.
