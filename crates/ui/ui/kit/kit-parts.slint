@@ -93,6 +93,19 @@ export component KitRow inherits HorizontalLayout {
     @children
 }
 
+// The row that says what the section's samples last raised (a click, a key), so an event can be seen without a log.
+export component KitRaised inherits KitRow {
+    in property <string> event;
+
+    name: "raised";
+
+    Label {
+        text: root.event;
+        step: TypeStep.caption;
+        tone: InkTone.muted;
+    }
+}
+
 // The samples of a row, side by side while the row holds them and the next ones on a line below, so a row of
 // samples at their true size never makes the page wider than the smallest window.
 export component KitWrap inherits FlexboxLayout {

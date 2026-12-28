@@ -144,6 +144,11 @@ const ALLOWED_DUPLICATES: &[(&str, &str, &str)] = &[
         WIRING,
     ),
     (
+        "dome-ui/components/chart/heatmap.slint",
+        "dome-ui/components/chart/stacked-bar.slint",
+        "two charts laying the shared ChartGroup over their whole area: its inputs, no behaviour",
+    ),
+    (
         "dome-ui/components/choice/checkbox.slint",
         "dome-ui/components/choice/switch.slint",
         "two controls on one ChoiceRow: its size, accessibility and primitives' inputs, no behaviour",

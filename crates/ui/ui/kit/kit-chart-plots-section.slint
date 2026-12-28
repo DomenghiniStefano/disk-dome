@@ -22,7 +22,7 @@ import {
     InkTone,
     Size,
 } from "@dome-ui";
-import { KitSection, KitRow, KitWrap } from "kit-parts.slint";
+import { KitSection, KitRow, KitWrap, KitRaised } from "kit-parts.slint";
 import { KitData } from "kit-data.slint";
 
 global KitChartPlotsData {
@@ -449,14 +449,8 @@ export component KitChartPlotsSection inherits VerticalLayout {
             }
         }
 
-        KitRow {
-            name: "raised";
-
-            Label {
-                text: root.raised;
-                step: TypeStep.caption;
-                tone: InkTone.muted;
-            }
+        KitRaised {
+            event: root.raised;
         }
 
         // The shared states less «disabled»: a chart has none.
