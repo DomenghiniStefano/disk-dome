@@ -1,21 +1,28 @@
 // MapPane (§ 4.4, § 6.1): Explore's map under its header, the buffer drawn by Rust (`src/explore_map.rs`, over
-// `src/map_view.rs`) and drawn again only when its size, the zoom or the theme changes. The header shows the way down
-// from the drive as a breadcrumb, with the item under the pointer; in the map a click selects, a double click or Enter
-// zooms into the folder, Backspace or Alt+↑ goes up. The screen hands `pixel-width` × `pixel-height` to Rust.
+// `src/map_view.rs`) and drawn again only when its size, the zoom, the theme, the style or an option changes. The header
+// shows the way down from the drive as a breadcrumb, then the item under the pointer (or, with none, how to go into one),
+// the «Free space» check box and the options' «⋯» (`map-options.slint`); in the map a click selects, a double click or
+// Enter zooms into the folder, Backspace or Alt+↑ goes up. The screen hands `pixel-width` × `pixel-height` to Rust.
 
 import {
     Breadcrumb,
     BreadcrumbCollapse,
+    Checkbox,
+    CheckboxState,
     Icons,
     InkTone,
     Label,
+    LabelWrap,
+    MapStyle,
     PanelHeader,
     ToolBarItem,
     Treemap,
+    TreemapRect,
     TypeStep,
 } from "@dome-ui";
 import { TextJoin } from "../components/text-join.slint";
-import { ExploreApi } from "explore-api.slint";
+import { ExploreApi, MapShape } from "explore-api.slint";
+import { MapOptions } from "map-options.slint";
 
 export component MapPane inherits VerticalLayout {
     // The map's size in pixels of its buffer, as the Treemap reports it.
@@ -32,6 +39,21 @@ export component MapPane inherits VerticalLayout {
             disabled: ExploreApi.trail.length <= 1,
         },
     ];
+    // What the header says with nothing under the pointer: how to go into an item (§ 10, walk-through 11), in the
+    // shape's words.
+    property <string> hint: ExploreApi.map-shape == MapShape.rings ? @tr("Double-click an arc to go into it")
+        : ExploreApi.map-shape == MapShape.layers ? @tr("Double-click a bar to go into it")
+        : @tr("Double-click a rectangle to go into it");
+    // Watched to draw again: the style the settings give, and each selection shown (the Rings outline it in the buffer).
+    property <MapStyle> style: ExploreApi.map-style;
+    property <[TreemapRect]> outlines: ExploreApi.map-selected-rects;
+
+    changed style => {
+        ExploreApi.map-restyled();
+    }
+    changed outlines => {
+        ExploreApi.map-outlines-asked();
+    }
 
     PanelHeader {
         accessible-label: @tr("Map");
@@ -50,10 +72,26 @@ export component MapPane inherits VerticalLayout {
 
         Label {
             horizontal-stretch: 1;
-            text: ExploreApi.hovered-name == "" ? "" : TextJoin.pair(TextJoin.pair(ExploreApi.hovered-name, ExploreApi.hovered-size), ExploreApi.hovered-share);
+            text: ExploreApi.hovered-name == "" ? root.hint : TextJoin.pair(TextJoin.pair(ExploreApi.hovered-name, ExploreApi.hovered-size), ExploreApi.hovered-share);
             step: TypeStep.caption;
             tone: InkTone.muted;
         }
+
+        // § 4.4 «Free space»: only for a drive, and only with the rectangles.
+        Checkbox {
+            text: @tr("Free space");
+            wrap: LabelWrap.none;
+            state: ExploreApi.map-free-space ? CheckboxState.checked : CheckboxState.unchecked;
+            enabled: ExploreApi.map-shape == MapShape.rectangles && ExploreApi.map-on-drive;
+            tooltip: ExploreApi.map-shape != MapShape.rectangles ? @tr("Not shown with Rings or Layers")
+                : !ExploreApi.map-on-drive ? @tr("Only for drives") : "";
+            toggled(state) => {
+                ExploreApi.map-free-space = state == CheckboxState.checked;
+                ExploreApi.map-options-chosen();
+            }
+        }
+
+        MapOptions { }
     }
 
     map := Treemap {

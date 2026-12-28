@@ -76,6 +76,7 @@ pub fn install_with(window: &MainWindow, engines: scan::Engines) {
     operations::install(window);
     let scanner = scan::install(window, engines);
     explore::install(window);
+    crate::explore_map::install(window);
     crate::file_list::install(window);
     crate::navigation::install(window);
     crate::commands::install(window);

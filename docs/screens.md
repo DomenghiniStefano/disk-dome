@@ -240,14 +240,21 @@ is hovered), the «Free space» `Checkbox` and an `ellipsis` menu with «Map sty
 | **Relief** (Rilievo) | flat colour, a 1 px top-left edge 38 % toward white and a 1 px bottom-right edge 38 % toward black | «key» look, retro |
 | **Folders** (Cartelle), a setting like the others at every window size (owner, 2026-11-24) | every folder down to 4 levels that is at least 96 × 60 gets a frame: an 18 px header with its name (`caption-strong`) and size (`caption`, `ink-muted`) on `bg` mixed 6 % toward `ink` (+2.5 % per level), its children 2 px inside; smaller folders are drawn flat with 1 px gaps. Names of files never cover a header. In a small map only the folders that fit get a header; the rest are drawn as in Vignette | SpaceSniffer-like: folders named everywhere. Dropped at 1280 × 800 (too many small frames); at 1920 × 1032 the Map view gets 34 headers and still 184 names (artboard «MappaCartelle») |
 
-- **Options menu** (owner, 2026-11-25, decision 32): the `ellipsis` button at the right of the map header opens a `Menu`
-  (`crates/dome-ui/ui/components/menu/menu.slint`) holding three `SegmentedControl` rows
+- **Options menu** (owner, 2026-11-25, decision 32): the `ellipsis` button at the right of the map header opens a `Popup`
+  (`crates/dome-ui/ui/components/popup/popup.slint`; a `Menu` cannot hold segmented controls; `crates/ui/ui/screens/map-options.slint`)
+  holding three `SegmentedControl` rows
   (`crates/dome-ui/ui/components/segmented-control/segmented-control.slint`), labelled with a section label: **Shape**
-  Rectangles · Rings · Layers (§ 4.5, § 4.7), **Colours** File type · Age (§ 4.5), **Names** None · Few · Many · All;
+  Rectangles · Rings · Layers (§ 4.5, § 4.7), **Colours** File type · Age (§ 4.5; Age disabled with its reason when no
+  file of the scan has a date), **Names** None · Few · Many · All;
   then one line «Style: Vignette» with «Change in Settings». Rings and Layers have no style and no free space: the line
   says so and the «Free space» checkbox is disabled with that reason. Under a separator: «Save as image…» (the export
   dialog on «Map image», § 6.18) and «Copy as image» (to the clipboard at the size on screen, with a notice). The
-  choices are kept per window, like the layout.
+  choices are kept per window, like the layout, in the settings. Until the Settings window and the export exist,
+  «Change in Settings», «Save as image…» and «Copy as image» are disabled with the reason «Not available yet».
+  With nothing hovered the header says how to go into an item («Double-click a rectangle to go into it»; an arc in the
+  Rings, a bar in the Layers). In the Rings, the bands a map wider or taller than square leaves beside the disc list the
+  zoom root's largest items (a swatch in the arc's colour, name and size, a `row` each), hit as their arc; a band
+  narrower than `column-min` stays empty.
 - **Names** (owner, 2026-11-24: «as many names as possible, even small ones»): option «Names» in the map
   header's menu: **None**, **Few**, **Many** (default), **All**. Placed greedily, never overlapping:
   first the folders whose files are drawn as one piece, then every file, largest rectangle first. A name needs

@@ -327,7 +327,7 @@ impl MapSource for DriveRead<'_> {
 
 /// The Rings' legend (§ 4.5 Rings, in the bands a map wider or taller than square leaves beside the disc), in logical
 /// pixels from the tokens: a row's height (`Size.row`), the swatch's side (`Size.swatch`), the room after it
-/// (`Spacing.space-4`), the band's padding (`Size.panel-pad`) and the narrowest row worth drawing (`Size.column-min`).
+/// (`Spacing.label-gap`), the band's padding (`Size.panel-pad`) and the narrowest row worth drawing (`Size.column-min`).
 /// All 0, the default, draws no legend.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct LegendMetrics {
@@ -1223,11 +1223,11 @@ mod tests {
     const NOW: u32 = 1_800_000_000;
     /// A map wider than tall, the Rings' bands 200 px each.
     const SIZE: (u32, u32) = (800, 400);
-    /// `Size.row`, `Size.swatch`, `Spacing.space-4`, `Size.panel-pad`, `Size.column-min` at normal density.
+    /// `Size.row`, `Size.swatch`, `Spacing.label-gap`, `Size.panel-pad`, `Size.column-min` at normal density.
     const LEGEND: LegendMetrics = LegendMetrics {
         row: 22.0,
         swatch: 10.0,
-        gap: 4.0,
+        gap: 6.0,
         pad: 8.0,
         least: 72.0,
     };

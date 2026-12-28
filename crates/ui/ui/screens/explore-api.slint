@@ -5,9 +5,12 @@
 
 import {
     BreadcrumbItem,
+    Data,
+    MapStyle,
     MenuEntry,
     Opacity,
     Size,
+    Spacing,
     TableColumn,
     TableColumnKind,
     TableGesture,
@@ -24,6 +27,7 @@ import {
     ExploreView,
     ViewKeys,
 } from "../components/view-switch.slint";
+import { TextJoin } from "../components/text-join.slint";
 
 // What Explore's table lists (§ 4.9, § 6.11): the tree of the scan, or every file of it (the File list).
 export enum TableKind {
@@ -36,6 +40,12 @@ export enum ItemSource {
     table,
     map,
 }
+
+// The map's options (§ 4.4 options menu): its shape (§ 4.5 Rings, § 4.7 Layers), what its data is coloured by (§ 4.5
+// «Colours: Age») and how many names it shows.
+export enum MapShape { rectangles, rings, layers }
+export enum MapColouring { file-type, age }
+export enum MapNamesChoice { none, few, many, all }
 
 // What Rust gives the screen and hears from it.
 export global ExploreApi {
@@ -90,7 +100,7 @@ export global ExploreApi {
     // Raised by Rust each time it shows a scan: the screen hands its sizes over again, measured before Rust listened.
     in property <int> shown;
 
-    // The map (§ 4.4): its buffer, drawn by Rust in Vignette, and what the Treemap lays over it.
+    // The map (§ 4.4): its buffer, drawn by Rust as the options below say, and what the Treemap lays over it.
     in property <image> map-buffer;
     in property <TreemapRect> map-hover-rect;
     in property <[TreemapRect]> map-selected-rects;
@@ -111,6 +121,28 @@ export global ExploreApi {
     out property <color> map-line: Theme.line;
     // What a rectangle a highlight leaves out keeps of its colour: Rust draws the dim into the buffer.
     out property <float> map-dimmed: Opacity.dimmed;
+    // The map's options (§ 4.4 options menu), the window's, one for every drive. Both sides write them: the options
+    // popup as the user chooses, Rust with the settings' at launch and through `explore_map::set_*`; Rust draws with
+    // them and keeps them in the settings (`src/explore_map.rs`) when `map-options-chosen` says one changed.
+    in-out property <MapShape> map-shape: MapShape.rectangles;
+    in-out property <MapColouring> map-colouring: MapColouring.file-type;
+    in-out property <MapNamesChoice> map-names: MapNamesChoice.many;
+    in-out property <bool> map-free-space;
+    // What the scan shown allows, said by Rust as it draws: «Colours: Age» needs files with a date, the free space a
+    // drive (not a folder or a network path, § 4.4).
+    in property <bool> map-dated: true;
+    in property <bool> map-on-drive;
+    // The style the rectangles are drawn in: Settings › Appearance's (`Data.style`, set from the settings).
+    out property <MapStyle> map-style: Data.style;
+    // The Rings' legend in the bands a map wider or taller than square leaves beside them (no empty space): a row, its
+    // swatch, the room after the swatch, the band's padding, and the narrowest band worth a legend.
+    out property <length> map-legend-row: Size.row;
+    out property <length> map-legend-swatch: Size.swatch;
+    out property <length> map-legend-gap: Spacing.label-gap;
+    out property <length> map-legend-pad: Size.panel-pad;
+    out property <length> map-legend-least: Size.column-min;
+    // The free-space block's name, in its label and in the header when it is hovered (§ 4.4).
+    out property <string> map-free-name: @tr("Free space");
 
     // A click or a key asks the selection to change on `row` (§ 6.1).
     callback select(row: int, gesture: TableGesture);
@@ -205,6 +237,18 @@ export global ExploreApi {
     callback item-menu-requested(source: ItemSource, x: length, y: length);
     // A breadcrumb segment: back up to that folder of `trail`.
     callback trail-activated(index: int);
+    // An option of the map changed (`map-shape`, `map-colouring`, `map-names`, `map-free-space` already hold it): Rust
+    // draws again and keeps it.
+    callback map-options-chosen();
+    // The selection was shown again (`map-selected-rects` set): the Rings, which draw their outlines into the buffer,
+    // paint it again when it no longer shows them.
+    callback map-outlines-asked();
+
+    // The free-space block's detail, its size and its share of the drive (§ 4.4 «Free space · 284 GB · 29.8 % of the
+    // drive»), from Rust's formatted size and share.
+    public pure function map-free-detail(size: string, share: string) -> string {
+        return TextJoin.pair(size, @tr("{} of the drive", share));
+    }
 
     // The layout and the panes, kept here so a new scan or another drive's Explore finds them as the user left them, and
     // saved between sessions by Rust (`src/explore.rs`, in the settings). The table's share of the content's height

@@ -107,8 +107,8 @@ theme and the density).
 | --- | --- | --- |
 | `Theme.mode` | `dark` (default), `light`; «System» follows Windows | every colour role of `Theme` (each picks a `Palette` ramp per theme) |
 | `Size.compact` | `false` (normal), `true` | the sizes that have a compact value |
-| `Data.palette` | `standard`, `soft`, `vivid` | the category colours (`DataPalette`'s transform); not wired yet: every palette shows the standard colours |
-| `Data.style` | `vignette` (default) … `folders` | the map's style (`docs/screens.md` § 4.4); not wired yet: nothing reads it, the map is drawn in Vignette |
+| `Data.palette` | `standard`, `soft`, `vivid` | the category colours (`DataPalette`'s transform), set from the settings; nothing reads it yet: every palette shows the standard colours |
+| `Data.style` | `vignette` (default) … `folders` | the map's style (`docs/screens.md` § 4.4), set from the settings; Explore's map is drawn in it (`ExploreApi.map-style`) |
 | `Motion.reduced` | `true` when Windows' «Animation effects» is off | the animations (`fast`, `base`, `slow`, `progress-sweep`, `spin`) become 0; the waits stay |
 | `InputMode.keyboard` | set by a navigation key, cleared by a pointer press | whether focus rings show |
 | `Modal.open-count` | raised and lowered by each live `Dialog` as it opens and closes, lowered by `ModalWatch` for one removed while open | above 0, an app's title bar is inert and the close caption button cancels the dialog opened last |
