@@ -14,6 +14,7 @@ pub mod generated {
 
 pub mod commands;
 pub mod context_menu;
+pub mod delete_plan;
 pub mod design_system;
 pub mod drive_fit;
 pub mod drives;
@@ -21,7 +22,9 @@ pub mod explore;
 pub mod explore_map;
 pub mod explore_selection;
 pub mod explore_tree;
+pub mod file_actions;
 pub mod file_list;
+pub mod file_queue;
 pub mod file_types;
 pub mod filters;
 #[cfg(feature = "kit")]

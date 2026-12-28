@@ -165,6 +165,11 @@ pub fn top_level(tree: &Tree, entries: &[u32]) -> Vec<u32> {
         .collect()
 }
 
+/// Whether `entry` or a folder above it is among `sorted`: an item a file action works on, or inside one (§ 4.9 «pending»).
+pub(crate) fn covered(tree: &Tree, entry: u32, sorted: &[u32]) -> bool {
+    !sorted.is_empty() && (sorted.binary_search(&entry).is_ok() || held_by(tree, entry, sorted))
+}
+
 /// Whether a folder above `entry` is among `chosen` (sorted).
 fn held_by(tree: &Tree, entry: u32, chosen: &[u32]) -> bool {
     let mut node = entry;
@@ -242,8 +247,25 @@ pub fn on_shown(listener: impl Fn() + 'static) {
     ON_SHOWN.set(Some(Rc::new(listener)));
 }
 
+/// Takes out of the selection, and out of the map's outlines, what a file action works on and what is inside it (§ 4.9:
+/// a pending row is not selectable), whatever gesture or call selected it.
+pub(crate) fn drop_pending(explore: &mut Explore) {
+    if explore.pending.is_empty() {
+        return;
+    }
+    {
+        let tree = explore.rows.tree();
+        let pending = &explore.pending;
+        explore
+            .selection
+            .retain(|entry| !covered(&tree, entry, pending));
+    }
+    explore.map.selected = explore.selection.entries().to_vec();
+}
+
 /// The one selection, in the table's flag and count and in the map's outlines and cursor; then the listener hears it.
-pub(crate) fn show(api: &ExploreApi<'_>, explore: &Explore) {
+pub(crate) fn show(api: &ExploreApi<'_>, explore: &mut Explore) {
+    drop_pending(explore);
     let selected = explore.selection.entries();
     api.set_has_selection(!selected.is_empty());
     api.set_selected_count(dome_ui::to_int(selected.len()));

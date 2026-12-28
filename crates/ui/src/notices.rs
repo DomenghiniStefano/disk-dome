@@ -1,14 +1,50 @@
 //! The window's notices (`ui/screens/notice-api.slint`, `docs/screens.md` § 6.9): Rust raises one with its facts, the
-//! window words it and shows it in its one Toast, in place of the one shown. No notice has an action yet; the first one
-//! that does adds it here.
+//! window words it and shows it in its one Toast, in place of the one shown. A notice's actions («Undo», «Show
+//! details», its row's «Try again», «Show in File Explorer») reach the handler `on_action` gave, with the facts of the
+//! notice they belong to.
 
 use slint::ComponentHandle;
 
-use crate::generated::{MainWindow, NoticeApi, NoticeData};
+use crate::generated::{MainWindow, NoticeApi, NoticeData, NoticeRowAction};
+
+/// Which of a notice's actions was chosen: the one beside its text, or one of its row under it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeAction {
+    Main,
+    Row(NoticeRowAction),
+}
 
 /// Shows `notice` in place of the one shown.
 pub fn show(window: &MainWindow, notice: NoticeData) {
     let api = window.global::<NoticeApi>();
     api.set_notice(notice);
     api.set_raised(api.get_raised().wrapping_add(1));
+}
+
+/// The notice shown, as Rust raised it last.
+pub fn shown(window: &MainWindow) -> NoticeData {
+    window.global::<NoticeApi>().get_notice()
+}
+
+/// Closes the notice shown: what it offered has started (its «Undo», from the notice or Ctrl+Z).
+pub fn withdraw(window: &MainWindow) {
+    let api = window.global::<NoticeApi>();
+    api.set_withdrawn(api.get_withdrawn().wrapping_add(1));
+}
+
+/// Makes `act` what the notices' actions do in `window`: it hears the notice's facts and which action was chosen.
+pub fn on_action(window: &MainWindow, act: fn(&MainWindow, NoticeData, NoticeAction)) {
+    let api = window.global::<NoticeApi>();
+    let weak = window.as_weak();
+    api.on_acted(move |notice| {
+        if let Some(window) = weak.upgrade() {
+            act(&window, notice, NoticeAction::Main);
+        }
+    });
+    let weak = window.as_weak();
+    api.on_row_acted(move |notice, action| {
+        if let Some(window) = weak.upgrade() {
+            act(&window, notice, NoticeAction::Row(action));
+        }
+    });
 }

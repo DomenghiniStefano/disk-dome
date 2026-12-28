@@ -7,6 +7,30 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgctxt "ActionDetailsDialog"
+msgid "Close"
+msgstr "Chiudi"
+
+msgctxt "ActionDetailsDialog"
+msgid "Show in File Explorer"
+msgstr "Mostra in Esplora file"
+
+msgctxt "ActionDetailsDialog"
+msgid "Try again"
+msgstr "Riprova"
+
+msgctxt "ActionDetailsDialog"
+msgid "{n} item was not deleted"
+msgid_plural "{n} items were not deleted"
+msgstr[0] "{n} elemento non è stato eliminato"
+msgstr[1] "{n} elementi non sono stati eliminati"
+
+msgctxt "ActionDetailsDialog"
+msgid "{n} item was not moved to the Recycle Bin"
+msgid_plural "{n} items were not moved to the Recycle Bin"
+msgstr[0] "{n} elemento non è stato spostato nel Cestino"
+msgstr[1] "{n} elementi non sono stati spostati nel Cestino"
+
 msgctxt "ActionProgress"
 msgid "Running operations"
 msgstr "Operazioni in corso"
@@ -22,6 +46,50 @@ msgstr "Quando finiscono compare un avviso in basso a destra. Puoi continuare a 
 msgctxt "ActionProgressRow"
 msgid "Stop"
 msgstr "Ferma"
+
+msgctxt "ActionWords"
+msgid "In use by another program: close it and try again."
+msgstr "È in uso da un altro programma: chiudilo e riprova."
+
+msgctxt "ActionWords"
+msgid "In use by {0}: close it and try again."
+msgstr "È in uso da {0}: chiudilo e riprova."
+
+msgctxt "ActionWords"
+msgid "It is no longer there."
+msgstr "Non c'è più."
+
+msgctxt "ActionWords"
+msgid "Stopped before it was done: it stays where it is."
+msgstr "Fermato prima di arrivarci: resta dov'è."
+
+msgctxt "ActionWords"
+msgid "The drive is no longer connected."
+msgstr "L'unità non è più collegata."
+
+msgctxt "ActionWords"
+msgid "The files changed in the meantime: scan again and retry."
+msgstr "I file sono cambiati nel frattempo: analizza di nuovo e riprova."
+
+msgctxt "ActionWords"
+msgid "The path is too long for the Recycle Bin."
+msgstr "Il percorso è troppo lungo per il Cestino."
+
+msgctxt "ActionWords"
+msgid "Too large for the Recycle Bin: nothing was touched."
+msgstr "Troppo grande per il Cestino: non è stato toccato nulla."
+
+msgctxt "ActionWords"
+msgid "Windows deleted it for good instead of moving it to the Recycle Bin."
+msgstr "Windows l'ha eliminato definitivamente invece di spostarlo nel Cestino."
+
+msgctxt "ActionWords"
+msgid "Windows refused the action. The details are in the log."
+msgstr "Windows ha rifiutato l'azione. I dettagli sono nel log."
+
+msgctxt "ActionWords"
+msgid "You don't have permission. DiskDome doesn't ask for administrator rights for file actions."
+msgstr "Non hai l'autorizzazione. DiskDome non chiede i diritti di amministratore per le azioni sui file."
 
 msgctxt "ActivityScreen"
 msgid "Activity"
@@ -82,6 +150,22 @@ msgstr "Rimuovi"
 msgctxt "CleanupScreen"
 msgid "Clean-up"
 msgstr "Pulizia"
+
+msgctxt "CloseDialog"
+msgid "Close DiskDome while files are being deleted?"
+msgstr "Chiudere DiskDome mentre elimina dei file?"
+
+msgctxt "CloseDialog"
+msgid "Closing stops the action: the items not done yet stay where they are."
+msgstr "Chiudendo fermi l'azione: gli elementi non ancora fatti restano dove sono."
+
+msgctxt "CloseDialog"
+msgid "Keep working"
+msgstr "Continua"
+
+msgctxt "CloseDialog"
+msgid "Stop and close"
+msgstr "Ferma e chiudi"
 
 msgctxt "CommandTexts"
 msgid "About DiskDome"
@@ -222,6 +306,10 @@ msgstr "Niente a cui tornare"
 msgctxt "CommandTexts"
 msgid "Nothing to go forward to"
 msgstr "Niente più avanti"
+
+msgctxt "CommandTexts"
+msgid "Nothing to undo"
+msgstr "Niente da annullare"
 
 msgctxt "CommandTexts"
 msgid "One item at a time"
@@ -368,8 +456,166 @@ msgid "Undo"
 msgstr "Annulla"
 
 msgctxt "CommandTexts"
+msgid "Wait: files of this drive are being deleted"
+msgstr "Aspetta: si stanno eliminando dei file di questa unità"
+
+msgctxt "CommandTexts"
+msgid "Wait: the filters are still counting what they hide"
+msgstr "Aspetta: i filtri stanno ancora contando cosa nascondono"
+
+msgctxt "CommandTexts"
 msgid "Zoom here in the map"
 msgstr "Ingrandisci qui nella mappa"
+
+msgctxt "DeleteDialog"
+msgid "Cancel"
+msgstr "Annulla"
+
+msgctxt "DeleteDialog"
+msgid "Continue"
+msgstr "Continua"
+
+msgctxt "DeleteDialog"
+msgid "Delete permanently"
+msgstr "Elimina definitivamente"
+
+msgctxt "DeleteDialog"
+msgid "Delete the other {0} permanently"
+msgid_plural "Delete the other {0} permanently"
+msgstr[0] "Elimina definitivamente l'altro"
+msgstr[1] "Elimina definitivamente gli altri {0}"
+
+msgctxt "DeleteDialog"
+msgid "Delete these permanently…"
+msgstr "Eliminali definitivamente…"
+
+msgctxt "DeleteDialog"
+msgid "Delete {0} item permanently?"
+msgid_plural "Delete {0} items permanently?"
+msgstr[0] "Eliminare definitivamente {0} elemento?"
+msgstr[1] "Eliminare definitivamente {0} elementi?"
+
+msgctxt "DeleteDialog"
+msgid "Files inside are still being deleted"
+msgstr "Si stanno ancora eliminando dei file al suo interno"
+
+msgctxt "DeleteDialog"
+msgid "Include system items"
+msgstr "Includi gli elementi di sistema"
+
+msgctxt "DeleteDialog"
+msgid "Include the hidden one too"
+msgid_plural "Include the {n} hidden ones too"
+msgstr[0] "Includi anche quello nascosto"
+msgstr[1] "Includi anche i {n} nascosti"
+
+msgctxt "DeleteDialog"
+msgid "Move the other {0} to the Recycle Bin"
+msgid_plural "Move the other {0} to the Recycle Bin"
+msgstr[0] "Sposta l'altro nel Cestino"
+msgstr[1] "Sposta gli altri {0} nel Cestino"
+
+msgctxt "DeleteDialog"
+msgid "Move to Recycle Bin"
+msgstr "Sposta nel Cestino"
+
+msgctxt "DeleteDialog"
+msgid "Move {0} item to the Recycle Bin?"
+msgid_plural "Move {0} items to the Recycle Bin?"
+msgstr[0] "Spostare {0} elemento nel Cestino?"
+msgstr[1] "Spostare {0} elementi nel Cestino?"
+
+msgctxt "DeleteDialog"
+msgid "Nothing here fits in the Recycle Bin"
+msgstr "Niente di questo entra nel Cestino"
+
+msgctxt "DeleteDialog"
+msgid "Nothing visible to delete permanently"
+msgstr "Niente di visibile da eliminare definitivamente"
+
+msgctxt "DeleteDialog"
+msgid "Nothing visible to move to the Recycle Bin"
+msgstr "Niente di visibile da spostare nel Cestino"
+
+msgctxt "DeleteDialog"
+msgid "Nothing visible: include the hidden items to go on"
+msgstr "Niente di visibile: includi gli elementi nascosti per andare avanti"
+
+msgctxt "DeleteDialog"
+msgid "Only system items: include them to go on"
+msgstr "Solo elementi di sistema: includili per andare avanti"
+
+msgctxt "DeleteDialog"
+msgid "Too large for the Recycle Bin: delete them permanently instead"
+msgstr "Troppo grandi per il Cestino: eliminali definitivamente"
+
+msgctxt "DeleteDialog"
+msgid "Wait: files inside are still being deleted"
+msgstr "Aspetta: si stanno ancora eliminando dei file al suo interno"
+
+msgctxt "DeleteDialog"
+msgid "You won't be able to recover it."
+msgid_plural "You won't be able to recover them."
+msgstr[0] "Non potrai recuperarlo."
+msgstr[1] "Non potrai recuperarli."
+
+msgctxt "DeleteDialog"
+msgid "\"{0}\" ({1}) is selected but hidden by the filters: it is left out, unless you include it."
+msgstr "\"{0}\" ({1}) è selezionato ma nascosto dai filtri: resta escluso, a meno che tu non lo includa."
+
+msgctxt "DeleteDialog"
+msgid "\"{0}\" ({1}) is selected but hidden by the search: it is left out, unless you include it."
+msgstr "\"{0}\" ({1}) è selezionato ma nascosto dalla ricerca: resta escluso, a meno che tu non lo includa."
+
+msgctxt "DeleteDialog"
+msgid "\"{0}\" is a link: the action touches only it, not the folder it points to."
+msgstr "\"{0}\" è un collegamento: l'azione tocca solo lui, non la cartella a cui punta."
+
+msgctxt "DeleteDialog"
+msgid "\"{0}\" is another name of a file kept elsewhere: the space is freed only by deleting that one too."
+msgstr "\"{0}\" è un altro nome di un file che si trova altrove: lo spazio si libera solo eliminando anche quello."
+
+msgctxt "DeleteDialog"
+msgid "\"{0}\" is online only: you also remove it from OneDrive, and you free no space on this drive."
+msgstr "\"{0}\" è solo online: lo rimuovi anche da OneDrive e non liberi spazio su questa unità."
+
+msgctxt "DeleteDialog"
+msgid "{n} folder is left out: files inside it are still being deleted. Try again when that ends."
+msgid_plural "{n} folders are left out: files inside them are still being deleted. Try again when that ends."
+msgstr[0] "{n} cartella è esclusa: si stanno ancora eliminando dei file al suo interno. Riprova quando ha finito."
+msgstr[1] "{n} cartelle sono escluse: si stanno ancora eliminando dei file al loro interno. Riprova quando ha finito."
+
+msgctxt "DeleteDialog"
+msgid "{n} item is a system file: Windows may stop working."
+msgid_plural "{n} items are system files: Windows may stop working."
+msgstr[0] "{n} elemento è un file di sistema: Windows potrebbe smettere di funzionare."
+msgstr[1] "{n} elementi sono file di sistema: Windows potrebbe smettere di funzionare."
+
+msgctxt "DeleteDialog"
+msgid "{n} item is too large for the Recycle Bin: Windows would delete it for good. It is left out:\n{0}"
+msgid_plural "{n} items are too large for the Recycle Bin: Windows would delete them for good. They are left out:\n{0}"
+msgstr[0] "{n} elemento è troppo grande per il Cestino: Windows lo eliminerebbe definitivamente. È escluso:\n{0}"
+msgstr[1] "{n} elementi sono troppo grandi per il Cestino: Windows li eliminerebbe definitivamente. Sono esclusi:\n{0}"
+
+msgctxt "DeleteDialog"
+msgid "{n} selected item is hidden by the filters: it is left out, unless you include it."
+msgid_plural "{n} selected items are hidden by the filters: they are left out, unless you include them."
+msgstr[0] "{n} elemento selezionato è nascosto dai filtri: resta escluso, a meno che tu non lo includa."
+msgstr[1] "{n} elementi selezionati sono nascosti dai filtri: restano esclusi, a meno che tu non li includa."
+
+msgctxt "DeleteDialog"
+msgid "{n} selected item is hidden by the search: it is left out, unless you include it."
+msgid_plural "{n} selected items are hidden by the search: they are left out, unless you include them."
+msgstr[0] "{n} elemento selezionato è nascosto dalla ricerca: resta escluso, a meno che tu non lo includa."
+msgstr[1] "{n} elementi selezionati sono nascosti dalla ricerca: restano esclusi, a meno che tu non li includa."
+
+msgctxt "DeleteList"
+msgid "Total"
+msgstr "Totale"
+
+msgctxt "DeleteList"
+msgid "hidden"
+msgstr "nascosto"
 
 msgctxt "DismissButton"
 msgid "Close"
@@ -1210,12 +1456,76 @@ msgstr[0] "Analisi di {0} completata · {1} file in {2} cartelle"
 msgstr[1] "Analisi di {0} completata · {1} file in {2} cartelle"
 
 msgctxt "NoticeWords"
+msgid "Show details"
+msgstr "Mostra i dettagli"
+
+msgctxt "NoticeWords"
+msgid "Show in File Explorer"
+msgstr "Mostra in Esplora file"
+
+msgctxt "NoticeWords"
+msgid "Try again"
+msgstr "Riprova"
+
+msgctxt "NoticeWords"
+msgid "Undo"
+msgstr "Annulla"
+
+msgctxt "NoticeWords"
 msgid "\"{0}\" is selected but hidden by the filters: it stays selected and actions leave it out"
 msgstr "\"{0}\" è selezionato ma nascosto dai filtri: resta selezionato e le azioni lo escludono"
 
 msgctxt "NoticeWords"
 msgid "\"{0}\" is selected but hidden by the search: it stays selected and actions leave it out"
 msgstr "\"{0}\" è selezionato ma nascosto dalla ricerca: resta selezionato e le azioni lo escludono"
+
+msgctxt "NoticeWords"
+msgid "{0} item could not be put back: it is no longer in the Recycle Bin, or its place is taken."
+msgid_plural "{0} items could not be put back: they are no longer in the Recycle Bin, or their place is taken."
+msgstr[0] "{0} elemento non è stato ripristinato: non è più nel Cestino, o il suo posto è occupato."
+msgstr[1] "{0} elementi non sono stati ripristinati: non sono più nel Cestino, o il loro posto è occupato."
+
+msgctxt "NoticeWords"
+msgid "{0} item deleted permanently · {1} freed"
+msgid_plural "{0} items deleted permanently · {1} freed"
+msgstr[0] "{0} elemento eliminato definitivamente · {1} liberati"
+msgstr[1] "{0} elementi eliminati definitivamente · {1} liberati"
+
+msgctxt "NoticeWords"
+msgid "{0} item deleted permanently · {1} not"
+msgid_plural "{0} items deleted permanently · {1} not"
+msgstr[0] "{0} elemento eliminato definitivamente · {1} no"
+msgstr[1] "{0} elementi eliminati definitivamente · {1} no"
+
+msgctxt "NoticeWords"
+msgid "{0} item moved to the Recycle Bin · {1} freed"
+msgid_plural "{0} items moved to the Recycle Bin · {1} freed"
+msgstr[0] "{0} elemento spostato nel Cestino · {1} liberati"
+msgstr[1] "{0} elementi spostati nel Cestino · {1} liberati"
+
+msgctxt "NoticeWords"
+msgid "{0} item moved to the Recycle Bin · {1} not"
+msgid_plural "{0} items moved to the Recycle Bin · {1} not"
+msgstr[0] "{0} elemento spostato nel Cestino · {1} no"
+msgstr[1] "{0} elementi spostati nel Cestino · {1} no"
+
+msgctxt "NoticeWords"
+msgid "{0} item put back from the Recycle Bin"
+msgid_plural "{0} items put back from the Recycle Bin"
+msgstr[0] "{0} elemento ripristinato dal Cestino"
+msgstr[1] "{0} elementi ripristinati dal Cestino"
+
+msgctxt "NoticeWords"
+msgid "{0} item was not deleted."
+msgid_plural "{0} items were not deleted."
+msgstr[0] "{0} elemento non è stato eliminato."
+msgstr[1] "{0} elementi non sono stati eliminati."
+
+msgctxt "NoticeWords"
+msgid "{0} item was not moved to the Recycle Bin."
+msgid_plural "{0} items were not moved to the Recycle Bin."
+msgstr[0] "{0} elemento non è stato spostato nel Cestino."
+msgstr[1] "{0} elementi non sono stati spostati nel Cestino."
 
 msgctxt "NoticeWords"
 msgid "{0} row copied"
@@ -1294,6 +1604,12 @@ msgid "Moving {n} item to {0}"
 msgid_plural "Moving {n} items to {0}"
 msgstr[0] "Spostamento di {n} elemento in {0}"
 msgstr[1] "Spostamento di {n} elementi in {0}"
+
+msgctxt "OperationLook"
+msgid "Putting back {n} item from the Recycle Bin"
+msgid_plural "Putting back {n} items from the Recycle Bin"
+msgstr[0] "Ripristino di {n} elemento dal Cestino"
+msgstr[1] "Ripristino di {n} elementi dal Cestino"
 
 msgctxt "OperationLook"
 msgid "Stopping…"
@@ -1710,6 +2026,28 @@ msgstr "Cosa vuoi analizzare?"
 msgctxt "StatisticsScreen"
 msgid "Statistics"
 msgstr "Statistiche"
+
+msgctxt "SystemDeleteDialog"
+msgid "Cancel"
+msgstr "Annulla"
+
+msgctxt "SystemDeleteDialog"
+msgid "Delete system files"
+msgstr "Elimina i file di sistema"
+
+msgctxt "SystemDeleteDialog"
+msgid "Delete system files?"
+msgstr "Eliminare i file di sistema?"
+
+msgctxt "SystemDeleteDialog"
+msgid "The page file and the hibernation file are usually locked while Windows runs: shrink them in Windows' settings, under virtual memory and hibernation."
+msgstr "Il file di paging e il file di ibernazione di solito sono bloccati mentre Windows è in funzione: riducili nelle impostazioni di Windows, alla voce memoria virtuale e ibernazione."
+
+msgctxt "SystemDeleteDialog"
+msgid "Windows may stop working without the {0} item below."
+msgid_plural "Windows may stop working without the {0} items below."
+msgstr[0] "Windows potrebbe smettere di funzionare senza l'elemento qui sotto."
+msgstr[1] "Windows potrebbe smettere di funzionare senza i {0} elementi qui sotto."
 
 msgctxt "TableTexts"
 msgid "Columns…"

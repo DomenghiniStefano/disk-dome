@@ -34,6 +34,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     // Only here, the app's own run: every other path keeps the silent browser (`commands::use_browser`).
     crate::commands::use_browser(crate::commands::Browser::system());
     crate::context_menu::use_shell(crate::context_menu::Shell::system());
+    crate::file_actions::use_file_ops(std::sync::Arc::new(crate::file_queue::SystemFileOps));
     let weak = window.as_weak();
     // Windows can take seconds to answer for a drive that is slow or offline: never on the interface's thread.
     std::thread::spawn(move || {
@@ -46,7 +47,10 @@ pub fn run() -> Result<(), slint::PlatformError> {
     });
     window.show()?;
     title_bar::take_over(window.as_weak(), regions, on_title_bar_event);
-    slint::run_event_loop()?;
+    let ended = slint::run_event_loop();
+    // A file action in hand ends its item before the app exits, whatever ended the loop (§ 6.13).
+    crate::file_actions::finish();
+    ended?;
     explore::remember(&window);
     crate::file_list::remember(&window);
     settings::remember_window(&window);
@@ -82,6 +86,7 @@ pub fn install_with(window: &MainWindow, engines: scan::Engines) {
     crate::commands::install(window);
     crate::context_menu::install(window);
     crate::filters::install(window);
+    crate::file_actions::install(window);
 
     let api = window.global::<DrivesApi>();
     api.on_choose_folder_requested(|| {
@@ -120,11 +125,11 @@ pub fn install_with(window: &MainWindow, engines: scan::Engines) {
         window.window().set_maximized(maximized);
         window.global::<WindowApi>().set_maximized(maximized);
     }));
-    caption.on_close_requested(with_window(window.as_weak(), |window| {
-        if let Err(error) = window.hide() {
-            eprintln!("window: could not close: {error}");
-        }
-    }));
+    // While a file action runs, closing asks first (§ 6.13).
+    caption.on_close_requested(with_window(
+        window.as_weak(),
+        crate::file_actions::close_requested,
+    ));
     caption.on_move_requested(|| titlebar::run_native(NativeCommand::Move));
     caption.on_size_requested(|| titlebar::run_native(NativeCommand::Size));
     caption.on_regions_placed(with_window(window.as_weak(), |window| {

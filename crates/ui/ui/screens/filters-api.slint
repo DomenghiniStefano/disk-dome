@@ -127,7 +127,8 @@ export global FiltersTexts {
         return @tr("{0} file · {1}" | "{0} files · {1}" % count, count-text, size-text);
     }
 
-    // The hidden badge's tooltip after the items it names (§ 6.1): how many it leaves out, «and 5 more».
+    // After the items a list names, how many it leaves out, «and 5 more»: the hidden badge's tooltip (§ 6.1), a delete
+    // confirmation's rows and its items too large for the Recycle Bin (§ 6.4).
     public pure function more(count: int, count-text: string) -> string {
         return @tr("and {0} more" | "and {0} more" % count, count-text);
     }

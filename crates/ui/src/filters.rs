@@ -295,14 +295,18 @@ pub fn totals(drive: &str) -> Option<Arc<FilteredTotals>> {
     with(|filters| filters.search(drive)?.totals.clone()).flatten()
 }
 
-/// Whether a count of `drive`'s filters is still running or waits for one: until it ends, what the filters hide is
-/// not known (rule 3: an action on the selection waits for it).
+/// Whether a count of `drive`'s filters is wanted and its totals are not installed yet: running, waiting for one, or
+/// ended with its totals still in the channel until the poll takes them. Until then what the filters hide is not
+/// known (rule 3: an action on the selection waits for it).
 pub fn counting(drive: &str) -> bool {
     with(|filters| {
         filters
-            .workers
-            .iter()
-            .any(|(running, worker)| running.as_str() == drive && !worker.is_finished())
+            .search(drive)
+            .is_some_and(|search| search.ticket != 0)
+            || filters
+                .workers
+                .iter()
+                .any(|(running, _)| running.as_str() == drive)
     })
     .unwrap_or(false)
 }
@@ -375,8 +379,8 @@ pub fn show_hidden(window: &MainWindow) {
     };
     let tree = read(&shown.tree);
     let join = window.global::<TextJoin>();
-    let texts = window.global::<FiltersTexts>();
-    let names = listed(
+    let names = listed_in(
+        window,
         hidden.iter().map(|&entry| {
             join.invoke_pair(
                 tree.name(entry).into(),
@@ -384,11 +388,6 @@ pub fn show_hidden(window: &MainWindow) {
             )
             .to_string()
         }),
-        |more| {
-            texts
-                .invoke_more(dome_ui::to_int(more), whole_count_text(more as u64).into())
-                .to_string()
-        },
     );
     api.set_hidden_names(names.into());
     let (fresh, only_search) = with(|filters| {
@@ -428,6 +427,20 @@ fn listed(
         shown.push(more(left));
     }
     shown.join(LINE)
+}
+
+/// [`listed`] with «and 5 more» as the window words it (`FiltersTexts.more`): the hidden badge's tooltip, and the items
+/// a delete confirmation leaves out (`crate::file_actions`).
+pub(crate) fn listed_in(
+    window: &MainWindow,
+    lines: impl ExactSizeIterator<Item = String>,
+) -> String {
+    listed(lines, |more| {
+        window
+            .global::<FiltersTexts>()
+            .invoke_more(dome_ui::to_int(more), whole_count_text(more as u64).into())
+            .to_string()
+    })
 }
 
 /// The entries of `hidden` that `told` (sorted) does not hold: those the notice has not told about yet.
@@ -758,16 +771,14 @@ fn apply(window: &MainWindow, drive: &str) {
         was
     })
     .unwrap_or(false);
-    let stopped = start.is_none();
     match start {
         Some((tree, _)) => count(drive, tree, understood.filter),
         None if was_filtering => explore::set_filter(window, drive, None),
         None => {}
     }
     show(window);
-    if stopped {
-        show_hidden(window);
-    }
+    // The verbs follow: a delete waits while a count runs (rule 3); the hidden items are shown with them.
+    crate::context_menu::refresh(window);
 }
 
 /// Counts what passes `filter` in `tree` on a worker, for the poll to hand to Explore: now when no count of `drive`
@@ -887,7 +898,8 @@ fn poll() {
         };
         explore::set_filter(&window, &done.drive, Some(filtered));
         show(&window);
-        show_hidden(&window);
+        // The verbs follow the count's end (a delete waited for it, rule 3), the hidden items with them.
+        crate::context_menu::refresh(&window);
     }
 }
 

@@ -339,7 +339,13 @@ pub fn install(window: &MainWindow, engines: Engines) -> Scanner {
     let on = shared.clone();
     window
         .global::<OperationsApi>()
-        .on_stop_requested(move |id| stop(&on, |running| running.id == id));
+        .on_stop_requested(move |id| {
+            stop(&on, |running| running.id == id);
+            // The file actions' rows share the model (`crate::file_actions`, their ids below 1).
+            if let Some(window) = on.window.upgrade() {
+                crate::file_actions::stop(&window, id);
+            }
+        });
     // Last: the bindings that asked `view` before it was wired ask again.
     api.set_tick(api.get_tick() + 1);
     Scanner(shared)

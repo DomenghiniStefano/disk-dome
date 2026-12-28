@@ -680,7 +680,7 @@ Owner, 2026-11-25 (card «Selezione multipla»; artboard «Selezione», and work
 | Ctrl+Maiusc+C / Ctrl+Shift+C | copy full path (Windows 11's «Copy as path») |
 | Ctrl+X, Ctrl+V | move (cut, then paste into the selected folder) |
 | Ctrl+Maiusc+M / Ctrl+Shift+M | Move to… (§ 6.5) |
-| Ctrl+Z | undo the last file action (§ 6.5), up to 10 in the session |
+| Ctrl+Z | undo the last file action of the drive shown (§ 6.5), up to 10 in the session |
 | Ctrl+A | select the items of the cursor's level (§ 6.1) |
 | Ctrl+Maiusc+1 … 9 / Ctrl+Shift+1 … 9 | sort the table by its n-th visible column; again reverses (§ 4.3) |
 | Tab (from the rows) | the table's header: ← → columns, Enter sorts, Ctrl+← → moves, Shift+← → resizes, Shift+F10 «Columns…» (`crates/dome-ui/ui/components/table/table.slint`) |
@@ -817,9 +817,10 @@ rights.
   each item with its reason in plain words and what to do («In use: OBS Studio is writing it. Close OBS and try
   again.»), «Retry» or «Show in File Explorer» per row, «Retry all». What failed stays selected and in place.
 - **Undo**: every file action's notice has «Undo» for at least 8 seconds
-  (`crates/dome-ui/ui/components/notice/toast.slint`); Ctrl+Z undoes the last action, even once its notice has gone,
-  then the previous, up to 10 in the session. Recycle Bin: restores to the original folder; Move, Cut and Paste: brings
-  back; Rename: the old name; Copy and Paste: the copy goes to the Recycle Bin. Delete permanently cannot be undone
+  (`crates/dome-ui/ui/components/notice/toast.slint`) that undoes that action only; Ctrl+Z undoes the last action of the
+  drive shown, even once its notice has gone, then the previous, up to 10 in the session. Recycle Bin: restores to the
+  original folder; Move, Cut and Paste: brings back; Rename: the old name; Copy and Paste: the copy goes to the Recycle
+  Bin. Delete permanently cannot be undone
   (that is why its default button is «Cancel»). When the files changed in the meantime, Undo does nothing and says why.
 
 ### 6.6 Search and filters

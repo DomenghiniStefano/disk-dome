@@ -98,8 +98,18 @@ The app's commands are one list (`src/commands.rs`, their words in `crates/ui/ui
 id, § 6.2 shortcut and keywords, run by the handler its area registers, or disabled with its reason (§ 6.13) until it
 has one. The app menu, the window's keys and the toolbar's and section bar's shortcuts come from it; Help and Report a problem
 open the browser, the system's only from the app's own run (`main_window::run`): every test reaches a silent one.
-The engine also has the file categories and the totals per extension (`diskdome_core::stats`), the numbers of the Overview, Timeline, Statistics and Big and old (`diskdome_core::views`, the age buckets in `diskdome_core::age_bucket`), the tree's in-place edits with their folder totals (`crates/core/src/edit.rs`, shared as `SharedTree`), the filters' writer (`Filter::written`), this PC's volumes, a volume's free space, Windows' own tools and the file actions, not yet called by
-the interface (`diskdome_platform::file_ops`: Recycle Bin and restore, permanent delete, rename, move, copy). Scan mode 1
+Delete from Explore (`src/file_actions.rs`, its dialogs `crates/ui/ui/screens/delete-*.slint`, `action-details-dialog.slint`
+and `close-dialog.slint`): Del moves to the Recycle Bin and Shift+Del deletes permanently, each asking first over what
+`src/delete_plan.rs` sorts out (five items listed, system items and items the filters hide left out until ticked, system
+items asked twice, items too large for the Recycle Bin in their own confirmation, a permanent delete's default «Cancel»),
+disabled while the filters count; the job runs on a worker (`src/file_queue.rs`, through `file_queue::FileOps`: the
+system's only from the app's own run) with its row in the status bar, its rows pending, the tree and its totals edited
+item by item, the drive not scanned again and its deletes waiting meanwhile; its notice offers Undo of that action (Ctrl+Z:
+the drive shown's last, 10 actions) or, on a failure, the details, «Try again» and «Show in File Explorer»; the window
+asks before closing while a job runs, and the app exits only once the item in hand is done.
+The engine also has the file categories and the totals per extension (`diskdome_core::stats`), the numbers of the Overview, Timeline, Statistics and Big and old (`diskdome_core::views`, the age buckets in `diskdome_core::age_bucket`), the tree's in-place edits with their folder totals (`crates/core/src/edit.rs`, shared as `SharedTree`), the filters' writer (`Filter::written`), this PC's volumes, a volume's free space, Windows' own tools and the file actions
+(`diskdome_platform::file_ops`: Recycle Bin and restore, permanent delete, rename, move, copy; rename, move and copy not
+yet called by the interface). Scan mode 1
 has its elevated scanner, `diskdome-scanner` (`crates/scanner`), and the interface's call
 `diskdome_platform::elevated::scan_volume` (UAC prompt, shared memory), which «Scan» uses in that mode. A drive scanned
 to its end leaves its summary in `%LOCALAPPDATA%\DiskDome\scans\<volume serial>\` (`diskdome_core::{Summary, compare}`,
