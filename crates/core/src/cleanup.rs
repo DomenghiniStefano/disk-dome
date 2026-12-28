@@ -309,8 +309,7 @@ fn has_file(tree: &Tree, folder: u32, name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        CleanupGroups, DOWNLOAD_MIN_AGE, TEMP_MIN_AGE, UserPlaces, can_free_total, groups,
-        is_rebuildable,
+        CleanupGroups, DOWNLOAD_MIN_AGE, UserPlaces, can_free_total, groups, is_rebuildable,
     };
     use crate::filter_parse::DAY;
     use crate::testing::add;
