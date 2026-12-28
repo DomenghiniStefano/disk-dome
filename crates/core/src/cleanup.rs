@@ -315,6 +315,7 @@ mod tests {
     use crate::filter_parse::DAY;
     use crate::testing::add;
     use crate::{Filter, FilteredTotals, Tree};
+    const HOUR: u32 = DAY / 24;
 
     /// Now, in Unix seconds: 2026-12-28.
     const NOW: u32 = 1_798_416_000;
@@ -504,14 +505,15 @@ mod tests {
         );
     }
 
+    // § 6.8: «modified in the last 24 hours», counted in hours so a wrong constant fails.
     #[test]
     fn temp_files_of_the_last_day_are_left_out() {
         let mut d = Drive::new();
         let temp = d.path(r"Users\me\AppData\Local\Temp");
         let old = d.file(temp, "a.tmp", 5);
-        d.age(old, TEMP_MIN_AGE + 60);
+        d.age(old, 25 * HOUR);
         let fresh = d.file(temp, "b.tmp", 5);
-        d.age(fresh, TEMP_MIN_AGE - 60);
+        d.age(fresh, 23 * HOUR);
         let t = d.finish();
         let g = groups(&t, t.root, &me(), NOW, None);
         assert_eq!(g.temp, [old]);
