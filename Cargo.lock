@@ -949,6 +949,7 @@ name = "diskdome-platform"
 version = "0.1.0"
 dependencies = [
  "diskdome-core",
+ "diskdome-scan-ntfs",
  "raw-window-handle",
  "windows-sys 0.61.2",
 ]
