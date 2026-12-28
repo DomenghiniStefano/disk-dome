@@ -77,20 +77,39 @@ component MapOptionsPanel inherits VerticalLayout {
     in property <int> tooltip-host;
     property <bool> rectangles: ExploreApi.map-shape == MapShape.rectangles;
     property <string> not-yet: CommandTexts.reason(CommandReason.not-yet);
+    // The options as the controls' indices. Rust writes them too (the settings, `explore_map::set_*`), and a click
+    // replaces a control's first binding, so each new value is put back (`changed`, below).
+    property <int> shape-index: ExploreApi.map-shape == MapShape.rings ? 1 : ExploreApi.map-shape == MapShape.layers ? 2 : 0;
+    // A scan with no date is drawn by file type whatever was chosen: the control says what the map shows, and the
+    // choice of «Age» stays for the next scan with dates.
+    property <int> colouring-index: ExploreApi.map-dated && ExploreApi.map-colouring == MapColouring.age ? 1 : 0;
+    property <int> names-index: ExploreApi.map-names == MapNamesChoice.none ? 0
+        : ExploreApi.map-names == MapNamesChoice.few ? 1
+        : ExploreApi.map-names == MapNamesChoice.all ? 3 : 2;
 
     spacing: Spacing.group-gap;
+
+    changed shape-index => {
+        shape.current-index = self.shape-index;
+    }
+    changed colouring-index => {
+        colouring.current-index = self.colouring-index;
+    }
+    changed names-index => {
+        names.current-index = self.names-index;
+    }
 
     SectionLabel {
         text: @tr("Shape");
     }
 
-    SegmentedControl {
+    shape := SegmentedControl {
         items: [
             { text: @tr("Rectangles") },
             { text: @tr("Rings") },
             { text: @tr("Layers") },
         ];
-        current-index: ExploreApi.map-shape == MapShape.rings ? 1 : ExploreApi.map-shape == MapShape.layers ? 2 : 0;
+        current-index: root.shape-index;
         size: ControlSize.small;
         width-mode: SegmentedWidth.fill;
         tooltip-host: root.tooltip-host;
@@ -105,7 +124,7 @@ component MapOptionsPanel inherits VerticalLayout {
         text: @tr("Colours");
     }
 
-    SegmentedControl {
+    colouring := SegmentedControl {
         items: [
             { text: @tr("File type") },
             {
@@ -114,7 +133,7 @@ component MapOptionsPanel inherits VerticalLayout {
                 tooltip: ExploreApi.map-dated ? "" : @tr("No file in this scan has a date"),
             },
         ];
-        current-index: ExploreApi.map-colouring == MapColouring.age ? 1 : 0;
+        current-index: root.colouring-index;
         size: ControlSize.small;
         width-mode: SegmentedWidth.fill;
         tooltip-host: root.tooltip-host;
@@ -129,16 +148,14 @@ component MapOptionsPanel inherits VerticalLayout {
         text: @tr("Names");
     }
 
-    SegmentedControl {
+    names := SegmentedControl {
         items: [
             { text: @tr("None") },
             { text: @tr("Few") },
             { text: @tr("Many") },
             { text: @tr("All") },
         ];
-        current-index: ExploreApi.map-names == MapNamesChoice.none ? 0
-            : ExploreApi.map-names == MapNamesChoice.few ? 1
-            : ExploreApi.map-names == MapNamesChoice.all ? 3 : 2;
+        current-index: root.names-index;
         size: ControlSize.small;
         width-mode: SegmentedWidth.fill;
         tooltip-host: root.tooltip-host;
