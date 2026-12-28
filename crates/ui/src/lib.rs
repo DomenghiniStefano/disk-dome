@@ -14,6 +14,7 @@ pub mod generated {
 
 pub mod commands;
 pub mod context_menu;
+pub mod counting;
 pub mod delete_plan;
 pub mod design_system;
 pub mod drive_fit;
