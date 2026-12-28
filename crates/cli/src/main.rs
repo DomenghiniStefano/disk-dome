@@ -14,6 +14,7 @@
 //! diskdome-cli verify --dump FILE [--top N] [--drive X]       MFT values vs Windows' for N files
 //! diskdome-cli inspect --dump FILE --path "C:\dir" [--top N]  a folder's children and their records
 //! diskdome-cli filter (C: | --dump FILE | --synthetic RECORDS) [TEXT]  time a filter recompute
+//! diskdome-cli views (C: | --dump FILE | --synthetic RECORDS)   time the numbers of Overview, Timeline, Statistics
 //! diskdome-cli summary (C: | FOLDER | --synthetic RECORDS) --out FILE  write, time and read a scan summary
 //! diskdome-cli summary-compare OLDER NEWER [--top N]         what changed between two summaries
 //! ```
@@ -27,14 +28,16 @@ mod space;
 mod summary;
 mod tools;
 mod verify;
+mod views;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use diskdome_core::Tree;
 use diskdome_scan_ntfs::dump::{DumpSource, write_dump};
 use diskdome_scan_ntfs::synthetic::SyntheticSource;
-use diskdome_scan_ntfs::{Options, ScanError, Source, Volume, read_only, scan};
+use diskdome_scan_ntfs::{Options, ScanError, ScanReport, Source, Volume, read_only, scan};
 
 const USAGE: &str = "\
 usage:
@@ -48,6 +51,7 @@ usage:
   diskdome-cli inspect --dump FILE --path FOLDER [--top N]
   diskdome-cli verify --dump FILE [--top N] [--drive X]
   diskdome-cli filter (C: | --dump FILE | --synthetic RECORDS) [TEXT]
+  diskdome-cli views (C: | --dump FILE | --synthetic RECORDS)
   diskdome-cli summary (C: | FOLDER | --synthetic RECORDS) --out FILE
   diskdome-cli summary-compare OLDER NEWER [--top N]
   diskdome-cli space PATH
@@ -58,6 +62,7 @@ elevated-scan runs from a normal prompt: it asks for administrator rights (UAC) 
 scan C: also checks the bytes it found plus Windows' free space against the capacity (within 1 %).
 walk reads a folder and everything below it with the directory walker: no admin rights, size on disk estimated.
 filter scans, then times a recompute of the written filter TEXT (the search field's syntax) over the tree.
+views scans, then times the four computations of the views' numbers and the extra memory each allocates.
 summary walks a drive or folder (no admin rights) or generates a drive, writes its scan summary to FILE, prints
   its size and the write and read times; summary-compare prints the largest changes between two such files.
 space prints a volume's capacity and free space, for a drive, a folder or a network share.
@@ -315,24 +320,39 @@ fn cmd_walk(args: &Args) -> Result<(), String> {
     Ok(())
 }
 
-fn cmd_filter(args: &Args) -> Result<(), String> {
+/// Scans what the command names (an `$MFT` dump, a generated drive, or a volume as administrator), with the position of
+/// the first positional argument after it.
+fn scan_source(args: &Args) -> Result<(Tree, ScanReport, usize), String> {
     let opts = options(args);
-    let (scanned, text) = if let Some(path) = &args.dump {
+    let (scanned, next) = if let Some(path) = &args.dump {
         let source = DumpSource::open(path.clone()).map_err(|e| e.to_string())?;
-        (scan(&source, &opts), args.positional.get(1))
+        (scan(&source, &opts), 1)
     } else if let Some(records) = args.synthetic {
         let source = SyntheticSource {
             records,
             record_size: 1024,
         };
-        (scan(&source, &opts), args.positional.get(1))
+        (scan(&source, &opts), 1)
     } else {
         let (volume, _) = open_volume(args)?;
-        (scan(&volume, &opts), args.positional.get(2))
+        (scan(&volume, &opts), 2)
     };
     let (tree, report) = scanned.map_err(|e| e.to_string())?;
-    let text = text.map_or(filter::DEFAULT, String::as_str);
+    Ok((tree, report, next))
+}
+
+fn cmd_filter(args: &Args) -> Result<(), String> {
+    let (tree, report, next) = scan_source(args)?;
+    let text = args
+        .positional
+        .get(next)
+        .map_or(filter::DEFAULT, String::as_str);
     filter::run(&tree, report.tree.linked, text)
+}
+
+fn cmd_views(args: &Args) -> Result<(), String> {
+    let (tree, report, _) = scan_source(args)?;
+    views::run(&tree, report.tree.linked)
 }
 
 fn cmd_summary(args: &Args) -> Result<(), String> {
@@ -418,6 +438,7 @@ fn main() -> ExitCode {
         Some("inspect") => cmd_inspect(&args),
         Some("verify") => cmd_verify(&args),
         Some("filter") => cmd_filter(&args),
+        Some("views") => cmd_views(&args),
         Some("summary") => cmd_summary(&args),
         Some("summary-compare") => summary::run_compare(&args.positional[1..], args.top),
         Some("compare") => compare::run(&args.positional[1..], args.top),
