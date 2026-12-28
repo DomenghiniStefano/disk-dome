@@ -341,6 +341,7 @@ fn show(window: &MainWindow) {
     api.set_used_text(used);
     api.set_free_text(free);
     crate::overview::show(window);
+    crate::timeline::show(window);
 }
 
 #[cfg(test)]

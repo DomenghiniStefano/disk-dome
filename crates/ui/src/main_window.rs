@@ -92,6 +92,7 @@ pub fn install_with(window: &MainWindow, engines: scan::Engines) {
     crate::context_menu::install(window);
     crate::filters::install(window);
     crate::overview::install(window);
+    crate::timeline::install(window);
     crate::file_actions::install(window);
     crate::folder_scan::install(window);
 

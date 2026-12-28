@@ -95,7 +95,10 @@ drive's scan, Explore after a folder's). The Overview (`crates/ui/ui/screens/ove
 counts its figures on a worker under the tab's filters: the headline, the small map drawn from Explore's map colours,
 «You can free» through Clean-up's own `cleanup::can_free_total`, the file types, where the space goes, the largest
 files and, on the system drive, Windows' space, whose rows open Windows' own tools unelevated; each drive keeps its
-last count; a folder or file drills into Explore, a file type is highlighted in Explore's map. The other sections are stubs (`crates/ui/ui/screens/section-stub.slint`) until their cards. A scan read to its end says so in the window's notice
+last count; a folder or file drills into Explore, a file type is highlighted in Explore's map. The Timeline
+(`crates/ui/ui/screens/timeline.slint`, `src/timeline.rs`) counts the file dates the same way, by local day: Modified
+in the last 7 days, When the space arrived (24 months and «earlier», in the age ramp), the Calendar and «From the next
+scan»; a bar or a cell opens Explore with its day or month added as a `modified:` chip. The other sections are stubs (`crates/ui/ui/screens/section-stub.slint`) until their cards. A scan read to its end says so in the window's notice
 (`crates/ui/ui/screens/notice-api.slint`, `src/notices.rs`; F6 reaches it), and the toolbar scans again or stops.
 The app's commands are one list (`src/commands.rs`, their words in `crates/ui/ui/screens/commands.slint`): each with its
 id, § 6.2 shortcut and keywords, run by the handler its area registers, or disabled with its reason (§ 6.13) until it

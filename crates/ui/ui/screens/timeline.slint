@@ -1,7 +1,173 @@
-// The Timeline section (§ 4.5 «Timeline»), a stub until its card builds it (`section-stub.slint`).
+// The Timeline section (§ 4.5 «Timeline», § 4.7 «Calendar», § 6.6 «Where filters come from»): what the file dates say
+// about the drive shown, counted by Rust (`src/timeline.rs`) under the tab's filters, in the order of decision 32. A
+// grid of cards `card-grid-gap` apart, each with its key number on the right of its title, scrolling when the window is
+// short: Modified in the last 7 days beside When the space arrived (the last 24 months and one bar «earlier», in the age
+// ramp), then the Calendar (a year of days, a week per column, Monday at the top) beside «From the next scan», which says
+// what the next scan adds. A bar or a cell opens Explore with its day or its month as a filter chip, added to the
+// filters in force. With no dated file the charts are not drawn empty: an EmptyState says why. Nothing on this screen
+// changes a file (rule 3).
+//
+// Not done: What changed and History and forecast (App 22, from the saved summaries); until they exist «From the next
+// scan» shows after every scan.
 
-import { SectionStub } from "section-stub.slint";
+import {
+    BarChart,
+    Card,
+    CardDescription,
+    ChartBar,
+    ChartCell,
+    EmptyState,
+    Heatmap,
+    ScrollArea,
+    Size,
+} from "@dome-ui";
+import { FiltersApi } from "filters-api.slint";
+import { NavApi, Section } from "nav-api.slint";
 
-export component TimelineScreen inherits SectionStub {
-    title: @tr("Timeline");
+export global TimelineApi {
+    // The figures below are counted for the drive shown (false until its first count ends).
+    in property <bool> counted;
+    // The drive («C:»).
+    in property <string> drive;
+    // Some file counted has a modification date; with none the charts give way to an EmptyState.
+    in property <bool> dated;
+    // Modified in the last 7 days, the oldest first, and their bytes.
+    in property <[ChartBar]> days;
+    in property <string> days-text;
+    // When the space arrived: «earlier», then the last 24 months, the current one last; and the bytes of every dated
+    // file.
+    in property <[ChartBar]> months;
+    in property <string> months-text;
+    // The Calendar: a year of days, the oldest first; the weekday of the first (0: Monday); their bytes.
+    in property <[ChartCell]> calendar;
+    in property <int> calendar-first-row;
+    in property <string> calendar-text;
+
+    // A bar or a cell: Explore with its day or month as a filter chip (§ 6.6 «Where filters come from»).
+    callback day-activated(index: int);
+    callback month-activated(index: int);
+    callback calendar-activated(index: int);
+}
+
+// The words Rust builds the charts' labels and tooltips with (`src/timeline.rs`).
+export global TimelineWords {
+    // Under the bar before the 24 months.
+    out property <string> earlier: @tr("Earlier");
+
+    // A weekday's short name, 0 Monday.
+    public pure function weekday(day: int) -> string {
+        return day == 0 ? @tr("Mon") : day == 1 ? @tr("Tue") : day == 2 ? @tr("Wed") : day == 3 ? @tr("Thu")
+            : day == 4 ? @tr("Fri") : day == 5 ? @tr("Sat") : @tr("Sun");
+    }
+
+    // A month's short name, 1 January.
+    public pure function month(month: int) -> string {
+        return month == 1 ? @tr("Jan") : month == 2 ? @tr("Feb") : month == 3 ? @tr("Mar") : month == 4 ? @tr("Apr")
+            : month == 5 ? @tr("May") : month == 6 ? @tr("Jun") : month == 7 ? @tr("Jul") : month == 8 ? @tr("Aug")
+            : month == 9 ? @tr("Sep") : month == 10 ? @tr("Oct") : month == 11 ? @tr("Nov") : @tr("Dec");
+    }
+
+    // A bar's or a cell's tooltip: when, in two parts, then its bytes («Mon 2026-12-21: 1.2 GB», «Nov 2026: 64.0 GB»).
+    public pure function tip(when: string, detail: string, bytes: string) -> string {
+        return @tr("{0} {1}: {2}", when, detail, bytes);
+    }
+
+    // The «earlier» bar's tooltip («Before Jan 2025: 120 GB»).
+    public pure function earlier-tip(month: string, year: string, bytes: string) -> string {
+        return @tr("Before {0} {1}: {2}", month, year, bytes);
+    }
+}
+
+export component TimelineScreen inherits Rectangle {
+    if !TimelineApi.counted: EmptyState {
+        width: 100%;
+        height: 100%;
+        title: @tr("Timeline");
+        description: @tr("Counting the file dates on {0}…", TimelineApi.drive);
+    }
+
+    if TimelineApi.counted && !TimelineApi.dated: EmptyState {
+        width: 100%;
+        height: 100%;
+        title: FiltersApi.filtering ? @tr("Nothing with these filters") : @tr("No file dates");
+        description: FiltersApi.filtering ? @tr("No file that passes every filter has a modification date.") : @tr("No file on {0} has a modification date.", TimelineApi.drive);
+        action: @tr("Open Explore");
+        action-clicked => {
+            NavApi.go(Section.explore);
+        }
+    }
+
+    if TimelineApi.counted && TimelineApi.dated: ScrollArea {
+        width: 100%;
+        height: 100%;
+
+        VerticalLayout {
+            padding: Size.screen-pad;
+            spacing: Size.card-grid-gap;
+
+            HorizontalLayout {
+                spacing: Size.card-grid-gap;
+
+                Card {
+                    horizontal-stretch: 1;
+                    title: @tr("Modified in the last 7 days");
+                    summary: TimelineApi.days-text;
+
+                    BarChart {
+                        bars: TimelineApi.days;
+                        label: @tr("Modified in the last 7 days");
+                        bar-activated(index) => {
+                            TimelineApi.day-activated(index);
+                        }
+                    }
+                }
+
+                // Three times the week's room: 25 bars against 7.
+                Card {
+                    horizontal-stretch: 3;
+                    title: @tr("When the space arrived");
+                    summary: TimelineApi.months-text;
+
+                    BarChart {
+                        bars: TimelineApi.months;
+                        label: @tr("When the space arrived");
+                        bar-activated(index) => {
+                            TimelineApi.month-activated(index);
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: Size.card-grid-gap;
+
+                // As wide as its year of days; the card beside takes the rest.
+                Card {
+                    horizontal-stretch: 0;
+                    title: @tr("Calendar");
+                    summary: TimelineApi.calendar-text;
+
+                    Heatmap {
+                        cells: TimelineApi.calendar;
+                        first-row: TimelineApi.calendar-first-row;
+                        label: @tr("Calendar");
+                        cell-activated(index) => {
+                            TimelineApi.calendar-activated(index);
+                        }
+                    }
+                }
+
+                // Its text wraps in the room left: it asks for none, or its one long line would squeeze the Calendar.
+                Card {
+                    horizontal-stretch: 1;
+                    preferred-width: 0;
+                    title: @tr("From the next scan");
+
+                    CardDescription {
+                        text: @tr("From the next scan of {0}, Timeline shows what changed since the last one and how the used space grows, with a forecast. DiskDome keeps a summary of every scan: a few MB, no file contents.", TimelineApi.drive);
+                    }
+                }
+            }
+        }
+    }
 }
