@@ -1,6 +1,6 @@
 //! The tree model and its access: one array per field, indexed by entry (`docs/architecture.md`, data model).
 
-use crate::{Derived, Names, flag};
+use crate::{Derived, Names, Side, VolumeFacts, flag};
 
 /// `Tree::security` value for a security descriptor number that does not fit in 16 bits.
 pub const SECURITY_OTHER: u16 = u16::MAX;
@@ -69,6 +69,11 @@ pub struct Tree {
     /// Bumped by every edit and every [`Tree::finish`]: a reader that kept numbers of the tree compares it to know they
     /// are stale. Read through [`Tree::generation`].
     pub generation: u64,
+    /// Rare data from the MFT (owners, links, downloads, streams, folder references), empty for a walk
+    /// (`crates/core/src/side.rs`).
+    pub side: Side,
+    /// The volume's facts, read by the elevated scanner; `None` for a walk.
+    pub volume: Option<VolumeFacts>,
 }
 
 /// A tree the interface edits while workers read it: the workers read under the read lock, each edit takes the write
@@ -98,6 +103,8 @@ impl Tree {
             root: 0,
             derived: Derived::default(),
             generation: 0,
+            side: Side::default(),
+            volume: None,
         }
     }
 
@@ -223,6 +230,7 @@ impl Tree {
             + self.children.capacity() * 4
             + self.files.capacity() * 4
             + self.derived.heap_bytes()
+            + self.side.heap_bytes()
     }
 }
 
