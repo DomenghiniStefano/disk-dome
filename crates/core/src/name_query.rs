@@ -44,7 +44,24 @@ pub struct NameQuery {
     mode: MatchMode,
     case: bool,
     /// One per word (all must match), or the one regular expression.
-    patterns: Vec<Regex>,
+    patterns: Vec<Pattern>,
+}
+
+/// A compiled word or regular expression, and the plain test that replaces the engine where the two agree.
+#[derive(Debug, Clone)]
+struct Pattern {
+    regex: Regex,
+    suffix: Option<Suffix>,
+}
+
+/// A word that is `*` and plain text, as `*.mp4`: the end of the name compared byte by byte, which the engine, held
+/// to the whole name, must reach by reading all of it. Ignoring case it holds only for ASCII text, and answers only on
+/// an ASCII end: Unicode folding brings non-ASCII letters to ASCII ones (the Kelvin sign to `k`), which only the engine
+/// knows.
+#[derive(Debug, Clone)]
+struct Suffix {
+    text: Box<[u8]>,
+    case: bool,
 }
 
 /// Two queries are the same search when written the same way: the compiled patterns follow from it.
@@ -60,20 +77,26 @@ impl NameQuery {
     /// The search for `text` read in `mode`; `case`: match case (otherwise ignored, Unicode-aware). Empty text matches
     /// every name.
     pub fn new(text: &str, mode: MatchMode, case: bool) -> Result<Self, NameQueryError> {
-        let sources: Vec<String> = match mode {
+        let sources: Vec<(String, Option<Suffix>)> = match mode {
             MatchMode::Words => words(text)
                 .into_iter()
-                .map(|(_, word)| word_pattern(&word.replace(QUOTE, "")))
+                .map(|(_, word)| {
+                    let word = word.replace(QUOTE, "");
+                    (word_pattern(&word), Suffix::of_word(&word, case))
+                })
                 .collect(),
             MatchMode::Regex => {
                 check_syntax(text, case)?;
-                vec![text.to_owned()]
+                vec![(text.to_owned(), None)]
             }
         };
         let patterns = sources
-            .iter()
-            .map(|source| RegexBuilder::new(source).case_insensitive(!case).build())
-            .collect::<Result<Vec<_>, _>>()
+            .into_iter()
+            .map(|(source, suffix)| {
+                let regex = RegexBuilder::new(&source).case_insensitive(!case).build()?;
+                Ok(Pattern { regex, suffix })
+            })
+            .collect::<Result<Vec<_>, regex::Error>>()
             // The syntax is checked above and the words are escaped: what is left is the engine's size limit.
             .map_err(|_| NameQueryError {
                 kind: NameQueryErrorKind::TooLarge,
@@ -106,7 +129,39 @@ impl NameQuery {
 
     /// As [`NameQuery::matches`], on a name as the tree stores it.
     pub(crate) fn matches_bytes(&self, name: &[u8]) -> bool {
-        self.patterns.iter().all(|pattern| pattern.is_match(name))
+        self.patterns.iter().all(|pattern| {
+            pattern
+                .suffix
+                .as_ref()
+                .and_then(|suffix| suffix.ends(name))
+                .unwrap_or_else(|| pattern.regex.is_match(name))
+        })
+    }
+}
+
+impl Suffix {
+    /// The plain test of `word`, if it has one: `*` and text without wildcards; ignoring case, ASCII text only.
+    fn of_word(word: &str, case: bool) -> Option<Self> {
+        let text = word.strip_prefix('*')?;
+        (!text.contains(['*', '?']) && (case || text.is_ascii())).then(|| Self {
+            text: text.as_bytes().into(),
+            case,
+        })
+    }
+
+    /// Whether `name` ends with the text, or `None` when only the engine can tell.
+    fn ends(&self, name: &[u8]) -> Option<bool> {
+        let text = &*self.text;
+        // Each character of the text matches one of the name's, of at least one byte: a shorter name cannot match.
+        let Some(start) = name.len().checked_sub(text.len()) else {
+            return Some(false);
+        };
+        let end = &name[start..];
+        if self.case {
+            Some(end == text)
+        } else {
+            end.is_ascii().then(|| end.eq_ignore_ascii_case(text))
+        }
     }
 }
 
@@ -191,6 +246,30 @@ mod tests {
         assert!(exact.matches("Città.txt"));
         assert!(!exact.matches("CITTÀ.txt"));
         assert!(words("città").matches("CITTÀ.txt"), "Unicode case folding");
+    }
+
+    #[test]
+    fn a_star_and_plain_text_is_the_end_of_the_name() {
+        let q = words("*.MP4");
+        assert!(q.matches("x.mp4") && q.matches(".mp4"));
+        assert!(!q.matches("x.mp4.bak") && !q.matches("mp4"));
+        assert!(words("*").matches("anything"));
+        let cased = NameQuery::new("*.MP4", MatchMode::Words, true).expect("words");
+        assert!(cased.matches("x.MP4") && !cased.matches("x.mp4"));
+    }
+
+    #[test]
+    fn a_non_ascii_end_is_left_to_the_engine() {
+        // The Kelvin sign folds to `k`, the long s to `s`: a byte test cannot see it, the engine does.
+        assert!(words("*.ks").matches("a.\u{212A}\u{17F}"));
+        assert!(!words("*.ks").matches("a.\u{212A}x"));
+        assert!(words("*À").matches("città"), "non-ASCII text");
+        assert!(
+            words("*\u{212A}").matches("book"),
+            "non-ASCII text on an ASCII end"
+        );
+        let cased = NameQuery::new("*à", MatchMode::Words, true).expect("words");
+        assert!(cased.matches("città") && !cased.matches("CITTÀ"));
     }
 
     #[test]
