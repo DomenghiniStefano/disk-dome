@@ -47,7 +47,7 @@ pub enum ElevatedError {
 /// The window the UAC prompt belongs to: Windows shows the prompt in front of it. A plain number, so a worker thread
 /// can hold it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Owner(isize);
+pub struct Owner(pub(crate) isize);
 
 impl Owner {
     /// The owner from the app window's handle; `None` for a window that is not Windows' (another platform, off screen).

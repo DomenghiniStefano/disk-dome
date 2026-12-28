@@ -16,7 +16,7 @@ mod recycle;
 #[cfg(windows)]
 mod transfer;
 #[cfg(windows)]
-mod win;
+pub(crate) mod win;
 
 #[cfg(not(windows))]
 mod stub;
