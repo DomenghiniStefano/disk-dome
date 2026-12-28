@@ -75,6 +75,8 @@ export enum CommandReason {
     nothing-forward,
     scan-running,
     no-scan-running,
+    select-first,
+    one-at-a-time,
 }
 
 // What the window asks of Rust's commands, and the app menu Rust lists from them.
@@ -175,6 +177,8 @@ export global CommandTexts {
             : reason == CommandReason.nothing-forward ? @tr("Nothing to go forward to")
             : reason == CommandReason.scan-running ? @tr("The scan is running")
             : reason == CommandReason.no-scan-running ? @tr("No scan is running")
+            : reason == CommandReason.select-first ? @tr("Select an item")
+            : reason == CommandReason.one-at-a-time ? @tr("One item at a time")
             : "";
     }
 

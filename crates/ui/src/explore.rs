@@ -377,7 +377,7 @@ pub(crate) fn explorer<C: ExploreWindow>() -> Option<Rc<Explorer<C>>> {
 pub(crate) struct Explore {
     /// The drive it belongs to («C:»).
     drive: SharedString,
-    rows: TreeRows,
+    pub(crate) rows: TreeRows,
     /// § 6.1: one selection, kept by entry.
     pub(crate) selection: Selection,
     /// The table's cursor while another drive is shown, by entry.

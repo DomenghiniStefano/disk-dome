@@ -4,7 +4,7 @@
 import { NoticeKind, ToastNotice } from "@dome-ui";
 
 // What a notice says: `none` before the first one.
-export enum NoticeWhat { none, scan-done }
+export enum NoticeWhat { none, scan-done, rows-copied }
 
 // One notice's facts. The counts' digits are grouped by Rust (Slint cannot); the plurals choose on the counts.
 export struct NoticeData {
@@ -25,6 +25,13 @@ export global NoticeWords {
                 text: data.second-count == 1
                     ? @tr("Analysis of {0} complete · {1} file in {2} folder" | "Analysis of {0} complete · {1} files in {2} folder" % data.count, data.drive, data.count-text, data.second-count-text)
                     : @tr("Analysis of {0} complete · {1} file in {2} folders" | "Analysis of {0} complete · {1} files in {2} folders" % data.count, data.drive, data.count-text, data.second-count-text),
+                kind: NoticeKind.success,
+            };
+        }
+        if data.what == NoticeWhat.rows-copied {
+            // § 6.3 «Copy the selection as a list»: «12 rows copied».
+            return {
+                text: @tr("{0} row copied" | "{0} rows copied" % data.count, data.count-text),
                 kind: NoticeKind.success,
             };
         }

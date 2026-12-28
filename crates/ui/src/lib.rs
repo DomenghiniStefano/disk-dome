@@ -13,6 +13,7 @@ pub mod generated {
 }
 
 pub mod commands;
+pub mod context_menu;
 pub mod design_system;
 pub mod drive_fit;
 pub mod drives;
