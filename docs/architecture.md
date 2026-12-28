@@ -18,7 +18,7 @@ fields, text).
 | `crates/dome-ui-headless` | `dome-ui-headless` | the off-screen Slint platform (software renderer into a buffer) of the UI tests and measurements, and the tests' shared helpers: gestures, pixels, waits named after the Motion tokens, accessibility queries |
 | `crates/cli` | `diskdome-cli` | scan benchmarks and exports; every engine change is measured here |
 | `crates/scanner` | `diskdome-scanner` | the small elevated component of scan mode 1: reads one volume's `$MFT` and hands the tree to the interface (§ Administrator rights); no cfg of its own |
-| `crates/platform` | `diskdome-platform` | OS services outside the scanners: process memory, this PC's volumes as This PC names them (`volumes`) and a volume's free space (`GetDiskFreeSpaceExW`), Windows' own tools for «Windows' space» (opened never elevated), the window's own title bar, the directory walk's folder listing (`listing`, with NTFS record numbers), the elevated scan's launch and hand-over (`elevated`), the scan summaries' folder by volume serial and the deletion of the old ones (`summaries`), Windows' app theme, «Animation effects» and list separator (`appearance`), the file actions (`file_ops`: Recycle Bin and its restore, permanent delete that never goes through a link, rename, move and copy, one item per call, through long paths, never elevated), the shell commands (`shell`: open with the item's program, Show in File Explorer with one window per folder, Windows' Properties, a terminal — Windows Terminal, else PowerShell —, a web page, Windows' version; the `open` verb only, never elevated), the clipboard (`clipboard`: text, files as File Explorer puts them with copy or cut, an image) and Windows' folder picker and Save As (`pickers`) |
+| `crates/platform` | `diskdome-platform` | OS services outside the scanners: process memory, this PC's volumes as This PC names them (`volumes`) and a volume's free space (`GetDiskFreeSpaceExW`), Windows' own tools for «Windows' space» (opened never elevated), the window's own title bar, the directory walk's folder listing (`listing`, with NTFS record numbers), the elevated scan's launch and hand-over (`elevated`), the scan summaries' folder by volume serial and the deletion of the old ones (`summaries`), Windows' app theme, «Animation effects» and list separator (`appearance`), the file actions (`file_ops`: Recycle Bin and its restore, permanent delete that never goes through a link, rename, move and copy, one item per call, through long paths, never elevated), the shell commands (`shell`: open with the item's program, Show in File Explorer with one window per folder, Windows' Properties, a terminal — Windows Terminal, else PowerShell —, a web page, Windows' version; the `open` verb only, never elevated), the clipboard (`clipboard`: text, files as File Explorer puts them with copy or cut, an image), Windows' folder picker and Save As (`pickers`) and the owners' account names (`accounts`) |
 
 Packages are prefixed `diskdome-` because `core` is the name of Rust's own core library.
 
@@ -49,6 +49,8 @@ derived:     built on first use, dropped by `finish`, kept right by the edits: t
              (Vec<u32>), every file's extension number (Vec<u16>, its row in the table of the distinct extensions with
              their category) and the extra hard links sorted by what a file's names share (Vec<u32>)
 generation:  u64       bumped by every edit and every `finish`
+side:        Side      rare data from the MFT, in side tables (below); empty for a walk
+volume:      Option<VolumeFacts>  the volume's numbers from the elevated scanner; None for a walk
 ```
 
 An entry's index is the scanner's own dense number: for NTFS, the MFT record number. The scanner writes each
@@ -89,6 +91,33 @@ drive at a time (the latest change waits for the running one, replacing any that
 count overtaken by the next is dropped, and hands Explore the `FilteredTotals` with the folders that stay
 (`explore_tree::RowFilter`): the tree's rows, the File list, the map's dim and the side panel's statistics all read
 that one count.
+
+### Side tables
+
+Rare data (`docs/screens.md` § 4.8 › Memory) lives beside the arrays in `diskdome_core::Side` (`crates/core/src/side.rs`):
+tables sorted by entry and found by binary search (`Keyed<T>`: the keys, then the values), texts and SIDs laid end to
+end with the end of each (`Packed`), never one field per entry and never a hash map. An NTFS scan fills them; a walk
+leaves them empty, so every accessor answers `None` or 0 there (Statistics says «Not available folder by folder»).
+
+| Table | Key | Value | Read through |
+| --- | --- | --- | --- |
+| `owner_sids` | owner number (`OwnerId`, `u16`) | the owner's SID, as Windows stores it | `Tree::owner_sid` |
+| `owners` | security descriptor number (`Tree::security`) | owner number | `Tree::owner(i) -> Option<OwnerId>` |
+| `links`, `link_targets` | entry | junction, symbolic link or app alias, and the target («C:\Users») | `Tree::link_target(i) -> Option<LinkTarget>` |
+| `downloads`, `download_sources` | entry | where it came from: the download's address, else the page's, else empty | `Tree::download_source(i) -> Option<&str>` |
+| `streams` | entry | its alternate data streams | `Tree::streams(i) -> u16` |
+| `folder_sequences` | folder | its MFT sequence number | `Tree::folder_reference(i) -> Option<u64>` (record and sequence) |
+
+`Tree::volume` holds `VolumeFacts { cluster, mft_bytes, mft_records_in_use, usn_bytes, usn_first_time }` (§ 4.6 NTFS):
+the journal's bytes are `NextUsn − FirstUsn`, its first time the time stamp of its oldest record. A download's address
+is shown on screen only and never written to the log. The owner's name comes from
+`diskdome_platform::accounts::name_of(sid) -> Option<AccountName { short, full }>` (`LookupAccountSidW`, the user's own
+rights). The model's edits never touch the tables: an index keeps its data, a new entry (an insert, a folder scanned
+again) has none.
+
+Cost: a folder's sequence number takes 6 bytes per folder (about 0.75 byte per entry with a folder every 8 entries);
+the rest scales with the rare entries only (a link or a download: 4 bytes of key, 4 of end and its text; a stream
+count: 6 bytes; the owners: a few hundred bytes). `diskdome-cli scan` prints the tables' size.
 
 ### The views' numbers
 
@@ -168,8 +197,18 @@ API hides the inner flags of cloud placeholders), hard links for 99.97%. `verify
 3. Each record is parsed in place (fixup, `$STANDARD_INFORMATION`, `$FILE_NAME`, unnamed `$DATA`) into its
    own slot: the record number is the index, so no hash map and no lock (`ntfs-reader`'s benchmark: 3.8 s with
    a `Vec`, 5.3 s with a `HashMap`). Names go to a per-chunk buffer, joined into one at the end.
-4. Extension records (attribute lists) and second hard links are collected per chunk and merged after.
-5. Sum sizes in one bottom-up pass (sequential: 0.55 s for 14 million entries; parallel only if it matters).
+4. Extension records (attribute lists) and second hard links are collected per chunk and merged after. So is each
+   record's side data (`crates/scan-ntfs/src/side.rs`), keyed by its base record: a folder's sequence number, the
+   named `$DATA` streams (Windows' `WofCompressedData` is storage, not an alternate stream), the resident reparse
+   point (junction or mount point, symbolic link: the print name, else the substitute name without `\??\`; app
+   alias: its program) and the resident `Zone.Identifier` (zone 3 or 4: `HostUrl`, else `ReferrerUrl`). The merge
+   sorts them by entry into `Tree::side`.
+5. On a volume (`Source::security_descriptors`, `Source::journal`): `$Secure:$SDS` is read from the runs of record 9
+   (at most 256 MB; runs continued in an attribute list are left out) and each descriptor's owner SID kept once
+   (`$SDS` is written in 256 KiB blocks each followed by its mirror, skipped); the USN journal is queried
+   (`FSCTL_QUERY_USN_JOURNAL`) and read once from its first record (`FSCTL_READ_USN_JOURNAL`), read-only. Every
+   length and offset read there, as in the records, is checked before use.
+6. Sum sizes in one bottom-up pass (sequential: 0.55 s for 14 million entries; parallel only if it matters).
 
 Measured (`scan --synthetic 14300000`, Ryzen 7 9700X, 8 cores): parsing and building 1.1 s in all
 (read+parse 0.46 s on 16 threads, merge 0.06 s, totals 0.55 s). On a real drive the read is the bound: a
@@ -335,8 +374,9 @@ Mode 1 (`diskdome_platform::elevated`, the binary `diskdome-scanner` of `crates/
 - A scanner that does not end within `STOP_GRACE` (5 s) of a stop request (a read stuck on a failing or sleeping
   drive) is ended by the interface with `TerminateProcess` on the process handle `ShellExecuteExW` returned.
 - At the end it writes the tree into a second mapping, `<name>-tree`, of exactly the tree's size, in the flat format
-  of `elevated::handover` (a header, then every array of the model 8-aligned, the name pages end to end), sets the
-  status and waits until the interface has opened it (or its heartbeat stops), then exits.
+  of `elevated::handover` (version 4: a header with the lengths and the volume's facts, then every array of the model
+  and of its side tables 8-aligned, the name pages end to end), sets the status and waits until the interface has
+  opened it (or its heartbeat stops), then exits.
 - Both mappings carry the descriptor `O:<user>D:P(A;;GA;;;<user>)`: owned by this user and open to this user only;
   creating over an existing name fails. Each side checks the owner of the mapping it opens (`GetSecurityInfo`,
   `EqualSid`): a scanner elevated as another account refuses (`CallerRejected`). The tree's mapping also carries the
@@ -352,7 +392,9 @@ Mode 1 (`diskdome_platform::elevated`, the binary `diskdome-scanner` of `crates/
   size stops at `u64::MAX`, it never wraps to a small number or panics.
 - The interface checks every length, offset and index of the tree, and that it is a tree (each child listed once, in
   its own parent's list, the root in none, every entry flagged linked either the root or in a list), before building
-  it (`handover::read_tree`); a mapping whose pages are not committed is refused.
+  it (`handover::read_tree`); a mapping whose pages are not committed is refused. The side tables are checked too
+  (`BadSide`): keys strictly increasing and inside the tree, sequence numbers on folders only, owners that exist,
+  every SID whole, every text UTF-8, every link of a known kind, the volume's facts within their fields.
 - The scanner is linked with `/DEPENDENTLOADFLAG:0x800` (`crates/scanner/build.rs`): the DLLs it imports load from
   System32 only, never from its own folder.
 - **Requirement for the installer:** mode 1 is offered only when DiskDome runs from a folder standard users cannot
