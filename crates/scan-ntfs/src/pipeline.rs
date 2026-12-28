@@ -84,11 +84,9 @@ pub trait Source: Sync {
     fn cluster_size(&self) -> u32 {
         4096
     }
-    /// `$Secure`'s `$SDS` stream, every security descriptor of the volume: where the owners come from. `None` where
-    /// it cannot be read (a dump, a generator).
-    fn security_descriptors(&self) -> Option<Vec<u8>> {
-        None
-    }
+    /// Hands `$Secure`'s `$SDS` stream, every security descriptor of the volume, to `read`: where the owners come
+    /// from. Nothing where it cannot be read (a dump, a generator).
+    fn security_descriptors(&self, _read: &mut dyn FnMut(&[u8])) {}
     /// The USN journal: the bytes of records it holds, and the output of `FSCTL_READ_USN_JOURNAL` from its first
     /// record. `None` where there is none to read.
     fn journal(&self) -> Option<(u64, Vec<u8>)> {
@@ -607,11 +605,11 @@ pub fn scan_with_progress(
         .collect();
     report.records_in_use = outs.iter().map(|o| o.records_in_use).sum();
     drop(outs);
-    tree.side = side::merge(&sides);
+    tree.side = side::merge(&sides, to_u32(tree.len() as u64));
     drop(sides);
-    if let Some(sds) = source.security_descriptors() {
-        (tree.side.owner_sids, tree.side.owners) = side::owners_from_sds(&sds);
-    }
+    source.security_descriptors(&mut |sds| {
+        (tree.side.owner_sids, tree.side.owners) = side::owners_from_sds(sds);
+    });
     let (usn_bytes, usn_first_time) = source.journal().map_or((0, 0), |(bytes, read)| {
         (bytes, side::first_usn_time(&read).unwrap_or(0))
     });
@@ -631,6 +629,12 @@ pub fn scan_with_progress(
             0
         };
     }
+    // A folder record in use but with no name is no entry: its sequence number goes too, as the hand-over refuses
+    // one on anything but a folder.
+    let flags = &tree.flags;
+    tree.side
+        .folder_sequences
+        .retain(|i| flags.get(i as usize).is_some_and(|f| f & flag::DIR != 0));
     report.merge = start.elapsed();
 
     let start = Instant::now();

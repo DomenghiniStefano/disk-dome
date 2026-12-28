@@ -701,6 +701,50 @@ mod tests {
     }
 
     #[test]
+    fn a_scan_with_odd_records_is_handed_over_whole() {
+        use diskdome_scan_ntfs::record::NS_WIN32;
+        use diskdome_scan_ntfs::synthetic::{MemorySource, RecordSpec, write_record};
+        use diskdome_scan_ntfs::{Options, scan};
+
+        const RS: usize = 1024;
+        const STREAM: &[(&str, &[u8])] = &[("x", b"y")];
+        let mut data = vec![0u8; 24 * RS];
+        let (records, _) = data.as_chunks_mut::<RS>();
+        for (r, rec) in records.iter_mut().enumerate() {
+            let r = r as u64;
+            let spec = match r {
+                5 => RecordSpec {
+                    dir: true,
+                    names: &[(5, ".", NS_WIN32)],
+                    ..RecordSpec::default()
+                },
+                // A folder record in use with no name: the scan leaves it out of the tree.
+                16 => RecordSpec {
+                    dir: true,
+                    ..RecordSpec::default()
+                },
+                // A stale extension record naming a base record past the `$MFT`, with a stream.
+                17 => RecordSpec {
+                    base: 999,
+                    streams: STREAM,
+                    ..RecordSpec::default()
+                },
+                _ => continue,
+            };
+            write_record(rec, r, &spec);
+        }
+        let source = MemorySource {
+            data,
+            record_size: RS,
+        };
+        let (tree, _) = scan(&source, &Options::default()).expect("scanned");
+        let back =
+            read_tree(&encode(&tree)).expect("the interface takes what the scanner hands over");
+        assert_eq!(back.folder_reference(16), None);
+        assert_eq!(back.streams(17), 0);
+    }
+
+    #[test]
     fn a_truncated_hand_over_is_rejected() {
         let bytes = encode(&sample());
         for cut in [0, HEADER - 1, HEADER, bytes.len() - 1] {

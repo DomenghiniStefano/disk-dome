@@ -12,6 +12,9 @@ pub struct AccountName {
 
 /// The names of the account `sid` (its bytes as Windows stores them); `None` for bytes that are not one whole SID, or
 /// an account Windows no longer knows (a deleted user).
+///
+/// May block for seconds: a domain account is asked of the domain controller over the network. Call it from a worker,
+/// never the interface's thread, and keep the answer per `OwnerId` (a scan has a few dozen owners).
 #[cfg(windows)]
 pub fn name_of(sid: &[u8]) -> Option<AccountName> {
     use std::ptr::{null, null_mut};

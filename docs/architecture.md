@@ -112,8 +112,9 @@ leaves them empty, so every accessor answers `None` or 0 there (Statistics says 
 the journal's bytes are `NextUsn − FirstUsn`, its first time the time stamp of its oldest record. A download's address
 is shown on screen only and never written to the log. The owner's name comes from
 `diskdome_platform::accounts::name_of(sid) -> Option<AccountName { short, full }>` (`LookupAccountSidW`, the user's own
-rights). The model's edits never touch the tables: an index keeps its data, a new entry (an insert, a folder scanned
-again) has none.
+rights; it may block on the network for a domain account, so it is asked on a worker and kept per owner). The
+model's edits never touch the tables: an index keeps its data, a new entry (an insert, a folder scanned again) has
+none.
 
 Cost: a folder's sequence number takes 6 bytes per folder (about 0.75 byte per entry with a folder every 8 entries);
 the rest scales with the rare entries only (a link or a download: 4 bytes of key, 4 of end and its text; a stream
@@ -202,10 +203,14 @@ API hides the inner flags of cloud placeholders), hard links for 99.97%. `verify
    named `$DATA` streams (Windows' `WofCompressedData` is storage, not an alternate stream), the resident reparse
    point (junction or mount point, symbolic link: the print name, else the substitute name without `\??\`; app
    alias: its program) and the resident `Zone.Identifier` (zone 3 or 4: `HostUrl`, else `ReferrerUrl`). The merge
-   sorts them by entry into `Tree::side`.
+   sorts them by entry into `Tree::side` and keeps only what the tree holds, as the hand-over refuses the rest: no key
+   past the entries (a stale extension record naming a base record the `$MFT` does not have), no sequence number on a
+   folder record left out for having no name.
 5. On a volume (`Source::security_descriptors`, `Source::journal`): `$Secure:$SDS` is read from the runs of record 9
-   (at most 256 MB; runs continued in an attribute list are left out) and each descriptor's owner SID kept once
-   (`$SDS` is written in 256 KiB blocks each followed by its mirror, skipped); the USN journal is queried
+   (at most 64 MB, parsed in the buffer it was read into; runs continued in an attribute list are left out) and each
+   descriptor's owner SID kept once, found again through a `BTreeMap` for that pass only (`$SDS` is written in
+   256 KiB blocks each followed by its mirror, skipped; descriptor numbers past 16 bits, which `Tree::security` never
+   holds, are skipped too); the USN journal is queried
    (`FSCTL_QUERY_USN_JOURNAL`) and read once from its first record (`FSCTL_READ_USN_JOURNAL`), read-only. Every
    length and offset read there, as in the records, is checked before use.
 6. Sum sizes in one bottom-up pass (sequential: 0.55 s for 14 million entries; parallel only if it matters).
