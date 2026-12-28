@@ -1,8 +1,10 @@
 //! An NTFS volume's USN change journal, read with the user's own rights (`docs/architecture.md` › Keeping the model
 //! current, `docs/screens.md` § 6.17): what changes on the drive while DiskDome is open, without a rescan.
 //!
-//! The journal is read with `FSCTL_READ_UNPRIVILEGED_USN_JOURNAL`, which Windows allows a standard user, from a volume
-//! handle opened for attributes only; a changed file's sizes come from `OpenFileById` with the same rights. Nothing here
+//! The journal is read with `FSCTL_READ_UNPRIVILEGED_USN_JOURNAL`, which Windows allows a standard user, from a handle
+//! on the drive's root folder opened for attributes only: on a volume handle (`\\.\C:`) a standard user's
+//! `FSCTL_QUERY_USN_JOURNAL` fails with `ERROR_INVALID_FUNCTION`, and the volume cannot be opened for more. That read
+//! withholds every name, so a changed file's name and sizes come from `OpenFileById` with the same rights. Nothing here
 //! writes, deletes or moves anything, and nothing asks for elevation (rule 4). A read blocks in Windows until the
 //! journal grows (`BytesToWaitFor`), so an idle drive costs no CPU.
 
@@ -22,6 +24,26 @@ pub enum UsnError {
     Wrapped,
     /// The volume is no longer there (unplugged, dismounted).
     VolumeGone,
+}
+
+/// The call that failed and Windows' own code: for the log and the probe, never for a sentence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UsnFailure {
+    pub error: UsnError,
+    pub call: UsnCall,
+    /// The Win32 error code (`GetLastError`); 0 outside Windows.
+    pub code: u32,
+}
+
+/// The step of [`Journal`] that failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UsnCall {
+    /// `CreateFileW` on the drive's root folder.
+    Open,
+    /// `FSCTL_QUERY_USN_JOURNAL`.
+    Query,
+    /// `FSCTL_READ_UNPRIVILEGED_USN_JOURNAL`.
+    Read,
 }
 
 /// One record of the journal, as Windows wrote it.
@@ -86,10 +108,19 @@ const RECORD_VERSION: u16 = 2;
 #[cfg_attr(not(windows), allow(dead_code))]
 const RECORD_HEADER: usize = 60;
 
+/// What a file opened by its reference says of itself now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    /// Its name; empty for the drive's root.
+    pub name: String,
+    pub stat: Stat,
+}
+
 /// Folds a batch of records into one change per file, in the order each file first appears (a folder created before
-/// the files put in it comes first), carrying the file's state from its last record. `stat` gives a file's sizes and
-/// dates by reference, asked only after a change that can alter them.
-pub fn fold(records: &[UsnRecord], stat: impl Fn(u64) -> Option<Stat>) -> Vec<FileChange> {
+/// the files put in it comes first), carrying the file's state from its last record. `find` opens a file by reference,
+/// asked only when its record has no name (the unprivileged read gives none) or after a change that can alter its
+/// sizes and dates.
+pub fn fold(records: &[UsnRecord], mut find: impl FnMut(u64) -> Option<Found>) -> Vec<FileChange> {
     let mut last: Vec<&UsnRecord> = Vec::new();
     let mut at: HashMap<u64, usize> = HashMap::new();
     for record in records {
@@ -102,12 +133,12 @@ pub fn fold(records: &[UsnRecord], stat: impl Fn(u64) -> Option<Stat>) -> Vec<Fi
         }
     }
     last.into_iter()
-        .filter_map(|record| change_of(record, &stat))
+        .filter_map(|record| change_of(record, &mut find))
         .collect()
 }
 
 /// What a file's last record says it is now.
-fn change_of(r: &UsnRecord, stat: &impl Fn(u64) -> Option<Stat>) -> Option<FileChange> {
+fn change_of(r: &UsnRecord, find: &mut impl FnMut(u64) -> Option<Found>) -> Option<FileChange> {
     let record = record_number(r.file);
     if r.reason & REASON_FILE_DELETE != 0 {
         return Some(FileChange::Gone { record });
@@ -119,13 +150,20 @@ fn change_of(r: &UsnRecord, stat: &impl Fn(u64) -> Option<Stat>) -> Option<FileC
     }
     let dir = r.attributes & FILE_ATTRIBUTE_DIRECTORY != 0;
     let asks = !dir && r.reason & STAT_REASONS != 0;
+    let nameless = r.name.is_empty();
+    let found = if asks || nameless { find(r.file) } else { None };
+    let stat = found.as_ref().filter(|_| asks).map(|f| f.stat);
+    let name = match found {
+        Some(f) if nameless => f.name,
+        Some(_) | None => r.name.clone(),
+    };
     Some(FileChange::Now {
         record,
         parent: record_number(r.parent),
-        name: r.name.clone(),
+        name,
         dir,
         attrs: attr::from_windows(r.attributes),
-        stat: if asks { stat(r.file) } else { None },
+        stat,
     })
 }
 
@@ -191,10 +229,20 @@ fn u64_at(buf: &[u8], off: usize) -> Option<u64> {
     Some(u64::from_le_bytes(buf.get(off..off + 8)?.try_into().ok()?))
 }
 
+/// The last component of a path Windows gives for a handle (`\Users\me\a.txt`): the file's name, empty for the root.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn file_name(path: &[u16]) -> String {
+    let start = path
+        .iter()
+        .rposition(|&unit| unit == u16::from(b'\\'))
+        .map_or(0, |k| k + 1);
+    String::from_utf16_lossy(&path[start..])
+}
+
 impl Journal {
-    /// The changes `records` describe, one per file, sizes asked through this journal's volume.
-    pub fn changes(&self, records: &[UsnRecord]) -> Vec<FileChange> {
-        fold(records, |file| self.stat(file))
+    /// The changes `records` describe, one per file, names and sizes asked through this journal's volume.
+    pub fn changes(&mut self, records: &[UsnRecord]) -> Vec<FileChange> {
+        fold(records, |file| self.find(file))
     }
 }
 
@@ -204,6 +252,7 @@ pub use win::Journal;
 #[cfg(windows)]
 mod win {
     use std::ffi::c_void;
+    use std::mem::offset_of;
     use std::ptr::{null, null_mut};
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -216,9 +265,9 @@ mod win {
     };
     use windows_sys::Win32::Storage::FileSystem::{
         CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-        FILE_FLAG_OVERLAPPED, FILE_ID_DESCRIPTOR, FILE_ID_DESCRIPTOR_0, FILE_READ_ATTRIBUTES,
-        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FileIdType, OPEN_EXISTING,
-        OpenFileById,
+        FILE_FLAG_OVERLAPPED, FILE_ID_DESCRIPTOR, FILE_ID_DESCRIPTOR_0, FILE_NAME_INFO,
+        FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FileIdType,
+        FileNameInfo, GetFileInformationByHandleEx, OPEN_EXISTING, OpenFileById,
     };
     use windows_sys::Win32::System::IO::{
         CancelIoEx, DeviceIoControl, GetOverlappedResult, GetOverlappedResultEx, OVERLAPPED,
@@ -229,7 +278,9 @@ mod win {
     };
     use windows_sys::Win32::System::Threading::INFINITE;
 
-    use super::{RECORD_VERSION, UsnError, UsnRecord, parse};
+    use super::{
+        Found, RECORD_VERSION, UsnCall, UsnError, UsnFailure, UsnRecord, file_name, parse, u32_at,
+    };
 
     /// One read's records at most: about 2,500 changes.
     const BUFFER_BYTES: usize = 256 * 1024;
@@ -241,10 +292,12 @@ mod win {
 
     /// A volume's journal, read from where it was when opened.
     pub struct Journal {
+        /// The drive's root folder: the journal calls and `OpenFileById` take any handle on the volume.
         volume: HANDLE,
         id: u64,
         next: i64,
-        /// `u64`s keep the records 8-byte aligned, as Windows writes them.
+        /// `u64`s keep the records 8-byte aligned, as Windows writes them. Once a read is parsed it holds the paths
+        /// asked by [`Journal::find`], which fit: the longest is 64 KiB.
         buffer: Vec<u64>,
     }
 
@@ -260,8 +313,9 @@ mod win {
 
     impl Journal {
         /// Opens drive `letter`'s journal with the user's own rights, at its end: the changes from now on.
-        pub fn open(letter: char) -> Result<Self, UsnError> {
-            let path: Vec<u16> = format!(r"\\.\{letter}:")
+        pub fn open(letter: char) -> Result<Self, UsnFailure> {
+            // The root folder, not the volume: a standard user's journal calls are refused on `\\.\C:`.
+            let path: Vec<u16> = format!(r"{letter}:\")
                 .encode_utf16()
                 .chain(std::iter::once(0))
                 .collect();
@@ -273,12 +327,13 @@ mod win {
                     SHARE_ALL,
                     null(),
                     OPEN_EXISTING,
-                    FILE_FLAG_OVERLAPPED,
+                    // A folder opens only with backup semantics, which ask for no privilege when none is held.
+                    FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED,
                     null_mut(),
                 )
             };
             if volume == INVALID_HANDLE_VALUE {
-                return Err(error(last_error()));
+                return Err(failure(UsnCall::Open, last_error()));
             }
             let mut journal = Self {
                 volume,
@@ -299,7 +354,7 @@ mod win {
                     None,
                 )
             };
-            queried.map_err(error)?;
+            queried.map_err(|code| failure(UsnCall::Query, code))?;
             journal.id = data.UsnJournalID;
             journal.next = data.NextUsn;
             Ok(journal)
@@ -307,7 +362,7 @@ mod win {
 
         /// The records written since the last read. Waits in Windows until there is one, or until `stop` is set (then
         /// the batch is empty and the next read starts where this one would have).
-        pub fn read(&mut self, stop: &AtomicBool) -> Result<Vec<UsnRecord>, UsnError> {
+        pub fn read(&mut self, stop: &AtomicBool) -> Result<Vec<UsnRecord>, UsnFailure> {
             let input = READ_USN_JOURNAL_DATA_V1 {
                 StartUsn: self.next,
                 ReasonMask: u32::MAX,
@@ -335,7 +390,7 @@ mod win {
             } {
                 Ok(done) => (done as usize).min(capacity),
                 Err(ERROR_OPERATION_ABORTED) => return Ok(Vec::new()),
-                Err(code) => return Err(error(code)),
+                Err(code) => return Err(failure(UsnCall::Read, code)),
             };
             // SAFETY: the buffer's `u64`s seen as bytes, `done` of them written by the read.
             let bytes =
@@ -347,9 +402,10 @@ mod win {
             Ok(records)
         }
 
-        /// A file's sizes and dates by reference, opened for attributes only with the user's rights; `None` when it is
-        /// gone or the user may not open it.
-        pub fn stat(&self, file: u64) -> Option<Stat> {
+        /// A file's name, sizes and dates by reference, opened for attributes only with the user's rights; `None` when
+        /// it is gone or the user may not open it. The name is the last one of the path Windows gives the handle
+        /// (any of a hard-linked file's names), empty when Windows gives none.
+        pub fn find(&mut self, file: u64) -> Option<Found> {
             let id = FILE_ID_DESCRIPTOR {
                 dwSize: size_of::<FILE_ID_DESCRIPTOR>() as u32,
                 Type: FileIdType,
@@ -372,14 +428,50 @@ mod win {
                 return None;
             }
             let info = crate::handle_info(handle);
+            let name = self.name_of(handle).unwrap_or_default();
             // SAFETY: the handle came from OpenFileById and is closed once.
             unsafe { CloseHandle(handle) };
-            info.map(|i| Stat {
-                size: i.size,
-                alloc: i.alloc,
-                mtime: i.mtime,
-                ctime: i.ctime,
+            info.map(|i| Found {
+                name,
+                stat: Stat {
+                    size: i.size,
+                    alloc: i.alloc,
+                    mtime: i.mtime,
+                    ctime: i.ctime,
+                },
             })
+        }
+
+        /// An open file's name: the last component of its path from the volume's root (`FileNameInfo`), read into the
+        /// records' buffer.
+        fn name_of(&mut self, handle: HANDLE) -> Option<String> {
+            let capacity = self.buffer.len() * size_of::<u64>();
+            // SAFETY: the handle is open; the buffer is writable for `capacity` bytes and aligned for FILE_NAME_INFO.
+            let ok = unsafe {
+                GetFileInformationByHandleEx(
+                    handle,
+                    FileNameInfo,
+                    self.buffer.as_mut_ptr().cast(),
+                    capacity as u32,
+                )
+            } != 0;
+            if !ok {
+                return None;
+            }
+            // SAFETY: the buffer's `u64`s seen as bytes, all of them initialised.
+            let bytes =
+                unsafe { std::slice::from_raw_parts(self.buffer.as_ptr().cast::<u8>(), capacity) };
+            // FILE_NAME_INFO: the path's length in bytes, then the path.
+            let len = u32_at(bytes, 0)? as usize;
+            let at = offset_of!(FILE_NAME_INFO, FileName);
+            let units: Vec<u16> = bytes
+                .get(at..at + len)?
+                .as_chunks::<{ size_of::<u16>() }>()
+                .0
+                .iter()
+                .map(|pair| u16::from_le_bytes(*pair))
+                .collect();
+            Some(file_name(&units))
         }
     }
 
@@ -453,6 +545,14 @@ mod win {
         unsafe { GetLastError() }
     }
 
+    fn failure(call: UsnCall, code: u32) -> UsnFailure {
+        UsnFailure {
+            error: error(code),
+            call,
+            code,
+        }
+    }
+
     fn error(code: u32) -> UsnError {
         match code {
             ERROR_ACCESS_DENIED => UsnError::AccessDenied,
@@ -474,18 +574,22 @@ pub struct Journal;
 
 #[cfg(not(windows))]
 impl Journal {
-    pub fn open(_letter: char) -> Result<Self, UsnError> {
-        Err(UsnError::NotActive)
+    pub fn open(_letter: char) -> Result<Self, UsnFailure> {
+        Err(UsnFailure {
+            error: UsnError::NotActive,
+            call: UsnCall::Open,
+            code: 0,
+        })
     }
 
     pub fn read(
         &mut self,
         _stop: &std::sync::atomic::AtomicBool,
-    ) -> Result<Vec<UsnRecord>, UsnError> {
+    ) -> Result<Vec<UsnRecord>, UsnFailure> {
         Ok(Vec::new())
     }
 
-    pub fn stat(&self, _file: u64) -> Option<Stat> {
+    pub fn find(&mut self, _file: u64) -> Option<Found> {
         None
     }
 }
@@ -496,8 +600,9 @@ mod tests {
     use diskdome_core::changes::{FileChange, Stat};
 
     use super::{
-        REASON_BASIC_INFO_CHANGE, REASON_DATA_EXTEND, REASON_FILE_CREATE, REASON_FILE_DELETE,
-        REASON_HARD_LINK_CHANGE, UsnRecord, fold, parse, record_number,
+        Found, REASON_BASIC_INFO_CHANGE, REASON_DATA_EXTEND, REASON_FILE_CREATE,
+        REASON_FILE_DELETE, REASON_HARD_LINK_CHANGE, UsnRecord, file_name, fold, parse,
+        record_number,
     };
 
     /// A version 2 record as Windows lays it out, 8-byte aligned.
@@ -585,9 +690,12 @@ mod tests {
     #[test]
     fn a_file_folds_into_its_last_state_in_its_first_place() {
         let stat = |file: u64| {
-            (file == FILE).then_some(Stat {
-                size: 9,
-                ..Stat::default()
+            (file == FILE).then(|| Found {
+                name: "a name the record's own wins over".to_string(),
+                stat: Stat {
+                    size: 9,
+                    ..Stat::default()
+                },
             })
         };
         let records = [
@@ -655,5 +763,46 @@ mod tests {
             stat,
         );
         assert_eq!(asked.get(), 1);
+    }
+
+    /// `USN_REASON_RENAME_NEW_NAME`: keeps the sizes.
+    const RENAMED: u32 = 0x2000;
+
+    #[test]
+    fn a_nameless_record_takes_the_name_found_by_reference() {
+        let found = |file: u64| {
+            (file == FILE).then(|| Found {
+                name: "b.txt".to_string(),
+                stat: Stat {
+                    size: 9,
+                    ..Stat::default()
+                },
+            })
+        };
+        let changes = fold(
+            &[
+                record(FILE, FOLDER, RENAMED, 0, ""),
+                record(9, FOLDER, RENAMED, 0, ""),
+            ],
+            found,
+        );
+        let now = |record, name: &str| FileChange::Now {
+            record,
+            parent: 5,
+            name: name.to_string(),
+            dir: false,
+            attrs: 0,
+            stat: None,
+        };
+        // A rename asks no sizes; a file that cannot be opened keeps no name, and the tree keeps its own.
+        assert_eq!(changes, vec![now(42, "b.txt"), now(9, "")]);
+    }
+
+    #[test]
+    fn a_path_names_its_last_component() {
+        let units = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
+        assert_eq!(file_name(&units(r"\Users\me\città.txt")), "città.txt");
+        assert_eq!(file_name(&units(r"\")), "");
+        assert_eq!(file_name(&units("a.txt")), "a.txt");
     }
 }

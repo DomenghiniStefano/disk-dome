@@ -235,15 +235,20 @@ stale. On the interface's thread Explore takes the read lock once per call and n
 two.
 
 Changes made outside the app come from the volume's USN change journal (`diskdome_platform::usn`), read with the
-user's own rights: `Journal::open(letter)` opens the volume for attributes only and starts at the journal's end, and
-`Journal::read(stop)` (`FSCTL_READ_UNPRIVILEGED_USN_JOURNAL`) waits inside Windows until the journal grows
+user's own rights: `Journal::open(letter)` opens the drive's root folder for attributes only (on the volume itself,
+`\\.\C:`, Windows refuses a standard user's journal calls with `ERROR_INVALID_FUNCTION`) and starts at the journal's
+end, and `Journal::read(stop)` (`FSCTL_READ_UNPRIVILEGED_USN_JOURNAL`) waits inside Windows until the journal grows
 (`BytesToWaitFor`), so an idle drive costs no CPU; the stop flag is looked at every 250 ms and cancels the wait. The
 errors are codes: `AccessDenied` (this user may not read it), `NotActive` (no journal), `Wrapped` (changes were lost:
-«Scan again», § 6.17) and `VolumeGone`. `Journal::changes` folds a batch into one `FileChange` per file, in the order
-each first appears and with its last state: `Gone`, or `Now` with its folder, name, attributes and, after a change that
-can alter them, its sizes and dates (`OpenFileById` with the user's rights; none when the user may not open the file,
-and the tree keeps its own). `diskdome_core::changes::apply` brings the tree to those states through the edits above:
-a change carries a state, not a difference, so one the scan already saw changes nothing. A record of the scan is its
+«Scan again», § 6.17) and `VolumeGone`, each in a `UsnFailure` with the call that failed and Windows' code, for the
+log. `Journal::changes` folds a batch into one `FileChange` per file, in the order each first appears and with its
+last state: `Gone`, or `Now` with its folder, name, attributes and, after a change that can alter them, its sizes and
+dates. The unprivileged read gives no names, so a file is opened by reference (`OpenFileById` with the user's rights)
+for its name, the last component of its path (`FileNameInfo`), and its sizes; when the user may not open it, or it is
+gone since, the tree keeps its own name and sizes. An open waits for whatever a filter driver does to a file just
+written (an antivirus scanning a new `.exe`): up to 2 s each was measured during builds, so a batch's folding can take
+seconds of waiting, not CPU. `diskdome_core::changes::apply` brings the tree to those states through the edits above: a
+change carries a state, not a difference, so one the scan already saw changes nothing. A record of the scan is its
 own slot; a record created since takes a new slot, remembered in `Records`; a change whose folder comes later in the
 batch waits for it, and one whose folder is not in the tree is counted as missed. A name added to or taken from a
 hard-linked file is not followed until the next scan. `diskdome-cli usn C:` reads the journal as the current user and
