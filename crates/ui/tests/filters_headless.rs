@@ -40,6 +40,8 @@ use support::tree::{add, empty};
 /// The tab index of C: and D: in the drive tabs (Start is the first).
 const C_TAB: i32 = 1;
 const D_TAB: i32 = 2;
+/// Real time for a count of the fake drive to end on its worker (it takes well under a millisecond).
+const WORKER_END: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// C: scanned to its end, shown in Explore.
 fn explore_c() -> (Headless, MainWindow) {
@@ -231,6 +233,23 @@ fn the_last_search_wins() {
     let shown = names(&window);
     assert!(shown.contains(&"pagefile.sys".to_owned()), "{shown:?}");
     assert!(!shown.contains(&"photo.jpg".to_owned()), "{shown:?}");
+}
+
+/// A search cleared before its count comes back drops that count: the rows stay the whole tree.
+#[test]
+fn a_count_that_comes_back_after_its_search_was_cleared_is_dropped() {
+    let (mut headless, window) = explore_c();
+    let api = window.global::<FiltersApi>();
+    api.set_text("photo".into());
+    api.invoke_search_requested("photo".into());
+    api.set_text("".into());
+    api.invoke_search_requested("".into());
+    // The worker still runs: real time for it to end, then frames for the poll to take its count.
+    std::thread::sleep(WORKER_END);
+    headless.wait(PAST_BASE);
+    assert!(!api.get_filtering());
+    let shown = names(&window);
+    assert!(shown.contains(&"pagefile.sys".to_owned()), "{shown:?}");
 }
 
 /// § 6.6, Per tab: each drive's tab keeps its own search.
