@@ -717,8 +717,9 @@ not the key's position, so Ctrl+\ works on other layouts too (above Enter on a U
 
 In Explorer's order, the verbs Windows uses (Italian on an Italian Windows):
 
-1. **Open** (Enter) · Show in Explorer (Ctrl+E) · Open terminal here · Windows Properties (Alt+Enter); for a link or
-   a junction, **Go to the target** (Enter) comes first (§ 4.9)
+1. **Open** (Enter) · Open in a new tab (§ 6.16; a file's folder for a file) · Show in Explorer (Ctrl+E) · Open
+   terminal here · Windows Properties (Alt+Enter); for a link or a junction, **Go to the target** (Enter) comes first
+   (§ 4.9)
 2. Copy (Ctrl+C) · Copy full path (Ctrl+Shift+C) · Copy name · Copy parent folder · Copy the selection as a list ·
    Export the selection… (§ 6.18)
 3. Rescan this folder (F5) · Zoom here in the map · Show in the tree · Filter: this extension, this folder
@@ -1246,7 +1247,7 @@ dropped on the icon or the window; the next launches (the tab and section of bef
 | Drop a folder | anywhere in the window | User | as «Choose a folder…» |
 | «Network path…» | Start, «+» | User | type `\\server\share` or pick it under Network; mapped network drives are listed with the drives |
 | Recent | Start, «+» | Saved | reopens the tab with its last scan and updates it |
-| Right-click a folder in Explore › «Open in a new tab» | DiskDome | Scan | a tab of that folder, no new read |
+| Right-click a folder in Explore › «Open in a new tab» | DiskDome | Scan | a new closable tab of that folder, walked as «Choose a folder…» (the scan's own entries are not reused yet) |
 | «Analyze with DiskDome» | File Explorer | User | § 6.20: the drive's tab, the folder inside its scanned drive, its own tab, or a new folder tab |
 | Command line `diskdome D:\Projects` (v1) | terminal | User | as «Analyze with DiskDome» (§ 6.20) |
 

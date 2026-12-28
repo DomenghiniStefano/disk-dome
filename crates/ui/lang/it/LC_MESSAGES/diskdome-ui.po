@@ -240,6 +240,10 @@ msgid "Open a drive or folder"
 msgstr "Apri un disco o una cartella"
 
 msgctxt "CommandTexts"
+msgid "Open in a new tab"
+msgstr "Apri in una nuova scheda"
+
+msgctxt "CommandTexts"
 msgid "Open terminal here"
 msgstr "Apri nel terminale"
 
@@ -1181,6 +1185,62 @@ msgctxt "MenuList"
 msgid "Remove"
 msgstr "Rimuovi"
 
+msgctxt "NetworkLook"
+msgid "A network path starts with two backslashes: \\\\server\\folder."
+msgstr "Un percorso di rete inizia con due barre rovesciate: \\\\server\\cartella."
+
+msgctxt "NetworkLook"
+msgid "Windows is already connected to this server with another account. Disconnect it in File Explorer, then try again."
+msgstr "Windows è già connesso a questo server con un altro account. Disconnettilo da Esplora file, poi riprova."
+
+msgctxt "NetworkLook"
+msgid "{0} does not answer. Check the connection and that the path is right, then try again."
+msgstr "{0} non risponde. Controlla la connessione e che il percorso sia giusto, poi riprova."
+
+msgctxt "NetworkLook"
+msgid "{0} does not let this account in. Ask whoever manages it for access."
+msgstr "{0} non fa entrare questo account. Chiedi l'accesso a chi lo gestisce."
+
+msgctxt "NetworkLook"
+msgid "{0} is a drive: open it from the tabs or the \"+\" menu."
+msgstr "{0} è un'unità: aprila dalle schede o dal menu \"+\"."
+
+msgctxt "NetworkPathDialog"
+msgid "Analyze a network path"
+msgstr "Analizza un percorso di rete"
+
+msgctxt "NetworkPathDialog"
+msgid "Analyze"
+msgstr "Analizza"
+
+msgctxt "NetworkPathDialog"
+msgid "Browse the network…"
+msgstr "Sfoglia la rete…"
+
+msgctxt "NetworkPathDialog"
+msgid "Cancel"
+msgstr "Annulla"
+
+msgctxt "NetworkPathDialog"
+msgid "DiskDome reads it folder by folder with your rights: slower on a slow network, and with no live updates. Mapped network drives are already among the drives."
+msgstr "DiskDome lo legge cartella per cartella con i tuoi permessi: più lento su una rete lenta, e senza aggiornamenti in tempo reale. Le unità di rete connesse sono già tra le unità."
+
+msgctxt "NetworkPathDialog"
+msgid "Network path"
+msgstr "Percorso di rete"
+
+msgctxt "NetworkPathDialog"
+msgid "Recent"
+msgstr "Recenti"
+
+msgctxt "NetworkPathDialog"
+msgid "Windows is asking for a user name and password for this server. DiskDome does not see them or save them."
+msgstr "Windows sta chiedendo nome utente e password per questo server. DiskDome non li vede e non li salva."
+
+msgctxt "NetworkPathDialog"
+msgid "\\\\server\\folder"
+msgstr "\\\\server\\cartella"
+
 msgctxt "NoticeIcon"
 msgid "Done"
 msgstr "Fatto"
@@ -1430,6 +1490,10 @@ msgstr "analizzato oggi alle {0}"
 msgctxt "ScanLook"
 msgid "{0} cannot be found. Check that it is connected, then try again."
 msgstr "{0} non si trova. Controlla che sia collegato, poi riprova."
+
+msgctxt "ScanLook"
+msgid "{0} does not answer. Check the connection and try again."
+msgstr "{0} non risponde. Controlla la connessione e riprova."
 
 msgctxt "ScanLook"
 msgid "{n} folder can't be read without permissions: totals are lower than real."

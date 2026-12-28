@@ -50,6 +50,7 @@ import {
 import { ScanProgress } from "screens/scan-progress.slint";
 import { NoticeApi, NoticeWords } from "screens/notice-api.slint";
 import { OpenManyDialog } from "screens/open-many-dialog.slint";
+import { NetworkPathDialog } from "screens/network-path-dialog.slint";
 
 // Answered by Rust on every window (`src/design_system.rs`, which calls `dome_ui::install!`). One name per line, in
 // byte order (capitals before lowercase: `TabNav` before `TableNav`; rule `sorted-lists`): a new component adds its
@@ -145,7 +146,13 @@ export {
 } from "screens/filters-api.slint";
 export { TableKind } from "screens/explore-api.slint"; // What Explore's table lists (`src/file_list.rs`).
 export { NavApi, Section } from "screens/nav-api.slint";
-export { NoticeApi, NoticeData, NoticeWhat } from "screens/notice-api.slint";
+export { NetworkApi, NetworkProblem } from "screens/network-path-dialog.slint";
+export {
+    NoticeApi,
+    NoticeData,
+    NoticeWhat,
+    NoticeWords,
+} from "screens/notice-api.slint";
 export { OperationsApi } from "screens/main-status-bar.slint";
 export { ScanApi, ScanNotice, ScanView } from "screens/scan-api.slint";
 export { SelectionApi, SelectionTexts } from "screens/selection-api.slint";
@@ -368,6 +375,12 @@ export component MainWindow inherits DomeWindow {
 
     // § 6.5: Open asks before opening more than 10 items.
     OpenManyDialog {
+        width: 100%;
+        height: 100%;
+    }
+
+    // § 6.17: «Network path…».
+    NetworkPathDialog {
         width: 100%;
         height: 100%;
     }

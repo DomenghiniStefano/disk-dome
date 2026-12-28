@@ -6,7 +6,8 @@
 // Each test file that includes this module uses only part of it.
 #![allow(dead_code)]
 
-use std::path::Path;
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -44,14 +45,33 @@ const POLLS: usize = 200;
 /// Longer than any worker of these tests takes on a small tree, on a busy machine.
 const WORKER_LIMIT: Duration = Duration::from_secs(10);
 
-/// The gate every fake walk passes before it returns: open unless the test holds it.
+/// The gate every fake walk passes before it returns: open unless the test holds it; and where the walks started and
+/// the summaries were saved, for the tests of what a scan reads and leaves.
 #[derive(Default)]
 pub struct Walks {
     held: Mutex<bool>,
     opened: Condvar,
+    walked: Mutex<Vec<PathBuf>>,
+    saved: Mutex<Vec<PathBuf>>,
+    finished: Mutex<Vec<PathBuf>>,
 }
 
 impl Walks {
+    /// The roots walked so far, in order.
+    pub fn walked(&self) -> Vec<PathBuf> {
+        self.walked.lock().expect("the walks' roots").clone()
+    }
+
+    /// The roots whose summary was saved so far, in order.
+    pub fn saved(&self) -> Vec<PathBuf> {
+        self.saved.lock().expect("the summaries' roots").clone()
+    }
+
+    /// The roots whose scan's worker has ended, past the point where it saves a summary or not, in order.
+    pub fn finished(&self) -> Vec<PathBuf> {
+        self.finished.lock().expect("the workers' ends").clone()
+    }
+
     /// The walks started from now on wait, until `open` or a stop.
     pub fn hold(&self) {
         *self.held.lock().expect("the walks' gate") = true;
@@ -93,8 +113,18 @@ pub const PAGEFILE_ROW: i32 = 2;
 
 /// The window's scans: the folder walk only (the drive's index is offered only from a protected folder), over the gate.
 fn engines(walks: Arc<Walks>) -> scan::Engines {
+    let saves = walks.clone();
     scan::Engines {
         walk: Arc::new(move |root: &Path, progress: &ScanProgress| {
+            walks
+                .walked
+                .lock()
+                .expect("the walks' roots")
+                .push(root.to_path_buf());
+            WORKER_END.set(Some(WorkerEnd {
+                walks: walks.clone(),
+                root: root.to_path_buf(),
+            }));
             progress.add(FILES, FOLDERS, CAPACITY - FREE);
             walks.pass(progress);
             Ok::<_, ScanError>(FolderScan {
@@ -107,8 +137,14 @@ fn engines(walks: Arc<Walks>) -> scan::Engines {
             Err::<Tree, _>(ElevatedError::Unsupported)
         }),
         index_offered: false,
-        // A test writes nothing into the user's folders.
-        save: Arc::new(|_: &Path, _: &Summary| {}),
+        // A test writes nothing into the user's folders: it only hears where a summary would go.
+        save: Arc::new(move |root: &Path, _: &Summary| {
+            saves
+                .saved
+                .lock()
+                .expect("the summaries' roots")
+                .push(root.to_path_buf());
+        }),
     }
 }
 
@@ -184,4 +220,24 @@ pub fn scan_to_the_end(headless: &mut Headless, window: &MainWindow, at: usize) 
         tab(window, at).state == DriveScanState::Scanned
     });
     headless.wait(PAST_BASE);
+}
+
+thread_local! {
+    // The scan's worker thread that called the walk: its end is heard when the thread ends, after its save point.
+    static WORKER_END: RefCell<Option<WorkerEnd>> = const { RefCell::new(None) };
+}
+
+/// Writes a walk's root into `Walks::finished` as its worker thread ends: the scan's worker saves its summary, or
+/// does not, after the walk returns and before the thread ends, so a test that waits for it knows whether one was saved.
+struct WorkerEnd {
+    walks: Arc<Walks>,
+    root: PathBuf,
+}
+
+impl Drop for WorkerEnd {
+    fn drop(&mut self) {
+        if let Ok(mut finished) = self.walks.finished.lock() {
+            finished.push(self.root.clone());
+        }
+    }
 }

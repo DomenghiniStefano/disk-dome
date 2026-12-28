@@ -35,6 +35,8 @@ export enum ScanNotice {
     stopped,
     // The drive's root cannot be found or opened (it was removed, or it is not a folder).
     not-found,
+    // A network path or drive whose server does not answer (`NetworkUnreachable`, § 6.14).
+    unreachable,
     // Windows refuses to list the drive's root.
     denied,
     // The user said no to the UAC prompt: the index was not read.
@@ -122,6 +124,7 @@ export global ScanLook {
         return notice == ScanNotice.stopped && progress == "" ? @tr("Analysis of {0} stopped: you see what was read, totals are lower than real.", name)
             : notice == ScanNotice.stopped ? @tr("Analysis of {0} stopped at {1}: you see what was read, totals are lower than real.", name, progress)
             : notice == ScanNotice.not-found ? @tr("{0} cannot be found. Check that it is connected, then try again.", name)
+            : notice == ScanNotice.unreachable ? @tr("{0} does not answer. Check the connection and try again.", name)
             : notice == ScanNotice.denied ? @tr("Windows does not let DiskDome read {0}. Check your permissions in File Explorer, then try again.", name)
             : notice == ScanNotice.declined ? @tr("You did not give permission: the drive's index can't be read.")
             : notice == ScanNotice.scanner-missing ? @tr("DiskDome's index reader is missing: reinstall DiskDome to read the index. You can scan {0} folder by folder now.", name)

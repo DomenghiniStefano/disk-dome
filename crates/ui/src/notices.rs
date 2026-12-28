@@ -1,14 +1,54 @@
 //! The window's notices (`ui/screens/notice-api.slint`, `docs/screens.md` § 6.9): Rust raises one with its facts, the
 //! window words it and shows it in its one Toast, in place of the one shown. No notice has an action yet; the first one
-//! that does adds it here.
+//! that does adds it here. A scan's end is also said by Windows' own notification while DiskDome is not in front, when
+//! Settings › General lets it (§ 6.17), through the [`Notifier`] [`use_notifier`] gave: Windows' only from the app's
+//! `main`, a silent one everywhere else, so no test shows a notification.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use diskdome_platform::elevated::Owner;
 use slint::ComponentHandle;
 
-use crate::generated::{MainWindow, NoticeApi, NoticeData};
+use crate::generated::{MainWindow, NoticeApi, NoticeData, NoticeWhat, NoticeWords, WindowApi};
+use crate::{scan, settings};
+
+/// How a notice reaches Windows: the window it comes from and its sentence.
+pub type Notifier = Box<dyn Fn(Option<Owner>, &str)>;
+
+thread_local! {
+    // One main window per thread (each test its own): its notifier lives on its interface's thread.
+    static NOTIFIER: RefCell<Rc<dyn Fn(Option<Owner>, &str)>> = RefCell::new(Rc::new(|_: Option<Owner>, _: &str| {}));
+}
+
+/// Windows' notifications, for the app's own run.
+pub fn system_notifier() -> Notifier {
+    Box::new(|owner, text| {
+        diskdome_platform::notify::notify(owner, diskdome_platform::summaries::APP, text)
+    })
+}
+
+/// Makes `notifier` how the notices of this thread's window reach Windows.
+pub fn use_notifier(notifier: Notifier) {
+    NOTIFIER.set(Rc::from(notifier));
+}
 
 /// Shows `notice` in place of the one shown.
 pub fn show(window: &MainWindow, notice: NoticeData) {
+    if notice.what == NoticeWhat::ScanDone {
+        tell_windows(window, &notice);
+    }
     let api = window.global::<NoticeApi>();
     api.set_notice(notice);
     api.set_raised(api.get_raised().wrapping_add(1));
+}
+
+/// A scan's end said by Windows too, when DiskDome is not the window in front and the settings let it (§ 6.17).
+fn tell_windows(window: &MainWindow, notice: &NoticeData) {
+    if window.global::<WindowApi>().get_active() || !settings::current(window).notify_scan_end {
+        return;
+    }
+    let text = window.global::<NoticeWords>().invoke_text(notice.clone());
+    let notifier = NOTIFIER.with_borrow(Rc::clone);
+    notifier(scan::owner_of(window), &text);
 }

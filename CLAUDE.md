@@ -98,6 +98,11 @@ The app's commands are one list (`src/commands.rs`, their words in `crates/ui/ui
 id, § 6.2 shortcut and keywords, run by the handler its area registers, or disabled with its reason (§ 6.13) until it
 has one. The app menu, the window's keys and the toolbar's and section bar's shortcuts come from it; Help and Report a problem
 open the browser, the system's only from the app's own run (`main_window::run`): every test reaches a silent one.
+«Choose a folder…» (Ctrl+O), a recent path, «Open in a new tab» and «Network path…»
+(`crates/ui/ui/screens/network-path-dialog.slint`, `src/folder_scan.rs`) open a folder or a network path in a closable
+tab of its own, always walked and leaving no summary (`drives::open_folder`); the network dialog checks the path and lets
+Windows ask for a password in its own dialog; a scan that ends while the window is not in front is told by a Windows
+notification. Dropping a folder is not built: Slint 1.19's winit backend hands no dropped file to the app.
 The engine also has the file categories and the totals per extension (`diskdome_core::stats`), the numbers of the Overview, Timeline, Statistics and Big and old (`diskdome_core::views`, the age buckets in `diskdome_core::age_bucket`), the tree's in-place edits with their folder totals (`crates/core/src/edit.rs`, shared as `SharedTree`), the filters' writer (`Filter::written`), this PC's volumes, a volume's free space, Windows' own tools and the file actions, not yet called by
 the interface (`diskdome_platform::file_ops`: Recycle Bin and restore, permanent delete, rename, move, copy). Scan mode 1
 has its elevated scanner, `diskdome-scanner` (`crates/scanner`), and the interface's call
@@ -144,7 +149,7 @@ Full description: `docs/architecture.md`.
 | `crates/dome-ui-headless` | `dome-ui-headless` | the off-screen Slint platform of every UI test and measurement: the software renderer into a buffer |
 | `crates/cli` | `diskdome-cli` | benchmarks and export |
 | `crates/scanner` | `diskdome-scanner` | the small elevated component of scan mode 1: reads one volume's `$MFT`, hands the tree back through shared memory |
-| `crates/platform` | `diskdome-platform` | OS services outside the scanners (process memory, this PC's volumes and their free space, Windows' own tools, the own title bar, the directory walk's folder listing, the elevated scan's launch and hand-over, the scan summaries' folder, the file actions, the shell commands, the clipboard and Windows' pickers) |
+| `crates/platform` | `diskdome-platform` | OS services outside the scanners (process memory, this PC's volumes and their free space, Windows' own tools, the own title bar, the directory walk's folder listing, the elevated scan's launch and hand-over, the scan summaries' folder, the file actions, the shell commands, the clipboard, Windows' pickers, a network share's answer and sign-in, and Windows' notifications) |
 
 - Data flows one way: scanners write into `core`; `ui`, `treemap` and `cli` read without copying.
 - The data model is one array per field with `u32` indices (for NTFS the index is the MFT record number),

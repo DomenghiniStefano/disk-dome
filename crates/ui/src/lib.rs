@@ -24,6 +24,7 @@ pub mod explore_tree;
 pub mod file_list;
 pub mod file_types;
 pub mod filters;
+pub mod folder_scan;
 #[cfg(feature = "kit")]
 pub mod kit;
 #[cfg(feature = "kit")]

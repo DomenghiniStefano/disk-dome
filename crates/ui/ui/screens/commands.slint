@@ -28,6 +28,7 @@ export enum CommandName {
     report,
     about,
     open,
+    open-in-new-tab,
     show-in-explorer,
     open-terminal,
     properties,
@@ -131,6 +132,7 @@ export global CommandTexts {
             : name == CommandName.report ? @tr("Report a problem")
             : name == CommandName.about ? @tr("About DiskDome")
             : name == CommandName.open ? @tr("Open")
+            : name == CommandName.open-in-new-tab ? @tr("Open in a new tab")
             : name == CommandName.show-in-explorer ? @tr("Show in File Explorer")
             : name == CommandName.open-terminal ? @tr("Open terminal here")
             : name == CommandName.properties ? @tr("Properties")

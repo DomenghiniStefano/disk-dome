@@ -649,6 +649,19 @@ pub fn update(window: &MainWindow, change: impl FnOnce(&mut Settings)) {
     apply(window, &settings);
 }
 
+/// Puts `item` first in the recent list `recent`, once by `same` (a path whatever its case, a search as written),
+/// keeping at most `cap` (every recent list, newest first).
+pub fn push_recent(
+    recent: &mut Vec<String>,
+    item: &str,
+    cap: usize,
+    same: impl Fn(&str, &str) -> bool,
+) {
+    recent.retain(|kept| !same(kept, item));
+    recent.insert(0, item.to_owned());
+    recent.truncate(cap);
+}
+
 /// Keeps the window's size and whether it is maximised, as it closes. A minimised or maximised window keeps the size it
 /// had before.
 pub fn remember_window(window: &MainWindow) {
