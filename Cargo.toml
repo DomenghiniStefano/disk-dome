@@ -17,6 +17,10 @@ diskdome-scan-ntfs = { path = "crates/scan-ntfs" }
 diskdome-scan-fs = { path = "crates/scan-fs" }
 diskdome-treemap = { path = "crates/treemap" }
 diskdome-platform = { path = "crates/platform" }
+# The name search's regular expressions (MIT OR Apache-2.0), already in the lock; `regex-syntax`, its parser (same
+# licence and authors), says where a regular expression is wrong, which `regex`'s own error does not.
+regex = "1.13"
+regex-syntax = "0.8"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Security",

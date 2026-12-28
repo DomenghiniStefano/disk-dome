@@ -1,5 +1,6 @@
 //! The written filters of the search field (`docs/screens.md` § 6.6, Written filters): `ext:mp4 size:>1GB vacanze`.
-//! A space means «and», a comma «or» inside a value, a minus in front excludes; keys in English or Italian. A wrong
+//! A space means «and», a comma «or» inside a value, a minus in front excludes; keys in English or Italian. Double
+//! quotes, which no Windows name holds, keep spaces and commas inside one value (`path:"Program Files"`). A wrong
 //! word blocks nothing: it becomes an error (a code with its byte span, for the interface to underline and to word)
 //! and the rest of the search still applies. No clock here: `age:` counts back from the `now` it is given.
 
@@ -20,8 +21,37 @@ pub enum FilterKey {
     Path,
 }
 
+impl FilterKey {
+    /// Whether a minus in front means «without» (`-attr:system`, `-path:Windows`).
+    pub(crate) fn excludable(self) -> bool {
+        match self {
+            FilterKey::Attr | FilterKey::Path => true,
+            FilterKey::Ext
+            | FilterKey::Type
+            | FilterKey::Size
+            | FilterKey::Modified
+            | FilterKey::Age
+            | FilterKey::Owner => false,
+        }
+    }
+
+    /// The key as written in English (`ext`), the form the written filters use.
+    pub(crate) fn name(self) -> &'static str {
+        KEYS.iter()
+            .find(|&&(_, key)| key == self)
+            .map_or("", |&(name, _)| name)
+    }
+}
+
+/// In front of a key: «without».
+pub(crate) const WITHOUT: char = '-';
+/// Ends a key; no Windows name holds one, so `key:` is always meant as a filter.
+pub(crate) const KEY_END: char = ':';
+/// Keeps a value with spaces or commas whole: no Windows name or account holds a double quote.
+pub(crate) const QUOTE: char = '"';
+
 /// Every way to write a key: the English names first (they win a typo's suggestion), then the Italian aliases.
-const KEYS: [(&str, FilterKey); 15] = [
+pub(crate) const KEYS: [(&str, FilterKey); 15] = [
     ("ext", FilterKey::Ext),
     ("type", FilterKey::Type),
     ("size", FilterKey::Size),
@@ -41,7 +71,7 @@ const KEYS: [(&str, FilterKey); 15] = [
 
 /// The categories as the Italian interface names them (`FileTypesTexts` in the Italian `.po`); the English ones are
 /// `FileCategory::name`.
-const ITALIAN_TYPES: [(&str, FileCategory); 12] = [
+pub(crate) const ITALIAN_TYPES: [(&str, FileCategory); 12] = [
     ("video", FileCategory::Video),
     ("immagini", FileCategory::Image),
     ("audio", FileCategory::Audio),
@@ -56,16 +86,21 @@ const ITALIAN_TYPES: [(&str, FileCategory); 12] = [
     ("altro", FileCategory::Other),
 ];
 
-const ATTRIBUTES: [(&str, Attribute); 5] = [
+/// Indexed by `Attribute as usize`.
+pub(crate) const ATTRIBUTES: [(&str, Attribute); Attribute::ALL.len()] = [
     ("hidden", Attribute::Hidden),
     ("system", Attribute::System),
     ("online", Attribute::Online),
     ("link", Attribute::Link),
     ("compressed", Attribute::Compressed),
+    ("readonly", Attribute::ReadOnly),
+    ("encrypted", Attribute::Encrypted),
+    ("temporary", Attribute::Temporary),
+    ("sparse", Attribute::Sparse),
 ];
 
-/// Size units, as File Explorer counts them (by 1024).
-const UNITS: [(&str, u64); 5] = [
+/// Size units, as File Explorer counts them (by 1024), the smallest first.
+pub(crate) const UNITS: [(&str, u64); 5] = [
     ("b", 1),
     ("kb", 1 << 10),
     ("mb", 1 << 20),
@@ -73,7 +108,7 @@ const UNITS: [(&str, u64); 5] = [
     ("tb", 1 << 40),
 ];
 
-const DAY: u32 = 86_400;
+pub(crate) const DAY: u32 = 86_400;
 /// `age:` units: a month counts 30 days, a year 365.
 const AGES: [(char, u32); 4] = [
     ('d', DAY),
@@ -105,7 +140,7 @@ pub enum FilterErrorKind {
     BadDate,
     /// Not `>1y` or `<7d`: a comparison, a whole number, d, w, m or y.
     BadAge,
-    /// None of hidden, system, online, link, compressed.
+    /// None of hidden, system, online, link, compressed, readonly, encrypted, temporary, sparse.
     UnknownAttribute,
     /// The minus works on `attr:` and `path:` only.
     NotExcludable {
@@ -139,16 +174,16 @@ pub struct ParsedSearch {
 pub fn parse_search(input: &str, now: u32) -> ParsedSearch {
     let mut out = ParsedSearch::default();
     let mut text = Vec::new();
-    let base = input.as_ptr() as usize;
-    for word in input.split_whitespace() {
-        let at = word.as_ptr() as usize - base;
-        let (excluded, body) = match word.strip_prefix('-') {
+    for (at, word) in words(input) {
+        let (excluded, body) = match word.strip_prefix(WITHOUT) {
             Some(rest) => (true, rest),
             None => (false, word),
         };
         let body_at = at + word.len() - body.len();
-        // A name never holds a colon on Windows, so `key:` is always meant as a filter.
-        let Some((name, value)) = body.split_once(':').filter(|(name, _)| !name.is_empty()) else {
+        let Some((name, value)) = body
+            .split_once(KEY_END)
+            .filter(|(name, _)| !name.is_empty())
+        else {
             text.push(word);
             continue;
         };
@@ -164,6 +199,47 @@ pub fn parse_search(input: &str, now: u32) -> ParsedSearch {
         }
     }
     out.text = text.join(" ");
+    out
+}
+
+/// The words of `input` with their byte offsets: runs without spaces, where a double quote keeps the spaces up to the
+/// next one inside the word (an unclosed quote runs to the end).
+pub(crate) fn words(input: &str) -> Vec<(usize, &str)> {
+    let mut out = Vec::new();
+    let mut start = None;
+    let mut quoted = false;
+    for (at, c) in input.char_indices() {
+        if c == QUOTE {
+            quoted = !quoted;
+        }
+        if c.is_whitespace() && !quoted {
+            if let Some(from) = start.take() {
+                out.push((from, &input[from..at]));
+            }
+        } else if start.is_none() {
+            start = Some(at);
+        }
+    }
+    if let Some(from) = start {
+        out.push((from, &input[from..]));
+    }
+    out
+}
+
+/// The comma-separated alternatives of a value, commas inside double quotes kept.
+pub(crate) fn alternatives(value: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    let mut quoted = false;
+    for (at, c) in value.char_indices() {
+        if c == QUOTE {
+            quoted = !quoted;
+        } else if c == ',' && !quoted {
+            out.push(&value[from..at]);
+            from = at + 1;
+        }
+    }
+    out.push(&value[from..]);
     out
 }
 
@@ -186,16 +262,7 @@ impl ParsedSearch {
         if value.is_empty() {
             return self.error(FilterErrorKind::EmptyValue { key }, word);
         }
-        let excludable = match key {
-            FilterKey::Attr | FilterKey::Path => true,
-            FilterKey::Ext
-            | FilterKey::Type
-            | FilterKey::Size
-            | FilterKey::Modified
-            | FilterKey::Age
-            | FilterKey::Owner => false,
-        };
-        if excluded && !excludable {
+        if excluded && !key.excludable() {
             return self.error(FilterErrorKind::NotExcludable { key }, word);
         }
         let single = match key {
@@ -203,7 +270,7 @@ impl ParsedSearch {
             FilterKey::Attr => !excluded,
             FilterKey::Ext | FilterKey::Type | FilterKey::Owner | FilterKey::Path => false,
         };
-        if single && value.contains(',') {
+        if single && alternatives(value).len() > 1 {
             return self.error(FilterErrorKind::NoAlternatives { key }, span);
         }
         match key {
@@ -225,12 +292,13 @@ impl ParsedSearch {
             | FilterKey::Owner
             | FilterKey::Path => {
                 let mut alt_at = at;
-                for alt in value.split(',') {
+                for alt in alternatives(value) {
                     let alt_span = alt_at..alt_at + alt.len();
                     alt_at = alt_span.end + 1;
+                    let alt = alt.replace(QUOTE, "");
                     if alt.is_empty() {
                         self.error(FilterErrorKind::EmptyValue { key }, alt_span);
-                    } else if let Err(kind) = self.add(key, excluded, alt) {
+                    } else if let Err(kind) = self.add(key, excluded, &alt) {
                         self.error(kind, alt_span);
                     }
                 }
@@ -283,7 +351,7 @@ fn find<T: Copy>(table: &[(&str, T)], lower: &str) -> Option<T> {
         .map(|(_, v)| *v)
 }
 
-fn key_named(name: &str) -> Option<FilterKey> {
+pub(crate) fn key_named(name: &str) -> Option<FilterKey> {
     find(&KEYS, &name.to_lowercase())
 }
 
@@ -381,16 +449,12 @@ fn period(text: &str) -> Option<(i64, i64)> {
         return Some((midnight(year, 1, 1), midnight(year + 1, 1, 1)));
     };
     let month = number(month, 1..=2).filter(|m| (1..=12).contains(m))?;
-    let next_month = if month == 12 {
-        midnight(year + 1, 1, 1)
-    } else {
-        midnight(year, month + 1, 1)
-    };
+    let month_end = next_month(year, month);
     let Some(day) = day else {
-        return Some((midnight(year, month, 1), next_month));
+        return Some((midnight(year, month, 1), month_end));
     };
     let start = midnight(year, month, number(day, 1..=2).filter(|&d| d >= 1)?);
-    (start < next_month).then_some((start, start + i64::from(DAY)))
+    (start < month_end).then_some((start, start + i64::from(DAY)))
 }
 
 /// A whole number written with `digits` digits.
@@ -402,13 +466,22 @@ fn number(text: &str, digits: RangeInclusive<usize>) -> Option<i64> {
 }
 
 /// The first second of a day, UTC (days from the civil calendar, H. Hinnant's algorithm).
-fn midnight(year: i64, month: i64, day: i64) -> i64 {
+pub(crate) fn midnight(year: i64, month: i64, day: i64) -> i64 {
     let y = if month <= 2 { year - 1 } else { year };
     let era = y.div_euclid(400);
     let year_of_era = y - era * 400;
     let day_of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
     let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
     (era * 146_097 + day_of_era - 719_468) * i64::from(DAY)
+}
+
+/// The first second of the month after `month` of `year`.
+pub(crate) fn next_month(year: i64, month: i64) -> i64 {
+    if month == 12 {
+        midnight(year + 1, 1, 1)
+    } else {
+        midnight(year, month + 1, 1)
+    }
 }
 
 /// Unix seconds as `Tree::mtime` holds them.
@@ -547,7 +620,10 @@ mod tests {
 
     #[test]
     fn attr_is_only_and_minus_is_without() {
-        let f = filter("attr:hidden -attr:system,compressed attr:online -attr:link");
+        let f = filter(
+            "attr:hidden -attr:system,compressed attr:online -attr:link attr:readonly \
+             -attr:encrypted,sparse attr:temporary",
+        );
         assert_eq!(
             f.attributes,
             [
@@ -555,6 +631,10 @@ mod tests {
                 AttrState::Without,
                 AttrState::Only,
                 AttrState::Without,
+                AttrState::Without,
+                AttrState::Only,
+                AttrState::Without,
+                AttrState::Only,
                 AttrState::Without,
             ]
         );
@@ -577,6 +657,33 @@ mod tests {
         let f = filter(r"path:Downloads path:Users\stefa -path:Windows");
         assert_eq!(f.inside, ["Downloads", r"Users\stefa"]);
         assert_eq!(f.excluded, ["Windows"]);
+    }
+
+    #[test]
+    fn quotes_keep_spaces_and_commas_in_one_value() {
+        let parsed = parse_search(
+            r#"-path:"Program Files","Windows" owner:"NT AUTHORITY\SYSTEM" "al mare""#,
+            NOW,
+        );
+        assert_eq!(parsed.errors, []);
+        assert_eq!(parsed.filter.excluded, ["Program Files", "Windows"]);
+        assert_eq!(parsed.owners, [r"NT AUTHORITY\SYSTEM"]);
+        assert_eq!(parsed.text, "\"al mare\"", "the name keeps its quotes");
+        assert_eq!(
+            errors(r#"path:"" x"#),
+            error(
+                FilterErrorKind::EmptyValue {
+                    key: FilterKey::Path
+                },
+                5,
+                7
+            )
+        );
+        assert_eq!(
+            parse_search(r#"path:"Program Files"#, NOW).filter.inside,
+            ["Program Files"],
+            "an unclosed quote runs to the end"
+        );
     }
 
     #[test]

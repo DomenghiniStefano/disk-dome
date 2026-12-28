@@ -2,33 +2,44 @@
 //! hold. Size, dates, type and owner are the file's; hidden, system, compressed and path also hold for a folder's whole
 //! content, so the folders alone are walked from the root down ([`Inherited::compute`]) to give each what it and its
 //! parents say, and the per-file predicate ([`Filter::passes`]) reads its folder's without walking up or allocating.
+//! The name search (§ 6.6, Search) is passed down too: a folder whose name matches shows with its whole content.
 
 use std::ops::RangeInclusive;
 
 use crate::derived::ExtensionIds;
 use crate::parallel::in_chunks;
-use crate::{Extension, FileCategory, NONE, Tree, attr, flag};
+use crate::{Extension, FileCategory, NONE, NameQuery, Tree, attr, flag};
 
-/// The attributes the Filters panel asks about, each `All · Only · Without` (§ 6.6, Attributes).
+/// The attributes the Filters panel and `attr:` ask about, each `All · Only · Without` (§ 6.6, Attributes; the last
+/// four are the Statistics' drill-downs, § 4.6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Attribute {
     Hidden,
     System,
     /// OneDrive online only: the content is downloaded when read.
     Online,
-    /// A reparse point: symbolic links, junctions, app aliases (the Statistics' «Links», § 4.8).
+    /// A reparse point: symbolic links, junctions, app aliases (the Statistics' «Links», § 4.6).
     Link,
     /// Compressed by NTFS.
     Compressed,
+    ReadOnly,
+    /// Encrypted by EFS.
+    Encrypted,
+    Temporary,
+    Sparse,
 }
 
 impl Attribute {
-    pub const ALL: [Attribute; 5] = [
+    pub const ALL: [Attribute; 9] = [
         Attribute::Hidden,
         Attribute::System,
         Attribute::Online,
         Attribute::Link,
         Attribute::Compressed,
+        Attribute::ReadOnly,
+        Attribute::Encrypted,
+        Attribute::Temporary,
+        Attribute::Sparse,
     ];
 
     /// Whether an entry with these inherited bits and own attributes has it.
@@ -39,6 +50,10 @@ impl Attribute {
             Attribute::Compressed => bits & COMPRESSED != 0,
             Attribute::Online => attrs & attr::RECALL_ON_DATA_ACCESS != 0,
             Attribute::Link => attrs & attr::REPARSE_POINT != 0,
+            Attribute::ReadOnly => attrs & attr::READONLY != 0,
+            Attribute::Encrypted => attrs & attr::ENCRYPTED != 0,
+            Attribute::Temporary => attrs & attr::TEMPORARY != 0,
+            Attribute::Sparse => attrs & attr::SPARSE != 0,
         }
     }
 }
@@ -83,6 +98,8 @@ pub struct Filter {
     pub inside: Vec<String>,
     /// The folders whose whole content is left out, written as `inside`.
     pub excluded: Vec<String>,
+    /// The name search: a file passes when its name or a folder's above it matches; none: any name.
+    pub name: Option<NameQuery>,
 }
 
 impl Default for Filter {
@@ -96,6 +113,7 @@ impl Default for Filter {
             owners: Vec::new(),
             inside: Vec::new(),
             excluded: Vec::new(),
+            name: None,
         }
     }
 }
@@ -106,42 +124,57 @@ const EXCLUDED: u8 = 1 << 1;
 const HIDDEN: u8 = 1 << 2;
 const SYSTEM: u8 = 1 << 3;
 const COMPRESSED: u8 = 1 << 4;
+/// Its name matches the search, or a folder's above it does; every folder has it without a search.
+const NAMED: u8 = 1 << 5;
+/// The entry's own: a linked folder (a file's byte is 0).
+const FOLDER: u8 = 1 << 6;
 
 /// What every folder gets from itself and its parents under a filter (hidden, system, compressed, inside an included
-/// folder, inside an excluded one). Caller-owned and reused between filter changes: once its array has the tree's
-/// length, a recompute allocates nothing.
+/// folder, inside an excluded one, named by the search). Caller-owned and reused between filter changes: once its
+/// array has the tree's length, a recompute allocates nothing.
 #[derive(Debug, Default)]
 pub struct Inherited {
-    /// Indexed by entry; only the linked folders' bytes are written and read.
+    /// Indexed by entry; a linked folder's byte says what it gets, every other entry's is 0.
     bits: Vec<u8>,
 }
 
 impl Inherited {
     /// Two passes over the folders, after [`Tree::finish`]: what each says by itself in index order, where its name and
     /// attributes are read in order, split between the cores; then from the root down. The drive's own folder is not an
-    /// item: NTFS marks it hidden and system, and that passes nothing down.
+    /// item: NTFS marks it hidden and system, and that passes nothing down; its name matches no search.
     pub fn compute(&mut self, tree: &Tree, filter: &Filter) {
         self.bits.resize(tree.len(), 0);
         in_chunks(&mut self.bits, |start, chunk| {
             let linked_folder = flag::LINKED | flag::DIR;
             for (i, bits) in (start..).zip(chunk) {
+                // Every byte written: an edit may have turned a folder's slot into a file's.
                 if tree.flags[i] & linked_folder != linked_folder {
+                    *bits = 0;
                     continue;
                 }
                 let node = i as u32;
-                *bits = own_bits(tree.attrs[i]);
+                *bits = FOLDER | own_bits(tree.attrs[i]);
                 if filter.inside.iter().any(|p| names_folder(tree, node, p)) {
                     *bits |= INSIDE;
                 }
                 if filter.excluded.iter().any(|p| names_folder(tree, node, p)) {
                     *bits |= EXCLUDED;
                 }
+                if filter
+                    .name
+                    .as_ref()
+                    .is_some_and(|q| q.matches_bytes(own_name(tree, i)))
+                {
+                    *bits |= NAMED;
+                }
             }
         });
         let Some((&root, below)) = tree.folder_order().split_first() else {
             return;
         };
-        self.bits[root as usize] = if filter.inside.is_empty() { INSIDE } else { 0 };
+        let inside = if filter.inside.is_empty() { INSIDE } else { 0 };
+        let named = if filter.name.is_none() { NAMED } else { 0 };
+        self.bits[root as usize] = FOLDER | inside | named;
         for &node in below {
             let i = node as usize;
             self.bits[i] |= self.bits[tree.parent[i] as usize];
@@ -152,6 +185,18 @@ impl Inherited {
     fn of_file(&self, tree: &Tree, i: usize) -> u8 {
         self.bits[tree.parent[i] as usize] | own_bits(tree.attrs[i])
     }
+
+    /// Whether entry `i` is not a folder kept only on the way to what matches the search: a file, or a folder named by
+    /// it or inside one so named (every folder without a search).
+    pub(crate) fn named(&self, i: usize) -> bool {
+        self.bits
+            .get(i)
+            .is_some_and(|&bits| bits & FOLDER == 0 || bits & NAMED != 0)
+    }
+}
+
+fn own_name(tree: &Tree, i: usize) -> &[u8] {
+    tree.names.get(tree.name_off[i], tree.name_len[i])
 }
 
 /// The attributes an entry passes down to what it holds.
@@ -177,10 +222,7 @@ fn names_folder(tree: &Tree, i: u32, pattern: &str) -> bool {
         if node == tree.root || node == NONE {
             return false;
         }
-        let name = tree
-            .names
-            .get(tree.name_off[node as usize], tree.name_len[node as usize]);
-        if !same_name(name, part) {
+        if !same_name(own_name(tree, node as usize), part) {
             return false;
         }
         node = tree.parent[node as usize];
@@ -237,6 +279,12 @@ impl Filter {
             && Attribute::ALL
                 .iter()
                 .all(|&a| self.attributes[a as usize].allows(a.held(bits, attrs)))
+            // The name last: the one test that reads more than a few bytes.
+            && (bits & NAMED != 0
+                || self
+                    .name
+                    .as_ref()
+                    .is_some_and(|q| q.matches_bytes(own_name(tree, i))))
     }
 
     fn type_holds(&self, tree: &Tree, i: usize, numbers: &ExtensionIds) -> bool {
@@ -252,7 +300,7 @@ impl Filter {
 mod tests {
     use super::{AttrState, Attribute, Filter, Inherited};
     use crate::testing::add;
-    use crate::{Extension, FileCategory, Tree, attr};
+    use crate::{Extension, FileCategory, MatchMode, NameQuery, Tree, attr};
 
     /// The files of `tree` that pass `filter`, by name.
     fn passing(tree: &Tree, filter: &Filter) -> Vec<String> {
@@ -386,6 +434,70 @@ mod tests {
         let mut link = Filter::default();
         link.attributes[Attribute::Link as usize] = AttrState::Only;
         assert_eq!(passing(&t, &link), ["notepad.exe"]);
+    }
+
+    #[test]
+    fn read_only_encrypted_temporary_and_sparse_are_the_files_own() {
+        let mut t = drive();
+        let at = index(&t, "Downloads");
+        t.attrs[at] = attr::READONLY | attr::ENCRYPTED | attr::TEMPORARY | attr::SPARSE;
+        let cases = [
+            (Attribute::ReadOnly, attr::READONLY, "a.mp4"),
+            (Attribute::Encrypted, attr::ENCRYPTED, "b.txt"),
+            (Attribute::Temporary, attr::TEMPORARY, "notepad.exe"),
+            (Attribute::Sparse, attr::SPARSE, "pagefile.sys"),
+        ];
+        for (_, bit, file) in cases {
+            let at = index(&t, file);
+            t.attrs[at] = bit;
+        }
+        for (attribute, _, file) in cases {
+            let mut only = Filter::default();
+            only.attributes[attribute as usize] = AttrState::Only;
+            assert_eq!(passing(&t, &only), [file], "{attribute:?}");
+        }
+    }
+
+    fn named(text: &str) -> Filter {
+        Filter {
+            name: Some(NameQuery::new(text, MatchMode::Words, false).expect("words")),
+            ..Filter::default()
+        }
+    }
+
+    #[test]
+    fn the_name_search_keeps_the_files_whose_name_matches() {
+        let t = drive();
+        assert_eq!(passing(&t, &named("*.MP4")), ["a.mp4"], "no orphan");
+        assert_eq!(passing(&t, &named("PAD")), ["notepad.exe"]);
+        assert!(passing(&t, &named("zzz")).is_empty());
+    }
+
+    #[test]
+    fn a_folder_whose_name_matches_shows_with_its_whole_content() {
+        let mut t = drive();
+        assert_eq!(
+            passing(&t, &named("STEF")),
+            ["a.mp4", "b.txt"],
+            "the files below stefa, at every level"
+        );
+        let both = Filter {
+            size: 100..=u64::MAX,
+            ..named("downloads")
+        };
+        assert_eq!(
+            passing(&t, &both),
+            ["a.mp4"],
+            "the other filters still hold"
+        );
+        let root = t.root as usize;
+        let name = t.names.push("C:".as_bytes());
+        t.name_off[root] = name;
+        t.name_len[root] = 2;
+        assert!(
+            passing(&t, &named("c")).is_empty(),
+            "the drive's own folder is no match"
+        );
     }
 
     #[test]
