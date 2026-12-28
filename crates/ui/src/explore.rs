@@ -1,14 +1,13 @@
 //! Explore on a scanned drive (`crates/ui/ui/screens/explore.slint`, `docs/screens.md` § 2.1, § 4.4, § 4.9, § 6.1): the
-//! tree's rows as the Table's Slint `Model` (`explore_tree::TreeRows`, only the rows in view built), the columns laid out
-//! in the table's room (`crate::table_columns`) and shown, hidden or moved by its Columns… menu and its headers, the
-//! sort, the map under the table (`map_view::MapView`: drawn again
-//! only on a resize, a zoom or a new theme) with its breadcrumb, and the one selection both share, kept by entry so it
-//! survives a folder opened, a sort or a redraw. Each scanned drive keeps its own Explore (§ 2.1: «switching tab is
-//! instant: each scanned tab keeps its model, selection, expanded folders and zoom»), its side panel's list included;
-//! the columns and the sort are the window's, one table look for every drive (§ 4.9). `install` wires the screen's
-//! `ExploreApi` once; `show` gives it a drive's scan (the poll timer of `crate::scan` calls it when the current tab's
-//! scan ends or the tab becomes current) with what `prepare` read of it on the scan's worker, `forget` drops a drive's
-//! (its tree replaced, or its tab closed).
+//! coordinator of its parts, per drive. The tree's rows as the Table's Slint `Model` (`explore_tree::TreeRows`, only
+//! the rows in view built), the columns laid out in the table's room (`crate::table_columns`) and shown, hidden or moved
+//! by its Columns… menu and its headers, the sort; the map under the table is `crate::explore_map`'s, and the one
+//! selection both share is `crate::explore_selection`'s. Each scanned drive keeps its own Explore (§ 2.1: «switching
+//! tab is instant: each scanned tab keeps its model, selection, expanded folders and zoom»), its side panel's list
+//! included; the columns and the sort are the window's, one table look for every drive (§ 4.9). `install` wires the
+//! screen's `ExploreApi` once; `show` gives it a drive's scan (the poll timer of `crate::scan` calls it when the current
+//! tab's scan ends or the tab becomes current) with what `prepare` read of it on the scan's worker, `forget` drops a
+//! drive's (its tree replaced, or its tab closed).
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
@@ -17,22 +16,19 @@ use std::sync::Arc;
 
 use diskdome_core::Tree;
 use diskdome_core::stats::Stats;
-use diskdome_treemap::{MapSource, Theme as MapTheme};
 use dome_ui::table_columns::{Column, TableColumns};
-use slint::{
-    ComponentHandle, Image, Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel, Weak,
-};
+use slint::{ComponentHandle, Image, Model, ModelNotify, ModelRc, ModelTracker, SharedString, Weak};
 
+use crate::explore_map::{self, Show};
+use crate::explore_selection::{self, Selection};
 use crate::explore_tree::{Sort, SortKey, TreeRows};
 use crate::file_types::{FileTypes, Highlight, Look, WindowLook};
 use crate::generated::{
-    BreadcrumbItem, ExploreApi, FileTypesFilter, InkTone, MainWindow, TableCell, TableColumn,
-    TableEntryKind, TableGesture, TableRow, TableSortDirection, TableTreeAction,
+    ExploreApi, FileTypesFilter, InkTone, MainWindow, TableCell, TableColumn, TableEntryKind,
+    TableRow, TableSortDirection, TableTreeAction,
 };
-use crate::map_view::{Colours, EMPTY_RECT, MapView, TreeDrive, map_direction, rect, rgb};
-use crate::table_cells::{
-    cell, count_cell, date_cell, flat_row, percent_cell, percent_text, size_cell, size_text,
-};
+use crate::map_view::{MapView, TreeDrive};
+use crate::table_cells::{cell, count_cell, date_cell, flat_row, percent_cell, size_cell};
 use crate::table_columns::{ColumnSpec, ColumnsState};
 
 /// The columns' ids, in the order of `ExploreApi.column-specs`: Name, Size, % of the folder, Allocated, Files,
@@ -225,18 +221,16 @@ fn explorer<C: ExploreWindow>() -> Option<Rc<Explorer<C>>> {
 }
 
 /// One drive's scan as Explore shows it.
-struct Explore {
+pub(crate) struct Explore {
     /// The drive it belongs to («C:»).
     drive: SharedString,
     rows: TreeRows,
-    /// The selected entries, sorted (§ 6.1: one selection, kept by entry).
-    selected: Vec<u32>,
-    /// The entry a Shift gesture extends from.
-    anchor: Option<u32>,
+    /// § 6.1: one selection, kept by entry.
+    pub(crate) selection: Selection,
     /// The table's cursor while another drive is shown, by entry.
     cursor: Option<u32>,
-    /// The map under the table; its `selected` follows `selected` (§ 6.1: one selection).
-    map: MapView,
+    /// The map under the table; its `selected` follows `selection` (§ 6.1: one selection).
+    pub(crate) map: MapView,
     /// The side panel's list of the same scan, with its mode, open categories and highlight.
     types: Rc<FileTypes>,
 }
@@ -247,8 +241,7 @@ impl Explore {
             drive: SharedString::from(drive),
             map: MapView::new(map),
             rows,
-            selected: Vec::new(),
-            anchor: None,
+            selection: Selection::default(),
             cursor: None,
             types,
         }
@@ -257,78 +250,6 @@ impl Explore {
     /// Whether this is a scan of `tree` itself.
     fn shows(&self, tree: &Tree) -> bool {
         std::ptr::eq(self.rows.tree(), tree)
-    }
-
-    fn is_selected(&self, entry: u32) -> bool {
-        self.selected.binary_search(&entry).is_ok()
-    }
-
-    fn set_selected(&mut self, mut entries: Vec<u32>) {
-        entries.sort_unstable();
-        entries.dedup();
-        self.selected = entries;
-    }
-
-    /// The entries of the rows from `from` to `to`, both in.
-    fn entries_between(&self, from: usize, to: usize) -> Vec<u32> {
-        (from.min(to)..=from.max(to))
-            .filter_map(|row| self.rows.entry(row))
-            .collect()
-    }
-
-    /// § 6.1 in the table: a click selects one row, Ctrl+click adds or removes it, Shift+click selects from the anchor,
-    /// Ctrl+Shift+click adds that range, Ctrl+A the rows of the cursor's folder, Esc clears.
-    fn select(&mut self, row: i32, gesture: TableGesture) {
-        let row = usize::try_from(row)
-            .ok()
-            .filter(|&row| row < self.rows.len());
-        let entry = row.and_then(|row| self.rows.entry(row));
-        match (gesture, row, entry) {
-            (TableGesture::Clear, _, _) => {
-                self.selected.clear();
-                self.anchor = None;
-            }
-            (TableGesture::All | TableGesture::Level, Some(row), _) => {
-                self.set_selected(self.rows.level_entries(row));
-            }
-            (TableGesture::Only, _, Some(entry)) => {
-                self.selected = vec![entry];
-                self.anchor = Some(entry);
-            }
-            (TableGesture::Toggle, _, Some(entry)) => {
-                match self.selected.binary_search(&entry) {
-                    Ok(at) => {
-                        self.selected.remove(at);
-                    }
-                    Err(at) => self.selected.insert(at, entry),
-                }
-                self.anchor = Some(entry);
-            }
-            (TableGesture::Extend | TableGesture::ExtendAdd, Some(row), Some(entry)) => {
-                let from = self
-                    .anchor
-                    .and_then(|anchor| self.rows.row_of(anchor))
-                    .unwrap_or(row);
-                let mut range = self.entries_between(from, row);
-                if gesture == TableGesture::ExtendAdd {
-                    range.extend_from_slice(&self.selected);
-                }
-                self.set_selected(range);
-                if self.anchor.is_none() {
-                    self.anchor = Some(entry);
-                }
-            }
-            (
-                TableGesture::All
-                | TableGesture::Level
-                | TableGesture::Only
-                | TableGesture::Toggle
-                | TableGesture::Extend
-                | TableGesture::ExtendAdd,
-                _,
-                _,
-            ) => {}
-        }
     }
 
     /// Row `row` as the table draws it: its cells in the shown columns' order, its place in the tree, its selection.
@@ -361,7 +282,7 @@ impl Explore {
             } else {
                 TableEntryKind::File
             },
-            ..flat_row(cells, self.is_selected(entry))
+            ..flat_row(cells, self.selection.contains(entry))
         })
     }
 }
@@ -397,7 +318,7 @@ fn columns_of(specs: ModelRc<TableColumn>) -> ColumnsState {
 
 /// Every scanned drive's Explore, and the one the window shows.
 #[derive(Default)]
-struct Scans {
+pub(crate) struct Scans {
     list: Vec<Explore>,
     shown: Option<usize>,
 }
@@ -407,7 +328,7 @@ impl Scans {
         self.list.get(self.shown?)
     }
 
-    fn shown_mut(&mut self) -> Option<&mut Explore> {
+    pub(crate) fn shown_mut(&mut self) -> Option<&mut Explore> {
         let at = self.shown?;
         self.list.get_mut(at)
     }
@@ -433,16 +354,16 @@ impl Scans {
 }
 
 /// Explore's state in a window, the table's model, and the window it answers.
-struct Explorer<C: ExploreWindow> {
-    window: Weak<C>,
+pub(crate) struct Explorer<C: ExploreWindow> {
+    pub(crate) window: Weak<C>,
     /// The table's columns, the window's: one table look for every drive (§ 4.9).
     columns: ColumnsState,
     /// The table's sort, the window's too: a drive shown again is sorted by it.
     sort: Cell<Sort>,
     /// The column the rows are sorted by, which keeps its header's arrow wherever the user moves it.
     sorted: Cell<&'static str>,
-    scans: RefCell<Scans>,
-    notify: ModelNotify,
+    pub(crate) scans: RefCell<Scans>,
+    pub(crate) notify: ModelNotify,
 }
 
 impl<C: ExploreWindow> Model for Explorer<C> {
@@ -478,44 +399,8 @@ impl<C: ExploreWindow> Explorer<C> {
                 return;
             };
             change(explore, &api);
-            explore.map.selected = explore.selected.clone();
-            show_selection(&api, explore);
-        }
-        self.notify.reset();
-    }
-
-    /// Runs `change` on the map of the scan shown (nothing before one), then shows what it changed; a selection made in
-    /// the map becomes the table's.
-    fn map_change(&self, change: impl FnOnce(&mut MapView) -> Show) {
-        let Some(window) = self.window.upgrade() else {
-            return;
-        };
-        let api = window.api();
-        {
-            let mut scans = self.scans.borrow_mut();
-            let Some(explore) = scans.shown_mut() else {
-                return;
-            };
-            match change(&mut explore.map) {
-                Show::Nothing => return,
-                Show::Hover => {
-                    show_hover(&api, &explore.map);
-                    return;
-                }
-                Show::Selection => {}
-                Show::Highlight => {
-                    let buffer = explore.map.paint(&map_colours(&api, &*window.look()));
-                    show_drawn(&api, &window, &mut explore.map, buffer);
-                }
-                Show::Map => {
-                    let buffer = explore.map.draw(&map_colours(&api, &*window.look()));
-                    show_drawn(&api, &window, &mut explore.map, buffer);
-                    show_hover(&api, &explore.map);
-                    show_trail(&api, &explore.map);
-                }
-            }
-            explore.set_selected(explore.map.selected.clone());
-            show_selection(&api, explore);
+            explore.map.selected = explore.selection.entries().to_vec();
+            explore_selection::show(&api, explore);
         }
         self.notify.reset();
     }
@@ -590,9 +475,9 @@ impl<C: ExploreWindow> Explorer<C> {
                     .and_then(|entry| explore.rows.row_of(entry))
                     .map_or(-1, dome_ui::to_int),
             );
-            show_selection(&api, explore);
-            show_hover(&api, &explore.map);
-            show_trail(&api, &explore.map);
+            explore_selection::show(&api, explore);
+            explore_map::show_hover(&api, &explore.map);
+            explore_map::show_trail(&api, &explore.map);
             explore.types.clone()
         };
         self.show_columns(&api);
@@ -634,7 +519,7 @@ impl<C: ExploreWindow> Explorer<C> {
             explore.cursor
         };
         Some(ExplorePlace {
-            selected: explore.selected.clone(),
+            selected: explore.selection.entries().to_vec(),
             cursor,
             zoom: explore.map.root(),
             tree: tree_id(explore.rows.tree()),
@@ -661,8 +546,8 @@ impl<C: ExploreWindow> Explorer<C> {
                 return;
             }
             let zoomed = explore.map.zoom_back_to(place.zoom);
-            explore.set_selected(place.selected.clone());
-            explore.map.selected = explore.selected.clone();
+            explore.selection.set(place.selected.clone());
+            explore.map.selected = explore.selection.entries().to_vec();
             explore.cursor = place.cursor;
             if !shown {
                 return;
@@ -675,12 +560,9 @@ impl<C: ExploreWindow> Explorer<C> {
             );
             // A map not measured yet is drawn when the screen hands its size over.
             if zoomed && explore.map.size != (0, 0) {
-                let buffer = explore.map.draw(&map_colours(&api, &*window.look()));
-                show_drawn(&api, window, &mut explore.map, buffer);
-                show_hover(&api, &explore.map);
-                show_trail(&api, &explore.map);
+                explore_map::draw(&api, window, &mut explore.map);
             }
-            show_selection(&api, explore);
+            explore_selection::show(&api, explore);
         }
         self.notify.reset();
     }
@@ -688,7 +570,9 @@ impl<C: ExploreWindow> Explorer<C> {
     fn wire(this: &Rc<Self>, window: &C) {
         let api = window.api();
         let e = this.clone();
-        api.on_select(move |row, gesture| e.change(|explore, _| explore.select(row, gesture)));
+        api.on_select(move |row, gesture| {
+            e.change(|explore, _| explore.selection.apply(gesture, row, &explore.rows));
+        });
         let e = this.clone();
         api.on_tree_requested(move |row, action| {
             e.change(|explore, api| open_or_close(explore, api, row, Some(action)));
@@ -730,7 +614,7 @@ impl<C: ExploreWindow> Explorer<C> {
             }
         });
         Self::wire_column_moves(this, &api);
-        Self::wire_map(this, &api);
+        explore_map::wire(this, &api);
     }
 
     /// The Columns… menu and the headers' drags (§ 4.9): a column shown, hidden or moved, the defaults restored.
@@ -748,184 +632,6 @@ impl<C: ExploreWindow> Explorer<C> {
         let e = this.clone();
         api.on_columns_restore_requested(move || e.reorder(ColumnsState::restore));
     }
-
-    /// The map's events: its size and theme, the pointer, the selection, the keys and the zoom (§ 4.4, § 6.1).
-    fn wire_map(this: &Rc<Self>, api: &ExploreApi<'_>) {
-        let e = this.clone();
-        api.on_map_resized(move |width, height| {
-            e.map_change(|map| shown_if(map.resize(width, height), Show::Map));
-        });
-        let e = this.clone();
-        api.on_map_restyled(move || {
-            e.map_change(|map| {
-                if map.size == (0, 0) {
-                    Show::Nothing
-                } else {
-                    Show::Map
-                }
-            });
-        });
-        let e = this.clone();
-        api.on_map_pointer_moved(move |x, y| {
-            e.map_change(|map| {
-                map.hover = map.hit(x, y);
-                Show::Hover
-            });
-        });
-        let e = this.clone();
-        api.on_map_pointer_left(move || {
-            e.map_change(|map| {
-                map.hover = None;
-                Show::Hover
-            });
-        });
-        let e = this.clone();
-        api.on_map_clicked(move |x, y, control, shift| {
-            e.map_change(|map| {
-                map.click(x, y, control, shift);
-                Show::Selection
-            });
-        });
-        let e = this.clone();
-        api.on_map_released(move |dragged| {
-            e.map_change(|map| {
-                map.release(dragged);
-                Show::Selection
-            });
-        });
-        let e = this.clone();
-        api.on_map_context_menu(move |x, y| {
-            e.map_change(|map| {
-                map.context_menu(x, y);
-                Show::Selection
-            });
-        });
-        let e = this.clone();
-        api.on_map_stepped(move |direction, control, shift| {
-            e.map_change(|map| {
-                shown_if(
-                    map.step(map_direction(direction), control, shift),
-                    Show::Selection,
-                )
-            });
-        });
-        let e = this.clone();
-        api.on_map_cursor_selected(move |control, shift| {
-            e.map_change(|map| shown_if(map.select_cursor(control, shift), Show::Selection));
-        });
-        let e = this.clone();
-        api.on_map_double_clicked(move |x, y| e.map_change(|map| zoom_at(map, x, y)));
-        let e = this.clone();
-        api.on_map_zoomed_in_at(move |x, y| e.map_change(|map| zoom_at(map, x, y)));
-        let e = this.clone();
-        api.on_map_zoomed_in(move || {
-            e.map_change(|map| {
-                let zoomed = map
-                    .selected
-                    .first()
-                    .copied()
-                    .is_some_and(|entry| map.zoom_to(entry));
-                shown_if(zoomed, Show::Map)
-            });
-        });
-        let e = this.clone();
-        api.on_map_zoomed_out(move || e.map_change(|map| shown_if(map.zoom_out(), Show::Map)));
-        let e = this.clone();
-        api.on_trail_activated(move |index| {
-            e.map_change(|map| {
-                let folder = usize::try_from(index)
-                    .ok()
-                    .and_then(|at| map.trail().get(at).copied());
-                shown_if(
-                    folder.is_some_and(|folder| map.zoom_back_to(folder)),
-                    Show::Map,
-                )
-            });
-        });
-    }
-}
-
-/// What a change of the map asks the screen to show again.
-enum Show {
-    Nothing,
-    Hover,
-    /// The outlines, and the table's selection.
-    Selection,
-    /// The buffer drawn again over the same layout, the side panel's highlight dimming the rest, and the names.
-    Highlight,
-    /// The buffer, the names, the breadcrumb, and everything over them.
-    Map,
-}
-
-/// `show` when the change happened, nothing otherwise.
-fn shown_if(changed: bool, show: Show) -> Show {
-    if changed { show } else { Show::Nothing }
-}
-
-/// Zooms to the folder of the item at a pixel (a double click, Ctrl+wheel forward); nothing there, nothing to do.
-fn zoom_at(map: &mut MapView, x: i32, y: i32) -> Show {
-    let zoomed = map.hit(x, y).is_some_and(|hit| map.zoom_to(hit.entry));
-    shown_if(zoomed, Show::Map)
-}
-
-/// The one selection, in the table's flag and count and in the map's outlines and cursor.
-fn show_selection(api: &ExploreApi<'_>, explore: &Explore) {
-    api.set_has_selection(!explore.selected.is_empty());
-    api.set_selected_count(dome_ui::to_int(explore.selected.len()));
-    api.set_map_selected_rects(ModelRc::new(VecModel::from(explore.map.selected_rects())));
-    api.set_map_cursor_rect(explore.map.cursor_rect().unwrap_or(EMPTY_RECT));
-}
-
-/// A buffer just drawn, and the names over it at the window's scale (faded where the buffer is dimmed).
-fn show_drawn(
-    api: &ExploreApi<'_>,
-    window: &impl ComponentHandle,
-    map: &mut MapView,
-    buffer: slint::SharedPixelBuffer<slint::Rgba8Pixel>,
-) {
-    api.set_map_buffer(Image::from_rgba8(buffer));
-    let labels = map.labels(window.window().scale_factor());
-    api.set_map_labels(ModelRc::new(VecModel::from(labels)));
-}
-
-/// The item under the pointer: its outline, and its name, size and share of the map's root for the header.
-fn show_hover(api: &ExploreApi<'_>, map: &MapView) {
-    api.set_map_hover_rect(map.hover.map_or(EMPTY_RECT, |hit| rect(hit.rect)));
-    let (name, size, share) = map.hover.map_or_else(Default::default, |hit| {
-        let size = map.drive.size(hit.entry);
-        (
-            map.drive.name(hit.entry).to_owned(),
-            size_text(size as f64),
-            percent_text(size, map.drive.size(map.root())),
-        )
-    });
-    api.set_hovered_name(SharedString::from(name));
-    api.set_hovered_size(SharedString::from(size));
-    api.set_hovered_share(SharedString::from(share));
-}
-
-/// The breadcrumb: the folders from the drive down to the map's root.
-fn show_trail(api: &ExploreApi<'_>, map: &MapView) {
-    let items: Vec<BreadcrumbItem> = map
-        .trail()
-        .into_iter()
-        .map(|folder| BreadcrumbItem {
-            text: SharedString::from(map.drive.name(folder)),
-            ..BreadcrumbItem::default()
-        })
-        .collect();
-    api.set_trail(ModelRc::new(VecModel::from(items)));
-}
-
-/// What the screen says its theme looks like now, and the window's data colours.
-fn map_colours(api: &ExploreApi<'_>, look: &dyn Look) -> Colours {
-    let theme = MapTheme {
-        bg: rgb(api.get_map_bg()),
-        ink: rgb(api.get_map_ink()),
-        surface: rgb(api.get_map_surface()),
-        line: rgb(api.get_map_line()),
-    };
-    Colours::new(theme, api.get_map_dimmed(), look)
 }
 
 /// What a column sorts by: the share of the folder as the size (§ 4.3).

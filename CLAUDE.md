@@ -71,11 +71,12 @@ their cards), the Start tab and a drive's call to action. «Scan» walks the dri
 (`src/scan.rs`: the progress view, the tab's ring, the status bar's operation, Stop with Resume, «scanned today at …»,
 errors), or, in the drive's-index mode, reads an NTFS drive's `$MFT` through the elevated scanner (the UAC prompt owned by
 the window, the time left); the mode is chosen with the line's «Change» (§ 6.7) and offered only from Program Files.
-Explore on a scan (`crates/ui/ui/screens/explore.slint`, `src/explore.rs`): the tree table over the real `Tree`
-(`src/explore_tree.rs`, only the rows in view) with § 4.9's columns (Files from the engine's per-folder count,
-Modified, Created in its Columns… menu; moved and resized by the user), the map under it with its breadcrumb
-(`src/map_view.rs`, which the Kit's treemap uses too), the side panel of file types, the ViewSwitch and the two
-splitters, kept for the session.
+Explore on a scan (`crates/ui/ui/screens/explore.slint`, composed of `explore-api.slint`, `explore-bar.slint`,
+`explore-table.slint` and `map-pane.slint`; `src/explore.rs`, with `src/explore_map.rs` and `src/explore_selection.rs`):
+the tree table over the real `Tree` (`src/explore_tree.rs`, only the rows in view) with § 4.9's columns (Files from the
+engine's per-folder count, Modified, Created in its Columns… menu; moved and resized by the user), the map under it with
+its breadcrumb (`src/map_view.rs`, which the Kit's treemap uses too), the side panel of file types, the ViewSwitch and
+the two splitters, kept for the session.
 A scanned drive's section bar chooses its section (Ctrl+1…6; `crates/ui/ui/screens/nav-api.slint`, `src/navigation.rs`:
 each tab's section and its 30-step history, Back and Forward with Alt+← / → and the toolbar's Back, Overview after a
 drive's scan, Explore after a folder's); the sections other than Explore are stubs

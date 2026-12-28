@@ -1,0 +1,35 @@
+// ExploreBar (§ 2.1): Explore's bar over the table and the map: the layout (`ViewSwitch`), and the side panel's toggle.
+// The Tree / File list switch and the selection's actions come with their own cards.
+
+import {
+    Icons,
+    PanelHeader,
+    ToolBarItem,
+    ToolBarItemKind,
+} from "@dome-ui";
+import { ViewSwitch } from "../components/view-switch.slint";
+import { ExploreApi } from "explore-api.slint";
+
+export component ExploreBar inherits PanelHeader {
+    property <[ToolBarItem]> panel-toggle: [
+        {
+            id: "panel",
+            kind: ToolBarItemKind.toggle,
+            text: @tr("File types panel"),
+            icon: Icons.panel-right,
+            icon-only: true,
+            tooltip-shortcut: @tr("Ctrl+Alt+P"),
+            checked: !ExploreApi.panel-hidden,
+        },
+    ];
+
+    accessible-label: @tr("Explore");
+    items: root.panel-toggle;
+    toggled(id, checked) => {
+        ExploreApi.panel-hidden = !checked;
+    }
+
+    ViewSwitch {
+        current <=> ExploreApi.view;
+    }
+}

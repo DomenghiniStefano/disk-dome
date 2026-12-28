@@ -1,0 +1,50 @@
+// ExploreTable (§ 4.9, § 4.3, § 6.1): Explore's tree in Dome UI's `Table`, every row, column, sort and the selection
+// from Rust (`src/explore.rs`) through `ExploreApi`. A click on a header sorts, a chevron or → ← opens and closes a
+// folder, Num * opens a subtree, Enter or a double click on a folder opens or closes it. The columns are the user's: the
+// Columns… button, a right click on a header or Shift+F10 open «Tree columns», a header dragged or Ctrl+← → moves its
+// column, its grip resizes it. The screen hands `room` to Rust when it reports it.
+
+import { Table } from "@dome-ui";
+import { ExploreApi } from "explore-api.slint";
+
+export component ExploreTable inherits Table {
+    label: @tr("Tree");
+    tree: true;
+    rows: ExploreApi.rows;
+    columns: ExploreApi.columns;
+    columns-width: ExploreApi.columns-width;
+    sort-column: ExploreApi.sort-column;
+    sort-direction: ExploreApi.sort-direction;
+    has-selection: ExploreApi.has-selection;
+    cursor-row <=> ExploreApi.cursor-row;
+    column-picker: true;
+    columns-menu: ExploreApi.columns-menu;
+    drop-slot: ExploreApi.drop-slot;
+    select(row, gesture) => {
+        ExploreApi.select(row, gesture);
+    }
+    sort-requested(column, direction) => {
+        ExploreApi.sort-requested(column, direction);
+    }
+    tree-requested(row, action) => {
+        ExploreApi.tree-requested(row, action);
+    }
+    activated(row) => {
+        ExploreApi.activated(row);
+    }
+    column-resized(column, width) => {
+        ExploreApi.column-resized(column, width);
+    }
+    column-dragged(x) => {
+        ExploreApi.column-dragged(x);
+    }
+    column-moved(from, to) => {
+        ExploreApi.column-moved(from, to);
+    }
+    column-toggled(id) => {
+        ExploreApi.column-toggled(id);
+    }
+    columns-restore-requested() => {
+        ExploreApi.columns-restore-requested();
+    }
+}

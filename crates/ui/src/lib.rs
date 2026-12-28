@@ -16,6 +16,8 @@ pub mod design_system;
 pub mod drive_fit;
 pub mod drives;
 pub mod explore;
+pub mod explore_map;
+pub mod explore_selection;
 pub mod explore_tree;
 pub mod file_types;
 #[cfg(feature = "kit")]

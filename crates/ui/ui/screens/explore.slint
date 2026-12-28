@@ -1,198 +1,28 @@
-// ExploreScreen (§ 2.1, § 4.4, § 4.9, § 6.1): the Explore section of a scanned drive, the tree of the whole scan in Dome
-// UI's `Table` (Name, Size, % of the folder, Allocated, Files, Modified; Created hidden) and the map under it. Every
-// row, the columns laid out in the table's room, the sort, the map's buffer, names and outlines, and the one selection
-// both share come from Rust (`src/explore.rs`, over `src/explore_tree.rs` and `src/map_view.rs`) through `ExploreApi`;
-// only the rows in view are built, and the map is drawn again only when its size, the zoom or the theme changes. A
-// click on a header sorts (§ 4.3), a chevron or → ← opens and closes a folder, Num * opens a subtree, Enter or a
-// double click on a folder opens or closes it. In the map a double click or Enter zooms into the folder, Backspace or
-// Alt+↑ goes up, and the map's header shows the way down from the drive as a breadcrumb (§ 4.4), with the item under
-// the pointer.
-// The columns (§ 4.9) are the user's: the Columns… button, a right click on a header or Shift+F10 open «Tree columns»
-// (show or hide a column, fit the widths, restore the defaults), a header dragged or Ctrl+← → moves its column, its
-// grip resizes it; Rust keeps them for the window and gives them back laid out.
+// ExploreScreen (§ 2.1, § 4.4, § 4.9, § 6.1): the Explore section of a scanned drive, composed of its parts: the bar
+// (`explore-bar.slint`), the tree of the whole scan (`explore-table.slint`), the map under it (`map-pane.slint`), the
+// side panel of file types and the two splitters between them. Everything comes from Rust through `ExploreApi`
+// (`explore-api.slint`, wired by `src/explore.rs`); the screen lays the parts out in the view chosen and hands the
+// table's room and the map's size over each time Rust shows a scan.
 //
 // Not built here: the File list, the columns saved between sessions (no settings file yet), file actions and the
 // context menu (rule 3: their own cards).
 
 import {
     Border,
-    Breadcrumb,
-    BreadcrumbCollapse,
-    BreadcrumbItem,
-    Icons,
-    InkTone,
-    Label,
-    MenuEntry,
-    Opacity,
-    PanelHeader,
     Size,
     Splitter,
     SplitterCollapsible,
     SplitterUnit,
-    Table,
-    TableColumn,
-    TableColumnKind,
-    TableGesture,
-    TableRow,
-    TableSortDirection,
-    TableTexts,
-    TableTreeAction,
     Theme,
-    ToolBarItem,
-    ToolBarItemKind,
-    Treemap,
-    TreemapDirection,
-    TreemapLabel,
-    TreemapRect,
-    TypeStep,
 } from "@dome-ui";
-import { TextJoin } from "../components/text-join.slint";
-import {
-    ExploreView,
-    ViewKeys,
-    ViewSwitch,
-} from "../components/view-switch.slint";
+import { ExploreView } from "../components/view-switch.slint";
 import { FileTypesPanel } from "../file-types-panel.slint";
+import { ExploreApi } from "explore-api.slint";
+import { ExploreBar } from "explore-bar.slint";
+import { ExploreTable } from "explore-table.slint";
+import { MapPane } from "map-pane.slint";
 
-// What Rust gives the screen and hears from it.
-export global ExploreApi {
-    // The tree's rows in view (a Rust `Model`: only the rows asked for are built).
-    in property <[TableRow]> rows;
-    // What each column is, in the order Rust knows them by (`COLUMNS` in `src/explore.rs`): Name, Size, % of the
-    // folder, Allocated, Files, Modified, Created (hidden until the user shows it), at § 4.9's widths and minimums.
-    // Rust lays them out in the table's room (Name takes what the others leave) and gives back `columns`.
-    out property <[TableColumn]> column-specs: [
-        {
-            title: @tr("Name"),
-            width: Size.column-name,
-            kind: TableColumnKind.text,
-            min-width: Size.column-min-name
-        },
-        { title: @tr("Size"), width: Size.column-size, kind: TableColumnKind.size },
-        {
-            title: @tr("% of the folder"),
-            width: Size.column-percent,
-            kind: TableColumnKind.percent
-        },
-        { title: @tr("Allocated"), width: Size.column-allocated, kind: TableColumnKind.size },
-        {
-            title: @tr("Files"),
-            width: Size.column-count,
-            kind: TableColumnKind.number,
-            min-width: Size.column-min-count
-        },
-        { title: @tr("Modified"), width: Size.column-date, kind: TableColumnKind.date },
-        { title: @tr("Created"), width: Size.column-date, kind: TableColumnKind.date },
-    ];
-    in property <[TableColumn]> columns;
-    in property <length> columns-width;
-    // The Columns… menu's words, which Rust builds its rows with (`ColumnsState::menu`): its title (§ 4.9) and why Name
-    // cannot be hidden.
-    out property <string> columns-title: @tr("Tree columns");
-    out property <string> columns-pinned: TableTexts.always-shown;
-    // The Columns… menu's column rows, and where a dragged column would land (-1 for none).
-    in property <[MenuEntry]> columns-menu;
-    in property <int> drop-slot: -1;
-    // The sorted column (a visible position) and its way, as Rust last sorted.
-    in property <int> sort-column: -1;
-    in property <TableSortDirection> sort-direction: TableSortDirection.none;
-    in property <bool> has-selection;
-    // How many entries are selected, in the table and the map alike (§ 6.1: one selection).
-    in property <int> selected-count;
-    // The keyboard cursor. Both sides write it: the table as keys and clicks move it, Rust when the rows change under
-    // it (a sort, a folder closed over it).
-    in-out property <int> cursor-row: -1;
-    // The room the table gives the columns, kept here by the screen so Rust reads it when a scan is shown.
-    in property <length> room;
-    // Raised by Rust each time it shows a scan: the screen hands its sizes over again, measured before Rust listened.
-    in property <int> shown;
-
-    // The map (§ 4.4): its buffer, drawn by Rust in Vignette, and what the component lays over it.
-    in property <image> map-buffer;
-    in property <TreemapRect> map-hover-rect;
-    in property <[TreemapRect]> map-selected-rects;
-    in property <TreemapRect> map-cursor-rect;
-    in property <[TreemapLabel]> map-labels;
-    // The folders from the drive down to the map's root, the breadcrumb's segments.
-    in property <[BreadcrumbItem]> trail;
-    // The item under the pointer in the map: its name, its size and its share of the map's root, formatted by Rust;
-    // an empty name with none.
-    in property <string> hovered-name;
-    in property <string> hovered-size;
-    in property <string> hovered-share;
-    // The theme's colours the buffer is drawn with, read by Rust at every drawing; the categories' come from
-    // `Data.colour` (`src/file_types.rs`), so a swatch and its rectangles are one colour.
-    out property <color> map-bg: Theme.bg;
-    out property <color> map-ink: Theme.ink;
-    out property <color> map-surface: Theme.surface;
-    out property <color> map-line: Theme.line;
-    // What a rectangle a highlight leaves out keeps of its colour: Rust draws the dim into the buffer.
-    out property <float> map-dimmed: Opacity.dimmed;
-
-    // A click or a key asks the selection to change on `row` (§ 6.1).
-    callback select(row: int, gesture: TableGesture);
-    // A header was clicked: sort `column` this way (§ 4.3).
-    callback sort-requested(column: int, direction: TableSortDirection);
-    // A folder is asked to open or close (its chevron, → ←, Num *).
-    callback tree-requested(row: int, action: TableTreeAction);
-    // Enter or a double click on `row`.
-    callback activated(row: int);
-    // The room changed (`room` already holds it): Rust lays the columns out again.
-    callback room-reported(room: length);
-    // A column's grip, a key or a fit asked for a width.
-    callback column-resized(column: int, width: length);
-    // A header is dragged with its centre at `x` (content coordinates): Rust answers `drop-slot`.
-    callback column-dragged(x: length);
-    // A drag or Ctrl+← → moved the column at visible position `from` to `to`.
-    callback column-moved(from: int, to: int);
-    // The Columns… menu shows or hides the column `id`, or restores the defaults.
-    callback column-toggled(id: string);
-    callback columns-restore-requested();
-
-    // The map's events, in pixels of its buffer, as the Treemap reports them.
-    callback map-resized(width: int, height: int);
-    // The theme changed: the buffer is drawn again with its colours.
-    callback map-restyled();
-    callback map-pointer-moved(x: int, y: int);
-    callback map-pointer-left();
-    callback map-clicked(x: int, y: int, control: bool, shift: bool);
-    callback map-released(dragged: bool);
-    callback map-double-clicked(x: int, y: int);
-    // A right click or the Menu key: it selects as § 6.1 says; the menu's entries are file actions, not built yet.
-    callback map-context-menu(x: int, y: int);
-    callback map-zoomed-in();
-    callback map-zoomed-out();
-    callback map-zoomed-in-at(x: int, y: int);
-    callback map-stepped(direction: TreemapDirection, control: bool, shift: bool);
-    callback map-cursor-selected(control: bool, shift: bool);
-    // A breadcrumb segment: back up to that folder of `trail`.
-    callback trail-activated(index: int);
-
-    // The layout and the panes, remembered for the session (no settings file yet): kept here, so a new scan or another
-    // drive's Explore finds them as the user left them. The table's share of the content's height under the bar in
-    // «Both» (the map, its header included, has the rest: `map-default` until the user moves the splitter), the side
-    // panel's width, and whether it is hidden.
-    in-out property <ExploreView> view: ExploreView.both;
-    out property <percent> map-default: 42%;
-    in-out property <float> table-share: 100% - ExploreApi.map-default;
-    in-out property <length> panel-width: Size.side-panel;
-    in-out property <bool> panel-hidden;
-
-    // Explore's keys from the whole window (§ 6.2), which the window's key handler calls while Explore shows:
-    // Ctrl+Alt+1 / 2 / 3 choose the layout, Ctrl+Alt+P shows or hides the side panel; any other key passes on.
-    public function shortcut(event: KeyEvent) -> EventResult {
-        if (ViewKeys.panel(event)) {
-            ExploreApi.panel-hidden = !ExploreApi.panel-hidden;
-            return accept;
-        }
-        if (ViewKeys.view-index(event) < 0) {
-            return reject;
-        }
-        ExploreApi.view = ViewKeys.view-at(ViewKeys.view-index(event));
-        return accept;
-    }
-}
-
+export { ExploreApi }
 export component ExploreScreen inherits Rectangle {
     property <int> shown: ExploreApi.shown;
     // The ground of the map's buffer: when it changes the theme did.
@@ -211,26 +41,6 @@ export component ExploreScreen inherits Rectangle {
     property <length> map-y: root.both ? root.content-y + root.top-h + root.line : root.content-y;
     property <length> map-w: root.both ? root.width : root.left-w;
     property <length> map-h: !root.map-on ? 0 : root.both ? root.content-h - root.top-h - root.line : root.content-h;
-    property <[ToolBarItem]> panel-toggle: [
-        {
-            id: "panel",
-            kind: ToolBarItemKind.toggle,
-            text: @tr("File types panel"),
-            icon: Icons.panel-right,
-            icon-only: true,
-            tooltip-shortcut: @tr("Ctrl+Alt+P"),
-            checked: !ExploreApi.panel-hidden,
-        },
-    ];
-    property <[ToolBarItem]> up: [
-        {
-            id: "up",
-            text: @tr("Go up a level"),
-            icon: Icons.corner-left-up,
-            icon-only: true,
-            disabled: ExploreApi.trail.length <= 1,
-        },
-    ];
 
     function hand-over() {
         ExploreApi.room = table.room;
@@ -250,69 +60,19 @@ export component ExploreScreen inherits Rectangle {
 
     background: Theme.surface;
 
-    // Explore's bar (§ 2.1): the layout, and the side panel's toggle. The Tree / File list switch and the selection's
-    // actions come with their own cards.
-    bar := PanelHeader {
+    bar := ExploreBar {
         y: 0;
         width: root.width;
-        accessible-label: @tr("Explore");
-        items: root.panel-toggle;
-        toggled(id, checked) => {
-            ExploreApi.panel-hidden = !checked;
-        }
-
-        ViewSwitch {
-            current <=> ExploreApi.view;
-        }
     }
 
-    table := Table {
+    table := ExploreTable {
         x: 0;
         y: root.content-y;
         width: root.left-w;
         height: root.table-on ? root.top-h : 0;
         visible: root.table-on;
-        label: @tr("Tree");
-        tree: true;
-        rows: ExploreApi.rows;
-        columns: ExploreApi.columns;
-        columns-width: ExploreApi.columns-width;
-        sort-column: ExploreApi.sort-column;
-        sort-direction: ExploreApi.sort-direction;
-        has-selection: ExploreApi.has-selection;
-        cursor-row <=> ExploreApi.cursor-row;
-        column-picker: true;
-        columns-menu: ExploreApi.columns-menu;
-        drop-slot: ExploreApi.drop-slot;
-        select(row, gesture) => {
-            ExploreApi.select(row, gesture);
-        }
-        sort-requested(column, direction) => {
-            ExploreApi.sort-requested(column, direction);
-        }
-        tree-requested(row, action) => {
-            ExploreApi.tree-requested(row, action);
-        }
-        activated(row) => {
-            ExploreApi.activated(row);
-        }
         room-reported => {
             root.hand-over();
-        }
-        column-resized(column, width) => {
-            ExploreApi.column-resized(column, width);
-        }
-        column-dragged(x) => {
-            ExploreApi.column-dragged(x);
-        }
-        column-moved(from, to) => {
-            ExploreApi.column-moved(from, to);
-        }
-        column-toggled(id) => {
-            ExploreApi.column-toggled(id);
-        }
-        columns-restore-requested() => {
-            ExploreApi.columns-restore-requested();
         }
     }
 
@@ -325,83 +85,12 @@ export component ExploreScreen inherits Rectangle {
         visible: !ExploreApi.panel-hidden;
     }
 
-    VerticalLayout {
+    map := MapPane {
         x: 0;
         y: root.map-y;
         width: root.map-w;
         height: root.map-h;
         visible: root.map-on;
-
-        PanelHeader {
-            accessible-label: @tr("Map");
-            items: root.up;
-            activated(id) => {
-                ExploreApi.map-zoomed-out();
-            }
-
-            Breadcrumb {
-                items: ExploreApi.trail;
-                collapse: BreadcrumbCollapse.start;
-                activated(index) => {
-                    ExploreApi.trail-activated(index);
-                }
-            }
-
-            Label {
-                horizontal-stretch: 1;
-                text: ExploreApi.hovered-name == "" ? "" : TextJoin.pair(TextJoin.pair(ExploreApi.hovered-name, ExploreApi.hovered-size), ExploreApi.hovered-share);
-                step: TypeStep.caption;
-                tone: InkTone.muted;
-            }
-        }
-
-        map := Treemap {
-            vertical-stretch: 1;
-            buffer: ExploreApi.map-buffer;
-            hover-rect: ExploreApi.map-hover-rect;
-            selected-rects: ExploreApi.map-selected-rects;
-            cursor-rect: ExploreApi.map-cursor-rect;
-            labels: ExploreApi.map-labels;
-            label: @tr("Map");
-            description: ExploreApi.trail.length == 0 ? "" : TextJoin.pair(ExploreApi.trail[ExploreApi.trail.length - 1].text, @tr("{n} item selected" | "{n} items selected" % ExploreApi.selected-count));
-
-            resized(width, height) => {
-                ExploreApi.map-resized(width, height);
-            }
-            pointer-moved(x, y) => {
-                ExploreApi.map-pointer-moved(x, y);
-            }
-            pointer-left => {
-                ExploreApi.map-pointer-left();
-            }
-            clicked(x, y, modifiers) => {
-                ExploreApi.map-clicked(x, y, modifiers.control, modifiers.shift);
-            }
-            released(dragged) => {
-                ExploreApi.map-released(dragged);
-            }
-            double-clicked(x, y) => {
-                ExploreApi.map-double-clicked(x, y);
-            }
-            context-menu(x, y) => {
-                ExploreApi.map-context-menu(x, y);
-            }
-            zoomed-in => {
-                ExploreApi.map-zoomed-in();
-            }
-            zoomed-out => {
-                ExploreApi.map-zoomed-out();
-            }
-            zoomed-in-at(x, y) => {
-                ExploreApi.map-zoomed-in-at(x, y);
-            }
-            stepped(direction, modifiers) => {
-                ExploreApi.map-stepped(direction, modifiers.control, modifiers.shift);
-            }
-            cursor-selected(modifiers) => {
-                ExploreApi.map-cursor-selected(modifiers.control, modifiers.shift);
-            }
-        }
     }
 
     // The splitters, after the panes so their hit areas take the pointer over the panes' edges. The side panel's: its
