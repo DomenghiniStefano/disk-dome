@@ -34,8 +34,19 @@ impl FilterKey {
             | FilterKey::Owner => false,
         }
     }
+
+    /// The key as written in English (`ext`), the form the written filters use.
+    pub(crate) fn name(self) -> &'static str {
+        KEYS.iter()
+            .find(|&&(_, key)| key == self)
+            .map_or("", |&(name, _)| name)
+    }
 }
 
+/// In front of a key: «without».
+pub(crate) const WITHOUT: char = '-';
+/// Ends a key; no Windows name holds one, so `key:` is always meant as a filter.
+pub(crate) const KEY_END: char = ':';
 /// Keeps a value with spaces or commas whole: no Windows name or account holds a double quote.
 pub(crate) const QUOTE: char = '"';
 
@@ -97,7 +108,7 @@ pub(crate) const UNITS: [(&str, u64); 5] = [
     ("tb", 1 << 40),
 ];
 
-const DAY: u32 = 86_400;
+pub(crate) const DAY: u32 = 86_400;
 /// `age:` units: a month counts 30 days, a year 365.
 const AGES: [(char, u32); 4] = [
     ('d', DAY),
@@ -164,13 +175,15 @@ pub fn parse_search(input: &str, now: u32) -> ParsedSearch {
     let mut out = ParsedSearch::default();
     let mut text = Vec::new();
     for (at, word) in words(input) {
-        let (excluded, body) = match word.strip_prefix('-') {
+        let (excluded, body) = match word.strip_prefix(WITHOUT) {
             Some(rest) => (true, rest),
             None => (false, word),
         };
         let body_at = at + word.len() - body.len();
-        // A name never holds a colon on Windows, so `key:` is always meant as a filter.
-        let Some((name, value)) = body.split_once(':').filter(|(name, _)| !name.is_empty()) else {
+        let Some((name, value)) = body
+            .split_once(KEY_END)
+            .filter(|(name, _)| !name.is_empty())
+        else {
             text.push(word);
             continue;
         };
@@ -338,7 +351,7 @@ fn find<T: Copy>(table: &[(&str, T)], lower: &str) -> Option<T> {
         .map(|(_, v)| *v)
 }
 
-fn key_named(name: &str) -> Option<FilterKey> {
+pub(crate) fn key_named(name: &str) -> Option<FilterKey> {
     find(&KEYS, &name.to_lowercase())
 }
 
@@ -436,16 +449,12 @@ fn period(text: &str) -> Option<(i64, i64)> {
         return Some((midnight(year, 1, 1), midnight(year + 1, 1, 1)));
     };
     let month = number(month, 1..=2).filter(|m| (1..=12).contains(m))?;
-    let next_month = if month == 12 {
-        midnight(year + 1, 1, 1)
-    } else {
-        midnight(year, month + 1, 1)
-    };
+    let month_end = next_month(year, month);
     let Some(day) = day else {
-        return Some((midnight(year, month, 1), next_month));
+        return Some((midnight(year, month, 1), month_end));
     };
     let start = midnight(year, month, number(day, 1..=2).filter(|&d| d >= 1)?);
-    (start < next_month).then_some((start, start + i64::from(DAY)))
+    (start < month_end).then_some((start, start + i64::from(DAY)))
 }
 
 /// A whole number written with `digits` digits.
@@ -457,13 +466,22 @@ fn number(text: &str, digits: RangeInclusive<usize>) -> Option<i64> {
 }
 
 /// The first second of a day, UTC (days from the civil calendar, H. Hinnant's algorithm).
-fn midnight(year: i64, month: i64, day: i64) -> i64 {
+pub(crate) fn midnight(year: i64, month: i64, day: i64) -> i64 {
     let y = if month <= 2 { year - 1 } else { year };
     let era = y.div_euclid(400);
     let year_of_era = y - era * 400;
     let day_of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
     let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
     (era * 146_097 + day_of_era - 719_468) * i64::from(DAY)
+}
+
+/// The first second of the month after `month` of `year`.
+pub(crate) fn next_month(year: i64, month: i64) -> i64 {
+    if month == 12 {
+        midnight(year + 1, 1, 1)
+    } else {
+        midnight(year, month + 1, 1)
+    }
 }
 
 /// Unix seconds as `Tree::mtime` holds them.

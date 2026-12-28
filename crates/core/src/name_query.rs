@@ -167,9 +167,15 @@ mod tests {
         assert!(!q.matches("cover.psd.bak"), "the whole name");
         let one = words("IMG_????.jpg");
         assert!(one.matches("img_0042.jpg"));
-        assert!(one.matches("IMG_ÀÈÌÒ.jpg"), "? is one character, not one byte");
+        assert!(
+            one.matches("IMG_ÀÈÌÒ.jpg"),
+            "? is one character, not one byte"
+        );
         assert!(!one.matches("IMG_042.jpg"));
-        assert!(words("a+b(1).txt").matches("a+b(1).txt"), "no regex syntax in words");
+        assert!(
+            words("a+b(1).txt").matches("a+b(1).txt"),
+            "no regex syntax in words"
+        );
     }
 
     #[test]
@@ -189,8 +195,8 @@ mod tests {
 
     #[test]
     fn a_regular_expression_is_found_anywhere() {
-        let q = NameQuery::new(r"^IMG_\d{4}\.(jpe?g|png)$", MatchMode::Regex, false)
-            .expect("valid");
+        let q =
+            NameQuery::new(r"^IMG_\d{4}\.(jpe?g|png)$", MatchMode::Regex, false).expect("valid");
         assert!(q.matches("img_2025.JPEG"));
         assert!(!q.matches("img_25.jpg"));
         let cased = NameQuery::new("Rep", MatchMode::Regex, true).expect("valid");
@@ -207,8 +213,8 @@ mod tests {
             }),
             "the unclosed parenthesis"
         );
-        let err = NameQuery::new(r"ok\p{Nope}", MatchMode::Regex, false)
-            .expect_err("unknown class");
+        let err =
+            NameQuery::new(r"ok\p{Nope}", MatchMode::Regex, false).expect_err("unknown class");
         assert_eq!(err.kind, NameQueryErrorKind::Syntax);
         assert!(err.span.start >= 2, "inside the class, not the valid start");
         assert!(

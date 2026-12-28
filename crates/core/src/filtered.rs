@@ -156,7 +156,10 @@ mod tests {
             ..Filter::default()
         };
         totals.compute(&t, &search("a.mp4"));
-        assert!(totals.passes(videos) && !totals.matched(videos), "on the way");
+        assert!(
+            totals.passes(videos) && !totals.matched(videos),
+            "on the way"
+        );
         assert!(totals.passes(root) && !totals.matched(root));
         let file = (0..t.len() as u32).find(|&i| t.name(i) == "a.mp4");
         assert!(file.is_some_and(|f| totals.matched(f)));

@@ -485,7 +485,11 @@ mod tests {
             size: 100..=u64::MAX,
             ..named("downloads")
         };
-        assert_eq!(passing(&t, &both), ["a.mp4"], "the other filters still hold");
+        assert_eq!(
+            passing(&t, &both),
+            ["a.mp4"],
+            "the other filters still hold"
+        );
         let root = t.root as usize;
         let name = t.names.push("C:".as_bytes());
         t.name_off[root] = name;
