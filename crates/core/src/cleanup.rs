@@ -1,10 +1,10 @@
 //! Clean-up's groups (`docs/screens.md` § 6.8 groups 1–3, § 4.5 «You can free», § 4.9 the «rebuildable» badge):
-//! rebuildable folders, the user's temporary files and Downloads not modified for over a year, found on a worker from
+//! rebuildable folders, the user's temporary files and Downloads not changed for over a year, found on a worker from
 //! the tree as it is. Rule 3: what is listed here is what DiskDome offers to delete, so every kind is guarded and a
 //! doubt leaves an item out; nothing here deletes anything.
 
 use crate::filter_parse::DAY;
-use crate::protected::{below, chain, find, names_of, same_name, starts_with};
+use crate::protected::{below, chain, find, is_share, names_of, same_name, starts_with};
 use crate::views::Scope;
 use crate::{FilteredTotals, NONE, Totals, Tree, attr, flag};
 
@@ -23,6 +23,12 @@ const SYSTEM_FOLDERS: [&str; 4] = [
 ];
 /// Programs keep their own `node_modules` here (Electron apps, pnpm's global packages): never a project's.
 const APP_DATA: &str = "AppData";
+/// Editors and tools keep their extensions, each with its own `node_modules`, in folders whose name begins with it
+/// (`.vscode`, `.cursor`, `.windsurf`…): never a project's.
+const TOOL_FOLDER_PREFIX: char = '.';
+/// The names a drive's root takes (`C:`) and a share's (`server`, `share`): a user place lies below them.
+const DRIVE_ROOT_NAMES: usize = 1;
+const SHARE_ROOT_NAMES: usize = 2;
 /// A lockfile beside `package.json`: the folder is a project whose `node_modules` an install rebuilds as it was.
 const LOCKFILES: [&str; 6] = [
     "package-lock.json",
@@ -57,7 +63,9 @@ impl UserPlaces {
     /// The user's `temp` and `downloads` folders (whole paths) for a scan of `scanned`. `personal` are the user's other
     /// folders (the profile, Desktop, Documents…), whose content is neither temporary nor downloaded. A place is refused
     /// (rule 3, a wrong one would offer the user's files) when it is a drive's or a share's root, lies in a system folder,
-    /// is or holds a personal folder, or nests with the other place; Temp also when it is not named `Temp` or `Tmp`.
+    /// is or holds a personal folder, or nests with the other place; Temp also when it is not named `Temp` or `Tmp`. A
+    /// place is kept only when it is the scanned root or lies below it: a scan inside Temp is not Temp, and its items
+    /// are not Temp's.
     pub fn new(
         scanned: &str,
         temp: Option<&str>,
@@ -66,12 +74,12 @@ impl UserPlaces {
     ) -> Self {
         let safe = |path: &str| {
             let names = names_of(path);
-            let shallowest = if path.starts_with(r"\\") && !path.starts_with(r"\\?\") {
-                3
+            let root_names = if is_share(path) {
+                SHARE_ROOT_NAMES
             } else {
-                2
+                DRIVE_ROOT_NAMES
             };
-            names.len() >= shallowest
+            names.len() > root_names
                 && !names.iter().any(|n| is_system_folder(n))
                 && !personal.iter().any(|p| starts_with(&names_of(p), &names))
         };
@@ -88,22 +96,29 @@ impl UserPlaces {
                     !starts_with(&t, &d) && !starts_with(&d, &t)
                 })
         });
+        let inside = |place: &str| {
+            starts_with(&names_of(place), &names_of(scanned))
+                .then(|| below(scanned, place))
+                .flatten()
+        };
         Self {
-            temp: temp.and_then(|t| below(scanned, t)),
-            downloads: downloads.and_then(|d| below(scanned, d)),
+            temp: temp.and_then(inside),
+            downloads: downloads.and_then(inside),
         }
     }
 }
 
 /// Clean-up's three groups below a root, each list sorted by size, the largest first. No item is in two groups, nor
-/// inside another item of a group.
+/// inside another item of any group, so each byte counts once.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CleanupGroups {
     /// The topmost rebuildable folders ([`is_rebuildable`]), outside the other two groups' items.
     pub rebuildable: Vec<u32>,
-    /// What `%TEMP%` holds, each item with nothing in it modified in the last [`TEMP_MIN_AGE`].
+    /// What `%TEMP%` holds outside the rebuildable folders, each item with nothing in it modified or created in the
+    /// last [`TEMP_MIN_AGE`].
     pub temp: Vec<u32>,
-    /// What Downloads holds, each item with nothing in it modified for over [`DOWNLOAD_MIN_AGE`].
+    /// What Downloads holds outside the rebuildable folders, each item with nothing in it modified or created for
+    /// over [`DOWNLOAD_MIN_AGE`].
     pub old_downloads: Vec<u32>,
     /// Per group, in that order: `files` counts its items (the header's «24 items»), `size` and `alloc` their bytes
     /// under the filter.
@@ -111,9 +126,9 @@ pub struct CleanupGroups {
 }
 
 /// Whether folder `i` is rebuildable (§ 4.9 badge, § 6.8 group 1), each kind with its guard:
-/// - `node_modules` with `package.json` and a lockfile beside it, in no `AppData` folder: `npm install` (or yarn,
-///   pnpm, bun) rebuilds it from the lockfile;
-/// - `target` with `Cargo.toml` beside it and Cargo's `CACHEDIR.TAG` inside, in no `AppData` folder: `cargo build`
+/// - `node_modules` with `package.json` and a lockfile beside it, in no `AppData` folder and no folder whose name
+///   begins with a dot (an editor's extensions): `npm install` (or yarn, pnpm, bun) rebuilds it from the lockfile;
+/// - `target` with `Cargo.toml` beside it and Cargo's `CACHEDIR.TAG` inside, in the same folders only: `cargo build`
 ///   rebuilds it;
 /// - the npm, pnpm, Cargo and Gradle download caches at their usual places ([`CACHES`]): downloaded again when needed.
 ///
@@ -142,7 +157,10 @@ pub fn is_rebuildable(tree: &Tree, i: u32) -> bool {
         } else {
             beside("Cargo.toml") && has_file(tree, i, "CACHEDIR.TAG")
         };
-        return guarded && !above.iter().any(|n| same_name(n, APP_DATA));
+        return guarded
+            && !above
+                .iter()
+                .any(|n| same_name(n, APP_DATA) || n.starts_with(TOOL_FOLDER_PREFIX));
     }
     CACHES.iter().any(|cache| {
         cache.len() <= names.len()
@@ -164,11 +182,28 @@ pub fn groups(
     filtered: Option<&FilteredTotals>,
 ) -> CleanupGroups {
     let scope = Scope::new(tree, root, filtered);
-    let temp = old_items(&scope, places.temp.as_deref(), now, TEMP_MIN_AGE);
-    let old_downloads = old_items(&scope, places.downloads.as_deref(), now, DOWNLOAD_MIN_AGE);
+    let rebuildable = topmost_rebuildable(&scope);
+    // An item inside a rebuildable folder is freed with it: listed once, as the folder.
+    let outside_rebuildable = |items: Vec<u32>| -> Vec<u32> {
+        items
+            .into_iter()
+            .filter(|&i| !within(tree, tree.parent[i as usize], &rebuildable))
+            .collect()
+    };
+    let temp = outside_rebuildable(old_items(&scope, places.temp.as_deref(), now, TEMP_MIN_AGE));
+    let old_downloads = outside_rebuildable(old_items(
+        &scope,
+        places.downloads.as_deref(),
+        now,
+        DOWNLOAD_MIN_AGE,
+    ));
     let mut taken: Vec<u32> = temp.iter().chain(&old_downloads).copied().collect();
     taken.sort_unstable();
-    let rebuildable = topmost_rebuildable(&scope, &taken);
+    // A rebuildable folder that is, or lies in, a Temp or Downloads item is listed as that item.
+    let rebuildable = rebuildable
+        .into_iter()
+        .filter(|&i| !within(tree, i, &taken))
+        .collect();
     let mut groups = CleanupGroups {
         rebuildable,
         temp,
@@ -206,8 +241,8 @@ fn bytes(tree: &Tree, filtered: Option<&FilteredTotals>, i: u32) -> (u64, u64) {
     }
 }
 
-/// The items directly in the folder at `place` that pass the filter, hold space, and have nothing in them modified for
-/// longer than `min_age` before `now`.
+/// The items directly in the folder at `place` that pass the filter, hold bytes under it (an empty item frees nothing),
+/// and have nothing in them modified or created for longer than `min_age` before `now`.
 fn old_items(scope: &Scope, place: Option<&[String]>, now: u32, min_age: u32) -> Vec<u32> {
     let tree = scope.tree;
     let Some(folder) = place.and_then(|names| find(tree, names)) else {
@@ -223,23 +258,25 @@ fn old_items(scope: &Scope, place: Option<&[String]>, now: u32, min_age: u32) ->
         .copied()
         .filter(|&i| {
             scope.passes(i as usize)
+                && scope.size(i as usize) > 0
                 && tree.attrs[i as usize] & no_space == 0
                 && newest(tree, i).is_some_and(|t| now.saturating_sub(t) > min_age)
         })
         .collect()
 }
 
-/// The last modification of entry `i` or anything inside it; `None` when one of them has no date, which could hide a
+/// The last change of entry `i` or anything inside it: per entry the later of its modification and its creation, as a
+/// file copied in now keeps its old modification date. `None` when one of them misses either date, which could hide a
 /// recent change.
 fn newest(tree: &Tree, i: u32) -> Option<u32> {
     let mut newest = 0;
     let mut stack = vec![i];
     while let Some(e) = stack.pop() {
-        let time = tree.mtime[e as usize];
-        if time == 0 {
+        let (modified, created) = (tree.mtime[e as usize], tree.ctime[e as usize]);
+        if modified == 0 || created == 0 {
             return None;
         }
-        newest = newest.max(time);
+        newest = newest.max(modified).max(created);
         if tree.is_dir(e) {
             stack.extend_from_slice(tree.children(e));
         }
@@ -247,8 +284,8 @@ fn newest(tree: &Tree, i: u32) -> Option<u32> {
     Some(newest)
 }
 
-/// The rebuildable folders that pass the filter, each inside no other one and in none of the `taken` items (sorted).
-fn topmost_rebuildable(scope: &Scope, taken: &[u32]) -> Vec<u32> {
+/// The rebuildable folders that pass the filter, each inside no other one, sorted by index.
+fn topmost_rebuildable(scope: &Scope) -> Vec<u32> {
     let tree = scope.tree;
     let mut found: Vec<u32> = scope
         .in_parts(|part| {
@@ -265,7 +302,7 @@ fn topmost_rebuildable(scope: &Scope, taken: &[u32]) -> Vec<u32> {
     found
         .iter()
         .copied()
-        .filter(|&i| !within(tree, tree.parent[i as usize], &found) && !within(tree, i, taken))
+        .filter(|&i| !within(tree, tree.parent[i as usize], &found))
         .collect()
 }
 
@@ -319,7 +356,7 @@ mod tests {
     /// Now, in Unix seconds: 2026-12-28.
     const NOW: u32 = 1_798_416_000;
 
-    /// A tree under construction with every entry dated `NOW` minus a day unless set otherwise.
+    /// A tree under construction with every entry created and modified `NOW` minus a day unless set otherwise.
     struct Drive {
         tree: Tree,
         root: u32,
@@ -327,24 +364,27 @@ mod tests {
 
     impl Drive {
         fn new() -> Self {
-            let mut tree = Tree {
-                cluster_size: 1,
-                ..Tree::default()
+            let mut d = Self {
+                tree: Tree {
+                    cluster_size: 1,
+                    ..Tree::default()
+                },
+                root: 0,
             };
-            let root = add(&mut tree, ".", 0, 0, true);
-            tree.mtime[root as usize] = NOW - DAY;
-            Self { tree, root }
+            d.root = add(&mut d.tree, ".", 0, 0, true);
+            d.age(d.root, DAY);
+            d
         }
 
         fn dir(&mut self, parent: u32, name: &str) -> u32 {
             let i = add(&mut self.tree, name, parent, 0, true);
-            self.tree.mtime[i as usize] = NOW - DAY;
+            self.age(i, DAY);
             i
         }
 
         fn file(&mut self, parent: u32, name: &str, size: u64) -> u32 {
             let i = add(&mut self.tree, name, parent, size, false);
-            self.tree.mtime[i as usize] = NOW - DAY;
+            self.age(i, DAY);
             i
         }
 
@@ -361,8 +401,15 @@ mod tests {
             })
         }
 
+        /// Entry `i` created and last modified `seconds` before `NOW` (both undated at `NOW`).
         fn age(&mut self, i: u32, seconds: u32) {
             self.tree.mtime[i as usize] = NOW - seconds;
+            self.tree.ctime[i as usize] = NOW - seconds;
+        }
+
+        /// Entry `i` created `seconds` before `NOW`, its modification left as it is: a copy keeps its file's.
+        fn created(&mut self, i: u32, seconds: u32) {
+            self.tree.ctime[i as usize] = NOW - seconds;
         }
 
         fn finish(mut self) -> Tree {
@@ -398,20 +445,25 @@ mod tests {
         target
     }
 
-    fn places(temp: Option<&str>, downloads: Option<&str>) -> UserPlaces {
+    const TEMP: &str = r"C:\Users\me\AppData\Local\Temp\";
+    const DOWNLOADS: &str = r"C:\Users\me\Downloads";
+
+    /// This user's places with these `temp` and `downloads`, seen from a scan of `scanned`.
+    fn scanning(scanned: &str, temp: Option<&str>, downloads: Option<&str>) -> UserPlaces {
         UserPlaces::new(
-            r"C:\",
+            scanned,
             temp,
             downloads,
             &[r"C:\Users\me".into(), r"C:\Users\me\Desktop".into()],
         )
     }
 
+    fn places(temp: Option<&str>, downloads: Option<&str>) -> UserPlaces {
+        scanning(r"C:\", temp, downloads)
+    }
+
     fn me() -> UserPlaces {
-        places(
-            Some(r"C:\Users\me\AppData\Local\Temp\"),
-            Some(r"C:\Users\me\Downloads"),
-        )
+        places(Some(TEMP), Some(DOWNLOADS))
     }
 
     #[test]
@@ -482,7 +534,7 @@ mod tests {
     }
 
     #[test]
-    fn downloads_are_old_after_a_year_by_mtime() {
+    fn downloads_are_old_after_a_year() {
         let mut d = Drive::new();
         let downloads = d.path(r"Users\me\Downloads");
         let old = d.file(downloads, "setup.exe", 10);
@@ -491,6 +543,9 @@ mod tests {
         d.age(recent, DOWNLOAD_MIN_AGE - DAY);
         let undated = d.file(downloads, "mystery.bin", 10);
         d.age(undated, NOW);
+        let no_creation = d.file(downloads, "copy.bin", 10);
+        d.age(no_creation, DOWNLOAD_MIN_AGE + DAY);
+        d.created(no_creation, NOW);
         let folder = d.dir(downloads, "album");
         d.age(folder, DOWNLOAD_MIN_AGE + DAY);
         let inside = d.file(folder, "song.mp3", 10);
@@ -500,8 +555,38 @@ mod tests {
         assert_eq!(
             g.old_downloads,
             [old],
-            "recent, undated and a folder with a recent file stay out"
+            "recent, undated, without a creation date and a folder with a recent file stay out"
         );
+    }
+
+    #[test]
+    fn a_download_copied_in_yesterday_is_not_old() {
+        let mut d = Drive::new();
+        let downloads = d.path(r"Users\me\Downloads");
+        // Modified in 2019, copied in yesterday: Windows keeps the modification and dates the copy's creation.
+        let copied = d.file(downloads, "manual.pdf", 10);
+        d.age(copied, 7 * DOWNLOAD_MIN_AGE);
+        d.created(copied, DAY);
+        let t = d.finish();
+        assert!(
+            groups(&t, t.root, &me(), NOW, None)
+                .old_downloads
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn an_empty_item_frees_nothing_and_is_left_out() {
+        let mut d = Drive::new();
+        let downloads = d.path(r"Users\me\Downloads");
+        let old = d.file(downloads, "setup.exe", 10);
+        let empty = d.file(downloads, "empty.txt", 0);
+        let folder = d.dir(downloads, "nothing");
+        for i in [old, empty, folder] {
+            d.age(i, DOWNLOAD_MIN_AGE + DAY);
+        }
+        let t = d.finish();
+        assert_eq!(groups(&t, t.root, &me(), NOW, None).old_downloads, [old]);
     }
 
     // § 6.8: «modified in the last 24 hours», counted in hours so a wrong constant fails.
@@ -516,6 +601,106 @@ mod tests {
         let t = d.finish();
         let g = groups(&t, t.root, &me(), NOW, None);
         assert_eq!(g.temp, [old]);
+    }
+
+    #[test]
+    fn a_file_copied_into_temp_now_is_left_out() {
+        let mut d = Drive::new();
+        let temp = d.path(r"Users\me\AppData\Local\Temp");
+        let copied = d.file(temp, "setup.msi", 5);
+        d.age(copied, DOWNLOAD_MIN_AGE);
+        d.created(copied, HOUR);
+        let t = d.finish();
+        assert!(groups(&t, t.root, &me(), NOW, None).temp.is_empty());
+    }
+
+    #[test]
+    fn a_folder_scan_inside_a_place_is_not_the_place() {
+        let mut d = Drive::new();
+        let old = d.file(d.root, "old.bin", 10);
+        d.age(old, DOWNLOAD_MIN_AGE + DAY);
+        let t = d.finish();
+        for scanned in [
+            r"C:\Users\me\AppData\Local\Temp\build",
+            r"C:\Users\me\Downloads\photos",
+        ] {
+            assert_eq!(
+                groups(
+                    &t,
+                    t.root,
+                    &scanning(scanned, Some(TEMP), Some(DOWNLOADS)),
+                    NOW,
+                    None
+                ),
+                CleanupGroups::default(),
+                "{scanned}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_verbatim_share_path_is_the_share() {
+        let mut d = Drive::new();
+        let downloads = d.path("Downloads");
+        let old = d.file(downloads, "setup.exe", 10);
+        let top = d.file(d.root, "old.txt", 10);
+        for i in [old, top] {
+            d.age(i, DOWNLOAD_MIN_AGE + DAY);
+        }
+        let t = d.finish();
+        let on_share = |scanned: &str, downloads: &str| {
+            groups(
+                &t,
+                t.root,
+                &UserPlaces::new(scanned, None, Some(downloads), &[]),
+                NOW,
+                None,
+            )
+        };
+        assert_eq!(
+            on_share(r"\\server\share", r"\\?\UNC\server\share\Downloads").old_downloads,
+            [old],
+            "the same folder as the scan names it"
+        );
+        assert_eq!(
+            on_share(r"\\?\UNC\server\share", r"\\?\UNC\server\share"),
+            CleanupGroups::default(),
+            "a share's root is refused"
+        );
+    }
+
+    #[test]
+    fn an_editors_extensions_are_not_projects() {
+        let mut d = Drive::new();
+        let extension = web_project(
+            &mut d,
+            r"Users\me\.vscode\extensions\ms-python-1.0",
+            "package-lock.json",
+        );
+        let tool = rust_project(&mut d, r"Users\me\.cursor\tools\fmt", true, true);
+        let t = d.finish();
+        assert!(!is_rebuildable(&t, extension), "VS Code's extension");
+        assert!(!is_rebuildable(&t, tool), "Cursor's tool");
+    }
+
+    #[test]
+    fn a_place_inside_a_rebuildable_folder_is_freed_with_it() {
+        let mut d = Drive::new();
+        let cache = d.path(r"Users\me\AppData\Local\npm-cache");
+        let temp = d.path(r"Users\me\AppData\Local\npm-cache\Temp");
+        let old = d.file(temp, "a.tmp", 5);
+        d.age(old, 2 * DAY);
+        let t = d.finish();
+        let g = groups(
+            &t,
+            t.root,
+            &places(Some(r"C:\Users\me\AppData\Local\npm-cache\Temp"), None),
+            NOW,
+            None,
+        );
+        assert_eq!(g.rebuildable, [cache]);
+        assert!(g.temp.is_empty(), "listed with the cache");
+        assert_eq!(can_free_total(&g, 0), 5, "each byte once");
     }
 
     #[test]

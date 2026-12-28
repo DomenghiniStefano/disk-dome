@@ -55,9 +55,29 @@ pub(crate) fn same_name(a: &str, b: &str) -> bool {
         .eq(b.chars().flat_map(char::to_lowercase))
 }
 
-/// The names of a whole path (`C:\Users\x`, `\\?\C:\Users\x`, `/home/x`), without empty ones and `.`.
+/// The prefix of a verbatim path (`\\?\C:\x`), as `std::fs::canonicalize` gives them on Windows.
+const VERBATIM: &str = r"\\?\";
+/// The prefix of a share's verbatim path (`\\?\UNC\server\share`, which is `\\server\share`).
+const VERBATIM_SHARE: &str = r"\\?\UNC\";
+
+/// `path` without its verbatim share prefix, compared whatever its case as Windows does; `None` when it has none.
+fn strip_verbatim_share(path: &str) -> Option<&str> {
+    path.get(..VERBATIM_SHARE.len())
+        .is_some_and(|p| p.eq_ignore_ascii_case(VERBATIM_SHARE))
+        .then(|| &path[VERBATIM_SHARE.len()..])
+}
+
+/// Whether `path` is on a network share (`\\server\share…`, `\\?\UNC\server\share…`), whose root is two names deep.
+pub(crate) fn is_share(path: &str) -> bool {
+    strip_verbatim_share(path).is_some() || path.starts_with(r"\\") && !path.starts_with(VERBATIM)
+}
+
+/// The names of a whole path (`C:\Users\x`, `\\?\C:\Users\x`, `\\server\share\x`, `\\?\UNC\server\share\x`,
+/// `/home/x`), without empty ones and `.`: a share's names begin with its server's.
 pub(crate) fn names_of(path: &str) -> Vec<&str> {
-    let path = path.strip_prefix(r"\\?\").unwrap_or(path);
+    let path = strip_verbatim_share(path)
+        .or_else(|| path.strip_prefix(VERBATIM))
+        .unwrap_or(path);
     path.split(['\\', '/'])
         .filter(|n| !n.is_empty() && *n != ".")
         .collect()
@@ -109,7 +129,7 @@ pub(crate) fn find(tree: &Tree, names: &[String]) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::{SystemPlaces, is_protected};
+    use super::{SystemPlaces, is_protected, is_share, names_of};
     use crate::Tree;
     use crate::testing::add;
 
@@ -213,6 +233,21 @@ mod tests {
         let (t, named) = drive();
         let found = protected(&t, &windows_places(r"D:\Backup"), &named);
         assert!(found.is_empty(), "nothing of C: in D:\\Backup: {found:?}");
+    }
+
+    #[test]
+    fn a_verbatim_share_path_names_the_share() {
+        for path in [
+            r"\\server\share\x",
+            r"\\?\UNC\server\share\x",
+            r"\\?\unc\server\share\x",
+        ] {
+            assert_eq!(names_of(path), ["server", "share", "x"], "{path}");
+            assert!(is_share(path), "{path}");
+        }
+        assert_eq!(names_of(r"\\?\C:\Users"), ["C:", "Users"]);
+        assert!(!is_share(r"\\?\C:\Users"));
+        assert!(!is_share(r"C:\Users"));
     }
 
     #[test]

@@ -131,15 +131,20 @@ group, never in.
 - `diskdome_core::cleanup::is_rebuildable`: `node_modules` with `package.json` and a lockfile beside it; `target` with
   `Cargo.toml` beside it and Cargo's `CACHEDIR.TAG` inside; npm's, pnpm's, Cargo's and Gradle's download caches at
   their usual places. Never a link, nor anything inside `Windows`, `Program Files`, `Program Files (x86)` or
-  `ProgramData`; the project kinds never inside `AppData`, where programs keep their own. A folder scan's root names
-  its whole path, so these guards see the folders above it.
-- `diskdome_core::cleanup::groups`: the topmost rebuildable folders; the items in `%TEMP%` with nothing modified in
-  the last 24 hours; the items in Downloads with nothing modified for over a year. An item with an undated entry
-  inside, a link or an online-only file is left out. Temp and Downloads come from
-  `diskdome_platform::places::user_places`, which refuses a place at a drive's or share's root, in a system folder,
-  holding one of the user's own folders (the profile, Desktop, Documents…), or a Temp not named `Temp` or `Tmp`. No
-  item is in two groups. `can_free_total` adds the groups' bytes on disk and the verified identical copies: the one
-  number of Clean-up's header and Overview's «You can free». `diskdome-cli views` times the groups too.
+  `ProgramData`; the project kinds never inside `AppData`, where programs keep their own, nor inside a folder whose
+  name begins with a dot (`.vscode`, `.cursor`: editors' extensions). A folder scan's root names its whole path, so
+  these guards see the folders above it.
+- `diskdome_core::cleanup::groups`: the topmost rebuildable folders; the items in `%TEMP%` with nothing modified or
+  created in the last 24 hours; the items in Downloads with nothing modified or created for over a year (a file copied
+  in keeps its old modification date, its creation is the copy's). An empty item, an item with an entry inside missing
+  either date, a link or an online-only file is left out. Temp and Downloads come from
+  `diskdome_platform::places::user_places`, which refuses a place at a drive's or share's root (a verbatim
+  `\\?\UNC\server\share` path is the share's), in a system folder, holding one of the user's own folders (the profile,
+  Desktop, Documents…), a Temp not named `Temp` or `Tmp`, or a place above the scanned folder (a scan inside Temp is
+  not Temp). No item is in two groups, nor inside another group's item: a Temp or Downloads item inside a rebuildable
+  folder goes with the folder, a rebuildable folder inside such an item with the item, so each byte counts once.
+  `can_free_total` adds the groups' bytes on disk and the verified identical copies: the one number of Clean-up's
+  header and Overview's «You can free». `diskdome-cli views` times the groups too.
 
 Measured on a generated drive of 14.3 million records (13.9 million entries, `scan --synthetic`): 926 MB,
 69.7 bytes per entry (names 286 MB) with every field above; peak private memory of the whole scan 1.00 GB.
