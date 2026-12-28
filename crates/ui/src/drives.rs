@@ -99,7 +99,7 @@ pub fn from_volume(volume: &Volume) -> Drive {
         kind,
         name: volume.name.as_str().into(),
         label: volume.label.as_str().into(),
-        path: format!("{}\\", volume.name).into(),
+        path: format!("{}{}", volume.name, std::path::MAIN_SEPARATOR).into(),
         file_system: volume.file_system.as_str().into(),
         fast: volume.file_system == INDEX_FILE_SYSTEM && kind != DriveKind::Network,
         used: used as f32,
@@ -461,7 +461,7 @@ mod tests {
         let drive = from_volume(&volume(VolumeKind::Fixed, "NTFS"));
         assert_eq!(drive.kind, DriveKind::Fixed);
         assert_eq!(title(&drive), "Windows (C:)");
-        assert_eq!(drive.path, "C:\\");
+        assert_eq!(drive.path, format!("C:{}", std::path::MAIN_SEPARATOR));
         assert_eq!(drive.state, DriveScanState::NotScanned);
         assert!(drive.fast, "a local NTFS drive's index can be read");
         assert_eq!(
