@@ -546,6 +546,10 @@ msgid "Folder"
 msgstr "Cartella"
 
 msgctxt "ExploreApi"
+msgid "Free space"
+msgstr "Spazio libero"
+
+msgctxt "ExploreApi"
 msgid "Modified"
 msgstr "Modificato"
 
@@ -564,6 +568,10 @@ msgstr "Colonne dell'albero"
 msgctxt "ExploreApi"
 msgid "Type"
 msgstr "Tipo"
+
+msgctxt "ExploreApi"
+msgid "{} of the drive"
+msgstr "{} dell'unità"
 
 msgctxt "ExploreBar"
 msgid "Ctrl+Alt+P"
@@ -632,6 +640,10 @@ msgid "Extensions"
 msgstr "Estensioni"
 
 msgctxt "FileTypesPanel"
+msgid "File ages"
+msgstr "Età dei file"
+
+msgctxt "FileTypesPanel"
 msgid "File types"
 msgstr "Tipi di file"
 
@@ -650,6 +662,30 @@ msgstr "%"
 msgctxt "FileTypesTexts"
 msgid "(no extension)"
 msgstr "(senza estensione)"
+
+msgctxt "FileTypesTexts"
+msgid "1 month"
+msgstr "1 mese"
+
+msgctxt "FileTypesTexts"
+msgid "1 year"
+msgstr "1 anno"
+
+msgctxt "FileTypesTexts"
+msgid "3 years"
+msgstr "3 anni"
+
+msgctxt "FileTypesTexts"
+msgid "6 months"
+msgstr "6 mesi"
+
+msgctxt "FileTypesTexts"
+msgid "7 days"
+msgstr "7 giorni"
+
+msgctxt "FileTypesTexts"
+msgid "Age"
+msgstr "Età"
 
 msgctxt "FileTypesTexts"
 msgid "Archives"
@@ -694,6 +730,10 @@ msgstr "Giochi"
 msgctxt "FileTypesTexts"
 msgid "Images"
 msgstr "Immagini"
+
+msgctxt "FileTypesTexts"
+msgid "Older"
+msgstr "Più vecchi"
 
 msgctxt "FileTypesTexts"
 msgid "Other"
@@ -809,6 +849,98 @@ msgctxt "MainWindow"
 msgid "Size"
 msgstr "Ridimensiona"
 
+msgctxt "MapOptions"
+msgid "Map options"
+msgstr "Opzioni della mappa"
+
+msgctxt "MapOptionsPanel"
+msgid "Age"
+msgstr "Età"
+
+msgctxt "MapOptionsPanel"
+msgid "All"
+msgstr "Tutti"
+
+msgctxt "MapOptionsPanel"
+msgid "Change in Settings"
+msgstr "Cambia nelle Impostazioni"
+
+msgctxt "MapOptionsPanel"
+msgid "Colours"
+msgstr "Colori"
+
+msgctxt "MapOptionsPanel"
+msgid "Copy as image"
+msgstr "Copia come immagine"
+
+msgctxt "MapOptionsPanel"
+msgid "Few"
+msgstr "Pochi"
+
+msgctxt "MapOptionsPanel"
+msgid "File type"
+msgstr "Tipo di file"
+
+msgctxt "MapOptionsPanel"
+msgid "Layers"
+msgstr "Livelli"
+
+msgctxt "MapOptionsPanel"
+msgid "Many"
+msgstr "Molti"
+
+msgctxt "MapOptionsPanel"
+msgid "Names"
+msgstr "Nomi"
+
+msgctxt "MapOptionsPanel"
+msgid "No file in this scan has a date"
+msgstr "Nessun file di questa scansione ha una data"
+
+msgctxt "MapOptionsPanel"
+msgid "None"
+msgstr "Nessuno"
+
+msgctxt "MapOptionsPanel"
+msgid "Rectangles"
+msgstr "Rettangoli"
+
+msgctxt "MapOptionsPanel"
+msgid "Rings and Layers have no style or free space"
+msgstr "Anelli e Livelli non hanno stile né spazio libero"
+
+msgctxt "MapOptionsPanel"
+msgid "Rings"
+msgstr "Anelli"
+
+msgctxt "MapOptionsPanel"
+msgid "Save as image…"
+msgstr "Salva come immagine…"
+
+msgctxt "MapOptionsPanel"
+msgid "Shape"
+msgstr "Forma"
+
+msgctxt "MapOptionsPanel"
+msgid "Style: {}"
+msgstr "Stile: {}"
+
+msgctxt "MapPane"
+msgid "Double-click a bar to go into it"
+msgstr "Fai doppio clic su una barra per entrarci"
+
+msgctxt "MapPane"
+msgid "Double-click a rectangle to go into it"
+msgstr "Fai doppio clic su un rettangolo per entrarci"
+
+msgctxt "MapPane"
+msgid "Double-click an arc to go into it"
+msgstr "Fai doppio clic su un arco per entrarci"
+
+msgctxt "MapPane"
+msgid "Free space"
+msgstr "Spazio libero"
+
 msgctxt "MapPane"
 msgid "Go up a level"
 msgstr "Sali di un livello"
@@ -818,10 +950,50 @@ msgid "Map"
 msgstr "Mappa"
 
 msgctxt "MapPane"
+msgid "Not shown with Rings or Layers"
+msgstr "Non mostrato con Anelli o Livelli"
+
+msgctxt "MapPane"
+msgid "Only for drives"
+msgstr "Solo per le unità"
+
+msgctxt "MapPane"
 msgid "{n} item selected"
 msgid_plural "{n} items selected"
 msgstr[0] "{n} elemento selezionato"
 msgstr[1] "{n} elementi selezionati"
+
+msgctxt "MapTexts"
+msgid "Cushion"
+msgstr "Cuscino"
+
+msgctxt "MapTexts"
+msgid "Diagonal light"
+msgstr "Luce diagonale"
+
+msgctxt "MapTexts"
+msgid "Flat"
+msgstr "Piatto"
+
+msgctxt "MapTexts"
+msgid "Folders"
+msgstr "Cartelle"
+
+msgctxt "MapTexts"
+msgid "Mosaic"
+msgstr "Mosaico"
+
+msgctxt "MapTexts"
+msgid "Relief"
+msgstr "Rilievo"
+
+msgctxt "MapTexts"
+msgid "Structure"
+msgstr "Struttura"
+
+msgctxt "MapTexts"
+msgid "Vignette"
+msgstr "Vignetta"
 
 msgctxt "MenuList"
 msgid "Remove"
