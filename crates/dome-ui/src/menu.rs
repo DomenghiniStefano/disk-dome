@@ -235,7 +235,7 @@ pub(crate) fn search_of(typed: &str) -> Option<(String, bool)> {
 /// (§ 6.19: case and accents do not matter).
 /// shortcut: Latin-1's accented letters and the combining accents only (Italian, French, German, Spanish,
 /// Portuguese); a full fold (`unicode-normalization`'s NFD) when a language outside them needs it.
-pub(crate) fn fold(text: &str) -> String {
+pub fn fold(text: &str) -> String {
     folded(text).collect()
 }
 
