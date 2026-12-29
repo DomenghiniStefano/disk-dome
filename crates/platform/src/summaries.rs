@@ -151,11 +151,20 @@ fn serial_of(name: &str) -> Option<u32> {
 fn summaries_in(folder: &Path) -> io::Result<Vec<(u64, u64)>> {
     let mut found = Vec::new();
     for entry in std::fs::read_dir(folder)? {
-        let entry = entry?;
-        if entry.file_type()?.is_file()
-            && let Some(time) = entry.file_name().to_str().and_then(Summary::time_of)
-        {
-            found.push((time, entry.metadata()?.len()));
+        // One entry that cannot be read (a file pruned meanwhile) is left out, not the whole folder.
+        let read = entry.and_then(|entry| {
+            let Some(time) = entry.file_name().to_str().and_then(Summary::time_of) else {
+                return Ok(None);
+            };
+            if !entry.file_type()?.is_file() {
+                return Ok(None);
+            }
+            Ok(Some((time, entry.metadata()?.len())))
+        });
+        match read {
+            Ok(Some(summary)) => found.push(summary),
+            Ok(None) => {}
+            Err(error) => eprintln!("summaries: an entry of {}: {error}", folder.display()),
         }
     }
     Ok(found)
