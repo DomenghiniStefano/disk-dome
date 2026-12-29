@@ -201,6 +201,9 @@ impl Tree {
             copied.push(slot);
         }
         self.mtime[i as usize] = from.mtime[from_root as usize];
+        // The folder was listed this time: whether it could be is the new scan's to say.
+        let unreadable = from.flags[from_root as usize] & flag::UNREADABLE;
+        self.flags[i as usize] = (self.flags[i as usize] & !flag::UNREADABLE) | unreadable;
         self.sum_up(&copied);
         if i != self.root {
             let parent = self.parent[i as usize];
@@ -208,6 +211,20 @@ impl Tree {
             self.change_up(parent, self.amount(i), Way::Add);
         }
         self.generation += 1;
+    }
+
+    /// How many folders at or below folder `i` the walk could not list ([`flag::UNREADABLE`]): what a folder scanned
+    /// again takes out of the drive's «folders not read» count.
+    pub fn unreadable_below(&self, i: u32) -> u64 {
+        if !self.is_linked(i) {
+            return 0;
+        }
+        let mut order = Vec::new();
+        self.visit_order(i, &mut order, |_| true);
+        order
+            .iter()
+            .filter(|&&k| self.flags[k as usize] & flag::UNREADABLE != 0)
+            .count() as u64
     }
 
     fn is_linked(&self, i: u32) -> bool {
@@ -721,6 +738,88 @@ mod tests {
         assert_eq!((t.size[root as usize], t.files_inside(root)), (37, Some(2)));
         let fresh = rebuilt(&t);
         assert_eq!(fresh.alloc[root as usize], t.alloc[root as usize]);
+    }
+
+    #[test]
+    fn a_folder_scanned_again_counts_its_own_unreadable_folders() {
+        let mut t = empty();
+        let root = add(&mut t, ".", 0, 0, true);
+        let downloads = add(&mut t, "Downloads", root, 0, true);
+        let locked = add(&mut t, "locked", downloads, 0, true);
+        let other = add(&mut t, "other", root, 0, true);
+        t.flags[locked as usize] |= flag::UNREADABLE;
+        t.flags[other as usize] |= flag::UNREADABLE;
+        t.finish(root);
+        assert_eq!(
+            (t.unreadable_below(root), t.unreadable_below(downloads)),
+            (2, 1)
+        );
+
+        let mut scan = empty();
+        let top = add(&mut scan, "C:\\Downloads", 0, 0, true);
+        let first = add(&mut scan, "a", top, 0, true);
+        let second = add(&mut scan, "b", top, 0, true);
+        scan.flags[first as usize] |= flag::UNREADABLE;
+        scan.flags[second as usize] |= flag::UNREADABLE;
+        scan.finish(top);
+        t.replace_subtree(downloads, &scan, top);
+        assert_eq!(
+            (t.unreadable_below(root), t.unreadable_below(downloads)),
+            (3, 2),
+            "the old folder's one out, the new two in"
+        );
+    }
+
+    #[test]
+    fn a_folder_read_again_clears_its_own_unreadable_mark() {
+        let mut t = empty();
+        let root = add(&mut t, ".", 0, 0, true);
+        let downloads = add(&mut t, "Downloads", root, 0, true);
+        t.flags[downloads as usize] |= flag::UNREADABLE;
+        t.finish(root);
+        let mut scan = empty();
+        let top = add(&mut scan, "C:\\Downloads", 0, 0, true);
+        scan.finish(top);
+        t.replace_subtree(downloads, &scan, top);
+        assert_eq!(t.unreadable_below(downloads), 0);
+    }
+
+    /// The write lock F5's swap holds on the interface's thread (`docs/architecture.md` › Keeping the model current): a folder of
+    /// [`SWAP_ENTRIES`] entries replaced in a tree of as many more. Run on demand, in release:
+    /// `cargo test -p diskdome-core --release -- --ignored swap_time --nocapture`.
+    #[test]
+    #[ignore = "a measurement: run on demand, in release"]
+    fn swap_time() {
+        const SWAP_ENTRIES: u32 = 1_000_000;
+        const PER_FOLDER: u32 = 1_000;
+        let fill = |tree: &mut Tree, top: u32| {
+            let mut folder = top;
+            for n in 0..SWAP_ENTRIES {
+                if n % PER_FOLDER == 0 {
+                    folder = add(tree, "d", top, 0, true);
+                } else {
+                    add(tree, "f.txt", folder, 1, false);
+                }
+            }
+        };
+        let mut t = empty();
+        let root = add(&mut t, ".", 0, 0, true);
+        let big = add(&mut t, "big", root, 0, true);
+        fill(&mut t, big);
+        let rest = add(&mut t, "rest", root, 0, true);
+        fill(&mut t, rest);
+        t.finish(root);
+        let mut scan = empty();
+        let top = add(&mut scan, "C:\\big", 0, 0, true);
+        fill(&mut scan, top);
+        scan.finish(top);
+        let start = std::time::Instant::now();
+        t.replace_subtree(big, &scan, top);
+        let took = start.elapsed();
+        println!(
+            "swap of {SWAP_ENTRIES} entries: {took:?}, {} slots after",
+            t.len()
+        );
     }
 
     #[test]

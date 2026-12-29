@@ -13,3 +13,7 @@ pub const LINKED: u8 = 1 << 3;
 pub const HARD_LINKS: u8 = 1 << 4;
 /// The file's data is split into more than one run of clusters.
 pub const FRAGMENTED: u8 = 1 << 5;
+/// A folder the walk could not list (access denied, gone meanwhile): its content is missing from the scan. Set by the
+/// directory walk only; the drive's «folders not read» count is the number of these, and a folder scanned again (F5)
+/// takes its count out with them.
+pub const UNREADABLE: u8 = 1 << 6;

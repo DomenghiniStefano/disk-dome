@@ -121,7 +121,8 @@ struct Part {
     entries: Vec<Entry>,
     /// The worker that holds each entry's parent (`Entry::parent` is an index in that worker's part).
     parent_part: Vec<u16>,
-    unreadable: u64,
+    /// The folders this worker could not list, marked [`flag::UNREADABLE`] once the tree is joined.
+    unreadable: Vec<Ref>,
 }
 
 struct Queue {
@@ -274,7 +275,7 @@ impl Walk<'_> {
             }
         });
         if listed.is_err() {
-            part.unreadable += 1;
+            part.unreadable.push(job.folder);
         }
         self.progress.add(files, folders, bytes);
     }
@@ -306,9 +307,9 @@ fn assemble(root: &Path, meta: &fs::Metadata, parts: Vec<Part>, stopped: bool) -
         bases.push(next);
         next += part.entries.len() as u32;
     }
-    let mut unreadable = 0;
+    let mut unreadable = Vec::new();
     for part in parts {
-        unreadable += part.unreadable;
+        unreadable.extend(part.unreadable);
         // The worker's buffer becomes a page of the tree's names: nothing is copied.
         let names = tree.names.push_page(part.names);
         for (e, owner) in part.entries.into_iter().zip(part.parent_part) {
@@ -323,11 +324,18 @@ fn assemble(root: &Path, meta: &fs::Metadata, parts: Vec<Part>, stopped: bool) -
             });
         }
     }
+    for folder in &unreadable {
+        // `ROOT_PART` has no base: its folder is the root, index 0.
+        let at = bases
+            .get(usize::from(folder.part))
+            .map_or(0, |base| base + folder.index);
+        tree.flags[at as usize] |= flag::UNREADABLE;
+    }
     tree.finish(0);
     FolderScan {
         tree,
         stopped,
-        unreadable,
+        unreadable: unreadable.len() as u64,
     }
 }
 
