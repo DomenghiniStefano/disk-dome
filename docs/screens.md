@@ -795,18 +795,27 @@ rights.
   which stays open: the characters `\ / : * ? " < > |`,
   Windows' reserved names (CON, PRN, AUX, NUL, COM1–9, LPT1–9), a trailing dot or space, a name already used in the
   folder (case ignored). Errors after Enter (file in use, permissions): an `InfoBar` under the row with the reason,
-  the old name back. The model, the tree's order and the map update at once.
+  the old name back (in the Map layout, where no row shows, the notice says it). A name typed acts on the item F2 was
+  pressed on: if the rows moved under the field meanwhile, the field closes and nothing is renamed. A system item asks a
+  second time (§ 6.13). The model, the tree's order and the map update at once.
 - **Move to… (Ctrl+Shift+M)**: dialog `normal` with the items (up to five, «and 7 more», the total), «Move to» with
   a path field and «Browse…» (Windows' folder picker), the last 5 destinations with their free space, and one line
   on what will happen: on the same drive the move is immediate; on another drive or a network folder DiskDome
-  copies each file and then deletes the original, and if interrupted what is not yet copied stays where it is.
+  copies each item whole, checks the copy's bytes against the original, and only then deletes the original; if
+  interrupted what is not yet copied stays where it is. A path that does not name its drive or share («Archive»)
+  is refused with «Write the whole path, like D:\Archive». System items are left out until their box is ticked, and
+  «Move» then asks a second time (§ 6.13).
   When the destination has not enough space, a `danger` InfoBar says how much is free and how much is needed, and
   «Move» is disabled. Progress in `ActionProgress` (`crates/ui/ui/components/action-progress.slint`) with «Stop».
   Moves and copies too update the model and every parent's totals as each item is done.
-- **Conflicts**: «A file with the same name», with both files (size, modified, «newer»), and the choices «Keep
-  both» (`primary`: adds « (2)»), «Replace» (the existing one goes to the Recycle Bin, and the dialog says so),
-  «Skip», «Cancel all»; «Do the same for the other 6 conflicts». For folders «Merge» replaces «Replace» and the
-  files inside go through the same choices.
+- **Conflicts**: «A file with the same name» («A folder with the same name» when the item there is a folder), with
+  both items, each with its own icon (size, modified, «newer»), and the choices «Keep both» (`primary`: adds
+  « (2)»), «Replace» (the existing one goes to the Recycle Bin, and the dialog says so; disabled, with its reason,
+  when the Recycle Bin cannot take it whole), «Skip», «Cancel all»; «Do the same for the other 6 conflicts», which
+  stops at a conflict that needs its own answer. Replace never touches the folder holding the item moved. For two
+  folders «Merge» replaces «Replace»: the files inside whose names meet are kept both (« (2)») without asking, and
+  the folder merged has no Undo (it is mixed with the one it went into). A system item there is said in the dialog,
+  and «Replace» or «Merge» asks a second time (§ 6.13). Merge refuses a folder that is the item itself or inside it.
 - **Copy, Cut, Paste**: Ctrl+C puts the files on the clipboard as File Explorer does (paste them in Explorer, on the
   desktop or in another DiskDome tab); Ctrl+X cuts: the rows stay at 55 % opacity until pasted, Esc cancels;
   Ctrl+V pastes into the selected folder, or the selected file's folder, from DiskDome or from Explorer. A copy in
@@ -822,12 +831,13 @@ rights.
 - **Partly done**: a `warning` toast «8 of 10 moved to Z:\Archive · 2 not», with «Show details»: a dialog listing
   each item with its reason in plain words and what to do («In use: OBS Studio is writing it. Close OBS and try
   again.»), «Retry» or «Show in File Explorer» per row, «Retry all». What failed stays selected and in place.
-- **Undo**: every file action's notice has «Undo» for at least 8 seconds
+- **Undo**: every file action's notice that has something to take back has «Undo» for at least 8 seconds
   (`crates/dome-ui/ui/components/notice/toast.slint`) that undoes that action only; Ctrl+Z undoes the last action of the
   drive shown, even once its notice has gone, then the previous, up to 10 in the session. Recycle Bin: restores to the
   original folder; Move, Cut and Paste: brings back; Rename: the old name; Copy and Paste: the copy goes to the Recycle
   Bin. Delete permanently cannot be undone
-  (that is why its default button is «Cancel»). When the files changed in the meantime, Undo does nothing and says why.
+  (that is why its default button is «Cancel»). When the files changed in the meantime, Undo does nothing and says why;
+  an item Undo cannot take back out of the Recycle Bin is said in its notice, with the details.
 
 ### 6.6 Search and filters
 
