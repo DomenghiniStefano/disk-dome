@@ -3,8 +3,8 @@
 // once», § 6.1, from `SelectionApi`); under the filters what passes in place of the files («With filters: 1,739 of
 // 3,803,268 files · 55.1 GB», § 6.6) and the selected items they hide («1 hidden, left out of actions», § 6.1, from
 // `FiltersApi`); the running operations (ActionProgress, which takes no room with none), the scan
-// mode and the unit at the right. «Live» joins it later. The mode and the unit open Settings and switch the units once
-// those exist: plain texts until then.
+// mode and the unit at the right, buttons that open Settings at Scan and at General (§ 6.10), the unit the one sizes
+// are written in. «Live» joins it later.
 
 import {
     BarSeparator,
@@ -12,12 +12,15 @@ import {
     StatusBar,
     StatusBarGiveWay,
     StatusBarItem,
+    StatusBarItemKind,
 } from "@dome-ui";
 import { ActionProgress } from "../components/action-progress.slint";
 import { Operation } from "../components/operation.slint";
 import { TextJoin } from "../components/text-join.slint";
 import { FiltersApi } from "filters-api.slint";
+import { ScanApi } from "scan-api.slint";
 import { SelectionApi } from "selection-api.slint";
+import { SettingsApi, SettingsLook, SettingsSection } from "settings-api.slint";
 
 // The running operations (`crates/ui/ui/components/action-progress.slint`), fed by Rust once scans and file actions
 // run.
@@ -81,8 +84,12 @@ export component MainStatusBar inherits StatusBar {
     }
 
     StatusBarItem {
-        text: @tr("Drive's index");
+        kind: StatusBarItemKind.button;
+        text: SettingsLook.mode-name(ScanApi.mode);
         tooltip: @tr("Scan mode");
+        clicked => {
+            SettingsApi.open(SettingsSection.scan);
+        }
     }
 
     BarSeparator {
@@ -90,7 +97,11 @@ export component MainStatusBar inherits StatusBar {
     }
 
     StatusBarItem {
-        text: @tr("GB");
-        tooltip: @tr("Units: like File Explorer");
+        kind: StatusBarItemKind.button;
+        text: SettingsApi.unit-text;
+        tooltip: SettingsLook.units-tooltip(SettingsApi.units);
+        clicked => {
+            SettingsApi.open(SettingsSection.general);
+        }
     }
 }
