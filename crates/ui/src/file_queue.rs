@@ -46,6 +46,11 @@ pub trait FileOps: Send + Sync {
     /// Whether the folder `from` may be merged into `existing`: never into itself or inside it
     /// (`file_ops::check_merge`).
     fn check_merge(&self, from: &Path, existing: &Path) -> Result<(), FileError>;
+    /// Where the item at `path` really is, links and short names resolved (`file_ops::real_path`): what a system place
+    /// is recognised by (§ 6.13). `None` when it cannot be read, and in the fakes, whose paths are their only names.
+    fn real_path(&self, _path: &Path) -> Option<PathBuf> {
+        None
+    }
     /// Whether `path` is a folder items can be moved into.
     fn is_folder(&self, path: &Path) -> bool;
     /// The bytes this user may still write on `path`'s volume; `None` when Windows cannot say.
@@ -118,6 +123,10 @@ impl FileOps for SystemFileOps {
 
     fn check_merge(&self, from: &Path, existing: &Path) -> Result<(), FileError> {
         file_ops::check_merge(from, existing)
+    }
+
+    fn real_path(&self, path: &Path) -> Option<PathBuf> {
+        file_ops::real_path(path)
     }
 
     fn is_folder(&self, path: &Path) -> bool {
@@ -735,14 +744,14 @@ mod tests {
         /// By spelling: the fake has no other names.
         fn check_replace(&self, from: &Path, existing: &Path) -> Result<(), FileError> {
             if from.starts_with(existing) {
-                return Err(FileError::Other(0));
+                return Err(FileError::IntoItself);
             }
             Ok(())
         }
 
         fn check_merge(&self, from: &Path, existing: &Path) -> Result<(), FileError> {
             if existing.starts_with(from) {
-                return Err(FileError::Other(0));
+                return Err(FileError::IntoItself);
             }
             Ok(())
         }
@@ -807,8 +816,32 @@ mod tests {
             Ok(())
         }
 
-        fn copy_merged(&self, _: &Path, _: &Path, _: &FileProgress) -> Result<Moved, FileError> {
-            Err(FileError::Other(0))
+        /// The folder `from` copied into the folder of its name in `into`: that folder gains its bytes (half of them
+        /// when the copy comes out `Short`).
+        fn copy_merged(
+            &self,
+            from: &Path,
+            into: &Path,
+            _: &FileProgress,
+        ) -> Result<Moved, FileError> {
+            self.hear(format!("merge {} into {}", from.display(), into.display()));
+            let existing = into.join(from.file_name().ok_or(FileError::NotFound)?);
+            let mut items = self.items.lock().expect("the items");
+            let bytes = items
+                .get(from)
+                .map(|&(bytes, _)| bytes)
+                .ok_or(FileError::NotFound)?;
+            let gained = match self.copying {
+                Copying::Short => bytes / 2,
+                Copying::Whole | Copying::FailsHalfWay | Copying::TakenMeanwhile => bytes,
+            };
+            let there = items.get_mut(&existing).ok_or(FileError::NotFound)?;
+            there.0 += gained;
+            Ok(Moved {
+                path: existing,
+                replaced: None,
+                kept_both: Vec::new(),
+            })
         }
 
         fn numbered_place(&self, from: &Path, into: &Path) -> Result<PathBuf, FileError> {
@@ -1031,6 +1064,61 @@ mod tests {
             &move_task(path, folder, choice),
             &FileProgress::default(),
         )
+    }
+
+    /// The folder `C:/a/photos` (10 bytes) and the folder of its name on another drive, `D:/b/photos` (5 bytes).
+    fn two_photos(copying: Copying) -> FakeDisk {
+        let disk = FakeDisk::with(&[], copying);
+        disk.put(Path::new("C:/a/photos"), 10, true);
+        disk.put(Path::new("D:/b/photos"), 5, true);
+        disk
+    }
+
+    /// § 6.5, rule 3: a merge into another drive deletes the original once the folder there gained all its bytes.
+    #[test]
+    fn a_merge_to_another_drive_deletes_the_original_once_its_bytes_are_there() {
+        let disk = two_photos(Copying::Whole);
+        let outcome = moved(&disk, "C:/a/photos", "D:/b", Conflict::Merge);
+        assert!(
+            matches!(&outcome, Outcome::Moved { merged: true, .. }),
+            "{outcome:?}"
+        );
+        assert_eq!(disk.bytes("D:/b/photos"), Some(15));
+        assert_eq!(disk.bytes("C:/a/photos"), None);
+    }
+
+    /// § 6.5, rule 3: a merge into another drive whose copy does not bring all the bytes keeps the original, and what
+    /// it copied stays mixed in the folder there (never removed).
+    #[test]
+    fn a_merge_whose_bytes_do_not_match_keeps_the_original() {
+        let disk = two_photos(Copying::Short);
+        let outcome = moved(&disk, "C:/a/photos", "D:/b", Conflict::Merge);
+        assert_eq!(outcome, Outcome::Failed(FileError::Changed));
+        assert_eq!(disk.bytes("C:/a/photos"), Some(10), "the original stays");
+        assert!(disk.heard().iter().all(|call| !call.starts_with("delete")));
+    }
+
+    /// § 6.5 Undo, rule 3: an item moved to another drive comes back as it went: copied whole, then the copy on the
+    /// other drive deleted.
+    #[test]
+    fn an_undo_from_another_drive_copies_back_then_deletes() {
+        let disk = FakeDisk::with(&[(MOVED, 10)], Copying::Whole);
+        let outcome = run(
+            &disk,
+            Act::MoveBack,
+            &move_task(MOVED, "C:/work", Conflict::Skip),
+            &FileProgress::default(),
+        );
+        assert!(
+            matches!(&outcome, Outcome::Moved { path, .. } if *path == Path::new(FROM)),
+            "{outcome:?}"
+        );
+        assert_eq!(disk.bytes(FROM), Some(10));
+        assert_eq!(disk.bytes(MOVED), None);
+        let heard = disk.heard();
+        let copied = heard.iter().position(|call| call.starts_with("copy"));
+        let deleted = heard.iter().position(|call| call.starts_with("delete"));
+        assert!(copied < deleted && copied.is_some(), "{heard:?}");
     }
 
     /// Rule 3: «Replace» never sends to the bin the folder that holds the item moved (it would take it along).

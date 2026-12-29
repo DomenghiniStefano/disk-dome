@@ -78,6 +78,15 @@ fn rename(headless: &mut Headless, window: &MainWindow, drive: &str, entry: u32)
     headless.settle();
 }
 
+/// F2 on Users, «Homes» typed and Enter, and the job waited for.
+fn homes(headless: &mut Headless, window: &MainWindow, drive: &str) {
+    rename(headless, window, drive, USERS);
+    window
+        .global::<RenameApi>()
+        .invoke_committed(USERS_ROW, "Homes".into());
+    done(headless);
+}
+
 /// C:\ as `show_archive` makes it, both files already in D:\Archive when `taken`, and both selected and Move to…
 /// opened on D:\Archive; the archive's path.
 fn move_both(
@@ -201,11 +210,7 @@ fn the_field_renames_its_own_item_only() {
 #[test]
 fn enter_renames_and_the_tree_follows() {
     let (mut headless, window, ops, drive) = scanned();
-    rename(&mut headless, &window, &drive, USERS);
-    window
-        .global::<RenameApi>()
-        .invoke_committed(USERS_ROW, "Homes".into());
-    done(&mut headless);
+    homes(&mut headless, &window, &drive);
     assert_eq!(ops.renamed(), vec![(at_root("Users"), "Homes".to_owned())]);
     assert_eq!(name_of(&drive, USERS), "Homes");
     let notice = window.global::<NoticeApi>().get_notice();
@@ -236,11 +241,7 @@ fn a_rename_that_fails_keeps_the_old_name_and_says_why_under_its_row() {
 #[test]
 fn undo_puts_the_old_name_back() {
     let (mut headless, window, ops, drive) = scanned();
-    rename(&mut headless, &window, &drive, USERS);
-    window
-        .global::<RenameApi>()
-        .invoke_committed(USERS_ROW, "Homes".into());
-    done(&mut headless);
+    homes(&mut headless, &window, &drive);
     commands::run(&window, Command::Undo);
     done(&mut headless);
     assert_eq!(
@@ -252,6 +253,41 @@ fn undo_puts_the_old_name_back() {
         window.global::<NoticeApi>().get_notice().what,
         NoticeWhat::RenameUndone
     );
+}
+
+/// § 6.5 Undo, rule 3: an Undo that failed keeps its details but offers no «Try again»: tried again from its item
+/// alone, it would leave what «Replace» had recycled in the bin unsaid.
+#[test]
+fn a_failed_undo_offers_no_try_again() {
+    let (mut headless, window, ops, drive) = scanned();
+    homes(&mut headless, &window, &drive);
+    ops.fail("Homes");
+    commands::run(&window, Command::Undo);
+    done(&mut headless);
+    let notice = window.global::<NoticeApi>().get_notice();
+    assert_eq!(notice.what, NoticeWhat::UndoFailed);
+    let details = window.global::<DeleteApi>();
+    assert_eq!(details.get_details_kind(), ActionKind::Rename);
+    assert!(!details.get_details_retry(), "no «Try again»");
+    details.invoke_retry_requested();
+    done(&mut headless);
+    assert_eq!(ops.renamed().len(), 1, "nothing tried again");
+}
+
+/// § 6.5, rule 3: a name typed in the map's popup after another scan replaced the item's own renames nothing: its entry
+/// names a slot of the old scan.
+#[test]
+fn a_popup_name_after_a_new_scan_renames_nothing() {
+    let (mut headless, window, ops, drive) = scanned();
+    window.global::<ExploreApi>().set_view(ExploreView::Map);
+    headless.settle();
+    rename(&mut headless, &window, &drive, USERS);
+    show_archive(&mut headless, &window, &drive);
+    window
+        .global::<RenameApi>()
+        .invoke_popup_committed("Homes".into());
+    done(&mut headless);
+    assert!(ops.renamed().is_empty());
 }
 
 /// § 6.13: a system item's rename asks a second time; only «Rename» renames it.

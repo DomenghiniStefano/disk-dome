@@ -32,6 +32,7 @@ use crate::generated::{
     ExploreView, MainWindow, MoveApi, MoveBlock, MoveDestination, MoveWay, RenameApi,
     RenameProblem, SystemApi, SystemAsk, TableKind,
 };
+use crate::map_view::EMPTY_RECT;
 use crate::table_cells::{date_cell, size_text, whole_count_text};
 use crate::{
     drives, explore, file_actions, file_list, filters, folder_scan, navigation, scan, settings,
@@ -238,11 +239,12 @@ struct Confirmed {
     entries: Vec<(u32, PathBuf)>,
 }
 
-/// One conflict: the item moved, the item of its name already there, whether the Recycle Bin takes that one whole
-/// («Replace», § 6.4 point 1) and whether it is a system item (§ 6.13).
+/// One conflict: the item moved, the item of its name already there, whether its drive has a Recycle Bin and the bin
+/// takes that one whole («Replace», § 6.4 point 1) and whether it is a system item (§ 6.13).
 struct Clash {
     entry: u32,
     existing: Existing,
+    bin: bool,
     fits: bool,
     system: bool,
 }
@@ -393,7 +395,7 @@ fn row_of(window: &MainWindow, drive: &str, entry: u32) -> Option<usize> {
 }
 
 /// F2 or «Rename» (§ 6.5): the table's field over the item's row when the table shows it, else the map's popup over its
-/// rectangle (or, when the map draws no rectangle for it, over its cursor). The item is kept: a name typed acts on it
+/// rectangle (or, when the map draws no rectangle for it, over the map's corner). The item is kept: a name typed acts on it
 /// alone, never on whatever row the field is over by then.
 fn start_rename(window: &MainWindow) {
     let Some((scan, entry)) = one_item(window) else {
@@ -413,10 +415,12 @@ fn start_rename(window: &MainWindow) {
     if view == ExploreView::Table {
         return;
     }
+    // The item alone is selected: its first drawn piece. One too small to draw, or a Rings map (which draws its
+    // outline itself), gets the map's corner rather than another item's rectangle.
     let rect = explore_api
         .get_map_selected_rects()
         .row_data(0)
-        .unwrap_or_else(|| explore_api.get_map_cursor_rect());
+        .unwrap_or(EMPTY_RECT);
     let (name, folder) = {
         let tree = read(&scan.tree);
         (tree.name(entry).to_owned(), tree.is_dir(entry))
@@ -435,12 +439,13 @@ fn start_rename(window: &MainWindow) {
 }
 
 /// A name typed in the table's field over `row` (`commit`: Enter), for the item F2 kept: when the rows moved under the
-/// field and that item is no longer on `row`, the field closes and nothing is renamed (rule 3).
+/// field and that item is no longer on `row`, or another scan replaced its own, the field closes and nothing is renamed
+/// (rule 3).
 fn row_typed(window: &MainWindow, row: i32, text: &str, commit: bool) {
     let Some((scan, entry)) = STATE.with_borrow(|state| state.renaming.clone()) else {
         return;
     };
-    if usize::try_from(row).ok() != row_of(window, &scan.drive, entry) {
+    if !scan.still_shown() || usize::try_from(row).ok() != row_of(window, &scan.drive, entry) {
         STATE.with_borrow_mut(|state| state.renaming = None);
         window.global::<RenameApi>().set_editing_row(-1);
         return;
@@ -451,9 +456,13 @@ fn row_typed(window: &MainWindow, row: i32, text: &str, commit: bool) {
     }
 }
 
-/// A name typed in the map's popup (`commit`: Enter); a name taken closes it, a name refused keeps it open.
+/// A name typed in the map's popup (`commit`: Enter); a name taken closes it, a name refused keeps it open. Nothing
+/// once another scan replaced the item's own.
 fn popup_typed(window: &MainWindow, text: &str, commit: bool) {
-    let Some((scan, entry)) = STATE.with_borrow(|state| state.renaming.clone()) else {
+    let Some((scan, entry)) = STATE
+        .with_borrow(|state| state.renaming.clone())
+        .filter(|(scan, _)| scan.still_shown())
+    else {
         return;
     };
     typed(window, scan, entry, text, commit);
@@ -501,21 +510,39 @@ fn typed(window: &MainWindow, scan: Scan, entry: u32, text: &str, commit: bool) 
     file_actions::rename(window, scan.place(), entry, text.to_owned());
 }
 
-/// A rename of `entry` that failed after Enter (§ 6.5): said in an InfoBar under its row, the old name back. `false`
-/// when the table shown has no row for it (the Map layout): the notice says it instead.
+/// A rename of `entry` that failed after Enter (§ 6.5): said in an InfoBar under its row, the old name back. The bar
+/// knows its item by the row's cell holding the name: when the rows move (a sort, a folder opened above, the other
+/// table), the bar hides rather than name another row. `false` when the table shown has no row for it (the Map layout):
+/// the notice says it instead.
 pub(crate) fn rename_failed(
     window: &MainWindow,
     drive: &str,
     entry: u32,
     failure: ActionFailure,
 ) -> bool {
-    let view = window.global::<ExploreApi>().get_view();
-    let row = row_of(window, drive, entry).filter(|_| view != ExploreView::Map);
-    let Some(row) = row else {
+    let explore_api = window.global::<ExploreApi>();
+    if explore_api.get_view() == ExploreView::Map {
+        return false;
+    }
+    let Some(row) = row_of(window, drive, entry) else {
+        return false;
+    };
+    let rows = match explore_api.get_table_kind() {
+        TableKind::Tree => explore_api.get_rows(),
+        TableKind::List => explore_api.get_list_rows(),
+    };
+    let cell = rows.row_data(row).and_then(|shown| {
+        shown
+            .cells
+            .iter()
+            .position(|cell| cell.text == failure.name)
+    });
+    let Some(cell) = cell else {
         return false;
     };
     let api = window.global::<RenameApi>();
     api.set_failed(failure);
+    api.set_failed_cell(dome_ui::to_int(cell));
     api.set_failed_row(dome_ui::to_int(row));
     true
 }
@@ -850,7 +877,12 @@ fn look_for_conflicts(window: &MainWindow, confirmed: Confirmed) {
                         let fits = bytes
                             .zip(limit)
                             .is_some_and(|(bytes, limit)| bytes <= limit);
-                        (existing, fits)
+                        // A system place is known where it really is, not by how the path is spelled.
+                        let place = ops
+                            .real_path(&existing.path)
+                            .unwrap_or_else(|| existing.path.clone());
+                        let system = is_system_place(&place, existing.attributes);
+                        (existing, limit.is_some(), fits, system)
                     });
                     (entry, found)
                 })
@@ -869,11 +901,11 @@ fn look_for_conflicts(window: &MainWindow, confirmed: Confirmed) {
                 match found {
                     // A free place now is kept both if something takes it meanwhile: nothing is written over.
                     None => decided.push((entry, Conflict::KeepBoth)),
-                    Some((existing, fits)) => {
-                        let system = is_system_place(&existing.path, existing.attributes);
+                    Some((existing, bin, fits, system)) => {
                         conflicts.push_back(Clash {
                             entry,
                             existing,
+                            bin,
                             fits,
                             system,
                         });
@@ -927,6 +959,7 @@ fn next_conflict(window: &MainWindow) {
         api.set_name(tree.name(entry).into());
         api.set_moving_folder(folder);
         api.set_existing_folder(existing.folder);
+        api.set_has_bin(clash.bin);
         api.set_replace_fits(clash.fits);
         api.set_existing_system(clash.system);
         api.set_moving_size_text(if folder {

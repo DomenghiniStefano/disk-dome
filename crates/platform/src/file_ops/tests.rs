@@ -56,13 +56,13 @@ mod windows {
     use std::sync::atomic::Ordering;
 
     use super::super::recycle::{newest_record, parse_record, restore_from, shell_path};
-    use super::super::transfer::{Naming, Route, Way, copy_tree, free_name, transfer};
-    use super::super::win::item_parent;
+    use super::super::transfer::{Naming, Route, Way, copy_tree, free_name, known, transfer};
+    use super::super::win::{FileId, item_id, item_parent};
     use super::super::{
         Conflict, CopyFailed, FileError, FileProgress, MAX_NAME_UNITS, NameProblem, Recycled,
-        bytes_of, check_merge, check_replace, conflict_at, copy_item, copy_to, delete_permanently,
-        existing_at, fits_recycle_bin, move_item, numbered_place, recycle, rename,
-        restore_recycled, same_volume,
+        bytes_of, check_merge, check_replace, copy_item, copy_to, delete_permanently, existing_at,
+        fits_recycle_bin, move_item, numbered_place, real_path, recycle, rename, restore_recycled,
+        same_volume,
     };
 
     /// `FILE_SHARE_READ`: a handle that lets others read, not delete.
@@ -380,9 +380,9 @@ mod windows {
         let sandbox = Sandbox::new("conflict");
         let from = sandbox.file(r"from\a.txt", b"new");
         let into = sandbox.folder("into");
-        assert_eq!(conflict_at(&from, &into), None);
+        assert_eq!(existing_at(&from, &into), Ok(None));
         sandbox.file(r"into\A.TXT", b"old");
-        assert!(conflict_at(&from, &into).is_some());
+        assert!(existing_at(&from, &into).expect("read").is_some());
     }
 
     #[test]
@@ -473,7 +473,7 @@ mod windows {
             Conflict::Replace,
             &FileProgress::default(),
         );
-        assert_eq!(result, Err(FileError::Other(INVALID_PARAMETER)));
+        assert_eq!(result, Err(FileError::IntoItself));
         assert_eq!(read(&from), b"inner");
     }
 
@@ -964,6 +964,28 @@ mod windows {
         assert!(check_merge(&from, &alias).is_err());
         let other = sandbox.folder(r"b\photos");
         assert_eq!(check_merge(&from, &other), Ok(()));
+    }
+
+    /// § 6.13: an item reached through a link is named by where it really is, in the plain form (no `\\?\`).
+    #[test]
+    fn the_real_path_follows_a_link_to_its_place() {
+        let sandbox = Sandbox::new("real-path");
+        let folder = sandbox.folder(r"a\b");
+        let file = sandbox.file(r"a\b\c.txt", b"c");
+        let alias = sandbox.junction_to("alias", &folder);
+        let real = real_path(&alias.join("c.txt")).expect("resolved");
+        assert!(!real.to_string_lossy().starts_with(r"\\?\"), "{real:?}");
+        assert_eq!(real_path(&file), Some(real));
+    }
+
+    /// Rule 3: an id that tells nothing (some network file systems answer it for every file) cannot tell an alias of
+    /// the item from another item, so «Replace» and «Merge» refuse on it; a real id passes.
+    #[test]
+    fn an_id_that_tells_nothing_refuses_replace_and_merge() {
+        assert_eq!(known(FileId::unknown()).err(), Some(FileError::CannotTell));
+        let sandbox = Sandbox::new("known-id");
+        let file = sandbox.file("a.txt", b"a");
+        assert!(known(item_id(&file).expect("an id")).is_ok());
     }
 
     #[test]

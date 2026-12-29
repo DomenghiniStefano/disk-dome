@@ -60,8 +60,10 @@ export global RenameApi {
         in property <string> popup-name;
         in property <int> popup-stem;
     // A rename that failed after Enter (§ 6.5): the table's row it shows under, -1 for none (both write: Rust, and its
-    // InfoBar's close), and what failed.
+    // InfoBar's close), the row's cell holding its name (the bar shows only while that row still names it), and what
+    // failed.
     in-out property <int> failed-row: -1;
+        in property <int> failed-cell;
         in property <ActionFailure> failed;
 
         // Each change typed in the table's field, and Enter with the name: Rust sets `problem` in that handler.
@@ -110,9 +112,10 @@ export global ConflictApi {
     in property <string> name;
         in property <bool> moving-folder;
         in property <bool> existing-folder;
-    // Whether the Recycle Bin takes the item already there whole (else «Replace» is disabled, § 6.4 point 1), and
-    // whether it is a system item (then «Replace» or «Merge» asks a second time).
-    in property <bool> replace-fits: true;
+    // Whether its drive has a Recycle Bin and the bin takes the item already there whole (else «Replace» is disabled
+    // and says which, § 6.4 point 1), and whether it is a system item (then «Replace» or «Merge» asks a second time).
+    in property <bool> has-bin: true;
+        in property <bool> replace-fits: true;
         in property <bool> existing-system;
     // Each item's size and last modification as the interface writes them (a folder's size empty), and which is newer.
     in property <string> moving-size-text;

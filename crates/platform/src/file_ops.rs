@@ -30,13 +30,15 @@ pub use delete::delete_permanently;
 pub use recycle::{fits_recycle_bin, recycle, recycle_bin_limit, restore_recycled};
 #[cfg(windows)]
 pub use transfer::{
-    check_merge, check_replace, copy_item, copy_to, move_item, numbered_place, rename, same_volume,
+    check_merge, check_replace, copy_item, copy_to, move_item, numbered_place, real_path, rename,
+    same_volume,
 };
 
 #[cfg(not(windows))]
 pub use stub::{
     check_merge, check_replace, copy_item, copy_to, delete_permanently, fits_recycle_bin,
-    move_item, numbered_place, recycle, recycle_bin_limit, rename, restore_recycled, same_volume,
+    move_item, numbered_place, real_path, recycle, recycle_bin_limit, rename, restore_recycled,
+    same_volume,
 };
 
 /// Why an action failed, as § 6.14 words it in the interface. Structured data only: the path and the OS message go to
@@ -83,6 +85,12 @@ pub enum FileError {
     NotReplaced {
         cause: Box<FileError>,
     },
+    /// The destination is the item itself, inside it, or the folder holding it (a «Replace» or a «Merge» that would
+    /// take the item along, rule 3).
+    IntoItself,
+    /// The file system cannot tell whether two places are one item (its file ids tell nothing), so a «Replace» or a
+    /// «Merge» that could take the item along is refused (rule 3).
+    CannotTell,
     /// Any other Windows error code, for the log; 0 on a platform without file actions.
     Other(i32),
 }
@@ -189,13 +197,6 @@ pub fn check_name(name: &str) -> Result<(), NameProblem> {
         return Err(NameProblem::Reserved);
     }
     Ok(())
-}
-
-/// The item of the same name as `from` already in the folder `into`, if any (case ignored, as the file system does).
-/// A link there counts as an item, not followed.
-pub fn conflict_at(from: &Path, into: &Path) -> Option<PathBuf> {
-    let target = into.join(from.file_name()?);
-    std::fs::symlink_metadata(&target).is_ok().then_some(target)
 }
 
 /// The item a move would meet in its destination (§ 6.5 Conflicts), as the conflict dialog shows it beside the moved

@@ -41,6 +41,10 @@ export enum ActionProblem {
     replaced-deleted,
     // An Undo put the item back, but the one «Replace» had recycled stays in the Recycle Bin.
     left-in-bin,
+    // The destination is the item itself, inside it, or the folder holding it.
+    into-itself,
+    // The drive cannot tell the item already there from this one, so it was not touched.
+    cannot-tell,
     other,
 }
 
@@ -114,6 +118,8 @@ export global DeleteApi {
     // What the last action could not do (§ 6.5 «Partly done»), opened by the notice's «Show details» (both write).
     in-out property <bool> details-shown;
     in property <ActionKind> details-kind;
+    // Whether «Try again» can act: an Undo that failed is not tried again (its item «Replace» recycled would stay out).
+    in property <bool> details-retry: true;
     in property <[ActionFailure]> failures;
 
     // The question before the window closes while a file action runs (§ 6.13), both write.
@@ -153,9 +159,11 @@ export global ActionWords {
             : failure.problem == ActionProblem.name-taken ? @tr("An item with this name is already there: nothing was overwritten.")
             : failure.problem == ActionProblem.name-invalid ? @tr("Windows doesn't accept this name: choose another.")
             : failure.problem == ActionProblem.after-replace ? @tr("Not moved, and the item it was replacing stays in the Recycle Bin: restore it from there.")
-            : failure.problem == ActionProblem.not-replaced ? @tr("The item already there could not go to the Recycle Bin, so this one was not moved: keep both, or free the Recycle Bin.")
+            : failure.problem == ActionProblem.not-replaced ? @tr("The item already there could not go to the Recycle Bin, so this one was not moved: keep both instead.")
             : failure.problem == ActionProblem.replaced-deleted ? @tr("Windows deleted the item already there for good instead of moving it to the Recycle Bin; this one was not moved.")
             : failure.problem == ActionProblem.left-in-bin ? @tr("It stays in the Recycle Bin: restore it from there.")
+            : failure.problem == ActionProblem.into-itself ? @tr("The item already there is this one, or holds it: keep both, or choose another folder.")
+            : failure.problem == ActionProblem.cannot-tell ? @tr("This drive cannot tell the item already there from this one, so neither was touched: keep both instead.")
             : @tr("Windows refused the action. The details are in the log.");
     }
 }

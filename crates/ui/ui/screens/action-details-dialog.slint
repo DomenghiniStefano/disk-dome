@@ -1,6 +1,6 @@
 // ActionDetailsDialog (§ 6.5 «Partly done», § 6.14): what the last delete, rename or move could not do, opened by its
 // notice's «Show details»: each item with its reason in plain words and what to do (`ActionWords`), then «Try again»
-// on all of them, «Show in File Explorer» or «Close». What failed stays selected and in place. Rust fills it
+// on all of them (not for an Undo), «Show in File Explorer» or «Close». What failed stays selected and in place. Rust fills it
 // (`src/file_actions.rs`) and hears the choice. It covers the window.
 
 import {
@@ -30,7 +30,12 @@ export component ActionDetailsDialog inherits Rectangle {
             : DeleteApi.details-kind == ActionKind.move ? @tr("{n} item was not moved" | "{n} items were not moved" % root.count)
             : @tr("{n} item was not moved to the Recycle Bin" | "{n} items were not moved to the Recycle Bin" % root.count);
         actions: [
-            { text: @tr("Try again"), variant: ButtonVariant.primary },
+            {
+                text: @tr("Try again"),
+                variant: ButtonVariant.primary,
+                disabled: !DeleteApi.details-retry,
+                reason: @tr("An undo is not tried again: put the items back by hand"),
+            },
             { text: @tr("Show in File Explorer"), variant: ButtonVariant.secondary },
             { text: @tr("Close"), variant: ButtonVariant.secondary },
         ];

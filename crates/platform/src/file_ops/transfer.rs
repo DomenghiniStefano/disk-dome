@@ -107,62 +107,62 @@ pub fn copy_item(
 }
 
 /// Copies `from` to `target`, a place not taken, file by file: never over an existing item, the original untouched.
-/// A failure or a stop says whether this copy made the item at `target` ([`CopyFailed::made`]): a folder it created
-/// holds only what it copied, which the caller removes; a file's partial copy Windows removes itself, and a place found
-/// taken, or that could not be read, is someone else's. A move to another volume is this copy, checked whole, then the
-/// original's delete (`docs/screens.md` § 6.5, rule 3).
+/// A failure or a stop says whether this copy made the item at `target` ([`CopyFailed::made`]): a folder it created, or
+/// a file it began, holds only what it copied, which the caller removes; a place found taken, or that could not be
+/// read, is someone else's. A move to another volume is this copy, checked whole, then the original's delete
+/// (`docs/screens.md` § 6.5, rule 3).
 pub fn copy_to(from: &Path, target: &Path, progress: &FileProgress) -> Result<(), CopyFailed> {
-    let before = |error| CopyFailed { error, made: false };
     if win::occupied(target) {
-        return Err(before(FileError::NameTaken));
+        return Err(CopyFailed {
+            error: FileError::NameTaken,
+            made: false,
+        });
     }
-    let source = win::metadata(from).map_err(|e| before(win::io_error(&e, from)))?;
-    if source.file_type().is_symlink() {
-        return Err(before(FileError::Other(ERROR_NOT_SUPPORTED as i32)));
-    }
-    if !source.is_dir() {
-        return copy_file(from, target, progress).map_err(before);
-    }
-    // Listed before the folder is made, as `copy_tree` does.
-    let children = names(from).map_err(before)?;
-    make_folder(target).map_err(before)?;
-    for name in children {
-        copy_tree(&from.join(&name), &target.join(&name), progress, Way::Copy)
-            .map_err(|error| CopyFailed { error, made: true })?;
-    }
-    Ok(())
+    copy_made(from, target, progress, Way::Copy)
 }
 
 /// Whether «Replace» may send `existing` to the Recycle Bin to put `from` in its place: never when it is the moved item
 /// or holds it, by identity (an 8.3 name, a `subst` drive, a junction, a share of this PC) and by spelling, since
 /// sending it to the bin would take the moved item along. The one rule [`move_item`]'s «Replace» and the interface's
 /// queue both ask.
+///
+/// On a file system whose ids tell nothing, an alias cannot be told from another item, and «Replace» is refused.
 pub fn check_replace(from: &Path, existing: &Path) -> Result<(), FileError> {
-    let existing_id = win::item_id(existing)?;
+    let existing_id = known(win::item_id(existing)?)?;
     if win::item_id(from)? == existing_id
         || win::ancestry(win::item_parent(from)?)?.contains(&existing_id)
         || inside(from, existing)
     {
-        return Err(win::invalid());
+        return Err(FileError::IntoItself);
     }
     Ok(())
 }
 
 /// Whether the folder `from` may be merged into the folder `existing`: never when `existing` is `from` or inside it,
-/// read by identity, by the paths both resolve to, and by spelling. On a file system whose ids tell nothing and whose
-/// paths cannot be resolved, nothing can tell, and the merge is refused (a cross-volume merge ends with the original's
-/// permanent delete, rule 3).
+/// read by identity, by the paths both resolve to, and by spelling. On a file system whose ids tell nothing, a share
+/// spelled two ways (`\\nas` and `\\192.168.1.5`) resolves to two paths and nothing can tell: the merge is refused (a
+/// cross-volume merge ends with the original's permanent delete, rule 3).
 pub fn check_merge(from: &Path, existing: &Path) -> Result<(), FileError> {
-    let item = win::item_id(from)?;
+    let item = known(win::item_id(from)?)?;
     let by_id = win::ancestry(existing)?.contains(&item);
-    let by_resolved = match (win::resolved(from), win::resolved(existing)) {
-        (Ok(from), Ok(existing)) => inside(&existing, &from),
-        (Err(_), _) | (_, Err(_)) => !item.tells(),
-    };
+    let by_resolved = win::resolved(from)
+        .ok()
+        .zip(win::resolved(existing).ok())
+        .is_some_and(|(from, existing)| inside(&existing, &from));
     if by_id || by_resolved || inside(existing, from) {
-        return Err(win::invalid());
+        return Err(FileError::IntoItself);
     }
     Ok(())
+}
+
+/// `id`, when it names one item: one that tells nothing (some network file systems answer it for every file) cannot
+/// tell an alias from another item, so [`check_replace`] and [`check_merge`] refuse on it.
+pub(super) fn known(id: win::FileId) -> Result<win::FileId, FileError> {
+    if id.tells() {
+        Ok(id)
+    } else {
+        Err(FileError::CannotTell)
+    }
 }
 
 /// The place «Keep both» gives `from` in the folder `into` (§ 6.5): the first numbered name not taken, «Photos (2)».
@@ -170,6 +170,20 @@ pub fn numbered_place(from: &Path, into: &Path) -> Result<PathBuf, FileError> {
     let name = from.file_name().ok_or_else(win::invalid)?;
     let folder = is_real_folder(from);
     free_name(into, name, folder, Naming::Numbered)
+}
+
+/// Where the item at `path` really is, in the plain form the interface names places in: links and short (8.3) names
+/// resolved, a `subst` drive as its folder (`C:\Program Files\…`, `\\server\share\…`). `None` when Windows cannot
+/// say. What a system place is recognised by (§ 6.13), not spelled.
+pub fn real_path(path: &Path) -> Option<PathBuf> {
+    let resolved = win::resolved(path).ok()?;
+    let text = resolved.to_string_lossy();
+    let plain = match (text.strip_prefix(r"\\?\UNC\"), text.strip_prefix(r"\\?\")) {
+        (Some(share), _) => format!(r"\\{share}"),
+        (None, Some(local)) => local.to_owned(),
+        (None, None) => text.into_owned(),
+    };
+    Some(PathBuf::from(plain))
 }
 
 /// Whether the two paths, links followed, are on one volume: the Move to… dialog's line (§ 6.5). `false` when either
@@ -335,29 +349,46 @@ pub(super) fn copy_tree(
     progress: &FileProgress,
     way: Way,
 ) -> Result<(), FileError> {
+    copy_made(from, target, progress, way).map_err(|failed| failed.error)
+}
+
+/// [`copy_tree`], a failure saying whether the copy made the item at `target` ([`copy_to`] removes only that).
+fn copy_made(
+    from: &Path,
+    target: &Path,
+    progress: &FileProgress,
+    way: Way,
+) -> Result<(), CopyFailed> {
+    let before = |error| CopyFailed { error, made: false };
+    let after = |error| CopyFailed { error, made: true };
     if progress.stop.load(Ordering::Relaxed) {
-        return Err(FileError::Stopped);
+        return Err(before(FileError::Stopped));
     }
-    let source = win::metadata(from).map_err(|e| win::io_error(&e, from))?;
+    let source = win::metadata(from).map_err(|e| before(win::io_error(&e, from)))?;
     if source.file_type().is_symlink() {
-        return Err(FileError::Other(ERROR_NOT_SUPPORTED as i32));
+        return Err(before(FileError::Other(ERROR_NOT_SUPPORTED as i32)));
     }
     if !source.is_dir() {
-        copy_file(from, target, progress)?;
+        if let Err(error) = copy_file(from, target, progress) {
+            // Windows refuses a taken place before writing; past that, what stands at `target` is this copy's half
+            // file (Windows removes it itself, but not always over a network).
+            let made = error != FileError::NameTaken && win::occupied(target);
+            return Err(CopyFailed { error, made });
+        }
         return match way {
-            Way::Move => delete_copied_file(from),
+            Way::Move => delete_copied_file(from).map_err(after),
             Way::Copy => Ok(()),
         };
     }
     // Listed before the copy's folder is made: were `target` inside `from` (a path the checks above missed), the list
     // would otherwise hold the new folder and the copy would never end.
-    let children = names(from)?;
-    make_folder(target)?;
+    let children = names(from).map_err(before)?;
+    make_folder(target).map_err(before)?;
     for name in children {
-        copy_tree(&from.join(&name), &target.join(&name), progress, way)?;
+        copy_tree(&from.join(&name), &target.join(&name), progress, way).map_err(after)?;
     }
     match way {
-        Way::Move => remove_empty_folder(from),
+        Way::Move => remove_empty_folder(from).map_err(after),
         Way::Copy => Ok(()),
     }
 }

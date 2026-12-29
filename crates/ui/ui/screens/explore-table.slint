@@ -5,7 +5,7 @@
 // first, its Folder cut in the middle; a header click sorts it, Folder by the whole path. In both the columns are the
 // user's: the Columns… button, a right click on a header or Shift+F10 open «Tree columns» / «File list columns», a
 // header dragged or Ctrl+← → moves its column, its grip resizes it. Switching keeps the keyboard focus in the table when
-// it was there. The screen hands `room` to Rust when it reports it.
+// it was there (one Table shows both). The screen hands `room` to Rust when it reports it.
 //
 // F2 renames the cursor's row in place in both (§ 6.5, `RenameApi`): Rust checks each name typed and the one committed.
 //
@@ -17,24 +17,24 @@ import { ExploreApi, TableKind } from "explore-api.slint";
 import { RenameApi, RenameWords } from "rename-move-api.slint";
 
 // A component holding the Table rather than inheriting it: an inherited Table is generated again whole (650 KB of
-// Rust), a held one shares the Table's own code.
+// Rust), a held one shares the Table's own code. One Table shows both: its rows, columns, sort and handlers follow the
+// kind shown, and what both share (the rename, the room, the menu, the scroll the InfoBar reads) is written once.
 export component ExploreTable {
     // The room the columns have, and the table's requests the screen answers: its room reported, and the menu of the
     // selected items at (x, y) in this component.
-    out property <length> room: root.shown-room;
+    out property <length> room: table.room;
     callback room-reported(room: length);
     callback context-menu-requested(row: int, x: length, y: length);
 
     property <bool> list: ExploreApi.table-kind == TableKind.list;
-    // The shown table's room, copied out of its `if`, which nothing outside can read.
-    property <length> shown-room;
-    // Whether the shown table had the keyboard focus: the other one takes it when the user switches.
-    property <bool> focused;
-    // Where the shown table is scrolled to, copied out of its `if` too: the place of a failed rename's InfoBar.
-    property <int> first-row;
-    property <length> row-offset;
+    // The cursor of the kind shown, which Rust and the table both move: copied each way (a two-way binding cannot
+    // switch between the Tree's and the File list's).
+    property <int> api-cursor: root.list ? ExploreApi.list-cursor-row : ExploreApi.cursor-row;
     // § 6.5: the bottom of the row a rename failed on, where its InfoBar shows.
-    property <length> failed-y: Size.header-row + (RenameApi.failed-row - root.first-row + 1) * Size.row - root.row-offset;
+    property <length> failed-y: Size.header-row + (RenameApi.failed-row - table.first-row + 1) * Size.row - table.row-offset;
+    // Whether the failed rename's row still names its item: rows that moved (a sort, a folder opened above, the other
+    // table) hide the bar rather than put it under another item.
+    property <bool> failed-shown: (root.list ? ExploreApi.list-rows : ExploreApi.rows)[RenameApi.failed-row].cells[RenameApi.failed-cell].text == RenameApi.failed.name;
     // Raised by Rust each time it shows a scan: the File list lists the new one.
     property <int> shown: ExploreApi.shown;
 
@@ -43,98 +43,51 @@ export component ExploreTable {
             ExploreApi.list-opened();
         }
     }
-
-    if !root.list: Table {
-        width: 100%;
-        height: 100%;
-        label: @tr("Tree");
-        tree: true;
-        rows: ExploreApi.rows;
-        columns: ExploreApi.columns;
-        columns-width: ExploreApi.columns-width;
-        sort-column: ExploreApi.sort-column;
-        sort-direction: ExploreApi.sort-direction;
-        has-selection: ExploreApi.has-selection;
-        cursor-row <=> ExploreApi.cursor-row;
-        column-picker: true;
-        columns-menu: ExploreApi.columns-menu;
-        drop-slot: ExploreApi.drop-slot;
-        editing-row <=> RenameApi.editing-row;
-        rename-error: RenameWords.problem(RenameApi.problem, RenameApi.character);
-        rename-edited(row, text) => {
-            RenameApi.edited(row, text);
+    changed api-cursor => {
+        table.cursor-row = root.api-cursor;
+    }
+    // The other kind: its rows from the top, no rename left over a row of the kind left, and the File list listed and
+    // laid in the room it has (the room itself did not change).
+    changed list => {
+        RenameApi.editing-row = -1;
+        table.first-row = 0;
+        table.cursor-row = root.api-cursor;
+        if (root.list) {
+            ExploreApi.list-opened();
+            root.reported(table.room);
         }
-        rename-committed(row, text) => {
-            RenameApi.committed(row, text);
-        }
-        init => {
-            root.shown-room = self.room;
-            root.first-row = self.first-row;
-            root.row-offset = self.row-offset;
-            if (root.focused) {
-                self.focus();
-            }
-        }
-        changed has-focus => {
-            root.focused = self.has-focus;
-        }
-        changed first-row => {
-            root.first-row = self.first-row;
-        }
-        changed row-offset => {
-            root.row-offset = self.row-offset;
-        }
-        select(row, gesture) => {
-            ExploreApi.select(row, gesture);
-        }
-        sort-requested(column, direction) => {
-            ExploreApi.sort-requested(column, direction);
-        }
-        tree-requested(row, action) => {
-            ExploreApi.tree-requested(row, action);
-        }
-        activated(row) => {
-            ExploreApi.activated(row);
-        }
-        column-resized(column, width) => {
-            ExploreApi.column-resized(column, width);
-        }
-        column-dragged(x) => {
-            ExploreApi.column-dragged(x);
-        }
-        column-moved(from, to) => {
-            ExploreApi.column-moved(from, to);
-        }
-        column-toggled(id) => {
-            ExploreApi.column-toggled(id);
-        }
-        columns-restore-requested() => {
-            ExploreApi.columns-restore-requested();
-        }
-        room-reported(room) => {
-            root.shown-room = room;
-            root.room-reported(room);
-        }
-        context-menu-requested(row, x, y) => {
-            root.context-menu-requested(row, x, y);
+    }
+    init => {
+        table.cursor-row = root.api-cursor;
+        if (root.list) {
+            ExploreApi.list-opened();
         }
     }
 
-    if root.list: Table {
+    // The room handed to the screen, and the File list's columns laid in it (`ExploreApi.room` first, which Rust
+    // reads).
+    function reported(room: length) {
+        root.room-reported(room);
+        if (root.list) {
+            ExploreApi.list-room-reported(room);
+        }
+    }
+
+    table := Table {
         width: 100%;
         height: 100%;
-        label: @tr("File list");
-        rows: ExploreApi.list-rows;
-        columns: ExploreApi.list-columns;
-        columns-width: ExploreApi.list-columns-width;
-        sort-column: ExploreApi.list-sort-column;
-        sort-direction: ExploreApi.list-sort-direction;
+        label: root.list ? @tr("File list") : @tr("Tree");
+        tree: !root.list;
+        rows: root.list ? ExploreApi.list-rows : ExploreApi.rows;
+        columns: root.list ? ExploreApi.list-columns : ExploreApi.columns;
+        columns-width: root.list ? ExploreApi.list-columns-width : ExploreApi.columns-width;
+        sort-column: root.list ? ExploreApi.list-sort-column : ExploreApi.sort-column;
+        sort-direction: root.list ? ExploreApi.list-sort-direction : ExploreApi.sort-direction;
         has-selection: ExploreApi.has-selection;
-        cursor-row <=> ExploreApi.list-cursor-row;
-        busy: ExploreApi.list-busy;
+        busy: root.list && ExploreApi.list-busy;
         column-picker: true;
-        columns-menu: ExploreApi.list-columns-menu;
-        drop-slot: ExploreApi.list-drop-slot;
+        columns-menu: root.list ? ExploreApi.list-columns-menu : ExploreApi.columns-menu;
+        drop-slot: root.list ? ExploreApi.list-drop-slot : ExploreApi.drop-slot;
         editing-row <=> RenameApi.editing-row;
         rename-error: RenameWords.problem(RenameApi.problem, RenameApi.character);
         rename-edited(row, text) => {
@@ -143,59 +96,84 @@ export component ExploreTable {
         rename-committed(row, text) => {
             RenameApi.committed(row, text);
         }
-        context-menu-requested(row, x, y) => {
-            root.context-menu-requested(row, x, y);
-        }
-        room-reported(room) => {
-            root.shown-room = room;
-            // The screen keeps the room first (`ExploreApi.room`), which Rust lays the list's columns in.
-            root.room-reported(room);
-            ExploreApi.list-room-reported(room);
-        }
-        changed has-focus => {
-            root.focused = self.has-focus;
-        }
-        changed first-row => {
-            root.first-row = self.first-row;
-        }
-        changed row-offset => {
-            root.row-offset = self.row-offset;
-        }
-        init => {
-            root.shown-room = self.room;
-            root.first-row = self.first-row;
-            root.row-offset = self.row-offset;
-            ExploreApi.list-opened();
-            if (root.focused) {
-                self.focus();
+        changed cursor-row => {
+            if (root.list) {
+                ExploreApi.list-cursor-row = self.cursor-row;
+            } else {
+                ExploreApi.cursor-row = self.cursor-row;
             }
         }
         select(row, gesture) => {
-            ExploreApi.list-select(row, gesture);
+            if (root.list) {
+                ExploreApi.list-select(row, gesture);
+            } else {
+                ExploreApi.select(row, gesture);
+            }
         }
         sort-requested(column, direction) => {
-            ExploreApi.list-sort-requested(column, direction);
+            if (root.list) {
+                ExploreApi.list-sort-requested(column, direction);
+            } else {
+                ExploreApi.sort-requested(column, direction);
+            }
+        }
+        tree-requested(row, action) => {
+            if (!root.list) {
+                ExploreApi.tree-requested(row, action);
+            }
+        }
+        // Enter or a double click: the Tree's folders open; the File list's files have no verb yet.
+        activated(row) => {
+            if (!root.list) {
+                ExploreApi.activated(row);
+            }
         }
         column-resized(column, width) => {
-            ExploreApi.list-column-resized(column, width);
+            if (root.list) {
+                ExploreApi.list-column-resized(column, width);
+            } else {
+                ExploreApi.column-resized(column, width);
+            }
         }
         column-dragged(x) => {
-            ExploreApi.list-column-dragged(x);
+            if (root.list) {
+                ExploreApi.list-column-dragged(x);
+            } else {
+                ExploreApi.column-dragged(x);
+            }
         }
         column-moved(from, to) => {
-            ExploreApi.list-column-moved(from, to);
+            if (root.list) {
+                ExploreApi.list-column-moved(from, to);
+            } else {
+                ExploreApi.column-moved(from, to);
+            }
         }
         column-toggled(id) => {
-            ExploreApi.list-column-toggled(id);
+            if (root.list) {
+                ExploreApi.list-column-toggled(id);
+            } else {
+                ExploreApi.column-toggled(id);
+            }
         }
         columns-restore-requested() => {
-            ExploreApi.list-columns-restore-requested();
+            if (root.list) {
+                ExploreApi.list-columns-restore-requested();
+            } else {
+                ExploreApi.columns-restore-requested();
+            }
+        }
+        room-reported(room) => {
+            root.reported(room);
+        }
+        context-menu-requested(row, x, y) => {
+            root.context-menu-requested(row, x, y);
         }
     }
 
     // § 6.5: a rename that failed after Enter, under its row while the row is in view, the old name back; its close
     // ends it.
-    if RenameApi.failed-row >= root.first-row && root.failed-y < root.height: InfoBar {
+    if RenameApi.failed-row >= table.first-row && root.failed-y < root.height && root.failed-shown: InfoBar {
         x: 0;
         y: root.failed-y;
         width: root.width;
