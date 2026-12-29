@@ -528,6 +528,7 @@ const WAIT_NAMES: &[&str] = &[
     "BEFORE_TOOLTIP_DELAY",
     "COLOUR",
     "FADE",
+    "INTO_BASE",
     "INTO_EXIT",
     "INTO_EXIT_FADE",
     "MENU_FADE",

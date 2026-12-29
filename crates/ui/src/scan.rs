@@ -35,12 +35,13 @@ use diskdome_scan_fs::{FolderScan, ScanError};
 use raw_window_handle::HasWindowHandle;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
 
+use crate::delete_plan::special;
 use crate::explore::Prepared;
 use crate::explore_selection::top_level;
 use crate::generated::{
-    Drive, DriveKind, DriveScanState, DrivesApi, MainWindow, NoticeData, NoticeWhat, Operation,
-    OperationKind, OperationState, OperationsApi, ScanApi, ScanMode, ScanNotice, ScanPhase,
-    ScanView,
+    DeleteSpecial, Drive, DriveKind, DriveScanState, DrivesApi, MainWindow, NoticeData, NoticeWhat,
+    Operation, OperationKind, OperationState, OperationsApi, ScanApi, ScanMode, ScanNotice,
+    ScanPhase, ScanView,
 };
 use crate::table_cells::{percent_text, size_text, whole_count_text};
 use crate::{drives, model, navigation, notices, operations, scan_time, settings, to_int};
@@ -85,7 +86,8 @@ type Ended = (i32, Result<Done, Failure>);
 /// What a worker read: a drive (or a folder's tab), ready for Explore, or a folder of a scan read again (F5).
 enum Done {
     Drive(Walked),
-    Folder(FolderScan),
+    // Boxed: a walk's tree is held inline, a drive's behind its `Arc`.
+    Folder(Box<FolderScan>),
 }
 
 /// Why a scan gave no tree: the engine's code, worded by Slint (`notice_of`).
@@ -568,7 +570,9 @@ pub fn rescanning(drive: &str) -> bool {
 }
 
 /// F5 (§ 6.17): the selected folder of the drive shown, or the selected file's folder, is walked again on a worker,
-/// unless a scan of the drive runs. Its root is the drive's own scan again, as Ctrl+F5 (`DrivesApi.scan-requested`).
+/// unless a scan of the drive runs. A link, junction or mount point is walked as its folder: its content is another
+/// place's, which the scan does not count (rule 3: grafted in, the view would lie). Its root is the drive's own scan
+/// again, as Ctrl+F5 (`DrivesApi.scan-requested`).
 pub fn rescan(window: &MainWindow) {
     let Some(shared) = SCANNER.with_borrow(RcWeak::upgrade) else {
         return;
@@ -584,7 +588,8 @@ pub fn rescan(window: &MainWindow) {
         let Some(&item) = top_level(&read, &crate::explore::selection(&drive.name)).first() else {
             return;
         };
-        let folder = if read.is_dir(item) {
+        let link = matches!(special(&read, &[item]), Some((DeleteSpecial::Link, _)));
+        let folder = if read.is_dir(item) && !link {
             item
         } else {
             read.parent[item as usize]
@@ -653,7 +658,7 @@ fn start_rescan(shared: &Rc<Shared>, drive: &Drive, rescan: Rescan, root: PathBu
     // shortcut: detached as a drive's walk; a window closed meanwhile lets it finish into a channel nobody reads.
     std::thread::spawn(move || {
         let result = walk(&root, &progress)
-            .map(Done::Folder)
+            .map(|scan| Done::Folder(Box::new(scan)))
             .map_err(Failure::Walk);
         if sender.send((id, result)).is_err() {
             eprintln!(
@@ -862,9 +867,7 @@ fn end(
     };
     let running = {
         let mut scans = shared.scans.borrow_mut();
-        let Some(at) = scans.running.iter().position(|running| running.id == id) else {
-            return None;
-        };
+        let at = scans.running.iter().position(|running| running.id == id)?;
         scans.running.remove(at)
     };
     remove_operation(shared, id);
@@ -971,63 +974,77 @@ fn end(
 
 /// A folder read again ended (F5, § 6.17): read to its end, its tree replaces the folder's content in the scan, under
 /// the write lock taken only if no reader holds it (else `scan` is given back for the next poll), Explore shows the
-/// edited tree and the notice says the change in size; the folders it could not read go to the drive's «folders not
-/// read» bar. Stopped or dropped (its tab closed), the folder stays as it was.
+/// edited tree and the notice says the change in size; its unreadable folders take the old content's place in the
+/// drive's «folders not read» count, and the Undo steps pointing inside it go with that content. Stopped (even while
+/// it waited for the lock) or dropped (its tab closed), the folder stays as it was.
 fn end_rescan(
     shared: &Shared,
     window: &MainWindow,
     id: i32,
-    scan: FolderScan,
-) -> Result<(), FolderScan> {
-    let (running, after) = {
+    scan: Box<FolderScan>,
+) -> Result<(), Box<FolderScan>> {
+    let (running, swapped) = {
         let mut scans = shared.scans.borrow_mut();
         let Some(at) = scans.running.iter().position(|running| running.id == id) else {
             return Ok(());
         };
         let running = &scans.running[at];
-        let after = match &running.rescan {
-            Some(rescan) if !running.dropped && !scan.stopped => {
+        let stopped = scan.stopped || running.progress.stop_requested();
+        let swapped = match &running.rescan {
+            Some(rescan) if !running.dropped && !stopped => {
                 let mut tree = match rescan.tree.try_write() {
                     Ok(tree) => tree,
                     Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
                     Err(TryLockError::WouldBlock) => return Err(scan),
                 };
+                let unreadable_before = tree.unreadable_below(rescan.entry);
+                let forgotten =
+                    crate::file_actions::forget_below(&running.drive, &tree, rescan.entry);
                 tree.replace_subtree(rescan.entry, &scan.tree, scan.tree.root);
-                Some(tree.size[rescan.entry as usize])
+                Some(Swap {
+                    after: tree.size[rescan.entry as usize],
+                    unreadable_before,
+                    forgotten,
+                })
             }
             Some(_) | None => None,
         };
-        (scans.running.remove(at), after)
+        (scans.running.remove(at), swapped)
     };
     remove_operation(shared, id);
     crate::explore::set_reading(window, &running.drive, None);
-    let (Some(rescan), Some(after)) = (running.rescan, after) else {
+    let (Some(rescan), Some(swap)) = (running.rescan, swapped) else {
         return Ok(());
     };
-    if scan.unreadable > 0 {
-        shared
-            .scans
-            .borrow_mut()
-            .record_mut(&running.drive)
-            .unreadable = scan.unreadable;
+    {
+        let mut scans = shared.scans.borrow_mut();
+        let record = scans.record_mut(&running.drive);
+        record.unreadable =
+            record.unreadable.saturating_sub(swap.unreadable_before) + scan.unreadable;
     }
     crate::explore::refresh(window, &running.drive);
-    let now = scan_time::now();
     notices::show(
         window,
         NoticeData {
             what: NoticeWhat::Rescanned,
             drive: running.drive,
             name: rescan.name,
-            size_text: size_change_text(rescan.before, after).into(),
-            time: scan_time::local_time(now, diskdome_platform::clock::offset_at(now))
-                .time_text()
-                .into(),
+            size_text: size_change_text(rescan.before, swap.after).into(),
+            time: scan_time::local_at(scan_time::now()).time_text().into(),
+            count: to_int(swap.forgotten),
             ..NoticeData::default()
         },
     );
     changed(shared);
     Ok(())
+}
+
+/// What swapping a folder read again changed: its new size, the unreadable folders its old content counted, and the
+/// Undo steps dropped with that content.
+struct Swap {
+    after: u64,
+    unreadable_before: u64,
+    forgotten: usize,
 }
 
 /// Takes the status bar's row of operation `id` away.
@@ -1165,10 +1182,7 @@ fn view(scans: &Scans, drive: &str) -> ScanView {
         view.notice = record.notice;
         view.unreadable = i32::try_from(record.unreadable).unwrap_or(i32::MAX);
         if record.tree.is_some() {
-            let at = scan_time::local_time(
-                record.scanned_at,
-                diskdome_platform::clock::offset_at(record.scanned_at),
-            );
+            let at = scan_time::local_at(record.scanned_at);
             view.scanned = true;
             view.scanned_today = at.same_day(&scan_time::local_time(
                 scan_time::now(),

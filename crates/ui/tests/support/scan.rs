@@ -1,7 +1,8 @@
 //! The main window over a fake PC whose scans read fake drives (`diskdome_ui::scan::Engines`), for the tests of what
 //! follows a scan: the sections and Back (`navigation_headless.rs`), the notices (`notices_headless.rs`), the selection
 //! (`selection_headless.rs`) and deleting (`delete_headless.rs`), with its selection and small scans shown. A walk finds
-//! a small tree at once, unless the test holds the walks (`Walks::hold`) to see the window while one runs; nothing is
+//! a small tree at once, unless the test holds the walks (`Walks::hold`) to see the window while one runs; a test can
+//! also make the walks fail (`Walks::fail`) or find folders they cannot list (`Walks::set_unreadable`); nothing is
 //! read from the disk or written to it.
 
 // Each test file that includes this module uses only part of it.
@@ -10,6 +11,7 @@
 use std::cell::RefCell;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
@@ -54,6 +56,10 @@ pub struct Walks {
     walked: Mutex<Vec<PathBuf>>,
     saved: Mutex<Vec<PathBuf>>,
     finished: Mutex<Vec<PathBuf>>,
+    /// The walks from now on find their root unreadable.
+    failing: AtomicBool,
+    /// The folders each walk from now on says it could not list.
+    unreadable: AtomicU64,
 }
 
 impl Deref for Walks {
@@ -73,6 +79,16 @@ impl Walks {
     /// The roots whose summary was saved so far, in order.
     pub fn saved(&self) -> Vec<PathBuf> {
         self.saved.lock().expect("the summaries' roots").clone()
+    }
+
+    /// Makes the walks from now on fail (`on`) as a root the user may not open, or read again.
+    pub fn fail(&self, on: bool) {
+        self.failing.store(on, Ordering::SeqCst);
+    }
+
+    /// Makes each walk from now on say it could not list `folders` folders.
+    pub fn set_unreadable(&self, folders: u64) {
+        self.unreadable.store(folders, Ordering::SeqCst);
     }
 
     /// The roots whose scan's worker has ended, past the point where it saves a summary or not, in order.
@@ -114,10 +130,13 @@ fn engines(walks: Arc<Walks>, found: fn(&str) -> Tree) -> scan::Engines {
             }));
             progress.add(FILES, FOLDERS, CAPACITY - FREE);
             walks.pass(|| progress.stop_requested());
+            if walks.failing.load(Ordering::SeqCst) {
+                return Err(ScanError::RootDenied);
+            }
             Ok::<_, ScanError>(FolderScan {
                 tree: found(&root.display().to_string()),
                 stopped: progress.stop_requested(),
-                unreadable: 0,
+                unreadable: walks.unreadable.load(Ordering::SeqCst),
             })
         }),
         index: Arc::new(|_: char, _: Option<Owner>, _: &ScanProgress| {

@@ -12,9 +12,9 @@ use std::collections::BTreeMap;
 
 use conventions::{crates_dir, read_file};
 use dome_ui_headless::waits::{
-    INTO_EXIT_FADE, PAST_BASE, PAST_FAST, PAST_MODAL_WATCH, PAST_SEARCH_REST, PAST_TOOLTIP_DELAY,
-    PAST_TOOLTIP_WATCH, PAST_TYPEAHEAD_RESET, QUARTER_SPIN, SHORT_OF_TOOLTIP_DELAY,
-    SHORT_OF_TYPEAHEAD_RESET,
+    INTO_BASE, INTO_EXIT_FADE, PAST_BASE, PAST_FAST, PAST_MODAL_WATCH, PAST_SEARCH_REST,
+    PAST_TOOLTIP_DELAY, PAST_TOOLTIP_WATCH, PAST_TYPEAHEAD_RESET, QUARTER_SPIN,
+    SHORT_OF_TOOLTIP_DELAY, SHORT_OF_TYPEAHEAD_RESET,
 };
 use regex::Regex;
 
@@ -121,6 +121,7 @@ fn the_tests_waits_fall_where_their_names_say_against_motion() {
     }
     // A wait short of its token: what the token times has not happened yet.
     for (name, wait, of) in [
+        ("INTO_BASE", INTO_BASE, "base"),
         ("INTO_EXIT_FADE", INTO_EXIT_FADE, "fast"),
         (
             "SHORT_OF_TOOLTIP_DELAY",
@@ -140,6 +141,10 @@ fn the_tests_waits_fall_where_their_names_say_against_motion() {
             token(of)
         );
     }
+    assert!(
+        2 * INTO_BASE.as_millis() < token("base"),
+        "two INTO_BASE are still short of Motion.base"
+    );
     assert!(
         2 * SHORT_OF_TYPEAHEAD_RESET.as_millis() > token("typeahead-reset"),
         "two SHORT_OF_TYPEAHEAD_RESET run past Motion.typeahead-reset"

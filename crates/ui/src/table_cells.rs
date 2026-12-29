@@ -6,11 +6,10 @@
 
 use std::cell::Cell;
 
-use diskdome_platform::clock::offset_at;
 use slint::{Color, ComponentHandle, Global, ModelRc, SharedString};
 
 use crate::generated::{InkTone, NumberTexts, TableCell, TableEntryKind, TableRow, TableRowState};
-use crate::scan_time::{LocalTime, local_time};
+use crate::scan_time::{LocalTime, local_at};
 
 /// A value the entry does not have (§ 4.1, Missing values: a file's file count, a date the file system does not have, a
 /// link's size), drawn in `ink-faint`.
@@ -176,7 +175,7 @@ pub fn date_cell(unix: u32) -> TableCell {
         return missing_cell();
     }
     let unix = i64::from(unix);
-    local_date_cell(&local_time(unix, offset_at(unix)))
+    local_date_cell(&local_at(unix))
 }
 
 /// A date's cell of a local moment: the day and the minute, its tooltip down to the second.
@@ -390,8 +389,7 @@ mod tests {
         use_separators, whole_count_text,
     };
     use crate::generated::InkTone;
-    use crate::scan_time::local_time;
-    use diskdome_platform::clock::offset_at;
+    use crate::scan_time::local_at;
 
     /// § 4.1: a count keeps every digit in a table; a file has none, a dash in `ink-faint`.
     #[test]
@@ -412,7 +410,7 @@ mod tests {
         // 2026-07-15 21:14:05 UTC: summer time where the zone has one, whatever the season of the test.
         const MOMENT: u32 = 1_784_073_600 + 21 * 3600 + 14 * 60 + 5;
         let moment = i64::from(MOMENT);
-        let local = local_time(moment, offset_at(moment));
+        let local = local_at(moment);
         let cell = date_cell(MOMENT);
         assert_eq!(cell.text, local.date_time_text());
         assert_eq!(cell.tooltip, local.exact_text());

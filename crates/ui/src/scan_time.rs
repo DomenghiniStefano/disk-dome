@@ -7,6 +7,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use diskdome_core::civil_from_days;
+use diskdome_platform::clock::offset_at;
 
 const SECONDS_PER_MINUTE: i64 = 60;
 const MINUTES_PER_HOUR: i64 = 60;
@@ -55,6 +56,12 @@ pub fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(0))
+}
+
+/// `unix` seconds as this PC's clock read them then, with that moment's daylight saving (a July date stays at its
+/// summer hour in January).
+pub fn local_at(unix: i64) -> LocalTime {
+    local_time(unix, offset_at(unix))
 }
 
 /// The local day, minute and second of `unix` seconds, `offset` seconds east of UTC.

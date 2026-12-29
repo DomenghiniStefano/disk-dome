@@ -506,10 +506,10 @@ fn blocker(window: &MainWindow, command: Command) -> CommandReason {
         .as_ref()
         .is_some_and(|drive| drive.state == DriveScanState::Scanning);
     // A folder of the drive read again (F5): the drive is not read twice at once, and its file actions wait.
-    let reading = rescanning
-        || shown
-            .as_ref()
-            .is_some_and(|drive| crate::scan::rescanning(&drive.name));
+    let folder_read = shown
+        .as_ref()
+        .is_some_and(|drive| crate::scan::rescanning(&drive.name));
+    let reading = rescanning || folder_read;
     match command {
         Command::Back if !window.global::<NavApi>().get_can_back() => CommandReason::NothingBack,
         Command::Forward if !window.global::<NavApi>().get_can_forward() => {
@@ -566,6 +566,8 @@ fn blocker(window: &MainWindow, command: Command) -> CommandReason {
         {
             CommandReason::NothingToUndo
         }
+        // § 6.17: what Undo puts back may be inside the folder read again, whose content is about to be replaced.
+        Command::Undo if folder_read => CommandReason::ScanRunning,
         Command::Back
         | Command::Forward
         | Command::Section(_)

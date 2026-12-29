@@ -10,7 +10,7 @@
 //! tab's scan ends or the tab becomes current) with what `prepare` read of it on the scan's worker, `forget` drops a
 //! drive's (its tree replaced, or its tab closed). Under the filters (§ 6.6, `crate::filters`) `set_filter` gives a
 //! drive's Explore what passes: the rows and their figures, the side panel's file types, the map's dim. A folder read again
-//! (F5, § 6.17, `set_reading`) shows its ring and its words in its row and its veiled box in the map.
+//! (F5, § 6.17, `set_reading`) shows its words and faint numbers in its row and its veiled box in the map.
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
@@ -488,7 +488,7 @@ pub fn pending_below(drive: &str, entries: &[u32]) -> Vec<u32> {
 }
 
 /// Shows `drive`'s folder `entry` being read again in the main window (F5, § 6.17), `share` of it read (0 to 1, written
-/// `share_text`): its row's ring and words, its numbers faint, its box veiled in the map with the growing line; `None`
+/// `share_text`): its row's words, its numbers faint, its box veiled in the map with the growing line; `None`
 /// once the reading ends.
 pub fn set_reading(window: &MainWindow, drive: &str, reading: Option<(u32, f32, &str)>) {
     let Some(explorer) = explorer::<MainWindow>() else {
@@ -503,8 +503,12 @@ pub fn set_reading(window: &MainWindow, drive: &str, reading: Option<(u32, f32, 
             window.global::<ExploreApi>().invoke_rescanning(text.into())
         },
     });
+    let entry = reading.map(|(entry, ..)| entry);
+    if explorer.read_further(window, drive, entry, &row) {
+        return;
+    }
     explorer.update(window, drive, |explore, api| {
-        explore.map.reading = reading.map(|(entry, ..)| entry);
+        explore.map.reading = entry;
         if let Some(api) = api {
             api.set_map_reading_progress(row.share);
             explore_map::show_reading(api, &explore.map);
@@ -692,7 +696,8 @@ impl Explore {
         let tree = self.rows.tree();
         let at = entry as usize;
         let pending = explore_selection::covered(&tree, entry, &self.pending);
-        // § 6.17: the ring for its icon, «rescanning 35%» after its name, its numbers kept but faint until the new ones.
+        // § 6.17: «rescanning 35%» after its name, its numbers kept but faint until the new ones; unlike a pending row it
+        // stays selectable and usable (§ 6.17: only its file actions wait, `commands::blocker`).
         let reading = self.map.reading == Some(entry);
         // Under the filters a folder shows what passes inside it, and its share is of its folder's (§ 6.6).
         let totals = self.rows.totals();
@@ -732,7 +737,7 @@ impl Explore {
             },
             // § 4.9: a row a file action works on is pending; § 6.6 Search: a folder kept only on the way to a match, its
             // name `ink-faint`.
-            state: if pending || reading {
+            state: if pending {
                 TableRowState::Pending
             } else if matched {
                 TableRowState::Normal
@@ -932,6 +937,32 @@ impl<C: ExploreWindow> Explorer<C> {
             explore_selection::show(&api, explore);
         }
         self.notify.reset();
+    }
+
+    /// The folder `entry` of `drive` read further on (F5, § 6.17): when it was already the one read, only its row and
+    /// the line's progress change, not the whole model nor the box placed when the reading started; whether it was.
+    fn read_further(&self, window: &C, drive: &str, entry: Option<u32>, row: &ReadingRow) -> bool {
+        let changed = {
+            let mut scans = self.scans.borrow_mut();
+            let Some(at) = scans.position(drive) else {
+                return false;
+            };
+            let shown = scans.shown == Some(at);
+            let explore = &mut scans.list[at];
+            let Some(entry) = entry.filter(|&entry| explore.map.reading == Some(entry)) else {
+                return false;
+            };
+            explore.reading = row.clone();
+            if !shown {
+                return true;
+            }
+            window.api().set_map_reading_progress(row.share);
+            explore.rows.row_of(entry)
+        };
+        if let Some(changed) = changed {
+            self.notify.row_changed(changed);
+        }
+        true
     }
 
     /// The columns laid out in the room the screen last reported, the Columns… menu that lists them, and the sorted
