@@ -2,7 +2,8 @@
 //! § 4.4 options menu): a shape chosen keeps the zoom; Rings and Layers, and a tab that is not a drive, disable «Free
 //! space» with their reason; «Names» from None to All; the style and the options from the settings, and a choice kept
 //! there; «Colours: Age» turning the side panel into «File ages» (§ 4.5), and shown as «File type» on a scan with no
-//! date; the controls following what Rust writes after a click. On Explore's test window over a small scan, and on the
+//! date; the controls following what Rust writes after a click; «Change in Settings» closing the popup for Settings ›
+//! Appearance. On Explore's test window over a small scan, and on the
 //! main window for the settings (nothing saved to a file).
 
 #![cfg(feature = "kit")]
@@ -20,7 +21,7 @@ use diskdome_ui::explore_map::{
 };
 use diskdome_ui::generated::{
     Data, ExploreApi, FileTypesApi, KitExploreHarness, MainWindow, MapColouring, MapNamesChoice,
-    MapShape, MapStyle as UiStyle,
+    MapShape, MapStyle as UiStyle, SettingsApi, SettingsSection,
 };
 use diskdome_ui::settings::{self, Settings};
 use dome_ui_headless::Headless;
@@ -319,4 +320,21 @@ fn age_turns_the_side_panel_into_six_age_buckets() {
     set_colouring_on(&harness, Colouring::Category);
     headless.settle();
     assert_eq!(panel(&harness), (false, types), "the file types again");
+}
+
+/// § 4.4: «Change in Settings» closes the popup and opens Settings › Appearance (§ 6.10).
+#[test]
+fn change_in_settings_closes_the_popup_for_appearance() {
+    let (mut headless, harness, _users) = explore_window();
+    open_options(&mut headless, &harness);
+    press_button(&mut headless, &harness, "Change in Settings");
+    headless.wait(PAST_BASE);
+    let settings = harness.global::<SettingsApi>();
+    assert!(settings.get_shown());
+    assert_eq!(settings.get_section(), SettingsSection::Appearance);
+    assert_eq!(
+        only(&harness, "Map options", AccessibleRole::Button).accessible_expanded(),
+        Some(false),
+        "the popup closed"
+    );
 }
