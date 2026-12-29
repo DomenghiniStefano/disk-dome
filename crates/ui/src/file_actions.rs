@@ -37,8 +37,8 @@ use crate::explore_tree::{in_tree, read};
 use crate::file_queue::{self, Act, FileOps, NoFileOps, Outcome, Running, Task, To};
 use crate::generated::{
     ActionFailure, ActionKind, ActionProblem, CheckboxState, DeleteApi, DeleteBlock, DeleteKind,
-    DeleteRow, DeleteSpecial, MainWindow, NoticeData, NoticeRowAction, NoticeWhat, Operation,
-    OperationKind, OperationState, OperationsApi,
+    DeleteRow, DeleteSpecial, ListedItems, MainWindow, NoticeData, NoticeRowAction, NoticeWhat,
+    Operation, OperationKind, OperationState, OperationsApi,
 };
 use crate::notices::{self, NoticeAction};
 use crate::table_cells::{size_text, whole_count_text};
@@ -713,6 +713,23 @@ pub(crate) fn rows_of(tree: &Tree, entries: &[u32], hidden: &[u32]) -> Vec<Delet
         .collect()
 }
 
+/// What a dialog lists of `count` items: `rows` (the first [`LISTED`]), how many more, and their size together.
+pub(crate) fn listed_items(
+    count: usize,
+    rows: Vec<DeleteRow>,
+    more: usize,
+    total: u64,
+) -> ListedItems {
+    ListedItems {
+        count: to_int(count),
+        count_text: whole_count_text(count as u64).into(),
+        rows: model(rows),
+        more: to_int(more),
+        more_text: whole_count_text(more as u64).into(),
+        total_text: size_text(total as f64).into(),
+    }
+}
+
 /// Shows the open confirmation as its items and boxes are now.
 fn show_asking(window: &MainWindow) {
     let Some((view, kind, names)) = STATE.with_borrow(|state| {
@@ -732,12 +749,7 @@ fn show_asking(window: &MainWindow) {
     };
     let api = window.global::<DeleteApi>();
     api.set_kind(kind);
-    api.set_count(to_int(view.count));
-    api.set_count_text(whole_count_text(view.count as u64).into());
-    api.set_rows(model(view.rows));
-    api.set_more(to_int(view.more));
-    api.set_more_text(whole_count_text(view.more as u64).into());
-    api.set_total_text(size_text(view.total as f64).into());
+    api.set_items(listed_items(view.count, view.rows, view.more, view.total));
     api.set_block(view.block);
     api.set_others(view.others);
     api.set_asks_twice(view.asks_twice);
@@ -1151,6 +1163,8 @@ fn take(
                 path,
                 replaced,
                 merged,
+                kept_both,
+                not_restored,
             } => {
                 job.done += 1;
                 match job.act {
@@ -1161,11 +1175,30 @@ fn take(
                         if back != NONE {
                             job.back.push(back);
                         }
+                        // The item «Replace» had recycled stays in the bin: said in the notice and its details.
+                        if let Some((recycled, cause)) = not_restored {
+                            job.failed.push(Failure {
+                                entry: NONE,
+                                name: file_name(&recycled.original),
+                                path: recycled.original.clone(),
+                                to: To::Here,
+                                error: FileError::AfterReplace {
+                                    cause: Box::new(cause),
+                                    replaced: recycled,
+                                },
+                            });
+                        }
                     }
                     Act::Move => {
-                        let partner = edited.as_mut().map_or(NONE, |t| {
-                            moved_into(t, item, job.dest, &path, merged, replaced.is_some())
-                        });
+                        let moved = Arrived {
+                            path: &path,
+                            merged,
+                            kept_both: &kept_both,
+                            replaced: replaced.is_some(),
+                        };
+                        let partner = edited
+                            .as_mut()
+                            .map_or(NONE, |t| moved_into(t, item, job.dest, &moved));
                         // A merged folder is mixed with the one it went into: nothing to take back (§ 6.5).
                         if !merged && let UndoItems::Moved(undo) = &mut job.undo {
                             undo.push(MovedItem {
@@ -1203,6 +1236,15 @@ fn take(
                 // Windows deleted it for good instead of recycling it: it is gone, and said so.
                 if error == FileError::NotRecycled {
                     job.freed += edited.as_mut().map_or(0, |t| t.remove(item.entry).alloc);
+                }
+                // The same for the existing item «Replace» sent to the bin: it leaves the tree, the moved item stays.
+                if let (FileError::NotReplaced { cause }, Some(t)) = (&error, edited.as_mut())
+                    && **cause == FileError::NotRecycled
+                {
+                    let gone = child_named(t, job.dest, &item.name);
+                    if gone != NONE {
+                        t.remove(gone);
+                    }
                 }
                 eprintln!("file actions: {} not done: {error:?}", item.path.display());
                 job.failed.push(Failure {
@@ -1243,7 +1285,7 @@ fn parent_now(tree: &Tree, item: &JobItem, root: &Path) -> u32 {
 }
 
 /// The last part of `path`, as the tree names an entry.
-fn file_name(path: &Path) -> String {
+pub(crate) fn file_name(path: &Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default()
@@ -1261,33 +1303,34 @@ fn child_named(tree: &Tree, folder: u32, name: &str) -> u32 {
         .unwrap_or(NONE)
 }
 
-/// Edits `tree` for `item` moved to `path` in folder `dest` (`NONE`: outside the scan, the item leaves it): the item
-/// «Replace» recycled there taken out first (its entry, for Undo), then the item moved in with the name it got (a
-/// numbered one for «Keep both»). A folder merged into the folder of its name hands its children over and goes.
-fn moved_into(
-    tree: &mut Tree,
-    item: &JobItem,
-    dest: u32,
-    path: &Path,
+/// Where a moved item arrived, as its outcome says: its path, whether it merged into the folder of its name, the items
+/// inside kept both on the way, and whether «Replace» recycled an item in its place.
+struct Arrived<'a> {
+    path: &'a Path,
     merged: bool,
+    kept_both: &'a [(PathBuf, PathBuf)],
     replaced: bool,
-) -> u32 {
+}
+
+/// Edits `tree` for `item` moved to `moved.path` in folder `dest` (`NONE`: outside the scan, the item leaves it): the
+/// item «Replace» recycled there taken out first (its entry, for Undo), then the item moved in with the name it got (a
+/// numbered one for «Keep both»). A folder merged into the folder of its name hands its children over as the disk named
+/// them ([`merge_into_tree`]) and goes.
+fn moved_into(tree: &mut Tree, item: &JobItem, dest: u32, moved: &Arrived<'_>) -> u32 {
     if !in_tree(tree, dest) {
         tree.remove(item.entry);
         return NONE;
     }
-    let name = file_name(path);
-    if merged {
+    let name = file_name(moved.path);
+    if moved.merged {
         let existing = child_named(tree, dest, &name);
         if existing != NONE {
-            for child in tree.children(item.entry).to_vec() {
-                tree.move_to(child, existing);
-            }
+            merge_into_tree(tree, item.entry, existing, &item.path, moved.kept_both);
         }
         tree.remove(item.entry);
         return NONE;
     }
-    let partner = if replaced {
+    let partner = if moved.replaced {
         child_named(tree, dest, &name)
     } else {
         NONE
@@ -1300,6 +1343,43 @@ fn moved_into(
         tree.rename(item.entry, &name);
     }
     partner
+}
+
+/// The tree's side of a merge: each child of folder `from` (at `from_path` on disk) goes into folder `into` with the
+/// name the disk gave it: the numbered one `kept_both` says, else its own; two folders of one name merge again. A child
+/// meeting an item of its name that the disk did not number (the tree and the disk disagree) leaves the tree, so no
+/// two entries of a folder share a name and no later action reaches the wrong file (rule 3).
+fn merge_into_tree(
+    tree: &mut Tree,
+    from: u32,
+    into: u32,
+    from_path: &Path,
+    kept_both: &[(PathBuf, PathBuf)],
+) {
+    for child in tree.children(from).to_vec() {
+        if !in_tree(tree, child) {
+            continue;
+        }
+        let old_path = from_path.join(tree.name(child));
+        let numbered = kept_both
+            .iter()
+            .find(|(old, _)| same_name(&old.to_string_lossy(), &old_path.to_string_lossy()))
+            .map(|(_, new)| file_name(new));
+        let name = numbered
+            .clone()
+            .unwrap_or_else(|| tree.name(child).to_owned());
+        let met = child_named(tree, into, &name);
+        if met == NONE {
+            tree.move_to(child, into);
+            if numbered.is_some() {
+                tree.rename(child, &name);
+            }
+        } else if numbered.is_none() && tree.is_dir(child) && tree.is_dir(met) {
+            merge_into_tree(tree, child, met, &old_path, kept_both);
+        } else {
+            tree.remove(child);
+        }
+    }
 }
 
 /// Edits `tree` for `item` moved back to `path`, in the folder it had left: moved there in the tree, or put back when
@@ -1511,7 +1591,7 @@ fn end(window: &MainWindow, job: Job) {
     // § 6.1 «After an action»: what failed stays selected (what Windows deleted for good is gone).
     let kept: Vec<u32> = failed
         .iter()
-        .filter(|failure| failure.error != FileError::NotRecycled)
+        .filter(|failure| failure.error != FileError::NotRecycled && failure.entry != NONE)
         .map(|failure| failure.entry)
         .collect();
     if shown && !back.is_empty() {
@@ -1519,7 +1599,21 @@ fn end(window: &MainWindow, job: Job) {
     } else if shown && !kept.is_empty() {
         explore::select(window, &drive, &kept);
     }
-    let keeps_details = matches!(act, Act::Recycle | Act::Delete | Act::Rename | Act::Move);
+    let keeps_details = matches!(
+        act,
+        Act::Recycle | Act::Delete | Act::Rename | Act::RenameBack | Act::Move | Act::MoveBack
+    );
+    // § 6.5: a rename that failed after Enter says so in an InfoBar under its row, the old name back; the notice only
+    // where no row shows it (the Map layout).
+    let under_row = match failed.first() {
+        Some(failure) if shown && act == Act::Rename => crate::rename_move::rename_failed(
+            window,
+            &drive,
+            failure.entry,
+            failure_row(failure, act),
+        ),
+        Some(_) | None => false,
+    };
     if keeps_details && !failed.is_empty() {
         show_failures(window, act, &failed);
         STATE.with_borrow_mut(|state| {
@@ -1535,7 +1629,9 @@ fn end(window: &MainWindow, job: Job) {
     }
     commands::refresh(window);
     context_menu::refresh(window);
-    notices::show(window, notice);
+    if !under_row {
+        notices::show(window, notice);
+    }
 }
 
 /// The notice of `job`'s end (§ 6.4 point 6, § 6.5, § 6.14): a rename's names the new name (the old one when it
@@ -1574,6 +1670,7 @@ fn notice_of(job: &Job) -> NoticeData {
         count_text: whole_count_text(count as u64).into(),
         second_count: to_int(job.done),
         second_count_text: whole_count_text(job.done as u64).into(),
+        total_text: whole_count_text((job.done + failed) as u64).into(),
         size_text: size_text(job.freed as f64).into(),
         ..NoticeData::default()
     }
@@ -1591,16 +1688,25 @@ fn show_failures(window: &MainWindow, act: Act, failed: &[Failure]) {
     api.set_failures(model(
         failed
             .iter()
-            .map(|failure| {
-                let (problem, by) = problem_of(&failure.error);
-                ActionFailure {
-                    name: failure.name.as_str().into(),
-                    problem,
-                    by: by.into(),
-                }
-            })
+            .map(|failure| failure_row(failure, act))
             .collect(),
     ));
+}
+
+/// One failure of `act` as the details list it: its name, its reason, the program holding it. An Undo's item «Replace»
+/// had recycled that stays in the bin is said as such: nothing else failed.
+fn failure_row(failure: &Failure, act: Act) -> ActionFailure {
+    let (problem, by) = match (&failure.error, act) {
+        (FileError::AfterReplace { .. }, Act::MoveBack) => {
+            (ActionProblem::LeftInBin, String::new())
+        }
+        (error, _) => problem_of(error),
+    };
+    ActionFailure {
+        name: failure.name.as_str().into(),
+        problem,
+        by: by.into(),
+    }
 }
 
 /// The engine's code as the interface words it, and the program holding the item when Windows can tell.
@@ -1619,6 +1725,10 @@ fn problem_of(error: &FileError) -> (ActionProblem, String) {
         FileError::NameTaken => ActionProblem::NameTaken,
         FileError::NameInvalid(_) => ActionProblem::NameInvalid,
         FileError::AfterReplace { .. } => ActionProblem::AfterReplace,
+        FileError::NotReplaced { cause } if **cause == FileError::NotRecycled => {
+            ActionProblem::ReplacedDeleted
+        }
+        FileError::NotReplaced { .. } => ActionProblem::NotReplaced,
         FileError::Other(_) => ActionProblem::Other,
     };
     (problem, String::new())
@@ -1691,7 +1801,8 @@ fn notice_action(window: &MainWindow, notice: NoticeData, action: NoticeAction) 
             NoticeWhat::RecycleFailed
             | NoticeWhat::DeleteFailed
             | NoticeWhat::RenameFailed
-            | NoticeWhat::MoveFailed,
+            | NoticeWhat::MoveFailed
+            | NoticeWhat::UndoFailed,
             NoticeAction::Main,
         ) => {
             window.global::<DeleteApi>().set_details_shown(true);
@@ -1719,10 +1830,10 @@ fn notice_action(window: &MainWindow, notice: NoticeData, action: NoticeAction) 
             | NoticeWhat::RenameFailed
             | NoticeWhat::RenameUndone
             | NoticeWhat::Moved
-            | NoticeWhat::MoveUndone
-            | NoticeWhat::UndoFailed,
+            | NoticeWhat::MoveUndone,
             NoticeAction::Main | NoticeAction::Row(_),
         ) => {}
+        (NoticeWhat::UndoFailed, NoticeAction::Row(_)) => {}
     }
 }
 
@@ -1748,4 +1859,55 @@ fn stop_all() {
             job.running.stop();
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{child_named, merge_into_tree};
+    use crate::explore_tree::in_tree;
+    use crate::test_tree::{add, empty};
+
+    /// § 6.5, rule 3: after a merge the moved files carry the names the disk gave them (a kept-both one its numbered
+    /// name), and one the tree and the disk disagree on leaves the tree: no folder holds two entries of one name, so no
+    /// later action reaches the wrong file.
+    #[test]
+    fn a_merge_names_the_items_as_the_disk_does() {
+        let mut tree = empty();
+        let root = add(&mut tree, "C:\\", 0, 0, true);
+        let from = add(&mut tree, "photos", root, 0, true);
+        let a = add(&mut tree, "a.jpg", from, 3, false);
+        let b = add(&mut tree, "b.jpg", from, 4, false);
+        let c = add(&mut tree, "c.jpg", from, 6, false);
+        let archive = add(&mut tree, "archive", root, 0, true);
+        let into = add(&mut tree, "photos", archive, 0, true);
+        let old_a = add(&mut tree, "a.jpg", into, 5, false);
+        add(&mut tree, "c.jpg", into, 7, false);
+        tree.finish(root);
+        let from_path = Path::new("C:\\").join("photos");
+        let numbered = Path::new("C:\\")
+            .join("archive")
+            .join("photos")
+            .join("a (2).jpg");
+        merge_into_tree(
+            &mut tree,
+            from,
+            into,
+            &from_path,
+            &[(from_path.join("a.jpg"), numbered)],
+        );
+        assert_eq!(tree.name(a), "a (2).jpg");
+        assert_eq!(tree.parent[a as usize], into);
+        assert_eq!(tree.parent[b as usize], into);
+        assert_eq!(
+            child_named(&tree, into, "a.jpg"),
+            old_a,
+            "the one there keeps its name"
+        );
+        assert!(
+            !in_tree(&tree, c),
+            "a name the disk did not number: out of the tree"
+        );
+    }
 }

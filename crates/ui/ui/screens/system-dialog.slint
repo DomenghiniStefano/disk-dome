@@ -1,0 +1,42 @@
+// SystemDialog (§ 6.13 «system files confirm twice», rule 3): the second question before a rename, a move, a «Replace»
+// or a «Merge» touches a system item: «Rename a system file?», «Move system files?», «Replace a system file?», «Merge
+// into a system folder?», its action (`danger`) and «Cancel», the default, so Enter does nothing. Rust opens it
+// (`src/rename_move.rs`, `SystemApi`) and hears the answer. It covers the window.
+
+import { ButtonVariant, Dialog, DialogSize } from "@dome-ui";
+import { SystemApi, SystemAsk } from "rename-move-api.slint";
+
+export component SystemDialog inherits Rectangle {
+    property <SystemAsk> ask: SystemApi.ask;
+
+    Dialog {
+        width: 100%;
+        height: 100%;
+        // Rust opens it, the dialog closes itself.
+        open <=> SystemApi.shown;
+        size: DialogSize.small;
+        title: root.ask == SystemAsk.rename ? @tr("Rename a system file?")
+            : root.ask == SystemAsk.move ? @tr("Move system files?")
+            : root.ask == SystemAsk.replace ? @tr("Replace a system file?")
+            : @tr("Merge into a system folder?");
+        description: root.ask == SystemAsk.rename ? @tr("Windows may stop working if \"{0}\" changes name.", SystemApi.name)
+            : root.ask == SystemAsk.move ? @tr("Windows may stop working if the {0} system item moves." | "Windows may stop working if the {0} system items move." % SystemApi.count, SystemApi.count-text)
+            : root.ask == SystemAsk.replace ? @tr("\"{0}\" is a system file: Windows may stop working once it is in the Recycle Bin.", SystemApi.name)
+            : @tr("\"{0}\" is a system folder: Windows may stop working if its content changes.", SystemApi.name);
+        actions: [
+            {
+                text: root.ask == SystemAsk.rename ? @tr("Rename")
+                    : root.ask == SystemAsk.move ? @tr("Move system files")
+                    : root.ask == SystemAsk.replace ? @tr("Replace")
+                    : @tr("Merge"),
+                variant: ButtonVariant.danger,
+            },
+            { text: @tr("Cancel"), variant: ButtonVariant.secondary },
+        ];
+        default-index: 1;
+        cancel-index: 1;
+        activated(index) => {
+            SystemApi.answered(index == 0);
+        }
+    }
+}

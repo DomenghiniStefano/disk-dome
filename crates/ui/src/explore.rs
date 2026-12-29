@@ -367,14 +367,6 @@ pub fn selection_on<C: ExploreWindow>(drive: &str) -> Vec<u32> {
         .unwrap_or_default()
 }
 
-/// The entry at row `row` of `drive`'s Tree in the main window (Rename, § 6.5: the row the table renames).
-pub fn entry_at(drive: &str, row: usize) -> Option<u32> {
-    let explorer = explorer::<MainWindow>()?;
-    let scans = explorer.scans.borrow();
-    let at = scans.position(drive)?;
-    scans.list[at].rows.entry(row)
-}
-
 /// The row of `entry` in `drive`'s Tree in the main window; none when it has no row (its folder closed).
 pub fn row_of(drive: &str, entry: u32) -> Option<usize> {
     let explorer = explorer::<MainWindow>()?;

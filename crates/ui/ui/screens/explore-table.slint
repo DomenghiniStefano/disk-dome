@@ -11,7 +11,8 @@
 //
 // Not built here: Enter or a double click on a file of the list (its verbs come with the menu's card).
 
-import { Table } from "@dome-ui";
+import { InfoBar, NoticeKind, Size, Table } from "@dome-ui";
+import { ActionWords } from "delete-api.slint";
 import { ExploreApi, TableKind } from "explore-api.slint";
 import { RenameApi, RenameWords } from "rename-move-api.slint";
 
@@ -29,6 +30,11 @@ export component ExploreTable {
     property <length> shown-room;
     // Whether the shown table had the keyboard focus: the other one takes it when the user switches.
     property <bool> focused;
+    // Where the shown table is scrolled to, copied out of its `if` too: the place of a failed rename's InfoBar.
+    property <int> first-row;
+    property <length> row-offset;
+    // § 6.5: the bottom of the row a rename failed on, where its InfoBar shows.
+    property <length> failed-y: Size.header-row + (RenameApi.failed-row - root.first-row + 1) * Size.row - root.row-offset;
     // Raised by Rust each time it shows a scan: the File list lists the new one.
     property <int> shown: ExploreApi.shown;
 
@@ -63,12 +69,20 @@ export component ExploreTable {
         }
         init => {
             root.shown-room = self.room;
+            root.first-row = self.first-row;
+            root.row-offset = self.row-offset;
             if (root.focused) {
                 self.focus();
             }
         }
         changed has-focus => {
             root.focused = self.has-focus;
+        }
+        changed first-row => {
+            root.first-row = self.first-row;
+        }
+        changed row-offset => {
+            root.row-offset = self.row-offset;
         }
         select(row, gesture) => {
             ExploreApi.select(row, gesture);
@@ -141,8 +155,16 @@ export component ExploreTable {
         changed has-focus => {
             root.focused = self.has-focus;
         }
+        changed first-row => {
+            root.first-row = self.first-row;
+        }
+        changed row-offset => {
+            root.row-offset = self.row-offset;
+        }
         init => {
             root.shown-room = self.room;
+            root.first-row = self.first-row;
+            root.row-offset = self.row-offset;
             ExploreApi.list-opened();
             if (root.focused) {
                 self.focus();
@@ -168,6 +190,21 @@ export component ExploreTable {
         }
         columns-restore-requested() => {
             ExploreApi.list-columns-restore-requested();
+        }
+    }
+
+    // § 6.5: a rename that failed after Enter, under its row while the row is in view, the old name back; its close
+    // ends it.
+    if RenameApi.failed-row >= root.first-row && root.failed-y < root.height: InfoBar {
+        x: 0;
+        y: root.failed-y;
+        width: root.width;
+        kind: NoticeKind.danger;
+        title: @tr("\"{0}\" was not renamed.", RenameApi.failed.name);
+        text: ActionWords.reason(RenameApi.failed);
+        dismissible: true;
+        closed => {
+            RenameApi.failed-row = -1;
         }
     }
 }

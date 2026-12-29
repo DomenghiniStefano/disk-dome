@@ -2,8 +2,9 @@
 //! NameTaken / NameInvalid / NoSpace; rule 3): the commands, the rename field of Explore's table and of the map's popup,
 //! the Move to… dialog with its recent destinations, and the conflicts asked one at a time; the jobs themselves run in
 //! `crate::file_actions` ([`file_actions::rename`], [`file_actions::move_into`]). Rule 3: nothing is renamed or moved
-//! before Enter or «Move»; a system item asks twice (a second dialog for a rename, the include box for a move); nothing
-//! is written over: «Replace» sends the existing item to the Recycle Bin. The destination's facts and its conflicts are
+//! before Enter or «Move»; a system item asks twice (Enter, then a second dialog for a rename; the include box, then a
+//! second dialog for a move; a second dialog before «Replace» or «Merge» touches a system item there, `SystemApi`);
+//! nothing is written over: «Replace» sends the existing item to the Recycle Bin, never one the bin cannot take whole. The destination's facts and its conflicts are
 //! read on a worker: a network folder may answer slowly.
 //!
 //! The rules they are checked with, written once and tested here: a new name as Windows checks it and against the names
@@ -12,10 +13,10 @@
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use diskdome_core::protected::{find, same_name};
+use diskdome_core::protected::{find, is_protected_at, same_name};
 use diskdome_core::{NONE, SharedTree, Tree};
 use diskdome_platform::file_ops::{Conflict, Existing, NameProblem, check_name};
 use diskdome_platform::places::system_places;
@@ -24,11 +25,12 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use crate::commands::{self, Command};
 use crate::context_menu::full_path;
 use crate::delete_plan::is_system_item;
-use crate::explore_selection::top_level;
+use crate::explore_selection::{is_system_file, top_level};
 use crate::explore_tree::{in_tree, read};
 use crate::generated::{
-    CheckboxState, ConflictApi, ConflictChoice, ConflictNewer, ExploreApi, ExploreView, MainWindow,
-    MoveApi, MoveBlock, MoveDestination, MoveWay, RenameApi, RenameProblem, TableKind,
+    ActionFailure, CheckboxState, ConflictApi, ConflictChoice, ConflictNewer, ExploreApi,
+    ExploreView, MainWindow, MoveApi, MoveBlock, MoveDestination, MoveWay, RenameApi,
+    RenameProblem, SystemApi, SystemAsk, TableKind,
 };
 use crate::table_cells::{date_cell, size_text, whole_count_text};
 use crate::{
@@ -96,6 +98,18 @@ pub struct Destination {
     pub free: Option<u64>,
 }
 
+/// Whether `path` names its drive or share: `D:\Archive`, `\\server\share\x`, or what this system calls absolute. «Archive»
+/// or «D:» alone would be read from wherever DiskDome runs (§ 6.5: a destination is never guessed).
+pub fn whole(path: &Path) -> bool {
+    let text = path.to_string_lossy();
+    let bytes = text.as_bytes();
+    let drive = bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'\\' | b'/');
+    drive || text.starts_with(r"\\") || path.is_absolute()
+}
+
 /// Whether the item at `path` is already in `folder`.
 fn already_in(path: &Path, folder: &Path) -> bool {
     path.parent()
@@ -121,6 +135,9 @@ pub fn move_block(
 ) -> MoveBlock {
     if into.as_os_str().is_empty() {
         return MoveBlock::NoFolder;
+    }
+    if !whole(into) {
+        return MoveBlock::NotWhole;
     }
     if items.is_empty() {
         return MoveBlock::OnlySystem;
@@ -213,20 +230,48 @@ struct Moving {
     ticket: u64,
 }
 
+/// A move confirmed: its items with their paths, the folder and its entry in the scan (`NONE` outside it).
+struct Confirmed {
+    scan: Scan,
+    folder: PathBuf,
+    dest: u32,
+    entries: Vec<(u32, PathBuf)>,
+}
+
+/// One conflict: the item moved, the item of its name already there, whether the Recycle Bin takes that one whole
+/// («Replace», § 6.4 point 1) and whether it is a system item (§ 6.13).
+struct Clash {
+    entry: u32,
+    existing: Existing,
+    fits: bool,
+    system: bool,
+}
+
 /// The conflicts of a confirmed move, asked one at a time: the items already decided and those left.
 struct Resolving {
     scan: Scan,
     folder: PathBuf,
     dest: u32,
     decided: Vec<(u32, Conflict)>,
-    conflicts: VecDeque<(u32, Existing)>,
+    conflicts: VecDeque<Clash>,
+}
+
+/// What the system question waits to go on with once answered «yes».
+enum Pending {
+    Rename(Waiting),
+    Move(Confirmed),
+    /// The conflict shown, answered `choice`, for the others too when `for_all`.
+    Conflict {
+        choice: ConflictChoice,
+        for_all: bool,
+    },
 }
 
 #[derive(Default)]
 struct State {
-    /// The item the map's popup renames.
+    /// The item F2 renames, in the table's field or the map's popup: a name typed acts on it alone.
     renaming: Option<(Scan, u32)>,
-    waiting: Option<Waiting>,
+    pending: Option<Pending>,
     moving: Option<Moving>,
     resolving: Option<Resolving>,
     tickets: u64,
@@ -238,7 +283,7 @@ thread_local! {
 }
 
 /// Wires Rename and Move to… (after `commands::install`, which clears the handlers, and `file_actions::install`): the
-/// commands, the rename fields, the system item's second question, the Move to… dialog and the conflicts.
+/// commands, the rename fields, the system question, the Move to… dialog and the conflicts.
 pub fn install(window: &MainWindow) {
     STATE.set(State::default());
     commands::on(Command::Rename, Box::new(start_rename));
@@ -270,12 +315,9 @@ pub fn install(window: &MainWindow) {
         }
     });
     let weak = window.as_weak();
-    api.on_system_answered(move |confirm| {
-        let waiting = STATE.with_borrow_mut(|state| state.waiting.take());
-        if let (true, Some(waiting), Some(window)) = (confirm, waiting, weak.upgrade())
-            && waiting.scan.still_shown()
-        {
-            file_actions::rename(&window, waiting.scan.place(), waiting.entry, waiting.name);
+    window.global::<SystemApi>().on_answered(move |confirm| {
+        if let Some(window) = weak.upgrade() {
+            system_answered(&window, confirm);
         }
     });
 
@@ -342,28 +384,39 @@ fn one_item(window: &MainWindow) -> Option<(Scan, u32)> {
     fits.then_some((scan, entry))
 }
 
+/// The row of the table shown that holds `entry` of `drive`, if any.
+fn row_of(window: &MainWindow, drive: &str, entry: u32) -> Option<usize> {
+    match window.global::<ExploreApi>().get_table_kind() {
+        TableKind::Tree => explore::row_of(drive, entry),
+        TableKind::List => file_list::row_of(entry),
+    }
+}
+
 /// F2 or «Rename» (§ 6.5): the table's field over the item's row when the table shows it, else the map's popup over its
-/// rectangle.
+/// rectangle (or, when the map draws no rectangle for it, over its cursor). The item is kept: a name typed acts on it
+/// alone, never on whatever row the field is over by then.
 fn start_rename(window: &MainWindow) {
     let Some((scan, entry)) = one_item(window) else {
         return;
     };
     let explore_api = window.global::<ExploreApi>();
     let view = explore_api.get_view();
-    let row = match explore_api.get_table_kind() {
-        TableKind::Tree => explore::row_of(&scan.drive, entry),
-        TableKind::List => file_list::row_of(entry),
-    };
+    let row = row_of(window, &scan.drive, entry);
     let api = window.global::<RenameApi>();
     api.set_problem(RenameProblem::None);
+    api.set_failed_row(-1);
     if let (Some(row), ExploreView::Table | ExploreView::Both) = (row, view) {
+        STATE.with_borrow_mut(|state| state.renaming = Some((scan, entry)));
         api.set_editing_row(dome_ui::to_int(row));
         return;
     }
-    let rect = explore_api.get_map_selected_rects().row_data(0);
-    let (Some(rect), ExploreView::Map | ExploreView::Both) = (rect, view) else {
+    if view == ExploreView::Table {
         return;
-    };
+    }
+    let rect = explore_api
+        .get_map_selected_rects()
+        .row_data(0)
+        .unwrap_or_else(|| explore_api.get_map_cursor_rect());
     let (name, folder) = {
         let tree = read(&scan.tree);
         (tree.name(entry).to_owned(), tree.is_dir(entry))
@@ -381,20 +434,20 @@ fn start_rename(window: &MainWindow) {
     STATE.with_borrow_mut(|state| state.renaming = Some((scan, entry)));
 }
 
-/// A name typed in the table's field over `row` (`commit`: Enter).
+/// A name typed in the table's field over `row` (`commit`: Enter), for the item F2 kept: when the rows moved under the
+/// field and that item is no longer on `row`, the field closes and nothing is renamed (rule 3).
 fn row_typed(window: &MainWindow, row: i32, text: &str, commit: bool) {
-    let Some(scan) = Scan::shown(window) else {
+    let Some((scan, entry)) = STATE.with_borrow(|state| state.renaming.clone()) else {
         return;
     };
-    let Ok(row) = usize::try_from(row) else {
+    if usize::try_from(row).ok() != row_of(window, &scan.drive, entry) {
+        STATE.with_borrow_mut(|state| state.renaming = None);
+        window.global::<RenameApi>().set_editing_row(-1);
         return;
-    };
-    let entry = match window.global::<ExploreApi>().get_table_kind() {
-        TableKind::Tree => explore::entry_at(&scan.drive, row),
-        TableKind::List => file_list::entry_at(row),
-    };
-    if let Some(entry) = entry {
-        typed(window, scan, entry, text, commit);
+    }
+    typed(window, scan, entry, text, commit);
+    if commit && window.global::<RenameApi>().get_problem() == RenameProblem::None {
+        STATE.with_borrow_mut(|state| state.renaming = None);
     }
 }
 
@@ -434,18 +487,72 @@ fn typed(window: &MainWindow, scan: Scan, entry: u32, text: &str, commit: bool) 
         return;
     }
     if system {
-        api.set_system_name(read(&scan.tree).name(entry).into());
+        let name = read(&scan.tree).name(entry).to_owned();
+        ask_system(window, SystemAsk::Rename, &name, 1);
         STATE.with_borrow_mut(|state| {
-            state.waiting = Some(Waiting {
+            state.pending = Some(Pending::Rename(Waiting {
                 scan,
                 entry,
                 name: text.to_owned(),
-            });
+            }));
         });
-        api.set_system_shown(true);
         return;
     }
     file_actions::rename(window, scan.place(), entry, text.to_owned());
+}
+
+/// A rename of `entry` that failed after Enter (§ 6.5): said in an InfoBar under its row, the old name back. `false`
+/// when the table shown has no row for it (the Map layout): the notice says it instead.
+pub(crate) fn rename_failed(
+    window: &MainWindow,
+    drive: &str,
+    entry: u32,
+    failure: ActionFailure,
+) -> bool {
+    let view = window.global::<ExploreApi>().get_view();
+    let row = row_of(window, drive, entry).filter(|_| view != ExploreView::Map);
+    let Some(row) = row else {
+        return false;
+    };
+    let api = window.global::<RenameApi>();
+    api.set_failed(failure);
+    api.set_failed_row(dome_ui::to_int(row));
+    true
+}
+
+/// Opens the system question (§ 6.13) on `ask` for the item `name`, or `count` items.
+fn ask_system(window: &MainWindow, ask: SystemAsk, name: &str, count: usize) {
+    let api = window.global::<SystemApi>();
+    api.set_ask(ask);
+    api.set_name(name.into());
+    api.set_count(dome_ui::to_int(count));
+    api.set_count_text(whole_count_text(count as u64).into());
+    api.set_shown(true);
+}
+
+/// The system question's answer: only «yes» goes on with what waited for it, on the scan it was asked on.
+fn system_answered(window: &MainWindow, confirm: bool) {
+    let Some(pending) = STATE.with_borrow_mut(|state| state.pending.take()) else {
+        return;
+    };
+    match pending {
+        Pending::Rename(waiting) => {
+            if confirm && waiting.scan.still_shown() {
+                file_actions::rename(window, waiting.scan.place(), waiting.entry, waiting.name);
+            }
+        }
+        Pending::Move(confirmed) => {
+            if confirm && confirmed.scan.still_shown() {
+                look_for_conflicts(window, confirmed);
+            }
+        }
+        // «Cancel» leaves the conflict shown, to be answered otherwise.
+        Pending::Conflict { choice, for_all } => {
+            if confirm {
+                decide(window, choice, for_all);
+            }
+        }
+    }
 }
 
 /// Move to… (Ctrl+Shift+M, § 6.5): the dialog over the selected items, the top ones counted once, the scan's root and
@@ -587,17 +694,13 @@ fn show_moving(window: &MainWindow) {
             .iter()
             .map(|&entry| tree.size.get(entry as usize).copied().unwrap_or(0))
             .sum();
-        api.set_count(dome_ui::to_int(listed.len()));
-        api.set_count_text(whole_count_text(listed.len() as u64).into());
-        api.set_rows(ModelRc::new(VecModel::from(file_actions::rows_of(
-            &tree,
-            &listed,
-            &[],
-        ))));
         let more = listed.len().saturating_sub(file_actions::LISTED);
-        api.set_more(dome_ui::to_int(more));
-        api.set_more_text(whole_count_text(more as u64).into());
-        api.set_total_text(size_text(total as f64).into());
+        api.set_items(file_actions::listed_items(
+            listed.len(),
+            file_actions::rows_of(&tree, &listed, &[]),
+            more,
+            total,
+        ));
         api.set_system(dome_ui::to_int(moving.system.len()));
         api.set_hidden(dome_ui::to_int(moving.hidden));
         let block = move_block(&items, &moving.asked, moving.destination);
@@ -630,7 +733,8 @@ fn destination_chosen(window: &MainWindow, path: &str) {
     destination_typed(window, path);
 }
 
-/// The destination typed: «Move» waits while a worker reads what it is (a folder, on which volume, its free space).
+/// The destination typed: «Move» waits while a worker reads what it is (a folder, on which volume, its free space). A
+/// path that is not whole is never read: it would be read from wherever DiskDome runs.
 fn destination_typed(window: &MainWindow, text: &str) {
     let asked = PathBuf::from(text.trim());
     let Some((ticket, first)) = STATE.with_borrow_mut(|state| {
@@ -646,7 +750,7 @@ fn destination_typed(window: &MainWindow, text: &str) {
         return;
     };
     show_moving(window);
-    if asked.as_os_str().is_empty() {
+    if !whole(&asked) {
         return;
     }
     let ops = file_actions::ops();
@@ -673,8 +777,8 @@ fn destination_typed(window: &MainWindow, text: &str) {
     );
 }
 
-/// «Move» or «Cancel». «Move» keeps the destination among the recent ones and looks, on a worker, for the items of the
-/// same names already there: none, the move starts; else they are asked one at a time.
+/// «Move» or «Cancel». «Move» keeps the destination among the recent ones; with system items ticked it asks a second
+/// time (§ 6.13), then looks for the items of the same names already there.
 fn move_answered(window: &MainWindow, confirm: bool) {
     let include = window.global::<MoveApi>().get_include_system() == CheckboxState::Checked;
     let Some(moving) = STATE.with_borrow_mut(|state| state.moving.take()) else {
@@ -697,6 +801,10 @@ fn move_answered(window: &MainWindow, confirm: bool) {
         );
     });
     let dest = folder_at(&read(&moving.scan.tree), &moving.scan.root, &folder).unwrap_or(NONE);
+    let system = chosen
+        .iter()
+        .filter(|&&entry| moving.system.binary_search(&entry).is_ok())
+        .count();
     // An item already in the folder stays out: it has nowhere to go.
     let entries: Vec<(u32, PathBuf)> = chosen
         .into_iter()
@@ -704,15 +812,48 @@ fn move_answered(window: &MainWindow, confirm: bool) {
         .filter(|(_, (path, _))| !already_in(path, &folder))
         .map(|(entry, (path, _))| (entry, path))
         .collect();
+    let confirmed = Confirmed {
+        scan: moving.scan,
+        folder,
+        dest,
+        entries,
+    };
+    if system > 0 {
+        ask_system(window, SystemAsk::Move, "", system);
+        STATE.with_borrow_mut(|state| state.pending = Some(Pending::Move(confirmed)));
+        return;
+    }
+    look_for_conflicts(window, confirmed);
+}
+
+/// Looks, on a worker, for the items of the same names already in the destination, each with whether the Recycle Bin
+/// takes it whole; none, the move starts; else they are asked one at a time. A place that cannot be read is kept both:
+/// the job then fails on it and says why, touching nothing.
+fn look_for_conflicts(window: &MainWindow, confirmed: Confirmed) {
     let ops = file_actions::ops();
-    let scan = moving.scan;
     let weak = window.as_weak();
+    let Confirmed {
+        scan,
+        folder,
+        dest,
+        entries,
+    } = confirmed;
     let into = folder.clone();
     folder_scan::on_worker(
         move || {
             entries
                 .into_iter()
-                .map(|(entry, path)| (entry, ops.existing(&path, &into)))
+                .map(|(entry, path)| {
+                    let found = ops.existing(&path, &into).ok().flatten().map(|existing| {
+                        let bytes = ops.bytes_of(&existing.path).ok();
+                        let limit = ops.recycle_bin_limit(&existing.path);
+                        let fits = bytes
+                            .zip(limit)
+                            .is_some_and(|(bytes, limit)| bytes <= limit);
+                        (existing, fits)
+                    });
+                    (entry, found)
+                })
                 .collect::<Vec<_>>()
         },
         move |found| {
@@ -724,11 +865,19 @@ fn move_answered(window: &MainWindow, confirm: bool) {
             }
             let mut decided = Vec::new();
             let mut conflicts = VecDeque::new();
-            for (entry, existing) in found {
-                match existing {
+            for (entry, found) in found {
+                match found {
                     // A free place now is kept both if something takes it meanwhile: nothing is written over.
                     None => decided.push((entry, Conflict::KeepBoth)),
-                    Some(existing) => conflicts.push_back((entry, existing)),
+                    Some((existing, fits)) => {
+                        let system = is_system_place(&existing.path, existing.attributes);
+                        conflicts.push_back(Clash {
+                            entry,
+                            existing,
+                            fits,
+                            system,
+                        });
+                    }
                 }
             }
             STATE.with_borrow_mut(|state| {
@@ -748,22 +897,42 @@ fn move_answered(window: &MainWindow, confirm: bool) {
     );
 }
 
+/// Whether the item at `path`, with Windows' `attributes`, is a system item (§ 6.4 point 3): by its attributes and
+/// name, or by its place (Windows' folders, what a drive's root holds for Windows), the rules the scan's items follow.
+fn is_system_place(path: &Path, attributes: u32) -> bool {
+    let is_root = |part: &Component<'_>| matches!(part, Component::Prefix(_) | Component::RootDir);
+    let root: PathBuf = path.components().take_while(is_root).collect();
+    let names: Vec<String> = path
+        .components()
+        .skip_while(is_root)
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let name = names.last().copied().unwrap_or_default();
+    is_system_file(attributes, name)
+        || is_protected_at(&names, &system_places(&root.display().to_string()))
+}
+
 /// Shows the next conflict, or, with none left, closes the dialog and starts the move.
 fn next_conflict(window: &MainWindow) {
     let api = window.global::<ConflictApi>();
     let shown = STATE.with_borrow(|state| {
         let resolving = state.resolving.as_ref()?;
-        let (entry, existing) = resolving.conflicts.front()?;
+        let clash = resolving.conflicts.front()?;
+        let (entry, existing) = (clash.entry, &clash.existing);
         let tree = read(&resolving.scan.tree);
-        let folder = tree.is_dir(*entry);
-        let mtime = tree.mtime.get(*entry as usize).copied().unwrap_or(0);
+        let folder = tree.is_dir(entry);
+        let mtime = tree.mtime.get(entry as usize).copied().unwrap_or(0);
         let theirs = u32::try_from(existing.modified).unwrap_or(0);
-        api.set_name(tree.name(*entry).into());
-        api.set_folders(folder && existing.folder);
+        api.set_name(tree.name(entry).into());
+        api.set_moving_folder(folder);
+        api.set_existing_folder(existing.folder);
+        api.set_replace_fits(clash.fits);
+        api.set_existing_system(clash.system);
         api.set_moving_size_text(if folder {
             SharedString::new()
         } else {
-            size_text(tree.size.get(*entry as usize).copied().unwrap_or(0) as f64).into()
+            size_text(tree.size.get(entry as usize).copied().unwrap_or(0) as f64).into()
         });
         api.set_moving_modified_text(date_cell(mtime).text);
         api.set_existing_size_text(if existing.folder {
@@ -799,36 +968,64 @@ fn next_conflict(window: &MainWindow) {
     }
 }
 
-/// A conflict's answer, for the others too when the box is ticked: «Skip» leaves the item where it is, «Cancel all»
-/// moves nothing.
+/// A conflict's answer, for the others too when the box is ticked. «Replace» or «Merge» on a system item there asks a
+/// second time first (§ 6.13).
 fn conflict_chosen(window: &MainWindow, choice: ConflictChoice) {
-    let api = window.global::<ConflictApi>();
-    let for_all = api.get_same_for_others() == CheckboxState::Checked;
+    let for_all = window.global::<ConflictApi>().get_same_for_others() == CheckboxState::Checked;
+    let system = STATE.with_borrow(|state| {
+        let resolving = state.resolving.as_ref()?;
+        let clash = resolving.conflicts.front()?;
+        let folders = read(&resolving.scan.tree).is_dir(clash.entry) && clash.existing.folder;
+        let name = file_actions::file_name(&clash.existing.path);
+        (choice == ConflictChoice::Replace && clash.system).then_some((name, folders))
+    });
+    if let Some((name, folders)) = system {
+        let ask = if folders {
+            SystemAsk::Merge
+        } else {
+            SystemAsk::Replace
+        };
+        STATE.with_borrow_mut(|state| state.pending = Some(Pending::Conflict { choice, for_all }));
+        ask_system(window, ask, &name, 1);
+        return;
+    }
+    decide(window, choice, for_all);
+}
+
+/// The conflict shown answered `choice` (already asked twice when it touches a system item), then the next ones too
+/// when `for_all`, except one that needs its own answer: a system item «Replace» or «Merge» would touch, or an item the
+/// Recycle Bin cannot take for «Replace»; those are shown next. «Skip» leaves the item where it is, «Cancel all» moves
+/// nothing.
+fn decide(window: &MainWindow, choice: ConflictChoice, for_all: bool) {
     let cancelled = STATE.with_borrow_mut(|state| {
         let resolving = state.resolving.as_mut()?;
-        let count = if for_all {
-            resolving.conflicts.len()
-        } else {
-            1
-        };
         let tree = read(&resolving.scan.tree);
-        for _ in 0..count {
-            let Some((entry, existing)) = resolving.conflicts.pop_front() else {
-                break;
-            };
-            let folders = tree.is_dir(entry) && existing.folder;
+        let mut first = true;
+        while let Some(clash) = resolving.conflicts.front() {
+            let folders = tree.is_dir(clash.entry) && clash.existing.folder;
             let Some(conflict) = conflict_of(choice, folders) else {
                 return Some(true);
             };
+            let cannot_replace = conflict == Conflict::Replace && !clash.fits;
+            let touches_system =
+                clash.system && matches!(conflict, Conflict::Replace | Conflict::Merge);
+            // The first is the one answered (a system item there was asked about twice already); a «Replace» the bin
+            // cannot take is never done.
+            if cannot_replace || (!first && (!for_all || touches_system)) {
+                break;
+            }
+            let entry = clash.entry;
+            resolving.conflicts.pop_front();
             if conflict != Conflict::Skip {
                 resolving.decided.push((entry, conflict));
             }
+            first = false;
         }
         Some(false)
     });
     if cancelled == Some(true) {
         STATE.with_borrow_mut(|state| state.resolving = None);
-        api.set_shown(false);
+        window.global::<ConflictApi>().set_shown(false);
         return;
     }
     next_conflict(window);
@@ -840,7 +1037,7 @@ mod tests {
 
     use diskdome_platform::file_ops::Conflict;
 
-    use super::{Destination, conflict_of, folder_at, move_block, name_problem, need};
+    use super::{Destination, conflict_of, folder_at, move_block, name_problem, need, whole};
     use crate::generated::{ConflictChoice, MoveBlock, RenameProblem};
     use crate::test_tree::{add, empty};
 
@@ -942,6 +1139,23 @@ mod tests {
         assert_eq!(move_block(&items, archive, other(80)), MoveBlock::None);
         assert_eq!(move_block(&items, &at(&["Archive"]), same), MoveBlock::None);
         assert_eq!(need(&items, archive), 80);
+    }
+
+    /// § 6.5: a destination names its drive or share; «Archive» or «D:» alone would be read from wherever DiskDome
+    /// runs, so «Move» waits for the whole path.
+    #[test]
+    fn a_destination_names_its_drive_or_share() {
+        for path in [r"D:\Archive", "D:/Archive", r"\\nas\share\x"] {
+            assert!(whole(Path::new(path)), "{path}");
+        }
+        for path in ["Archive", "D:", "D:Archive", r"\Archive"] {
+            assert!(!whole(Path::new(path)), "{path}");
+        }
+        let items = vec![(at(&["film.mkv"]), 50)];
+        assert_eq!(
+            move_block(&items, Path::new("Archive"), None),
+            MoveBlock::NotWhole
+        );
     }
 
     /// § 6.5 Conflicts: «Replace» is «Merge» for two folders; «Cancel all» asks for nothing.

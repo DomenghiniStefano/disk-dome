@@ -63,7 +63,7 @@ import { SystemDeleteDialog } from "screens/delete-system-dialog.slint";
 import { ActionDetailsDialog } from "screens/action-details-dialog.slint";
 import { MoveDialog } from "screens/move-dialog.slint";
 import { ConflictDialog } from "screens/conflict-dialog.slint";
-import { SystemRenameDialog } from "screens/rename-system-dialog.slint";
+import { SystemDialog } from "screens/system-dialog.slint";
 import { CloseDialog } from "screens/close-dialog.slint";
 import { NetworkPathDialog } from "screens/network-path-dialog.slint";
 
@@ -159,6 +159,7 @@ export {
     DeleteBlock,
     DeleteKind,
     DeleteRow,
+    ListedItems,
     DeleteSpecial,
 } from "screens/delete-api.slint";
 export { DrivesApi } from "screens/drives-api.slint";
@@ -201,6 +202,8 @@ export {
     RenameApi,
     RenameProblem,
     RenameWords,
+    SystemApi,
+    SystemAsk,
 } from "screens/rename-move-api.slint";
 export {
     ScanApi,
@@ -477,7 +480,7 @@ export component MainWindow inherits DomeWindow {
         height: 100%;
     }
 
-    SystemRenameDialog {
+    SystemDialog {
         width: 100%;
         height: 100%;
     }

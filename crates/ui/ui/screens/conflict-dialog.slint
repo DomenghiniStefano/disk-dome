@@ -1,8 +1,9 @@
 // ConflictDialog (§ 6.5 Conflicts; rule 3): before a move, one item of the same name already in the destination:
-// «A file with the same name» (a folder's for folders), both items with their size and last change and which is newer,
-// then «Keep both» (`primary`, the default: adds « (2)»), «Replace» (the existing one goes to the Recycle Bin, and the
-// dialog says so; «Merge» for two folders, the files inside kept both when their names meet), «Skip» and «Cancel all»
-// (Esc); «Do the same for the other 6 conflicts». Nothing is written over. Rust asks one conflict at a time
+// «A file with the same name» (a folder's when the item there is a folder), both items, each with its own icon, size,
+// last change and which is newer, then «Keep both» (`primary`, the default: adds « (2)»), «Replace» (the existing one
+// goes to the Recycle Bin, and the dialog says so; disabled with its reason when the bin cannot take it whole; «Merge»
+// for two folders, the files inside kept both when their names meet), «Skip» and «Cancel all» (Esc); «Do the same for
+// the other 6 conflicts». An existing system item is said, and «Replace» or «Merge» asks again. Nothing is written over. Rust asks one conflict at a time
 // (`src/rename_move.rs`) in the same dialog, hears each choice and closes it after the last. It covers the window.
 
 import {
@@ -11,8 +12,10 @@ import {
     Dialog,
     Icon,
     Icons,
+    InfoBar,
     InkTone,
     Label,
+    NoticeKind,
     Spacing,
     TypeStep,
 } from "@dome-ui";
@@ -59,21 +62,25 @@ component ConflictSide inherits HorizontalLayout {
 }
 
 export component ConflictDialog inherits Rectangle {
+    property <bool> folders: ConflictApi.moving-folder && ConflictApi.existing-folder;
+
     Dialog {
         width: 100%;
         height: 100%;
         // Rust opens and closes it.
         open <=> ConflictApi.shown;
-        title: ConflictApi.folders ? @tr("A folder with the same name") : @tr("A file with the same name");
-        description: ConflictApi.folders
+        title: ConflictApi.existing-folder ? @tr("A folder with the same name") : @tr("A file with the same name");
+        description: root.folders
             ? @tr("\"{0}\" is already in the destination. Merge puts the content of both in one folder; files with the same name inside are kept both.", ConflictApi.name)
             : @tr("\"{0}\" is already in the destination. Replace moves the existing one to the Recycle Bin.", ConflictApi.name);
         // Rust shows the next conflict in the same dialog, and closes it after the last.
         actions: [
             { text: @tr("Keep both"), variant: ButtonVariant.primary, keep-open: true },
             {
-                text: ConflictApi.folders ? @tr("Merge") : @tr("Replace"),
+                text: root.folders ? @tr("Merge") : @tr("Replace"),
                 variant: ButtonVariant.secondary,
+                disabled: !root.folders && !ConflictApi.replace-fits,
+                reason: @tr("Too large for the Recycle Bin: keep both or skip"),
                 keep-open: true,
             },
             { text: @tr("Skip"), variant: ButtonVariant.secondary, keep-open: true },
@@ -90,7 +97,7 @@ export component ConflictDialog inherits Rectangle {
 
         ConflictSide {
             title: @tr("Moving");
-            folder: ConflictApi.folders;
+            folder: ConflictApi.moving-folder;
             size-text: ConflictApi.moving-size-text;
             modified-text: ConflictApi.moving-modified-text;
             newer: ConflictApi.newer == ConflictNewer.moving;
@@ -98,10 +105,17 @@ export component ConflictDialog inherits Rectangle {
 
         ConflictSide {
             title: @tr("Already there");
-            folder: ConflictApi.folders;
+            folder: ConflictApi.existing-folder;
             size-text: ConflictApi.existing-size-text;
             modified-text: ConflictApi.existing-modified-text;
             newer: ConflictApi.newer == ConflictNewer.existing;
+        }
+
+        // § 6.13: a system item there; «Replace» or «Merge» asks a second time.
+        if ConflictApi.existing-system: InfoBar {
+            kind: NoticeKind.warning;
+            icon: Icons.shield-alert;
+            text: @tr("The item already there is a system item: Windows may stop working without it.");
         }
 
         if ConflictApi.others > 0: Checkbox {

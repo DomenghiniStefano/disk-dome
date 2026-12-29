@@ -3,9 +3,9 @@
 // last 5 destinations with their free space (a click fills the field), and one line on what will happen: on the same
 // drive the move is immediate; on another drive or a network folder each item is copied whole, checked, and only then
 // its original deleted. Not enough space on the destination's drive: a `danger` InfoBar with what is free and what is
-// needed, and «Move» disabled with its reason (`MoveWords`). System items are left out unless ticked (the tick is the
-// second confirmation, § 6.13); items the filters hide are left out. Rust fills it and reads the destination
-// (`src/rename_move.rs`) and hears the answer. It covers the window.
+// needed, and «Move» disabled with its reason (`MoveWords`). System items are left out unless ticked, and ticked they
+// are asked about a second time after «Move» (§ 6.13, `SystemDialog`); items the filters hide are left out. Rust fills
+// it and reads the destination (`src/rename_move.rs`) and hears the answer. It covers the window.
 
 import {
     Button,
@@ -28,7 +28,7 @@ import { DeleteList } from "delete-list.slint";
 import { MoveApi, MoveBlock, MoveWay, MoveWords } from "rename-move-api.slint";
 
 export component MoveDialog inherits Rectangle {
-    property <int> count: MoveApi.count;
+    property <int> count: MoveApi.items.count;
 
     dialog := Dialog {
         width: 100%;
@@ -36,7 +36,7 @@ export component MoveDialog inherits Rectangle {
         // Rust opens it, the dialog closes itself.
         open <=> MoveApi.shown;
         initial-focus: DialogFocus.first;
-        title: @tr("Move {0} item" | "Move {0} items" % root.count, MoveApi.count-text);
+        title: @tr("Move {0} item" | "Move {0} items" % root.count, MoveApi.items.count-text);
         actions: [
             {
                 text: @tr("Move"),
@@ -53,10 +53,10 @@ export component MoveDialog inherits Rectangle {
         }
 
         DeleteList {
-            rows: MoveApi.rows;
-            more: MoveApi.more;
-            more-text: MoveApi.more-text;
-            total-text: MoveApi.total-text;
+            rows: MoveApi.items.rows;
+            more: MoveApi.items.more;
+            more-text: MoveApi.items.more-text;
+            total-text: MoveApi.items.total-text;
         }
 
         HorizontalLayout {

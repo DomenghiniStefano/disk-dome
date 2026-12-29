@@ -38,8 +38,9 @@ export struct NoticeData {
     second-count-text: string,
     // A size as § 4.1 writes it: the space a delete freed.
     size-text: string,
-    // A move's destination folder, as the notice names it.
+    // A move's destination folder, as the notice names it, and how many items it had in all.
     place: string,
+    total-text: string,
     // The Undo step a Recycle Bin's, a rename's or a move's result takes back (`src/file_actions.rs`): its «Undo» undoes that one only.
     step: int,
 }
@@ -101,7 +102,7 @@ export global NoticeWords {
             return {
                 text: @tr("{0} item moved to the Recycle Bin · {1} freed" | "{0} items moved to the Recycle Bin · {1} freed" % data.count, data.count-text, data.size-text),
                 kind: NoticeKind.success,
-                action: @tr("Undo"),
+                action: data.step > 0 ? @tr("Undo") : "",
             };
         }
         if data.what == NoticeWhat.deleted {
@@ -148,7 +149,7 @@ export global NoticeWords {
             return {
                 text: @tr("Renamed to \"{0}\"", data.name),
                 kind: NoticeKind.success,
-                action: @tr("Undo"),
+                action: data.step > 0 ? @tr("Undo") : "",
             };
         }
         if data.what == NoticeWhat.rename-failed {
@@ -165,18 +166,19 @@ export global NoticeWords {
                 kind: NoticeKind.success,
             };
         }
-        // § 6.5 Move to…: `count` items moved to `place`, which «Undo» takes back; «Partly done» as the deletes'.
+        // § 6.5 Move to…: `count` items moved to `place`, which «Undo» takes back (nothing to take back when every item
+        // was merged: no «Undo»); «Partly done»: «8 of 10 moved to Z:\Archive · 2 not».
         if data.what == NoticeWhat.moved {
             return {
                 text: @tr("{0} item moved to {1}" | "{0} items moved to {1}" % data.count, data.count-text, data.place),
                 kind: NoticeKind.success,
-                action: @tr("Undo"),
+                action: data.step > 0 ? @tr("Undo") : "",
             };
         }
         if data.what == NoticeWhat.move-failed {
             return {
                 text: data.second-count > 0
-                    ? @tr("{0} item moved to {1} · {2} not" | "{0} items moved to {1} · {2} not" % data.second-count, data.second-count-text, data.place, data.count-text)
+                    ? @tr("{0} of {1} moved to {2} · {3} not", data.second-count-text, data.total-text, data.place, data.count-text)
                     : @tr("{0} item was not moved." | "{0} items were not moved." % data.count, data.count-text),
                 kind: data.second-count > 0 ? NoticeKind.warning : NoticeKind.danger,
                 action: @tr("Show details"),
@@ -198,6 +200,8 @@ export global NoticeWords {
             return {
                 text: @tr("{0} item could not be put back: it changed or its place is taken." | "{0} items could not be put back: they changed or their place is taken." % data.count, data.count-text),
                 kind: NoticeKind.warning,
+                action: @tr("Show details"),
+                sticky: true,
             };
         }
         // § 6.6 «Saved filters»: one deleted, which «Undo» puts back.

@@ -28,7 +28,7 @@ import { FiltersApi } from "filters-api.slint";
 
 export component DeleteDialog inherits Rectangle {
     property <bool> permanent: DeleteApi.kind == DeleteKind.permanent;
-    property <int> count: DeleteApi.count;
+    property <int> count: DeleteApi.items.count;
     property <DeleteBlock> block: DeleteApi.block;
 
     Dialog {
@@ -42,15 +42,15 @@ export component DeleteDialog inherits Rectangle {
             : root.block == DeleteBlock.too-large ? @tr("Nothing here fits in the Recycle Bin")
             : root.block == DeleteBlock.busy ? @tr("Files inside are still being deleted")
             : root.permanent
-            ? @tr("Delete {0} item permanently?" | "Delete {0} items permanently?" % root.count, DeleteApi.count-text)
-            : @tr("Move {0} item to the Recycle Bin?" | "Move {0} items to the Recycle Bin?" % root.count, DeleteApi.count-text);
+            ? @tr("Delete {0} item permanently?" | "Delete {0} items permanently?" % root.count, DeleteApi.items.count-text)
+            : @tr("Move {0} item to the Recycle Bin?" | "Move {0} items to the Recycle Bin?" % root.count, DeleteApi.items.count-text);
         description: root.permanent && root.block == DeleteBlock.none ? @tr("You won't be able to recover it." | "You won't be able to recover them." % root.count) : "";
         actions: [
             {
                 text: DeleteApi.asks-twice ? @tr("Continue")
                     : root.permanent
-                    ? (DeleteApi.others ? @tr("Delete the other {0} permanently" | "Delete the other {0} permanently" % root.count, DeleteApi.count-text) : @tr("Delete permanently"))
-                    : (DeleteApi.others ? @tr("Move the other {0} to the Recycle Bin" | "Move the other {0} to the Recycle Bin" % root.count, DeleteApi.count-text) : @tr("Move to Recycle Bin")),
+                    ? (DeleteApi.others ? @tr("Delete the other {0} permanently" | "Delete the other {0} permanently" % root.count, DeleteApi.items.count-text) : @tr("Delete permanently"))
+                    : (DeleteApi.others ? @tr("Move the other {0} to the Recycle Bin" | "Move the other {0} to the Recycle Bin" % root.count, DeleteApi.items.count-text) : @tr("Move to Recycle Bin")),
                 variant: root.permanent ? ButtonVariant.danger : ButtonVariant.primary,
                 disabled: root.block != DeleteBlock.none,
                 reason: root.block == DeleteBlock.hidden ? @tr("Nothing visible: include the hidden items to go on")
@@ -71,10 +71,10 @@ export component DeleteDialog inherits Rectangle {
         }
 
         DeleteList {
-            rows: DeleteApi.rows;
-            more: DeleteApi.more;
-            more-text: DeleteApi.more-text;
-            total-text: DeleteApi.total-text;
+            rows: DeleteApi.items.rows;
+            more: DeleteApi.items.more;
+            more-text: DeleteApi.items.more-text;
+            total-text: DeleteApi.items.total-text;
         }
 
         // § 6.4 point 1: Windows would delete these for good, so they are left out.

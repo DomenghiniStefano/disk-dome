@@ -4,20 +4,22 @@
 // Rule 3: nothing is renamed or moved until the user confirms here.
 
 import { CheckboxState, TreemapRect } from "@dome-ui";
-import { DeleteRow } from "delete-api.slint";
+import { ActionFailure, ListedItems } from "delete-api.slint";
 
 // What is wrong with a new name (§ 6.5), from the engine's check (`diskdome_platform::file_ops::check_name`) and the
 // names of its folder; `none` for a name that can be given.
 export enum RenameProblem { none, empty, character, reserved, trailing-dot-or-space, too-long, taken }
 
 // Why «Move» has nothing to do yet (§ 6.5, § 6.14): `none` while it can go. `no-folder`: no destination typed;
-// `checking`: the destination is being read; `not-folder`: it is no folder; `into-itself`: it is an item moved or inside
+// `checking`: the destination is being read; `not-whole`: a path without its drive or share (it would be read from
+// wherever DiskDome runs); `not-folder`: it is no folder; `into-itself`: it is an item moved or inside
 // one; `already-there`: every item is in it already; `no-space`: another drive without the room; `only-system`: every
 // item is a system item, not included.
 export enum MoveBlock {
     none,
     no-folder,
     checking,
+    not-whole,
     not-folder,
     into-itself,
     already-there,
@@ -33,6 +35,10 @@ export enum ConflictChoice { keep-both, replace, skip, cancel-all }
 
 // Which of two items of one name was modified last.
 export enum ConflictNewer { none, moving, existing }
+
+// What the system question asks (§ 6.13 «system files confirm twice», rule 3): renaming a system item, moving the
+// system items ticked, replacing a system file, merging into a system folder.
+export enum SystemAsk { rename, move, replace, merge }
 
 // One of the last destinations: its path and its free space as § 4.1 writes it (empty when not known).
 export struct MoveDestination {
@@ -53,10 +59,10 @@ export global RenameApi {
         in property <TreemapRect> popup-rect;
         in property <string> popup-name;
         in property <int> popup-stem;
-    // The second question for a system item (§ 6.13 «confirms twice»): Rust opens it, the dialog closes it (both
-    // write).
-    in-out property <bool> system-shown;
-        in property <string> system-name;
+    // A rename that failed after Enter (§ 6.5): the table's row it shows under, -1 for none (both write: Rust, and its
+    // InfoBar's close), and what failed.
+    in-out property <int> failed-row: -1;
+        in property <ActionFailure> failed;
 
         // Each change typed in the table's field, and Enter with the name: Rust sets `problem` in that handler.
     callback edited(row: int, text: string);
@@ -64,20 +70,13 @@ export global RenameApi {
     // The same in the map's popup.
     callback popup-edited(text: string);
         callback popup-committed(text: string);
-    // The system item's answer: rename it, or not.
-    callback system-answered(confirm: bool);
     }
 
 export global MoveApi {
     // The dialog (§ 6.5 Move to…): Rust opens it, the dialog closes it (both write).
     in-out property <bool> shown;
-    // The items moved (`count-text`: digits grouped by Rust), the first five, how many more and their size together.
-    in property <int> count;
-        in property <string> count-text;
-        in property <[DeleteRow]> rows;
-        in property <int> more;
-        in property <string> more-text;
-        in property <string> total-text;
+    // The items moved.
+    in property <ListedItems> items;
     // The destination as typed. Both write: the field, Rust from «Browse…» and a recent destination.
     in-out property <string> path;
     // The last 5 destinations, newest first.
@@ -88,8 +87,8 @@ export global MoveApi {
     in property <string> drive-text;
         in property <string> free-text;
         in property <string> need-text;
-    // The system items among the items, left out unless ticked (§ 6.13: ticking is the second confirmation), and the
-    // box (both write).
+    // The system items among the items, left out unless ticked, and the box (both write); ticked, a second question
+    // follows «Move» (§ 6.13, `SystemApi`).
     in property <int> system;
         in-out property <CheckboxState> include-system;
     // The selected items the filters or the search hide: left out.
@@ -107,9 +106,14 @@ export global MoveApi {
 export global ConflictApi {
     // The dialog (§ 6.5 Conflicts), one conflict at a time: Rust opens it, the dialog closes it (both write).
     in-out property <bool> shown;
-    // The name both items share; whether both are folders (then «Merge» replaces «Replace»).
+    // The name both items share; whether each is a folder (both: «Merge» replaces «Replace»).
     in property <string> name;
-        in property <bool> folders;
+        in property <bool> moving-folder;
+        in property <bool> existing-folder;
+    // Whether the Recycle Bin takes the item already there whole (else «Replace» is disabled, § 6.4 point 1), and
+    // whether it is a system item (then «Replace» or «Merge» asks a second time).
+    in property <bool> replace-fits: true;
+        in property <bool> existing-system;
     // Each item's size and last modification as the interface writes them (a folder's size empty), and which is newer.
     in property <string> moving-size-text;
         in property <string> moving-modified-text;
@@ -121,6 +125,19 @@ export global ConflictApi {
         in-out property <CheckboxState> same-for-others;
 
         callback chosen(choice: ConflictChoice);
+    }
+
+export global SystemApi {
+    // The second question for system items (§ 6.13): Rust opens it, the dialog closes it (both write); what it asks,
+    // the item's name (one item) or how many (`count-text`: digits grouped by Rust).
+    in-out property <bool> shown;
+        in property <SystemAsk> ask;
+        in property <string> name;
+        in property <int> count;
+        in property <string> count-text;
+
+        // Its answer: go on, or not.
+    callback answered(confirm: bool);
     }
 
 // What is wrong with a new name, in the bubble under the field (§ 6.5, § 6.14 NameInvalid / NameTaken).
@@ -141,6 +158,7 @@ export global MoveWords {
         public pure function reason(block: MoveBlock) -> string {
             return block == MoveBlock.no-folder ? @tr("Choose a folder")
                 : block == MoveBlock.checking ? @tr("Reading the folder…")
+                : block == MoveBlock.not-whole ? @tr("Write the whole path, like D:\\Archive")
                 : block == MoveBlock.not-folder ? @tr("This folder doesn't exist")
                 : block == MoveBlock.into-itself ? @tr("A folder can't go inside itself")
                 : block == MoveBlock.already-there ? @tr("The items are already in this folder")
