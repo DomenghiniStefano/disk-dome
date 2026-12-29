@@ -14,14 +14,19 @@
 //! and system items are left out until ticked, and nothing is asked while the filters count what they hide. Rule 4:
 //! every action runs with the user's own rights. The actions reach the file system through the [`FileOps`]
 //! [`use_file_ops`] gave: the system's only from the app's own run, [`NoFileOps`] everywhere else.
+//!
+//! Rename and Move to… (`crate::rename_move`, § 6.5) ask in their own field and dialogs, then run here as jobs of the
+//! same queue ([`rename`], [`move_into`]): the tree edited item by item (`Tree::rename`, `Tree::move_to`, or `Tree::remove`
+//! for an item that left the scan), their notices with Undo on the same stack (Ctrl+Z puts the old name back, or each
+//! item back into the folder it left), their failures in the same details.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock, TryLockError, Weak as TreeWeak};
 
-use diskdome_core::protected::{SystemPlaces, find, is_locked};
+use diskdome_core::protected::{SystemPlaces, find, is_locked, same_name};
 use diskdome_core::{Entry, NONE, SharedTree, Tree, flag};
-use diskdome_platform::file_ops::{FileError, Recycled};
+use diskdome_platform::file_ops::{Conflict, FileError, Recycled};
 use slint::{CloseRequestResponse, ComponentHandle, Model, Timer, TimerMode, VecModel, Weak};
 
 use crate::commands::{self, Command};
@@ -29,11 +34,11 @@ use crate::context_menu;
 use crate::delete_plan::{Include, Plan, special};
 use crate::explore_selection::top_level;
 use crate::explore_tree::{in_tree, read};
-use crate::file_queue::{self, Act, FileOps, NoFileOps, Outcome, Running, Task};
+use crate::file_queue::{self, Act, FileOps, NoFileOps, Outcome, Running, Task, To};
 use crate::generated::{
-    ActionFailure, ActionProblem, CheckboxState, DeleteApi, DeleteBlock, DeleteKind, DeleteRow,
-    DeleteSpecial, MainWindow, NoticeData, NoticeRowAction, NoticeWhat, Operation, OperationKind,
-    OperationState, OperationsApi,
+    ActionFailure, ActionKind, ActionProblem, CheckboxState, DeleteApi, DeleteBlock, DeleteKind,
+    DeleteRow, DeleteSpecial, MainWindow, NoticeData, NoticeRowAction, NoticeWhat, Operation,
+    OperationKind, OperationState, OperationsApi,
 };
 use crate::notices::{self, NoticeAction};
 use crate::table_cells::{size_text, whole_count_text};
@@ -41,8 +46,8 @@ use crate::{explore, filters, model, navigation, scan, to_int};
 
 /// Undo keeps this many actions of the session (§ 6.5).
 const UNDO_STEPS: usize = 10;
-/// A dialog lists this many items, then «and 12 more» (§ 6.4 point 1).
-const LISTED: usize = 5;
+/// A dialog lists this many items, then «and 12 more» (§ 6.4 point 1, § 6.5 Move to…).
+pub(crate) const LISTED: usize = 5;
 
 /// One item sent to the Recycle Bin, for Undo: its entry in the tree it was taken out of, the folder it was in, what
 /// the bin recorded of it, and whether its clusters went to another name of the same file (a hard link, § 6.4
@@ -55,16 +60,65 @@ pub struct Removed {
     pub clusters_handed: bool,
 }
 
+/// One item renamed, for Undo: its entry, its path now and the name it had.
+#[derive(Debug, Clone)]
+pub struct Renamed {
+    pub entry: u32,
+    pub path: PathBuf,
+    pub old_name: String,
+}
+
+/// One item moved, for Undo: its entry (in the tree it moved in, or was taken out of when it left the scan), the folder
+/// it left (its entry and its path), its path now, and the item «Replace» sent to the Recycle Bin in its place (its
+/// entry taken out of the tree, `NONE` when none), which comes back with it.
+#[derive(Debug, Clone)]
+pub struct MovedItem {
+    pub entry: u32,
+    pub parent: u32,
+    pub folder: PathBuf,
+    pub path: PathBuf,
+    pub replaced: Option<Recycled>,
+    pub partner: u32,
+}
+
+/// What an action Undo can take back did (§ 6.5 Undo): items sent to the Recycle Bin (restored to their folder), a
+/// rename (the old name back), items moved (each back into the folder it left; a folder merged into another cannot be
+/// told apart from it, so it is not kept).
+#[derive(Debug, Clone)]
+pub enum UndoItems {
+    Recycled(Vec<Removed>),
+    Renamed(Vec<Renamed>),
+    Moved(Vec<MovedItem>),
+}
+
+impl UndoItems {
+    /// What a job of `act` keeps for Undo, empty: an Undo itself keeps nothing (its kind's list stays empty).
+    fn of(act: Act) -> Self {
+        match act {
+            Act::Recycle | Act::Delete | Act::Restore => Self::Recycled(Vec::new()),
+            Act::Rename | Act::RenameBack => Self::Renamed(Vec::new()),
+            Act::Move | Act::MoveBack => Self::Moved(Vec::new()),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        match self {
+            Self::Recycled(items) => items.is_empty(),
+            Self::Renamed(items) => items.is_empty(),
+            Self::Moved(items) => items.is_empty(),
+        }
+    }
+}
+
 /// One action Undo can take back (§ 6.5): its id (the notice's «Undo» names it), its drive and root, the scan it
-/// edited (gone once the drive is scanned again: the files still come back, the tree is not edited), and the items it
-/// sent to the Recycle Bin.
+/// edited (gone once the drive is scanned again: the files still come back, the tree is not edited), and what it did.
 #[derive(Debug, Clone)]
 pub struct UndoStep {
     pub id: i32,
     pub drive: String,
     pub root: PathBuf,
     pub tree: TreeWeak<RwLock<Tree>>,
-    pub items: Vec<Removed>,
+    pub items: UndoItems,
 }
 
 /// The confirmation open now, and its boxes.
@@ -95,21 +149,41 @@ struct TooLarge {
     entries: Vec<u32>,
 }
 
-/// One item of a job: its entry, the folder it is (or was) in, its name and its path.
+/// One item of a job: its entry, the folder it is (or was) in (for a move back, the folder it goes back into), its
+/// name, its path and where it goes.
 struct JobItem {
     entry: u32,
     parent: u32,
     name: String,
     path: PathBuf,
+    to: To,
     /// For a restore: it comes back without its clusters, another name of the file holds them.
     clusters_handed: bool,
+    /// For a move back: the entry «Replace» took out of the tree in its place, put back beside it; `NONE` for none.
+    partner: u32,
 }
 
-/// An item a job could not do, and why.
+impl JobItem {
+    /// `entry`, in folder `parent`, named `name`, at `path`, going `to`.
+    fn new(entry: u32, parent: u32, name: String, path: PathBuf, to: To) -> Self {
+        Self {
+            entry,
+            parent,
+            name,
+            path,
+            to,
+            clusters_handed: false,
+            partner: NONE,
+        }
+    }
+}
+
+/// An item a job could not do, why, and where it was going («Try again» sends it there again).
 struct Failure {
     entry: u32,
     name: String,
     path: PathBuf,
+    to: To,
     error: FileError,
 }
 
@@ -128,8 +202,11 @@ struct Job {
     done: usize,
     /// The space on disk freed, bytes.
     freed: u64,
-    undo: Vec<Removed>,
-    /// The entries a restore put back.
+    /// A move's destination: its path as the notice says it, and its folder in the tree (`NONE` outside the scan).
+    place: String,
+    dest: u32,
+    undo: UndoItems,
+    /// The entries a restore or a move back put back.
     back: Vec<u32>,
     failed: Vec<Failure>,
 }
@@ -140,6 +217,8 @@ struct Failures {
     drive: String,
     root: PathBuf,
     tree: TreeWeak<RwLock<Tree>>,
+    /// A move's destination folder in the tree, for «Try again».
+    dest: u32,
     items: Vec<Failure>,
 }
 
@@ -170,7 +249,7 @@ pub fn use_file_ops(ops: Arc<dyn FileOps>) {
     OPS.set(ops);
 }
 
-fn ops() -> Arc<dyn FileOps> {
+pub(crate) fn ops() -> Arc<dyn FileOps> {
     OPS.with_borrow(Arc::clone)
 }
 
@@ -223,8 +302,10 @@ fn undo_shown(window: &MainWindow) {
     }
 }
 
-/// Undo of step `id` (Ctrl+Z, the notice's «Undo», § 6.5): its items come back where they were, each one into the tree
-/// with its totals as it comes back. Nothing when the step was taken back already; its notice closes.
+/// Undo of step `id` (Ctrl+Z, the notice's «Undo», § 6.5): its items come back as they were, each one into the tree
+/// with its totals as it comes back: out of the Recycle Bin into its folder, its old name, or back into the folder it
+/// left (and the item «Replace» recycled there out of the bin). Nothing when the step was taken back already; its
+/// notice closes.
 pub fn undo(window: &MainWindow, id: i32) {
     let Some(step) = STATE.with_borrow_mut(|state| {
         let at = state.undo.iter().position(|step| step.id == id)?;
@@ -233,39 +314,98 @@ pub fn undo(window: &MainWindow, id: i32) {
         return;
     };
     let shown = notices::shown(window);
-    if shown.what == NoticeWhat::Recycled && shown.step == id {
+    let undoable = matches!(
+        shown.what,
+        NoticeWhat::Recycled | NoticeWhat::Renamed | NoticeWhat::Moved
+    );
+    if undoable && shown.step == id {
         notices::withdraw(window);
     }
     let edited = step.tree.upgrade();
-    let (items, tasks): (Vec<JobItem>, Vec<Task>) = step
-        .items
-        .into_iter()
-        .map(|removed| {
-            let (name, bytes) = edited.as_ref().map_or((String::new(), 0), |tree| {
-                let tree = read(tree);
-                (
-                    tree.name(removed.entry).to_owned(),
-                    tree.size.get(removed.entry as usize).copied().unwrap_or(0),
-                )
-            });
-            let item = JobItem {
-                entry: removed.entry,
-                parent: removed.parent,
-                name,
-                path: removed.recycled.original.clone(),
-                clusters_handed: removed.clusters_handed,
-            };
-            let task = Task {
-                path: removed.recycled.original.clone(),
-                bytes,
-                recycled: Some(removed.recycled),
-            };
-            (item, task)
+    // An entry's name and size in the scan the step edited (none once it was dropped).
+    let facts = |entry: u32| {
+        edited.as_ref().map_or((String::new(), 0), |tree| {
+            let tree = read(tree);
+            (
+                tree.name(entry).to_owned(),
+                tree.size.get(entry as usize).copied().unwrap_or(0),
+            )
         })
-        .unzip();
+    };
+    let (act, pairs): (Act, Vec<(JobItem, Task)>) = match step.items {
+        UndoItems::Recycled(removed) => {
+            let pairs = removed
+                .into_iter()
+                .map(|removed| {
+                    let (name, bytes) = facts(removed.entry);
+                    let path = removed.recycled.original.clone();
+                    let mut item =
+                        JobItem::new(removed.entry, removed.parent, name, path.clone(), To::Here);
+                    item.clusters_handed = removed.clusters_handed;
+                    let task = Task {
+                        path,
+                        bytes,
+                        recycled: Some(removed.recycled),
+                        to: To::Here,
+                    };
+                    (item, task)
+                })
+                .collect();
+            (Act::Restore, pairs)
+        }
+        UndoItems::Renamed(renamed) => {
+            let pairs = renamed
+                .into_iter()
+                .map(|renamed| {
+                    let (name, bytes) = facts(renamed.entry);
+                    let to = To::Name(renamed.old_name);
+                    let item =
+                        JobItem::new(renamed.entry, NONE, name, renamed.path.clone(), to.clone());
+                    let task = Task {
+                        path: renamed.path,
+                        bytes,
+                        recycled: None,
+                        to,
+                    };
+                    (item, task)
+                })
+                .collect();
+            (Act::RenameBack, pairs)
+        }
+        UndoItems::Moved(moved) => {
+            let pairs = moved
+                .into_iter()
+                .map(|moved| {
+                    let (name, bytes) = facts(moved.entry);
+                    // A place taken meanwhile leaves the item where it is: Undo says why (§ 6.5).
+                    let to = To::Folder {
+                        folder: moved.folder,
+                        choice: Conflict::Skip,
+                    };
+                    let mut item = JobItem::new(
+                        moved.entry,
+                        moved.parent,
+                        name,
+                        moved.path.clone(),
+                        to.clone(),
+                    );
+                    item.partner = moved.partner;
+                    let task = Task {
+                        path: moved.path,
+                        bytes,
+                        recycled: moved.replaced,
+                        to,
+                    };
+                    (item, task)
+                })
+                .collect();
+            (Act::MoveBack, pairs)
+        }
+    };
+    let (items, tasks) = pairs.into_iter().unzip();
     launch(
         window,
-        Act::Restore,
+        act,
         (step.drive, step.root, step.tree),
         items,
         tasks,
@@ -556,8 +696,9 @@ fn view_of(asking: &Asking) -> AskView {
     }
 }
 
-/// The first [`LISTED`] of `entries` as a dialog lists them, those in `hidden` with their badge.
-fn rows_of(tree: &Tree, entries: &[u32], hidden: &[u32]) -> Vec<DeleteRow> {
+/// The first [`LISTED`] of `entries` as a dialog lists them, those in `hidden` with their badge (Move to… lists its
+/// items with it too).
+pub(crate) fn rows_of(tree: &Tree, entries: &[u32], hidden: &[u32]) -> Vec<DeleteRow> {
     let mut hidden = hidden.to_vec();
     hidden.sort_unstable();
     entries
@@ -667,7 +808,14 @@ fn answered(window: &MainWindow, confirm: bool) {
         window.global::<DeleteApi>().set_system_shown(true);
         return;
     }
-    start(window, act, asking.drive, asking.root, &asking.tree, chosen);
+    start(
+        window,
+        act,
+        asking.drive,
+        asking.root,
+        &asking.tree,
+        here(chosen),
+    );
 }
 
 /// The second dialog's list: the system items alone, and whether one is a page file at the drive's root (locked while
@@ -696,7 +844,7 @@ fn system_answered(window: &MainWindow, confirm: bool) {
             confirmed.drive,
             confirmed.root,
             &confirmed.tree,
-            confirmed.entries,
+            here(confirmed.entries),
         );
     }
 }
@@ -735,34 +883,39 @@ fn closed(window: &MainWindow) {
     );
 }
 
-/// Starts `act` on `entries` of `tree`, those still in it.
+/// `entries` staying where they are, as the Recycle Bin and a permanent delete take them.
+fn here(entries: Vec<u32>) -> Vec<(u32, To)> {
+    entries.into_iter().map(|entry| (entry, To::Here)).collect()
+}
+
+/// Starts `act` on `entries` of `tree`, those still in it, each going where its `To` says.
 fn start(
     window: &MainWindow,
     act: Act,
     drive: String,
     root: PathBuf,
     tree: &SharedTree,
-    entries: Vec<u32>,
-) {
+    entries: Vec<(u32, To)>,
+) -> bool {
     let (items, tasks): (Vec<JobItem>, Vec<Task>) = {
         let shown = read(tree);
         entries
-            .iter()
-            .copied()
-            .filter(|&entry| in_tree(&shown, entry))
-            .map(|entry| {
+            .into_iter()
+            .filter(|&(entry, _)| in_tree(&shown, entry))
+            .map(|(entry, to)| {
                 let path = context_menu::full_path(&root, &shown, entry);
-                let item = JobItem {
+                let item = JobItem::new(
                     entry,
-                    parent: shown.parent[entry as usize],
-                    name: shown.name(entry).to_owned(),
-                    path: path.clone(),
-                    clusters_handed: false,
-                };
+                    shown.parent[entry as usize],
+                    shown.name(entry).to_owned(),
+                    path.clone(),
+                    to.clone(),
+                );
                 let task = Task {
                     path,
                     bytes: shown.size[entry as usize],
                     recycled: None,
+                    to,
                 };
                 (item, task)
             })
@@ -774,22 +927,81 @@ fn start(
         (drive, root, Arc::downgrade(tree)),
         items,
         tasks,
-    );
+    )
 }
 
 /// Where a job acts: its drive, the drive's root, the scan it edits.
 type Place = (String, PathBuf, TreeWeak<RwLock<Tree>>);
 
-/// Runs `tasks` on a worker, `items` pending in Explore, a row in the status bar, the poll reading the outcomes.
-fn launch(window: &MainWindow, act: Act, place: Place, items: Vec<JobItem>, tasks: Vec<Task>) {
+/// Renames `entry` of `tree` to `name` (§ 6.5 Rename): the name was checked already (`rename_move::name_problem`); the
+/// job edits the tree once Windows has renamed it, and its notice offers Undo.
+pub(crate) fn rename(
+    window: &MainWindow,
+    (drive, root, tree): (String, PathBuf, &SharedTree),
+    entry: u32,
+    name: String,
+) {
+    start(
+        window,
+        Act::Rename,
+        drive,
+        root,
+        tree,
+        vec![(entry, To::Name(name))],
+    );
+}
+
+/// Moves `entries` of `tree` into `folder` (§ 6.5 Move to…), each conflict there settled by its choice; `dest` is the
+/// folder's entry in the tree (`NONE` outside the scan: the items leave it).
+pub(crate) fn move_into(
+    window: &MainWindow,
+    (drive, root, tree): (String, PathBuf, &SharedTree),
+    folder: &Path,
+    dest: u32,
+    entries: Vec<(u32, Conflict)>,
+) {
+    let entries = entries
+        .into_iter()
+        .map(|(entry, choice)| {
+            let to = To::Folder {
+                folder: folder.to_path_buf(),
+                choice,
+            };
+            (entry, to)
+        })
+        .collect();
+    if start(window, Act::Move, drive, root, tree, entries) {
+        // The job just launched is the last: the tree's edits put its items into `dest`.
+        STATE.with_borrow_mut(|state| {
+            if let Some(job) = state.jobs.last_mut() {
+                job.dest = dest;
+            }
+        });
+    }
+}
+
+/// Runs `tasks` on a worker, `items` pending in Explore, a row in the status bar (none for a rename, done at once), the
+/// poll reading the outcomes.
+fn launch(
+    window: &MainWindow,
+    act: Act,
+    place: Place,
+    items: Vec<JobItem>,
+    tasks: Vec<Task>,
+) -> bool {
     if items.is_empty() {
-        return;
+        return false;
     }
     let (drive, root, tree) = place;
     let entries: Vec<u32> = items.iter().map(|item| item.entry).collect();
     let total: u64 = tasks.iter().map(|task| task.bytes).sum();
     let count = items.len();
     let shown = is_shown(&drive, &tree);
+    // A move's notice names its destination (a move back's, the first folder its items go back into).
+    let place = match items.first().map(|item| &item.to) {
+        Some(To::Folder { folder, .. }) => folder.display().to_string(),
+        Some(To::Here | To::Name(_)) | None => String::new(),
+    };
     let running = file_queue::start(ops(), act, tasks);
     let id = STATE.with_borrow_mut(|state| {
         state.last_id -= 1;
@@ -805,7 +1017,9 @@ fn launch(window: &MainWindow, act: Act, place: Place, items: Vec<JobItem>, task
             waiting: Vec::new(),
             done: 0,
             freed: 0,
-            undo: Vec::new(),
+            place,
+            dest: NONE,
+            undo: UndoItems::of(act),
             back: Vec::new(),
             failed: Vec::new(),
         });
@@ -815,22 +1029,26 @@ fn launch(window: &MainWindow, act: Act, place: Place, items: Vec<JobItem>, task
         explore::set_pending(window, &drive, &entries, true);
     }
     let kind = match act {
-        Act::Recycle => OperationKind::Recycle,
-        Act::Delete => OperationKind::Delete,
-        Act::Restore => OperationKind::Restore,
+        Act::Recycle => Some(OperationKind::Recycle),
+        Act::Delete => Some(OperationKind::Delete),
+        Act::Restore => Some(OperationKind::Restore),
+        Act::Move | Act::MoveBack => Some(OperationKind::Move),
+        Act::Rename | Act::RenameBack => None,
     };
-    with_rows(window, |rows| {
-        rows.push(Operation {
-            id,
-            kind,
-            state: OperationState::Running,
-            count: to_int(count),
-            subject: drive.as_str().into(),
-            total: total as f32,
-            seconds_left: -1,
-            ..Operation::default()
+    if let Some(kind) = kind {
+        with_rows(window, |rows| {
+            rows.push(Operation {
+                id,
+                kind,
+                state: OperationState::Running,
+                count: to_int(count),
+                subject: drive.as_str().into(),
+                total: total as f32,
+                seconds_left: -1,
+                ..Operation::default()
+            });
         });
-    });
+    }
     // The drive's scan and deletes wait for the job (§ 6.13).
     commands::refresh(window);
     context_menu::refresh(window);
@@ -839,6 +1057,7 @@ fn launch(window: &MainWindow, act: Act, place: Place, items: Vec<JobItem>, task
             timer.start(TimerMode::Repeated, scan::POLL, poll);
         }
     });
+    true
 }
 
 /// Every `scan::POLL` while a job runs: each job's outcomes edit the tree and the screen, its row moves on, and a job
@@ -906,12 +1125,65 @@ fn take(
                     .map_or((0, false), |t| removed_from(t, item.entry));
                 job.freed += freed;
                 job.done += 1;
-                job.undo.push(Removed {
-                    entry: item.entry,
-                    parent: item.parent,
-                    recycled,
-                    clusters_handed,
-                });
+                if let UndoItems::Recycled(undo) = &mut job.undo {
+                    undo.push(Removed {
+                        entry: item.entry,
+                        parent: item.parent,
+                        recycled,
+                        clusters_handed,
+                    });
+                }
+            }
+            Outcome::Renamed(path) => {
+                job.done += 1;
+                if let Some(t) = edited.as_mut() {
+                    t.rename(item.entry, &file_name(&path));
+                }
+                if let (Act::Rename, UndoItems::Renamed(undo)) = (job.act, &mut job.undo) {
+                    undo.push(Renamed {
+                        entry: item.entry,
+                        path,
+                        old_name: item.name.clone(),
+                    });
+                }
+            }
+            Outcome::Moved {
+                path,
+                replaced,
+                merged,
+            } => {
+                job.done += 1;
+                match job.act {
+                    Act::MoveBack => {
+                        let back = edited
+                            .as_mut()
+                            .map_or(NONE, |t| moved_back(t, item, &path, &job.root));
+                        if back != NONE {
+                            job.back.push(back);
+                        }
+                    }
+                    Act::Move => {
+                        let partner = edited.as_mut().map_or(NONE, |t| {
+                            moved_into(t, item, job.dest, &path, merged, replaced.is_some())
+                        });
+                        // A merged folder is mixed with the one it went into: nothing to take back (§ 6.5).
+                        if !merged && let UndoItems::Moved(undo) = &mut job.undo {
+                            undo.push(MovedItem {
+                                entry: item.entry,
+                                parent: item.parent,
+                                folder: item
+                                    .path
+                                    .parent()
+                                    .map(Path::to_path_buf)
+                                    .unwrap_or_default(),
+                                path,
+                                replaced,
+                                partner,
+                            });
+                        }
+                    }
+                    Act::Recycle | Act::Delete | Act::Restore | Act::Rename | Act::RenameBack => {}
+                }
             }
             Outcome::Deleted => {
                 job.freed += edited.as_mut().map_or(0, |t| t.remove(item.entry).alloc);
@@ -937,6 +1209,7 @@ fn take(
                     entry: item.entry,
                     name: item.name.clone(),
                     path: item.path.clone(),
+                    to: item.to.clone(),
                     error,
                 });
             }
@@ -966,12 +1239,109 @@ fn removed_from(tree: &mut Tree, entry: u32) -> (u64, bool) {
 /// The folder an item comes back into: the one it was taken out of, or, when that folder was taken out and put back
 /// since (into a new slot), the folder now at the item's path; `NONE` when there is none.
 fn parent_now(tree: &Tree, item: &JobItem, root: &Path) -> u32 {
-    if in_tree(tree, item.parent) {
-        return item.parent;
+    folder_now(tree, item.parent, item.path.parent(), root)
+}
+
+/// The last part of `path`, as the tree names an entry.
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// The child of folder `folder` named `name`, case ignored as Windows does; `NONE` when there is none.
+fn child_named(tree: &Tree, folder: u32, name: &str) -> u32 {
+    if !in_tree(tree, folder) {
+        return NONE;
     }
-    let Some(names) = item
-        .path
-        .parent()
+    tree.children(folder)
+        .iter()
+        .copied()
+        .find(|&child| in_tree(tree, child) && same_name(tree.name(child), name))
+        .unwrap_or(NONE)
+}
+
+/// Edits `tree` for `item` moved to `path` in folder `dest` (`NONE`: outside the scan, the item leaves it): the item
+/// «Replace» recycled there taken out first (its entry, for Undo), then the item moved in with the name it got (a
+/// numbered one for «Keep both»). A folder merged into the folder of its name hands its children over and goes.
+fn moved_into(
+    tree: &mut Tree,
+    item: &JobItem,
+    dest: u32,
+    path: &Path,
+    merged: bool,
+    replaced: bool,
+) -> u32 {
+    if !in_tree(tree, dest) {
+        tree.remove(item.entry);
+        return NONE;
+    }
+    let name = file_name(path);
+    if merged {
+        let existing = child_named(tree, dest, &name);
+        if existing != NONE {
+            for child in tree.children(item.entry).to_vec() {
+                tree.move_to(child, existing);
+            }
+        }
+        tree.remove(item.entry);
+        return NONE;
+    }
+    let partner = if replaced {
+        child_named(tree, dest, &name)
+    } else {
+        NONE
+    };
+    if partner != NONE {
+        tree.remove(partner);
+    }
+    tree.move_to(item.entry, dest);
+    if tree.name(item.entry) != name {
+        tree.rename(item.entry, &name);
+    }
+    partner
+}
+
+/// Edits `tree` for `item` moved back to `path`, in the folder it had left: moved there in the tree, or put back when
+/// it had left the scan, with the name it has now; the item «Replace» had recycled in its place comes back too (the
+/// queue restored it). The entry put back, `NONE` when it only moved.
+fn moved_back(tree: &mut Tree, item: &JobItem, path: &Path, root: &Path) -> u32 {
+    let folder = match &item.to {
+        To::Folder { folder, .. } => Some(folder.as_path()),
+        To::Here | To::Name(_) => None,
+    };
+    let parent = folder_now(tree, item.parent, folder, root);
+    let name = file_name(path);
+    let partner_parent = tree
+        .parent
+        .get(item.entry as usize)
+        .copied()
+        .unwrap_or(NONE);
+    let back = if in_tree(tree, item.entry) {
+        tree.move_to(item.entry, parent);
+        if tree.name(item.entry) != name {
+            tree.rename(item.entry, &name);
+        }
+        NONE
+    } else {
+        let back = put_back(tree, item.entry, parent, false);
+        if back != NONE && tree.name(back) != name {
+            tree.rename(back, &name);
+        }
+        back
+    };
+    if item.partner != NONE && in_tree(tree, partner_parent) {
+        put_back(tree, item.partner, partner_parent, false);
+    }
+    back
+}
+
+/// Folder `parent` when it is still in `tree`, else the folder now at path `folder`; `NONE` when there is none.
+fn folder_now(tree: &Tree, parent: u32, folder: Option<&Path>, root: &Path) -> u32 {
+    if in_tree(tree, parent) {
+        return parent;
+    }
+    let Some(names) = folder
         .and_then(|folder| folder.strip_prefix(root).ok())
         .map(|below| {
             below
@@ -1123,6 +1493,7 @@ fn end(window: &MainWindow, job: Job) {
         drive,
         root,
         tree,
+        dest,
         undo,
         back,
         failed,
@@ -1148,7 +1519,8 @@ fn end(window: &MainWindow, job: Job) {
     } else if shown && !kept.is_empty() {
         explore::select(window, &drive, &kept);
     }
-    if act != Act::Restore && !failed.is_empty() {
+    let keeps_details = matches!(act, Act::Recycle | Act::Delete | Act::Rename | Act::Move);
+    if keeps_details && !failed.is_empty() {
         show_failures(window, act, &failed);
         STATE.with_borrow_mut(|state| {
             state.failures = Some(Failures {
@@ -1156,6 +1528,7 @@ fn end(window: &MainWindow, job: Job) {
                 drive,
                 root,
                 tree,
+                dest,
                 items: failed,
             });
         });
@@ -1165,7 +1538,8 @@ fn end(window: &MainWindow, job: Job) {
     notices::show(window, notice);
 }
 
-/// The notice of `job`'s end (§ 6.4 point 6, § 6.5, § 6.14).
+/// The notice of `job`'s end (§ 6.4 point 6, § 6.5, § 6.14): a rename's names the new name (the old one when it
+/// failed or was taken back), a move's its destination.
 fn notice_of(job: &Job) -> NoticeData {
     let failed = job.failed.len();
     let what = match (job.act, failed == 0) {
@@ -1175,11 +1549,27 @@ fn notice_of(job: &Job) -> NoticeData {
         (Act::Delete, false) => NoticeWhat::DeleteFailed,
         (Act::Restore, true) => NoticeWhat::Restored,
         (Act::Restore, false) => NoticeWhat::RestoreFailed,
+        (Act::Rename, true) => NoticeWhat::Renamed,
+        (Act::Rename, false) => NoticeWhat::RenameFailed,
+        (Act::RenameBack, true) => NoticeWhat::RenameUndone,
+        (Act::Move, true) => NoticeWhat::Moved,
+        (Act::Move, false) => NoticeWhat::MoveFailed,
+        (Act::MoveBack, true) => NoticeWhat::MoveUndone,
+        (Act::RenameBack | Act::MoveBack, false) => NoticeWhat::UndoFailed,
     };
     let count = if failed == 0 { job.done } else { failed };
+    let name = job
+        .items
+        .first()
+        .map_or_else(String::new, |item| match (&item.to, failed) {
+            (To::Name(name), 0) => name.clone(),
+            (To::Name(_) | To::Here | To::Folder { .. }, _) => item.name.clone(),
+        });
     NoticeData {
         what,
         drive: job.drive.as_str().into(),
+        name: name.into(),
+        place: job.place.as_str().into(),
         count: to_int(count),
         count_text: whole_count_text(count as u64).into(),
         second_count: to_int(job.done),
@@ -1192,10 +1582,11 @@ fn notice_of(job: &Job) -> NoticeData {
 /// The details dialog's list: each item that failed and why (§ 6.14).
 fn show_failures(window: &MainWindow, act: Act, failed: &[Failure]) {
     let api = window.global::<DeleteApi>();
-    api.set_details_kind(if act == Act::Delete {
-        DeleteKind::Permanent
-    } else {
-        DeleteKind::Recycle
+    api.set_details_kind(match act {
+        Act::Delete => ActionKind::Permanent,
+        Act::Rename | Act::RenameBack => ActionKind::Rename,
+        Act::Move | Act::MoveBack => ActionKind::Move,
+        Act::Recycle | Act::Restore => ActionKind::Recycle,
     });
     api.set_failures(model(
         failed
@@ -1224,11 +1615,11 @@ fn problem_of(error: &FileError) -> (ActionProblem, String) {
         FileError::Changed => ActionProblem::Changed,
         FileError::Stopped => ActionProblem::Stopped,
         FileError::NotRecycled => ActionProblem::NotRecycled,
-        FileError::NoSpace { .. }
-        | FileError::NameTaken
-        | FileError::NameInvalid(_)
-        | FileError::AfterReplace { .. }
-        | FileError::Other(_) => ActionProblem::Other,
+        FileError::NoSpace { .. } => ActionProblem::NoSpace,
+        FileError::NameTaken => ActionProblem::NameTaken,
+        FileError::NameInvalid(_) => ActionProblem::NameInvalid,
+        FileError::AfterReplace { .. } => ActionProblem::AfterReplace,
+        FileError::Other(_) => ActionProblem::Other,
     };
     (problem, String::new())
 }
@@ -1246,15 +1637,30 @@ fn retry(window: &MainWindow) {
         return;
     };
     let entries: Vec<u32> = failures.items.iter().map(|failure| failure.entry).collect();
-    let entries = explore::without_pending(&failures.drive, &entries);
-    start(
+    let free = explore::without_pending(&failures.drive, &entries);
+    // Each item goes where it was going (a move's destination and conflict choice, a rename's name).
+    let entries = failures
+        .items
+        .into_iter()
+        .filter(|failure| free.contains(&failure.entry))
+        .map(|failure| (failure.entry, failure.to))
+        .collect();
+    let dest = failures.dest;
+    if start(
         window,
         failures.act,
         failures.drive,
         failures.root,
         &tree,
         entries,
-    );
+    ) && failures.act == Act::Move
+    {
+        STATE.with_borrow_mut(|state| {
+            if let Some(job) = state.jobs.last_mut() {
+                job.dest = dest;
+            }
+        });
+    }
 }
 
 /// «Show in File Explorer» (the details, the notice): the items that failed, selected in their folders.
@@ -1277,17 +1683,25 @@ fn show_failed() {
 /// File Explorer» on a failure's.
 fn notice_action(window: &MainWindow, notice: NoticeData, action: NoticeAction) {
     match (notice.what, action) {
-        (NoticeWhat::Recycled, NoticeAction::Main) => undo(window, notice.step),
+        (NoticeWhat::Recycled | NoticeWhat::Renamed | NoticeWhat::Moved, NoticeAction::Main) => {
+            undo(window, notice.step);
+        }
         (NoticeWhat::SavedFilterDeleted, NoticeAction::Main) => crate::saved_filters::undo(window),
-        (NoticeWhat::RecycleFailed | NoticeWhat::DeleteFailed, NoticeAction::Main) => {
+        (
+            NoticeWhat::RecycleFailed
+            | NoticeWhat::DeleteFailed
+            | NoticeWhat::RenameFailed
+            | NoticeWhat::MoveFailed,
+            NoticeAction::Main,
+        ) => {
             window.global::<DeleteApi>().set_details_shown(true);
         }
         (
-            NoticeWhat::RecycleFailed | NoticeWhat::DeleteFailed,
+            NoticeWhat::RecycleFailed | NoticeWhat::DeleteFailed | NoticeWhat::MoveFailed,
             NoticeAction::Row(NoticeRowAction::Retry),
         ) => retry(window),
         (
-            NoticeWhat::RecycleFailed | NoticeWhat::DeleteFailed,
+            NoticeWhat::RecycleFailed | NoticeWhat::DeleteFailed | NoticeWhat::MoveFailed,
             NoticeAction::Row(NoticeRowAction::Show),
         ) => show_failed(),
         (
@@ -1300,7 +1714,13 @@ fn notice_action(window: &MainWindow, notice: NoticeData, action: NoticeAction) 
             | NoticeWhat::Deleted
             | NoticeWhat::Restored
             | NoticeWhat::RestoreFailed
-            | NoticeWhat::SavedFilterDeleted,
+            | NoticeWhat::SavedFilterDeleted
+            | NoticeWhat::Renamed
+            | NoticeWhat::RenameFailed
+            | NoticeWhat::RenameUndone
+            | NoticeWhat::Moved
+            | NoticeWhat::MoveUndone
+            | NoticeWhat::UndoFailed,
             NoticeAction::Main | NoticeAction::Row(_),
         ) => {}
     }

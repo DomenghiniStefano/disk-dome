@@ -50,7 +50,8 @@ pub trait FileOps: Send + Sync {
         progress: &FileProgress,
     ) -> Result<Moved, FileError>;
     /// Copies `from` to the free place `target`, the original untouched (`file_ops::copy_to`).
-    fn copy_to(&self, from: &Path, target: &Path, progress: &FileProgress) -> Result<(), FileError>;
+    fn copy_to(&self, from: &Path, target: &Path, progress: &FileProgress)
+    -> Result<(), FileError>;
     /// Copies the folder `from` into the folder of its name in `into`, item by item, nothing written over
     /// (`file_ops::copy_item` with `Merge`).
     fn copy_merged(
@@ -115,7 +116,12 @@ impl FileOps for SystemFileOps {
         file_ops::move_item(from, into, conflict, progress)
     }
 
-    fn copy_to(&self, from: &Path, target: &Path, progress: &FileProgress) -> Result<(), FileError> {
+    fn copy_to(
+        &self,
+        from: &Path,
+        target: &Path,
+        progress: &FileProgress,
+    ) -> Result<(), FileError> {
         file_ops::copy_to(from, target, progress)
     }
 
@@ -393,10 +399,11 @@ fn move_one(
         } else {
             Conflict::KeepBoth
         };
-        ops.move_within(from, into, conflict, progress).map(|moved| {
-            progress.done.fetch_add(task.bytes, Ordering::Relaxed);
-            moved.path
-        })
+        ops.move_within(from, into, conflict, progress)
+            .map(|moved| {
+                progress.done.fetch_add(task.bytes, Ordering::Relaxed);
+                moved.path
+            })
     } else if let Some(existing) = &merge_into {
         across_merged(ops, from, into, existing, progress)
     } else {
@@ -503,7 +510,9 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::Mutex;
 
-    use diskdome_platform::file_ops::{Conflict, Existing, FileError, FileProgress, Moved, Recycled};
+    use diskdome_platform::file_ops::{
+        Conflict, Existing, FileError, FileProgress, Moved, Recycled,
+    };
 
     use super::{Act, FileOps, Outcome, Task, To, run};
 
@@ -702,7 +711,10 @@ mod tests {
         }
 
         fn numbered_place(&self, from: &Path, into: &Path) -> Result<PathBuf, FileError> {
-            let stem = from.file_stem().ok_or(FileError::NotFound)?.to_string_lossy();
+            let stem = from
+                .file_stem()
+                .ok_or(FileError::NotFound)?
+                .to_string_lossy();
             let extension = from
                 .extension()
                 .map(|extension| format!(".{}", extension.to_string_lossy()))
@@ -871,7 +883,11 @@ mod tests {
             &FileProgress::default(),
         );
         assert_eq!(outcome, Outcome::Failed(FileError::Changed));
-        assert!(disk.heard().is_empty(), "nothing touched: {:?}", disk.heard());
+        assert!(
+            disk.heard().is_empty(),
+            "nothing touched: {:?}",
+            disk.heard()
+        );
     }
 
     /// On one drive the move is a rename: nothing copied, nothing deleted.
