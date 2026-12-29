@@ -262,8 +262,8 @@ Bin, being DiskDome's own cache; only files named `<10 digits>.ddsum` in that fo
 `diskdome_platform::summaries::list` gives a volume's saved scans newest first (path, time, length, and whether it is
 kept among the last 30 or as its month's), `list_all` every volume's by serial (Settings › Saved summaries), and
 `delete` removes one for good: only after resolving its path, and only a file named as a summary in a volume's folder
-of `%LOCALAPPDATA%\DiskDome\scans\`, never anything else. The interface's Undo of a deletion waits: the file is deleted
-when the notice closes.
+of `%LOCALAPPDATA%\DiskDome\scans\`, never anything else. The deletion is final; an interface that offers Undo delays
+the call until its notice closes.
 
 The file is DiskDome's own little-endian binary (`crates/core/src/summary_file.rs`): the mark `DDSUMMRY`, a `u16`
 version (2), the file's `u64` length; the time, used and free space; the folders, each its parent's index (every
@@ -276,9 +276,12 @@ length is checked against the bytes left, and no count makes it allocate more th
 `diskdome_core::compare` matches two summaries' folders by MFT file reference when both hold one for every folder (a
 drive read by its index), else by path (`MatchedBy`), and their extensions and categories by key; it lists what grew
 and what shrank, the largest change on disk first. Matched by reference, a folder whose parent changed is one
-`MovedFolder` (from, to, its totals), and its totals are taken off every folder above it on both sides, so the move
-makes none of them grow or shrink; a renamed folder is listed under its new name. `diskdome-cli summary` writes, times
-and reads one; `diskdome-cli summary-compare` compares two; `diskdome-cli summary-list` times the list.
+`MovedFolder` (from, to, its totals), and the older summary is compared as if it had already moved: its older totals
+are taken off the folders above its old place and given to those above its new place (where the newer summary has
+them, so nested moves meet). The move itself makes no folder grow or shrink, what grew inside the moved folder shows on
+it and on every folder above it now, and the rows add up to the drive's change; a renamed folder is listed under its
+new name. `diskdome-cli summary` writes, times and reads one; `diskdome-cli summary-compare` compares two;
+`diskdome-cli summary-list` times the list.
 
 ## Settings
 
