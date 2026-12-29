@@ -532,7 +532,7 @@ file's content. Kept: the last 30 and one per month (owner, 2026-11-24).
 
 - **«compared with…»** in What changed's header: the net change («+3.5 GB»), «compared with» and a ghost button with
   the scan's date («17 Nov, 21:14» with `chevron-down`). Its menu lists the saved scans of the same drive or folder,
-  newest first, in two groups, «LAST SCANS» and «ONE A MONTH»: date and time, then «the scan before · 7 days ago · 666
+  newest first, in two groups, «Last scans» and «One a month»: date and time, then «the scan before · 7 days ago · 666
   GB used»; the chosen one has `check`. The default is the scan before. At the bottom «Manage saved scans…» opens
   Settings › Saved summaries with this drive open.
 - Under the header one line: «From 17 Nov, 21:14 (7 days ago) to today: 666 → 670 GB used. Folders are recognised by
@@ -549,6 +549,22 @@ file's content. Kept: the last 30 and one per month (owner, 2026-11-24).
   now», «among the last 30» or «one a month», used space) with «Delete» on each but the current one; the notice has
   «Undo». Deleting the compared scan moves the comparison to the scan before it; with no scan left the Timeline shows
   «From the next scan».
+
+In the app (`crates/ui/src/timeline_changes.rs`, `crates/ui/ui/screens/changes-api.slint`, the cards in
+`timeline.slint`, the Overview's line in `since-last-scan.slint`; Settings in `crates/ui/src/saved_summaries.rs` and
+`settings-summaries.slint`): the drive as it is now (a summary of its tree, counted on a worker as the Timeline's dates)
+is compared with a saved summary; the drive's newest summary is the scan of now, left out of «compared with…», once its
+root folder's totals are the tree's or the tree has been edited since (the summary is written after the window has the
+tree). A row is a folder none of whose folders holds more than 35 % of its change the same way, never one inside
+another, at most 8, then the moved folders, then «Other folders». The forecast needs a steady trend: a least-squares
+line over the summaries of the last 10 weeks, at least 4 of them over at least 4 weeks, R² ≥ 0.8; it runs as far ahead
+as it looks back, or to the day the drive is full. A summary deleted is hidden at once and deleted for good when its
+notice closes without «Undo», or when the app exits; inside Settings the notice waits for the dialog to close. A drive's
+«Delete…» deletes every summary of it for good, after asking. Folders and network paths leave no summary, so their
+Timeline shows neither these cards nor «From the next scan». Not done, waiting for Dome UI: «compared with…» sits under
+the card's header (the `Card` has no slot for a control there) and has no trailing `chevron-down` (`MenuButton` has no
+`icon-end`); a moved folder's row has no `folder-input` icon (`DivergingBars` has no icon per row). A summary that
+cannot be read is left out, said in the log only (§ 6.14 `SummaryCorrupt`).
 
 **Memory.** Performance is the product, so every per-entry field is paid for 14 million entries. Done on
 2026-11-24 (card 4.T13, `docs/architecture.md`): size on disk as `u32` clusters (`alloc`), last modified as `u32`
@@ -1092,7 +1108,7 @@ Not done yet:
 - the section list is an `OptionCardGroup` without indicator (the current one with its `accent` edge), not the
   `control` row with its 2 px mark: Dome UI has no vertical tabs yet;
 - the notice inside the dialog: the language's caption says when it applies;
-- Saved summaries (its own card); the service's InfoBar (the service comes after v1, its card is disabled);
+- the service's InfoBar (the service comes after v1, its card is disabled);
 - live updates and the rescan at launch are kept but turn nothing on yet;
 - the File Explorer switch is disabled, «Not available yet», and the command line is not listed, until § 6.20 exists;
 - sizes shown outside Explore (the drive tabs, the Overview) keep the old units until they are built again; the map
