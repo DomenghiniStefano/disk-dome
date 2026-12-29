@@ -32,7 +32,11 @@ const CSV: [CsvSeparator; 4] = [
     CsvSeparator::Semicolon,
     CsvSeparator::Tab,
 ];
-const THEMES: [ThemeChoice; 3] = [ThemeChoice::LikeWindows, ThemeChoice::Dark, ThemeChoice::Light];
+const THEMES: [ThemeChoice; 3] = [
+    ThemeChoice::LikeWindows,
+    ThemeChoice::Dark,
+    ThemeChoice::Light,
+];
 /// Normal, then Compact.
 const DENSITIES: [bool; 2] = [false, true];
 const PALETTES: [DataPalette; 3] = [DataPalette::Standard, DataPalette::Soft, DataPalette::Vivid];
@@ -78,7 +82,9 @@ fn place(found: Option<usize>) -> i32 {
 
 /// The item at `index` of `all`, none out of range.
 fn at<T: Copy>(all: &[T], index: i32) -> Option<T> {
-    usize::try_from(index).ok().and_then(|at| all.get(at).copied())
+    usize::try_from(index)
+        .ok()
+        .and_then(|at| all.get(at).copied())
 }
 
 /// The mode a scan uses with `saved` (§ 6.7): the drive's index where it is offered, when recommended or chosen;
@@ -168,7 +174,8 @@ pub fn install(window: &MainWindow) {
     api.on_drive_toggled(move |name, shown| {
         if let Some(window) = weak.upgrade() {
             settings::update(&window, |s| {
-                s.hidden_drives.retain(|hidden| hidden.as_str() != name.as_str());
+                s.hidden_drives
+                    .retain(|hidden| hidden.as_str() != name.as_str());
                 if !shown {
                     s.hidden_drives.push(name.to_string());
                 }
@@ -317,11 +324,9 @@ pub fn show(window: &MainWindow) {
     api.set_rescan_at_launch(s.rescan_at_launch);
     api.set_explorer_entry(s.explorer_entry);
     api.set_unit_text(gigabyte_unit());
-    api.set_binary_unit(SharedString::from(in_units(
-        Units::Binary,
-        s.units,
-        || gigabyte_unit().to_string(),
-    )));
+    api.set_binary_unit(SharedString::from(in_units(Units::Binary, s.units, || {
+        gigabyte_unit().to_string()
+    })));
     api.set_example(SharedString::from(size_text(TB)));
     api.set_drives(model(drives(window, &s.hidden_drives)));
     api.set_preview_rows(model(preview_rows()));
@@ -336,7 +341,9 @@ fn drives(window: &MainWindow, hidden: &[String]) -> Vec<SettingsDrive> {
         .filter(|drive| matches!(drive.kind, DriveKind::Fixed | DriveKind::Removable))
         .chain(picker.iter())
         .map(|drive| SettingsDrive {
-            shown: !hidden.iter().any(|name| name.as_str() == drive.name.as_str()),
+            shown: !hidden
+                .iter()
+                .any(|name| name.as_str() == drive.name.as_str()),
             drive,
         })
         .collect()
@@ -385,7 +392,13 @@ fn preview(
     height: u32,
 ) -> Image {
     let mut layout = Layout::new();
-    layout.compute(tree, SimpleTree::ROOT, width, height, &style.layout_options());
+    layout.compute(
+        tree,
+        SimpleTree::ROOT,
+        width,
+        height,
+        &style.layout_options(),
+    );
     let mut pixels = vec![0; width as usize * height as usize];
     Renderer::new().render_by(
         &layout,
@@ -416,7 +429,9 @@ fn draw_previews(window: &MainWindow) {
         .iter()
         .map(|&style| preview(&tree, style, &colours, width, height))
         .collect();
-    window.global::<SettingsApi>().set_style_previews(model(tiles));
+    window
+        .global::<SettingsApi>()
+        .set_style_previews(model(tiles));
 }
 
 #[cfg(test)]
