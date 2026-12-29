@@ -4,8 +4,9 @@
 // back and counts its action; the toasts close; the demo shows real notices over an area with a bar under it, which go
 // by themselves, stop under the pointer, wait while «Popup open» is on, fade out as they go, take the focus on F6
 // (from a control of the row) and give it back to «Result» on F6 again, Esc, or a click or Enter on one of their
-// buttons. Texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`); they are Italian, ~25 % longer
-// than English (`docs/slint.md` › Typography).
+// buttons. Every notice's text is selectable and its right-click menu copies it (a row says how). Texts are the Kit's
+// own, not translated (rule `untranslated` exempts `kit/`); they are Italian, ~25 % longer than English
+// (`docs/slint.md` › Typography).
 
 import {
     Theme,
@@ -201,6 +202,19 @@ export component KitAlertsSection inherits VerticalLayout {
                 title: "Modalità lenta";
                 text: "La scansione legge le cartelle una a una.";
                 action: "Cambia";
+            }
+        }
+
+        // Every notice copies; this one says how.
+        KitRow {
+            name: "copy: drag, Ctrl+C, right-click";
+
+            InfoBar {
+                width: Size.dialog-lg;
+                kind: NoticeKind.info;
+                title: "Copia";
+                text: "Trascina sul testo e premi Ctrl+C, oppure clic destro › «Copia il testo» per il titolo e il testo.";
+                dismissible: true;
             }
         }
 

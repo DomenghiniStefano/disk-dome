@@ -20,7 +20,9 @@
 //! test, never written). In the drive's-index mode, over a fake index read (never a UAC prompt), an NTFS drive's
 //! index is read and an exFAT drive walked; a stopped index read says nothing, a declined prompt or a missing scanner
 //! offers «Scan folder by folder», a drive not NTFS after all is walked; «Change» shows the three modes and the one
-//! chosen applies to the next scan, the index only when the app runs from a protected folder.
+//! chosen applies to the next scan, the index only when the app runs from a protected folder; there the bar about
+//! folders a walk could not read says how to count them and «Scan with the index» reads the drive's index, elsewhere it
+//! says only an administrator can read them.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves Start, the call to action and the progress view at 960 × 600 and
 //! 1920 × 1080, dark and light, normal and compact, for a look.
@@ -636,6 +638,13 @@ const FOLDERS: u64 = 4_321;
 const HALF_OF_C: u64 = 238 * GIB;
 /// The folders a stopped fake walk could not list.
 const UNREADABLE: u64 = 3;
+/// § 6.14 «Folders not readable» for them: where the drive's index can be read, and where it cannot.
+const UNREADABLE_WITH_INDEX: &str = "3 folders protected by Windows weren't read, so their space is missing from the \
+    totals. To count them all, scan with the drive's index: Windows will ask for your permission.";
+const UNREADABLE_WITHOUT_INDEX: &str = "3 folders protected by Windows weren't read, so their space is missing from \
+    the totals. Some system folders can be read only as administrator.";
+/// That bar's action where the index can be read.
+const SCAN_WITH_INDEX: &str = "Scan with the index";
 /// How often the fake walk looks for the test's word or a stop, in real time.
 const STOP_CHECK: Duration = Duration::from_millis(5);
 /// The most real time a walk takes to return once told to: far more than it needs.
@@ -984,12 +993,12 @@ fn stop_keeps_what_was_read_with_a_warning() {
         AccessibleRole::Groupbox
     ));
     assert!(
-        shows(
-            &window,
-            "3 folders can't be read without permissions: totals are lower than real.",
-            AccessibleRole::Groupbox
-        ),
+        shows(&window, UNREADABLE_WITHOUT_INDEX, AccessibleRole::Groupbox),
         "§ 6.14 «Folders not readable»"
+    );
+    assert!(
+        named(&window, SCAN_WITH_INDEX, AccessibleRole::Button).is_empty(),
+        "run from a folder the user can write, the index is not offered"
     );
     assert_eq!(
         window
@@ -1397,6 +1406,49 @@ fn an_exfat_drive_is_walked_in_the_index_mode() {
     api.invoke_scan_requested(e);
     poll_until(&mut headless, || walks.runs() == 1);
     assert_eq!(reads.runs(), 0, "no index read, no prompt");
+}
+
+/// The drive's index offered but folder by folder chosen: C:'s walk stopped, with folders it could not list.
+fn stopped_c_walk_with_index_offered() -> (Headless, MainWindow, FakeWalk, FakeIndex) {
+    let (mut headless, window, walks, reads) = open_with(true);
+    window.global::<ScanApi>().set_mode(ScanMode::Folders);
+    let (x, y) = centre(&only(&window, "Scan C:", AccessibleRole::Button));
+    headless.click(x, y);
+    poll_until(&mut headless, || {
+        !named(&window, "50.0%", AccessibleRole::Text).is_empty()
+    });
+    let (x, y) = centre(&only(&window, PROGRESS_ON_C.last, AccessibleRole::Button));
+    headless.click(x, y);
+    walks.returned();
+    poll_until(&mut headless, || {
+        tab_c(&window).state == DriveScanState::Stopped
+    });
+    (headless, window, walks, reads)
+}
+
+/// § 6.14 «Folders not readable», where C:'s index can be read: the bar says how to count them all.
+#[test]
+fn the_unreadable_folders_bar_says_how_to_count_them_where_the_index_can_be_read() {
+    let (_headless, window, _walks, _reads) = stopped_c_walk_with_index_offered();
+    assert!(shows(
+        &window,
+        UNREADABLE_WITH_INDEX,
+        AccessibleRole::Groupbox
+    ));
+}
+
+/// Its «Scan with the index» turns the drive's-index mode on and reads C:'s index (a fake: never a real prompt).
+#[test]
+fn scan_with_the_index_reads_the_drives_index() {
+    let (mut headless, window, walks, reads) = stopped_c_walk_with_index_offered();
+    press_button(&mut headless, &window, SCAN_WITH_INDEX);
+    poll_until(&mut headless, || reads.runs() == 1);
+    assert_eq!(
+        window.global::<ScanApi>().get_mode(),
+        ScanMode::Index,
+        "the drive's-index mode is on"
+    );
+    assert_eq!(walks.runs(), 1, "no second walk");
 }
 
 /// § 6.7: run from a folder the user can write, the drive's index is not offered: «Scan C:» walks its folders.
