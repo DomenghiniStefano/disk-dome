@@ -60,6 +60,20 @@ export global NoticeWords {
         return action == NoticeRowAction.retry ? @tr("Try again") : @tr("Show in File Explorer");
     }
 
+    // A failed action's toast (§ 6.5 «Partly done», § 6.14): a warning when some items were done, it stays until closed.
+    public pure function failed(text: string, data: NoticeData) -> ToastNotice {
+        return {
+            text: text,
+            kind: data.second-count > 0 ? NoticeKind.warning : NoticeKind.danger,
+            action: @tr("Show details"),
+            row-actions: [
+                NoticeWords.row-text(NoticeWords.failure-row[0]),
+                NoticeWords.row-text(NoticeWords.failure-row[1])
+            ],
+            sticky: true,
+        };
+    }
+
     // The sentence alone, for Windows' own notification of a scan's end (§ 6.17, `src/notices.rs`).
     public pure function text(data: NoticeData) -> string {
         return NoticeWords.toast(data).text;
@@ -116,22 +130,15 @@ export global NoticeWords {
         // § 6.5 «Partly done», § 6.14: `count` items failed, `second-count` were done; it stays until closed.
         if data.what == NoticeWhat.recycle-failed || data.what == NoticeWhat.delete-failed {
             let recycle = data.what == NoticeWhat.recycle-failed;
-            return {
-                text: data.second-count > 0
-                    ? (recycle
-                    ? @tr("{0} item moved to the Recycle Bin · {1} not" | "{0} items moved to the Recycle Bin · {1} not" % data.second-count, data.second-count-text, data.count-text)
-                    : @tr("{0} item deleted permanently · {1} not" | "{0} items deleted permanently · {1} not" % data.second-count, data.second-count-text, data.count-text))
-                    : (recycle
-                    ? @tr("{0} item was not moved to the Recycle Bin." | "{0} items were not moved to the Recycle Bin." % data.count, data.count-text)
-                    : @tr("{0} item was not deleted." | "{0} items were not deleted." % data.count, data.count-text)),
-                kind: data.second-count > 0 ? NoticeKind.warning : NoticeKind.danger,
-                action: @tr("Show details"),
-                row-actions: [
-                    NoticeWords.row-text(NoticeWords.failure-row[0]),
-                    NoticeWords.row-text(NoticeWords.failure-row[1])
-                ],
-                sticky: true,
-            };
+            return NoticeWords.failed(
+                data.second-count > 0
+                ? (recycle
+                ? @tr("{0} item moved to the Recycle Bin · {1} not" | "{0} items moved to the Recycle Bin · {1} not" % data.second-count, data.second-count-text, data.count-text)
+                : @tr("{0} item deleted permanently · {1} not" | "{0} items deleted permanently · {1} not" % data.second-count, data.second-count-text, data.count-text))
+                : (recycle
+                ? @tr("{0} item was not moved to the Recycle Bin." | "{0} items were not moved to the Recycle Bin." % data.count, data.count-text)
+                : @tr("{0} item was not deleted." | "{0} items were not deleted." % data.count, data.count-text)),
+                data);
         }
         if data.what == NoticeWhat.restored {
             return {
@@ -178,18 +185,11 @@ export global NoticeWords {
             };
         }
         if data.what == NoticeWhat.move-failed {
-            return {
-                text: data.second-count > 0
-                    ? @tr("{0} of {1} moved to {2} · {3} not", data.second-count-text, data.total-text, data.place, data.count-text)
-                    : @tr("{0} item was not moved." | "{0} items were not moved." % data.count, data.count-text),
-                kind: data.second-count > 0 ? NoticeKind.warning : NoticeKind.danger,
-                action: @tr("Show details"),
-                row-actions: [
-                    NoticeWords.row-text(NoticeWords.failure-row[0]),
-                    NoticeWords.row-text(NoticeWords.failure-row[1])
-                ],
-                sticky: true,
-            };
+            return NoticeWords.failed(
+                data.second-count > 0
+                ? @tr("{0} of {1} moved to {2} · {3} not", data.second-count-text, data.total-text, data.place, data.count-text)
+                : @tr("{0} item was not moved." | "{0} items were not moved." % data.count, data.count-text),
+                data);
         }
         if data.what == NoticeWhat.move-undone {
             return {
