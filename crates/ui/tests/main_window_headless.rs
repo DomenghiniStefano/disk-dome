@@ -32,7 +32,7 @@
 mod support;
 
 use std::cell::RefCell;
-use std::path::Path;
+use std::path::{MAIN_SEPARATOR, Path};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -1201,14 +1201,17 @@ fn scanned_c() -> (Headless, MainWindow, FakeWalk) {
 #[test]
 fn a_finished_scan_fills_explores_table() {
     let (_headless, window, _fake) = scanned_c();
-    assert_eq!(explore_names(&window), ["C:\\", "pagefile.sys"]);
+    assert_eq!(explore_names(&window), [c_root().as_str(), "pagefile.sys"]);
 }
 
-/// Where C:'s walk starts: the fake drive's own path.
+/// A fake drive's root as the app names it: the drive's name and this OS's separator (`drives.rs`).
+fn root_of(drive: &str) -> String {
+    format!("{drive}{MAIN_SEPARATOR}")
+}
+
+/// Where C:'s walk starts.
 fn c_root() -> String {
-    // The fake PC's drives are Windows drives on every system, so their root is the path the fake gives, never one
-    // built with the host's separator.
-    "C:\\".to_owned()
+    root_of("C:")
 }
 
 /// § 4.8: a drive read to its end leaves its summary, once, saved on the worker after the window has the tree.
@@ -1244,7 +1247,7 @@ fn a_rescan_replaces_explores_rows() {
         .invoke_scan_requested(tab_c(&window));
     fake.finish(Outcome::Done);
     poll_until(&mut headless, || root_size(&window) != first);
-    assert_eq!(explore_names(&window), ["C:\\", "pagefile.sys"]);
+    assert_eq!(explore_names(&window), [c_root().as_str(), "pagefile.sys"]);
 }
 
 /// § 2.1: switching between two scanned tabs shows each drive's tree, and C: comes back with its selection.
@@ -1266,10 +1269,13 @@ fn a_tab_switch_shows_each_drives_tree_and_keeps_its_selection() {
 
     api.set_current_index(2);
     headless.wait(PAST_BASE);
-    assert_eq!(explore_names(&window), ["D:\\", "pagefile.sys"]);
+    assert_eq!(
+        explore_names(&window),
+        [root_of("D:").as_str(), "pagefile.sys"]
+    );
     api.set_current_index(1);
     headless.wait(PAST_BASE);
-    assert_eq!(explore_names(&window), ["C:\\", "pagefile.sys"]);
+    assert_eq!(explore_names(&window), [c_root().as_str(), "pagefile.sys"]);
     assert!(
         explore_rows(&window)[1].selected,
         "pagefile.sys still selected"
@@ -1321,7 +1327,7 @@ fn a_finished_index_read_fills_explores_table() {
     poll_until(&mut headless, || {
         tab_c(&window).state == DriveScanState::Scanned
     });
-    assert_eq!(explore_names(&window), ["C:\\", "pagefile.sys"]);
+    assert_eq!(explore_names(&window), [c_root().as_str(), "pagefile.sys"]);
 }
 
 /// § 2.2, § 6.17: an index read is all or nothing; stopped, it leaves no notice and the call to action comes back.
