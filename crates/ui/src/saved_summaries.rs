@@ -10,36 +10,37 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
-use diskdome_core::Summary;
+use diskdome_core::{KEPT_LAST, Summary};
 use diskdome_platform::clock::offset_at;
 use diskdome_platform::summaries::{self, APP, Kept, SavedScan};
 use slint::{ComponentHandle, SharedString};
 
 use crate::generated::{
-    ChangesWords, Drive, MainWindow, NoticeApi, NoticeData, NoticeWhat, SettingsSection,
-    SummariesApi, SummaryKept, SummaryRow,
+    Drive, MainWindow, NoticeApi, NoticeData, NoticeWhat, SettingsSection, SummariesApi,
+    SummaryKept, SummaryRow,
 };
-use crate::scan_time::local_time;
+use crate::scan_time::{LocalTime, local_time};
 use crate::table_cells::{size_text, whole_count_text};
 use crate::{main_window, model, notices, scan, settings_dialog, to_int};
 
-/// DiskDome's folder as Settings names it (§ 6.10), whoever the user is.
-const FOLDER_SHOWN: &str = "%LOCALAPPDATA%\\DiskDome";
-
-/// Where the summaries are: the folder holding DiskDome's own (`%LOCALAPPDATA%` in the app, a temporary one in a test)
-/// and how a drive's root («C:\») gives its volume's serial number.
+/// Where the summaries are: the folder holding DiskDome's own (`%LOCALAPPDATA%` in the app, a temporary one in a test),
+/// how a drive's root («C:\») gives its volume's serial number, and its volume's capacity and free space, bytes.
 #[derive(Clone)]
 pub struct Store {
     pub base: PathBuf,
     pub serial: fn(&str) -> Option<u32>,
+    pub space: fn(&str) -> Option<(u64, u64)>,
 }
 
 impl Store {
-    /// The app's own: `%LOCALAPPDATA%` and Windows' serial numbers; none when Windows has no such folder.
+    /// The app's own: `%LOCALAPPDATA%`, Windows' serial numbers and free space; none when Windows has no such folder.
     pub fn system() -> Option<Self> {
         Some(Self {
             base: summaries::local_app_data()?,
             serial: summaries::volume_serial,
+            space: |root| {
+                diskdome_platform::volume_space(root).map(|space| (space.capacity, space.free))
+            },
         })
     }
 }
@@ -55,7 +56,8 @@ struct Listed {
 #[derive(Default)]
 struct State {
     store: Option<Store>,
-    /// Deleted, waiting for their notice to close: the last one is the notice's.
+    /// Deleted, waiting for their notice to close: one notice's «Undo» brings them all back (deleted one after the other
+    /// in Settings, which holds the notice until it closes, PM decision).
     pending: Vec<SavedScan>,
     /// Steps at every summary hidden, put back or deleted: a count of the summaries made before is stale.
     version: u64,
@@ -137,22 +139,29 @@ pub(crate) fn space_of(path: &Path) -> Option<(u64, u64)> {
     known.or_else(|| read(path).map(|summary| (summary.used, summary.free)))
 }
 
-/// A scan's date and time as the interface writes them («2026-11-17 21:14»).
-pub(crate) fn when_text(window: &MainWindow, time: u64) -> SharedString {
+fn local(time: u64) -> LocalTime {
     let unix = i64::try_from(time).unwrap_or(i64::MAX);
-    let local = local_time(unix, offset_at(unix));
-    window
-        .global::<ChangesWords>()
-        .invoke_when(local.date_text().into(), local.time_text().into())
+    local_time(unix, offset_at(unix))
+}
+
+/// A scan's date and time as the interface writes them («2026-11-17 21:14»).
+pub(crate) fn when_text(time: u64) -> SharedString {
+    local(time).date_time_text().into()
+}
+
+/// A scan's date («2026-11-17»).
+pub(crate) fn date_text(time: u64) -> SharedString {
+    local(time).date_text().into()
 }
 
 /// Hides `scan` of `drive` at once and offers «Undo» in a notice; it is deleted for good when that notice closes
-/// without it.
+/// without it. The notice counts the summaries waiting, which its «Undo» brings back together.
 pub(crate) fn delete_later(window: &MainWindow, scan: SavedScan, drive: SharedString) {
-    let name = when_text(window, scan.time);
-    STATE.with_borrow_mut(|state| {
+    let name = when_text(scan.time);
+    let count = STATE.with_borrow_mut(|state| {
         state.pending.push(scan);
         state.version += 1;
+        state.pending.len()
     });
     notices::show(
         window,
@@ -160,16 +169,19 @@ pub(crate) fn delete_later(window: &MainWindow, scan: SavedScan, drive: SharedSt
             what: NoticeWhat::SummaryDeleted,
             drive,
             name,
+            count: to_int(count),
+            count_text: whole_count_text(count as u64).into(),
             ..NoticeData::default()
         },
     );
     changed(window);
 }
 
-/// «Undo» on a summary's notice: the last one deleted comes back.
+/// «Undo» on a summary's notice: every summary waiting comes back.
 pub fn undo(window: &MainWindow) {
     let undone = STATE.with_borrow_mut(|state| {
-        let undone = state.pending.pop().is_some();
+        let undone = !state.pending.is_empty();
+        state.pending.clear();
         state.version += 1;
         undone
     });
@@ -178,17 +190,16 @@ pub fn undo(window: &MainWindow) {
     }
 }
 
-/// The window's notice went: every summary waiting is deleted for good, but the one whose notice replaced it.
+/// The window's notice went: every summary waiting is deleted for good, unless the notice was replaced by another
+/// summary's, whose «Undo» covers them all.
 fn notice_closed(window: &MainWindow, replaced: bool) {
-    let keep = replaced && notices::shown(window).what == NoticeWhat::SummaryDeleted;
-    let gone: Vec<SavedScan> = STATE.with_borrow_mut(|state| {
-        let at = state.pending.len().saturating_sub(usize::from(keep));
-        state.pending.drain(..at).collect()
-    });
-    delete_for_good(&gone);
+    if replaced && notices::shown(window).what == NoticeWhat::SummaryDeleted {
+        return;
+    }
+    flush();
 }
 
-/// Every summary waiting deleted for good: the app exits, so no notice can take one back any more.
+/// Every summary waiting deleted for good: its notice went, or the app exits, so no «Undo» can take one back any more.
 pub fn flush() {
     let gone = STATE.with_borrow_mut(|state| std::mem::take(&mut state.pending));
     delete_for_good(&gone);
@@ -249,6 +260,7 @@ pub fn install(window: &MainWindow) {
         }
     });
     let api = window.global::<SummariesApi>();
+    api.set_kept_last(to_int(KEPT_LAST));
     let weak = window.as_weak();
     api.on_toggled(move |id| {
         let Some(window) = weak.upgrade() else {
@@ -300,7 +312,7 @@ pub fn install(window: &MainWindow) {
         let Ok(serial) = u32::from_str_radix(&id, 16) else {
             return;
         };
-        let scans: Vec<SavedScan> = STATE.with_borrow_mut(|state| {
+        let (scans, none_waits) = STATE.with_borrow_mut(|state| {
             let scans: Vec<SavedScan> = state
                 .listed
                 .iter()
@@ -311,8 +323,12 @@ pub fn install(window: &MainWindow) {
                 .pending
                 .retain(|pending| scans.iter().all(|scan| scan.path != pending.path));
             state.version += 1;
-            scans
+            (scans, state.pending.is_empty())
         });
+        // A summary's notice left with nothing to bring back would offer an «Undo» that does nothing.
+        if none_waits && notices::shown(&window).what == NoticeWhat::SummaryDeleted {
+            notices::withdraw(&window);
+        }
         delete_for_good(&scans);
         changed(&window);
     });
@@ -329,7 +345,8 @@ pub fn install(window: &MainWindow) {
 /// Settings › Saved summaries opened: every drive's summaries listed and read on a worker, then shown.
 pub fn show(window: &MainWindow) {
     let api = window.global::<SummariesApi>();
-    api.set_folder(FOLDER_SHOWN.into());
+    // DiskDome's folder as Settings names it (§ 6.10), whoever the user is.
+    api.set_folder(format!("%LOCALAPPDATA%\\{APP}").into());
     let Some(store) = STATE.with_borrow(|state| state.store.clone()) else {
         api.set_rows(model(Vec::new()));
         api.set_total_text(size_text(0.0).into());
@@ -382,10 +399,6 @@ pub fn show(window: &MainWindow) {
 /// The rows of Settings › Saved summaries from what was listed, the summaries waiting for their notice left out: each
 /// drive with its scans under it when open, the newest first.
 fn show_rows(window: &MainWindow) {
-    let date = |time: u64| {
-        let unix = i64::try_from(time).unwrap_or(i64::MAX);
-        SharedString::from(local_time(unix, offset_at(unix)).date_text())
-    };
     let mut total = 0;
     let rows: Vec<SummaryRow> = STATE.with_borrow(|state| {
         let mut rows = Vec::new();
@@ -409,7 +422,7 @@ fn show_rows(window: &MainWindow) {
                 count: to_int(scans.len()),
                 count_text: whole_count_text(scans.len() as u64).into(),
                 size_text: size_text(bytes as f64).into(),
-                since: date(oldest.time),
+                since: date_text(oldest.time),
                 ..SummaryRow::default()
             });
             if !open {
@@ -418,7 +431,7 @@ fn show_rows(window: &MainWindow) {
             for (at, (scan, used)) in scans.iter().enumerate() {
                 rows.push(SummaryRow {
                     id: scan.path.to_string_lossy().as_ref().into(),
-                    name: when_text(window, scan.time),
+                    name: when_text(scan.time),
                     kept: match (at, scan.kept) {
                         (0, Kept::Last | Kept::Monthly) => SummaryKept::Now,
                         (_, Kept::Last) => SummaryKept::Last,

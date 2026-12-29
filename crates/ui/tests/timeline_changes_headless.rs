@@ -3,7 +3,9 @@
 //! over fake drives (`support/scan.rs`), C:'s summaries in a temporary folder each test makes and removes, never
 //! `%LOCALAPPDATA%`: two weeks ago, a week ago and the scan of now. The default is the scan before; a walk says it matches
 //! by path; a History point compares; a deleted summary is hidden at once, comes back with «Undo», moves the comparison
-//! to the scan before it, and goes for good only when its notice closes; the Overview names where the space went.
+//! to the scan before it, and goes for good only when its notice closes (through the window's Toast), or the app exits;
+//! deleted one after the other they wait and come back together; a drive's «Delete…» deletes all of it for good;
+//! History reads the store's capacity, never the real C:'s; the Overview names where the space went.
 
 #![cfg(feature = "kit")]
 
@@ -11,13 +13,13 @@ mod support;
 
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
-use diskdome_core::{Summary, Tree, stats};
+use diskdome_core::{DAY as DAY_SECONDS, Summary, Tree, stats};
 use diskdome_platform::summaries::{list_in, scans_folder_in};
 use diskdome_ui::generated::{
     ChangesApi, ChangesWords, MainWindow, MenuEntryKind, NavApi, NoticeApi, Section,
     SettingsSection, SummariesApi,
 };
-use diskdome_ui::saved_summaries::{Store, use_store};
+use diskdome_ui::saved_summaries::{Store, flush, use_store};
 use diskdome_ui::scan_time::now;
 use diskdome_ui::{notices, settings_dialog};
 use dome_ui_headless::Headless;
@@ -27,7 +29,7 @@ use support::tree::{add, empty};
 
 /// The serial every fake drive answers.
 const SERIAL: u32 = 0x1234_ABCD;
-const DAY: u64 = 86_400;
+const DAY: u64 = DAY_SECONDS as u64;
 
 /// A folder of the temporary directory holding DiskDome's summaries, removed with everything in it when the test ends.
 struct Scratch(PathBuf);
@@ -54,6 +56,11 @@ impl Drop for Scratch {
 
 fn serial(_root: &str) -> Option<u32> {
     Some(SERIAL)
+}
+
+/// Every fake drive's capacity and free space, as the fake volumes say them.
+fn space(_root: &str) -> Option<(u64, u64)> {
+    Some((CAPACITY, FREE))
 }
 
 /// C:'s root as the walk names it.
@@ -104,6 +111,7 @@ fn scanned(scratch: &Scratch, section: Section) -> (Headless, MainWindow, Saved)
     use_store(Some(Store {
         base: scratch.0.clone(),
         serial,
+        space,
     }));
     scan_to_the_end(&mut headless, &window, 0);
     window.global::<NavApi>().invoke_go(section);
@@ -128,6 +136,20 @@ fn summaries_open(headless: &mut Headless, window: &MainWindow) {
     wait_until(headless, || api.get_rows().row_count() == 1);
     api.invoke_toggled(format!("{SERIAL:08X}").into());
     wait_until(headless, || api.get_rows().row_count() == 4);
+}
+
+/// Settings › Saved summaries' «Delete» on the scan saved at `path`.
+fn delete(window: &MainWindow, path: &Path) {
+    window
+        .global::<SummariesApi>()
+        .invoke_scan_deleted(path.to_string_lossy().as_ref().into());
+}
+
+/// The week-old summary deleted from Settings, once the comparison has moved to the scan before it (the window's Toast
+/// has shown its notice meanwhile).
+fn week_deleted(headless: &mut Headless, window: &MainWindow, saved: &Saved) {
+    delete(window, &saved.week.1);
+    wait_until(headless, || compared(window) == Some(saved.two_weeks.0));
 }
 
 /// § 4.8: «The default is the scan before»; the scan of now is not offered.
@@ -175,10 +197,7 @@ fn a_deleted_summary_comes_back_with_undo() {
     let (mut headless, window, saved) = scanned(&scratch, Section::Timeline);
     summaries_open(&mut headless, &window);
     let api = window.global::<SummariesApi>();
-    api.invoke_scan_deleted(saved.week.1.to_string_lossy().as_ref().into());
-    wait_until(&mut headless, || {
-        compared(&window) == Some(saved.two_weeks.0)
-    });
+    week_deleted(&mut headless, &window, &saved);
     assert_eq!(api.get_rows().row_count(), 3, "hidden at once");
     assert!(saved.week.1.exists(), "not deleted while «Undo» can come");
     window
@@ -194,12 +213,7 @@ fn a_deleted_summary_goes_when_its_notice_closes() {
     let scratch = Scratch::new("close");
     let (mut headless, window, saved) = scanned(&scratch, Section::Timeline);
     summaries_open(&mut headless, &window);
-    window
-        .global::<SummariesApi>()
-        .invoke_scan_deleted(saved.week.1.to_string_lossy().as_ref().into());
-    wait_until(&mut headless, || {
-        compared(&window) == Some(saved.two_weeks.0)
-    });
+    week_deleted(&mut headless, &window, &saved);
     window.global::<NoticeApi>().invoke_closed(false);
     assert!(!saved.week.1.exists());
     assert_eq!(list_in(&scratch.0, SERIAL).expect("listed").len(), 2);
@@ -212,4 +226,76 @@ fn the_overview_says_where_the_space_went() {
     let (_headless, window, _saved) = scanned(&scratch, Section::Overview);
     let since = window.global::<ChangesWords>().invoke_since();
     assert!(since.contains("Mostly Users ("), "{since}");
+}
+
+/// PM decision: deleted one after the other in Settings, the summaries wait together (the second notice replaces the
+/// first through the window's Toast) and one «Undo» brings them all back.
+#[test]
+fn summaries_deleted_one_after_the_other_come_back_together() {
+    let scratch = Scratch::new("stack");
+    let (mut headless, window, saved) = scanned(&scratch, Section::Timeline);
+    summaries_open(&mut headless, &window);
+    let api = window.global::<SummariesApi>();
+    week_deleted(&mut headless, &window, &saved);
+    delete(&window, &saved.two_weeks.1);
+    wait_until(&mut headless, || api.get_rows().row_count() == 2);
+    assert_eq!(notices::shown(&window).count, 2, "the notice counts both");
+    assert!(
+        saved.week.1.exists(),
+        "the first waits under the second's notice"
+    );
+    window
+        .global::<NoticeApi>()
+        .invoke_acted(notices::shown(&window));
+    wait_until(&mut headless, || api.get_rows().row_count() == 4);
+    assert!(saved.week.1.exists() && saved.two_weeks.1.exists());
+}
+
+/// § 6.10: the window's Toast putting the notice away deletes the summary for good (the `closed` hook of `app.slint`).
+#[test]
+fn a_summary_goes_when_the_toast_puts_its_notice_away() {
+    let scratch = Scratch::new("toast");
+    let (mut headless, window, saved) = scanned(&scratch, Section::Timeline);
+    summaries_open(&mut headless, &window);
+    week_deleted(&mut headless, &window, &saved);
+    notices::withdraw(&window);
+    wait_until(&mut headless, || !saved.week.1.exists());
+    assert!(saved.two_weeks.1.exists());
+}
+
+/// § 6.10: a drive's «Delete…» deletes every summary of it for good, the one waiting for «Undo» too.
+#[test]
+fn a_drive_deleted_loses_every_summary() {
+    let scratch = Scratch::new("drive");
+    let (mut headless, window, saved) = scanned(&scratch, Section::Timeline);
+    summaries_open(&mut headless, &window);
+    delete(&window, &saved.week.1);
+    window
+        .global::<SummariesApi>()
+        .invoke_drive_deleted(format!("{SERIAL:08X}").into());
+    assert!(list_in(&scratch.0, SERIAL).expect("listed").is_empty());
+    assert!(!saved.week.1.exists());
+}
+
+/// A summary waiting for «Undo» goes for good when the app exits.
+#[test]
+fn a_summary_waiting_goes_when_the_app_exits() {
+    let scratch = Scratch::new("flush");
+    let (mut headless, window, saved) = scanned(&scratch, Section::Timeline);
+    summaries_open(&mut headless, &window);
+    delete(&window, &saved.week.1);
+    flush();
+    assert!(!saved.week.1.exists());
+    assert!(saved.two_weeks.1.exists());
+}
+
+/// History's capacity is the store's (the fake volume's), never the capacity of the PC's real C:.
+#[test]
+fn history_reads_the_capacity_from_the_store() {
+    let scratch = Scratch::new("space");
+    let (_headless, window, _saved) = scanned(&scratch, Section::Timeline);
+    assert_eq!(
+        window.global::<ChangesApi>().get_y_axis().max,
+        CAPACITY as f32
+    );
 }

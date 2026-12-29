@@ -224,10 +224,13 @@ export global NoticeWords {
                 action: @tr("Undo"),
             };
         }
-        // § 4.8, § 6.10: one saved summary deleted; it goes for good when the notice closes without «Undo».
+        // § 4.8, § 6.10: `count` saved summaries deleted (one after the other in Settings), the last `name` of `drive`;
+        // they go for good when the notice closes without «Undo», which brings them all back.
         if data.what == NoticeWhat.summary-deleted {
             return {
-                text: @tr("Summary of {0} from {1} deleted", data.drive, data.name),
+                text: data.count > 1
+                    ? @tr("{0} summary deleted" | "{0} summaries deleted" % data.count, data.count-text)
+                    : @tr("Summary of {0} from {1} deleted", data.drive, data.name),
                 kind: NoticeKind.info,
                 action: @tr("Undo"),
             };

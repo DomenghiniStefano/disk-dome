@@ -62,6 +62,8 @@ export global ChangesApi {
     in property <bool> forecast;
     in property <bool> growing;
     in property <string> full-text;
+    // How many weeks back the trend looks (`TREND_WEEKS`), set once by Rust.
+    in property <int> trend-weeks;
 
     // An entry of «compared with…»: a scan's time, or «manage».
     callback scan-chosen(id: string);
@@ -78,11 +80,6 @@ export global ChangesWords {
     out property <string> monthly: @tr("One a month");
     out property <string> manage: @tr("Manage saved scans…");
     out property <string> no-forecast: @tr("Not enough scans for a forecast yet");
-
-    // A scan's date and time («2026-11-17 21:14»).
-    public pure function when(date: string, time: string) -> string {
-        return @tr("{0} {1}", date, time);
-    }
 
     // How long ago a scan ran, in days.
     public pure function ago(days: int) -> string {
@@ -125,8 +122,8 @@ export global ChangesWords {
     // History's caption: the forecast, or why there is none.
     public pure function forecast() -> string {
         return !ChangesApi.forecast ? ChangesWords.no-forecast
-            : ChangesApi.growing ? @tr("At this pace {0} is full around {1}: a projection of the last 10 weeks.", ChangesApi.drive, ChangesApi.full-text)
-            : @tr("At this pace the used space of {0} does not grow: a projection of the last 10 weeks.", ChangesApi.drive);
+            : ChangesApi.growing ? @tr("At this pace {0} is full around {1}: a projection of the last {n} week." | "At this pace {0} is full around {1}: a projection of the last {n} weeks." % ChangesApi.trend-weeks, ChangesApi.drive, ChangesApi.full-text)
+            : @tr("At this pace the used space of {0} does not grow: a projection of the last {n} week." | "At this pace the used space of {0} does not grow: a projection of the last {n} weeks." % ChangesApi.trend-weeks, ChangesApi.drive);
     }
 
     // The Overview's line (§ 4.5): since when, the net change, and where it mostly went.
@@ -140,7 +137,7 @@ export global ChangesWords {
     }
 }
 
-// Why a saved scan is kept (§ 4.8): it is the scan of now, among the last 30, or its month's.
+// Why a saved scan is kept (§ 4.8): it is the scan of now, among the last ones, or its month's.
 export enum SummaryKept { now, last, monthly }
 
 // One row of Settings › Saved summaries: a drive's, with its scans under it while open, or one scan's.
@@ -168,6 +165,8 @@ export global SummariesApi {
     // Every summary's size, and DiskDome's folder.
     in property <string> total-text;
     in property <string> folder;
+    // How many of the last scans are kept (the engine's `KEPT_LAST`), set once by Rust.
+    in property <int> kept-last;
 
     // A drive's row opened or closed.
     callback toggled(id: string);
@@ -193,7 +192,7 @@ export global SummariesWords {
     // «the scan of now · 666 GB used».
     public pure function scan-detail(row: SummaryRow) -> string {
         let kept = row.kept == SummaryKept.now ? @tr("the scan of now")
-            : row.kept == SummaryKept.last ? @tr("among the last 30") : @tr("one a month");
+            : row.kept == SummaryKept.last ? @tr("among the last {n}" | "among the last {n}" % SummariesApi.kept-last) : @tr("one a month");
         return row.used-text == "" ? kept : @tr("{0} · {1} used", kept, row.used-text);
     }
 

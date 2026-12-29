@@ -6,7 +6,7 @@
 //! act); until then nothing saved is the scan shown, and every summary can be compared with. The rows are the folders
 //! where the change is (none of their folders holds more than `DOMINANT_PERCENT` of it), the moved ones one line each,
 //! then «Other folders», so they add up to the net change. History draws every scan's used space and, with a steady
-//! trend over the last 10 weeks, the forecast. A row opens its folder in Explore; a point, or «compared with…»'s menu,
+//! trend over the last `TREND_WEEKS` weeks, the forecast. A row opens its folder in Explore; a point, or «compared with…»'s menu,
 //! compares with that scan. Nothing here changes a file (rule 3); deleting a summary is Settings' (§ 6.10).
 //!
 //! `show` is called where the Overview's and the Timeline's are, and when the saved summaries change.
@@ -18,7 +18,8 @@ use std::path::{MAIN_SEPARATOR, PathBuf};
 use diskdome_core::protected::find;
 use diskdome_core::views::DOMINANT_PERCENT;
 use diskdome_core::{
-    Change, LocalDays, MatchedBy, MovedFolder, SharedTree, Stats, Summary, compare,
+    Change, DAY as DAY_SECONDS, LocalDays, MatchedBy, MovedFolder, SharedTree, Stats, Summary,
+    compare,
 };
 use diskdome_platform::clock::offset_at;
 use diskdome_platform::summaries::{self, Kept, SavedScan};
@@ -31,8 +32,7 @@ use crate::generated::{
     MenuEntry, MenuEntryKind, NavApi, Section,
 };
 use crate::navigation::{self, Drill};
-use crate::saved_summaries::{self, Store, when_text};
-use crate::scan_time::local_time;
+use crate::saved_summaries::{self, Store, date_text, when_text};
 use crate::table_cells::size_text;
 use crate::{explore, model};
 
@@ -45,7 +45,7 @@ pub const TREND_WEEKS: u64 = 10;
 pub const TREND_MIN_POINTS: usize = 4;
 pub const TREND_MIN_WEEKS: u64 = 4;
 pub const TREND_MIN_R2: f64 = 0.8;
-const DAY: u64 = 86_400;
+const DAY: u64 = DAY_SECONDS as u64;
 const WEEK: u64 = 7 * DAY;
 /// The Overview's line names the largest rows, at most this many.
 const TOP_ROWS: usize = 2;
@@ -151,6 +151,7 @@ pub fn install(window: &MainWindow) {
         chosen: Vec::new(),
     }));
     let api = window.global::<ChangesApi>();
+    api.set_trend_weeks(crate::to_int(TREND_WEEKS as usize));
     let weak = window.as_weak();
     api.on_scan_chosen(move |id| {
         let Some(window) = weak.upgrade() else {
@@ -290,6 +291,7 @@ pub fn show(window: &MainWindow) {
 
 /// What `show` finds for `drive`'s `tree`: the count on screen when it is current, else the drive's kept count of the
 /// same scan, current or not. Filters change nothing here: a summary holds no file to filter.
+/// [`Counting::refresh`], where a count is current only for the scan chosen and the summaries as they are.
 fn refresh(
     c: &TimelineChanges,
     drive: &str,
@@ -297,30 +299,19 @@ fn refresh(
     chosen: Option<u64>,
     version: u64,
 ) -> Refresh {
-    let current = |key: &Key, kept_chosen: Option<u64>, kept_version: u64| {
-        key.is_of(drive, tree, None) && kept_chosen == chosen && kept_version == version
-    };
-    if c.shown
+    let shown = c
+        .shown
         .as_ref()
-        .is_some_and(|s| current(&s.key, s.chosen, s.version))
-    {
-        return Refresh::OnScreen;
-    }
-    let kept = c
-        .counting
-        .counts
-        .iter()
-        .position(|kept| kept.key.drive == drive && kept.key.is_of_tree(tree));
-    match kept {
-        Some(at) => {
-            let kept = &c.counting.counts[at];
-            if current(&kept.key, kept.chosen, kept.version) {
-                Refresh::Kept(at)
-            } else {
-                Refresh::KeptStale(at)
-            }
+        .filter(|s| s.chosen == chosen && s.version == version)
+        .map(|s| &s.key);
+    match c.counting.refresh(shown, drive, tree, None) {
+        Refresh::Kept(at)
+            if c.counting.counts[at].chosen != chosen
+                || c.counting.counts[at].version != version =>
+        {
+            Refresh::KeptStale(at)
         }
-        None => Refresh::Uncounted,
+        refresh => refresh,
     }
 }
 
@@ -345,7 +336,7 @@ fn count(job: Job) -> Counted {
         .into_iter()
         .filter(|scan| !job.hidden.contains(&scan.path))
         .collect();
-    let space = diskdome_platform::volume_space(&job.root).map(|s| (s.capacity, s.free));
+    let space = (job.store.space)(&job.root);
     let (now, edited) = {
         let tree = read(&job.tree);
         (
@@ -571,10 +562,6 @@ fn show_kept(window: &MainWindow, at: usize) {
     let words = window.global::<ChangesWords>();
     let local = LocalDays::new(offset_at);
     let day = |time: u64| local.day(u32::try_from(time).unwrap_or(u32::MAX));
-    let date = |time: u64| {
-        let unix = i64::try_from(time).unwrap_or(i64::MAX);
-        SharedString::from(local_time(unix, offset_at(unix)).date_text())
-    };
     let bytes = |b: u64| SharedString::from(size_text(b as f64));
     with(|c| {
         let counted = &c.counting.counts[at];
@@ -597,7 +584,7 @@ fn show_kept(window: &MainWindow, at: usize) {
             let changes = &compared.changes;
             api.set_net_text(signed_size(changes.net).into());
             api.set_net_zero(changes.net == 0);
-            api.set_compared_text(when_text(window, compared.time));
+            api.set_compared_text(when_text(compared.time));
             api.set_compared_days(days_before(compared.time));
             api.set_before_used(bytes(compared.before_used));
             api.set_after_used(bytes(now_used));
@@ -671,7 +658,7 @@ fn show_kept(window: &MainWindow, at: usize) {
                 .map(|(place, scan)| MenuEntry {
                     id: scan.time.to_string().into(),
                     kind: MenuEntryKind::Radio,
-                    label: when_text(window, scan.time),
+                    label: when_text(scan.time),
                     hint: words.invoke_scan_hint(
                         place == 0,
                         days_before(scan.time),
@@ -719,7 +706,7 @@ fn show_kept(window: &MainWindow, at: usize) {
             .iter()
             .enumerate()
             .map(|(place, &(time, used, _))| {
-                let when = when_text(window, time);
+                let when = when_text(time);
                 ChartPoint {
                     x: x_of(time),
                     y: used as f32,
@@ -764,11 +751,11 @@ fn show_kept(window: &MainWindow, at: usize) {
         api.set_x_ticks(model(vec![
             ChartTick {
                 value: 0.0,
-                label: date(first),
+                label: date_text(first),
             },
             ChartTick {
                 value: x_of(now),
-                label: date(now),
+                label: date_text(now),
             },
         ]));
         api.set_y_ticks(model(vec![
@@ -989,7 +976,10 @@ mod tests {
 
     #[test]
     fn a_trend_needs_its_points_and_its_weeks() {
-        let few = weekly(TREND_MIN_POINTS as u64 - 1, |week| 100 + week);
+        // Spread over six weeks, so only the count of points can refuse them.
+        let few: Vec<(u64, u64)> = (0..TREND_MIN_POINTS as u64 - 1)
+            .map(|at| (at * 3 * WEEK, 100 + at))
+            .collect();
         assert_eq!(trend(&few), None, "too few points");
         let days: Vec<(u64, u64)> = (0..10).map(|d| (d * DAY, 100 + d)).collect();
         assert_eq!(trend(&days), None, "under four weeks of scans");

@@ -1,6 +1,6 @@
 // Settings › Saved summaries (§ 6.10, § 4.8 «Saved summaries»): what DiskDome keeps and why, then one row per drive
 // (its name, «31 summaries · 74.2 MB · since 2025-10-24», «Delete…»), which opens to its scans, one per row (date and
-// time, «the scan of now», «among the last 30» or «one a month», the used space), each with «Delete» but the scan of
+// time, «the scan of now», «among the last 30» (the engine's count) or «one a month», the used space), each with «Delete» but the scan of
 // now. A scan's «Delete» hides it at once and the window's notice offers «Undo» (Rust, `src/saved_summaries.rs`,
 // deletes it for good when that notice closes); a drive's «Delete…» asks in place, «Delete» `danger` and «Cancel», the
 // default, which takes the focus. Under the list the total and DiskDome's folder with «Open the folder». Rust lists the
@@ -28,7 +28,7 @@ export component SettingsSummaries inherits VerticalLayout {
     spacing: Spacing.group-gap;
 
     Label {
-        text: @tr("DiskDome keeps a summary of every scan, only on this PC: the last 30 and one per month. Timeline, History and \"Since yesterday\" use them.");
+        text: @tr("DiskDome keeps a summary of every scan, only on this PC: the last {n} and one per month. Timeline, History and \"Since yesterday\" use them." | "DiskDome keeps a summary of every scan, only on this PC: the last {n} and one per month. Timeline, History and \"Since yesterday\" use them." % SummariesApi.kept-last);
         tone: InkTone.muted;
         wrap: LabelWrap.word;
     }

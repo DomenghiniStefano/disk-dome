@@ -559,7 +559,9 @@ tree). A row is a folder none of whose folders holds more than 35 % of its chang
 another, at most 8, then the moved folders, then «Other folders». The forecast needs a steady trend: a least-squares
 line over the summaries of the last 10 weeks, at least 4 of them over at least 4 weeks, R² ≥ 0.8; it runs as far ahead
 as it looks back, or to the day the drive is full. A summary deleted is hidden at once and deleted for good when its
-notice closes without «Undo», or when the app exits; inside Settings the notice waits for the dialog to close. A drive's
+notice closes without «Undo», or when the app exits; inside Settings the notice waits for the dialog to close, and
+summaries deleted one after the other wait together under one notice that counts them, whose «Undo» brings them all
+back. A drive's
 «Delete…» deletes every summary of it for good, after asking. Folders and network paths leave no summary, so their
 Timeline shows neither these cards nor «From the next scan». Not done, waiting for Dome UI: «compared with…» sits under
 the card's header (the `Card` has no slot for a control there) and has no trailing `chevron-down` (`MenuButton` has no
