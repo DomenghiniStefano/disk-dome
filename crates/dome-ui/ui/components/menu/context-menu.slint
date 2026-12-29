@@ -75,6 +75,9 @@ export component ContextMenu {
         // A click on the area leaves the focus where it is: taken here, it would clear the selection of the text the
         // menu is about to copy.
         focus-on-click: false;
+        // Nor by Tab: it is no stop of its own, only where the keys of the stops inside it end up (a stop the user
+        // could not see, with no ring and nothing to say).
+        focus-on-tab-navigation: false;
         // The focused child's unused keys arrive here, even while the area is disabled: Slint hands a key up to a
         // disabled `FocusScope` too, so a disabled area asks for nothing itself.
         key-pressed(event) => {
