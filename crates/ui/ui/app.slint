@@ -194,6 +194,11 @@ export {
 } from "screens/overview-api.slint";
 export { OperationsApi } from "screens/main-status-bar.slint";
 export {
+    PaletteApi,
+    PaletteSetting,
+    PaletteTexts,
+} from "screens/command-palette.slint"; // The command palette (`src/palette.rs`).
+export {
     ConflictApi,
     ConflictChoice,
     ConflictNewer,
@@ -214,33 +219,30 @@ export {
     ScanNotice,
     ScanView,
 } from "screens/scan-api.slint";
-export {
-    PaletteApi,
-    PaletteSetting,
-    PaletteTexts,
-} from "screens/command-palette.slint"; // The command palette (`src/palette.rs`).
 export { SelectionApi, SelectionTexts } from "screens/selection-api.slint";
 export {
     SettingsApi,
     SettingsChoice,
     SettingsDrive,
+    SettingsLook,
     SettingsSection,
     SettingsSwitch,
 } from "screens/settings-api.slint"; // The Settings dialog (`src/settings_dialog.rs`).
+export {
+    ShortcutArea,
+    ShortcutGroup,
+    ShortcutKeys,
+    ShortcutKey,
+    ShortcutRow,
+    ShortcutsApi,
+    ShortcutsTexts,
+} from "screens/shortcuts-dialog.slint"; // The keyboard shortcuts (`src/shortcuts.rs`).
 export {
     StatCard,
     StatRow,
     StatisticsApi,
     StatisticsWords,
 } from "screens/statistics.slint";
-export {
-    ShortcutArea,
-    ShortcutGroup,
-    ShortcutKey,
-    ShortcutRow,
-    ShortcutsApi,
-    ShortcutsTexts,
-} from "screens/shortcuts-dialog.slint"; // The keyboard shortcuts (`src/shortcuts.rs`).
 export { TimelineApi, TimelineWords } from "screens/timeline.slint";
 export { WindowApi } from "screens/title-bar.slint";
 

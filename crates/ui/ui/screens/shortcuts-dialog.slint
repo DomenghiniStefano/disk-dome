@@ -1,7 +1,7 @@
 // ShortcutsDialog (§ 6.19 «Keyboard shortcuts»): Ctrl+\ or the app menu open it, Dome UI's `Dialog` 780 px wide with
 // «Search an action or a key» at the end of its title row. The shortcuts of § 6.2 by area in two columns (General,
 // Drives and sections, Search and filter, Explore, Selection, Files), each row the action and its keys as `Kbd` caps in
-// the interface's words (Maiusc, Canc, Invio, PagSu in Italian). Rust lists them from the commands' one list and the
+// the interface's words (Maiusc, Canc, Invio, PagSu in Italian), a key with alternatives one group each, «or» between. Rust lists them from the commands' one list and the
 // keys no command has (`src/shortcuts.rs`) and filters them by the text searched, an action's words or its keys
 // («ctrl+e»); with nothing found it says so. The footer's note and «Close», the default and Esc's. It covers the window.
 //
@@ -20,13 +20,17 @@ import {
     Spacing,
     TypeStep,
 } from "@dome-ui";
-import { CommandTexts } from "commands.slint";
 
-// One shortcut: the action, its keys one cap each, and the whole as a screen reader says it («Ctrl+Maiusc+E»).
+// One way to press a shortcut: its keys one cap each, and the whole as a screen reader says it («Ctrl+Maiusc+E»).
+export struct ShortcutKeys {
+    caps: [string],
+    spoken: string,
+}
+
+// One shortcut: the action and its keys, one entry per alternative («Backspace» or «Alt+↑»).
 export struct ShortcutRow {
     action: string,
-    keys: [string],
-    spoken: string,
+    keys: [ShortcutKeys],
 }
 
 // An area's title and its shortcuts.
@@ -91,31 +95,21 @@ export global ShortcutsTexts {
             : @tr("Move the focus to the notice, or between the zones");
     }
 
-    // Its keys, one cap each, as Windows writes them in the interface's language.
-    public pure function keys(key: ShortcutKey) -> [string] {
-        return key == ShortcutKey.move-in-table ? [
-            "↑",
-            "↓",
-            CommandTexts.page-up,
-            CommandTexts.page-down,
-            @tr("Home"),
-            @tr("End")
-        ]
-            : key == ShortcutKey.expand-collapse ? ["→", "←"]
-            : key == ShortcutKey.expand-subtree ? [@tr("Num *")]
-            : key == ShortcutKey.sort-column ? [CommandTexts.ctrl, CommandTexts.shift, "1…9"]
-            : key == ShortcutKey.table-header ? [CommandTexts.tab]
-            : key == ShortcutKey.map-up ? [@tr("Backspace"), CommandTexts.alt, "↑"]
-            : key == ShortcutKey.select-level ? [CommandTexts.ctrl, "A"]
-            : key == ShortcutKey.escape ? [@tr("Esc")]
-            : key == ShortcutKey.context-menu ? [@tr("Menu"), CommandTexts.shift, "F10"]
-            : ["F6"];
-    }
+    // The keys' names Windows translates, which no command uses; the arrows, the modifiers and the pages are the
+    // commands' (`src/commands.rs`, `CommandTexts`).
+    out property <string> home: @tr("Home");
+    out property <string> end: @tr("End");
+    out property <string> num-star: @tr("Num *");
+    out property <string> backspace: @tr("Backspace");
+    out property <string> esc: @tr("Esc");
+    out property <string> menu-key: @tr("Menu");
+    // Between two ways to press one shortcut.
+    out property <string> either: @tr("or");
 
     out property <string> nothing: @tr("No shortcut matches this search.");
 }
 
-// One shortcut's row: the action, then its caps.
+// One shortcut's row: the action, then each way to press it, «or» between.
 component ShortcutLine inherits HorizontalLayout {
     in property <ShortcutRow> shortcut;
 
@@ -126,9 +120,18 @@ component ShortcutLine inherits HorizontalLayout {
         horizontal-stretch: 1;
     }
 
-    KbdGroup {
-        keys: root.shortcut.keys;
-        label: root.shortcut.spoken;
+    for keys[index] in root.shortcut.keys: HorizontalLayout {
+        spacing: Spacing.label-gap;
+
+        if index > 0: Label {
+            text: ShortcutsTexts.either;
+            tone: InkTone.muted;
+        }
+
+        KbdGroup {
+            keys: keys.caps;
+            label: keys.spoken;
+        }
     }
 }
 

@@ -160,8 +160,8 @@ enum Stop {
     Tabs,
     /// ↓ opens «+».
     Picker,
-    /// ↓ opens the app menu, which holds every entry of § 6.19: Help and Report a problem run, the others wait for
-    /// their cards.
+    /// ↓ opens the app menu, which holds every entry of § 6.19: Export and About wait for their cards, the
+    /// others run.
     AppMenu,
     /// Space on Start's first card asks to scan.
     Content,
@@ -174,8 +174,8 @@ const TAB_LIMIT: usize = 8;
 /// The app menu's entries (§ 6.19), and whether each runs already (`src/commands.rs`).
 const APP_MENU: [(&str, bool); 7] = [
     ("Export…", false),
-    ("Command palette", false),
-    ("Keyboard shortcuts", false),
+    ("Command palette", true),
+    ("Keyboard shortcuts", true),
     ("Settings", true),
     ("Help", true),
     ("Report a problem", true),

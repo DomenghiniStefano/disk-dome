@@ -1,8 +1,10 @@
 //! The command palette and the keyboard shortcuts (`crates/ui/src/palette.rs`, `crates/ui/src/shortcuts.rs`,
 //! `docs/screens.md` § 6.19) in the main window over fake drives (`support/scan.rs`): Ctrl+K opens the palette on its
-//! groups, typing lists the matching commands with a disabled one's reason in place of its shortcut, Enter runs the
-//! highlighted row and remembers it, a file found by name opens Explore with it selected; Ctrl+\ opens
-//! the shortcuts by area, and their search finds an action by its keys.
+//! groups (not itself), typing lists the matching commands with a disabled one's reason in place of its shortcut, at most
+//! 8 commands and 3 settings, Enter runs the highlighted row and remembers it, Esc closes it whatever its text, a file
+//! found by name (accents aside) is highlighted once found and opens Explore with it selected, an older text's answer is
+//! never shown, a setting, a saved filter and a drive each do their part, a saved filter waits for a scan; Ctrl+\ opens
+//! the shortcuts by area, and their search finds an action by its keys, any of its ways to press it.
 
 #![cfg(feature = "kit")]
 
@@ -10,8 +12,14 @@ mod support;
 
 use diskdome_ui::commands::{self, Command};
 use diskdome_ui::explore_tree::read;
-use diskdome_ui::generated::{MainWindow, MenuEntry, MenuEntryKind, PaletteApi, ShortcutsApi};
-use diskdome_ui::{explore, settings};
+use std::path::Path;
+use std::time::Duration;
+
+use diskdome_ui::generated::{
+    DrivesApi, FiltersApi, MainWindow, MenuEntry, MenuEntryKind, PaletteApi, SettingsApi,
+    SettingsSection, ShortcutsApi,
+};
+use diskdome_ui::{drives, explore, scan, settings};
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::named;
 use dome_ui_headless::waits::{PAST_BASE, PAST_FAST, PAST_SEARCH_REST};
@@ -44,6 +52,23 @@ fn titles(window: &MainWindow) -> Vec<String> {
         .collect()
 }
 
+/// The labels of `rows`.
+fn labels(rows: &[MenuEntry]) -> Vec<String> {
+    rows.iter().map(|entry| entry.label.to_string()).collect()
+}
+
+/// The id of the row `label` among the palette's rows.
+fn id_of(window: &MainWindow, label: &str) -> String {
+    entries(window)
+        .into_iter()
+        .find(|entry| entry.label == label)
+        .map(|entry| entry.id.to_string())
+        .unwrap_or_else(|| panic!("a row {label}"))
+}
+
+/// How long a search of the fake drive's few entries takes the worker at most, in real time.
+const WORKER_RUN: Duration = Duration::from_millis(300);
+
 /// The rows of the group `title`.
 fn group(window: &MainWindow, title: &str) -> Vec<MenuEntry> {
     entries(window)
@@ -65,6 +90,10 @@ fn ctrl_k_opens_the_palette_on_the_sections_and_the_app_menu() {
         "the palette is open"
     );
     assert_eq!(titles(&window), ["Sections", "DiskDome"]);
+    assert!(
+        !labels(&group(&window, "DiskDome")).contains(&"Command palette".to_owned()),
+        "the palette does not list itself"
+    );
     let sections: Vec<String> = group(&window, "Sections")
         .iter()
         .map(|entry| entry.label.to_string())
@@ -141,8 +170,7 @@ fn a_file_found_by_name_opens_explore_with_it_selected() {
             .iter()
             .any(|entry| entry.label == "pagefile.sys")
     });
-    // Nothing matched as it was typed: the first row is highlighted by the arrow.
-    headless.key(Key::DownArrow);
+    // Nothing matched as it was typed: the row found later is highlighted as it arrives.
     headless.key(Key::Return);
     headless.wait(PAST_FAST);
     assert_eq!(explore::selection("C:"), vec![pagefile]);
@@ -215,4 +243,133 @@ fn the_shortcuts_search_finds_an_action_by_its_keys() {
         .len(),
         1
     );
+}
+
+/// § 6.19 «Typing»: at most 8 commands and 3 settings.
+#[test]
+fn the_commands_and_the_settings_are_capped() {
+    let (mut headless, window, _walks) = open_main();
+    open_palette(&mut headless);
+    headless.type_keys("c");
+    assert_eq!(
+        group(&window, "Commands").len(),
+        8,
+        "«c» starts more than 8"
+    );
+    headless.key(Key::Backspace);
+    headless.type_keys("theme");
+    assert_eq!(group(&window, "Settings").len(), 3, "4 rows hold «theme»");
+}
+
+/// § 6.19 «Keys»: Esc closes the palette at once, its text not cleared first.
+#[test]
+fn esc_closes_the_palette_whatever_its_text() {
+    let (mut headless, window, _walks) = open_main();
+    open_palette(&mut headless);
+    headless.type_keys("export");
+    headless.key(Key::Escape);
+    headless.wait(PAST_FAST);
+    assert!(named(&window, FIELD, AccessibleRole::TextInput).is_empty());
+}
+
+/// The name search answers the latest text only: the answer for «pa», ended while «photo» waited, is dropped.
+#[test]
+fn an_older_texts_answer_is_never_shown() {
+    let (mut headless, window, _walks) = open_main();
+    scan_to_the_end(&mut headless, &window, 0);
+    open_palette(&mut headless);
+    // No clock moves while typing: no poll runs, and «photo» waits for «pa»'s search.
+    headless.type_keys("pa");
+    headless.key(Key::Backspace);
+    headless.key(Key::Backspace);
+    headless.type_keys("photo");
+    std::thread::sleep(WORKER_RUN);
+    headless.wait(scan::POLL);
+    assert!(
+        !labels(&group(&window, "Folders and files")).contains(&"pagefile.sys".to_owned()),
+        "«pa»'s answer is dropped"
+    );
+    wait_until(&mut headless, || {
+        labels(&group(&window, "Folders and files")) == ["photo.jpg"]
+    });
+}
+
+/// § 6.19 «Keys»: a setting opens Settings on its section.
+#[test]
+fn a_setting_opens_settings_on_its_section() {
+    let (mut headless, window, _walks) = open_main();
+    open_palette(&mut headless);
+    headless.type_keys("theme dark");
+    let id = id_of(&window, "Theme: Dark");
+    window.global::<PaletteApi>().invoke_chosen(id.into());
+    headless.settle();
+    let api = window.global::<SettingsApi>();
+    assert!(api.get_shown());
+    assert_eq!(api.get_section(), SettingsSection::Appearance);
+}
+
+/// § 6.19: a saved filter applies to a scan: without one shown it waits, dimmed, with its reason; with one it applies.
+#[test]
+fn a_saved_filter_waits_for_a_scan_then_applies() {
+    let (mut headless, window, _walks) = open_main();
+    open_palette(&mut headless);
+    headless.type_keys("size");
+    let waiting = group(&window, "Saved filters");
+    assert!(!waiting.is_empty());
+    for row in &waiting {
+        assert!(row.disabled, "{}", row.label);
+        assert_eq!(row.shortcut, "Scan the drive first", "{}", row.label);
+    }
+    headless.key(Key::Escape);
+    headless.wait(PAST_FAST);
+
+    scan_to_the_end(&mut headless, &window, 0);
+    open_palette(&mut headless);
+    headless.type_keys("size");
+    let row = group(&window, "Saved filters").remove(0);
+    assert!(!row.disabled);
+    window.global::<PaletteApi>().invoke_chosen(row.id);
+    headless.settle();
+    assert!(window.global::<FiltersApi>().get_chips().row_count() > 0);
+}
+
+/// § 6.19: a drive or an open folder opens its tab.
+#[test]
+fn a_drive_row_opens_its_tab() {
+    let (mut headless, window, _walks) = open_main();
+    let place = drives::open_folder(&window, Path::new(r"C:\Users"));
+    let api = window.global::<DrivesApi>();
+    api.set_current_index(1);
+    headless.settle();
+    open_palette(&mut headless);
+    headless.type_keys("users");
+    let id = id_of(&window, "Users");
+    window.global::<PaletteApi>().invoke_chosen(id.into());
+    headless.settle();
+    assert_eq!(api.get_current_index(), place);
+}
+
+/// § 6.19: a key with two ways to press it shows both, each said on its own, and either is found.
+#[test]
+fn a_shortcut_with_alternatives_is_found_by_either() {
+    let (mut headless, window, _walks) = open_main();
+    headless.chord(&[Key::Control], "\\");
+    headless.wait(PAST_BASE);
+    headless.type_keys("alt+↑");
+    headless.wait(PAST_SEARCH_REST);
+    let api = window.global::<ShortcutsApi>();
+    let rows: Vec<_> = api
+        .get_left()
+        .iter()
+        .chain(api.get_right().iter())
+        .flat_map(|group| group.rows.iter().collect::<Vec<_>>())
+        .collect();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].action, "Map: up one level");
+    let spoken: Vec<String> = rows[0]
+        .keys
+        .iter()
+        .map(|keys| keys.spoken.to_string())
+        .collect();
+    assert_eq!(spoken, ["Backspace", "Alt+↑"]);
 }

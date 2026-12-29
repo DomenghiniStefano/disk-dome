@@ -32,10 +32,14 @@ const HELP_PATH: &str = "#readme";
 const NEW_ISSUE_PATH: &str = "/issues/new?body=";
 /// The bytes a URL query carries as they are (RFC 3986's unreserved ones besides letters and digits).
 const UNRESERVED: &[u8] = b"-_.~";
-/// The arrows as every language writes them in a shortcut.
-const LEFT_ARROW: &str = "←";
-const RIGHT_ARROW: &str = "→";
-const SHORTCUT_JOIN: &str = "+";
+/// The arrows as every language writes them in a shortcut (the commands', and the table's and map's own keys in the
+/// shortcuts dialog, `crate::shortcuts`).
+pub(crate) const LEFT_ARROW: &str = "←";
+pub(crate) const RIGHT_ARROW: &str = "→";
+pub(crate) const UP_ARROW: &str = "↑";
+pub(crate) const DOWN_ARROW: &str = "↓";
+/// Between the keys of a shortcut («Ctrl+Maiusc+E»).
+pub(crate) const SHORTCUT_JOIN: &str = "+";
 
 /// Every command of the app (§ 6.19: «one source for the menus, the palette and the shortcuts dialog»).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -641,8 +645,21 @@ fn key_pressed(
 
 /// `command`'s shortcut as the interface writes it («Ctrl+Maiusc+E» in Italian); empty when it has none.
 pub fn shortcut_text(window: &MainWindow, command: Command) -> String {
+    joined(&shortcut_caps(window, command))
+}
+
+/// A shortcut's caps as one text («Ctrl+Maiusc+E»): a menu's shortcut, what a screen reader says.
+pub(crate) fn joined(caps: &[SharedString]) -> String {
+    caps.iter()
+        .map(SharedString::as_str)
+        .collect::<Vec<_>>()
+        .join(SHORTCUT_JOIN)
+}
+
+/// `command`'s shortcut one key each, its modifiers first, in the interface's words; none without a shortcut.
+pub fn shortcut_caps(window: &MainWindow, command: Command) -> Vec<SharedString> {
     let Some(keys) = command.keys() else {
-        return String::new();
+        return Vec::new();
     };
     let texts = window.global::<CommandTexts>();
     let modifiers = [
@@ -650,13 +667,13 @@ pub fn shortcut_text(window: &MainWindow, command: Command) -> String {
         (keys.alt, texts.get_alt()),
         (keys.shift, texts.get_shift()),
     ];
-    let mut parts: Vec<String> = modifiers
+    let mut caps: Vec<SharedString> = modifiers
         .into_iter()
         .filter(|(held, _)| *held)
-        .map(|(_, name)| name.to_string())
+        .map(|(_, name)| name)
         .collect();
-    parts.push(keys.key.text(&texts).to_string());
-    parts.join(SHORTCUT_JOIN)
+    caps.push(keys.key.text(&texts));
+    caps
 }
 
 /// `command` as a menu's item: its name, icon, shortcut and keywords, disabled with its reason when it cannot run now;
