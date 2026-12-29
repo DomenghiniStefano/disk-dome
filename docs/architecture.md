@@ -309,6 +309,13 @@ and sets the same switches as the launch. Nothing in the file leaves the PC.
 Every action of the app (delete, move, rename) updates the model and the totals of every parent folder at
 once. Changes made outside the app arrive through the USN change journal, with no rescan.
 
+A move runs item by item through the file queue (`crates/ui/src/file_queue.rs`, rule 3): on one volume it is a rename
+that never writes over an item; to another volume the item is copied whole to a free place (`file_ops::copy_to`), the
+copy's bytes compared with the original's (`file_ops::bytes_of`), and only then the original deleted; a copy that fails
+or does not match is removed and the original stays. «Replace» sends the existing item to the Recycle Bin first and
+puts it back when the move fails. A move into a folder of the scan is `move_to` (and `rename` for a «Keep both» name);
+an item moved out of the scan is `remove`d.
+
 The edits are methods of `Tree` (`crates/core/src/edit.rs`), each costing the depth of the entry plus its folder's
 list, never a pass over the tree:
 

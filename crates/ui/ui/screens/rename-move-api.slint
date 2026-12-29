@@ -1,0 +1,151 @@
+// RenameApi, MoveApi, ConflictApi (§ 6.5 Rename, Move to…, Conflicts; § 6.13; § 6.14 NameTaken / NameInvalid /
+// NoSpace): what Rust (`src/rename_move.rs`) gives the rename field of Explore's table and of the map's popup, the Move
+// to… dialog and the conflict dialog, and hears from them; and the words of their problems (`RenameWords`, `MoveWords`).
+// Rule 3: nothing is renamed or moved until the user confirms here.
+
+import { CheckboxState, TreemapRect } from "@dome-ui";
+import { DeleteRow } from "delete-api.slint";
+
+// What is wrong with a new name (§ 6.5), from the engine's check (`diskdome_platform::file_ops::check_name`) and the
+// names of its folder; `none` for a name that can be given.
+export enum RenameProblem { none, empty, character, reserved, trailing-dot-or-space, too-long, taken }
+
+// Why «Move» has nothing to do yet (§ 6.5, § 6.14): `none` while it can go. `no-folder`: no destination typed;
+// `checking`: the destination is being read; `not-folder`: it is no folder; `into-itself`: it is an item moved or inside
+// one; `already-there`: every item is in it already; `no-space`: another drive without the room; `only-system`: every
+// item is a system item, not included.
+export enum MoveBlock {
+    none,
+    no-folder,
+    checking,
+    not-folder,
+    into-itself,
+    already-there,
+    no-space,
+    only-system }
+
+// What the move will be (§ 6.5): a rename on the same drive, or a copy then a delete on another drive or a network
+// folder; `unknown` before the destination is read.
+export enum MoveWay { unknown, same-drive, other-drive }
+
+// The conflict dialog's answer (§ 6.5 Conflicts): `replace` is «Merge» for two folders.
+export enum ConflictChoice { keep-both, replace, skip, cancel-all }
+
+// Which of two items of one name was modified last.
+export enum ConflictNewer { none, moving, existing }
+
+// One of the last destinations: its path and its free space as § 4.1 writes it (empty when not known).
+export struct MoveDestination {
+        path: string,
+        free-text: string,
+    }
+
+export global RenameApi {
+    // The row of Explore's table being renamed, -1 for none. Both write: the table on F2 and as the rename ends, Rust to
+    // start one from the menu or the command.
+    in-out property <int> editing-row: -1;
+    // What is wrong with the name typed, and the character Windows refuses in it (`character`).
+    in property <RenameProblem> problem;
+        in property <string> character;
+    // The map's popup (§ 6.5): Rust raises `popup-asked` to open it over `popup-rect` (pixels of the map's buffer) with
+    // `popup-name` in its field, selected up to `popup-stem` (a file's name without its extension, a folder's whole).
+    in property <int> popup-asked;
+        in property <TreemapRect> popup-rect;
+        in property <string> popup-name;
+        in property <int> popup-stem;
+    // The second question for a system item (§ 6.13 «confirms twice»): Rust opens it, the dialog closes it (both
+    // write).
+    in-out property <bool> system-shown;
+        in property <string> system-name;
+
+        // Each change typed in the table's field, and Enter with the name: Rust sets `problem` in that handler.
+    callback edited(row: int, text: string);
+        callback committed(row: int, text: string);
+    // The same in the map's popup.
+    callback popup-edited(text: string);
+        callback popup-committed(text: string);
+    // The system item's answer: rename it, or not.
+    callback system-answered(confirm: bool);
+    }
+
+export global MoveApi {
+    // The dialog (§ 6.5 Move to…): Rust opens it, the dialog closes it (both write).
+    in-out property <bool> shown;
+    // The items moved (`count-text`: digits grouped by Rust), the first five, how many more and their size together.
+    in property <int> count;
+        in property <string> count-text;
+        in property <[DeleteRow]> rows;
+        in property <int> more;
+        in property <string> more-text;
+        in property <string> total-text;
+    // The destination as typed. Both write: the field, Rust from «Browse…» and a recent destination.
+    in-out property <string> path;
+    // The last 5 destinations, newest first.
+    in property <[MoveDestination]> recent;
+        in property <MoveWay> way;
+        in property <MoveBlock> block;
+    // For `no-space`: the destination's drive, its free space and what the items need.
+    in property <string> drive-text;
+        in property <string> free-text;
+        in property <string> need-text;
+    // The system items among the items, left out unless ticked (§ 6.13: ticking is the second confirmation), and the
+    // box (both write).
+    in property <int> system;
+        in-out property <CheckboxState> include-system;
+    // The selected items the filters or the search hide: left out.
+    in property <int> hidden;
+
+        // The field changed, «Browse…», a recent destination chosen, the box ticked.
+    callback path-edited(text: string);
+        callback browse-requested();
+        callback recent-chosen(index: int);
+        callback include-toggled();
+    // «Move» or «Cancel».
+    callback answered(confirm: bool);
+    }
+
+export global ConflictApi {
+    // The dialog (§ 6.5 Conflicts), one conflict at a time: Rust opens it, the dialog closes it (both write).
+    in-out property <bool> shown;
+    // The name both items share; whether both are folders (then «Merge» replaces «Replace»).
+    in property <string> name;
+        in property <bool> folders;
+    // Each item's size and last modification as the interface writes them (a folder's size empty), and which is newer.
+    in property <string> moving-size-text;
+        in property <string> moving-modified-text;
+        in property <string> existing-size-text;
+        in property <string> existing-modified-text;
+        in property <ConflictNewer> newer;
+    // The conflicts after this one, and the box that gives them the same answer (both write).
+    in property <int> others;
+        in-out property <CheckboxState> same-for-others;
+
+        callback chosen(choice: ConflictChoice);
+    }
+
+// What is wrong with a new name, in the bubble under the field (§ 6.5, § 6.14 NameInvalid / NameTaken).
+export global RenameWords {
+        public pure function problem(problem: RenameProblem, character: string) -> string {
+            return problem == RenameProblem.empty ? @tr("Type a name.")
+                : problem == RenameProblem.character ? @tr("A name can't contain {0}", character)
+                : problem == RenameProblem.reserved ? @tr("Windows keeps this name for a device: choose another.")
+                : problem == RenameProblem.trailing-dot-or-space ? @tr("A name can't end with a dot or a space.")
+                : problem == RenameProblem.too-long ? @tr("This name is too long.")
+                : problem == RenameProblem.taken ? @tr("A file with this name already exists.")
+                : "";
+        }
+    }
+
+// Why «Move» waits, in its tooltip (§ 6.13: a disabled button says why).
+export global MoveWords {
+        public pure function reason(block: MoveBlock) -> string {
+            return block == MoveBlock.no-folder ? @tr("Choose a folder")
+                : block == MoveBlock.checking ? @tr("Reading the folder…")
+                : block == MoveBlock.not-folder ? @tr("This folder doesn't exist")
+                : block == MoveBlock.into-itself ? @tr("A folder can't go inside itself")
+                : block == MoveBlock.already-there ? @tr("The items are already in this folder")
+                : block == MoveBlock.no-space ? @tr("Not enough space: choose another folder")
+                : block == MoveBlock.only-system ? @tr("Only system items: include them to go on")
+                : "";
+        }
+    }

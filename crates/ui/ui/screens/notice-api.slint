@@ -17,6 +17,13 @@ export enum NoticeWhat {
     restored,
     restore-failed,
     saved-filter-deleted,
+    renamed,
+    rename-failed,
+    rename-undone,
+    moved,
+    move-failed,
+    move-undone,
+    undo-failed,
 }
 
 // One notice's facts. The counts' digits are grouped by Rust (Slint cannot); the plurals choose on the counts.
@@ -31,7 +38,9 @@ export struct NoticeData {
     second-count-text: string,
     // A size as § 4.1 writes it: the space a delete freed.
     size-text: string,
-    // The Undo step a Recycle Bin's result takes back (`src/file_actions.rs`): its «Undo» undoes that one only.
+    // A move's destination folder, as the notice names it.
+    place: string,
+    // The Undo step a Recycle Bin's, a rename's or a move's result takes back (`src/file_actions.rs`): its «Undo» undoes that one only.
     step: int,
 }
 
@@ -131,6 +140,63 @@ export global NoticeWords {
         if data.what == NoticeWhat.restore-failed {
             return {
                 text: @tr("{0} item could not be put back: it is no longer in the Recycle Bin, or its place is taken." | "{0} items could not be put back: they are no longer in the Recycle Bin, or their place is taken." % data.count, data.count-text),
+                kind: NoticeKind.warning,
+            };
+        }
+        // § 6.5 Rename: the new name, which «Undo» takes back; a failure says it in the details (§ 6.14).
+        if data.what == NoticeWhat.renamed {
+            return {
+                text: @tr("Renamed to \"{0}\"", data.name),
+                kind: NoticeKind.success,
+                action: @tr("Undo"),
+            };
+        }
+        if data.what == NoticeWhat.rename-failed {
+            return {
+                text: @tr("\"{0}\" was not renamed.", data.name),
+                kind: NoticeKind.danger,
+                action: @tr("Show details"),
+                sticky: true,
+            };
+        }
+        if data.what == NoticeWhat.rename-undone {
+            return {
+                text: @tr("Name put back: \"{0}\"", data.name),
+                kind: NoticeKind.success,
+            };
+        }
+        // § 6.5 Move to…: `count` items moved to `place`, which «Undo» takes back; «Partly done» as the deletes'.
+        if data.what == NoticeWhat.moved {
+            return {
+                text: @tr("{0} item moved to {1}" | "{0} items moved to {1}" % data.count, data.count-text, data.place),
+                kind: NoticeKind.success,
+                action: @tr("Undo"),
+            };
+        }
+        if data.what == NoticeWhat.move-failed {
+            return {
+                text: data.second-count > 0
+                    ? @tr("{0} item moved to {1} · {2} not" | "{0} items moved to {1} · {2} not" % data.second-count, data.second-count-text, data.place, data.count-text)
+                    : @tr("{0} item was not moved." | "{0} items were not moved." % data.count, data.count-text),
+                kind: data.second-count > 0 ? NoticeKind.warning : NoticeKind.danger,
+                action: @tr("Show details"),
+                row-actions: [
+                    NoticeWords.row-text(NoticeWords.failure-row[0]),
+                    NoticeWords.row-text(NoticeWords.failure-row[1])
+                ],
+                sticky: true,
+            };
+        }
+        if data.what == NoticeWhat.move-undone {
+            return {
+                text: @tr("{0} item put back where it was" | "{0} items put back where they were" % data.count, data.count-text),
+                kind: NoticeKind.success,
+            };
+        }
+        // § 6.5 Undo: «When the files changed in the meantime, Undo does nothing and says why».
+        if data.what == NoticeWhat.undo-failed {
+            return {
+                text: @tr("{0} item could not be put back: it changed or its place is taken." | "{0} items could not be put back: they changed or their place is taken." % data.count, data.count-text),
                 kind: NoticeKind.warning,
             };
         }

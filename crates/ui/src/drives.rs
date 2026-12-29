@@ -251,7 +251,7 @@ fn is_network(path: &str) -> bool {
 }
 
 /// Whether two paths name the same place as Windows reads them: letters' case and a closing backslash aside.
-fn same_path(a: &str, b: &str) -> bool {
+pub(crate) fn same_path(a: &str, b: &str) -> bool {
     let trimmed = |path: &str| path.trim_end_matches(['\\', '/']).to_owned();
     !a.is_empty() && trimmed(a).eq_ignore_ascii_case(&trimmed(b))
 }

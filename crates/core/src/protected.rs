@@ -65,7 +65,7 @@ pub fn is_locked(tree: &Tree, i: u32, places: &SystemPlaces) -> bool {
 }
 
 /// Whether two names are the same file name for Windows, which ignores case.
-pub(crate) fn same_name(a: &str, b: &str) -> bool {
+pub fn same_name(a: &str, b: &str) -> bool {
     a.chars()
         .flat_map(char::to_lowercase)
         .eq(b.chars().flat_map(char::to_lowercase))

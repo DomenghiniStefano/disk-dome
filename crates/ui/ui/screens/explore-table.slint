@@ -7,10 +7,13 @@
 // header dragged or Ctrl+← → moves its column, its grip resizes it. Switching keeps the keyboard focus in the table when
 // it was there. The screen hands `room` to Rust when it reports it.
 //
+// F2 renames the cursor's row in place in both (§ 6.5, `RenameApi`): Rust checks each name typed and the one committed.
+//
 // Not built here: Enter or a double click on a file of the list (its verbs come with the menu's card).
 
 import { Table } from "@dome-ui";
 import { ExploreApi, TableKind } from "explore-api.slint";
+import { RenameApi, RenameWords } from "rename-move-api.slint";
 
 // A component holding the Table rather than inheriting it: an inherited Table is generated again whole (650 KB of
 // Rust), a held one shares the Table's own code.
@@ -50,6 +53,14 @@ export component ExploreTable {
         column-picker: true;
         columns-menu: ExploreApi.columns-menu;
         drop-slot: ExploreApi.drop-slot;
+        editing-row <=> RenameApi.editing-row;
+        rename-error: RenameWords.problem(RenameApi.problem, RenameApi.character);
+        rename-edited(row, text) => {
+            RenameApi.edited(row, text);
+        }
+        rename-committed(row, text) => {
+            RenameApi.committed(row, text);
+        }
         init => {
             root.shown-room = self.room;
             if (root.focused) {
@@ -110,6 +121,14 @@ export component ExploreTable {
         column-picker: true;
         columns-menu: ExploreApi.list-columns-menu;
         drop-slot: ExploreApi.list-drop-slot;
+        editing-row <=> RenameApi.editing-row;
+        rename-error: RenameWords.problem(RenameApi.problem, RenameApi.character);
+        rename-edited(row, text) => {
+            RenameApi.edited(row, text);
+        }
+        rename-committed(row, text) => {
+            RenameApi.committed(row, text);
+        }
         context-menu-requested(row, x, y) => {
             root.context-menu-requested(row, x, y);
         }

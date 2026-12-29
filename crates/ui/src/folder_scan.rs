@@ -117,6 +117,14 @@ pub fn install(window: &MainWindow) {
 
 /// «Choose a folder…»: Windows' folder picker, where the user last chose; the folder chosen opens in its tab.
 fn choose_folder(window: &MainWindow) {
+    pick_folder(window, |window, folder| {
+        drives::open_folder(window, folder);
+    });
+}
+
+/// Windows' folder picker over `window`, where the user last chose, on a worker: `then` gets the folder chosen, nothing
+/// when none was (Move to…'s «Browse…» too).
+pub(crate) fn pick_folder(window: &MainWindow, then: impl FnOnce(&MainWindow, &Path) + 'static) {
     let pick = shell().pick_folder.clone();
     let owner = scan::owner_of(window);
     let weak = window.as_weak();
@@ -124,7 +132,7 @@ fn choose_folder(window: &MainWindow) {
         move || pick(owner, FolderStart::Remembered),
         move |chosen| {
             if let (Some(folder), Some(window)) = (chosen, weak.upgrade()) {
-                drives::open_folder(&window, &folder);
+                then(&window, &folder);
             }
         },
     );
@@ -258,7 +266,7 @@ fn answered(window: &MainWindow, request: u64, asked: &str, answer: Reach) {
 }
 
 /// Runs `work` on a worker thread, then `then` with its answer on the interface's thread.
-fn on_worker<T: Send + 'static>(
+pub(crate) fn on_worker<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
     then: impl FnOnce(T) + 'static,
 ) {

@@ -48,6 +48,14 @@ pub fn copy_item(
     Err(UNSUPPORTED)
 }
 
+pub fn copy_to(_from: &Path, _target: &Path, _progress: &FileProgress) -> Result<(), FileError> {
+    Err(UNSUPPORTED)
+}
+
+pub fn numbered_place(_from: &Path, _into: &Path) -> Result<PathBuf, FileError> {
+    Err(UNSUPPORTED)
+}
+
 pub fn same_volume(_a: &Path, _b: &Path) -> bool {
     false
 }

@@ -105,6 +105,7 @@ pub fn install_with(window: &MainWindow, engines: scan::Engines) {
     crate::timeline::install(window);
     crate::statistics::install(window);
     crate::file_actions::install(window);
+    crate::rename_move::install(window);
     crate::folder_scan::install(window);
     crate::settings_dialog::install(window);
 

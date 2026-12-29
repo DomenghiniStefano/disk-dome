@@ -104,6 +104,20 @@ pub fn copy_item(
     )
 }
 
+/// Copies `from` to `target`, a place not taken, file by file: never over an existing item, the original untouched.
+/// A failure or a stop leaves what was copied before it: the caller, which chose `target` free, removes it. A move to
+/// another volume is this copy, checked whole, then the original's delete (`docs/screens.md` § 6.5, rule 3).
+pub fn copy_to(from: &Path, target: &Path, progress: &FileProgress) -> Result<(), FileError> {
+    copy_tree(from, target, progress, Way::Copy)
+}
+
+/// The place «Keep both» gives `from` in the folder `into` (§ 6.5): the first numbered name not taken, «Photos (2)».
+pub fn numbered_place(from: &Path, into: &Path) -> Result<PathBuf, FileError> {
+    let name = from.file_name().ok_or_else(win::invalid)?;
+    let folder = is_real_folder(from);
+    free_name(into, name, folder, Naming::Numbered)
+}
+
 /// Whether the two paths, links followed, are on one volume: the Move to… dialog's line (§ 6.5). `false` when either
 /// cannot be read. Only a hint: [`move_item`] asks Windows itself.
 pub fn same_volume(a: &Path, b: &Path) -> bool {

@@ -29,12 +29,12 @@ pub use delete::delete_permanently;
 #[cfg(windows)]
 pub use recycle::{fits_recycle_bin, recycle, recycle_bin_limit, restore_recycled};
 #[cfg(windows)]
-pub use transfer::{copy_item, move_item, rename, same_volume};
+pub use transfer::{copy_item, copy_to, move_item, numbered_place, rename, same_volume};
 
 #[cfg(not(windows))]
 pub use stub::{
-    copy_item, delete_permanently, fits_recycle_bin, move_item, recycle, recycle_bin_limit, rename,
-    restore_recycled, same_volume,
+    copy_item, copy_to, delete_permanently, fits_recycle_bin, move_item, numbered_place, recycle,
+    recycle_bin_limit, rename, restore_recycled, same_volume,
 };
 
 /// Why an action failed, as § 6.14 words it in the interface. Structured data only: the path and the OS message go to
@@ -178,4 +178,68 @@ pub fn check_name(name: &str) -> Result<(), NameProblem> {
 pub fn conflict_at(from: &Path, into: &Path) -> Option<PathBuf> {
     let target = into.join(from.file_name()?);
     std::fs::symlink_metadata(&target).is_ok().then_some(target)
+}
+
+/// The item a move would meet in its destination (§ 6.5 Conflicts), as the conflict dialog shows it beside the moved
+/// one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Existing {
+    pub path: PathBuf,
+    /// A real folder: a link is an item, never a folder here.
+    pub folder: bool,
+    /// A file's size in bytes; 0 for a folder.
+    pub size: u64,
+    /// Last modification, Unix seconds; 0 when unknown.
+    pub modified: i64,
+}
+
+/// The item of the same name as `from` already in the folder `into` ([`conflict_at`]) and what it is.
+pub fn existing_at(from: &Path, into: &Path) -> Option<Existing> {
+    let path = conflict_at(from, into)?;
+    let meta = std::fs::symlink_metadata(&path).ok()?;
+    let folder = meta.is_dir();
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .and_then(|since| i64::try_from(since.as_secs()).ok())
+        .unwrap_or(0);
+    Some(Existing {
+        path,
+        folder,
+        size: if folder { 0 } else { meta.len() },
+        modified,
+    })
+}
+
+/// The bytes of the files at `path`: a file's size, a folder's files summed; a link counts nothing and is not followed.
+/// What a copy to another volume is checked with before its original is deleted (§ 6.5, rule 3).
+pub fn bytes_of(path: &Path) -> Result<u64, FileError> {
+    let mut total = 0u64;
+    let mut waiting = vec![path.to_path_buf()];
+    while let Some(next) = waiting.pop() {
+        let meta = std::fs::symlink_metadata(&next).map_err(|e| io_failure(&e))?;
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.is_dir() {
+            for child in std::fs::read_dir(&next).map_err(|e| io_failure(&e))? {
+                waiting.push(child.map_err(|e| io_failure(&e))?.path());
+            }
+        } else {
+            total = total.saturating_add(meta.len());
+        }
+    }
+    Ok(total)
+}
+
+/// A standard library error as the codes of § 6.14.
+fn io_failure(error: &std::io::Error) -> FileError {
+    if error.kind() == std::io::ErrorKind::NotFound {
+        FileError::NotFound
+    } else if error.kind() == std::io::ErrorKind::PermissionDenied {
+        FileError::AccessDenied
+    } else {
+        FileError::Other(error.raw_os_error().unwrap_or(0))
+    }
 }

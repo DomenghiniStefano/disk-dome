@@ -1,7 +1,7 @@
-// ActionDetailsDialog (§ 6.5 «Partly done», § 6.14): what the last delete could not do, opened by its notice's «Show
-// details»: each item with its reason in plain words and what to do (`ActionWords`), then «Try again» on all of them,
-// «Show in File Explorer» or «Close». What failed stays selected and in place. Rust fills it (`src/file_actions.rs`)
-// and hears the choice. It covers the window.
+// ActionDetailsDialog (§ 6.5 «Partly done», § 6.14): what the last delete, rename or move could not do, opened by its
+// notice's «Show details»: each item with its reason in plain words and what to do (`ActionWords`), then «Try again»
+// on all of them, «Show in File Explorer» or «Close». What failed stays selected and in place. Rust fills it
+// (`src/file_actions.rs`) and hears the choice. It covers the window.
 
 import {
     ButtonVariant,
@@ -13,7 +13,7 @@ import {
     Spacing,
     TypeStep,
 } from "@dome-ui";
-import { ActionWords, DeleteApi, DeleteKind } from "delete-api.slint";
+import { ActionKind, ActionWords, DeleteApi } from "delete-api.slint";
 
 export component ActionDetailsDialog inherits Rectangle {
     property <int> count: DeleteApi.failures.length;
@@ -24,8 +24,10 @@ export component ActionDetailsDialog inherits Rectangle {
         // Rust opens it, the dialog closes itself.
         open <=> DeleteApi.details-shown;
         size: DialogSize.normal;
-        title: DeleteApi.details-kind == DeleteKind.permanent
+        title: DeleteApi.details-kind == ActionKind.permanent
             ? @tr("{n} item was not deleted" | "{n} items were not deleted" % root.count)
+            : DeleteApi.details-kind == ActionKind.rename ? @tr("The item was not renamed")
+            : DeleteApi.details-kind == ActionKind.move ? @tr("{n} item was not moved" | "{n} items were not moved" % root.count)
             : @tr("{n} item was not moved to the Recycle Bin" | "{n} items were not moved to the Recycle Bin" % root.count);
         actions: [
             { text: @tr("Try again"), variant: ButtonVariant.primary },

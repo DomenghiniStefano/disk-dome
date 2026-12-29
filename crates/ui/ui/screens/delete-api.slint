@@ -1,12 +1,15 @@
 // DeleteApi (§ 6.4, § 6.5, § 6.13, § 6.14): the confirmations before anything is deleted, the details of what an
-// action could not do and the question before the window closes while one runs, as Rust fills them
-// (`src/file_actions.rs`, `src/delete_plan.rs`); and the words of what went wrong (`ActionWords`). Rule 3: nothing is
-// deleted until the user answers here.
+// action (a delete, a rename, a move) could not do and the question before the window closes while one runs, as Rust
+// fills them (`src/file_actions.rs`, `src/delete_plan.rs`); and the words of what went wrong (`ActionWords`). Rule 3:
+// nothing is deleted until the user answers here.
 
 import { CheckboxState } from "@dome-ui";
 
 // What the confirmation asks for: the Recycle Bin (Del), or a permanent delete (Shift+Del).
 export enum DeleteKind { recycle, permanent }
+
+// Which action the details of what failed belong to (§ 6.5 «Partly done»): a delete, a rename or a move.
+export enum ActionKind { recycle, permanent, rename, move }
 
 // The neutral line of § 6.4 point 5 for a special entry among the items, the first one found; `none` without one.
 export enum DeleteSpecial { none, link, online, hard-link }
@@ -28,6 +31,10 @@ export enum ActionProblem {
     changed,
     stopped,
     not-recycled,
+    no-space,
+    name-taken,
+    name-invalid,
+    after-replace,
     other,
 }
 
@@ -95,7 +102,7 @@ export global DeleteApi {
 
     // What the last action could not do (§ 6.5 «Partly done»), opened by the notice's «Show details» (both write).
     in-out property <bool> details-shown;
-    in property <DeleteKind> details-kind;
+    in property <ActionKind> details-kind;
     in property <[ActionFailure]> failures;
 
     // The question before the window closes while a file action runs (§ 6.13), both write.
@@ -131,6 +138,10 @@ export global ActionWords {
             : failure.problem == ActionProblem.changed ? @tr("The files changed in the meantime: scan again and retry.")
             : failure.problem == ActionProblem.stopped ? @tr("Stopped before it was done: it stays where it is.")
             : failure.problem == ActionProblem.not-recycled ? @tr("Windows deleted it for good instead of moving it to the Recycle Bin.")
+            : failure.problem == ActionProblem.no-space ? @tr("Not enough space in the destination: free some space or choose another folder.")
+            : failure.problem == ActionProblem.name-taken ? @tr("An item with this name is already there: nothing was overwritten.")
+            : failure.problem == ActionProblem.name-invalid ? @tr("Windows doesn't accept this name: choose another.")
+            : failure.problem == ActionProblem.after-replace ? @tr("Not moved, and the item it was replacing stays in the Recycle Bin: restore it from there.")
             : @tr("Windows refused the action. The details are in the log.");
     }
 }

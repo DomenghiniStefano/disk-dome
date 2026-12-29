@@ -1,0 +1,158 @@
+// MoveDialog (§ 6.5 Move to…, § 6.13, § 6.14 NoSpace; rule 3): «Move 3 items», the items (`DeleteList`: up to five,
+// «and 7 more», the total), «Move to» with a path field (it takes the focus) and «Browse…» (Windows' folder picker), the
+// last 5 destinations with their free space (a click fills the field), and one line on what will happen: on the same
+// drive the move is immediate; on another drive or a network folder each item is copied whole, checked, and only then
+// its original deleted. Not enough space on the destination's drive: a `danger` InfoBar with what is free and what is
+// needed, and «Move» disabled with its reason (`MoveWords`). System items are left out unless ticked (the tick is the
+// second confirmation, § 6.13); items the filters hide are left out. Rust fills it and reads the destination
+// (`src/rename_move.rs`) and hears the answer. It covers the window.
+
+import {
+    Button,
+    ButtonVariant,
+    ButtonWidth,
+    Checkbox,
+    Dialog,
+    DialogFocus,
+    Icons,
+    InfoBar,
+    InkTone,
+    Label,
+    LabelWrap,
+    NoticeKind,
+    Spacing,
+    TextField,
+    TypeStep,
+} from "@dome-ui";
+import { DeleteList } from "delete-list.slint";
+import { MoveApi, MoveBlock, MoveWay, MoveWords } from "rename-move-api.slint";
+
+export component MoveDialog inherits Rectangle {
+    property <int> count: MoveApi.count;
+
+    dialog := Dialog {
+        width: 100%;
+        height: 100%;
+        // Rust opens it, the dialog closes itself.
+        open <=> MoveApi.shown;
+        initial-focus: DialogFocus.first;
+        title: @tr("Move {0} item" | "Move {0} items" % root.count, MoveApi.count-text);
+        actions: [
+            {
+                text: @tr("Move"),
+                variant: ButtonVariant.primary,
+                disabled: MoveApi.block != MoveBlock.none,
+                reason: MoveWords.reason(MoveApi.block),
+            },
+            { text: @tr("Cancel"), variant: ButtonVariant.secondary },
+        ];
+        default-index: 0;
+        cancel-index: 1;
+        activated(index) => {
+            MoveApi.answered(index == 0);
+        }
+
+        DeleteList {
+            rows: MoveApi.rows;
+            more: MoveApi.more;
+            more-text: MoveApi.more-text;
+            total-text: MoveApi.total-text;
+        }
+
+        HorizontalLayout {
+            spacing: Spacing.label-gap;
+
+            TextField {
+                text <=> MoveApi.path;
+                label: @tr("Move to");
+                placeholder: @tr("A folder, like D:\\Archive");
+                step: TypeStep.mono;
+                edited(text) => {
+                    MoveApi.path-edited(text);
+                }
+                accepted => {
+                    dialog.activate-default();
+                }
+            }
+
+            VerticalLayout {
+                alignment: end;
+
+                Button {
+                    text: @tr("Browse…");
+                    icon: Icons.folder-open;
+                    clicked => {
+                        MoveApi.browse-requested();
+                    }
+                }
+            }
+        }
+
+        if MoveApi.recent.length > 0: Label {
+            text: @tr("Recent");
+            step: TypeStep.caption-strong;
+            tone: InkTone.muted;
+        }
+
+        for destination[index] in MoveApi.recent: HorizontalLayout {
+            spacing: Spacing.label-gap;
+
+            Button {
+                horizontal-stretch: 1;
+                text: destination.path;
+                icon: Icons.history;
+                variant: ButtonVariant.ghost;
+                width-mode: ButtonWidth.fill;
+                clicked => {
+                    MoveApi.recent-chosen(index);
+                }
+            }
+
+            if destination.free-text != "": VerticalLayout {
+                alignment: center;
+
+                Label {
+                    text: @tr("{0} free", destination.free-text);
+                    tone: InkTone.muted;
+                }
+            }
+        }
+
+        // § 6.14 NoSpace: what is free and what is needed; «Move» waits for another folder.
+        if MoveApi.block == MoveBlock.no-space: InfoBar {
+            kind: NoticeKind.danger;
+            text: @tr("Not enough space on {0}: {1} free, {2} needed.", MoveApi.drive-text, MoveApi.free-text, MoveApi.need-text);
+        }
+
+        // § 6.13: a system item moves only once ticked.
+        if MoveApi.system > 0: InfoBar {
+            kind: NoticeKind.warning;
+            icon: Icons.shield-alert;
+            text: @tr("{n} item is a system file: Windows may stop working. It is left out, unless you include it." | "{n} items are system files: Windows may stop working. They are left out, unless you include them." % MoveApi.system);
+        }
+
+        if MoveApi.system > 0: Checkbox {
+            text: @tr("Include system items");
+            state <=> MoveApi.include-system;
+            toggled => {
+                MoveApi.include-toggled();
+            }
+        }
+
+        if MoveApi.hidden > 0: InfoBar {
+            kind: NoticeKind.neutral;
+            icon: Icons.filter;
+            text: @tr("{n} selected item is hidden by the filters or the search: it is left out." | "{n} selected items are hidden by the filters or the search: they are left out." % MoveApi.hidden);
+        }
+
+        // What will happen (§ 6.5), once the destination is read.
+        if MoveApi.way != MoveWay.unknown: Label {
+            text: MoveApi.way == MoveWay.same-drive
+                ? @tr("Same drive: the items move at once, nothing is copied.")
+                : @tr("Another drive: each item is copied whole and checked, then its original is deleted. If it stops, what is not copied stays where it is.");
+            step: TypeStep.caption;
+            tone: InkTone.muted;
+            wrap: LabelWrap.word;
+        }
+    }
+}

@@ -10,16 +10,14 @@
 
 mod support;
 
-use std::path::{MAIN_SEPARATOR, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use diskdome_core::attr;
 use diskdome_platform::file_ops::FileError;
 use diskdome_ui::commands::{self, Command, CommandState};
-use diskdome_ui::explore_tree::read;
 use diskdome_ui::generated::{
     ActionProblem, CheckboxState, CommandReason, DeleteApi, DeleteBlock, DeleteKind, DeleteSpecial,
-    FiltersApi, MainWindow, NavApi, NoticeApi, NoticeWhat, OperationKind, OperationsApi, Section,
+    FiltersApi, MainWindow, NoticeApi, NoticeWhat, OperationKind, OperationsApi,
 };
 use diskdome_ui::table_cells::size_text;
 use diskdome_ui::test_tree::wide_drive;
@@ -28,10 +26,8 @@ use dome_ui_headless::Headless;
 use dome_ui_headless::waits::PAST_BASE;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
-use support::file_ops::{FakeOps, HOLDER};
-use support::scan::{
-    GIB, open_main, scan_to_the_end, select, show_files, tab, wait_on_workers, wait_until,
-};
+use support::file_ops::{HOLDER, at_root, done, scanned, size_of};
+use support::scan::{GIB, select, show_files, wait_on_workers, wait_until};
 use support::tree::{add, empty};
 
 /// The entries of the fake walk's tree (`support::scan::found`), in the order they were pushed.
@@ -50,38 +46,11 @@ const WIDE_FILES: u64 = 1_000;
 /// The wide drive's first folder, «top0».
 const WIDE_FIRST: u32 = 1;
 
-/// The main window with C: scanned to its end and shown in Explore, the fake file actions, and C:'s name.
-fn scanned() -> (Headless, MainWindow, Arc<FakeOps>, String) {
-    let (mut headless, window, _walks) = open_main();
-    scan_to_the_end(&mut headless, &window, 0);
-    window.global::<NavApi>().invoke_go(Section::Explore);
-    headless.wait(PAST_BASE);
-    let ops = FakeOps::install();
-    let drive = tab(&window, 0).name.to_string();
-    (headless, window, ops, drive)
-}
-
-/// The size of entry `entry` in the scan Explore shows of `drive`.
-fn size_of(drive: &str, entry: u32) -> u64 {
-    explore::with_scan(drive, |tree, _| read(tree).size[entry as usize]).expect("a scan shown")
-}
-
-/// Waits until no file action runs.
-fn done(headless: &mut Headless) {
-    wait_until(headless, || !file_actions::running());
-    headless.wait(PAST_BASE);
-}
-
 /// `entries` selected, then «Move to Recycle Bin» (Del) asked for.
 fn ask_recycle(headless: &mut Headless, window: &MainWindow, drive: &str, entries: &[u32]) {
     select(headless, window, drive, entries);
     commands::run(window, Command::Recycle);
     headless.settle();
-}
-
-/// `name` at C:'s root, as the fake file actions hear it (the separator is the platform's, `scan::root_of`).
-fn at_root(name: &str) -> PathBuf {
-    PathBuf::from(format!("C:{MAIN_SEPARATOR}")).join(name)
 }
 
 /// Rule 3, § 6.4 point 1: Del asks first; nothing goes to the Recycle Bin before the answer, nor after «Cancel».
