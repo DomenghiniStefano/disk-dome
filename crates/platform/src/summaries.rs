@@ -43,7 +43,7 @@ pub fn list_in(base: &Path, serial: u32) -> io::Result<Vec<SavedScan>> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
         Err(error) => return Err(error),
     };
-    found.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    found.sort_unstable_by_key(|a| std::cmp::Reverse(a.0));
     Ok(found
         .into_iter()
         .enumerate()
