@@ -264,6 +264,7 @@ pub fn set(window: &MainWindow, drive: &str, written: &Written) {
         search.regex = written.regex;
     });
     apply(window, drive);
+    write_field(window);
 }
 
 /// `drive`'s tab closed: its search goes, and with it what it held of the scan.
@@ -289,6 +290,7 @@ pub fn clear(window: &MainWindow, drive: &str) {
         search.text = parse_search(&search.text, now()).text;
     });
     apply(window, drive);
+    write_field(window);
 }
 
 /// What passes `drive`'s filters and search, once counted; none while nothing filters.
@@ -339,6 +341,7 @@ pub fn hidden_selected(drive: &str, entries: &[u32]) -> Vec<u32> {
 pub fn tab_shown(window: &MainWindow, drive: &str) {
     with(|filters| filters.shown = drive.into());
     show(window);
+    write_field(window);
 }
 
 /// Explore shows a new tree of `drive` (a scan, an edit): what applies is counted again on it, and what was counted on
@@ -552,6 +555,7 @@ fn wire(window: &MainWindow, api: &FiltersApi<'_>) {
         };
         with(|filters| filters.search_mut(&drive).text = rest);
         add_chip(&window, &drive, chip);
+        write_field(&window);
         true
     });
     let weak = window.as_weak();
@@ -573,6 +577,7 @@ fn wire(window: &MainWindow, api: &FiltersApi<'_>) {
                         .to_owned();
                 }
             });
+            write_field(&window);
         }
     });
     let weak = window.as_weak();
@@ -602,6 +607,7 @@ fn wire(window: &MainWindow, api: &FiltersApi<'_>) {
         // The field searches right after (`search-requested`): only the chips and the text are put in place here.
         with(|filters| filters.search_mut(&drive).put(written));
         show(&window);
+        write_field(&window);
     });
     let weak = window.as_weak();
     api.on_recent_removed(move |index| {
@@ -660,6 +666,7 @@ pub(crate) fn put_chips(window: &MainWindow, written: &str) {
         search.chips = split(written).0;
         search.text = parse_search(&search.text, now()).text;
     });
+    write_field(window);
 }
 
 /// Adds `chip` to `drive`'s search, once, and applies it.
@@ -956,7 +963,18 @@ fn poll() {
     }
 }
 
-/// The tab shown's search on screen: the field, its problem, the chips of the field and of the bar, the counts.
+/// Puts the shown search's text in the field. Only where Rust changes it (a tab shown, Back, a chip made or put back, a
+/// recent search or a saved filter chosen, «Clear filters»), never from [`show`]: while the user types the field is the
+/// text's source, and a count ending then would put back what was deleted.
+fn write_field(window: &MainWindow) {
+    let text = with(|filters| Some(filters.search(&filters.shown)?.text.clone())).flatten();
+    window
+        .global::<FiltersApi>()
+        .set_text(text.unwrap_or_default().into());
+}
+
+/// The tab shown's search on screen: the field's options and chips, its problem, the chips of the bar, the counts. Not
+/// its text ([`write_field`]).
 fn show(window: &MainWindow) {
     let api = window.global::<FiltersApi>();
     let texts = window.global::<FiltersTexts>();
@@ -966,7 +984,6 @@ fn show(window: &MainWindow) {
         Some((
             drive,
             search.chips.clone(),
-            search.text.clone(),
             (search.match_case, search.regex),
             search.totals.clone(),
             search.ticket != 0,
@@ -974,8 +991,7 @@ fn show(window: &MainWindow) {
         ))
     })
     .flatten();
-    let Some((drive, chips, text, (match_case, regex), totals, busy, understood)) = state else {
-        api.set_text(SharedString::new());
+    let Some((drive, chips, (match_case, regex), totals, busy, understood)) = state else {
         api.set_chips(ModelRc::default());
         api.set_bar_chips(ModelRc::default());
         api.set_problem(FilterProblem::None);
@@ -987,9 +1003,6 @@ fn show(window: &MainWindow) {
         return;
     };
     crate::filter_panel::show(window, &chips);
-    if api.get_text() != text.as_str() {
-        api.set_text(text.into());
-    }
     api.set_match_case(match_case);
     api.set_regex(regex);
     api.set_chips(model(chips.iter().map(|chip| SearchFieldChip {
@@ -1128,6 +1141,7 @@ fn choose(window: &MainWindow, index: i32) {
         Some((rest, chip)) => {
             with(|filters| filters.search_mut(&drive).text = rest);
             add_chip(window, &drive, chip);
+            write_field(window);
         }
         None => {
             with(|filters| filters.search_mut(&drive).text.clone_from(&written));
