@@ -6,7 +6,7 @@
 //! layout lengths compared give or take a fraction of a pixel (`lengths`), the waits named after the Motion tokens
 //! (`waits`) and, behind the `testing` feature, what a screen reader is told (`access`).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -18,7 +18,7 @@ use i_slint_core::platform::InternalEvent;
 use slint::platform::software_renderer::{
     MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType,
 };
-use slint::platform::{Platform, PointerEventButton, WindowAdapter, WindowEvent};
+use slint::platform::{Clipboard, Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::{LogicalPosition, PhysicalSize, PlatformError, SharedString};
 
 #[cfg(feature = "testing")]
@@ -43,6 +43,7 @@ const SHOTS_FOLDER: &str = "DISKDOME_KIT_SHOTS";
 struct HeadlessPlatform {
     window: Rc<MinimalSoftwareWindow>,
     clock: Rc<Cell<Duration>>,
+    clipboard: Rc<RefCell<Option<String>>>,
 }
 
 impl Platform for HeadlessPlatform {
@@ -53,6 +54,21 @@ impl Platform for HeadlessPlatform {
     /// Slint's animations and timers read this clock, never the wall's.
     fn duration_since_start(&self) -> Duration {
         self.clock.get()
+    }
+
+    /// A clipboard of the test's own, never the session's: Ctrl+C and a «Copy» land here (`Headless::clipboard`).
+    fn set_clipboard_text(&self, text: &str, clipboard: Clipboard) {
+        if matches!(clipboard, Clipboard::DefaultClipboard) {
+            *self.clipboard.borrow_mut() = Some(text.to_owned());
+        }
+    }
+
+    fn clipboard_text(&self, clipboard: Clipboard) -> Option<String> {
+        if matches!(clipboard, Clipboard::DefaultClipboard) {
+            self.clipboard.borrow().clone()
+        } else {
+            None
+        }
     }
 }
 
@@ -70,6 +86,7 @@ pub struct Headless {
     width: usize,
     height: usize,
     pixels: Vec<PremultipliedRgbaColor>,
+    clipboard: Rc<RefCell<Option<String>>>,
 }
 
 impl Headless {
@@ -78,19 +95,27 @@ impl Headless {
         // Every frame is drawn in full: the worst case, and what a fast scroll causes anyway.
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
         let clock = Rc::new(Cell::new(Duration::ZERO));
+        let clipboard = Rc::new(RefCell::new(None));
         slint::platform::set_platform(Box::new(HeadlessPlatform {
             window: window.clone(),
             clock: clock.clone(),
+            clipboard: clipboard.clone(),
         }))
         .map_err(|error| PlatformError::Other(error.to_string()))?;
         window.set_size(PhysicalSize::new(width, height));
         Ok(Self {
             window,
             clock,
+            clipboard,
             width: width as usize,
             height: height as usize,
             pixels: vec![PremultipliedRgbaColor::default(); width as usize * height as usize],
         })
+    }
+
+    /// What the window last put on the clipboard (Ctrl+C, a «Copy»), `None` before anything was copied.
+    pub fn clipboard(&self) -> Option<String> {
+        self.clipboard.borrow().clone()
     }
 
     /// Runs timers and animations at the clock's time, then lays out and draws a frame if anything changed. Returns
