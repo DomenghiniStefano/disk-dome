@@ -104,7 +104,9 @@ last count; a folder or file drills into Explore, a file type is highlighted in 
 in the last 7 days, When the space arrived (24 months and «earlier», in the age ramp), the Calendar and «From the next
 scan»; a bar or a cell opens Explore with its day or month added as a `modified:` chip. Statistics (`crates/ui/ui/screens/statistics.slint`, `src/statistics.rs`) counts the same way every card of § 4.6 (the side tables' owners, links, streams, downloads and volume facts only from the drive's index, «Not available folder by folder» on a walk); Enter or a double-click on a row opens Explore with its chip or its entry selected, «Copy the numbers» puts the rows on the clipboard. The other sections are stubs (`crates/ui/ui/screens/section-stub.slint`) until their cards. A scan read to its end says so in the window's notice
 (`crates/ui/ui/screens/notice-api.slint`, `src/notices.rs`; F6 reaches it), and the toolbar scans again or stops.
-The app's commands are one list (`src/commands.rs`, their words in `crates/ui/ui/screens/commands.slint`): each with its
+About DiskDome (`crates/ui/ui/screens/about-dialog.slint`, `src/about.rs`) shows the version and Windows with «Copy», the GPL
+and the third-party components from `crates/ui/third-party.txt`, written by `scripts/third-party.ps1` and checked against
+`Cargo.lock` by `tests/third_party.rs`. The app's commands are one list (`src/commands.rs`, their words in `crates/ui/ui/screens/commands.slint`): each with its
 id, § 6.2 shortcut and keywords, run by the handler its area registers, or disabled with its reason (§ 6.13) until it
 has one. The app menu, the window's keys and the toolbar's and section bar's shortcuts come from it; Help and Report a problem
 open the browser, the system's only from the app's own run (`main_window::run`): every test reaches a silent one.
@@ -156,6 +158,7 @@ cargo test -p dome-ui-harness --test button_headless   # one component's off-scr
 ./scripts/slint-format.ps1          # format the .slint files (-Check: what the CI runs)
 slint-compiler crates/ui/ui/dev-app.slint -L dome-ui=crates/dome-ui/ui/slint-project.json -f rust -o /dev/null   # check every .slint in seconds, before any cargo build (docs/slint.md › Off-screen tests)
 ./scripts/translations.ps1          # add new @tr strings to the Italian .po (cargo install slint-tr-extractor)
+./scripts/third-party.ps1           # after Cargo.lock changes: About's third-party list (cargo install cargo-about --locked --features cli)
 ./scripts/proof.ps1                 # step 3 go / no-go on this PC's C: (asks for admin once)
 ./scripts/installer.ps1             # the Windows installer (Inno Setup 7, installer/diskdome.iss) into target\installer
 cargo run -p diskdome-cli --release -- summary C: --out FILE   # write, time and read back a scan summary (§ 12 test 14)
