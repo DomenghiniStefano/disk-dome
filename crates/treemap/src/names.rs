@@ -11,7 +11,7 @@
 //! among 50 000 rectangles does not sort all of them.
 
 use crate::geom::Rect;
-use crate::layout::{Layout, RectKind};
+use crate::layout::{Header, Layout, RectKind};
 use crate::source::MapSource;
 
 /// Option «Names» of the map header.
@@ -201,6 +201,20 @@ pub struct Label {
     pub item: u32,
     pub entry: u32,
     pub tier: Tier,
+}
+
+impl Header {
+    /// Where a «Folders» header's name and size go (§ 4.4): its whole height, inside the name-and-size tier's padding
+    /// at its sides.
+    pub fn text_rect(&self, metrics: &LabelMetrics) -> Rect {
+        let pad = metrics.whole(Tier::NameSize.padding());
+        Rect::new(
+            self.rect.x0 + pad,
+            self.rect.y0,
+            self.rect.x1 - pad,
+            self.rect.y1,
+        )
+    }
 }
 
 /// A name needs room for this many characters, else the rectangle gets none.

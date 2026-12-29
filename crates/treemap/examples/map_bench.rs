@@ -461,8 +461,13 @@ fn main() -> std::io::Result<()> {
     for style in [MapStyle::Vignette, MapStyle::Folders] {
         layout.compute(&tree, root, WIDTH, HEIGHT, &style.layout_options());
         for mode in NamesMode::ALL {
+            // With the headers' names as the app adds them: each frame found among the rectangles (§ 4.4 «Folders»).
             let (median, p95) = time(args.runs, || {
                 placer.place(&layout, &tree, mode, &LabelMetrics::DEFAULT);
+                let frames = layout.rects().iter().filter(|r| r.kind == RectKind::Frame);
+                for (_, header) in frames.zip(layout.headers()) {
+                    std::hint::black_box(header.text_rect(&LabelMetrics::DEFAULT));
+                }
             });
             slowest = slowest.max(p95);
             let labels = placer.labels();
