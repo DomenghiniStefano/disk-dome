@@ -193,6 +193,112 @@ msgctxt "CaptionButtons"
 msgid "Restore"
 msgstr "Ripristina giù"
 
+msgctxt "ChangesWords"
+msgid "At this pace the used space of {0} does not grow: a projection of the last 10 weeks."
+msgstr "A questo ritmo lo spazio usato di {0} non cresce: una proiezione delle ultime 10 settimane."
+
+msgctxt "ChangesWords"
+msgid "At this pace {0} is full around {1}: a projection of the last 10 weeks."
+msgstr "A questo ritmo {0} sarà pieno verso il {1}: una proiezione delle ultime 10 settimane."
+
+msgctxt "ChangesWords"
+msgid "Folders are matched by path: a moved folder shows as shrunk here and grown there."
+msgstr "Le cartelle sono confrontate per percorso: una cartella spostata appare diminuita qui e cresciuta là."
+
+msgctxt "ChangesWords"
+msgid "Folders are recognised by their number in the MFT, even if you moved or renamed them."
+msgstr "Le cartelle sono riconosciute dal loro numero nella MFT, anche se le hai spostate o rinominate."
+
+msgctxt "ChangesWords"
+msgid "From {0} ({1}) to today: {2} → {3} used."
+msgstr "Dal {0} ({1}) a oggi: {2} → {3} usati."
+
+msgctxt "ChangesWords"
+msgid "Last scans"
+msgstr "Ultime analisi"
+
+msgctxt "ChangesWords"
+msgid "Manage saved scans…"
+msgstr "Gestisci le analisi salvate…"
+
+msgctxt "ChangesWords"
+msgid "Not enough scans for a forecast yet"
+msgstr "Non ci sono ancora abbastanza analisi per una previsione"
+
+msgctxt "ChangesWords"
+msgid "One a month"
+msgstr "Una al mese"
+
+msgctxt "ChangesWords"
+msgid "Other folders"
+msgstr "Altre cartelle"
+
+msgctxt "ChangesWords"
+msgid "Since earlier today: {0}."
+msgstr "Da stamattina: {0}."
+
+msgctxt "ChangesWords"
+msgid "Since yesterday: {0}."
+msgstr "Da ieri: {0}."
+
+msgctxt "ChangesWords"
+msgid "Since {0}: {1}."
+msgstr "Dal {0}: {1}."
+
+msgctxt "ChangesWords"
+msgid "capacity {0}"
+msgstr "capacità {0}"
+
+msgctxt "ChangesWords"
+msgid "the scan before · {0} · {1} used"
+msgstr "l'analisi precedente · {0} · {1} usati"
+
+msgctxt "ChangesWords"
+msgid "today"
+msgstr "oggi"
+
+msgctxt "ChangesWords"
+msgid "yesterday"
+msgstr "ieri"
+
+msgctxt "ChangesWords"
+msgid "{0} Mostly {1} ({2}) and {3} ({4})."
+msgstr "{0} Soprattutto {1} ({2}) e {3} ({4})."
+
+msgctxt "ChangesWords"
+msgid "{0} Mostly {1} ({2})."
+msgstr "{0} Soprattutto {1} ({2})."
+
+msgctxt "ChangesWords"
+msgid "{0} moved: {1} → {2}"
+msgstr "{0} spostata: {1} → {2}"
+
+msgctxt "ChangesWords"
+msgid "{0} {1}"
+msgstr "{0} {1}"
+
+msgctxt "ChangesWords"
+msgid "{0} · {1} used"
+msgstr "{0} · {1} usati"
+
+msgctxt "ChangesWords"
+msgid "{0}, counts neither more nor less"
+msgstr "{0}, non conta né di più né di meno"
+
+msgctxt "ChangesWords"
+msgid "{0}: {1} · click: compare with this scan"
+msgstr "{0}: {1} · clic: confronta con questa analisi"
+
+msgctxt "ChangesWords"
+msgid "{0}: {1} · the scan of now"
+msgstr "{0}: {1} · l'analisi di adesso"
+
+msgctxt "ChangesWords"
+msgid "{n} day ago"
+msgid_plural "{n} days ago"
+msgstr[0] "{n} giorno fa"
+msgstr[1] "{n} giorni fa"
+
 msgctxt "Checkbox"
 msgid "Partly checked"
 msgstr "Selezionata in parte"
@@ -1954,6 +2060,10 @@ msgid "Show in File Explorer"
 msgstr "Mostra in Esplora file"
 
 msgctxt "NoticeWords"
+msgid "Summary of {0} from {1} deleted"
+msgstr "Riassunto di {0} del {1} eliminato"
+
+msgctxt "NoticeWords"
 msgid "Try again"
 msgstr "Riprova"
 
@@ -3060,6 +3170,10 @@ msgid "General"
 msgstr "Generali"
 
 msgctxt "SettingsLook"
+msgid "Saved summaries"
+msgstr "Riassunti salvati"
+
+msgctxt "SettingsLook"
 msgid "Scan"
 msgstr "Analisi"
 
@@ -3110,6 +3224,38 @@ msgstr "Mostrati in Start e nel menu \"+\". Un disco già analizzato sparisce al
 msgctxt "SettingsScan"
 msgid "The interface never runs as administrator: the permission is only for the small index reader."
 msgstr "L'interfaccia non gira mai come amministratore: il permesso serve solo al piccolo lettore dell'indice."
+
+msgctxt "SettingsSummaries"
+msgid "Cancel"
+msgstr "Annulla"
+
+msgctxt "SettingsSummaries"
+msgid "Delete"
+msgstr "Elimina"
+
+msgctxt "SettingsSummaries"
+msgid "Delete…"
+msgstr "Elimina…"
+
+msgctxt "SettingsSummaries"
+msgid "DiskDome keeps a summary of every scan, only on this PC: the last 30 and one per month. Timeline, History and \"Since yesterday\" use them."
+msgstr "DiskDome tiene un riassunto di ogni analisi, solo su questo PC: le ultime 30 e una al mese. Li usano Cronologia, Storico e \"Da ieri\"."
+
+msgctxt "SettingsSummaries"
+msgid "No summary yet: DiskDome keeps one after every scan of a whole drive."
+msgstr "Ancora nessun riassunto: DiskDome ne tiene uno dopo ogni analisi di un disco intero."
+
+msgctxt "SettingsSummaries"
+msgid "Open the folder"
+msgstr "Apri la cartella"
+
+msgctxt "SettingsSummaries"
+msgid "{0} in all, in {1}"
+msgstr "{0} in tutto, in {1}"
+
+msgctxt "SinceLastScan"
+msgid "See what changed"
+msgstr "Vedi cosa è cambiato"
 
 msgctxt "SpanFields"
 msgid "From"
@@ -3477,6 +3623,38 @@ msgctxt "StatisticsWords"
 msgid "{0}: {1}, {2}"
 msgstr "{0}: {1}, {2}"
 
+msgctxt "SummariesWords"
+msgid "Delete the {0} summary of {1}? Timeline, History and \"Since yesterday\" start again from the next scan."
+msgid_plural "Delete the {0} summaries of {1}? Timeline, History and \"Since yesterday\" start again from the next scan."
+msgstr[0] "Eliminare il riassunto di {1}? Cronologia, Storico e \"Da ieri\" ripartono dalla prossima analisi."
+msgstr[1] "Eliminare i {0} riassunti di {1}? Cronologia, Storico e \"Da ieri\" ripartono dalla prossima analisi."
+
+msgctxt "SummariesWords"
+msgid "Drive {0}, not connected"
+msgstr "Disco {0}, non collegato"
+
+msgctxt "SummariesWords"
+msgid "among the last 30"
+msgstr "tra le ultime 30"
+
+msgctxt "SummariesWords"
+msgid "one a month"
+msgstr "una al mese"
+
+msgctxt "SummariesWords"
+msgid "the scan of now"
+msgstr "l'analisi di adesso"
+
+msgctxt "SummariesWords"
+msgid "{0} summary · {1} · since {2}"
+msgid_plural "{0} summaries · {1} · since {2}"
+msgstr[0] "{0} riassunto · {1} · dal {2}"
+msgstr[1] "{0} riassunti · {1} · dal {2}"
+
+msgctxt "SummariesWords"
+msgid "{0} · {1} used"
+msgstr "{0} · {1} usati"
+
 msgctxt "SystemDeleteDialog"
 msgid "Cancel"
 msgstr "Annulla"
@@ -3682,12 +3860,20 @@ msgid "Counting the file dates on {0}…"
 msgstr "Conto le date dei file su {0}…"
 
 msgctxt "TimelineScreen"
+msgid "Each point is a scan; the ringed one is compared: {0}."
+msgstr "Ogni punto è un'analisi; quella cerchiata è il confronto: {0}."
+
+msgctxt "TimelineScreen"
 msgid "From the next scan of {0}, Timeline shows what changed since the last one and how the used space grows, with a forecast. DiskDome keeps a summary of every scan: a few MB, no file contents."
 msgstr "Dalla prossima analisi di {0}, Cronologia mostra cosa è cambiato dall'ultima e come cresce lo spazio usato, con una previsione. DiskDome tiene un riassunto di ogni analisi: pochi MB, nessun contenuto dei file."
 
 msgctxt "TimelineScreen"
 msgid "From the next scan"
 msgstr "Dalla prossima analisi"
+
+msgctxt "TimelineScreen"
+msgid "History and forecast"
+msgstr "Storico e previsione"
 
 msgctxt "TimelineScreen"
 msgid "Modified in the last 7 days"
@@ -3706,6 +3892,10 @@ msgid "No file that passes every filter has a modification date."
 msgstr "Nessun file che passa tutti i filtri ha una data di modifica."
 
 msgctxt "TimelineScreen"
+msgid "Nothing changed on disk since then."
+msgstr "Da allora sul disco non è cambiato nulla."
+
+msgctxt "TimelineScreen"
 msgid "Nothing with these filters"
 msgstr "Niente con questi filtri"
 
@@ -3718,8 +3908,16 @@ msgid "Timeline"
 msgstr "Cronologia"
 
 msgctxt "TimelineScreen"
+msgid "What changed"
+msgstr "Cosa è cambiato"
+
+msgctxt "TimelineScreen"
 msgid "When the space arrived"
 msgstr "Quando è arrivato lo spazio"
+
+msgctxt "TimelineScreen"
+msgid "compared with"
+msgstr "confrontato con"
 
 msgctxt "TimelineWords"
 msgid "Apr"

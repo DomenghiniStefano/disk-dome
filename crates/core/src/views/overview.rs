@@ -14,8 +14,9 @@ pub const LARGEST_FILES: usize = 5;
 pub const PLACES: usize = 6;
 /// The most points Big and old draws: the largest places, many more than a drive has folders of 10 GB.
 pub const BIG_OLD_POINTS: usize = 200;
-/// A folder is a place only when none of its folders holds more than this share of it, in percent.
-const DOMINANT_PERCENT: u64 = 35;
+/// A folder is a place only when none of its folders holds more than this share of it, in percent; What changed lists
+/// a folder by the same rule on its change (`crates/ui/src/timeline_changes.rs`).
+pub const DOMINANT_PERCENT: u64 = 35;
 
 /// The Overview's lists, entries of the tree, the largest first.
 #[derive(Debug, Clone, PartialEq, Eq)]

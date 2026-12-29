@@ -1,7 +1,7 @@
 // The window's notices (§ 6.9, § 6.11): what Rust raises (`src/notices.rs`) and its wording, shown by the window's one
 // Toast (`app.slint`). The engine sends what happened with its numbers; the sentence is made here.
 
-import { NoticeKind, ToastNotice } from "@dome-ui";
+import { NoticeKind, ToastEnd, ToastNotice } from "@dome-ui";
 
 // What a notice says: `none` before the first one.
 export enum NoticeWhat {
@@ -26,6 +26,8 @@ export enum NoticeWhat {
     undo-failed,
     // An Undo put its items back, but what «Replace» had recycled in their place stays in the Recycle Bin.
     left-in-bin,
+    // A saved scan summary deleted from Settings (§ 6.10), which «Undo» puts back until the notice closes.
+    summary-deleted,
 }
 
 // One notice's facts. The counts' digits are grouped by Rust (Slint cannot); the plurals choose on the counts.
@@ -222,6 +224,14 @@ export global NoticeWords {
                 action: @tr("Undo"),
             };
         }
+        // § 4.8, § 6.10: one saved summary deleted; it goes for good when the notice closes without «Undo».
+        if data.what == NoticeWhat.summary-deleted {
+            return {
+                text: @tr("Summary of {0} from {1} deleted", data.drive, data.name),
+                kind: NoticeKind.info,
+                action: @tr("Undo"),
+            };
+        }
         return { };
     }
 }
@@ -238,4 +248,11 @@ export global NoticeApi {
     // facts of the notice they belong to (`src/notices.rs`).
     callback acted(notice: NoticeData);
     callback row-acted(notice: NoticeData, action: NoticeRowAction);
+    // The notice went, `replaced` by the next one or not (`src/saved_summaries.rs` deletes for good what waited for it).
+    callback closed(replaced: bool);
+
+    // The window's Toast said why its notice went.
+    public function toast-closed(end: ToastEnd) {
+        self.closed(end == ToastEnd.replaced);
+    }
 }

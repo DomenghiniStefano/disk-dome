@@ -1,26 +1,43 @@
-// The Timeline section (§ 4.5 «Timeline», § 4.7 «Calendar», § 6.6 «Where filters come from»): what the file dates say
-// about the drive shown, counted by Rust (`src/timeline.rs`) under the tab's filters, in the order of decision 32. A
-// grid of cards `card-grid-gap` apart, each with its key number on the right of its title, scrolling when the window is
-// short: Modified in the last 7 days beside When the space arrived (the last 24 months and one bar «earlier», in the age
-// ramp), then the Calendar (a year of days, a week per column, Monday at the top) beside «From the next scan», which says
-// what the next scan adds. A bar or a cell opens Explore with its day or its month as a filter chip, added to the
+// The Timeline section (§ 4.5 «Timeline», § 4.7, § 4.8 «Comparing with a saved scan», § 6.6 «Where filters come
+// from»), in the order of decision 32. A grid of cards `card-grid-gap` apart, each with its key number on the right of its
+// title, scrolling when the window is short. First, from the second scan of a drive, what changes between scans (Rust:
+// `src/timeline_changes.rs`, through `changes-api.slint`): What changed (the net change, «compared with…» and its menu of
+// saved scans, the line on the span and how folders are matched, the diverging rows; a row opens its folder in
+// Explore) beside History and forecast (every scan's used space, the capacity's hairline, the trend of the last 10
+// weeks as a lighter line when it is steady; a point compares with that scan, the compared one ringed). Then what the
+// file dates say about the drive shown, counted by Rust (`src/timeline.rs`) under the tab's filters: Modified in the
+// last 7 days beside When the space arrived (the last 24 months and one bar «earlier», in the age ramp), then the
+// Calendar (a year of days, a week per column, Monday at the top) beside «From the next scan» until a drive has a
+// saved scan to compare with. A bar or a cell opens Explore with its day or its month as a filter chip, added to the
 // filters in force. With no dated file the charts are not drawn empty: an EmptyState says why. Nothing on this screen
 // changes a file (rule 3).
 //
-// Not done: What changed and History and forecast (App 22, from the saved summaries); until they exist «From the next
-// scan» shows after every scan.
+// Not done, waiting for Dome UI: «compared with…» sits on its own line under the header, not in it (the Card's header
+// has no slot for a control), and its button has no trailing `chevron-down` (`MenuButton` has no `icon-end`); a moved
+// folder's row has no `folder-input` icon (`DivergingBars` has no icon per row).
 
 import {
     BarChart,
+    ButtonSize,
     Card,
     CardDescription,
     ChartBar,
     ChartCell,
+    ChartDots,
+    DivergingBars,
     EmptyState,
     Heatmap,
+    InkTone,
+    Label,
+    LabelWrap,
+    LineChart,
+    MenuButton,
     ScrollArea,
     Size,
+    Spacing,
+    TypeStep,
 } from "@dome-ui";
+import { ChangesApi, ChangesWords } from "changes-api.slint";
 import { FiltersApi } from "filters-api.slint";
 import { NavApi, Section } from "nav-api.slint";
 
@@ -79,6 +96,9 @@ export global TimelineWords {
 }
 
 export component TimelineScreen inherits Rectangle {
+    // A drive with no saved scan to compare with yet (a folder or a network path leaves none: nothing to promise).
+    property <bool> next-scan-shown: ChangesApi.offered && ChangesApi.counted && !ChangesApi.available;
+
     if !TimelineApi.counted: EmptyState {
         width: 100%;
         height: 100%;
@@ -104,6 +124,95 @@ export component TimelineScreen inherits Rectangle {
         VerticalLayout {
             padding: Size.screen-pad;
             spacing: Size.card-grid-gap;
+
+            if ChangesApi.counted && ChangesApi.available: HorizontalLayout {
+                spacing: Size.card-grid-gap;
+
+                Card {
+                    horizontal-stretch: 1;
+                    title: @tr("What changed");
+                    summary: ChangesApi.net-text;
+
+                    CardDescription {
+                        text: ChangesWords.span();
+                    }
+
+                    HorizontalLayout {
+                        spacing: Spacing.label-gap;
+                        alignment: start;
+
+                        Label {
+                            text: @tr("compared with");
+                            step: TypeStep.caption;
+                            tone: InkTone.muted;
+                        }
+
+                        MenuButton {
+                            text: ChangesApi.compared-text;
+                            size: ButtonSize.small;
+                            entries: ChangesApi.scans;
+                            activated(entry) => {
+                                ChangesApi.scan-chosen(entry.id);
+                            }
+                        }
+                    }
+
+                    Label {
+                        text: ChangesWords.matching();
+                        step: TypeStep.caption;
+                        tone: InkTone.muted;
+                        wrap: LabelWrap.word;
+                    }
+
+                    if ChangesApi.deltas.length == 0: Label {
+                        text: @tr("Nothing changed on disk since then.");
+                        step: TypeStep.caption;
+                        tone: InkTone.muted;
+                    }
+
+                    if ChangesApi.deltas.length > 0: DivergingBars {
+                        deltas: ChangesApi.deltas;
+                        label: @tr("What changed");
+                        row-activated(index) => {
+                            ChangesApi.row-activated(index);
+                        }
+                    }
+                }
+
+                Card {
+                    horizontal-stretch: 1;
+                    title: @tr("History and forecast");
+                    summary: ChangesApi.used-text;
+
+                    CardDescription {
+                        text: @tr("Each point is a scan; the ringed one is compared: {0}.", ChangesApi.compared-text);
+                    }
+
+                    LineChart {
+                        label: @tr("History and forecast");
+                        line: ChangesApi.points;
+                        points: ChangesApi.points;
+                        trend: ChangesApi.trend;
+                        x-axis: ChangesApi.x-axis;
+                        y-axis: ChangesApi.y-axis;
+                        x-ticks: ChangesApi.x-ticks;
+                        y-ticks: ChangesApi.y-ticks;
+                        references: ChangesApi.references;
+                        dots: ChartDots.active;
+                        selected-index: ChangesApi.compared-index;
+                        point-activated(index) => {
+                            ChangesApi.point-activated(index);
+                        }
+                    }
+
+                    Label {
+                        text: ChangesWords.forecast();
+                        step: TypeStep.caption;
+                        tone: InkTone.muted;
+                        wrap: LabelWrap.word;
+                    }
+                }
+            }
 
             HorizontalLayout {
                 spacing: Size.card-grid-gap;
@@ -141,9 +250,9 @@ export component TimelineScreen inherits Rectangle {
             HorizontalLayout {
                 spacing: Size.card-grid-gap;
 
-                // As wide as its year of days; the card beside takes the rest.
+                // As wide as its year of days while «From the next scan» takes the rest; alone, the whole row.
                 Card {
-                    horizontal-stretch: 0;
+                    horizontal-stretch: root.next-scan-shown ? 0 : 1;
                     title: @tr("Calendar");
                     summary: TimelineApi.calendar-text;
 
@@ -158,7 +267,7 @@ export component TimelineScreen inherits Rectangle {
                 }
 
                 // Its text wraps in the room left: it asks for none, or its one long line would squeeze the Calendar.
-                Card {
+                if root.next-scan-shown: Card {
                     horizontal-stretch: 1;
                     preferred-width: 0;
                     title: @tr("From the next scan");

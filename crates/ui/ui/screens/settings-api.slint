@@ -8,8 +8,8 @@ import { TableColumn, TableColumnKind, TableRow, Size } from "@dome-ui";
 import { Drive } from "../components/drive.slint";
 import { ScanMode } from "scan-api.slint";
 
-// The dialog's sections, in the side column's order. Saved summaries joins them with its own card.
-export enum SettingsSection { general, appearance, scan, columns, file-explorer }
+// The dialog's sections, in the side column's order.
+export enum SettingsSection { general, appearance, scan, saved-summaries, columns, file-explorer }
 
 // A setting chosen among items: `chosen` hands back which and the item's place.
 export enum SettingsChoice { language, units, csv, theme, density, map-style, map-palette, map-names }
@@ -90,6 +90,7 @@ export global SettingsLook {
     public pure function section-name(section: SettingsSection) -> string {
         return section == SettingsSection.appearance ? @tr("Appearance")
             : section == SettingsSection.scan ? @tr("Scan")
+            : section == SettingsSection.saved-summaries ? @tr("Saved summaries")
             : section == SettingsSection.columns ? @tr("Columns")
             : section == SettingsSection.file-explorer ? @tr("File Explorer")
             : @tr("General");

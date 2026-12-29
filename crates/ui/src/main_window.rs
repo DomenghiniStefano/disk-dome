@@ -45,6 +45,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     crate::file_actions::use_file_ops(std::sync::Arc::new(crate::file_queue::SystemFileOps));
     crate::folder_scan::use_shell(crate::folder_scan::Shell::system());
     crate::notices::use_notifier(crate::notices::system_notifier());
+    crate::saved_summaries::use_store(crate::saved_summaries::Store::system());
     let weak = window.as_weak();
     // Windows can take seconds to answer for a drive that is slow or offline: never on the interface's thread.
     std::thread::spawn(move || {
@@ -60,6 +61,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let ended = slint::run_event_loop();
     // A file action in hand ends its item before the app exits, whatever ended the loop (§ 6.13).
     crate::file_actions::finish();
+    // A saved summary deleted with its notice still open goes now: no «Undo» can come any more.
+    crate::saved_summaries::flush();
     // A notification's icon would stay in the notification area after its window is gone.
     diskdome_platform::notify::clear();
     ended?;
@@ -103,11 +106,13 @@ pub fn install_with(window: &MainWindow, engines: scan::Engines) {
     crate::owners::install(window);
     crate::overview::install(window);
     crate::timeline::install(window);
+    crate::timeline_changes::install(window);
     crate::statistics::install(window);
     crate::file_actions::install(window);
     crate::rename_move::install(window);
     crate::folder_scan::install(window);
     crate::settings_dialog::install(window);
+    crate::saved_summaries::install(window);
 
     let api = window.global::<DrivesApi>();
     api.on_drive_chosen(with_api(window.as_weak(), open_picked));

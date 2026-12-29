@@ -1,0 +1,34 @@
+// The Overview's «Since the last scan» (§ 4.5, § 4.7): one line under the headline, from the second scan of the drive,
+// written whole by `ChangesWords.since` from the comparison Rust counts (`src/timeline_changes.rs`): «Since yesterday:
+// +3.2 GB. Mostly Docker (+2.4 GB) and Temp (+600 MB).»; «See what changed» opens Timeline, whose first card it is.
+// Summaries hold folders, never files, so the line names folders where the spec's example names a file.
+
+import {
+    Button,
+    ButtonSize,
+    ButtonVariant,
+    Label,
+    LabelWrap,
+    Spacing,
+} from "@dome-ui";
+import { ChangesWords } from "changes-api.slint";
+import { NavApi, Section } from "nav-api.slint";
+
+export component SinceLastScan inherits HorizontalLayout {
+    spacing: Spacing.group-gap;
+
+    Label {
+        horizontal-stretch: 1;
+        text: ChangesWords.since();
+        wrap: LabelWrap.word;
+    }
+
+    Button {
+        text: @tr("See what changed");
+        variant: ButtonVariant.ghost;
+        size: ButtonSize.small;
+        clicked => {
+            NavApi.go(Section.timeline);
+        }
+    }
+}

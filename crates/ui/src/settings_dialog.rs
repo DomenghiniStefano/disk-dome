@@ -120,6 +120,7 @@ pub fn install(window: &MainWindow) {
     api.on_opened(move || {
         if let Some(window) = weak.upgrade() {
             show(&window);
+            crate::saved_summaries::show(&window);
             draw_previews(&window);
         }
     });

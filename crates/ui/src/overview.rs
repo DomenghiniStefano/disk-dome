@@ -319,6 +319,7 @@ pub fn forget(drive: &str) {
 /// The Overview of the drive shown, when it is the section shown: Windows' figures of the drive at once; the drive's
 /// last count at once when it is of the scan as it is; else a count, the last figures of the same scan staying meanwhile.
 pub fn show(window: &MainWindow) {
+    crate::timeline_changes::show(window);
     if window.global::<NavApi>().get_section() != Section::Overview {
         return;
     }
