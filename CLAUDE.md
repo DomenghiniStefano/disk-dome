@@ -108,6 +108,9 @@ F5 reads the selected folder (a file's folder) again on a worker with the user's
 (`scan::rescan`, `Tree::replace_subtree` when no reader holds the tree), its row ringed and its box veiled in the map
 meanwhile, the notice saying its change in size; the drive's file actions and scans wait for it. Ctrl+F5 scans the
 drive again.
+About DiskDome (`crates/ui/ui/screens/about-dialog.slint`, `src/about.rs`) shows the version and Windows with «Copy», the GPL
+and the third-party components from `crates/ui/third-party.txt`, written by `scripts/third-party.ps1` and checked against
+`Cargo.lock` by `tests/third_party.rs`.
 The app's commands are one list (`src/commands.rs`, their words in `crates/ui/ui/screens/commands.slint`): each with its
 id, § 6.2 shortcut and keywords, run by the handler its area registers, or disabled with its reason (§ 6.13) until it
 has one. The app menu, the window's keys and the toolbar's and section bar's shortcuts come from it; Help and Report a problem
@@ -160,6 +163,7 @@ cargo test -p dome-ui-harness --test button_headless   # one component's off-scr
 ./scripts/slint-format.ps1          # format the .slint files (-Check: what the CI runs)
 slint-compiler crates/ui/ui/dev-app.slint -L dome-ui=crates/dome-ui/ui/slint-project.json -f rust -o /dev/null   # check every .slint in seconds, before any cargo build (docs/slint.md › Off-screen tests)
 ./scripts/translations.ps1          # add new @tr strings to the Italian .po (cargo install slint-tr-extractor)
+./scripts/third-party.ps1           # after Cargo.lock changes: About's third-party list (cargo install cargo-about --locked --features cli)
 ./scripts/proof.ps1                 # step 3 go / no-go on this PC's C: (asks for admin once)
 ./scripts/installer.ps1             # the Windows installer (Inno Setup 7, installer/diskdome.iss) into target\installer
 cargo run -p diskdome-cli --release -- summary C: --out FILE   # write, time and read back a scan summary (§ 12 test 14)

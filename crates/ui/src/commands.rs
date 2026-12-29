@@ -24,8 +24,6 @@ use crate::{model, navigation};
 
 /// The repository, where Help and Report a problem lead (§ 6.19); the workspace's `repository`.
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
-/// The version written into a new issue.
-const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Help opens the user guide: the README until a guide exists (§ 6.19).
 const HELP_PATH: &str = "#readme";
 /// A new issue, its body already written.
@@ -761,6 +759,16 @@ fn browser() -> Rc<Browser> {
     BROWSER.with_borrow(Rc::clone)
 }
 
+/// This PC's Windows as the browser's side says it (empty from the silent browser).
+pub fn windows_now() -> String {
+    (browser().windows_version)()
+}
+
+/// Opens the repository, About's «Source code».
+pub fn open_source() {
+    (browser().open_url)(REPOSITORY);
+}
+
 /// Windows' version as an issue says it: «Windows 11 24H2 (26100.2605), x64».
 pub fn windows_text(version: &WindowsVersion) -> String {
     let arch = match version.arch {
@@ -789,7 +797,7 @@ pub fn help_url() -> String {
 
 /// A new issue with DiskDome's version and `windows` already written (§ 6.19); DiskDome itself sends nothing.
 pub fn report_url(windows: &str) -> String {
-    let body = format!("DiskDome {VERSION}\nWindows: {windows}\n\nWhat happened:\n");
+    let body = format!("{}\n\nWhat happened:\n", crate::about::report_text(windows));
     format!("{REPOSITORY}{NEW_ISSUE_PATH}{}", percent_encoded(&body))
 }
 

@@ -45,17 +45,12 @@ fn menu_entry(window: &MainWindow, command: Command) -> MenuEntry {
         .expect("the command is in the app menu")
 }
 
-/// § 6.13: a disabled control stays, and says why; Export, the palette, Shortcuts and About have no handler
+/// § 6.13: a disabled control stays, and says why; Export, the palette and Shortcuts have no handler
 /// yet.
 #[test]
 fn a_command_with_no_handler_is_disabled_with_its_reason() {
     let (_headless, window, _opened) = with_fake_browser();
-    for command in [
-        Command::Export,
-        Command::Palette,
-        Command::Shortcuts,
-        Command::About,
-    ] {
+    for command in [Command::Export, Command::Palette, Command::Shortcuts] {
         assert_eq!(
             commands::state(&window, command),
             CommandState {

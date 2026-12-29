@@ -7,6 +7,82 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgctxt "AboutDialog"
+msgid "About DiskDome"
+msgstr "Informazioni su DiskDome"
+
+msgctxt "AboutDialog"
+msgid "Close"
+msgstr "Chiudi"
+
+msgctxt "AboutDialog"
+msgid "Copied"
+msgstr "Copiato"
+
+msgctxt "AboutDialog"
+msgid "Copy"
+msgstr "Copia"
+
+msgctxt "AboutDialog"
+msgid "DiskDome does not connect to the internet and sends no data to anyone. The buttons with the arrow open your browser."
+msgstr "DiskDome non si collega a internet e non invia dati a nessuno. I pulsanti con la freccia aprono il tuo browser."
+
+msgctxt "AboutDialog"
+msgid "DiskDome is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License, version 3 or, at your option, any later version. It comes with no warranty."
+msgstr "DiskDome è software libero: puoi ridistribuirlo e modificarlo secondo i termini della GNU General Public License, versione 3 o, a tua scelta, una versione successiva. Non ha alcuna garanzia."
+
+msgctxt "AboutDialog"
+msgid "DiskDome shows where your disk space goes and lets you act on it like a file manager."
+msgstr "DiskDome mostra dove va lo spazio del disco e ti permette di intervenire come in un gestore di file."
+
+msgctxt "AboutDialog"
+msgid "DiskDome"
+msgstr "DiskDome"
+
+msgctxt "AboutDialog"
+msgid "Licence"
+msgstr "Licenza"
+
+msgctxt "AboutDialog"
+msgid "Report a problem"
+msgstr "Segnala un problema"
+
+msgctxt "AboutDialog"
+msgid "Source code"
+msgstr "Codice sorgente"
+
+msgctxt "AboutDialog"
+msgid "The English text is the one that applies."
+msgstr "Fa fede il testo in inglese."
+
+msgctxt "AboutDialog"
+msgid "Third-party components"
+msgstr "Componenti di terze parti"
+
+msgctxt "AboutDialog"
+msgid "Version {0}"
+msgstr "Versione {0}"
+
+msgctxt "AboutDialog"
+msgid "© 2026 Stefano Domenghini"
+msgstr "© 2026 Stefano Domenghini"
+
+msgctxt "AboutLook"
+msgid "Talks to Windows"
+msgstr "Comunica con Windows"
+
+msgctxt "AboutLook"
+msgid "The icons"
+msgstr "Le icone"
+
+msgctxt "AboutLook"
+msgid "The interface"
+msgstr "L'interfaccia"
+
+msgctxt "AboutLook"
+msgid "Works on several processor cores at once"
+msgstr "Lavora su più core del processore insieme"
+
 msgctxt "ActionDetailsDialog"
 msgid "An undo is not tried again: put the items back by hand"
 msgstr "Un annullamento non viene ritentato: rimetti a posto gli elementi a mano"

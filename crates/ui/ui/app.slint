@@ -67,6 +67,7 @@ import { SystemDialog } from "screens/system-dialog.slint";
 import { CloseDialog } from "screens/close-dialog.slint";
 import { NetworkPathDialog } from "screens/network-path-dialog.slint";
 import { SettingsDialog } from "screens/settings-dialog.slint";
+import { AboutDialog } from "screens/about-dialog.slint";
 
 // Answered by Rust on every window (`src/design_system.rs`, which calls `dome_ui::install!`). One name per line, in
 // byte order (capitals before lowercase: `TabNav` before `TableNav`; rule `sorted-lists`): a new component adds its
@@ -227,6 +228,11 @@ export {
     StatisticsWords,
 } from "screens/statistics.slint";
 export { TimelineApi, TimelineWords } from "screens/timeline.slint";
+export {
+    AboutApi,
+    AboutComponent,
+    AboutPurpose,
+} from "screens/about-dialog.slint"; // About DiskDome (`src/about.rs`).
 export { WindowApi } from "screens/title-bar.slint";
 
 // What the content shows (§ 2.2): the Start tab, a drive not scanned yet, its first scan's progress view, or its scan
@@ -519,6 +525,12 @@ export component MainWindow inherits DomeWindow {
 
     // § 6.10: Settings.
     SettingsDialog {
+        width: 100%;
+        height: 100%;
+    }
+
+    // § 6.19: About DiskDome.
+    AboutDialog {
         width: 100%;
         height: 100%;
     }

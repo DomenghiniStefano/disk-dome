@@ -179,7 +179,7 @@ const APP_MENU: [(&str, bool); 7] = [
     ("Settings", true),
     ("Help", true),
     ("Report a problem", true),
-    ("About DiskDome", false),
+    ("About DiskDome", true),
 ];
 
 /// Which stop holds the focus on Start, leaving the window as it was (Start current, menus closed).
