@@ -24,6 +24,8 @@ export enum NoticeWhat {
     move-failed,
     move-undone,
     undo-failed,
+    // An Undo put its items back, but what «Replace» had recycled in their place stays in the Recycle Bin.
+    left-in-bin,
 }
 
 // One notice's facts. The counts' digits are grouped by Rust (Slint cannot); the plurals choose on the counts.
@@ -196,6 +198,14 @@ export global NoticeWords {
             };
         }
         // § 6.5 Undo: «When the files changed in the meantime, Undo does nothing and says why».
+        if data.what == NoticeWhat.left-in-bin {
+            return {
+                text: @tr("Put back · {0} item it had replaced stays in the Recycle Bin" | "Put back · {0} items they had replaced stay in the Recycle Bin" % data.count, data.count-text),
+                kind: NoticeKind.warning,
+                action: @tr("Show details"),
+                sticky: true,
+            };
+        }
         if data.what == NoticeWhat.undo-failed {
             return {
                 text: @tr("{0} item could not be put back: it changed or its place is taken." | "{0} items could not be put back: they changed or their place is taken." % data.count, data.count-text),

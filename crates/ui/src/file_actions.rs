@@ -1169,9 +1169,10 @@ fn take(
                 job.done += 1;
                 match job.act {
                     Act::MoveBack => {
+                        let restored = not_restored.is_none();
                         let back = edited
                             .as_mut()
-                            .map_or(NONE, |t| moved_back(t, item, &path, &job.root));
+                            .map_or(NONE, |t| moved_back(t, item, &path, &job.root, restored));
                         if back != NONE {
                             job.back.push(back);
                         }
@@ -1346,9 +1347,10 @@ fn moved_into(tree: &mut Tree, item: &JobItem, dest: u32, moved: &Arrived<'_>) -
 }
 
 /// The tree's side of a merge: each child of folder `from` (at `from_path` on disk) goes into folder `into` with the
-/// name the disk gave it: the numbered one `kept_both` says, else its own; two folders of one name merge again. A child
-/// meeting an item of its name that the disk did not number (the tree and the disk disagree) leaves the tree, so no
-/// two entries of a folder share a name and no later action reaches the wrong file (rule 3).
+/// name the disk gave it: the numbered one `kept_both` says, else its own; two folders of one name merge again. An
+/// entry the tree still shows at a name the disk gave a child (the tree is older than the disk) leaves the tree, the
+/// child takes its place: no two entries of a folder share a name and no entry names what the disk does not have there
+/// (rule 3).
 fn merge_into_tree(
     tree: &mut Tree,
     from: u32,
@@ -1369,23 +1371,26 @@ fn merge_into_tree(
             .clone()
             .unwrap_or_else(|| tree.name(child).to_owned());
         let met = child_named(tree, into, &name);
-        if met == NONE {
-            tree.move_to(child, into);
-            if numbered.is_some() {
-                tree.rename(child, &name);
-            }
-        } else if numbered.is_none() && tree.is_dir(child) && tree.is_dir(met) {
+        if met != NONE && numbered.is_none() && tree.is_dir(child) && tree.is_dir(met) {
             merge_into_tree(tree, child, met, &old_path, kept_both);
-        } else {
-            tree.remove(child);
+            continue;
+        }
+        // The disk is the truth: an entry the tree still shows at that name is gone from it (deleted or renamed outside
+        // DiskDome since the scan), since the disk put this child there. Kept, it would name the moved item.
+        if met != NONE {
+            tree.remove(met);
+        }
+        tree.move_to(child, into);
+        if numbered.is_some() {
+            tree.rename(child, &name);
         }
     }
 }
 
 /// Edits `tree` for `item` moved back to `path`, in the folder it had left: moved there in the tree, or put back when
-/// it had left the scan, with the name it has now; the item «Replace» had recycled in its place comes back too (the
-/// queue restored it). The entry put back, `NONE` when it only moved.
-fn moved_back(tree: &mut Tree, item: &JobItem, path: &Path, root: &Path) -> u32 {
+/// it had left the scan, with the name it has now; the item «Replace» had recycled in its place comes back too when the
+/// queue `restored` it. The entry put back, `NONE` when it only moved.
+fn moved_back(tree: &mut Tree, item: &JobItem, path: &Path, root: &Path, restored: bool) -> u32 {
     let folder = match &item.to {
         To::Folder { folder, .. } => Some(folder.as_path()),
         To::Here | To::Name(_) => None,
@@ -1410,7 +1415,9 @@ fn moved_back(tree: &mut Tree, item: &JobItem, path: &Path, root: &Path) -> u32 
         }
         back
     };
-    if item.partner != NONE && in_tree(tree, partner_parent) {
+    // The item «Replace» had recycled comes back only when the queue restored it: else it stays in the bin, out of the
+    // tree and its totals.
+    if restored && item.partner != NONE && in_tree(tree, partner_parent) {
         put_back(tree, item.partner, partner_parent, false);
     }
     back
@@ -1634,6 +1641,11 @@ fn end(window: &MainWindow, job: Job) {
     }
 }
 
+/// Whether `failure` is only an Undo's item «Replace» had recycled, left in the Recycle Bin: the item itself went back.
+fn left_in_bin(failure: &Failure) -> bool {
+    matches!(failure.error, FileError::AfterReplace { .. })
+}
+
 /// The notice of `job`'s end (§ 6.4 point 6, § 6.5, § 6.14): a rename's names the new name (the old one when it
 /// failed or was taken back), a move's its destination.
 fn notice_of(job: &Job) -> NoticeData {
@@ -1651,6 +1663,7 @@ fn notice_of(job: &Job) -> NoticeData {
         (Act::Move, true) => NoticeWhat::Moved,
         (Act::Move, false) => NoticeWhat::MoveFailed,
         (Act::MoveBack, true) => NoticeWhat::MoveUndone,
+        (Act::MoveBack, false) if job.failed.iter().all(left_in_bin) => NoticeWhat::LeftInBin,
         (Act::RenameBack | Act::MoveBack, false) => NoticeWhat::UndoFailed,
     };
     let count = if failed == 0 { job.done } else { failed };
@@ -1685,6 +1698,7 @@ fn show_failures(window: &MainWindow, act: Act, failed: &[Failure]) {
         Act::Move | Act::MoveBack => ActionKind::Move,
         Act::Recycle | Act::Restore => ActionKind::Recycle,
     });
+    api.set_details_retry(can_retry(act));
     api.set_failures(model(
         failed
             .iter()
@@ -1725,13 +1739,40 @@ fn problem_of(error: &FileError) -> (ActionProblem, String) {
         FileError::NameTaken => ActionProblem::NameTaken,
         FileError::NameInvalid(_) => ActionProblem::NameInvalid,
         FileError::AfterReplace { .. } => ActionProblem::AfterReplace,
-        FileError::NotReplaced { cause } if **cause == FileError::NotRecycled => {
-            ActionProblem::ReplacedDeleted
-        }
-        FileError::NotReplaced { .. } => ActionProblem::NotReplaced,
+        FileError::IntoItself => ActionProblem::IntoItself,
+        FileError::CannotTell => ActionProblem::CannotTell,
+        // «Replace» refused or failed on the item already there: said by its own cause where that has its own words.
+        FileError::NotReplaced { cause } => match **cause {
+            FileError::NotRecycled => ActionProblem::ReplacedDeleted,
+            FileError::IntoItself => ActionProblem::IntoItself,
+            FileError::CannotTell => ActionProblem::CannotTell,
+            FileError::InUse { .. }
+            | FileError::AccessDenied
+            | FileError::NoSpace { .. }
+            | FileError::TooLargeForBin
+            | FileError::NameTaken
+            | FileError::NameInvalid(_)
+            | FileError::PathTooLong
+            | FileError::VolumeGone
+            | FileError::NotFound
+            | FileError::Changed
+            | FileError::Stopped
+            | FileError::AfterReplace { .. }
+            | FileError::NotReplaced { .. }
+            | FileError::Other(_) => ActionProblem::NotReplaced,
+        },
         FileError::Other(_) => ActionProblem::Other,
     };
     (problem, String::new())
+}
+
+/// Whether the details of `act` offer «Try again»: an Undo's task is rebuilt from its item and place alone, without
+/// the item «Replace» had sent to the Recycle Bin, so trying it again would leave that one there unsaid (rule 3).
+fn can_retry(act: Act) -> bool {
+    match act {
+        Act::Recycle | Act::Delete | Act::Restore | Act::Rename | Act::Move => true,
+        Act::RenameBack | Act::MoveBack => false,
+    }
 }
 
 /// «Try again» (the details, the notice): the same action on what failed and is still in the tree, without asking
@@ -1740,6 +1781,9 @@ fn retry(window: &MainWindow) {
     let Some(failures) = STATE.with_borrow_mut(|state| state.failures.take()) else {
         return;
     };
+    if !can_retry(failures.act) {
+        return;
+    }
     if !is_shown(&failures.drive, &failures.tree) {
         return;
     }
@@ -1802,7 +1846,8 @@ fn notice_action(window: &MainWindow, notice: NoticeData, action: NoticeAction) 
             | NoticeWhat::DeleteFailed
             | NoticeWhat::RenameFailed
             | NoticeWhat::MoveFailed
-            | NoticeWhat::UndoFailed,
+            | NoticeWhat::UndoFailed
+            | NoticeWhat::LeftInBin,
             NoticeAction::Main,
         ) => {
             window.global::<DeleteApi>().set_details_shown(true);
@@ -1833,7 +1878,7 @@ fn notice_action(window: &MainWindow, notice: NoticeData, action: NoticeAction) 
             | NoticeWhat::MoveUndone,
             NoticeAction::Main | NoticeAction::Row(_),
         ) => {}
-        (NoticeWhat::UndoFailed, NoticeAction::Row(_)) => {}
+        (NoticeWhat::UndoFailed | NoticeWhat::LeftInBin, NoticeAction::Row(_)) => {}
     }
 }
 
@@ -1865,13 +1910,56 @@ fn stop_all() {
 mod tests {
     use std::path::Path;
 
-    use super::{child_named, merge_into_tree};
+    use diskdome_platform::file_ops::Conflict;
+
+    use super::{JobItem, child_named, merge_into_tree, moved_back};
     use crate::explore_tree::in_tree;
+    use crate::file_queue::To;
     use crate::test_tree::{add, empty};
 
+    /// § 6.5 Undo: the item «Replace» had recycled comes back into the tree beside the item moved back only when the
+    /// queue restored it; one left in the Recycle Bin stays out of the tree and its totals.
+    #[test]
+    fn an_undo_puts_back_the_replaced_item_only_once_restored() {
+        for restored in [true, false] {
+            let mut tree = empty();
+            let root = add(&mut tree, "C:\\", 0, 0, true);
+            let work = add(&mut tree, "work", root, 0, true);
+            let archive = add(&mut tree, "archive", root, 0, true);
+            let moved = add(&mut tree, "a.txt", archive, 3, false);
+            let replaced = add(&mut tree, "a.txt", archive, 5, false);
+            tree.finish(root);
+            tree.remove(replaced);
+            let work_path = Path::new("C:\\").join("work");
+            let item = JobItem {
+                partner: replaced,
+                ..JobItem::new(
+                    moved,
+                    work,
+                    "a.txt".to_owned(),
+                    Path::new("C:\\").join("archive").join("a.txt"),
+                    To::Folder {
+                        folder: work_path.clone(),
+                        choice: Conflict::Skip,
+                    },
+                )
+            };
+            moved_back(
+                &mut tree,
+                &item,
+                &work_path.join("a.txt"),
+                Path::new("C:\\"),
+                restored,
+            );
+            assert_eq!(tree.parent[moved as usize], work, "restored: {restored}");
+            assert_eq!(in_tree(&tree, replaced), restored, "restored: {restored}");
+        }
+    }
+
     /// § 6.5, rule 3: after a merge the moved files carry the names the disk gave them (a kept-both one its numbered
-    /// name), and one the tree and the disk disagree on leaves the tree: no folder holds two entries of one name, so no
-    /// later action reaches the wrong file.
+    /// name); where the tree still showed an entry at a name the disk gave a moved file (the tree older than the disk),
+    /// the old entry leaves and the moved file stays: no folder holds two entries of one name, and none names what the
+    /// disk does not have.
     #[test]
     fn a_merge_names_the_items_as_the_disk_does() {
         let mut tree = empty();
@@ -1883,7 +1971,7 @@ mod tests {
         let archive = add(&mut tree, "archive", root, 0, true);
         let into = add(&mut tree, "photos", archive, 0, true);
         let old_a = add(&mut tree, "a.jpg", into, 5, false);
-        add(&mut tree, "c.jpg", into, 7, false);
+        let old_c = add(&mut tree, "c.jpg", into, 7, false);
         tree.finish(root);
         let from_path = Path::new("C:\\").join("photos");
         let numbered = Path::new("C:\\")
@@ -1905,9 +1993,7 @@ mod tests {
             old_a,
             "the one there keeps its name"
         );
-        assert!(
-            !in_tree(&tree, c),
-            "a name the disk did not number: out of the tree"
-        );
+        assert_eq!(tree.parent[c as usize], into, "the moved file stays");
+        assert!(!in_tree(&tree, old_c), "the old entry at its name leaves");
     }
 }

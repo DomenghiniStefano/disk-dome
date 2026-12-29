@@ -279,14 +279,14 @@ impl FileOps for FakeOps {
     /// By spelling: the fake has no other names.
     fn check_replace(&self, from: &Path, existing: &Path) -> Result<(), FileError> {
         if from.starts_with(existing) {
-            return Err(FileError::Other(0));
+            return Err(FileError::IntoItself);
         }
         Ok(())
     }
 
     fn check_merge(&self, from: &Path, existing: &Path) -> Result<(), FileError> {
         if existing.starts_with(from) {
-            return Err(FileError::Other(0));
+            return Err(FileError::IntoItself);
         }
         Ok(())
     }

@@ -8,6 +8,10 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 msgctxt "ActionDetailsDialog"
+msgid "An undo is not tried again: put the items back by hand"
+msgstr "Un annullamento non viene ritentato: rimetti a posto gli elementi a mano"
+
+msgctxt "ActionDetailsDialog"
 msgid "Close"
 msgstr "Chiudi"
 
@@ -98,12 +102,20 @@ msgid "The files changed in the meantime: scan again and retry."
 msgstr "I file sono cambiati nel frattempo: analizza di nuovo e riprova."
 
 msgctxt "ActionWords"
-msgid "The item already there could not go to the Recycle Bin, so this one was not moved: keep both, or free the Recycle Bin."
-msgstr "L'elemento già presente non è potuto andare nel Cestino, quindi questo non è stato spostato: tienili entrambi o libera il Cestino."
+msgid "The item already there could not go to the Recycle Bin, so this one was not moved: keep both instead."
+msgstr "L'elemento già presente non è potuto andare nel Cestino, quindi questo non è stato spostato: tienili entrambi."
+
+msgctxt "ActionWords"
+msgid "The item already there is this one, or holds it: keep both, or choose another folder."
+msgstr "L'elemento già presente è questo stesso, o lo contiene: tienili entrambi o scegli un'altra cartella."
 
 msgctxt "ActionWords"
 msgid "The path is too long for the Recycle Bin."
 msgstr "Il percorso è troppo lungo per il Cestino."
+
+msgctxt "ActionWords"
+msgid "This drive cannot tell the item already there from this one, so neither was touched: keep both instead."
+msgstr "Questa unità non distingue l'elemento già presente da questo, quindi nessuno dei due è stato toccato: tienili entrambi."
 
 msgctxt "ActionWords"
 msgid "Too large for the Recycle Bin: nothing was touched."
@@ -566,6 +578,10 @@ msgstr "Salta"
 msgctxt "ConflictDialog"
 msgid "The item already there is a system item: Windows may stop working without it."
 msgstr "L'elemento già presente è di sistema: senza di esso Windows potrebbe smettere di funzionare."
+
+msgctxt "ConflictDialog"
+msgid "This drive has no Recycle Bin: keep both or skip"
+msgstr "Questa unità non ha un Cestino: tienili entrambi o salta"
 
 msgctxt "ConflictDialog"
 msgid "Too large for the Recycle Bin: keep both or skip"
@@ -1910,6 +1926,12 @@ msgstr[1] "Analisi di {0} completata · {1} file in {2} cartelle"
 msgctxt "NoticeWords"
 msgid "Name put back: \"{0}\""
 msgstr "Nome ripristinato: \"{0}\""
+
+msgctxt "NoticeWords"
+msgid "Put back · {0} item it had replaced stays in the Recycle Bin"
+msgid_plural "Put back · {0} items they had replaced stay in the Recycle Bin"
+msgstr[0] "Rimesso a posto · {0} elemento che aveva sostituito resta nel Cestino"
+msgstr[1] "Rimessi a posto · {0} elementi che avevano sostituito restano nel Cestino"
 
 msgctxt "NoticeWords"
 msgid "Renamed to \"{0}\""
