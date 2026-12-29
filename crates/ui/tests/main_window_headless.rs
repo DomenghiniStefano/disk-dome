@@ -1016,8 +1016,8 @@ fn resume_scans_again_keeping_the_partial_scan() {
     let (mut headless, window, fake) = stopped_c();
     let (x, y) = centre(&only(&window, "Resume", AccessibleRole::Button));
     headless.click(x, y);
-    headless.wait(scan::POLL);
-    assert_eq!(fake.runs(), 2, "a second walk");
+    // The walk starts on a worker thread, in real time: a busy PC starts it later than one poll.
+    poll_until(&mut headless, || fake.runs() == 2);
     let c = tab_c(&window);
     assert_eq!(c.state, DriveScanState::Scanning);
     assert!(c.has_scan, "the partial scan stays");
