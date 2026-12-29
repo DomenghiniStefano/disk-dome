@@ -35,6 +35,12 @@ export enum ActionProblem {
     name-taken,
     name-invalid,
     after-replace,
+    // «Replace» could not send the item already there to the Recycle Bin (too large for it, refused): nothing moved.
+    not-replaced,
+    // Windows deleted the item already there for good instead of recycling it: the moved item stayed.
+    replaced-deleted,
+    // An Undo put the item back, but the one «Replace» had recycled stays in the Recycle Bin.
+    left-in-bin,
     other,
 }
 
@@ -45,6 +51,17 @@ export struct DeleteRow {
     size-text: string,
     folder: bool,
     hidden: bool,
+}
+
+// The items a dialog acts on and lists (`count-text`: its digits grouped by Rust): how many, the first five, how many
+// the list leaves out and their size together.
+export struct ListedItems {
+    count: int,
+    count-text: string,
+    rows: [DeleteRow],
+    more: int,
+    more-text: string,
+    total-text: string,
 }
 
 // One item an action could not do, and why; `by` names the program that holds it when Windows can tell.
@@ -58,14 +75,8 @@ export global DeleteApi {
     // The first confirmation (§ 6.4 points 1, 2): Rust opens it, the dialog closes it (both write).
     in-out property <bool> shown;
     in property <DeleteKind> kind;
-    // The items the title names (`count-text`: its digits grouped by Rust): those the primary button acts on, or with
-    // none the items listed; the first five of them, how many the list leaves out and their size together.
-    in property <int> count;
-    in property <string> count-text;
-    in property <[DeleteRow]> rows;
-    in property <int> more;
-    in property <string> more-text;
-    in property <string> total-text;
+    // The items the title names: those the primary button acts on, or with none the items listed.
+    in property <ListedItems> items;
     // Why the primary button acts on nothing (`none` while it acts).
     in property <DeleteBlock> block;
     // Some items are left out: the button says «the other N».
@@ -142,6 +153,9 @@ export global ActionWords {
             : failure.problem == ActionProblem.name-taken ? @tr("An item with this name is already there: nothing was overwritten.")
             : failure.problem == ActionProblem.name-invalid ? @tr("Windows doesn't accept this name: choose another.")
             : failure.problem == ActionProblem.after-replace ? @tr("Not moved, and the item it was replacing stays in the Recycle Bin: restore it from there.")
+            : failure.problem == ActionProblem.not-replaced ? @tr("The item already there could not go to the Recycle Bin, so this one was not moved: keep both, or free the Recycle Bin.")
+            : failure.problem == ActionProblem.replaced-deleted ? @tr("Windows deleted the item already there for good instead of moving it to the Recycle Bin; this one was not moved.")
+            : failure.problem == ActionProblem.left-in-bin ? @tr("It stays in the Recycle Bin: restore it from there.")
             : @tr("Windows refused the action. The details are in the log.");
     }
 }

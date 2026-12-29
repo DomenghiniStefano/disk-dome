@@ -74,6 +74,10 @@ msgid "It is no longer there."
 msgstr "Non c'è più."
 
 msgctxt "ActionWords"
+msgid "It stays in the Recycle Bin: restore it from there."
+msgstr "Resta nel Cestino: ripristinalo da lì."
+
+msgctxt "ActionWords"
 msgid "Not enough space in the destination: free some space or choose another folder."
 msgstr "Spazio insufficiente nella destinazione: libera un po' di spazio o scegli un'altra cartella."
 
@@ -94,6 +98,10 @@ msgid "The files changed in the meantime: scan again and retry."
 msgstr "I file sono cambiati nel frattempo: analizza di nuovo e riprova."
 
 msgctxt "ActionWords"
+msgid "The item already there could not go to the Recycle Bin, so this one was not moved: keep both, or free the Recycle Bin."
+msgstr "L'elemento già presente non è potuto andare nel Cestino, quindi questo non è stato spostato: tienili entrambi o libera il Cestino."
+
+msgctxt "ActionWords"
 msgid "The path is too long for the Recycle Bin."
 msgstr "Il percorso è troppo lungo per il Cestino."
 
@@ -104,6 +112,10 @@ msgstr "Troppo grande per il Cestino: non è stato toccato nulla."
 msgctxt "ActionWords"
 msgid "Windows deleted it for good instead of moving it to the Recycle Bin."
 msgstr "Windows l'ha eliminato definitivamente invece di spostarlo nel Cestino."
+
+msgctxt "ActionWords"
+msgid "Windows deleted the item already there for good instead of moving it to the Recycle Bin; this one was not moved."
+msgstr "Windows ha eliminato definitivamente l'elemento già presente invece di spostarlo nel Cestino; questo non è stato spostato."
 
 msgctxt "ActionWords"
 msgid "Windows doesn't accept this name: choose another."
@@ -560,6 +572,14 @@ msgid "Skip"
 msgstr "Salta"
 
 msgctxt "ConflictDialog"
+msgid "The item already there is a system item: Windows may stop working without it."
+msgstr "L'elemento già presente è di sistema: senza di esso Windows potrebbe smettere di funzionare."
+
+msgctxt "ConflictDialog"
+msgid "Too large for the Recycle Bin: keep both or skip"
+msgstr "Troppo grande per il Cestino: tienili entrambi o salta"
+
+msgctxt "ConflictDialog"
 msgid "\"{0}\" is already in the destination. Merge puts the content of both in one folder; files with the same name inside are kept both."
 msgstr "\"{0}\" è già nella destinazione. Unisci mette il contenuto di entrambe in una cartella; i file con lo stesso nome dentro vengono tenuti entrambi."
 
@@ -1006,6 +1026,10 @@ msgstr "Elenco file"
 msgctxt "ExploreTable"
 msgid "Tree"
 msgstr "Albero"
+
+msgctxt "ExploreTable"
+msgid "\"{0}\" was not renamed."
+msgstr "\"{0}\" non è stato rinominato."
 
 msgctxt "FileTypesApi"
 msgid "{n} extension · {}"
@@ -1787,6 +1811,10 @@ msgctxt "MoveWords"
 msgid "This folder doesn't exist"
 msgstr "Questa cartella non esiste"
 
+msgctxt "MoveWords"
+msgid "Write the whole path, like D:\\Archive"
+msgstr "Scrivi il percorso completo, come D:\\Archivio"
+
 msgctxt "NameField"
 msgid "Name of the saved filter"
 msgstr "Nome del filtro salvato"
@@ -1960,12 +1988,6 @@ msgstr[0] "{0} elemento spostato nel Cestino · {1} no"
 msgstr[1] "{0} elementi spostati nel Cestino · {1} no"
 
 msgctxt "NoticeWords"
-msgid "{0} item moved to {1} · {2} not"
-msgid_plural "{0} items moved to {1} · {2} not"
-msgstr[0] "{0} elemento spostato in {1} · {2} no"
-msgstr[1] "{0} elementi spostati in {1} · {2} no"
-
-msgctxt "NoticeWords"
 msgid "{0} item moved to {1}"
 msgid_plural "{0} items moved to {1}"
 msgstr[0] "{0} elemento spostato in {1}"
@@ -2000,6 +2022,10 @@ msgid "{0} item was not moved."
 msgid_plural "{0} items were not moved."
 msgstr[0] "{0} elemento non è stato spostato."
 msgstr[1] "{0} elementi non sono stati spostati."
+
+msgctxt "NoticeWords"
+msgid "{0} of {1} moved to {2} · {3} not"
+msgstr "{0} di {1} spostati in {2} · {3} no"
 
 msgctxt "NoticeWords"
 msgid "{0} row copied"
@@ -3451,21 +3477,59 @@ msgid_plural "Windows may stop working without the {0} items below."
 msgstr[0] "Windows potrebbe smettere di funzionare senza l'elemento qui sotto."
 msgstr[1] "Windows potrebbe smettere di funzionare senza i {0} elementi qui sotto."
 
-msgctxt "SystemRenameDialog"
+msgctxt "SystemDialog"
 msgid "Cancel"
 msgstr "Annulla"
 
-msgctxt "SystemRenameDialog"
+msgctxt "SystemDialog"
+msgid "Merge into a system folder?"
+msgstr "Unire in una cartella di sistema?"
+
+msgctxt "SystemDialog"
+msgid "Merge"
+msgstr "Unisci"
+
+msgctxt "SystemDialog"
+msgid "Move system files"
+msgstr "Sposta file di sistema"
+
+msgctxt "SystemDialog"
+msgid "Move system files?"
+msgstr "Spostare file di sistema?"
+
+msgctxt "SystemDialog"
 msgid "Rename a system file?"
 msgstr "Rinominare un file di sistema?"
 
-msgctxt "SystemRenameDialog"
+msgctxt "SystemDialog"
 msgid "Rename"
 msgstr "Rinomina"
 
-msgctxt "SystemRenameDialog"
+msgctxt "SystemDialog"
+msgid "Replace a system file?"
+msgstr "Sostituire un file di sistema?"
+
+msgctxt "SystemDialog"
+msgid "Replace"
+msgstr "Sostituisci"
+
+msgctxt "SystemDialog"
 msgid "Windows may stop working if \"{0}\" changes name."
 msgstr "Windows potrebbe smettere di funzionare se \"{0}\" cambia nome."
+
+msgctxt "SystemDialog"
+msgid "Windows may stop working if the {0} system item moves."
+msgid_plural "Windows may stop working if the {0} system items move."
+msgstr[0] "Windows potrebbe smettere di funzionare se {0} elemento di sistema viene spostato."
+msgstr[1] "Windows potrebbe smettere di funzionare se {0} elementi di sistema vengono spostati."
+
+msgctxt "SystemDialog"
+msgid "\"{0}\" is a system file: Windows may stop working once it is in the Recycle Bin."
+msgstr "\"{0}\" è un file di sistema: Windows potrebbe smettere di funzionare quando sarà nel Cestino."
+
+msgctxt "SystemDialog"
+msgid "\"{0}\" is a system folder: Windows may stop working if its content changes."
+msgstr "\"{0}\" è una cartella di sistema: Windows potrebbe smettere di funzionare se il suo contenuto cambia."
 
 msgctxt "TableTexts"
 msgid "Columns…"

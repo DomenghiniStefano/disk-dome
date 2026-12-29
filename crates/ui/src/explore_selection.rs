@@ -192,11 +192,14 @@ fn held_by(tree: &Tree, entry: u32, chosen: &[u32]) -> bool {
 /// protected operating-system file (system and hidden at once). shortcut: the folders § 6.4 names (`Windows`, `Program
 /// Files`) are not told apart yet; the clean-up engine's protected items replace this test when they exist.
 pub fn is_system(tree: &Tree, entry: u32) -> bool {
-    let protected = attr::SYSTEM | attr::HIDDEN;
-    tree.attrs
-        .get(entry as usize)
-        .is_some_and(|&attrs| attrs & protected == protected)
-        || is_system_name(tree.name(entry).as_bytes())
+    let attrs = tree.attrs.get(entry as usize).copied().unwrap_or(0);
+    is_system_file(u32::from(attrs), tree.name(entry))
+}
+
+/// [`is_system`]'s rule for an item the tree does not hold: its Windows attributes and its name.
+pub fn is_system_file(attrs: u32, name: &str) -> bool {
+    let protected = u32::from(attr::SYSTEM | attr::HIDDEN);
+    attrs & protected == protected || is_system_name(name.as_bytes())
 }
 
 /// What § 6.1 counts of `entries`: the bar's «2 items · 349 GB», «1 already included», «1 system item».

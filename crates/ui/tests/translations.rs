@@ -61,6 +61,11 @@ struct Entry {
     fuzzy: bool,
 }
 
+/// A `.po` string's text without its closing quote: one quote only, so a text ending in an escaped `\"` keeps it.
+fn quoted(rest: &str) -> &str {
+    rest.strip_suffix('"').unwrap_or(rest)
+}
+
 /// A small `.po` reader: entries separated by blank lines, strings that continue on the next lines.
 fn po_entries(po: &str) -> Vec<Entry> {
     po.split("\n\n")
@@ -72,13 +77,13 @@ fn po_entries(po: &str) -> Vec<Entry> {
                         let (_, value) = fields
                             .last_mut()
                             .expect("a continued string follows a field");
-                        value.push_str(&unescape(rest.trim_end_matches('"')));
+                        value.push_str(&unescape(quoted(rest)));
                     }
                     None if line.starts_with('#') => {}
                     None => {
                         let (name, value) = line.split_once(' ').expect("a field has a value");
-                        let value = value.trim_matches('"');
-                        fields.push((name.to_owned(), unescape(value)));
+                        let value = value.strip_prefix('"').unwrap_or(value);
+                        fields.push((name.to_owned(), unescape(quoted(value))));
                     }
                 }
             }

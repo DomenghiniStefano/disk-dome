@@ -12,7 +12,9 @@ use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use diskdome_platform::file_ops::{Conflict, Existing, FileError, FileProgress, Moved, Recycled};
+use diskdome_platform::file_ops::{
+    Conflict, CopyFailed, Existing, FileError, FileProgress, Moved, Recycled,
+};
 use diskdome_ui::explore_tree::read;
 use diskdome_ui::file_queue::FileOps;
 use diskdome_ui::generated::{MainWindow, NavApi, Section};
@@ -53,6 +55,8 @@ pub fn at_root(name: &str) -> PathBuf {
 
 /// The program the fake says holds a failing item.
 pub const HOLDER: &str = "Word";
+/// `FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM`: what Windows marks its protected files with.
+const SYSTEM_FILE: u32 = 0x2 | 0x4;
 
 /// What the fake was asked, in order.
 #[derive(Default)]
@@ -79,8 +83,8 @@ pub struct FakeOps {
     pub limits_read: AtomicUsize,
     /// Held, the actions wait before they start (`hold`, `open`).
     pub gate: Gate,
-    /// The items already in a destination: their path and whether each is a folder.
-    pub existing: Mutex<Vec<(PathBuf, bool)>>,
+    /// The items already in a destination: their path, whether each is a folder, and its attributes.
+    pub existing: Mutex<Vec<(PathBuf, bool, u32)>>,
     /// The bytes a destination's volume has free; none set, any.
     pub free: Mutex<Option<u64>>,
 }
@@ -153,7 +157,15 @@ impl FakeOps {
         self.existing
             .lock()
             .expect("the existing items")
-            .push((path, folder));
+            .push((path, folder, 0));
+    }
+
+    /// A system file `path` already there (hidden and system).
+    pub fn put_system(&self, path: PathBuf) {
+        self.existing
+            .lock()
+            .expect("the existing items")
+            .push((path, false, SYSTEM_FILE));
     }
 
     /// The destinations' volume has `bytes` free.
@@ -251,16 +263,32 @@ impl FileOps for FakeOps {
         a.components().next() == b.components().next()
     }
 
-    fn existing(&self, from: &Path, into: &Path) -> Option<Existing> {
-        let path = into.join(from.file_name()?);
+    fn existing(&self, from: &Path, into: &Path) -> Result<Option<Existing>, FileError> {
+        let path = into.join(name_of(from));
         let existing = self.existing.lock().expect("the existing items");
-        let &(_, folder) = existing.iter().find(|(there, _)| *there == path)?;
-        Some(Existing {
-            path,
+        let found = existing.iter().find(|(there, _, _)| *there == path);
+        Ok(found.map(|&(_, folder, attributes)| Existing {
+            path: path.clone(),
             folder,
             size: 0,
             modified: 0,
-        })
+            attributes,
+        }))
+    }
+
+    /// By spelling: the fake has no other names.
+    fn check_replace(&self, from: &Path, existing: &Path) -> Result<(), FileError> {
+        if from.starts_with(existing) {
+            return Err(FileError::Other(0));
+        }
+        Ok(())
+    }
+
+    fn check_merge(&self, from: &Path, existing: &Path) -> Result<(), FileError> {
+        if existing.starts_with(from) {
+            return Err(FileError::Other(0));
+        }
+        Ok(())
     }
 
     fn is_folder(&self, _path: &Path) -> bool {
@@ -292,6 +320,7 @@ impl FileOps for FakeOps {
         Ok(Moved {
             path: into.join(name_of(from)),
             replaced: None,
+            kept_both: Vec::new(),
         })
     }
 
@@ -300,8 +329,9 @@ impl FileOps for FakeOps {
         from: &Path,
         target: &Path,
         _progress: &FileProgress,
-    ) -> Result<(), FileError> {
-        self.check(from)?;
+    ) -> Result<(), CopyFailed> {
+        self.check(from)
+            .map_err(|error| CopyFailed { error, made: false })?;
         self.heard
             .lock()
             .expect("what was heard")
@@ -317,10 +347,12 @@ impl FileOps for FakeOps {
         progress: &FileProgress,
     ) -> Result<Moved, FileError> {
         let target = into.join(name_of(from));
-        self.copy_to(from, &target, progress)?;
+        self.copy_to(from, &target, progress)
+            .map_err(|failed| failed.error)?;
         Ok(Moved {
             path: target,
             replaced: None,
+            kept_both: Vec::new(),
         })
     }
 

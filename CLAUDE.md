@@ -118,9 +118,9 @@ item by item, the drive not scanned again and its deletes waiting meanwhile; its
 the drive shown's last, 10 actions) or, on a failure, the details, «Try again» and «Show in File Explorer»; the window
 asks before closing while a job runs, and the app exits only once the item in hand is done.
 Rename (F2) and Move to… (Ctrl+Shift+M) (`src/rename_move.rs`, `crates/ui/ui/screens/rename-move-api.slint`,
-`move-dialog.slint`, `conflict-dialog.slint`, `rename-system-dialog.slint`) run as jobs of the same queue: F2 opens the
+`move-dialog.slint`, `conflict-dialog.slint`, `system-dialog.slint`) run as jobs of the same queue: F2 opens the
 table's field over the row (the map's popup in the Map layout), each name checked as Windows does and against its folder,
-a system item asked twice; Move to… lists the items, the destination typed or browsed and the last 5 with their free
+a failure said under its row, a system item asked twice; Move to… lists the items, the destination typed or browsed and the last 5 with their free
 space, blocks a drive without the room, asks each conflict («Keep both», «Replace» to the Recycle Bin, «Merge», «Skip»,
 «Cancel all», the same for the others); on another drive each item is copied whole, checked by its bytes, and only then
 its original deleted (`file_queue`'s rule 3); the tree is edited item by item and Undo puts the old name or the old

@@ -80,11 +80,11 @@ fn the_confirmation_lists_five_items_then_how_many_more() {
     let files = show_files(&mut headless, &window, &drive, &[GIB; LISTED + 2]);
     ask_recycle(&mut headless, &window, &drive, &files);
     let api = window.global::<DeleteApi>();
-    assert_eq!(api.get_count(), (LISTED + 2) as i32);
-    assert_eq!(api.get_rows().row_count(), LISTED);
-    assert_eq!(api.get_more(), 2);
+    assert_eq!(api.get_items().count, (LISTED + 2) as i32);
+    assert_eq!(api.get_items().rows.row_count(), LISTED);
+    assert_eq!(api.get_items().more, 2);
     assert_eq!(
-        api.get_total_text().as_str(),
+        api.get_items().total_text.as_str(),
         size_text(((LISTED + 2) as u64 * GIB) as f64)
     );
 }
@@ -110,7 +110,7 @@ fn a_system_item_is_left_out_until_ticked() {
     ask_recycle(&mut headless, &window, &drive, &[USERS, PAGEFILE]);
     let api = window.global::<DeleteApi>();
     assert_eq!(api.get_system(), 1, "pagefile.sys is a system item");
-    assert_eq!(api.get_count(), 1, "only Users is acted on");
+    assert_eq!(api.get_items().count, 1, "only Users is acted on");
     assert!(api.get_others(), "the button says «the other 1»");
     api.invoke_answered(true);
     done(&mut headless);
@@ -214,7 +214,7 @@ fn the_hidden_item_goes_once_included() {
     let api = window.global::<DeleteApi>();
     api.set_include_hidden(CheckboxState::Checked);
     api.invoke_include_toggled();
-    assert_eq!(api.get_count(), 2, "both files");
+    assert_eq!(api.get_items().count, 2, "both files");
     assert_eq!(api.get_block(), DeleteBlock::None);
     api.invoke_answered(true);
     done(&mut headless);
@@ -235,7 +235,7 @@ fn an_item_the_filters_hide_is_left_out_until_included() {
     headless.settle();
     let api = window.global::<DeleteApi>();
     assert_eq!(api.get_hidden(), 1, "file1.txt is hidden");
-    assert_eq!(api.get_count(), 1, "only file0.txt is acted on");
+    assert_eq!(api.get_items().count, 1, "only file0.txt is acted on");
     api.invoke_answered(true);
     done(&mut headless);
     assert_eq!(ops.recycled(), vec![at_root("file0.txt")]);
@@ -459,7 +459,7 @@ fn enter_after_delete_these_permanently_cancels() {
     headless.wait(PAST_BASE);
     assert!(api.get_shown(), "and opens again");
     assert_eq!(api.get_kind(), DeleteKind::Permanent);
-    assert_eq!(api.get_count(), 1, "Users alone");
+    assert_eq!(api.get_items().count, 1, "Users alone");
 
     headless.key(Key::Return);
     done(&mut headless);

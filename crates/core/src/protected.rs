@@ -42,7 +42,13 @@ impl SystemPlaces {
 /// whatever their case.
 pub fn is_protected(tree: &Tree, i: u32, places: &SystemPlaces) -> bool {
     let names: Vec<&str> = chain(tree, i).iter().map(|&e| tree.name(e)).collect();
-    places.folders.iter().any(|f| starts_with(&names, f))
+    is_protected_at(&names, places)
+}
+
+/// Whether the place at `names` below the root of `places`' scan is a system item: [`is_protected`]'s rule for a place
+/// the tree does not hold (the item a move would replace, the folder it would merge into).
+pub fn is_protected_at(names: &[&str], places: &SystemPlaces) -> bool {
+    places.folders.iter().any(|f| starts_with(names, f))
         || places.drive_root
             && names.first().is_some_and(|top| {
                 top.starts_with('$')

@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{Conflict, FileError, FileProgress, Moved, Recycled};
+use super::{Conflict, CopyFailed, FileError, FileProgress, Moved, Recycled};
 
 const UNSUPPORTED: FileError = FileError::Other(0);
 
@@ -48,7 +48,18 @@ pub fn copy_item(
     Err(UNSUPPORTED)
 }
 
-pub fn copy_to(_from: &Path, _target: &Path, _progress: &FileProgress) -> Result<(), FileError> {
+pub fn copy_to(_from: &Path, _target: &Path, _progress: &FileProgress) -> Result<(), CopyFailed> {
+    Err(CopyFailed {
+        error: UNSUPPORTED,
+        made: false,
+    })
+}
+
+pub fn check_replace(_from: &Path, _existing: &Path) -> Result<(), FileError> {
+    Err(UNSUPPORTED)
+}
+
+pub fn check_merge(_from: &Path, _existing: &Path) -> Result<(), FileError> {
     Err(UNSUPPORTED)
 }
 
