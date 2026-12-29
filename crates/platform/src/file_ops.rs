@@ -29,12 +29,14 @@ pub use delete::delete_permanently;
 #[cfg(windows)]
 pub use recycle::{fits_recycle_bin, recycle, recycle_bin_limit, restore_recycled};
 #[cfg(windows)]
-pub use transfer::{copy_item, copy_to, move_item, numbered_place, rename, same_volume};
+pub use transfer::{
+    check_merge, check_replace, copy_item, copy_to, move_item, numbered_place, rename, same_volume,
+};
 
 #[cfg(not(windows))]
 pub use stub::{
-    copy_item, copy_to, delete_permanently, fits_recycle_bin, move_item, numbered_place, recycle,
-    recycle_bin_limit, rename, restore_recycled, same_volume,
+    check_merge, check_replace, copy_item, copy_to, delete_permanently, fits_recycle_bin,
+    move_item, numbered_place, recycle, recycle_bin_limit, rename, restore_recycled, same_volume,
 };
 
 /// Why an action failed, as § 6.14 words it in the interface. Structured data only: the path and the OS message go to
@@ -75,6 +77,11 @@ pub enum FileError {
     AfterReplace {
         cause: Box<FileError>,
         replaced: Recycled,
+    },
+    /// «Replace» could not send the existing item to the Recycle Bin (`cause`): the moved item was not touched. With
+    /// [`FileError::NotRecycled`] as its cause, Windows deleted the existing item for good after its own warning.
+    NotReplaced {
+        cause: Box<FileError>,
     },
     /// Any other Windows error code, for the log; 0 on a platform without file actions.
     Other(i32),
@@ -124,6 +131,17 @@ pub struct Moved {
     pub path: PathBuf,
     /// The existing item «Replace» recycled; `None` for every other choice.
     pub replaced: Option<Recycled>,
+    /// After «Merge», the items inside that met an item of their name and were kept both, each from its old path to
+    /// the numbered one it has now («a.txt» → «a (2).txt»): what the model needs to name them as the disk does.
+    pub kept_both: Vec<(PathBuf, PathBuf)>,
+}
+
+/// A copy to a free place that failed ([`copy_to`]): why, and whether this copy made the item at its target (a
+/// folder it created), the only case where removing the target removes nothing of the user's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CopyFailed {
+    pub error: FileError,
+    pub made: bool,
 }
 
 /// A running action's progress, shared with the interface. The action adds the bytes it has done to `done`; `total`
@@ -191,12 +209,22 @@ pub struct Existing {
     pub size: u64,
     /// Last modification, Unix seconds; 0 when unknown.
     pub modified: i64,
+    /// Windows' file attributes (`FILE_ATTRIBUTE_*`), 0 elsewhere: what tells a system file (§ 6.4 point 3).
+    pub attributes: u32,
 }
 
-/// The item of the same name as `from` already in the folder `into` ([`conflict_at`]) and what it is.
-pub fn existing_at(from: &Path, into: &Path) -> Option<Existing> {
-    let path = conflict_at(from, into)?;
-    let meta = std::fs::symlink_metadata(&path).ok()?;
+/// The item of the same name as `from` already in the folder `into` and what it is; `Ok(None)` only when Windows says
+/// nothing is there. A place that cannot be read is an error, never taken for free (rule 3: a move never guesses).
+pub fn existing_at(from: &Path, into: &Path) -> Result<Option<Existing>, FileError> {
+    let Some(name) = from.file_name() else {
+        return Err(FileError::NotFound);
+    };
+    let path = into.join(name);
+    let meta = match std::fs::symlink_metadata(&path) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(io_failure(&error)),
+    };
     let folder = meta.is_dir();
     let modified = meta
         .modified()
@@ -204,12 +232,23 @@ pub fn existing_at(from: &Path, into: &Path) -> Option<Existing> {
         .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
         .and_then(|since| i64::try_from(since.as_secs()).ok())
         .unwrap_or(0);
-    Some(Existing {
+    Ok(Some(Existing {
         path,
         folder,
         size: if folder { 0 } else { meta.len() },
         modified,
-    })
+        attributes: attributes_of(&meta),
+    }))
+}
+
+#[cfg(windows)]
+fn attributes_of(meta: &std::fs::Metadata) -> u32 {
+    std::os::windows::fs::MetadataExt::file_attributes(meta)
+}
+
+#[cfg(not(windows))]
+fn attributes_of(_meta: &std::fs::Metadata) -> u32 {
+    0
 }
 
 /// The bytes of the files at `path`: a file's size, a folder's files summed; a link counts nothing and is not followed.

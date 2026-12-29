@@ -59,9 +59,10 @@ mod windows {
     use super::super::transfer::{Naming, Route, Way, copy_tree, free_name, transfer};
     use super::super::win::item_parent;
     use super::super::{
-        Conflict, FileError, FileProgress, MAX_NAME_UNITS, NameProblem, Recycled, bytes_of,
-        conflict_at, copy_item, copy_to, delete_permanently, existing_at, fits_recycle_bin,
-        move_item, numbered_place, recycle, rename, restore_recycled, same_volume,
+        Conflict, CopyFailed, FileError, FileProgress, MAX_NAME_UNITS, NameProblem, Recycled,
+        bytes_of, check_merge, check_replace, conflict_at, copy_item, copy_to, delete_permanently,
+        existing_at, fits_recycle_bin, move_item, numbered_place, recycle, rename,
+        restore_recycled, same_volume,
     };
 
     /// `FILE_SHARE_READ`: a handle that lets others read, not delete.
@@ -432,14 +433,19 @@ mod windows {
         sandbox.file(r"into\photos\x.jpg", b"old");
         let from = sandbox.work().join("from").join("photos");
         let into = sandbox.work().join("into");
-        let merged = move_item(&from, &into, Conflict::Merge, &FileProgress::default())
-            .expect("merged")
-            .path;
+        let moved =
+            move_item(&from, &into, Conflict::Merge, &FileProgress::default()).expect("merged");
+        let merged = moved.path;
         assert_eq!(merged, into.join("photos"));
         assert_eq!(read(&merged.join("x.jpg")), b"old");
         assert_eq!(read(&merged.join("x (2).jpg")), b"new");
         assert_eq!(read(&merged.join("y.jpg")), b"only");
         assert!(!exists(&from), "the emptied folder goes");
+        assert_eq!(
+            moved.kept_both,
+            vec![(from.join("x.jpg"), merged.join("x (2).jpg"))],
+            "the one kept both is said with its new name"
+        );
     }
 
     #[test]
@@ -902,9 +908,62 @@ mod windows {
         let existing = sandbox.file(r"into\a.txt", b"old");
         assert_eq!(
             copy_to(&from, &existing, &FileProgress::default()),
-            Err(FileError::NameTaken)
+            Err(CopyFailed {
+                error: FileError::NameTaken,
+                made: false
+            })
         );
         assert_eq!(read(&existing), b"old");
+    }
+
+    /// Rule 3: a copy that fails after it made its folder says so (only then may the caller remove the target); one
+    /// that fails before says it made nothing.
+    #[test]
+    fn copy_to_says_whether_it_made_the_target() {
+        let sandbox = Sandbox::new("copy-to-made");
+        sandbox.file(r"from\tree\a.txt", b"abc");
+        sandbox.junction(r"from\tree\link");
+        let from = sandbox.work().join("from").join("tree");
+        let target = sandbox.folder("into").join("tree");
+        let failed =
+            copy_to(&from, &target, &FileProgress::default()).expect_err("a link stops it");
+        assert!(failed.made, "{failed:?}");
+        let missing = sandbox.work().join("from").join("none");
+        let failed = copy_to(
+            &missing,
+            &sandbox.work().join("into").join("none"),
+            &FileProgress::default(),
+        )
+        .expect_err("nothing to copy");
+        assert!(!failed.made, "{failed:?}");
+        sandbox.assert_outside_kept();
+    }
+
+    /// § 6.5, rule 3: «Replace» never recycles the moved item's own folder, nor a folder above it.
+    #[test]
+    fn replace_is_refused_for_the_folder_holding_the_item() {
+        let sandbox = Sandbox::new("check-replace");
+        let from = sandbox.file(r"x\photos\photos", b"moved");
+        let holder = sandbox.work().join("x").join("photos");
+        assert!(check_replace(&from, &holder).is_err());
+        assert!(check_replace(&from, &sandbox.work().join("x")).is_err());
+        assert!(check_replace(&from, &from).is_err());
+        let other = sandbox.file(r"y\photos", b"other");
+        assert_eq!(check_replace(&from, &other), Ok(()));
+    }
+
+    /// Rule 3: a merge into the item itself under another spelling (a junction to it), or into a folder inside it, is
+    /// refused.
+    #[test]
+    fn merge_is_refused_into_the_item_itself_or_inside_it() {
+        let sandbox = Sandbox::new("check-merge");
+        let from = sandbox.folder(r"a\photos");
+        let inner = sandbox.folder(r"a\photos\photos");
+        let alias = sandbox.junction_to("alias", &from);
+        assert!(check_merge(&from, &inner).is_err());
+        assert!(check_merge(&from, &alias).is_err());
+        let other = sandbox.folder(r"b\photos");
+        assert_eq!(check_merge(&from, &other), Ok(()));
     }
 
     #[test]
@@ -934,7 +993,9 @@ mod windows {
         let sandbox = Sandbox::new("existing-at");
         let from = sandbox.file(r"from\A.TXT", b"new");
         let path = sandbox.file(r"into\a.txt", b"older");
-        let found = existing_at(&from, &sandbox.work().join("into")).expect("a conflict");
+        let found = existing_at(&from, &sandbox.work().join("into"))
+            .expect("read")
+            .expect("a conflict");
         assert!(!found.folder);
         assert_eq!(found.size, 5);
         assert!(found.modified > 0);
@@ -947,7 +1008,7 @@ mod windows {
         );
         assert_eq!(
             existing_at(&from, &sandbox.work().join("from").join("none")),
-            None
+            Ok(None)
         );
     }
 }

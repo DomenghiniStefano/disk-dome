@@ -111,6 +111,13 @@ pub(super) struct FileId {
 /// The id some network file systems answer for every file: it tells nothing, so it never matches, even itself.
 const UNKNOWN_ID: [u8; 16] = [0; 16];
 
+impl FileId {
+    /// Whether this id names one item; the id some network file systems answer for every file tells nothing.
+    pub fn tells(self) -> bool {
+        self.id != UNKNOWN_ID
+    }
+}
+
 impl PartialEq for FileId {
     fn eq(&self, other: &Self) -> bool {
         self.id != UNKNOWN_ID && self.volume == other.volume && self.id == other.id

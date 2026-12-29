@@ -21,7 +21,9 @@ use windows_sys::Win32::Storage::FileSystem::{
 use super::delete::delete_copied_file;
 use super::recycle::{recycle, restore_recycled};
 use super::win;
-use super::{Conflict, FileError, FileProgress, MAX_NAME_UNITS, Moved, NameProblem, check_name};
+use super::{
+    Conflict, CopyFailed, FileError, FileProgress, MAX_NAME_UNITS, Moved, NameProblem, check_name,
+};
 use crate::listing::Lister;
 
 /// What happens to the original.
@@ -105,10 +107,62 @@ pub fn copy_item(
 }
 
 /// Copies `from` to `target`, a place not taken, file by file: never over an existing item, the original untouched.
-/// A failure or a stop leaves what was copied before it: the caller, which chose `target` free, removes it. A move to
-/// another volume is this copy, checked whole, then the original's delete (`docs/screens.md` § 6.5, rule 3).
-pub fn copy_to(from: &Path, target: &Path, progress: &FileProgress) -> Result<(), FileError> {
-    copy_tree(from, target, progress, Way::Copy)
+/// A failure or a stop says whether this copy made the item at `target` ([`CopyFailed::made`]): a folder it created
+/// holds only what it copied, which the caller removes; a file's partial copy Windows removes itself, and a place found
+/// taken, or that could not be read, is someone else's. A move to another volume is this copy, checked whole, then the
+/// original's delete (`docs/screens.md` § 6.5, rule 3).
+pub fn copy_to(from: &Path, target: &Path, progress: &FileProgress) -> Result<(), CopyFailed> {
+    let before = |error| CopyFailed { error, made: false };
+    if win::occupied(target) {
+        return Err(before(FileError::NameTaken));
+    }
+    let source = win::metadata(from).map_err(|e| before(win::io_error(&e, from)))?;
+    if source.file_type().is_symlink() {
+        return Err(before(FileError::Other(ERROR_NOT_SUPPORTED as i32)));
+    }
+    if !source.is_dir() {
+        return copy_file(from, target, progress).map_err(before);
+    }
+    // Listed before the folder is made, as `copy_tree` does.
+    let children = names(from).map_err(before)?;
+    make_folder(target).map_err(before)?;
+    for name in children {
+        copy_tree(&from.join(&name), &target.join(&name), progress, Way::Copy)
+            .map_err(|error| CopyFailed { error, made: true })?;
+    }
+    Ok(())
+}
+
+/// Whether «Replace» may send `existing` to the Recycle Bin to put `from` in its place: never when it is the moved item
+/// or holds it, by identity (an 8.3 name, a `subst` drive, a junction, a share of this PC) and by spelling, since
+/// sending it to the bin would take the moved item along. The one rule [`move_item`]'s «Replace» and the interface's
+/// queue both ask.
+pub fn check_replace(from: &Path, existing: &Path) -> Result<(), FileError> {
+    let existing_id = win::item_id(existing)?;
+    if win::item_id(from)? == existing_id
+        || win::ancestry(win::item_parent(from)?)?.contains(&existing_id)
+        || inside(from, existing)
+    {
+        return Err(win::invalid());
+    }
+    Ok(())
+}
+
+/// Whether the folder `from` may be merged into the folder `existing`: never when `existing` is `from` or inside it,
+/// read by identity, by the paths both resolve to, and by spelling. On a file system whose ids tell nothing and whose
+/// paths cannot be resolved, nothing can tell, and the merge is refused (a cross-volume merge ends with the original's
+/// permanent delete, rule 3).
+pub fn check_merge(from: &Path, existing: &Path) -> Result<(), FileError> {
+    let item = win::item_id(from)?;
+    let by_id = win::ancestry(existing)?.contains(&item);
+    let by_resolved = match (win::resolved(from), win::resolved(existing)) {
+        (Ok(from), Ok(existing)) => inside(&existing, &from),
+        (Err(_), _) | (_, Err(_)) => !item.tells(),
+    };
+    if by_id || by_resolved || inside(existing, from) {
+        return Err(win::invalid());
+    }
+    Ok(())
 }
 
 /// The place «Keep both» gives `from` in the folder `into` (§ 6.5): the first numbered name not taken, «Photos (2)».
@@ -152,6 +206,7 @@ pub(super) fn transfer(
     let unchanged = |path: PathBuf| Moved {
         path,
         replaced: None,
+        kept_both: Vec::new(),
     };
     if into_ancestry.first() == Some(&win::target_id(parent)?) || win::same_path(parent, into) {
         return match way {
@@ -193,19 +248,13 @@ fn replace(
     way: Way,
     route: Route,
 ) -> Result<Moved, FileError> {
-    // The existing item is the moved one, or holds it: sending it to the bin would take the moved one along.
-    let existing_id = win::item_id(existing)?;
-    if win::item_id(from)? == existing_id
-        || win::ancestry(win::item_parent(from)?)?.contains(&existing_id)
-        || inside(from, existing)
-    {
-        return Err(win::invalid());
-    }
+    check_replace(from, existing)?;
     let replaced = recycle(existing)?;
     match send(from, existing, progress, way, route) {
         Ok(()) => Ok(Moved {
             path: existing.to_path_buf(),
             replaced: Some(replaced),
+            kept_both: Vec::new(),
         }),
         Err(cause) => match restore_recycled(&replaced) {
             Ok(()) => Err(cause),
@@ -227,7 +276,7 @@ fn is_real_folder(path: &Path) -> bool {
 }
 
 /// Two folders of one name: the content of `from` goes into `existing`, item by item with `Merge` again; a moved
-/// folder emptied that way goes.
+/// folder emptied that way goes. Every item kept both on the way is said with its new path ([`Moved::kept_both`]).
 fn merge(
     from: &Path,
     existing: &Path,
@@ -235,15 +284,14 @@ fn merge(
     way: Way,
     route: Route,
 ) -> Result<Moved, FileError> {
+    let mut kept_both = Vec::new();
     for name in names(from)? {
-        transfer(
-            &from.join(name),
-            existing,
-            Conflict::Merge,
-            progress,
-            way,
-            route,
-        )?;
+        let child = from.join(&name);
+        let moved = transfer(&child, existing, Conflict::Merge, progress, way, route)?;
+        if !win::same_path(&moved.path, &existing.join(&name)) {
+            kept_both.push((child, moved.path));
+        }
+        kept_both.extend(moved.kept_both);
     }
     if way == Way::Move {
         remove_empty_folder(from)?;
@@ -251,6 +299,7 @@ fn merge(
     Ok(Moved {
         path: existing.to_path_buf(),
         replaced: None,
+        kept_both,
     })
 }
 
