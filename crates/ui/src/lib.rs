@@ -53,6 +53,7 @@ pub mod notices;
 pub mod operations;
 pub mod overview;
 pub mod owners;
+pub mod rename_move;
 pub mod saved_filters;
 pub mod scan;
 pub mod scan_time;

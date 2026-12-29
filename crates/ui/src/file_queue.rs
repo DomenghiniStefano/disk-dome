@@ -1,8 +1,13 @@
-//! The file actions' work queue (`docs/screens.md` § 6.4 point 6, § 6.5 Undo, § 6.13): one job per confirmed action,
-//! its items done one by one on a worker thread through a [`FileOps`], each item's outcome sent back for the
-//! interface's thread to edit the tree as it arrives (`crate::file_actions`). A job asked to stop ends at its next item;
-//! the items it did not reach are reported as stopped and stay where they are. Every action runs with the user's own
-//! rights (rule 4): [`SystemFileOps`] is `diskdome_platform::file_ops`, never elevated.
+//! The file actions' work queue (`docs/screens.md` § 6.4 point 6, § 6.5, § 6.13): one job per confirmed action, its
+//! items done one by one on a worker thread through a [`FileOps`], each item's outcome sent back for the interface's
+//! thread to edit the tree as it arrives (`crate::file_actions`). A job asked to stop ends at its next item; the items it
+//! did not reach are reported as stopped and stay where they are. Every action runs with the user's own rights (rule
+//! 4): [`SystemFileOps`] is `diskdome_platform::file_ops`, never elevated.
+//!
+//! Rule 3 for a move ([`move_one`]): on one volume it is a rename; to another volume each item is copied whole to a free
+//! place, the copy checked against the original by its bytes, and only then is the original deleted; a copy that fails
+//! or does not match is removed and the original stays untouched. «Replace» sends the existing item to the Recycle Bin
+//! through [`FileOps::recycle`], as Delete does, and puts it back when the move fails. Nothing is written over.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -10,7 +15,9 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, channel};
 use std::thread::JoinHandle;
 
-use diskdome_platform::file_ops::{self, FileError, FileProgress, Recycled};
+use diskdome_platform::file_ops::{
+    self, Conflict, Existing, FileError, FileProgress, Moved, Recycled,
+};
 
 /// How the actions reach the file system: the system's in the app's own run (`main_window::run`), a fake in the
 /// tests, and [`NoFileOps`] everywhere else, so nothing a test or the Kit does ever touches a file.
@@ -24,6 +31,38 @@ pub trait FileOps: Send + Sync {
     fn recycle_bin_limit(&self, path: &Path) -> Option<u64>;
     /// Puts a recycled item back where it was (§ 6.5 Undo).
     fn restore(&self, item: &Recycled) -> Result<(), FileError>;
+    /// Renames `path` in its folder, never over another item: its new path (`file_ops::rename`).
+    fn rename(&self, path: &Path, name: &str) -> Result<PathBuf, FileError>;
+    /// Whether `a` and `b` are on one volume, where a move is a rename (`file_ops::same_volume`).
+    fn same_volume(&self, a: &Path, b: &Path) -> bool;
+    /// The item of `from`'s name already in the folder `into`, if any (`file_ops::existing_at`).
+    fn existing(&self, from: &Path, into: &Path) -> Option<Existing>;
+    /// Whether `path` is a folder items can be moved into.
+    fn is_folder(&self, path: &Path) -> bool;
+    /// The bytes this user may still write on `path`'s volume; `None` when Windows cannot say.
+    fn free_space(&self, path: &Path) -> Option<u64>;
+    /// Moves `from` into `into` on one volume: a rename, nothing copied or deleted (`file_ops::move_item`).
+    fn move_within(
+        &self,
+        from: &Path,
+        into: &Path,
+        conflict: Conflict,
+        progress: &FileProgress,
+    ) -> Result<Moved, FileError>;
+    /// Copies `from` to the free place `target`, the original untouched (`file_ops::copy_to`).
+    fn copy_to(&self, from: &Path, target: &Path, progress: &FileProgress) -> Result<(), FileError>;
+    /// Copies the folder `from` into the folder of its name in `into`, item by item, nothing written over
+    /// (`file_ops::copy_item` with `Merge`).
+    fn copy_merged(
+        &self,
+        from: &Path,
+        into: &Path,
+        progress: &FileProgress,
+    ) -> Result<Moved, FileError>;
+    /// The place «Keep both» gives `from` in `into` (`file_ops::numbered_place`).
+    fn numbered_place(&self, from: &Path, into: &Path) -> Result<PathBuf, FileError>;
+    /// The bytes of the files at `path` (`file_ops::bytes_of`).
+    fn bytes_of(&self, path: &Path) -> Result<u64, FileError>;
 }
 
 /// Windows' file actions, with the user's own rights.
@@ -45,12 +84,63 @@ impl FileOps for SystemFileOps {
     fn restore(&self, item: &Recycled) -> Result<(), FileError> {
         file_ops::restore_recycled(item)
     }
+
+    fn rename(&self, path: &Path, name: &str) -> Result<PathBuf, FileError> {
+        file_ops::rename(path, name)
+    }
+
+    fn same_volume(&self, a: &Path, b: &Path) -> bool {
+        file_ops::same_volume(a, b)
+    }
+
+    fn existing(&self, from: &Path, into: &Path) -> Option<Existing> {
+        file_ops::existing_at(from, into)
+    }
+
+    fn is_folder(&self, path: &Path) -> bool {
+        path.is_dir()
+    }
+
+    fn free_space(&self, path: &Path) -> Option<u64> {
+        diskdome_platform::volume_space(&path.display().to_string()).map(|space| space.free_to_user)
+    }
+
+    fn move_within(
+        &self,
+        from: &Path,
+        into: &Path,
+        conflict: Conflict,
+        progress: &FileProgress,
+    ) -> Result<Moved, FileError> {
+        file_ops::move_item(from, into, conflict, progress)
+    }
+
+    fn copy_to(&self, from: &Path, target: &Path, progress: &FileProgress) -> Result<(), FileError> {
+        file_ops::copy_to(from, target, progress)
+    }
+
+    fn copy_merged(
+        &self,
+        from: &Path,
+        into: &Path,
+        progress: &FileProgress,
+    ) -> Result<Moved, FileError> {
+        file_ops::copy_item(from, into, Conflict::Merge, progress)
+    }
+
+    fn numbered_place(&self, from: &Path, into: &Path) -> Result<PathBuf, FileError> {
+        file_ops::numbered_place(from, into)
+    }
+
+    fn bytes_of(&self, path: &Path) -> Result<u64, FileError> {
+        file_ops::bytes_of(path)
+    }
 }
 
 /// File actions that touch nothing: each refuses as a platform without file actions does.
 pub struct NoFileOps;
 
-/// What [`NoFileOps`] answers.
+/// What [`NoFileOps`] answers, and what a task without its destination fails with.
 const REFUSED: FileError = FileError::Other(0);
 
 impl FileOps for NoFileOps {
@@ -69,6 +159,62 @@ impl FileOps for NoFileOps {
     fn restore(&self, _item: &Recycled) -> Result<(), FileError> {
         Err(REFUSED)
     }
+
+    fn rename(&self, _path: &Path, _name: &str) -> Result<PathBuf, FileError> {
+        Err(REFUSED)
+    }
+
+    fn same_volume(&self, _a: &Path, _b: &Path) -> bool {
+        false
+    }
+
+    fn existing(&self, _from: &Path, _into: &Path) -> Option<Existing> {
+        None
+    }
+
+    fn is_folder(&self, _path: &Path) -> bool {
+        false
+    }
+
+    fn free_space(&self, _path: &Path) -> Option<u64> {
+        None
+    }
+
+    fn move_within(
+        &self,
+        _from: &Path,
+        _into: &Path,
+        _conflict: Conflict,
+        _progress: &FileProgress,
+    ) -> Result<Moved, FileError> {
+        Err(REFUSED)
+    }
+
+    fn copy_to(
+        &self,
+        _from: &Path,
+        _target: &Path,
+        _progress: &FileProgress,
+    ) -> Result<(), FileError> {
+        Err(REFUSED)
+    }
+
+    fn copy_merged(
+        &self,
+        _from: &Path,
+        _into: &Path,
+        _progress: &FileProgress,
+    ) -> Result<Moved, FileError> {
+        Err(REFUSED)
+    }
+
+    fn numbered_place(&self, _from: &Path, _into: &Path) -> Result<PathBuf, FileError> {
+        Err(REFUSED)
+    }
+
+    fn bytes_of(&self, _path: &Path) -> Result<u64, FileError> {
+        Err(REFUSED)
+    }
 }
 
 /// What a job does to each of its items.
@@ -78,14 +224,37 @@ pub enum Act {
     Delete,
     /// Puts back from the Recycle Bin what an earlier job sent there (§ 6.5 Undo).
     Restore,
+    /// F2 (§ 6.5 Rename): one item, a new name.
+    Rename,
+    /// Undo of a rename: the old name back.
+    RenameBack,
+    /// Move to… (§ 6.5).
+    Move,
+    /// Undo of a move: each item back into the folder it left.
+    MoveBack,
 }
 
-/// One item of a job: where it is, its size, and for a restore what the bin recorded of it.
+/// Where an item goes.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum To {
+    /// It stays where it is: the Recycle Bin, a permanent delete, a restore.
+    #[default]
+    Here,
+    /// A new name in its folder.
+    Name(String),
+    /// Into `folder`, a conflict there settled by `choice`: `Skip` leaves the item where it is when the place is taken
+    /// (what an Undo needs: § 6.5 «When the files changed in the meantime, Undo does nothing and says why»).
+    Folder { folder: PathBuf, choice: Conflict },
+}
+
+/// One item of a job: where it is, its size, where it goes, and for a restore what the bin recorded of it (for an Undo
+/// of a move, the item «Replace» sent to the bin, put back once this one has left its place).
 #[derive(Debug, Clone)]
 pub struct Task {
     pub path: PathBuf,
     pub bytes: u64,
     pub recycled: Option<Recycled>,
+    pub to: To,
 }
 
 /// What became of one item.
@@ -94,6 +263,15 @@ pub enum Outcome {
     Recycled(Recycled),
     Deleted,
     Restored,
+    /// Renamed: its new path.
+    Renamed(PathBuf),
+    /// Moved: its new path, the existing item «Replace» sent to the bin, and whether a folder's content went into the
+    /// folder of its name there (Merge).
+    Moved {
+        path: PathBuf,
+        replaced: Option<Recycled>,
+        merged: bool,
+    },
     Failed(FileError),
 }
 
@@ -156,8 +334,8 @@ pub fn start(ops: Arc<dyn FileOps>, act: Act, tasks: Vec<Task>) -> Running {
     }
 }
 
-/// `act` on one item; the bytes of an item sent to or brought back from the bin are counted as done once it is there
-/// (an item that failed adds nothing), a permanent delete counts its own.
+/// `act` on one item; the bytes of an item sent to or brought back from the bin, or renamed, are counted as done once
+/// it is there (an item that failed adds nothing), a permanent delete and a move count their own.
 fn run(ops: &dyn FileOps, act: Act, task: &Task, progress: &FileProgress) -> Outcome {
     let outcome = match act {
         Act::Recycle => ops.recycle(&task.path).map(Outcome::Recycled),
@@ -168,9 +346,559 @@ fn run(ops: &dyn FileOps, act: Act, task: &Task, progress: &FileProgress) -> Out
             Some(recycled) => ops.restore(recycled).map(|()| Outcome::Restored),
             None => Err(FileError::NotFound),
         },
+        Act::Rename | Act::RenameBack => match &task.to {
+            To::Name(name) => ops.rename(&task.path, name).map(Outcome::Renamed),
+            To::Here | To::Folder { .. } => Err(REFUSED),
+        },
+        Act::Move | Act::MoveBack => match &task.to {
+            To::Folder { folder, choice } => move_one(ops, task, folder, *choice, progress),
+            To::Here | To::Name(_) => Err(REFUSED),
+        },
     };
-    if act != Act::Delete && outcome.is_ok() {
+    let counts_its_own = matches!(act, Act::Delete | Act::Move | Act::MoveBack);
+    if !counts_its_own && outcome.is_ok() {
         progress.done.fetch_add(task.bytes, Ordering::Relaxed);
     }
     outcome.unwrap_or_else(Outcome::Failed)
+}
+
+/// `task`'s item moved into the folder `into` (the module's rule 3). `Skip` fails on a taken place, touching nothing;
+/// «Replace» recycles the existing item first and puts it back when the move fails (when it cannot,
+/// [`FileError::AfterReplace`] says it is in the bin); `Merge` of two folders puts the content into the existing one. A
+/// task's `recycled` (an Undo of a move with «Replace») comes back from the bin once the item has left its place.
+fn move_one(
+    ops: &dyn FileOps,
+    task: &Task,
+    into: &Path,
+    choice: Conflict,
+    progress: &FileProgress,
+) -> Result<Outcome, FileError> {
+    let from = task.path.as_path();
+    let existing = ops.existing(from, into);
+    if existing.is_some() && choice == Conflict::Skip {
+        return Err(FileError::Changed);
+    }
+    let mut replaced = None;
+    if let (Some(found), Conflict::Replace) = (&existing, choice) {
+        replaced = Some(ops.recycle(&found.path)?);
+    }
+    let merge_into = existing
+        .as_ref()
+        .filter(|found| choice == Conflict::Merge && found.folder)
+        .map(|found| found.path.clone());
+    let moved = if ops.same_volume(from, into) {
+        // The place is free, or Merge is asked: «Keep both» never writes over what may have taken it meanwhile.
+        let conflict = if merge_into.is_some() {
+            Conflict::Merge
+        } else {
+            Conflict::KeepBoth
+        };
+        ops.move_within(from, into, conflict, progress).map(|moved| {
+            progress.done.fetch_add(task.bytes, Ordering::Relaxed);
+            moved.path
+        })
+    } else if let Some(existing) = &merge_into {
+        across_merged(ops, from, into, existing, progress)
+    } else {
+        // A place still taken (not recycled by «Replace») is kept both: the next free numbered name.
+        let target = if existing.is_some() && replaced.is_none() {
+            ops.numbered_place(from, into)
+        } else {
+            from.file_name()
+                .map(|name| into.join(name))
+                .ok_or(FileError::NotFound)
+        };
+        target.and_then(|target| across(ops, from, &target, progress))
+    };
+    match moved {
+        Ok(path) => {
+            if let Some(back) = &task.recycled
+                && let Err(error) = ops.restore(back)
+            {
+                eprintln!(
+                    "file actions: {} stays in the Recycle Bin: {error:?}",
+                    back.original.display()
+                );
+            }
+            Ok(Outcome::Moved {
+                path,
+                replaced,
+                merged: merge_into.is_some(),
+            })
+        }
+        Err(cause) => Err(match replaced {
+            None => cause,
+            Some(replaced) => match ops.restore(&replaced) {
+                Ok(()) => cause,
+                Err(_) => FileError::AfterReplace {
+                    cause: Box::new(cause),
+                    replaced,
+                },
+            },
+        }),
+    }
+}
+
+/// `from` to the free place `target` on another volume: copied whole, the copy checked against the original by its
+/// bytes, and only then the original deleted. A copy that fails or does not match is removed; the original stays.
+fn across(
+    ops: &dyn FileOps,
+    from: &Path,
+    target: &Path,
+    progress: &FileProgress,
+) -> Result<PathBuf, FileError> {
+    // The removals are not this job's progress: the bar counts the copy.
+    let aside = FileProgress::default();
+    if let Err(error) = ops.copy_to(from, target, progress) {
+        // Taken means the copy never started, and what is there is someone else's: only a started copy is removed.
+        if error != FileError::NameTaken {
+            remove_copy(ops, target, &aside);
+        }
+        return Err(error);
+    }
+    let wanted = ops.bytes_of(from).ok();
+    if wanted.is_none() || ops.bytes_of(target).ok() != wanted {
+        remove_copy(ops, target, &aside);
+        return Err(FileError::Changed);
+    }
+    ops.delete_permanently(from, &aside)?;
+    Ok(target.to_path_buf())
+}
+
+/// The folder `from` merged into `existing`, its folder of the same name in `into` on another volume: copied item by
+/// item (a name taken there is kept both), checked by the bytes `existing` gained, then the original deleted. A copy
+/// that fails or does not match leaves the original; what it copied stays inside `existing`, mixed with what was
+/// there, so it is never removed (nothing of the user's is deleted to clean up).
+fn across_merged(
+    ops: &dyn FileOps,
+    from: &Path,
+    into: &Path,
+    existing: &Path,
+    progress: &FileProgress,
+) -> Result<PathBuf, FileError> {
+    let before = ops.bytes_of(existing)?;
+    let wanted = ops.bytes_of(from)?;
+    let merged = ops.copy_merged(from, into, progress)?;
+    let after = ops.bytes_of(&merged.path)?;
+    if after.checked_sub(before) != Some(wanted) {
+        return Err(FileError::Changed);
+    }
+    ops.delete_permanently(from, &FileProgress::default())?;
+    Ok(merged.path)
+}
+
+/// Removes the copy a move started at `target`, a place that was free; one that stays is said in the log.
+fn remove_copy(ops: &dyn FileOps, target: &Path, aside: &FileProgress) {
+    if let Err(error) = ops.delete_permanently(target, aside) {
+        eprintln!(
+            "file actions: the copy left at {} could not be removed: {error:?}",
+            target.display()
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::path::{Path, PathBuf};
+    use std::sync::Mutex;
+
+    use diskdome_platform::file_ops::{Conflict, Existing, FileError, FileProgress, Moved, Recycled};
+
+    use super::{Act, FileOps, Outcome, Task, To, run};
+
+    /// What a fake copy does.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    enum Copying {
+        #[default]
+        Whole,
+        /// Fails half way, leaving half the bytes at the target.
+        FailsHalfWay,
+        /// Ends with fewer bytes than the original (a file that changed meanwhile).
+        Short,
+    }
+
+    /// A file system in memory: each item's path and bytes (a folder holds nothing of its own here), its volume the
+    /// path's first part, and every call written down.
+    #[derive(Default)]
+    struct FakeDisk {
+        items: Mutex<BTreeMap<PathBuf, (u64, bool)>>,
+        bin: Mutex<Vec<(PathBuf, (u64, bool))>>,
+        heard: Mutex<Vec<String>>,
+        copying: Copying,
+    }
+
+    impl FakeDisk {
+        fn with(items: &[(&str, u64)], copying: Copying) -> Self {
+            let disk = Self {
+                copying,
+                ..Self::default()
+            };
+            for &(path, bytes) in items {
+                disk.put(Path::new(path), bytes, false);
+            }
+            disk
+        }
+
+        fn put(&self, path: &Path, bytes: u64, folder: bool) {
+            self.items
+                .lock()
+                .expect("the items")
+                .insert(path.to_path_buf(), (bytes, folder));
+        }
+
+        fn bytes(&self, path: &str) -> Option<u64> {
+            self.items
+                .lock()
+                .expect("the items")
+                .get(Path::new(path))
+                .map(|&(bytes, _)| bytes)
+        }
+
+        fn hear(&self, call: String) {
+            self.heard.lock().expect("the calls").push(call);
+        }
+
+        fn heard(&self) -> Vec<String> {
+            self.heard.lock().expect("the calls").clone()
+        }
+
+        fn volume(path: &Path) -> Option<std::path::Component<'_>> {
+            path.components().next()
+        }
+    }
+
+    impl FileOps for FakeDisk {
+        fn recycle(&self, path: &Path) -> Result<Recycled, FileError> {
+            self.hear(format!("recycle {}", path.display()));
+            let item = self
+                .items
+                .lock()
+                .expect("the items")
+                .remove(path)
+                .ok_or(FileError::NotFound)?;
+            self.bin
+                .lock()
+                .expect("the bin")
+                .push((path.to_path_buf(), item));
+            Ok(Recycled {
+                original: path.to_path_buf(),
+                deleted_at: 0,
+            })
+        }
+
+        fn delete_permanently(&self, path: &Path, _: &FileProgress) -> Result<(), FileError> {
+            self.hear(format!("delete {}", path.display()));
+            self.items
+                .lock()
+                .expect("the items")
+                .remove(path)
+                .map(|_| ())
+                .ok_or(FileError::NotFound)
+        }
+
+        fn recycle_bin_limit(&self, _: &Path) -> Option<u64> {
+            Some(u64::MAX)
+        }
+
+        fn restore(&self, item: &Recycled) -> Result<(), FileError> {
+            self.hear(format!("restore {}", item.original.display()));
+            let mut bin = self.bin.lock().expect("the bin");
+            let at = bin
+                .iter()
+                .position(|(path, _)| *path == item.original)
+                .ok_or(FileError::NotFound)?;
+            let (path, (bytes, folder)) = bin.remove(at);
+            self.put(&path, bytes, folder);
+            Ok(())
+        }
+
+        fn rename(&self, path: &Path, name: &str) -> Result<PathBuf, FileError> {
+            let target = path.with_file_name(name);
+            let item = self
+                .items
+                .lock()
+                .expect("the items")
+                .remove(path)
+                .ok_or(FileError::NotFound)?;
+            self.put(&target, item.0, item.1);
+            Ok(target)
+        }
+
+        fn same_volume(&self, a: &Path, b: &Path) -> bool {
+            Self::volume(a) == Self::volume(b)
+        }
+
+        fn existing(&self, from: &Path, into: &Path) -> Option<Existing> {
+            let path = into.join(from.file_name()?);
+            let &(size, folder) = self.items.lock().expect("the items").get(&path)?;
+            Some(Existing {
+                path,
+                folder,
+                size,
+                modified: 0,
+            })
+        }
+
+        fn is_folder(&self, _: &Path) -> bool {
+            true
+        }
+
+        fn free_space(&self, _: &Path) -> Option<u64> {
+            Some(u64::MAX)
+        }
+
+        fn move_within(
+            &self,
+            from: &Path,
+            into: &Path,
+            _: Conflict,
+            _: &FileProgress,
+        ) -> Result<Moved, FileError> {
+            self.hear(format!("move {} into {}", from.display(), into.display()));
+            let name = from.file_name().ok_or(FileError::NotFound)?;
+            let target = self.rename(from, &name.to_string_lossy())?;
+            let path = into.join(target.file_name().ok_or(FileError::NotFound)?);
+            let item = self
+                .items
+                .lock()
+                .expect("the items")
+                .remove(&target)
+                .ok_or(FileError::NotFound)?;
+            self.put(&path, item.0, item.1);
+            Ok(Moved {
+                path,
+                replaced: None,
+            })
+        }
+
+        fn copy_to(&self, from: &Path, target: &Path, _: &FileProgress) -> Result<(), FileError> {
+            self.hear(format!("copy {} to {}", from.display(), target.display()));
+            let (bytes, folder) = *self
+                .items
+                .lock()
+                .expect("the items")
+                .get(from)
+                .ok_or(FileError::NotFound)?;
+            if self.items.lock().expect("the items").contains_key(target) {
+                return Err(FileError::NameTaken);
+            }
+            match self.copying {
+                Copying::Whole => self.put(target, bytes, folder),
+                Copying::Short => self.put(target, bytes / 2, folder),
+                Copying::FailsHalfWay => {
+                    self.put(target, bytes / 2, folder);
+                    return Err(FileError::NoSpace {
+                        free: 0,
+                        need: bytes,
+                    });
+                }
+            }
+            Ok(())
+        }
+
+        fn copy_merged(&self, _: &Path, _: &Path, _: &FileProgress) -> Result<Moved, FileError> {
+            Err(FileError::Other(0))
+        }
+
+        fn numbered_place(&self, from: &Path, into: &Path) -> Result<PathBuf, FileError> {
+            let stem = from.file_stem().ok_or(FileError::NotFound)?.to_string_lossy();
+            let extension = from
+                .extension()
+                .map(|extension| format!(".{}", extension.to_string_lossy()))
+                .unwrap_or_default();
+            Ok(into.join(format!("{stem} (2){extension}")))
+        }
+
+        fn bytes_of(&self, path: &Path) -> Result<u64, FileError> {
+            self.items
+                .lock()
+                .expect("the items")
+                .get(path)
+                .map(|&(bytes, _)| bytes)
+                .ok_or(FileError::NotFound)
+        }
+    }
+
+    /// `path` moved into `folder` with `choice`.
+    fn move_task(path: &str, folder: &str, choice: Conflict) -> Task {
+        Task {
+            path: PathBuf::from(path),
+            bytes: 0,
+            recycled: None,
+            to: To::Folder {
+                folder: PathBuf::from(folder),
+                choice,
+            },
+        }
+    }
+
+    const FROM: &str = "C:/work/a.txt";
+    const INTO: &str = "D:/archive";
+    const MOVED: &str = "D:/archive/a.txt";
+
+    /// § 6.5, rule 3: to another drive the original goes only once the whole copy is there and matches it.
+    #[test]
+    fn a_move_to_another_drive_deletes_the_original_only_after_a_whole_copy() {
+        let disk = FakeDisk::with(&[(FROM, 10)], Copying::Whole);
+        let outcome = run(
+            &disk,
+            Act::Move,
+            &move_task(FROM, INTO, Conflict::KeepBoth),
+            &FileProgress::default(),
+        );
+        assert_eq!(
+            outcome,
+            Outcome::Moved {
+                path: PathBuf::from(MOVED),
+                replaced: None,
+                merged: false
+            }
+        );
+        assert_eq!(disk.bytes(MOVED), Some(10));
+        assert_eq!(disk.bytes(FROM), None);
+        // The target as the move joins it (a separator of this OS between the folder and the name).
+        let target = Path::new(INTO).join("a.txt");
+        assert_eq!(
+            disk.heard(),
+            [
+                format!("copy {FROM} to {}", target.display()),
+                format!("delete {FROM}")
+            ]
+        );
+    }
+
+    /// A copy that fails half way is removed, and the original is never touched.
+    #[test]
+    fn a_failed_copy_leaves_the_original_and_removes_what_it_copied() {
+        let disk = FakeDisk::with(&[(FROM, 10)], Copying::FailsHalfWay);
+        let outcome = run(
+            &disk,
+            Act::Move,
+            &move_task(FROM, INTO, Conflict::KeepBoth),
+            &FileProgress::default(),
+        );
+        assert!(
+            matches!(outcome, Outcome::Failed(FileError::NoSpace { .. })),
+            "{outcome:?}"
+        );
+        assert_eq!(disk.bytes(FROM), Some(10), "the original stays");
+        assert_eq!(disk.bytes(MOVED), None, "the partial copy is gone");
+    }
+
+    /// A copy whose bytes do not match the original (it changed meanwhile) is removed, and the original kept.
+    #[test]
+    fn a_copy_that_does_not_match_is_removed_and_the_original_kept() {
+        let disk = FakeDisk::with(&[(FROM, 10)], Copying::Short);
+        let outcome = run(
+            &disk,
+            Act::Move,
+            &move_task(FROM, INTO, Conflict::KeepBoth),
+            &FileProgress::default(),
+        );
+        assert_eq!(outcome, Outcome::Failed(FileError::Changed));
+        assert_eq!(disk.bytes(FROM), Some(10));
+        assert_eq!(disk.bytes(MOVED), None);
+        assert!(!disk.heard().contains(&format!("delete {FROM}")));
+    }
+
+    /// «Replace»: the existing item goes to the Recycle Bin, as Delete sends it, and comes back when the move fails.
+    #[test]
+    fn replace_recycles_the_existing_item_and_puts_it_back_when_the_move_fails() {
+        let disk = FakeDisk::with(&[(FROM, 10), (MOVED, 5)], Copying::FailsHalfWay);
+        let outcome = run(
+            &disk,
+            Act::Move,
+            &move_task(FROM, INTO, Conflict::Replace),
+            &FileProgress::default(),
+        );
+        assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}");
+        assert_eq!(disk.bytes(FROM), Some(10));
+        assert_eq!(disk.bytes(MOVED), Some(5), "the existing item is back");
+        let existing = Path::new(INTO).join("a.txt");
+        assert_eq!(disk.heard()[0], format!("recycle {}", existing.display()));
+    }
+
+    /// «Replace» that works: the existing item is in the bin, said for Undo, and the moved one in its place.
+    #[test]
+    fn replace_puts_the_item_where_the_recycled_one_was() {
+        let disk = FakeDisk::with(&[(FROM, 10), (MOVED, 5)], Copying::Whole);
+        let outcome = run(
+            &disk,
+            Act::Move,
+            &move_task(FROM, INTO, Conflict::Replace),
+            &FileProgress::default(),
+        );
+        assert_eq!(
+            outcome,
+            Outcome::Moved {
+                path: PathBuf::from(MOVED),
+                replaced: Some(Recycled {
+                    original: PathBuf::from(MOVED),
+                    deleted_at: 0
+                }),
+                merged: false
+            }
+        );
+        assert_eq!(disk.bytes(MOVED), Some(10));
+    }
+
+    /// «Keep both» copies to the numbered place, never over the existing item.
+    #[test]
+    fn keep_both_moves_to_a_numbered_place() {
+        let disk = FakeDisk::with(&[(FROM, 10), (MOVED, 5)], Copying::Whole);
+        let outcome = run(
+            &disk,
+            Act::Move,
+            &move_task(FROM, INTO, Conflict::KeepBoth),
+            &FileProgress::default(),
+        );
+        assert!(
+            matches!(&outcome, Outcome::Moved { path, .. } if path == Path::new("D:/archive/a (2).txt")),
+            "{outcome:?}"
+        );
+        assert_eq!(disk.bytes(MOVED), Some(5));
+    }
+
+    /// An Undo's move back (`Skip`) touches nothing when the place is taken.
+    #[test]
+    fn a_taken_place_leaves_a_move_back_where_it_is() {
+        let disk = FakeDisk::with(&[(FROM, 10), (MOVED, 5)], Copying::Whole);
+        let outcome = run(
+            &disk,
+            Act::MoveBack,
+            &move_task(FROM, INTO, Conflict::Skip),
+            &FileProgress::default(),
+        );
+        assert_eq!(outcome, Outcome::Failed(FileError::Changed));
+        assert!(disk.heard().is_empty(), "nothing touched: {:?}", disk.heard());
+    }
+
+    /// On one drive the move is a rename: nothing copied, nothing deleted.
+    #[test]
+    fn a_move_on_one_drive_copies_nothing() {
+        let disk = FakeDisk::with(&[(FROM, 10)], Copying::Whole);
+        let outcome = run(
+            &disk,
+            Act::Move,
+            &move_task(FROM, "C:/archive", Conflict::KeepBoth),
+            &FileProgress::default(),
+        );
+        assert!(matches!(outcome, Outcome::Moved { .. }), "{outcome:?}");
+        assert_eq!(disk.heard(), [format!("move {FROM} into C:/archive")]);
+    }
+
+    /// A rename asks for the new name, and a task without one fails.
+    #[test]
+    fn a_rename_gives_the_new_path() {
+        let disk = FakeDisk::with(&[(FROM, 10)], Copying::Whole);
+        let task = Task {
+            to: To::Name("b.txt".to_owned()),
+            ..move_task(FROM, INTO, Conflict::KeepBoth)
+        };
+        assert_eq!(
+            run(&disk, Act::Rename, &task, &FileProgress::default()),
+            Outcome::Renamed(PathBuf::from("C:/work/b.txt"))
+        );
+    }
 }
