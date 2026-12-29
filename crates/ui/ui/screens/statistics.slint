@@ -1,7 +1,555 @@
-// The Statistics section (§ 4.6), a stub until its card builds it (`section-stub.slint`).
+// The Statistics section (§ 4.6, § 4.7 «Concentration», § 6.6 «Where filters come from»): what the drive shown holds,
+// counted by Rust (`src/statistics.rs`) under the tab's filters, as cards in three columns `card-grid-gap` apart, each
+// with its key number on the right of its title, scrolling when the window is short. Each card's rows are a Table
+// without a header, `label · detail · value` at row height, the value right-aligned: a click or the arrows choose a
+// row, Enter or a double-click opens Explore with that row as a filter chip (a size band, an attribute, the empty
+// files), or with its entry selected (the folder with most files, the longest path, the deepest folder); a row with
+// no written filter yet (decision of 2026-12-28) opens nothing. Sizes draws the Concentration curve above its bands
+// from 1,000 files on, a click on its key point opening the largest files; Owners ranks the owners' bytes, a bar
+// opening Explore with that owner. Owners, From the internet and NTFS need the drive's index: on a walk they say «Not
+// available folder by folder», as the link kinds and the alternate streams do. «Copy the numbers» puts every row on
+// the clipboard as text. Nothing on this screen changes a file (rule 3).
+//
+// Not done: files in more than 16 fragments (§ 4.6 NTFS): the scan keeps no data runs; the icons `shield-alert` and
+// `triangle-alert` on the system and long-path rows: the Table's Name draws the row kind's icon only.
 
-import { SectionStub } from "section-stub.slint";
+import {
+    BarChart,
+    Button,
+    ButtonSize,
+    Card,
+    CardDescription,
+    ChartBar,
+    ChartPoint,
+    ChartScale,
+    ChartTick,
+    EmptyState,
+    Icons,
+    InkTone,
+    Label,
+    LineChart,
+    ScrollArea,
+    Size,
+    Spacing,
+    Table,
+    TableColumnKind,
+    TableGesture,
+    TableRow,
+    TypeStep,
+} from "@dome-ui";
+import { FiltersApi } from "filters-api.slint";
+import { NavApi, Section } from "nav-api.slint";
 
-export component StatisticsScreen inherits SectionStub {
-    title: @tr("Statistics");
+// The cards whose rows are a table, for the rows' callbacks.
+export enum StatCard { content, sizes, space, attributes, links, names, internet, ntfs }
+
+// Every row's label but the size bands' (`StatisticsWords.band`) and the owners' (their names).
+export enum StatRow {
+    files,
+    folders,
+    mean-size,
+    median-size,
+    empty-files,
+    empty-folders,
+    most-files,
+    extensions,
+    without-extension,
+    size,
+    allocated,
+    lost-to-rounding,
+    saved-by-compression,
+    sparse,
+    hard-links,
+    online-only,
+    hidden,
+    system,
+    compressed,
+    encrypted,
+    read-only,
+    temporary,
+    symbolic-links,
+    junctions,
+    app-aliases,
+    placeholders,
+    streams,
+    longest-path,
+    long-paths,
+    deepest-folder,
+    non-latin,
+    common-name,
+    downloaded,
+    old-downloads,
+    main-source,
+    cluster,
+    mft,
+    usn,
+}
+
+export global StatisticsApi {
+    // The figures below are counted for the drive shown (false until its first count ends).
+    in property <bool> counted;
+    // The drive («C:»).
+    in property <string> drive;
+    // The scan read the drive's index: the owners, the links' kinds, the downloads and the volume's facts are known.
+    in property <bool> indexed;
+    // Some file is counted; with none the cards give way to an EmptyState.
+    in property <bool> has-files;
+    // The line above the cards: «3,789,066 files · 270,761 folders · 60.0 GB».
+    in property <string> headline;
+    // Each card's rows and its key number.
+    in property <[TableRow]> content-rows;
+    in property <string> content-text;
+    in property <[TableRow]> sizes-rows;
+    in property <string> sizes-text;
+    in property <[TableRow]> space-rows;
+    in property <string> space-text;
+    in property <[TableRow]> attribute-rows;
+    in property <[TableRow]> link-rows;
+    in property <string> links-text;
+    in property <[TableRow]> name-rows;
+    in property <[TableRow]> internet-rows;
+    in property <string> internet-text;
+    in property <[TableRow]> ntfs-rows;
+    // The Concentration curve (§ 4.7), shown from 1,000 files: its line, its key point, its axes' ticks and lowest share.
+    in property <bool> concentration-shown;
+    in property <[ChartPoint]> curve;
+    in property <[ChartPoint]> key-points;
+    in property <[ChartTick]> x-ticks;
+    in property <[ChartTick]> y-ticks;
+    in property <float> x-min: 1;
+    // The owners, the largest first, the rest as one bar «Others».
+    in property <[ChartBar]> owners;
+    in property <string> owners-text;
+
+    // A row chosen (a click, the arrows), and a row opened (Enter, a double-click): Explore with its filter.
+    callback row-selected(card: StatCard, row: int);
+    callback row-activated(card: StatCard, row: int);
+    // The curve's key point: the largest files in Explore.
+    callback curve-activated(index: int);
+    // An owner's bar: Explore with that owner.
+    callback owner-activated(index: int);
+    // «Copy the numbers».
+    callback copy-requested();
+}
+
+// The words Rust builds the rows and the copied text with (`src/statistics.rs`).
+export global StatisticsWords {
+    out property <string> others: @tr("Others");
+    out property <string> not-available: @tr("Not available folder by folder");
+
+    // A row's label.
+    public pure function label(row: StatRow) -> string {
+        if (row == StatRow.files) {
+            return @tr("Files");
+        }
+        if (row == StatRow.folders) {
+            return @tr("Folders");
+        }
+        if (row == StatRow.mean-size) {
+            return @tr("Mean file size");
+        }
+        if (row == StatRow.median-size) {
+            return @tr("Median file size");
+        }
+        if (row == StatRow.empty-files) {
+            return @tr("Empty files");
+        }
+        if (row == StatRow.empty-folders) {
+            return @tr("Empty folders");
+        }
+        if (row == StatRow.most-files) {
+            return @tr("Folder with most files");
+        }
+        if (row == StatRow.extensions) {
+            return @tr("Distinct extensions");
+        }
+        if (row == StatRow.without-extension) {
+            return @tr("Files without extension");
+        }
+        if (row == StatRow.size) {
+            return @tr("Size of the files");
+        }
+        if (row == StatRow.allocated) {
+            return @tr("Space allocated");
+        }
+        if (row == StatRow.lost-to-rounding) {
+            return @tr("Lost to rounding");
+        }
+        if (row == StatRow.saved-by-compression) {
+            return @tr("Saved by NTFS compression");
+        }
+        if (row == StatRow.sparse) {
+            return @tr("Sparse files");
+        }
+        if (row == StatRow.hard-links) {
+            return @tr("Hard links");
+        }
+        if (row == StatRow.online-only) {
+            return @tr("OneDrive online only");
+        }
+        if (row == StatRow.hidden) {
+            return @tr("Hidden");
+        }
+        if (row == StatRow.system) {
+            return @tr("System");
+        }
+        if (row == StatRow.compressed) {
+            return @tr("Compressed");
+        }
+        if (row == StatRow.encrypted) {
+            return @tr("Encrypted (EFS)");
+        }
+        if (row == StatRow.read-only) {
+            return @tr("Read-only");
+        }
+        if (row == StatRow.temporary) {
+            return @tr("Temporary");
+        }
+        if (row == StatRow.symbolic-links) {
+            return @tr("Symbolic links");
+        }
+        if (row == StatRow.junctions) {
+            return @tr("Junctions");
+        }
+        if (row == StatRow.app-aliases) {
+            return @tr("App aliases");
+        }
+        if (row == StatRow.placeholders) {
+            return @tr("OneDrive placeholders");
+        }
+        if (row == StatRow.streams) {
+            return @tr("Alternate data streams");
+        }
+        if (row == StatRow.longest-path) {
+            return @tr("Longest path");
+        }
+        if (row == StatRow.long-paths) {
+            return @tr("Paths over 260 characters");
+        }
+        if (row == StatRow.deepest-folder) {
+            return @tr("Deepest folder");
+        }
+        if (row == StatRow.non-latin) {
+            return @tr("Names in non-Latin scripts");
+        }
+        if (row == StatRow.common-name) {
+            return @tr("Most common name");
+        }
+        if (row == StatRow.downloaded) {
+            return @tr("Downloaded files");
+        }
+        if (row == StatRow.old-downloads) {
+            return @tr("Older than a year");
+        }
+        if (row == StatRow.main-source) {
+            return @tr("Main source");
+        }
+        if (row == StatRow.cluster) {
+            return @tr("Cluster size");
+        }
+        if (row == StatRow.mft) {
+            return @tr("MFT size");
+        }
+        return @tr("USN journal");
+    }
+
+    // A card's title, as the screen writes it and the copied text heads its rows.
+    public pure function card(card: StatCard) -> string {
+        return card == StatCard.content ? @tr("Content") : card == StatCard.sizes ? @tr("Sizes")
+            : card == StatCard.space ? @tr("Space on disk") : card == StatCard.attributes ? @tr("Attributes")
+            : card == StatCard.links ? @tr("Links") : card == StatCard.names ? @tr("Names and paths")
+            : card == StatCard.internet ? @tr("From the internet") : @tr("NTFS");
+    }
+
+    // The Owners card's title, for the copied text.
+    out property <string> owners-title: @tr("Owners");
+
+    // A size band's label, 0 the smallest (`diskdome_core::views::BAND_EDGES`).
+    public pure function band(index: int) -> string {
+        return index == 0 ? @tr("Under 4 KB") : index == 1 ? @tr("4–64 KB") : index == 2 ? @tr("64 KB–1 MB")
+            : index == 3 ? @tr("1–100 MB") : index == 4 ? @tr("100 MB–1 GB") : @tr("Over 1 GB");
+    }
+
+    // The details and values with a count, `text` the count as written («1,234»).
+    public pure function files(count: int, text: string) -> string {
+        return @tr("{0} file" | "{0} files" % count, text);
+    }
+
+    public pure function names(count: int, text: string) -> string {
+        return @tr("{0} name" | "{0} names" % count, text);
+    }
+
+    public pure function characters(count: int, text: string) -> string {
+        return @tr("{0} character" | "{0} characters" % count, text);
+    }
+
+    public pure function levels(count: int, text: string) -> string {
+        return @tr("{0} level" | "{0} levels" % count, text);
+    }
+
+    public pure function records(count: int, text: string) -> string {
+        return @tr("{0} record in use" | "{0} records in use" % count, text);
+    }
+
+    public pure function days(count: int, text: string) -> string {
+        return @tr("{0} day" | "{0} days" % count, text);
+    }
+
+    // A sparse file's space against what it declares («of 12.0 GB»).
+    public pure function of(size: string) -> string {
+        return @tr("of {0}", size);
+    }
+
+    // The Sizes card's key number and its key point's tooltip (§ 4.6: «4 % of the files hold 78 % of the space»).
+    public pure function key-point(files: string, space: string) -> string {
+        return @tr("{0} of the files hold {1} of the space", files, space);
+    }
+
+    // An owner's bar's tooltip («SYSTEM: 120 GB, 34,000 files»).
+    public pure function owner-tip(name: string, size: string, files: string) -> string {
+        return @tr("{0}: {1}, {2}", name, size, files);
+    }
+
+    // The headline («3,789,066 files · 270,761 folders · 60.0 GB»), and the copied text's first line.
+    public pure function headline(files: string, folders: string, size: string) -> string {
+        return @tr("{0} · {1} · {2}", files, folders, size);
+    }
+
+    public pure function folders(count: int, text: string) -> string {
+        return @tr("{0} folder" | "{0} folders" % count, text);
+    }
+
+    public pure function copy-title(drive: string) -> string {
+        return @tr("Statistics of {0}", drive);
+    }
+}
+
+// A card's rows: a Table with no header, `label · detail · value`, the value right-aligned, the label taking the room
+// left. Its height is its rows'.
+component StatRows inherits Table {
+    in property <StatCard> card;
+
+    height: self.rows.length * Size.row;
+    header-height: 0;
+    column-resize: false;
+    column-reorder: false;
+    column-sort: false;
+    columns: [
+        {
+            title: @tr("Statistic"),
+            width: max(Size.column-min, self.width - Size.column-size - Size.column-count),
+            kind: TableColumnKind.text,
+        },
+        { title: @tr("Detail"), width: Size.column-size, kind: TableColumnKind.text },
+        { title: @tr("Value"), width: Size.column-count, kind: TableColumnKind.number },
+    ];
+    columns-width: max(Size.column-min, self.width - Size.column-size - Size.column-count) + Size.column-size + Size.column-count;
+    select(row, gesture) => {
+        if (gesture != TableGesture.clear && gesture != TableGesture.all && row >= 0) {
+            StatisticsApi.row-selected(root.card, row);
+        }
+    }
+    activated(row) => {
+        StatisticsApi.row-activated(root.card, row);
+    }
+}
+
+// A card whose rows need the drive's index: on a walk, what it would show and how to get it.
+component NotAvailable inherits CardDescription {
+    text: @tr("Not available folder by folder. Scan with the drive's index to see these.");
+}
+
+export component StatisticsScreen inherits Rectangle {
+    if !StatisticsApi.counted: EmptyState {
+        width: 100%;
+        height: 100%;
+        title: @tr("Statistics");
+        description: @tr("Counting what is on {0}…", StatisticsApi.drive);
+    }
+
+    if StatisticsApi.counted && !StatisticsApi.has-files: EmptyState {
+        width: 100%;
+        height: 100%;
+        title: FiltersApi.filtering ? @tr("Nothing with these filters") : @tr("No files");
+        description: FiltersApi.filtering ? @tr("No file passes every filter.") : @tr("{0} holds no file.", StatisticsApi.drive);
+        action: @tr("Open Explore");
+        action-clicked => {
+            NavApi.go(Section.explore);
+        }
+    }
+
+    if StatisticsApi.counted && StatisticsApi.has-files: ScrollArea {
+        width: 100%;
+        height: 100%;
+
+        VerticalLayout {
+            padding: Size.screen-pad;
+            spacing: Size.card-grid-gap;
+
+            HorizontalLayout {
+                spacing: Spacing.label-gap;
+
+                Label {
+                    horizontal-stretch: 1;
+                    text: StatisticsApi.headline;
+                    step: TypeStep.body-strong;
+                }
+
+                Button {
+                    horizontal-stretch: 0;
+                    text: @tr("Copy the numbers");
+                    icon: Icons.copy;
+                    size: ButtonSize.small;
+                    clicked => {
+                        StatisticsApi.copy-requested();
+                    }
+                }
+            }
+
+            // Three columns of the same width, each card as tall as its rows (§ 4.6).
+            HorizontalLayout {
+                spacing: Size.card-grid-gap;
+                alignment: stretch;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    min-width: 0;
+                    spacing: Size.card-grid-gap;
+                    alignment: start;
+
+                    Card {
+                        title: StatisticsWords.card(StatCard.content);
+                        summary: StatisticsApi.content-text;
+
+                        StatRows {
+                            card: StatCard.content;
+                            label: StatisticsWords.card(StatCard.content);
+                            rows: StatisticsApi.content-rows;
+                        }
+                    }
+
+                    Card {
+                        title: StatisticsWords.card(StatCard.space);
+                        summary: StatisticsApi.space-text;
+
+                        StatRows {
+                            card: StatCard.space;
+                            label: StatisticsWords.card(StatCard.space);
+                            rows: StatisticsApi.space-rows;
+                        }
+                    }
+
+                    Card {
+                        title: StatisticsWords.card(StatCard.ntfs);
+
+                        if !StatisticsApi.indexed: NotAvailable { }
+                        if StatisticsApi.indexed: StatRows {
+                            card: StatCard.ntfs;
+                            label: StatisticsWords.card(StatCard.ntfs);
+                            rows: StatisticsApi.ntfs-rows;
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    min-width: 0;
+                    spacing: Size.card-grid-gap;
+                    alignment: start;
+
+                    Card {
+                        title: StatisticsWords.card(StatCard.sizes);
+                        summary: StatisticsApi.sizes-text;
+
+                        if StatisticsApi.concentration-shown: LineChart {
+                            label: @tr("Concentration");
+                            line: StatisticsApi.curve;
+                            points: StatisticsApi.key-points;
+                            x-axis: { min: StatisticsApi.x-min, max: 100, scale: ChartScale.log };
+                            y-axis: { min: 0, max: 100, scale: ChartScale.linear };
+                            x-ticks: StatisticsApi.x-ticks;
+                            y-ticks: StatisticsApi.y-ticks;
+                            point-activated(index) => {
+                                StatisticsApi.curve-activated(index);
+                            }
+                        }
+
+                        StatRows {
+                            card: StatCard.sizes;
+                            label: StatisticsWords.card(StatCard.sizes);
+                            rows: StatisticsApi.sizes-rows;
+                        }
+                    }
+
+                    Card {
+                        title: StatisticsWords.card(StatCard.attributes);
+
+                        StatRows {
+                            card: StatCard.attributes;
+                            label: StatisticsWords.card(StatCard.attributes);
+                            rows: StatisticsApi.attribute-rows;
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    min-width: 0;
+                    spacing: Size.card-grid-gap;
+                    alignment: start;
+
+                    Card {
+                        title: StatisticsWords.owners-title;
+                        summary: StatisticsApi.owners-text;
+
+                        if !StatisticsApi.indexed: NotAvailable { }
+                        if StatisticsApi.indexed: BarChart {
+                            label: StatisticsWords.owners-title;
+                            bars: StatisticsApi.owners;
+                            bar-activated(index) => {
+                                StatisticsApi.owner-activated(index);
+                            }
+                        }
+                    }
+
+                    Card {
+                        title: StatisticsWords.card(StatCard.links);
+                        summary: StatisticsApi.links-text;
+
+                        CardDescription {
+                            text: @tr("DiskDome does not follow them: nothing counted twice.");
+                        }
+
+                        StatRows {
+                            card: StatCard.links;
+                            label: StatisticsWords.card(StatCard.links);
+                            rows: StatisticsApi.link-rows;
+                        }
+                    }
+
+                    Card {
+                        title: StatisticsWords.card(StatCard.names);
+
+                        StatRows {
+                            card: StatCard.names;
+                            label: StatisticsWords.card(StatCard.names);
+                            rows: StatisticsApi.name-rows;
+                        }
+                    }
+
+                    Card {
+                        title: StatisticsWords.card(StatCard.internet);
+                        summary: StatisticsApi.internet-text;
+
+                        if !StatisticsApi.indexed: NotAvailable { }
+                        if StatisticsApi.indexed: StatRows {
+                            card: StatCard.internet;
+                            label: StatisticsWords.card(StatCard.internet);
+                            rows: StatisticsApi.internet-rows;
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

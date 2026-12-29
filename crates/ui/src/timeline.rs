@@ -146,8 +146,8 @@ fn modified(range: RangeInclusive<u32>) -> String {
 }
 
 /// Explore with `chip` added to the tab's filters (§ 6.6 «Where filters come from»), once: a step of the tab's history,
-/// so Back returns with the filters of before (§ 6.11).
-fn drill(window: &Weak<MainWindow>, chip: Option<String>) {
+/// so Back returns with the filters of before (§ 6.11). Statistics drills so too (`crate::statistics`).
+pub(crate) fn drill(window: &Weak<MainWindow>, chip: Option<String>) {
     let (Some(window), Some(chip)) = (window.upgrade(), chip) else {
         return;
     };
