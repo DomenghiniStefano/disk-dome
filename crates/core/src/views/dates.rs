@@ -86,14 +86,13 @@ fn first_of_month(day: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::{CALENDAR_DAYS, dates};
-    use crate::Tree;
-    use crate::testing::add;
+    use crate::testing::{MAR_29_2026, add, rome};
+    use crate::{LocalDays, Tree};
 
     const DAY: u32 = 86_400;
     /// Day numbers since 1970-01-01, from `date -u -d <day> +%s` / 86 400.
     const DEC_28_2026: u32 = 20_815;
     const JAN_1_2025: u32 = 20_089;
-    const MAR_29_2026: u32 = 20_541;
 
     fn utc_day(t: u32) -> i32 {
         (t / DAY) as i32
@@ -150,21 +149,18 @@ mod tests {
 
     #[test]
     fn days_follow_the_local_offset_of_each_moment() {
-        // Rome: +1 h in winter, +2 h from 29 March 2026, 01:00 UTC.
-        let summer = MAR_29_2026 * DAY + 3600;
-        let rome = move |t: u32| {
-            let offset = if t >= summer { 7200 } else { 3600 };
-            ((i64::from(t) + offset).div_euclid(i64::from(DAY))) as i32
-        };
+        let march_29 = MAR_29_2026 as u32;
+        let local = LocalDays::new(rome);
+        let rome_day = |t: u32| local.day(t);
         let mut t = Tree::default();
         let root = add(&mut t, ".", 0, 0, true);
         // 29 March 22:30 UTC is 00:30 on the 30th in Rome's summer time (23:30 on the 29th with the winter offset).
-        file(&mut t, root, 1, MAR_29_2026 * DAY + 81_000);
+        file(&mut t, root, 1, march_29 * DAY + 81_000);
         // 28 March 23:30 UTC is 00:30 on the 29th in Rome's winter time.
-        file(&mut t, root, 2, MAR_29_2026 * DAY - 1800);
+        file(&mut t, root, 2, march_29 * DAY - 1800);
         t.finish(root);
-        let now = (MAR_29_2026 + 1) * DAY + DAY / 2;
-        let b = dates(&t, root, None, now, &rome);
+        let now = (march_29 + 1) * DAY + DAY / 2;
+        let b = dates(&t, root, None, now, &rome_day);
         assert_eq!(b.last_days[6], 1, "today, 30 March");
         assert_eq!(b.last_days[5], 2, "29 March");
         let utc = dates(&t, root, None, now, &utc_day);

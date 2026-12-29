@@ -162,14 +162,12 @@ mod tests {
     use std::ops::RangeInclusive;
 
     use crate::filter_parse::DAY;
-    use crate::testing::{rome, utc};
+    use crate::testing::{NOW, rome, utc};
     use crate::{
         AttrState, Attribute, Extension, FileCategory, Filter, MatchMode, NameQuery, OffsetAt,
         day_start, parse_search,
     };
 
-    /// 2026-12-27 00:00 UTC.
-    const NOW: u32 = 1_798_329_600;
     const GB: u64 = 1 << 30;
     // First seconds of days, from `date -u -d <day> +%s`.
     const Y2025: u32 = 1_735_689_600;

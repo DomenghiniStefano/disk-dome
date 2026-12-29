@@ -22,9 +22,7 @@ pub fn age_bucket(mtime: u32, now: u32) -> usize {
 mod tests {
     use super::{AGE_EDGES_DAYS, age_bucket};
     use crate::filter_parse::DAY;
-
-    /// 2026-12-27 00:00 UTC.
-    const NOW: u32 = 1_798_329_600;
+    use crate::testing::NOW;
 
     #[test]
     fn an_edge_goes_in_the_newer_bucket() {

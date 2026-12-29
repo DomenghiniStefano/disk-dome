@@ -76,6 +76,9 @@ pub(crate) mod testing {
     pub const OCT_25_2026: i64 = 20_751;
     pub const NOV_24_2026: i64 = 20_781;
 
+    /// 2026-12-27 00:00 UTC, the «now» of the tests.
+    pub const NOW: u32 = 1_798_329_600;
+
     /// UTC: no offset.
     pub fn utc(_: i64) -> i32 {
         0

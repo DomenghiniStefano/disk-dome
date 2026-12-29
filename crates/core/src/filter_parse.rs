@@ -513,11 +513,9 @@ fn age_bounds(value: &str, now: u32) -> Option<(u32, u32)> {
 #[cfg(test)]
 mod tests {
     use super::{FilterError, FilterErrorKind, FilterKey, parse_search};
-    use crate::testing::utc;
+    use crate::testing::{NOW, utc};
     use crate::{AttrState, Attribute, DAY, Extension, FileCategory, Filter};
 
-    /// 2026-12-27 00:00 UTC, the «now» of the `age:` examples.
-    const NOW: u32 = 1_798_329_600;
     const GB: u64 = 1 << 30;
     const MB: u64 = 1 << 20;
     const KB: u64 = 1 << 10;

@@ -19,7 +19,10 @@ pub fn local_day(moment: i64, offset_at: OffsetAt) -> i64 {
 
 /// The first Unix second whose local day is `day`. Its midnight read as UTC, moved by the offset there, gives a moment
 /// near it; the offset at that moment gives the midnight's own. Where a change skips midnight, that lands before the
-/// change, in the day before: the day then starts at the change, where the offset before it ends.
+/// change, in the day before: the day then starts at the change, where the offset before it ends. One limit, reached by
+/// no zone's rules today: a fall back a little after midnight that sets the clock back across it (00:30 to 23:30)
+/// repeats midnight, and this gives the second one, so the moments between the two are in the day's bar but pass the
+/// day before's filter.
 pub fn day_start(day: i64, offset_at: OffsetAt) -> i64 {
     let midnight = day * i64::from(DAY);
     let near = midnight - i64::from(offset_at(midnight));
@@ -78,12 +81,10 @@ impl LocalDays {
 #[cfg(test)]
 mod tests {
     use super::{LocalDays, day_start, local_day};
-    use crate::testing::{MAR_29_2026, NOV_24_2026, OCT_25_2026, rome, utc};
+    use crate::testing::{MAR_29_2026, NOV_24_2026, NOW, OCT_25_2026, rome, utc};
     use crate::{DAY, Filter, parse_search};
 
     const HOUR: i64 = 3600;
-    /// 2026-12-27 00:00 UTC, the parser's «now» (only `age:` reads it).
-    const NOW: u32 = 1_798_329_600;
 
     /// New York: −5 h all the year round in this test.
     fn new_york(_: i64) -> i32 {
@@ -193,6 +194,25 @@ mod tests {
             day_start(MAR_29_2026 - 28, rome),
             (MAR_29_2026 - 28) * i64::from(DAY) - HOUR
         );
+        // From the change day on, and up to the day after the other change: written as one bound and read back.
+        let after = day_start(MAR_29_2026, rome) as u32..=u32::MAX;
+        let before = 0..=(day_start(OCT_25_2026 + 1, rome) - 1) as u32;
+        for (range, text) in [
+            (after, "modified:>2026-03-28"),
+            (before, "modified:<2026-10-26"),
+        ] {
+            let written = Filter {
+                modified: range.clone(),
+                ..Filter::default()
+            }
+            .written(&[], rome);
+            assert_eq!(written, text);
+            assert_eq!(
+                parse_search(text, NOW, rome).filter.modified,
+                range,
+                "{text}"
+            );
+        }
     }
 
     #[test]
