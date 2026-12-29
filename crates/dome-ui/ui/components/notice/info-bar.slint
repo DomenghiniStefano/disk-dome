@@ -11,6 +11,11 @@
 // (32 / 28); a longer text grows the bar, and the icon, the actions and the `x` stay centred on its first line. It
 // takes the whole width its layout gives. The screen shows it and takes it away (`closed`).
 //
+// Copy (`NoticeCopy`): the text is a `SelectableLabel`, a Tab stop before the actions (drag, double or triple click,
+// Ctrl+A, Ctrl+C); a right click, a long touch, or the Menu key or Shift+F10 from the text or a button open a menu with
+// «Copy the text», which copies the title and the text whole («title: text», as a screen reader hears them). The title
+// is not selectable on its own: the menu copies it.
+//
 // Accessibility: Slint 1.19 has no alert role, so it is a group named by its text («title: text» with a title) and a
 // live region (polite, assertive for `danger`): Narrator reads it when it appears and when its text changes, without
 // moving the focus. The icon is an image named by the kind's word («Warning», «Error», «Done», «Information»). Tested
@@ -23,9 +28,11 @@ import { Type, TypeStep } from "../../tokens/type.slint";
 import { NoticeKind } from "../../notice.slint";
 import { NoticeLook } from "../../primitives/notice-look.slint";
 import { Label, LabelWrap } from "../label/label.slint";
+import { SelectableLabel } from "../label/selectable-label.slint";
 import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
 import { DismissButton } from "../dismiss-button/dismiss-button.slint";
 import { NoticeIcon } from "notice-icon.slint";
+import { NoticeCopy } from "notice-copy.slint";
 
 export component InfoBar {
     in property <NoticeKind> kind: NoticeKind.info;
@@ -77,87 +84,93 @@ export component InfoBar {
         background: NoticeLook.fill(root.kind);
     }
 
-    row := HorizontalLayout {
+    NoticeCopy {
         width: root.width;
         height: root.height;
-        padding-left: Size.info-bar-pad-x;
-        // The `x` sits as far from the right edge as from the top.
-        padding-right: root.button-pad;
-        spacing: Spacing.label-gap;
+        text: root.accessible-label;
 
-        VerticalLayout {
-            alignment: start;
-            padding-top: (Size.info-bar - Size.icon) / 2;
+        row := HorizontalLayout {
+            width: root.width;
+            height: root.height;
+            padding-left: Size.info-bar-pad-x;
+            // The `x` sits as far from the right edge as from the top.
+            padding-right: root.button-pad;
+            spacing: Spacing.label-gap;
 
-            NoticeIcon {
-                kind: root.kind;
-                source: root.icon.width > 0 ? root.icon : NoticeLook.icon(root.kind);
-                own-label: root.icon.width > 0 ? root.icon-label : "";
-            }
-        }
+            VerticalLayout {
+                alignment: start;
+                padding-top: (Size.info-bar - Size.icon) / 2;
 
-        if root.title != "": VerticalLayout {
-            alignment: start;
-            padding-top: root.text-pad;
-
-            Label {
-                min-width: self.preferred-width;
-                text: root.title;
-                step: TypeStep.body-strong;
-                accessible-role: none;
-            }
-        }
-
-        VerticalLayout {
-            horizontal-stretch: 1;
-            padding-top: root.text-pad;
-            padding-bottom: root.text-pad;
-
-            Label {
-                text: root.text;
-                step: root.step;
-                wrap: LabelWrap.word;
-                accessible-role: none;
-            }
-        }
-
-        if root.action != "": VerticalLayout {
-            alignment: start;
-            padding-top: root.button-pad;
-
-            Button {
-                text: root.action;
-                variant: root.action-variant;
-                icon: root.action-icon;
-                size: ButtonSize.small;
-                clicked => {
-                    root.action-clicked();
+                NoticeIcon {
+                    kind: root.kind;
+                    source: root.icon.width > 0 ? root.icon : NoticeLook.icon(root.kind);
+                    own-label: root.icon.width > 0 ? root.icon-label : "";
                 }
             }
-        }
 
-        if root.second-action != "": VerticalLayout {
-            alignment: start;
-            padding-top: root.button-pad;
+            if root.title != "": VerticalLayout {
+                alignment: start;
+                padding-top: root.text-pad;
 
-            Button {
-                text: root.second-action;
-                variant: ButtonVariant.ghost;
-                size: ButtonSize.small;
-                clicked => {
-                    root.second-action-clicked();
+                Label {
+                    min-width: self.preferred-width;
+                    text: root.title;
+                    step: TypeStep.body-strong;
+                    accessible-role: none;
                 }
             }
-        }
 
-        if root.dismissible: VerticalLayout {
-            alignment: start;
-            padding-top: root.button-pad;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                padding-top: root.text-pad;
+                padding-bottom: root.text-pad;
 
-            DismissButton {
-                label: root.close-label;
-                clicked => {
-                    root.closed();
+                // Selectable, so its words can be copied (`NoticeCopy`); the group around says it already.
+                SelectableLabel {
+                    text: root.text;
+                    step: root.step;
+                    wrap: LabelWrap.word;
+                }
+            }
+
+            if root.action != "": VerticalLayout {
+                alignment: start;
+                padding-top: root.button-pad;
+
+                Button {
+                    text: root.action;
+                    variant: root.action-variant;
+                    icon: root.action-icon;
+                    size: ButtonSize.small;
+                    clicked => {
+                        root.action-clicked();
+                    }
+                }
+            }
+
+            if root.second-action != "": VerticalLayout {
+                alignment: start;
+                padding-top: root.button-pad;
+
+                Button {
+                    text: root.second-action;
+                    variant: ButtonVariant.ghost;
+                    size: ButtonSize.small;
+                    clicked => {
+                        root.second-action-clicked();
+                    }
+                }
+            }
+
+            if root.dismissible: VerticalLayout {
+                alignment: start;
+                padding-top: root.button-pad;
+
+                DismissButton {
+                    label: root.close-label;
+                    clicked => {
+                        root.closed();
+                    }
                 }
             }
         }

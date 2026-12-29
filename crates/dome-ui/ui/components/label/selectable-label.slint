@@ -32,6 +32,8 @@ export component SelectableLabel {
 
     // Some text is selected (a context menu enables its «Copy» on it).
     out property <bool> has-selection: glyphs.has-selection;
+    // The keyboard focus is in the text (a notice that stays while its text is being read).
+    out property <bool> has-focus: glyphs.has-focus;
 
     // The selection to the clipboard; with nothing selected, nothing happens.
     public function copy() {

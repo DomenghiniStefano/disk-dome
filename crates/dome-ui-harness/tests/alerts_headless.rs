@@ -12,7 +12,9 @@
 //! replaced by the next one, going by itself by the clock, stopping under the pointer and with the focus in it, giving
 //! the focus back to the screen's return target when it goes with the focus in it (and leaving it alone otherwise),
 //! reached by F6 (from a text field too) and left by F6 again or Esc (one Esc, even with its `x`'s tooltip showing),
-//! and waiting hidden while a popup is open.
+//! and waiting hidden while a popup is open. Both copy: a drag over the text and Ctrl+C copy the words dragged over,
+//! the right-click menu (Shift+F10 from the text) copies the whole notice, a bar's title with its text; a bar's text
+//! is a Tab stop before its buttons and the copy area none; a toast stays while its text is selected or its menu open.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the window with a toast, for a look.
 
@@ -183,12 +185,19 @@ fn let_notices_time_out(headless: &mut Headless, harness: &KitAlertsHarness, cou
     }
 }
 
+/// From «Back», Tab goes round to the toast: its text, then its first button.
+fn tab_to_first_button(headless: &mut Headless) {
+    for _ in 0..2 {
+        headless.press_key(Key::Tab);
+        headless.settle();
+    }
+}
+
 /// A notice closed by Enter on its `x`, reached by Tab: the focus ends on «Back».
 fn close_by_enter_on_the_x(headless: &mut Headless, harness: &KitAlertsHarness) {
     show(harness, SHORT, "", 0, false);
     headless.settle();
-    headless.press_key(Key::Tab);
-    headless.settle();
+    tab_to_first_button(headless);
     headless.press_key(Key::Return);
     headless.settle();
 }
@@ -197,8 +206,7 @@ fn close_by_enter_on_the_x(headless: &mut Headless, harness: &KitAlertsHarness) 
 fn close_by_esc(headless: &mut Headless, harness: &KitAlertsHarness) {
     show(harness, "Moved 3 items", "Undo", 0, false);
     headless.settle();
-    headless.press_key(Key::Tab);
-    headless.settle();
+    tab_to_first_button(headless);
     headless.press_key(Key::Escape);
     headless.settle();
 }
@@ -281,10 +289,14 @@ fn an_info_bar_is_one_line_tall_and_a_long_text_grows_its_bar() {
         harness.get_neutral_twin_y(),
         harness.get_neutral_bar_y() + INFO_BAR
     );
-    // Then the row of one-line bars side by side, then the area.
+    // Then the bar with a title, the row of one-line bars side by side, then the area.
+    assert_eq!(
+        harness.get_titled_bar_y(),
+        harness.get_neutral_twin_y() + INFO_BAR
+    );
     assert_eq!(
         harness.get_side_bars_y(),
-        harness.get_neutral_twin_y() + INFO_BAR
+        harness.get_titled_bar_y() + INFO_BAR
     );
     assert_eq!(harness.get_area_y(), harness.get_side_bars_y() + INFO_BAR);
 }
@@ -367,15 +379,14 @@ fn a_sticky_notice_does_not_go_by_itself() {
     assert_eq!(harness.get_dismissals(), 2);
 }
 
-/// The toast's buttons are the first Tab stops; the card of a notice just closed, still fading under it, is none.
+/// The toast's text and buttons are the first Tab stops; the card of a notice just closed, still fading, is none.
 #[test]
 fn the_focus_in_the_toast_stops_its_time_and_enter_on_its_x_gives_it_back() {
     let (mut headless, harness) = alerts();
     dismiss_notices(&harness, 2);
     show(&harness, SHORT, "", 0, false);
     headless.settle();
-    headless.press_key(Key::Tab);
-    headless.settle();
+    tab_to_first_button(&mut headless);
     headless.wait(MIN_TIME + MARGIN);
     assert!(
         harness.get_toast_shown(),
@@ -404,8 +415,7 @@ fn esc_from_a_button_of_the_toast_closes_it_and_gives_the_focus_back() {
     close_by_enter_on_the_x(&mut headless, &harness);
     show(&harness, "Moved 3 items", "Undo", 0, false);
     headless.settle();
-    headless.press_key(Key::Tab);
-    headless.settle();
+    tab_to_first_button(&mut headless);
     assert!(!harness.get_back_focused());
     headless.press_key(Key::Escape);
     headless.settle();
@@ -625,7 +635,7 @@ fn a_click_on_a_row_action_says_its_index() {
     assert_eq!(harness.get_actions(), 2);
 }
 
-/// By the keyboard: the `x`, then the row's two actions are the next Tab stops.
+/// By the keyboard: the text, the `x`, then the row's two actions are the next Tab stops.
 #[test]
 fn a_rows_second_action_is_chosen_by_keyboard() {
     let (mut headless, harness) = alerts();
@@ -633,7 +643,7 @@ fn a_rows_second_action_is_chosen_by_keyboard() {
     click_first_row_action(&mut headless, &harness);
     show(&harness, "Exported C.csv", "", 2, false);
     headless.settle();
-    for _ in 0..3 {
+    for _ in 0..4 {
         headless.press_key(Key::Tab);
         headless.settle();
     }
@@ -1345,4 +1355,145 @@ fn a_success_bar_draws_circle_check() {
         band(&headless, columns, icon_rows(harness.get_side_bars_y())),
         "the kind's icon is `circle-check`"
     );
+}
+
+/// Where a one-line bar's text starts: after its side padding, its icon and the gap.
+const BAR_TEXT_X: f32 = INFO_BAR_PAD + ICON + GAP;
+/// The harness's texts: the plain bar's and the start of the long bar's.
+const PLAIN_TEXT: &str = "E: is exFAT: scanning it folder by folder.";
+const LONG_TEXT_START: &str = "The path is longer";
+/// What «Copy the text» copies from the bar with a title: «title: text», as a screen reader hears it.
+const TITLED_COPY: &str = "Slow mode: The scan reads the folders one by one.";
+/// The steps of a drag across a line of text.
+const DRAG_STEPS: u32 = 10;
+
+/// Where the toast's text starts: after the card's edge and padding, its icon and the gap.
+fn toast_text_x(harness: &KitAlertsHarness) -> f32 {
+    harness.get_card_x() + EDGE + PAD_X + ICON + GAP
+}
+
+/// Chooses «Copy the text», the copy menu's one item, by the keys, and lets the menu fade: its choice runs after.
+fn choose_copy(headless: &mut Headless) {
+    headless.key(Key::DownArrow);
+    headless.key(Key::Return);
+    headless.wait(PAST_FAST);
+}
+
+/// A drag across the toast's one line of text, from its first letter to the `x`, the pointer then away from the card.
+fn select_the_toasts_text(headless: &mut Headless, harness: &KitAlertsHarness) {
+    show(harness, SHORT, "", 0, false);
+    headless.settle();
+    headless.wait(PAST_BASE);
+    let y = first_line(harness);
+    headless.drag(
+        (toast_text_x(harness) + 1.0, y),
+        (close_x(harness) - CLOSE, y),
+        DRAG_STEPS,
+    );
+    headless.hover(NOWHERE_X, y);
+    headless.settle();
+}
+
+#[test]
+fn ctrl_c_copies_the_text_dragged_over_in_a_bar() {
+    let (mut headless, harness) = alerts();
+    let y = harness.get_plain_bar_y() + BAR_MIDDLE;
+    headless.drag(
+        (BAR_TEXT_X + 1.0, y),
+        (WIDTH as f32 - INFO_BAR_PAD, y),
+        DRAG_STEPS,
+    );
+    headless.press_text_with(Key::Control, "c");
+    headless.settle();
+    assert_eq!(
+        headless.clipboard().as_deref(),
+        Some(PLAIN_TEXT),
+        "the words dragged over go to the clipboard"
+    );
+}
+
+/// The menu copies the whole notice: the title with the text.
+#[test]
+fn a_bars_copy_menu_copies_its_title_and_text() {
+    let (mut headless, harness) = alerts();
+    headless.right_click(WIDTH as f32 / 2.0, harness.get_titled_bar_y() + BAR_MIDDLE);
+    headless.settle();
+    choose_copy(&mut headless);
+    assert_eq!(headless.clipboard().as_deref(), Some(TITLED_COPY));
+}
+
+/// From the keyboard: Shift+F10 in the text opens the same menu (the Menu key too, `ContextMenu`).
+#[test]
+fn shift_f10_from_a_bars_text_opens_its_copy_menu() {
+    let (mut headless, harness) = alerts();
+    headless.click(BAR_TEXT_X + 4.0, harness.get_plain_bar_y() + BAR_MIDDLE);
+    headless.settle();
+    headless.press_key_with(Key::Shift, Key::F10);
+    headless.settle();
+    choose_copy(&mut headless);
+    assert_eq!(headless.clipboard().as_deref(), Some(PLAIN_TEXT));
+}
+
+/// A bar's text is a Tab stop before its action and its `x`; the copy area around it is none, so the next Tab after
+/// the `x` is the next bar's text, where Ctrl+A and Ctrl+C copy it.
+#[test]
+fn tab_goes_from_a_bars_text_to_its_buttons_then_to_the_next_bars_text() {
+    let (mut headless, harness) = alerts();
+    // The first bar, at the top.
+    headless.click(BAR_TEXT_X + 4.0, BAR_MIDDLE);
+    headless.settle();
+    for _ in 0..3 {
+        headless.press_key(Key::Tab);
+        headless.settle();
+    }
+    headless.press_text_with(Key::Control, "a");
+    headless.press_text_with(Key::Control, "c");
+    headless.settle();
+    let copied = headless.clipboard().unwrap_or_default();
+    assert!(
+        copied.starts_with(LONG_TEXT_START),
+        "the third Tab reaches the next bar's text, not its copy area: {copied:?}"
+    );
+    assert_eq!(harness.get_bar_actions(), 0, "Tab chose nothing");
+}
+
+#[test]
+fn ctrl_c_copies_the_text_dragged_over_in_a_toast() {
+    let (mut headless, harness) = alerts();
+    select_the_toasts_text(&mut headless, &harness);
+    headless.press_text_with(Key::Control, "c");
+    headless.settle();
+    assert_eq!(headless.clipboard().as_deref(), Some(SHORT));
+}
+
+/// While its words are selected the notice stays, the pointer away from it, so they can be copied.
+#[test]
+fn a_selection_in_a_toasts_text_stops_its_time() {
+    let (mut headless, harness) = alerts();
+    select_the_toasts_text(&mut headless, &harness);
+    headless.wait(MIN_TIME + MARGIN);
+    assert!(
+        harness.get_toast_shown(),
+        "the selection stops the notice's time"
+    );
+}
+
+/// While its copy menu is open the notice stays; «Copy the text» copies it whole.
+#[test]
+fn a_toasts_copy_menu_stops_its_time_and_copies_its_text() {
+    let (mut headless, harness) = alerts();
+    show(&harness, SHORT, "", 0, false);
+    headless.settle();
+    headless.wait(PAST_BASE);
+    let y = first_line(&harness);
+    headless.right_click(toast_text_x(&harness) + 4.0, y);
+    headless.settle();
+    headless.hover(NOWHERE_X, y);
+    headless.wait(MIN_TIME + MARGIN);
+    assert!(
+        harness.get_toast_shown(),
+        "the open menu stops the notice's time"
+    );
+    choose_copy(&mut headless);
+    assert_eq!(headless.clipboard().as_deref(), Some(SHORT));
 }

@@ -2,11 +2,12 @@
 // bar with an action and a close `x`, a `danger` one whose long text wraps, with an action and an `x` too, and an
 // `info` and a `success` one with neither, then a `neutral` one with the `filter` icon and its twin with the kind's own;
 // then, side by side, a success bar given `circle-check` (the icon its kind must draw), a bar with two actions, and a
-// `primary` action with an icon and its twin without; under them the area a toast covers, with a pointer area under
-// the toast that counts the clicks reaching it, and a status bar under that, which the toast must never cover. The
-// toast keeps the spec's times. The area comes first in the tree, so the toast's buttons are the first Tab stops whatever happened to
-// an earlier notice. «Back», in the status bar and last in the tree (Tab goes round from it to the toast), is the
-// return target the toast gives the focus back to, and a text field beside it; a key handler around everything hands F6
+// `primary` action with an icon and its twin without, after a bar with a title; under them the area a toast covers,
+// with a pointer area under the toast that counts the clicks reaching it, and a status bar under that, which the toast
+// must never cover. The toast keeps the spec's times. The area comes first in the tree, so the toast's text and
+// buttons are the first Tab stops whatever happened to an earlier notice. «Back», in the status bar and last in the tree
+// (Tab goes round from it to the toast), is the return target the toast gives the focus back to, and a text field beside
+// it; a key handler around everything hands F6
 // to the toast, as a screen's does. A hidden toast in an area only `toast-w` wide says how wide its card would be, and
 // a hidden label how tall a line of its text is in this font. Tests only; texts are the test's own, not translated.
 
@@ -61,6 +62,7 @@ export component KitAlertsHarness inherits DomeWindow {
     out property <length> success-bar-y: success-bar.y;
     out property <length> neutral-bar-y: neutral-bar.y;
     out property <length> neutral-twin-y: neutral-twin.y;
+    out property <length> titled-bar-y: titled-bar.y;
     // The row of bars side by side: where they are, and what the two actions said.
     out property <length> side-bars-y: side-bars.y;
     out property <int> first-of-two-clicks;
@@ -258,6 +260,13 @@ export component KitAlertsHarness inherits DomeWindow {
             neutral-twin := InfoBar {
                 kind: NoticeKind.neutral;
                 text: "One item is hidden by the filters.";
+            }
+
+            // A bar with a title: its copy menu copies the title with the text.
+            titled-bar := InfoBar {
+                kind: NoticeKind.warning;
+                title: "Slow mode";
+                text: "The scan reads the folders one by one.";
             }
 
             // Side by side, one line: a success bar given `circle-check`, the icon its kind must draw, first (the same x

@@ -1613,6 +1613,10 @@ msgctxt "MenuList"
 msgid "Remove"
 msgstr "Rimuovi"
 
+msgctxt "NameField"
+msgid "Name of the saved filter"
+msgstr "Nome del filtro salvato"
+
 msgctxt "NetworkLook"
 msgid "A network path starts with two backslashes: \\\\server\\folder."
 msgstr "Un percorso di rete inizia con due barre rovesciate: \\\\server\\cartella."
@@ -1668,6 +1672,10 @@ msgstr "Windows sta chiedendo nome utente e password per questo server. DiskDome
 msgctxt "NetworkPathDialog"
 msgid "\\\\server\\folder"
 msgstr "\\\\server\\cartella"
+
+msgctxt "NoticeCopy"
+msgid "Copy the text"
+msgstr "Copia il testo"
 
 msgctxt "NoticeIcon"
 msgid "Done"
@@ -2124,10 +2132,6 @@ msgstr "Salva"
 msgctxt "SavedFilter"
 msgid "Delete saved filter"
 msgstr "Elimina il filtro salvato"
-
-msgctxt "NameField"
-msgid "Name of the saved filter"
-msgstr "Nome del filtro salvato"
 
 msgctxt "ScanLook"
 msgid "Analysis of {0} stopped at {1}: you see what was read, totals are lower than real."

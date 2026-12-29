@@ -1,0 +1,67 @@
+// NoticeCopy: the area of a notice (`InfoBar`, the `Toast`'s card) whose words can be copied. It holds the notice's
+// content (`@children`) in a `ContextMenu`: a right click, a touch held still, or the Menu key or Shift+F10 from a stop
+// inside it (the text, a button) open its menu, whose one item, «Copy the text», puts `text` on the clipboard whole,
+// whatever is selected (the notice's title and text, as its screen reader name says them). The text itself is a
+// `SelectableLabel` of the notice, so a drag selects part of it and Ctrl+C copies that. Disabled (a toast's card that
+// fades out), it asks for no menu. Every notice has it: no screen opts in.
+//
+// The menu exists only while it is open: a `Menu` held by every notice made the Kit, which places dozens of them, too
+// large for the stack it is built on.
+
+import { Icons } from "../../icons/icons.slint";
+import { SelectableLabel } from "../label/selectable-label.slint";
+import { ContextMenu } from "../menu/context-menu.slint";
+import { Menu } from "../menu/menu.slint";
+
+export component NoticeCopy {
+    in property <bool> enabled: true;
+    // What «Copy the text» puts on the clipboard.
+    in property <string> text;
+
+    // The menu is open (or fading out): a toast's time stands still meanwhile.
+    out property <bool> menu-open: root.asked;
+
+    // Where the menu was asked for, in this element's coordinates.
+    property <bool> asked;
+    property <length> asked-x;
+    property <length> asked-y;
+
+    ContextMenu {
+        width: root.width;
+        height: root.height;
+        enabled: root.enabled;
+        requested(x, y) => {
+            root.asked-x = x;
+            root.asked-y = y;
+            root.asked = true;
+        }
+
+        @children
+    }
+
+    // Built when asked for, it opens at once; gone once closed, after its choice.
+    if root.asked: Rectangle {
+        // Slint puts text on the clipboard only from a text element's own copy: an undrawn one holds the whole text,
+        // which it selects, copies and leaves unselected. Not drawn, it is no stop and says nothing to a screen reader.
+        source := SelectableLabel {
+            visible: false;
+            text: root.text;
+        }
+
+        // Its positions are the area's: this rectangle covers it.
+        menu := Menu {
+            entries: [{ id: "copy-text", label: @tr("Copy the text"), icon: Icons.copy }];
+            init => {
+                self.open-at(root.asked-x, root.asked-y);
+            }
+            activated => {
+                source.select-all();
+                source.copy();
+                source.clear-selection();
+            }
+            closed => {
+                root.asked = false;
+            }
+        }
+    }
+}

@@ -17,20 +17,26 @@
 // Time (`ToastClock`): `read-time` plus `per-character` for each character of the text, at least `min-time`
 // (`min-time-with-action` with an action or a row of actions, the time to reach one), at most `max-time`, each a
 // property whose default is its `Motion.notice-*` token; 0 for a sticky notice (a failure), which stays until closed.
-// Reduced motion does not shorten it. While the pointer is over the card, the keyboard focus is on one of its buttons
-// or the screen says `paused` (the window inactive or minimised, as Sonner on a hidden page) the time stands still, and
-// goes on from where it was (as Radix and Sonner); the card stays drawn. While `held` (the screen sets it while a popup
-// or a dialog is open) the card is hidden and its time stands still; it comes back with its whole time.
+// Reduced motion does not shorten it. While the pointer is over the card, the keyboard focus is on its text or one of
+// its buttons, some of its text is selected, its copy menu is open, or the screen says `paused` (the window inactive or
+// minimised, as Sonner on a hidden page) the time stands still, and goes on from where it was (as Radix and Sonner);
+// the card stays drawn. While `held` (the screen sets it while a popup or a dialog is open) the card is hidden and its
+// time stands still; it comes back with its whole time.
 //
 // Ends: its `x`, Esc on its buttons and the screen's `close()` (the window's Esc when no popup or dialog is open) say
-// `dismissed`; an action says its event, then `action`; the timer says `timeout`. Its buttons are Tab stops where the
-// screen placed it.
+// `dismissed`; an action says its event, then `action`; the timer says `timeout`. Its text and its buttons are Tab
+// stops where the screen placed it.
+//
+// Copy (`NoticeCopy`): the text is a `SelectableLabel` (drag, double or triple click, Ctrl+A, Ctrl+C), and a right
+// click, a long touch, or the Menu key or Shift+F10 from its text or a button open a menu with «Copy the text», which
+// copies the whole text. A text cut after `toast-lines` is drawn as a plain label with «…» (a text input cannot cut):
+// it is copied from the menu only.
 //
 // F6 (`docs/screens.md` § 6.2, Windows' key to a notification or pane area; Sonner's Alt+T would clash with the Alt
-// menu mnemonics) moves the focus to the open notice's first stop in Tab order (its `x` before a row of actions with no
-// right-hand action), and F6 again gives it back (as Esc there, which also closes it); with no notice shown F6 is not
-// the toast's. The screen hands its keys to `shortcut(event)`, as for `DriveTabs`: one handler, where the toast is
-// hosted.
+// menu mnemonics) moves the focus to the open notice's first button in Tab order, past its text (its `x` before a row
+// of actions with no right-hand action), and F6 again gives it back (as Esc there, which also closes it); with no
+// notice shown F6 is not the toast's. The screen hands its keys to `shortcut(event)`, as for `DriveTabs`: one handler,
+// where the toast is hosted.
 //
 // Focus: when a notice that holds the keyboard focus goes (whatever ends it, a click on one of its buttons included,
 // which puts the focus there), the toast asks for it back (`focus-return-requested`); one that never had the focus
@@ -70,6 +76,8 @@ import { Button, ButtonVariant, ButtonSize } from "../button/button.slint";
 import { Tooltip } from "../tooltip/tooltip.slint";
 import { DismissButton } from "../dismiss-button/dismiss-button.slint";
 import { NoticeIcon } from "notice-icon.slint";
+import { NoticeCopy } from "notice-copy.slint";
+import { SelectableLabel } from "../label/selectable-label.slint";
 
 // Why a toast went away: its time ran out, it was closed (its `x`, Esc, or the screen's `close()`), one of its
 // actions was chosen, or a newer notice took its place.
@@ -110,8 +118,10 @@ component ToastCard inherits TouchArea {
     in property <int> focus-request;
 
     out property <bool> pointer-in: root.has-hover;
-    out property <bool> focus-in: close.has-focus || (root.has-action && root.action-focus)
+    out property <bool> focus-in: close.has-focus || selectable.has-focus || (root.has-action && root.action-focus)
         || (root.row-count > 0 && root.first-row-focus) || (root.row-count > 1 && root.second-row-focus);
+    // Its words are being copied: some of them selected, or its menu open.
+    out property <bool> copying: selectable.has-selection || copy.menu-open;
 
     // `had-focus`: the button chosen held the keyboard focus (a click or a key; a screen reader's invoke does not
     // focus it), read at once, since `focus-in` is copied out a frame late.
@@ -159,122 +169,144 @@ component ToastCard inherits TouchArea {
             return reject;
         }
 
-        // Never takes the focus: focusing it hands the focus to the first button after it (`Dialog`'s first stop).
-        first-stop := FocusSentinel {
-            enabled: false;
-        }
+        copy := NoticeCopy {
+            width: root.width;
+            height: root.height;
+            enabled: !root.leaving;
+            text: root.notice.text;
 
-        surface := PopupSurface {
-            width: 100%;
-            height: 100%;
-            inset-x: Size.toast-pad-x;
-            inset-y: Size.toast-pad-y;
-            // It rises from below, from the bar under it.
-            side: PopupSide.top;
-            animate-in: root.animate-in;
-            // The card of a notice that went fades out as a menu does (`Motion.fast`).
-            leaving: root.leaving;
+            surface := PopupSurface {
+                width: 100%;
+                height: 100%;
+                inset-x: Size.toast-pad-x;
+                inset-y: Size.toast-pad-y;
+                // It rises from below, from the bar under it.
+                side: PopupSide.top;
+                animate-in: root.animate-in;
+                // The card of a notice that went fades out as a menu does (`Motion.fast`).
+                leaving: root.leaving;
 
-            HorizontalLayout {
-                spacing: Spacing.label-gap;
+                HorizontalLayout {
+                    spacing: Spacing.label-gap;
 
-                VerticalLayout {
-                    alignment: start;
-                    padding-top: (root.line-box - Size.icon) / 2;
+                    VerticalLayout {
+                        alignment: start;
+                        padding-top: (root.line-box - Size.icon) / 2;
 
-                    NoticeIcon {
-                        kind: root.notice.kind;
+                        NoticeIcon {
+                            kind: root.notice.kind;
+                        }
+                    }
+
+                    // The text, and over it the tooltip with the whole text when it is cut.
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        // Never under the first line's box: a wrapped text measures by its font's own line, shorter
+                        // than `Type.line` where Segoe UI is missing (macOS), and the row keeps the buttons' height.
+                        min-height: max(root.line-box, message.preferred-height + 2 * root.text-pad);
+                        preferred-height: self.min-height;
+
+                        // Drawn only when cut, or on a card that fades out: a text input cannot cut with «…».
+                        message := Label {
+                            y: root.text-pad;
+                            width: parent.width;
+                            height: parent.height - 2 * root.text-pad;
+                            visible: self.cut || root.leaving;
+                            text: root.notice.text;
+                            step: root.step;
+                            wrap: LabelWrap.word;
+                            max-lines: root.max-lines;
+                            accessible-role: none;
+                        }
+
+                        // The same lines, selectable so their words can be copied (`NoticeCopy`); the group around
+                        // says them already. A cut text is copied whole from the menu.
+                        selectable := SelectableLabel {
+                            y: message.y;
+                            width: message.width;
+                            height: message.height;
+                            visible: !message.visible;
+                            text: root.notice.text;
+                            step: root.step;
+                            wrap: LabelWrap.word;
+                        }
+
+                        Tooltip {
+                            full-text: root.notice.text;
+                            cut: message.cut;
+                            watch-pointer: self.cut;
+                        }
+
+                        // Never takes the focus: focusing it hands the focus to the first button after it (`Dialog`'s
+                        // first stop), so F6 lands on the buttons, past the text.
+                        first-stop := FocusSentinel {
+                            enabled: false;
+                        }
+                    }
+
+                    if root.has-action: VerticalLayout {
+                        alignment: start;
+                        padding-top: (root.line-box - Size.control-sm) / 2;
+
+                        Button {
+                            text: root.notice.action;
+                            variant: ButtonVariant.ghost;
+                            size: ButtonSize.small;
+                            focusable: !root.leaving;
+                            clicked => {
+                                root.action-activated(self.has-focus);
+                            }
+                            changed has-focus => {
+                                root.action-focus = self.has-focus;
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: start;
+                        padding-top: (root.line-box - Size.control-sm) / 2;
+
+                        close := DismissButton {
+                            label: root.close-label;
+                            focusable: !root.leaving;
+                            clicked => {
+                                root.dismissed(self.has-focus);
+                            }
+                        }
                     }
                 }
 
-                // The text, and over it the tooltip with the whole text when it is cut.
-                Rectangle {
-                    horizontal-stretch: 1;
-                    // Never under the first line's box: a wrapped text measures by its font's own line, shorter
-                    // than `Type.line` where Segoe UI is missing (macOS), and the row keeps the buttons' height.
-                    min-height: max(root.line-box, message.preferred-height + 2 * root.text-pad);
-                    preferred-height: self.min-height;
-
-                    message := Label {
-                        y: root.text-pad;
-                        width: parent.width;
-                        height: parent.height - 2 * root.text-pad;
-                        text: root.notice.text;
-                        step: root.step;
-                        wrap: LabelWrap.word;
-                        max-lines: root.max-lines;
-                        accessible-role: none;
-                    }
-
-                    Tooltip {
-                        full-text: root.notice.text;
-                        cut: message.cut;
-                        watch-pointer: self.cut;
-                    }
-                }
-
-                if root.has-action: VerticalLayout {
+                // Under the text, each action's word lined up with the text's start.
+                if root.row-count > 0: HorizontalLayout {
+                    padding-top: Size.toast-gap;
+                    padding-left: Size.icon + Spacing.label-gap - Spacing.button-pad-x-link;
+                    spacing: Spacing.label-gap;
                     alignment: start;
-                    padding-top: (root.line-box - Size.control-sm) / 2;
 
                     Button {
-                        text: root.notice.action;
-                        variant: ButtonVariant.ghost;
+                        text: root.notice.row-actions[0];
+                        variant: ButtonVariant.link;
                         size: ButtonSize.small;
                         focusable: !root.leaving;
                         clicked => {
-                            root.action-activated(self.has-focus);
+                            root.row-action-activated(0, self.has-focus);
                         }
                         changed has-focus => {
-                            root.action-focus = self.has-focus;
+                            root.first-row-focus = self.has-focus;
                         }
                     }
-                }
 
-                VerticalLayout {
-                    alignment: start;
-                    padding-top: (root.line-box - Size.control-sm) / 2;
-
-                    close := DismissButton {
-                        label: root.close-label;
+                    if root.row-count > 1: Button {
+                        text: root.notice.row-actions[1];
+                        variant: ButtonVariant.link;
+                        size: ButtonSize.small;
                         focusable: !root.leaving;
                         clicked => {
-                            root.dismissed(self.has-focus);
+                            root.row-action-activated(1, self.has-focus);
                         }
-                    }
-                }
-            }
-
-            // Under the text, each action's word lined up with the text's start.
-            if root.row-count > 0: HorizontalLayout {
-                padding-top: Size.toast-gap;
-                padding-left: Size.icon + Spacing.label-gap - Spacing.button-pad-x-link;
-                spacing: Spacing.label-gap;
-                alignment: start;
-
-                Button {
-                    text: root.notice.row-actions[0];
-                    variant: ButtonVariant.link;
-                    size: ButtonSize.small;
-                    focusable: !root.leaving;
-                    clicked => {
-                        root.row-action-activated(0, self.has-focus);
-                    }
-                    changed has-focus => {
-                        root.first-row-focus = self.has-focus;
-                    }
-                }
-
-                if root.row-count > 1: Button {
-                    text: root.notice.row-actions[1];
-                    variant: ButtonVariant.link;
-                    size: ButtonSize.small;
-                    focusable: !root.leaving;
-                    clicked => {
-                        root.row-action-activated(1, self.has-focus);
-                    }
-                    changed has-focus => {
-                        root.second-row-focus = self.has-focus;
+                        changed has-focus => {
+                            root.second-row-focus = self.has-focus;
+                        }
                     }
                 }
             }
@@ -380,7 +412,9 @@ export component Toast inherits Rectangle {
     // The card's pointer and focus, copied out of its `if`.
     property <bool> pointer-in;
     property <bool> focus-in;
-    property <bool> running: root.shown && root.time > 0 && !root.paused && !root.pointer-in && !root.focus-in;
+    property <bool> copying;
+    property <bool> running: root.shown && root.time > 0 && !root.paused && !root.pointer-in && !root.focus-in
+        && !root.copying;
     // Raised by F6: the card moves the focus to its first button.
     property <int> focus-request;
     // The notice that went, fading out under the next one.
@@ -427,6 +461,7 @@ export component Toast inherits Rectangle {
         // The card goes, and with it what it said about the pointer and the focus.
         root.pointer-in = false;
         root.focus-in = false;
+        root.copying = false;
         root.closed(end);
         if (had-focus) {
             root.focus-return-requested();
@@ -479,6 +514,7 @@ export component Toast inherits Rectangle {
         init => {
             root.pointer-in = self.pointer-in;
             root.focus-in = self.focus-in;
+            root.copying = self.copying;
             root.card-height = self.height;
         }
         changed pointer-in => {
@@ -486,6 +522,9 @@ export component Toast inherits Rectangle {
         }
         changed focus-in => {
             root.focus-in = self.focus-in;
+        }
+        changed copying => {
+            root.copying = self.copying;
         }
         changed height => {
             root.card-height = self.height;

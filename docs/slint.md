@@ -430,7 +430,7 @@ meet.
   1. **Drive tabs**: one stop, which holds the focus when the main window opens (its ring only once a key is used), so
      the window's keys work before any click; ← → between tabs, Enter opens, Ctrl+W closes a folder tab (not Del: too close to deleting)
   2. **Toolbar**: Back, Scan, F5, Search (Aa and .* inside with Tab), Filters, layout (one stop, ← →), Panel, Settings, More
-  3. **Filters and info bar**: the chips (one stop, ← →), «Clear filters», the message’s action, ×
+  3. **Filters and info bar**: the chips (one stop, ← →), «Clear filters», the message’s text (selectable, to copy it), its action, ×
   4. **Section bar**: one stop; ← → between sections; then the summary
   5. **Explore: header**: Tree · File list (one stop)
   6. **Table**: one stop; arrows, PgUp/PgDn, Home, End inside; Space selects; Menu key opens the menu
@@ -910,7 +910,9 @@ The traps:
   («Typography» above).
 - A large window built in a debug build needs a deep stack: the Kit overflowed Windows' 1 MB main thread while the
   off-screen tests (2 MB test threads) passed. `crates/ui/build.rs` links the binary with an 8 MB stack on MSVC; a
-  test passing off screen does not prove the window opens.
+  test passing off screen does not prove the window opens. Every element a component holds is built with it, on that
+  stack: a `Menu` held by every notice overflowed the Kit's 8 MB (`kit_headless`), so a heavy part only one gesture needs
+  is built while it is wanted (`if`) and opens from its own `init` (`NoticeCopy`'s menu).
 - A layout merges its items' sizes across its other axis by the smallest maximum (`box_layout_info_ortho`): a control
   that caps its `max-height` (or `max-width`) to its preferred size caps every neighbour in a row (or a column) to it.
   A one-line check box beside a wrapped one cut the wrapped one to one line, and a short label over a long one
