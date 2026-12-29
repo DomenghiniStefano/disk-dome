@@ -4,30 +4,27 @@
 //! «Folders and files» (the 5 largest whose name holds the words, found on a worker), «Saved filters» and «Drives and
 //! open folders». Every command comes from the one list (`crate::commands`), its name, shortcut, keywords and state
 //! included; a word matches the start of a word of a row's name or keywords, the English keywords too in the Italian
-//! interface, whatever the case and the accents. A command that cannot run now stays, below those that can, its reason
-//! where its shortcut goes. The name search answers the latest text only: one runs at a time, the latest wanted waits,
-//! and a result for an older text is dropped.
+//! interface, whatever the case and the accents (the files' names too). A command that cannot run now stays, below those
+//! that can, its reason where its shortcut goes; the palette does not list itself. The name search runs through
+//! `counting::Counting`: one at a time, the latest wanted waiting; an answer for an older text is dropped, and the files
+//! shown stay until the latest text's answer replaces them, so the groups under them do not jump at every key.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::thread::JoinHandle;
 
-use diskdome_core::views::Scope;
-use diskdome_core::{MatchMode, NameQuery, SharedTree, Tree, flag};
+use diskdome_core::views::{Scope, Walk};
+use diskdome_core::{MatchMode, NameQuery, SharedTree, Tree};
 use dome_ui::menu::fold;
-use slint::{ComponentHandle, Model, SharedString, Timer, TimerMode, Weak};
+use slint::{ComponentHandle, Model, SharedString, Weak};
 
 use crate::commands::{self, APP_MENU, Command};
-use crate::counting::Key;
-use crate::explore_tree::read;
-use crate::filters::Slot;
+use crate::counting::{Count, Counting, Key};
+use crate::explore_tree::{in_tree, read};
 use crate::generated::{
     CommandReason, CommandTexts, DriveLook, DrivesApi, MainWindow, MenuEntry, MenuEntryKind,
-    PaletteApi, PaletteSetting, PaletteTexts, Section, SettingsSection, TextJoin,
+    PaletteApi, PaletteSetting, PaletteTexts, Section, SettingsLook, SettingsSection, TextJoin,
 };
 use crate::navigation::{self, Drill};
-use crate::scan::POLL;
 use crate::{
     context_menu, drives, explore, filters, model, settings, settings_dialog, table_cells,
 };
@@ -50,57 +47,60 @@ const FILTER_ID: &str = "filter:";
 const DRIVE_ID: &str = "drive:";
 const SETTING_ID: &str = "setting:";
 
-/// The settings the palette finds (§ 6.19: «each section of Settings and the main choices»), the section each opens and
-/// the words it is found by besides its name, English ones included.
-const SETTINGS_FOUND: [(PaletteSetting, SettingsSection, &str); 10] = [
+/// A setting the palette finds (§ 6.19: «each section of Settings and the main choices»): a section, named as in
+/// Settings, or a main choice («Theme: Dark»), which opens its section.
+#[derive(Debug, Clone, Copy)]
+enum Setting {
+    Section(SettingsSection),
+    Choice(PaletteSetting, SettingsSection),
+}
+
+impl Setting {
+    /// The section it opens.
+    fn section(self) -> SettingsSection {
+        match self {
+            Setting::Section(section) | Setting::Choice(_, section) => section,
+        }
+    }
+}
+
+/// The settings the palette finds and the words each is found by besides its name, English ones included.
+const SETTINGS_FOUND: [(Setting, &str); 10] = [
     (
-        PaletteSetting::General,
-        SettingsSection::General,
+        Setting::Section(SettingsSection::General),
         "general language units csv notifications",
     ),
     (
-        PaletteSetting::Appearance,
-        SettingsSection::Appearance,
+        Setting::Section(SettingsSection::Appearance),
         "appearance theme density map colours colors style names",
     ),
     (
-        PaletteSetting::Scan,
-        SettingsSection::Scan,
+        Setting::Section(SettingsSection::Scan),
         "scan drives mode index live updates",
     ),
+    (Setting::Section(SettingsSection::Columns), "columns table"),
     (
-        PaletteSetting::Columns,
-        SettingsSection::Columns,
-        "columns table",
-    ),
-    (
-        PaletteSetting::FileExplorer,
-        SettingsSection::FileExplorer,
+        Setting::Section(SettingsSection::FileExplorer),
         "file explorer context menu analyze",
     ),
     (
-        PaletteSetting::ThemeDark,
-        SettingsSection::Appearance,
+        Setting::Choice(PaletteSetting::ThemeDark, SettingsSection::Appearance),
         "theme dark",
     ),
     (
-        PaletteSetting::ThemeLight,
-        SettingsSection::Appearance,
+        Setting::Choice(PaletteSetting::ThemeLight, SettingsSection::Appearance),
         "theme light",
     ),
     (
-        PaletteSetting::ThemeSystem,
-        SettingsSection::Appearance,
+        Setting::Choice(PaletteSetting::ThemeSystem, SettingsSection::Appearance),
         "theme system windows",
     ),
     (
-        PaletteSetting::DensityNormal,
-        SettingsSection::Appearance,
+        Setting::Choice(PaletteSetting::DensityNormal, SettingsSection::Appearance),
         "density normal",
     ),
     (
-        PaletteSetting::DensityCompact,
-        SettingsSection::Appearance,
+        Setting::Choice(PaletteSetting::DensityCompact, SettingsSection::Appearance),
         "density compact",
     ),
 ];
@@ -131,21 +131,24 @@ fn letters(query: &str) -> usize {
     query.chars().filter(|c| c.is_alphanumeric()).count()
 }
 
-/// The `FOUND` largest entries of `tree` whose name `query` matches, the largest first, ties in the tree's order; an
-/// extra hard link of a file is left out, as the Overview's largest files leave it (its size is the first link's).
+/// The name search for `text`: its words folded (no case, no accents), as [`largest_named`] folds the names; none for a
+/// text the engine's search refuses.
+pub fn name_query(text: &str) -> Option<NameQuery> {
+    NameQuery::new(&fold(text.trim()), MatchMode::Words, false).ok()
+}
+
+/// The `FOUND` largest entries of `tree` whose name `query` ([`name_query`]) matches, folders and files, the largest
+/// first (`Scope::largest`, which leaves an extra hard link out as the Overview's largest files do). A name with no
+/// accent is matched as it is: only the others are folded, so the walk allocates for them only.
 pub fn largest_named(tree: &Tree, query: &NameQuery) -> Vec<u32> {
-    let mut top: Vec<(u64, u32)> = Vec::with_capacity(FOUND + 1);
-    Scope::new(tree, tree.root, None).entries(|i| {
-        let size = tree.size[i];
-        let full = top.len() == FOUND && top.last().is_some_and(|&(kept, _)| kept >= size);
-        if full || tree.flags[i] & flag::EXTRA_LINK != 0 || !query.matches(tree.name(i as u32)) {
-            return;
+    Scope::new(tree, tree.root, None).largest(FOUND, Walk::Entries, |i| {
+        let name = tree.name(i as u32);
+        if name.is_ascii() {
+            query.matches(name)
+        } else {
+            query.matches(&fold(name))
         }
-        let at = top.partition_point(|&(kept, _)| kept >= size);
-        top.insert(at, (size, i as u32));
-        top.truncate(FOUND);
-    });
-    top.into_iter().map(|(_, i)| i).collect()
+    })
 }
 
 /// `entries` with those that cannot run below those that can, each side in its order (§ 6.19: «it sinks»).
@@ -213,31 +216,32 @@ struct Done {
     found: Vec<Found>,
 }
 
+impl Count for Done {
+    fn key(&self) -> &Key {
+        &self.key
+    }
+}
+
 struct State {
+    window: Weak<MainWindow>,
     /// Raised by every text typed: a search answers only the latest.
     ticket: u64,
     query: String,
-    /// The latest text's files, and what they are of (a scan replaced or edited since leaves them unchosen).
+    /// The files shown, and the scan they are of (a scan replaced since leaves them unchosen).
     found: Vec<Found>,
     found_key: Option<Key>,
-    searches: Slot<Job>,
-    worker: Option<JoinHandle<()>>,
-    sender: Sender<Done>,
-    receiver: Receiver<Done>,
+    searches: Counting<Job, Done>,
 }
 
 impl Default for State {
     fn default() -> Self {
-        let (sender, receiver) = channel();
         Self {
+            window: Weak::default(),
             ticket: 0,
             query: String::new(),
             found: Vec::new(),
             found_key: None,
-            searches: Slot::default(),
-            worker: None,
-            sender,
-            receiver,
+            searches: Counting::new(find, poll),
         }
     }
 }
@@ -245,7 +249,11 @@ impl Default for State {
 thread_local! {
     // One window per thread (the app has one; each test its own thread).
     static STATE: RefCell<State> = RefCell::new(State::default());
-    static TIMER: Timer = Timer::default();
+}
+
+/// Whether `command` is listed: every one but the palette itself, which is already open.
+fn listed(command: &Command) -> bool {
+    *command != Command::Palette
 }
 
 /// The palette's rows with nothing typed (§ 6.19 «Empty»).
@@ -255,6 +263,7 @@ fn empty_rows(window: &MainWindow) -> Vec<MenuEntry> {
         .recent_commands
         .iter()
         .filter_map(|id| Command::from_id(id))
+        .filter(listed)
         .take(RECENT)
         .collect();
     let sections: Vec<Command> = commands::ALL
@@ -265,6 +274,7 @@ fn empty_rows(window: &MainWindow) -> Vec<MenuEntry> {
     let app: Vec<Command> = APP_MENU
         .iter()
         .flat_map(|group| group.iter().copied())
+        .filter(listed)
         .collect();
     let mut entries = Vec::new();
     group(
@@ -292,6 +302,7 @@ fn typed_rows(window: &MainWindow, query: &str, found: &[Found]) -> Vec<MenuEntr
     let matching: Vec<Command> = commands::ALL
         .iter()
         .copied()
+        .filter(listed)
         .filter(|command| {
             matches(
                 query,
@@ -318,18 +329,22 @@ fn typed_rows(window: &MainWindow, query: &str, found: &[Found]) -> Vec<MenuEntr
             texts.get_saved_filters(),
             saved_rows(window, query),
         );
-        group(&mut entries, texts.get_drives(), drive_rows(window, query));
     }
+    group(&mut entries, texts.get_drives(), drive_rows(window, query));
     entries
 }
 
 fn setting_rows(window: &MainWindow, query: &str) -> Vec<MenuEntry> {
     let texts = window.global::<PaletteTexts>();
+    let looks = window.global::<SettingsLook>();
     SETTINGS_FOUND
         .iter()
         .enumerate()
-        .filter_map(|(at, &(setting, _, keywords))| {
-            let label = texts.invoke_setting(setting);
+        .filter_map(|(at, &(setting, keywords))| {
+            let label = match setting {
+                Setting::Section(section) => looks.invoke_section_name(section),
+                Setting::Choice(choice, _) => texts.invoke_setting(choice),
+            };
             if !matches(query, &[label.as_str(), keywords]) {
                 return None;
             }
@@ -398,14 +413,26 @@ fn saved_rows(window: &MainWindow, query: &str) -> Vec<MenuEntry> {
         .collect()
 }
 
-/// The drives' and open folders' tabs and the «+» menu's drives whose name, label or path match.
+/// Whether `query` is the drive `name`'s letter alone, its colon or not («d», «D:» for «D:»): a drive is found by it,
+/// below the two letters the other words need (§ 6.19).
+pub fn drive_letter_typed(query: &str, name: &str) -> bool {
+    let letter = |text: &str| fold(text.trim()).trim_end_matches(':').to_owned();
+    name.ends_with(':') && letter(query) == letter(name)
+}
+
+/// The drives' and open folders' tabs and the «+» menu's drives whose name, label or path match, from two letters, or
+/// whose letter is typed alone.
 fn drive_rows(window: &MainWindow, query: &str) -> Vec<MenuEntry> {
     let api = window.global::<DrivesApi>();
     let look = window.global::<DriveLook>();
+    let words = letters(query) >= FROM_LETTERS;
     api.get_tabs()
         .iter()
         .chain(api.get_picker_drives().iter())
-        .filter(|drive| matches(query, &[drives::title(drive).as_str(), drive.path.as_str()]))
+        .filter(|drive| {
+            drive_letter_typed(query, &drive.name)
+                || (words && matches(query, &[drives::title(drive).as_str(), drive.path.as_str()]))
+        })
         .take(DRIVES)
         .map(|drive| MenuEntry {
             id: format!("{DRIVE_ID}{}", drive.path).into(),
@@ -432,18 +459,24 @@ fn show(window: &MainWindow) {
     window.global::<PaletteApi>().set_entries(model(entries));
 }
 
-/// The text typed changed: the rows follow at once, the files once their search answers.
+/// The text typed changed: the rows follow at once, the files once their search answers; those shown stay meanwhile,
+/// unless the text searches none.
 fn searched(window: &MainWindow, text: &str) {
     let ticket = STATE.with_borrow_mut(|state| {
         state.ticket += 1;
         state.query = text.to_owned();
-        state.found.clear();
-        state.found_key = None;
         state.ticket
     });
+    let job = name_search(window, text, ticket);
+    if job.is_none() {
+        STATE.with_borrow_mut(|state| {
+            state.found.clear();
+            state.found_key = None;
+        });
+    }
     show(window);
-    if let Some(job) = name_search(window, text, ticket) {
-        start(window, job);
+    if let Some(job) = job {
+        STATE.with_borrow_mut(|state| state.searches.want(job));
     }
 }
 
@@ -454,85 +487,53 @@ fn name_search(window: &MainWindow, text: &str, ticket: u64) -> Option<Job> {
     }
     let drive = navigation::shown_drive(window)?;
     let tree = explore::with_scan(&drive.name, |tree, _| tree.clone())?;
-    let query = NameQuery::new(text.trim(), MatchMode::Words, false).ok()?;
     Some(Job {
         key: Key::new(&drive.name, &tree, None),
         tree,
         root: PathBuf::from(drive.path.as_str()),
-        query,
+        query: name_query(text)?,
         ticket,
     })
 }
 
-/// Runs `job` now when no search runs, else when the running one ends (`poll`).
-fn start(window: &MainWindow, job: Job) {
-    STATE.with_borrow_mut(|state| {
-        if let Some(now) = state.searches.want(job) {
-            state.worker = Some(spawn(now, state.sender.clone()));
-        }
-    });
-    let weak = window.as_weak();
-    TIMER.with(|timer| {
-        if !timer.running() {
-            timer.start(TimerMode::Repeated, POLL, move || poll(&weak));
-        }
-    });
+/// A name search, on the worker: the largest items found, each with its folder's path and its size.
+fn find(job: Job) -> Done {
+    let found = {
+        let tree = read(&job.tree);
+        largest_named(&tree, &job.query)
+            .into_iter()
+            .map(|entry| Found {
+                entry,
+                name: tree.name(entry).to_owned(),
+                folder: context_menu::full_path(&job.root, &tree, tree.parent[entry as usize])
+                    .display()
+                    .to_string(),
+                size: tree.size[entry as usize],
+                dir: tree.is_dir(entry),
+            })
+            .collect()
+    };
+    Done {
+        ticket: job.ticket,
+        key: job.key,
+        found,
+    }
 }
 
-/// Runs `job` on a worker, which sends what it found to the poll.
-fn spawn(job: Job, sender: Sender<Done>) -> JoinHandle<()> {
-    std::thread::spawn(move || {
-        let found = {
-            let tree = read(&job.tree);
-            largest_named(&tree, &job.query)
-                .into_iter()
-                .map(|entry| Found {
-                    entry,
-                    name: tree.name(entry).to_owned(),
-                    folder: context_menu::full_path(&job.root, &tree, tree.parent[entry as usize])
-                        .display()
-                        .to_string(),
-                    size: tree.size[entry as usize],
-                    dir: tree.is_dir(entry),
-                })
-                .collect()
-        };
-        let done = Done {
-            ticket: job.ticket,
-            key: job.key,
-            found,
-        };
-        if sender.send(done).is_err() {
-            eprintln!("palette: found files for a window that has closed");
+/// Every `POLL` while a search runs (`Counting`): the answer that ended is shown when it is the latest text's, else
+/// dropped; none is kept per drive, the next text searching again.
+fn poll() {
+    let shown = STATE.with_borrow_mut(|state| {
+        let at = state.searches.ended()?;
+        let done = state.searches.counts.remove(at);
+        if done.ticket != state.ticket {
+            return None;
         }
-    })
-}
-
-/// Every `POLL` while a search runs: one that ended starts the one waiting, and the latest text's answer is shown; an
-/// older text's is dropped. The timer stops with the last search.
-fn poll(weak: &Weak<MainWindow>) {
-    let answered = STATE.with_borrow_mut(|state| {
-        // Read before the channel: a worker that ended after the read has sent its answer by then.
-        let ended = state.worker.as_ref().is_none_or(JoinHandle::is_finished);
-        let done: Vec<Done> = state.receiver.try_iter().collect();
-        if ended {
-            state.worker = state
-                .searches
-                .ended()
-                .map(|next| spawn(next, state.sender.clone()));
-        }
-        if state.worker.is_none() {
-            TIMER.with(Timer::stop);
-        }
-        let ticket = state.ticket;
-        let Some(latest) = done.into_iter().find(|done| done.ticket == ticket) else {
-            return false;
-        };
-        state.found = latest.found;
-        state.found_key = Some(latest.key);
-        true
+        state.found = done.found;
+        state.found_key = Some(done.key);
+        state.window.upgrade()
     });
-    if answered && let Some(window) = weak.upgrade() {
+    if let Some(window) = shown {
         show(&window);
     }
 }
@@ -553,12 +554,12 @@ fn chosen(window: &MainWindow, id: &str) {
     } else if let Some(path) = id.strip_prefix(DRIVE_ID) {
         drives::open_folder(window, Path::new(path));
     } else if let Some(at) = id.strip_prefix(SETTING_ID) {
-        if let Some((_, section, _)) = at
+        if let Some((setting, _)) = at
             .parse::<usize>()
             .ok()
             .and_then(|at| SETTINGS_FOUND.get(at))
         {
-            settings_dialog::open(window, *section);
+            settings_dialog::open(window, setting.section());
         }
     } else if let Some(command) = Command::from_id(id) {
         settings::update(window, |settings| {
@@ -568,13 +569,16 @@ fn chosen(window: &MainWindow, id: &str) {
     }
 }
 
-/// Explore with `entry` selected, if the files found are still of the scan shown as it is.
+/// Explore with `entry` selected, if the files found are of the scan shown and `entry` is still in it: an edit since
+/// (a delete job running) changes neither.
 fn select_found(window: &MainWindow, entry: u32) {
     let Some(key) = STATE.with_borrow(|state| state.found_key.clone()) else {
         return;
     };
     let shown = navigation::shown_drive(window).is_some_and(|drive| drive.name == key.drive);
-    let current = explore::with_scan(&key.drive, |tree, _| key.is_of(&key.drive, tree, None));
+    let current = explore::with_scan(&key.drive, |tree, _| {
+        key.is_of_tree(tree) && in_tree(&read(tree), entry)
+    });
     if shown && current == Some(true) {
         navigation::drill(
             window,
@@ -599,7 +603,10 @@ fn open(window: &MainWindow) {
 /// Wires the palette: Ctrl+K and the app menu's «Command palette» (after `commands::install`, which clears the
 /// handlers), the text typed and the row chosen.
 pub fn install(window: &MainWindow) {
-    STATE.set(State::default());
+    STATE.set(State {
+        window: window.as_weak(),
+        ..State::default()
+    });
     commands::on(Command::Palette, Box::new(open));
     let api = window.global::<PaletteApi>();
     let weak = window.as_weak();
@@ -619,9 +626,7 @@ pub fn install(window: &MainWindow) {
 
 #[cfg(test)]
 mod tests {
-    use diskdome_core::{MatchMode, NameQuery};
-
-    use super::{FOUND, largest_named, matches, sunk};
+    use super::{FOUND, drive_letter_typed, largest_named, matches, name_query, sunk};
     use crate::generated::MenuEntry;
     use crate::test_tree::{add, empty};
 
@@ -692,12 +697,41 @@ mod tests {
         }
         add(&mut tree, "notes.txt", root, 1000, false);
         tree.finish(root);
-        let query = NameQuery::new("photo", MatchMode::Words, false).expect("words");
+        let query = name_query("photo").expect("words");
         let found = largest_named(&tree, &query);
         assert_eq!(found.len(), FOUND);
         // «Photos» holds every photo, 280 bytes: the largest; then 70, 60, 50, 40.
         assert_eq!(found, [photos, named[1], named[3], named[5], named[6]]);
-        let none = NameQuery::new("zzz", MatchMode::Words, false).expect("words");
+        let none = name_query("zzz").expect("words");
         assert!(largest_named(&tree, &none).is_empty());
+    }
+
+    /// § 6.19: a drive is found by its letter alone, with its colon or not, in either case; nothing else of one letter.
+    #[test]
+    fn a_drive_is_found_by_its_letter_alone() {
+        assert!(drive_letter_typed("d", "D:"));
+        assert!(drive_letter_typed("D:", "D:"));
+        assert!(drive_letter_typed(" d: ", "D:"));
+        assert!(!drive_letter_typed("c", "D:"));
+        assert!(!drive_letter_typed("", "D:"));
+        assert!(!drive_letter_typed(":", "D:"));
+        assert!(
+            !drive_letter_typed("u", "Users"),
+            "a folder's tab has no letter"
+        );
+    }
+
+    /// § 6.19: «case and accents do not matter» for the files' names too, typed or named with an accent.
+    #[test]
+    fn a_name_is_found_whatever_its_accents_and_case() {
+        let mut tree = empty();
+        let root = add(&mut tree, "C:\\", 0, 0, true);
+        let accented = add(&mut tree, "Perché.txt", root, 10, false);
+        let plain = add(&mut tree, "citta.txt", root, 20, false);
+        tree.finish(root);
+        let found = |text: &str| largest_named(&tree, &name_query(text).expect("words"));
+        assert_eq!(found("perche"), [accented]);
+        assert_eq!(found("PERCHÉ"), [accented]);
+        assert_eq!(found("città"), [plain]);
     }
 }

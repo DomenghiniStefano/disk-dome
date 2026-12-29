@@ -3371,6 +3371,10 @@ msgctxt "ShortcutsTexts"
 msgid "Sort the table by its n-th column; again reverses"
 msgstr "Ordina la tabella per la sua n-esima colonna; di nuovo inverte"
 
+msgctxt "ShortcutsTexts"
+msgid "or"
+msgstr "o"
+
 msgctxt "SpanFields"
 msgid "From"
 msgstr "Da"

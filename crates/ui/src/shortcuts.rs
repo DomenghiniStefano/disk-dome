@@ -1,21 +1,46 @@
 //! The keyboard shortcuts dialog (`ui/screens/shortcuts-dialog.slint`, `docs/screens.md` § 6.19 «Keyboard
 //! shortcuts», § 6.2): Ctrl+\ or the app menu open it. Every command with a shortcut, from the one list
 //! (`crate::commands`), and the keys of § 6.2 that no command has (the table's, the map's, the selection's), by area in
-//! two columns, each row the action and its keys one cap each in the interface's words. The search keeps the rows whose
-//! action has a word starting with each word typed, or whose keys start as typed («ctrl+e», «f5»).
+//! two columns, each row the action and its keys one cap each in the interface's words, one group per way to press it
+//! («Backspace» or «Alt+↑»). The search keeps the rows whose action has a word starting with each word typed, or one of
+//! whose ways to press it starts as typed («ctrl+e», «alt+↑», «f5»).
 
 use dome_ui::menu::fold;
-use slint::{ComponentHandle, Model, SharedString};
+use slint::{ComponentHandle, SharedString};
 
-use crate::commands::{self, ALL, Command};
+use crate::commands::{
+    self, ALL, Command, DOWN_ARROW, LEFT_ARROW, RIGHT_ARROW, SHORTCUT_JOIN, UP_ARROW,
+};
 use crate::generated::{
-    CommandTexts, MainWindow, ShortcutArea, ShortcutGroup, ShortcutKey, ShortcutRow, ShortcutsApi,
-    ShortcutsTexts,
+    CommandTexts, MainWindow, ShortcutArea, ShortcutGroup, ShortcutKey, ShortcutKeys, ShortcutRow,
+    ShortcutsApi, ShortcutsTexts,
 };
 use crate::{model, palette};
 
-/// Between the keys of a shortcut, as `commands::shortcut_text` writes them («Ctrl+Maiusc+E»).
-const JOIN: char = '+';
+/// The keys of § 6.2 written the same in every language, which no command has.
+const DIGITS: &str = "1…9";
+const LETTER_A: &str = "A";
+const F6: &str = "F6";
+const F10: &str = "F10";
+
+/// A key of a shortcut no command has, named in the interface's words where Windows translates it.
+#[derive(Debug, Clone, Copy)]
+enum Cap {
+    Ctrl,
+    Alt,
+    Shift,
+    Tab,
+    PageUp,
+    PageDown,
+    Home,
+    End,
+    NumStar,
+    Backspace,
+    Esc,
+    Menu,
+    /// The same in every language: an arrow, a digit, a letter, a function key.
+    Same(&'static str),
+}
 
 /// § 6.19's areas, in the dialog's order.
 const AREAS: [ShortcutArea; 6] = [
@@ -27,19 +52,81 @@ const AREAS: [ShortcutArea; 6] = [
     ShortcutArea::Files,
 ];
 
-/// § 6.2's keys that no command has, and their area.
-const OTHER_KEYS: [(ShortcutKey, ShortcutArea); 10] = [
-    (ShortcutKey::NextZone, ShortcutArea::General),
-    (ShortcutKey::MoveInTable, ShortcutArea::Explore),
-    (ShortcutKey::ExpandCollapse, ShortcutArea::Explore),
-    (ShortcutKey::ExpandSubtree, ShortcutArea::Explore),
-    (ShortcutKey::SortColumn, ShortcutArea::Explore),
-    (ShortcutKey::TableHeader, ShortcutArea::Explore),
-    (ShortcutKey::MapUp, ShortcutArea::Explore),
-    (ShortcutKey::SelectLevel, ShortcutArea::Selection),
-    (ShortcutKey::Escape, ShortcutArea::Selection),
-    (ShortcutKey::ContextMenu, ShortcutArea::Selection),
+/// § 6.2's keys that no command has, their area and their keys, one list per way to press them.
+const OTHER_KEYS: [(ShortcutKey, ShortcutArea, &[&[Cap]]); 10] = [
+    (
+        ShortcutKey::NextZone,
+        ShortcutArea::General,
+        &[&[Cap::Same(F6)]],
+    ),
+    (
+        ShortcutKey::MoveInTable,
+        ShortcutArea::Explore,
+        &[
+            &[Cap::Same(UP_ARROW)],
+            &[Cap::Same(DOWN_ARROW)],
+            &[Cap::PageUp],
+            &[Cap::PageDown],
+            &[Cap::Home],
+            &[Cap::End],
+        ],
+    ),
+    (
+        ShortcutKey::ExpandCollapse,
+        ShortcutArea::Explore,
+        &[&[Cap::Same(RIGHT_ARROW)], &[Cap::Same(LEFT_ARROW)]],
+    ),
+    (
+        ShortcutKey::ExpandSubtree,
+        ShortcutArea::Explore,
+        &[&[Cap::NumStar]],
+    ),
+    (
+        ShortcutKey::SortColumn,
+        ShortcutArea::Explore,
+        &[&[Cap::Ctrl, Cap::Shift, Cap::Same(DIGITS)]],
+    ),
+    (
+        ShortcutKey::TableHeader,
+        ShortcutArea::Explore,
+        &[&[Cap::Tab]],
+    ),
+    (
+        ShortcutKey::MapUp,
+        ShortcutArea::Explore,
+        &[&[Cap::Backspace], &[Cap::Alt, Cap::Same(UP_ARROW)]],
+    ),
+    (
+        ShortcutKey::SelectLevel,
+        ShortcutArea::Selection,
+        &[&[Cap::Ctrl, Cap::Same(LETTER_A)]],
+    ),
+    (ShortcutKey::Escape, ShortcutArea::Selection, &[&[Cap::Esc]]),
+    (
+        ShortcutKey::ContextMenu,
+        ShortcutArea::Selection,
+        &[&[Cap::Menu], &[Cap::Shift, Cap::Same(F10)]],
+    ),
 ];
+
+/// `cap` in the interface's words: the modifiers and the pages as the commands write them (`CommandTexts`).
+fn cap_text(cap: Cap, names: &CommandTexts<'_>, texts: &ShortcutsTexts<'_>) -> SharedString {
+    match cap {
+        Cap::Ctrl => names.get_ctrl(),
+        Cap::Alt => names.get_alt(),
+        Cap::Shift => names.get_shift(),
+        Cap::Tab => names.get_tab(),
+        Cap::PageUp => names.get_page_up(),
+        Cap::PageDown => names.get_page_down(),
+        Cap::Home => texts.get_home(),
+        Cap::End => texts.get_end(),
+        Cap::NumStar => texts.get_num_star(),
+        Cap::Backspace => texts.get_backspace(),
+        Cap::Esc => texts.get_esc(),
+        Cap::Menu => texts.get_menu_key(),
+        Cap::Same(text) => text.into(),
+    }
+}
 
 /// The area a command's shortcut is listed under (§ 6.19).
 fn area_of(command: Command) -> ShortcutArea {
@@ -95,11 +182,11 @@ fn area_of(command: Command) -> ShortcutArea {
     }
 }
 
-/// One shortcut, before it is shown: its area, what it does and its keys.
+/// One shortcut, before it is shown: its area, what it does and its keys, one list per way to press it.
 struct Shortcut {
     area: ShortcutArea,
     action: SharedString,
-    keys: Vec<SharedString>,
+    keys: Vec<Vec<SharedString>>,
 }
 
 /// Every shortcut of § 6.2, in the interface's words: the commands' from their list, then the keys no command has.
@@ -112,30 +199,42 @@ fn shortcuts(window: &MainWindow) -> Vec<Shortcut> {
         .map(|&command| Shortcut {
             area: area_of(command),
             action: names.invoke_label(command.name()),
-            keys: commands::shortcut_text(window, command)
-                .split(JOIN)
-                .map(SharedString::from)
-                .collect(),
+            keys: vec![commands::shortcut_caps(window, command)],
         });
-    let others = OTHER_KEYS.iter().map(|&(key, area)| Shortcut {
+    let others = OTHER_KEYS.iter().map(|&(key, area, ways)| Shortcut {
         area,
         action: texts.invoke_label(key),
-        keys: texts.invoke_keys(key).iter().collect(),
+        keys: ways
+            .iter()
+            .map(|caps| {
+                caps.iter()
+                    .map(|&cap| cap_text(cap, &names, &texts))
+                    .collect()
+            })
+            .collect(),
     });
     commands.chain(others).collect()
 }
 
-/// Whether `keys` (one cap each) are what `query` types: the caps joined with `+` start with it («ctrl+e» is Ctrl+E,
-/// not Ctrl+Maiusc+E; «ctrl» every Ctrl shortcut), or, for a single key typed, one of the caps is it («f5»); whatever the
-/// case, the accents and the spaces.
+/// Whether `keys` (one way to press a shortcut, one cap each) are what `query` types: the caps joined with `+` start
+/// with it («ctrl+e» is Ctrl+E, not Ctrl+Maiusc+E; «ctrl» every Ctrl shortcut), or, for a single key typed, one of the
+/// caps is it («f5»); whatever the case, the accents and the spaces.
 pub fn keys_match(query: &str, keys: &[&str]) -> bool {
     let typed: String = fold(query).chars().filter(|c| !c.is_whitespace()).collect();
     if typed.is_empty() {
         return false;
     }
     let caps: Vec<String> = keys.iter().map(|key| fold(key)).collect();
-    caps.join(&JOIN.to_string()).starts_with(&typed)
-        || (!typed.contains(JOIN) && caps.iter().any(|cap| *cap == typed))
+    caps.join(SHORTCUT_JOIN).starts_with(&typed)
+        || (!typed.contains(SHORTCUT_JOIN) && caps.contains(&typed))
+}
+
+/// Whether one of `shortcut`'s ways to press it is what `query` types ([`keys_match`]).
+fn any_keys_match(query: &str, shortcut: &Shortcut) -> bool {
+    shortcut.keys.iter().any(|caps| {
+        let caps: Vec<&str> = caps.iter().map(SharedString::as_str).collect();
+        keys_match(query, &caps)
+    })
 }
 
 /// Where the second column starts: at the first area whose middle row falls past half the rows (`rows`, each area's
@@ -164,21 +263,22 @@ fn show(window: &MainWindow, query: &str) {
             .iter()
             .filter(|shortcut| shortcut.area == area)
             .filter(|shortcut| {
-                let keys: Vec<&str> = shortcut.keys.iter().map(SharedString::as_str).collect();
                 !searching
                     || palette::matches(query, &[shortcut.action.as_str()])
-                    || keys_match(query, &keys)
+                    || any_keys_match(query, shortcut)
             })
             .map(|shortcut| ShortcutRow {
                 action: shortcut.action.clone(),
-                spoken: shortcut
-                    .keys
-                    .iter()
-                    .map(SharedString::as_str)
-                    .collect::<Vec<_>>()
-                    .join(&JOIN.to_string())
-                    .into(),
-                keys: model(shortcut.keys.clone()),
+                keys: model(
+                    shortcut
+                        .keys
+                        .iter()
+                        .map(|caps| ShortcutKeys {
+                            spoken: commands::joined(caps).into(),
+                            caps: model(caps.clone()),
+                        })
+                        .collect(),
+                ),
             })
             .collect();
         if rows.is_empty() {
@@ -236,6 +336,7 @@ mod tests {
         );
         assert!(!keys_match("ctrl+f5", &["F5"]));
         assert!(keys_match("maiusc+canc", &["Maiusc", "Canc"]));
+        assert!(keys_match("alt+↑", &["Alt", "↑"]), "one way to press it");
         assert!(!keys_match("", &["F5"]));
     }
 

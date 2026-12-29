@@ -3,7 +3,8 @@
 // a MenuButton whose tooltip says only its shortcut, one wider than the menu's minimum that the menu must match, one
 // narrower than its menu that also matches, one whose rows have tooltips, one with a menu of more than a page, one
 // whose item opens a Dialog, a disabled one with a tooltip, what was chosen, a focus stop the corner
-// button's `closed` may send the focus to, and a disabled context area around a focus stop.
+// button's `closed` may send the focus to, a disabled context area around a focus stop, and a searchable menu whose
+// entries the test gives after the text, as a palette's search on a worker, its Esc set by the test.
 // Tests only; texts are the test's own, not translated.
 
 import {
@@ -15,6 +16,7 @@ import {
     Menu,
     MenuEntry,
     MenuEntryKind,
+    MenuStart,
     ButtonVariant,
     Dialog,
     Motion,
@@ -168,6 +170,15 @@ export component KitMenuHarness inherits DomeWindow {
     // The focus inside the disabled context area.
     public function focus-off-area() {
         off-child.focus();
+    }
+
+    // The searchable menu whose entries come late: given by the test, its Esc as the test sets it.
+    in property <[MenuEntry]> late-entries;
+    in property <bool> late-escape-clears: true;
+    out property <bool> late-open: late.is-open;
+
+    public function open-late() {
+        late.open-for(0, 0, Size.menu-min, 0, MenuStart.first);
     }
 
     // Out of the way of the menus, at the bottom-left corner.
@@ -354,6 +365,17 @@ export component KitMenuHarness inherits DomeWindow {
         width: 0;
         height: 0;
         focus-on-tab-navigation: false;
+    }
+
+    late := Menu {
+        width: 100%;
+        height: 100%;
+        searchable: true;
+        escape-clears: root.late-escape-clears;
+        entries: root.late-entries;
+        activated(entry, index) => {
+            KitMenuProbe.chosen = entry.id;
+        }
     }
 
     // Last, over everything: the dialog the opener's item opens.

@@ -5,8 +5,8 @@
 use std::collections::BinaryHeap;
 
 use crate::filter_parse::DAY;
-use crate::views::Scope;
-use crate::{FilteredTotals, Tree, attr, flag};
+use crate::views::{Scope, Walk};
+use crate::{FilteredTotals, Tree, attr};
 
 /// The files the Largest files card lists.
 pub const LARGEST_FILES: usize = 5;
@@ -70,21 +70,10 @@ pub fn big_and_old(
 }
 
 fn largest_files(scope: &Scope) -> Vec<u32> {
-    let tree = scope.tree;
     let not_here = attr::RECALL_ON_DATA_ACCESS | attr::OFFLINE;
-    // (size, entry), the largest first; ties keep the lower index.
-    let mut top: Vec<(u64, u32)> = Vec::with_capacity(LARGEST_FILES + 1);
-    scope.files(|i| {
-        let size = tree.size[i];
-        let full = top.len() == LARGEST_FILES && top.last().is_some_and(|&(s, _)| s >= size);
-        if full || tree.flags[i] & flag::EXTRA_LINK != 0 || tree.attrs[i] & not_here != 0 {
-            return;
-        }
-        let at = top.partition_point(|&(s, _)| s >= size);
-        top.insert(at, (size, i as u32));
-        top.truncate(LARGEST_FILES);
-    });
-    top.into_iter().map(|(_, i)| i).collect()
+    scope.largest(LARGEST_FILES, Walk::Files, |i| {
+        scope.tree.attrs[i] & not_here == 0
+    })
 }
 
 /// Up to `limit` places, the largest first: from the root's folders, the largest folder still open is taken when no

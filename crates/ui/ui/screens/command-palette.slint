@@ -1,7 +1,8 @@
 // CommandPalette (§ 6.19 «The command palette»): Ctrl+K or the app menu open it at the top centre, `titlebar` +
 // `popup-margin` (40 px) from the window's top, over the toolbar, `popup-wide` (640 px) wide or the window less its
 // margins. It is Dome UI's searchable `Menu`: the field keeps the focus, ↑ ↓ move the highlight, Enter runs the row and
-// closes, Esc clears the text and then closes. Rust lists the rows for the text typed (`src/palette.rs`: the groups,
+// closes, Esc closes at once (its text not cleared first, as VS Code's palette; `escape-clears`); entries that
+// arrive later (the files found) get their first row highlighted when none is. Rust lists the rows for the text typed (`src/palette.rs`: the groups,
 // the matching, the 5 largest items found by name on a worker) and runs the one chosen; a command that cannot run now
 // stays, dimmed, its reason where its shortcut goes. «Nothing for "xyz"…» shows when no row matches. It covers the
 // window and takes no pointer event until it opens.
@@ -11,7 +12,6 @@
 // the room down to `popup-margin` above the window's bottom).
 
 import { Icons, Menu, MenuEntry, MenuStart, Size } from "@dome-ui";
-import { SettingsLook, SettingsSection } from "settings-api.slint";
 
 // What the palette shows and asks, answered by Rust (`src/palette.rs`).
 export global PaletteApi {
@@ -28,14 +28,9 @@ export global PaletteApi {
     callback chosen(id: string);
 }
 
-// A setting the palette finds (§ 6.19: «each section of Settings and the main choices»): choosing it opens Settings on
-// its section.
+// A main choice of Settings the palette finds (§ 6.19: «each section of Settings and the main choices»; the sections
+// are `SettingsSection`, named by `SettingsLook`): choosing it opens Settings on its section.
 export enum PaletteSetting {
-    general,
-    appearance,
-    scan,
-    columns,
-    file-explorer,
     theme-dark,
     theme-light,
     theme-system,
@@ -60,14 +55,9 @@ export global PaletteTexts {
     out property <image> filter-icon: Icons.bookmark;
     out property <image> setting-icon: Icons.settings;
 
-    // A setting's row: a section by its own name in Settings, a choice as «Theme: Dark».
+    // A main choice's row, as «Theme: Dark».
     public pure function setting(setting: PaletteSetting) -> string {
-        return setting == PaletteSetting.general ? SettingsLook.section-name(SettingsSection.general)
-            : setting == PaletteSetting.appearance ? SettingsLook.section-name(SettingsSection.appearance)
-            : setting == PaletteSetting.scan ? SettingsLook.section-name(SettingsSection.scan)
-            : setting == PaletteSetting.columns ? SettingsLook.section-name(SettingsSection.columns)
-            : setting == PaletteSetting.file-explorer ? SettingsLook.section-name(SettingsSection.file-explorer)
-            : setting == PaletteSetting.theme-dark ? @tr("Theme: Dark")
+        return setting == PaletteSetting.theme-dark ? @tr("Theme: Dark")
             : setting == PaletteSetting.theme-light ? @tr("Theme: Light")
             : setting == PaletteSetting.theme-system ? @tr("Theme: Like Windows")
             : setting == PaletteSetting.density-normal ? @tr("Density: Normal")
@@ -99,6 +89,7 @@ export component CommandPalette inherits Rectangle {
         height: 100%;
         entries: PaletteApi.entries;
         searchable: true;
+        escape-clears: false;
         match-anchor-width: true;
         gap: 0;
         row-height: Size.palette-row;

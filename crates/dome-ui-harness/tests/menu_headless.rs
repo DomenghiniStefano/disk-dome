@@ -10,12 +10,14 @@
 //! MenuButton, the rows as list items, a disabled one with its reason, a radio row checked; a disabled MenuButton
 //! ignores a screen reader's press and says why in its tooltip; a disabled context area asks for nothing from the
 //! keys; a press outside every level closes a menu with a submenu open, one on the top level only the submenu;
-//! `closed` comes after the choice, and the focus it moves stays.
+//! `closed` comes after the choice, and the focus it moves stays; a searchable menu highlights the first of entries
+//! given after the text, and closes at the first Esc without `escape-clears`.
 //!
 //! `DISKDOME_KIT_SHOTS=<folder>` also saves the menus open near both corners, for a look.
 
 use crate::generated::{
-    KitMenuHarness, KitMenuProbe, Placement, PopupAlign, PopupAnchor, PopupSide, Viewport,
+    KitMenuHarness, KitMenuProbe, MenuEntry, Placement, PopupAlign, PopupAnchor, PopupSide,
+    Viewport,
 };
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::{bubble, description, only};
@@ -24,7 +26,7 @@ use dome_ui_headless::waits::{
 };
 use i_slint_backend_testing::AccessibleRole;
 use slint::platform::Key;
-use slint::{ComponentHandle, Model};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 dome_ui_harness::test_window!("kit-menu-harness");
 
@@ -1665,4 +1667,48 @@ fn a_disabled_menu_buttons_actions_leave_the_menu_closed() {
     headless.settle();
     headless.wait(PAST_BASE);
     assert!(!harness.get_off_open(), "expand opens nothing");
+}
+
+/// Items `ids` as a searchable menu's entries.
+fn late_entries(ids: &[&str]) -> ModelRc<MenuEntry> {
+    ModelRc::new(VecModel::from(
+        ids.iter()
+            .map(|id| MenuEntry {
+                id: (*id).into(),
+                label: (*id).into(),
+                ..MenuEntry::default()
+            })
+            .collect::<Vec<_>>(),
+    ))
+}
+
+/// A searchable menu whose owner answers after the text (a palette's files, found on a worker): opened with nothing to
+/// highlight, its entries come later and Enter chooses the first.
+#[test]
+fn entries_given_after_the_text_get_their_first_item_highlighted() {
+    let (mut headless, harness) = open();
+    harness.invoke_open_late();
+    headless.advance(PAST_BASE);
+    headless.frame();
+    assert!(harness.get_late_open());
+    harness.set_late_entries(late_entries(&["first", "second"]));
+    headless.frame();
+    headless.press_key(Key::Return);
+    faded_out(&mut headless);
+    assert_eq!(chosen(&harness), "first");
+}
+
+/// Without `escape-clears` (a command palette) Esc closes the menu at once, its text not cleared first.
+#[test]
+fn esc_closes_a_menu_that_does_not_clear_first_whatever_its_text() {
+    let (mut headless, harness) = open();
+    harness.set_late_escape_clears(false);
+    harness.set_late_entries(late_entries(&["first"]));
+    harness.invoke_open_late();
+    headless.advance(PAST_BASE);
+    headless.frame();
+    headless.type_keys("fi");
+    headless.press_key(Key::Escape);
+    headless.frame();
+    assert!(!harness.get_late_open(), "one Esc closes it");
 }
