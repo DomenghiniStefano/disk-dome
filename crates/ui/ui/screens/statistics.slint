@@ -3,12 +3,12 @@
 // with its key number on the right of its title, scrolling when the window is short. Each card's rows are a Table
 // without a header, `label · detail · value` at row height, the value right-aligned: a click or the arrows choose a
 // row, Enter or a double-click opens Explore with that row as a filter chip (a size band, an attribute, the empty
-// files), or with its entry selected (the folder with most files, the longest path, the deepest folder); a row with
-// no written filter yet (decision of 2026-12-28) opens nothing. Sizes draws the Concentration curve above its bands
-// from 1,000 files on, a click on its key point opening the largest files; Owners ranks the owners' bytes, a bar
-// opening Explore with that owner. Owners, From the internet and NTFS need the drive's index: on a walk they say «Not
-// available folder by folder», as the link kinds and the alternate streams do. «Copy the numbers» puts every row on
-// the clipboard as text. Nothing on this screen changes a file (rule 3).
+// files), or with its entry selected (the folder with most files, the longest path, the deepest folder); a row with no
+// written filter yet, or whose list would not be exactly what it counts, opens nothing (`docs/decisions.md`). Sizes
+// draws the Concentration curve above its bands from 1,000 files on, a click on its key point opening the largest
+// files; Owners ranks the owners' bytes, a bar opening Explore with that owner. Owners, From the internet and NTFS need
+// the drive's index: on a walk they say «Not available folder by folder», as the link kinds and the alternate streams
+// do. «Copy the numbers» puts every row on the clipboard as text. Nothing on this screen changes a file (rule 3).
 //
 // Not done: files in more than 16 fragments (§ 4.6 NTFS): the scan keeps no data runs; the icons `shield-alert` and
 // `triangle-alert` on the system and long-path rows: the Table's Name draws the row kind's icon only.
@@ -116,7 +116,9 @@ export global StatisticsApi {
     in property <[ChartPoint]> key-points;
     in property <[ChartTick]> x-ticks;
     in property <[ChartTick]> y-ticks;
-    in property <float> x-min: 1;
+    in property <float> x-min;
+    // The end of both axes: 100 % (`PERCENT` in Rust).
+    in property <float> share-max;
     // The owners, the largest first, the rest as one bar «Others».
     in property <[ChartBar]> owners;
     in property <string> owners-text;
@@ -296,8 +298,8 @@ export global StatisticsWords {
     }
 
     // A sparse file's space against what it declares («of 12.0 GB»).
-    public pure function of(size: string) -> string {
-        return @tr("of {0}", size);
+    public pure function of(declared: string) -> string {
+        return @tr("of {0}", declared);
     }
 
     // The Sizes card's key number and its key point's tooltip (§ 4.6: «4 % of the files hold 78 % of the space»).
@@ -306,13 +308,13 @@ export global StatisticsWords {
     }
 
     // An owner's bar's tooltip («SYSTEM: 120 GB, 34,000 files»).
-    public pure function owner-tip(name: string, size: string, files: string) -> string {
-        return @tr("{0}: {1}, {2}", name, size, files);
+    public pure function owner-tip(name: string, space: string, files: string) -> string {
+        return @tr("{0}: {1}, {2}", name, space, files);
     }
 
     // The headline («3,789,066 files · 270,761 folders · 60.0 GB»), and the copied text's first line.
-    public pure function headline(files: string, folders: string, size: string) -> string {
-        return @tr("{0} · {1} · {2}", files, folders, size);
+    public pure function headline(files: string, folders: string, space: string) -> string {
+        return @tr("{0} · {1} · {2}", files, folders, space);
     }
 
     public pure function folders(count: int, text: string) -> string {
@@ -329,6 +331,9 @@ export global StatisticsWords {
 component StatRows inherits Table {
     in property <StatCard> card;
 
+    // The label's column: the room the detail and the value leave.
+    property <length> label-width: max(Size.column-min, self.width - Size.column-size - Size.column-count);
+
     height: self.rows.length * Size.row;
     header-height: 0;
     column-resize: false;
@@ -337,13 +342,13 @@ component StatRows inherits Table {
     columns: [
         {
             title: @tr("Statistic"),
-            width: max(Size.column-min, self.width - Size.column-size - Size.column-count),
+            width: root.label-width,
             kind: TableColumnKind.text,
         },
         { title: @tr("Detail"), width: Size.column-size, kind: TableColumnKind.text },
         { title: @tr("Value"), width: Size.column-count, kind: TableColumnKind.number },
     ];
-    columns-width: max(Size.column-min, self.width - Size.column-size - Size.column-count) + Size.column-size + Size.column-count;
+    columns-width: root.label-width + Size.column-size + Size.column-count;
     select(row, gesture) => {
         if (gesture != TableGesture.clear && gesture != TableGesture.all && row >= 0) {
             StatisticsApi.row-selected(root.card, row);
@@ -351,6 +356,35 @@ component StatRows inherits Table {
     }
     activated(row) => {
         StatisticsApi.row-activated(root.card, row);
+    }
+}
+
+// One of the three columns of cards, each card as tall as its rows.
+component StatColumn inherits VerticalLayout {
+    horizontal-stretch: 1;
+    min-width: 0;
+    spacing: Size.card-grid-gap;
+    alignment: start;
+}
+
+// The screen's first line: the headline and «Copy the numbers».
+component StatHeadline inherits HorizontalLayout {
+    spacing: Spacing.label-gap;
+
+    Label {
+        horizontal-stretch: 1;
+        text: StatisticsApi.headline;
+        step: TypeStep.body-strong;
+    }
+
+    Button {
+        horizontal-stretch: 0;
+        text: @tr("Copy the numbers");
+        icon: Icons.copy;
+        size: ButtonSize.small;
+        clicked => {
+            StatisticsApi.copy-requested();
+        }
     }
 }
 
@@ -386,37 +420,14 @@ export component StatisticsScreen inherits Rectangle {
             padding: Size.screen-pad;
             spacing: Size.card-grid-gap;
 
-            HorizontalLayout {
-                spacing: Spacing.label-gap;
-
-                Label {
-                    horizontal-stretch: 1;
-                    text: StatisticsApi.headline;
-                    step: TypeStep.body-strong;
-                }
-
-                Button {
-                    horizontal-stretch: 0;
-                    text: @tr("Copy the numbers");
-                    icon: Icons.copy;
-                    size: ButtonSize.small;
-                    clicked => {
-                        StatisticsApi.copy-requested();
-                    }
-                }
-            }
+            StatHeadline { }
 
             // Three columns of the same width, each card as tall as its rows (§ 4.6).
             HorizontalLayout {
                 spacing: Size.card-grid-gap;
                 alignment: stretch;
 
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    min-width: 0;
-                    spacing: Size.card-grid-gap;
-                    alignment: start;
-
+                StatColumn {
                     Card {
                         title: StatisticsWords.card(StatCard.content);
                         summary: StatisticsApi.content-text;
@@ -451,12 +462,7 @@ export component StatisticsScreen inherits Rectangle {
                     }
                 }
 
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    min-width: 0;
-                    spacing: Size.card-grid-gap;
-                    alignment: start;
-
+                StatColumn {
                     Card {
                         title: StatisticsWords.card(StatCard.sizes);
                         summary: StatisticsApi.sizes-text;
@@ -465,8 +471,8 @@ export component StatisticsScreen inherits Rectangle {
                             label: @tr("Concentration");
                             line: StatisticsApi.curve;
                             points: StatisticsApi.key-points;
-                            x-axis: { min: StatisticsApi.x-min, max: 100, scale: ChartScale.log };
-                            y-axis: { min: 0, max: 100, scale: ChartScale.linear };
+                            x-axis: { min: StatisticsApi.x-min, max: StatisticsApi.share-max, scale: ChartScale.log };
+                            y-axis: { min: 0, max: StatisticsApi.share-max, scale: ChartScale.linear };
                             x-ticks: StatisticsApi.x-ticks;
                             y-ticks: StatisticsApi.y-ticks;
                             point-activated(index) => {
@@ -492,12 +498,7 @@ export component StatisticsScreen inherits Rectangle {
                     }
                 }
 
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    min-width: 0;
-                    spacing: Size.card-grid-gap;
-                    alignment: start;
-
+                StatColumn {
                     Card {
                         title: StatisticsWords.owners-title;
                         summary: StatisticsApi.owners-text;

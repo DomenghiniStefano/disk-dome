@@ -26,7 +26,7 @@ use diskdome_platform::windows_tools::WindowsTool;
 use diskdome_treemap::NamesMode;
 use slint::{ComponentHandle, Image, ModelRc, SharedString, Weak};
 
-use crate::counting::{Count, Counting, Key, WeakTree};
+use crate::counting::{self, Count, Counting, Key, Refresh, WeakTree};
 use crate::explore_map::{self, map_colours};
 use crate::explore_tree::read;
 use crate::file_types::{FileTypes, Highlight, Look, WindowLook, ui_category};
@@ -333,19 +333,17 @@ pub fn show(window: &MainWindow) {
     let filtered = filters::totals(&drive.name);
     show_drive(window, &drive);
     small_map(window, &drive.name, &tree, filtered.clone());
-    let on_screen = shown(|s| Some(s.key.is_of(&drive.name, &tree, filtered.as_ref())));
-    if on_screen == Some(true) {
+    let refresh = with(|o| {
+        let shown = o.shown.as_ref().map(|s| &s.key);
+        o.counting
+            .refresh(shown, &drive.name, &tree, filtered.as_ref())
+    });
+    let wanted = refresh.unwrap_or(Refresh::Uncounted).apply(
+        |at| show_kept(window, at),
+        || window.global::<OverviewApi>().set_counted(false),
+    );
+    if !wanted {
         return;
-    }
-    let kept = with(|o| o.counting.kept(&drive.name, &tree, filtered.as_ref())).flatten();
-    match kept {
-        Some((at, current)) => {
-            show_kept(window, at);
-            if current {
-                return;
-            }
-        }
-        None => window.global::<OverviewApi>().set_counted(false),
     }
     let job = Job {
         key: Key::new(&drive.name, &tree, filtered.as_ref()),
@@ -532,12 +530,8 @@ fn windows_parts(tree: &Tree) -> Vec<(WindowsPart, u64)> {
 /// Every `scan::POLL` while a count runs: the count that ended shown when it is current (`Counting::ended_shown`) and
 /// the section is shown.
 fn poll() {
-    let Some((window, at)) = with(|o| o.counting.ended_shown(&o.window)).flatten() else {
-        return;
-    };
-    if window.global::<NavApi>().get_section() == Section::Overview {
-        show_kept(&window, at);
-    }
+    let ended = with(|o| o.counting.ended_shown(&o.window)).flatten();
+    counting::show_ended(ended, Section::Overview, show_kept);
 }
 
 /// The count kept at `at` on screen, and the entries behind its rows kept for the clicks.

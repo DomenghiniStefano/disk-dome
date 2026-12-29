@@ -10,9 +10,11 @@
 //! double-click) drills into Explore › File list with its written filter as a chip added to the filters in force
 //! (`attr:hidden`, `size:<4KB`, `owner:SYSTEM`), or into the tree with its entry selected (the folder with most files,
 //! the longest path, the deepest folder); Back returns with the filters of before (`navigation::drill`). A row with no
-//! written key (empty folders, long paths, streams, downloads: decision of 2026-12-28) opens nothing. «Copy the numbers»
-//! puts every row on the clipboard through the app's shell (`context_menu::shell`, silent outside the app's own run),
-//! the text built by [`numbers_text`]. Nothing here changes a file (rule 3).
+//! written key (empty folders, long paths, streams, downloads), or whose list would not be exactly what it counts (the
+//! link kinds, the most common name), opens nothing (decisions of 2026-12-28 and 2026-12-29). Windows' names of the
+//! owners, which come after the count, are shown when they come (`owners_named`). «Copy the numbers» puts every row on
+//! the clipboard through the app's shell (`context_menu::shell`, silent outside the app's own run), the text built by
+//! [`numbers_text`]. Nothing here changes a file (rule 3).
 //!
 //! `show` is called where the Timeline's is: a section or a tab shown (`navigation`), a scan shown or a filter counted
 //! (`explore`).
@@ -25,13 +27,14 @@ use std::sync::Arc;
 
 use diskdome_core::views::{BAND_EDGES, Scope, Statistics, statistics};
 use diskdome_core::{
-    AttrState, Attribute, Filter, FilteredTotals, LinkKind, SharedTree, Tree, VolumeFacts, flag,
+    AttrState, Attribute, DAY, Filter, FilteredTotals, LinkKind, SharedTree, Tree, VolumeFacts,
+    flag,
 };
 use diskdome_platform::clock::offset_at;
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 
 use crate::context_menu::{self, CELL, LINE};
-use crate::counting::{Count, Counting, Key};
+use crate::counting::{self, Count, Counting, Key, Refresh};
 use crate::explore_tree::read;
 use crate::generated::{
     ChartBar, ChartPoint, ChartTick, ExploreApi, InkTone, MainWindow, NavApi, Section, StatCard,
@@ -41,7 +44,6 @@ use crate::navigation::{self, Drill};
 use crate::table_cells::{MISSING, cell, flat_row, percent_text, size_text, whole_count_text};
 use crate::{explore, filters, model, owners, timeline, to_int};
 
-const DAY: u32 = 86_400;
 /// «Older than a year» among the downloads.
 const YEAR: u32 = 365 * DAY;
 /// The Concentration curve is drawn from this many files on (§ 4.7: «at least 1,000 files»).
@@ -52,10 +54,12 @@ const OWNER_BARS: usize = 4;
 const QUARTERS: u64 = 4;
 /// A share as `percent_text` takes it: hundred-thousandths, so 0.1 % is 100 of them.
 const SHARE_STEPS: u64 = 100_000;
-/// The lowest decade the x axis labels (in percent): below 0.1 % `percent_text` says «<0.1%».
-const LOWEST_LABELLED: f32 = 0.1;
-/// A share as a percent.
+/// The lowest decade the x axis labels, as a power of ten of a percent: below 0.1 % `percent_text` says «<0.1%».
+const LOWEST_LABELLED: i32 = -1;
+/// A share as a percent, the end of both axes.
 const PERCENT: f32 = 100.0;
+/// 100 % as a power of ten: the x axis's last decade.
+const WHOLE_DECADE: i32 = 2;
 /// One decade further on a log axis.
 const DECADE: f32 = 10.0;
 /// Between the scheme and the host of a download's source.
@@ -377,27 +381,20 @@ pub fn show(window: &MainWindow) {
     let filtered = filters::totals(&drive.name);
     let api = window.global::<StatisticsApi>();
     api.set_drive(drive.name.clone());
-    let on_screen = with(|s| {
-        s.shown
-            .as_ref()
-            .map(|shown| shown.key.is_of(&drive.name, &tree, filtered.as_ref()))
-    })
-    .flatten();
-    if on_screen == Some(true) {
-        return;
-    }
-    let kept = with(|s| s.counting.kept(&drive.name, &tree, filtered.as_ref())).flatten();
-    match kept {
-        Some((at, current)) => {
-            show_kept(window, at);
-            if current {
-                return;
-            }
-        }
-        None => {
+    let refresh = with(|s| {
+        let shown = s.shown.as_ref().map(|shown| &shown.key);
+        s.counting
+            .refresh(shown, &drive.name, &tree, filtered.as_ref())
+    });
+    let wanted = refresh.unwrap_or(Refresh::Uncounted).apply(
+        |at| show_kept(window, at),
+        || {
             with(|s| s.shown = None);
             api.set_counted(false);
-        }
+        },
+    );
+    if !wanted {
+        return;
     }
     let job = Job {
         key: Key::new(&drive.name, &tree, filtered.as_ref()),
@@ -436,12 +433,8 @@ fn count(job: Job) -> Counted {
 
 /// Every `scan::POLL` while a count runs: the count that ended shown when it is current and the section is shown.
 fn poll() {
-    let Some((window, at)) = with(|s| s.counting.ended_shown(&s.window)).flatten() else {
-        return;
-    };
-    if window.global::<NavApi>().get_section() == Section::Statistics {
-        show_kept(&window, at);
-    }
+    let ended = with(|s| s.counting.ended_shown(&s.window)).flatten();
+    counting::show_ended(ended, Section::Statistics, show_kept);
 }
 
 /// One row before it is a table row.
@@ -629,10 +622,7 @@ fn show_kept(window: &MainWindow, at: usize) {
             }
         };
         let link = |row: StatRow, kind: LinkKind, entry: TableEntryKind| {
-            let n = side.links[usize::from(kind.code())];
-            indexed_count(row, n)
-                .opens(attr_chip(Attribute::Link), indexed && n > 0)
-                .kind(entry)
+            indexed_count(row, side.links[usize::from(kind.code())]).kind(entry)
         };
         let links = vec![
             link(
@@ -651,8 +641,7 @@ fn show_kept(window: &MainWindow, at: usize) {
                 TableEntryKind::FileLink,
             ),
             Row::new(label(StatRow::Placeholders), whole(st.links.cloud))
-                .kind(TableEntryKind::OnlineFile)
-                .opens(attr_chip(Attribute::Link), st.links.cloud > 0),
+                .kind(TableEntryKind::OnlineFile),
             indexed_count(StatRow::Streams, side.streams),
         ];
 
@@ -681,8 +670,7 @@ fn show_kept(window: &MainWindow, at: usize) {
             Row::new(label(StatRow::NonLatin), whole(nm.non_latin)),
             match nm.most_common_name {
                 Some((_, n)) => Row::new(label(StatRow::CommonName), whole(n))
-                    .detail(counted.names.common_name.as_str())
-                    .opens(Target::List(Some(counted.names.common_name.clone())), true),
+                    .detail(counted.names.common_name.as_str()),
                 None => Row::new(label(StatRow::CommonName), missing()),
             },
         ];
@@ -752,7 +740,12 @@ fn show_kept(window: &MainWindow, at: usize) {
         api.set_content_text(files(c.files));
         api.set_space_text(bytes(sp.allocated));
         api.set_links_text(whole(st.links.reparse_points));
-        api.set_internet_text(files(side.downloads.0));
+        // A walk's card says it cannot know: no zero as if counted.
+        api.set_internet_text(if indexed {
+            files(side.downloads.0)
+        } else {
+            SharedString::default()
+        });
 
         // Sizes: the key point and the curve (§ 4.7), from 1,000 files.
         let key_point = words.invoke_key_point(
@@ -776,15 +769,16 @@ fn show_kept(window: &MainWindow, at: usize) {
             .map(|p| p.x)
             .filter(|&x| x > 0.0)
             .fold(PERCENT, f32::min);
-        let x_min = DECADE.powf(lowest.log10().floor());
-        api.set_x_min(x_min);
+        let lowest = lowest_decade(lowest);
+        api.set_x_min(DECADE.powi(lowest));
+        api.set_share_max(PERCENT);
         api.set_curve(model(curve));
         api.set_key_points(model(vec![point(
             st.key_point.0 * PERCENT,
             st.key_point.1 * PERCENT,
             key_point,
         )]));
-        api.set_x_ticks(model(decades(x_min)));
+        api.set_x_ticks(model(decades(lowest)));
         api.set_y_ticks(model(
             (0..=QUARTERS)
                 .map(|q| ChartTick {
@@ -823,7 +817,11 @@ fn show_kept(window: &MainWindow, at: usize) {
         if others.0 > 0 {
             bars.push((words.get_others(), None, others));
         }
-        api.set_owners_text(bytes(side.owners.iter().map(|o| o.1).sum()));
+        api.set_owners_text(if indexed {
+            bytes(side.owners.iter().map(|o| o.1).sum())
+        } else {
+            SharedString::default()
+        });
         api.set_owners(model(
             bars.iter()
                 .map(|(name, _, (n, b))| ChartBar {
@@ -871,15 +869,43 @@ fn point(x: f32, y: f32, tip: SharedString) -> ChartPoint {
     }
 }
 
-/// The x axis's ticks: each decade of the files' share from `lowest` to 100 %, from 0.1 % on («0.1%», «1.0%», …).
-fn decades(lowest: f32) -> Vec<ChartTick> {
-    std::iter::successors(Some(lowest), |&d| (d < PERCENT).then_some(d * DECADE))
-        .filter(|&d| d >= LOWEST_LABELLED * (1.0 - f32::EPSILON))
-        .map(|d| ChartTick {
-            value: d,
-            label: share_text(d / PERCENT).into(),
+/// The decade, as a power of ten, that the smallest share of the files (in percent, above 0) falls in: where the x axis
+/// starts.
+fn lowest_decade(lowest: f32) -> i32 {
+    (lowest.log10().floor() as i32).min(WHOLE_DECADE)
+}
+
+/// The x axis's ticks: each decade of the files' share from 10^`lowest` % to 100 %, from 0.1 % on («0.1%», «1.0%», …).
+/// Counted in whole powers of ten, so the last tick is 100 % exactly, never a float step past it.
+fn decades(lowest: i32) -> Vec<ChartTick> {
+    (lowest.max(LOWEST_LABELLED)..=WHOLE_DECADE)
+        .map(|power| {
+            let d = DECADE.powi(power);
+            ChartTick {
+                value: d,
+                label: share_text(d / PERCENT).into(),
+            }
         })
         .collect()
+}
+
+/// Statistics' owners named again once Windows named them (`crate::owners`): the count on screen shown again with
+/// the names at hand, without counting again.
+pub fn owners_named(window: &MainWindow) {
+    if window.global::<NavApi>().get_section() != Section::Statistics {
+        return;
+    }
+    let at = with(|s| {
+        let drive = &s.shown.as_ref()?.key.drive;
+        s.counting
+            .counts
+            .iter()
+            .position(|counted| counted.key.drive == *drive)
+    })
+    .flatten();
+    if let Some(at) = at {
+        show_kept(window, at);
+    }
 }
 
 /// A card's rows as its table draws them: the label with the whole row as its tooltip, the detail faint, the value.
@@ -928,8 +954,121 @@ fn table(card: StatCard, rows: Vec<Row>) -> Table {
 
 #[cfg(test)]
 mod tests {
-    use super::{CardText, band_sizes, host, numbers_text};
+    use super::{
+        CardText, PERCENT, YEAR, band_sizes, decades, host, lowest_decade, numbers_text, side_facts,
+    };
+    use crate::test_tree::{add, empty};
     use diskdome_core::views::BAND_EDGES;
+    use diskdome_core::{Filter, FilteredTotals, Keyed, LinkKind, Tree};
+
+    /// The moment the downloads' ages are counted from.
+    const NOW: u32 = 2_000_000_000;
+    const X_SIZE: u64 = 10;
+    const Y_SIZE: u64 = 20;
+    const Z_SIZE: u64 = 40;
+
+    /// The root with a link on it, a junction folder `a` (marked downloaded too) holding `x` (a symbolic link, 2
+    /// streams, downloaded from b.com a year and a second ago), `y` (1 stream, from a.com a year ago to the second) and
+    /// `z` (from b.com, now).
+    fn drive() -> Tree {
+        let mut t = empty();
+        let root = add(&mut t, "C:\\", 0, 0, true);
+        let a = add(&mut t, "a", root, 0, true);
+        let x = add(&mut t, "x", a, X_SIZE, false);
+        let y = add(&mut t, "y", a, Y_SIZE, false);
+        let z = add(&mut t, "z", a, Z_SIZE, false);
+        t.finish(root);
+        t.mtime[x as usize] = NOW - YEAR - 1;
+        t.mtime[y as usize] = NOW - YEAR;
+        t.mtime[z as usize] = NOW;
+        t.side.links = Keyed::from_unsorted(vec![
+            (root, LinkKind::Junction),
+            (a, LinkKind::Junction),
+            (x, LinkKind::SymbolicLink),
+        ]);
+        t.side.streams = Keyed::from_unsorted(vec![(x, 2), (y, 1)]);
+        t.side.downloads = vec![a, x, y, z];
+        for source in [
+            &b"https://folder.com/"[..],
+            b"https://b.com/x.zip",
+            b"https://a.com/y.zip",
+            b"https://b.com/z.zip",
+        ] {
+            t.side.download_sources.push(source);
+        }
+        t
+    }
+
+    #[test]
+    fn the_side_tables_count_links_streams_and_downloads_below_the_root() {
+        let facts = side_facts(&drive(), None, NOW);
+        assert_eq!(
+            facts.links[usize::from(LinkKind::Junction.code())],
+            1,
+            "the root is not counted"
+        );
+        assert_eq!(facts.links[usize::from(LinkKind::SymbolicLink.code())], 1);
+        assert_eq!(facts.streams, 2, "entries with a stream, not streams");
+        assert_eq!(
+            facts.downloads,
+            (3, X_SIZE + Y_SIZE + Z_SIZE),
+            "a folder is no download"
+        );
+        assert_eq!(
+            facts.old_downloads,
+            (1, X_SIZE),
+            "a year to the second is not older than a year"
+        );
+        assert_eq!(facts.source, Some(("b.com".to_owned(), 2)));
+    }
+
+    #[test]
+    fn the_side_tables_count_only_what_passes_the_filter() {
+        let tree = drive();
+        let mut totals = FilteredTotals::default();
+        totals.compute(
+            &tree,
+            &Filter {
+                size: Y_SIZE..=Y_SIZE,
+                ..Filter::default()
+            },
+        );
+        let facts = side_facts(&tree, Some(&totals), NOW);
+        assert_eq!(facts.downloads, (1, Y_SIZE));
+        assert_eq!(facts.streams, 1);
+        assert_eq!(facts.source, Some(("a.com".to_owned(), 1)));
+    }
+
+    #[test]
+    fn of_hosts_with_as_many_downloads_the_first_by_name_is_the_main_source() {
+        let mut tree = drive();
+        // x names no source, y comes from b.com and z from a.com: one each, a.com first by name.
+        tree.side.download_sources = Default::default();
+        for source in [
+            &b""[..],
+            b"",
+            b"https://b.com/y.zip",
+            b"https://a.com/z.zip",
+        ] {
+            tree.side.download_sources.push(source);
+        }
+        let facts = side_facts(&tree, None, NOW);
+        assert_eq!(facts.source, Some(("a.com".to_owned(), 1)));
+    }
+
+    /// A drive of 3 million files: its smallest share is one file, 3.3e-5 %.
+    const ONE_OF_3M: f32 = 100.0 / 3.0e6;
+
+    #[test]
+    fn a_typical_drives_axis_ends_at_100_percent() {
+        let lowest = lowest_decade(ONE_OF_3M);
+        assert_eq!(lowest, -5);
+        let ticks = decades(lowest);
+        let values: Vec<f32> = ticks.iter().map(|t| t.value).collect();
+        assert_eq!(values.last(), Some(&PERCENT), "{values:?}");
+        assert!(values.iter().all(|&v| v <= PERCENT), "{values:?}");
+        assert_eq!(ticks.len(), 4, "0.1 %, 1 %, 10 %, 100 %");
+    }
 
     #[test]
     fn the_numbers_are_a_title_then_each_card_with_its_rows() {

@@ -9,12 +9,9 @@
 mod support;
 
 use std::cell::RefCell;
-use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use diskdome_platform::clipboard::ClipEffect;
 use diskdome_ui::commands::{self, Command, CommandState};
-use diskdome_ui::context_menu::{self, Shell};
 use diskdome_ui::generated::{
     CommandReason, ExploreApi, ItemSource, MainWindow, MenuEntryKind, SelectionApi,
 };
@@ -24,6 +21,7 @@ use dome_ui_headless::access::named;
 use i_slint_backend_testing::AccessibleRole;
 use slint::{ComponentHandle, Model};
 use support::scan::{GIB, open_main, scan_to_the_end, select, show_files, tab};
+use support::shell::{Heard, fake_shell};
 
 /// The entries of the fake walk's tree (`support::scan::found`), in the order they were pushed.
 const USERS: u32 = 1;
@@ -36,35 +34,6 @@ const MANY: usize = 11;
 /// Where the test asks for the items' menu, in Explore's coordinates.
 const MENU_X: f32 = 40.0;
 const MENU_Y: f32 = 50.0;
-
-/// What the fake shell was asked: the paths opened and the texts put on the clipboard.
-#[derive(Default)]
-struct Heard {
-    opened: Vec<PathBuf>,
-    texts: Vec<String>,
-}
-
-/// A shell that only writes down what it is asked.
-fn fake_shell() -> Rc<RefCell<Heard>> {
-    let heard = Rc::new(RefCell::new(Heard::default()));
-    let opened = Rc::clone(&heard);
-    let texts = Rc::clone(&heard);
-    context_menu::use_shell(Shell {
-        open: Box::new(move |path: &Path| {
-            opened.borrow_mut().opened.push(path.to_path_buf());
-            true
-        }),
-        show_in_explorer: Box::new(|_: &[PathBuf]| true),
-        properties: Box::new(|_: &Path| true),
-        open_terminal: Box::new(|_: &Path| true),
-        set_text: Box::new(move |text: &str| {
-            texts.borrow_mut().texts.push(text.to_owned());
-            true
-        }),
-        set_files: Box::new(|_: &[PathBuf], _: ClipEffect| true),
-    });
-    heard
-}
 
 /// The main window with C: scanned to its end and shown, a fake shell, and C:'s name.
 fn scanned() -> (Headless, MainWindow, Rc<RefCell<Heard>>, String) {

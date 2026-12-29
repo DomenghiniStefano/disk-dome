@@ -2,31 +2,31 @@
 //! filters come from») in the main window over fake drives (`support/scan.rs`) whose walks find `drive`: the rows count
 //! the fixture; a row opens Explore with its chip (added to the filters in force) or its entry selected; a filter counts
 //! again; «Copy the numbers» gives the rows as text; a walk says «Not available folder by folder» where the drive's index
-//! is needed, a drive with its index shows its owners and its NTFS facts; three columns at 960 px.
+//! is needed, a drive with its index shows its owners (named again when Windows names them) and its NTFS facts; three
+//! columns at 960 px.
 
 #![cfg(feature = "kit")]
 
 mod support;
 
-use std::cell::RefCell;
-use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use diskdome_core::{Keyed, LinkKind, Tree, VolumeFacts, attr};
-use diskdome_platform::clipboard::ClipEffect;
-use diskdome_ui::context_menu::{self, Shell};
-use diskdome_ui::filters;
+use diskdome_platform::accounts::AccountName;
 use diskdome_ui::generated::{
     ExploreApi, FiltersApi, MainWindow, NavApi, Section, StatCard, StatisticsApi, TableKind,
     TableRow,
 };
 use diskdome_ui::table_cells::size_text;
+use diskdome_ui::{filters, owners};
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::only;
 use dome_ui_headless::waits::PAST_BASE;
 use i_slint_backend_testing::AccessibleRole;
 use slint::{ComponentHandle, Model, ModelRc};
 use support::scan::{GIB, open_main_with, scan_to_the_end, wait_until};
+use support::shell::fake_shell;
 use support::tree::{add, empty};
 
 /// The hidden note's bytes: under 4 KB.
@@ -35,6 +35,27 @@ const NOTE: u64 = 100;
 const SYSTEM_SID: [u8; 12] = [1, 1, 0, 0, 0, 0, 0, 5, 18, 0, 0, 0];
 /// The security descriptor number the fixture's files share.
 const SECURITY: u16 = 260;
+/// The name the fake lookup gives every owner, once the test lets it answer.
+const NAMED: &str = "tester";
+/// The fake lookup answers once this is set.
+static MAY_NAME: AtomicBool = AtomicBool::new(false);
+/// Longer than any test waits for the names.
+const NAMING_LIMIT: Duration = Duration::from_secs(10);
+/// How often the fake lookup looks at `MAY_NAME`.
+const NAMING_POLL: Duration = Duration::from_millis(1);
+
+/// A lookup of the owners' names that answers only once the test sets `MAY_NAME`, as a slow domain controller would.
+fn late_name_of(_sid: &[u8]) -> Option<AccountName> {
+    let started = Instant::now();
+    while !MAY_NAME.load(Ordering::SeqCst) && started.elapsed() < NAMING_LIMIT {
+        std::thread::sleep(NAMING_POLL);
+    }
+    Some(AccountName {
+        short: NAMED.to_owned(),
+        full: format!("PC\\{NAMED}"),
+    })
+}
+
 /// The rows of the cards the tests open, in `src/statistics.rs`'s order.
 const HIDDEN_ROW: i32 = 0;
 const SMALL_BAND_ROW: i32 = 0;
@@ -66,9 +87,7 @@ fn drive(root: &str) -> Tree {
 /// are read.
 fn indexed(root: &str) -> Tree {
     let mut tree = drive(root);
-    for i in 0..tree.len() {
-        tree.security[i] = SECURITY;
-    }
+    tree.security.fill(SECURITY);
     tree.side.owner_sids.push(&SYSTEM_SID);
     tree.side.owners = Keyed::from_unsorted(vec![(u32::from(SECURITY), 0)]);
     let users = 1;
@@ -216,23 +235,12 @@ fn the_folder_with_most_files_is_selected_in_explore() {
 /// § 4.6: «Copy the numbers» puts the rows on the clipboard as text, a tab between the cells.
 #[test]
 fn copy_the_numbers_gives_every_row_as_text() {
-    let copied = Rc::new(RefCell::new(Vec::<String>::new()));
     let (mut headless, window) = statistics_of_c(drive);
-    let heard = Rc::clone(&copied);
-    context_menu::use_shell(Shell {
-        open: Box::new(|_: &Path| true),
-        show_in_explorer: Box::new(|_: &[PathBuf]| true),
-        properties: Box::new(|_: &Path| true),
-        open_terminal: Box::new(|_: &Path| true),
-        set_text: Box::new(move |text: &str| {
-            heard.borrow_mut().push(text.to_owned());
-            true
-        }),
-        set_files: Box::new(|_: &[PathBuf], _: ClipEffect| true),
-    });
+    let heard = fake_shell();
     window.global::<StatisticsApi>().invoke_copy_requested();
     headless.settle();
-    let copied = copied.borrow();
+    let heard = heard.borrow();
+    let copied = &heard.texts;
     assert_eq!(copied.len(), 1, "one text");
     let text = &copied[0];
     assert!(text.starts_with("Statistics of C:\r\n"), "{text}");
@@ -295,4 +303,29 @@ fn three_columns_at_the_smallest_width() {
     assert!(x("Content") < x("Sizes") && x("Sizes") < x("Owners"));
     assert_eq!(y("Content"), y("Sizes"));
     assert_eq!(y("Sizes"), y("Owners"));
+}
+
+/// § 4.6: the owners show by SID until Windows names them, then by name, without a filter or a scan changing.
+#[test]
+fn the_owners_are_named_when_windows_names_them() {
+    let (mut headless, window, _walks) = open_main_with(indexed);
+    owners::use_name_of(late_name_of);
+    scan_to_the_end(&mut headless, &window, 0);
+    window.global::<NavApi>().invoke_go(Section::Statistics);
+    let api = window.global::<StatisticsApi>();
+    wait_until(&mut headless, || {
+        api.get_counted() && api.get_drive() == "C:"
+    });
+    let label = || {
+        api.get_owners()
+            .row_data(0)
+            .map(|bar| bar.label.to_string())
+    };
+    assert_eq!(
+        label().as_deref(),
+        Some("S-1-5-18"),
+        "by SID before the names"
+    );
+    MAY_NAME.store(true, Ordering::SeqCst);
+    wait_until(&mut headless, || label().as_deref() == Some(NAMED));
 }

@@ -22,7 +22,7 @@ use diskdome_core::{
 use diskdome_platform::clock::offset_at;
 use slint::{Color, ComponentHandle, SharedString, Weak};
 
-use crate::counting::{Count, Counting, Key};
+use crate::counting::{self, Count, Counting, Key, Refresh};
 use crate::explore_tree::read;
 use crate::file_types::{Look, WindowLook};
 use crate::filters;
@@ -188,27 +188,20 @@ pub fn show(window: &MainWindow) {
     let filtered = filters::totals(&drive.name);
     let api = window.global::<TimelineApi>();
     api.set_drive(drive.name.clone());
-    let on_screen = with(|t| {
-        t.shown
-            .as_ref()
-            .map(|s| s.key.is_of(&drive.name, &tree, filtered.as_ref()))
-    })
-    .flatten();
-    if on_screen == Some(true) {
-        return;
-    }
-    let kept = with(|t| t.counting.kept(&drive.name, &tree, filtered.as_ref())).flatten();
-    match kept {
-        Some((at, current)) => {
-            show_kept(window, at);
-            if current {
-                return;
-            }
-        }
-        None => {
+    let refresh = with(|t| {
+        let shown = t.shown.as_ref().map(|s| &s.key);
+        t.counting
+            .refresh(shown, &drive.name, &tree, filtered.as_ref())
+    });
+    let wanted = refresh.unwrap_or(Refresh::Uncounted).apply(
+        |at| show_kept(window, at),
+        || {
             with(|t| t.shown = None);
             api.set_counted(false);
-        }
+        },
+    );
+    if !wanted {
+        return;
     }
     let job = Job {
         key: Key::new(&drive.name, &tree, filtered.as_ref()),
@@ -241,12 +234,8 @@ fn count(job: Job) -> Counted {
 /// Every `scan::POLL` while a count runs: the count that ended shown when it is current (`Counting::ended_shown`) and
 /// the section is shown.
 fn poll() {
-    let Some((window, at)) = with(|t| t.counting.ended_shown(&t.window)).flatten() else {
-        return;
-    };
-    if window.global::<NavApi>().get_section() == Section::Timeline {
-        show_kept(&window, at);
-    }
+    let ended = with(|t| t.counting.ended_shown(&t.window)).flatten();
+    counting::show_ended(ended, Section::Timeline, show_kept);
 }
 
 /// The count kept at `at` on screen: its bars and cells with their labels and tooltips.
