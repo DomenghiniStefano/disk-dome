@@ -146,6 +146,7 @@ slint-compiler crates/ui/ui/dev-app.slint -L dome-ui=crates/dome-ui/ui/slint-pro
 ./scripts/proof.ps1                 # step 3 go / no-go on this PC's C: (asks for admin once)
 ./scripts/installer.ps1             # the Windows installer (Inno Setup 7, installer/diskdome.iss) into target\installer
 cargo run -p diskdome-cli --release -- summary C: --out FILE   # write, time and read back a scan summary (§ 12 test 14)
+cargo run -p diskdome-cli --release -- summary-list --synthetic 60   # time the list of 60 saved summaries
 cargo run -p diskdome-cli -- elevated-scan C:   # scan mode 1 end to end, from a normal prompt (builds the scanner first: cargo build -p diskdome-scanner)
 cargo run -p diskdome-cli --release -- views --synthetic 14300000   # time the views' numbers and their extra memory
 cargo run -p diskdome-cli -- usn C: 30          # read C:'s USN journal as this user for 30 s and print the changes (live updates)
