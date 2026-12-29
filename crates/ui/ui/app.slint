@@ -63,6 +63,7 @@ import { SystemDeleteDialog } from "screens/delete-system-dialog.slint";
 import { ActionDetailsDialog } from "screens/action-details-dialog.slint";
 import { CloseDialog } from "screens/close-dialog.slint";
 import { NetworkPathDialog } from "screens/network-path-dialog.slint";
+import { SettingsDialog } from "screens/settings-dialog.slint";
 
 // Answered by Rust on every window (`src/design_system.rs`, which calls `dome_ui::install!`). One name per line, in
 // byte order (capitals before lowercase: `TabNav` before `TableNav`; rule `sorted-lists`): a new component adds its
@@ -470,6 +471,12 @@ export component MainWindow inherits DomeWindow {
 
     // § 6.17: «Network path…».
     NetworkPathDialog {
+        width: 100%;
+        height: 100%;
+    }
+
+    // § 6.10: Settings.
+    SettingsDialog {
         width: 100%;
         height: 100%;
     }

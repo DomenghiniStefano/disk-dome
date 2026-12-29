@@ -1,0 +1,30 @@
+// Settings › File Explorer (§ 6.10, § 6.20): the switch «Show "Analyze with DiskDome" on folders and drives», disabled
+// with «Not available yet» until File Explorer's entry exists, its caption saying where the entry shows.
+//
+// Not done: the entry itself and the command line `diskdome.exe <path>` (§ 6.20, their own card), so the switch only
+// shows the value kept and the command line is not offered.
+
+import { Size, Spacing, Switch } from "@dome-ui";
+import { CommandReason, CommandTexts } from "commands.slint";
+import { SettingRow } from "settings-row.slint";
+import { SettingsApi } from "settings-api.slint";
+
+export component SettingsExplorer inherits VerticalLayout {
+    property <string> entry-caption: @tr("Also on the background of an open folder; on Windows 11 it is under \"Show more options\".");
+
+    spacing: Spacing.group-gap;
+
+    SettingRow {
+        label: @tr("Menu entry");
+        caption: root.entry-caption;
+        anchor-height: Size.choice-h;
+
+        Switch {
+            text: @tr("Show \"Analyze with DiskDome\" on folders and drives");
+            checked: SettingsApi.explorer-entry;
+            enabled: false;
+            tooltip: CommandTexts.reason(CommandReason.not-yet);
+            accessible-description: root.entry-caption;
+        }
+    }
+}

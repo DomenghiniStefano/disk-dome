@@ -1,0 +1,95 @@
+// Settings › Scan (§ 6.10): the mode as § 6.7's three cards (`ScanModeCards`; the service's «Not available yet»: it comes
+// after v1) with rule 4's caption, live updates, the rescan at launch, and one check box per drive. Each choice goes to
+// Rust (`SettingsApi`), which keeps it in the settings; the mode chosen applies to the next scan.
+//
+// Not done: what live updates and the rescan at launch turn on (their cards), so these switches are only kept.
+
+import {
+    Checkbox,
+    CheckboxState,
+    OptionCardGroup,
+    Size,
+    Spacing,
+    Switch,
+} from "@dome-ui";
+import { DriveLook } from "../components/drive.slint";
+import { ScanApi } from "scan-api.slint";
+import { ScanModeCards } from "scan-mode-line.slint";
+import { SettingRow } from "settings-row.slint";
+import { SettingsApi, SettingsSwitch } from "settings-api.slint";
+
+export component SettingsScan inherits VerticalLayout {
+    // The mode's card: a click replaces the group's binding, so a mode changed elsewhere (the defaults restored) is
+    // handed to it again.
+    property <int> mode-card: ScanModeCards.card(ScanApi.mode);
+    property <string> mode-caption: @tr("The interface never runs as administrator: the permission is only for the small index reader.");
+    property <string> live-caption: @tr("From NTFS's journal; not on folder walks and network paths.");
+    property <string> launch-caption: @tr("Folders and network paths rescan only when asked.");
+    property <string> drives-caption: @tr("Shown in Start and in the \"+\" menu.");
+
+    changed mode-card => {
+        modes.current-index = self.mode-card;
+    }
+
+    spacing: Spacing.group-gap;
+
+    SettingRow {
+        label: @tr("Mode");
+        caption: root.mode-caption;
+
+        modes := OptionCardGroup {
+            current-index: root.mode-card;
+            items: ScanModeCards.items;
+            accessible-label: @tr("Mode");
+            selected(index) => {
+                SettingsApi.scan-mode-chosen(ScanModeCards.mode(index));
+            }
+        }
+    }
+
+    SettingRow {
+        label: @tr("Live updates");
+        caption: root.live-caption;
+        anchor-height: Size.choice-h;
+
+        Switch {
+            // The control and Rust both write it (Rust as the defaults come back).
+            checked <=> SettingsApi.live-updates;
+            accessible-label: @tr("Live updates");
+            accessible-description: root.live-caption;
+            toggled(on) => {
+                SettingsApi.toggled(SettingsSwitch.live-updates, on);
+            }
+        }
+    }
+
+    SettingRow {
+        label: @tr("At launch");
+        caption: root.launch-caption;
+        anchor-height: Size.choice-h;
+
+        Switch {
+            text: @tr("Rescan NTFS drives when you open DiskDome");
+            checked <=> SettingsApi.rescan-at-launch;
+            accessible-description: root.launch-caption;
+            toggled(on) => {
+                SettingsApi.toggled(SettingsSwitch.rescan-at-launch, on);
+            }
+        }
+    }
+
+    SettingRow {
+        label: @tr("Drives");
+        caption: root.drives-caption;
+        anchor-height: Size.choice-h;
+
+        for row in SettingsApi.drives: Checkbox {
+            text: DriveLook.title(row.drive);
+            state: row.shown ? CheckboxState.checked : CheckboxState.unchecked;
+            accessible-description: root.drives-caption;
+            toggled(state) => {
+                SettingsApi.drive-toggled(row.drive.name, state == CheckboxState.checked);
+            }
+        }
+    }
+}

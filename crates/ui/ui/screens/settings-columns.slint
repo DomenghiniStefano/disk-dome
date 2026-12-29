@@ -1,0 +1,107 @@
+// Settings › Columns (§ 6.10): the Tree's and the File list's columns as check boxes, the same rows as their tables'
+// «Columns…» menus (`ExploreApi.columns-menu`, `list-columns-menu`: Name always shown, disabled with its reason), each
+// list with «Restore». A tick shows or hides the column in Explore at once (Rust's own answers to the menus); order and
+// widths are changed by dragging in the table.
+
+import {
+    Button,
+    ButtonSize,
+    Checkbox,
+    CheckboxState,
+    InkTone,
+    Label,
+    LabelWrap,
+    MenuEntry,
+    MenuEntryKind,
+    Spacing,
+    TypeStep,
+} from "@dome-ui";
+import { ExploreApi } from "explore-api.slint";
+
+// One row of a «Columns…» menu: its section title, or a column's check box.
+component ColumnEntry inherits VerticalLayout {
+    in property <MenuEntry> entry;
+
+    callback toggled(id: string);
+
+    if root.entry.kind == MenuEntryKind.section: Label {
+        text: root.entry.label;
+        step: TypeStep.caption-strong;
+        tone: InkTone.muted;
+    }
+
+    if root.entry.kind == MenuEntryKind.checkbox: Checkbox {
+        text: root.entry.label;
+        state: root.entry.checked ? CheckboxState.checked : CheckboxState.unchecked;
+        enabled: !root.entry.disabled;
+        tooltip: root.entry.reason;
+        toggled => {
+            root.toggled(root.entry.id);
+        }
+    }
+}
+
+// A table's «Columns…» rows, then «Restore».
+component ColumnList inherits VerticalLayout {
+    in property <[MenuEntry]> entries;
+    // «Restore»'s name for a screen reader: which table's columns.
+    in property <string> restore-label;
+
+    callback toggled(id: string);
+    callback restore-clicked();
+
+    spacing: Spacing.space-8;
+
+    for entry in root.entries: ColumnEntry {
+        entry: entry;
+        toggled(id) => {
+            root.toggled(id);
+        }
+    }
+
+    HorizontalLayout {
+        alignment: start;
+
+        Button {
+            text: @tr("Restore");
+            size: ButtonSize.small;
+            accessible-label: root.restore-label;
+            clicked => {
+                root.restore-clicked();
+            }
+        }
+    }
+}
+
+export component SettingsColumns inherits VerticalLayout {
+    spacing: Spacing.group-gap;
+
+    ColumnList {
+        entries: ExploreApi.columns-menu;
+        restore-label: @tr("Restore the Tree's columns");
+        toggled(id) => {
+            ExploreApi.column-toggled(id);
+        }
+        restore-clicked => {
+            ExploreApi.columns-restore-requested();
+        }
+    }
+
+    ColumnList {
+        entries: ExploreApi.list-columns-menu;
+        restore-label: @tr("Restore the File list's columns");
+        toggled(id) => {
+            ExploreApi.list-column-toggled(id);
+        }
+        restore-clicked => {
+            ExploreApi.list-columns-restore-requested();
+        }
+    }
+
+    Label {
+        text: @tr("Order and widths are changed by dragging the headers in the table.");
+        step: TypeStep.caption;
+        tone: InkTone.muted;
+        wrap: LabelWrap.word;
+    }
+}

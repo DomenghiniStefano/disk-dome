@@ -1,0 +1,129 @@
+// Settings › Appearance (§ 6.10): the theme (following Windows even when it changes), the density with a live preview of
+// three table rows, the map's style as eight tiles (each a small live map drawn by the treemap's own renderer,
+// `src/settings_dialog.rs`, the chosen one with its `accent` edge), the map's colours and names (also in the map's
+// menu). Each choice goes to Rust (`SettingsApi`), which applies it to the window at once.
+
+import {
+    MapStyle,
+    OptionCardGroup,
+    OptionCardLayout,
+    SegmentedControl,
+    Size,
+    Spacing,
+    Table,
+} from "@dome-ui";
+import { MapTexts } from "map-options.slint";
+import { SettingRow } from "settings-row.slint";
+import { SettingsApi, SettingsChoice } from "settings-api.slint";
+
+export component SettingsAppearance inherits VerticalLayout {
+    // Three tiles to a row fit the section's width beside the label's column.
+    property <int> tile-columns: 3;
+    property <string> theme-caption: @tr("\"Like Windows\" follows Windows, also when it changes.");
+    property <string> density-caption: @tr("Compact fits more rows in the tables.");
+    property <string> palette-caption: @tr("The file types' colours in the map.");
+    property <string> names-caption: @tr("Also in the map's menu.");
+
+    spacing: Spacing.group-gap;
+
+    SettingRow {
+        label: @tr("Theme");
+        caption: root.theme-caption;
+
+        SegmentedControl {
+            // The control and Rust both write the choice (Rust as the defaults come back).
+            current-index <=> SettingsApi.theme;
+            accessible-label: @tr("Theme");
+            accessible-description: root.theme-caption;
+            items: [{ text: @tr("Like Windows") }, { text: @tr("Dark") }, { text: @tr("Light") }];
+            selected(index) => {
+                SettingsApi.chosen(SettingsChoice.theme, index);
+            }
+        }
+    }
+
+    SettingRow {
+        label: @tr("Density");
+        caption: root.density-caption;
+
+        SegmentedControl {
+            current-index <=> SettingsApi.density;
+            accessible-label: @tr("Density");
+            accessible-description: root.density-caption;
+            items: [{ text: @tr("Normal") }, { text: @tr("Compact") }];
+            selected(index) => {
+                SettingsApi.chosen(SettingsChoice.density, index);
+            }
+        }
+
+        // Its rows follow the density at once, as every table of the window does.
+        Table {
+            height: Size.header-row + SettingsApi.preview-rows.length * Size.row;
+            label: @tr("Density preview");
+            column-resize: false;
+            column-reorder: false;
+            column-sort: false;
+            columns: SettingsApi.preview-columns;
+            columns-width: Size.column-name + Size.column-size;
+            rows: SettingsApi.preview-rows;
+        }
+    }
+
+    SettingRow {
+        label: @tr("Map style");
+
+        OptionCardGroup {
+            current-index <=> SettingsApi.map-style;
+            layout: OptionCardLayout.tile;
+            columns: root.tile-columns;
+            accessible-label: @tr("Map style");
+            // In `MapStyle`'s order, as Rust draws the tiles.
+            items: [
+                { title: MapTexts.style(MapStyle.vignette), image: SettingsApi.style-previews[0] },
+                {
+                    title: MapTexts.style(MapStyle.diagonal-light),
+                    image: SettingsApi.style-previews[1]
+                },
+                { title: MapTexts.style(MapStyle.mosaic), image: SettingsApi.style-previews[2] },
+                { title: MapTexts.style(MapStyle.structure), image: SettingsApi.style-previews[3] },
+                { title: MapTexts.style(MapStyle.flat), image: SettingsApi.style-previews[4] },
+                { title: MapTexts.style(MapStyle.cushion), image: SettingsApi.style-previews[5] },
+                { title: MapTexts.style(MapStyle.relief), image: SettingsApi.style-previews[6] },
+                { title: MapTexts.style(MapStyle.folders), image: SettingsApi.style-previews[7] },
+            ];
+            selected(index) => {
+                SettingsApi.chosen(SettingsChoice.map-style, index);
+            }
+        }
+    }
+
+    SettingRow {
+        label: @tr("Map colours");
+        caption: root.palette-caption;
+
+        SegmentedControl {
+            current-index <=> SettingsApi.map-palette;
+            accessible-label: @tr("Map colours");
+            accessible-description: root.palette-caption;
+            items: [{ text: @tr("Standard") }, { text: @tr("Soft") }, { text: @tr("Vivid") }];
+            selected(index) => {
+                SettingsApi.chosen(SettingsChoice.map-palette, index);
+            }
+        }
+    }
+
+    SettingRow {
+        label: @tr("Map names");
+        caption: root.names-caption;
+
+        SegmentedControl {
+            current-index <=> SettingsApi.map-names;
+            accessible-label: @tr("Map names");
+            accessible-description: root.names-caption;
+            items: [{ text: @tr("None") }, { text: @tr("Few") }, { text: @tr("Many") }, { text: @tr("All") }];
+            selected(index) => {
+                SettingsApi.chosen(SettingsChoice.map-names, index);
+            }
+        }
+    }
+}

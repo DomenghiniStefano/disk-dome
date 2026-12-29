@@ -1,0 +1,32 @@
+// One row of a Settings section (§ 6.10): the label in its 150 px column (Dome UI's `FormRow`), the control, then one
+// `caption` line on what it does under the control. The control carries the label and the caption itself, as its
+// accessible name and description (Slint 1.19 has no «labelled by»).
+
+import { FormRow, InkTone, Label, LabelWrap, Size, TypeStep } from "@dome-ui";
+
+export component SettingRow {
+    in property <string> label;
+    // The line under the control; none when empty.
+    in property <string> caption;
+    // The height of the control's first line, on which the label is centred (`FormRow`).
+    in property <length> anchor-height: Size.control;
+
+    FormRow {
+        label: root.label;
+        anchor-height: root.anchor-height;
+
+        VerticalLayout {
+            spacing: Size.field-gap;
+            alignment: start;
+
+            @children
+
+            if root.caption != "": Label {
+                text: root.caption;
+                step: TypeStep.caption;
+                tone: InkTone.muted;
+                wrap: LabelWrap.word;
+            }
+        }
+    }
+}

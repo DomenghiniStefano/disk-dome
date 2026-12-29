@@ -1,0 +1,99 @@
+// Settings › General (§ 6.10): the language (applies at the next launch), the units with a 1 TB drive's size in them,
+// the CSV files' separator, and the notification at the end of a scan. Each choice goes to Rust (`SettingsApi`).
+
+import {
+    SegmentedControl,
+    Select,
+    Size,
+    Spacing,
+    Switch,
+} from "@dome-ui";
+import { SettingRow } from "settings-row.slint";
+import {
+    SettingsApi,
+    SettingsChoice,
+    SettingsLook,
+    SettingsSwitch,
+} from "settings-api.slint";
+
+export component SettingsGeneral inherits VerticalLayout {
+    // Windows' language in the interface's words: the interface is in it when DiskDome started «Like Windows».
+    property <string> windows-language: @tr("Windows language" => "English");
+    property <string> language-caption: @tr("Applies the next time you open DiskDome.");
+    property <string> units-caption: SettingsLook.units-example(SettingsApi.units, SettingsApi.example);
+    property <string> csv-caption: @tr("The separator of exported CSV files. \"Like Windows\" uses the regional list separator, which Excel expects on a double-click.");
+
+    spacing: Spacing.group-gap;
+
+    SettingRow {
+        label: @tr("Language");
+        caption: root.language-caption;
+
+        Select {
+            // The control and Rust both write the choice (Rust as the defaults come back).
+            current-index <=> SettingsApi.language;
+            label: @tr("Language");
+            entries: [
+                {
+                    label: SettingsApi.windows-language-known ? @tr("Like Windows ({0})", root.windows-language) : @tr("Like Windows")
+                },
+                { label: @tr("Italian") },
+                { label: @tr("English") },
+            ];
+            selected(index) => {
+                SettingsApi.chosen(SettingsChoice.language, index);
+            }
+        }
+    }
+
+    SettingRow {
+        label: @tr("Units");
+        caption: root.units-caption;
+
+        SegmentedControl {
+            current-index <=> SettingsApi.units;
+            accessible-label: @tr("Units");
+            accessible-description: root.units-caption;
+            items: [
+                { text: @tr("Like File Explorer") },
+                { text: @tr("Binary ({0})", SettingsApi.binary-unit) },
+                { text: @tr("Decimal") },
+            ];
+            selected(index) => {
+                SettingsApi.chosen(SettingsChoice.units, index);
+            }
+        }
+    }
+
+    SettingRow {
+        label: @tr("CSV files");
+        caption: root.csv-caption;
+
+        Select {
+            current-index <=> SettingsApi.csv;
+            label: @tr("CSV files");
+            entries: [
+                { label: @tr("Like Windows ( {0} )", SettingsApi.list-separator) },
+                { label: @tr("Comma") },
+                { label: @tr("Semicolon") },
+                { label: @tr("CSV separator" => "Tab") },
+            ];
+            selected(index) => {
+                SettingsApi.chosen(SettingsChoice.csv, index);
+            }
+        }
+    }
+
+    SettingRow {
+        label: @tr("Notifications");
+        anchor-height: Size.choice-h;
+
+        Switch {
+            text: @tr("Tell me when a scan ends and DiskDome is not in front");
+            checked <=> SettingsApi.notify-scan-end;
+            toggled(on) => {
+                SettingsApi.toggled(SettingsSwitch.notify-scan-end, on);
+            }
+        }
+    }
+}

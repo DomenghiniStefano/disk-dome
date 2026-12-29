@@ -8,7 +8,7 @@
 //! The map styles' tiles are drawn by the treemap's own renderer on a small fixed tree.
 
 use diskdome_core::FileCategory;
-use diskdome_treemap::{Colouring, Fill, Layout, MapStyle, Renderer, SimpleTree};
+use diskdome_treemap::{Fill, Layout, MapStyle, Renderer, SimpleTree};
 use slint::{ComponentHandle, Image, Model, SharedString};
 
 use crate::commands::{self, Command};
@@ -22,7 +22,7 @@ use crate::generated::{
 use crate::map_view::{self, Colours};
 use crate::settings::{self, CsvSeparator, Language, SavedScanMode, Settings, ThemeChoice, Units};
 use crate::table_cells::{self, cell, flat_row, set_units, size_cell, size_text};
-use crate::{explore, model, navigation, to_int};
+use crate::{explore, model, navigation};
 
 /// The controls' items, in § 6.10's order: each index the dialog hands back is a place in one of these.
 const LANGUAGES: [Language; 3] = [Language::LikeWindows, Language::Italian, Language::English];
@@ -68,7 +68,12 @@ const NAME_CHARS: u16 = 4;
 
 /// The place of `value` among `all`, 0 when it is not there.
 fn index_of<T: PartialEq>(all: &[T], value: &T) -> i32 {
-    all.iter().position(|item| item == value).map_or(0, to_int)
+    place(all.iter().position(|item| item == value))
+}
+
+/// A place found in a list of a few items as Slint's index, 0 when none.
+fn place(found: Option<usize>) -> i32 {
+    found.and_then(|at| i32::try_from(at).ok()).unwrap_or(0)
 }
 
 /// The item at `index` of `all`, none out of range.
@@ -302,12 +307,11 @@ pub fn show(window: &MainWindow) {
     api.set_density(index_of(&DENSITIES, &s.compact));
     api.set_map_style(index_of(&MapStyle::ALL, &s.map_style));
     api.set_map_palette(index_of(&PALETTES, &s.map_palette));
-    api.set_map_names(
+    api.set_map_names(place(
         NAMES
             .iter()
-            .position(|&names| explore_map::names(names) == s.map_names)
-            .map_or(0, to_int),
-    );
+            .position(|&names| explore_map::names(names) == s.map_names),
+    ));
     api.set_notify_scan_end(s.notify_scan_end);
     api.set_live_updates(s.live_updates);
     api.set_rescan_at_launch(s.rescan_at_launch);
@@ -387,7 +391,7 @@ fn preview(
         &layout,
         style,
         &colours.theme,
-        Fill::new(Colouring::Category, &colours.palette, &colours.ramp),
+        Fill::Category(&colours.palette),
         None,
         &mut pixels,
     );
