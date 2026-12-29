@@ -2,7 +2,8 @@
 // segmented controls): «Shape» Rectangles · Rings · Layers, «Colours» File type · Age, «Names» None · Few · Many · All,
 // then the style the rectangles are drawn in with «Change in Settings», and under a line «Save as image…» and «Copy as
 // image». Each choice is written in `ExploreApi` and said with `map-options-chosen`; Rust draws again and keeps it
-// (`src/explore_map.rs`). What is not built yet is disabled with its reason: the Settings window, the export (App 28).
+// (`src/explore_map.rs`). «Change in Settings» closes the popup and opens Settings › Appearance (§ 6.10). What is not
+// built yet is disabled with its reason: the export (App 28).
 
 import {
     BarSeparator,
@@ -29,9 +30,10 @@ import {
     MapNamesChoice,
     MapShape,
 } from "explore-api.slint";
+import { SettingsApi, SettingsSection } from "settings-api.slint";
 
 // The map's words that depend on a value.
-global MapTexts {
+export global MapTexts {
     // A style's name, as Settings › Appearance lists it (§ 4.4 «Styles»).
     public pure function style(style: MapStyle) -> string {
         return style == MapStyle.diagonal-light ? @tr("Diagonal light")
@@ -77,6 +79,10 @@ component MapOptionsPanel inherits VerticalLayout {
     in property <int> tooltip-host;
     property <bool> rectangles: ExploreApi.map-shape == MapShape.rectangles;
     property <string> not-yet: CommandTexts.reason(CommandReason.not-yet);
+
+    // «Change in Settings»: the popup closes before Settings opens over the window.
+    callback settings-asked();
+
     // The options as the controls' indices. Rust writes them too (the settings, `explore_map::set_*`), and a click
     // replaces a control's first binding, so each new value is put back (`changed`, below).
     property <int> shape-index: ExploreApi.map-shape == MapShape.rings ? 1 : ExploreApi.map-shape == MapShape.layers ? 2 : 0;
@@ -183,9 +189,9 @@ component MapOptionsPanel inherits VerticalLayout {
             text: @tr("Change in Settings");
             variant: ButtonVariant.link;
             size: ButtonSize.small;
-            enabled: false;
-            tooltip: root.not-yet;
-            tooltip-host: root.tooltip-host;
+            clicked => {
+                root.settings-asked();
+            }
         }
     }
 
@@ -234,6 +240,10 @@ export component MapOptions {
 
         MapOptionsPanel {
             tooltip-host: popup.tooltip-host;
+            settings-asked => {
+                popup.close();
+                SettingsApi.open(SettingsSection.appearance);
+            }
         }
     }
 }

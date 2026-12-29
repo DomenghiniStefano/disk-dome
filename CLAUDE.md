@@ -130,7 +130,12 @@ has its elevated scanner, `diskdome-scanner` (`crates/scanner`), and the interfa
 to its end leaves its summary in `%LOCALAPPDATA%\DiskDome\scans\<volume serial>\` (`diskdome_core::{Summary, compare}`,
 `docs/architecture.md` › Saved scan summaries); no screen reads them yet. The settings are kept in
 `%LOCALAPPDATA%\DiskDome\settings.txt` (`src/settings.rs`, `docs/architecture.md` › Settings): the language, theme,
-density, units and window size apply at launch, «Like Windows» follows Windows; no Settings window yet. The plan and its status: https://claude.ai/artifact/6b7K1hVhjpupdAURw4CfFP.
+density, units and window size apply at launch, «Like Windows» follows Windows. The Settings dialog
+(`crates/ui/ui/screens/settings-dialog.slint` and its `settings-*.slint` sections, `src/settings_dialog.rs`; Ctrl+,, the
+toolbar, the status bar's mode and unit, the map's «Change in Settings», the scan mode line) changes them at once through
+`settings::update`: General, Appearance (the map styles as tiles drawn by the treemap's renderer), Scan (the mode is
+kept between sessions), Columns, File Explorer; «Restore the defaults…» asks in its bar and keeps the saved filters and
+recent lists. The plan and its status: https://claude.ai/artifact/6b7K1hVhjpupdAURw4CfFP.
 
 ## Commands
 

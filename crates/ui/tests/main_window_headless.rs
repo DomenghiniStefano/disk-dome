@@ -176,7 +176,7 @@ const APP_MENU: [(&str, bool); 7] = [
     ("Export…", false),
     ("Command palette", false),
     ("Keyboard shortcuts", false),
-    ("Settings", false),
+    ("Settings", true),
     ("Help", true),
     ("Report a problem", true),
     ("About DiskDome", false),

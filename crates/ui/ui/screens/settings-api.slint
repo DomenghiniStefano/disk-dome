@@ -1,0 +1,115 @@
+// What the Settings dialog shows and asks (§ 6.10), answered by Rust (`src/settings_dialog.rs`): which section is open,
+// every setting as the place of its value in its control's items (§ 6.10's order, the default first), the figures
+// Rust writes (the unit, the units' example, the list separator), the density preview's rows and the map styles'
+// tiles; and the words that depend on a value (`SettingsLook`). Opened at a section by `open` (Ctrl+, and the toolbar
+// at General; the status bar's mode and unit, the map's «Change in Settings» and the scan mode line at theirs).
+
+import { TableColumn, TableColumnKind, TableRow, Size } from "@dome-ui";
+import { Drive } from "../components/drive.slint";
+import { ScanMode } from "scan-api.slint";
+
+// The dialog's sections, in the side column's order. Saved summaries joins them with its own card.
+export enum SettingsSection { general, appearance, scan, columns, file-explorer }
+
+// A setting chosen among items: `chosen` hands back which and the item's place.
+export enum SettingsChoice { language, units, csv, theme, density, map-style, map-palette, map-names }
+
+// A setting turned on or off: `toggled` hands back which.
+export enum SettingsSwitch { notify-scan-end, live-updates, rescan-at-launch }
+
+// A drive of Settings › Scan, ticked when Start and the «+» menu show it.
+export struct SettingsDrive {
+    drive: Drive,
+    shown: bool,
+}
+
+export global SettingsApi {
+    // Open: written by `open` and by the dialog as it closes, both sides write.
+    in-out property <bool> shown;
+    // The section shown: written by `open` and by the side column.
+    in-out property <SettingsSection> section;
+
+    // Each setting as the place of its value among its control's items: written by Rust from the settings and by the
+    // control the user moves (two-way bound), both sides write.
+    in-out property <int> language;
+    in-out property <int> units;
+    in-out property <int> csv;
+    in-out property <int> theme;
+    in-out property <int> density;
+    in-out property <int> map-style;
+    in-out property <int> map-palette;
+    in-out property <int> map-names;
+    in-out property <bool> notify-scan-end;
+    in-out property <bool> live-updates;
+    in-out property <bool> rescan-at-launch;
+    in property <bool> explorer-entry;
+    in property <[SettingsDrive]> drives;
+
+    // DiskDome started in Windows' language, so the interface's language is Windows' («Like Windows (Italian)»).
+    in property <bool> windows-language-known;
+    // Windows' regional list separator («;»), what «Like Windows» writes CSV files with.
+    in property <string> list-separator;
+    // The unit a size of a gigabyte is written with now («GB», «GiB»): the status bar's.
+    in property <string> unit-text;
+    // The binary units' name of a gigabyte, for «Binary (GiB)».
+    in property <string> binary-unit;
+    // A 1 TB drive's size in the units now («931 GB»).
+    in property <string> example;
+    // The density preview's rows, their sizes in the units now.
+    in property <[TableRow]> preview-rows;
+    // The eight map styles' tiles, in `MapStyle`'s order, drawn in the theme and palette now.
+    in property <[image]> style-previews;
+
+    // The density preview's columns: Explore's Name and Size.
+    out property <[TableColumn]> preview-columns: [
+        { title: @tr("Name"), width: Size.column-name, kind: TableColumnKind.text },
+        { title: @tr("Size"), width: Size.column-size, kind: TableColumnKind.size },
+    ];
+
+    callback chosen(choice: SettingsChoice, index: int);
+    callback toggled(setting: SettingsSwitch, on: bool);
+    // A drive ticked (shown) or unticked, by its name («D:»).
+    callback drive-toggled(name: string, shown: bool);
+    callback scan-mode-chosen(mode: ScanMode);
+    // «Restore» in the bar's question: every setting the dialog shows back as at the start.
+    callback restore-requested();
+    // The dialog opened: Rust gives it the settings now and draws the tiles.
+    callback opened();
+    // The theme changed while it is open: the tiles are drawn again.
+    callback previews-asked();
+
+    public function open(section: SettingsSection) {
+        self.section = section;
+        self.shown = true;
+    }
+}
+
+// The dialog's words that depend on a value.
+export global SettingsLook {
+    // A section's name, in the side column and as the section's title.
+    public pure function section-name(section: SettingsSection) -> string {
+        return section == SettingsSection.appearance ? @tr("Appearance")
+            : section == SettingsSection.scan ? @tr("Scan")
+            : section == SettingsSection.columns ? @tr("Columns")
+            : section == SettingsSection.file-explorer ? @tr("File Explorer")
+            : @tr("General");
+    }
+
+    // § 6.10's line under the units, with a 1 TB drive's size in them. `units` is the units' place in their items: Like
+    // File Explorer, Binary, Decimal.
+    public pure function units-example(units: int, example: string) -> string {
+        return units == 1 ? @tr("A 1 TB drive shows {0}: binary units, each with its own name", example)
+            : units == 2 ? @tr("A 1 TB drive shows {0}, as drive makers count", example)
+            : @tr("A 1 TB drive shows {0}, the same numbers as File Explorer", example);
+    }
+
+    // The status bar's unit item says which units in its tooltip.
+    public pure function units-tooltip(units: int) -> string {
+        return units == 1 ? @tr("Units: binary") : units == 2 ? @tr("Units: decimal") : @tr("Units: like File Explorer");
+    }
+
+    // The status bar's scan mode item.
+    public pure function mode-name(mode: ScanMode) -> string {
+        return mode == ScanMode.index ? @tr("Drive's index") : @tr("Folder by folder");
+    }
+}

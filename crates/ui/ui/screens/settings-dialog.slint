@@ -1,0 +1,171 @@
+// SettingsDialog (§ 6.10): Dome UI's `Dialog`, 780 × 560 (at most the window less its margin), flush, its title said
+// only to screen readers. On the left a 168 px column on `bg` with the label «Settings» and the sections; on the right
+// the section, scrolling; at the bottom the bar: «Restore the defaults…» and «Changes apply at once: nothing to save.»
+// on the left, «Close» on the right. «Restore the defaults…» asks in the bar («Put every setting back as at the start?
+// Saved summaries and saved filters stay.», «Restore» `danger` and «Cancel», the default and Esc's), so the dialog stays
+// open. Every change applies at once through Rust (`src/settings_dialog.rs`). Opened by `SettingsApi.open` at a section;
+// Esc or «Close» closes it. ↑ ↓ choose a section in the side column, Tab goes into the section. It covers the window.
+//
+// Not done, waiting for Dome UI: the side column is an `OptionCardGroup` (no indicator, stacked): Dome UI has no vertical
+// tabs («Not done: vertical tabs» in `tabs.slint`), so the current section is the card's `accent` edge and `accent-soft`
+// fill instead of § 6.10's `control` row with a 2 px `accent` mark. The notice «about what happens in Settings» inside
+// the dialog (§ 6.10): the Dialog has no place for a Toast; the language's caption says when it applies instead. The
+// Saved summaries section joins with its own card.
+
+import {
+    ButtonVariant,
+    Dialog,
+    DialogAction,
+    DialogBodyLayout,
+    DialogFocus,
+    InkTone,
+    Label,
+    OptionCardGroup,
+    OptionCardIndicator,
+    ScrollArea,
+    Size,
+    Spacing,
+    Theme,
+    TypeStep,
+} from "@dome-ui";
+import { SettingsApi, SettingsLook, SettingsSection } from "settings-api.slint";
+import { SettingsGeneral } from "settings-general.slint";
+import { SettingsAppearance } from "settings-appearance.slint";
+import { SettingsScan } from "settings-scan.slint";
+import { SettingsColumns } from "settings-columns.slint";
+import { SettingsExplorer } from "settings-explorer.slint";
+
+export component SettingsDialog inherits Rectangle {
+    // The bar asks whether to restore the defaults, in place of its usual content.
+    property <bool> confirming;
+    property <[DialogAction]> restore-start: [
+        { text: @tr("Restore the defaults…"), variant: ButtonVariant.ghost, keep-open: true },
+    ];
+    property <[DialogAction]> no-start;
+    property <[DialogAction]> close-actions: [{ text: @tr("Close"), variant: ButtonVariant.secondary }];
+    // Both keep the dialog open: the answer only puts the bar back.
+    property <[DialogAction]> confirm-actions: [
+        { text: @tr("Restore"), variant: ButtonVariant.danger, keep-open: true },
+        { text: @tr("Cancel"), variant: ButtonVariant.secondary, keep-open: true },
+    ];
+    property <int> restore-action: 0;
+    property <int> cancel-action: 1;
+    // The sections in the side column's order, and the place of the one shown.
+    property <[SettingsSection]> sections: [
+        SettingsSection.general,
+        SettingsSection.appearance,
+        SettingsSection.scan,
+        SettingsSection.columns,
+        SettingsSection.file-explorer,
+    ];
+    property <int> section-index: SettingsApi.section == SettingsSection.appearance ? 1
+        : SettingsApi.section == SettingsSection.scan ? 2
+        : SettingsApi.section == SettingsSection.columns ? 3
+        : SettingsApi.section == SettingsSection.file-explorer ? 4 : 0;
+    // The tiles follow the theme, which «Like Windows» may change while the dialog is open.
+    property <color> ground: Theme.bg;
+
+    // A click on a card replaces the group's binding: a section opened from elsewhere is handed to it again.
+    changed section-index => {
+        nav.current-index = self.section-index;
+    }
+    changed ground => {
+        if SettingsApi.shown {
+            SettingsApi.previews-asked();
+        }
+    }
+    property <bool> shown: SettingsApi.shown;
+    changed shown => {
+        if self.shown {
+            SettingsApi.opened();
+        }
+    }
+
+    Dialog {
+        width: 100%;
+        height: 100%;
+        // `open` and the dialog's own close both write it (`SettingsApi.shown`).
+        open <=> SettingsApi.shown;
+        fixed-width: Size.dialog-settings-w;
+        fixed-height: Size.dialog-settings-h;
+        body-layout: DialogBodyLayout.flush;
+        title-shown: false;
+        title: @tr("Settings");
+        initial-focus: DialogFocus.first;
+        start-actions: root.confirming ? root.no-start : root.restore-start;
+        footer-note: root.confirming ? @tr("Put every setting back as at the start? Saved summaries and saved filters stay.") : @tr("Changes apply at once: nothing to save.");
+        actions: root.confirming ? root.confirm-actions : root.close-actions;
+        default-index: root.confirming ? root.cancel-action : 0;
+        cancel-index: root.confirming ? root.cancel-action : 0;
+        start-activated => {
+            root.confirming = true;
+        }
+        activated(index) => {
+            if root.confirming {
+                if index == root.restore-action {
+                    SettingsApi.restore-requested();
+                }
+                root.confirming = false;
+            }
+        }
+        closed => {
+            root.confirming = false;
+        }
+
+        HorizontalLayout {
+            Rectangle {
+                width: Size.settings-nav-w;
+                background: Theme.bg;
+
+                VerticalLayout {
+                    padding: Spacing.dialog-pad;
+                    spacing: Spacing.group-gap;
+                    alignment: start;
+
+                    Label {
+                        text: @tr("Settings");
+                        step: TypeStep.caption-strong;
+                        tone: InkTone.muted;
+                    }
+
+                    nav := OptionCardGroup {
+                        indicator: OptionCardIndicator.none;
+                        current-index: root.section-index;
+                        accessible-label: @tr("Settings");
+                        items: [
+                            { title: SettingsLook.section-name(SettingsSection.general) },
+                            { title: SettingsLook.section-name(SettingsSection.appearance) },
+                            { title: SettingsLook.section-name(SettingsSection.scan) },
+                            { title: SettingsLook.section-name(SettingsSection.columns) },
+                            { title: SettingsLook.section-name(SettingsSection.file-explorer) },
+                        ];
+                        selected(index) => {
+                            SettingsApi.section = root.sections[index];
+                        }
+                    }
+                }
+            }
+
+            ScrollArea {
+                horizontal-stretch: 1;
+
+                VerticalLayout {
+                    padding: Spacing.dialog-pad;
+                    spacing: Spacing.dialog-gap;
+                    alignment: start;
+
+                    Label {
+                        text: SettingsLook.section-name(SettingsApi.section);
+                        step: TypeStep.title;
+                    }
+
+                    if SettingsApi.section == SettingsSection.general: SettingsGeneral { }
+                    if SettingsApi.section == SettingsSection.appearance: SettingsAppearance { }
+                    if SettingsApi.section == SettingsSection.scan: SettingsScan { }
+                    if SettingsApi.section == SettingsSection.columns: SettingsColumns { }
+                    if SettingsApi.section == SettingsSection.file-explorer: SettingsExplorer { }
+                }
+            }
+        }
+    }
+}

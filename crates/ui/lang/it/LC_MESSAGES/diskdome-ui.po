@@ -123,6 +123,10 @@ msgctxt "Button"
 msgid "Working"
 msgstr "In corso"
 
+msgctxt "CSV separator"
+msgid "Tab"
+msgstr "Tabulazione"
+
 msgctxt "CaptionButtons"
 msgid "Close"
 msgstr "Chiudi"
@@ -178,6 +182,10 @@ msgstr "Continua"
 msgctxt "CloseDialog"
 msgid "Stop and close"
 msgstr "Ferma e chiudi"
+
+msgctxt "ColumnList"
+msgid "Restore"
+msgstr "Ripristina"
 
 msgctxt "CommandTexts"
 msgid "About DiskDome"
@@ -1368,20 +1376,8 @@ msgid "Show"
 msgstr "Mostra"
 
 msgctxt "MainStatusBar"
-msgid "Drive's index"
-msgstr "Indice del disco"
-
-msgctxt "MainStatusBar"
-msgid "GB"
-msgstr "GB"
-
-msgctxt "MainStatusBar"
 msgid "Scan mode"
 msgstr "Modalità di analisi"
-
-msgctxt "MainStatusBar"
-msgid "Units: like File Explorer"
-msgstr "Unità: come Esplora file"
 
 msgctxt "MainStatusBar"
 msgid "With filters: {0} of {1} file · {2}"
@@ -2233,6 +2229,42 @@ msgid_plural "{n} folders protected by Windows weren't read, so their space is m
 msgstr[0] "{n} cartella protetta da Windows non è stata letta, quindi il suo spazio manca dai totali. Per contarla, analizza con l'indice del disco: Windows ti chiederà il permesso."
 msgstr[1] "{n} cartelle protette da Windows non sono state lette, quindi il loro spazio manca dai totali. Per contarle tutte, analizza con l'indice del disco: Windows ti chiederà il permesso."
 
+msgctxt "ScanModeCards"
+msgid "Drive's index, asks each time"
+msgstr "Indice del disco, chiede ogni volta"
+
+msgctxt "ScanModeCards"
+msgid "Drive's index, never asks"
+msgstr "Indice del disco, non chiede mai"
+
+msgctxt "ScanModeCards"
+msgid "Folder by folder"
+msgstr "Cartella per cartella"
+
+msgctxt "ScanModeCards"
+msgid "Installs a small service once that reads the index. Asks for permission only now."
+msgstr "Installa una volta un piccolo servizio che legge l'indice. Chiede il permesso solo ora."
+
+msgctxt "ScanModeCards"
+msgid "No permissions. It takes longer and some system folders can't be read."
+msgstr "Nessun permesso. Ci vuole di più e alcune cartelle di sistema non si leggono."
+
+msgctxt "ScanModeCards"
+msgid "Not available yet"
+msgstr "Non ancora disponibile"
+
+msgctxt "ScanModeCards"
+msgid "Only when DiskDome is installed in Program Files"
+msgstr "Solo quando DiskDome è installato in Programmi"
+
+msgctxt "ScanModeCards"
+msgid "Reads the drive's index (MFT). Windows asks for permission (UAC) at every scan."
+msgstr "Legge l'indice del disco (MFT). Windows chiede il permesso (UAC) a ogni analisi."
+
+msgctxt "ScanModeCards"
+msgid "Recommended"
+msgstr "Consigliato"
+
 msgctxt "ScanModeLine"
 msgid "Change the scan mode"
 msgstr "Cambia la modalità di analisi"
@@ -2250,40 +2282,8 @@ msgid "DiskDome reads the drive's index: Windows will ask for permission"
 msgstr "DiskDome legge l'indice del disco: Windows ti chiederà il permesso"
 
 msgctxt "ScanModeLine"
-msgid "Drive's index, asks each time"
-msgstr "Indice del disco, chiede ogni volta"
-
-msgctxt "ScanModeLine"
-msgid "Drive's index, never asks"
-msgstr "Indice del disco, non chiede mai"
-
-msgctxt "ScanModeLine"
-msgid "Folder by folder"
-msgstr "Cartella per cartella"
-
-msgctxt "ScanModeLine"
-msgid "Installs a small service once that reads the index. Asks for permission only now."
-msgstr "Installa una volta un piccolo servizio che legge l'indice. Chiede il permesso solo ora."
-
-msgctxt "ScanModeLine"
-msgid "No permissions. It takes longer and some system folders can't be read."
-msgstr "Nessun permesso. Ci vuole di più e alcune cartelle di sistema non si leggono."
-
-msgctxt "ScanModeLine"
-msgid "Not available yet"
-msgstr "Non ancora disponibile"
-
-msgctxt "ScanModeLine"
-msgid "Only when DiskDome is installed in Program Files"
-msgstr "Solo quando DiskDome è installato in Programmi"
-
-msgctxt "ScanModeLine"
-msgid "Reads the drive's index (MFT). Windows asks for permission (UAC) at every scan."
-msgstr "Legge l'indice del disco (MFT). Windows chiede il permesso (UAC) a ogni analisi."
-
-msgctxt "ScanModeLine"
-msgid "Recommended"
-msgstr "Consigliato"
+msgid "You can change it in Settings."
+msgstr "Puoi cambiarla nelle Impostazioni."
 
 msgctxt "ScanProgress"
 msgid "Analysis of {0}"
@@ -2526,6 +2526,310 @@ msgstr "file di sistema"
 msgctxt "Sentence"
 msgid "video"
 msgstr "video"
+
+msgctxt "SettingsApi"
+msgid "Name"
+msgstr "Nome"
+
+msgctxt "SettingsApi"
+msgid "Size"
+msgstr "Dimensione"
+
+msgctxt "SettingsAppearance"
+msgid "All"
+msgstr "Tutti"
+
+msgctxt "SettingsAppearance"
+msgid "Also in the map's menu."
+msgstr "Anche nel menu della mappa."
+
+msgctxt "SettingsAppearance"
+msgid "Compact fits more rows in the tables."
+msgstr "Compatta fa stare più righe nelle tabelle."
+
+msgctxt "SettingsAppearance"
+msgid "Compact"
+msgstr "Compatta"
+
+msgctxt "SettingsAppearance"
+msgid "Dark"
+msgstr "Scuro"
+
+msgctxt "SettingsAppearance"
+msgid "Density preview"
+msgstr "Anteprima della densità"
+
+msgctxt "SettingsAppearance"
+msgid "Density"
+msgstr "Densità"
+
+msgctxt "SettingsAppearance"
+msgid "Few"
+msgstr "Pochi"
+
+msgctxt "SettingsAppearance"
+msgid "Light"
+msgstr "Chiaro"
+
+msgctxt "SettingsAppearance"
+msgid "Like Windows"
+msgstr "Come Windows"
+
+msgctxt "SettingsAppearance"
+msgid "Many"
+msgstr "Molti"
+
+msgctxt "SettingsAppearance"
+msgid "Map colours"
+msgstr "Colori della mappa"
+
+msgctxt "SettingsAppearance"
+msgid "Map names"
+msgstr "Nomi nella mappa"
+
+msgctxt "SettingsAppearance"
+msgid "Map style"
+msgstr "Stile della mappa"
+
+msgctxt "SettingsAppearance"
+msgid "None"
+msgstr "Nessuno"
+
+msgctxt "SettingsAppearance"
+msgid "Normal"
+msgstr "Normale"
+
+msgctxt "SettingsAppearance"
+msgid "Soft"
+msgstr "Tenui"
+
+msgctxt "SettingsAppearance"
+msgid "Standard"
+msgstr "Standard"
+
+msgctxt "SettingsAppearance"
+msgid "The file types' colours in the map."
+msgstr "I colori dei tipi di file nella mappa."
+
+msgctxt "SettingsAppearance"
+msgid "Theme"
+msgstr "Tema"
+
+msgctxt "SettingsAppearance"
+msgid "Vivid"
+msgstr "Vivaci"
+
+msgctxt "SettingsAppearance"
+msgid "\"Like Windows\" follows Windows, also when it changes."
+msgstr "\"Come Windows\" segue Windows, anche quando cambia."
+
+msgctxt "SettingsColumns"
+msgid "Order and widths are changed by dragging the headers in the table."
+msgstr "L'ordine e le larghezze si cambiano trascinando le intestazioni nella tabella."
+
+msgctxt "SettingsColumns"
+msgid "Restore the File list's columns"
+msgstr "Ripristina le colonne dell'Elenco file"
+
+msgctxt "SettingsColumns"
+msgid "Restore the Tree's columns"
+msgstr "Ripristina le colonne dell'Albero"
+
+msgctxt "SettingsDialog"
+msgid "Cancel"
+msgstr "Annulla"
+
+msgctxt "SettingsDialog"
+msgid "Changes apply at once: nothing to save."
+msgstr "Le modifiche valgono subito: non c'è niente da salvare."
+
+msgctxt "SettingsDialog"
+msgid "Close"
+msgstr "Chiudi"
+
+msgctxt "SettingsDialog"
+msgid "Put every setting back as at the start? Saved summaries and saved filters stay."
+msgstr "Rimetti ogni impostazione com'era all'inizio? I riepiloghi e i filtri salvati restano."
+
+msgctxt "SettingsDialog"
+msgid "Restore the defaults…"
+msgstr "Ripristina le predefinite…"
+
+msgctxt "SettingsDialog"
+msgid "Restore"
+msgstr "Ripristina"
+
+msgctxt "SettingsDialog"
+msgid "Settings"
+msgstr "Impostazioni"
+
+msgctxt "SettingsExplorer"
+msgid "Also on the background of an open folder; on Windows 11 it is under \"Show more options\"."
+msgstr "Anche sullo sfondo di una cartella aperta; su Windows 11 è sotto \"Mostra altre opzioni\"."
+
+msgctxt "SettingsExplorer"
+msgid "Menu entry"
+msgstr "Voce di menu"
+
+msgctxt "SettingsExplorer"
+msgid "Show \"Analyze with DiskDome\" on folders and drives"
+msgstr "Mostra \"Analizza con DiskDome\" su cartelle e dischi"
+
+msgctxt "SettingsGeneral"
+msgid "Applies the next time you open DiskDome."
+msgstr "Vale dalla prossima volta che apri DiskDome."
+
+msgctxt "SettingsGeneral"
+msgid "Binary ({0})"
+msgstr "Binarie ({0})"
+
+msgctxt "SettingsGeneral"
+msgid "CSV files"
+msgstr "File CSV"
+
+msgctxt "SettingsGeneral"
+msgid "Comma"
+msgstr "Virgola"
+
+msgctxt "SettingsGeneral"
+msgid "Decimal"
+msgstr "Decimali"
+
+msgctxt "SettingsGeneral"
+msgid "English"
+msgstr "English"
+
+msgctxt "SettingsGeneral"
+msgid "Italian"
+msgstr "Italiano"
+
+msgctxt "SettingsGeneral"
+msgid "Language"
+msgstr "Lingua"
+
+msgctxt "SettingsGeneral"
+msgid "Like File Explorer"
+msgstr "Come Esplora file"
+
+msgctxt "SettingsGeneral"
+msgid "Like Windows ( {0} )"
+msgstr "Come Windows ( {0} )"
+
+msgctxt "SettingsGeneral"
+msgid "Like Windows ({0})"
+msgstr "Come Windows ({0})"
+
+msgctxt "SettingsGeneral"
+msgid "Like Windows"
+msgstr "Come Windows"
+
+msgctxt "SettingsGeneral"
+msgid "Notifications"
+msgstr "Notifiche"
+
+msgctxt "SettingsGeneral"
+msgid "Semicolon"
+msgstr "Punto e virgola"
+
+msgctxt "SettingsGeneral"
+msgid "Tell me when a scan ends and DiskDome is not in front"
+msgstr "Avvisami quando un'analisi finisce e DiskDome non è in primo piano"
+
+msgctxt "SettingsGeneral"
+msgid "The separator of exported CSV files. \"Like Windows\" uses the regional list separator, which Excel expects on a double-click."
+msgstr "Il separatore dei file CSV esportati. \"Come Windows\" usa il separatore di elenco delle impostazioni internazionali, quello che Excel si aspetta con un doppio clic."
+
+msgctxt "SettingsGeneral"
+msgid "Units"
+msgstr "Unità"
+
+msgctxt "SettingsLook"
+msgid "A 1 TB drive shows {0}, as drive makers count"
+msgstr "Un disco da 1 TB mostra {0}, come contano i produttori di dischi"
+
+msgctxt "SettingsLook"
+msgid "A 1 TB drive shows {0}, the same numbers as File Explorer"
+msgstr "Un disco da 1 TB mostra {0}, gli stessi numeri di Esplora file"
+
+msgctxt "SettingsLook"
+msgid "A 1 TB drive shows {0}: binary units, each with its own name"
+msgstr "Un disco da 1 TB mostra {0}: unità binarie, ognuna col suo nome"
+
+msgctxt "SettingsLook"
+msgid "Appearance"
+msgstr "Aspetto"
+
+msgctxt "SettingsLook"
+msgid "Columns"
+msgstr "Colonne"
+
+msgctxt "SettingsLook"
+msgid "Drive's index"
+msgstr "Indice del disco"
+
+msgctxt "SettingsLook"
+msgid "File Explorer"
+msgstr "Esplora file"
+
+msgctxt "SettingsLook"
+msgid "Folder by folder"
+msgstr "Cartella per cartella"
+
+msgctxt "SettingsLook"
+msgid "General"
+msgstr "Generali"
+
+msgctxt "SettingsLook"
+msgid "Scan"
+msgstr "Analisi"
+
+msgctxt "SettingsLook"
+msgid "Units: binary"
+msgstr "Unità: binarie"
+
+msgctxt "SettingsLook"
+msgid "Units: decimal"
+msgstr "Unità: decimali"
+
+msgctxt "SettingsLook"
+msgid "Units: like File Explorer"
+msgstr "Unità: come Esplora file"
+
+msgctxt "SettingsScan"
+msgid "At launch"
+msgstr "All'avvio"
+
+msgctxt "SettingsScan"
+msgid "Drives"
+msgstr "Dischi"
+
+msgctxt "SettingsScan"
+msgid "Folders and network paths rescan only when asked."
+msgstr "Cartelle e percorsi di rete si rianalizzano solo quando lo chiedi."
+
+msgctxt "SettingsScan"
+msgid "From NTFS's journal; not on folder walks and network paths."
+msgstr "Dal registro di NTFS; non per le analisi cartella per cartella e i percorsi di rete."
+
+msgctxt "SettingsScan"
+msgid "Live updates"
+msgstr "Aggiornamenti dal vivo"
+
+msgctxt "SettingsScan"
+msgid "Mode"
+msgstr "Modalità"
+
+msgctxt "SettingsScan"
+msgid "Rescan NTFS drives when you open DiskDome"
+msgstr "Rianalizza i dischi NTFS quando apri DiskDome"
+
+msgctxt "SettingsScan"
+msgid "Shown in Start and in the \"+\" menu."
+msgstr "Mostrati in Start e nel menu \"+\"."
+
+msgctxt "SettingsScan"
+msgid "The interface never runs as administrator: the permission is only for the small index reader."
+msgstr "L'interfaccia non gira mai come amministratore: il permesso serve solo al piccolo lettore dell'indice."
 
 msgctxt "SpanFields"
 msgid "From"
@@ -2892,6 +3196,10 @@ msgstr "Tabella"
 msgctxt "ViewSwitch"
 msgid "The table, with the map under it"
 msgstr "La tabella, con la mappa sotto"
+
+msgctxt "Windows language"
+msgid "English"
+msgstr "italiano"
 
 msgctxt "decimal separator"
 msgid "."

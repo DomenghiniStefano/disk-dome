@@ -7,7 +7,7 @@
 // Back goes back in the current tab's history (§ 6.11), disabled with none; Forward is Alt+→ alone, as § 2.1 draws no
 // button for it. The app menu is the commands' (`CommandsApi.app-menu`, `src/commands.rs`): each entry runs its command,
 // and one with no handler yet is disabled with its reason; the bar's own buttons take their names, icons and shortcuts
-// from the list too. Settings waits for its own card, so it is disabled.
+// from the list too. Settings opens the Settings dialog at General (§ 6.10).
 //
 // Not done here, waiting for Dome UI (design cards): a menu row has no trailing `external-link` for «Help» and «Report a
 // problem».
@@ -32,6 +32,7 @@ import { FiltersButton } from "filter-panel.slint";
 import { FiltersApi, FiltersTexts } from "filters-api.slint";
 import { NavApi } from "nav-api.slint";
 import { ScanApi } from "scan-api.slint";
+import { SettingsApi, SettingsSection } from "settings-api.slint";
 
 // The files' search field (§ 6.6): the tab's text, toggles and chips from `FiltersApi`, which answers its requests
 // (`src/filters.rs`); Ctrl+F puts the focus in it, its text selected; leaving it with a search keeps it in the recent
@@ -123,8 +124,7 @@ export component MainToolBar inherits ToolBar {
             text: CommandTexts.label(CommandName.settings),
             icon: CommandLook.icon(CommandName.settings),
             icon-only: true,
-            tooltip-shortcut: CommandTexts.shortcut(CommandName.settings),
-            disabled: true
+            tooltip-shortcut: CommandTexts.shortcut(CommandName.settings)
         },
     ];
     // The registry's ids («Settings», «Help») never meet the bar's own («settings»): ids are unique in the bar and its
@@ -157,6 +157,8 @@ export component MainToolBar inherits ToolBar {
             DrivesApi.scan-requested(root.drive);
         } else if (id == "stop") {
             ScanApi.stop-requested(root.drive);
+        } else if (id == "settings") {
+            SettingsApi.open(SettingsSection.general);
         } else {
             CommandsApi.run(id);
         }

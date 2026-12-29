@@ -79,6 +79,21 @@ impl Colours {
     }
 }
 
+/// The renderer's `width` × `height` pixels as the image Slint shows: Explore's map, Settings' style tiles.
+pub fn pixel_buffer(pixels: &[u32], width: u32, height: u32) -> SharedPixelBuffer<Rgba8Pixel> {
+    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
+    for (bytes, pixel) in buffer
+        .make_mut_bytes()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(pixels)
+    {
+        *bytes = pixel.to_le_bytes();
+    }
+    buffer
+}
+
 pub fn rect(rect: Rect) -> TreemapRect {
     TreemapRect {
         x: rect.x0,
@@ -662,17 +677,7 @@ impl MapView {
                     .render(&mut self.pixels, &colours.theme, fill, dim.as_ref());
             }
         }
-        let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
-        for (bytes, pixel) in buffer
-            .make_mut_bytes()
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(&self.pixels)
-        {
-            *bytes = pixel.to_le_bytes();
-        }
-        buffer
+        pixel_buffer(&self.pixels, width, height)
     }
 
     /// The legend's swatches, each in its arc's colour.

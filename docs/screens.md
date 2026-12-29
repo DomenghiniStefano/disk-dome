@@ -249,8 +249,9 @@ is hovered), the «Free space» `Checkbox` and an `ellipsis` menu with «Map sty
   then one line «Style: Folders» with «Change in Settings». Rings and Layers have no style and no free space: the line
   says so and the «Free space» checkbox is disabled with that reason. Under a separator: «Save as image…» (the export
   dialog on «Map image», § 6.18) and «Copy as image» (to the clipboard at the size on screen, with a notice). The
-  choices are kept per window, like the layout, in the settings. Until the Settings window and the export exist,
-  «Change in Settings», «Save as image…» and «Copy as image» are disabled with the reason «Not available yet».
+  choices are kept per window, like the layout, in the settings. «Change in Settings» closes the popup and opens
+  Settings › Appearance (§ 6.10). Until the export exists, «Save as image…» and «Copy as image» are disabled with the
+  reason «Not available yet».
   With nothing hovered the header says how to go into an item («Double-click a rectangle to go into it»; an arc in the
   Rings, a bar in the Layers). In the Rings, the bands a map wider or taller than square leaves beside the disc list the
   zoom root's largest items (a swatch in the arc's colour, name and size, a `row` each), hit as their arc; a band
@@ -940,11 +941,12 @@ ask for permission» · «Change»); «Change» opens three `OptionCard`s below 
 In the app (`crates/ui/ui/screens/scan-mode-line.slint`): the line says the mode chosen, «DiskDome reads the drive's
 index: Windows will ask for permission» or «DiskDome reads folder by folder: no permission needed». «Change» (named
 «Change the scan mode» for a screen reader) opens and closes the three cards in an `OptionCardGroup`, as wide as the
-empty state's text. The card chosen applies to the next «Scan», for the session. The drive's index is offered only when
+empty state's text. The card chosen applies to the next «Scan», for the session; Settings › Scan shows the same cards
+(`ScanModeCards`) and keeps its choice between sessions. The drive's index is offered only when
 DiskDome runs from Program Files (`docs/architecture.md` › Administrator rights): elsewhere its card is disabled with
 the tooltip «Only when DiskDome is installed in Program Files», and «Recommended» moves to «Folder by folder», which
-is then the mode chosen. «Never asks» is disabled, «Not available yet», until the service exists, and «You can change
-it in Settings.» waits for Settings. Start and the call to action scroll when the opened cards do not fit.
+is then the mode chosen. «Never asks» is disabled, «Not available yet», until the service exists. «You can change it in
+Settings.» is a link that opens Settings › Scan. Start and the call to action scroll when the opened cards do not fit.
 
 ### 6.8 The Clean-up view
 
@@ -1060,6 +1062,23 @@ theme, the density and the units are a `SegmentedControl`.
 - Settings are stored on this PC with DiskDome's data (`docs/architecture.md`); nothing is sent anywhere.
 - Keyboard: Ctrl+, opens; ↑ ↓ in the section list, Tab into the section; every control is reachable; Esc closes.
   Narrator reads the section's name, then each row's label, control and caption.
+
+In the app (`crates/ui/ui/screens/settings-dialog.slint`, one file per section `settings-*.slint`, the rows
+`settings-row.slint`, `src/settings_dialog.rs`): each choice goes through `settings::update`, which saves it and sets the
+same switches the launch sets; sizes and maps already shown are written and drawn again. The map styles' tiles are drawn
+by the treemap's own renderer on a fixed tree of four files in two folders, in the theme and palette now. «Restore»
+keeps the saved filters, the recent lists, the window, Explore's layout and sort and the map's shape, colours and free
+space. Not done yet:
+
+- the section list is an `OptionCardGroup` without indicator (the current one with its `accent` edge), not the
+  `control` row with its 2 px mark: Dome UI has no vertical tabs yet;
+- the notice inside the dialog: the language's caption says when it applies;
+- Saved summaries (its own card); the service's InfoBar (the service comes after v1, its card is disabled);
+- live updates and the rescan at launch are kept but turn nothing on yet; the drives' checkboxes are kept but Start and
+  the «+» menu still show every drive;
+- the File Explorer switch is disabled, «Not available yet», and the command line is not listed, until § 6.20 exists;
+- sizes shown outside Explore (the drive tabs, the Overview) keep the old units until they are built again; the map
+  colours change nothing visible until the Soft and Vivid palettes exist.
 
 ### 6.11 Flows and navigation
 
