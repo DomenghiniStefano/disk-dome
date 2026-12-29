@@ -58,7 +58,7 @@ pub use progress::ScanProgress;
 pub use side::{Keyed, LinkKind, LinkTarget, OwnerId, Packed, Side, VolumeFacts, is_sid, sid_len};
 pub use stats::{Extension, ExtensionRow, Stats, Totals, stats};
 pub use summary::{Summary, SummaryFolder};
-pub use summary_compare::{Change, Comparison, compare};
+pub use summary_compare::{Change, Comparison, MatchedBy, MovedFolder, compare};
 pub use summary_file::SummaryError;
 pub use summary_prune::to_prune;
 pub use tree::{Entry, NONE, SECURITY_OTHER, SharedTree, Tree};

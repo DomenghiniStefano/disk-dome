@@ -6,7 +6,7 @@ use std::fs::File;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use diskdome_core::{Change, Summary, Tree, compare};
+use diskdome_core::{Change, MatchedBy, Summary, Tree, compare};
 
 const MB: f64 = 1e6;
 
@@ -66,7 +66,21 @@ pub fn run_compare(paths: &[String], top: usize) -> Result<(), String> {
         before.free as f64 / 1e9,
         after.free as f64 / 1e9
     );
+    let matched = match changes.matched_by {
+        MatchedBy::Reference => "MFT reference",
+        MatchedBy::Path => "path",
+    };
+    println!("folders matched by {matched}");
     print_changes("folders", &changes.folders, top, |key| key.clone());
+    println!("moved: {}", changes.moved.len());
+    for moved in changes.moved.iter().take(top) {
+        println!(
+            "  {:10.3} MB  {} -> {}",
+            moved.totals.alloc as f64 / MB,
+            moved.from,
+            moved.to
+        );
+    }
     print_changes(
         "extensions",
         &changes.extensions,
