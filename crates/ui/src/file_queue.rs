@@ -601,6 +601,9 @@ mod tests {
         FailsHalfWay,
         /// Ends with fewer bytes than the original (a file that changed meanwhile).
         Short,
+        /// Reports success with one byte more than the original brought (a file written into the destination
+        /// meanwhile): no error, and more there than before, only not what the original holds.
+        Grown,
         /// Meets an item someone made at the target meanwhile, after the look for conflicts: refused there, nothing
         /// made.
         TakenMeanwhile,
@@ -621,6 +624,8 @@ mod tests {
         bin_limit: Option<u64>,
         /// What the bin answers instead of taking an item.
         bin_refuses: Option<FileError>,
+        /// The file system's ids tell nothing: no merge can be told apart from a merge into the item itself.
+        cannot_tell: bool,
     }
 
     impl FakeDisk {
@@ -750,6 +755,9 @@ mod tests {
         }
 
         fn check_merge(&self, from: &Path, existing: &Path) -> Result<(), FileError> {
+            if self.cannot_tell {
+                return Err(FileError::CannotTell);
+            }
             if existing.starts_with(from) {
                 return Err(FileError::IntoItself);
             }
@@ -800,6 +808,7 @@ mod tests {
             match self.copying {
                 Copying::Whole => self.put(target, bytes, folder),
                 Copying::Short => self.put(target, bytes / 2, folder),
+                Copying::Grown => self.put(target, bytes + 1, folder),
                 Copying::FailsHalfWay => {
                     self.put(target, bytes / 2, true);
                     let error = FileError::NoSpace {
@@ -833,6 +842,7 @@ mod tests {
                 .ok_or(FileError::NotFound)?;
             let gained = match self.copying {
                 Copying::Short => bytes / 2,
+                Copying::Grown => bytes + 1,
                 Copying::Whole | Copying::FailsHalfWay | Copying::TakenMeanwhile => bytes,
             };
             let there = items.get_mut(&existing).ok_or(FileError::NotFound)?;
@@ -1087,11 +1097,11 @@ mod tests {
         assert_eq!(disk.bytes("C:/a/photos"), None);
     }
 
-    /// § 6.5, rule 3: a merge into another drive whose copy does not bring all the bytes keeps the original, and what
-    /// it copied stays mixed in the folder there (never removed).
+    /// § 6.5, rule 3: a merge into another drive whose copy reports success but brings other bytes than the original
+    /// holds keeps the original, and what it copied stays mixed in the folder there (never removed).
     #[test]
     fn a_merge_whose_bytes_do_not_match_keeps_the_original() {
-        let disk = two_photos(Copying::Short);
+        let disk = two_photos(Copying::Grown);
         let outcome = moved(&disk, "C:/a/photos", "D:/b", Conflict::Merge);
         assert_eq!(outcome, Outcome::Failed(FileError::Changed));
         assert_eq!(disk.bytes("C:/a/photos"), Some(10), "the original stays");
@@ -1158,6 +1168,25 @@ mod tests {
         disk.put(Path::new("D:/a/photos/photos"), 0, true);
         let outcome = moved(&disk, "D:/a/photos", "D:/a/photos", Conflict::Merge);
         assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}");
+        assert!(
+            disk.heard().is_empty(),
+            "nothing touched: {:?}",
+            disk.heard()
+        );
+    }
+
+    /// Rule 3: a merge into a folder of the item's name somewhere else on a file system whose ids tell nothing is
+    /// refused, the destination outside the item by spelling: only the merge check can tell, and it cannot.
+    #[test]
+    fn a_merge_nothing_can_tell_apart_is_refused() {
+        let disk = FakeDisk {
+            cannot_tell: true,
+            ..two_photos(Copying::Whole)
+        };
+        let outcome = moved(&disk, "C:/a/photos", "D:/b", Conflict::Merge);
+        assert_eq!(outcome, Outcome::Failed(FileError::CannotTell));
+        assert_eq!(disk.bytes("C:/a/photos"), Some(10), "the original stays");
+        assert_eq!(disk.bytes("D:/b/photos"), Some(5), "nothing merged");
         assert!(
             disk.heard().is_empty(),
             "nothing touched: {:?}",
