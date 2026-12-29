@@ -60,7 +60,7 @@ pub use stats::{Extension, ExtensionRow, Stats, Totals, stats};
 pub use summary::{Summary, SummaryFolder};
 pub use summary_compare::{Change, Comparison, MatchedBy, MovedFolder, compare};
 pub use summary_file::SummaryError;
-pub use summary_prune::to_prune;
+pub use summary_prune::{KEPT_LAST, to_prune};
 pub use tree::{Entry, NONE, SECURITY_OTHER, SharedTree, Tree};
 
 /// Builds small trees for the tests of every module.

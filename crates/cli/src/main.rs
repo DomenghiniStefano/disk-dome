@@ -17,6 +17,7 @@
 //! diskdome-cli views (C: | --dump FILE | --synthetic RECORDS)   time the numbers of the views and Clean-up
 //! diskdome-cli summary (C: | FOLDER | --synthetic RECORDS) --out FILE  write, time and read a scan summary
 //! diskdome-cli summary-compare OLDER NEWER [--top N]         what changed between two summaries
+//! diskdome-cli summary-list [--synthetic FILES]              time the list of the saved summaries
 //! diskdome-cli usn C: [SECONDS]                              read the USN journal as this user, print the changes
 //! ```
 
@@ -56,6 +57,7 @@ usage:
   diskdome-cli views (C: | --dump FILE | --synthetic RECORDS) [--drive X]
   diskdome-cli summary (C: | FOLDER | --synthetic RECORDS) --out FILE
   diskdome-cli summary-compare OLDER NEWER [--top N]
+  diskdome-cli summary-list [--synthetic FILES]
   diskdome-cli space PATH
   diskdome-cli windows-tool (performance | power | protection | cleanup | recycle-bin)
   diskdome-cli usn C: [SECONDS]
@@ -69,6 +71,7 @@ views scans, then times the four computations of the views' numbers and Clean-up
   of this user, on the drive scanned or --drive X) and the extra memory each allocates.
 summary walks a drive or folder (no admin rights) or generates a drive, writes its scan summary to FILE, prints
   its size and the write and read times; summary-compare prints the largest changes between two such files.
+summary-list times the list of this PC's saved summaries (read only), or of FILES empty ones in a temporary folder.
 space prints a volume's capacity and free space, for a drive, a folder or a network share.
 windows-tool opens one of Windows' own tools, never elevated (a tool that needs it asks itself).
 usn reads a drive's change journal with this user's rights (run it from a normal prompt) and prints the changes
@@ -473,6 +476,7 @@ fn main() -> ExitCode {
         Some("views") => cmd_views(&args),
         Some("summary") => cmd_summary(&args),
         Some("summary-compare") => summary::run_compare(&args.positional[1..], args.top),
+        Some("summary-list") => summary::run_list(args.synthetic),
         Some("compare") => compare::run(&args.positional[1..], args.top),
         Some("usn") => usn::run(&args),
         Some("windows-tool") => tools::run(args.positional.get(1).map(String::as_str)),
