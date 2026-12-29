@@ -26,6 +26,7 @@ use diskdome_core::{
     FilterErrorKind, FilterKey, FilteredTotals, MatchMode, NameQuery, NameQueryErrorKind,
     SharedTree, Suggestion, SuggestionKind, Tree, filter_key, parse_search, search_words, suggest,
 };
+use diskdome_platform::clock::offset_at;
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
 
 use crate::commands::{self, Command};
@@ -287,7 +288,7 @@ pub fn clear(window: &MainWindow, drive: &str) {
     with(|filters| {
         let search = filters.search_mut(drive);
         search.chips.clear();
-        search.text = parse_search(&search.text, now()).text;
+        search.text = parse_search(&search.text, now(), offset_at).text;
     });
     apply(window, drive);
     write_field(window);
@@ -374,9 +375,11 @@ pub fn scan_shown(window: &MainWindow, drive: &str) {
 /// panel lists them.
 pub(crate) fn refilter(window: &MainWindow, drive: &str) {
     let owned = with(|filters| {
-        filters
-            .search(drive)
-            .is_some_and(|search| !parse_search(&search.written(), now()).owners.is_empty())
+        filters.search(drive).is_some_and(|search| {
+            !parse_search(&search.written(), now(), offset_at)
+                .owners
+                .is_empty()
+        })
     })
     .unwrap_or(false);
     if owned {
@@ -664,7 +667,7 @@ pub(crate) fn shown_chips() -> Vec<String> {
 pub(crate) fn put_chips(window: &MainWindow, written: &str) {
     edit_chips(window, |search| {
         search.chips = split(written).0;
-        search.text = parse_search(&search.text, now()).text;
+        search.text = parse_search(&search.text, now(), offset_at).text;
     });
     write_field(window);
 }
@@ -700,7 +703,7 @@ fn type_chip(highlight: Highlight) -> Option<String> {
 
 /// Whether `word` is one complete written filter, with nothing wrong in it.
 fn complete(word: &str) -> bool {
-    let parsed = parse_search(word, now());
+    let parsed = parse_search(word, now(), offset_at);
     !word.is_empty() && parsed.errors.is_empty() && parsed.text.is_empty()
 }
 
@@ -723,7 +726,7 @@ pub(crate) fn split(written: &str) -> (Vec<String>, String) {
     (chips, text.join(SPACE))
 }
 
-/// Now, as `parse_search` counts ages back from it.
+/// Now, as `parse_search` counts ages back from it (its dates are local days, in this PC's zone: `offset_at`).
 pub(crate) fn now() -> u32 {
     u32::try_from(crate::scan_time::now()).unwrap_or(u32::MAX)
 }
@@ -732,7 +735,7 @@ pub(crate) fn now() -> u32 {
 /// with its words.
 fn understand(search: &Search) -> Understood {
     let written = search.written();
-    let parsed = parse_search(&written, now());
+    let parsed = parse_search(&written, now(), offset_at);
     let mut filter = parsed.filter;
     filter.owners = crate::owners::ids(&search.drive, &parsed.owners);
     let mut problem = parsed.errors.first().map(|error| {

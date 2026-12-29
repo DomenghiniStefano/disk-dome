@@ -20,7 +20,7 @@ pub fn run(tree: &Tree, entries: u32, text: &str) -> Result<(), String> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| u32::try_from(d.as_secs()).unwrap_or(u32::MAX));
-    let mut parsed = parse_search(text, now);
+    let mut parsed = parse_search(text, now, diskdome_platform::clock::offset_at);
     if !parsed.errors.is_empty() {
         return Err(format!("filter {text:?}: {:?}", parsed.errors));
     }

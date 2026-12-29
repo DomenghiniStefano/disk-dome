@@ -7,15 +7,14 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use diskdome_core::Tree;
 use diskdome_core::cleanup::{can_free_total, groups};
 use diskdome_core::views::{big_and_old, dates, places, statistics};
+use diskdome_core::{LocalDays, Tree};
 use diskdome_platform::places::user_places;
 
 /// The first round also builds the tree's derived data (the folders' order, the extension numbers), which the app's
 /// first filter or statistics build anyway; the others show a view computed again.
 const ROUNDS: usize = 4;
-const SECONDS_PER_DAY: i64 = 86_400;
 
 /// The system allocator, counting the bytes held now and their peak since [`reset_peak`].
 struct Counting;
@@ -110,9 +109,9 @@ pub fn run(tree: &Tree, entries: u32, scanned: &str) -> Result<(), String> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| u32::try_from(d.as_secs()).unwrap_or(u32::MAX));
-    // Today's offset for every date: the app gives each moment its own daylight saving; the time is the same.
-    let offset = i64::from(diskdome_platform::clock::local_offset_seconds());
-    let local_day = move |t: u32| (i64::from(t) + offset).div_euclid(SECONDS_PER_DAY) as i32;
+    // Each moment's own local day, as the app's Timeline counts it.
+    let local = LocalDays::new(diskdome_platform::clock::offset_at);
+    let local_day = |t: u32| local.day(t);
     let root = tree.root;
     println!("views on {entries} entries, the whole drive, no filter");
     let all = [

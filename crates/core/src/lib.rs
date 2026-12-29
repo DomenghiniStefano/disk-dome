@@ -25,6 +25,7 @@ mod filter_written;
 mod filtered;
 mod finish;
 pub mod flag;
+mod local_day;
 mod name_query;
 mod names;
 mod parallel;
@@ -52,6 +53,7 @@ pub use filter_suggest::{Suggestion, SuggestionKind, suggest};
 pub use filter_written::amount as written_amount;
 pub use filtered::{FilteredTotals, Passed};
 pub use finish::FinishStats;
+pub use local_day::{LocalDays, OffsetAt, day_start, local_day};
 pub use name_query::{MatchMode, NameQuery, NameQueryError, NameQueryErrorKind};
 pub use names::Names;
 pub use progress::ScanProgress;
@@ -66,7 +68,28 @@ pub use tree::{Entry, NONE, SECURITY_OTHER, SharedTree, Tree};
 /// Builds small trees for the tests of every module.
 #[cfg(test)]
 pub(crate) mod testing {
-    use super::{Entry, Tree, flag};
+    use super::{DAY, Entry, Tree, flag};
+
+    /// Days since 1970-01-01: 2026-03-29 and 2026-10-25, when Rome moves to summer time and back at 01:00 UTC, and
+    /// 2026-11-24.
+    pub const MAR_29_2026: i64 = 20_541;
+    pub const OCT_25_2026: i64 = 20_751;
+    pub const NOV_24_2026: i64 = 20_781;
+
+    /// UTC: no offset.
+    pub fn utc(_: i64) -> i32 {
+        0
+    }
+
+    /// Rome in 2026: +2 h from 29 March, 01:00 UTC, to 25 October, 01:00 UTC; +1 h before and after.
+    pub fn rome(moment: i64) -> i32 {
+        let change = |day: i64| day * i64::from(DAY) + 3600;
+        if (change(MAR_29_2026)..change(OCT_25_2026)).contains(&moment) {
+            7200
+        } else {
+            3600
+        }
+    }
 
     /// Adds an entry named `name` under `parent`, `size` bytes and as many clusters.
     pub fn add(tree: &mut Tree, name: &str, parent: u32, size: u64, dir: bool) -> u32 {

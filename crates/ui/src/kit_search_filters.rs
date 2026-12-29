@@ -82,11 +82,16 @@ impl Key {
         }
     }
 
-    /// What the app's parser takes after this key; the Kit has no `age:`, so no clock is needed.
+    /// What the app's parser takes after this key, its dates in this PC's zone; the Kit has no `age:`, so no clock is
+    /// needed.
     fn accepts(self, value: &str) -> bool {
-        parse_search(&format!("{}{SEPARATOR}{value}", self.name()), 0)
-            .errors
-            .is_empty()
+        parse_search(
+            &format!("{}{SEPARATOR}{value}", self.name()),
+            0,
+            diskdome_platform::clock::offset_at,
+        )
+        .errors
+        .is_empty()
     }
 
     /// Why a value is wrong, and what to write instead.

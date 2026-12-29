@@ -1,27 +1,32 @@
 //! A filter written back as the search field's text (`docs/screens.md` § 6.6, Written filters): the filters set in the
 //! panel, a saved filter or a drill-down from another section (§ 6.11) shown in the field, and read back by
-//! [`crate::parse_search`] into the same filter. Dates are written as whole days: a period when the range is one year,
-//! month (a Timeline month, `modified:2026-11`) or day, else its first day after `>` and its first day past it after `<`.
+//! [`crate::parse_search`] into the same filter. Dates are written as whole local days, in the zone the parser reads
+//! them in: a period when the range is one year, month (a Timeline month, `modified:2026-11`) or day, else its first
+//! day after `>` and its first day past it after `<`.
 
 use std::ops::RangeInclusive;
 
-use crate::filter_parse::{ATTRIBUTES, DAY, KEY_END, QUOTE, UNITS, WITHOUT, midnight, next_month};
-use crate::{AttrState, Extension, Filter, FilterKey, civil_from_days};
+use crate::calendar::days_from_civil;
+use crate::filter_parse::{ATTRIBUTES, KEY_END, QUOTE, UNITS, WITHOUT, next_month};
+use crate::{
+    AttrState, Extension, Filter, FilterKey, OffsetAt, civil_from_days, day_start, local_day,
+};
 
 impl Filter {
-    /// The filter as the search field writes it, the name search last. `owners` are the names of `Filter::owners`,
-    /// which holds only the drive's owner numbers (`Tree::owner`); they are written as given and `Filter::owners` is not.
-    /// `parse_search` reads the text back into this filter, its name search as `ParsedSearch::text` and the owners as
-    /// `ParsedSearch::owners`, with two limits: a date bound that is not a midnight widens to its whole day, and a size
-    /// above 2^53 bytes that is no multiple of a unit may round.
-    pub fn written(&self, owners: &[String]) -> String {
+    /// The filter as the search field writes it, the name search last, its dates as local days in the zone `offset_at`.
+    /// `owners` are the names of `Filter::owners`, which holds only the drive's owner numbers (`Tree::owner`); they are
+    /// written as given and `Filter::owners` is not. `parse_search` in the same zone reads the text back into this
+    /// filter, its name search as `ParsedSearch::text` and the owners as `ParsedSearch::owners`, with two limits: a date
+    /// bound that is not a local midnight widens to its whole day, and a size above 2^53 bytes that is no multiple of a
+    /// unit may round.
+    pub fn written(&self, owners: &[String], offset_at: OffsetAt) -> String {
         let mut words = Vec::new();
         let categories = self.categories.iter().map(|c| c.name());
         list(&mut words, FilterKey::Type.name(), categories);
         let extensions = self.extensions.iter().map(Extension::as_str);
         list(&mut words, FilterKey::Ext.name(), extensions);
         size_words(&mut words, &self.size);
-        date_words(&mut words, &self.modified);
+        date_words(&mut words, &self.modified, offset_at);
         let attr = FilterKey::Attr.name();
         let with = |state: AttrState| {
             ATTRIBUTES
@@ -98,44 +103,52 @@ pub fn amount(bytes: u64) -> String {
 }
 
 /// `modified:2025`, `modified:2026-11`, `modified:2026-11-01` for one period, else `modified:>…` and `modified:<…`.
-fn date_words(words: &mut Vec<String>, modified: &RangeInclusive<u32>) {
+fn date_words(words: &mut Vec<String>, modified: &RangeInclusive<u32>, offset_at: OffsetAt) {
     let key = FilterKey::Modified.name();
     let (start, end) = (i64::from(*modified.start()), i64::from(*modified.end()));
-    let day = i64::from(DAY);
     // The first second in, and the first second past the end.
     let lower = (start > 0).then_some(start);
     let upper = (end < i64::from(u32::MAX)).then_some(end + 1);
-    if let Some(whole) = lower.zip(upper).and_then(|(from, past)| period(from, past)) {
+    let whole = lower
+        .zip(upper)
+        .and_then(|(from, past)| period(from, past, offset_at));
+    if let Some(whole) = whole {
         words.push(format!("{key}{KEY_END}{whole}"));
         return;
     }
     if let Some(from) = lower {
         // `>D` starts at the midnight after D.
-        words.push(format!("{key}{KEY_END}>{}", date(from.div_euclid(day) - 1)));
+        words.push(format!(
+            "{key}{KEY_END}>{}",
+            date(local_day(from, offset_at) - 1)
+        ));
     }
     if let Some(past) = upper {
         // `<D` ends at the midnight that starts D.
+        let day = local_day(past, offset_at);
+        let midnight = day_start(day, offset_at) == past;
         words.push(format!(
             "{key}{KEY_END}<{}",
-            date(past.div_euclid(day) + i64::from(past % day != 0))
+            date(day + i64::from(!midnight))
         ));
     }
 }
 
-/// The year, month or day exactly from `from` to `past`, if they are one.
-fn period(from: i64, past: i64) -> Option<String> {
-    let day = i64::from(DAY);
-    if from % day != 0 {
+/// The year, month or day exactly from `from` to `past`, local midnights of `offset_at`, if they are one.
+fn period(from: i64, past: i64, offset_at: OffsetAt) -> Option<String> {
+    let first = local_day(from, offset_at);
+    let start = |day: i64| day_start(day, offset_at);
+    if start(first) != from {
         return None;
     }
-    let (y, m, d) = civil_from_days(from / day);
-    if past == from + day {
-        return Some(date(from / day));
+    let (y, m, d) = civil_from_days(first);
+    if past == start(first + 1) {
+        return Some(date(first));
     }
-    if d == 1 && past == next_month(y, m) {
+    if d == 1 && past == start(next_month(y, m)) {
         return Some(format!("{y:04}-{m:02}"));
     }
-    (m == 1 && d == 1 && past == midnight(y + 1, 1, 1)).then(|| format!("{y:04}"))
+    (m == 1 && d == 1 && past == start(days_from_civil(y + 1, 1, 1))).then(|| format!("{y:04}"))
 }
 
 /// `2026-11-01`, from days since 1970-01-01.
@@ -149,8 +162,10 @@ mod tests {
     use std::ops::RangeInclusive;
 
     use crate::filter_parse::DAY;
+    use crate::testing::{rome, utc};
     use crate::{
-        AttrState, Attribute, Extension, FileCategory, Filter, MatchMode, NameQuery, parse_search,
+        AttrState, Attribute, Extension, FileCategory, Filter, MatchMode, NameQuery, OffsetAt,
+        day_start, parse_search,
     };
 
     /// 2026-12-27 00:00 UTC.
@@ -175,7 +190,7 @@ mod tests {
             name: Some(NameQuery::new("vacanze", MatchMode::Words, false).expect("words")),
             ..Filter::default()
         };
-        assert_eq!(f.written(&[]), "ext:mp4,mkv size:>1GB vacanze");
+        assert_eq!(f.written(&[], utc), "ext:mp4,mkv size:>1GB vacanze");
         let mut f = Filter {
             categories: vec![FileCategory::Video],
             size: 100 << 20..=GB,
@@ -187,10 +202,10 @@ mod tests {
         f.attributes[Attribute::System as usize] = AttrState::Without;
         f.attributes[Attribute::Sparse as usize] = AttrState::Without;
         assert_eq!(
-            f.written(&owners(&["stefa"])),
+            f.written(&owners(&["stefa"]), utc),
             r#"type:video size:100MB..1GB attr:hidden -attr:system,sparse owner:stefa path:Users\stefa -path:Windows,"Program Files""#
         );
-        assert_eq!(Filter::default().written(&[]), "");
+        assert_eq!(Filter::default().written(&[], utc), "");
     }
 
     #[test]
@@ -200,7 +215,7 @@ mod tests {
                 modified,
                 ..Filter::default()
             }
-            .written(&[])
+            .written(&[], utc)
         };
         assert_eq!(written(Y2025..=Y2026 - 1), "modified:2025");
         assert_eq!(
@@ -230,7 +245,7 @@ mod tests {
                 size,
                 ..Filter::default()
             }
-            .written(&[])
+            .written(&[], utc)
         };
         assert_eq!(written(0..=4095), "size:<4KB");
         assert_eq!(written(0..=0), "size:<1B", "empty files");
@@ -287,11 +302,12 @@ mod tests {
         (rng.next() % (MAX_BYTES / unit)).max(1) * unit - u64::from(rng.chance())
     }
 
-    fn midnight(rng: &mut Rng) -> u32 {
-        (rng.next() % MAX_DAY + 1) as u32 * DAY
+    /// A local midnight of `zone`.
+    fn midnight(rng: &mut Rng, zone: OffsetAt) -> u32 {
+        day_start((rng.next() % MAX_DAY) as i64 + 1, zone) as u32
     }
 
-    fn generated(rng: &mut Rng) -> (Filter, Vec<String>) {
+    fn generated(rng: &mut Rng, zone: OffsetAt) -> (Filter, Vec<String>) {
         let mut f = Filter {
             categories: rng.some(&FileCategory::ALL),
             extensions: rng
@@ -307,7 +323,7 @@ mod tests {
             2 => 0..=max,
             _ => min..=max,
         };
-        let (from, to) = (midnight(rng), midnight(rng) - 1);
+        let (from, to) = (midnight(rng, zone), midnight(rng, zone) - 1);
         f.modified = match rng.below(4) {
             0 => 0..=u32::MAX,
             1 => from..=u32::MAX,
@@ -324,13 +340,20 @@ mod tests {
         (f, rng.some(&OWNERS.map(str::to_owned)))
     }
 
+    /// In UTC and in a zone with daylight saving: the writer and the parser share the local day's rule.
     #[test]
     fn parse_search_reads_back_every_written_filter() {
         let mut rng = Rng(0x0D15_C0DE_D0E5_0265);
+        for zone in [utc as OffsetAt, rome] {
+            read_back(&mut rng, zone);
+        }
+    }
+
+    fn read_back(rng: &mut Rng, zone: OffsetAt) {
         for _ in 0..2_000 {
-            let (f, owners) = generated(&mut rng);
-            let text = f.written(&owners);
-            let parsed = parse_search(&text, NOW);
+            let (f, owners) = generated(rng, zone);
+            let text = f.written(&owners, zone);
+            let parsed = parse_search(&text, NOW, zone);
             assert_eq!(parsed.errors, [], "{text}");
             let name = f.name.as_ref().map_or("", NameQuery::text);
             assert_eq!(parsed.text, name, "{text}");
