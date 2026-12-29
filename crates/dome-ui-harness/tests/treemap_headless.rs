@@ -19,7 +19,7 @@ use crate::generated::{
 };
 use dome_ui_headless::Headless;
 use dome_ui_headless::pixels::{near, near_within, over, rgba};
-use dome_ui_headless::waits::PAST_DOUBLE_CLICK;
+use dome_ui_headless::waits::{INTO_BASE, PAST_BASE, PAST_DOUBLE_CLICK};
 use slint::platform::{Key, WindowEvent};
 use slint::{
     ComponentHandle, Image, ModelRc, PhysicalSize, Rgba8Pixel, SharedPixelBuffer, SharedString,
@@ -1016,7 +1016,7 @@ fn a_box_being_read_again_is_veiled_with_a_line_that_grows_along_its_top() {
     let veiled = over(veil, RED);
     harness.set_reading_rect(rect(20, 40, 100, 60));
     harness.set_reading_progress(0.25);
-    headless.settle();
+    headless.wait(PAST_BASE);
     let veiled_at = |headless: &Headless, x, y, what: &str| {
         let got = at(headless, x, y);
         assert!(
@@ -1039,10 +1039,31 @@ fn a_box_being_read_again_is_veiled_with_a_line_that_grows_along_its_top() {
     assert_pixel(&headless, 120, 70, RED, "right of the box");
     assert_pixel(&headless, 70, 39, RED, "above the box");
     harness.set_reading_progress(1.0);
-    headless.settle();
+    headless.wait(PAST_BASE);
     assert_pixel(&headless, 119, 40, accent, "the whole line once read");
     harness.set_reading_rect(rect(0, 0, 0, 0));
     headless.settle();
     assert_pixel(&headless, 70, 70, RED, "no box, no veil");
     assert_pixel(&headless, 20, 40, RED, "no box, no line");
+}
+
+/// § 6.17, motion follows the eye: the reading's line glides to a new share in `Motion.base` instead of jumping; two
+/// frames read some milliseconds apart differ, and it ends on the share.
+#[test]
+fn the_reading_line_glides_to_its_new_share() {
+    let (mut headless, harness) = open_with_halves();
+    harness.set_reading_rect(rect(20, 40, 100, 60));
+    harness.set_reading_progress(0.25);
+    headless.wait(PAST_BASE);
+    harness.set_reading_progress(0.75);
+    headless.wait(INTO_BASE);
+    let early = harness.get_reading_shown();
+    headless.wait(INTO_BASE);
+    let later = harness.get_reading_shown();
+    assert!(
+        0.25 < early && early < later && later < 0.75,
+        "on its way: {early} then {later}"
+    );
+    headless.wait(PAST_BASE);
+    assert!((harness.get_reading_shown() - 0.75).abs() < f32::EPSILON);
 }

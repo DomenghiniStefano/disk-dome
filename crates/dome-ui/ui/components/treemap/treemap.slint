@@ -24,7 +24,8 @@
 // Slint's drag and drop.
 //
 // A box the app is reading again (§ 6.17 «Rescan this folder», `reading-rect`) is veiled by `bg` at `Opacity.reading`,
-// names included, with a `border-reading` line of `accent` along its top edge as wide as `reading-progress` of it.
+// names included, with a `border-reading` line of `accent` along its top edge as wide as `reading-progress` of it,
+// gliding to each new value.
 
 import { InputMode } from "../../input-mode.slint";
 import { FocusTarget } from "../../primitives/focus-target.slint";
@@ -33,6 +34,7 @@ import { Theme } from "../../tokens/theme.slint";
 import { PhysicalPixel, Size } from "../../tokens/size.slint";
 import { Border } from "../../tokens/border.slint";
 import { Opacity } from "../../tokens/opacity.slint";
+import { Motion } from "../../tokens/motion.slint";
 import { Type, TypeStep } from "../../tokens/type.slint";
 import { FileCategory } from "../../tokens/data.slint";
 import { InkTone } from "../../tones.slint";
@@ -135,6 +137,13 @@ export component Treemap {
     // A box being read again and how far the reading has come, 0 to 1; a width of 0 for none.
     in property <TreemapRect> reading-rect;
     in property <float> reading-progress;
+    // The share the line shows: it glides to each new reading (`Motion.base`, as a progress bar eases) rather than
+    // jumping; out, so the tests read it.
+    out property <float> reading-shown: clamp(root.reading-progress, 0, 1);
+    animate reading-shown {
+        duration: Motion.base;
+        easing: Motion.ease-out;
+    }
     in property <bool> enabled: true;
     // What screen readers call the map («Map»), and what it shows now (the hovered or selected item, the zoom root).
     in property <string> label;
@@ -314,7 +323,7 @@ export component Treemap {
                 Rectangle {
                     x: 0;
                     y: 0;
-                    width: parent.width * clamp(root.reading-progress, 0, 1);
+                    width: parent.width * root.reading-shown;
                     height: Border.border-reading;
                     background: Theme.accent;
                 }
