@@ -116,6 +116,15 @@ impl FileId {
     pub fn tells(self) -> bool {
         self.id != UNKNOWN_ID
     }
+
+    /// The id a network file system that tells nothing answers, for the tests.
+    #[cfg(test)]
+    pub fn unknown() -> Self {
+        Self {
+            volume: 0,
+            id: UNKNOWN_ID,
+        }
+    }
 }
 
 impl PartialEq for FileId {

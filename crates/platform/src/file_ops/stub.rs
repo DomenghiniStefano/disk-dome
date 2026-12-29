@@ -67,6 +67,10 @@ pub fn numbered_place(_from: &Path, _into: &Path) -> Result<PathBuf, FileError> 
     Err(UNSUPPORTED)
 }
 
+pub fn real_path(_path: &Path) -> Option<PathBuf> {
+    None
+}
+
 pub fn same_volume(_a: &Path, _b: &Path) -> bool {
     false
 }
