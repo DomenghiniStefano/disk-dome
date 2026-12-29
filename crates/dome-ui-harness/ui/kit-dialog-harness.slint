@@ -53,6 +53,9 @@ export component KitDialogHarness inherits DomeWindow {
     out property <length> fill-width: fill.width;
     out property <length> fill-height: fill.height;
     out property <int> start-activations;
+    // Settings asks in its bar once «Restore the defaults…» is chosen: the start action goes and the actions change, as
+    // the app's dialog does.
+    out property <bool> settings-asking;
     // The default action can be disabled, to see that Enter then does nothing.
     in property <bool> default-disabled;
     // The confirmation's properties the test changes.
@@ -262,15 +265,22 @@ export component KitDialogHarness inherits DomeWindow {
             body-layout: DialogBodyLayout.flush;
             title-shown: false;
             title: "Settings";
-            start-actions: [
+            start-actions: root.settings-asking ? [] : [
                 { text: "Restore the defaults…", variant: ButtonVariant.ghost, keep-open: true },
             ];
             footer-note: "Changes apply at once: nothing to save.";
-            actions: [{ text: "Done", variant: ButtonVariant.secondary }];
+            actions: root.settings-asking ? [
+                { text: "Restore", variant: ButtonVariant.danger, keep-open: true },
+                { text: "Not now", variant: ButtonVariant.secondary, keep-open: true },
+            ] : [{ text: "Done", variant: ButtonVariant.secondary }];
             default-index: 0;
             cancel-index: 0;
             start-activated(index) => {
                 root.start-activations += 1;
+                root.settings-asking = true;
+            }
+            activated(index) => {
+                root.settings-asking = false;
             }
 
             fill := Rectangle {

@@ -323,8 +323,10 @@ export component Dialog inherits Rectangle {
         if (!root.open || !root.live || !root.usable(index)) {
             return;
         }
+        // Read before the callback: the screen may give other actions in answer (a question asked in the bar).
+        let keep-open = root.actions[index].keep-open;
         root.activated(index);
-        if (!root.actions[index].keep-open) {
+        if (!keep-open) {
             root.open = false;
         }
     }
@@ -334,8 +336,10 @@ export component Dialog inherits Rectangle {
         if (!root.open || !root.live) {
             return;
         }
+        // Read before the callback, as in `choose`.
+        let keep-open = root.start-actions[index].keep-open;
         root.start-activated(index);
-        if (!root.start-actions[index].keep-open) {
+        if (!keep-open) {
             root.open = false;
         }
     }

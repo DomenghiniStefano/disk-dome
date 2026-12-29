@@ -19,7 +19,7 @@ dome_ui_harness::test_window!("kit-dialog-harness");
 
 use crate::generated::{DialogFocus, DialogSize, KitDialogHarness, Size, Theme};
 use dome_ui_headless::Headless;
-use dome_ui_headless::access::{named, only};
+use dome_ui_headless::access::{named, only, press_button};
 use dome_ui_headless::pixels::rgba;
 use dome_ui_headless::waits::{PAST_FAST, PAST_TOOLTIP_DELAY};
 use i_slint_backend_testing::{AccessibleLiveness, AccessibleRole};
@@ -937,6 +937,8 @@ const BAR_PAD: f32 = 8.0;
 /// Settings' footer: its start action and its action (`KitDialogHarness`).
 const RESTORE: &str = "Restore the defaults…";
 const DONE: &str = "Done";
+/// The second answer of Settings' question in the bar.
+const NOT_NOW: &str = "Not now";
 /// The shortcuts' search field, named by its placeholder.
 const SEARCH: &str = "Search an action or a key";
 
@@ -1058,8 +1060,8 @@ fn the_footer_note_sits_between_the_start_and_the_actions() {
     );
 }
 
-/// A start action says `start-activated`, and one with `keep-open` leaves the dialog open (Settings' «Restore the
-/// defaults…» asks in the bar).
+/// A start action says `start-activated`, and one with `keep-open` leaves the dialog open, even when the screen takes
+/// that start action away in answer (Settings' «Restore the defaults…» asks in the bar).
 #[test]
 fn a_start_action_says_so_and_keep_open_keeps_the_dialog() {
     let (mut headless, harness) = settings_shown();
@@ -1068,6 +1070,18 @@ fn a_start_action_says_so_and_keep_open_keeps_the_dialog() {
     headless.click(place.x + size.width / 2.0, place.y + size.height / 2.0);
     headless.settle();
     assert_eq!(harness.get_start_activations(), 1);
+    assert!(harness.get_settings_asking(), "the bar asks");
+    assert!(harness.get_settings_open(), "it stays open");
+}
+
+/// An action with `keep-open` leaves the dialog open even when the screen gives other actions in answer: the bar's
+/// question answered, Settings stays.
+#[test]
+fn keep_open_holds_when_the_actions_change_in_answer() {
+    let (mut headless, harness) = settings_shown();
+    press_button(&mut headless, &harness, RESTORE);
+    press_button(&mut headless, &harness, NOT_NOW);
+    assert!(!harness.get_settings_asking(), "the bar is back");
     assert!(harness.get_settings_open(), "it stays open");
 }
 
