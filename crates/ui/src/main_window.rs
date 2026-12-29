@@ -97,6 +97,7 @@ pub fn install_with(window: &MainWindow, engines: scan::Engines) {
     crate::overview::install(window);
     crate::timeline::install(window);
     crate::file_actions::install(window);
+    crate::rename_move::install(window);
     crate::folder_scan::install(window);
 
     let api = window.global::<DrivesApi>();

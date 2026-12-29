@@ -427,6 +427,20 @@ pub fn remember(window: &MainWindow) {
     });
 }
 
+/// The file at row `row` of the File list the main window shows (Rename, § 6.5: the row the table renames).
+pub fn entry_at(row: usize) -> Option<u32> {
+    let lister = lister::<MainWindow>()?;
+    let shown = lister.shown.borrow();
+    shown.as_ref()?.list.entry(row)
+}
+
+/// The row of `entry` in the File list the main window shows; none when it does not list it.
+pub fn row_of(entry: u32) -> Option<usize> {
+    let lister = lister::<MainWindow>()?;
+    let shown = lister.shown.borrow();
+    shown.as_ref()?.list.row_of(entry)
+}
+
 /// This thread's File list, if it was wired on a window of type `C`.
 fn lister<C: ExploreWindow>() -> Option<Rc<Lister<C>>> {
     LISTER

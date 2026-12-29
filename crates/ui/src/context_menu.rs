@@ -3,8 +3,9 @@
 //! in § 6.3's order, from the command list (`crate::commands`, one list for every menu), with a header line for several
 //! items; Explore's bar and the status bar counting the selection; and the read-only verbs, registered as the
 //! commands' handlers: Open (asking above 10 items), Open in a new tab (`drives::open_folder`), Show in File Explorer,
-//! Open terminal here, Properties, Copy, the copy verbs and Zoom here (the Bin and Delete are `crate::file_actions`').
-//! Rename, Move, Cut and Paste keep no handler, so they stay disabled with their reason until their cards. Every verb
+//! Open terminal here, Properties, Copy, the copy verbs and Zoom here (the Bin and Delete are `crate::file_actions`',
+//! Rename and Move to… `crate::rename_move`'s). Cut and Paste keep no handler, so they stay disabled with their reason
+//! until their cards. Every verb
 //! runs with the user's own rights (rule 4) and reaches Windows through the [`Shell`] [`use_shell`] gave: the system's
 //! only from the app's `main`, a silent one everywhere else, so no test opens a window or touches the session's
 //! clipboard.

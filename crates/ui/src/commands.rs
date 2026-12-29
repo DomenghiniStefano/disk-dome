@@ -522,10 +522,12 @@ fn blocker(window: &MainWindow, command: Command) -> CommandReason {
         }
         Command::ScanAgain if rescanning => CommandReason::ScanRunning,
         Command::Stop if !rescanning => CommandReason::NoScanRunning,
-        // § 6.13: a drive whose files are being deleted or put back is not read again, and its deletes wait: the job
-        // edits the scan shown by its entries.
+        // § 6.13: a drive whose files are being deleted, put back, renamed or moved is not read again, and its file
+        // actions wait: the job edits the scan shown by its entries.
         Command::Recycle
         | Command::DeletePermanently
+        | Command::Rename
+        | Command::MoveTo
         | Command::ScanAgain
         | Command::Rescan
         | Command::RescanDrive
@@ -535,10 +537,14 @@ fn blocker(window: &MainWindow, command: Command) -> CommandReason {
         {
             CommandReason::FileActionRunning
         }
-        // § 6.13: no delete while the drive is read again, nor while the filters count what they hide (rule 3: what
-        // they hide is not known until the count ends).
-        Command::Recycle | Command::DeletePermanently if rescanning => CommandReason::ScanRunning,
-        Command::Recycle | Command::DeletePermanently
+        // § 6.13: no delete, rename or move while the drive is read again, nor while the filters count what they hide
+        // (rule 3: what they hide is not known until the count ends).
+        Command::Recycle | Command::DeletePermanently | Command::Rename | Command::MoveTo
+            if rescanning =>
+        {
+            CommandReason::ScanRunning
+        }
+        Command::Recycle | Command::DeletePermanently | Command::Rename | Command::MoveTo
             if shown
                 .as_ref()
                 .is_some_and(|drive| crate::filters::counting(&drive.name)) =>
