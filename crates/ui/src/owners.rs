@@ -7,7 +7,7 @@
 //! `owner:` names become the drive's owner numbers (`Filter::owners`) through [`ids`]; when the names come, the drive's
 //! filters are counted again ([`crate::filters::refilter`]).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{RwLock, Weak};
 use std::thread::JoinHandle;
@@ -64,10 +64,19 @@ struct Owners {
     window: slint::Weak<MainWindow>,
 }
 
+/// Who names an owner's SID: Windows' lookup in the app.
+pub type NameOf = fn(&[u8]) -> Option<diskdome_platform::accounts::AccountName>;
+
 thread_local! {
     // shortcut: one table per thread, the main window's, as the filters' (`crate::filters`).
     static OWNERS: RefCell<Option<Owners>> = const { RefCell::new(None) };
     static TIMER: Timer = Timer::default();
+    static NAME_OF: Cell<NameOf> = const { Cell::new(diskdome_platform::accounts::name_of) };
+}
+
+/// Names the owners with `name_of` instead of Windows' lookup: a test's fake, which decides when the names come.
+pub fn use_name_of(name_of: NameOf) {
+    NAME_OF.set(name_of);
 }
 
 fn with<T>(act: impl FnOnce(&mut Owners) -> T) -> Option<T> {
@@ -182,9 +191,10 @@ pub fn request(drive: &str) {
             return false;
         }
         let sender = owners.sender.clone();
+        let name_of = NAME_OF.get();
         // Windows' lookup can wait on the network: never on the interface's thread.
         owners.workers.push(std::thread::spawn(move || {
-            let owners = named(&sids, diskdome_platform::accounts::name_of);
+            let owners = named(&sids, name_of);
             if sender.send((drive, tree, owners)).is_err() {
                 eprintln!("owners: named for a window that has closed");
             }
@@ -201,7 +211,7 @@ pub fn request(drive: &str) {
     }
 }
 
-/// The names that came: kept, and the drive's filters counted again with them.
+/// The names that came: kept, the drive's filters counted again with them, and Statistics' owners named.
 fn poll() {
     let Some((window, done, idle)) = with(|owners| {
         owners.workers.retain(|worker| !worker.is_finished());
@@ -224,8 +234,12 @@ fn poll() {
     let Some(window) = window.upgrade() else {
         return;
     };
+    let came = !done.is_empty();
     for (drive, _, _) in done {
         crate::filters::refilter(&window, &drive);
+    }
+    if came {
+        crate::statistics::owners_named(&window);
     }
 }
 
