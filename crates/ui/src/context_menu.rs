@@ -80,9 +80,9 @@ const ONE_ITEM: &[Command] = &[
 const OPEN_WITHOUT_ASKING: usize = 10;
 
 /// Between two lines of a copied text: Windows' own.
-const LINE: &str = "\r\n";
+pub(crate) const LINE: &str = "\r\n";
 /// Between two cells of a copied list, which spreadsheets split on.
-const CELL: &str = "\t";
+pub(crate) const CELL: &str = "\t";
 
 /// A verb on one path or several; `true` when Windows took it.
 type OnPath = Box<dyn Fn(&Path) -> bool>;
@@ -145,7 +145,7 @@ pub fn use_shell(shell: Shell) {
     SHELL.set(Rc::new(shell));
 }
 
-fn shell() -> Rc<Shell> {
+pub(crate) fn shell() -> Rc<Shell> {
     SHELL.with_borrow(Rc::clone)
 }
 

@@ -1669,6 +1669,10 @@ msgctxt "NetworkPathDialog"
 msgid "\\\\server\\folder"
 msgstr "\\\\server\\cartella"
 
+msgctxt "NotAvailable"
+msgid "Not available folder by folder. Scan with the drive's index to see these."
+msgstr "Non disponibile cartella per cartella. Analizza con l'indice del disco per vederli."
+
 msgctxt "NoticeCopy"
 msgid "Copy the text"
 msgstr "Copia il testo"
@@ -2863,9 +2867,339 @@ msgctxt "StartScreen"
 msgid "What do you want to analyze?"
 msgstr "Cosa vuoi analizzare?"
 
+msgctxt "StatRows"
+msgid "Detail"
+msgstr "Dettaglio"
+
+msgctxt "StatRows"
+msgid "Statistic"
+msgstr "Statistica"
+
+msgctxt "StatRows"
+msgid "Value"
+msgstr "Valore"
+
+msgctxt "StatisticsScreen"
+msgid "Concentration"
+msgstr "Concentrazione"
+
+msgctxt "StatisticsScreen"
+msgid "Copy the numbers"
+msgstr "Copia i numeri"
+
+msgctxt "StatisticsScreen"
+msgid "Counting what is on {0}…"
+msgstr "Sto contando cosa c'è su {0}…"
+
+msgctxt "StatisticsScreen"
+msgid "DiskDome does not follow them: nothing counted twice."
+msgstr "DiskDome non li segue: niente è contato due volte."
+
+msgctxt "StatisticsScreen"
+msgid "No file passes every filter."
+msgstr "Nessun file passa tutti i filtri."
+
+msgctxt "StatisticsScreen"
+msgid "No files"
+msgstr "Nessun file"
+
+msgctxt "StatisticsScreen"
+msgid "Nothing with these filters"
+msgstr "Niente con questi filtri"
+
+msgctxt "StatisticsScreen"
+msgid "Open Explore"
+msgstr "Apri Esplora"
+
 msgctxt "StatisticsScreen"
 msgid "Statistics"
 msgstr "Statistiche"
+
+msgctxt "StatisticsScreen"
+msgid "{0} holds no file."
+msgstr "{0} non contiene file."
+
+msgctxt "StatisticsWords"
+msgid "100 MB–1 GB"
+msgstr "100 MB–1 GB"
+
+msgctxt "StatisticsWords"
+msgid "1–100 MB"
+msgstr "1–100 MB"
+
+msgctxt "StatisticsWords"
+msgid "4–64 KB"
+msgstr "4–64 KB"
+
+msgctxt "StatisticsWords"
+msgid "64 KB–1 MB"
+msgstr "64 KB–1 MB"
+
+msgctxt "StatisticsWords"
+msgid "Alternate data streams"
+msgstr "Flussi di dati alternativi"
+
+msgctxt "StatisticsWords"
+msgid "App aliases"
+msgstr "Alias delle app"
+
+msgctxt "StatisticsWords"
+msgid "Attributes"
+msgstr "Attributi"
+
+msgctxt "StatisticsWords"
+msgid "Cluster size"
+msgstr "Dimensione del cluster"
+
+msgctxt "StatisticsWords"
+msgid "Compressed"
+msgstr "Compressi"
+
+msgctxt "StatisticsWords"
+msgid "Content"
+msgstr "Contenuto"
+
+msgctxt "StatisticsWords"
+msgid "Deepest folder"
+msgstr "Cartella più profonda"
+
+msgctxt "StatisticsWords"
+msgid "Distinct extensions"
+msgstr "Estensioni diverse"
+
+msgctxt "StatisticsWords"
+msgid "Downloaded files"
+msgstr "File scaricati"
+
+msgctxt "StatisticsWords"
+msgid "Empty files"
+msgstr "File vuoti"
+
+msgctxt "StatisticsWords"
+msgid "Empty folders"
+msgstr "Cartelle vuote"
+
+msgctxt "StatisticsWords"
+msgid "Encrypted (EFS)"
+msgstr "Crittografati (EFS)"
+
+msgctxt "StatisticsWords"
+msgid "Files without extension"
+msgstr "File senza estensione"
+
+msgctxt "StatisticsWords"
+msgid "Files"
+msgstr "File"
+
+msgctxt "StatisticsWords"
+msgid "Folder with most files"
+msgstr "Cartella con più file"
+
+msgctxt "StatisticsWords"
+msgid "Folders"
+msgstr "Cartelle"
+
+msgctxt "StatisticsWords"
+msgid "From the internet"
+msgstr "Da internet"
+
+msgctxt "StatisticsWords"
+msgid "Hard links"
+msgstr "Collegamenti fisici"
+
+msgctxt "StatisticsWords"
+msgid "Hidden"
+msgstr "Nascosti"
+
+msgctxt "StatisticsWords"
+msgid "Junctions"
+msgstr "Giunzioni"
+
+msgctxt "StatisticsWords"
+msgid "Links"
+msgstr "Collegamenti"
+
+msgctxt "StatisticsWords"
+msgid "Longest path"
+msgstr "Percorso più lungo"
+
+msgctxt "StatisticsWords"
+msgid "Lost to rounding"
+msgstr "Perso per arrotondamento"
+
+msgctxt "StatisticsWords"
+msgid "MFT size"
+msgstr "Dimensione della MFT"
+
+msgctxt "StatisticsWords"
+msgid "Main source"
+msgstr "Fonte principale"
+
+msgctxt "StatisticsWords"
+msgid "Mean file size"
+msgstr "Dimensione media dei file"
+
+msgctxt "StatisticsWords"
+msgid "Median file size"
+msgstr "Dimensione mediana dei file"
+
+msgctxt "StatisticsWords"
+msgid "Most common name"
+msgstr "Nome più comune"
+
+msgctxt "StatisticsWords"
+msgid "NTFS"
+msgstr "NTFS"
+
+msgctxt "StatisticsWords"
+msgid "Names and paths"
+msgstr "Nomi e percorsi"
+
+msgctxt "StatisticsWords"
+msgid "Names in non-Latin scripts"
+msgstr "Nomi in alfabeti non latini"
+
+msgctxt "StatisticsWords"
+msgid "Not available folder by folder"
+msgstr "Non disponibile cartella per cartella"
+
+msgctxt "StatisticsWords"
+msgid "Older than a year"
+msgstr "Più vecchi di un anno"
+
+msgctxt "StatisticsWords"
+msgid "OneDrive online only"
+msgstr "OneDrive solo online"
+
+msgctxt "StatisticsWords"
+msgid "OneDrive placeholders"
+msgstr "Segnaposto di OneDrive"
+
+msgctxt "StatisticsWords"
+msgid "Others"
+msgstr "Altri"
+
+msgctxt "StatisticsWords"
+msgid "Over 1 GB"
+msgstr "Oltre 1 GB"
+
+msgctxt "StatisticsWords"
+msgid "Owners"
+msgstr "Proprietari"
+
+msgctxt "StatisticsWords"
+msgid "Paths over 260 characters"
+msgstr "Percorsi oltre 260 caratteri"
+
+msgctxt "StatisticsWords"
+msgid "Read-only"
+msgstr "Sola lettura"
+
+msgctxt "StatisticsWords"
+msgid "Saved by NTFS compression"
+msgstr "Risparmiato dalla compressione NTFS"
+
+msgctxt "StatisticsWords"
+msgid "Size of the files"
+msgstr "Dimensione dei file"
+
+msgctxt "StatisticsWords"
+msgid "Sizes"
+msgstr "Dimensioni"
+
+msgctxt "StatisticsWords"
+msgid "Space allocated"
+msgstr "Spazio allocato"
+
+msgctxt "StatisticsWords"
+msgid "Space on disk"
+msgstr "Spazio su disco"
+
+msgctxt "StatisticsWords"
+msgid "Sparse files"
+msgstr "File sparse"
+
+msgctxt "StatisticsWords"
+msgid "Statistics of {0}"
+msgstr "Statistiche di {0}"
+
+msgctxt "StatisticsWords"
+msgid "Symbolic links"
+msgstr "Collegamenti simbolici"
+
+msgctxt "StatisticsWords"
+msgid "System"
+msgstr "Sistema"
+
+msgctxt "StatisticsWords"
+msgid "Temporary"
+msgstr "Temporanei"
+
+msgctxt "StatisticsWords"
+msgid "USN journal"
+msgstr "Journal USN"
+
+msgctxt "StatisticsWords"
+msgid "Under 4 KB"
+msgstr "Sotto 4 KB"
+
+msgctxt "StatisticsWords"
+msgid "of {0}"
+msgstr "di {0}"
+
+msgctxt "StatisticsWords"
+msgid "{0} character"
+msgid_plural "{0} characters"
+msgstr[0] "{0} carattere"
+msgstr[1] "{0} caratteri"
+
+msgctxt "StatisticsWords"
+msgid "{0} day"
+msgid_plural "{0} days"
+msgstr[0] "{0} giorno"
+msgstr[1] "{0} giorni"
+
+msgctxt "StatisticsWords"
+msgid "{0} file"
+msgid_plural "{0} files"
+msgstr[0] "{0} file"
+msgstr[1] "{0} file"
+
+msgctxt "StatisticsWords"
+msgid "{0} folder"
+msgid_plural "{0} folders"
+msgstr[0] "{0} cartella"
+msgstr[1] "{0} cartelle"
+
+msgctxt "StatisticsWords"
+msgid "{0} level"
+msgid_plural "{0} levels"
+msgstr[0] "{0} livello"
+msgstr[1] "{0} livelli"
+
+msgctxt "StatisticsWords"
+msgid "{0} name"
+msgid_plural "{0} names"
+msgstr[0] "{0} nome"
+msgstr[1] "{0} nomi"
+
+msgctxt "StatisticsWords"
+msgid "{0} of the files hold {1} of the space"
+msgstr "Il {0} dei file occupa il {1} dello spazio"
+
+msgctxt "StatisticsWords"
+msgid "{0} record in use"
+msgid_plural "{0} records in use"
+msgstr[0] "{0} record in uso"
+msgstr[1] "{0} record in uso"
+
+msgctxt "StatisticsWords"
+msgid "{0} · {1} · {2}"
+msgstr "{0} · {1} · {2}"
+
+msgctxt "StatisticsWords"
+msgid "{0}: {1}, {2}"
+msgstr "{0}: {1}, {2}"
 
 msgctxt "SystemDeleteDialog"
 msgid "Cancel"

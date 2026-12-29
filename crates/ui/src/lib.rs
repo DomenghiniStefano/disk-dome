@@ -58,6 +58,7 @@ pub mod scan;
 pub mod scan_time;
 pub mod settings;
 pub mod settings_dialog;
+pub mod statistics;
 pub mod table_cells;
 pub mod table_columns;
 #[cfg(any(test, feature = "kit"))]

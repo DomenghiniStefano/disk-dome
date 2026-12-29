@@ -135,6 +135,7 @@ pub fn set_filter(window: &MainWindow, drive: &str, filtered: Option<Filtered>) 
     // The Overview counts what passes too (§ 6.6).
     crate::overview::show(window);
     crate::timeline::show(window);
+    crate::statistics::show(window);
 }
 
 /// [`set_filter`] on any window that shows Explore.
@@ -316,6 +317,7 @@ pub fn show(window: &MainWindow, drive: &str, tree: SharedTree, prepared: Option
     crate::filters::scan_shown(window, drive);
     crate::overview::show(window);
     crate::timeline::show(window);
+    crate::statistics::show(window);
 }
 
 /// Drops `drive`'s Explore in the main window, and with it its hold on the tree.

@@ -102,7 +102,7 @@ files and, on the system drive, Windows' space, whose rows open Windows' own too
 last count; a folder or file drills into Explore, a file type is highlighted in Explore's map. The Timeline
 (`crates/ui/ui/screens/timeline.slint`, `src/timeline.rs`) counts the file dates the same way, by local day: Modified
 in the last 7 days, When the space arrived (24 months and «earlier», in the age ramp), the Calendar and «From the next
-scan»; a bar or a cell opens Explore with its day or month added as a `modified:` chip. The other sections are stubs (`crates/ui/ui/screens/section-stub.slint`) until their cards. A scan read to its end says so in the window's notice
+scan»; a bar or a cell opens Explore with its day or month added as a `modified:` chip. Statistics (`crates/ui/ui/screens/statistics.slint`, `src/statistics.rs`) counts the same way every card of § 4.6 (the side tables' owners, links, streams, downloads and volume facts only from the drive's index, «Not available folder by folder» on a walk); Enter or a double-click on a row opens Explore with its chip or its entry selected, «Copy the numbers» puts the rows on the clipboard. The other sections are stubs (`crates/ui/ui/screens/section-stub.slint`) until their cards. A scan read to its end says so in the window's notice
 (`crates/ui/ui/screens/notice-api.slint`, `src/notices.rs`; F6 reaches it), and the toolbar scans again or stops.
 The app's commands are one list (`src/commands.rs`, their words in `crates/ui/ui/screens/commands.slint`): each with its
 id, § 6.2 shortcut and keywords, run by the handler its area registers, or disabled with its reason (§ 6.13) until it
