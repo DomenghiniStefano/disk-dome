@@ -264,7 +264,7 @@ No glass: Slint has no backdrop blur, and the dense interface does not want it.
 
 ### Opacity
 
-`Opacity.disabled`, `pending`, `dimmed` and `included` in `crates/dome-ui/ui/tokens/opacity.slint`.
+`Opacity.disabled`, `pending`, `dimmed`, `included` and `reading` in `crates/dome-ui/ui/tokens/opacity.slint`.
 
 ### Motion
 

@@ -7,7 +7,8 @@
 //! keyboard; a disabled map does nothing. Ctrl+wheel zooms in at the pointer and out, a notch at a time (small moves
 //! add up), a plain wheel does not; a release says whether the press moved past `drag-start`; the cursor the app gives
 //! wears the focus ring while the keyboard moves (and the map's own focus frame goes), inside the map's edge where the
-//! cursor reaches it, Space asks to select it with its modifiers, and the Menu key opens the menu at it.
+//! cursor reaches it, Space asks to select it with its modifiers, and the Menu key opens the menu at it. A box being
+//! read again is veiled by `bg` with an `accent` line along its top as wide as the reading's progress.
 //!
 //! The accessible role and label (`image`, `label`, `description`) have no off-screen reader to ask: they are read in
 //! the source.
@@ -17,7 +18,7 @@ use crate::generated::{
     TreemapRect,
 };
 use dome_ui_headless::Headless;
-use dome_ui_headless::pixels::{near, rgba};
+use dome_ui_headless::pixels::{near, near_within, over, rgba};
 use dome_ui_headless::waits::PAST_DOUBLE_CLICK;
 use slint::platform::{Key, WindowEvent};
 use slint::{
@@ -42,6 +43,11 @@ const RED: [u8; 4] = [200, 40, 40, 255];
 const BLUE: [u8; 4] = [40, 40, 200, 255];
 const GREEN: [u8; 4] = [40, 200, 40, 255];
 const HALF: i32 = MAP_W / 2;
+/// `Opacity.reading` and `Border.border-reading`: the veil over a box being read again, and its line's thickness.
+const READING: f32 = 0.40;
+const READING_LINE: i32 = 2;
+/// A veil's opacity becomes an alpha the renderer rounds once more than a plain blend.
+const VEIL_TOLERANCE: u8 = 3;
 
 /// Changes the window's scale factor and keeps its physical size, which the headless buffer is made for.
 fn set_scale(harness: &KitTreemapHarness, scale_factor: f32) {
@@ -996,4 +1002,47 @@ fn a_highlight_change_shows_one_new_buffer() {
         frames[MEASURE_ROUNDS / 2],
         frames[MEASURE_ROUNDS - 1]
     );
+}
+
+/// § 6.17 «Rescan this folder»: the box is veiled by `bg` at `Opacity.reading`, an `accent` line of `border-reading`
+/// runs along its top for `reading-progress` of its width, and nothing is laid outside it; no box, no veil.
+#[test]
+fn a_box_being_read_again_is_veiled_with_a_line_that_grows_along_its_top() {
+    let (mut headless, harness) = open_with_halves();
+    let theme = harness.global::<Theme>();
+    let accent = rgba(theme.get_accent());
+    let bg = rgba(theme.get_bg());
+    let veil = [bg[0], bg[1], bg[2], (READING * 255.0).round() as u8];
+    let veiled = over(veil, RED);
+    harness.set_reading_rect(rect(20, 40, 100, 60));
+    harness.set_reading_progress(0.25);
+    headless.settle();
+    let veiled_at = |headless: &Headless, x, y, what: &str| {
+        let got = at(headless, x, y);
+        assert!(
+            near_within(got, veiled, VEIL_TOLERANCE),
+            "{what}: at ({x}, {y}) {got:?}, not {veiled:?}"
+        );
+    };
+    veiled_at(&headless, 70, 70, "inside the box");
+    veiled_at(&headless, 70, 40 + READING_LINE, "under the line's end");
+    assert_pixel(&headless, 20, 40, accent, "the line, at its start");
+    assert_pixel(
+        &headless,
+        44,
+        40 + READING_LINE - 1,
+        accent,
+        "the line, a quarter along",
+    );
+    veiled_at(&headless, 46, 40, "past a quarter of the top");
+    assert_pixel(&headless, 19, 70, RED, "left of the box");
+    assert_pixel(&headless, 120, 70, RED, "right of the box");
+    assert_pixel(&headless, 70, 39, RED, "above the box");
+    harness.set_reading_progress(1.0);
+    headless.settle();
+    assert_pixel(&headless, 119, 40, accent, "the whole line once read");
+    harness.set_reading_rect(rect(0, 0, 0, 0));
+    headless.settle();
+    assert_pixel(&headless, 70, 70, RED, "no box, no veil");
+    assert_pixel(&headless, 20, 40, RED, "no box, no line");
 }

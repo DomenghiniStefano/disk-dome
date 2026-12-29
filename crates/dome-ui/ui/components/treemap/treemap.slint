@@ -22,6 +22,9 @@
 // keep a selection whole under a press that may start a drag (§ 6.1: dragging stays free to take files to Explorer)
 // and keep only the pressed item on a click. No area selection (§ 6.1). Dropping files outside the app waits for
 // Slint's drag and drop.
+//
+// A box the app is reading again (§ 6.17 «Rescan this folder», `reading-rect`) is veiled by `bg` at `Opacity.reading`,
+// names included, with a `border-reading` line of `accent` along its top edge as wide as `reading-progress` of it.
 
 import { InputMode } from "../../input-mode.slint";
 import { FocusTarget } from "../../primitives/focus-target.slint";
@@ -129,6 +132,9 @@ export component Treemap {
     // The keyboard cursor (§ 6.1): the rectangle the arrows move from, selected or not; a width of 0 for none.
     in property <TreemapRect> cursor-rect;
     in property <[TreemapLabel]> labels;
+    // A box being read again and how far the reading has come, 0 to 1; a width of 0 for none.
+    in property <TreemapRect> reading-rect;
+    in property <float> reading-progress;
     in property <bool> enabled: true;
     // What screen readers call the map («Map»), and what it shows now (the hovered or selected item, the zoom root).
     in property <string> label;
@@ -291,6 +297,26 @@ export component Treemap {
                         category: label.category;
                         accessible-role: none;
                     }
+                }
+            }
+
+            if root.reading-rect.width > 0 && root.reading-rect.height > 0: Rectangle {
+                x: root.reading-rect.x * device.value;
+                y: root.reading-rect.y * device.value;
+                width: root.reading-rect.width * device.value;
+                height: root.reading-rect.height * device.value;
+
+                Rectangle {
+                    background: Theme.bg;
+                    opacity: Opacity.reading;
+                }
+
+                Rectangle {
+                    x: 0;
+                    y: 0;
+                    width: parent.width * clamp(root.reading-progress, 0, 1);
+                    height: Border.border-reading;
+                    background: Theme.accent;
                 }
             }
 
