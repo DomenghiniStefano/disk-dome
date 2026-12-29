@@ -10,6 +10,9 @@ use diskdome_core::{Change, MatchedBy, Summary, Tree, compare};
 use diskdome_platform::summaries::SavedScan;
 
 const MB: f64 = 1e6;
+/// `summary-list --synthetic`: the volume serial its files are under, and the first one's time (November 2023).
+const SYNTHETIC_SERIAL: u32 = 1;
+const SYNTHETIC_TIME: u64 = 1_700_000_000;
 
 fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1e3
@@ -103,10 +106,12 @@ pub fn run_list(synthetic: Option<u64>) -> Result<(), String> {
         return Ok(());
     };
     let base = std::env::temp_dir().join(format!("diskdome-cli-list-{}", std::process::id()));
-    let made = diskdome_platform::summaries::scans_folder_in(&base, 1).and_then(|folder| {
-        (0..count)
-            .try_for_each(|i| std::fs::write(folder.join(Summary::name_at(1_700_000_000 + i)), b""))
-    });
+    let made =
+        diskdome_platform::summaries::scans_folder_in(&base, SYNTHETIC_SERIAL).and_then(|folder| {
+            (0..count).try_for_each(|i| {
+                std::fs::write(folder.join(Summary::name_at(SYNTHETIC_TIME + i)), b"")
+            })
+        });
     if made.is_ok() {
         time_list(|| diskdome_platform::summaries::list_all_in(&base));
     }

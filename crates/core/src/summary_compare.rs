@@ -3,9 +3,10 @@
 //! History and `diskdome-cli summary-compare` show is worded elsewhere.
 //!
 //! Folders match by their MFT file reference when both summaries hold one for every folder (a drive read by its index):
-//! a folder moved to another parent is one [`MovedFolder`], and its move changes no folder above it; a renamed folder
-//! keeps its new path. Otherwise (a walk, a version 1 file) they match by path, and a moved folder shows as one shrunk
-//! and one grown ([`MatchedBy::Path`], which the interface says).
+//! a folder moved to another parent is one [`MovedFolder`], and the move itself changes no folder (what grew inside it
+//! shows on it and on the folders above it now); a renamed folder keeps its new path. Otherwise (a walk, a version 1
+//! file) they match by path, and a moved folder shows as one shrunk and one grown ([`MatchedBy::Path`], which the
+//! interface says).
 
 use std::collections::HashMap;
 use std::hash::Hash;
@@ -108,57 +109,79 @@ pub fn compare(before: &Summary, after: &Summary) -> Comparison {
 }
 
 /// The folders of two summaries matched by reference (every folder of both holds one): the changes, each under its
-/// newest path, and the folders moved to another parent, the largest first. A moved folder's totals are taken off
-/// every folder above it on each side, up to the nearest one that moved too (whose own move takes them off higher
-/// up), so the move changes none of them.
+/// newest path, and the folders moved to another parent, the largest first. The older summary is compared as if each
+/// moved folder had already been where the newer one has it: its older totals are taken off the folders above its old
+/// place and given to those above its new place. So the move itself changes no folder, what grew inside it shows on it
+/// and on every folder above it now, and the rows add up to the drive's change.
 fn by_reference(before: &Summary, after: &Summary) -> (Vec<Change<String>>, Vec<MovedFolder>) {
     let (before_paths, after_paths) = (before.paths(MAIN_SEPARATOR), after.paths(MAIN_SEPARATOR));
-    let at_before: HashMap<Option<u64>, usize> = before
-        .folders
-        .iter()
-        .enumerate()
-        .map(|(i, folder)| (folder.reference, i))
-        .collect();
-    let parent_reference =
-        |summary: &Summary, i: usize| summary.folders[summary.folders[i].parent as usize].reference;
+    let sides = Sides::new(before, after);
+    let parent =
+        |summary: &Summary, refs: &[u64], i: usize| refs[summary.folders[i].parent as usize];
     // (index before, index after) of each folder in both whose parent changed; the root never moves.
-    let moves: Vec<(usize, usize)> = after
-        .folders
-        .iter()
-        .enumerate()
-        .skip(1)
-        .filter_map(|(a, folder)| {
-            let &b = at_before.get(&folder.reference)?;
-            (b != 0 && parent_reference(before, b) != parent_reference(after, a)).then_some((b, a))
+    let moves: Vec<(usize, usize)> = (1..after.folders.len())
+        .filter_map(|a| {
+            let &b = sides.at_before.get(&sides.after_refs[a])?;
+            let moved =
+                parent(before, &sides.before_refs, b) != parent(after, &sides.after_refs, a);
+            (b != 0 && moved).then_some((b, a))
         })
         .collect();
-    let mut before_totals: Vec<Totals> = before.folders.iter().map(|f| f.totals).collect();
-    let mut after_totals: Vec<Totals> = after.folders.iter().map(|f| f.totals).collect();
-    let mut moved_before = vec![false; before.folders.len()];
-    let mut moved_after = vec![false; after.folders.len()];
+    let mut taken: HashMap<u64, Totals> = HashMap::new();
+    let mut given: HashMap<u64, Totals> = HashMap::new();
+    // Folders above a new place that the older summary does not list: rows of their own, in the order met.
+    let mut unlisted: Vec<u64> = Vec::new();
     for &(b, a) in &moves {
-        moved_before[b] = true;
-        moved_after[a] = true;
+        let amount = before.folders[b].totals;
+        for reference in sides.above(false, b) {
+            taken.entry(reference).or_default().merge(amount);
+        }
+        for reference in sides.above(true, a) {
+            given.entry(reference).or_default().merge(amount);
+            let listed =
+                sides.at_before.contains_key(&reference) || reference == sides.after_refs[0];
+            if !listed && !unlisted.contains(&reference) {
+                unlisted.push(reference);
+            }
+        }
     }
-    for &(b, a) in &moves {
-        lower_above(before, &moved_before, &mut before_totals, b);
-        lower_above(after, &moved_after, &mut after_totals, a);
-    }
-    let rows = |summary: &Summary, totals: Vec<Totals>| {
-        summary
-            .folders
-            .iter()
-            .map(|folder| folder.reference)
-            .zip(totals)
-            .skip(1)
-            .collect::<Vec<_>>()
+    let relocated = |reference: u64, totals: Totals| {
+        let mut out = totals;
+        if let Some(&plus) = given.get(&reference) {
+            out.merge(plus);
+        }
+        let minus = taken.get(&reference).copied().unwrap_or_default();
+        Totals {
+            files: out.files.saturating_sub(minus.files),
+            size: out.size.saturating_sub(minus.size),
+            alloc: out.alloc.saturating_sub(minus.alloc),
+        }
     };
+    let before_rows: Vec<(u64, Totals)> = sides
+        .before_refs
+        .iter()
+        .zip(&before.folders)
+        .skip(1)
+        .map(|(&reference, folder)| (reference, folder.totals))
+        .chain(
+            unlisted
+                .into_iter()
+                .map(|reference| (reference, Totals::default())),
+        )
+        .map(|(reference, totals)| (reference, relocated(reference, totals)))
+        .collect();
+    let after_rows: Vec<(u64, Totals)> = sides
+        .after_refs
+        .iter()
+        .zip(&after.folders)
+        .skip(1)
+        .map(|(&reference, folder)| (reference, folder.totals))
+        .collect();
     // The newer path wins: a renamed folder keeps its new name.
-    let mut path_of: HashMap<Option<u64>, &String> = HashMap::with_capacity(after.folders.len());
-    for (summary, paths) in [(before, &before_paths), (after, &after_paths)] {
-        path_of.extend(summary.folders.iter().map(|f| f.reference).zip(paths));
-    }
-    let folders = changes(rows(before, before_totals), rows(after, after_totals))
+    let mut path_of: HashMap<u64, &String> = HashMap::with_capacity(after.folders.len());
+    path_of.extend(sides.before_refs.iter().copied().zip(&before_paths));
+    path_of.extend(sides.after_refs.iter().copied().zip(&after_paths));
+    let folders = changes(before_rows, after_rows)
         .into_iter()
         .map(|change| Change {
             key: path_of
@@ -180,25 +203,65 @@ fn by_reference(before: &Summary, after: &Summary) -> (Vec<Change<String>>, Vec<
     (folders, moved)
 }
 
-/// Takes folder `i`'s own totals off each folder above it in `totals`, stopping after the first that is `moved`.
-fn lower_above(summary: &Summary, moved: &[bool], totals: &mut [Totals], i: usize) {
-    let amount = summary.folders[i].totals;
-    let mut at = i;
-    // Every folder's parent comes before it (the file's reader checks it), so this reaches the root; a summary built
-    // otherwise stops instead of looping.
-    while let Some(parent) = summary.folders.get(at).map(|f| f.parent as usize)
-        && parent < at
-    {
-        at = parent;
-        let t = &mut totals[at];
-        *t = Totals {
-            files: t.files.saturating_sub(amount.files),
-            size: t.size.saturating_sub(amount.size),
-            alloc: t.alloc.saturating_sub(amount.alloc),
+/// Two summaries whose every folder holds a reference: the references in the order of `folders`, and where each is.
+struct Sides<'a> {
+    before: &'a Summary,
+    after: &'a Summary,
+    before_refs: Vec<u64>,
+    after_refs: Vec<u64>,
+    at_before: HashMap<u64, usize>,
+    at_after: HashMap<u64, usize>,
+}
+
+impl<'a> Sides<'a> {
+    fn new(before: &'a Summary, after: &'a Summary) -> Self {
+        let refs = |summary: &Summary| -> Vec<u64> {
+            summary.folders.iter().filter_map(|f| f.reference).collect()
         };
-        if moved[at] {
-            break;
+        let at = |refs: &[u64]| -> HashMap<u64, usize> {
+            refs.iter().enumerate().map(|(i, &r)| (r, i)).collect()
+        };
+        let (before_refs, after_refs) = (refs(before), refs(after));
+        Self {
+            before,
+            after,
+            at_before: at(&before_refs),
+            at_after: at(&after_refs),
+            before_refs,
+            after_refs,
         }
+    }
+
+    /// The references of the folders above folder `i` of the newer summary (`newer`) or the older one, up to the root.
+    /// Past the first step, a folder the newer summary lists is followed to its parent there: the places every move
+    /// leads to, so the chains of nested moves meet.
+    fn above(&self, mut newer: bool, mut i: usize) -> Vec<u64> {
+        let mut out = Vec::new();
+        // Every folder's parent comes before it (the file's reader checks it), so this reaches the root; a summary
+        // built otherwise, with a reference twice, stops at this many steps instead of looping.
+        let most = self.before_refs.len() + self.after_refs.len();
+        while out.len() < most {
+            let (summary, refs) = if newer {
+                (self.after, &self.after_refs)
+            } else {
+                (self.before, &self.before_refs)
+            };
+            let Some(parent) = summary
+                .folders
+                .get(i)
+                .map(|f| f.parent as usize)
+                .filter(|&parent| parent < i)
+            else {
+                break;
+            };
+            let reference = refs[parent];
+            out.push(reference);
+            (newer, i) = match self.at_after.get(&reference) {
+                Some(&j) => (true, j),
+                None => (false, parent),
+            };
+        }
+        out
     }
 }
 
@@ -237,7 +300,7 @@ fn changes<K: Eq + Hash + Clone>(
 mod tests {
     use std::path::MAIN_SEPARATOR_STR;
 
-    use super::{MatchedBy, MovedFolder, compare};
+    use super::{Comparison, MatchedBy, MovedFolder, compare};
     use crate::category::FileCategory;
     use crate::summary::tests::{CLUSTER, empty, summary_of};
     use crate::testing::add;
@@ -314,8 +377,18 @@ mod tests {
         iso: u32,
         big: u32,
         old: u32,
+        old_bin: u32,
         documents: u32,
         temp: u32,
+    }
+
+    /// Each folder change's path and size on disk gained, in order.
+    fn rows(changes: &Comparison) -> Vec<(&str, i64)> {
+        changes
+            .folders
+            .iter()
+            .map(|change| (change.key.as_str(), change.alloc_change()))
+            .collect()
     }
 
     /// C: with Downloads (a.zip, 1,000 bytes; ISO with big.iso, 5,000 bytes; ISO\Old with old.bin, 800 bytes),
@@ -329,7 +402,7 @@ mod tests {
         let iso = add(&mut tree, "ISO", downloads, 0, true);
         let big = add(&mut tree, "big.iso", iso, 5_000, false);
         let old = add(&mut tree, "Old", iso, 0, true);
-        add(&mut tree, "old.bin", old, 800, false);
+        let old_bin = add(&mut tree, "old.bin", old, 800, false);
         let documents = add(&mut tree, "Documents", root, 0, true);
         add(&mut tree, "a.doc", documents, 100, false);
         let temp = add(&mut tree, "Temp", root, 0, true);
@@ -347,6 +420,7 @@ mod tests {
             iso,
             big,
             old,
+            old_bin,
             documents,
             temp,
         }
@@ -417,19 +491,49 @@ mod tests {
     }
 
     #[test]
-    fn a_moved_folder_that_grew_is_also_a_change_under_its_new_path() {
+    fn a_folder_moved_between_siblings_that_grew_shows_on_it_and_its_new_parents() {
         let mut drive = moving_drive();
         let before = summary_of(&drive.tree);
         drive.tree.move_to(drive.iso, drive.documents);
         drive.tree.set_own(drive.big, 6_000, 6_000, 0, 0);
-        let changes = compare(&before, &summary_of(&drive.tree));
-        let rows: Vec<(&str, i64)> = changes
-            .folders
-            .iter()
-            .map(|change| (change.key.as_str(), change.alloc_change()))
-            .collect();
+        let after = summary_of(&drive.tree);
+        let changes = compare(&before, &after);
+        let rows = rows(&changes);
         let iso = path(&["Documents", "ISO"]);
-        assert_eq!(rows, [(iso.as_str(), 1_000 * i64::from(CLUSTER))]);
+        let grown = 1_000 * i64::from(CLUSTER);
+        assert_eq!(
+            rows,
+            [("Documents", grown), (iso.as_str(), grown)],
+            "Downloads, the old parent, did not change"
+        );
+        assert_eq!(changes.moved.len(), 1);
+        let top: i64 = rows
+            .iter()
+            .filter(|(key, _)| !key.contains(MAIN_SEPARATOR_STR))
+            .map(|(_, change)| change)
+            .sum();
+        let drive_change = after.folders[0].totals.alloc - before.folders[0].totals.alloc;
+        assert_eq!(
+            top, drive_change as i64,
+            "the top rows add up to the drive's change"
+        );
+    }
+
+    #[test]
+    fn a_folder_moved_inside_one_folder_that_grew_shows_on_it_and_that_folder() {
+        let mut drive = moving_drive();
+        let before = summary_of(&drive.tree);
+        // Downloads\ISO\Old to Downloads\Old, its file 800 → 1,800 bytes.
+        drive.tree.move_to(drive.old, drive.downloads);
+        drive.tree.set_own(drive.old_bin, 1_800, 1_800, 0, 0);
+        let changes = compare(&before, &summary_of(&drive.tree));
+        let old = path(&["Downloads", "Old"]);
+        let grown = 1_000 * i64::from(CLUSTER);
+        assert_eq!(
+            rows(&changes),
+            [("Downloads", grown), (old.as_str(), grown)],
+            "ISO, the old parent, did not change"
+        );
         assert_eq!(changes.moved.len(), 1);
     }
 
