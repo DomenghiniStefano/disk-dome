@@ -12,8 +12,9 @@
 //! the longest path, the deepest folder); Back returns with the filters of before (`navigation::drill`). A row with no
 //! written key (empty folders, long paths, streams, downloads), or whose list would not be exactly what it counts (the
 //! link kinds, the most common name), opens nothing (decisions of 2026-12-28 and 2026-12-29). Windows' names of the
-//! owners, which come after the count, are shown when they come (`owners_named`). «Copy the numbers» puts every row on the clipboard through the app's shell (`context_menu::shell`, silent outside the app's own run),
-//! the text built by [`numbers_text`]. Nothing here changes a file (rule 3).
+//! owners, which come after the count, are shown when they come (`owners_named`). «Copy the numbers» puts every row on
+//! the clipboard through the app's shell (`context_menu::shell`, silent outside the app's own run), the text built by
+//! [`numbers_text`]. Nothing here changes a file (rule 3).
 //!
 //! `show` is called where the Timeline's is: a section or a tab shown (`navigation`), a scan shown or a filter counted
 //! (`explore`).
@@ -33,7 +34,7 @@ use diskdome_platform::clock::offset_at;
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 
 use crate::context_menu::{self, CELL, LINE};
-use crate::counting::{Count, Counting, Key};
+use crate::counting::{self, Count, Counting, Key, Refresh};
 use crate::explore_tree::read;
 use crate::generated::{
     ChartBar, ChartPoint, ChartTick, ExploreApi, InkTone, MainWindow, NavApi, Section, StatCard,
@@ -380,27 +381,20 @@ pub fn show(window: &MainWindow) {
     let filtered = filters::totals(&drive.name);
     let api = window.global::<StatisticsApi>();
     api.set_drive(drive.name.clone());
-    let on_screen = with(|s| {
-        s.shown
-            .as_ref()
-            .map(|shown| shown.key.is_of(&drive.name, &tree, filtered.as_ref()))
-    })
-    .flatten();
-    if on_screen == Some(true) {
-        return;
-    }
-    let kept = with(|s| s.counting.kept(&drive.name, &tree, filtered.as_ref())).flatten();
-    match kept {
-        Some((at, current)) => {
-            show_kept(window, at);
-            if current {
-                return;
-            }
-        }
-        None => {
+    let refresh = with(|s| {
+        let shown = s.shown.as_ref().map(|shown| &shown.key);
+        s.counting
+            .refresh(shown, &drive.name, &tree, filtered.as_ref())
+    });
+    let wanted = refresh.unwrap_or(Refresh::Uncounted).apply(
+        |at| show_kept(window, at),
+        || {
             with(|s| s.shown = None);
             api.set_counted(false);
-        }
+        },
+    );
+    if !wanted {
+        return;
     }
     let job = Job {
         key: Key::new(&drive.name, &tree, filtered.as_ref()),
@@ -439,12 +433,8 @@ fn count(job: Job) -> Counted {
 
 /// Every `scan::POLL` while a count runs: the count that ended shown when it is current and the section is shown.
 fn poll() {
-    let Some((window, at)) = with(|s| s.counting.ended_shown(&s.window)).flatten() else {
-        return;
-    };
-    if window.global::<NavApi>().get_section() == Section::Statistics {
-        show_kept(&window, at);
-    }
+    let ended = with(|s| s.counting.ended_shown(&s.window)).flatten();
+    counting::show_ended(ended, Section::Statistics, show_kept);
 }
 
 /// One row before it is a table row.

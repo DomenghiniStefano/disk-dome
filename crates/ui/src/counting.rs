@@ -9,11 +9,11 @@ use std::sync::{Arc, RwLock, Weak as WeakArc};
 use std::thread::JoinHandle;
 
 use diskdome_core::{FilteredTotals, SharedTree, Tree};
-use slint::{SharedString, Timer, TimerMode, Weak};
+use slint::{ComponentHandle, SharedString, Timer, TimerMode, Weak};
 
 use crate::explore_tree::read;
 use crate::filters::{self, Slot};
-use crate::generated::MainWindow;
+use crate::generated::{MainWindow, NavApi, Section};
 use crate::scan::POLL;
 use crate::{explore, navigation};
 
@@ -180,9 +180,78 @@ impl<J: Send + 'static, C: Count> Counting<J, C> {
             .then(|| (at, key.is_of(drive, tree, filter)))
     }
 
+    /// What a section's `show` finds once it has the drive shown, its tree and its filter (the Overview, the Timeline,
+    /// Statistics), `shown` the key of the count on screen: nothing to do when that count is of them; else the drive's
+    /// kept count of the same scan to show at once, current or not, or none ([`Refresh::apply`] does it).
+    pub(crate) fn refresh(
+        &self,
+        shown: Option<&Key>,
+        drive: &str,
+        tree: &SharedTree,
+        filter: Option<&Arc<FilteredTotals>>,
+    ) -> Refresh {
+        if shown.is_some_and(|key| key.is_of(drive, tree, filter)) {
+            return Refresh::OnScreen;
+        }
+        match self.kept(drive, tree, filter) {
+            Some((at, true)) => Refresh::Kept(at),
+            Some((at, false)) => Refresh::KeptStale(at),
+            None => Refresh::Uncounted,
+        }
+    }
+
     /// `drive`'s tab closed or its scan replaced: its count goes.
     pub(crate) fn forget(&mut self, drive: &str) {
         self.counts.retain(|counted| counted.key().drive != drive);
+    }
+}
+
+/// What a section's `show` finds for the drive shown ([`Counting::refresh`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Refresh {
+    /// The count on screen is of the scan as it is, under its filter: nothing to do.
+    OnScreen,
+    /// The drive's kept count, current: shown, no count.
+    Kept(usize),
+    /// The drive's kept count, of the same scan but other edits or another filter: shown while a count runs.
+    KeptStale(usize),
+    /// Nothing kept of this scan: the section says it counts, and a count runs.
+    Uncounted,
+}
+
+impl Refresh {
+    /// Shows what can be shown at once, `show_kept` the kept count or `uncounted` with none, and says whether a count
+    /// is wanted.
+    pub(crate) fn apply(self, show_kept: impl FnOnce(usize), uncounted: impl FnOnce()) -> bool {
+        match self {
+            Refresh::OnScreen => false,
+            Refresh::Kept(at) => {
+                show_kept(at);
+                false
+            }
+            Refresh::KeptStale(at) => {
+                show_kept(at);
+                true
+            }
+            Refresh::Uncounted => {
+                uncounted();
+                true
+            }
+        }
+    }
+}
+
+/// A section's poll (`Counting::new`'s): the count that ended, `ended` from [`Counting::ended_shown`], shown with
+/// `show_kept` when `section` is the one shown.
+pub(crate) fn show_ended(
+    ended: Option<(MainWindow, usize)>,
+    section: Section,
+    show_kept: fn(&MainWindow, usize),
+) {
+    if let Some((window, at)) = ended
+        && window.global::<NavApi>().get_section() == section
+    {
+        show_kept(&window, at);
     }
 }
 
@@ -190,7 +259,9 @@ impl<J: Send + 'static, C: Count> Counting<J, C> {
 mod tests {
     use std::sync::{Arc, RwLock};
 
-    use super::Key;
+    use std::cell::Cell;
+
+    use super::{Key, Refresh};
     use crate::test_tree::empty;
 
     /// A count of a tree a rescan replaced is not of the new one, and does not keep the old one: `Counting::ended` drops
@@ -208,5 +279,25 @@ mod tests {
             "the count does not hold the old tree"
         );
         assert!(!key.is_of_tree(&new));
+    }
+
+    /// A count on screen does nothing; a kept count shows, and only a stale one or none wants a count.
+    #[test]
+    fn a_refresh_shows_what_is_kept_and_counts_only_what_is_not_current() {
+        let cases = [
+            (Refresh::OnScreen, None, false, false),
+            (Refresh::Kept(2), Some(2), false, false),
+            (Refresh::KeptStale(3), Some(3), false, true),
+            (Refresh::Uncounted, None, true, true),
+        ];
+        for (refresh, shown, said_uncounted, wanted) in cases {
+            let (kept, uncounted) = (Cell::new(None), Cell::new(false));
+            let want = refresh.apply(|at| kept.set(Some(at)), || uncounted.set(true));
+            assert_eq!(
+                (kept.get(), uncounted.get(), want),
+                (shown, said_uncounted, wanted),
+                "{refresh:?}"
+            );
+        }
     }
 }
