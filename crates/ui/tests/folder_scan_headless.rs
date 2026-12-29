@@ -13,7 +13,7 @@
 mod support;
 
 use std::cell::RefCell;
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -61,7 +61,8 @@ fn analyze(headless: &mut Headless, window: &MainWindow, typed: &str) {
 #[test]
 fn a_folder_tab_is_walked_and_leaves_no_summary() {
     let (mut headless, window, walks) = open_main();
-    let drive_root = PathBuf::from(r"C:\");
+    // The walk's root as `scan` writes it, with this OS's separator (macOS runs these tests too).
+    let drive_root = PathBuf::from(format!("C:{MAIN_SEPARATOR}"));
     scan_to_the_end(&mut headless, &window, 0);
     wait_until(&mut headless, || walks.finished().contains(&drive_root));
     assert_eq!(
