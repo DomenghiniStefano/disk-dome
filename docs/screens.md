@@ -795,7 +795,8 @@ rights.
   which stays open: the characters `\ / : * ? " < > |`,
   Windows' reserved names (CON, PRN, AUX, NUL, COM1–9, LPT1–9), a trailing dot or space, a name already used in the
   folder (case ignored). Errors after Enter (file in use, permissions): an `InfoBar` under the row with the reason,
-  the old name back (in the Map layout, where no row shows, the notice says it). A name typed acts on the item F2 was
+  the old name back (in the Map layout, where no row shows, the notice says it); when the rows move (a sort, a folder
+  opened above, the other table) the bar hides rather than stand under another item. A name typed acts on the item F2 was
   pressed on: if the rows moved under the field meanwhile, the field closes and nothing is renamed. A system item asks a
   second time (§ 6.13). The model, the tree's order and the map update at once.
 - **Move to… (Ctrl+Shift+M)**: dialog `normal` with the items (up to five, «and 7 more», the total), «Move to» with
@@ -812,10 +813,12 @@ rights.
   both items, each with its own icon (size, modified, «newer»), and the choices «Keep both» (`primary`: adds
   « (2)»), «Replace» (the existing one goes to the Recycle Bin, and the dialog says so; disabled, with its reason,
   when the Recycle Bin cannot take it whole), «Skip», «Cancel all»; «Do the same for the other 6 conflicts», which
-  stops at a conflict that needs its own answer. Replace never touches the folder holding the item moved. For two
+  stops at a conflict that needs its own answer. Replace never touches the folder holding the item moved, and neither
+  «Replace» nor «Merge» runs on a drive that cannot tell two names of one item apart. For two
   folders «Merge» replaces «Replace»: the files inside whose names meet are kept both (« (2)») without asking, and
   the folder merged has no Undo (it is mixed with the one it went into). A system item there is said in the dialog,
-  and «Replace» or «Merge» asks a second time (§ 6.13). Merge refuses a folder that is the item itself or inside it.
+  and «Replace» or «Merge» asks a second time (§ 6.13), the place recognised where it really is (a short name, a link or
+  a `subst` drive into Windows' folders counts). Merge refuses a folder that is the item itself or inside it.
 - **Copy, Cut, Paste**: Ctrl+C puts the files on the clipboard as File Explorer does (paste them in Explorer, on the
   desktop or in another DiskDome tab); Ctrl+X cuts: the rows stay at 55 % opacity until pasted, Esc cancels;
   Ctrl+V pastes into the selected folder, or the selected file's folder, from DiskDome or from Explorer. A copy in
@@ -837,7 +840,8 @@ rights.
   original folder; Move, Cut and Paste: brings back; Rename: the old name; Copy and Paste: the copy goes to the Recycle
   Bin. Delete permanently cannot be undone
   (that is why its default button is «Cancel»). When the files changed in the meantime, Undo does nothing and says why;
-  an item Undo cannot take back out of the Recycle Bin is said in its notice, with the details.
+  an item Undo cannot take back out of the Recycle Bin is said in its notice, with the details. A failed Undo's details
+  have no «Try again».
 
 ### 6.6 Search and filters
 
