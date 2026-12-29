@@ -383,7 +383,7 @@ fn a_network_drive_is_listed_and_leaves_the_menu() {
 /// § 6.10, § 6.16: at launch a hidden drive has no tab, and the recommended drive is one shown.
 #[test]
 fn a_hidden_drive_is_left_out_at_launch_and_never_recommended() {
-    let (_headless, window, _walks) = open_main();
+    let (mut headless, window, _walks) = open_main();
     settings::update(&window, |s| s.hidden_drives = vec!["C:".into()]);
     main_window::show_volumes(
         &window,
@@ -394,6 +394,8 @@ fn a_hidden_drive_is_left_out_at_launch_and_never_recommended() {
     );
     assert_eq!(shown_drives(&window).0, ["D:"]);
     assert_eq!(window.global::<DrivesApi>().get_recommended(), "D:");
+    // The dialog fills its drives when it opens.
+    open_at(&mut headless, &window, SettingsSection::Scan);
     assert_eq!(
         window.global::<SettingsApi>().get_drives().row_count(),
         2,
