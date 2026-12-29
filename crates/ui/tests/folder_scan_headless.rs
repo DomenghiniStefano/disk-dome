@@ -383,13 +383,14 @@ fn the_answer_to_an_older_check_is_dropped() {
     let (answer, answers) = channel::<Reach>();
     let answers = Mutex::new(answers);
     let (ended, heard) = channel::<()>();
+    let (waiting, first_waits) = channel::<()>();
     folder_scan::use_shell(Shell {
         reach: Arc::new(move |_: &Path| {
-            let answer = answers
-                .lock()
-                .expect("the server's answers")
-                .recv()
-                .unwrap_or(Reach::Unreachable);
+            // The check holding the answers' lock gets the next answer: the test sends it once the first one waits.
+            let answers = answers.lock().expect("the server's answers");
+            waiting.send(()).ok();
+            let answer = answers.recv().unwrap_or(Reach::Unreachable);
+            drop(answers);
             // The test hears the check's worker end, past handing its answer over.
             WORKER_END.set(Some(WorkerEnd(ended.clone())));
             answer
@@ -397,6 +398,9 @@ fn the_answer_to_an_older_check_is_dropped() {
         ..Shell::silent()
     });
     analyze(&mut headless, &window, SHARE);
+    first_waits
+        .recv()
+        .expect("the first check waits for its answer");
     let api = window.global::<NetworkApi>();
     api.set_shown(false);
     analyze(&mut headless, &window, SHARE);
