@@ -132,7 +132,7 @@ fn covering<'r, 'a>(
 ) -> impl Iterator<Item = &'r LicenceText<'a>> {
     read.licences
         .iter()
-        .filter(move |licence| licence.used_by.iter().any(|&used| used == (name, version)))
+        .filter(move |licence| licence.used_by.contains(&(name, version)))
 }
 
 /// A row of the components' tab.
