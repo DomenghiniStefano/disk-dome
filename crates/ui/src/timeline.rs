@@ -1,7 +1,7 @@
 //! Timeline (`crates/ui/ui/screens/timeline.slint`, `docs/screens.md` § 4.5 «Timeline», § 4.7 «Calendar», § 6.6
 //! «Where filters come from»): what the file dates of the drive shown say, counted on a worker from its scan as Explore
 //! keeps it and under the tab's filters (`diskdome_core::views::dates`, by local day with each moment's own daylight
-//! saving), as the Overview counts (`crate::counting`): one count at a time, the latest wanted waiting, each drive's last
+//! saving, `diskdome_core::LocalDays`: the rule the written filters read their dates with), as the Overview counts (`crate::counting`): one count at a time, the latest wanted waiting, each drive's last
 //! count kept and shown at once while its scan, the scan's edits and the filter are the same, a count of a scan replaced
 //! or closed dropped. The bars and cells reach
 //! `TimelineApi` with their labels and tooltips built from `TimelineWords`. A bar or a cell drills into Explore with its
@@ -11,12 +11,15 @@
 //! `show` is called where the Overview's is: a section or a tab shown (`navigation`), a scan shown or a filter counted
 //! (`explore`).
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 use diskdome_core::views::{CALENDAR_DAYS, DateBuckets, LAST_DAYS, MONTHS, dates, month_starts};
-use diskdome_core::{Filter, FilteredTotals, SharedTree, age_bucket, civil_from_days};
+use diskdome_core::{
+    Filter, FilteredTotals, LocalDays, SharedTree, age_bucket, civil_from_days, day_start,
+};
+use diskdome_platform::clock::offset_at;
 use slint::{Color, ComponentHandle, SharedString, Weak};
 
 use crate::counting::{Count, Counting, Key};
@@ -123,10 +126,9 @@ fn day_chip(count: usize, index: i32) -> Option<String> {
     Some(modified(second(day)..=second(day + 1) - 1))
 }
 
-/// The first second of local day `day`, as the written filters read a date: its midnight in Unix seconds
-/// (`diskdome_core::parse_search`).
+/// The first second of local day `day`, as the written filters read a date (`diskdome_core::parse_search`).
 fn second(day: i32) -> u32 {
-    u32::try_from(i64::from(day) * i64::from(DAY)).unwrap_or(0)
+    u32::try_from(day_start(i64::from(day), offset_at)).unwrap_or(0)
 }
 
 /// The first day of the month after the one that starts on `start`: 31 days on always falls in it.
@@ -142,7 +144,7 @@ fn modified(range: RangeInclusive<u32>) -> String {
         modified: range,
         ..Filter::default()
     }
-    .written(&[])
+    .written(&[], offset_at)
 }
 
 /// Explore with `chip` added to the tab's filters (§ 6.6 «Where filters come from»), once: a step of the tab's history,
@@ -220,7 +222,7 @@ pub fn show(window: &MainWindow) {
 /// The date buckets of `job`, on a worker.
 fn count(job: Job) -> Counted {
     let tree = read(&job.tree);
-    let local = LocalDays::new(diskdome_platform::clock::offset_at);
+    let local = LocalDays::new(offset_at);
     let buckets = dates(
         &tree,
         tree.root,
@@ -351,9 +353,9 @@ fn weekday(words: &TimelineWords, day: i32) -> SharedString {
     words.invoke_weekday(weekday_index(day))
 }
 
-/// Local day `day` as the interface writes a date (§ 4.1: «2026-11-24»).
+/// Local day `day` as the interface writes a date (§ 4.1: «2026-11-24»): its date read with no offset.
 fn date_text(day: i32) -> String {
-    local_time(i64::from(second(day)), 0).date_text()
+    local_time(i64::from(day) * i64::from(DAY), 0).date_text()
 }
 
 /// Each day's step in the Calendar (§ 4.7: five steps): 0 with nothing; else 1 to 4 by the quarter of the days with
@@ -380,74 +382,13 @@ fn heat_levels(days: &[u64]) -> Vec<i32> {
         .collect()
 }
 
-/// The local day of a moment with the daylight saving of that moment (`diskdome_core::views::dates` asks it of every
-/// file): the time zone is asked at both ends of the moment's UTC day once per day, and for the moment itself only on a
-/// day the offset changes within.
-struct LocalDays {
-    offset_at: fn(i64) -> i32,
-    /// Per UTC day since 1970: its offset all day, `UNKNOWN` until asked, `CHANGES` when it changes within the day.
-    offsets: Vec<Cell<i32>>,
-}
-
-const UNKNOWN: i32 = i32::MIN;
-const CHANGES: i32 = i32::MAX;
-
-impl LocalDays {
-    fn new(offset_at: fn(i64) -> i32) -> Self {
-        Self {
-            offset_at,
-            offsets: vec![Cell::new(UNKNOWN); (u32::MAX / DAY) as usize + 1],
-        }
-    }
-
-    fn day(&self, moment: u32) -> i32 {
-        let utc_day = moment / DAY;
-        let slot = &self.offsets[utc_day as usize];
-        if slot.get() == UNKNOWN {
-            let start = i64::from(utc_day) * i64::from(DAY);
-            let (first, last) = (
-                (self.offset_at)(start),
-                (self.offset_at)(start + i64::from(DAY) - 1),
-            );
-            slot.set(if first == last { first } else { CHANGES });
-        }
-        let offset = match slot.get() {
-            CHANGES => (self.offset_at)(i64::from(moment)),
-            all_day => all_day,
-        };
-        (i64::from(moment) + i64::from(offset)).div_euclid(i64::from(DAY)) as i32
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{DAY, LocalDays, heat_levels, modified, next_month, second, weekday_index};
+    use super::{heat_levels, modified, next_month, second, weekday_index};
 
-    /// 2026-03-29, the day Rome moves to summer time at 01:00 UTC, in days since 1970-01-01.
-    const MAR_29_2026: u32 = 20_541;
     /// 2026-11-01 and 2026-12-01, in days (`diskdome_core::views` counts 2026-12-28 as 20 815).
     const NOV_1_2026: i32 = 20_758;
     const DEC_1_2026: i32 = 20_788;
-
-    /// Rome: +1 h in winter, +2 h from 29 March 2026, 01:00 UTC.
-    fn rome(moment: i64) -> i32 {
-        if moment >= i64::from(MAR_29_2026 * DAY + 3600) {
-            7200
-        } else {
-            3600
-        }
-    }
-
-    #[test]
-    fn each_moment_takes_its_own_offset_even_on_the_day_it_changes() {
-        let days = LocalDays::new(rome);
-        // 28 March 23:30 UTC is 00:30 on the 29th in winter time.
-        assert_eq!(days.day(MAR_29_2026 * DAY - 1800), MAR_29_2026 as i32);
-        // 29 March 00:30 UTC, before the change: 01:30 on the 29th.
-        assert_eq!(days.day(MAR_29_2026 * DAY + 1800), MAR_29_2026 as i32);
-        // 29 March 22:30 UTC, after it: 00:30 on the 30th.
-        assert_eq!(days.day(MAR_29_2026 * DAY + 81_000), MAR_29_2026 as i32 + 1);
-    }
 
     #[test]
     fn the_calendar_steps_by_quarters_of_the_days_with_something() {
@@ -461,6 +402,7 @@ mod tests {
         assert_eq!(heat_levels(&[0, 0]), [0, 0]);
     }
 
+    /// In this PC's zone, whichever it is: the chips are written and read with the same local days.
     #[test]
     fn a_day_a_month_and_before_are_written_as_the_search_field_reads_them() {
         let day = NOV_1_2026 + 23;

@@ -11,8 +11,9 @@ use std::ops::RangeInclusive;
 
 use diskdome_core::{
     AGE_EDGES_DAYS, AGES, AttrState, Attribute, DAY, Extension, FileCategory, Filter, FilterKey,
-    civil_from_days, filter_key, parse_search, search_words, written_amount,
+    civil_from_days, filter_key, local_day, parse_search, search_words, written_amount,
 };
+use diskdome_platform::clock::offset_at;
 use slint::{ComponentHandle, ModelRc, SharedString};
 
 use crate::commands::{self, Command};
@@ -65,7 +66,7 @@ pub struct Panel {
 
 /// The chips understood: every chip is a complete filter, so nothing is left over as a name.
 pub fn read(chips: &[String], now: u32) -> Panel {
-    let parsed = parse_search(&chips.join(" "), now);
+    let parsed = parse_search(&chips.join(" "), now, offset_at);
     Panel {
         filter: parsed.filter,
         owners: parsed.owners,
@@ -116,7 +117,7 @@ fn group_words(panel: &Panel, group: FilterGroup) -> Vec<String> {
     } else {
         &[]
     };
-    let written = group_only(&panel.filter, group).written(owners);
+    let written = group_only(&panel.filter, group).written(owners, offset_at);
     search_words(&written)
         .into_iter()
         .map(|(_, word)| word.to_owned())
@@ -178,7 +179,7 @@ pub fn typed_extensions(text: &str, now: u32) -> Option<Vec<Extension>> {
         FilterKey::Ext.name(),
         names.join(&COMMA.to_string())
     );
-    let parsed = parse_search(&written, now);
+    let parsed = parse_search(&written, now, offset_at);
     parsed.errors.is_empty().then_some(parsed.filter.extensions)
 }
 
@@ -191,7 +192,7 @@ fn typed_bytes(text: &str, now: u32) -> Option<Option<u64>> {
     }
     // One amount as both ends of a span reads back exactly that many bytes.
     let written = format!("{}{KEY_END}{amount}{RANGE}{amount}", FilterKey::Size.name());
-    let parsed = parse_search(&written, now);
+    let parsed = parse_search(&written, now, offset_at);
     parsed
         .errors
         .is_empty()
@@ -300,7 +301,7 @@ fn typed_period(text: &str, now: u32) -> Option<Option<RangeInclusive<u32>>> {
         return Some(None);
     }
     let written = format!("{}{KEY_END}{text}", FilterKey::Modified.name());
-    let parsed = parse_search(&written, now);
+    let parsed = parse_search(&written, now, offset_at);
     parsed
         .errors
         .is_empty()
@@ -316,10 +317,10 @@ pub fn typed_dates(from: &str, to: &str, now: u32) -> Option<RangeInclusive<u32>
     Some(start..=end)
 }
 
-/// The «From … to» fields for `modified`, as days (`2026-11-01`).
+/// The «From … to» fields for `modified`, as local days (`2026-11-01`), as the chips write them.
 pub fn date_fields(modified: &RangeInclusive<u32>) -> (String, String) {
     let day = |seconds: u32| {
-        let (year, month, day) = civil_from_days(i64::from(seconds / DAY));
+        let (year, month, day) = civil_from_days(local_day(i64::from(seconds), offset_at));
         format!("{year:04}-{month:02}-{day:02}")
     };
     let (start, end) = (*modified.start(), *modified.end());
@@ -634,7 +635,8 @@ pub fn install(window: &MainWindow) {
 
 #[cfg(test)]
 mod tests {
-    use diskdome_core::{AttrState, Attribute, DAY, FileCategory, age_bucket};
+    use diskdome_core::{AttrState, Attribute, FileCategory, age_bucket, local_day};
+    use diskdome_platform::clock::offset_at;
 
     use super::{
         FilterGroup, Panel, SIZE_CHOICES, ages_on, ages_range, date_fields, edited, group_of, read,
@@ -837,7 +839,12 @@ mod tests {
         let from = typed_dates("01/11/2026", "", NOW).expect("a day");
         assert_eq!(*from.end(), u32::MAX);
         assert_eq!(date_fields(&from).0, "2026-11-01");
-        assert_eq!(*from.start() % DAY, 0);
+        let start = i64::from(*from.start());
+        assert_eq!(
+            local_day(start, offset_at),
+            local_day(start - 1, offset_at) + 1,
+            "the day's first second, in this PC's zone"
+        );
         assert_eq!(typed_dates("soon", "", NOW), None);
     }
 }

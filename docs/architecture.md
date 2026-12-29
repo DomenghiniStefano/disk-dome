@@ -83,7 +83,11 @@ change takes 110 to 135 ms on 8 cores (`diskdome-cli filter`); the first one als
 0.75 s, most of it the extension numbers, which the first statistics of a scan paid before as well. The
 search field's written filters (`ext:mp4 size:>1GB`) are read by `diskdome_core::parse_search`, which returns the
 `Filter`, the name to search and the errors as codes with byte spans; `Filter::written` writes a filter back as that
-text, and `diskdome_core::suggest` lists the keys and the drive's values for the word being typed.
+text, and `diskdome_core::suggest` lists the keys and the drive's values for the word being typed. Both read and write
+a date (`modified:2026-11-24`) as a local day, from its local midnight to the next, with the rule the Timeline counts
+its days with (`diskdome_core::{local_day, day_start, LocalDays}`): the zone is a function the caller gives,
+`diskdome_platform::clock::offset_at` (Windows' offset at each moment, daylight saving of that moment included), so
+`diskdome-core` stays without an OS dependency and a file is in the bar of the day whose filter it passes.
 `FilteredTotals::matched` tells a match from a folder kept only on the way to one. `diskdome-cli filter` times a
 recompute, its words that are no filter as the name search.
 The interface (`crates/ui/src/filters.rs`) keeps one search per tab, recounts it on a worker after every change, one count per
@@ -136,7 +140,8 @@ per entry and the sizes are never copied.
   the root's folders, the largest folder still open is taken when none of its folders holds more than 35 % of it, else
   opened, so no place is inside another.
 - `dates`: bytes by local day (the last 7, the 371 of the calendar) and month (24 plus «earlier»), the local day given
-  by the caller for each moment with its own daylight saving; and the six age buckets of `diskdome_core::age_bucket`
+  by the caller for each moment with its own daylight saving (the app and `diskdome-cli views` give
+  `diskdome_core::LocalDays`, the written filters' rule); and the six age buckets of `diskdome_core::age_bucket`
   (7 days, 30, 180, 365, 1095, older; a date on an edge in the newer bucket), the same function the map's Age colours
   use.
 - `statistics`: the counts, the size bands, the space on disk and the attributes (hidden, system and compressed also

@@ -2,11 +2,13 @@
 //! A space means «and», a comma «or» inside a value, a minus in front excludes; keys in English or Italian. Double
 //! quotes, which no Windows name holds, keep spaces and commas inside one value (`path:"Program Files"`). A wrong
 //! word blocks nothing: it becomes an error (a code with its byte span, for the interface to underline and to word)
-//! and the rest of the search still applies. No clock here: `age:` counts back from the `now` it is given.
+//! and the rest of the search still applies. No clock here: `age:` counts back from the `now` it is given, and a date
+//! is a local day in the zone it is given, by the rule the Timeline counts its days with (`crate::local_day`).
 
 use std::ops::{Range, RangeInclusive};
 
-use crate::{AttrState, Attribute, Extension, FileCategory, Filter};
+use crate::calendar::days_from_civil;
+use crate::{AttrState, Attribute, Extension, FileCategory, Filter, OffsetAt, day_start};
 
 /// A written filter's key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,8 +174,9 @@ pub struct ParsedSearch {
     pub errors: Vec<FilterError>,
 }
 
-/// Reads the search field's text; `now` (Unix seconds) is where `age:` counts back from. Dates are read as UTC days.
-pub fn parse_search(input: &str, now: u32) -> ParsedSearch {
+/// Reads the search field's text; `now` (Unix seconds) is where `age:` counts back from. Dates are local days in the
+/// zone `offset_at`: `modified:2026-11-24` runs from that day's local midnight to the next.
+pub fn parse_search(input: &str, now: u32, offset_at: OffsetAt) -> ParsedSearch {
     let mut out = ParsedSearch::default();
     let mut text = Vec::new();
     for (at, word) in words(input) {
@@ -191,7 +194,14 @@ pub fn parse_search(input: &str, now: u32) -> ParsedSearch {
         };
         let value_at = body_at + name.len() + 1;
         match key_named(name) {
-            Some(key) => out.apply(key, excluded, value, value_at, now, at..at + word.len()),
+            Some(key) => out.apply(
+                key,
+                excluded,
+                value,
+                value_at,
+                (now, offset_at),
+                at..at + word.len(),
+            ),
             None => out.error(
                 FilterErrorKind::UnknownKey {
                     suggestion: closest_key(name),
@@ -251,14 +261,14 @@ impl ParsedSearch {
         self.errors.push(FilterError { kind, span });
     }
 
-    /// Adds one `key:value` word, its value starting at byte `at`.
+    /// Adds one `key:value` word, its value starting at byte `at`, with `parse_search`'s now and zone.
     fn apply(
         &mut self,
         key: FilterKey,
         excluded: bool,
         value: &str,
         at: usize,
-        now: u32,
+        (now, offset_at): (u32, OffsetAt),
         word: Range<usize>,
     ) {
         let span = at..at + value.len();
@@ -281,7 +291,7 @@ impl ParsedSearch {
                 Some((min, max)) => narrow(&mut self.filter.size, min, max),
                 None => self.error(FilterErrorKind::BadSize, span),
             },
-            FilterKey::Modified => match date_bounds(value) {
+            FilterKey::Modified => match date_bounds(value, offset_at) {
                 Some((min, max)) => narrow(&mut self.filter.modified, seconds(min), seconds(max)),
                 None => self.error(FilterErrorKind::BadDate, span),
             },
@@ -424,21 +434,24 @@ fn bytes(text: &str) -> Option<u64> {
     Some((number * *scale as f64).round() as u64)
 }
 
-/// `<D` (before D), `>D` (after D), `D` (during D), as inclusive bounds in Unix seconds.
-fn date_bounds(value: &str) -> Option<(i64, i64)> {
+/// `<D` (before D), `>D` (after D), `D` (during D), as inclusive bounds in Unix seconds, D in local days of `offset_at`.
+fn date_bounds(value: &str, offset_at: OffsetAt) -> Option<(i64, i64)> {
+    let first_second =
+        |(first, past): (i64, i64)| (day_start(first, offset_at), day_start(past, offset_at));
     if let Some(rest) = value.strip_prefix('<') {
-        let (start, _) = period(rest)?;
+        let (start, _) = first_second(period(rest)?);
         return Some((i64::MIN, start - 1));
     }
     if let Some(rest) = value.strip_prefix('>') {
-        let (_, end) = period(rest)?;
+        let (_, end) = first_second(period(rest)?);
         return Some((end, i64::MAX));
     }
-    let (start, end) = period(value)?;
+    let (start, end) = first_second(period(value)?);
     Some((start, end - 1))
 }
 
-/// A year, a month or a day (`2025`, `2026-11`, `2026-11-01`, `01/11/2026`): its first second and the next period's.
+/// A year, a month or a day (`2025`, `2026-11`, `2026-11-01`, `01/11/2026`): its first day and the next period's, in
+/// days since 1970-01-01.
 fn period(text: &str) -> Option<(i64, i64)> {
     let slashed: Vec<&str> = text.split('/').collect();
     let dashed: Vec<&str> = text.split('-').collect();
@@ -451,15 +464,15 @@ fn period(text: &str) -> Option<(i64, i64)> {
     };
     let year = number(year, 4..=4)?;
     let Some(month) = month else {
-        return Some((midnight(year, 1, 1), midnight(year + 1, 1, 1)));
+        return Some((days_from_civil(year, 1, 1), days_from_civil(year + 1, 1, 1)));
     };
     let month = number(month, 1..=2).filter(|m| (1..=12).contains(m))?;
     let month_end = next_month(year, month);
     let Some(day) = day else {
-        return Some((midnight(year, month, 1), month_end));
+        return Some((days_from_civil(year, month, 1), month_end));
     };
-    let start = midnight(year, month, number(day, 1..=2).filter(|&d| d >= 1)?);
-    (start < month_end).then_some((start, start + i64::from(DAY)))
+    let first = days_from_civil(year, month, number(day, 1..=2).filter(|&d| d >= 1)?);
+    (first < month_end).then_some((first, first + 1))
 }
 
 /// A whole number written with `digits` digits.
@@ -470,22 +483,12 @@ fn number(text: &str, digits: RangeInclusive<usize>) -> Option<i64> {
     text.parse().ok()
 }
 
-/// The first second of a day, UTC (days from the civil calendar, H. Hinnant's algorithm).
-pub(crate) fn midnight(year: i64, month: i64, day: i64) -> i64 {
-    let y = if month <= 2 { year - 1 } else { year };
-    let era = y.div_euclid(400);
-    let year_of_era = y - era * 400;
-    let day_of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    (era * 146_097 + day_of_era - 719_468) * i64::from(DAY)
-}
-
-/// The first second of the month after `month` of `year`.
+/// The first day (since 1970-01-01) of the month after `month` of `year`.
 pub(crate) fn next_month(year: i64, month: i64) -> i64 {
     if month == 12 {
-        midnight(year + 1, 1, 1)
+        days_from_civil(year + 1, 1, 1)
     } else {
-        midnight(year, month + 1, 1)
+        days_from_civil(year, month + 1, 1)
     }
 }
 
@@ -510,10 +513,9 @@ fn age_bounds(value: &str, now: u32) -> Option<(u32, u32)> {
 #[cfg(test)]
 mod tests {
     use super::{FilterError, FilterErrorKind, FilterKey, parse_search};
+    use crate::testing::{NOW, utc};
     use crate::{AttrState, Attribute, DAY, Extension, FileCategory, Filter};
 
-    /// 2026-12-27 00:00 UTC, the «now» of the `age:` examples.
-    const NOW: u32 = 1_798_329_600;
     const GB: u64 = 1 << 30;
     const MB: u64 = 1 << 20;
     const KB: u64 = 1 << 10;
@@ -527,13 +529,13 @@ mod tests {
 
     /// The filter of a text that must parse without errors.
     fn filter(text: &str) -> Filter {
-        let parsed = parse_search(text, NOW);
+        let parsed = parse_search(text, NOW, utc);
         assert_eq!(parsed.errors, [], "{text}");
         parsed.filter
     }
 
     fn errors(text: &str) -> Vec<FilterError> {
-        parse_search(text, NOW).errors
+        parse_search(text, NOW, utc).errors
     }
 
     fn error(kind: FilterErrorKind, at: usize, end: usize) -> Vec<FilterError> {
@@ -545,13 +547,13 @@ mod tests {
 
     #[test]
     fn the_spec_example_keeps_the_name() {
-        let parsed = parse_search("ext:mp4 size:>1GB vacanze", NOW);
+        let parsed = parse_search("ext:mp4 size:>1GB vacanze", NOW, utc);
         assert_eq!(parsed.errors, []);
         assert_eq!(parsed.text, "vacanze");
         assert_eq!(parsed.filter.extensions, [Extension::of("x.mp4")]);
         assert_eq!(parsed.filter.size, GB + 1..=u64::MAX);
         assert_eq!(
-            parse_search("  holiday   photos ", NOW).text,
+            parse_search("  holiday   photos ", NOW, utc).text,
             "holiday photos"
         );
     }
@@ -651,7 +653,7 @@ mod tests {
 
     #[test]
     fn owner_names_wait_for_the_interface() {
-        let parsed = parse_search("owner:stefa,SYSTEM", NOW);
+        let parsed = parse_search("owner:stefa,SYSTEM", NOW, utc);
         assert_eq!(parsed.owners, ["stefa", "SYSTEM"]);
         assert!(parsed.filter.owners.is_empty());
     }
@@ -668,6 +670,7 @@ mod tests {
         let parsed = parse_search(
             r#"-path:"Program Files","Windows" owner:"NT AUTHORITY\SYSTEM" "al mare""#,
             NOW,
+            utc,
         );
         assert_eq!(parsed.errors, []);
         assert_eq!(parsed.filter.excluded, ["Program Files", "Windows"]);
@@ -684,7 +687,9 @@ mod tests {
             )
         );
         assert_eq!(
-            parse_search(r#"path:"Program Files"#, NOW).filter.inside,
+            parse_search(r#"path:"Program Files"#, NOW, utc)
+                .filter
+                .inside,
             ["Program Files"],
             "an unclosed quote runs to the end"
         );
@@ -706,7 +711,10 @@ mod tests {
         );
         assert!(f.modified.is_empty());
         assert_eq!(f.inside, ["Musica"]);
-        assert_eq!(parse_search("proprietario:stefa", NOW).owners, ["stefa"]);
+        assert_eq!(
+            parse_search("proprietario:stefa", NOW, utc).owners,
+            ["stefa"]
+        );
     }
 
     #[test]
@@ -735,7 +743,7 @@ mod tests {
             errors("-zzzzz:1"),
             error(FilterErrorKind::UnknownKey { suggestion: None }, 1, 7)
         );
-        let parsed = parse_search(":colon -minus", NOW);
+        let parsed = parse_search(":colon -minus", NOW, utc);
         assert_eq!(
             (parsed.errors, parsed.text.as_str()),
             (vec![], ":colon -minus"),
@@ -879,7 +887,7 @@ mod tests {
 
     #[test]
     fn an_error_leaves_the_rest_of_the_search() {
-        let parsed = parse_search("sise:1GB ext:mp4 type:movie,video vacanze", NOW);
+        let parsed = parse_search("sise:1GB ext:mp4 type:movie,video vacanze", NOW, utc);
         assert_eq!(parsed.errors.len(), 2);
         assert_eq!(parsed.filter.extensions, [Extension::of("x.mp4")]);
         assert_eq!(parsed.filter.categories, [FileCategory::Video]);
