@@ -329,8 +329,8 @@ fn typed_rows(window: &MainWindow, query: &str, found: &[Found]) -> Vec<MenuEntr
             texts.get_saved_filters(),
             saved_rows(window, query),
         );
-        group(&mut entries, texts.get_drives(), drive_rows(window, query));
     }
+    group(&mut entries, texts.get_drives(), drive_rows(window, query));
     entries
 }
 
@@ -413,14 +413,26 @@ fn saved_rows(window: &MainWindow, query: &str) -> Vec<MenuEntry> {
         .collect()
 }
 
-/// The drives' and open folders' tabs and the «+» menu's drives whose name, label or path match.
+/// Whether `query` is the drive `name`'s letter alone, its colon or not («d», «D:» for «D:»): a drive is found by it,
+/// below the two letters the other words need (§ 6.19).
+pub fn drive_letter_typed(query: &str, name: &str) -> bool {
+    let letter = |text: &str| fold(text.trim()).trim_end_matches(':').to_owned();
+    name.ends_with(':') && letter(query) == letter(name)
+}
+
+/// The drives' and open folders' tabs and the «+» menu's drives whose name, label or path match, from two letters, or
+/// whose letter is typed alone.
 fn drive_rows(window: &MainWindow, query: &str) -> Vec<MenuEntry> {
     let api = window.global::<DrivesApi>();
     let look = window.global::<DriveLook>();
+    let words = letters(query) >= FROM_LETTERS;
     api.get_tabs()
         .iter()
         .chain(api.get_picker_drives().iter())
-        .filter(|drive| matches(query, &[drives::title(drive).as_str(), drive.path.as_str()]))
+        .filter(|drive| {
+            drive_letter_typed(query, &drive.name)
+                || (words && matches(query, &[drives::title(drive).as_str(), drive.path.as_str()]))
+        })
         .take(DRIVES)
         .map(|drive| MenuEntry {
             id: format!("{DRIVE_ID}{}", drive.path).into(),
@@ -614,7 +626,7 @@ pub fn install(window: &MainWindow) {
 
 #[cfg(test)]
 mod tests {
-    use super::{FOUND, largest_named, matches, name_query, sunk};
+    use super::{FOUND, drive_letter_typed, largest_named, matches, name_query, sunk};
     use crate::generated::MenuEntry;
     use crate::test_tree::{add, empty};
 
@@ -692,6 +704,21 @@ mod tests {
         assert_eq!(found, [photos, named[1], named[3], named[5], named[6]]);
         let none = name_query("zzz").expect("words");
         assert!(largest_named(&tree, &none).is_empty());
+    }
+
+    /// § 6.19: a drive is found by its letter alone, with its colon or not, in either case; nothing else of one letter.
+    #[test]
+    fn a_drive_is_found_by_its_letter_alone() {
+        assert!(drive_letter_typed("d", "D:"));
+        assert!(drive_letter_typed("D:", "D:"));
+        assert!(drive_letter_typed(" d: ", "D:"));
+        assert!(!drive_letter_typed("c", "D:"));
+        assert!(!drive_letter_typed("", "D:"));
+        assert!(!drive_letter_typed(":", "D:"));
+        assert!(
+            !drive_letter_typed("u", "Users"),
+            "a folder's tab has no letter"
+        );
     }
 
     /// § 6.19: «case and accents do not matter» for the files' names too, typed or named with an accent.

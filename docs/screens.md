@@ -1446,8 +1446,9 @@ less 80 px. A field «Type a command, a folder or a filter…» (a `SearchField`
   Ctrl+1…6, «DiskDome» (the app menu's commands). The palette never lists itself.
 - **Typing**: «Commands» (up to 8), «Settings» (up to 3: each section of Settings and the main choices, «Theme: Dark»),
   and from two letters «Folders and files» (the 5 largest whose name contains the words, with path and size), «Saved
-  filters», «Drives and open folders». Words match at the start of a word of the name or of its keywords, which
-  include the English names in the Italian interface («rename», «export»); case and accents do not matter.
+  filters», «Drives and open folders» (a drive also from its letter alone, «d» or «d:»). Words match at the start of a
+  word of the name or of its keywords, which include the English names in the Italian interface («rename», «export»);
+  case and accents do not matter.
 - **Rows**: 30 px, `Menu` items with an icon, the name, a hint in `ink-faint` (a path and size, a filter) and the
   shortcut as a `Kbd`. A command that cannot run now stays, dimmed, with its reason where the shortcut goes («select
   something first», «one item at a time», «no filter on»), as disabled controls do (§ 6.13); it sinks below the

@@ -13,13 +13,12 @@ mod support;
 use diskdome_ui::commands::{self, Command};
 use diskdome_ui::explore_tree::read;
 use std::path::Path;
-use std::time::Duration;
 
 use diskdome_ui::generated::{
     DrivesApi, FiltersApi, MainWindow, MenuEntry, MenuEntryKind, PaletteApi, SettingsApi,
     SettingsSection, ShortcutsApi,
 };
-use diskdome_ui::{drives, explore, scan, settings};
+use diskdome_ui::{drives, explore, settings};
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::named;
 use dome_ui_headless::waits::{PAST_BASE, PAST_FAST, PAST_SEARCH_REST};
@@ -65,9 +64,6 @@ fn id_of(window: &MainWindow, label: &str) -> String {
         .map(|entry| entry.id.to_string())
         .unwrap_or_else(|| panic!("a row {label}"))
 }
-
-/// How long a search of the fake drive's few entries takes the worker at most, in real time.
-const WORKER_RUN: Duration = Duration::from_millis(300);
 
 /// The rows of the group `title`.
 fn group(window: &MainWindow, title: &str) -> Vec<MenuEntry> {
@@ -283,15 +279,55 @@ fn an_older_texts_answer_is_never_shown() {
     headless.key(Key::Backspace);
     headless.key(Key::Backspace);
     headless.type_keys("photo");
-    std::thread::sleep(WORKER_RUN);
-    headless.wait(scan::POLL);
-    assert!(
-        !labels(&group(&window, "Folders and files")).contains(&"pagefile.sys".to_owned()),
-        "«pa»'s answer is dropped"
-    );
+    // «pa»'s answer always comes first, at some poll: at every poll until «photo»'s, it must not show.
+    wait_until(&mut headless, || {
+        let found = labels(&group(&window, "Folders and files"));
+        assert!(
+            !found.contains(&"pagefile.sys".to_owned()),
+            "«pa»'s answer is dropped"
+        );
+        found == ["photo.jpg"]
+    });
+}
+
+/// A found file stays choosable while the tree is edited (a delete job takes items out one by one): it is the same
+/// scan, and the file is still in it.
+#[test]
+fn a_found_file_is_chosen_while_the_tree_is_edited() {
+    let (mut headless, window, _walks) = open_main();
+    scan_to_the_end(&mut headless, &window, 0);
+    let named = |name: &str| {
+        explore::with_scan("C:", |tree, _| {
+            let tree = read(tree);
+            (0..u32::try_from(tree.len()).expect("a small tree")).find(|&i| tree.name(i) == name)
+        })
+        .flatten()
+        .unwrap_or_else(|| panic!("the scan holds {name}"))
+    };
+    let (photo, pagefile) = (named("photo.jpg"), named("pagefile.sys"));
+    open_palette(&mut headless);
+    headless.type_keys("photo");
     wait_until(&mut headless, || {
         labels(&group(&window, "Folders and files")) == ["photo.jpg"]
     });
+    // What a delete job does item by item: another item out of the model, the tree's edits counted.
+    explore::with_scan("C:", |tree, _| {
+        tree.write().expect("the tree").remove(pagefile);
+    });
+    headless.key(Key::Return);
+    headless.wait(PAST_FAST);
+    assert_eq!(explore::selection("C:"), vec![photo]);
+}
+
+/// § 6.19: a drive is found by its letter alone, below the two letters other words need.
+#[test]
+fn a_drive_is_found_by_its_letter() {
+    let (mut headless, window, _walks) = open_main();
+    open_palette(&mut headless);
+    headless.type_keys("d");
+    assert_eq!(labels(&group(&window, "Drives and open folders")), ["D:"]);
+    headless.type_keys(":");
+    assert_eq!(labels(&group(&window, "Drives and open folders")), ["D:"]);
 }
 
 /// § 6.19 «Keys»: a setting opens Settings on its section.
