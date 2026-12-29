@@ -14,7 +14,7 @@ use diskdome_ui::about::report_text;
 use diskdome_ui::commands::{self, Browser, Command};
 use diskdome_ui::generated::{AboutApi, MainWindow};
 use dome_ui_headless::Headless;
-use dome_ui_headless::access::{only, press_button};
+use dome_ui_headless::access::{delegated_focus, only, press_button};
 use dome_ui_headless::waits::PAST_BASE;
 use i_slint_backend_testing::AccessibleRole;
 use slint::platform::Key;
@@ -63,7 +63,10 @@ fn copy_puts_the_version_and_windows_on_the_clipboard() {
     let (mut headless, window, _opened) = open_about();
     let heard = fake_shell();
     press_button(&mut headless, &window, "Copy");
-    assert_eq!(heard.borrow().texts, [report_text(WINDOWS)]);
+    assert_eq!(
+        heard.borrow().texts,
+        [report_text(WINDOWS).replace('\n', "\r\n")]
+    );
     assert!(window.global::<AboutApi>().get_copied());
 }
 
@@ -117,4 +120,31 @@ fn a_components_licence_text_expands_and_closes() {
     press_button(&mut headless, &window, "Lucide 1.71.0 · ISC");
     assert_eq!(api.get_expanded(), -1);
     assert_eq!(api.get_expanded_text().row_count(), 0);
+}
+
+/// An expanded licence text is the next Tab stop, scrolled by the keys (WCAG 2.1.1).
+#[test]
+fn an_expanded_licence_text_scrolls_by_the_keyboard() {
+    let (mut headless, window, _opened) = open_about();
+    show_tab(&mut headless, &window, "Third-party components");
+    press_button(&mut headless, &window, "Lucide 1.71.0 · ISC");
+    headless.key(Key::Tab);
+    assert_eq!(
+        delegated_focus(window.window()).as_deref(),
+        Some("Licence of Lucide 1.71.0")
+    );
+    let first = window
+        .global::<AboutApi>()
+        .get_expanded_text()
+        .row_data(0)
+        .expect("the text's first paragraph");
+    let top = || {
+        only(&window, &first, AccessibleRole::Text)
+            .absolute_position()
+            .y
+    };
+    let before = top();
+    headless.key(Key::End);
+    headless.settle();
+    assert!(top() < before, "End scrolls the text");
 }
