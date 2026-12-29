@@ -8,7 +8,9 @@
 // diagonal move across other rows toward the open submenu keeps it.
 // `searchable` puts a search field over the list (a combobox, `crates/dome-ui/ui/components/combobox/combobox.slint`):
 // the field keeps the focus, the arrows, Home, End, the pages and Enter drive the list, Esc clears the field before it
-// closes the menu, and its owner gives the entries that match `query`.
+// closes the menu (with `escape-clears` false it closes at once, as a command palette), and its owner gives the
+// entries that match `query`; entries it gives later than the text (a search on a worker) get their first match
+// highlighted when none is.
 //
 // Every level fades out over `Motion.fast` before its popup closes (`AnchoredPopup`), whatever closes it, and at once
 // under reduced motion. For the user it is closed at once: `is-open` turns false and a new request reopens it afresh;
@@ -70,6 +72,7 @@ component MenuLevel inherits AnchoredPopup {
     in property <bool> combo-keys;
     in-out property <string> query;
     in property <string> search-placeholder;
+    in property <bool> escape-clears;
     // A submenu's level: it hands the pointer's moves outside its rows to the levels under it (`pointer-passed`).
     in property <bool> passes-pointer;
     // The pointer handed down by a submenu above this level (`Menu`), in window coordinates.
@@ -119,8 +122,8 @@ component MenuLevel inherits AnchoredPopup {
                     return list.key(event);
                 }
                 // Esc in two steps, as Windows and Radix: the field clears its text first (its own Esc), then the list
-                // closes.
-                if (event.text == Key.Escape && root.query != "") {
+                // closes; without `escape-clears`, at once.
+                if (event.text == Key.Escape && root.escape-clears && root.query != "") {
                     return reject;
                 }
                 if (event.text == Key.Escape || event.text == Key.Tab || event.text == Key.Backtab) {
@@ -171,6 +174,14 @@ component MenuLevel inherits AnchoredPopup {
         passed-x: root.passed-x;
         passed-y: root.passed-y;
 
+        // Entries that arrive after the text (an owner searching on a worker) find nothing highlighted, or the row
+        // highlighted gone: the first match is highlighted again, so Enter chooses it. Here, inside the popup: the
+        // level cannot reach its list.
+        changed entries => {
+            if (root.searchable && (self.highlighted-index < 0 || self.highlighted-index >= self.entries.length)) {
+                self.highlight-edge(false);
+            }
+        }
         pointer-passed(over, x, y) => {
             root.pointer-passed(over, x, y);
         }
@@ -261,6 +272,9 @@ export component Menu inherits Rectangle {
     // The field's text: written by the user typing and by the owner (a first letter to start with, cleared on close).
     in-out property <string> query;
     in property <string> search-placeholder;
+    // Esc with text in the field clears it and keeps the menu open (a combobox, Windows, Radix); false closes the menu
+    // at once whatever the text (a command palette, VS Code's and cmdk's).
+    in property <bool> escape-clears: true;
 
     out property <bool> is-open: level-1.is-open;
 
@@ -447,6 +461,7 @@ export component Menu inherits Rectangle {
         passes-outside-click: root.passes-outside-click;
         query <=> root.query;
         search-placeholder: root.search-placeholder;
+        escape-clears: root.escape-clears;
         passed-pointer: root.passing-level > 1;
         passed-x: root.passed-x;
         passed-y: root.passed-y;
