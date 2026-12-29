@@ -9,7 +9,8 @@
 //! saves as the window closes; `show` gives it a drive's scan (the poll timer of `crate::scan` calls it when the current
 //! tab's scan ends or the tab becomes current) with what `prepare` read of it on the scan's worker, `forget` drops a
 //! drive's (its tree replaced, or its tab closed). Under the filters (§ 6.6, `crate::filters`) `set_filter` gives a
-//! drive's Explore what passes: the rows and their figures, the side panel's file types, the map's dim.
+//! drive's Explore what passes: the rows and their figures, the side panel's file types, the map's dim. A folder read again
+//! (F5, § 6.17, `set_reading`) shows its ring and its words in its row and its veiled box in the map.
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
@@ -486,6 +487,33 @@ pub fn pending_below(drive: &str, entries: &[u32]) -> Vec<u32> {
     held
 }
 
+/// Shows `drive`'s folder `entry` being read again in the main window (F5, § 6.17), `share` of it read (0 to 1, written
+/// `share_text`): its row's ring and words, its numbers faint, its box veiled in the map with the growing line; `None`
+/// once the reading ends.
+pub fn set_reading(window: &MainWindow, drive: &str, reading: Option<(u32, f32, &str)>) {
+    let Some(explorer) = explorer::<MainWindow>() else {
+        return;
+    };
+    let row = reading.map_or_else(ReadingRow::default, |(_, share, text)| ReadingRow {
+        share,
+        // No percentage yet (a folder that held nothing): no words.
+        after: if text.is_empty() {
+            SharedString::default()
+        } else {
+            window.global::<ExploreApi>().invoke_rescanning(text.into())
+        },
+    });
+    explorer.update(window, drive, |explore, api| {
+        explore.map.reading = reading.map(|(entry, ..)| entry);
+        if let Some(api) = api {
+            api.set_map_reading_progress(row.share);
+            explore_map::show_reading(api, &explore.map);
+        }
+        explore.reading = row;
+        Show::Nothing
+    });
+}
+
 /// Shows `drive`'s Explore in the main window again after an edit of its tree (`docs/architecture.md` › Keeping the
 /// model current): the rows read again with the same folders open and the same sort, the selection and the cursor
 /// without the entries taken out, the map drawn again, zoomed out to the nearest folder still in the tree; the filters
@@ -621,6 +649,16 @@ pub(crate) struct Explore {
     /// The entries a file action works on (§ 4.9 «pending», § 6.4 point 6), sorted: their rows and those inside them
     /// are `pending`, and none of them can be selected until the file system is done.
     pub(crate) pending: Vec<u32>,
+    /// The folder being read again (F5, § 6.17), its entry in `map.reading`: how its row shows it.
+    reading: ReadingRow,
+}
+
+/// A folder being read again as its row shows it (§ 6.17): the ring's progress, 0 to 1, and «rescanning 35%» after
+/// its name.
+#[derive(Clone, Default)]
+struct ReadingRow {
+    share: f32,
+    after: SharedString,
 }
 
 impl Explore {
@@ -635,6 +673,7 @@ impl Explore {
             stats: prepared.stats,
             before_search: None,
             pending: Vec::new(),
+            reading: ReadingRow::default(),
         }
     }
 
@@ -653,21 +692,33 @@ impl Explore {
         let tree = self.rows.tree();
         let at = entry as usize;
         let pending = explore_selection::covered(&tree, entry, &self.pending);
+        // § 6.17: the ring for its icon, «rescanning 35%» after its name, its numbers kept but faint until the new ones.
+        let reading = self.map.reading == Some(entry);
         // Under the filters a folder shows what passes inside it, and its share is of its folder's (§ 6.6).
         let totals = self.rows.totals();
         let own = figures(&tree, totals, entry);
         let folder_size = place
             .folder
             .map_or(own.size, |folder| figures(&tree, totals, folder).size);
-        let cells = columns.cells(|id| match id {
-            NAME => cell(tree.name(entry).to_owned(), InkTone::Normal),
-            SIZE => size_cell(own.size, InkTone::Normal),
-            SHARE => percent_cell(own.size, folder_size),
-            ALLOCATED => size_cell(own.alloc, InkTone::Normal),
-            FILES => count_cell(own.files),
-            MODIFIED => date_cell(tree.mtime[at]),
-            CREATED => date_cell(tree.ctime[at]),
-            _ => TableCell::default(),
+        let cells = columns.cells(|id| {
+            let made = match id {
+                NAME => cell(tree.name(entry).to_owned(), InkTone::Normal),
+                SIZE => size_cell(own.size, InkTone::Normal),
+                SHARE => percent_cell(own.size, folder_size),
+                ALLOCATED => size_cell(own.alloc, InkTone::Normal),
+                FILES => count_cell(own.files),
+                MODIFIED => date_cell(tree.mtime[at]),
+                CREATED => date_cell(tree.ctime[at]),
+                _ => TableCell::default(),
+            };
+            if reading && id != NAME {
+                TableCell {
+                    tone: InkTone::Faint,
+                    ..made
+                }
+            } else {
+                made
+            }
         });
         Some(TableRow {
             depth: i32::try_from(place.depth).unwrap_or(i32::MAX),
@@ -681,12 +732,18 @@ impl Explore {
             },
             // § 4.9: a row a file action works on is pending; § 6.6 Search: a folder kept only on the way to a match, its
             // name `ink-faint`.
-            state: if pending {
+            state: if pending || reading {
                 TableRowState::Pending
             } else if matched {
                 TableRowState::Normal
             } else {
                 TableRowState::Ancestor
+            },
+            progress: if reading { self.reading.share } else { 0.0 },
+            after: if reading {
+                self.reading.after.clone()
+            } else {
+                SharedString::default()
             },
             ..flat_row(cells, self.selection.contains(entry))
         })

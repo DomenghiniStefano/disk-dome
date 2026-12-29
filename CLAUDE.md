@@ -104,6 +104,10 @@ last count; a folder or file drills into Explore, a file type is highlighted in 
 in the last 7 days, When the space arrived (24 months and «earlier», in the age ramp), the Calendar and «From the next
 scan»; a bar or a cell opens Explore with its day or month added as a `modified:` chip. Statistics (`crates/ui/ui/screens/statistics.slint`, `src/statistics.rs`) counts the same way every card of § 4.6 (the side tables' owners, links, streams, downloads and volume facts only from the drive's index, «Not available folder by folder» on a walk); Enter or a double-click on a row opens Explore with its chip or its entry selected, «Copy the numbers» puts the rows on the clipboard. The other sections are stubs (`crates/ui/ui/screens/section-stub.slint`) until their cards. A scan read to its end says so in the window's notice
 (`crates/ui/ui/screens/notice-api.slint`, `src/notices.rs`; F6 reaches it), and the toolbar scans again or stops.
+F5 reads the selected folder (a file's folder) again on a worker with the user's rights and swaps it into the scan
+(`scan::rescan`, `Tree::replace_subtree` when no reader holds the tree), its row ringed and its box veiled in the map
+meanwhile, the notice saying its change in size; the drive's file actions and scans wait for it. Ctrl+F5 scans the
+drive again.
 The app's commands are one list (`src/commands.rs`, their words in `crates/ui/ui/screens/commands.slint`): each with its
 id, § 6.2 shortcut and keywords, run by the handler its area registers, or disabled with its reason (§ 6.13) until it
 has one. The app menu, the window's keys and the toolbar's and section bar's shortcuts come from it; Help and Report a problem

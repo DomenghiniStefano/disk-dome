@@ -27,6 +27,8 @@ export component KitTreemapHarness inherits DomeWindow {
     in property <[TreemapRect]> selected-rects;
     in property <TreemapRect> cursor-rect;
     in property <[TreemapLabel]> labels;
+    in property <TreemapRect> reading-rect;
+    in property <float> reading-progress;
     in property <bool> enabled: true;
 
     // What the map reported: the last values and how many times.
@@ -81,6 +83,8 @@ export component KitTreemapHarness inherits DomeWindow {
         selected-rects: root.selected-rects;
         cursor-rect: root.cursor-rect;
         labels: root.labels;
+        reading-rect: root.reading-rect;
+        reading-progress: root.reading-progress;
         enabled: root.enabled;
         label: "Map";
         description: "C:\\Users";

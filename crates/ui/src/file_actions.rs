@@ -1875,7 +1875,9 @@ fn notice_action(window: &MainWindow, notice: NoticeData, action: NoticeAction) 
             | NoticeWhat::RenameFailed
             | NoticeWhat::RenameUndone
             | NoticeWhat::Moved
-            | NoticeWhat::MoveUndone,
+            | NoticeWhat::MoveUndone
+            | NoticeWhat::Rescanned
+            | NoticeWhat::RescanFailed,
             NoticeAction::Main | NoticeAction::Row(_),
         ) => {}
         (NoticeWhat::UndoFailed | NoticeWhat::LeftInBin, NoticeAction::Row(_)) => {}

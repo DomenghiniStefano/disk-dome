@@ -10,7 +10,8 @@
 // map asks (None · Few · Many · All, § 4.4), and a click on a file type in the side
 // panel at its right (`src/file_types.rs`, `crates/ui/ui/file-types-panel.slint`) dims the map but for that extension or
 // category, the names there with it. The map is drawn again only when its size, the zoom, the theme or the highlight
-// changes. Under it, the header of a folder in the Folders style, alone (the fake drive is drawn in Vignette). The
+// changes. «Reading again» veils the first selected rectangle as a folder being read again (§ 6.17), its line at
+// 35 %. Under it, the header of a folder in the Folders style, alone (the fake drive is drawn in Vignette). The
 // map's texts are the Kit's own, not translated (rule `untranslated` exempts `kit/`); the panel's are the app's.
 
 import {
@@ -98,6 +99,8 @@ export component KitTreemapSection inherits VerticalLayout {
     // Read by the gesture test (`tests/kit_gestures_headless.rs`): where the map and the side panel are.
     out property <Point> map-at: map.absolute-position;
     out property <length> map-width: map.width;
+    // How far «Reading again» shows the reading (§ 6.17).
+    property <float> reading-progress: 0.35;
     out property <Point> panel-at: panel.absolute-position;
 
     changed ground => {
@@ -122,6 +125,8 @@ export component KitTreemapSection inherits VerticalLayout {
                 selected-rects: KitTreemapData.selected-rects;
                 cursor-rect: KitTreemapData.cursor-rect;
                 labels: KitTreemapData.labels;
+                reading-rect: reading.state == CheckboxState.checked && KitTreemapData.selected-rects.length > 0 ? KitTreemapData.selected-rects[0] : { };
+                reading-progress: root.reading-progress;
                 enabled: enable.state == CheckboxState.checked;
                 label: "Map";
                 description: KitTreemapData.description;
@@ -210,6 +215,10 @@ export component KitTreemapSection inherits VerticalLayout {
             enable := Checkbox {
                 text: "Enabled";
                 state: CheckboxState.checked;
+            }
+
+            reading := Checkbox {
+                text: "Reading again";
             }
 
             SegmentedControl {

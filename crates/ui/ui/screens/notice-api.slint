@@ -26,6 +26,9 @@ export enum NoticeWhat {
     undo-failed,
     // An Undo put its items back, but what «Replace» had recycled in their place stays in the Recycle Bin.
     left-in-bin,
+    // A folder read again (F5, § 6.17), and one that could not be.
+    rescanned,
+    rescan-failed,
 }
 
 // One notice's facts. The counts' digits are grouped by Rust (Slint cannot); the plurals choose on the counts.
@@ -43,6 +46,8 @@ export struct NoticeData {
     // A move's destination folder, as the notice names it, and how many items it had in all.
     place: string,
     total-text: string,
+    // When something happened, as § 4.1 writes a time of day («15:27»).
+    time: string,
     // The Undo step a Recycle Bin's, a rename's or a move's result takes back (`src/file_actions.rs`): its «Undo» undoes that one only.
     step: int,
 }
@@ -212,6 +217,21 @@ export global NoticeWords {
                 kind: NoticeKind.warning,
                 action: @tr("Show details"),
                 sticky: true,
+            };
+        }
+        // § 6.17 «Rescan this folder»: the folder's change in size, signed by Rust («+1.2 GB»), empty for none.
+        if data.what == NoticeWhat.rescanned {
+            return {
+                text: data.size-text == ""
+                    ? @tr("\"{0}\" rescanned at {1}: no difference since last time", data.name, data.time)
+                    : @tr("\"{0}\" rescanned at {1}: {2} since last time", data.name, data.time, data.size-text),
+                kind: NoticeKind.success,
+            };
+        }
+        if data.what == NoticeWhat.rescan-failed {
+            return {
+                text: @tr("\"{0}\" could not be read again: the folder is gone, or you are not allowed to open it.", data.name),
+                kind: NoticeKind.warning,
             };
         }
         // § 6.6 «Saved filters»: one deleted, which «Undo» puts back.

@@ -505,6 +505,11 @@ fn blocker(window: &MainWindow, command: Command) -> CommandReason {
     let rescanning = shown
         .as_ref()
         .is_some_and(|drive| drive.state == DriveScanState::Scanning);
+    // A folder of the drive read again (F5): the drive is not read twice at once, and its file actions wait.
+    let reading = rescanning
+        || shown
+            .as_ref()
+            .is_some_and(|drive| crate::scan::rescanning(&drive.name));
     match command {
         Command::Back if !window.global::<NavApi>().get_can_back() => CommandReason::NothingBack,
         Command::Forward if !window.global::<NavApi>().get_can_forward() => {
@@ -513,6 +518,7 @@ fn blocker(window: &MainWindow, command: Command) -> CommandReason {
         Command::Section(_)
         | Command::TableKind(_)
         | Command::ScanAgain
+        | Command::RescanDrive
         | Command::Stop
         | Command::Search
         | Command::Filters
@@ -520,7 +526,9 @@ fn blocker(window: &MainWindow, command: Command) -> CommandReason {
         {
             CommandReason::ScanFirst
         }
-        Command::ScanAgain if rescanning => CommandReason::ScanRunning,
+        Command::ScanAgain | Command::RescanDrive | Command::Rescan if reading => {
+            CommandReason::ScanRunning
+        }
         Command::Stop if !rescanning => CommandReason::NoScanRunning,
         // § 6.13: a drive whose files are being deleted, put back, renamed or moved is not read again, and its file
         // actions wait: the job edits the scan shown by its entries.
@@ -537,10 +545,10 @@ fn blocker(window: &MainWindow, command: Command) -> CommandReason {
         {
             CommandReason::FileActionRunning
         }
-        // § 6.13: no delete, rename or move while the drive is read again, nor while the filters count what they hide
-        // (rule 3: what they hide is not known until the count ends).
+        // § 6.13: no delete, rename or move while the drive or one of its folders is read again, nor while the filters
+        // count what they hide (rule 3: what they hide is not known until the count ends).
         Command::Recycle | Command::DeletePermanently | Command::Rename | Command::MoveTo
-            if rescanning =>
+            if reading =>
         {
             CommandReason::ScanRunning
         }
@@ -798,7 +806,7 @@ fn percent_encoded(text: &str) -> String {
 }
 
 /// Wires the window's commands: the handlers built so far (Back, Forward, the sections, Tree and File list, Scan again,
-/// Stop, Help, Report a problem), the menu's choices, the window's keys and the shortcuts' texts, and lists the app
+/// Rescan this folder and the drive, Stop, Help, Report a problem), the menu's choices, the window's keys and the shortcuts' texts, and lists the app
 /// menu. Help and Report open the silent browser until `use_browser` gives another.
 pub fn install(window: &MainWindow) {
     HANDLERS.set(Vec::new());
@@ -829,14 +837,18 @@ pub fn install(window: &MainWindow) {
             );
         }
     }
-    on(
-        Command::ScanAgain,
-        Box::new(|window: &MainWindow| {
-            if let Some(drive) = navigation::shown_drive(window) {
-                window.global::<DrivesApi>().invoke_scan_requested(drive);
-            }
-        }),
-    );
+    // Ctrl+F5 (§ 6.2) scans the drive again as «Scan again» does.
+    for command in [Command::ScanAgain, Command::RescanDrive] {
+        on(
+            command,
+            Box::new(|window: &MainWindow| {
+                if let Some(drive) = navigation::shown_drive(window) {
+                    window.global::<DrivesApi>().invoke_scan_requested(drive);
+                }
+            }),
+        );
+    }
+    on(Command::Rescan, Box::new(crate::scan::rescan));
     on(
         Command::Stop,
         Box::new(|window: &MainWindow| {
