@@ -264,7 +264,10 @@ mod tests {
         let folder = scans_folder_in(&base, 0x1A2B_003C).expect("a folder");
         // 32 summaries, the newest the largest file; then files and a folder that are not summaries.
         for i in 0..32u64 {
-            put(&folder.join(format!("{}.ddsum", 1_700_000_000 + i)), i as usize);
+            put(
+                &folder.join(format!("{}.ddsum", 1_700_000_000 + i)),
+                i as usize,
+            );
         }
         put(&folder.join("notes.txt"), 1);
         put(&folder.join("4.ddsum"), 1);
@@ -275,7 +278,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
 
         let listed = listed.expect("a list");
-        let rows: Vec<(u64, u64, Kept)> = listed.iter().map(|s| (s.time, s.bytes, s.kept)).collect();
+        let rows: Vec<(u64, u64, Kept)> =
+            listed.iter().map(|s| (s.time, s.bytes, s.kept)).collect();
         let expected: Vec<(u64, u64, Kept)> = (0..32u64)
             .rev()
             .map(|i| {
@@ -285,7 +289,11 @@ mod tests {
             .collect();
         assert_eq!(rows, expected);
         assert_eq!(listed[0].path, folder.join("1700000031.ddsum"));
-        assert_eq!(missing.ok(), Some(Vec::new()), "a volume with no folder has none");
+        assert_eq!(
+            missing.ok(),
+            Some(Vec::new()),
+            "a volume with no folder has none"
+        );
     }
 
     #[test]

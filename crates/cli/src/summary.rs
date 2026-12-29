@@ -104,9 +104,8 @@ pub fn run_list(synthetic: Option<u64>) -> Result<(), String> {
     };
     let base = std::env::temp_dir().join(format!("diskdome-cli-list-{}", std::process::id()));
     let made = diskdome_platform::summaries::scans_folder_in(&base, 1).and_then(|folder| {
-        (0..count).try_for_each(|i| {
-            std::fs::write(folder.join(Summary::name_at(1_700_000_000 + i)), b"")
-        })
+        (0..count)
+            .try_for_each(|i| std::fs::write(folder.join(Summary::name_at(1_700_000_000 + i)), b""))
     });
     if made.is_ok() {
         time_list(|| diskdome_platform::summaries::list_all_in(&base));
