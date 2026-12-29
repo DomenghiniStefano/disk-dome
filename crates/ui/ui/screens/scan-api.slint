@@ -80,6 +80,12 @@ export global ScanApi {
     // The drive's index may be read: DiskDome runs from a folder a standard user cannot write (Program Files).
     in property <bool> index-offered;
 
+    // This drive's index can be read: it is offered, and the drive is a local NTFS one (`Drive.fast`; a folder or a
+    // network path never is), as «Scan» in the drive's-index mode decides (`src/scan.rs`).
+    public pure function reads-index(drive: Drive) -> bool {
+        return root.index-offered && drive.fast;
+    }
+
     // The drive's scans now; read with `tick` so the counters grow.
     pure callback view(drive: Drive, tick: int) -> ScanView;
     // «Stop» on the progress view (the status bar's «Stop» asks `OperationsApi`).
@@ -155,8 +161,15 @@ export global ScanLook {
         return notice == ScanNotice.declined || notice == ScanNotice.index-failed ? @tr("Scan folder by folder") : "";
     }
 
-    // § 6.14 «Folders not readable».
-    public pure function unreadable(count: int) -> string {
-        return @tr("{n} folder can't be read without permissions: totals are lower than real." | "{n} folders can't be read without permissions: totals are lower than real." % count);
+    // § 6.14 «Folders not readable»: what was left out and, where the drive's index can be read (`ScanApi.reads-index`),
+    // how to count it all; elsewhere why it cannot be.
+    public pure function unreadable(count: int, index: bool) -> string {
+        return index ? @tr("{n} folder protected by Windows wasn't read, so its space is missing from the totals. To count it, scan with the drive's index: Windows will ask for your permission." | "{n} folders protected by Windows weren't read, so their space is missing from the totals. To count them all, scan with the drive's index: Windows will ask for your permission." % count)
+            : @tr("{n} folder protected by Windows wasn't read, so its space is missing from the totals. Some system folders can be read only as administrator." | "{n} folders protected by Windows weren't read, so their space is missing from the totals. Some system folders can be read only as administrator." % count);
+    }
+
+    // That bar's action, where the drive's index can be read: the drive scanned again by its index (a UAC prompt).
+    public pure function unreadable-action(index: bool) -> string {
+        return index ? @tr("Scan with the index") : "";
     }
 }

@@ -1173,7 +1173,7 @@ sentence; the details go to the log (§ 6.9).
 | The index read failed | info bar, danger | DiskDome could not read C:’s index. Try again, or scan it folder by folder. | Try again · Scan folder by folder | `LaunchFailed`, `ScannerFailed`, `BadHandOver` |
 | Drive locked (BitLocker) | info bar, danger | D: is locked by BitLocker. Unlock it in File Explorer and try again. | Try again | `VolumeLocked` |
 | The service does not answer | info bar, danger | DiskDome’s service does not answer. | Restart the service · Ask for permission this time | `ServiceUnavailable` |
-| Folders not readable | info bar, warning | 214 folders can’t be read without permissions: totals are lower than real. | Show the list · Change mode | `Unreadable { count }` |
+| Folders not readable | info bar, warning | 214 folders protected by Windows weren’t read, so their space is missing from the totals. To count them all, scan with the drive’s index: Windows will ask for your permission. Where the drive’s index cannot be read (DiskDome not run from Program Files, or not a local NTFS drive) the second sentence is «Some system folders can be read only as administrator.» | Show the list · Scan with the index (`primary`, `shield-alert`, only where the index can be read: turns the drive’s-index mode on, § 6.7, and scans the drive again behind Windows’ prompt) | `Unreadable { count }` |
 | Drive removed while scanning | info bar, warning | E: was removed: the scan stopped. | Scan again (when it’s back) | `VolumeGone` |
 | Drive removed afterwards | info bar, neutral | E: is not connected: showing the 14:02 scan. File actions are off. | — | `VolumeGone` |
 

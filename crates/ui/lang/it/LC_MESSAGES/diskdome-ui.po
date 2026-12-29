@@ -2178,6 +2178,10 @@ msgid "Scan folder by folder"
 msgstr "Analizza cartella per cartella"
 
 msgctxt "ScanLook"
+msgid "Scan with the index"
+msgstr "Analizza con l'indice"
+
+msgctxt "ScanLook"
 msgid "Try again"
 msgstr "Riprova"
 
@@ -2218,10 +2222,16 @@ msgid "{0} does not answer. Check the connection and try again."
 msgstr "{0} non risponde. Controlla la connessione e riprova."
 
 msgctxt "ScanLook"
-msgid "{n} folder can't be read without permissions: totals are lower than real."
-msgid_plural "{n} folders can't be read without permissions: totals are lower than real."
-msgstr[0] "{n} cartella non si può leggere senza permessi: i totali sono più bassi del reale."
-msgstr[1] "{n} cartelle non si possono leggere senza permessi: i totali sono più bassi del reale."
+msgid "{n} folder protected by Windows wasn't read, so its space is missing from the totals. Some system folders can be read only as administrator."
+msgid_plural "{n} folders protected by Windows weren't read, so their space is missing from the totals. Some system folders can be read only as administrator."
+msgstr[0] "{n} cartella protetta da Windows non è stata letta, quindi il suo spazio manca dai totali. Alcune cartelle di sistema si possono leggere solo da amministratore."
+msgstr[1] "{n} cartelle protette da Windows non sono state lette, quindi il loro spazio manca dai totali. Alcune cartelle di sistema si possono leggere solo da amministratore."
+
+msgctxt "ScanLook"
+msgid "{n} folder protected by Windows wasn't read, so its space is missing from the totals. To count it, scan with the drive's index: Windows will ask for your permission."
+msgid_plural "{n} folders protected by Windows weren't read, so their space is missing from the totals. To count them all, scan with the drive's index: Windows will ask for your permission."
+msgstr[0] "{n} cartella protetta da Windows non è stata letta, quindi il suo spazio manca dai totali. Per contarla, analizza con l'indice del disco: Windows ti chiederà il permesso."
+msgstr[1] "{n} cartelle protette da Windows non sono state lette, quindi il loro spazio manca dai totali. Per contarle tutte, analizza con l'indice del disco: Windows ti chiederà il permesso."
 
 msgctxt "ScanModeLine"
 msgid "Change the scan mode"

@@ -9,7 +9,9 @@
 // User-visible text always goes through @tr() (English source, Italian translation).
 
 import {
+    ButtonVariant,
     DomeWindow,
+    Icons,
     InfoBar,
     InputMode,
     Menu,
@@ -49,6 +51,7 @@ import { MainStatusBar } from "screens/main-status-bar.slint";
 import {
     ScanApi,
     ScanLook,
+    ScanMode,
     ScanNotice,
     ScanView,
 } from "screens/scan-api.slint";
@@ -319,11 +322,21 @@ export component MainWindow inherits DomeWindow {
             }
         }
 
-        // § 6.14 «Folders not readable»: it stays until closed or until the drive is scanned again.
+        // § 6.14 «Folders not readable»: it stays until closed or until the drive is scanned again. Where the drive's
+        // index can be read, its action turns the drive's-index mode on (§ 6.7) and scans the drive again: only the
+        // elevated scanner reads, behind Windows' prompt (`CLAUDE.md` rule 4).
         if root.state == WindowState.explore && root.view.unreadable > 0: InfoBar {
             kind: NoticeKind.warning;
-            text: ScanLook.unreadable(root.view.unreadable);
+            text: ScanLook.unreadable(root.view.unreadable, ScanApi.reads-index(root.current));
+            action: ScanLook.unreadable-action(ScanApi.reads-index(root.current));
+            // The way out of what it says, behind a UAC prompt: as «Install the service» (§ 6.10).
+            action-variant: ButtonVariant.primary;
+            action-icon: Icons.shield-alert;
             dismissible: true;
+            action-clicked => {
+                ScanApi.mode = ScanMode.index;
+                DrivesApi.scan-requested(root.current);
+            }
             closed => {
                 ScanApi.unreadable-closed(root.current);
             }
