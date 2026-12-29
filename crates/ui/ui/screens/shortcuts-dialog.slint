@@ -1,0 +1,193 @@
+// ShortcutsDialog (§ 6.19 «Keyboard shortcuts»): Ctrl+\ or the app menu open it, Dome UI's `Dialog` 780 px wide with
+// «Search an action or a key» at the end of its title row. The shortcuts of § 6.2 by area in two columns (General,
+// Drives and sections, Search and filter, Explore, Selection, Files), each row the action and its keys as `Kbd` caps in
+// the interface's words (Maiusc, Canc, Invio, PagSu in Italian). Rust lists them from the commands' one list and the
+// keys no command has (`src/shortcuts.rs`) and filters them by the text searched, an action's words or its keys
+// («ctrl+e»); with nothing found it says so. The footer's note and «Close», the default and Esc's. It covers the window.
+//
+// Not done: no artboard draws this dialog; the layout is a correct, keyboard-usable placeholder (the body scrolls as a
+// whole, Tab reaches the search field and «Close»).
+
+import {
+    ButtonVariant,
+    Dialog,
+    DialogFocus,
+    InkTone,
+    KbdGroup,
+    Label,
+    LabelWrap,
+    Size,
+    Spacing,
+    TypeStep,
+} from "@dome-ui";
+import { CommandTexts } from "commands.slint";
+
+// One shortcut: the action, its keys one cap each, and the whole as a screen reader says it («Ctrl+Maiusc+E»).
+export struct ShortcutRow {
+    action: string,
+    keys: [string],
+    spoken: string,
+}
+
+// An area's title and its shortcuts.
+export struct ShortcutGroup {
+    title: string,
+    rows: [ShortcutRow],
+}
+
+// § 6.19's areas, in the dialog's order.
+export enum ShortcutArea { general, drives, search, explore, selection, files }
+
+// § 6.2's keys that no command has: the table's and the map's own, the selection's, the zones'.
+export enum ShortcutKey {
+    move-in-table,
+    expand-collapse,
+    expand-subtree,
+    sort-column,
+    table-header,
+    map-up,
+    select-level,
+    escape,
+    context-menu,
+    next-zone,
+}
+
+// What the dialog shows and asks, answered by Rust (`src/shortcuts.rs`).
+export global ShortcutsApi {
+    // Open: written by Rust (Ctrl+\) and by the dialog as it closes, both sides write.
+    in-out property <bool> shown;
+    // The field's text: typed by the user, emptied by Rust as it opens, both sides write.
+    in-out property <string> query;
+    // The areas that hold a shortcut found, split between the two columns.
+    in property <[ShortcutGroup]> left;
+    in property <[ShortcutGroup]> right;
+
+    // The text searched (after the field's rest, or Enter): Rust lists the areas again.
+    callback searched(text: string);
+}
+
+// The dialog's words.
+export global ShortcutsTexts {
+    public pure function area(area: ShortcutArea) -> string {
+        return area == ShortcutArea.drives ? @tr("Drives and sections")
+            : area == ShortcutArea.search ? @tr("Search and filter")
+            : area == ShortcutArea.explore ? @tr("Explore")
+            : area == ShortcutArea.selection ? @tr("Selection")
+            : area == ShortcutArea.files ? @tr("Files")
+            : @tr("General");
+    }
+
+    // What a key no command has does (§ 6.2).
+    public pure function label(key: ShortcutKey) -> string {
+        return key == ShortcutKey.move-in-table ? @tr("Move in the table")
+            : key == ShortcutKey.expand-collapse ? @tr("Expand or collapse, or go to the first child or the parent")
+            : key == ShortcutKey.expand-subtree ? @tr("Expand the whole subtree")
+            : key == ShortcutKey.sort-column ? @tr("Sort the table by its n-th column; again reverses")
+            : key == ShortcutKey.table-header ? @tr("Go to the table's header")
+            : key == ShortcutKey.map-up ? @tr("Map: up one level")
+            : key == ShortcutKey.select-level ? @tr("Select the items of the cursor's level")
+            : key == ShortcutKey.escape ? @tr("Clear the selection, cancel a cut, close a menu or a dialog")
+            : key == ShortcutKey.context-menu ? @tr("Context menu")
+            : @tr("Move the focus to the notice, or between the zones");
+    }
+
+    // Its keys, one cap each, as Windows writes them in the interface's language.
+    public pure function keys(key: ShortcutKey) -> [string] {
+        return key == ShortcutKey.move-in-table ? [
+            "↑",
+            "↓",
+            CommandTexts.page-up,
+            CommandTexts.page-down,
+            @tr("Home"),
+            @tr("End")
+        ]
+            : key == ShortcutKey.expand-collapse ? ["→", "←"]
+            : key == ShortcutKey.expand-subtree ? [@tr("Num *")]
+            : key == ShortcutKey.sort-column ? [CommandTexts.ctrl, CommandTexts.shift, "1…9"]
+            : key == ShortcutKey.table-header ? [CommandTexts.tab]
+            : key == ShortcutKey.map-up ? [@tr("Backspace"), CommandTexts.alt, "↑"]
+            : key == ShortcutKey.select-level ? [CommandTexts.ctrl, "A"]
+            : key == ShortcutKey.escape ? [@tr("Esc")]
+            : key == ShortcutKey.context-menu ? [@tr("Menu"), CommandTexts.shift, "F10"]
+            : ["F6"];
+    }
+
+    out property <string> nothing: @tr("No shortcut matches this search.");
+}
+
+// One shortcut's row: the action, then its caps.
+component ShortcutLine inherits HorizontalLayout {
+    in property <ShortcutRow> shortcut;
+
+    spacing: Spacing.label-gap;
+
+    Label {
+        text: root.shortcut.action;
+        horizontal-stretch: 1;
+    }
+
+    KbdGroup {
+        keys: root.shortcut.keys;
+        label: root.shortcut.spoken;
+    }
+}
+
+// A column of areas, each its title and its rows.
+component ShortcutColumn inherits VerticalLayout {
+    in property <[ShortcutGroup]> groups;
+
+    spacing: Spacing.dialog-gap;
+    alignment: start;
+    horizontal-stretch: 1;
+
+    for group in root.groups: VerticalLayout {
+        spacing: Spacing.space-4;
+
+        Label {
+            text: group.title;
+            step: TypeStep.caption-strong;
+            tone: InkTone.muted;
+        }
+
+        for row in group.rows: ShortcutLine {
+            shortcut: row;
+        }
+    }
+}
+
+export component ShortcutsDialog inherits Rectangle {
+    Dialog {
+        width: 100%;
+        height: 100%;
+        open <=> ShortcutsApi.shown;
+        fixed-width: Size.dialog-settings-w;
+        title: @tr("Keyboard shortcuts");
+        search-placeholder: @tr("Search an action or a key");
+        search-text <=> ShortcutsApi.query;
+        initial-focus: DialogFocus.first;
+        footer-note: @tr("Windows' shortcuts work here too. In menus and in the palette every command shows its own.");
+        actions: [{ text: @tr("Close"), variant: ButtonVariant.secondary }];
+        default-index: 0;
+        cancel-index: 0;
+        search-requested(text) => {
+            ShortcutsApi.searched(text);
+        }
+
+        if ShortcutsApi.left.length == 0: Label {
+            text: ShortcutsTexts.nothing;
+            wrap: LabelWrap.word;
+        }
+
+        HorizontalLayout {
+            spacing: Spacing.section-gap;
+
+            ShortcutColumn {
+                groups: ShortcutsApi.left;
+            }
+
+            ShortcutColumn {
+                groups: ShortcutsApi.right;
+            }
+        }
+    }
+}

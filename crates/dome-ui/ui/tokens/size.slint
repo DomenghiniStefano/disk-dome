@@ -364,6 +364,9 @@ export global Size {
     out property <length> popup-width: 320px;
     // A wide `Popup`: groups of choices in two columns, as the Filters panel (`docs/screens.md` § 6.6).
     out property <length> popup-wide: 640px;
+    // A row of the command palette (`docs/screens.md` § 6.19: 30 px), taller than a menu's: a name, a hint and a
+    // shortcut each row, scanned as a list of results.
+    out property <length> palette-row: 30px;
     // Popups stay this far inside the window's edges (`docs/slint.md` › Layers and collisions).
     out property <length> popup-margin: 8px;
     // The gap between a popup and the button that opened it (`docs/slint.md` › Layers and collisions).

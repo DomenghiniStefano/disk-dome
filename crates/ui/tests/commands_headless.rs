@@ -11,13 +11,14 @@ mod support;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use diskdome_ui::commands::{self, Browser, Command, CommandState};
+use diskdome_ui::commands::{self, Command, CommandState};
 use diskdome_ui::generated::{CommandReason, CommandsApi, MainWindow, MenuEntry};
 use dome_ui_headless::Headless;
 use dome_ui_headless::access::description;
 use i_slint_backend_testing::AccessibleRole;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
+use support::browser::fake_browser;
 use support::scan::open_main;
 
 /// The fake browser's Windows, as `commands::windows_text` writes a real one.
@@ -26,13 +27,7 @@ const WINDOWS: &str = "Windows 11 24H2 (26100.2605), x64";
 /// The main window with a fake browser, and the addresses it was asked to open.
 fn with_fake_browser() -> (Headless, MainWindow, Rc<RefCell<Vec<String>>>) {
     let (headless, window, _walks) = open_main();
-    let opened = Rc::new(RefCell::new(Vec::new()));
-    let seen = Rc::clone(&opened);
-    commands::use_browser(Browser {
-        open_url: Box::new(move |url: &str| seen.borrow_mut().push(url.to_owned())),
-        windows_version: Box::new(|| WINDOWS.to_owned()),
-    });
-    (headless, window, opened)
+    (headless, window, fake_browser(WINDOWS))
 }
 
 /// The app menu's entry of `command`.
@@ -45,12 +40,11 @@ fn menu_entry(window: &MainWindow, command: Command) -> MenuEntry {
         .expect("the command is in the app menu")
 }
 
-/// § 6.13: a disabled control stays, and says why; Export, the palette and Shortcuts have no handler
-/// yet.
+/// § 6.13: a disabled control stays, and says why; Export has no handler yet.
 #[test]
 fn a_command_with_no_handler_is_disabled_with_its_reason() {
     let (_headless, window, _opened) = with_fake_browser();
-    for command in [Command::Export, Command::Palette, Command::Shortcuts] {
+    for command in [Command::Export] {
         assert_eq!(
             commands::state(&window, command),
             CommandState {
