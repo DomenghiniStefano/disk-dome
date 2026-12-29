@@ -2563,6 +2563,10 @@ msgctxt "StartScreen"
 msgid "What do you want to analyze?"
 msgstr "Cosa vuoi analizzare?"
 
+msgctxt "StatHeadline"
+msgid "Copy the numbers"
+msgstr "Copia i numeri"
+
 msgctxt "StatRows"
 msgid "Detail"
 msgstr "Dettaglio"
@@ -2578,10 +2582,6 @@ msgstr "Valore"
 msgctxt "StatisticsScreen"
 msgid "Concentration"
 msgstr "Concentrazione"
-
-msgctxt "StatisticsScreen"
-msgid "Copy the numbers"
-msgstr "Copia i numeri"
 
 msgctxt "StatisticsScreen"
 msgid "Counting what is on {0}…"
@@ -2825,7 +2825,7 @@ msgstr "Collegamenti simbolici"
 
 msgctxt "StatisticsWords"
 msgid "System"
-msgstr "Sistema"
+msgstr "Di sistema"
 
 msgctxt "StatisticsWords"
 msgid "Temporary"
@@ -2881,7 +2881,7 @@ msgstr[1] "{0} nomi"
 
 msgctxt "StatisticsWords"
 msgid "{0} of the files hold {1} of the space"
-msgstr "Il {0} dei file occupa il {1} dello spazio"
+msgstr "{0} dei file occupa {1} dello spazio"
 
 msgctxt "StatisticsWords"
 msgid "{0} record in use"

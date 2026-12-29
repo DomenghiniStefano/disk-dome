@@ -420,9 +420,10 @@ library:
 ### 4.6 Statistics
 
 A section (Ctrl+5) of cards in three columns, every row `label · detail · value` at row height, the value
-right-aligned in tabular figures, the detail in `caption` `ink-faint`. **Every row is a link**: a click opens
-Explore › File list with that row as a filter chip (hidden files, empty folders, owner, path over 260
-characters…); a size band filters by size. «Copy the numbers» puts them all on the clipboard as text. Mockup:
+right-aligned in tabular figures, the detail in `caption` `ink-faint`. **A row is a link**: Enter or a double-click
+(a click chooses the row) opens Explore › File list with that row as a filter chip (hidden files, a size band, an owner
+bar), or the tree with its folder or file selected; a row whose list would not be exactly what it counts opens nothing
+(`docs/decisions.md`, 2026-12-29). «Copy the numbers» puts them all on the clipboard as text. Mockup:
 artboard «Statistiche».
 
 | Card | Rows | From |
