@@ -1952,7 +1952,14 @@ mod tests {
                 restored,
             );
             assert_eq!(tree.parent[moved as usize], work, "restored: {restored}");
-            assert_eq!(in_tree(&tree, replaced), restored, "restored: {restored}");
+            // The restored item comes back as a new entry, so it is looked for by its place and name.
+            let back_in_archive = (0..tree.parent.len() as u32).any(|entry| {
+                entry != moved
+                    && in_tree(&tree, entry)
+                    && tree.parent[entry as usize] == archive
+                    && tree.name(entry) == "a.txt"
+            });
+            assert_eq!(back_in_archive, restored, "restored: {restored}");
         }
     }
 
