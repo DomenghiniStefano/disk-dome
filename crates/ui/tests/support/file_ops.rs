@@ -1,19 +1,55 @@
-//! A fake of the file actions (`diskdome_ui::file_queue::FileOps`) for the delete tests (`delete_headless.rs`): it
-//! writes down what it is asked and touches no file. Items named in `failing` fail with their error, the Recycle Bin
-//! takes items up to `bin_limit`, and a test can hold the actions (`gate`) to see the window while a job runs.
+//! A fake of the file actions (`diskdome_ui::file_queue::FileOps`) for the delete, rename and move tests
+//! (`delete_headless.rs`, `rename_move_headless.rs`): it writes down what it is asked and touches no file. Items named
+//! in `failing` fail with their error, the Recycle Bin takes items up to `bin_limit`, a destination holds the items in
+//! `existing` and has `free` bytes, its volume is its path's first part, and a test can hold the actions (`gate`) to
+//! see the window while a job runs. With it, the main window those tests open over C: scanned (`scanned`) and what
+//! they read of it.
 
 // Each test file that includes this module uses only part of it.
 #![allow(dead_code)]
 
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use diskdome_platform::file_ops::{FileError, FileProgress, Recycled};
-use diskdome_ui::file_actions;
+use diskdome_platform::file_ops::{Conflict, Existing, FileError, FileProgress, Moved, Recycled};
+use diskdome_ui::explore_tree::read;
 use diskdome_ui::file_queue::FileOps;
+use diskdome_ui::generated::{MainWindow, NavApi, Section};
+use diskdome_ui::{explore, file_actions};
+use dome_ui_headless::Headless;
+use dome_ui_headless::waits::PAST_BASE;
+use slint::ComponentHandle;
 
 use super::gate::Gate;
+use super::scan::{open_main, scan_to_the_end, tab, wait_until};
+
+/// The main window with C: scanned to its end and shown in Explore, the fake file actions, and C:'s name.
+pub fn scanned() -> (Headless, MainWindow, Arc<FakeOps>, String) {
+    let (mut headless, window, _walks) = open_main();
+    scan_to_the_end(&mut headless, &window, 0);
+    window.global::<NavApi>().invoke_go(Section::Explore);
+    headless.wait(PAST_BASE);
+    let ops = FakeOps::install();
+    let drive = tab(&window, 0).name.to_string();
+    (headless, window, ops, drive)
+}
+
+/// The size of entry `entry` in the scan Explore shows of `drive`.
+pub fn size_of(drive: &str, entry: u32) -> u64 {
+    explore::with_scan(drive, |tree, _| read(tree).size[entry as usize]).expect("a scan shown")
+}
+
+/// Waits until no file action runs.
+pub fn done(headless: &mut Headless) {
+    wait_until(headless, || !file_actions::running());
+    headless.wait(PAST_BASE);
+}
+
+/// `name` at C:'s root, as the fake file actions hear it (the separator is the platform's, `scan::root_of`).
+pub fn at_root(name: &str) -> PathBuf {
+    PathBuf::from(format!("C:{MAIN_SEPARATOR}")).join(name)
+}
 
 /// The program the fake says holds a failing item.
 pub const HOLDER: &str = "Word";
@@ -24,6 +60,12 @@ pub struct Heard {
     pub recycled: Vec<PathBuf>,
     pub deleted: Vec<PathBuf>,
     pub restored: Vec<PathBuf>,
+    /// Each rename: the item and its new name.
+    pub renamed: Vec<(PathBuf, String)>,
+    /// Each move on one volume: the item and the folder.
+    pub moved: Vec<(PathBuf, PathBuf)>,
+    /// Each copy to another volume: the item and its target.
+    pub copied: Vec<(PathBuf, PathBuf)>,
 }
 
 #[derive(Default)]
@@ -37,6 +79,10 @@ pub struct FakeOps {
     pub limits_read: AtomicUsize,
     /// Held, the actions wait before they start (`hold`, `open`).
     pub gate: Gate,
+    /// The items already in a destination: their path and whether each is a folder.
+    pub existing: Mutex<Vec<(PathBuf, bool)>>,
+    /// The bytes a destination's volume has free; none set, any.
+    pub free: Mutex<Option<u64>>,
 }
 
 impl FakeOps {
@@ -88,6 +134,37 @@ impl FakeOps {
 
     pub fn restored(&self) -> Vec<PathBuf> {
         self.heard.lock().expect("what was heard").restored.clone()
+    }
+
+    pub fn renamed(&self) -> Vec<(PathBuf, String)> {
+        self.heard.lock().expect("what was heard").renamed.clone()
+    }
+
+    pub fn moved(&self) -> Vec<(PathBuf, PathBuf)> {
+        self.heard.lock().expect("what was heard").moved.clone()
+    }
+
+    pub fn copied(&self) -> Vec<(PathBuf, PathBuf)> {
+        self.heard.lock().expect("what was heard").copied.clone()
+    }
+
+    /// An item `path` already there, a folder when `folder`.
+    pub fn put(&self, path: PathBuf, folder: bool) {
+        self.existing
+            .lock()
+            .expect("the existing items")
+            .push((path, folder));
+    }
+
+    /// The destinations' volume has `bytes` free.
+    pub fn free_up_to(&self, bytes: u64) {
+        *self.free.lock().expect("the free space") = Some(bytes);
+    }
+
+    /// Fails as `path`'s name does, after the gate.
+    fn check(&self, path: &Path) -> Result<(), FileError> {
+        self.gate.pass(|| false);
+        self.failure(path).map_or(Ok(()), Err)
     }
 
     /// The error `path` fails with, if its name is a failing one.
@@ -158,5 +235,109 @@ impl FileOps for FakeOps {
             .restored
             .push(item.original.clone());
         Ok(())
+    }
+
+    fn rename(&self, path: &Path, name: &str) -> Result<PathBuf, FileError> {
+        self.check(path)?;
+        self.heard
+            .lock()
+            .expect("what was heard")
+            .renamed
+            .push((path.to_path_buf(), name.to_owned()));
+        Ok(path.with_file_name(name))
+    }
+
+    fn same_volume(&self, a: &Path, b: &Path) -> bool {
+        a.components().next() == b.components().next()
+    }
+
+    fn existing(&self, from: &Path, into: &Path) -> Option<Existing> {
+        let path = into.join(from.file_name()?);
+        let existing = self.existing.lock().expect("the existing items");
+        let &(_, folder) = existing.iter().find(|(there, _)| *there == path)?;
+        Some(Existing {
+            path,
+            folder,
+            size: 0,
+            modified: 0,
+        })
+    }
+
+    fn is_folder(&self, _path: &Path) -> bool {
+        true
+    }
+
+    fn free_space(&self, _path: &Path) -> Option<u64> {
+        Some(
+            self.free
+                .lock()
+                .expect("the free space")
+                .unwrap_or(u64::MAX),
+        )
+    }
+
+    fn move_within(
+        &self,
+        from: &Path,
+        into: &Path,
+        _conflict: Conflict,
+        _progress: &FileProgress,
+    ) -> Result<Moved, FileError> {
+        self.check(from)?;
+        self.heard
+            .lock()
+            .expect("what was heard")
+            .moved
+            .push((from.to_path_buf(), into.to_path_buf()));
+        Ok(Moved {
+            path: into.join(name_of(from)),
+            replaced: None,
+        })
+    }
+
+    fn copy_to(
+        &self,
+        from: &Path,
+        target: &Path,
+        _progress: &FileProgress,
+    ) -> Result<(), FileError> {
+        self.check(from)?;
+        self.heard
+            .lock()
+            .expect("what was heard")
+            .copied
+            .push((from.to_path_buf(), target.to_path_buf()));
+        Ok(())
+    }
+
+    fn copy_merged(
+        &self,
+        from: &Path,
+        into: &Path,
+        progress: &FileProgress,
+    ) -> Result<Moved, FileError> {
+        let target = into.join(name_of(from));
+        self.copy_to(from, &target, progress)?;
+        Ok(Moved {
+            path: target,
+            replaced: None,
+        })
+    }
+
+    fn numbered_place(&self, from: &Path, into: &Path) -> Result<PathBuf, FileError> {
+        let stem = from
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let extension = from
+            .extension()
+            .map(|extension| format!(".{}", extension.to_string_lossy()))
+            .unwrap_or_default();
+        Ok(into.join(format!("{stem} (2){extension}")))
+    }
+
+    fn bytes_of(&self, _path: &Path) -> Result<u64, FileError> {
+        // A copy always matches: the check that it does not is `file_queue`'s own test.
+        Ok(0)
     }
 }

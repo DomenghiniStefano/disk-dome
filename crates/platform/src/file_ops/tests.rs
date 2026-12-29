@@ -939,9 +939,15 @@ mod windows {
         assert_eq!(found.size, 5);
         assert!(found.modified > 0);
         assert!(
-            found.path.to_string_lossy().eq_ignore_ascii_case(&path.to_string_lossy()),
+            found
+                .path
+                .to_string_lossy()
+                .eq_ignore_ascii_case(&path.to_string_lossy()),
             "{found:?}"
         );
-        assert_eq!(existing_at(&from, &sandbox.work().join("from").join("none")), None);
+        assert_eq!(
+            existing_at(&from, &sandbox.work().join("from").join("none")),
+            None
+        );
     }
 }
