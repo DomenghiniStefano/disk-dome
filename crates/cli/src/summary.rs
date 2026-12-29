@@ -1,12 +1,13 @@
 //! `diskdome-cli summary` and `summary-compare` (`docs/screens.md` § 4.8, § 12 test 14: at most 3 MB, written in under
 //! 200 ms after the scan, read in under 100 ms): a scanned tree's summary written to a file, timed and read back; two
-//! summary files compared.
+//! summary files compared; and `summary-list`, the saved summaries listed and timed (§ 6.10).
 
 use std::fs::File;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use diskdome_core::{Change, Summary, Tree, compare};
+use diskdome_core::{Change, MatchedBy, Summary, Tree, compare};
+use diskdome_platform::summaries::SavedScan;
 
 const MB: f64 = 1e6;
 
@@ -66,7 +67,21 @@ pub fn run_compare(paths: &[String], top: usize) -> Result<(), String> {
         before.free as f64 / 1e9,
         after.free as f64 / 1e9
     );
+    let matched = match changes.matched_by {
+        MatchedBy::Reference => "MFT reference",
+        MatchedBy::Path => "path",
+    };
+    println!("folders matched by {matched}");
     print_changes("folders", &changes.folders, top, |key| key.clone());
+    println!("moved: {}", changes.moved.len());
+    for moved in changes.moved.iter().take(top) {
+        println!(
+            "  {:10.3} MB  {} -> {}",
+            moved.totals.alloc as f64 / MB,
+            moved.from,
+            moved.to
+        );
+    }
     print_changes(
         "extensions",
         &changes.extensions,
@@ -77,6 +92,46 @@ pub fn run_compare(paths: &[String], top: usize) -> Result<(), String> {
         format!("{category:?}")
     });
     Ok(())
+}
+
+/// `summary-list [--synthetic N]`: times `summaries::list_all` over this PC's saved summaries, only reading them; with
+/// N, over N empty files named as one volume's summaries, in a temporary folder made and removed here (the listing
+/// reads names and lengths, never the contents).
+pub fn run_list(synthetic: Option<u64>) -> Result<(), String> {
+    let Some(count) = synthetic else {
+        time_list(diskdome_platform::summaries::list_all);
+        return Ok(());
+    };
+    let base = std::env::temp_dir().join(format!("diskdome-cli-list-{}", std::process::id()));
+    let made = diskdome_platform::summaries::scans_folder_in(&base, 1).and_then(|folder| {
+        (0..count)
+            .try_for_each(|i| std::fs::write(folder.join(Summary::name_at(1_700_000_000 + i)), b""))
+    });
+    if made.is_ok() {
+        time_list(|| diskdome_platform::summaries::list_all_in(&base));
+    }
+    let _ = std::fs::remove_dir_all(&base);
+    made.map_err(|e| format!("{}: {e}", base.display()))
+}
+
+fn time_list(list: impl FnOnce() -> Vec<(u32, Vec<SavedScan>)>) {
+    let start = Instant::now();
+    let all = list();
+    let took = start.elapsed();
+    for (serial, scans) in &all {
+        let bytes: u64 = scans.iter().map(|scan| scan.bytes).sum();
+        println!(
+            "{serial:08X}: {} summaries, {:.2} MB",
+            scans.len(),
+            bytes as f64 / MB
+        );
+    }
+    let summaries: usize = all.iter().map(|(_, scans)| scans.len()).sum();
+    println!(
+        "listed {summaries} summaries of {} volumes in {:.2} ms",
+        all.len(),
+        ms(took)
+    );
 }
 
 fn print_changes<K>(title: &str, changes: &[Change<K>], top: usize, name: impl Fn(&K) -> String) {
