@@ -708,8 +708,9 @@ impl MapView {
     /// The names the layout has room for, at the screen's `scale` (the window's scale factor: the layout is in
     /// physical pixels, the names' sizes in logical ones, § 4.4), faded on the items the highlight dims. The rectangles'
     /// are placed again only when the layout (a resize, a zoom), the «Names» choice or the scale changed; a highlight
-    /// reuses them. The Rings and the Layers name what their own rules say (§ 4.5, § 4.7), none with «Names: None»;
-    /// the Rings' legend names its arcs whatever the choice.
+    /// reuses them. Under the Folders style every header gets its folder's name and size (§ 4.4). The Rings and the
+    /// Layers name what their own rules say (§ 4.5, § 4.7); none with «Names: None», headers included; the Rings'
+    /// legend names its arcs whatever the choice.
     pub fn labels(&mut self, scale: f32) -> Vec<TreemapLabel> {
         let kept = self.kept();
         let faded = |item: u32| {
@@ -729,10 +730,29 @@ impl MapView {
                     );
                     self.placed = Some((self.options.names, scale));
                 }
+                // Each frame is laid just before its header, in the same order: the name fades as its frame does.
+                let metrics = LabelMetrics::at_scale(scale);
+                let frames = (0u32..)
+                    .zip(self.layout.rects())
+                    .filter(|(_, r)| named && r.kind == RectKind::Frame)
+                    .map(|(item, _)| item);
+                let headers =
+                    frames
+                        .zip(self.layout.headers())
+                        .map(|(item, header)| TreemapLabel {
+                            text: SharedString::from(drive.name(header.entry)),
+                            detail: SharedString::from(size_text(drive.size(header.entry) as f64)),
+                            tier: TreemapLabelTier::Header,
+                            category: UiCategory::Other,
+                            rect: rect(header.text_rect(&metrics)),
+                            folder: false,
+                            faded: faded(item),
+                        });
                 self.placer
                     .labels()
                     .iter()
                     .map(|label| self.treemap_label(&drive, label, faded(label.item)))
+                    .chain(headers)
                     .collect()
             }
             Shape::Rings => {
@@ -1251,7 +1271,9 @@ mod tests {
     use std::sync::{Arc, RwLock};
 
     use diskdome_core::{DAY, Tree};
-    use diskdome_treemap::{AGES, Colouring, Direction, Fill, MapRect, Shape, Theme, age_bucket};
+    use diskdome_treemap::{
+        AGES, Colouring, Direction, Fill, MapRect, MapStyle, NamesMode, Shape, Theme, age_bucket,
+    };
 
     use super::{Colours, LegendMetrics, MapOptions, MapView, TreeDrive};
     use crate::file_types::Highlight;
@@ -1407,6 +1429,53 @@ mod tests {
             [docs],
             "the bar is in no range"
         );
+    }
+
+    /// § 4.4 «Folders» (the default style): a framed folder's 18 px header carries its name and size, on one line inside
+    /// the name-and-size tier's 4 px padding at its sides; «Names: None» names nothing, headers included.
+    #[test]
+    fn a_folders_header_is_named_with_its_size() {
+        let (mut map, [docs, ..]) = drive();
+        map.draw(&colours());
+        assert_eq!(map.options().style, MapStyle::Folders, "the default");
+        let header = map
+            .layout
+            .headers()
+            .iter()
+            .find(|header| header.entry == docs)
+            .map(|header| header.rect)
+            .expect("docs is framed");
+        let named: Vec<_> = map
+            .labels(1.0)
+            .into_iter()
+            .filter(|label| label.tier == crate::generated::TreemapLabelTier::Header)
+            .map(|label| (label.text.to_string(), label.detail.to_string(), label.rect))
+            .collect();
+        assert_eq!(
+            named,
+            [(
+                "docs".to_owned(),
+                super::size_text(6_000.0),
+                super::rect(diskdome_treemap::Rect::new(
+                    header.x0 + 4,
+                    header.y0,
+                    header.x1 - 4,
+                    header.y0 + 18
+                ))
+            )]
+        );
+        // A highlight dims every frame (only files are highlighted): the header's name fades with it.
+        map.highlight = Some(Highlight::Category(diskdome_core::FileCategory::Archive));
+        assert!(
+            map.labels(1.0)
+                .iter()
+                .filter(|label| label.tier == crate::generated::TreemapLabelTier::Header)
+                .all(|label| label.faded),
+            "the header fades with its frame"
+        );
+        map.highlight = None;
+        with(&mut map, |options| options.names = NamesMode::None);
+        assert!(map.labels(1.0).is_empty(), "no name at all");
     }
 
     /// The owner's rule «no empty space»: in a wide map the Rings' bands list the zoom root's arcs, largest first, a
