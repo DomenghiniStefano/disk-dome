@@ -2381,6 +2381,66 @@ msgctxt "OverviewWords"
 msgid "What you deleted, until you empty it."
 msgstr "Quello che hai eliminato, finché non lo svuoti."
 
+msgctxt "PaletteTexts"
+msgid "Commands"
+msgstr "Comandi"
+
+msgctxt "PaletteTexts"
+msgid "Density: Compact"
+msgstr "Densità: compatta"
+
+msgctxt "PaletteTexts"
+msgid "Density: Normal"
+msgstr "Densità: normale"
+
+msgctxt "PaletteTexts"
+msgid "DiskDome"
+msgstr "DiskDome"
+
+msgctxt "PaletteTexts"
+msgid "Drives and open folders"
+msgstr "Dischi e cartelle aperte"
+
+msgctxt "PaletteTexts"
+msgid "Folders and files"
+msgstr "Cartelle e file"
+
+msgctxt "PaletteTexts"
+msgid "Nothing for \"{0}\". Try another word, or search the files with Ctrl+F"
+msgstr "Niente per \"{0}\". Prova un'altra parola, o cerca tra i file con Ctrl+F"
+
+msgctxt "PaletteTexts"
+msgid "Recent"
+msgstr "Recenti"
+
+msgctxt "PaletteTexts"
+msgid "Saved filters"
+msgstr "Filtri salvati"
+
+msgctxt "PaletteTexts"
+msgid "Sections"
+msgstr "Sezioni"
+
+msgctxt "PaletteTexts"
+msgid "Settings"
+msgstr "Impostazioni"
+
+msgctxt "PaletteTexts"
+msgid "Theme: Dark"
+msgstr "Tema: scuro"
+
+msgctxt "PaletteTexts"
+msgid "Theme: Light"
+msgstr "Tema: chiaro"
+
+msgctxt "PaletteTexts"
+msgid "Theme: Like Windows"
+msgstr "Tema: come Windows"
+
+msgctxt "PaletteTexts"
+msgid "Type a command, a folder or a filter…"
+msgstr "Scrivi un comando, una cartella o un filtro…"
+
 msgctxt "ProgressBar"
 msgid "Error"
 msgstr "Errore"
@@ -3110,6 +3170,114 @@ msgstr "Mostrati in Start e nel menu \"+\". Un disco già analizzato sparisce al
 msgctxt "SettingsScan"
 msgid "The interface never runs as administrator: the permission is only for the small index reader."
 msgstr "L'interfaccia non gira mai come amministratore: il permesso serve solo al piccolo lettore dell'indice."
+
+msgctxt "ShortcutsDialog"
+msgid "Close"
+msgstr "Chiudi"
+
+msgctxt "ShortcutsDialog"
+msgid "Keyboard shortcuts"
+msgstr "Scorciatoie da tastiera"
+
+msgctxt "ShortcutsDialog"
+msgid "Search an action or a key"
+msgstr "Cerca un'azione o un tasto"
+
+msgctxt "ShortcutsDialog"
+msgid "Windows' shortcuts work here too. In menus and in the palette every command shows its own."
+msgstr "Anche qui funzionano le scorciatoie di Windows. Nei menu e nella tavolozza ogni comando mostra la sua."
+
+msgctxt "ShortcutsTexts"
+msgid "Backspace"
+msgstr "Backspace"
+
+msgctxt "ShortcutsTexts"
+msgid "Clear the selection, cancel a cut, close a menu or a dialog"
+msgstr "Annulla la selezione o un taglia, chiudi un menu o una finestra"
+
+msgctxt "ShortcutsTexts"
+msgid "Context menu"
+msgstr "Menu contestuale"
+
+msgctxt "ShortcutsTexts"
+msgid "Drives and sections"
+msgstr "Dischi e sezioni"
+
+msgctxt "ShortcutsTexts"
+msgid "End"
+msgstr "Fine"
+
+msgctxt "ShortcutsTexts"
+msgid "Esc"
+msgstr "Esc"
+
+msgctxt "ShortcutsTexts"
+msgid "Expand or collapse, or go to the first child or the parent"
+msgstr "Espandi o comprimi, o vai al primo elemento interno o alla cartella superiore"
+
+msgctxt "ShortcutsTexts"
+msgid "Expand the whole subtree"
+msgstr "Espandi tutto il ramo"
+
+msgctxt "ShortcutsTexts"
+msgid "Explore"
+msgstr "Esplora"
+
+msgctxt "ShortcutsTexts"
+msgid "Files"
+msgstr "File"
+
+msgctxt "ShortcutsTexts"
+msgid "General"
+msgstr "Generale"
+
+msgctxt "ShortcutsTexts"
+msgid "Go to the table's header"
+msgstr "Vai all'intestazione della tabella"
+
+msgctxt "ShortcutsTexts"
+msgid "Home"
+msgstr "Home"
+
+msgctxt "ShortcutsTexts"
+msgid "Map: up one level"
+msgstr "Mappa: su di un livello"
+
+msgctxt "ShortcutsTexts"
+msgid "Menu"
+msgstr "Menu"
+
+msgctxt "ShortcutsTexts"
+msgid "Move in the table"
+msgstr "Muoviti nella tabella"
+
+msgctxt "ShortcutsTexts"
+msgid "Move the focus to the notice, or between the zones"
+msgstr "Sposta il focus sull'avviso, o tra le zone"
+
+msgctxt "ShortcutsTexts"
+msgid "No shortcut matches this search."
+msgstr "Nessuna scorciatoia corrisponde a questa ricerca."
+
+msgctxt "ShortcutsTexts"
+msgid "Num *"
+msgstr "* (tastierino)"
+
+msgctxt "ShortcutsTexts"
+msgid "Search and filter"
+msgstr "Cerca e filtra"
+
+msgctxt "ShortcutsTexts"
+msgid "Select the items of the cursor's level"
+msgstr "Seleziona gli elementi del livello del cursore"
+
+msgctxt "ShortcutsTexts"
+msgid "Selection"
+msgstr "Selezione"
+
+msgctxt "ShortcutsTexts"
+msgid "Sort the table by its n-th column; again reverses"
+msgstr "Ordina la tabella per la sua n-esima colonna; di nuovo inverte"
 
 msgctxt "SpanFields"
 msgid "From"

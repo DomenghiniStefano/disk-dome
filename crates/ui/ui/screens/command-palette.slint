@@ -1,0 +1,115 @@
+// CommandPalette (§ 6.19 «The command palette»): Ctrl+K or the app menu open it at the top centre, `titlebar` +
+// `popup-margin` (40 px) from the window's top, over the toolbar, `popup-wide` (640 px) wide or the window less its
+// margins. It is Dome UI's searchable `Menu`: the field keeps the focus, ↑ ↓ move the highlight, Enter runs the row and
+// closes, Esc clears the text and then closes. Rust lists the rows for the text typed (`src/palette.rs`: the groups,
+// the matching, the 5 largest items found by name on a worker) and runs the one chosen; a command that cannot run now
+// stays, dimmed, its reason where its shortcut goes. «Nothing for "xyz"…» shows when no row matches. It covers the
+// window and takes no pointer event until it opens.
+//
+// Not done, waiting for Dome UI's `Menu`: the `Esc` key cap in the field, the footer with the keys (↑ ↓ Enter Esc
+// Ctrl+\), shortcuts drawn as `Kbd` caps rather than text, and the cap at the window's height less 80 px (the menu takes
+// the room down to `popup-margin` above the window's bottom).
+
+import { Icons, Menu, MenuEntry, MenuStart, Size } from "@dome-ui";
+import { SettingsLook, SettingsSection } from "settings-api.slint";
+
+// What the palette shows and asks, answered by Rust (`src/palette.rs`).
+export global PaletteApi {
+    // The rows for the text typed, groups under their section titles.
+    in property <[MenuEntry]> entries;
+    // The field's text: typed by the user and emptied by Rust each time it opens, both sides write.
+    in-out property <string> query;
+    // Raised by Rust (Ctrl+K, the app menu): the palette opens.
+    in property <int> open-asked;
+
+    // The text typed changed: Rust lists the rows again.
+    callback searched(text: string);
+    // A row chosen (Enter, a click), by its id, once the palette has closed.
+    callback chosen(id: string);
+}
+
+// A setting the palette finds (§ 6.19: «each section of Settings and the main choices»): choosing it opens Settings on
+// its section.
+export enum PaletteSetting {
+    general,
+    appearance,
+    scan,
+    columns,
+    file-explorer,
+    theme-dark,
+    theme-light,
+    theme-system,
+    density-normal,
+    density-compact,
+}
+
+// The palette's words and the icons Rust's rows take.
+export global PaletteTexts {
+    out property <string> placeholder: @tr("Type a command, a folder or a filter…");
+    // The groups' titles (§ 6.19).
+    out property <string> recent: @tr("Recent");
+    out property <string> sections: @tr("Sections");
+    out property <string> diskdome: @tr("DiskDome");
+    out property <string> commands: @tr("Commands");
+    out property <string> settings: @tr("Settings");
+    out property <string> files: @tr("Folders and files");
+    out property <string> saved-filters: @tr("Saved filters");
+    out property <string> drives: @tr("Drives and open folders");
+    out property <image> folder-icon: Icons.folder;
+    out property <image> file-icon: Icons.file;
+    out property <image> filter-icon: Icons.bookmark;
+    out property <image> setting-icon: Icons.settings;
+
+    // A setting's row: a section by its own name in Settings, a choice as «Theme: Dark».
+    public pure function setting(setting: PaletteSetting) -> string {
+        return setting == PaletteSetting.general ? SettingsLook.section-name(SettingsSection.general)
+            : setting == PaletteSetting.appearance ? SettingsLook.section-name(SettingsSection.appearance)
+            : setting == PaletteSetting.scan ? SettingsLook.section-name(SettingsSection.scan)
+            : setting == PaletteSetting.columns ? SettingsLook.section-name(SettingsSection.columns)
+            : setting == PaletteSetting.file-explorer ? SettingsLook.section-name(SettingsSection.file-explorer)
+            : setting == PaletteSetting.theme-dark ? @tr("Theme: Dark")
+            : setting == PaletteSetting.theme-light ? @tr("Theme: Light")
+            : setting == PaletteSetting.theme-system ? @tr("Theme: Like Windows")
+            : setting == PaletteSetting.density-normal ? @tr("Density: Normal")
+            : @tr("Density: Compact");
+    }
+
+    // Said in place of the rows when nothing matches.
+    public pure function nothing(query: string) -> string {
+        return @tr("Nothing for \"{0}\". Try another word, or search the files with Ctrl+F", query);
+    }
+}
+
+export component CommandPalette inherits Rectangle {
+    // Open as the user sees it: the window's notice waits under it (`docs/slint.md` › Layers and collisions).
+    out property <bool> is-open: menu.is-open;
+
+    // § 6.19's width, or the window less a popup's margin on each side.
+    property <length> panel-width: min(Size.popup-wide, root.width - 2 * Size.popup-margin);
+    property <int> open-asked: PaletteApi.open-asked;
+
+    changed open-asked => {
+        // § 6.19: 40 px from the window's top, the title bar's height and a popup's margin; a zero-height anchor, so the
+        // list starts there.
+        menu.open-for((root.width - root.panel-width) / 2, Size.titlebar + Size.popup-margin, root.panel-width, 0, MenuStart.first);
+    }
+
+    menu := Menu {
+        width: 100%;
+        height: 100%;
+        entries: PaletteApi.entries;
+        searchable: true;
+        match-anchor-width: true;
+        gap: 0;
+        row-height: Size.palette-row;
+        query <=> PaletteApi.query;
+        search-placeholder: PaletteTexts.placeholder;
+        empty-text: PaletteTexts.nothing(PaletteApi.query);
+        changed query => {
+            PaletteApi.searched(self.query);
+        }
+        activated(entry) => {
+            PaletteApi.chosen(entry.id);
+        }
+    }
+}

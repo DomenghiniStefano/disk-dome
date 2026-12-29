@@ -67,6 +67,8 @@ import { SystemDialog } from "screens/system-dialog.slint";
 import { CloseDialog } from "screens/close-dialog.slint";
 import { NetworkPathDialog } from "screens/network-path-dialog.slint";
 import { SettingsDialog } from "screens/settings-dialog.slint";
+import { CommandPalette } from "screens/command-palette.slint";
+import { ShortcutsDialog } from "screens/shortcuts-dialog.slint";
 
 // Answered by Rust on every window (`src/design_system.rs`, which calls `dome_ui::install!`). One name per line, in
 // byte order (capitals before lowercase: `TabNav` before `TableNav`; rule `sorted-lists`): a new component adds its
@@ -212,6 +214,11 @@ export {
     ScanNotice,
     ScanView,
 } from "screens/scan-api.slint";
+export {
+    PaletteApi,
+    PaletteSetting,
+    PaletteTexts,
+} from "screens/command-palette.slint"; // The command palette (`src/palette.rs`).
 export { SelectionApi, SelectionTexts } from "screens/selection-api.slint";
 export {
     SettingsApi,
@@ -226,6 +233,14 @@ export {
     StatisticsApi,
     StatisticsWords,
 } from "screens/statistics.slint";
+export {
+    ShortcutArea,
+    ShortcutGroup,
+    ShortcutKey,
+    ShortcutRow,
+    ShortcutsApi,
+    ShortcutsTexts,
+} from "screens/shortcuts-dialog.slint"; // The keyboard shortcuts (`src/shortcuts.rs`).
 export { TimelineApi, TimelineWords } from "screens/timeline.slint";
 export { WindowApi } from "screens/title-bar.slint";
 
@@ -446,7 +461,7 @@ export component MainWindow inherits DomeWindow {
             toast := Toast {
                 width: 100%;
                 height: 100%;
-                held: Modal.active || window-menu.is-open || title-bar.popup-open || status-bar.popup-open;
+                held: Modal.active || window-menu.is-open || title-bar.popup-open || status-bar.popup-open || palette.is-open;
                 paused: !WindowApi.active;
                 // «Undo», «Show details» and the row's «Try again», «Show in File Explorer» (`src/notices.rs`).
                 action-activated => {
@@ -519,6 +534,17 @@ export component MainWindow inherits DomeWindow {
 
     // § 6.10: Settings.
     SettingsDialog {
+        width: 100%;
+        height: 100%;
+    }
+
+    // § 6.19: the keyboard shortcuts and the command palette.
+    ShortcutsDialog {
+        width: 100%;
+        height: 100%;
+    }
+
+    palette := CommandPalette {
         width: 100%;
         height: 100%;
     }

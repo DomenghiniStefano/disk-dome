@@ -108,6 +108,8 @@ pub fn install_with(window: &MainWindow, engines: scan::Engines) {
     crate::rename_move::install(window);
     crate::folder_scan::install(window);
     crate::settings_dialog::install(window);
+    crate::palette::install(window);
+    crate::shortcuts::install(window);
 
     let api = window.global::<DrivesApi>();
     api.on_drive_chosen(with_api(window.as_weak(), open_picked));
