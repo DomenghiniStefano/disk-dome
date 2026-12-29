@@ -279,8 +279,9 @@ maximised state, and the
 theme, the density, the units and reduced motion are set on the window (`Theme.mode`, `Size.compact`,
 `table_cells::set_units`, `Motion.reduced`). «Like Windows» and reduced motion follow Windows while the app runs:
 `diskdome_platform::appearance` reads the apps' theme and «Animation effects» every 2 s. The window's size is kept as
-it closes, and so are Explore's columns, sort and layout (`explore::remember`), put back by `explore::install`. Nothing in
-the file leaves the PC.
+it closes, and so are Explore's columns, sort and layout (`explore::remember`), put back by `explore::install`. The
+Settings dialog (`crates/ui/src/settings_dialog.rs`) changes the settings through `settings::update`, which saves them
+and sets the same switches as the launch. Nothing in the file leaves the PC.
 
 ## Keeping the model current
 
@@ -350,9 +351,11 @@ prints the changes; `cargo run -p diskdome-core --release --example changes_benc
   1. fast, with a UAC prompt at each scan (recommended where it is offered, below);
   2. fast, without prompts: a service installed once (as Everything does); not built yet;
   3. without administrator rights: directory walk, slower.
-- In the app (`crates/ui/src/scan.rs`) the mode is `ScanApi.mode` (`index` or `folders`), kept for the session. It
-  starts as `index` only when `diskdome_platform::elevated::runs_from_protected_folder()` says the app runs from below
-  Program Files (`SHGetKnownFolderPath`, both Program Files folders; mode 1's requirement below). Each «Scan» runs on
+- In the app (`crates/ui/src/scan.rs`) the mode is `ScanApi.mode` (`index` or `folders`): «Change» sets it for the
+  session, Settings › Scan sets it and keeps it in the settings (`scan_mode`). It starts as the saved mode
+  (`settings_dialog::mode_of`), `index` only when `diskdome_platform::elevated::runs_from_protected_folder()` says the
+  app runs from below Program Files (`SHGetKnownFolderPath`, both Program Files folders; mode 1's requirement below)
+  and the settings keep the recommended mode or the index. Each «Scan» runs on
   a worker thread of its own, with the function the mode gives it (`scan::Engines`: the walk, the index read): the
   index read for a local NTFS drive in mode `index`, the walk otherwise. FAT, exFAT and network drives are always
   walked, and so is a drive the scanner finds not to be NTFS (`NotNtfs`), with no message. Tests hand in a fake index
