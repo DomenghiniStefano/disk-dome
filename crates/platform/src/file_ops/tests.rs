@@ -59,9 +59,9 @@ mod windows {
     use super::super::transfer::{Naming, Route, Way, copy_tree, free_name, transfer};
     use super::super::win::item_parent;
     use super::super::{
-        Conflict, FileError, FileProgress, MAX_NAME_UNITS, NameProblem, Recycled, conflict_at,
-        copy_item, delete_permanently, fits_recycle_bin, move_item, recycle, rename,
-        restore_recycled, same_volume,
+        Conflict, FileError, FileProgress, MAX_NAME_UNITS, NameProblem, Recycled, bytes_of,
+        conflict_at, copy_item, copy_to, delete_permanently, existing_at, fits_recycle_bin,
+        move_item, numbered_place, recycle, rename, restore_recycled, same_volume,
     };
 
     /// `FILE_SHARE_READ`: a handle that lets others read, not delete.
@@ -878,5 +878,70 @@ mod windows {
         );
         assert_eq!(read(&existing), b"old");
         assert_eq!(read(&from), b"new");
+    }
+
+    #[test]
+    fn copy_to_copies_a_folder_and_keeps_the_original() {
+        let sandbox = Sandbox::new("copy-to");
+        sandbox.file(r"from\tree\a.txt", b"abc");
+        sandbox.file(r"from\tree\sub\b.txt", b"12345");
+        let from = sandbox.work().join("from").join("tree");
+        let target = sandbox.folder("into").join("tree");
+        let progress = FileProgress::default();
+        assert_eq!(copy_to(&from, &target, &progress), Ok(()));
+        assert_eq!(read(&target.join("sub").join("b.txt")), b"12345");
+        assert_eq!(read(&from.join("a.txt")), b"abc", "the original stays");
+        assert_eq!(progress.done.load(Ordering::Relaxed), 8);
+        sandbox.assert_outside_kept();
+    }
+
+    #[test]
+    fn copy_to_never_writes_over_an_existing_item() {
+        let sandbox = Sandbox::new("copy-to-taken");
+        let from = sandbox.file(r"from\a.txt", b"new");
+        let existing = sandbox.file(r"into\a.txt", b"old");
+        assert_eq!(
+            copy_to(&from, &existing, &FileProgress::default()),
+            Err(FileError::NameTaken)
+        );
+        assert_eq!(read(&existing), b"old");
+    }
+
+    #[test]
+    fn the_numbered_place_is_the_first_name_not_taken() {
+        let sandbox = Sandbox::new("numbered-place");
+        let from = sandbox.file(r"from\a.txt", b"new");
+        sandbox.file(r"into\a.txt", b"old");
+        sandbox.file(r"into\a (2).txt", b"old");
+        let into = sandbox.work().join("into");
+        assert_eq!(numbered_place(&from, &into), Ok(into.join("a (3).txt")));
+    }
+
+    #[test]
+    fn the_bytes_of_a_folder_are_its_files_without_a_link_followed() {
+        let sandbox = Sandbox::new("bytes-of");
+        sandbox.file(r"tree\a.txt", b"abc");
+        sandbox.file(r"tree\sub\b.txt", b"12345");
+        sandbox.junction(r"tree\link");
+        let tree = sandbox.work().join("tree");
+        assert_eq!(bytes_of(&tree), Ok(8));
+        assert_eq!(bytes_of(&tree.join("a.txt")), Ok(3));
+        assert_eq!(bytes_of(&tree.join("gone")), Err(FileError::NotFound));
+    }
+
+    #[test]
+    fn the_existing_item_says_what_it_is() {
+        let sandbox = Sandbox::new("existing-at");
+        let from = sandbox.file(r"from\A.TXT", b"new");
+        let path = sandbox.file(r"into\a.txt", b"older");
+        let found = existing_at(&from, &sandbox.work().join("into")).expect("a conflict");
+        assert!(!found.folder);
+        assert_eq!(found.size, 5);
+        assert!(found.modified > 0);
+        assert!(
+            found.path.to_string_lossy().eq_ignore_ascii_case(&path.to_string_lossy()),
+            "{found:?}"
+        );
+        assert_eq!(existing_at(&from, &sandbox.work().join("from").join("none")), None);
     }
 }
