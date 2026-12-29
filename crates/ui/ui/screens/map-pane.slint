@@ -152,6 +152,8 @@ export component MapPane inherits VerticalLayout {
             selected-rects: ExploreApi.map-selected-rects;
             cursor-rect: ExploreApi.map-cursor-rect;
             labels: ExploreApi.map-labels;
+            reading-rect: ExploreApi.map-reading-rect;
+            reading-progress: ExploreApi.map-reading-progress;
             label: @tr("Map");
             description: ExploreApi.trail.length == 0 ? "" : TextJoin.pair(ExploreApi.trail[ExploreApi.trail.length - 1].text, @tr("{n} item selected" | "{n} items selected" % ExploreApi.selected-count));
 

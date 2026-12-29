@@ -964,6 +964,10 @@ msgid "Type"
 msgstr "Tipo"
 
 msgctxt "ExploreApi"
+msgid "rescanning {0}"
+msgstr "nuova analisi {0}"
+
+msgctxt "ExploreApi"
 msgid "{} of the drive"
 msgstr "{} dell'unità"
 
@@ -1962,12 +1966,24 @@ msgid "Undo"
 msgstr "Annulla"
 
 msgctxt "NoticeWords"
+msgid "\"{0}\" could not be read again: the folder is gone, or you are not allowed to open it."
+msgstr "Nuova analisi di \"{0}\" non riuscita: la cartella non c'è più, o non hai il permesso di aprirla."
+
+msgctxt "NoticeWords"
 msgid "\"{0}\" is selected but hidden by the filters: it stays selected and actions leave it out"
 msgstr "\"{0}\" è selezionato ma nascosto dai filtri: resta selezionato e le azioni lo escludono"
 
 msgctxt "NoticeWords"
 msgid "\"{0}\" is selected but hidden by the search: it stays selected and actions leave it out"
 msgstr "\"{0}\" è selezionato ma nascosto dalla ricerca: resta selezionato e le azioni lo escludono"
+
+msgctxt "NoticeWords"
+msgid "\"{0}\" rescanned at {1}: no difference since last time"
+msgstr "Nuova analisi di \"{0}\" alle {1}: nessuna differenza dall'ultima volta"
+
+msgctxt "NoticeWords"
+msgid "\"{0}\" rescanned at {1}: {2} since last time"
+msgstr "Nuova analisi di \"{0}\" alle {1}: {2} dall'ultima volta"
 
 msgctxt "NoticeWords"
 msgid "\"{0}\" was not renamed."

@@ -448,6 +448,8 @@ pub struct MapView {
     placed: Option<(NamesMode, f32)>,
     /// The Rings draw their outlines into the buffer: the selection and the outlined arc it was last painted with.
     painted: (Vec<u32>, Option<u32>),
+    /// The folder being read again (F5, § 6.17), its box veiled over the map.
+    pub reading: Option<u32>,
 }
 
 impl MapView {
@@ -475,7 +477,55 @@ impl MapView {
             age_ink: [FileCategory::Other; AGES],
             placed: None,
             painted: (Vec::new(), None),
+            reading: None,
         }
+    }
+
+    /// The box `folder` fills in the map: the bounds of what is drawn of it and below it (its item in the Layers); none
+    /// in the Rings, whose arcs have no box, or where it is not drawn.
+    pub fn box_of(&self, folder: u32) -> TreemapRect {
+        let drive = self.drive.read();
+        let tree = drive.tree();
+        let inside = |entry: u32| {
+            let mut node = entry;
+            loop {
+                if node == folder {
+                    return true;
+                }
+                if node == tree.root || !in_tree(tree, node) {
+                    return false;
+                }
+                node = tree.parent[node as usize];
+            }
+        };
+        let drawn: Vec<Rect> = match self.options.shape {
+            Shape::Rectangles => self
+                .layout
+                .rects()
+                .iter()
+                .filter(|r| r.kind != RectKind::Free && inside(r.entry))
+                .map(|r| r.rect)
+                .collect(),
+            Shape::Rings => Vec::new(),
+            Shape::Layers => self
+                .layers
+                .items()
+                .iter()
+                .filter(|item| item.entry == folder)
+                .map(|item| item.rect)
+                .collect(),
+        };
+        drawn
+            .into_iter()
+            .reduce(|a, b| {
+                Rect::new(
+                    a.x0.min(b.x0),
+                    a.y0.min(b.y0),
+                    a.x1.max(b.x1),
+                    a.y1.max(b.y1),
+                )
+            })
+            .map_or(EMPTY_RECT, rect)
     }
 
     pub fn options(&self) -> MapOptions {
@@ -1362,6 +1412,41 @@ mod tests {
         let drive = map.drive.read();
         assert_eq!(drive.mtime(new), NOW - DAY);
         assert_eq!(drive.mtime(iso), NOW - 550 * DAY);
+    }
+
+    /// § 6.17: a folder being read again is veiled over the box it fills: the bounds of what is drawn of it (its frame
+    /// in the Folders style) and of its two files, never «big.iso»; the Rings have no box.
+    #[test]
+    fn a_folders_box_is_the_bounds_of_what_is_drawn_of_it() {
+        let (mut map, [docs, new, old, iso]) = drive();
+        map.draw(&colours());
+        let of = |entries: &[u32]| -> Vec<diskdome_treemap::Rect> {
+            map.layout
+                .rects()
+                .iter()
+                .filter(|r| entries.contains(&r.entry))
+                .map(|r| r.rect)
+                .collect()
+        };
+        let parts = of(&[docs, new, old]);
+        assert!(parts.len() >= 2, "both files are drawn: {parts:?}");
+        let expected = super::rect(diskdome_treemap::Rect::new(
+            parts.iter().map(|r| r.x0).min().unwrap_or(0),
+            parts.iter().map(|r| r.y0).min().unwrap_or(0),
+            parts.iter().map(|r| r.x1).max().unwrap_or(0),
+            parts.iter().map(|r| r.y1).max().unwrap_or(0),
+        ));
+        assert_eq!(map.box_of(docs), expected);
+        let iso = of(&[iso])[0];
+        assert!(
+            expected.x >= iso.x1
+                || expected.x + expected.width <= iso.x0
+                || expected.y >= iso.y1
+                || expected.y + expected.height <= iso.y0,
+            "big.iso lies outside the box"
+        );
+        with(&mut map, |options| options.shape = Shape::Rings);
+        assert_eq!(map.box_of(docs), super::EMPTY_RECT);
     }
 
     /// The options menu's «Shape» (§ 4.4): another shape draws the same zoom root, and Rectangles come back there.

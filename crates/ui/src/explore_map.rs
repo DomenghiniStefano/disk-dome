@@ -4,7 +4,8 @@
 //! resize, a zoom, a new theme, an option) with its names and its breadcrumb. A selection made in the map becomes the
 //! table's (§ 6.1: one selection). The options of the header's «⋯» and «Free space» (§ 4.4 options menu) are the
 //! window's, held by `ExploreApi`: every drawing reads them, `install` puts back the settings' and keeps each new choice,
-//! and `set_shape`, `set_colouring` and `set_names` choose one from Rust.
+//! and `set_shape`, `set_colouring` and `set_names` choose one from Rust. A folder being read again (F5, § 6.17) has
+//! its box veiled with the reading's line (`show_reading`).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -515,6 +516,12 @@ pub(crate) fn draw<C: ExploreWindow>(api: &ExploreApi<'_>, window: &C, map: &mut
     show_drawn(api, window, map, buffer);
     show_hover(api, map);
     show_trail(api, map);
+    show_reading(api, map);
+}
+
+/// The box of the folder being read again (F5, § 6.17), veiled over the map at the layout drawn; none without one.
+pub(crate) fn show_reading(api: &ExploreApi<'_>, map: &MapView) {
+    api.set_map_reading_rect(map.reading.map_or(EMPTY_RECT, |folder| map.box_of(folder)));
 }
 
 /// A buffer just drawn, and the names over it at the window's scale (faded where the buffer is dimmed), the free-space

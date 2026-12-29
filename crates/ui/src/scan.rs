@@ -12,14 +12,21 @@
 //! its end leaves its summary (§ 4.8), written by its worker once the window has the tree (`Engines.save`). A scan that
 //! gives a tree tells `crate::navigation`, which chooses the section its tab opens on (§ 6.11).
 //!
+//! F5 (`rescan`, § 6.17 «Rescan this folder») walks one folder of the drive shown again on a worker, whatever mode read
+//! the drive: with the user's own rights (rule 4), so on a drive read by its index it may read less, which the «folders
+//! not read» bar says. Its tree is swapped into the scan (`Tree::replace_subtree` under the write lock, taken only when
+//! no reader holds it, so the interface's thread never waits) and the notice says the folder's change in size. While
+//! it runs the drive is not scanned again and its file actions wait (`rescanning`, `crate::commands`).
+//!
 //! Every piece of state lives on the interface's thread in one `Rc`; the workers own only their scan, its counters
 //! and the sending end of the channel. A borrow of that state never spans a call into Slint, which may ask `view`.
 
 use std::cell::RefCell;
+use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak as RcWeak};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, RwLock, TryLockError};
 use std::time::{Duration, Instant};
 
 use diskdome_core::{ScanProgress, SharedTree, Summary, Tree};
@@ -29,12 +36,14 @@ use raw_window_handle::HasWindowHandle;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
 
 use crate::explore::Prepared;
+use crate::explore_selection::top_level;
 use crate::generated::{
-    Drive, DriveKind, DriveScanState, DrivesApi, MainWindow, Operation, OperationKind,
-    OperationState, OperationsApi, ScanApi, ScanMode, ScanNotice, ScanPhase, ScanView,
+    Drive, DriveKind, DriveScanState, DrivesApi, MainWindow, NoticeData, NoticeWhat, Operation,
+    OperationKind, OperationState, OperationsApi, ScanApi, ScanMode, ScanNotice, ScanPhase,
+    ScanView,
 };
 use crate::table_cells::{percent_text, size_text, whole_count_text};
-use crate::{drives, model, operations, scan_time, settings, to_int};
+use crate::{drives, model, navigation, notices, operations, scan_time, settings, to_int};
 
 /// How a drive's folders are walked: `diskdome_scan_fs::scan` in the app, a fake walk in the tests.
 pub type Walk = Arc<dyn Fn(&Path, &ScanProgress) -> Result<FolderScan, ScanError> + Send + Sync>;
@@ -66,9 +75,18 @@ pub const POLL: Duration = Duration::from_millis(150);
 const CAP_PER_MILLE: u64 = 990;
 const PER_MILLE: u64 = 1000;
 const BYTES_PER_MB: f64 = 1024.0 * 1024.0;
+/// The signs of a folder's change in size (§ 6.17 «+1.2 GB since last time»): the true minus, not a hyphen.
+const GREW: &str = "+";
+const SHRANK: &str = "\u{2212}";
 
 /// A scan's end, sent by its worker: the running scan's id and what it read, or why it read nothing.
-type Ended = (i32, Result<Walked, Failure>);
+type Ended = (i32, Result<Done, Failure>);
+
+/// What a worker read: a drive (or a folder's tab), ready for Explore, or a folder of a scan read again (F5).
+enum Done {
+    Drive(Walked),
+    Folder(FolderScan),
+}
 
 /// Why a scan gave no tree: the engine's code, worded by Slint (`notice_of`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,6 +154,17 @@ struct Running {
     network: bool,
     /// Its tab closed while it ran: asked to stop, and what it returns is dropped (§ 6.13, card #254).
     dropped: bool,
+    /// A folder of the drive's scan read again (F5), not the drive.
+    rescan: Option<Rescan>,
+}
+
+/// A folder read again (F5, § 6.17): the scan it goes into, its entry there, its name for the notice, and its size
+/// before, the percentage's whole and what the notice compares the new one with.
+struct Rescan {
+    tree: SharedTree,
+    entry: u32,
+    name: SharedString,
+    before: u64,
 }
 
 impl Running {
@@ -264,6 +293,13 @@ struct Shared {
     timer: Timer,
     sender: Sender<Ended>,
     ended: Receiver<Ended>,
+    /// Folders read again whose tree waits for the scan's readers to let go before it is swapped in (`end_rescan`).
+    waiting: RefCell<Vec<Ended>>,
+}
+
+thread_local! {
+    // The main window's scans, one per thread (each test runs its own), for F5 and the commands' states.
+    static SCANNER: RefCell<RcWeak<Shared>> = const { RefCell::new(RcWeak::new()) };
 }
 
 /// The window's scans, for what the rest of the window asks of them.
@@ -326,7 +362,9 @@ pub fn install(window: &MainWindow, engines: Engines) -> Scanner {
         timer: Timer::default(),
         sender,
         ended,
+        waiting: RefCell::default(),
     });
+    SCANNER.set(Rc::downgrade(&shared));
 
     let api = window.global::<ScanApi>();
     api.set_index_offered(engines.index_offered);
@@ -428,6 +466,7 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
             seconds_left: None,
             network: drive.kind == DriveKind::Network,
             dropped: false,
+            rescan: None,
         });
         let record = scans.record_mut(&drive.name);
         // A new scan says nothing of the last one's end.
@@ -467,7 +506,7 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
             }
             Ok(_) | Err(_) => None,
         };
-        if sender.send((id, result)).is_err() {
+        if sender.send((id, result.map(Done::Drive))).is_err() {
             eprintln!(
                 "scan: the window closed before the scan of {} ended",
                 root.display()
@@ -502,13 +541,143 @@ fn start(shared: &Rc<Shared>, drive: &Drive, way: Way) {
         seconds_left: -1,
         ..Default::default()
     });
+    start_polling(shared);
+    changed(shared);
+}
+
+/// The poll timer runs, if it did not.
+fn start_polling(shared: &Rc<Shared>) {
     if !shared.timer.running() {
         let weak = Rc::downgrade(shared);
         shared
             .timer
             .start(TimerMode::Repeated, POLL, move || poll(&weak));
     }
+}
+
+/// Whether a folder of `drive` is being read again (F5): its file actions and its scans wait (§ 6.13).
+pub fn rescanning(drive: &str) -> bool {
+    SCANNER.with_borrow(RcWeak::upgrade).is_some_and(|shared| {
+        shared
+            .scans
+            .borrow()
+            .running
+            .iter()
+            .any(|running| running.drive == drive && running.rescan.is_some() && !running.dropped)
+    })
+}
+
+/// F5 (§ 6.17): the selected folder of the drive shown, or the selected file's folder, is walked again on a worker,
+/// unless a scan of the drive runs. Its root is the drive's own scan again, as Ctrl+F5 (`DrivesApi.scan-requested`).
+pub fn rescan(window: &MainWindow) {
+    let Some(shared) = SCANNER.with_borrow(RcWeak::upgrade) else {
+        return;
+    };
+    let Some(drive) = navigation::shown_drive(window) else {
+        return;
+    };
+    let Some(tree) = crate::explore::with_scan(&drive.name, |tree, _| tree.clone()) else {
+        return;
+    };
+    let (rescan, root) = {
+        let read = crate::explore_tree::read(&tree);
+        let Some(&item) = top_level(&read, &crate::explore::selection(&drive.name)).first() else {
+            return;
+        };
+        let folder = if read.is_dir(item) {
+            item
+        } else {
+            read.parent[item as usize]
+        };
+        if folder == read.root {
+            drop(read);
+            window.global::<DrivesApi>().invoke_scan_requested(drive);
+            return;
+        }
+        let path = crate::context_menu::full_path(&root_of(&drive), &read, folder);
+        (
+            Rescan {
+                tree: tree.clone(),
+                entry: folder,
+                name: read.name(folder).into(),
+                before: read.size[folder as usize],
+            },
+            path,
+        )
+    };
+    start_rescan(&shared, &drive, rescan, root);
+}
+
+/// Walks the folder at `root` again on a worker thread, its row in the status bar with «Stop», unless a scan of the
+/// drive already runs.
+fn start_rescan(shared: &Rc<Shared>, drive: &Drive, rescan: Rescan, root: PathBuf) {
+    let progress = Arc::new(ScanProgress::default());
+    let entry = rescan.entry;
+    let operation = Operation {
+        kind: OperationKind::Scan,
+        state: OperationState::Running,
+        subject: rescan.name.clone(),
+        total: rescan.before as f32,
+        seconds_left: -1,
+        ..Default::default()
+    };
+    let (id, walk) = {
+        let mut scans = shared.scans.borrow_mut();
+        if scans
+            .running
+            .iter()
+            .any(|running| running.drive == drive.name)
+        {
+            return;
+        }
+        let id = scans.next_id;
+        scans.next_id += 1;
+        scans.running.push(Running {
+            id,
+            drive: drive.name.clone(),
+            total: rescan.before,
+            progress: progress.clone(),
+            root: root.clone(),
+            started: Instant::now(),
+            before: (drive.state, drive.progress, drive.progress_text.clone()),
+            index: false,
+            first_read: None,
+            seconds_left: None,
+            network: drive.kind == DriveKind::Network,
+            dropped: false,
+            rescan: Some(rescan),
+        });
+        (id, scans.walk.clone())
+    };
+    let sender = shared.sender.clone();
+    // shortcut: detached as a drive's walk; a window closed meanwhile lets it finish into a channel nobody reads.
+    std::thread::spawn(move || {
+        let result = walk(&root, &progress)
+            .map(Done::Folder)
+            .map_err(Failure::Walk);
+        if sender.send((id, result)).is_err() {
+            eprintln!(
+                "scan: the window closed before {} was read again",
+                root.display()
+            );
+        }
+    });
+    shared.operations.push(Operation { id, ..operation });
+    if let Some(window) = shared.window.upgrade() {
+        crate::explore::set_reading(&window, &drive.name, Some((entry, 0.0, "")));
+    }
+    start_polling(shared);
     changed(shared);
+}
+
+/// A folder's change in size as the notice says it (§ 6.17): its new size against the old, signed, as § 4.1 writes a
+/// size («+1.2 GB», «−300 MB»); empty when it is the same to the byte («no difference since last time»).
+pub fn size_change_text(before: u64, after: u64) -> String {
+    match after.cmp(&before) {
+        Ordering::Greater => format!("{GREW}{}", size_text((after - before) as f64)),
+        Ordering::Less => format!("{SHRANK}{}", size_text((before - after) as f64)),
+        Ordering::Equal => String::new(),
+    }
 }
 
 /// Saves `summary` of the drive at `root` among its volume's summaries (`%LOCALAPPDATA%\DiskDome\scans\<volume
@@ -597,9 +766,16 @@ fn poll(weak: &RcWeak<Shared>) {
     let Some(window) = shared.window.upgrade() else {
         return;
     };
-    let ended: Vec<Ended> = shared.ended.try_iter().collect();
+    let ended: Vec<Ended> = shared
+        .waiting
+        .take()
+        .into_iter()
+        .chain(shared.ended.try_iter())
+        .collect();
     for (id, result) in ended {
-        end(&shared, &window, id, result);
+        if let Some(back) = end(&shared, &window, id, result) {
+            shared.waiting.borrow_mut().push(back);
+        }
     }
     let now = Instant::now();
     let readings: Vec<Reading> = shared
@@ -619,15 +795,24 @@ fn poll(weak: &RcWeak<Shared>) {
                 text,
                 done: running.shown_bytes() as f32,
                 seconds_left: seconds_or_unknown(running.seconds_left),
+                folder: running.rescan.as_ref().map(|rescan| rescan.entry),
             }
         })
         .collect();
     for reading in &readings {
-        update_drive(&window, &reading.drive, |row| Drive {
-            progress: reading.ratio,
-            progress_text: reading.text.clone(),
-            ..row
-        });
+        // A folder read again shows in its row and its box, and leaves its drive's tab as it is.
+        match reading.folder {
+            Some(entry) => crate::explore::set_reading(
+                &window,
+                &reading.drive,
+                Some((entry, reading.ratio, reading.text.as_str())),
+            ),
+            None => update_drive(&window, &reading.drive, |row| Drive {
+                progress: reading.ratio,
+                progress_text: reading.text.clone(),
+                ..row
+            }),
+        }
         update_operation(&shared, reading.id, |operation| Operation {
             done: reading.done,
             seconds_left: reading.seconds_left,
@@ -648,6 +833,8 @@ struct Reading {
     text: SharedString,
     done: f32,
     seconds_left: i32,
+    /// The folder read again, for a rescan (F5) rather than the drive's scan.
+    folder: Option<u32>,
 }
 
 /// The time left as Slint takes it: -1 while it is not known.
@@ -656,25 +843,34 @@ fn seconds_or_unknown(seconds: Option<u64>) -> i32 {
 }
 
 /// A scan ended: its tree is kept (all of it, or what a stopped walk read) and shown if its tab is the current one; an
-/// error or a stopped index read leaves the previous tree and the tab as they were, with the error's notice.
-fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<Walked, Failure>) {
+/// error or a stopped index read leaves the previous tree and the tab as they were, with the error's notice. A folder
+/// read again goes to `end_rescan`; given back when its tree must wait for the scan's readers.
+fn end(
+    shared: &Shared,
+    window: &MainWindow,
+    id: i32,
+    result: Result<Done, Failure>,
+) -> Option<Ended> {
+    let result = match result {
+        Ok(Done::Folder(scan)) => {
+            return end_rescan(shared, window, id, scan)
+                .err()
+                .map(|scan| (id, Ok(Done::Folder(scan))));
+        }
+        Ok(Done::Drive(walked)) => Ok(walked),
+        Err(error) => Err(error),
+    };
     let running = {
         let mut scans = shared.scans.borrow_mut();
         let Some(at) = scans.running.iter().position(|running| running.id == id) else {
-            return;
+            return None;
         };
         scans.running.remove(at)
     };
-    if let Some(at) = shared
-        .operations
-        .iter()
-        .position(|operation| operation.id == id)
-    {
-        shared.operations.remove(at);
-    }
+    remove_operation(shared, id);
     if running.dropped {
         // Its tab is gone: the tree (or the error) leaves memory here, unseen.
-        return;
+        return None;
     }
     match result {
         Ok(scan) => {
@@ -746,6 +942,19 @@ fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<Walked, Fai
         }
         Err(error) => {
             eprintln!("scan: {} was not read: {error:?}", running.root.display());
+            if let Some(rescan) = running.rescan {
+                crate::explore::set_reading(window, &running.drive, None);
+                notices::show(
+                    window,
+                    NoticeData {
+                        what: NoticeWhat::RescanFailed,
+                        drive: running.drive,
+                        name: rescan.name,
+                        ..NoticeData::default()
+                    },
+                );
+                return None;
+            }
             shared.scans.borrow_mut().record_mut(&running.drive).notice =
                 notice_of(error, running.network);
             let (state, progress, text) = running.before.clone();
@@ -756,6 +965,79 @@ fn end(shared: &Shared, window: &MainWindow, id: i32, result: Result<Walked, Fai
                 ..row
             });
         }
+    }
+    None
+}
+
+/// A folder read again ended (F5, § 6.17): read to its end, its tree replaces the folder's content in the scan, under
+/// the write lock taken only if no reader holds it (else `scan` is given back for the next poll), Explore shows the
+/// edited tree and the notice says the change in size; the folders it could not read go to the drive's «folders not
+/// read» bar. Stopped or dropped (its tab closed), the folder stays as it was.
+fn end_rescan(
+    shared: &Shared,
+    window: &MainWindow,
+    id: i32,
+    scan: FolderScan,
+) -> Result<(), FolderScan> {
+    let (running, after) = {
+        let mut scans = shared.scans.borrow_mut();
+        let Some(at) = scans.running.iter().position(|running| running.id == id) else {
+            return Ok(());
+        };
+        let running = &scans.running[at];
+        let after = match &running.rescan {
+            Some(rescan) if !running.dropped && !scan.stopped => {
+                let mut tree = match rescan.tree.try_write() {
+                    Ok(tree) => tree,
+                    Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+                    Err(TryLockError::WouldBlock) => return Err(scan),
+                };
+                tree.replace_subtree(rescan.entry, &scan.tree, scan.tree.root);
+                Some(tree.size[rescan.entry as usize])
+            }
+            Some(_) | None => None,
+        };
+        (scans.running.remove(at), after)
+    };
+    remove_operation(shared, id);
+    crate::explore::set_reading(window, &running.drive, None);
+    let (Some(rescan), Some(after)) = (running.rescan, after) else {
+        return Ok(());
+    };
+    if scan.unreadable > 0 {
+        shared
+            .scans
+            .borrow_mut()
+            .record_mut(&running.drive)
+            .unreadable = scan.unreadable;
+    }
+    crate::explore::refresh(window, &running.drive);
+    let now = scan_time::now();
+    notices::show(
+        window,
+        NoticeData {
+            what: NoticeWhat::Rescanned,
+            drive: running.drive,
+            name: rescan.name,
+            size_text: size_change_text(rescan.before, after).into(),
+            time: scan_time::local_time(now, diskdome_platform::clock::offset_at(now))
+                .time_text()
+                .into(),
+            ..NoticeData::default()
+        },
+    );
+    changed(shared);
+    Ok(())
+}
+
+/// Takes the status bar's row of operation `id` away.
+fn remove_operation(shared: &Shared, id: i32) {
+    if let Some(at) = shared
+        .operations
+        .iter()
+        .position(|operation| operation.id == id)
+    {
+        shared.operations.remove(at);
     }
 }
 
@@ -870,7 +1152,7 @@ fn view(scans: &Scans, drive: &str) -> ScanView {
     if let Some(running) = scans
         .running
         .iter()
-        .find(|running| running.drive == drive && !running.dropped)
+        .find(|running| running.drive == drive && !running.dropped && running.rescan.is_none())
     {
         view.phase = running.phase();
         view.seconds_left = seconds_or_unknown(running.seconds_left);
@@ -941,8 +1223,9 @@ mod tests {
     use diskdome_platform::elevated::ElevatedError;
     use diskdome_scan_fs::ScanError;
 
-    use super::{Failure, Running, notice_of, scan_log_line, seconds_left};
+    use super::{Failure, Running, notice_of, scan_log_line, seconds_left, size_change_text};
     use crate::generated::{DriveScanState, ScanMode, ScanNotice, ScanPhase};
+    use crate::table_cells::{GIB, size_text};
 
     /// A walk of a drive with 1000 bytes used that has counted `bytes`.
     fn running(bytes: u64) -> Running {
@@ -961,6 +1244,7 @@ mod tests {
             seconds_left: None,
             network: false,
             dropped: false,
+            rescan: None,
         }
     }
 
@@ -1090,5 +1374,23 @@ mod tests {
         ] {
             assert_eq!(index(error), ScanNotice::IndexFailed, "{error:?}");
         }
+    }
+
+    /// § 6.17: «+1.2 GB since last time», «−…» with the true minus when it shrank, nothing when it is the same to the
+    /// byte (the notice then says «no difference»).
+    #[test]
+    fn a_folders_change_in_size_is_signed_and_empty_when_none() {
+        let gib = GIB as u64;
+        let grown = size_text(1.2 * GIB);
+        assert_eq!(
+            size_change_text(gib, gib + gib * 6 / 5),
+            format!("+{grown}")
+        );
+        assert_eq!(
+            size_change_text(gib + gib * 6 / 5, gib),
+            format!("\u{2212}{grown}")
+        );
+        assert_eq!(size_change_text(gib, gib), "");
+        assert_eq!(size_change_text(0, 1), format!("+{}", size_text(1.0)));
     }
 }

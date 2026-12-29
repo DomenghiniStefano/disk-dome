@@ -106,6 +106,9 @@ export global ExploreApi {
     in property <[TreemapRect]> map-selected-rects;
     in property <TreemapRect> map-cursor-rect;
     in property <[TreemapLabel]> map-labels;
+    // A folder being read again (F5, § 6.17): its box, veiled, and how far the reading has come, 0 to 1.
+    in property <TreemapRect> map-reading-rect;
+    in property <float> map-reading-progress;
     // The folders from the drive down to the map's root, the breadcrumb's segments.
     in property <[BreadcrumbItem]> trail;
     // The item under the pointer in the map: its name, its size and its share of the map's root, formatted by Rust;
@@ -243,6 +246,11 @@ export global ExploreApi {
     // The selection was shown again (`map-selected-rects` set): the Rings, which draw their outlines into the buffer,
     // paint it again when it no longer shows them.
     callback map-outlines-asked();
+
+    // What a folder being read again says after its name in the tree (§ 6.17 «rescanning 35%»), from Rust's percentage.
+    public pure function rescanning(share: string) -> string {
+        return @tr("rescanning {0}", share);
+    }
 
     // The free-space block's detail, its size and its share of the drive (§ 4.4 «Free space · 284 GB · 29.8 % of the
     // drive»), from Rust's formatted size and share.
