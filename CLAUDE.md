@@ -108,6 +108,10 @@ The app's commands are one list (`src/commands.rs`, their words in `crates/ui/ui
 id, § 6.2 shortcut and keywords, run by the handler its area registers, or disabled with its reason (§ 6.13) until it
 has one. The app menu, the window's keys and the toolbar's and section bar's shortcuts come from it; Help and Report a problem
 open the browser, the system's only from the app's own run (`main_window::run`): every test reaches a silent one.
+Ctrl+K opens the command palette (`crates/ui/ui/screens/command-palette.slint`, `src/palette.rs`), Dome UI's searchable
+`Menu` over that list, Settings' sections and main choices, the 5 largest items found by name on a worker, the saved
+filters and the drives, its recent commands kept in the settings; Ctrl+\ the keyboard shortcuts
+(`crates/ui/ui/screens/shortcuts-dialog.slint`, `src/shortcuts.rs`), by area, searched by action or keys.
 Delete from Explore (`src/file_actions.rs`, its dialogs `crates/ui/ui/screens/delete-*.slint`, `action-details-dialog.slint`
 and `close-dialog.slint`): Del moves to the Recycle Bin and Shift+Del deletes permanently, each asking first over what
 `src/delete_plan.rs` sorts out (five items listed, system items and items the filters hide left out until ticked, system
