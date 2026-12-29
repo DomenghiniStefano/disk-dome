@@ -1,35 +1,27 @@
-// Settings › Scan (§ 6.10): the mode as § 6.7's three cards (`ScanModeCards`; the service's «Not available yet»: it comes
-// after v1) with rule 4's caption, live updates, the rescan at launch, and one check box per drive. Each choice goes to
-// Rust (`SettingsApi`), which keeps it in the settings; the mode chosen applies to the next scan.
+// Settings › Scan (§ 6.10): the mode as § 6.7's three cards (`ScanModeCardGroup`; the service's «Not available yet»: it
+// comes after v1) with rule 4's caption, live updates, the rescan at launch, and one check box per drive. Each choice goes to
+// Rust (`SettingsApi`), which keeps it in the settings; the mode chosen applies to the next scan. A drive unticked
+// leaves the «+» menu and its tab at once, unless it was scanned: then it goes at the next launch.
 //
 // Not done: what live updates and the rescan at launch turn on (their cards), so these switches are only kept.
 
 import {
     Checkbox,
     CheckboxState,
-    OptionCardGroup,
     Size,
     Spacing,
     Switch,
 } from "@dome-ui";
 import { DriveLook } from "../components/drive.slint";
-import { ScanApi } from "scan-api.slint";
-import { ScanModeCards } from "scan-mode-line.slint";
+import { ScanModeCardGroup } from "scan-mode-line.slint";
 import { SettingRow } from "settings-row.slint";
 import { SettingsApi, SettingsSwitch } from "settings-api.slint";
 
 export component SettingsScan inherits VerticalLayout {
-    // The mode's card: a click replaces the group's binding, so a mode changed elsewhere (the defaults restored) is
-    // handed to it again.
-    property <int> mode-card: ScanModeCards.card(ScanApi.mode);
     property <string> mode-caption: @tr("The interface never runs as administrator: the permission is only for the small index reader.");
     property <string> live-caption: @tr("From NTFS's journal; not on folder walks and network paths.");
     property <string> launch-caption: @tr("Folders and network paths rescan only when asked.");
-    property <string> drives-caption: @tr("Shown in Start and in the \"+\" menu.");
-
-    changed mode-card => {
-        modes.current-index = self.mode-card;
-    }
+    property <string> drives-caption: @tr("Shown in Start and in the \"+\" menu. A scanned drive goes at the next launch.");
 
     spacing: Spacing.group-gap;
 
@@ -37,12 +29,10 @@ export component SettingsScan inherits VerticalLayout {
         label: @tr("Mode");
         caption: root.mode-caption;
 
-        modes := OptionCardGroup {
-            current-index: root.mode-card;
-            items: ScanModeCards.items;
+        ScanModeCardGroup {
             accessible-label: @tr("Mode");
-            selected(index) => {
-                SettingsApi.scan-mode-chosen(ScanModeCards.mode(index));
+            chosen(mode) => {
+                SettingsApi.scan-mode-chosen(mode);
             }
         }
     }

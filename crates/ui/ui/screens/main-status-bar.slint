@@ -99,7 +99,8 @@ export component MainStatusBar inherits StatusBar {
     StatusBarItem {
         kind: StatusBarItemKind.button;
         text: SettingsApi.unit-text;
-        tooltip: SettingsLook.units-tooltip(SettingsApi.units);
+        label: @tr("Units: {0}", SettingsApi.unit-text);
+        tooltip: SettingsLook.units-tooltip(SettingsApi.units-index);
         clicked => {
             SettingsApi.open(SettingsSection.general);
         }

@@ -34,7 +34,7 @@ use crate::generated::{
     OperationState, OperationsApi, ScanApi, ScanMode, ScanNotice, ScanPhase, ScanView,
 };
 use crate::table_cells::{percent_text, size_text, whole_count_text};
-use crate::{drives, model, operations, scan_time, to_int};
+use crate::{drives, model, operations, scan_time, settings, to_int};
 
 /// How a drive's folders are walked: `diskdome_scan_fs::scan` in the app, a fake walk in the tests.
 pub type Walk = Arc<dyn Fn(&Path, &ScanProgress) -> Result<FolderScan, ScanError> + Send + Sync>;
@@ -305,7 +305,7 @@ impl Scanner {
 
 /// Wires the window's scans: «Scan» on a drive (`DrivesApi.scan-requested`), the progress view and the info bars
 /// (`ScanApi`), the status bar's «Stop» (`OperationsApi.stop-requested`). `engines` read the drives; the mode starts as
-/// the drive's index where it is offered (§ 6.7).
+/// the settings keep it, the drive's index only where it is offered (§ 6.7, `settings::mode_of`).
 pub fn install(window: &MainWindow, engines: Engines) -> Scanner {
     let (sender, ended) = channel();
     let operations = Rc::new(VecModel::default());
@@ -330,11 +330,10 @@ pub fn install(window: &MainWindow, engines: Engines) -> Scanner {
 
     let api = window.global::<ScanApi>();
     api.set_index_offered(engines.index_offered);
-    api.set_mode(if engines.index_offered {
-        ScanMode::Index
-    } else {
-        ScanMode::Folders
-    });
+    api.set_mode(settings::mode_of(
+        settings::current(window).scan_mode,
+        engines.index_offered,
+    ));
     let on = shared.clone();
     window
         .global::<DrivesApi>()

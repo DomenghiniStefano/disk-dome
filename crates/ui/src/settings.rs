@@ -14,8 +14,8 @@ use diskdome_treemap::{MapStyle, NamesMode, Shape};
 use slint::{ComponentHandle, LogicalSize, Timer, TimerMode};
 
 use crate::generated::{
-    Data, DataPalette, ExploreView, MainWindow, MapColouring, MotionSwitch, Size, Theme, ThemeMode,
-    WindowApi,
+    Data, DataPalette, ExploreView, MainWindow, MapColouring, MotionSwitch, ScanMode, Size, Theme,
+    ThemeMode, WindowApi,
 };
 use crate::map_view;
 pub use crate::table_cells::Units;
@@ -69,6 +69,17 @@ pub enum SavedScanMode {
     Recommended,
     Index,
     Folders,
+}
+
+/// The mode a scan uses with `saved` (§ 6.7): the drive's index where it is offered, when recommended or chosen;
+/// folder by folder otherwise. The launch sets it (`scan::install`), Settings › Scan and «Restore» too.
+pub fn mode_of(saved: SavedScanMode, index_offered: bool) -> ScanMode {
+    match saved {
+        SavedScanMode::Recommended | SavedScanMode::Index if index_offered => ScanMode::Index,
+        SavedScanMode::Recommended | SavedScanMode::Index | SavedScanMode::Folders => {
+            ScanMode::Folders
+        }
+    }
 }
 
 /// A table's column as the user left it (§ 4.9): its id (`table_columns`), width and whether it is shown; the columns in
@@ -204,8 +215,9 @@ impl Default for Settings {
     }
 }
 
-/// A setting with a fixed list of values, written in the file by key.
-trait Choice: Copy + 'static {
+/// A setting with a fixed list of values, written in the file by key; `ALL` is also the order Settings lists them in
+/// (`settings_dialog.rs`).
+pub(crate) trait Choice: Copy + 'static {
     const ALL: &'static [Self];
     fn key(self) -> &'static str;
 }

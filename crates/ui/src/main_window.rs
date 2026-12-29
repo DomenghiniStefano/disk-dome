@@ -3,6 +3,7 @@
 //! (`DrivesApi`, `WindowApi`). «Scan» reads the drive, its index or its folders (`scan.rs`); Explore shows the result
 //! (`explore.rs`).
 
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use diskdome_platform::titlebar::{self, Event, MenuPlace, NativeCommand, Regions};
@@ -11,13 +12,19 @@ use slint::platform::WindowEvent;
 use slint::{ComponentHandle, SharedString, Weak};
 
 use crate::drives::{self, close_tab, from_volume, item_at, rows};
-use crate::generated::{Drive, DrivesApi, MainWindow, WindowApi};
+use crate::generated::{Drive, DriveKind, DriveScanState, DrivesApi, MainWindow, WindowApi};
 use crate::settings::{self, Settings};
 use crate::{design_system, explore, model, operations, scan, table_cells, title_bar, to_int};
 
 /// A drive fuller than this is recommended before the system drive (§ 6.16); the same share turns its usage bar
 /// `warning` (`Size.usage-warning`).
 const ALMOST_FULL: f64 = 0.9;
+
+thread_local! {
+    // The volumes Windows listed for the window, hidden ones included (§ 6.10 Scan lists them all); the window's thread
+    // only, as its settings.
+    static VOLUMES: RefCell<Vec<Volume>> = const { RefCell::new(Vec::new()) };
+}
 
 /// Opens the main window on this PC's drives, with the settings saved on this PC (`settings.rs`), and runs it until it
 /// closes; its size is kept for the next launch.
@@ -163,10 +170,14 @@ fn with_api(weak: Weak<MainWindow>, answer: fn(&DrivesApi<'_>, i32)) -> impl Fn(
 }
 
 /// This PC's volumes in the window: the local drives as tabs, the network drives in the «+» menu, and the recommended
-/// drive's tab current (Start when there is none).
+/// drive's tab current (Start when there is none). The drives Settings › Scan hides are left out (§ 6.10), and kept for
+/// `all_drives`.
 pub fn show_volumes(window: &MainWindow, volumes: &[Volume]) {
+    VOLUMES.set(volumes.to_vec());
+    let hidden = settings::current(window).hidden_drives;
     let (local, network): (Vec<&Volume>, Vec<&Volume>) = volumes
         .iter()
+        .filter(|volume| !is_hidden(&hidden, &volume.name))
         .partition(|volume| volume.kind != VolumeKind::Network);
     let api = window.global::<DrivesApi>();
     let recommended = recommended(&local);
@@ -179,10 +190,85 @@ pub fn show_volumes(window: &MainWindow, volumes: &[Volume]) {
     api.set_picker_drives(model(
         network.iter().map(|volume| from_volume(volume)).collect(),
     ));
-    api.set_recommended(
-        recommended.map_or_else(Default::default, |volume| volume.name.as_str().into()),
-    );
+    set_recommended(&api, recommended);
     api.set_current_index(current);
+}
+
+/// Whether the settings' `hidden` drives name `name`.
+fn is_hidden(hidden: &[String], name: &str) -> bool {
+    hidden.iter().any(|hidden| hidden.as_str() == name)
+}
+
+fn set_recommended(api: &DrivesApi<'_>, volume: Option<&Volume>) {
+    api.set_recommended(volume.map_or_else(Default::default, |volume| volume.name.as_str().into()));
+}
+
+/// Every drive Windows listed, hidden ones included, as rows: what Settings › Scan ticks (§ 6.10).
+pub fn all_drives() -> Vec<Drive> {
+    VOLUMES.with_borrow(|volumes| volumes.iter().map(from_volume).collect())
+}
+
+/// A drive ticked (`shown`) or unticked in Settings › Scan, applied at once (§ 6.10): unticked, it leaves the «+» menu,
+/// and its tab closes if it was never scanned (a scanned one keeps its scan until the next launch); ticked again, it
+/// comes back in the letters' order, a local drive among the drives' tabs, a network drive in the «+» menu. The
+/// recommended drive is chosen again among the drives shown.
+pub fn set_drive_shown(window: &MainWindow, name: &str, shown: bool) {
+    let api = window.global::<DrivesApi>();
+    let mut tabs = rows(&api.get_tabs());
+    let mut picker = rows(&api.get_picker_drives());
+    if shown {
+        let open = tabs.iter().chain(&picker).any(|drive| drive.name == name);
+        if let Some(drive) = all_drives().into_iter().find(|drive| drive.name == name)
+            && !open
+        {
+            if drive.kind == DriveKind::Network {
+                let at = picker
+                    .iter()
+                    .position(|other| other.name.as_str() > name)
+                    .unwrap_or(picker.len());
+                picker.insert(at, drive);
+                api.set_picker_drives(model(picker));
+            } else {
+                // The drives' own tabs come first, in the letters' order; opened ones (closable) after them.
+                let at = tabs
+                    .iter()
+                    .position(|other| other.closable || other.name.as_str() > name)
+                    .unwrap_or(tabs.len());
+                tabs.insert(at, drive);
+                let current = api.get_current_index();
+                api.set_tabs(model(tabs));
+                if to_int(at + 1) <= current {
+                    api.set_current_index(current + 1);
+                }
+            }
+        }
+    } else {
+        if let Some(at) = picker.iter().position(|drive| drive.name == name) {
+            picker.remove(at);
+            api.set_picker_drives(model(picker));
+        }
+        if let Some(at) = tabs.iter().position(|drive| {
+            drive.name == name
+                && drive.kind != DriveKind::Folder
+                && drive.state == DriveScanState::NotScanned
+        }) {
+            let count = to_int(tabs.len() + 1);
+            tabs.remove(at);
+            let current = drives::after_close(api.get_current_index(), to_int(at + 1), count);
+            api.set_tabs(model(tabs));
+            api.set_current_index(current);
+        }
+    }
+    let hidden = settings::current(window).hidden_drives;
+    VOLUMES.with_borrow(|volumes| {
+        let local: Vec<&Volume> = volumes
+            .iter()
+            .filter(|volume| {
+                volume.kind != VolumeKind::Network && !is_hidden(&hidden, &volume.name)
+            })
+            .collect();
+        set_recommended(&api, recommended(&local));
+    });
 }
 
 /// The drive DiskDome recommends (§ 6.16, source «DiskDome»): the fullest one past `ALMOST_FULL`, else the system

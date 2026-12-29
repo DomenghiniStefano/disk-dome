@@ -31,14 +31,14 @@ export global SettingsApi {
 
     // Each setting as the place of its value among its control's items: written by Rust from the settings and by the
     // control the user moves (two-way bound), both sides write.
-    in-out property <int> language;
-    in-out property <int> units;
-    in-out property <int> csv;
-    in-out property <int> theme;
-    in-out property <int> density;
-    in-out property <int> map-style;
-    in-out property <int> map-palette;
-    in-out property <int> map-names;
+    in-out property <int> language-index;
+    in-out property <int> units-index;
+    in-out property <int> csv-index;
+    in-out property <int> theme-index;
+    in-out property <int> density-index;
+    in-out property <int> map-style-index;
+    in-out property <int> map-palette-index;
+    in-out property <int> map-names-index;
     in-out property <bool> notify-scan-end;
     in-out property <bool> live-updates;
     in-out property <bool> rescan-at-launch;

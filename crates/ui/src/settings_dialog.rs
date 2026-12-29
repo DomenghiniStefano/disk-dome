@@ -9,37 +9,27 @@
 
 use diskdome_core::FileCategory;
 use diskdome_treemap::{Fill, Layout, MapStyle, Renderer, SimpleTree};
-use slint::{ComponentHandle, Image, Model, SharedString};
+use slint::{ComponentHandle, Image, SharedString};
 
 use crate::commands::{self, Command};
 use crate::explore_map::{self, map_colours};
 use crate::file_types::WindowLook;
 use crate::generated::{
-    DataPalette, DriveKind, DrivesApi, ExploreApi, InkTone, MainWindow, MapNamesChoice,
-    OverviewApi, ScanApi, ScanMode, SettingsApi, SettingsChoice, SettingsDrive, SettingsSection,
-    SettingsSwitch, Size, TableEntryKind, TableRow,
+    DataPalette, ExploreApi, InkTone, MainWindow, MapNamesChoice, OverviewApi, ScanApi, ScanMode,
+    SettingsApi, SettingsChoice, SettingsDrive, SettingsSection, SettingsSwitch, Size,
+    TableEntryKind, TableRow,
 };
 use crate::map_view::{self, Colours};
-use crate::settings::{self, CsvSeparator, Language, SavedScanMode, Settings, ThemeChoice, Units};
+use crate::settings::{
+    self, Choice, CsvSeparator, Language, SavedScanMode, Settings, ThemeChoice, Units, mode_of,
+};
 use crate::table_cells::{self, cell, flat_row, set_units, size_cell, size_text};
-use crate::{explore, model, navigation};
+use crate::{explore, main_window, model, navigation};
 
-/// The controls' items, in § 6.10's order: each index the dialog hands back is a place in one of these.
-const LANGUAGES: [Language; 3] = [Language::LikeWindows, Language::Italian, Language::English];
-const CSV: [CsvSeparator; 4] = [
-    CsvSeparator::LikeWindows,
-    CsvSeparator::Comma,
-    CsvSeparator::Semicolon,
-    CsvSeparator::Tab,
-];
-const THEMES: [ThemeChoice; 3] = [
-    ThemeChoice::LikeWindows,
-    ThemeChoice::Dark,
-    ThemeChoice::Light,
-];
-/// Normal, then Compact.
+/// The controls' items, in § 6.10's order, where `settings.rs` has no list (`Choice::ALL` is the others'): each index
+/// the dialog hands back is a place in one of these. Normal, then Compact.
 const DENSITIES: [bool; 2] = [false, true];
-const PALETTES: [DataPalette; 3] = [DataPalette::Standard, DataPalette::Soft, DataPalette::Vivid];
+/// In `MapTexts.names`' order.
 const NAMES: [MapNamesChoice; 4] = [
     MapNamesChoice::None,
     MapNamesChoice::Few,
@@ -87,17 +77,6 @@ fn at<T: Copy>(all: &[T], index: i32) -> Option<T> {
         .and_then(|at| all.get(at).copied())
 }
 
-/// The mode a scan uses with `saved` (§ 6.7): the drive's index where it is offered, when recommended or chosen;
-/// folder by folder otherwise.
-pub fn mode_of(saved: SavedScanMode, index_offered: bool) -> ScanMode {
-    match saved {
-        SavedScanMode::Recommended | SavedScanMode::Index if index_offered => ScanMode::Index,
-        SavedScanMode::Recommended | SavedScanMode::Index | SavedScanMode::Folders => {
-            ScanMode::Folders
-        }
-    }
-}
-
 /// The settings as at the start (§ 6.10 «Restore the defaults»), keeping what the dialog does not show: the saved
 /// filters and the recent lists (searches, folders, network paths, destinations, commands), the window and Explore's
 /// layout and sort, and the map's shape, colours and free space, which its own menu sets.
@@ -126,11 +105,8 @@ pub fn open(window: &MainWindow, section: SettingsSection) {
 }
 
 /// Wires the dialog: Ctrl+, (after `commands::install`, which clears the handlers), the choices, «Restore the
-/// defaults», the tiles; and gives the scans the mode the settings keep.
+/// defaults», the tiles.
 pub fn install(window: &MainWindow) {
-    let saved = settings::current(window).scan_mode;
-    let scan = window.global::<ScanApi>();
-    scan.set_mode(mode_of(saved, scan.get_index_offered()));
     commands::on(
         Command::Settings,
         Box::new(|window: &MainWindow| open(window, SettingsSection::General)),
@@ -180,6 +156,7 @@ pub fn install(window: &MainWindow) {
                     s.hidden_drives.push(name.to_string());
                 }
             });
+            main_window::set_drive_shown(&window, &name, shown);
             show(&window);
         }
     });
@@ -209,7 +186,7 @@ pub fn install(window: &MainWindow) {
 fn choose(window: &MainWindow, choice: SettingsChoice, index: i32) {
     match choice {
         SettingsChoice::Language => {
-            if let Some(language) = at(&LANGUAGES, index) {
+            if let Some(language) = at(Language::ALL, index) {
                 settings::update(window, |s| s.language = language);
             }
         }
@@ -220,12 +197,12 @@ fn choose(window: &MainWindow, choice: SettingsChoice, index: i32) {
             }
         }
         SettingsChoice::Csv => {
-            if let Some(csv) = at(&CSV, index) {
+            if let Some(csv) = at(CsvSeparator::ALL, index) {
                 settings::update(window, |s| s.csv = csv);
             }
         }
         SettingsChoice::Theme => {
-            if let Some(theme) = at(&THEMES, index) {
+            if let Some(theme) = at(ThemeChoice::ALL, index) {
                 settings::update(window, |s| s.theme = theme);
             }
         }
@@ -240,9 +217,10 @@ fn choose(window: &MainWindow, choice: SettingsChoice, index: i32) {
             }
         }
         SettingsChoice::MapPalette => {
-            if let Some(palette) = at(&PALETTES, index) {
+            if let Some(palette) = at(DataPalette::ALL, index) {
                 settings::update(window, |s| s.map_palette = palette);
                 repainted(window);
+                draw_previews(window);
             }
         }
         SettingsChoice::MapNames => {
@@ -256,9 +234,13 @@ fn choose(window: &MainWindow, choice: SettingsChoice, index: i32) {
 }
 
 /// «Restore the defaults» (§ 6.10): every setting the dialog shows back as at the start, applied at once, the tables'
-/// columns included.
+/// columns, the scan mode and the hidden drives included.
 fn restore(window: &MainWindow) {
+    let hidden = settings::current(window).hidden_drives;
     settings::update(window, |s| *s = restored(s));
+    for name in &hidden {
+        main_window::set_drive_shown(window, name, true);
+    }
     let defaults = Settings::default();
     if let Some(names) = NAMES
         .iter()
@@ -274,6 +256,7 @@ fn restore(window: &MainWindow) {
     scan.set_mode(mode_of(defaults.scan_mode, scan.get_index_offered()));
     written_again(window);
     repainted(window);
+    draw_previews(window);
     show(window);
 }
 
@@ -307,14 +290,14 @@ fn gigabyte_unit() -> SharedString {
 pub fn show(window: &MainWindow) {
     let s = settings::current(window);
     let api = window.global::<SettingsApi>();
-    api.set_language(index_of(&LANGUAGES, &s.language));
-    api.set_units(index_of(&Units::ALL, &s.units));
-    api.set_csv(index_of(&CSV, &s.csv));
-    api.set_theme(index_of(&THEMES, &s.theme));
-    api.set_density(index_of(&DENSITIES, &s.compact));
-    api.set_map_style(index_of(&MapStyle::ALL, &s.map_style));
-    api.set_map_palette(index_of(&PALETTES, &s.map_palette));
-    api.set_map_names(place(
+    api.set_language_index(index_of(Language::ALL, &s.language));
+    api.set_units_index(index_of(&Units::ALL, &s.units));
+    api.set_csv_index(index_of(CsvSeparator::ALL, &s.csv));
+    api.set_theme_index(index_of(ThemeChoice::ALL, &s.theme));
+    api.set_density_index(index_of(&DENSITIES, &s.compact));
+    api.set_map_style_index(index_of(&MapStyle::ALL, &s.map_style));
+    api.set_map_palette_index(index_of(DataPalette::ALL, &s.map_palette));
+    api.set_map_names_index(place(
         NAMES
             .iter()
             .position(|&names| explore_map::names(names) == s.map_names),
@@ -328,18 +311,15 @@ pub fn show(window: &MainWindow) {
         gigabyte_unit().to_string()
     })));
     api.set_example(SharedString::from(size_text(TB)));
-    api.set_drives(model(drives(window, &s.hidden_drives)));
+    api.set_drives(model(drives(&s.hidden_drives)));
     api.set_preview_rows(model(preview_rows()));
 }
 
-/// This PC's drives as Settings › Scan lists them: the local drives of the tabs and the drives of the «+» menu, each
-/// ticked unless the settings hide it.
-fn drives(window: &MainWindow, hidden: &[String]) -> Vec<SettingsDrive> {
-    let api = window.global::<DrivesApi>();
-    let (tabs, picker) = (api.get_tabs(), api.get_picker_drives());
-    tabs.iter()
-        .filter(|drive| matches!(drive.kind, DriveKind::Fixed | DriveKind::Removable))
-        .chain(picker.iter())
+/// This PC's drives as Settings › Scan lists them, network drives included: every one Windows listed, each ticked
+/// unless the settings hide it.
+fn drives(hidden: &[String]) -> Vec<SettingsDrive> {
+    main_window::all_drives()
+        .into_iter()
         .map(|drive| SettingsDrive {
             shown: !hidden
                 .iter()
@@ -438,12 +418,12 @@ fn draw_previews(window: &MainWindow) {
 mod tests {
     use diskdome_treemap::{MapStyle, Shape};
 
-    use super::{CSV, LANGUAGES, NAMES, PALETTES, THEMES, at, index_of, mode_of, restored};
+    use super::{NAMES, at, index_of, restored};
     use crate::explore_map;
-    use crate::generated::{MapColouring, ScanMode};
+    use crate::generated::{DataPalette, MapColouring, ScanMode};
     use crate::settings::{
-        CsvSeparator, Language, SavedFilter, SavedScanMode, SavedWindow, Settings, ThemeChoice,
-        Units,
+        Choice, CsvSeparator, Language, SavedFilter, SavedScanMode, SavedWindow, Settings,
+        ThemeChoice, Units, mode_of,
     };
 
     /// Restore keeps the saved filters, the recent lists, the window and the map's own options, and puts back the rest.
@@ -502,13 +482,13 @@ mod tests {
     #[test]
     fn the_controls_list_the_defaults_first() {
         let defaults = Settings::default();
-        assert_eq!(index_of(&LANGUAGES, &defaults.language), 0);
-        assert_eq!(index_of(&THEMES, &defaults.theme), 0);
-        assert_eq!(index_of(&CSV, &defaults.csv), 0);
-        assert_eq!(index_of(&PALETTES, &defaults.map_palette), 0);
-        assert_eq!(at(&CSV, 3), Some(CsvSeparator::Tab));
-        assert_eq!(at(&CSV, 4), None);
-        assert_eq!(at(&CSV, -1), None);
+        assert_eq!(index_of(Language::ALL, &defaults.language), 0);
+        assert_eq!(index_of(ThemeChoice::ALL, &defaults.theme), 0);
+        assert_eq!(index_of(CsvSeparator::ALL, &defaults.csv), 0);
+        assert_eq!(index_of(DataPalette::ALL, &defaults.map_palette), 0);
+        assert_eq!(at(CsvSeparator::ALL, 3), Some(CsvSeparator::Tab));
+        assert_eq!(at(CsvSeparator::ALL, 4), None);
+        assert_eq!(at(CsvSeparator::ALL, -1), None);
         assert_eq!(
             NAMES.map(explore_map::names),
             diskdome_treemap::NamesMode::ALL,

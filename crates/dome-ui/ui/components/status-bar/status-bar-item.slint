@@ -6,8 +6,8 @@
 // beside its icon and children, which stay whole, its text cut with «…» and said whole in its tooltip (`docs/slint.md`
 // › Layers and collisions). `statusbar-pad-x` at its sides, `label-gap` between its parts; disabled, it is faded and no
 // press of the pointer, the keys or a screen reader reaches `clicked`, while its tooltip still shows on hover. For
-// screen readers it is its text, or a button named by its text with its tooltip as the description and its `value`;
-// an `expandable` one is expanded while `held`.
+// screen readers it is its `label` (its text by default), a button's with its tooltip as the description and its
+// `value`; an `expandable` one is expanded while `held`.
 
 import { Size } from "../../tokens/size.slint";
 import { Spacing } from "../../tokens/spacing.slint";
@@ -61,8 +61,13 @@ export component StatusBarItem {
     in property <bool> expandable;
     // What a screen reader says as a `button` item's value (a running operation's percentage).
     in property <string> value;
+    // What a screen reader names it, when its text alone does not say what it is (a bare «GB» is «Units: GB»); its text
+    // when empty.
+    in property <string> label;
     // The Kit window only (`docs/slint.md` › The Kit): the state of a `button` item.
     in property <KitState> kit-state: KitState.live;
+
+    property <string> spoken: root.label != "" ? root.label : root.text;
 
     // The text does not fit (the tests read it).
     out property <bool> cut: name.cut;
@@ -153,7 +158,7 @@ export component StatusBarItem {
             width: root.width;
             height: root.height;
             accessible-role: AccessibleRole.button;
-            accessible-label: root.text;
+            accessible-label: root.spoken;
             accessible-value: root.value;
             accessible-description: root.tooltip;
             accessible-enabled: root.enabled;
@@ -165,7 +170,7 @@ export component StatusBarItem {
             width: root.width;
             height: root.height;
             accessible-role: AccessibleRole.button;
-            accessible-label: root.text;
+            accessible-label: root.spoken;
             accessible-value: root.value;
             accessible-description: root.tooltip;
             accessible-enabled: root.enabled;
@@ -182,7 +187,7 @@ export component StatusBarItem {
             width: root.width;
             height: root.height;
             accessible-role: AccessibleRole.text;
-            accessible-label: root.text;
+            accessible-label: root.spoken;
             accessible-description: root.tooltip;
         }
 

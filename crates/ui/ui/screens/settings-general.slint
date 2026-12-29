@@ -20,7 +20,7 @@ export component SettingsGeneral inherits VerticalLayout {
     // Windows' language in the interface's words: the interface is in it when DiskDome started «Like Windows».
     property <string> windows-language: @tr("Windows language" => "English");
     property <string> language-caption: @tr("Applies the next time you open DiskDome.");
-    property <string> units-caption: SettingsLook.units-example(SettingsApi.units, SettingsApi.example);
+    property <string> units-caption: SettingsLook.units-example(SettingsApi.units-index, SettingsApi.example);
     property <string> csv-caption: @tr("The separator of exported CSV files. \"Like Windows\" uses the regional list separator, which Excel expects on a double-click.");
 
     spacing: Spacing.group-gap;
@@ -31,7 +31,7 @@ export component SettingsGeneral inherits VerticalLayout {
 
         Select {
             // The control and Rust both write the choice (Rust as the defaults come back).
-            current-index <=> SettingsApi.language;
+            current-index <=> SettingsApi.language-index;
             label: @tr("Language");
             entries: [
                 {
@@ -51,7 +51,7 @@ export component SettingsGeneral inherits VerticalLayout {
         caption: root.units-caption;
 
         SegmentedControl {
-            current-index <=> SettingsApi.units;
+            current-index <=> SettingsApi.units-index;
             accessible-label: @tr("Units");
             accessible-description: root.units-caption;
             items: [
@@ -70,7 +70,7 @@ export component SettingsGeneral inherits VerticalLayout {
         caption: root.csv-caption;
 
         Select {
-            current-index <=> SettingsApi.csv;
+            current-index <=> SettingsApi.csv-index;
             label: @tr("CSV files");
             entries: [
                 { label: @tr("Like Windows ( {0} )", SettingsApi.list-separator) },

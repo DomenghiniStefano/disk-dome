@@ -94,6 +94,8 @@ export global CommandsApi {
 
     // Run the command `id` (`commands::Command::id`), a menu's choice; nothing when it cannot run now.
     callback run(id: string);
+    // Run the command named `name`, a button of its own (the toolbar's Settings); nothing when it cannot run now.
+    callback run-named(name: CommandName);
     // A key the window's own key handler did not take: Rust runs the command whose shortcut it is and answers true,
     // or answers false for a key no command with a handler has.
     callback key-pressed(text: string, control: bool, alt: bool, shift: bool, meta: bool) -> bool;

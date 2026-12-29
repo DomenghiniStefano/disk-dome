@@ -19,6 +19,7 @@ import {
     Popup,
     PopupAlign,
     SegmentedControl,
+    SegmentedItem,
     SegmentedWidth,
     Spacing,
     TypeStep,
@@ -34,6 +35,14 @@ import { SettingsApi, SettingsSection } from "settings-api.slint";
 
 // The map's words that depend on a value.
 export global MapTexts {
+    // The names' choices, in `MapNamesChoice`'s order: the map's menu and Settings › Appearance.
+    out property <[SegmentedItem]> names: [
+        { text: @tr("None") },
+        { text: @tr("Few") },
+        { text: @tr("Many") },
+        { text: @tr("All") },
+    ];
+
     // A style's name, as Settings › Appearance lists it (§ 4.4 «Styles»).
     public pure function style(style: MapStyle) -> string {
         return style == MapStyle.diagonal-light ? @tr("Diagonal light")
@@ -155,12 +164,7 @@ component MapOptionsPanel inherits VerticalLayout {
     }
 
     names := SegmentedControl {
-        items: [
-            { text: @tr("None") },
-            { text: @tr("Few") },
-            { text: @tr("Many") },
-            { text: @tr("All") },
-        ];
+        items: MapTexts.names;
         current-index: root.names-index;
         size: ControlSize.small;
         width-mode: SegmentedWidth.fill;
