@@ -9,8 +9,8 @@
 
 mod support;
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::sync::{Condvar, Mutex};
+use std::time::Duration;
 
 use diskdome_core::{Keyed, LinkKind, Tree, VolumeFacts, attr};
 use diskdome_platform::accounts::AccountName;
@@ -37,19 +37,20 @@ const SYSTEM_SID: [u8; 12] = [1, 1, 0, 0, 0, 0, 0, 5, 18, 0, 0, 0];
 const SECURITY: u16 = 260;
 /// The name the fake lookup gives every owner, once the test lets it answer.
 const NAMED: &str = "tester";
-/// The fake lookup answers once this is set.
-static MAY_NAME: AtomicBool = AtomicBool::new(false);
+/// The fake lookup answers once this is set, and is woken when it is.
+static MAY_NAME: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
 /// Longer than any test waits for the names.
 const NAMING_LIMIT: Duration = Duration::from_secs(10);
-/// How often the fake lookup looks at `MAY_NAME`.
-const NAMING_POLL: Duration = Duration::from_millis(1);
 
 /// A lookup of the owners' names that answers only once the test sets `MAY_NAME`, as a slow domain controller would.
 fn late_name_of(_sid: &[u8]) -> Option<AccountName> {
-    let started = Instant::now();
-    while !MAY_NAME.load(Ordering::SeqCst) && started.elapsed() < NAMING_LIMIT {
-        std::thread::sleep(NAMING_POLL);
-    }
+    let (may, woken) = &MAY_NAME;
+    let may = may.lock().expect("the naming switch");
+    drop(
+        woken
+            .wait_timeout_while(may, NAMING_LIMIT, |may| !*may)
+            .expect("the naming switch"),
+    );
     Some(AccountName {
         short: NAMED.to_owned(),
         full: format!("PC\\{NAMED}"),
@@ -326,6 +327,7 @@ fn the_owners_are_named_when_windows_names_them() {
         Some("S-1-5-18"),
         "by SID before the names"
     );
-    MAY_NAME.store(true, Ordering::SeqCst);
+    *MAY_NAME.0.lock().expect("the naming switch") = true;
+    MAY_NAME.1.notify_all();
     wait_until(&mut headless, || label().as_deref() == Some(NAMED));
 }
