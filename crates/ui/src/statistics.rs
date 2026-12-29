@@ -587,8 +587,11 @@ fn show_kept(window: &MainWindow, at: usize) {
             Row::new(label(StatRow::Size), bytes(sp.size)),
             Row::new(label(StatRow::Allocated), bytes(sp.allocated)),
             Row::new(label(StatRow::LostToRounding), bytes(sp.lost_to_rounding)),
-            Row::new(label(StatRow::SavedByCompression), bytes(sp.saved_by_compression))
-                .opens(attr_chip(Attribute::Compressed), a.compressed.files > 0),
+            Row::new(
+                label(StatRow::SavedByCompression),
+                bytes(sp.saved_by_compression),
+            )
+            .opens(attr_chip(Attribute::Compressed), a.compressed.files > 0),
             Row::new(label(StatRow::Sparse), bytes(sp.sparse.alloc))
                 .detail(words.invoke_of(bytes(sp.sparse.size)))
                 .opens(attr_chip(Attribute::Sparse), sp.sparse.files > 0),
