@@ -1,6 +1,7 @@
 //! A scan's summary (`docs/screens.md` § 4.8 «Saved scan summaries», § 12 test 14): the drive's folders down to
-//! [`MAX_DEPTH`] levels that hold at least 0.01 % of its used space, the totals per extension and per category, and the
-//! drive's used and free space; never a file's name or content. What Compare and History read back later
+//! [`MAX_DEPTH`] levels that hold at least 0.01 % of its used space, each with its MFT file reference when the scan read
+//! the `$MFT`, the totals per extension and per category, and the drive's used and free space; never a file's name or
+//! content. What Compare and History read back later
 //! (`summary_file`, `summary_compare`).
 
 use crate::{Stats, Totals, Tree};
@@ -18,6 +19,9 @@ pub struct SummaryFolder {
     pub name: String,
     /// Files at every level below it, logical size, size on disk.
     pub totals: Totals,
+    /// Its MFT file reference (`Tree::folder_reference`): the same folder after a move or a rename. `None` on a walk
+    /// and in a version 1 file.
+    pub reference: Option<u64>,
 }
 
 /// What a scan leaves for later: see the module's comment.
@@ -118,6 +122,7 @@ fn folder(tree: &Tree, entry: u32, parent: u32) -> SummaryFolder {
             size: tree.size[entry as usize],
             alloc: tree.alloc_bytes(entry),
         },
+        reference: tree.folder_reference(entry),
     }
 }
 
@@ -125,7 +130,7 @@ fn folder(tree: &Tree, entry: u32, parent: u32) -> SummaryFolder {
 pub(crate) mod tests {
     use super::{MAX_DEPTH, Summary};
     use crate::testing::add;
-    use crate::{Totals, Tree, stats};
+    use crate::{Keyed, Totals, Tree, stats};
 
     /// A cluster as NTFS usually has it: the shares are of sizes on disk.
     pub const CLUSTER: u32 = 4096;
@@ -219,6 +224,19 @@ pub(crate) mod tests {
         assert_eq!((told.used, told.free), (1_000, 500));
         let untold = Summary::of(&tree, &stats(&tree), 0, None);
         assert_eq!((untold.used, untold.free), (tree.alloc_bytes(tree.root), 0));
+    }
+
+    #[test]
+    fn each_folder_keeps_its_mft_reference_when_the_scan_has_one() {
+        let mut tree = nested(2);
+        // The root (0) and d1 (1) with their sequence numbers; d2 (3) without, as a walk leaves every folder.
+        tree.side.folder_sequences = Keyed::from_unsorted(vec![(0, 5), (1, 9)]);
+        let references: Vec<Option<u64>> = summary_of(&tree)
+            .folders
+            .iter()
+            .map(|f| f.reference)
+            .collect();
+        assert_eq!(references, [Some(5 << 48), Some(1 | (9 << 48)), None]);
     }
 
     #[test]
