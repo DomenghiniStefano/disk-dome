@@ -12,6 +12,7 @@ pub mod generated {
     slint::include_modules!();
 }
 
+pub mod about;
 pub mod commands;
 pub mod context_menu;
 pub mod counting;

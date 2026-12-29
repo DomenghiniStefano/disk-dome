@@ -1,0 +1,282 @@
+// AboutDialog (§ 6.19 «About DiskDome»): a flush `Dialog` of fixed size with three tabs: the version and Windows with
+// «Copy», what DiskDome is, its GPL notice and links; the full text of the licence; the third-party components, each
+// with a licence text expandable under it. Rust fills and answers it (`src/about.rs`). It covers the window.
+//
+// Not done: the release date in the version line (there is no release to date yet); the components are one Tab stop
+// each (Dome UI has no list with one stop and expandable rows).
+
+import {
+    Button,
+    ButtonVariant,
+    ButtonWidth,
+    Dialog,
+    DialogBodyLayout,
+    DialogFocus,
+    Icon,
+    Icons,
+    InkTone,
+    Label,
+    LabelWrap,
+    ScrollArea,
+    Size,
+    Spacing,
+    TabItem,
+    TabPanel,
+    Tabs,
+    Theme,
+    TypeStep,
+} from "@dome-ui";
+import { TextJoin } from "../components/text-join.slint";
+
+// Why DiskDome uses a component, for the few it names first.
+export enum AboutPurpose { none, interface, windows, parallel, icons }
+
+// One third-party component: its name and version, its licence, and whether a licence text expands under it.
+export struct AboutComponent {
+    title: string,
+    licence: string,
+    purpose: AboutPurpose,
+    has-text: bool,
+}
+
+export global AboutApi {
+    // Opened by Rust («About DiskDome»), closed by the dialog (Close, Esc).
+    in-out property <bool> shown;
+    // The tab shown, set to the first by Rust as it opens.
+    in-out property <int> tab;
+    in property <string> version;
+    // Empty when Windows' version is not known.
+    in property <string> windows;
+    // «Copy» put the version on the clipboard.
+    in property <bool> copied;
+    // The GNU GPL's paragraphs.
+    in property <[string]> licence;
+    in property <[AboutComponent]> components;
+    // The component whose licence text shows, -1 for none, and that text's paragraphs.
+    in property <int> expanded;
+    in property <[string]> expanded-text;
+
+    callback copy-requested();
+    callback source-requested();
+    callback report-requested();
+    // A component's row chosen: its text shows, or hides.
+    callback component-toggled(index: int);
+}
+
+global AboutLook {
+    public pure function purpose(purpose: AboutPurpose) -> string {
+        return purpose == AboutPurpose.interface ? @tr("The interface")
+            : purpose == AboutPurpose.windows ? @tr("Talks to Windows")
+            : purpose == AboutPurpose.parallel ? @tr("Works on several processor cores at once")
+            : purpose == AboutPurpose.icons ? @tr("The icons")
+            : "";
+    }
+}
+
+export component AboutDialog inherits Rectangle {
+    property <[TabItem]> names: [
+        { text: @tr("DiskDome") },
+        { text: @tr("Licence") },
+        { text: @tr("Third-party components") },
+    ];
+
+    Dialog {
+        width: 100%;
+        height: 100%;
+        open <=> AboutApi.shown;
+        fixed-width: Size.dialog-about-w;
+        fixed-height: Size.dialog-about-h;
+        body-layout: DialogBodyLayout.flush;
+        title: @tr("About DiskDome");
+        initial-focus: DialogFocus.first;
+        actions: [{ text: @tr("Close"), variant: ButtonVariant.secondary }];
+        default-index: 0;
+        cancel-index: 0;
+
+        tabs := Tabs {
+            items: root.names;
+            current-index <=> AboutApi.tab;
+            ground: Theme.raised;
+            accessible-label: @tr("About DiskDome");
+        }
+
+        if AboutApi.tab == 0: TabPanel {
+            vertical-stretch: 1;
+            accessible-label: root.names[0].text;
+
+            ScrollArea {
+                VerticalLayout {
+                    padding: Spacing.dialog-pad;
+                    spacing: Spacing.dialog-gap;
+                    alignment: start;
+
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: Spacing.dialog-gap;
+
+                        Icon {
+                            source: @image-url("../assets/brand/favicon.svg");
+                            tone: InkTone.accent;
+                            side: Size.dialog-about-mark;
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Label {
+                                text: @tr("DiskDome");
+                                step: TypeStep.title;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: Spacing.group-gap;
+
+                        Label {
+                            property <string> version-text: @tr("Version {0}", AboutApi.version);
+
+                            text: AboutApi.windows == "" ? self.version-text : TextJoin.pair(self.version-text, AboutApi.windows);
+                            wrap: LabelWrap.word;
+                            horizontal-stretch: 1;
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Button {
+                                text: AboutApi.copied ? @tr("Copied") : @tr("Copy");
+                                icon: Icons.copy;
+                                clicked => {
+                                    AboutApi.copy-requested();
+                                }
+                            }
+                        }
+                    }
+
+                    Label {
+                        text: @tr("DiskDome shows where your disk space goes and lets you act on it like a file manager.");
+                        wrap: LabelWrap.word;
+                    }
+
+                    Label {
+                        text: @tr("© 2026 Stefano Domenghini");
+                        tone: InkTone.muted;
+                    }
+
+                    Label {
+                        text: @tr("DiskDome is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License, version 3 or, at your option, any later version. It comes with no warranty.");
+                        wrap: LabelWrap.word;
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: Spacing.group-gap;
+
+                        Button {
+                            text: @tr("Source code");
+                            icon-end: Icons.external-link;
+                            clicked => {
+                                AboutApi.source-requested();
+                            }
+                        }
+
+                        Button {
+                            text: @tr("Report a problem");
+                            icon-end: Icons.external-link;
+                            clicked => {
+                                AboutApi.report-requested();
+                            }
+                        }
+                    }
+
+                    Label {
+                        text: @tr("DiskDome does not connect to the internet and sends no data to anyone. The buttons with the arrow open your browser.");
+                        step: TypeStep.caption;
+                        tone: InkTone.muted;
+                        wrap: LabelWrap.word;
+                    }
+                }
+            }
+        }
+
+        if AboutApi.tab == 1: TabPanel {
+            vertical-stretch: 1;
+            accessible-label: root.names[1].text;
+
+            ScrollArea {
+                focusable: true;
+                label: root.names[1].text;
+
+                VerticalLayout {
+                    padding: Spacing.dialog-pad;
+                    spacing: Spacing.group-gap;
+                    alignment: start;
+
+                    Label {
+                        text: @tr("The English text is the one that applies.");
+                        step: TypeStep.caption;
+                        tone: InkTone.muted;
+                        wrap: LabelWrap.word;
+                    }
+
+                    for paragraph in AboutApi.licence: Label {
+                        text: paragraph;
+                        wrap: LabelWrap.word;
+                    }
+                }
+            }
+        }
+
+        if AboutApi.tab == 2: TabPanel {
+            vertical-stretch: 1;
+            accessible-label: root.names[2].text;
+
+            ScrollArea {
+                VerticalLayout {
+                    padding: Spacing.dialog-pad;
+                    spacing: Spacing.group-gap;
+                    alignment: start;
+
+                    for component[index] in AboutApi.components: VerticalLayout {
+                        property <string> line: component.licence == "" ? component.title : TextJoin.pair(component.title, component.licence);
+
+                        if component.has-text: Button {
+                            text: line;
+                            variant: ButtonVariant.ghost;
+                            width-mode: ButtonWidth.fill;
+                            spread: true;
+                            icon-end: AboutApi.expanded == index ? Icons.chevron-down : Icons.chevron-right;
+                            expandable: true;
+                            expanded: AboutApi.expanded == index;
+                            clicked => {
+                                AboutApi.component-toggled(index);
+                            }
+                        }
+
+                        if !component.has-text: Label {
+                            text: line;
+                            wrap: LabelWrap.word;
+                        }
+
+                        if component.purpose != AboutPurpose.none: Label {
+                            text: AboutLook.purpose(component.purpose);
+                            step: TypeStep.caption;
+                            tone: InkTone.muted;
+                        }
+
+                        if AboutApi.expanded == index: VerticalLayout {
+                            spacing: Spacing.group-gap;
+
+                            for paragraph in AboutApi.expanded-text: Label {
+                                text: paragraph;
+                                step: TypeStep.caption;
+                                wrap: LabelWrap.word;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
