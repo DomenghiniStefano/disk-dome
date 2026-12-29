@@ -265,13 +265,20 @@ export component AboutDialog inherits Rectangle {
                             tone: InkTone.muted;
                         }
 
-                        if AboutApi.expanded == index: VerticalLayout {
-                            spacing: Spacing.group-gap;
+                        // A Tab stop after its row, scrolled by the keys: the rows below stay one Tab away.
+                        if AboutApi.expanded == index: ScrollArea {
+                            height: min(Size.dialog-about-text-h, self.preferred-height);
+                            focusable: true;
+                            label: @tr("Licence of {0}", component.title);
 
-                            for paragraph in AboutApi.expanded-text: Label {
-                                text: paragraph;
-                                step: TypeStep.caption;
-                                wrap: LabelWrap.word;
+                            VerticalLayout {
+                                spacing: Spacing.group-gap;
+
+                                for paragraph in AboutApi.expanded-text: Label {
+                                    text: paragraph;
+                                    step: TypeStep.caption;
+                                    wrap: LabelWrap.word;
+                                }
                             }
                         }
                     }

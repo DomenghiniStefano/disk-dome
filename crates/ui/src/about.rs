@@ -90,25 +90,62 @@ pub fn generated(file: &str) -> Generated<'_> {
     read
 }
 
-/// A row of the components' tab and the licence text under it (empty: none to expand).
-struct Component {
+/// Where the licence text under a row comes from.
+#[derive(Clone, Copy)]
+enum TextSource<'a> {
+    /// The generated texts that cover this package.
+    Package(&'a str, &'a str),
+    /// The licence shipped with the icons.
+    Icons,
+    /// Nothing to expand.
+    Nothing,
+}
+
+impl TextSource<'_> {
+    /// Whether there is a text to expand, without building it.
+    fn has_text(self, read: &Generated<'_>) -> bool {
+        match self {
+            Self::Package(name, version) => covering(read, name, version).next().is_some(),
+            Self::Icons => true,
+            Self::Nothing => false,
+        }
+    }
+
+    /// The text, built only for the row expanded.
+    fn text(self, read: &Generated<'_>) -> String {
+        match self {
+            Self::Package(name, version) => covering(read, name, version)
+                .map(|licence| licence.text.trim_end())
+                .collect::<Vec<_>>()
+                .join("\n\n"),
+            Self::Icons => ICONS_LICENCE.to_owned(),
+            Self::Nothing => String::new(),
+        }
+    }
+}
+
+/// The licence texts that cover a package.
+fn covering<'r, 'a>(
+    read: &'r Generated<'a>,
+    name: &'r str,
+    version: &'r str,
+) -> impl Iterator<Item = &'r LicenceText<'a>> {
+    read.licences
+        .iter()
+        .filter(move |licence| licence.used_by.iter().any(|&used| used == (name, version)))
+}
+
+/// A row of the components' tab.
+struct Component<'a> {
     title: String,
     licence: String,
     purpose: AboutPurpose,
-    text: String,
+    text: TextSource<'a>,
 }
 
-/// The components' rows: the crates and icons named first, every other package, then the other assets.
-fn components(file: &str, assets: &str) -> Vec<Component> {
-    let read = generated(file);
-    let text_of = |name: &str, version: &str| {
-        read.licences
-            .iter()
-            .filter(|licence| licence.used_by.iter().any(|&used| used == (name, version)))
-            .map(|licence| licence.text.trim_end())
-            .collect::<Vec<_>>()
-            .join("\n\n")
-    };
+/// The components' rows: the crates and icons named first, the other assets, then every other package. The assets have
+/// nothing to focus: before the packages' buttons, the keyboard scrolls past them.
+fn components<'a>(read: &Generated<'a>, assets: &str) -> Vec<Component<'a>> {
     let mut rows = Vec::new();
     let mut named = Vec::new();
     for (name, shown, purpose, licence) in NAMED {
@@ -126,7 +163,7 @@ fn components(file: &str, assets: &str) -> Vec<Component> {
                 .unwrap_or_else(|| package.map_or("", |package| package.licence))
                 .to_owned(),
             purpose,
-            text: text_of(name, version),
+            text: TextSource::Package(name, version),
         });
     }
     let (icons, others): (Vec<_>, Vec<_>) = asset_rows(assets)
@@ -144,8 +181,14 @@ fn components(file: &str, assets: &str) -> Vec<Component> {
                 .map_or(licence.as_str(), |(name, _)| name)
                 .to_owned(),
             purpose: AboutPurpose::Icons,
-            text: ICONS_LICENCE.to_owned(),
+            text: TextSource::Icons,
         }
+    }));
+    rows.extend(others.into_iter().map(|(title, licence)| Component {
+        title,
+        licence,
+        purpose: AboutPurpose::None,
+        text: TextSource::Nothing,
     }));
     rows.extend(
         read.packages
@@ -155,15 +198,9 @@ fn components(file: &str, assets: &str) -> Vec<Component> {
                 title: format!("{} {}", package.name, package.version),
                 licence: package.licence.to_owned(),
                 purpose: AboutPurpose::None,
-                text: text_of(package.name, package.version),
+                text: TextSource::Package(package.name, package.version),
             }),
     );
-    rows.extend(others.into_iter().map(|(title, licence)| Component {
-        title,
-        licence,
-        purpose: AboutPurpose::None,
-        text: String::new(),
-    }));
     rows
 }
 
@@ -211,14 +248,15 @@ fn open(window: &MainWindow) {
     api.set_copied(false);
     collapse(&api);
     api.set_licence(model(paragraphs(LICENCE)));
+    let read = generated(THIRD_PARTY);
     api.set_components(model(
-        components(THIRD_PARTY, ASSETS)
+        components(&read, ASSETS)
             .into_iter()
             .map(|component| AboutComponent {
                 title: component.title.into(),
                 licence: component.licence.into(),
                 purpose: component.purpose,
-                has_text: !component.text.is_empty(),
+                has_text: component.text.has_text(&read),
             })
             .collect(),
     ));
@@ -236,13 +274,14 @@ fn toggle(api: &AboutApi<'_>, index: i32) {
         collapse(api);
         return;
     }
+    let read = generated(THIRD_PARTY);
     let Some(component) = usize::try_from(index)
         .ok()
-        .and_then(|at| components(THIRD_PARTY, ASSETS).into_iter().nth(at))
+        .and_then(|at| components(&read, ASSETS).into_iter().nth(at))
     else {
         return;
     };
-    api.set_expanded_text(model(paragraphs(&component.text)));
+    api.set_expanded_text(model(paragraphs(&component.text.text(&read))));
     api.set_expanded(index);
 }
 
@@ -254,7 +293,7 @@ pub fn install(window: &MainWindow) {
     let weak = window.as_weak();
     api.on_copy_requested(move || {
         if let Some(window) = weak.upgrade() {
-            let text = report_text(&commands::windows_now());
+            let text = report_text(&commands::windows_now()).replace('\n', context_menu::LINE);
             if (context_menu::shell().set_text)(&text) {
                 window.global::<AboutApi>().set_copied(true);
             }
@@ -321,7 +360,8 @@ mod tests {
 
     #[test]
     fn the_named_components_come_first_and_the_assets_last() {
-        let rows = components(FILE, ASSETS);
+        let read = generated(FILE);
+        let rows = components(&read, ASSETS);
         let titles: Vec<&str> = rows.iter().map(|row| row.title.as_str()).collect();
         assert_eq!(
             titles,
@@ -330,14 +370,16 @@ mod tests {
                 "windows-sys 0.61.2",
                 "rayon 1.12.0",
                 "Lucide 1.71.0",
-                "windows-sys 0.9.0",
                 "Sora 700",
+                "windows-sys 0.9.0",
             ]
         );
         assert_eq!(rows[0].licence, "GPL-3.0-only");
         assert_eq!(rows[2].purpose, AboutPurpose::Parallel);
-        assert_eq!(rows[2].text, "first line\n\nsecond\n\nother");
+        assert_eq!(rows[2].text.text(&read), "first line\n\nsecond\n\nother");
+        assert!(rows[2].text.has_text(&read));
+        assert!(!rows[4].text.has_text(&read), "an asset has no text");
         assert_eq!(rows[3].licence, "ISC");
-        assert!(rows[3].text.contains("ISC License"));
+        assert!(rows[3].text.text(&read).contains("ISC License"));
     }
 }

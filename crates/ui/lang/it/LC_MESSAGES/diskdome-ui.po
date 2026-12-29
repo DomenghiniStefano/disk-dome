@@ -40,6 +40,10 @@ msgid "DiskDome"
 msgstr "DiskDome"
 
 msgctxt "AboutDialog"
+msgid "Licence of {0}"
+msgstr "Licenza di {0}"
+
+msgctxt "AboutDialog"
 msgid "Licence"
 msgstr "Licenza"
 
