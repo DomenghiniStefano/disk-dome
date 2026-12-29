@@ -60,6 +60,24 @@ export global ScanModeCards {
     }
 }
 
+// The three modes as cards, the current mode (`ScanApi.mode`) marked: a click replaces the group's binding, so a mode
+// changed elsewhere (Settings, «Restore the defaults») is handed to it again. Start's line and Settings › Scan place it.
+export component ScanModeCardGroup inherits OptionCardGroup {
+    property <int> mode-card-index: ScanModeCards.card(ScanApi.mode);
+
+    // A card chosen: the mode it stands for.
+    callback chosen(mode: ScanMode);
+
+    current-index: root.mode-card-index;
+    items: ScanModeCards.items;
+    changed mode-card-index => {
+        root.current-index = root.mode-card-index;
+    }
+    selected(index) => {
+        root.chosen(ScanModeCards.mode(index));
+    }
+}
+
 export component ScanModeLine inherits VerticalLayout {
     // The three modes show below the line.
     property <bool> open;
@@ -94,12 +112,10 @@ export component ScanModeLine inherits VerticalLayout {
     if root.open: HorizontalLayout {
         alignment: center;
 
-        OptionCardGroup {
+        ScanModeCardGroup {
             width: Size.empty-w;
-            current-index: ScanModeCards.card(ScanApi.mode);
-            items: ScanModeCards.items;
-            selected(index) => {
-                ScanApi.mode = ScanModeCards.mode(index);
+            chosen(mode) => {
+                ScanApi.mode = mode;
             }
         }
     }

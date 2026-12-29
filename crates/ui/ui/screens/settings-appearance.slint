@@ -32,7 +32,7 @@ export component SettingsAppearance inherits VerticalLayout {
 
         SegmentedControl {
             // The control and Rust both write the choice (Rust as the defaults come back).
-            current-index <=> SettingsApi.theme;
+            current-index <=> SettingsApi.theme-index;
             accessible-label: @tr("Theme");
             accessible-description: root.theme-caption;
             items: [{ text: @tr("Like Windows") }, { text: @tr("Dark") }, { text: @tr("Light") }];
@@ -47,7 +47,7 @@ export component SettingsAppearance inherits VerticalLayout {
         caption: root.density-caption;
 
         SegmentedControl {
-            current-index <=> SettingsApi.density;
+            current-index <=> SettingsApi.density-index;
             accessible-label: @tr("Density");
             accessible-description: root.density-caption;
             items: [{ text: @tr("Normal") }, { text: @tr("Compact") }];
@@ -73,7 +73,7 @@ export component SettingsAppearance inherits VerticalLayout {
         label: @tr("Map style");
 
         OptionCardGroup {
-            current-index <=> SettingsApi.map-style;
+            current-index <=> SettingsApi.map-style-index;
             layout: OptionCardLayout.tile;
             columns: root.tile-columns;
             accessible-label: @tr("Map style");
@@ -102,7 +102,7 @@ export component SettingsAppearance inherits VerticalLayout {
         caption: root.palette-caption;
 
         SegmentedControl {
-            current-index <=> SettingsApi.map-palette;
+            current-index <=> SettingsApi.map-palette-index;
             accessible-label: @tr("Map colours");
             accessible-description: root.palette-caption;
             items: [{ text: @tr("Standard") }, { text: @tr("Soft") }, { text: @tr("Vivid") }];
@@ -117,10 +117,10 @@ export component SettingsAppearance inherits VerticalLayout {
         caption: root.names-caption;
 
         SegmentedControl {
-            current-index <=> SettingsApi.map-names;
+            current-index <=> SettingsApi.map-names-index;
             accessible-label: @tr("Map names");
             accessible-description: root.names-caption;
-            items: [{ text: @tr("None") }, { text: @tr("Few") }, { text: @tr("Many") }, { text: @tr("All") }];
+            items: MapTexts.names;
             selected(index) => {
                 SettingsApi.chosen(SettingsChoice.map-names, index);
             }

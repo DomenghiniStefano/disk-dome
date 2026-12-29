@@ -1068,14 +1068,17 @@ In the app (`crates/ui/ui/screens/settings-dialog.slint`, one file per section `
 same switches the launch sets; sizes and maps already shown are written and drawn again. The map styles' tiles are drawn
 by the treemap's own renderer on a fixed tree of four files in two folders, in the theme and palette now. «Restore»
 keeps the saved filters, the recent lists, the window, Explore's layout and sort and the map's shape, colours and free
-space. Not done yet:
+space, and shows again every drive it hid. Settings › Scan lists every drive Windows listed, network drives included
+(`main_window::all_drives`); a drive unticked is left out of the tabs and the «+» menu at the next launch, and never
+recommended; at once, it leaves the «+» menu and its tab closes if it was never scanned (a scanned one goes at the next
+launch, as the caption says), and ticked again it comes back in the letters' order (`main_window::set_drive_shown`).
+Not done yet:
 
 - the section list is an `OptionCardGroup` without indicator (the current one with its `accent` edge), not the
   `control` row with its 2 px mark: Dome UI has no vertical tabs yet;
 - the notice inside the dialog: the language's caption says when it applies;
 - Saved summaries (its own card); the service's InfoBar (the service comes after v1, its card is disabled);
-- live updates and the rescan at launch are kept but turn nothing on yet; the drives' checkboxes are kept but Start and
-  the «+» menu still show every drive;
+- live updates and the rescan at launch are kept but turn nothing on yet;
 - the File Explorer switch is disabled, «Not available yet», and the command line is not listed, until § 6.20 exists;
 - sizes shown outside Explore (the drive tabs, the Overview) keep the old units until they are built again; the map
   colours change nothing visible until the Soft and Vivid palettes exist.

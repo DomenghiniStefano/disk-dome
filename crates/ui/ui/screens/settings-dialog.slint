@@ -48,8 +48,8 @@ export component SettingsDialog inherits Rectangle {
         { text: @tr("Restore"), variant: ButtonVariant.danger, keep-open: true },
         { text: @tr("Cancel"), variant: ButtonVariant.secondary, keep-open: true },
     ];
-    property <int> restore-action: 0;
-    property <int> cancel-action: 1;
+    property <int> restore-action-index: 0;
+    property <int> cancel-action-index: 1;
     // The sections in the side column's order, and the place of the one shown.
     property <[SettingsSection]> sections: [
         SettingsSection.general,
@@ -95,14 +95,14 @@ export component SettingsDialog inherits Rectangle {
         start-actions: root.confirming ? root.no-start : root.restore-start;
         footer-note: root.confirming ? @tr("Put every setting back as at the start? Saved summaries and saved filters stay.") : @tr("Changes apply at once: nothing to save.");
         actions: root.confirming ? root.confirm-actions : root.close-actions;
-        default-index: root.confirming ? root.cancel-action : 0;
-        cancel-index: root.confirming ? root.cancel-action : 0;
+        default-index: root.confirming ? root.cancel-action-index : 0;
+        cancel-index: root.confirming ? root.cancel-action-index : 0;
         start-activated => {
             root.confirming = true;
         }
         activated(index) => {
             if root.confirming {
-                if index == root.restore-action {
+                if index == root.restore-action-index {
                     SettingsApi.restore-requested();
                 }
                 root.confirming = false;

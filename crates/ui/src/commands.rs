@@ -861,6 +861,14 @@ pub fn install(window: &MainWindow) {
         }
     });
     let weak = window.as_weak();
+    api.on_run_named(move |name| {
+        if let Some(window) = weak.upgrade()
+            && let Some(command) = Command::from_name(name)
+        {
+            run(&window, command);
+        }
+    });
+    let weak = window.as_weak();
     api.on_key_pressed(move |text, ctrl, alt, shift, meta| {
         weak.upgrade()
             .is_some_and(|window| key_pressed(&window, &text, ctrl, alt, shift, meta))

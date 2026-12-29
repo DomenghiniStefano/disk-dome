@@ -353,7 +353,7 @@ prints the changes; `cargo run -p diskdome-core --release --example changes_benc
   3. without administrator rights: directory walk, slower.
 - In the app (`crates/ui/src/scan.rs`) the mode is `ScanApi.mode` (`index` or `folders`): «Change» sets it for the
   session, Settings › Scan sets it and keeps it in the settings (`scan_mode`). It starts as the saved mode
-  (`settings_dialog::mode_of`), `index` only when `diskdome_platform::elevated::runs_from_protected_folder()` says the
+  (`settings::mode_of`, set by `scan::install`), `index` only when `diskdome_platform::elevated::runs_from_protected_folder()` says the
   app runs from below Program Files (`SHGetKnownFolderPath`, both Program Files folders; mode 1's requirement below)
   and the settings keep the recommended mode or the index. Each «Scan» runs on
   a worker thread of its own, with the function the mode gives it (`scan::Engines`: the walk, the index read): the

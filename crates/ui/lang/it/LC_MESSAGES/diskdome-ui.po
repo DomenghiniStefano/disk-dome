@@ -1380,6 +1380,10 @@ msgid "Scan mode"
 msgstr "Modalità di analisi"
 
 msgctxt "MainStatusBar"
+msgid "Units: {0}"
+msgstr "Unità: {0}"
+
+msgctxt "MainStatusBar"
 msgid "With filters: {0} of {1} file · {2}"
 msgid_plural "With filters: {0} of {1} files · {2}"
 msgstr[0] "Con i filtri: {0} di {1} file · {2}"
@@ -1468,10 +1472,6 @@ msgid "Age"
 msgstr "Età"
 
 msgctxt "MapOptionsPanel"
-msgid "All"
-msgstr "Tutti"
-
-msgctxt "MapOptionsPanel"
 msgid "Change in Settings"
 msgstr "Cambia nelle Impostazioni"
 
@@ -1484,10 +1484,6 @@ msgid "Copy as image"
 msgstr "Copia come immagine"
 
 msgctxt "MapOptionsPanel"
-msgid "Few"
-msgstr "Pochi"
-
-msgctxt "MapOptionsPanel"
 msgid "File type"
 msgstr "Tipo di file"
 
@@ -1496,20 +1492,12 @@ msgid "Layers"
 msgstr "Livelli"
 
 msgctxt "MapOptionsPanel"
-msgid "Many"
-msgstr "Molti"
-
-msgctxt "MapOptionsPanel"
 msgid "Names"
 msgstr "Nomi"
 
 msgctxt "MapOptionsPanel"
 msgid "No file in this scan has a date"
 msgstr "Nessun file di questa scansione ha una data"
-
-msgctxt "MapOptionsPanel"
-msgid "None"
-msgstr "Nessuno"
 
 msgctxt "MapOptionsPanel"
 msgid "Rectangles"
@@ -1574,12 +1562,20 @@ msgstr[0] "{n} elemento selezionato"
 msgstr[1] "{n} elementi selezionati"
 
 msgctxt "MapTexts"
+msgid "All"
+msgstr "Tutti"
+
+msgctxt "MapTexts"
 msgid "Cushion"
 msgstr "Cuscino"
 
 msgctxt "MapTexts"
 msgid "Diagonal light"
 msgstr "Luce diagonale"
+
+msgctxt "MapTexts"
+msgid "Few"
+msgstr "Pochi"
 
 msgctxt "MapTexts"
 msgid "Flat"
@@ -1590,8 +1586,16 @@ msgid "Folders"
 msgstr "Cartelle"
 
 msgctxt "MapTexts"
+msgid "Many"
+msgstr "Molti"
+
+msgctxt "MapTexts"
 msgid "Mosaic"
 msgstr "Mosaico"
+
+msgctxt "MapTexts"
+msgid "None"
+msgstr "Nessuno"
 
 msgctxt "MapTexts"
 msgid "Relief"
@@ -2536,10 +2540,6 @@ msgid "Size"
 msgstr "Dimensione"
 
 msgctxt "SettingsAppearance"
-msgid "All"
-msgstr "Tutti"
-
-msgctxt "SettingsAppearance"
 msgid "Also in the map's menu."
 msgstr "Anche nel menu della mappa."
 
@@ -2564,20 +2564,12 @@ msgid "Density"
 msgstr "Densità"
 
 msgctxt "SettingsAppearance"
-msgid "Few"
-msgstr "Pochi"
-
-msgctxt "SettingsAppearance"
 msgid "Light"
 msgstr "Chiaro"
 
 msgctxt "SettingsAppearance"
 msgid "Like Windows"
 msgstr "Come Windows"
-
-msgctxt "SettingsAppearance"
-msgid "Many"
-msgstr "Molti"
 
 msgctxt "SettingsAppearance"
 msgid "Map colours"
@@ -2590,10 +2582,6 @@ msgstr "Nomi nella mappa"
 msgctxt "SettingsAppearance"
 msgid "Map style"
 msgstr "Stile della mappa"
-
-msgctxt "SettingsAppearance"
-msgid "None"
-msgstr "Nessuno"
 
 msgctxt "SettingsAppearance"
 msgid "Normal"
@@ -2653,7 +2641,7 @@ msgstr "Rimetti ogni impostazione com'era all'inizio? I riepiloghi e i filtri sa
 
 msgctxt "SettingsDialog"
 msgid "Restore the defaults…"
-msgstr "Ripristina le predefinite…"
+msgstr "Ripristina le impostazioni predefinite…"
 
 msgctxt "SettingsDialog"
 msgid "Restore"
@@ -2824,8 +2812,8 @@ msgid "Rescan NTFS drives when you open DiskDome"
 msgstr "Rianalizza i dischi NTFS quando apri DiskDome"
 
 msgctxt "SettingsScan"
-msgid "Shown in Start and in the \"+\" menu."
-msgstr "Mostrati in Start e nel menu \"+\"."
+msgid "Shown in Start and in the \"+\" menu. A scanned drive goes at the next launch."
+msgstr "Mostrati in Start e nel menu \"+\". Un disco già analizzato sparisce al prossimo avvio."
 
 msgctxt "SettingsScan"
 msgid "The interface never runs as administrator: the permission is only for the small index reader."
