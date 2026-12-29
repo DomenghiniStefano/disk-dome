@@ -1,11 +1,12 @@
 //! The search and the written filters (`crates/ui/ui/screens/filters-api.slint`, `src/filters.rs`, `docs/screens.md`
 //! § 6.6, § 6.1) in the main window over fake drives (`support/scan.rs`): Ctrl+F, a name searched keeps what matches and
 //! its folders faint, a complete filter becomes a chip and the bar names it, a mistake blocks nothing, the counts follow
-//! what passes, the last search wins, each tab keeps its own and Back brings it back with its options, a search ended
-//! puts the folders back, no search keeps a replaced scan alive or reads an edited tree's old totals, a hidden selection
-//! has its badge and one notice, the suggestions offer the drive's values, the recent searches are kept, and nothing
-//! passing shows the empty state; on Explore's test window, «File ages» stays under a filter. The recent searches stay
-//! in the window's settings: the tests save no file.
+//! what passes, the last search wins, the field keeps what is typed while a count ends and takes Rust's text where Rust
+//! changes it, each tab keeps its own and Back brings it back with its options, a search ended puts the folders back, no
+//! search keeps a replaced scan alive or reads an edited tree's old totals, a hidden selection has its badge and one
+//! notice, the suggestions offer the drive's values, the recent searches are kept, and nothing passing shows the empty
+//! state; on Explore's test window, «File ages» stays under a filter. The recent searches stay in the window's settings:
+//! the tests save no file.
 
 #![cfg(feature = "kit")]
 
@@ -20,11 +21,12 @@ use diskdome_ui::design_system;
 use diskdome_ui::explore::{self, Filtered, install_on, set_filter_on, show_on};
 use diskdome_ui::explore_map::set_colouring_on;
 use diskdome_ui::explore_tree::RowFilter;
+use diskdome_ui::file_list::POLL;
 use diskdome_ui::filters;
 use diskdome_ui::generated::{
-    CommandReason, DriveScanState, DrivesApi, ExploreApi, FileTypesApi, FilterProblem, FiltersApi,
-    KitExploreHarness, MainWindow, NavApi, NoticeApi, NoticeWhat, Section, TableGesture,
-    TableRowState,
+    CommandReason, DriveScanState, DrivesApi, ExploreApi, FileTypesApi, FilterPanelApi,
+    FilterProblem, FiltersApi, KitExploreHarness, MainWindow, NavApi, NoticeApi, NoticeWhat,
+    Section, TableGesture, TableRowState,
 };
 use diskdome_ui::settings;
 use dome_ui_headless::Headless;
@@ -33,7 +35,9 @@ use dome_ui_headless::waits::PAST_BASE;
 use i_slint_backend_testing::AccessibleRole;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
-use support::scan::{PAGEFILE_ROW, Walks, open_main, scan_to_the_end, tab, wait_until};
+use support::scan::{
+    PAGEFILE_ROW, Walks, open_main, scan_to_the_end, tab, wait_on_workers, wait_until,
+};
 use support::table::{HEIGHT, WIDTH, cell_text};
 use support::tree::{add, empty};
 
@@ -249,6 +253,87 @@ fn a_count_that_comes_back_after_its_search_was_cleared_is_dropped() {
     assert!(!api.get_filtering());
     let shown = names(&window);
     assert!(shown.contains(&"pagefile.sys".to_owned()), "{shown:?}");
+}
+
+/// A count that ends while the user deletes leaves the field as typed: the text searched is not written back.
+#[test]
+fn a_count_ending_while_the_user_deletes_does_not_put_the_text_back() {
+    let (mut headless, window) = explore_c();
+    let api = window.global::<FiltersApi>();
+    headless.chord(&[Key::Control], "f");
+    headless.settle();
+    headless.type_keys("abc");
+    // Enter searches at once; the clock stands still until the deletion is done, so the poll takes nothing before.
+    headless.key(Key::Return);
+    assert!(api.get_busy(), "the count of «abc» is running");
+    headless.key(Key::Backspace);
+    headless.key(Key::Backspace);
+    let drive = api.get_drive().to_string();
+    wait_on_workers(|| filters::count_ended(&drive));
+    // One poll, short of the typing's rest: the count comes in before «a» is searched.
+    headless.wait(POLL);
+    assert!(!filters::counting(&drive), "the count came in");
+    assert_eq!(api.get_text(), "a");
+}
+
+/// Esc or the field's `x` with a chip: the chips' removal does not write the text searched back into the field.
+#[test]
+fn dropping_the_chips_of_an_emptied_field_leaves_it_empty() {
+    let (mut headless, window) = explore_c();
+    let api = window.global::<FiltersApi>();
+    api.set_text("ext:jpg".into());
+    api.invoke_chip_requested("ext:jpg".into());
+    search(&mut headless, &window, "photo");
+    api.set_text("".into());
+    api.invoke_chips_cleared();
+    assert_eq!(api.get_text(), "");
+}
+
+/// § 6.6: a chip clicked goes back into the field's text, to be changed.
+#[test]
+fn a_chip_clicked_goes_back_into_the_field() {
+    let (mut headless, window) = explore_c();
+    let api = window.global::<FiltersApi>();
+    api.set_text("ext:jpg".into());
+    api.invoke_chip_requested("ext:jpg".into());
+    search(&mut headless, &window, "photo");
+    api.invoke_chip_clicked(0);
+    assert_eq!(api.get_text(), "ext:jpg photo");
+    assert!(chips(&window).is_empty());
+}
+
+/// § 6.6: «Clear filters» takes the filters written in the text out of the field; the name stays.
+#[test]
+fn clearing_the_filters_leaves_the_name_in_the_field() {
+    let (mut headless, window) = explore_c();
+    search(&mut headless, &window, "ext:jpg photo");
+    let api = window.global::<FiltersApi>();
+    api.invoke_filters_cleared();
+    assert_eq!(api.get_text(), "photo");
+}
+
+/// § 6.6, Saved filters: one chosen replaces the filters, those written in the text too; the name stays.
+#[test]
+fn a_saved_filter_chosen_leaves_the_name_in_the_field() {
+    let (mut headless, window) = explore_c();
+    search(&mut headless, &window, "ext:jpg photo");
+    window.global::<FilterPanelApi>().invoke_saved_chosen(0);
+    assert_eq!(window.global::<FiltersApi>().get_text(), "photo");
+}
+
+/// § 6.6, Recent searches: one chosen puts its filters in chips and leaves its name alone in the field.
+#[test]
+fn a_recent_search_chosen_splits_into_chips_and_text() {
+    let (mut headless, window) = explore_c();
+    let api = window.global::<FiltersApi>();
+    search(&mut headless, &window, "ext:jpg photo");
+    api.invoke_search_left();
+    search(&mut headless, &window, "");
+    // As the field does: it holds the recent search whole, then tells Rust.
+    api.set_text("ext:jpg photo".into());
+    api.invoke_recent_chosen(0);
+    assert_eq!(api.get_text(), "photo");
+    assert_eq!(chips(&window), ["ext:jpg"]);
 }
 
 /// § 6.6, Per tab: each drive's tab keeps its own search.
@@ -467,6 +552,7 @@ fn a_value_chosen_becomes_a_chip() {
     api.invoke_suggestion_chosen(1);
     counted(&mut headless, &window);
     assert_eq!(chips(&window), ["ext:sys"]);
+    assert_eq!(api.get_text(), "");
     assert_eq!(api.get_passed_files(), 1);
 }
 
