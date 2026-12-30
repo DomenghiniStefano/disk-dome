@@ -2,6 +2,7 @@
 //! largest children and the raw attributes of their records. For finding why a total differs from
 //! WizTree's.
 
+use diskdome_core::paths::same_name;
 use diskdome_core::{Tree, flag};
 use diskdome_scan_ntfs::dump::DumpSource;
 use diskdome_scan_ntfs::record::describe;
@@ -29,7 +30,7 @@ fn kind_name(kind: u32) -> &'static str {
     }
 }
 
-/// The entry at `path` (case-insensitive, `\`-separated, drive letter optional).
+/// The entry at `path` (`\`-separated, drive letter optional), file or folder, its names compared as Windows does.
 fn find(tree: &Tree, path: &str) -> Option<u32> {
     let mut node = tree.root;
     let rest = path.split_once(':').map_or(path, |(_, r)| r);
@@ -38,7 +39,7 @@ fn find(tree: &Tree, path: &str) -> Option<u32> {
             .children(node)
             .iter()
             .copied()
-            .find(|&c| tree.name(c).eq_ignore_ascii_case(part))?;
+            .find(|&c| same_name(tree.name(c), part))?;
     }
     Some(node)
 }
