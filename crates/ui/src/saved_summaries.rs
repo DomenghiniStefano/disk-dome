@@ -8,12 +8,13 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{TryRecvError, channel};
 use std::sync::{LazyLock, Mutex};
 
 use diskdome_core::{KEPT_LAST, Summary};
 use diskdome_platform::clock::offset_at;
 use diskdome_platform::summaries::{self, APP, Kept, SavedScan};
-use slint::{ComponentHandle, SharedString};
+use slint::{ComponentHandle, SharedString, Timer, TimerMode};
 
 use crate::generated::{
     Drive, MainWindow, NoticeApi, NoticeData, NoticeWhat, SettingsSection, SummariesApi,
@@ -70,6 +71,8 @@ struct State {
 thread_local! {
     // shortcut: one per thread, the main window's (each test its own window and store), as the notices' notifier.
     static STATE: RefCell<State> = RefCell::new(State::default());
+    /// Polls the worker listing Settings' summaries, every `scan::POLL` while one runs.
+    static LISTING: Timer = Timer::default();
 }
 
 /// Each summary file's used and free space, read once: History and Settings show them for every scan.
@@ -363,7 +366,7 @@ pub fn show(window: &MainWindow) {
             )
         })
         .collect();
-    let weak = window.as_weak();
+    let (sender, receiver) = channel();
     std::thread::spawn(move || {
         let named: Vec<(u32, String)> = drives
             .into_iter()
@@ -387,13 +390,29 @@ pub fn show(window: &MainWindow) {
                     .collect(),
             })
             .collect();
-        let shown = weak.upgrade_in_event_loop(move |window| {
-            STATE.with_borrow_mut(|state| state.listed = listed);
-            show_rows(&window);
-        });
-        if let Err(error) = shown {
-            eprintln!("summaries: not listed, the event loop has ended: {error}");
+        if sender.send(listed).is_err() {
+            eprintln!("summaries: a listing no longer wanted, Settings opened again meanwhile");
         }
+    });
+    // Polled like every other worker of the window, never posted to the event loop: the off-screen tests' platform has
+    // none to post to. Opened again meanwhile, the newer listing replaces this one.
+    let weak = window.as_weak();
+    LISTING.with(|timer| {
+        timer.start(TimerMode::Repeated, scan::POLL, move || {
+            let listed = match receiver.try_recv() {
+                Ok(listed) => listed,
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => {
+                    LISTING.with(Timer::stop);
+                    return;
+                }
+            };
+            LISTING.with(Timer::stop);
+            if let Some(window) = weak.upgrade() {
+                STATE.with_borrow_mut(|state| state.listed = listed);
+                show_rows(&window);
+            }
+        });
     });
 }
 
