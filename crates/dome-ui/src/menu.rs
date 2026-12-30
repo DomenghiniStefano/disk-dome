@@ -2,9 +2,13 @@
 //! itself, since its functions have no loops and its strings no prefix test. Pure functions over the entries, read in
 //! place ([`Entries`]): an app's model is never copied whole; `menu_nav!` wires them to an app's `MenuNav` global.
 
+use std::ops::RangeInclusive;
+
 use slint::SharedString;
 
-use crate::to_int;
+use crate::{to_count, to_int};
+// Public for `table_nav!` (`crates/dome-ui/src/table.rs`), which still names it here: drop with that path.
+pub use crate::typeahead::typeahead_over;
 
 /// What a menu entry is, as the Slint `MenuEntryKind`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -153,9 +157,9 @@ pub(crate) fn step_among<E: Entries + ?Sized>(
     }
 }
 
-/// The next item whose label starts with what was typed, ignoring case and accents (`fold`), going round from
-/// `from`. More letters narrow the search and keep the current item while it still matches; one letter typed again
-/// («s», «s») moves to the next item starting with it. -1 if none matches.
+/// The next item whose label starts with what was typed, as [`typeahead_over`] reads it: ignoring case and accents
+/// ([`crate::fold`]), going round from `from`. More letters narrow the search and keep the current item while it still
+/// matches; one letter typed again («s», «s») moves to the next item starting with it. -1 if none matches.
 pub fn typeahead<E: Entries + ?Sized>(entries: &E, from: i32, typed: &str) -> i32 {
     typeahead_among(entries, from, typed, |_| true)
 }
@@ -183,118 +187,18 @@ pub(crate) fn typeahead_among<E: Entries + ?Sized>(
     )
 }
 
-/// The type-ahead's rule ([`typeahead`]) over any list: a menu's items, a table's rows (`TableNav.typeahead`,
-/// `crates/dome-ui/src/table.rs`, a group of them in `table_typeahead.rs`). The `count` candidates in increasing
-/// order, the `k`-th being index `at(k)`, named `label(index)`. Over millions of rows the search costs only the names
-/// it reads: the place to start from is found by halving, and a name is compared as it is folded, with no copy.
-pub fn typeahead_over(
-    count: usize,
-    at: impl Fn(usize) -> i32,
-    from: i32,
-    typed: &str,
-    label: impl Fn(i32) -> Option<String>,
-) -> i32 {
-    let Some((search, starts_after)) = search_of(typed) else {
-        return -1;
-    };
-    let start = first_where(count, |k| {
-        if starts_after {
-            at(k) > from
-        } else {
-            at(k) >= from
-        }
-    });
-    let start = if start == count { 0 } else { start };
-    (0..count)
-        .cycle()
-        .skip(start)
-        .take(count)
-        .map(&at)
-        .find(|&index| label(index).is_some_and(|name| folded_starts_with(&name, &search)))
-        .unwrap_or(-1)
-}
-
-/// What the letters typed look for, folded ([`fold`]), and whether the search starts after the current item rather
-/// than on it; `None` for nothing typed. One letter repeated looks for that letter, the next item on each press.
-pub(crate) fn search_of(typed: &str) -> Option<(String, bool)> {
-    let typed = fold(typed);
-    let mut letters = typed.chars();
-    let first = letters.next()?;
-    let repeated = letters.clone().next().is_some() && letters.all(|c| c == first);
-    let search: String = if repeated {
-        first.to_string()
-    } else {
-        typed.clone()
-    };
-    // A new search, or one letter repeated, starts after the current item; a longer search starts on it.
-    let starts_after = repeated || typed.chars().count() == 1;
-    Some((search, starts_after))
-}
-
-/// A text as a search compares it: lowercase, its accents dropped, so «e» finds «Èxtra» and «perche» finds «perché»
-/// (§ 6.19: case and accents do not matter).
-/// shortcut: Latin-1's accented letters and the combining accents only (Italian, French, German, Spanish,
-/// Portuguese); a full fold (`unicode-normalization`'s NFD) when a language outside them needs it.
-pub fn fold(text: &str) -> String {
-    folded(text).collect()
-}
-
-/// [`fold`]'s characters one by one, so a comparison stops at the first that differs and copies nothing. Each
-/// character is folded on its own, so a text can be folded in pieces (`crate::table_typeahead`).
-pub(crate) fn folded(text: &str) -> impl Iterator<Item = char> + '_ {
-    text.chars()
-        .flat_map(char::to_lowercase)
-        .filter(|c| !COMBINING_ACCENTS.contains(c))
-        .map(base_letter)
-}
-
-/// Whether `text`, folded, starts with `search` (already folded).
-fn folded_starts_with(text: &str, search: &str) -> bool {
-    let mut letters = folded(text);
-    search.chars().all(|c| letters.next() == Some(c))
-}
-
-/// The first of `0..count` for which `after` holds, `count` for none; `after` holds from some point on (the candidates
-/// come in increasing order), so the answer is found by halving.
-fn first_where(count: usize, after: impl Fn(usize) -> bool) -> usize {
-    let (mut low, mut high) = (0, count);
-    while low < high {
-        let middle = low + (high - low) / 2;
-        if after(middle) {
-            high = middle;
-        } else {
-            low = middle + 1;
-        }
-    }
-    low
-}
-
-/// Unicode's block of combining diacritical marks: an accent written after its letter.
-const COMBINING_ACCENTS: std::ops::RangeInclusive<char> = '\u{0300}'..='\u{036F}';
-
-/// A lowercase Latin-1 letter without its accent; any other character as it is.
-fn base_letter(c: char) -> char {
-    match c {
-        'à'..='å' => 'a',
-        'ç' => 'c',
-        'è'..='ë' => 'e',
-        'ì'..='ï' => 'i',
-        'ñ' => 'n',
-        'ò'..='ö' | 'ø' => 'o',
-        'ù'..='ü' => 'u',
-        'ý' | 'ÿ' => 'y',
-        other => other,
-    }
-}
+/// Unicode's private-use area, where Slint puts its special keys (arrows, function keys…) as key texts: none of them
+/// is a letter typed.
+const SLINT_SPECIAL_KEYS: RangeInclusive<char> = '\u{E000}'..='\u{F8FF}';
 
 /// Whether a key's text goes to the type-ahead: one character, not a control character, and not one of Slint's
-/// special keys (arrows, function keys…), which it sends as private-use characters.
+/// special keys (`SLINT_SPECIAL_KEYS`).
 pub fn printable(text: &str) -> bool {
     let mut chars = text.chars();
     let (Some(c), None) = (chars.next(), chars.next()) else {
         return false;
     };
-    !c.is_control() && !('\u{E000}'..='\u{F8FF}').contains(&c)
+    !c.is_control() && !SLINT_SPECIAL_KEYS.contains(&c)
 }
 
 /// Whether an entry is drawn. A separator is not drawn at the start, after another separator, or with only
@@ -343,7 +247,7 @@ pub(crate) fn heights<E: Entries + ?Sized>(
 /// The top of the entry at `index` in the list, as [`heights`] stacks them; `index` = the count gives the whole list's
 /// height.
 pub fn top_of<E: Entries + ?Sized>(entries: &E, index: i32, row: f32, separator: f32) -> f32 {
-    let before = usize::try_from(index).unwrap_or(0);
+    let before = to_count(index);
     heights(entries, row, separator).take(before).sum()
 }
 
@@ -418,6 +322,16 @@ fn radio_group(entries: &[MenuEntry], index: usize) -> std::ops::Range<usize> {
         .position(|entry| !radio(entry))
         .map_or(entries.len(), |after| index + after);
     start..end
+}
+
+/// The `reason` of a menu entry made from a bar's item (a tab, a folded tool): a disabled item's tooltip says why it
+/// is disabled; an enabled one's adds nothing to the menu.
+pub fn reason(disabled: bool, tooltip: SharedString) -> SharedString {
+    if disabled {
+        tooltip
+    } else {
+        SharedString::default()
+    }
 }
 
 /// Writes `pub fn install_menu_nav(window)` in the calling module: it wires a window's `MenuNav` global
@@ -519,16 +433,24 @@ macro_rules! menu_nav {
                 },
             }
         }
+
+        /// A kind of `dome_ui::menu` as the app's own, the way back of `dome_ui_entries`' (`select_nav!` reads it).
+        fn dome_ui_kind_back(kind: $crate::menu::MenuEntryKind) -> $kind {
+            match kind {
+                $crate::menu::MenuEntryKind::Item => $kind::Item,
+                $crate::menu::MenuEntryKind::Checkbox => $kind::Checkbox,
+                $crate::menu::MenuEntryKind::Radio => $kind::Radio,
+                $crate::menu::MenuEntryKind::Separator => $kind::Separator,
+                $crate::menu::MenuEntryKind::Section => $kind::Section,
+            }
+        }
     };
 }
 
 #[cfg(test)]
 mod tests {
     use super::{MenuEntry, MenuEntryKind};
-    use super::{
-        edge, first_where, fold, folded, folded_starts_with, index_at, printable, shown, step,
-        toggled, top_of, typeahead,
-    };
+    use super::{edge, index_at, printable, reason, shown, step, toggled, top_of, typeahead};
 
     fn entry(kind: MenuEntryKind, label: &str) -> MenuEntry {
         MenuEntry {
@@ -781,6 +703,12 @@ mod tests {
         assert_eq!(checked(&toggled(&m, "nope")), [true, false]);
     }
 
+    #[test]
+    fn only_a_disabled_items_tooltip_becomes_its_reason() {
+        assert_eq!(reason(true, "Scan first".into()), "Scan first");
+        assert_eq!(reason(false, "Scan the drive".into()), "");
+    }
+
     /// § 6.19: case and accents do not matter, typed either way round.
     #[test]
     fn typeahead_ignores_accents() {
@@ -791,42 +719,6 @@ mod tests {
             typeahead(&m, -1, "è"),
             0,
             "an accent typed finds the plain letter's item too"
-        );
-    }
-
-    /// A name compared as it is folded: the same answer as folding it whole.
-    #[test]
-    fn a_folded_prefix_is_found_without_a_copy() {
-        assert!(folded_starts_with("Perché.txt", "perche"));
-        assert!(!folded_starts_with("Perché.txt", "perchex"));
-        assert!(
-            !folded_starts_with("Pe", "perche"),
-            "a name shorter than the search"
-        );
-        assert_eq!(folded("Èxtra").next(), Some('e'));
-        assert_eq!(folded("").next(), None);
-    }
-
-    /// The start of the search, found by halving: the first candidate past the point.
-    #[test]
-    fn the_first_candidate_past_a_point_is_found_by_halving() {
-        let candidates = [2, 5, 5, 9];
-        let past = |from: i32| first_where(candidates.len(), |k| candidates[k] > from);
-        assert_eq!(past(-1), 0);
-        assert_eq!(past(5), 3);
-        assert_eq!(past(9), 4, "none: the count");
-        assert_eq!(first_where(0, |_| true), 0);
-    }
-
-    #[test]
-    fn fold_drops_case_and_accents() {
-        assert_eq!(fold("Perché"), "perche");
-        assert_eq!(fold("ÀÉÎÕÜÇÑ"), "aeioucn");
-        assert_eq!(fold("e\u{0301}"), "e", "a combining accent goes too");
-        assert_eq!(
-            fold("Straße"),
-            "straße",
-            "a letter that is not an accented one stays"
         );
     }
 }

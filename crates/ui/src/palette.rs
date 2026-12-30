@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use diskdome_core::views::{Scope, Walk};
 use diskdome_core::{MatchMode, NameQuery, SharedTree, Tree};
-use dome_ui::menu::fold;
+use dome_ui::fold::fold;
 use slint::{ComponentHandle, Model, SharedString, Weak};
 
 use crate::commands::{self, APP_MENU, Command};
@@ -105,7 +105,7 @@ const SETTINGS_FOUND: [(Setting, &str); 10] = [
     ),
 ];
 
-/// The words of a text as the palette compares them: folded (`dome_ui::menu::fold`: no case, no accents) and cut at
+/// The words of a text as the palette compares them: folded (`dome_ui::fold::fold`: no case, no accents) and cut at
 /// every character that is not a letter or a digit («Clean-up» is «clean» and «up», «Export…» is «export»).
 fn words(text: &str) -> Vec<String> {
     fold(text)
