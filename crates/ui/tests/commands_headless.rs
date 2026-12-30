@@ -51,19 +51,18 @@ fn menu_entry(window: &MainWindow, command: Command) -> MenuEntry {
 #[test]
 fn a_command_with_no_handler_is_disabled_with_its_reason() {
     let (_headless, window, _opened) = with_fake_browser();
-    for command in [Command::Export] {
-        assert_eq!(
-            commands::state(&window, command),
-            CommandState {
-                enabled: false,
-                reason: CommandReason::NotYet
-            },
-            "{command:?}"
-        );
-        let entry = menu_entry(&window, command);
-        assert!(entry.disabled, "{command:?} is disabled in the menu");
-        assert_eq!(entry.reason, "Not available yet", "{command:?}");
-    }
+    let command = Command::Export;
+    assert_eq!(
+        commands::state(&window, command),
+        CommandState {
+            enabled: false,
+            reason: CommandReason::NotYet
+        },
+        "{command:?}"
+    );
+    let entry = menu_entry(&window, command);
+    assert!(entry.disabled, "{command:?} is disabled in the menu");
+    assert_eq!(entry.reason, "Not available yet", "{command:?}");
     let help = menu_entry(&window, Command::Help);
     assert!(!help.disabled, "Help runs");
     assert_eq!(help.reason, "");
