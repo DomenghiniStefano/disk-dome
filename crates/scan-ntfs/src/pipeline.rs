@@ -11,7 +11,8 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use diskdome_core::{
-    Entry, FinishStats, NONE, SECURITY_OTHER, ScanProgress, Tree, VolumeFacts, attr, clusters, flag,
+    Entry, EntrySlots, FinishStats, NONE, SECURITY_OTHER, ScanProgress, Tree, VolumeFacts, attr,
+    clusters, flag,
 };
 
 use crate::buf::AlignedBuf;
@@ -122,8 +123,8 @@ pub struct Options {
 pub const DEFAULT_THREADS: usize = 8;
 /// Bytes per read: 4 MB beat 1 MB and 16 MB on the same drive.
 pub const DEFAULT_CHUNK_BYTES: usize = 4 << 20;
-/// The cluster size of a source that does not know its own (NTFS's default).
-pub const DEFAULT_CLUSTER: u32 = 4096;
+/// The cluster size of a source that does not know its own: core's default.
+pub const DEFAULT_CLUSTER: u32 = diskdome_core::DEFAULT_CLUSTER_SIZE;
 
 impl Default for Options {
     fn default() -> Self {
@@ -279,20 +280,6 @@ struct ChunkOut {
     bytes: u64,
 }
 
-/// The slots of one chunk's records.
-struct Slots<'a> {
-    name_off: &'a mut [u32],
-    name_len: &'a mut [u16],
-    parent: &'a mut [u32],
-    size: &'a mut [u64],
-    alloc: &'a mut [u32],
-    mtime: &'a mut [u32],
-    ctime: &'a mut [u32],
-    flags: &'a mut [u8],
-    attrs: &'a mut [u16],
-    security: &'a mut [u16],
-}
-
 fn to_u32(n: u64) -> u32 {
     u32::try_from(n).unwrap_or(NONE)
 }
@@ -302,7 +289,7 @@ fn parse_chunk(
     first_record: u64,
     rs: usize,
     cluster: u32,
-    slots: &mut Slots<'_>,
+    slots: &mut EntrySlots<'_>,
 ) -> ChunkOut {
     let mut out = ChunkOut {
         names: Vec::with_capacity(buf.len() / rs * NAME_BYTES_PER_RECORD),
@@ -365,7 +352,7 @@ fn store_base_record(
     number: u64,
     k: usize,
     cluster: u32,
-    slots: &mut Slots<'_>,
+    slots: &mut EntrySlots<'_>,
     out: &mut ChunkOut,
 ) {
     slots.mtime[k] = p.mtime;
@@ -481,39 +468,15 @@ pub fn scan_with_progress(
     Ok((tree, report))
 }
 
-/// One `Slots` per chunk of `per_chunk` records, each borrowing its own range of every array of `tree`.
-fn chunk_slots(tree: &mut Tree, per_chunk: usize) -> Vec<Mutex<Option<Slots<'_>>>> {
-    tree.name_off
-        .chunks_mut(per_chunk)
-        .zip(tree.name_len.chunks_mut(per_chunk))
-        .zip(tree.parent.chunks_mut(per_chunk))
-        .zip(tree.size.chunks_mut(per_chunk))
-        .zip(tree.alloc.chunks_mut(per_chunk))
-        .zip(tree.mtime.chunks_mut(per_chunk))
-        .zip(tree.ctime.chunks_mut(per_chunk))
-        .zip(tree.flags.chunks_mut(per_chunk))
-        .zip(tree.attrs.chunks_mut(per_chunk))
-        .zip(tree.security.chunks_mut(per_chunk))
-        .map(
-            |(
-                ((((((((name_off, name_len), parent), size), alloc), mtime), ctime), flags), attrs),
-                security,
-            )| {
-                Mutex::new(Some(Slots {
-                    name_off,
-                    name_len,
-                    parent,
-                    size,
-                    alloc,
-                    mtime,
-                    ctime,
-                    flags,
-                    attrs,
-                    security,
-                }))
-            },
-        )
-        .collect()
+/// One `EntrySlots` per chunk of `per_chunk` records, each borrowing its own range of every array of `tree`.
+fn chunk_slots(tree: &mut Tree, per_chunk: usize) -> Vec<Mutex<Option<EntrySlots<'_>>>> {
+    // `entry_chunks_mut` gives no size hint: allocated once, at the exact count.
+    let mut chunks = Vec::with_capacity(tree.len().div_ceil(per_chunk));
+    chunks.extend(
+        tree.entry_chunks_mut(per_chunk)
+            .map(|slots| Mutex::new(Some(slots))),
+    );
+    chunks
 }
 
 /// Reads and parses every chunk into its `slots`, counting into `progress`; each chunk's output besides its slots,
@@ -523,7 +486,7 @@ fn read_and_parse(
     opts: &Options,
     chunk: usize,
     cluster: u32,
-    slots: &[Mutex<Option<Slots<'_>>>],
+    slots: &[Mutex<Option<EntrySlots<'_>>>],
     progress: &ScanProgress,
 ) -> Result<Vec<ChunkOut>, ScanError> {
     let rs = source.record_size();

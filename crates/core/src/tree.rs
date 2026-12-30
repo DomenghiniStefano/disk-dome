@@ -5,20 +5,95 @@ use crate::{Derived, Names, Side, VolumeFacts, flag};
 /// `Tree::security` value for a security descriptor number that does not fit in 16 bits.
 pub const SECURITY_OTHER: u16 = u16::MAX;
 
-/// One entry, for [`Tree::push`].
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Entry {
-    pub name_off: u32,
-    pub name_len: u16,
-    pub parent: u32,
-    pub size: u64,
+/// The cluster size of a new tree until its scanner sets the volume's, and of a source that does not know its own
+/// (NTFS's default).
+pub const DEFAULT_CLUSTER_SIZE: u32 = 4096;
+
+/// Writes, from the one list of [`Tree`]'s per-entry arrays below (name, element type, empty value), the code in this
+/// crate that touches each of them: [`Entry`], [`EntrySlots`], `with_slots`, `reserve_exact`, `push`, the arrays'
+/// share of `heap_bytes`, the edits' growth and the scan's chunked borrow. A field added to the list reaches them all;
+/// one added to `Tree` alone fails to compile in `with_slots`. Not covered: the elevated hand-over
+/// (`crates/platform/src/elevated/handover.rs`) lists the arrays by hand, and its `read_tree` ends with
+/// `..Tree::default()`, so a new field compiles there and arrives empty from the elevated scan.
+macro_rules! per_entry_arrays {
+    ($($(#[$attr:meta])* $field:ident: $ty:ty = $empty:expr,)*) => {
+        /// One entry, for [`Tree::push`].
+        #[derive(Debug, Clone, Copy, Default)]
+        pub struct Entry {
+            $($(#[$attr])* pub $field: $ty,)*
+        }
+
+        /// One range of entries of every per-entry array of a [`Tree`], borrowed at once: a scan thread writes its
+        /// chunk's records into it ([`Tree::entry_chunks_mut`]).
+        pub struct EntrySlots<'a> {
+            $($(#[$attr])* pub $field: &'a mut [$ty],)*
+        }
+
+        impl Tree {
+            /// A tree with `len` empty slots.
+            pub fn with_slots(len: usize) -> Self {
+                Self {
+                    $($field: vec![$empty; len],)*
+                    names: Names::default(),
+                    cluster_size: DEFAULT_CLUSTER_SIZE,
+                    child_start: Vec::new(),
+                    child_end: Vec::new(),
+                    children: Vec::new(),
+                    files: Vec::new(),
+                    root: 0,
+                    derived: Derived::default(),
+                    generation: 0,
+                    side: Side::default(),
+                    volume: None,
+                }
+            }
+
+            /// Makes room for `extra` more entries without growing the arrays by doubling.
+            pub fn reserve_exact(&mut self, extra: usize) {
+                $(self.$field.reserve_exact(extra);)*
+            }
+
+            /// Appends an entry and returns its index.
+            pub fn push(&mut self, e: Entry) -> u32 {
+                let index = u32::try_from(self.flags.len()).unwrap_or(NONE);
+                $(self.$field.push(e.$field);)*
+                index
+            }
+
+            /// The per-entry arrays' share of [`Tree::heap_bytes`] (capacity, not length).
+            fn entry_heap_bytes(&self) -> usize {
+                let mut bytes = 0;
+                $(bytes += self.$field.capacity() * std::mem::size_of::<$ty>();)*
+                bytes
+            }
+
+            /// Makes room for `extra` more entries the way the edits grow ([`crate::edit::grow`]).
+            pub(crate) fn grow_entries(&mut self, extra: usize) {
+                $(crate::edit::grow(&mut self.$field, extra);)*
+            }
+
+            /// Every per-entry array cut into ranges of `per_chunk` entries (the last one shorter), each range of every
+            /// array borrowed together. Panics if `per_chunk` is 0, as `chunks_mut` does.
+            pub fn entry_chunks_mut(&mut self, per_chunk: usize) -> impl Iterator<Item = EntrySlots<'_>> {
+                $(let mut $field = self.$field.chunks_mut(per_chunk);)*
+                std::iter::from_fn(move || Some(EntrySlots { $($field: $field.next()?,)* }))
+            }
+        }
+    };
+}
+
+per_entry_arrays! {
+    name_off: u32 = 0,
+    name_len: u16 = 0,
+    parent: u32 = NONE,
+    size: u64 = 0,
     /// Clusters.
-    pub alloc: u32,
-    pub mtime: u32,
-    pub ctime: u32,
-    pub flags: u8,
-    pub attrs: u16,
-    pub security: u16,
+    alloc: u32 = 0,
+    mtime: u32 = 0,
+    ctime: u32 = 0,
+    flags: u8 = 0,
+    attrs: u16 = 0,
+    security: u16 = 0,
 }
 
 /// Sentinel for "no entry" in `u32` index arrays.
@@ -88,33 +163,6 @@ pub struct Tree {
 pub type SharedTree = std::sync::Arc<std::sync::RwLock<Tree>>;
 
 impl Tree {
-    /// A tree with `len` empty slots.
-    pub fn with_slots(len: usize) -> Self {
-        Self {
-            names: Names::default(),
-            name_off: vec![0; len],
-            name_len: vec![0; len],
-            parent: vec![NONE; len],
-            size: vec![0; len],
-            alloc: vec![0; len],
-            cluster_size: 4096,
-            mtime: vec![0; len],
-            ctime: vec![0; len],
-            flags: vec![0; len],
-            attrs: vec![0; len],
-            security: vec![0; len],
-            child_start: Vec::new(),
-            child_end: Vec::new(),
-            children: Vec::new(),
-            files: Vec::new(),
-            root: 0,
-            derived: Derived::default(),
-            generation: 0,
-            side: Side::default(),
-            volume: None,
-        }
-    }
-
     /// Number of slots (present or not).
     pub fn len(&self) -> usize {
         self.flags.len()
@@ -122,36 +170,6 @@ impl Tree {
 
     pub fn is_empty(&self) -> bool {
         self.flags.is_empty()
-    }
-
-    /// Makes room for `extra` more entries without growing the arrays by doubling.
-    pub fn reserve_exact(&mut self, extra: usize) {
-        self.name_off.reserve_exact(extra);
-        self.name_len.reserve_exact(extra);
-        self.parent.reserve_exact(extra);
-        self.size.reserve_exact(extra);
-        self.alloc.reserve_exact(extra);
-        self.mtime.reserve_exact(extra);
-        self.ctime.reserve_exact(extra);
-        self.flags.reserve_exact(extra);
-        self.attrs.reserve_exact(extra);
-        self.security.reserve_exact(extra);
-    }
-
-    /// Appends an entry and returns its index.
-    pub fn push(&mut self, e: Entry) -> u32 {
-        let index = u32::try_from(self.flags.len()).unwrap_or(NONE);
-        self.name_off.push(e.name_off);
-        self.name_len.push(e.name_len);
-        self.parent.push(e.parent);
-        self.size.push(e.size);
-        self.alloc.push(e.alloc);
-        self.mtime.push(e.mtime);
-        self.ctime.push(e.ctime);
-        self.flags.push(e.flags);
-        self.attrs.push(e.attrs);
-        self.security.push(e.security);
-        index
     }
 
     /// Size on disk of entry `i` in bytes.
@@ -237,16 +255,7 @@ impl Tree {
     /// about.
     pub fn heap_bytes(&self) -> usize {
         self.names.heap_bytes()
-            + self.name_off.capacity() * 4
-            + self.name_len.capacity() * 2
-            + self.parent.capacity() * 4
-            + self.size.capacity() * 8
-            + self.alloc.capacity() * 4
-            + self.mtime.capacity() * 4
-            + self.ctime.capacity() * 4
-            + self.flags.capacity()
-            + self.attrs.capacity() * 2
-            + self.security.capacity() * 2
+            + self.entry_heap_bytes()
             + self.child_start.capacity() * 4
             + self.child_end.capacity() * 4
             + self.children.capacity() * 4
@@ -321,5 +330,29 @@ mod tests {
         let with = t.heap_bytes();
         t.ctime = Vec::new();
         assert_eq!(with - t.heap_bytes(), 10 * 4);
+    }
+
+    #[test]
+    fn the_entry_arrays_cost_35_bytes_per_entry() {
+        // name_off 4, name_len 2, parent 4, size 8, alloc 4, mtime 4, ctime 4, flags 1, attrs 2, security 2.
+        const PER_ENTRY: usize = 35;
+        assert_eq!(
+            Tree::with_slots(10).heap_bytes() - Tree::with_slots(0).heap_bytes(),
+            10 * PER_ENTRY
+        );
+    }
+
+    #[test]
+    fn the_entry_chunks_cut_every_array_at_the_same_entries() {
+        let mut t = Tree::with_slots(5);
+        let lens: Vec<usize> = t.entry_chunks_mut(2).map(|c| c.flags.len()).collect();
+        assert_eq!(lens, [2, 2, 1]);
+        if let Some(last) = t.entry_chunks_mut(2).nth(2) {
+            last.size[0] = 7;
+            last.parent[0] = 3;
+        }
+        assert_eq!(t.size[4], 7);
+        assert_eq!(t.parent[4], 3);
+        assert_eq!(t.parent[3], NONE, "an empty slot has no parent");
     }
 }

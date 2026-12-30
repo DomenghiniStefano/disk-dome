@@ -64,7 +64,9 @@ pub use summary::{Summary, SummaryFolder};
 pub use summary_compare::{Change, Comparison, MatchedBy, MovedFolder, compare};
 pub use summary_file::SummaryError;
 pub use summary_prune::{KEPT_LAST, to_prune};
-pub use tree::{Entry, NONE, SECURITY_OTHER, SharedTree, Tree, clusters};
+pub use tree::{
+    DEFAULT_CLUSTER_SIZE, Entry, EntrySlots, NONE, SECURITY_OTHER, SharedTree, Tree, clusters,
+};
 
 /// Builds small trees for the tests of every module.
 #[cfg(test)]

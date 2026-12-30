@@ -337,16 +337,7 @@ impl Tree {
     /// Appends `entry` in a new slot with an empty list of children, every array grown by a share of its length.
     fn push_slot(&mut self, entry: Entry) -> u32 {
         self.own_lists();
-        grow(&mut self.name_off, 1);
-        grow(&mut self.name_len, 1);
-        grow(&mut self.parent, 1);
-        grow(&mut self.size, 1);
-        grow(&mut self.alloc, 1);
-        grow(&mut self.mtime, 1);
-        grow(&mut self.ctime, 1);
-        grow(&mut self.flags, 1);
-        grow(&mut self.attrs, 1);
-        grow(&mut self.security, 1);
+        self.grow_entries(1);
         grow(&mut self.files, 1);
         grow(&mut self.child_start, 1);
         grow(&mut self.child_end, 1);
