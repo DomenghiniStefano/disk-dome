@@ -13,10 +13,7 @@ use crate::scan_time::LocalTime;
 // A flat row moved to the app's cells with Explore's table; the Kit's callers keep this path.
 pub use crate::table_cells::flat_row;
 use crate::table_cells::{cell, local_date_cell, percent_cell, size_cell};
-use crate::table_columns::{
-    COLUMN_ATTRIBUTES, COLUMN_FILES, COLUMN_MODIFIED, COLUMN_NAME, COLUMN_SHARE, COLUMN_SIZE,
-    ColumnsState, section_columns,
-};
+use crate::table_columns::{ColumnId, ColumnsState, section_columns};
 use slint::{ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel};
 
 use crate::generated::{
@@ -356,10 +353,10 @@ fn fake_name(item: u32) -> String {
     format!("file-{item:08}.dat")
 }
 
-fn fake_cell(item: u32, id: &str) -> TableCell {
+fn fake_cell(item: u32, id: ColumnId) -> TableCell {
     match id {
-        COLUMN_NAME => cell(fake_name(item), InkTone::Normal),
-        COLUMN_SIZE => {
+        ColumnId::Name => cell(fake_name(item), InkTone::Normal),
+        ColumnId::Size => {
             let tone = if item % NOT_COUNTED_EVERY == NOT_COUNTED_EVERY - 1 {
                 InkTone::Faint
             } else {
@@ -367,11 +364,13 @@ fn fake_cell(item: u32, id: &str) -> TableCell {
             };
             size_cell(LARGEST / u64::from(item + 1), tone)
         }
-        COLUMN_FILES => cell((item % 997).to_string(), InkTone::Normal),
-        COLUMN_MODIFIED => modified_cell(item),
-        COLUMN_ATTRIBUTES => cell(attributes(item).to_owned(), InkTone::Muted),
-        COLUMN_SHARE => share_cell(item),
-        _ => TableCell::default(),
+        ColumnId::Files => cell((item % 997).to_string(), InkTone::Normal),
+        ColumnId::Modified => modified_cell(item),
+        ColumnId::Attributes => cell(attributes(item).to_owned(), InkTone::Muted),
+        ColumnId::Share => share_cell(item),
+        ColumnId::Allocated | ColumnId::Created | ColumnId::Folder | ColumnId::Type => {
+            TableCell::default()
+        }
     }
 }
 

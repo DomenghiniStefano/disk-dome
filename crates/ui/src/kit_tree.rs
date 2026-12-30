@@ -12,7 +12,7 @@ use crate::generated::{
 };
 use crate::kit_table::flat_row;
 use crate::table_cells::MISSING;
-use crate::table_columns::{COLUMN_NAME, COLUMN_SIZE, ColumnsState};
+use crate::table_columns::{ColumnId, ColumnsState};
 
 /// One entry of the sample: its parent by index, its kind and state, and what it shows after the name.
 struct Item {
@@ -270,20 +270,27 @@ impl<T: TreeEntry> FakeTree<T> {
 
 /// The cell of column `id`: the name with its tooltip, the size with its unit in its slot (§ 4.1) and its tone; the
 /// sample has no other values, so the other columns are empty.
-fn cell(item: &Item, id: &str) -> TableCell {
+fn cell(item: &Item, id: ColumnId) -> TableCell {
     match id {
-        COLUMN_NAME => TableCell {
+        ColumnId::Name => TableCell {
             text: SharedString::from(item.name),
             tone: InkTone::Normal,
             tooltip: SharedString::from(item.tooltip),
             ..TableCell::default()
         },
-        COLUMN_SIZE => TableCell {
+        ColumnId::Size => TableCell {
             text: SharedString::from(item.size),
             tone: item.size_tone,
             unit: SharedString::from(item.unit),
             ..TableCell::default()
         },
-        _ => TableCell::default(),
+        ColumnId::Share
+        | ColumnId::Allocated
+        | ColumnId::Files
+        | ColumnId::Modified
+        | ColumnId::Created
+        | ColumnId::Folder
+        | ColumnId::Type
+        | ColumnId::Attributes => TableCell::default(),
     }
 }
