@@ -43,9 +43,10 @@ export global NavKeys {
         return NavKeys.sections[index];
     }
 
-    // Where `section` sits in the bar.
+    // Where `section` sits in the bar: its place in `sections`, the order's only copy (Slint cannot search an array).
     public pure function index-of(section: Section) -> int {
-        return section == Section.overview ? 0 : section == Section.explore ? 1 : section == Section.cleanup ? 2
-            : section == Section.timeline ? 3 : section == Section.statistics ? 4 : 5;
+        return NavKeys.sections[0] == section ? 0 : NavKeys.sections[1] == section ? 1
+            : NavKeys.sections[2] == section ? 2 : NavKeys.sections[3] == section ? 3
+            : NavKeys.sections[4] == section ? 4 : 5;
     }
 }
