@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use diskdome_core::{Entry, ScanProgress, Tree, attr, flag};
+use diskdome_core::{Entry, ScanProgress, Tree, attr, clusters, flag};
 use diskdome_platform::listing::{ItemKind, Lister};
 
 /// Size on disk is estimated as the logical size rounded up to clusters of this many bytes: a folder
@@ -250,7 +250,7 @@ impl Walk<'_> {
                 alloc: if attr::online_only(item.attributes) {
                     0
                 } else {
-                    clusters(size)
+                    clusters(size, ESTIMATED_CLUSTER)
                 },
                 mtime: unix_seconds(item.modified),
                 ctime: unix_seconds(item.created),
@@ -337,10 +337,6 @@ fn assemble(root: &Path, meta: &fs::Metadata, parts: Vec<Part>, stopped: bool) -
         stopped,
         unreadable: unreadable.len() as u64,
     }
-}
-
-fn clusters(bytes: u64) -> u32 {
-    u32::try_from(bytes.div_ceil(u64::from(ESTIMATED_CLUSTER))).unwrap_or(u32::MAX)
 }
 
 /// A time in Unix seconds, the model's encoding; 0 when unknown (`created` on some Unix file systems).
