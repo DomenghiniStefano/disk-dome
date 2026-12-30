@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use diskdome_core::{
-    Entry, FinishStats, NONE, SECURITY_OTHER, ScanProgress, Tree, VolumeFacts, attr, flag,
+    Entry, FinishStats, NONE, SECURITY_OTHER, ScanProgress, Tree, VolumeFacts, attr, clusters, flag,
 };
 
 use crate::buf::AlignedBuf;
@@ -278,11 +278,6 @@ struct Slots<'a> {
     flags: &'a mut [u8],
     attrs: &'a mut [u16],
     security: &'a mut [u16],
-}
-
-/// Bytes on disk to clusters.
-fn clusters(bytes: u64, cluster: u32) -> u32 {
-    u32::try_from(bytes.div_ceil(u64::from(cluster.max(1)))).unwrap_or(u32::MAX)
 }
 
 fn to_u32(n: u64) -> u32 {
