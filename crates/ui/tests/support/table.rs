@@ -14,6 +14,7 @@ use dome_ui_headless::Headless;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model, ModelRc};
 
+/// The window's smallest size (§ 2.1), which `scan` opens the main window at too.
 pub const WIDTH: u32 = 960;
 pub const HEIGHT: u32 = 600;
 /// The harness puts the table at x = y = `space-32`; its header is `header-row` (24) tall, its rows `row` (22)

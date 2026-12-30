@@ -29,9 +29,7 @@ use slint::{ComponentHandle, Model};
 use super::gate::Gate;
 use super::tree::{add, empty};
 
-/// The window's smallest size (§ 2.1).
-pub const WIDTH: u32 = 960;
-pub const HEIGHT: u32 = 600;
+pub use super::table::{HEIGHT, WIDTH};
 
 /// What every fake walk counts, which the end notice says (§ 6.11).
 pub const FILES: u64 = 3_789_066;
