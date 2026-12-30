@@ -18,7 +18,6 @@ use std::time::Duration;
 
 use diskdome_core::{SharedTree, Tree, category_of};
 use diskdome_platform::clipboard::ClipEffect;
-use diskdome_platform::clock::offset_at;
 use slint::{ComponentHandle, Weak};
 
 use crate::commands::{self, Command};
@@ -29,7 +28,7 @@ use crate::generated::{
     CommandReason, ExploreApi, MainWindow, MenuEntry, MenuEntryKind, NoticeData, NoticeWhat,
     SelectionApi, SelectionTexts,
 };
-use crate::scan_time::local_time;
+use crate::scan_time::local_at;
 use crate::table_cells::{count_text, size_text, whole_count_text};
 use crate::{explore, model, navigation, notices, to_int};
 
@@ -230,7 +229,7 @@ pub fn copy_list(tree: &Tree, root: &Path, entries: &[u32], texts: &ListTexts) -
             0 => String::new(),
             unix => {
                 let unix = i64::from(unix);
-                local_time(unix, offset_at(unix)).exact_text()
+                local_at(unix).exact_text()
             }
         };
         [
@@ -619,7 +618,7 @@ mod tests {
         let list = copy_list(&tree, root_path, &[notes, photo, users], &texts());
 
         let unix = i64::from(modified);
-        let local = crate::scan_time::local_time(unix, diskdome_platform::clock::offset_at(unix));
+        let local = crate::scan_time::local_at(unix);
         let expected = [
             "Name\tFolder\tSize\tBytes\tAllocated\tModified".to_owned(),
             format!(

@@ -2046,8 +2046,8 @@ msgid "Undo"
 msgstr "Annulla"
 
 msgctxt "NoticeWords"
-msgid "\"{0}\" could not be read again: the folder is gone, or you are not allowed to open it."
-msgstr "Nuova analisi di \"{0}\" non riuscita: la cartella non c'è più, o non hai il permesso di aprirla."
+msgid "\"{0}\" could not be read again: the folder is gone, or you are not allowed to open it. Scan the drive again (Ctrl+F5) to see it as it is now."
+msgstr "Nuova analisi di \"{0}\" non riuscita: la cartella non c'è più, o non hai il permesso di aprirla. Analizza di nuovo l'unità (Ctrl+F5) per vederla com'è ora."
 
 msgctxt "NoticeWords"
 msgid "\"{0}\" is selected but hidden by the filters: it stays selected and actions leave it out"
@@ -2062,8 +2062,16 @@ msgid "\"{0}\" rescanned at {1}: no difference since last time"
 msgstr "Nuova analisi di \"{0}\" alle {1}: nessuna differenza dall'ultima volta"
 
 msgctxt "NoticeWords"
+msgid "\"{0}\" rescanned at {1}: no difference since last time. What you did inside it can no longer be undone."
+msgstr "Nuova analisi di \"{0}\" alle {1}: nessuna differenza dall'ultima volta. Quello che hai fatto al suo interno non si può più annullare."
+
+msgctxt "NoticeWords"
 msgid "\"{0}\" rescanned at {1}: {2} since last time"
 msgstr "Nuova analisi di \"{0}\" alle {1}: {2} dall'ultima volta"
+
+msgctxt "NoticeWords"
+msgid "\"{0}\" rescanned at {1}: {2} since last time. What you did inside it can no longer be undone."
+msgstr "Nuova analisi di \"{0}\" alle {1}: {2} dall'ultima volta. Quello che hai fatto al suo interno non si può più annullare."
 
 msgctxt "NoticeWords"
 msgid "\"{0}\" was not renamed."

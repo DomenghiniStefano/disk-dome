@@ -29,6 +29,7 @@ export component KitTreemapHarness inherits DomeWindow {
     in property <[TreemapLabel]> labels;
     in property <TreemapRect> reading-rect;
     in property <float> reading-progress;
+    out property <float> reading-shown: map.reading-shown;
     in property <bool> enabled: true;
 
     // What the map reported: the last values and how many times.

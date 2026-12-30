@@ -32,7 +32,7 @@ use slint::{CloseRequestResponse, ComponentHandle, Model, Timer, TimerMode, VecM
 use crate::commands::{self, Command};
 use crate::context_menu;
 use crate::delete_plan::{Include, Plan, special};
-use crate::explore_selection::top_level;
+use crate::explore_selection::{covered, top_level};
 use crate::explore_tree::{in_tree, read};
 use crate::file_queue::{self, Act, FileOps, NoFileOps, Outcome, Running, Task, To};
 use crate::generated::{
@@ -92,6 +92,17 @@ pub enum UndoItems {
 }
 
 impl UndoItems {
+    /// Whether an item, or the place one comes back into, is an entry `inside` accepts.
+    fn points_into(&self, inside: &impl Fn(u32) -> bool) -> bool {
+        match self {
+            Self::Recycled(removed) => removed.iter().any(|item| inside(item.parent)),
+            Self::Renamed(renamed) => renamed.iter().any(|item| inside(item.entry)),
+            Self::Moved(moved) => moved
+                .iter()
+                .any(|item| inside(item.entry) || inside(item.parent)),
+        }
+    }
+
     /// What a job of `act` keeps for Undo, empty: an Undo itself keeps nothing (its kind's list stays empty).
     fn of(act: Act) -> Self {
         match act {
@@ -305,10 +316,13 @@ fn undo_shown(window: &MainWindow) {
 /// Undo of step `id` (Ctrl+Z, the notice's «Undo», § 6.5): its items come back as they were, each one into the tree
 /// with its totals as it comes back: out of the Recycle Bin into its folder, its old name, or back into the folder it
 /// left (and the item «Replace» recycled there out of the bin). Nothing when the step was taken back already; its
-/// notice closes.
+/// notice closes. Nothing while a folder of its drive is read again (F5): its items may be inside it.
 pub fn undo(window: &MainWindow, id: i32) {
     let Some(step) = STATE.with_borrow_mut(|state| {
         let at = state.undo.iter().position(|step| step.id == id)?;
+        if scan::rescanning(&state.undo[at].drive) {
+            return None;
+        }
         Some(state.undo.remove(at))
     }) else {
         return;
@@ -410,6 +424,26 @@ pub fn undo(window: &MainWindow, id: i32) {
         items,
         tasks,
     );
+}
+
+/// Forgets what of `drive` points strictly below `folder` of `tree`, just before F5 swaps that folder's content
+/// (§ 6.17): the Undo steps with an item or a place inside it, and the failures «Try again» would retry if one is
+/// inside. Their entries are about to leave the tree, so taking them back would act on files the view no longer shows
+/// (rule 3). How many Undo steps went; the shown notice's own goes with the notice F5 shows next.
+pub fn forget_below(drive: &str, tree: &Tree, folder: u32) -> usize {
+    let inside = |entry: u32| entry != folder && covered(tree, entry, &[folder]);
+    STATE.with_borrow_mut(|state| {
+        let before = state.undo.len();
+        state
+            .undo
+            .retain(|step| step.drive != drive || !step.items.points_into(&inside));
+        if state.failures.as_ref().is_some_and(|failures| {
+            failures.drive == drive && failures.items.iter().any(|failure| inside(failure.entry))
+        }) {
+            state.failures = None;
+        }
+        before - state.undo.len()
+    })
 }
 
 /// Whether a file action runs now: closing the window asks first (§ 6.13).
@@ -1778,7 +1812,18 @@ fn can_retry(act: Act) -> bool {
 /// «Try again» (the details, the notice): the same action on what failed and is still in the tree, without asking
 /// again: the user confirmed it already. Nothing once the drive was scanned again: its entries name another scan.
 fn retry(window: &MainWindow) {
-    let Some(failures) = STATE.with_borrow_mut(|state| state.failures.take()) else {
+    // While a folder of its drive is read again (F5) the items wait: they may be inside it.
+    let Some(failures) = STATE.with_borrow_mut(|state| {
+        let rescanning = state
+            .failures
+            .as_ref()
+            .is_some_and(|failures| scan::rescanning(&failures.drive));
+        if rescanning {
+            None
+        } else {
+            state.failures.take()
+        }
+    }) else {
         return;
     };
     if !can_retry(failures.act) {

@@ -17,6 +17,7 @@ use diskdome_treemap::{
 };
 use slint::{Color, Rgba8Pixel, SharedPixelBuffer, SharedString};
 
+use crate::explore_selection::covered;
 use crate::explore_tree::{in_tree, read};
 use crate::file_types::{Highlight, Look, shade_slot, shaded_extensions, ui_category};
 use crate::generated::{
@@ -486,34 +487,16 @@ impl MapView {
     pub fn box_of(&self, folder: u32) -> TreemapRect {
         let drive = self.drive.read();
         let tree = drive.tree();
-        let inside = |entry: u32| {
-            let mut node = entry;
-            loop {
-                if node == folder {
-                    return true;
-                }
-                if node == tree.root || !in_tree(tree, node) {
-                    return false;
-                }
-                node = tree.parent[node as usize];
-            }
-        };
         let drawn: Vec<Rect> = match self.options.shape {
             Shape::Rectangles => self
                 .layout
                 .rects()
                 .iter()
-                .filter(|r| r.kind != RectKind::Free && inside(r.entry))
+                .filter(|r| r.kind != RectKind::Free && covered(tree, r.entry, &[folder]))
                 .map(|r| r.rect)
                 .collect(),
             Shape::Rings => Vec::new(),
-            Shape::Layers => self
-                .layers
-                .items()
-                .iter()
-                .filter(|item| item.entry == folder)
-                .map(|item| item.rect)
-                .collect(),
+            Shape::Layers => self.layers.outline(folder).into_iter().collect(),
         };
         drawn
             .into_iter()

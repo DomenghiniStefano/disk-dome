@@ -39,7 +39,7 @@ size:        Vec<u64>  bytes; folders: the totals of their subtree
 alloc:       Vec<u32>  size on disk in clusters (an NTFS volume has at most 2^32); folders: totals
 mtime:       Vec<u32>  Unix seconds, enough until 2106 (seconds, to equal what Explorer shows)
 ctime:       Vec<u32>  creation, encoded as mtime (NTFS: `$STANDARD_INFORMATION`'s, the one Explorer shows)
-flags:       Vec<u8>   present, folder, extra hard link, linked to the root, has hard links, fragmented
+flags:       Vec<u8>   present, folder, extra hard link, linked to the root, has hard links, fragmented, not listed
 attrs:       Vec<u16>  file attributes, our own 16 bits (`diskdome_core::attr`)
 security:    Vec<u16>  number of the security descriptor; the owner is resolved from it later
 child_start: Vec<u32>  + children: Vec<u32>  (CSR: the children of i are children[child_start[i]..child_end[i]])
@@ -332,7 +332,16 @@ list, never a pass over the tree:
 - `set_own(i, size, alloc, mtime, attrs)` changes what a file holds and its folders by the difference; a file with
   hard links gives its other names the same size, date and attributes.
 - `replace_subtree(i, from, from_root)` takes a folder scanned again (F5): the old content leaves whole, the new one
-  takes new slots, its clusters converted to this tree's, and the folders above change by the difference.
+  takes new slots, its clusters converted to this tree's, and the folders above change by the difference. The old
+  entries stay in the arrays as dead slots until the next full scan builds a new tree: each F5 adds its folder's entry
+  count again, about 70 bytes each (a folder of a million entries, about 70 MB more per F5). The swap runs on the
+  interface's thread under the write lock, for a time that grows with the old and the new content (one pass over each,
+  its names copied into one page): it is the one edit that holds the lock longer than microseconds, and the interface
+  waits for it. Measured with `cargo test -p diskdome-core --release -- --ignored swap_time --nocapture` (a folder of
+  a million entries in a tree of two million). The swap is taken only when no reader holds the lock (`try_write`), so
+  a worker reading the tree is never waited for; the folder's tree waits for the next poll instead.
+- The directory walk marks a folder it could not list (`flag::UNREADABLE`); `unreadable_below(i)` counts them, so a
+  folder scanned again takes its old count out of the drive's «folders not read» and puts the new one in.
 
 A folder's list that grows moves to the end of `children` once, and the next additions to it only append; its old
 place stays unused until the next `finish`. Every array grows by 1/64 of its length when full, not by doubling, so a
@@ -342,7 +351,7 @@ only zeros from them. A moved folder drops the folder order and a folder scanned
 be built again on next use; the other edits keep both right.
 
 The interface shares the tree as `SharedTree`, an `Arc<RwLock<Tree>>`: workers read under the read lock, each edit takes
-the write lock for its few microseconds, and `generation()` tells a reader that kept numbers of the tree that they are
+the write lock for its few microseconds (F5's swap for longer, above), and `generation()` tells a reader that kept numbers of the tree that they are
 stale. On the interface's thread Explore takes the read lock once per call and never twice at once
 (`crates/ui/src/explore_tree.rs`): a second read on the same thread can wait forever behind a writer queued between the
 two.

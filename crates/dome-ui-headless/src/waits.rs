@@ -15,6 +15,9 @@ pub const INTO_EXIT_FADE: Duration = Duration::from_millis(30);
 /// Past `Motion.base` (140 ms): a popup's or a notice's fade and rise, a bar's ease to a new value.
 pub const PAST_BASE: Duration = Duration::from_millis(300);
 
+/// Into `Motion.base` (140 ms), twice of it still short: a bar's or a line's ease to a new value is on its way.
+pub const INTO_BASE: Duration = Duration::from_millis(40);
+
 /// Past `Motion.tooltip-delay` (500 ms): a tooltip shows.
 pub const PAST_TOOLTIP_DELAY: Duration = Duration::from_millis(700);
 

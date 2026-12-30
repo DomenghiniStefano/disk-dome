@@ -219,7 +219,16 @@ export global NoticeWords {
                 sticky: true,
             };
         }
-        // § 6.17 «Rescan this folder»: the folder's change in size, signed by Rust («+1.2 GB»), empty for none.
+        // § 6.17 «Rescan this folder»: the folder's change in size, signed by Rust («+1.2 GB»), empty for none; `count`
+        // the Undo steps that pointed inside it and were dropped with its old content.
+        if data.what == NoticeWhat.rescanned && data.count > 0 {
+            return {
+                text: data.size-text == ""
+                    ? @tr("\"{0}\" rescanned at {1}: no difference since last time. What you did inside it can no longer be undone.", data.name, data.time)
+                    : @tr("\"{0}\" rescanned at {1}: {2} since last time. What you did inside it can no longer be undone.", data.name, data.time, data.size-text),
+                kind: NoticeKind.success,
+            };
+        }
         if data.what == NoticeWhat.rescanned {
             return {
                 text: data.size-text == ""
@@ -230,7 +239,7 @@ export global NoticeWords {
         }
         if data.what == NoticeWhat.rescan-failed {
             return {
-                text: @tr("\"{0}\" could not be read again: the folder is gone, or you are not allowed to open it.", data.name),
+                text: @tr("\"{0}\" could not be read again: the folder is gone, or you are not allowed to open it. Scan the drive again (Ctrl+F5) to see it as it is now.", data.name),
                 kind: NoticeKind.warning,
             };
         }

@@ -1,30 +1,72 @@
 //! Rescanning (`crates/ui/src/scan.rs`, `docs/screens.md` § 6.17 «Rescan this folder», § 6.13, § 6.2) in the main
 //! window over a fake C: (`support/scan.rs`): F5 walks the selected folder again, or a selected file's folder, and swaps
 //! what it read into the scan, the folders above changing with it, the notice saying the change in size; F5 on the
-//! drive's root and Ctrl+F5 scan the drive again; while a folder is read again, the drive is not read twice and its
-//! file actions wait. Every walk is the fake one: nothing is read from the disk.
+//! drive's root and Ctrl+F5 scan the drive again; a link is walked as its folder; while a folder is read again, the
+//! drive is not read twice, its file actions and Undo wait, and its row stays usable; a walk that fails, is stopped,
+//! loses its tab or waits for a reader leaves the folder as it was; the drive's unreadable folders and its Undo steps
+//! follow the swap. Every walk is the fake one, every file action the fake one (`support/file_ops.rs`): nothing is read
+//! from the disk or touched.
 
 #![cfg(feature = "kit")]
 
 mod support;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use diskdome_core::{Tree, attr, flag};
 use diskdome_ui::commands::{self, Command, CommandState};
 use diskdome_ui::explore_tree::read;
 use diskdome_ui::generated::{
-    CommandReason, DriveScanState, ExploreApi, InkTone, MainWindow, NoticeWhat, TableRow,
-    TableRowState,
+    CommandReason, DriveScanState, DrivesApi, ExploreApi, ExploreView, InkTone, MainWindow, NavApi,
+    NoticeWhat, OperationsApi, RenameApi, ScanApi, Section, TableRow, TableRowState,
 };
-use diskdome_ui::{explore, notices, scan};
+use diskdome_ui::{drives, explore, notices, scan};
 use dome_ui_headless::Headless;
+use dome_ui_headless::waits::PAST_BASE;
 use slint::{ComponentHandle, Model};
-use support::scan::{GIB, USERS_ROW, open_main, scan_to_the_end, select, tab, wait_until};
+use support::file_ops::{FakeOps, done};
+use support::scan::{
+    GIB, USERS_ROW, Walks, open_main, open_main_with, scan_to_the_end, select, tab, wait_until,
+};
+use support::tree::{add, empty};
 
 /// The entries of the fake walk's tree (`support::scan::found`), in the order they were pushed.
 const ROOT: u32 = 0;
 const USERS: u32 = 1;
 const PHOTO: u32 = 2;
+/// The link `found_with_link` puts inside «Users».
+const LINK: u32 = 4;
+
+/// The folders the drive's walk says it could not list, «Users» among them, and those the walk of «Users» again says it
+/// could not list (`the_drives_unreadable_count_trades_the_folders_old_for_its_new`).
+const DRIVE_UNREADABLE: u64 = 3;
+const USERS_UNREADABLE: u64 = 1;
+
+/// The place of a folder's own tab in the bar, after Start, C: and D:.
+const OPENED_PLACE: i32 = 3;
+/// A folder opened in its own tab; the fake walk reads nothing of it.
+const FOLDER: &str = "C:\\Projects";
+
+/// The fake walk's tree with a link (a junction or a mount point, a folder holding another place) inside «Users».
+fn found_with_link(root: &str) -> Tree {
+    let mut tree = empty();
+    let top = add(&mut tree, root, 0, 0, true);
+    let users = add(&mut tree, "Users", top, 0, true);
+    add(&mut tree, "photo.jpg", users, 2 * GIB, false);
+    add(&mut tree, "pagefile.sys", top, GIB, false);
+    let link = add(&mut tree, "Elsewhere", users, 0, true);
+    tree.attrs[link as usize] = attr::REPARSE_POINT;
+    tree.finish(top);
+    tree
+}
+
+/// The fake walk's tree with «Users» marked as a folder the walk could not list.
+fn found_with_users_unreadable(root: &str) -> Tree {
+    let mut tree = support::scan::found(root);
+    tree.flags[USERS as usize] |= flag::UNREADABLE;
+    tree
+}
 
 /// The main window with C: scanned to its end and shown, its walks' gate, and C:'s name.
 fn scanned() -> (
@@ -37,6 +79,34 @@ fn scanned() -> (
     scan_to_the_end(&mut headless, &window, 0);
     let drive = tab(&window, 0).name.to_string();
     (headless, window, walks, drive)
+}
+
+/// [`scanned`] shown in Explore, over the fake file actions.
+fn scanned_with_ops() -> (Headless, MainWindow, Arc<Walks>, Arc<FakeOps>, String) {
+    let (mut headless, window, walks, drive) = scanned();
+    window.global::<NavApi>().invoke_go(Section::Explore);
+    headless.wait(PAST_BASE);
+    let ops = FakeOps::install();
+    (headless, window, walks, ops, drive)
+}
+
+/// F5 on «Users» with the walks held, and the polls until its walk has started.
+fn rescan_held(headless: &mut Headless, window: &MainWindow, walks: &Walks, drive: &str) {
+    walks.hold();
+    select(headless, window, drive, &[USERS]);
+    commands::run(window, Command::Rescan);
+    wait_until(headless, || walks.reached());
+}
+
+/// The polls until no folder of `drive` is read again any more.
+fn rescan_ended(headless: &mut Headless, drive: &str) {
+    wait_until(headless, || !scan::rescanning(drive));
+}
+
+/// The drive's «folders not read» count as its bar says it.
+fn unreadable(window: &MainWindow) -> i32 {
+    let api = window.global::<ScanApi>();
+    api.invoke_view(tab(window, 0), api.get_tick()).unreadable
 }
 
 /// The size of `entry` in `drive`'s scan as Explore keeps it.
@@ -121,10 +191,10 @@ fn while_a_folder_is_read_again_the_drive_waits() {
     commands::run(&window, Command::Rescan);
     wait_until(&mut headless, || walks.reached());
     assert!(scan::rescanning(&drive));
-    // § 6.17: its row shows the ring and says how far, its numbers faint until the new ones.
+    // § 6.17: its row says how far, its numbers faint until the new ones; it stays a usable row, not a pending one.
     wait_until(&mut headless, || !row(&window, USERS_ROW).after.is_empty());
     let reading = row(&window, USERS_ROW);
-    assert_eq!(reading.state, TableRowState::Pending);
+    assert_eq!(reading.state, TableRowState::Normal);
     assert!(
         reading.after.starts_with("rescanning "),
         "{:?}",
@@ -159,4 +229,168 @@ fn while_a_folder_is_read_again_the_drive_waits() {
     let done = row(&window, USERS_ROW);
     assert_eq!(done.state, TableRowState::Normal);
     assert!(done.after.is_empty());
+}
+
+/// Rule 3: F5 on a link walks the folder it sits in; the other place it holds is never grafted into the scan.
+#[test]
+fn f5_on_a_link_walks_its_folder() {
+    let (mut headless, window, walks) = open_main_with(found_with_link);
+    scan_to_the_end(&mut headless, &window, 0);
+    let drive = tab(&window, 0).name.to_string();
+    rescan(&mut headless, &window, &drive, &[LINK]);
+    let walked = walks.walked();
+    assert_eq!(walked[1], PathBuf::from(&walked[0]).join("Users"));
+}
+
+/// § 6.17, § 6.14: a folder that cannot be read again stays as it was, and the notice says so and what to do.
+#[test]
+fn a_failed_walk_leaves_the_folder_as_it_was() {
+    let (mut headless, window, walks, drive) = scanned();
+    walks.fail(true);
+    select(&mut headless, &window, &drive, &[USERS]);
+    commands::run(&window, Command::Rescan);
+    wait_until(&mut headless, || {
+        notices::shown(&window).what == NoticeWhat::RescanFailed
+    });
+    assert!(!scan::rescanning(&drive));
+    assert_eq!(size_of(&drive, USERS), 2 * GIB, "the old content stays");
+    assert!(row(&window, USERS_ROW).after.is_empty(), "no reading left");
+}
+
+/// § 6.13 «Stop»: a folder's walk stopped from its status-bar row leaves the folder as it was, without a notice.
+#[test]
+fn a_stopped_rescan_leaves_the_folder_as_it_was() {
+    let (mut headless, window, walks, drive) = scanned();
+    rescan_held(&mut headless, &window, &walks, &drive);
+    let operations = window.global::<OperationsApi>();
+    let id = operations
+        .get_operations()
+        .row_data(0)
+        .expect("the folder's row")
+        .id;
+    operations.invoke_stop_requested(id);
+    walks.open();
+    rescan_ended(&mut headless, &drive);
+    assert_eq!(size_of(&drive, USERS), 2 * GIB, "the old content stays");
+    assert_ne!(notices::shown(&window).what, NoticeWhat::Rescanned);
+}
+
+/// § 6.13 «Close tab»: a tab closed while one of its folders is read again drops the walk; the tree it had is not
+/// edited.
+#[test]
+fn a_tab_closed_mid_rescan_swaps_nothing() {
+    let (mut headless, window, walks) = open_main();
+    drives::open_folder(&window, Path::new(FOLDER));
+    let at = OPENED_PLACE as usize - 1;
+    wait_until(&mut headless, || {
+        tab(&window, at).state == DriveScanState::Scanned
+    });
+    let drive = tab(&window, at).name.to_string();
+    let tree = explore::with_scan(&drive, |tree, _| tree.clone()).expect("the folder's scan");
+    rescan_held(&mut headless, &window, &walks, &drive);
+    window
+        .global::<DrivesApi>()
+        .invoke_close_requested(OPENED_PLACE);
+    walks.open();
+    wait_until(&mut headless, || walks.finished().len() == 2);
+    headless.wait(PAST_BASE);
+    assert!(!scan::rescanning(&drive));
+    assert_eq!(read(&tree).size[USERS as usize], 2 * GIB, "not edited");
+    assert_ne!(notices::shown(&window).what, NoticeWhat::Rescanned);
+}
+
+/// `docs/architecture.md` › Keeping the model current: while a reader holds the scan, the folder's tree waits for the next polls
+/// instead of the interface waiting for the lock; once the reader lets go, it is swapped in.
+#[test]
+fn the_swap_waits_while_a_reader_holds_the_scan() {
+    let (mut headless, window, walks, drive) = scanned();
+    let tree = explore::with_scan(&drive, |tree, _| tree.clone()).expect("the scan shown");
+    rescan_held(&mut headless, &window, &walks, &drive);
+    let reader = read(&tree);
+    walks.open();
+    wait_until(&mut headless, || walks.finished().len() == 2);
+    headless.wait(PAST_BASE);
+    assert!(scan::rescanning(&drive), "still waiting for the reader");
+    assert_eq!(
+        reader.size[USERS as usize],
+        2 * GIB,
+        "not swapped under a reader"
+    );
+    drop(reader);
+    wait_until(&mut headless, || {
+        notices::shown(&window).what == NoticeWhat::Rescanned
+    });
+    assert_eq!(size_of(&drive, USERS), 3 * GIB);
+}
+
+/// The drive's «folders not read» bar: the folder read again takes its old unreadable folders out of the count and
+/// puts its new ones in, the drive's others kept.
+#[test]
+fn the_drives_unreadable_count_trades_the_folders_old_for_its_new() {
+    let (mut headless, window, walks) = open_main_with(found_with_users_unreadable);
+    walks.set_unreadable(DRIVE_UNREADABLE);
+    scan_to_the_end(&mut headless, &window, 0);
+    let drive = tab(&window, 0).name.to_string();
+    assert_eq!(unreadable(&window), DRIVE_UNREADABLE as i32);
+    walks.set_unreadable(USERS_UNREADABLE);
+    rescan(&mut headless, &window, &drive, &[USERS]);
+    // «Users» counted one of the drive's three: two stay, and the new walk's one comes in.
+    assert_eq!(
+        unreadable(&window),
+        (DRIVE_UNREADABLE - 1 + USERS_UNREADABLE) as i32
+    );
+}
+
+/// § 6.5, § 6.17: Undo waits while a folder of its drive is read again, saying why, and puts nothing back meanwhile.
+#[test]
+fn undo_waits_while_a_folder_is_read_again() {
+    let (mut headless, window, walks, ops, drive) = scanned_with_ops();
+    rename_photo(&mut headless, &window, &drive);
+    assert!(commands::state(&window, Command::Undo).enabled);
+    rescan_held(&mut headless, &window, &walks, &drive);
+    assert_eq!(
+        commands::state(&window, Command::Undo),
+        CommandState {
+            enabled: false,
+            reason: CommandReason::ScanRunning
+        }
+    );
+    let renamed = ops.renamed().len();
+    commands::run(&window, Command::Undo);
+    done(&mut headless);
+    assert_eq!(ops.renamed().len(), renamed, "nothing renamed back");
+    walks.open();
+    rescan_ended(&mut headless, &drive);
+}
+
+/// § 6.17, rule 3: an Undo step whose item was inside the folder read again goes with the old content, and the notice
+/// says it can no longer be undone.
+#[test]
+fn undo_steps_inside_the_folder_go_with_its_old_content() {
+    let (mut headless, window, _walks, ops, drive) = scanned_with_ops();
+    rename_photo(&mut headless, &window, &drive);
+    rescan(&mut headless, &window, &drive, &[USERS]);
+    assert_eq!(notices::shown(&window).count, 1, "one step dropped");
+    assert_eq!(
+        commands::state(&window, Command::Undo).reason,
+        CommandReason::NothingToUndo
+    );
+    let renamed = ops.renamed().len();
+    commands::run(&window, Command::Undo);
+    done(&mut headless);
+    assert_eq!(ops.renamed().len(), renamed, "nothing renamed back");
+}
+
+/// «photo.jpg», inside «Users», renamed from the map (its popup field), and the job waited for: an Undo step inside
+/// «Users».
+fn rename_photo(headless: &mut Headless, window: &MainWindow, drive: &str) {
+    window.global::<ExploreApi>().set_view(ExploreView::Map);
+    headless.settle();
+    select(headless, window, drive, &[PHOTO]);
+    commands::run(window, Command::Rename);
+    headless.settle();
+    window
+        .global::<RenameApi>()
+        .invoke_popup_committed("picture.jpg".into());
+    done(headless);
 }
